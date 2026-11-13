@@ -1,0 +1,153 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { Store, saveCapture, load, fork, sync, type Capture } from '../src/index.ts';
+import { relocateText } from '../src/paths.ts';
+
+const directories: string[] = [];
+afterEach(() => { for (const path of directories.splice(0)) rmSync(path, { recursive: true, force: true }); });
+function fixture() {
+  const root = mkdtempSync(join(process.env.AGENTI_TEST_TMP ?? tmpdir(), 'agenti-'));
+  directories.push(root);
+  const workspace = join(root, 'source');
+  mkdirSync(workspace);
+  writeFileSync(join(workspace, 'AGENTS.md'), 'Use the project conventions.\n');
+  writeFileSync(join(workspace, 'data.txt'), 'one\n');
+  const session = join(root, 'session.jsonl');
+  const capture: Capture = { harness: 'pi', harnessVersion: '1.5.2',
+    native: `${JSON.stringify({ type: 'session', version: 3, id: 'sample', cwd: workspace, timestamp: '2026-01-01T00:00:00Z' })}\n`,
+    context: { messages: [{ role: 'system', content: `Working directory ${workspace}`, timestamp: 0 }, { role: 'user', content: 'Continue', timestamp: 1 }] },
+    model: { provider: 'test', modelId: 'test' }, notes: [] };
+  writeFileSync(session, capture.native);
+  const store = new Store(join(root, 'store'));
+  return { root, workspace, session, capture, store, options: { workspace, session, ref: 'latest' } };
+}
+
+describe('content-addressed images', () => {
+  test('stable saves reuse objects and restore workspace and native cwd', () => {
+    const f = fixture();
+    const first = saveCapture(f.store, f.capture, f.options);
+    const again = saveCapture(f.store, f.capture, f.options);
+    expect(again.image).toBe(first.image);
+    const result = load(f.store, 'latest', join(f.root, 'restored'));
+    expect(readFileSync(join(result.workspace, 'data.txt'), 'utf8')).toBe('one\n');
+    expect(JSON.parse(readFileSync(result.session, 'utf8').trim()).cwd).toBe(result.workspace);
+    expect(readFileSync(join(f.root, 'restored/recovery.json'), 'utf8')).toContain(first.image);
+  });
+  test('sync transfers only missing objects and is idempotent', () => {
+    const f = fixture();
+    writeFileSync(join(f.workspace, 'large.bin'), Buffer.alloc(2 * 1024 * 1024, 3));
+    const first = saveCapture(f.store, f.capture, f.options);
+    const target = new Store(join(f.root, 'remote'));
+    const initial = sync(f.store, target, first.image, 'latest');
+    expect(initial.transferredBytes).toBeGreaterThan(1024 * 1024);
+    expect(sync(f.store, target, 'latest').transferredObjects).toBe(0);
+    f.capture.context.messages = [...f.capture.context.messages as any[], { role: 'assistant', content: 'next', timestamp: 2 }];
+    const next = saveCapture(f.store, f.capture, { ...f.options, parent: first.image });
+    const delta = sync(f.store, target, next.image, 'latest');
+    expect(delta.transferredBytes).toBeLessThan(4096);
+    expect(target.resolve('latest')).toBe(next.image);
+  });
+  test('fork shares snapshot objects while obtaining a new native identity', () => {
+    const f = fixture();
+    const parent = saveCapture(f.store, f.capture, f.options).image;
+    const child = fork(f.store, parent, 'child');
+    expect(f.store.image(child.image).workspace).toBe(f.store.image(parent).workspace);
+    const restored = load(f.store, 'child', join(f.root, 'fork'));
+    expect(restored.sessionId).toBe(child.branch);
+    expect(f.store.resolve('latest')).toBe(parent);
+  });
+  test('credentials are excluded or scrubbed in snapshots', () => {
+    const f = fixture();
+    const secret = `sk-${'x'.repeat(30)}`;
+    writeFileSync(join(f.workspace, '.env'), `KEY=${secret}`);
+    writeFileSync(join(f.workspace, 'settings.json'), JSON.stringify({ apiKey: secret, enabled: true }));
+    writeFileSync(join(f.workspace, 'notes.txt'), `Example ${secret}`);
+    const saved = saveCapture(f.store, f.capture, f.options);
+    const restored = load(f.store, saved.image, join(f.root, 'clean'));
+    expect(saved.report.excluded).toContain('.env');
+    expect(saved.report.count).toBe(2);
+    expect(readFileSync(join(restored.workspace, 'settings.json'), 'utf8')).not.toContain(secret);
+    expect(readFileSync(join(restored.workspace, 'notes.txt'), 'utf8')).not.toContain(secret);
+  });
+  test('corruption is rejected before a destination is published', () => {
+    const f = fixture();
+    const saved = saveCapture(f.store, f.capture, f.options).image;
+    const object = f.store.image(saved).native[0];
+    writeFileSync(f.store.objectPath(object), 'corrupt');
+    expect(() => load(f.store, saved, join(f.root, 'bad'))).toThrow('Corrupt object');
+    expect(readdirSync(f.root)).not.toContain('bad');
+  });
+  test.each(['..', '/tmp/escape', 'a/b', 'a\\b', '\0'])('rejects tree path %j', name => {
+    const f = fixture();
+    const saved = saveCapture(f.store, f.capture, f.options).image;
+    const tree = f.store.putJson({ kind: 'tree', entries: [{ name, kind: 'link', target: 'inside' }] });
+    const malicious = f.store.putJson({ ...f.store.image(saved), workspace: tree });
+    expect(() => load(f.store, malicious, join(f.root, 'bad'))).toThrow('Invalid path component');
+  });
+  test('rejects escaping symlinks and preserves safe links', () => {
+    const f = fixture();
+    symlinkSync('data.txt', join(f.workspace, 'safe'));
+    const saved = saveCapture(f.store, f.capture, f.options).image;
+    const restored = load(f.store, saved, join(f.root, 'safe-copy'));
+    expect(readFileSync(join(restored.workspace, 'safe'), 'utf8')).toBe('one\n');
+    symlinkSync('../../external', join(f.workspace, 'bad'));
+    expect(() => saveCapture(f.store, f.capture, f.options)).toThrow('External symbolic link');
+    const evilTree = f.store.putJson({ kind: 'tree', entries: [{ name: 'bad', kind: 'link', target: '/tmp' }] });
+    const malicious = f.store.putJson({ ...f.store.image(saved), workspace: evilTree });
+    expect(() => load(f.store, malicious, join(f.root, 'malicious'))).toThrow('Symbolic link escapes');
+    expect(readdirSync(f.root).filter(path => path.startsWith('.agenti-'))).toEqual([]);
+  });
+  test('an existing destination and published ref survive failed retries', () => {
+    const f = fixture();
+    const saved = saveCapture(f.store, f.capture, f.options).image;
+    load(f.store, saved, join(f.root, 'copy'));
+    expect(() => load(f.store, saved, join(f.root, 'copy'))).toThrow('Destination already exists');
+    expect(f.store.resolve('latest')).toBe(saved);
+    expect(() => f.store.publish('../escape', saved)).toThrow();
+  });
+  test('duplicate entries and unknown formats fail closed', () => {
+    const f = fixture();
+    const saved = saveCapture(f.store, f.capture, f.options).image;
+    const tree = f.store.putJson({ kind: 'tree', entries: [{ name: 'x', kind: 'link', target: 'data.txt' }, { name: 'x', kind: 'link', target: 'data.txt' }] });
+    expect(() => load(f.store, f.store.putJson({ ...f.store.image(saved), workspace: tree }), join(f.root, 'bad'))).toThrow('Duplicate');
+    expect(() => load(f.store, f.store.putJson({ ...f.store.image(saved), version: 99 }), join(f.root, 'bad'))).toThrow('Unsupported');
+  });
+  test('path mappings match boundaries and do not cascade', () => {
+    expect(relocateText('/a/file /ab/file /a', [['/a', '/target'], ['/target', '/other']])).toBe('/target/file /ab/file /target');
+  });
+  test('capture inside an unrelated ignored ancestor preserves local files', () => {
+    const f = fixture();
+    execFileSync('git', ['init', '-q', f.root]);
+    writeFileSync(join(f.root, '.gitignore'), '/source/\n');
+    const image = saveCapture(f.store, f.capture, f.options).image;
+    const result = load(f.store, image, join(f.root, 'restored'));
+    expect(readFileSync(join(result.workspace, 'AGENTS.md'), 'utf8')).toContain('project conventions');
+  });
+  test('compare-and-swap rejects a stale publisher and preserves the current ref', () => {
+    const f = fixture();
+    const first = saveCapture(f.store, f.capture, f.options).image;
+    writeFileSync(join(f.workspace, 'data.txt'), 'changed');
+    const second = saveCapture(f.store, f.capture, f.options).image;
+    expect(f.store.image(second).parent).toBe(first);
+    expect(() => f.store.publish('latest', first, first)).toThrow('Ref changed concurrently');
+    expect(f.store.resolve('latest')).toBe(second);
+    expect(saveCapture(f.store, f.capture, f.options).image).toBe(second);
+  });
+  test('rejects symlink ancestor traversal while keeping publication atomic', () => {
+    const f = fixture();
+    const saved = saveCapture(f.store, f.capture, f.options).image;
+    const tree = f.store.putJson({ kind: 'tree', entries: [
+      { name: 'x', kind: 'link', target: '.' },
+      { name: 'escape', kind: 'link', target: 'x/../outside' },
+    ] });
+    const malicious = f.store.putJson({ ...f.store.image(saved), workspace: tree });
+    expect(() => load(f.store, malicious, join(f.root, 'escaped'))).toThrow('Symbolic link escapes destination');
+    expect(readdirSync(f.root)).not.toContain('escaped');
+    symlinkSync('.', join(f.workspace, 'x'));
+    symlinkSync('x/../outside', join(f.workspace, 'escape'));
+    expect(() => saveCapture(f.store, f.capture, f.options)).toThrow('Symbolic link escapes destination');
+  });
+});

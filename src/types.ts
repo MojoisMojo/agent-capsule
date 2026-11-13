@@ -1,0 +1,42 @@
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type RecordValue = { [key: string]: Json };
+export type Harness = 'pi' | 'dsh';
+
+export interface Capture {
+  harness: Harness;
+  harnessVersion: string;
+  native: string;
+  context: RecordValue;
+  model: RecordValue;
+  notes: string[];
+  leafId?: string;
+}
+
+export interface FileNode {
+  kind: 'file';
+  mode: number;
+  chunks: string[];
+}
+
+export interface TreeNode {
+  kind: 'tree';
+  entries: { name: string; kind: 'file' | 'tree' | 'link'; id?: string; target?: string }[];
+}
+
+export interface Image {
+  kind: 'image';
+  version: 1;
+  harness: Harness;
+  harnessVersion: string;
+  cwd: string;
+  resourceRoot?: string;
+  workspace: string;
+  resources?: string;
+  native: string[];
+  view: { header: string; messages: string[]; model: string };
+  parent?: string;
+  branch?: string;
+  leafId?: string;
+  redactions: { count: number; excluded: string[] };
+  notes: string[];
+}

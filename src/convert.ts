@@ -1,0 +1,86 @@
+import { createHash } from 'node:crypto';
+import { canonical } from './store.ts';
+import type { Harness, Json, RecordValue } from './types.ts';
+
+const emptyUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+const identity = (value: unknown) => createHash('sha256').update(canonical(value)).digest('hex').slice(0, 32);
+const blocks = (value: Json): RecordValue[] => typeof value === 'string' ? [{ type: 'text', text: value }] : value as RecordValue[];
+
+function messagesOf(context: RecordValue): RecordValue[] {
+  const messages = [...context.messages as RecordValue[]];
+  if (context.systemPrompt || context.tools) messages.unshift({ role: 'system', content: context.systemPrompt ?? '', toolsAdded: context.tools ?? [], timestamp: 0 });
+  return messages;
+}
+
+export function convertSession(context: RecordValue, model: RecordValue, target: Harness, cwd: string, sessionId: string): { native: string; changes: string[] } {
+  const messages = messagesOf(context);
+  const changes = ['Effective history imported from source projection.', 'Target harness will assemble its current prompt and executable tool loadout.'];
+  const converted: RecordValue[] = [];
+  const stamp = '2000-01-01T00:00:00.000Z';
+  const jsonl = (rows: unknown[]) => `${rows.map(row => JSON.stringify(row)).join('\n')}\n`;
+  if (target === 'pi') {
+    let parentId: string | null = null;
+    for (const [index, message] of messages.entries()) {
+      const content = blocks(message.content);
+      const next: RecordValue = { ...message, content, timestamp: message.timestamp ?? 0 };
+      if (message.role === 'assistant') {
+        Object.assign(next, { usage: message.usage ?? emptyUsage, stopReason: message.stopReason ?? 'stop', api: message.api ?? 'openai-completions', provider: message.provider ?? model.provider ?? 'import', model: message.model ?? model.modelId ?? model.model ?? 'import' });
+      }
+      const id = identity([sessionId, index]);
+      converted.push({ type: 'message', id, parentId, timestamp: stamp, message: next });
+      parentId = id;
+    }
+    return { native: jsonl([{ type: 'session', version: 3, id: sessionId, timestamp: stamp, cwd }, ...converted]), changes };
+  }
+  let seq = 0;
+  const event = (type: string, data: RecordValue, surface = false) => {
+    converted.push({ type, seq: seq++, time: 0, data, ...(surface ? { surfaceOp: 'append' } : {}) });
+  };
+  event('turn/start', { turn: 1 });
+  let step = 1;
+  let stepOpen = false;
+  const pendingCalls = new Set<Json>();
+  const closeStep = () => {
+    event('step/end', { turn: 1, step });
+    step++;
+    stepOpen = false;
+  };
+  for (const [index, message] of messages.entries()) {
+    if (!stepOpen) {
+      event('step/start', { turn: 1, step });
+      stepOpen = true;
+    }
+    const id = identity([sessionId, index]);
+    let content = blocks(message.content);
+    if (message.role === 'system') {
+      const sections = message.sections as RecordValue | undefined;
+      if (sections) content = [...content, ...Object.values(sections).filter((value): value is string => typeof value === 'string').map(text => ({ type: 'text', text }))];
+      // Tool declarations are kept in the image; the target registry supplies executable tools.
+      if (content.length) event('system/message', { turn: 1, step, message: { id, role: 'system', source: { kind: 'system-prompt' }, content } }, true);
+    } else if (message.role === 'user') {
+      event('user/message', { id, role: 'user', source: { kind: 'user' }, content }, true);
+    } else if (message.role === 'assistant') {
+      content = content.map((block): RecordValue => {
+        if (block.type === 'text') return { type: 'text', text: block.text };
+        if (block.type === 'thinking') return { type: 'reasoning', text: block.thinking };
+        if (block.type === 'toolCall') return { type: 'tool-call', id: block.id, name: block.name, arguments: JSON.stringify(block.arguments) };
+        throw new Error(`Unsupported assistant block ${block.type}`);
+      });
+      event('assistant/message', { turn: 1, step, stream: [], message: { id, role: 'assistant', source: { kind: 'model', provider: message.provider ?? model.provider ?? 'import', model: message.model ?? model.modelId ?? model.model ?? 'import' }, content } }, true);
+      for (const block of content.filter(block => block.type === 'tool-call')) {
+        pendingCalls.add(block.id);
+        event('tool/call', { turn: 1, step, callId: block.id, name: block.name, arguments: block.arguments });
+      }
+      if (pendingCalls.size === 0) closeStep();
+    } else if (message.role === 'toolResult') {
+      if (!pendingCalls.delete(message.toolCallId)) throw new Error('Tool result has no matching historical call');
+      event('tool/result', { turn: 1, step, message: { id, role: 'tool', source: { kind: 'tool', callId: message.toolCallId }, toolCallId: message.toolCallId, isError: message.isError, content } }, true);
+      if (pendingCalls.size === 0) closeStep();
+    } else throw new Error(`Unsupported message role ${message.role}`);
+  }
+  if (pendingCalls.size) throw new Error('Historical tool calls remain unresolved');
+  if (stepOpen) closeStep();
+  event('turn/end', { turn: 1, reason: { kind: 'completed' } });
+  changes.push('Pi tool-call argument objects encoded as DSH JSON strings.', 'Thinking text retained as reasoning blocks; source signatures remain in the original image.');
+  return { native: jsonl([{ type: 'session', version: 4, id: sessionId, createdAt: 0, cwd, isSeeded: false, delegationDepth: 0 }, ...converted]), changes };
+}

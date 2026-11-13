@@ -1,0 +1,91 @@
+import { isAbsolute, relative, resolve, sep, dirname, join } from 'node:path';
+import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
+import type { Json } from './types.ts';
+
+export function inside(root: string, path: string): boolean {
+  const tail = relative(resolve(root), resolve(path));
+  return tail === '' || (!tail.startsWith(`..${sep}`) && tail !== '..' && !isAbsolute(tail));
+}
+
+export function assertContainedLink(root: string, path: string, target: string): void {
+  const boundary = realpathSync(root);
+  let current = join(boundary, relative(resolve(root), dirname(path)));
+  let pending = target.split(sep);
+  if (isAbsolute(target)) {
+    if (!inside(boundary, target)) throw new Error('Symbolic link escapes destination');
+    current = boundary;
+    pending = relative(boundary, target).split(sep);
+  }
+  let expansions = 0;
+  while (pending.length) {
+    const component = pending.shift()!;
+    if (!component || component === '.') continue;
+    if (component === '..') {
+      current = dirname(current);
+    } else {
+      const next = join(current, component);
+      let symbolic = false;
+      try { symbolic = lstatSync(next).isSymbolicLink(); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+      if (symbolic) {
+        if (++expansions > 40) throw new Error('Cyclic symbolic link');
+        const nested = readlinkSync(next);
+        if (isAbsolute(nested)) {
+          if (!inside(boundary, nested)) throw new Error('Symbolic link escapes destination');
+          current = boundary;
+          pending = [...relative(boundary, nested).split(sep), ...pending];
+        } else pending = [...nested.split(sep), ...pending];
+      } else current = next;
+    }
+    if (!inside(boundary, current)) throw new Error('Symbolic link escapes destination');
+  }
+}
+
+export function relocateText(text: string, mappings: [string, string][]): string {
+  const ordered = [...mappings].sort((a, b) => b[0].length - a[0].length);
+  if (!ordered.length) return text;
+  const pattern = ordered.map(([from]) => from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return text.replace(new RegExp(pattern, 'g'), (match: string, offset: number) => {
+    const next = text[offset + match.length];
+    if (next && !/[/\\\s"'`)\]},:;]/.test(next)) return match;
+    return ordered.find(([from]) => from === match)![1];
+  });
+}
+
+export function relocate(value: Json, mappings: [string, string][]): Json {
+  if (typeof value === 'string') return relocateText(value, mappings);
+  if (Array.isArray(value)) return value.map(item => relocate(item, mappings));
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, relocate(item, mappings)]));
+  }
+  return value;
+}
+
+export function scrubText(text: string): { text: string; count: number } {
+  let count = 0;
+  const clean = text.replace(/\bsk-[A-Za-z0-9_-]{20,}\b|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/g, () => {
+    count++;
+    return '[REDACTED]';
+  });
+  return { text: clean, count };
+}
+
+export function scrubJson(value: Json): { value: Json; count: number } {
+  if (typeof value === 'string') {
+    const result = scrubText(value);
+    return { value: result.text, count: result.count };
+  }
+  if (value === null || typeof value !== 'object') return { value, count: 0 };
+  let count = 0;
+  const entries = Object.entries(value).map(([key, item]) => {
+    if (/^(api[_-]?key|access[_-]?token|refresh[_-]?token|password|authorization|secret)$/i.test(key)
+      && typeof item === 'string' && item.length > 0) {
+      count++;
+      return [key, '[REDACTED]'];
+    }
+    const result = scrubJson(item);
+    count += result.count;
+    return [key, result.value];
+  });
+  return { value: Array.isArray(value) ? entries.map(([, item]) => item) as Json[] : Object.fromEntries(entries), count };
+}

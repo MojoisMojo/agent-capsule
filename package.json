@@ -1,0 +1,25 @@
+{
+  "name": "agenti",
+  "version": "0.1.0",
+  "description": "Content-addressed agent session images for DSH and Pi",
+  "type": "module",
+  "bin": {
+    "agenti": "src/cli.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "check": "tsc --noEmit",
+    "agenti": "bun src/cli.ts"
+  },
+  "engines": {
+    "bun": ">=1.4.4"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.3"
+  },
+  "license": "MIT"
+}
