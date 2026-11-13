@@ -50,6 +50,8 @@ export function saveCapture(store: Store, capture: Capture, options: Pick<SaveOp
   const context = cleanContext.value as RecordValue;
   if (!Array.isArray(context.messages)) throw new Error('Capture view must contain a messages array');
   const { messages, ...head } = context;
+  // Source prompt sections and tool-schema properties have meaningful insertion order.
+  const putView = (value: Json) => store.put(Buffer.from(JSON.stringify(value)));
   const workspaceId = snapshotTree(store, cwd, report);
   const resourcesId = options.resources ? snapshotTree(store, resolve(options.resources), report, 'resources') : undefined;
   const git = snapshotGit(store, cwd, report);
@@ -59,7 +61,7 @@ export function saveCapture(store: Store, capture: Capture, options: Pick<SaveOp
     ...(options.resources ? { resourceRoot: resolve(options.resources), resources: resourcesId } : {}),
     workspace: workspaceId, native,
     ...(git ? { git } : {}),
-    view: { header: store.putJson(head), messages: (messages as Json[]).map(message => store.putJson(message)), model: store.putJson(cleanModel.value) },
+    view: { header: putView(head), messages: (messages as Json[]).map(message => putView(message)), model: putView(cleanModel.value) },
     ...(options.parent ? { parent: store.resolve(options.parent) } : expected ? { parent: expected } : {}),
     redactions: report, notes: capture.notes,
     ...(capture.leafId ? { leafId: capture.leafId } : {}),

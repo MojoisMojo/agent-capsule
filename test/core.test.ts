@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { Store, saveCapture, load, fork, sync, type Capture } from '../src/index.ts';
-import { relocateText } from '../src/paths.ts';
+import { relocate, relocateText } from '../src/paths.ts';
 
 const directories: string[] = [];
 afterEach(() => { for (const path of directories.splice(0)) rmSync(path, { recursive: true, force: true }); });
@@ -119,6 +119,9 @@ describe('content-addressed images', () => {
   });
   test('path mappings match boundaries and do not cascade', () => {
     expect(relocateText('/a/file /ab/file /a', [['/a', '/target'], ['/target', '/other']])).toBe('/target/file /ab/file /target');
+    const argumentsJson = JSON.stringify({ path: '/a/file' }).replaceAll('/', '\\/');
+    const mapped = relocate({ arguments: argumentsJson }, [['/a', '/target']]) as { arguments: string };
+    expect(JSON.parse(mapped.arguments).path).toBe('/target/file');
   });
   test('capture inside an unrelated ignored ancestor preserves local files', () => {
     const f = fixture();
@@ -195,10 +198,15 @@ describe('content-addressed images', () => {
     const f = fixture();
     const git = (...args: string[]) => execFileSync('git', ['-C', f.workspace, ...args], { encoding: 'utf8' });
     git('init', '-q');
+    git('add', '.');
+    const monitor = join(f.workspace, 'monitor.sh');
+    writeFileSync(monitor, '#!/bin/sh\nprintf invoked > monitor-ran\n', { mode: 0o755 });
+    git('config', 'core.fsmonitor', monitor);
     git('config', 'credential.helper', '!echo private-credential');
     git('config', 'http.extraheader', 'Authorization: Bearer private-credential');
     git('remote', 'add', 'origin', 'https://user:private-credential@service.example/repo.git');
     const image = saveCapture(f.store, f.capture, f.options).image;
+    expect(readdirSync(f.workspace)).not.toContain('monitor-ran');
     const target = load(f.store, image, join(f.root, 'restored'));
     const config = readFileSync(join(target.workspace, '.git/config'), 'utf8');
     expect(config).not.toContain('private-credential');

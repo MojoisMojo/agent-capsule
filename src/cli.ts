@@ -6,10 +6,11 @@ import { statSync } from 'node:fs';
 import { Store, sync } from './store.ts';
 import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
+import { scrubText } from './paths.ts';
 
 const help = `agenti — portable agent session images
 
-agenti save --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE]
+agenti save --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID]
 agenti load IMAGE --store DIR --into DIR [--target pi|dsh]
 agenti fork IMAGE --store DIR [--ref NAME]
 agenti sync IMAGE --store DIR --to STORE [--ref NAME]
@@ -112,7 +113,7 @@ try {
   }
   console.log(JSON.stringify(result, null, 2));
 } catch (error) {
-  const detail = error instanceof Error ? error.message : String(error);
+  const detail = scrubText(error instanceof Error ? error.message : String(error)).text;
   console.error(JSON.stringify({ error: detail }));
   process.exitCode = 1;
 }

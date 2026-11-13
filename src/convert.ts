@@ -13,8 +13,12 @@ function messagesOf(context: RecordValue): RecordValue[] {
 }
 
 export function convertSession(context: RecordValue, model: RecordValue, target: Harness, cwd: string, sessionId: string): { native: string; changes: string[] } {
-  const messages = messagesOf(context);
+  let messages = messagesOf(context);
   const changes = ['Effective history imported from source projection.', 'Target harness will assemble its current prompt and executable tool loadout.'];
+  if (target === 'dsh' && typeof context.effectiveSystem === 'string') {
+    messages = [{ role: 'system', content: context.effectiveSystem }, ...messages.filter(message => message.role !== 'system')];
+    changes.push('Source prompt section updates folded into their current effective system text.');
+  }
   const converted: RecordValue[] = [];
   const stamp = '2000-01-01T00:00:00.000Z';
   const jsonl = (rows: unknown[]) => `${rows.map(row => JSON.stringify(row)).join('\n')}\n`;

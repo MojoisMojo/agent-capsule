@@ -16,14 +16,14 @@ export function snapshotTree(store: Store, root: string, report: { count: number
     const gitOptions: ExecFileSyncOptionsWithStringEncoding = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
     let repositoryRoot: string | undefined;
     try {
-      repositoryRoot = execFileSync('git', ['-C', absoluteRoot, 'rev-parse', '--show-toplevel'], gitOptions).trim();
+      repositoryRoot = execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', absoluteRoot, 'rev-parse', '--show-toplevel'], gitOptions).trim();
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('Git executable is required to detect workspace files');
       if (existsSync(join(absoluteRoot, '.git'))) throw new Error('Unable to read workspace Git metadata');
     }
     if (repositoryRoot && realpathSync(repositoryRoot) === realpathSync(absoluteRoot)) {
-        const output = execFileSync('git', ['-C', absoluteRoot, 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], gitOptions);
-        const staged = execFileSync('git', ['-C', absoluteRoot, 'ls-files', '--stage'], gitOptions);
+        const output = execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', absoluteRoot, 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], gitOptions);
+        const staged = execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', absoluteRoot, 'ls-files', '--stage'], gitOptions);
         if (staged.split('\n').some(line => line.startsWith('160000 '))) throw new Error('Git submodules require their own agent image capture');
         selected = new Set(output.split('\0').filter(Boolean));
         for (const file of [...selected]) {
@@ -102,7 +102,7 @@ function scrubGitConfig(text: string): { text: string; count: number } {
 export function snapshotGit(store: Store, workspace: string, report: { count: number; excluded: string[] }): string | undefined {
   if (!existsSync(join(workspace, '.git'))) return undefined;
   const gitOptions: ExecFileSyncOptionsWithStringEncoding = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
-  const git = (...args: string[]) => execFileSync('git', ['-C', workspace, ...args], gitOptions).trim();
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', workspace, ...args], gitOptions).trim();
   const directory = git('rev-parse', '--absolute-git-dir');
   const common = resolve(workspace, git('rev-parse', '--git-common-dir'));
   if (existsSync(join(common, 'objects/info/alternates'))) throw new Error('Git alternate object stores must be made self-contained before capture');

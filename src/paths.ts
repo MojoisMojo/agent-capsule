@@ -56,7 +56,16 @@ export function relocate(value: Json, mappings: [string, string][]): Json {
   if (typeof value === 'string') return relocateText(value, mappings);
   if (Array.isArray(value)) return value.map(item => relocate(item, mappings));
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, relocate(item, mappings)]));
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => {
+      if (key === 'arguments' && typeof item === 'string') {
+        try {
+          const parsed = JSON.parse(item) as Json;
+          const mapped = relocate(parsed, mappings);
+          if (JSON.stringify(parsed) !== JSON.stringify(mapped)) return [key, JSON.stringify(mapped)];
+        } catch { /* Preserve malformed historical arguments and map visible paths. */ }
+      }
+      return [key, relocate(item, mappings)];
+    }));
   }
   return value;
 }

@@ -19,6 +19,8 @@ if (harness === 'pi') {
   if (header.type !== 'session' || header.version !== 3) throw new Error('Pi capture requires native session format v3');
   const { buildSessionContext } = await source('packages/coding-agent/src/core/session-manager.ts');
   const { convertToLlm } = await source('packages/coding-agent/src/core/messages.ts');
+  const { getCurrentSystemMessage } = await source('packages/ai/src/utils/transcript.ts');
+  const { getSystemMessageText } = await source('packages/ai/src/utils/text.ts');
   if (leafId && !rows.slice(1).some(row => row.id === leafId)) throw new Error('Selected Pi leaf does not exist');
   const view = buildSessionContext(rows.slice(1), leafId);
   const conversation = view.messages.filter((message: { role: string }) => ['user', 'assistant', 'toolResult'].includes(message.role));
@@ -26,7 +28,9 @@ if (harness === 'pi') {
   if (last && (last.role !== 'assistant' || last.content.some((block: { type: string }) => block.type === 'toolCall'))) {
     throw new Error('Pi session is between turn checkpoints, retry after the turn completes');
   }
-  context = { messages: convertToLlm(view.messages) };
+  const projectedMessages = convertToLlm(view.messages);
+  const system = getCurrentSystemMessage(projectedMessages);
+  context = { messages: projectedMessages, effectiveSystem: system ? getSystemMessageText(system) : '' };
   model = { ...(view.model ?? {}), thinkingLevel: view.thinkingLevel };
   harnessVersion = JSON.parse(readFileSync(join(runtime, 'packages/coding-agent/package.json'), 'utf8')).version;
   notes.push('Captured persisted branch leaf; runtime-only prompt overrides require an explicit view.');
@@ -46,7 +50,7 @@ if (harness === 'pi') {
   const request = session.requestHeader() ?? { config: { provider: 'import', model: 'import' } };
   model = request.config;
   context = toPiContext({ ...request.config, messages: session.deriveMessages(), tools: request.tools, toolHistory: session.toolHistory() }, undefined,
-    (reason: string) => notes.push(reason));
+    (reason: string) => notes.push(reason), session.requestContext()?.systemPromptUpdate === 'in-history');
   harnessVersion = JSON.parse(readFileSync(join(runtime, 'packages/core/session/package.json'), 'utf8')).version;
 } else throw new Error('Unknown harness');
 if (context.messages.some((message: { role: string; content: unknown }) => message.content === undefined)) {
