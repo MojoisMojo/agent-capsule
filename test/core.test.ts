@@ -65,12 +65,14 @@ describe('content-addressed images', () => {
     writeFileSync(join(f.workspace, '.env'), `KEY=${secret}`);
     writeFileSync(join(f.workspace, 'settings.json'), JSON.stringify({ apiKey: secret, enabled: true }));
     writeFileSync(join(f.workspace, 'notes.txt'), `Example ${secret}`);
+    writeFileSync(join(f.workspace, 'private.pem'), '-----BEGIN PRIVATE KEY-----\nfixture-private-data\n-----END PRIVATE KEY-----\n');
     const saved = saveCapture(f.store, f.capture, f.options);
     const restored = load(f.store, saved.image, join(f.root, 'clean'));
     expect(saved.report.excluded).toContain('.env');
-    expect(saved.report.count).toBe(2);
+    expect(saved.report.count).toBe(3);
     expect(readFileSync(join(restored.workspace, 'settings.json'), 'utf8')).not.toContain(secret);
     expect(readFileSync(join(restored.workspace, 'notes.txt'), 'utf8')).not.toContain(secret);
+    expect(readFileSync(join(restored.workspace, 'private.pem'), 'utf8')).not.toContain('fixture-private-data');
   });
   test('corruption is rejected before a destination is published', () => {
     const f = fixture();
@@ -149,5 +151,58 @@ describe('content-addressed images', () => {
     symlinkSync('.', join(f.workspace, 'x'));
     symlinkSync('x/../outside', join(f.workspace, 'escape'));
     expect(() => saveCapture(f.store, f.capture, f.options)).toThrow('Symbolic link escapes destination');
+  });
+  test('restores Git HEAD, index, staged changes and untracked working files', () => {
+    const f = fixture();
+    const git = (...args: string[]) => execFileSync('git', ['-C', f.workspace, ...args], { encoding: 'utf8' });
+    git('init', '-q');
+    git('add', '.');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'initial');
+    writeFileSync(join(f.workspace, '.git/hooks/pre-commit'), '#!/bin/sh\nprintf verified > hook-ran\n', { mode: 0o755 });
+    writeFileSync(join(f.workspace, 'data.txt'), 'staged\n');
+    git('add', 'data.txt');
+    writeFileSync(join(f.workspace, 'AGENTS.md'), 'working change\n');
+    writeFileSync(join(f.workspace, 'untracked.txt'), 'untracked\n');
+    const expectedStatus = git('status', '--porcelain');
+    const saved = saveCapture(f.store, f.capture, f.options).image;
+    const restored = load(f.store, saved, join(f.root, 'restored'));
+    const actualStatus = execFileSync('git', ['-C', restored.workspace, 'status', '--porcelain'], { encoding: 'utf8' });
+    expect(actualStatus).toBe(expectedStatus);
+    expect(execFileSync('git', ['-C', restored.workspace, 'rev-parse', 'HEAD'], { encoding: 'utf8' })).toBe(git('rev-parse', 'HEAD'));
+    execFileSync('git', ['-C', restored.workspace, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'continued']);
+    expect(readFileSync(join(restored.workspace, 'hook-ran'), 'utf8')).toBe('verified');
+  });
+  test('linked worktrees become self-contained with their own branch and index', () => {
+    const f = fixture();
+    const git = (...args: string[]) => execFileSync('git', ['-C', f.workspace, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    git('init', '-q');
+    git('add', '.');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'initial');
+    const linked = join(f.root, 'linked');
+    git('worktree', 'add', '-b', 'linked-branch', linked);
+    writeFileSync(join(linked, 'data.txt'), 'linked change\n');
+    execFileSync('git', ['-C', linked, 'add', 'data.txt']);
+    const capture = { ...f.capture, native: f.capture.native.split(f.workspace).join(linked),
+      context: JSON.parse(JSON.stringify(f.capture.context).split(f.workspace).join(linked)) };
+    const image = saveCapture(f.store, capture, { ...f.options, workspace: linked }).image;
+    const target = load(f.store, image, join(f.root, 'restored'));
+    const targetGit = (...args: string[]) => execFileSync('git', ['-C', target.workspace, ...args], { encoding: 'utf8' });
+    expect(targetGit('branch', '--show-current').trim()).toBe('linked-branch');
+    expect(targetGit('status', '--porcelain')).toBe(execFileSync('git', ['-C', linked, 'status', '--porcelain'], { encoding: 'utf8' }));
+    expect(targetGit('rev-parse', '--git-common-dir').trim()).toBe('.git');
+  });
+  test('Git authentication settings are scrubbed while remotes remain usable', () => {
+    const f = fixture();
+    const git = (...args: string[]) => execFileSync('git', ['-C', f.workspace, ...args], { encoding: 'utf8' });
+    git('init', '-q');
+    git('config', 'credential.helper', '!echo private-credential');
+    git('config', 'http.extraheader', 'Authorization: Bearer private-credential');
+    git('remote', 'add', 'origin', 'https://user:private-credential@service.example/repo.git');
+    const image = saveCapture(f.store, f.capture, f.options).image;
+    const target = load(f.store, image, join(f.root, 'restored'));
+    const config = readFileSync(join(target.workspace, '.git/config'), 'utf8');
+    expect(config).not.toContain('private-credential');
+    expect(config).toContain('https://service.example/repo.git');
+    expect(readFileSync(join(f.workspace, '.git/config'), 'utf8')).toContain('private-credential');
   });
 });

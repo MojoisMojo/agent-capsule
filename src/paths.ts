@@ -63,7 +63,7 @@ export function relocate(value: Json, mappings: [string, string][]): Json {
 
 export function scrubText(text: string): { text: string; count: number } {
   let count = 0;
-  const clean = text.replace(/\bsk-[A-Za-z0-9_-]{20,}\b|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/g, () => {
+  const clean = text.replace(/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}\b|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/g, () => {
     count++;
     return '[REDACTED]';
   });

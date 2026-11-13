@@ -86,7 +86,7 @@ The target harness assembles its prompt and executable tool loadout when resumed
 
 SHA-256 objects hold directory trees, chunked files, segmented native logs, and individual projected messages. JSON image roots connect those objects. Named refs publish complete snapshots atomically with compare-and-swap conflict detection. Repeated saves reuse unchanged content, and repeated syncs transfer zero object bytes.
 
-Workspace files preserve executable permissions and internal symbolic links. Git-root captures use tracked and nonignored untracked files. Named credential files are excluded, and common text credentials are redacted with counts reported in the image. Workspace contents, resources, and the native log all participate in the snapshot.
+Workspace files preserve executable permissions and internal symbolic links. Git captures retain HEAD, objects, index, refs, reflogs, and active hooks together with tracked and nonignored untracked files. A linked worktree restores as a self-contained repository with its selected branch and staged state. Git authentication settings and URL credentials are removed, and common text credentials are redacted with counts reported in the image. Workspace contents, selected resources, and the native log all participate in the snapshot.
 
 ## Verification
 

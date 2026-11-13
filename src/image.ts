@@ -5,7 +5,7 @@ import { Store, canonical } from './store.ts';
 import { captureSession } from './adapter.ts';
 import { convertSession } from './convert.ts';
 import { inside, relocate, scrubJson } from './paths.ts';
-import { restoreTree, snapshotTree } from './tree.ts';
+import { restoreTree, snapshotGit, snapshotTree } from './tree.ts';
 import type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
 
 export interface SaveOptions {
@@ -51,12 +51,14 @@ export function saveCapture(store: Store, capture: Capture, options: Pick<SaveOp
   if (!Array.isArray(context.messages)) throw new Error('Capture view must contain a messages array');
   const { messages, ...head } = context;
   const workspaceId = snapshotTree(store, cwd, report);
-  const resourcesId = options.resources ? snapshotTree(store, resolve(options.resources), report, true) : undefined;
+  const resourcesId = options.resources ? snapshotTree(store, resolve(options.resources), report, 'resources') : undefined;
+  const git = snapshotGit(store, cwd, report);
   if (sourceBytes && !readFileSync(options.session).equals(sourceBytes)) throw new Error('Session changed during capture, retry after flush');
   const image: Image = {
     kind: 'image', version: 1, harness: capture.harness, harnessVersion: capture.harnessVersion, cwd,
     ...(options.resources ? { resourceRoot: resolve(options.resources), resources: resourcesId } : {}),
     workspace: workspaceId, native,
+    ...(git ? { git } : {}),
     view: { header: store.putJson(head), messages: (messages as Json[]).map(message => store.putJson(message)), model: store.putJson(cleanModel.value) },
     ...(options.parent ? { parent: store.resolve(options.parent) } : expected ? { parent: expected } : {}),
     redactions: report, notes: capture.notes,
@@ -154,6 +156,7 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
   mkdirSync(staging, { mode: 0o700 });
   try {
     restoreTree(store, image.workspace, join(staging, 'workspace'));
+    if (image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings);
     if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings);
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });

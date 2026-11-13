@@ -116,6 +116,7 @@ export class Store {
         const image = this.image(id);
         visit(image.workspace, 'tree', next);
         if (image.resources) visit(image.resources, 'tree', next);
+        if (image.git) visit(image.git, 'tree', next);
         for (const chunk of image.native) visit(chunk, 'blob', next);
         visit(image.view.header, 'blob', next);
         visit(image.view.model, 'blob', next);

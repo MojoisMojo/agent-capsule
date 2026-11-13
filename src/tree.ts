@@ -9,23 +9,27 @@ const CHUNK_BYTES = 1024 * 1024;
 const excludedDirectories = new Set(['.git', 'node_modules', '.agenti', '__pycache__']);
 const excludedFiles = new Set(['auth.json', 'credentials.json', '.DS_Store', 'session.lock']);
 
-export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[] }, resources = false): string {
+export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[] }, scope: 'workspace' | 'resources' | 'git' = 'workspace'): string {
   const absoluteRoot = resolve(root);
   let selected: Set<string> | undefined;
-  if (!resources) {
+  if (scope === 'workspace') {
+    const gitOptions: ExecFileSyncOptionsWithStringEncoding = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
+    let repositoryRoot: string | undefined;
     try {
-      const gitOptions: ExecFileSyncOptionsWithStringEncoding = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
-      const repositoryRoot = execFileSync('git', ['-C', absoluteRoot, 'rev-parse', '--show-toplevel'], gitOptions).trim();
-      if (realpathSync(repositoryRoot) === realpathSync(absoluteRoot)) {
+      repositoryRoot = execFileSync('git', ['-C', absoluteRoot, 'rev-parse', '--show-toplevel'], gitOptions).trim();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('Git executable is required to detect workspace files');
+      if (existsSync(join(absoluteRoot, '.git'))) throw new Error('Unable to read workspace Git metadata');
+    }
+    if (repositoryRoot && realpathSync(repositoryRoot) === realpathSync(absoluteRoot)) {
         const output = execFileSync('git', ['-C', absoluteRoot, 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], gitOptions);
+        const staged = execFileSync('git', ['-C', absoluteRoot, 'ls-files', '--stage'], gitOptions);
+        if (staged.split('\n').some(line => line.startsWith('160000 '))) throw new Error('Git submodules require their own agent image capture');
         selected = new Set(output.split('\0').filter(Boolean));
         for (const file of [...selected]) {
           let directory = dirname(file);
           while (directory !== '.') { selected.add(directory); directory = dirname(directory); }
         }
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('Git executable is required to detect workspace files');
     }
   }
   const hasSelected = (path: string) => !selected || selected.has(path);
@@ -35,7 +39,8 @@ export function snapshotTree(store: Store, root: string, report: { count: number
       const path = join(directory, name);
       const local = relative(absoluteRoot, path).split('\\').join('/');
       const before = lstatSync(path);
-      if (excludedDirectories.has(name) || (resources && name === 'sessions') || excludedFiles.has(name)
+      if (excludedDirectories.has(name) || (scope === 'resources' && name === 'sessions') || excludedFiles.has(name)
+        || (scope === 'git' && (['worktrees', 'gitdir', 'commondir'].includes(name) || name.endsWith('.lock') || name.endsWith('.sample')))
         || (name === '.env' || (name.startsWith('.env.') && name !== '.env.example'))) {
         report.excluded.push(local);
         continue;
@@ -57,7 +62,7 @@ export function snapshotTree(store: Store, root: string, report: { count: number
         }
         const text = bytes.toString('utf8');
         if (!bytes.includes(0) && Buffer.from(text).equals(bytes)) {
-          let sanitized = scrubText(text);
+          let sanitized = scope === 'git' && name.startsWith('config') ? scrubGitConfig(text) : scrubText(text);
           if (basename(path).endsWith('.json')) {
             try {
               const result = scrubJson(JSON.parse(text) as Json);
@@ -75,6 +80,38 @@ export function snapshotTree(store: Store, root: string, report: { count: number
     return store.putJson({ kind: 'tree', entries } satisfies TreeNode);
   };
   return visit(absoluteRoot);
+}
+
+function scrubGitConfig(text: string): { text: string; count: number } {
+  let count = 0;
+  let credentialSection = false;
+  const lines = text.split('\n').filter(line => {
+    const section = line.match(/^\s*\[([^\]]+)\]/);
+    if (section) credentialSection = /^credential(?:\s|$)/i.test(section[1]);
+    if (credentialSection || /^\s*(extraheader|sshcommand|password|token|apikey)\s*=/i.test(line)) {
+      count++;
+      return false;
+    }
+    return true;
+  });
+  const urls = lines.join('\n').replace(/(https?:\/\/)[^\s/@]+@/g, (_match, protocol) => { count++; return protocol; });
+  const result = scrubText(urls);
+  return { text: result.text, count: count + result.count };
+}
+
+export function snapshotGit(store: Store, workspace: string, report: { count: number; excluded: string[] }): string | undefined {
+  if (!existsSync(join(workspace, '.git'))) return undefined;
+  const gitOptions: ExecFileSyncOptionsWithStringEncoding = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
+  const git = (...args: string[]) => execFileSync('git', ['-C', workspace, ...args], gitOptions).trim();
+  const directory = git('rev-parse', '--absolute-git-dir');
+  const common = resolve(workspace, git('rev-parse', '--git-common-dir'));
+  if (existsSync(join(common, 'objects/info/alternates'))) throw new Error('Git alternate object stores must be made self-contained before capture');
+  const first = snapshotTree(store, common, report, 'git');
+  if (realpathSync(common) === realpathSync(directory)) return first;
+  const local = snapshotTree(store, directory, report, 'git');
+  const merged = new Map(store.json<TreeNode>(first).entries.map(entry => [entry.name, entry]));
+  for (const entry of store.json<TreeNode>(local).entries) merged.set(entry.name, entry);
+  return store.putJson({ kind: 'tree', entries: [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')) } satisfies TreeNode);
 }
 
 export function restoreTree(store: Store, treeId: string, root: string, mappings: [string, string][] = []): void {

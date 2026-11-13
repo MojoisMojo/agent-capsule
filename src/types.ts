@@ -32,6 +32,7 @@ export interface Image {
   resourceRoot?: string;
   workspace: string;
   resources?: string;
+  git?: string;
   native: string[];
   view: { header: string; messages: string[]; model: string };
   parent?: string;
