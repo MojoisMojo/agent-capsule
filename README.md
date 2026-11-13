@@ -13,7 +13,7 @@ bun install
 bun run agenti --help
 ```
 
-Capture uses an installed upstream source checkout supplied through `--runtime`. The integration suite uses DSH `0.2.2-rc.3` at `39163dd` and Pi `1.5.2` at `90ed3e3`.
+Capture uses an installed upstream source checkout supplied through `--runtime`. The integration suite uses DSH `0.2.2-rc.3` at `39163dd` and Pi `1.5.2` at `90ed3e3`. [DSH source](https://github.com/deepseek-ai/deepseek-harness/tree/39163dd30f703a79079e2d2446545cff3c453738), [Pi source](https://github.com/earendil-works/pi/tree/90ed3e3b14b58c48193a467e4d5af035570ce56d)
 
 ## Save and load
 
@@ -96,6 +96,20 @@ bun test
 ```
 
 Run the upstream integration tests with prepared source checkouts.
+
+In each upstream checkout, install its dependencies with `bun install --ignore-scripts`. For the Pi SDK runtime, prepare the model data from its `packages/ai` directory.
+
+```sh
+bun catalog/generate.ts --strict --data-only
+```
+
+For the DSH runtime, build its session-lock addon from the DSH checkout using Node with N-API development headers and a C compiler.
+
+```sh
+node --import tsx native/system/scripts/build.ts --host-addon-only
+```
+
+Then run from the agenti checkout.
 
 ```sh
 AGENTI_PI_RUNTIME=/path/to/pi \
