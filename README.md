@@ -1,124 +1,138 @@
-# agenti
+# Agent Go
 
-Save an agent session as a content-addressed image, restore it in a new workspace, and continue working.
+[English](README.md) · [简体中文](README.zh-CN.md)
 
-agenti captures native session history, the effective conversation view, workspace files, and selected resources. Its DSH and Pi adapters use the harness's own session projection. Migration commands perform local file operations with zero model calls.
+![Agent Go laptop and phone product concept](docs/assets/agent-go-hero.png)
 
-## Setup
+Agent Go saves a working agent session and restores it in another workspace, device, or harness. **Agent migration** is the underlying technology. **Agent Go** is the product and CLI.
 
-Install Bun 1.4.4 or later, then run from this checkout. [Bun](https://bun.sh)
+Capture conversation history, the effective model view, workspace files, Git state, skills, and selected memory resources. Continue through the target harness's normal session and tool lifecycle. The migration commands make **zero model calls**.
+
+## What you can do
+
+| Command | Operation |
+| --- | --- |
+| `save` | Capture a durable Pi or DeepSeek Harness session as an agent image |
+| `load` | Restore an image into a fresh workspace, with optional cross-harness import |
+| `fork` | Branch a saved agent with shared immutable objects and a new session identity |
+| `sync` | Transfer missing objects, or watch successive persisted checkpoints |
+| `migrate` | Capture, transfer, and restore in one operation |
+| `inspect` | Read image metadata and capture reports |
+
+Images use SHA-256 objects, directory trees, chunked files, segmented native logs, and per-message views. Repeated syncs transfer zero object bytes. Git captures retain HEAD, objects, index, refs, reflogs, active hooks, and working files. A linked worktree restores as a self-contained repository.
+
+## Get started
+
+Install [Bun 1.4.4 or later](https://bun.sh), then run from this checkout.
 
 ```sh
 bun install
-bun run agenti --help
+bun run agent-go --help
 ```
 
-Capture uses an installed upstream source checkout supplied through `--runtime`. The integration suite uses DSH `0.2.2-rc.3` at `39163dd` and Pi `1.5.2` at `90ed3e3`. [DSH source](https://github.com/deepseek-ai/deepseek-harness/tree/39163dd30f703a79079e2d2446545cff3c453738), [Pi source](https://github.com/earendil-works/pi/tree/90ed3e3b14b58c48193a467e4d5af035570ce56d)
+`agent-go` is the primary CLI. The `agenti` command remains available as a compatibility alias. Existing v1 images use the same format.
 
-## Save and load
+### Prepare a harness runtime
 
-Wait for the session to become idle and flush its persistent state. Select the workspace and resource directory containing the instructions, skills, memory files, or configuration used by the session.
+Capture uses an installed upstream source checkout supplied with `--runtime`. The tested versions are pinned below.
 
-```sh
-bun run agenti save \
-  --harness pi \
-  --runtime /path/to/pi \
-  --session /path/to/session.jsonl \
-  --workspace /path/to/project \
-  --resources /path/to/session-resources \
-  --store /path/to/images \
-  --ref writing-agent
+| Harness | Version | Source commit |
+| --- | --- | --- |
+| Pi | 1.5.2 | [90ed3e3](https://github.com/earendil-works/pi/tree/90ed3e3b14b58c48193a467e4d5af035570ce56d) |
+| DeepSeek Harness | 0.2.2-rc.3 | [39163dd](https://github.com/deepseek-ai/deepseek-harness/tree/39163dd30f703a79079e2d2446545cff3c453738) |
 
-bun run agenti load writing-agent \
-  --store /path/to/images \
-  --into /path/to/restored
-```
-
-The target directory contains `workspace/`, selected `resources/`, native session state, and `recovery.json`. That descriptor records the session ID, resume path, path mappings, credential redactions, and import transformations.
-
-For Pi, enter the restored workspace and pass the session path to `pi --session`. For DSH, point the JSONL persistence backend at the restored `state/` directory and resume the recorded session ID. Supply authentication through the target harness's normal configuration.
-
-DSH captures accept plaintext and Zstandard-compressed v4 session files. Pi captures use v3 session files. `--leaf ENTRY_ID` selects a Pi branch while retaining the full native tree. An optional `--view FILE` supplies a runtime-exported context with a `messages` array for cross-harness projection. The restored `view.json` makes that context available to runtime integrations.
-
-## Fork
-
-A fork shares immutable objects and assigns a new native session identity on restoration.
-
-```sh
-bun run agenti fork writing-agent --store /path/to/images --ref experiment
-bun run agenti load experiment --store /path/to/images --into /path/to/experiment
-```
-
-## Sync and migrate
-
-Transfer a saved image to another filesystem store. Only missing objects are copied.
-
-```sh
-bun run agenti sync writing-agent \
-  --store /path/to/images --to /mounted/target/images --ref writing-agent
-```
-
-Capture and synchronize successive persisted turn checkpoints while a session evolves. Watch mode retries while a log is between completed turns and publishes when the next checkpoint arrives.
-
-```sh
-bun run agenti sync \
-  --harness pi --runtime /path/to/pi \
-  --session /path/to/session.jsonl --workspace /path/to/project \
-  --resources /path/to/session-resources \
-  --store /path/to/images --to /mounted/target/images \
-  --ref writing-agent --watch --interval 1000
-```
-
-`migrate` performs save, transfer, and restore in one command. Select the target harness to import an effective conversation into its native session format.
-
-```sh
-bun run agenti migrate \
-  --harness pi --runtime /path/to/pi \
-  --session /path/to/session.jsonl --workspace /path/to/project \
-  --resources /path/to/session-resources \
-  --store /path/to/images --to /mounted/target/images \
-  --into /mounted/target/continued --target dsh
-```
-
-The target harness assembles its prompt and executable tool loadout when resumed. Cross-harness transformations are recorded in `recovery.json`.
-
-## Image storage
-
-SHA-256 objects hold directory trees, chunked files, segmented native logs, and individual projected messages. JSON image roots connect those objects. Named refs publish complete snapshots atomically with compare-and-swap conflict detection. Repeated saves reuse unchanged content, and repeated syncs transfer zero object bytes.
-
-Workspace files preserve executable permissions and internal symbolic links. Git captures retain HEAD, objects, index, refs, reflogs, and active hooks together with tracked and nonignored untracked files. A linked worktree restores as a self-contained repository with its selected branch and staged state. Git authentication settings and URL credentials are removed, and common text credentials are redacted with counts reported in the image. Workspace contents, selected resources, and the native log all participate in the snapshot.
-
-## Verification
-
-```sh
-bun run check
-bun test
-```
-
-Run the upstream integration tests with prepared source checkouts.
-
-In each upstream checkout, install its dependencies with `bun install --ignore-scripts`. For the Pi SDK runtime, prepare the model data from its `packages/ai` directory.
+In each upstream checkout, run `bun install --ignore-scripts`. For Pi, generate model data from its `packages/ai` directory.
 
 ```sh
 bun catalog/generate.ts --strict --data-only
 ```
 
-For the DSH runtime, build its session-lock addon from the DSH checkout using Node with N-API development headers and a C compiler.
+For DSH, build its session-lock addon from the DSH root with Node, N-API development headers, and a C compiler.
 
 ```sh
 node --import tsx native/system/scripts/build.ts --host-addon-only
 ```
 
-Then run from the agenti checkout.
+### Save and resume
+
+Wait for the source session to become idle and flush its persistent state. Select the resource directory containing the instructions, skills, memory files, or configuration used by the session.
 
 ```sh
-AGENTI_PI_RUNTIME=/path/to/pi \
-AGENTI_DSH_RUNTIME=/path/to/deepseek-harness \
+bun run agent-go save \
+  --harness pi --runtime /path/to/pi \
+  --session /path/to/session.jsonl \
+  --workspace /path/to/project --resources /path/to/resources \
+  --store /path/to/images --ref paper-agent
+
+bun run agent-go load paper-agent \
+  --store /path/to/images --into /path/to/restored
+```
+
+The restored directory contains `workspace/`, selected `resources/`, native `state/`, `view.json`, and `recovery.json`. The recovery descriptor provides the session ID, resume path, path mappings, redaction counts, and import transformations.
+
+For Pi, enter the restored workspace and use `pi --session` with the recorded session path. For DSH, point its JSONL persistence backend at the restored `state/` directory and resume the recorded session ID. Authentication comes from the target harness's normal configuration.
+
+DSH capture accepts plaintext and Zstandard-compressed v4 sessions. Pi uses v3 sessions. `--leaf ENTRY_ID` captures a selected Pi branch while retaining the full tree. `--view FILE` accepts a runtime-exported context with a `messages` array for cross-harness projection.
+
+## Branch and move an agent
+
+```sh
+bun run agent-go fork paper-agent --store /path/to/images --ref experiment
+bun run agent-go load experiment --store /path/to/images --into /path/to/experiment
+```
+
+Transfer an image to a filesystem store on a mounted target device. Only missing objects are copied.
+
+```sh
+bun run agent-go sync paper-agent \
+  --store /path/to/images --to /mounted/target/images --ref paper-agent
+```
+
+Capture and synchronize a session as durable turn checkpoints arrive.
+
+```sh
+bun run agent-go sync \
+  --harness pi --runtime /path/to/pi \
+  --session /path/to/session.jsonl --workspace /path/to/project \
+  --resources /path/to/resources \
+  --store /path/to/images --to /mounted/target/images \
+  --ref paper-agent --watch --interval 1000
+```
+
+Migrate directly from Pi to DSH. The target assembles its current system prompt and executable tools when resumed, and records history transformations in `recovery.json`.
+
+```sh
+bun run agent-go migrate \
+  --harness pi --runtime /path/to/pi \
+  --session /path/to/session.jsonl --workspace /path/to/project \
+  --resources /path/to/resources \
+  --store /path/to/images --to /mounted/target/images \
+  --into /mounted/target/continued --target dsh
+```
+
+## Verify a migration
+
+The suite creates sessions through real Pi and DSH loops, saves through the CLI, restores into fresh directories, compares the next HTTP payload after explicit path mapping, and executes file-modifying tools. It covers compaction, historical branches, forks, cross-harness imports, Git/worktrees, corruption, path containment, credentials, and incremental sync.
+
+```sh
+bun run check
+AGENT_GO_PI_RUNTIME=/path/to/pi \
+AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
 bun test
 ```
 
-The suite creates multi-turn sessions through the real harness loops, captures them through the CLI, restores into fresh directories, compares the next HTTP requests after explicit path mapping, and executes a file-modifying tool. It also checks forks, both cross-harness directions, object integrity, incremental transfer, credential redaction, and filesystem containment.
+The maintained benchmark contains the 10 easiest and 10 hardest cases under a documented ranking of Letta's public Context-Bench filesystem suite. It exercises Pi → Pi, DSH → DSH, and both cross-harness directions. Deterministic replay checks request and state preservation. Live trials separately record original-question answers before and after migration. [Benchmark, selection method and results](benchmark/README.md)
+
+## Technical reports
+
+- [Agent migration on Pi](docs/reports/pi-migration.md)
+- [Agent migration on DeepSeek Harness](docs/reports/dsh-migration.md)
+- [Cross-device and cross-harness migration](docs/reports/cross-platform-migration.md)
+
+## Product design
+
+Explore the laptop session library, phone continuation, destination selection, and fork workflow in the [interactive product concepts](docs/design/index.html).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Agent Go is MIT licensed. The vendored Letta Context-Bench questions and synthetic files use Apache-2.0, with their original license and source attribution in [benchmark/NOTICE.md](benchmark/NOTICE.md).

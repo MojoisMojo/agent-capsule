@@ -1,0 +1,138 @@
+# Agent Go
+
+[English](README.md) · [简体中文](README.zh-CN.md)
+
+![Agent Go 的 laptop 与手机产品概念](docs/assets/agent-go-hero-zh.png)
+
+Agent Go 保存已经形成工作状态的 agent 会话，并在另一工作区、设备或 harness 中恢复。**Agent Migration** 是底层技术，**Agent Go** 是产品与 CLI 名称。
+
+镜像包含对话历史、有效模型视图、工作文件、Git 状态、技能和选定的记忆资源。恢复后通过目标 harness 的正常会话与工具机制继续执行。迁移命令全程 **零模型调用**。
+
+## 核心操作
+
+| 命令 | 操作 |
+| --- | --- |
+| `save` | 将已持久化的 Pi 或 DeepSeek Harness 会话保存为 agent image |
+| `load` | 恢复到全新工作区，可选择导入另一 harness |
+| `fork` | 共享不可变对象，派生具有新会话身份的分支 |
+| `sync` | 传输缺失对象，或持续跟踪已落盘的检查点 |
+| `migrate` | 一次完成捕获、传输与恢复 |
+| `inspect` | 查看镜像元数据和捕获报告 |
+
+镜像使用 SHA-256 对象库、目录树、文件分块、原生日志分段和逐条消息视图。重复同步传输零对象字节。Git 快照保留 HEAD、objects、index、refs、reflog、活跃 hooks 和工作文件。Linked worktree 在目标恢复为独立仓库。
+
+## 开始使用
+
+安装 [Bun 1.4.4 或更新版本](https://bun.sh)，从本项目 checkout 执行。
+
+```sh
+bun install
+bun run agent-go --help
+```
+
+`agent-go` 是主入口，原有 `agenti` 命令作为兼容别名保留。已有 v1 镜像继续使用相同格式。
+
+### 准备 harness 运行时
+
+捕获通过 `--runtime` 使用已安装依赖的上游源码 checkout。以下版本已用于测试。
+
+| Harness | 版本 | 源码提交 |
+| --- | --- | --- |
+| Pi | 1.5.2 | [90ed3e3](https://github.com/earendil-works/pi/tree/90ed3e3b14b58c48193a467e4d5af035570ce56d) |
+| DeepSeek Harness | 0.2.2-rc.3 | [39163dd](https://github.com/deepseek-ai/deepseek-harness/tree/39163dd30f703a79079e2d2446545cff3c453738) |
+
+在各上游 checkout 中运行 `bun install --ignore-scripts`。Pi 需要在其 `packages/ai` 目录生成模型数据。
+
+```sh
+bun catalog/generate.ts --strict --data-only
+```
+
+DSH 需要 Node、N-API 开发头和 C 编译器。从 DSH 源码根构建 session-lock addon。
+
+```sh
+node --import tsx native/system/scripts/build.ts --host-addon-only
+```
+
+### 保存与接续
+
+先等待源会话 idle，并完成持久状态 flush。资源目录应覆盖当前会话使用的指令、技能、记忆文件或配置。
+
+```sh
+bun run agent-go save \
+  --harness pi --runtime /path/to/pi \
+  --session /path/to/session.jsonl \
+  --workspace /path/to/project --resources /path/to/resources \
+  --store /path/to/images --ref paper-agent
+
+bun run agent-go load paper-agent \
+  --store /path/to/images --into /path/to/restored
+```
+
+目标包含 `workspace/`、选定的 `resources/`、原生 `state/`、`view.json` 和 `recovery.json`。恢复描述提供会话 ID、接续路径、路径映射、凭据擦除数量和导入转换记录。
+
+Pi 在恢复后的工作区中，使用 `pi --session` 指向记录的原生会话路径。DSH 将 JSONL persistence backend 指向恢复后的 `state/`，再按记录的 session ID 恢复。认证通过目标 harness 的正常配置提供。
+
+DSH 捕获支持明文与 Zstandard 压缩的 v4 会话，Pi 使用 v3 会话。`--leaf ENTRY_ID` 选定 Pi 分支并保留完整树。`--view FILE` 接收包含 `messages` 数组的运行时导出视图，供跨 harness 投影使用。
+
+## 派生与迁移
+
+```sh
+bun run agent-go fork paper-agent --store /path/to/images --ref experiment
+bun run agent-go load experiment --store /path/to/images --into /path/to/experiment
+```
+
+将镜像同步到挂载的目标设备文件存储，仅复制缺失对象。
+
+```sh
+bun run agent-go sync paper-agent \
+  --store /path/to/images --to /mounted/target/images --ref paper-agent
+```
+
+随着会话完成持久化检查点，持续捕获并同步版本。
+
+```sh
+bun run agent-go sync \
+  --harness pi --runtime /path/to/pi \
+  --session /path/to/session.jsonl --workspace /path/to/project \
+  --resources /path/to/resources \
+  --store /path/to/images --to /mounted/target/images \
+  --ref paper-agent --watch --interval 1000
+```
+
+以下命令直接从 Pi 迁往 DSH。目标在接续时组装当前系统提示词和可执行工具，历史转换记录写入 `recovery.json`。
+
+```sh
+bun run agent-go migrate \
+  --harness pi --runtime /path/to/pi \
+  --session /path/to/session.jsonl --workspace /path/to/project \
+  --resources /path/to/resources \
+  --store /path/to/images --to /mounted/target/images \
+  --into /mounted/target/continued --target dsh
+```
+
+## 验证迁移
+
+测试通过真实 Pi 和 DSH loop 创建会话，使用 CLI 保存并恢复到新目录。在显式路径映射后比较下一轮 HTTP payload，并执行实际修改文件的工具。覆盖 compaction、历史分支、fork、异构导入、Git/worktree、对象损坏、路径边界、凭据擦除和增量同步。
+
+```sh
+bun run check
+AGENT_GO_PI_RUNTIME=/path/to/pi \
+AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
+bun test
+```
+
+项目维护的 benchmark 按公开规则，从 Letta Context-Bench 文件系统套件中选出最简单和最难各 10 题。覆盖 Pi → Pi、DSH → DSH 及两个异构方向。确定性 replay 检查请求与状态保留，live 实验另行记录原题在迁移前后的答案。[基准、选择依据与结果](benchmark/README.md)
+
+## 技术报告
+
+- [Pi 上的 Agent Migration](docs/reports/pi-migration.md)
+- [DeepSeek Harness 上的 Agent Migration](docs/reports/dsh-migration.md)
+- [跨设备、跨 harness 的 Agent Migration](docs/reports/cross-platform-migration.md)
+
+## 产品设计
+
+在[交互产品概念](docs/design/index.html)中浏览 laptop 会话库、手机接续、目标设备选择和 fork 工作流。
+
+## 许可证
+
+Agent Go 使用 MIT 许可证。随项目维护的 Letta Context-Bench 问题与合成文件使用 Apache-2.0，原始许可和来源见 [benchmark/NOTICE.md](benchmark/NOTICE.md)。

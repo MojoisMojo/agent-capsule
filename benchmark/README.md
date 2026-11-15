@@ -62,6 +62,8 @@ bun benchmark/run.ts --mode live \
 
 The model performs the initial investigation, then separately finishes the original question from each un-migrated or restored checkpoint. Each trial writes a bare answer to `answer.txt`. The coordinator compares it with the original `ground_truth` using normalized exact match, ignoring case, whitespace, commas, currency symbols and terminal sentence punctuation. Raw final responses and written answers are retained in the result report.
 
+Question-level annotations are maintained alongside the original inputs. Case `letta-fs-006` has an anchor owner with addresses in both Oklahoma and South Dakota. Considering the first listed state produces the original gold answer; considering the union produces another oldest maximum-vehicle owner. The original gold and strict scores are preserved, with both interpretations recorded in [annotations.json](context-bench/annotations.json).
+
 Migration checks and task-answer scores are separate fields. For homogeneous migration, the first next-turn HTTP body is compared exactly after explicit root mapping. Later requests can vary as live inference generates fresh tool calls. For heterogeneous migration, the target uses its own prompt and tool declaration, while the checks observe original-question retention, data integrity and actual target tool execution.
 
 Model requests occur during investigation and task continuation. Agent Go save/load operations use local deterministic workers and make zero model calls.
