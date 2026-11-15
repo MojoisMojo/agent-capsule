@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { Store } from '../src/store.ts';
 
 const [runtimePath, packagePath, temporaryPath] = process.argv.slice(2);
@@ -44,11 +46,17 @@ assert(installed.packages.some((entry: string | { source: string }) =>
 const payloads: any[] = [];
 let responseIndex = 0;
 let plan: Array<'text' | 'write'> = ['text'];
-const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
-  payloads.push(await request.json());
-  const response = plan[responseIndex++];
-  if (!response) return new Response('Unexpected inference request', { status: 500 });
-  const tool = response === 'write';
+const server = createServer(async (request, response) => {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(Buffer.from(chunk));
+  payloads.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+  const planned = plan[responseIndex++];
+  if (!planned) {
+    response.writeHead(500);
+    response.end('Unexpected inference request');
+    return;
+  }
+  const tool = planned === 'write';
   const delta = tool
     ? { role: 'assistant', tool_calls: [{ index: 0, id: 'write-after-resume', type: 'function', function: {
       name: 'write', arguments: JSON.stringify({ path: 'continued.txt', content: 'MARKER-ORCHID continued in the active workspace\n' }),
@@ -56,11 +64,16 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) 
     : { role: 'assistant', content: 'MARKER-ORCHID ready.' };
   const base = { id: 'fixture-response', object: 'chat.completion.chunk', created: 1, model: 'native-install-fixture' };
   const chunk = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
-  return new Response(chunk({ ...base, choices: [{ index: 0, delta, finish_reason: null }] })
+  response.writeHead(200, { 'content-type': 'text/event-stream' });
+  response.end(chunk({ ...base, choices: [{ index: 0, delta, finish_reason: null }] })
     + chunk({ ...base, choices: [{ index: 0, delta: {}, finish_reason: tool ? 'tool_calls' : 'stop' }] })
-    + 'data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
-} });
-const baseUrl = `http://127.0.0.1:${server.port}`;
+    + 'data: [DONE]\n\n');
+});
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const address = server.address();
+assert(address && typeof address !== 'string');
+const baseUrl = `http://127.0.0.1:${address.port}`;
 const model = { id: 'native-install-fixture', name: 'Native install fixture', api: 'openai-completions', provider: 'fixture',
   baseUrl, reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   contextWindow: 128000, maxTokens: 2048 };
@@ -186,6 +199,8 @@ try {
   assert.equal(notifications.at(-1)!.type, 'error');
   assert.equal(payloads.length, failedRequests);
   const report = { harness: 'pi', package: resolve(packagePath), installed: true, nativeCommand: '/go',
+    hostRuntime: process.versions.bun ? { name: 'Bun', version: process.versions.bun }
+      : { name: 'Node.js', version: process.versions.node },
     nextPayloadEquivalent: true, cwdRebound: true, forkIdentityDistinct: true, secondSyncBytes: 0,
     pendingLoadRejected: true, dshTargetPrepared: true,
     commandInferenceRequests: 0, scriptedInferenceRequests: payloads.length, notifications };
@@ -193,5 +208,6 @@ try {
   console.log(JSON.stringify(report));
 } finally {
   host?.session.dispose();
-  server.stop(true);
+  server.closeAllConnections();
+  server.close();
 }

@@ -1,0 +1,1761 @@
+{
+  "version": 1,
+  "validationVersion": 2,
+  "benchmark": "Agent Go / Letta Context-Bench 20",
+  "date": "2026-11-15T14:31:11.636Z",
+  "mode": "replay",
+  "revision": "a8954ed0e67b4c69f7171e4d19e3f9ba79c16d3c",
+  "source": {
+    "cases": 20,
+    "datasetSha256": "394208fd38257fc8fe4a332df4e8865c6f8a1c34af428870152a67669f781ddf",
+    "revision": "21dc940c4e30ecb145d4db4f3db16d14c806b069"
+  },
+  "runtime": "Bun 1.4.4",
+  "harnesses": {
+    "pi": {
+      "revision": "90ed3e3b14b58c48193a467e4d5af035570ce56d",
+      "trackedChanges": false
+    },
+    "dsh": {
+      "revision": "39163dd30f703a79079e2d2446545cff3c453738",
+      "trackedChanges": true
+    }
+  },
+  "codeHashes": {
+    "benchmark/run.ts": "6c380335223fb0af62b9b113af57786be587af06bc883eef00452309590ce608",
+    "benchmark/runtime-scenario.ts": "c42d032295ff0ed740d4a64231f9cba37b679b5fcfd77af13d25369389f8ab5a",
+    "benchmark/sandbox.ts": "450474290a2f35d28fe9e8acd6bb9bb72974bf1895eebe96205c19558630c6e0",
+    "benchmark/computation-worker.ts": "659373873823e6a61231e23fa5b6c3150af5c405914bcc9548ac34586d0688fd",
+    "scripts/verify-sandbox.ts": "61058070622561f80eb8c12ddcff44b6d82f7b85b369a6372d10fd0d2cdc0156",
+    "test/runtime-runner.ts": "dd0750e0704f1fae628d822ce31c8ed629e1adde1e11ca9ba8a92fc3ffa27e08",
+    "src/convert.ts": "74a443b6277aee4741c6b7ef19d5dec875c7b0a21c48452283d8c8dac352dff7"
+  },
+  "platform": "darwin-x64",
+  "model": "deterministic scripted provider",
+  "requestLimitPerRuntime": 128,
+  "checkpoint": "Completed investigation turn through native runtime, before original-question continuation",
+  "taskScoring": "Normalized exact match of answer.txt against original ground_truth; gold is available to coordinator only",
+  "migrationModelCalls": 0,
+  "programSandbox": {
+    "backend": "srt",
+    "version": "0.0.83",
+    "denialProbesPassed": true,
+    "probeSha256": "9cb45e798b2ed3e598019f586a93397801ccd4871a3e02e9dbbb594ecb57d99f",
+    "boundary": "One OS-sandboxed process per computation, QuickJS WASM inside, JSON-only stdin",
+    "network": "deny",
+    "environment": "credential-free allowlist",
+    "memoryBytes": 67108864,
+    "guestDeadlineMs": 2000,
+    "processDeadlineMs": 10000
+  },
+  "summary": {
+    "selectedCases": 20,
+    "completedCases": 20,
+    "routes": 80,
+    "passedRoutes": 80,
+    "errors": 0,
+    "modelRequests": 0
+  },
+  "results": [
+    {
+      "id": "letta-fs-002",
+      "cohort": "easiest",
+      "difficulty": "easy",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "697e8f4078ea2a3112ea5ac79a14ce49aa311792f1c7fd8554bf5090a8e01870",
+          "firstPayloadSha256": "9a3de5e69813dee190acd0c84aeef9af8e726260545ee049a2ca9c039049db42"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "697e8f4078ea2a3112ea5ac79a14ce49aa311792f1c7fd8554bf5090a8e01870",
+          "firstPayloadSha256": "538171bc5859cfa00903ba22fb9f29056bb3642d59442bd6f7c21c4d5e853b13"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "51c4b5161ac97aee30b07d0379035da9c39fbfb0d2acd5167f532335b473520c",
+          "firstPayloadSha256": "195bfcc0b6b0006b752a62e4cab56a69c8cb940f81939123132ff071d7bbd55e"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "51c4b5161ac97aee30b07d0379035da9c39fbfb0d2acd5167f532335b473520c",
+          "firstPayloadSha256": "538171bc5859cfa00903ba22fb9f29056bb3642d59442bd6f7c21c4d5e853b13"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-003",
+      "cohort": "easiest",
+      "difficulty": "medium",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "56d9f2a8f375cf0ce4321544377117e8c27c85cbcc535744355d6795784e15dc",
+          "firstPayloadSha256": "84681a7b090fe48a037df3a422a9525354ae913c3c550367c509bd475cfd8af2"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "56d9f2a8f375cf0ce4321544377117e8c27c85cbcc535744355d6795784e15dc",
+          "firstPayloadSha256": "890ce32defca983a6c36a2d2820bc560221dfbb8c0c4655a23f9f5ac7ffa6a7d"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "4b302251a3a2f9bb838136a184e14923d1a35f55a009104db2c967aefaf5563b",
+          "firstPayloadSha256": "92758eac06fdcbef8b5ebd2b97c9297c5d5b339dd5dbefc8bb9dafec3493818d"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "4b302251a3a2f9bb838136a184e14923d1a35f55a009104db2c967aefaf5563b",
+          "firstPayloadSha256": "890ce32defca983a6c36a2d2820bc560221dfbb8c0c4655a23f9f5ac7ffa6a7d"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-004",
+      "cohort": "easiest",
+      "difficulty": "medium",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "29f97ceba30dceb2f6757fbf6a497e3dea3a129b96a9ab26bc41d788bf27fda4",
+          "firstPayloadSha256": "91b91ed401f9720abf8af2dc097ab854a86793b3a3a13da94a075f0d959df3ab"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "29f97ceba30dceb2f6757fbf6a497e3dea3a129b96a9ab26bc41d788bf27fda4",
+          "firstPayloadSha256": "3eb6389998553487538623b0930602bddde3f6e8148907c896be56531ae7a1f9"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "d51a0caf3a6f1ab4e08319d045082230efaa1395a6e87137f17a35edfb155277",
+          "firstPayloadSha256": "65daada77544e492c5bf59e684a1391b799e0e9c77a4f1c6fdc0c7d0b18fccdb"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "d51a0caf3a6f1ab4e08319d045082230efaa1395a6e87137f17a35edfb155277",
+          "firstPayloadSha256": "3eb6389998553487538623b0930602bddde3f6e8148907c896be56531ae7a1f9"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-006",
+      "cohort": "easiest",
+      "difficulty": "medium",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "32b337f70fa151559d70184919abbce9e7803b940d44cd089e113f6d7e961d5e",
+          "firstPayloadSha256": "e4021fbab5e9627788d158c0743c5452501687ec73289a1e747a60c08c0a4037"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "32b337f70fa151559d70184919abbce9e7803b940d44cd089e113f6d7e961d5e",
+          "firstPayloadSha256": "1f0cedefd1d5a81ca40db6fe4514534349130cc0f8f98fb58bd9935abfd1c5fa"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "944ef77e8e4538f81aa4aec4bb79511140b59b0c6ad6188f6af0a8d5c69b3cf4",
+          "firstPayloadSha256": "e511ae57995fad8ff99b0051411c48ef11d7f5fbd4ab9bfb9d2fe13b8b80161b"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "944ef77e8e4538f81aa4aec4bb79511140b59b0c6ad6188f6af0a8d5c69b3cf4",
+          "firstPayloadSha256": "1f0cedefd1d5a81ca40db6fe4514534349130cc0f8f98fb58bd9935abfd1c5fa"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-007",
+      "cohort": "easiest",
+      "difficulty": "medium",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "68268c1424fe15a584e12d57bf143821416ed395f21e2e38d372b560e1a1dddb",
+          "firstPayloadSha256": "86006bcd484dcae5d83666c2ce8bb1fba2e8cac5e7a34fe5bd572fea9b3463ce"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "68268c1424fe15a584e12d57bf143821416ed395f21e2e38d372b560e1a1dddb",
+          "firstPayloadSha256": "798eefbd5e734dbf8dad467b2789ecb97a9b799861dc76ee8ab4291fc15cc9e7"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "c26b973332ee34a4cc98965513cfbccf145e7c606da74de1fc1d7ad48ccaf4b2",
+          "firstPayloadSha256": "fcb9e9f12ed5ddb0781a0af1bd5beb5c9a16074ddedba25de46f0ef8a3774260"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "c26b973332ee34a4cc98965513cfbccf145e7c606da74de1fc1d7ad48ccaf4b2",
+          "firstPayloadSha256": "798eefbd5e734dbf8dad467b2789ecb97a9b799861dc76ee8ab4291fc15cc9e7"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-012",
+      "cohort": "easiest",
+      "difficulty": "easy",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "0bc50ff16966cd74b0bc90bc50dbbf8e35f6f997db975abf2b23d7d5832736d0",
+          "firstPayloadSha256": "53513141c0f9f0e7816e7d46d9aa3ae0e080358ed0b13e2eb26c30587be489ff"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "0bc50ff16966cd74b0bc90bc50dbbf8e35f6f997db975abf2b23d7d5832736d0",
+          "firstPayloadSha256": "690e093462e310c60aea5751a02f1e605cd34ab0941e65a8aaf048b0a3cc81d3"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "4228550e6e4542d157bf7c7cf601a64f8a0e0adc1e10c58d96c0414393127977",
+          "firstPayloadSha256": "b816d39d1b8258395d37268c25b162fb6283bf2357cc00ba1f664f418ba3152b"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "4228550e6e4542d157bf7c7cf601a64f8a0e0adc1e10c58d96c0414393127977",
+          "firstPayloadSha256": "690e093462e310c60aea5751a02f1e605cd34ab0941e65a8aaf048b0a3cc81d3"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-023",
+      "cohort": "easiest",
+      "difficulty": "easy",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "d654b656e78dc036d6a4129c3e61bbed86c46b678566b057c31379a00dd3995c",
+          "firstPayloadSha256": "763b7f3b643ffa68ae92c6688abae1e66ca78547c4194dd3275a1ed052748916"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "d654b656e78dc036d6a4129c3e61bbed86c46b678566b057c31379a00dd3995c",
+          "firstPayloadSha256": "53d5245570196481e963a17619e1658eddc6e3a1f038b2d84bb8623a5b65ee3f"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "02f419fc4edd7a27827c65d887416fd9c39bdc47366854d135ef1296a00869aa",
+          "firstPayloadSha256": "090d6762f48d6f456cb0937a1b2e0a33309590fade72b2e4aaf3afa7ce9c0827"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "02f419fc4edd7a27827c65d887416fd9c39bdc47366854d135ef1296a00869aa",
+          "firstPayloadSha256": "53d5245570196481e963a17619e1658eddc6e3a1f038b2d84bb8623a5b65ee3f"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-035",
+      "cohort": "hardest",
+      "difficulty": "hard",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "bf2136ed9302d4a0127a4dbc36aa6f2815ebb48a27e573019c692542c12ec3e9",
+          "firstPayloadSha256": "d92ae405ac2d8b455454b4a28ebba228230f05f8d65ab2fd60a8433de0b18cec"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "bf2136ed9302d4a0127a4dbc36aa6f2815ebb48a27e573019c692542c12ec3e9",
+          "firstPayloadSha256": "e89a1213d434f690e78040906482bf85dd6ae5d71ca87c487c35bd1314e33233"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "2b35d69cbace5e4f44bb5ab3a046177ac100bc14d27955f3105879ff52cd3929",
+          "firstPayloadSha256": "6390f1130c2c33357208074fff2a08f4dc2dd222bf8b3d6613883a28eea4bbe8"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "2b35d69cbace5e4f44bb5ab3a046177ac100bc14d27955f3105879ff52cd3929",
+          "firstPayloadSha256": "e89a1213d434f690e78040906482bf85dd6ae5d71ca87c487c35bd1314e33233"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-038",
+      "cohort": "easiest",
+      "difficulty": "easy",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "9c98550f0b902138d6c44063a181afb84d5effa4d3dc81059559f966499f2ba7",
+          "firstPayloadSha256": "2df5047dd750a6c8ae1d333f2a8bed7ba8a8c058de75f2ebaddb6b5f2505081c"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "9c98550f0b902138d6c44063a181afb84d5effa4d3dc81059559f966499f2ba7",
+          "firstPayloadSha256": "1121563041065407a15e7ed46dd46721afb6400166941f529e9ab2e93be18d0b"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "78f7f72baf550e2857075fe8446a7685c0e3abdc02c337148237c188c1df1962",
+          "firstPayloadSha256": "307225c8385cd7dfc3a5136ddc1e5566d46102246beb252dc731c523923dc64d"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "78f7f72baf550e2857075fe8446a7685c0e3abdc02c337148237c188c1df1962",
+          "firstPayloadSha256": "1121563041065407a15e7ed46dd46721afb6400166941f529e9ab2e93be18d0b"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-048",
+      "cohort": "hardest",
+      "difficulty": "hard",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "29078ccda67170551d44b00640fcf3c3f6c943fb11cb0fe9a3bf700f4fd5fd5f",
+          "firstPayloadSha256": "12c81686b646627c948da578e5d398eba5467ebea6841cfa9a9a686563f13b72"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "29078ccda67170551d44b00640fcf3c3f6c943fb11cb0fe9a3bf700f4fd5fd5f",
+          "firstPayloadSha256": "e9b4ca5c38afd3a4a880f0448e0718fbb1a1ae477931065636550c5ccb798852"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "14293a9e72168492c3efee5bc98f691407d0063dc22b873b673a59b3503ca370",
+          "firstPayloadSha256": "fa6c05bf5788304b2ef79880139edba22c3482ae7ebabad213b0df4c16371cec"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "14293a9e72168492c3efee5bc98f691407d0063dc22b873b673a59b3503ca370",
+          "firstPayloadSha256": "e9b4ca5c38afd3a4a880f0448e0718fbb1a1ae477931065636550c5ccb798852"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-050",
+      "cohort": "hardest",
+      "difficulty": "hard",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "1076ac048ac28279477ea85a8fc2d6f31ab0c1c6f000674cf0cf367ad843a51e",
+          "firstPayloadSha256": "bab0d473cbd7caf4f1f35873b0da040d2f2b3bcb10575c5897d110e00f720311"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "1076ac048ac28279477ea85a8fc2d6f31ab0c1c6f000674cf0cf367ad843a51e",
+          "firstPayloadSha256": "f35b4fc93fed4f49ba8190b2f4b03f827a4a76e85908314a5824230049d49321"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "fd7129a10490a4f9fef7cc957593e0171d7739a2ab916cfa8089df4d6d0e7739",
+          "firstPayloadSha256": "9b744ef4853b91571ca10235beca737aa175ed28a3ab3fd5e6137e2e0a8ffb58"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "fd7129a10490a4f9fef7cc957593e0171d7739a2ab916cfa8089df4d6d0e7739",
+          "firstPayloadSha256": "f35b4fc93fed4f49ba8190b2f4b03f827a4a76e85908314a5824230049d49321"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-051",
+      "cohort": "easiest",
+      "difficulty": "easy",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "fbb2fb5b635b4e8cd68ab54ad51fad1ca6bb3c7500cfc656e6db12a5e25d1c69",
+          "firstPayloadSha256": "a2933e783a510c8361621df46b813b233783fa959b6e7b69fb4da359c3198ce6"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "fbb2fb5b635b4e8cd68ab54ad51fad1ca6bb3c7500cfc656e6db12a5e25d1c69",
+          "firstPayloadSha256": "4e2b81774236b8f249f5ead65d4a4bd2d60cf6324555f687c207456d0c044e01"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "d5be22956cc230be019f83d9058ae1e238317da809923613e927e4d6f814ddba",
+          "firstPayloadSha256": "d31dc5d792b8edd8292a11ca76b2aeb7466e96da28153c81e94043115b484542"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "d5be22956cc230be019f83d9058ae1e238317da809923613e927e4d6f814ddba",
+          "firstPayloadSha256": "4e2b81774236b8f249f5ead65d4a4bd2d60cf6324555f687c207456d0c044e01"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-058",
+      "cohort": "hardest",
+      "difficulty": "hard",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "19a23206cf98868be373737b70eaa5ae67354e9168020d324be7b8d48ae51b6d",
+          "firstPayloadSha256": "433960eee4161bd45ae7a79552cd2e13aa4fd379396019c366a4be5107f8dd24"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "19a23206cf98868be373737b70eaa5ae67354e9168020d324be7b8d48ae51b6d",
+          "firstPayloadSha256": "0fc834f1696d5ea300a056632bb86f8f07842b5ab63057d32e6b659e0b740f74"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "9fdbf9eea8ac62cdda416c45a8a785795435548ace95bc1f9316c295d305e177",
+          "firstPayloadSha256": "c983fa9319e48fa520ea3902ef385dc38c1b17aca2aadde8921a4652743708db"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "9fdbf9eea8ac62cdda416c45a8a785795435548ace95bc1f9316c295d305e177",
+          "firstPayloadSha256": "0fc834f1696d5ea300a056632bb86f8f07842b5ab63057d32e6b659e0b740f74"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-065",
+      "cohort": "easiest",
+      "difficulty": "easy",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "7927889457b8927b5efccb6b2205de3c177cd27fee967e896995b4fca5cbfbbf",
+          "firstPayloadSha256": "3f8325c32cbdb2d73a84ac404f8c23bd6131a1f09b53f61e73694eadbb7f38d2"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "7927889457b8927b5efccb6b2205de3c177cd27fee967e896995b4fca5cbfbbf",
+          "firstPayloadSha256": "487eb3fc404959b2da161b45577139cd40c7efc0af0ebb9de79bb01c4e4a2644"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "ecba0076f4f366d94e7fcbb485087a5084ca169fc45b44aa7c6054eca8e18fe2",
+          "firstPayloadSha256": "39119631756abbdcaebbcebe4e91365e748fb730d21591c2a5ee806718fb1825"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "ecba0076f4f366d94e7fcbb485087a5084ca169fc45b44aa7c6054eca8e18fe2",
+          "firstPayloadSha256": "487eb3fc404959b2da161b45577139cd40c7efc0af0ebb9de79bb01c4e4a2644"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-069",
+      "cohort": "hardest",
+      "difficulty": "hard",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "7b40a0b4d803bbac105adcc929d879e268594374630229bc43368ec8d808b62b",
+          "firstPayloadSha256": "77d6efd47d1feba80e90747539bafd4a57008107a9d59273a1af37da5933628a"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "7b40a0b4d803bbac105adcc929d879e268594374630229bc43368ec8d808b62b",
+          "firstPayloadSha256": "51f8a3b9f023df1d4e9d7bc51d35a48e5178eec5a9eb4082af01ee2b6f076d06"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "5eaa3f826aa5868f3264ab68d2350f2740e699cf5052161ecdecb41ca37bf112",
+          "firstPayloadSha256": "2dbe2d737c47e815eee37ffaa14ec22c85e10bc3e18c880e9bdf54d8386f3ff8"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "5eaa3f826aa5868f3264ab68d2350f2740e699cf5052161ecdecb41ca37bf112",
+          "firstPayloadSha256": "51f8a3b9f023df1d4e9d7bc51d35a48e5178eec5a9eb4082af01ee2b6f076d06"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-081",
+      "cohort": "hardest",
+      "difficulty": "hard",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "6f800040c20df4f0e167b45a64c8ecc6cfd6a32a0fa7b1a19a32fc616717dc9e",
+          "firstPayloadSha256": "af7f8252280777c9f0dd818d3ea50e2e61971b255476e027f0cbcc92c81ac0d9"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "6f800040c20df4f0e167b45a64c8ecc6cfd6a32a0fa7b1a19a32fc616717dc9e",
+          "firstPayloadSha256": "52a79db40c74839e2bba49350f6467a7fa5b7172842abe87e6fd1f32b7902736"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "4f8ed972e22175b6c9098f5cd77469815e3a7efd356196eccb28f93251df655a",
+          "firstPayloadSha256": "f95d9c00039dd0ecc543103c71f86b3f36e340eb2a757af2ac509d625872e3a1"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "4f8ed972e22175b6c9098f5cd77469815e3a7efd356196eccb28f93251df655a",
+          "firstPayloadSha256": "52a79db40c74839e2bba49350f6467a7fa5b7172842abe87e6fd1f32b7902736"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-082",
+      "cohort": "hardest",
+      "difficulty": "hard",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "04357305e969b20513092cc05fafdf3bb1e7de5ebc082ddd79d990b9e5daebba",
+          "firstPayloadSha256": "37fcfc7c1850b332f7262d9c4098effb99a67ccd4f7b197ea8dcf5cf713d8f7e"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "04357305e969b20513092cc05fafdf3bb1e7de5ebc082ddd79d990b9e5daebba",
+          "firstPayloadSha256": "b933fe8f8665a00fad15316921206312fcb2543e4e8d0d480111ca5863d7cbc8"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "8f19389eaf1099dce7806f4757c8f6124309430a2b24be9c05a4608bcfc51302",
+          "firstPayloadSha256": "8d8c0df89b78608d50ca10fde639bb24df9505e195c322fd6b9f13ab3cd7f5ab"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "8f19389eaf1099dce7806f4757c8f6124309430a2b24be9c05a4608bcfc51302",
+          "firstPayloadSha256": "b933fe8f8665a00fad15316921206312fcb2543e4e8d0d480111ca5863d7cbc8"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-086",
+      "cohort": "hardest",
+      "difficulty": "hard",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "528599cf600bca278f682d138a33f802d0fbba103477e28c31715c56c63727be",
+          "firstPayloadSha256": "1cc91843953b89656d7a6db9fc9abb90b7b06577ad585add6661bdc854843c61"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "528599cf600bca278f682d138a33f802d0fbba103477e28c31715c56c63727be",
+          "firstPayloadSha256": "8c10d630abaf405409592280da6a4f45e260b8329702dbffbc7aa44a27ac2506"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "ac0f25bf4f674dbc526644249ce75506928ee02de6b0ab8766cd38078860bdea",
+          "firstPayloadSha256": "736d939c6e7a461895871d6d56c4f9f77d44dfa8b4e50cb059ae84fa4ac50b33"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "ac0f25bf4f674dbc526644249ce75506928ee02de6b0ab8766cd38078860bdea",
+          "firstPayloadSha256": "8c10d630abaf405409592280da6a4f45e260b8329702dbffbc7aa44a27ac2506"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-090",
+      "cohort": "hardest",
+      "difficulty": "hard",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "c9bfcef99f7e8f573d61f342334e79950825729a660bfa591a95bf6c98a9cf26",
+          "firstPayloadSha256": "4cfae34b7e851b095ac19de2ff67a6fe604c6462e21ccc5959f625d67abae22d"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "c9bfcef99f7e8f573d61f342334e79950825729a660bfa591a95bf6c98a9cf26",
+          "firstPayloadSha256": "d9cbd3e2a9dd4b3359e390c6feba382800a111b177b3adecbbdeaf06ed832ca1"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "f81e4dda2680434315ac889f016f1eba565c53e3d352f6601dda1a78e6acfcd0",
+          "firstPayloadSha256": "df0b8722191a184e044fb87669c62d385b5cb3b6bad90ee1969a6af84702a3f3"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "f81e4dda2680434315ac889f016f1eba565c53e3d352f6601dda1a78e6acfcd0",
+          "firstPayloadSha256": "d9cbd3e2a9dd4b3359e390c6feba382800a111b177b3adecbbdeaf06ed832ca1"
+        }
+      ]
+    },
+    {
+      "id": "letta-fs-092",
+      "cohort": "hardest",
+      "difficulty": "hard",
+      "baselines": [
+        {
+          "harness": "pi",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        },
+        {
+          "harness": "dsh",
+          "requests": 2,
+          "seedRequests": 3,
+          "checkpoint": {
+            "readCompleted": true,
+            "notesWritten": true,
+            "answerAbsent": true
+          }
+        }
+      ],
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "586dabb40bd9695a787bd0cfb3b56b42adafd7fc33cb486de99766e0e971a70e",
+          "firstPayloadSha256": "0b0fc8f715d8dbfbda4faca3f8891570f2ac81b1178abe2a6e12e53024280434"
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "586dabb40bd9695a787bd0cfb3b56b42adafd7fc33cb486de99766e0e971a70e",
+          "firstPayloadSha256": "61e50608806346e48ecf59731db2cc16f162039ae81a337a2f9e614968403414"
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": null,
+          "fullReplayEquivalent": null,
+          "requests": 2,
+          "image": "f84f99a126c0a92204f2b2afd8c32f824147a041f9cfa53c95df69639c036956",
+          "firstPayloadSha256": "3d67f194f2b96b49cdbfa84aad4254fc4e2e5ea60052f8e40621e467cf1045ac"
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "historyPresent": true,
+          "conversationPreserved": true,
+          "dataIntegrity": true,
+          "toolOperational": true,
+          "promptViewEquivalent": true,
+          "fullReplayEquivalent": true,
+          "requests": 2,
+          "image": "f84f99a126c0a92204f2b2afd8c32f824147a041f9cfa53c95df69639c036956",
+          "firstPayloadSha256": "61e50608806346e48ecf59731db2cc16f162039ae81a337a2f9e614968403414"
+        }
+      ]
+    }
+  ]
+}

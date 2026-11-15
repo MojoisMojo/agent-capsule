@@ -88,8 +88,11 @@ Model requests occur during investigation and task continuation. Agent Go save/l
 
 - [Deterministic replay results](results/replay.json)
 - [Live model results](results/live.json)
+- [Replay after srt integration](results/replay-srt.json)
 
-The 2026-11-15 run used Bun 1.4.4 on macOS x64 and the pinned harness revisions. Replay passed all 80 migration routes. Live trials used `deepseek-flash` with thinking disabled and temperature 0, and passed all 80 migration checks. Un-migrated task answers matched the original gold in 34 of 40 trials. Restored task answers matched in 71 of 80 trials.
+The srt integration at `a8954ed` passed a fresh 20-case, 80-route replay run, preceded by successful sandbox denial probes. The computation isolation regression also passed through the same enforced entry point. Replay uses scripted tool trajectories. The earlier live runs retain their original execution provenance.
+
+The earlier 2026-11-15 run used Bun 1.4.4 on macOS x64 and the pinned harness revisions. Replay passed all 80 migration routes. Live trials used `deepseek-flash` with thinking disabled and temperature 0, and passed all 80 migration checks. Un-migrated task answers matched the original gold in 34 of 40 trials. Restored task answers matched in 71 of 80 trials.
 
 | Live route | Migration checks | Original-answer exact match |
 | --- | ---: | ---: |
