@@ -1,0 +1,85 @@
+# Agent Go migration benchmark
+
+The maintained suite contains 20 original questions from Letta Context-Bench, with their original synthetic filesystem data. Every question is exercised through Pi → Pi, Pi → DSH, DSH → Pi and DSH → DSH. The coordinator captures and restores real harness sessions through the Agent Go CLI.
+
+## Source and difficulty
+
+The source is Letta's 100-question filesystem-code suite at commit `21dc940c4e30ecb145d4db4f3db16d14c806b069`. Questions, ground truth and all ten data files are byte-identical to the pinned upstream files. SHA-256 hashes and source paths are recorded in `context-bench/provenance.json`. [Pinned source](https://github.com/letta-ai/letta-evals/tree/21dc940c4e30ecb145d4db4f3db16d14c806b069/letta-leaderboard/filesystem-agent)
+
+The 100 questions carry 6 `easy`, 35 `medium` and 59 `hard` labels. Selection version 1 orders them by ascending difficulty label, ascending number of `required_files`, then ascending original 1-based line number. The first 10 form the easiest cohort and the last 10 form the hardest cohort. The easiest cohort contains 6 easy and 4 medium questions. The hardest cohort contains 10 hard questions. The last tie-breaker makes selection deterministic within the upstream difficulty groups. Published leaderboard scores describe models in aggregate, so this ranking uses the upstream labels and file dependencies.
+
+Run the selection script against a clone that contains the pinned commit to reproduce the vendored inputs and selection.
+
+```sh
+bun benchmark/select.ts /path/to/letta-evals
+bun benchmark/run.ts --verify
+```
+
+The original question text and answers are in `context-bench/source/filesystem_code.jsonl`. The selected case IDs, inputs, gold answers, cohorts and dependencies are in `context-bench/cases.json`. [Source attribution and Apache-2.0 license](NOTICE.md)
+
+## Workload and checkpoint
+
+The runtime fixture uses the actual Pi SDK and DSH Agent loop, session persistence, tool registry, and HTTP provider chain. DSH uses its official llm-pi-ai adapter. Each trial copies all ten original files into an isolated workspace and supplies the original question as a user turn.
+
+`project_io` is a shared file-analysis tool implemented through each harness's normal registration API. It can inspect the first five records in a file, search text within parsed records, evaluate JavaScript joins over records parsed from the local files, and write `notes.txt` or `answer.txt`. Computation runs in a QuickJS WebAssembly interpreter with JSON input, a 64 MiB heap limit and a two-second deadline. Host objects, filesystem APIs, network APIs and credentials are outside that interpreter. Numeric fields remain strings, matching the original text. The tool reads files from the current restored workspace each time. This shared tool defines the Agent Go adaptation of the filesystem tasks.
+
+The initial investigation permits the first file read and a write to `notes.txt`. Computation and `answer.txt` are deferred to the continuation turn. The coordinator requires a successful read, a written checkpoint note and an absent answer file before capture. The harness is disposed and flushed at the completed turn. The image contains the original question, investigation messages, tool history, workspace, resource instructions, and native harness state. A runtime job receives only the case ID, original input, and initial filename. Gold answers stay in the coordinator.
+
+Before continuing the source session, the coordinator restores the checkpoint into both target harnesses. It then continues the original and restored sessions with the same follow-up instruction. Each source harness therefore has one un-migrated baseline and two restored trials per case.
+
+## Deterministic replay
+
+```sh
+AGENT_GO_PI_RUNTIME=/path/to/pi \
+AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
+bun benchmark/run.ts --mode replay \
+  --work-dir /path/to/local-scratch \
+  --output benchmark/results/replay.json
+```
+
+A loopback scripted provider produces an investigation file read and a post-restore note write. All session projection, persistence, CLI migration, provider serialization and file execution use the real runtimes. The replay checks the following properties for every case and route.
+
+- The original question remains in the next actual HTTP request.
+- Every original user/assistant message, tool call with parsed arguments, and paired tool result is retained in order in the next request. Target system/developer updates can be added around that conversation.
+- All ten restored data files match the original SHA-256 hashes.
+- The target successfully executes a write to the expected local artifact.
+- A homogeneous restore has the same first HTTP request and complete replay request sequence after replacing only workspace/resources roots.
+
+Replay writes a checkpoint continuation artifact. Original-question answer scoring is performed by the live trials.
+
+## Live model trials
+
+Set `AGENT_GO_API_KEY` in your local environment. `AGENT_GO_MODEL` defaults to `deepseek-flash`. The key is passed to the inference runtime through its child-process environment.
+
+```sh
+AGENT_GO_PI_RUNTIME=/path/to/pi \
+AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
+bun benchmark/run.ts --mode live \
+  --work-dir /path/to/local-scratch \
+  --output benchmark/results/live.json \
+  --concurrency 2
+```
+
+The model performs the initial investigation, then separately finishes the original question from each un-migrated or restored checkpoint. Each trial writes a bare answer to `answer.txt`. The coordinator compares it with the original `ground_truth` using normalized exact match, ignoring case, whitespace, commas, currency symbols and terminal sentence punctuation. Raw final responses and written answers are retained in the result report.
+
+Migration checks and task-answer scores are separate fields. For homogeneous migration, the first next-turn HTTP body is compared exactly after explicit root mapping. Later requests can vary as live inference generates fresh tool calls. For heterogeneous migration, the target uses its own prompt and tool declaration, while the checks observe original-question retention, data integrity and actual target tool execution.
+
+Model requests occur during investigation and task continuation. Agent Go save/load operations use local deterministic workers and make zero model calls.
+
+## Results and reproduction
+
+- [Deterministic replay results](results/replay.json)
+- [Live model results](results/live.json)
+
+Every report records the implementation revision, model mode, runtime, platform, source hashes, per-case outcomes, per-route migration checks, and live task-answer scores. Partial progress is written after each case. Raw native logs and HTTP payloads stay under the explicitly supplied scratch directory. Use `--case letta-fs-002` for a focused reproduction and `--concurrency 1` for serial execution.
+
+Prepare the pinned harness runtimes as described in the [project README](../README.md). Validate the dataset and grading helpers with the regular test suite.
+
+```sh
+bun benchmark/run.ts --verify
+bun test test/benchmark.test.ts
+```
+
+## Add cases
+
+Case IDs encode the original dataset line, so expanding a selection keeps existing identities stable. A new cohort should specify its source revision, reproducible ranking or sampling rule, data hashes, inputs and gold answers. Keep per-case migration results and task-answer results independently inspectable. New workload families can provide a runtime scenario while reusing the capture/restore coordinator and four-route matrix.

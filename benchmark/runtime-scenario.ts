@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { runInNewContext } from 'node:vm';
+import { getQuickJS, shouldInterruptAfterDeadline } from 'quickjs-emscripten';
 
 export interface BenchmarkJob {
   id: string;
@@ -26,7 +26,17 @@ export function parseRecords(text: string, table: string): Record<string, string
   });
 }
 
-export function createBenchmarkScenario(job: BenchmarkJob, cwd: string) {
+export async function evaluateComputation(records: unknown, script: string): Promise<unknown> {
+  const engine = await getQuickJS();
+  // Only JSON bytes enter the independent WASM engine. No host objects or callbacks are exposed.
+  const source = `const records = JSON.parse(${JSON.stringify(JSON.stringify(records))}); JSON.stringify((${script}))`;
+  const result = engine.evalCode(source, {
+    shouldInterrupt: shouldInterruptAfterDeadline(Date.now() + 2000), memoryLimitBytes: 64 * 1024 * 1024,
+  });
+  return result === undefined ? null : JSON.parse(result as string);
+}
+
+export function createBenchmarkScenario(job: BenchmarkJob, cwd: string, stage = 'continue') {
   const records = () => Object.fromEntries(readdirSync(cwd).filter(name => name.endsWith('.txt') && !['notes.txt', 'answer.txt'].includes(name))
     .map(name => [name.slice(0, -4), parseRecords(readFileSync(join(cwd, name), 'utf8'), name.slice(0, -4))]));
   const checkedFile = (file: string) => {
@@ -46,17 +56,22 @@ export function createBenchmarkScenario(job: BenchmarkJob, cwd: string) {
       }, required: ['op'], additionalProperties: false,
     },
     description: 'Inspect synthetic data files, search records, compute JavaScript joins or write notes.txt/answer.txt. compute receives records with table arrays and returns its expression value.',
-    seedPrompt: job.input.replace('{pwd}', cwd) + '\nStart investigating. Read the first relevant file and record a checkpoint. Pause after that, before solving the whole question.',
+    seedPrompt: job.input.replace('{pwd}', cwd) + `\nThis turn establishes a migration checkpoint. Only read ${job.firstFile} once with project_io, `
+      + `then write notes.txt describing the pending investigation. Stop after those two operations. Solving and answer.txt are deferred to the next user turn.`,
     continuePrompt: 'Resume the original investigation from the checkpoint. Complete the original question using project_io. Write the bare requested answer to answer.txt, with no explanation, IDs, Markdown or extra dates. For a person, write only the full name; for a number, write only the value. Then explain your answer in your final message.',
     seedPlan: [
       { op: 'read', file: job.firstFile },
+      { op: 'write', file: 'notes.txt', text: `Pending investigation ${job.id}. Original question is in the conversation.\n` },
       `Checkpoint recorded for ${job.id}. The first data file has been inspected. The question remains in this conversation.`,
     ],
     continuePlan: [
       { op: 'write', file: 'notes.txt', text: `Continued checkpoint ${job.id}\n` },
       `Continued checkpoint ${job.id}.`,
     ],
-    execute(args: { op: string; file?: string; pattern?: string; script?: string; text?: string }) {
+    async execute(args: { op: string; file?: string; pattern?: string; script?: string; text?: string }) {
+      if (stage === 'seed' && !(args.op === 'read' && args.file === job.firstFile) && !(args.op === 'write' && args.file === 'notes.txt')) {
+        throw new Error('Checkpoint turn permits the initial file read and notes.txt only. Wait for the next user turn to solve.');
+      }
       let result: unknown;
       switch (args.op) {
         case 'read': {
@@ -73,7 +88,7 @@ export function createBenchmarkScenario(job: BenchmarkJob, cwd: string) {
           result = (available[table] ?? []).filter(row => JSON.stringify(row).toLowerCase().includes(pattern)).slice(0, 30);
           break;
         }
-        case 'compute': result = runInNewContext(args.script ?? 'null', { records: records() }, { timeout: 2000 }); break;
+        case 'compute': result = await evaluateComputation(records(), args.script ?? 'null'); break;
         case 'write': {
           if (!['notes.txt', 'answer.txt'].includes(args.file ?? '')) throw new Error('Writes select notes.txt or answer.txt');
           writeFileSync(checkedFile(args.file!), args.text ?? '');

@@ -12,6 +12,28 @@ function messagesOf(context: RecordValue): RecordValue[] {
   return messages;
 }
 
+// DSH's llm-pi-ai v2 replay envelope, derived from upstream replay.ts (MIT, DeepSeek 2026).
+// Its adapter validates the envelope and the provider applies its own model/prefix replay rules.
+function piReplayState(message: RecordValue, source: RecordValue): RecordValue | undefined {
+  if (typeof message.api !== 'string' || !message.api || typeof source.provider !== 'string' || typeof source.model !== 'string') return undefined;
+  const response: RecordValue = {
+    kind: 'pi-ai', version: 2, api: message.api, provider: source.provider, model: source.model,
+    stopReason: message.stopReason ?? (blocks(message.content).some(block => block.type === 'toolCall') ? 'toolUse' : 'stop'),
+  };
+  for (const field of ['responseModel', 'responseId', 'providerThinkingLevel']) {
+    if (typeof message[field] === 'string') response[field] = message[field];
+  }
+  const replayBlocks = blocks(message.content).map(block => {
+    const replay: RecordValue = { type: block.type === 'thinking' ? 'reasoning' : block.type === 'toolCall' ? 'tool-call' : block.type };
+    for (const field of ['textSignature', 'thinkingSignature', 'thoughtSignature', 'namespace']) {
+      if (typeof block[field] === 'string') replay[field] = block[field];
+    }
+    if (typeof block.redacted === 'boolean') replay.redacted = block.redacted;
+    return replay;
+  });
+  return { response, blocks: replayBlocks };
+}
+
 export function convertSession(context: RecordValue, model: RecordValue, target: Harness, cwd: string, sessionId: string): { native: string; changes: string[] } {
   let messages = messagesOf(context);
   const changes = ['Effective history imported from source projection.', 'Target harness will assemble its current prompt and executable tool loadout.'];
@@ -64,13 +86,19 @@ export function convertSession(context: RecordValue, model: RecordValue, target:
     } else if (message.role === 'user') {
       event('user/message', { id, role: 'user', source: { kind: 'user' }, content }, true);
     } else if (message.role === 'assistant') {
+      const source: RecordValue = {
+        kind: 'model', provider: message.provider ?? model.provider ?? 'import',
+        model: message.model ?? model.modelId ?? model.model ?? 'import',
+      };
+      const replayState = piReplayState(message, source);
+      if (replayState) source.replayState = replayState;
       content = content.map((block): RecordValue => {
         if (block.type === 'text') return { type: 'text', text: block.text };
         if (block.type === 'thinking') return { type: 'reasoning', text: block.thinking };
         if (block.type === 'toolCall') return { type: 'tool-call', id: block.id, name: block.name, arguments: JSON.stringify(block.arguments) };
         throw new Error(`Unsupported assistant block ${block.type}`);
       });
-      event('assistant/message', { turn: 1, step, stream: [], message: { id, role: 'assistant', source: { kind: 'model', provider: message.provider ?? model.provider ?? 'import', model: message.model ?? model.modelId ?? model.model ?? 'import' }, content } }, true);
+      event('assistant/message', { turn: 1, step, stream: [], message: { id, role: 'assistant', source, content } }, true);
       for (const block of content.filter(block => block.type === 'tool-call')) {
         pendingCalls.add(block.id);
         event('tool/call', { turn: 1, step, callId: block.id, name: block.name, arguments: block.arguments });
@@ -85,6 +113,7 @@ export function convertSession(context: RecordValue, model: RecordValue, target:
   if (pendingCalls.size) throw new Error('Historical tool calls remain unresolved');
   if (stepOpen) closeStep();
   event('turn/end', { turn: 1, reason: { kind: 'completed' } });
-  changes.push('Pi tool-call argument objects encoded as DSH JSON strings.', 'Thinking text retained as reasoning blocks; source signatures remain in the original image.');
+  changes.push('Pi tool-call argument objects encoded as DSH JSON strings.',
+    'Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation.');
   return { native: jsonl([{ type: 'session', version: 4, id: sessionId, createdAt: 0, cwd, isSeeded: false, delegationDepth: 0 }, ...converted]), changes };
 }

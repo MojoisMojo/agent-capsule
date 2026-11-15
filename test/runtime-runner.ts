@@ -17,7 +17,7 @@ mkdirSync(cwd, { recursive: true });
 mkdirSync(resources, { recursive: true });
 const benchmarkJob = process.env.AGENT_GO_BENCHMARK_JOB
   ? JSON.parse(readFileSync(process.env.AGENT_GO_BENCHMARK_JOB, 'utf8')) as BenchmarkJob : undefined;
-const scenario = benchmarkJob ? createBenchmarkScenario(benchmarkJob, cwd) : undefined;
+const scenario = benchmarkJob ? createBenchmarkScenario(benchmarkJob, cwd, action) : undefined;
 if (action === 'seed') {
   writeFileSync(join(cwd, 'AGENTS.md'), scenario ? 'Investigate the original question from synthetic local records. Preserve investigation notes across devices.\n' : 'Use MARKER-ORCHID in completion reports.\n');
   writeFileSync(join(resources, 'memory.txt'), 'The experiment uses UTF-8 and two-space indentation.\n');
@@ -37,7 +37,7 @@ const server = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(request) 
   if (payloads.length > 24) return new Response('Maximum experiment requests reached', { status: 429 });
   if (liveModel) {
     body.model = liveModel;
-    body.max_tokens = 1024;
+    body.max_tokens = 2048;
     body.temperature = 0;
     body.thinking = { type: 'disabled' };
     const upstream = await fetch('https://api.deepseek.com/chat/completions', {
@@ -64,9 +64,13 @@ const baseURL = `http://127.0.0.1:${server.port}`;
 const parameters = scenario?.parameters ?? { type: 'object', properties: { op: { type: 'string', enum: ['write', 'append'] }, text: { type: 'string' } }, required: ['op', 'text'], additionalProperties: false };
 const toolDescription = scenario?.description ?? 'Write or append to counter.txt';
 const toolCalls: unknown[] = [];
-function execute(args: any) {
+async function execute(args: any) {
+  if (scenario) {
+    const result = await scenario.execute(args);
+    toolCalls.push(args);
+    return result;
+  }
   toolCalls.push(args);
-  if (scenario) return scenario.execute(args);
   const file = join(cwd, 'counter.txt');
   const previous = args.op === 'append' ? readFileSync(file, 'utf8') : '';
   writeFileSync(file, previous + args.text);
@@ -103,7 +107,7 @@ try {
     const manager = recovery ? SessionManager.open(recovery.session, undefined, cwd) : SessionManager.create(cwd, join(root, 'state'));
     const { session } = await createAgentSession({ cwd, agentDir: resources, model, modelRuntime, sessionManager: manager, settingsManager: settings, resourceLoader: loader,
       tools: ['project_io'], customTools: [{ name: 'project_io', label: 'Project I/O', description: toolDescription, parameters,
-        execute: async (_id: string, args: any) => ({ content: execute(args), details: {} }) }] });
+        execute: async (_id: string, args: any) => ({ content: await execute(args), details: {} }) }] });
     session.agent.streamFunction = (selected: unknown, context: unknown, options: unknown) => streamSimple(selected, context, { ...options as object, apiKey: 'test-key', maxRetries: 0 });
     dispose = () => session.dispose();
     prompt = async text => {
