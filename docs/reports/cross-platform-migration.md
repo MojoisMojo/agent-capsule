@@ -142,6 +142,8 @@ Agent Go 的二十题基准从固定 Letta Context-Bench 题库选出难度两�
 
 Live 模式由真实模型在源和目标继续任务，任务准确率使用答案文件与上游 ground truth 的 normalized exact match。ground truth 仅由协调器评分，运行时 job 提供任务和初始调查文件。迁移正确性、源会话答题正确性和恢复后答题正确性分别记录，结果文件保留每题每路径的检查项。[基准评分与结果格式](../../benchmark/run.ts) · [会话任务](../../benchmark/runtime-scenario.ts)
 
+2026-11-15 的严格 replay 与 live 矩阵各有 80/80 条迁移检查通过。原地续写答案精确匹配为 34/40，恢复后为 71/80。题048达到最初24次请求预算后，以128次预算完整重跑一次，原尝试及新实现 revision 一并保留。最终实现还通过36项回归、130个断言及TypeScript检查。[Replay结果](../../benchmark/results/replay.json) · [Live结果](../../benchmark/results/live.json) · [选择、评分与重跑规则](../../benchmark/README.md)
+
 ## 运行 Agent Go
 
 一个命令完成捕获、缺失对象传输和目标原生导入。目标存储及恢复目录可以位于另一设备提供的挂载目录中。

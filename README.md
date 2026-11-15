@@ -123,6 +123,8 @@ bun test
 
 The maintained benchmark contains the 10 easiest and 10 hardest cases under a documented ranking of Letta's public Context-Bench filesystem suite. It exercises Pi → Pi, DSH → DSH, and both cross-harness directions. Deterministic replay checks request and state preservation. Live trials separately record original-question answers before and after migration. [Benchmark, selection method and results](benchmark/README.md)
 
+The 2026-11-15 evaluation passed **80/80 replay migration checks** and **80/80 live migration checks**. Original-question exact match was **34/40** for un-migrated continuations and **71/80** after restoration. One case was repeated with a larger investigation request budget, with the first attempt retained. The regression suite passed **36 tests and 130 assertions**, alongside TypeScript checking.
+
 ## Technical reports
 
 - [Agent migration on Pi](docs/reports/pi-migration.md)

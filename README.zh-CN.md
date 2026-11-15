@@ -123,6 +123,8 @@ bun test
 
 项目维护的 benchmark 按公开规则，从 Letta Context-Bench 文件系统套件中选出最简单和最难各 10 题。覆盖 Pi → Pi、DSH → DSH 及两个异构方向。确定性 replay 检查请求与状态保留，live 实验另行记录原题在迁移前后的答案。[基准、选择依据与结果](benchmark/README.md)
 
+2026-11-15 的验收中，**replay 80/80 条迁移检查通过，live 80/80 条迁移检查通过**。原题答案精确匹配为原地续写 **34/40**、恢复后 **71/80**。其中一题提高调查请求预算后重跑，首次尝试仍保留在记录中。回归套件 **36 项测试、130 个断言通过**，TypeScript 检查通过。
+
 ## 技术报告
 
 - [Pi 上的 Agent Migration](docs/reports/pi-migration.md)

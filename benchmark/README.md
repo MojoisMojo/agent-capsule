@@ -75,6 +75,19 @@ Model requests occur during investigation and task continuation. Agent Go save/l
 - [Deterministic replay results](results/replay.json)
 - [Live model results](results/live.json)
 
+The 2026-11-15 run used Bun 1.4.4 on macOS x64 and the pinned harness revisions. Replay passed all 80 migration routes. Live trials used `deepseek-flash` with thinking disabled and temperature 0, and passed all 80 migration checks. Un-migrated task answers matched the original gold in 34 of 40 trials. Restored task answers matched in 71 of 80 trials.
+
+| Live route | Migration checks | Original-answer exact match |
+| --- | ---: | ---: |
+| Pi → Pi | 20/20 | 17/20 |
+| Pi → DSH | 20/20 | 18/20 |
+| DSH → Pi | 20/20 | 18/20 |
+| DSH → DSH | 20/20 | 18/20 |
+| Easiest cohort, all routes | 40/40 | 38/40 |
+| Hardest cohort, all routes | 40/40 | 33/40 |
+
+The base batch used implementation `4b93554` and a 24-request runtime budget. The restored DSH continuation of `letta-fs-048` reached that budget. The entire case was repeated at `7019714` with 128 requests permitted, and all repeat outcomes were used regardless of answer score. The result retains the initial case in `previousAttempts`, the repeated implementation and code hashes in `retryRuns`, and a failed-previous-attempt count in the summary. The final table uses the completed repeat for that case.
+
 Every report records the implementation revision, model mode, runtime, platform, source hashes, per-case outcomes, per-route migration checks, and live task-answer scores. Partial progress is written after each case. Raw native logs and HTTP payloads stay under the explicitly supplied scratch directory. Use `--case letta-fs-002` for a focused reproduction and `--concurrency 1` for serial execution.
 
 Prepare the pinned harness runtimes as described in the [project README](../README.md). Validate the dataset and grading helpers with the regular test suite.

@@ -117,6 +117,8 @@ DSH 的 `toPiAssistant()` 验证 envelope 版本、source identity、block 数�
 
 ## 复现入口
 
+2026-11-15 的二十题 Letta Context-Bench 验证中，Pi → Pi 与 Pi → DSH 各 20 条迁移路径通过。检查覆盖完整下一轮请求或业务轨迹、数据文件 hash 与目标工具写入。相应原题答案精确匹配分别为 17/20 和 18/20，逐题结果包含原地 baseline 和原始答案。[基准方法](../../benchmark/README.md) · [真实模型结果](../../benchmark/results/live.json)
+
 准备固定 Pi 源码及其依赖、模型目录数据后，从 Agent Go checkout 运行。与本报告对应的测试为 `pi real runtime`、`Pi branches and continuous sync` 和 `cross-harness deterministic imports`。`AGENT_GO_PI_RUNTIME` 与 `AGENT_GO_DSH_RUNTIME` 指定受测源码目录。
 
 ```sh

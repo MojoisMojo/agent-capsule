@@ -125,6 +125,8 @@ Agent Go 采用外部 CLI 与本地源码 worker。DSH 原有 plugin registry �
 
 ## 复现入口
 
+2026-11-15 的二十题 Letta Context-Bench 验证中，DSH → DSH 与 DSH → Pi 各 20 条迁移路径通过。原题答案精确匹配均为 18/20。实测使用官方 llm-pi-ai adapter，DSH → DSH 的第一轮完整 HTTP payload 经根路径映射后相等，异构检查逐条业务消息和工具轨迹。题048的一次请求预算失败与重跑保留在结果中。[基准方法](../../benchmark/README.md) · [真实模型结果](../../benchmark/results/live.json)
+
 在固定 DSH checkout 中运行 `bun install --ignore-scripts`，使用带 N-API 开发头的 Node 和 C 编译器构建上游 session-lock addon。
 
 ```sh
