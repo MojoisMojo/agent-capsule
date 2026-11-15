@@ -1,0 +1,185 @@
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
+import { convertToLlm, VERSION, type ExtensionAPI, type ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
+import { Store, fork, load, saveCapture, sync } from '../../src/index.ts';
+import type { Capture, RecordValue } from '../../src/types.ts';
+
+const help = [
+  '/go save [name] [--resources directory]',
+  '/go load <image-or-name> <new-directory>',
+  '/go fork <name> <new-directory>',
+  '/go sync <image-or-name> <target-store>',
+  '/go migrate <image-or-name> <target-store> <new-directory> [--target pi|dsh]',
+  '/go status',
+  'Use --store <directory> with any command. Quote paths containing spaces.',
+  'Save defaults to the current session ID. Load and fork open the restored workspace.',
+].join('\n');
+
+function directory(cwd: string, path: string): string {
+  if (path === '~') return homedir();
+  return resolve(cwd, path.startsWith('~/') ? join(homedir(), path.slice(2)) : path);
+}
+
+/** Tokenize command arguments without interpreting shell syntax. */
+function words(text: string): string[] {
+  const result: string[] = [];
+  let word = '';
+  let quote = '';
+  let started = false;
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index];
+    if (character === '\\' && text[index + 1] && (quote !== "'")) {
+      word += text[++index];
+      started = true;
+    } else if (quote) {
+      if (character === quote) quote = '';
+      else word += character;
+    } else if (character === '"' || character === "'") {
+      quote = character;
+      started = true;
+    } else if (/\s/.test(character)) {
+      if (started) result.push(word);
+      word = '';
+      started = false;
+    } else {
+      word += character;
+      started = true;
+    }
+  }
+  if (quote) throw new Error('Close the quoted argument.');
+  if (started) result.push(word);
+  return result;
+}
+
+function parse(text: string, cwd: string) {
+  const args: string[] = [];
+  let store = process.env.AGENT_GO_STORE ?? join(homedir(), '.agent-go', 'store');
+  let resources: string | undefined;
+  let target: 'pi' | 'dsh' | undefined;
+  const tokens = words(text);
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    if (token === '--target') {
+      const value = tokens[++index];
+      if (value !== 'pi' && value !== 'dsh') throw new Error('--target must be pi or dsh.');
+      target = value;
+    } else if (token === '--store' || token === '--resources') {
+      const value = tokens[++index];
+      if (!value || value.startsWith('--')) throw new Error(`${token} requires a directory.`);
+      if (token === '--store') store = directory(cwd, value);
+      else resources = directory(cwd, value);
+    } else if (token.startsWith('--')) throw new Error(`Unknown option ${token}`);
+    else args.push(token);
+  }
+  return { args, store: new Store(directory(cwd, store)), resources, target };
+}
+
+function requireArguments(args: string[], count: number): void {
+  if (args.length !== count) throw new Error(help);
+}
+
+async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<Capture> {
+  await ctx.waitForIdle();
+  if (ctx.hasPendingMessages()) throw new Error('Wait for queued messages to finish before saving.');
+  const manager = ctx.sessionManager;
+  const header = manager.getHeader();
+  if (!header) throw new Error('This session has no persistent header. Start a session before saving.');
+  const projection = manager.buildSessionProjection();
+  const messages = convertToLlm(projection.messages);
+  const last = messages.at(-1);
+  if (last && (last.role !== 'assistant' || last.content.some(block => block.type === 'toolCall'))) {
+    throw new Error('Save after Pi completes the current assistant turn.');
+  }
+  const active = new Set(pi.getActiveTools());
+  const tools = pi.getAllTools().filter(tool => active.has(tool.name)).map(tool => ({
+    name: tool.name, description: tool.description, parameters: tool.parameters,
+  }));
+  return {
+    harness: 'pi', harnessVersion: VERSION,
+    native: [header, ...manager.getEntries()].map(entry => JSON.stringify(entry)).join('\n') + '\n',
+    context: { messages, effectiveSystem: ctx.getSystemPrompt(), tools } as unknown as RecordValue,
+    model: { ...(projection.model ?? {}), thinkingLevel: projection.thinkingLevel },
+    leafId: manager.getLeafId() ?? undefined,
+    notes: ['Captured from the running Pi session and active branch.'],
+  };
+}
+
+export default function agentGo(pi: ExtensionAPI): void {
+  pi.registerCommand('go', {
+    description: 'Save, continue, fork and transfer your Agent Go workspace',
+    handler: async (text, ctx) => {
+      try {
+        const { args, store, resources, target } = parse(text, ctx.cwd);
+        const action = args.shift() ?? 'help';
+        if (resources && action !== 'save' && action !== 'fork') {
+          throw new Error('--resources is supported by save and fork.');
+        }
+        if (target && action !== 'migrate') throw new Error('--target is supported by migrate.');
+        if (action === 'help') {
+          requireArguments(args, 0);
+          ctx.ui.notify(help, 'info');
+          return;
+        }
+        if (action === 'status') {
+          requireArguments(args, 0);
+          const refs = join(store.root, 'refs');
+          const names = existsSync(refs) ? readdirSync(refs).filter(name => !name.endsWith('.lock') && !name.endsWith('.tmp')) : [];
+          ctx.ui.notify(`Session ${ctx.sessionManager.getSessionId()}\nWorkspace ${ctx.cwd}\nAgent Go store ${store.root}\n${names.length ? names.map(name => `${name}  ${store.resolve(name).slice(0, 12)}`).join('\n') : 'No saved agents yet. Use /go save.'}`, 'info');
+          return;
+        }
+        if (action === 'save' || action === 'fork') {
+          if (action === 'save' && args.length === 0) args.push(ctx.sessionManager.getSessionId());
+          requireArguments(args, action === 'save' ? 1 : 2);
+          if (action === 'fork' && store.readRef(args[0])) throw new Error('This saved name already exists. Choose a new fork name.');
+          if (action === 'fork' && existsSync(directory(ctx.cwd, args[1]))) throw new Error('Choose a new destination directory.');
+          const state = await capture(pi, ctx);
+          const saved = saveCapture(store, state, {
+            session: ctx.sessionManager.getSessionFile() ?? '', workspace: ctx.cwd, resources,
+            ...(action === 'save' ? { ref: args[0], parent: store.readRef(args[0]) ?? undefined } : {}),
+          });
+          if (action === 'save') {
+            ctx.ui.notify(`Saved ${args[0]}\n${saved.image}\n${saved.report.count} sensitive values removed.`, 'info');
+            return;
+          }
+          const image = fork(store, saved.image);
+          store.publish(args[0], image.image, null);
+          const restored = load(store, image.image, directory(ctx.cwd, args[1]), 'pi');
+          const result = await ctx.switchSession(restored.session, {
+            withSession: async fresh => { fresh.ui.notify(`Opened ${args[0]} in ${restored.workspace}`, 'info'); },
+          });
+          if (result.cancelled) ctx.ui.notify(`Fork saved at ${restored.session}. Session switch was cancelled.`, 'warning');
+          return;
+        }
+        if (action === 'load') {
+          requireArguments(args, 2);
+          await ctx.waitForIdle();
+          if (ctx.hasPendingMessages()) throw new Error('Wait for queued messages to finish before loading.');
+          const restored = load(store, args[0], directory(ctx.cwd, args[1]), 'pi');
+          const result = await ctx.switchSession(restored.session, {
+            withSession: async fresh => { fresh.ui.notify(`Continued ${args[0]} in ${restored.workspace}`, 'info'); },
+          });
+          if (result.cancelled) ctx.ui.notify(`Restored at ${restored.session}. Session switch was cancelled.`, 'warning');
+          return;
+        }
+        if (action === 'sync' || action === 'migrate') {
+          requireArguments(args, action === 'sync' ? 2 : 3);
+          const targetStore = new Store(directory(ctx.cwd, args[1]));
+          const copied = sync(store, targetStore, args[0], /^[a-f0-9]{64}$/.test(args[0]) ? undefined : args[0]);
+          if (action === 'sync') {
+            ctx.ui.notify(`Synced ${copied.image}\n${copied.transferredObjects} objects, ${copied.transferredBytes} bytes\nTarget store ${targetStore.root}`, 'info');
+            return;
+          }
+          const restored = load(targetStore, copied.image, directory(ctx.cwd, args[2]), target ?? 'pi');
+          const next = restored.harness === 'pi' ? "Open this session with Pi's --session option."
+            : `In DSH, use /go load ${copied.image} <new-directory> --store ${targetStore.root}`;
+          ctx.ui.notify(`Transferred ${copied.image}\nTarget ${restored.harness}\nWorkspace ${restored.workspace}\nSession file ${restored.session}\n${next}`, 'info');
+          return;
+        }
+        throw new Error(`Unknown Agent Go command ${action}\n${help}`);
+      } catch (error) {
+        ctx.ui.notify(`Agent Go ${error instanceof Error ? error.message : String(error)}`, 'error');
+      }
+    },
+  });
+}

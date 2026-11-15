@@ -59,6 +59,18 @@ describe('content-addressed images', () => {
     expect(restored.sessionId).toBe(child.branch);
     expect(f.store.resolve('latest')).toBe(parent);
   });
+  test('fork preserves a ref published concurrently while creating the branch', () => {
+    const f = fixture();
+    const parent = saveCapture(f.store, f.capture, f.options).image;
+    const putJson = f.store.putJson.bind(f.store);
+    f.store.putJson = value => {
+      const id = putJson(value);
+      f.store.publish('child', parent, null);
+      return id;
+    };
+    expect(() => fork(f.store, parent, 'child')).toThrow('Ref changed concurrently');
+    expect(f.store.resolve('child')).toBe(parent);
+  });
   test('credentials are excluded or scrubbed in snapshots', () => {
     const f = fixture();
     const secret = `sk-${'x'.repeat(30)}`;

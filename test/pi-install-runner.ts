@@ -1,0 +1,197 @@
+// Run through the project's approved OS sandbox with a disposable root.
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { Store } from '../src/store.ts';
+
+const [runtimePath, packagePath, temporaryPath] = process.argv.slice(2);
+if (!runtimePath || !packagePath || !temporaryPath) throw new Error('Expected Pi runtime, package and disposable directory arguments');
+const runtime = resolve(runtimePath);
+const root = resolve(temporaryPath);
+const agentDir = join(root, 'pi-agent');
+const workspace = join(root, 'original-project');
+const storePath = join(root, 'images');
+mkdirSync(agentDir, { recursive: true });
+mkdirSync(workspace, { recursive: true });
+writeFileSync(join(agentDir, 'settings.json'), JSON.stringify({ compaction: { enabled: false },
+  retry: { enabled: false }, cacheWarming: { mode: 'off' }, enableInstallTelemetry: false }));
+process.env.PI_CODING_AGENT_DIR = agentDir;
+process.env.AGENT_GO_STORE = storePath;
+writeFileSync(join(workspace, 'AGENTS.md'), 'Keep MARKER-ORCHID in the final response.\n');
+writeFileSync(join(workspace, 'notes.txt'), 'A project-specific convention saved before travel.\n');
+const source = (path: string): Promise<any> => import(pathToFileURL(join(runtime, path)).href);
+const { DefaultPackageManager } = await source('packages/coding-agent/src/core/package-manager.ts');
+const { SettingsManager } = await source('packages/coding-agent/src/core/settings-manager.ts');
+const { SessionManager } = await source('packages/coding-agent/src/core/session-manager.ts');
+const { ModelRuntime } = await source('packages/coding-agent/src/core/model-runtime.ts');
+const { AuthStorage } = await source('packages/coding-agent/src/core/auth-storage.ts');
+const { createAgentSessionServices, createAgentSessionFromServices } = await source('packages/coding-agent/src/core/agent-session-services.ts');
+const { AgentSessionRuntime } = await source('packages/coding-agent/src/core/agent-session-runtime.ts');
+const { streamSimple } = await source('packages/ai/src/api/openai-completions.ts');
+
+const settings = SettingsManager.create(workspace, agentDir);
+settings.setCompactionEnabled(false);
+settings.setEnableInstallTelemetry(false);
+// Exercise the package manager's persisted installation path used by `pi install`.
+const packages = new DefaultPackageManager({ cwd: workspace, agentDir, settingsManager: settings });
+await packages.installAndPersist(resolve(packagePath));
+await settings.flush();
+const installed = JSON.parse(readFileSync(join(agentDir, 'settings.json'), 'utf8'));
+assert(installed.packages.some((entry: string | { source: string }) =>
+  resolve(agentDir, typeof entry === 'string' ? entry : entry.source) === resolve(packagePath)));
+
+const payloads: any[] = [];
+let responseIndex = 0;
+let plan: Array<'text' | 'write'> = ['text'];
+const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
+  payloads.push(await request.json());
+  const response = plan[responseIndex++];
+  if (!response) return new Response('Unexpected inference request', { status: 500 });
+  const tool = response === 'write';
+  const delta = tool
+    ? { role: 'assistant', tool_calls: [{ index: 0, id: 'write-after-resume', type: 'function', function: {
+      name: 'write', arguments: JSON.stringify({ path: 'continued.txt', content: 'MARKER-ORCHID continued in the active workspace\n' }),
+    } }] }
+    : { role: 'assistant', content: 'MARKER-ORCHID ready.' };
+  const base = { id: 'fixture-response', object: 'chat.completion.chunk', created: 1, model: 'native-install-fixture' };
+  const chunk = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
+  return new Response(chunk({ ...base, choices: [{ index: 0, delta, finish_reason: null }] })
+    + chunk({ ...base, choices: [{ index: 0, delta: {}, finish_reason: tool ? 'tool_calls' : 'stop' }] })
+    + 'data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
+} });
+const baseUrl = `http://127.0.0.1:${server.port}`;
+const model = { id: 'native-install-fixture', name: 'Native install fixture', api: 'openai-completions', provider: 'fixture',
+  baseUrl, reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  contextWindow: 128000, maxTokens: 2048 };
+const modelRuntime = await ModelRuntime.create({
+  credentials: AuthStorage.inMemory({ fixture: { type: 'api_key', key: 'fixture-key' } }), modelsPath: null, allowModelNetwork: false,
+});
+modelRuntime.registerProvider('fixture', { api: 'openai-completions', baseUrl, apiKey: 'fixture-key', models: [model] });
+const notifications: Array<{ message: string; type: string }> = [];
+let host: any;
+
+async function createRuntime(options: any) {
+  const services = await createAgentSessionServices({
+    cwd: options.cwd, agentDir, modelRuntime,
+    resourceLoaderOptions: { noSkills: true, noPromptTemplates: true, noThemes: true },
+  });
+  const result = await createAgentSessionFromServices({ services, sessionManager: options.sessionManager,
+    sessionStartEvent: options.sessionStartEvent, model, tools: ['write'] });
+  assert.deepEqual(result.extensionsResult.errors, []);
+  result.session.agent.streamFunction = (selected: any, context: any, options: any) =>
+    streamSimple(selected, context, { ...options, apiKey: 'fixture-key', maxRetries: 0 });
+  return { ...result, services, diagnostics: services.diagnostics };
+}
+
+async function bind(session: any) {
+  const ui = session.extensionRunner.createCommandContext().ui;
+  await session.bindExtensions({
+    uiContext: { ...ui, notify: (message: string, type = 'info') => notifications.push({ message, type }) },
+    mode: 'tui',
+    commandContextActions: {
+      waitForIdle: () => host.session.waitForIdle(),
+      switchSession: (path: string, options: any) => host.switchSession(path, options),
+      newSession: () => { throw new Error('Unexpected newSession'); },
+      fork: () => { throw new Error('Unexpected host fork'); },
+      navigateTree: () => { throw new Error('Unexpected navigateTree'); },
+      reload: () => { throw new Error('Unexpected reload'); },
+    },
+    onError: (error: any) => { throw new Error(JSON.stringify(error)); },
+  });
+}
+
+async function command(text: string) {
+  const previous = notifications.length;
+  const requests = payloads.length;
+  await host.session.prompt(`/go ${text}`);
+  assert.equal(payloads.length, requests, 'Agent Go commands must issue zero model requests');
+  assert.equal(notifications.slice(previous).some(item => item.type === 'error'), false,
+    JSON.stringify(notifications.slice(previous)));
+}
+
+function normalized(payload: unknown, cwd: string) {
+  return JSON.parse(JSON.stringify(payload).split(cwd).join('$WORKSPACE'));
+}
+
+try {
+  const initial = await createRuntime({ cwd: workspace, sessionManager: SessionManager.create(workspace, join(root, 'sessions')) });
+  host = new AgentSessionRuntime(initial.session, initial.services, createRuntime);
+  host.setRebindSession(bind);
+  await bind(host.session);
+  assert(host.session.extensionRunner.getRegisteredCommands().some((command: any) => command.name === 'go'));
+  await command('help');
+  await command('status');
+  await host.session.prompt('Prepare this project for continuation.');
+  host.session.sessionManager.appendCustomEntry('fixture/opaque-memory', { marker: 'opaque-native-state' });
+  const originalId = host.session.sessionManager.getSessionId();
+  const originalEntries = host.session.sessionManager.getEntries().length;
+  await command('save travel');
+  const store = new Store(storePath);
+  const image = store.resolve('travel');
+  assert.equal(store.image(image).harness, 'pi');
+  assert.equal(store.image(image).leafId, host.session.sessionManager.getLeafId());
+
+  // Compare the next actual HTTP request before and after native restoration.
+  plan = ['write', 'text']; responseIndex = 0;
+  const originalRequest = payloads.length;
+  await host.session.prompt('Continue the project.');
+  assert.equal(readFileSync(join(workspace, 'continued.txt'), 'utf8').includes('MARKER-ORCHID'), true);
+  const restoredRoot = join(root, 'restored project');
+  await command(`load travel "${restoredRoot}"`);
+  const restoredWorkspace = join(restoredRoot, 'workspace');
+  assert.equal(host.cwd, restoredWorkspace);
+  assert.equal(host.session.sessionManager.getCwd(), restoredWorkspace);
+  assert.equal(host.session.sessionManager.getSessionId(), originalId);
+  assert.equal(readFileSync(join(restoredWorkspace, 'notes.txt'), 'utf8').includes('before travel'), true);
+  assert(host.session.sessionManager.getEntries().length >= originalEntries);
+  plan = ['write', 'text']; responseIndex = 0;
+  const restoredRequest = payloads.length;
+  await host.session.prompt('Continue the project.');
+  assert.equal(readFileSync(join(restoredWorkspace, 'continued.txt'), 'utf8').includes('MARKER-ORCHID'), true);
+  assert.deepEqual(normalized(payloads[restoredRequest], restoredWorkspace), normalized(payloads[originalRequest], workspace));
+  const forkRoot = join(root, 'forked');
+  await command(`fork experiment "${forkRoot}"`);
+  assert.equal(host.cwd, join(forkRoot, 'workspace'));
+  assert.notEqual(host.session.sessionManager.getSessionId(), originalId);
+  await command('save');
+  assert(store.readRef(host.session.sessionManager.getSessionId()));
+  await command(`sync experiment "${join(root, 'remote-store')}"`);
+  await command(`sync experiment "${join(root, 'remote-store')}"`);
+  assert(notifications.at(-1)!.message.includes('0 objects, 0 bytes'));
+  await command(`migrate experiment "${join(root, 'remote-store')}" "${join(root, 'migrated')}"`);
+  await command(`migrate experiment "${join(root, 'remote-store')}" "${join(root, 'migrated-dsh')}" --target dsh`);
+  assert.equal(JSON.parse(readFileSync(join(root, 'migrated-dsh', 'recovery.json'), 'utf8')).harness, 'dsh');
+  const pendingDestination = join(root, 'pending-load');
+  const currentSession = host.session.sessionManager.getSessionId();
+  const pendingRequests = payloads.length;
+  await host.session.followUp('Keep this queued message in the current session.');
+  assert.equal(host.session.pendingMessageCount, 1);
+  await host.session.prompt(`/go load travel "${pendingDestination}"`);
+  assert.equal(notifications.at(-1)!.type, 'error');
+  assert.equal(host.session.sessionManager.getSessionId(), currentSession);
+  assert.equal(host.session.pendingMessageCount, 1);
+  assert.equal(existsSync(pendingDestination), false);
+  assert.equal(payloads.length, pendingRequests);
+  host.session.clearQueue();
+  const failedRequests = payloads.length;
+  await host.session.prompt('/go load missing "unused"');
+  assert.equal(notifications.at(-1)!.type, 'error');
+  assert.equal(payloads.length, failedRequests);
+  const forkImage = store.resolve('experiment');
+  await host.session.prompt(`/go fork experiment "${join(root, 'duplicate-fork')}"`);
+  assert.equal(notifications.at(-1)!.type, 'error');
+  assert.equal(store.resolve('experiment'), forkImage);
+  await host.session.prompt('/go save "unfinished');
+  assert.equal(notifications.at(-1)!.type, 'error');
+  assert.equal(payloads.length, failedRequests);
+  const report = { harness: 'pi', package: resolve(packagePath), installed: true, nativeCommand: '/go',
+    nextPayloadEquivalent: true, cwdRebound: true, forkIdentityDistinct: true, secondSyncBytes: 0,
+    pendingLoadRejected: true, dshTargetPrepared: true,
+    commandInferenceRequests: 0, scriptedInferenceRequests: payloads.length, notifications };
+  writeFileSync(join(root, 'report.json'), JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report));
+} finally {
+  host?.session.dispose();
+  server.stop(true);
+}

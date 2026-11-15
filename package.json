@@ -8,9 +8,17 @@
     "agenti": "src/cli.ts"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./pi": "./lib/pi.js",
+    "./dsh": "./lib/dsh.js"
   },
+  "keywords": ["pi-package", "agent-migration", "deepseek-harness"],
+  "pi": { "extensions": ["./lib/pi.js"] },
+  "dsh": { "bundle": { "patch": "./integrations/dsh/cordis.patch.yml" } },
+  "files": ["lib", "src", "integrations/dsh/cordis.patch.yml", "README.md", "README.zh-CN.md", "LICENSE"],
   "scripts": {
+    "build": "bun scripts/build.ts",
+    "test:sandbox": "bun scripts/sandbox-test.ts",
     "test": "bun test",
     "check": "tsc --noEmit",
     "agent-go": "bun src/cli.ts",
@@ -19,7 +27,26 @@
   "engines": {
     "bun": ">=1.4.4"
   },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.5.2",
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-agent": "*",
+    "@deepseek-ai/dsh-brand": "*",
+    "@deepseek-ai/dsh-session": "*",
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/dsh-attachment": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": { "optional": true },
+    "@deepseek-ai/cordis": { "optional": true },
+    "@deepseek-ai/dsh-agent": { "optional": true },
+    "@deepseek-ai/dsh-brand": { "optional": true },
+    "@deepseek-ai/dsh-session": { "optional": true },
+    "@deepseek-ai/dsh-llm": { "optional": true },
+    "@deepseek-ai/dsh-attachment": { "optional": true }
+  },
   "devDependencies": {
+    "@anthropic-ai/sandbox-runtime": "^0.0.83",
     "@types/bun": "latest",
     "quickjs-emscripten": "^0.32.0",
     "typescript": "^5.9.3"

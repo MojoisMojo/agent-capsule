@@ -1,7 +1,7 @@
 MIT License
 
 Copyright (c) 2026 Agent Go contributors
-Copyright (c) 2026 DeepSeek (DSH-compatible path encoding and replay metadata layout)
+Copyright (c) 2026 DeepSeek (DSH path encoding, replay metadata and bundled request context projection)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

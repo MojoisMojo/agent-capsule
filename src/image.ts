@@ -79,12 +79,13 @@ export function saveCapture(store: Store, capture: Capture, options: Pick<SaveOp
 }
 
 export function fork(store: Store, imageOrRef: string, ref?: string) {
+  const expected = ref ? store.readRef(ref) : undefined;
   const parent = store.resolve(imageOrRef);
   store.reachable(parent);
   const image = store.image(parent);
   const branch = randomUUID();
   const id = store.putJson({ ...image, parent, branch });
-  if (ref) store.publish(ref, id);
+  if (ref) store.publish(ref, id, expected);
   return { image: id, branch, parent };
 }
 
