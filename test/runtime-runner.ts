@@ -1,6 +1,6 @@
 // Invoked by integration.test.ts with the selected upstream tsconfig.
 import { mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createBenchmarkScenario, type BenchmarkJob } from '../benchmark/runtime-scenario.ts';
 
@@ -67,7 +67,7 @@ const toolCalls: unknown[] = [];
 async function execute(args: any) {
   if (scenario) {
     const result = await scenario.execute(args);
-    toolCalls.push(args);
+    toolCalls.push({ ...args, ...(args.file ? { file: basename(args.file) } : {}) });
     return result;
   }
   toolCalls.push(args);

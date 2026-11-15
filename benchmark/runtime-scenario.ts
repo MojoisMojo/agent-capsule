@@ -1,5 +1,5 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { getQuickJS, shouldInterruptAfterDeadline } from 'quickjs-emscripten';
 
 export interface BenchmarkJob {
@@ -40,8 +40,10 @@ export function createBenchmarkScenario(job: BenchmarkJob, cwd: string, stage = 
   const records = () => Object.fromEntries(readdirSync(cwd).filter(name => name.endsWith('.txt') && !['notes.txt', 'answer.txt'].includes(name))
     .map(name => [name.slice(0, -4), parseRecords(readFileSync(join(cwd, name), 'utf8'), name.slice(0, -4))]));
   const checkedFile = (file: string) => {
-    if (file !== basename(file) || !file.endsWith('.txt')) throw new Error('Select a dataset .txt basename');
-    return join(cwd, file);
+    const selected = resolve(cwd, file);
+    if (dirname(selected) !== resolve(cwd) || !selected.endsWith('.txt')) throw new Error('Select a dataset .txt file in the current workspace');
+    if (existsSync(selected) && lstatSync(selected).isSymbolicLink()) throw new Error('Dataset tools require regular local files');
+    return selected;
   };
   return {
     system: `You are investigating a filesystem question using synthetic records. Use project_io to inspect files and compute joins. `
@@ -69,20 +71,21 @@ export function createBenchmarkScenario(job: BenchmarkJob, cwd: string, stage = 
       `Continued checkpoint ${job.id}.`,
     ],
     async execute(args: { op: string; file?: string; pattern?: string; script?: string; text?: string }) {
-      if (stage === 'seed' && !(args.op === 'read' && args.file === job.firstFile) && !(args.op === 'write' && args.file === 'notes.txt')) {
+      const file = args.file ? basename(checkedFile(args.file)) : undefined;
+      if (stage === 'seed' && !(args.op === 'read' && file === job.firstFile) && !(args.op === 'write' && file === 'notes.txt')) {
         throw new Error('Checkpoint turn permits the initial file read and notes.txt only. Wait for the next user turn to solve.');
       }
       let result: unknown;
       switch (args.op) {
         case 'read': {
-          const table = (args.file ?? job.firstFile).replace(/\.txt$/, '');
+          const table = (file ?? job.firstFile).replace(/\.txt$/, '');
           checkedFile(args.file ?? job.firstFile);
           result = { table, total: records()[table]?.length, rows: records()[table]?.slice(0, 5) };
           break;
         }
         case 'search': {
           const available = records();
-          const table = (args.file ?? job.firstFile).replace(/\.txt$/, '');
+          const table = (file ?? job.firstFile).replace(/\.txt$/, '');
           checkedFile(args.file ?? job.firstFile);
           const pattern = (args.pattern ?? '').toLowerCase();
           result = (available[table] ?? []).filter(row => JSON.stringify(row).toLowerCase().includes(pattern)).slice(0, 30);
@@ -90,9 +93,9 @@ export function createBenchmarkScenario(job: BenchmarkJob, cwd: string, stage = 
         }
         case 'compute': result = await evaluateComputation(records(), args.script ?? 'null'); break;
         case 'write': {
-          if (!['notes.txt', 'answer.txt'].includes(args.file ?? '')) throw new Error('Writes select notes.txt or answer.txt');
+          if (!['notes.txt', 'answer.txt'].includes(file ?? '')) throw new Error('Writes select notes.txt or answer.txt');
           writeFileSync(checkedFile(args.file!), args.text ?? '');
-          result = { written: args.file, bytes: Buffer.byteLength(args.text ?? '') };
+          result = { written: file, bytes: Buffer.byteLength(args.text ?? '') };
           break;
         }
         default: throw new Error('Unknown dataset operation');

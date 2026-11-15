@@ -25,6 +25,10 @@ test('record parser retains owner links, person fields and numeric strings for a
   const scenario = createBenchmarkScenario({ id: 'fixture', input: 'Question: A?', firstFile: 'people.txt' }, root);
   await expect(scenario.execute({ op: 'read', file: '../secret.txt' })).rejects.toThrow();
   await expect(scenario.execute({ op: 'write', file: 'people.txt', text: 'change' })).rejects.toThrow();
+  const data = resolve(root, 'benchmark/context-bench/files');
+  const checkpoint = createBenchmarkScenario({ id: 'fixture', input: 'Question: A?', firstFile: 'people.txt' }, data, 'seed');
+  const read = await checkpoint.execute({ op: 'read', file: resolve(data, 'people.txt') });
+  expect(JSON.parse(read[0].text).table).toBe('people');
 });
 
 test('model computation is isolated from host process and enforces resource limits', async () => {

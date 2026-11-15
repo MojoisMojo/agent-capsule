@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "scoring": "Original upstream ground truth and normalized exact-match scores are preserved.",
+  "cases": [
+    {
+      "id": "letta-fs-006",
+      "category": "multi-address ambiguity",
+      "upstreamGroundTruth": "Tammy Roberts",
+      "evidence": {
+        "petId": "pet-0557",
+        "ownerId": "pers-0298",
+        "addresses": [
+          { "id": "addr-0597", "state": "Oklahoma" },
+          { "id": "addr-0598", "state": "South Dakota" }
+        ],
+        "firstListedStateWinner": "Tammy Roberts",
+        "bothStatesUnionWinner": "Caroline Collins"
+      },
+      "note": "The question uses the singular state while the anchor owner has addresses in two states and the text has no primary-address flag. Oklahoma-only and union-of-states interpretations produce different oldest maximum-vehicle owners. This annotation leaves the question, data, original gold and recorded task scores intact."
+    }
+  ]
+}
