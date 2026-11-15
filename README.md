@@ -2,7 +2,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-![Agent Go laptop and phone product concept](docs/assets/agent-go-hero.png)
+![Keep working when your laptop closes — Mucha-inspired Agent Go product concept](docs/product/assets/product-hero.jpg)
 
 Agent Go saves a working agent session and restores it in another workspace, device, or harness. **Agent migration** is the underlying technology. **Agent Go** is the product and CLI.
 
@@ -21,16 +21,63 @@ Capture conversation history, the effective model view, workspace files, Git sta
 
 Images use SHA-256 objects, directory trees, chunked files, segmented native logs, and per-message views. Repeated syncs transfer zero object bytes. Git captures retain HEAD, objects, index, refs, reflogs, active hooks, and working files. A linked worktree restores as a self-contained repository.
 
-## Get started
+## Install in your agent
 
-Install [Bun 1.4.4 or later](https://bun.sh), then run from this checkout.
+The package ships built Pi and DSH entries with the migration engine. Install this checkout through the package manager of the harness you use.
+
+### Pi
+
+```sh
+pi install /absolute/path/to/agentmigration
+```
+
+Restart Pi, then type `/go help` in a conversation. Pi 1.5.2 is the tested extension API.
+
+### DeepSeek Harness
+
+```sh
+dsh plugin --profile tui add /absolute/path/to/agentmigration
+```
+
+Use your usual DSH profile and reopen that harness after installation. DSH installs the bundle and adds `/go` to its native command menu. The tested DSH revision is `39163dd`, version `0.2.2-rc.3`.
+
+### Save and continue
+
+These commands work inside either harness.
+
+```text
+/go save paper
+/go load paper /absolute/path/to/continued-paper
+/go fork reviewer-response /absolute/path/to/reviewer-response
+/go status
+```
+
+`save` captures the current conversation and workspace. Repeating the saved name creates another checkpoint. `load` restores a saved image in a fresh directory. `fork` branches the current working conversation under an unused name. Pi opens the restored session directly. DSH returns a session ID to open from its Sessions list.
+
+The default store is `~/.agent-go/store`. Quote paths containing spaces. Every command accepts `--store DIRECTORY`, and `save` and `fork` accept `--resources DIRECTORY` to include an additional resource directory. Workspace instructions follow the target harness's normal discovery. Global extensions, skills and model accounts use the receiving installation's configuration.
+
+### Take it to another device or harness
+
+```text
+/go sync paper /shared/agent-go-store
+/go load paper /absolute/path/to/continued --store /shared/agent-go-store
+/go migrate paper /shared/agent-go-store /shared/prepared-agent
+```
+
+Transfer the store directory through a shared folder or your file-transfer tool. On the receiving device, run `/go load` against that store. It imports the image into the harness handling the command, including Pi ↔ DSH conversion. `migrate` transfers the saved image and prepares a recovery directory. Pi prints the native session file for `pi --session`, and DSH creates a session in Sessions. Add `--target pi` or `--target dsh` to prepare another harness's native files.
+
+[Pi extension guide](integrations/pi/README.md) · [DSH plugin guide](integrations/dsh/README.md)
+
+## Standalone CLI
+
+For scripted capture and offline image operations, install [Bun 1.4.4 or later](https://bun.sh) and run from this checkout.
 
 ```sh
 bun install
 bun run agent-go --help
 ```
 
-`agent-go` is the primary CLI. The `agenti` command remains available as a compatibility alias. Existing v1 images use the same format.
+`agent-go` is the primary CLI. `agenti` remains a compatibility alias. Existing v1 images retain the same format.
 
 ### Prepare a harness runtime
 
@@ -123,7 +170,7 @@ bun test
 
 The maintained benchmark contains the 10 easiest and 10 hardest cases under a documented ranking of Letta's public Context-Bench filesystem suite. It exercises Pi → Pi, DSH → DSH, and both cross-harness directions. Deterministic replay checks request and state preservation. Live trials separately record original-question answers before and after migration. [Benchmark, selection method and results](benchmark/README.md)
 
-The 2026-11-15 evaluation passed **80/80 replay migration checks** and **80/80 live migration checks**. Original-question exact match was **34/40** for un-migrated continuations and **71/80** after restoration. One case was repeated with a larger investigation request budget, with the first attempt retained. The regression suite passed **36 tests and 130 assertions**, alongside TypeScript checking.
+The 2026-11-15 evaluation passed **80/80 replay migration checks** and **80/80 live migration checks**. Original-question exact match was **34/40** for un-migrated continuations and **71/80** after restoration. One case was repeated with a larger investigation request budget, with the first attempt retained. After adding srt isolation, the full replay rerun passed **80/80**, and the regression suite passed **37 tests and 132 assertions**, alongside TypeScript checking. Model-generated computations launch through srt, with denial probes and missing-backend rejection verified.
 
 ## Technical reports
 
@@ -131,9 +178,11 @@ The 2026-11-15 evaluation passed **80/80 replay migration checks** and **80/80 l
 - [Agent migration on DeepSeek Harness](docs/reports/dsh-migration.md)
 - [Cross-device and cross-harness migration](docs/reports/cross-platform-migration.md)
 
-## Product design
+## Bring your working conversation along
 
-Explore the laptop session library, phone continuation, destination selection, and fork workflow in the [interactive product concepts](docs/design/index.html).
+Leave your desk with a paper half edited. Change AI tools after tuning a review workflow. Share a mentor’s prepared writing session so a student can branch it for their own project.
+
+The [user-facing product story](docs/product/README.md) and [Mucha-inspired product concepts](docs/product/index.html) show these situations through phones, laptops and people working together. The page presents interaction concepts. Native commands and the CLI above are the available product entry points.
 
 ## License
 

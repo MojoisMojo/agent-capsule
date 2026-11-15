@@ -8,6 +8,10 @@ Agent Go 是会话态 agent 的保存、恢复、派生和同步工具。底层 
 
 迁移成功的检查点是目标发起下一轮请求并执行工具。同构测试比较完整 HTTP payload，在 workspace/resources 根路径映射后要求相等。异构测试验证有效历史的确定性转换、目标正常组装请求、工具调用配对和任务继续执行。推理发生在恢复后的业务运行阶段，迁移命令本身执行本地文件和对象操作。[同构与异构测试](../../test/integration.test.ts) · [运行时 fixture](../../test/runtime-runner.ts)
 
+## 安装与用户交接入口
+
+Pi扩展和DSH bundle都随包提供预构建迁移引擎，用户从各自原生包管理入口安装，在会话里使用`/go save`、`load`、`fork`、`sync`与`migrate`。接收端的`/go load`按自身harness导入镜像，`migrate --target`可准备指定harness的原生文件。对象库通过共享目录或文件传输工具传递，接收端使用自己的模型账户和全局扩展配置。Pi直接切换恢复的会话，DSH在Sessions提供新会话供用户选择。[原生安装说明](../../README.zh-CN.md) · [Pi扩展](../../integrations/pi/README.md) · [DSH插件](../../integrations/dsh/README.md)
+
 ## 从真实状态选择镜像格式
 
 Pi 的 v3 JSONL 用 `parentId` 建立会话树，DSH 的 v4 JSONL 用 surface 表达当前有效历史。两者都有追加日志、压缩后仍保留的原始记录、少量改变的工作文件，以及目标继续读取的项目资源。Agent Go 选择 SHA-256 内容寻址对象库，分别表示 native segments、view messages、文件 chunks 和目录 trees。[Pi SessionManager](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/session-manager.ts) · [DSH Session](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/core/session/src/index.ts)

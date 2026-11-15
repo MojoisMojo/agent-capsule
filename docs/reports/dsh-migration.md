@@ -6,6 +6,10 @@ DeepSeek Harness 将对话、工具执行、系统提示和插件状态写入事
 
 ![DSH 的原生日志、surface 与下一轮请求](assets/dsh-pipeline.png)
 
+## 原生Bundle与命令生命周期
+
+发行包声明`dsh.bundle.patch`，DSH的plugin add安装后自动选入Cordis patch，并注册`/go`命令。保存运行在`agent.runMaintenance()`内，等待持久化flush后通过sessionPersistence读取稳定日志，再用原生Session生成请求投影。加载通过Agent factory与接收端preset机制创建新的活跃会话，并向用户返回Sessions中的会话ID。宿主服务保持外部依赖，发行入口内嵌固定版本的请求投影代码。原生包安装、命令与下一轮system/messages/tools检查均在srt隔离配置中实测。[DSH集成实现](../../integrations/dsh/index.ts) · [安装与命令](../../integrations/dsh/README.md) · [原生安装验收runner](../../test/dsh-native-runner.ts)
+
 ## DSH 状态的结构
 
 ### Event log 与 surface

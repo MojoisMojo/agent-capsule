@@ -6,6 +6,10 @@ Agent Go 将 Pi 会话捕获成 agent image，在新工作区恢复，并通过 
 
 ![Pi 会话树、有效视图和恢复后的请求管线](assets/pi-pipeline.png)
 
+## 会话内的原生命令入口
+
+发行包通过Pi的`pi.extensions`加载预构建入口，`registerCommand('go')`接入正常slash分发。保存先等待idle并核验待处理消息，再读取当前SessionManager树、leaf、有效模型历史和活跃工具。恢复调用`ctx.switchSession()`，由AgentSessionRuntime重建工作区绑定的资源与文件工具。`fork`从当前预热会话捕获后产生新身份，分支引用通过比较后交换发布。安装与命令链路已在隔离配置中分别使用Node和Bun宿主实测。[Pi集成实现](../../integrations/pi/index.ts) · [安装与命令](../../integrations/pi/README.md) · [原生安装验收runner](../../test/pi-install-runner.ts)
+
 ## Pi 会话的三种状态
 
 ### 磁盘上的追加树

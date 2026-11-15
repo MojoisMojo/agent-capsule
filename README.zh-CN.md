@@ -2,7 +2,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-![Agent Go 的 laptop 与手机产品概念](docs/assets/agent-go-hero-zh.png)
+![电脑合上，事情接着做。Agent Go 穆夏风格产品概念](docs/product/assets/product-hero.jpg)
 
 Agent Go 保存已经形成工作状态的 agent 会话，并在另一工作区、设备或 harness 中恢复。**Agent Migration** 是底层技术，**Agent Go** 是产品与 CLI 名称。
 
@@ -21,16 +21,63 @@ Agent Go 保存已经形成工作状态的 agent 会话，并在另一工作区�
 
 镜像使用 SHA-256 对象库、目录树、文件分块、原生日志分段和逐条消息视图。重复同步传输零对象字节。Git 快照保留 HEAD、objects、index、refs、reflog、活跃 hooks 和工作文件。Linked worktree 在目标恢复为独立仓库。
 
-## 开始使用
+## 在你的 Agent 中安装
 
-安装 [Bun 1.4.4 或更新版本](https://bun.sh)，从本项目 checkout 执行。
+安装包包含已构建的 Pi 和 DSH 入口，以及迁移引擎。使用当前 harness 的原生包管理入口安装本项目目录。
+
+### Pi
+
+```sh
+pi install /absolute/path/to/agentmigration
+```
+
+重启 Pi，在会话中输入 `/go help`。已验证 Pi 1.5.2 的扩展 API。
+
+### DeepSeek Harness
+
+```sh
+dsh plugin --profile tui add /absolute/path/to/agentmigration
+```
+
+选择平时使用的 DSH profile，安装后重新打开对应 harness。DSH 自动安装 bundle，并把 `/go` 加入原生命令菜单。已验证 DSH `0.2.2-rc.3`，源码版本 `39163dd`。
+
+### 保存与接着做
+
+在两个 harness 的会话中，都可以使用下面的命令。
+
+```text
+/go save paper
+/go load paper /absolute/path/to/continued-paper
+/go fork reviewer-response /absolute/path/to/reviewer-response
+/go status
+```
+
+`save` 保存当前对话与工作区，同名保存会形成后续检查点。`load` 将已有镜像恢复到全新目录。`fork` 从当前正在工作的会话派生新分支，使用一个尚未占用的名称。Pi 直接打开恢复的会话，DSH 返回可在 Sessions 列表中打开的会话 ID。
+
+默认镜像库为 `~/.agent-go/store`。含空格的路径请加引号。所有命令支持 `--store DIRECTORY`，`save` 与 `fork` 可通过 `--resources DIRECTORY` 额外保存资源目录。工作区指令按目标 harness 的正常规则发现，全局扩展、技能和模型账户使用接收端配置。
+
+### 带到另一台设备或另一个 Harness
+
+```text
+/go sync paper /shared/agent-go-store
+/go load paper /absolute/path/to/continued --store /shared/agent-go-store
+/go migrate paper /shared/agent-go-store /shared/prepared-agent
+```
+
+通过共享目录或文件传输工具把镜像库交给目标设备，然后在接收端使用 `/go load` 指向该镜像库。镜像会导入执行命令的 harness，支持 Pi ↔ DSH 转换。`migrate` 传输已保存的镜像并准备恢复目录，Pi 打印供 `pi --session` 使用的会话文件，DSH 将新会话加入 Sessions。添加 `--target pi` 或 `--target dsh` 可准备另一 harness 的原生文件。
+
+[Pi 扩展使用说明](integrations/pi/README.md) · [DSH 插件使用说明](integrations/dsh/README.md)
+
+## 独立 CLI
+
+脚本化捕获和离线镜像操作可使用独立 CLI。安装 [Bun 1.4.4 或更新版本](https://bun.sh)，从本项目目录执行。
 
 ```sh
 bun install
 bun run agent-go --help
 ```
 
-`agent-go` 是主入口，原有 `agenti` 命令作为兼容别名保留。已有 v1 镜像继续使用相同格式。
+`agent-go` 是主入口，`agenti` 保留为兼容别名，已有 v1 镜像继续使用相同格式。
 
 ### 准备 harness 运行时
 
@@ -123,7 +170,7 @@ bun test
 
 项目维护的 benchmark 按公开规则，从 Letta Context-Bench 文件系统套件中选出最简单和最难各 10 题。覆盖 Pi → Pi、DSH → DSH 及两个异构方向。确定性 replay 检查请求与状态保留，live 实验另行记录原题在迁移前后的答案。[基准、选择依据与结果](benchmark/README.md)
 
-2026-11-15 的验收中，**replay 80/80 条迁移检查通过，live 80/80 条迁移检查通过**。原题答案精确匹配为原地续写 **34/40**、恢复后 **71/80**。其中一题提高调查请求预算后重跑，首次尝试仍保留在记录中。回归套件 **36 项测试、130 个断言通过**，TypeScript 检查通过。
+2026-11-15 的验收中，**replay 80/80 条迁移检查通过，live 80/80 条迁移检查通过**。原题答案精确匹配为原地续写 **34/40**、恢复后 **71/80**。其中一题提高调查请求预算后重跑，首次尝试仍保留在记录中。本轮新增 srt 隔离后，完整 replay 再验 **80/80**，回归套件 **37 项测试、132 个断言通过**，TypeScript 检查通过。模型生成的 compute 程序通过 srt 启动，拒绝探针及后端缺失失败检查均通过。
 
 ## 技术报告
 
@@ -131,9 +178,11 @@ bun test
 - [DeepSeek Harness 上的 Agent Migration](docs/reports/dsh-migration.md)
 - [跨设备、跨 harness 的 Agent Migration](docs/reports/cross-platform-migration.md)
 
-## 产品设计
+## 把已经进入状态的 AI 工作带走
 
-在[交互产品概念](docs/design/index.html)中浏览 laptop 会话库、手机接续、目标设备选择和 fork 工作流。
+赶车时，论文改到一半也能带到下一台设备继续。想换 AI 工具时，把已经确认的术语、反馈和工作文件一起带过去。导师调顺的写作起点，也能交给学生派生自己的版本。
+
+[面向用户的产品说明](docs/product/README.md)与[穆夏风格产品概念页](docs/product/index.html)通过手机、笔记本和导师协作场景介绍这些动作与收益。页面展示产品交互概念，当前可使用的入口为上述原生命令和 CLI。
 
 ## 许可证
 
