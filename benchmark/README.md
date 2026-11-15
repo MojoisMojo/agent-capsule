@@ -21,11 +21,25 @@ The original question text and answers are in `context-bench/source/filesystem_c
 
 The runtime fixture uses the actual Pi SDK and DSH Agent loop, session persistence, tool registry, and HTTP provider chain. DSH uses its official llm-pi-ai adapter. Each trial copies all ten original files into an isolated workspace and supplies the original question as a user turn.
 
-`project_io` is a shared file-analysis tool implemented through each harness's normal registration API. It can inspect the first five records in a file, search text within parsed records, evaluate JavaScript joins over records parsed from the local files, and write `notes.txt` or `answer.txt`. Computation runs in a QuickJS WebAssembly interpreter with JSON input, a 64 MiB heap limit and a two-second deadline. Host objects, filesystem APIs, network APIs and credentials are outside that interpreter. Numeric fields remain strings, matching the original text. The tool reads files from the current restored workspace each time. This shared tool defines the Agent Go adaptation of the filesystem tasks.
+`project_io` is a shared file-analysis tool implemented through each harness's normal registration API. It can inspect the first five records in a file, search text within parsed records, evaluate JavaScript joins over records parsed from the local files, and write `notes.txt` or `answer.txt`. Every model-generated computation starts in a fresh **srt OS sandbox**, with JSON-only input and a credential-free environment. The process can access only its disposable input directory, copied QuickJS runtime dependencies and system runtime files. Network access is denied. QuickJS WebAssembly inside that process adds a 64 MiB guest heap limit and a two-second guest deadline, with a ten-second process deadline. Missing or unavailable srt causes execution to fail. Host objects, filesystem APIs, network APIs and credentials are outside the guest interpreter. Numeric fields remain strings, matching the original text. The tool reads files from the current restored workspace each time. This shared tool defines the Agent Go adaptation of the filesystem tasks.
 
 The initial investigation permits the first file read and a write to `notes.txt`. Computation and `answer.txt` are deferred to the continuation turn. The coordinator requires a successful read, a written checkpoint note and an absent answer file before capture. The harness is disposed and flushed at the completed turn. The image contains the original question, investigation messages, tool history, workspace, resource instructions, and native harness state. A runtime job receives only the case ID, original input, and initial filename. Gold answers stay in the coordinator.
 
 Before continuing the source session, the coordinator restores the checkpoint into both target harnesses. It then continues the original and restored sessions with the same follow-up instruction. Each source harness therefore has one un-migrated baseline and two restored trials per case.
+
+## Program execution boundary
+
+Install development dependencies with `bun install`. macOS uses srt’s native sandbox backend. Linux requires the host dependencies listed in the [srt project](https://github.com/anthropics/sandbox-runtime), including bubblewrap and socat. Verify enforcement before running task programs.
+
+```sh
+bun scripts/verify-sandbox.ts /path/to/local-scratch/srt-proof.json
+```
+
+The probes check allowed scratch writes, denied external reads and writes, symlink containment, inherited child-process restrictions, absent parent environment values, blocked HTTP and raw sockets, timeout termination, and failure when the backend package is missing.
+
+The trusted coordinator holds model authentication and grading data. It sends parsed synthetic records and an expression to the isolated computation worker. Worker dependencies are copied into a disposable directory, and model text travels as JSON on stdin. Each worker’s directory is removed after completion. The normal `bun test` driver starts these workers through the same enforced entry point. Native installation tests can use `scripts/sandbox-test.ts` with explicit fixture and runtime paths. On macOS, keep the computation driver outside a second seatbelt sandbox so that srt can establish each worker’s sandbox.
+
+The committed replay/live results below were collected before the srt addition and used QuickJS WASM isolation. Their historical records retain that execution setup. New reports include `programSandbox` and the sandbox/worker source hashes.
 
 ## Deterministic replay
 

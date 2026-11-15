@@ -70,11 +70,13 @@ if (import.meta.main) {
   const selected = values.case ? cases.filter(item => item.id === values.case) : cases;
   if (!selected.length) throw new Error('Unknown --case');
   const revision = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const sandboxProof = join(runRoot, 'sandbox.json');
+  execFileSync(process.execPath, [join(root, 'scripts/verify-sandbox.ts'), sandboxProof], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
   const runtimeVersions = Object.fromEntries((['pi', 'dsh'] as const).map(harness => [harness, {
     revision: execFileSync('git', ['-C', resolve(runtimes[harness]!), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     trackedChanges: !!execFileSync('git', ['-C', resolve(runtimes[harness]!), 'status', '--porcelain', '--untracked-files=no'], { encoding: 'utf8' }).trim(),
   }]));
-  const codeHashes = Object.fromEntries(['benchmark/run.ts', 'benchmark/runtime-scenario.ts', 'test/runtime-runner.ts', 'src/convert.ts']
+  const codeHashes = Object.fromEntries(['benchmark/run.ts', 'benchmark/runtime-scenario.ts', 'benchmark/sandbox.ts', 'benchmark/computation-worker.ts', 'scripts/verify-sandbox.ts', 'test/runtime-runner.ts', 'src/convert.ts']
     .map(file => [file, sha256(readFileSync(join(root, file)))]));
   const results: any[] = [];
   const report = () => ({
@@ -87,6 +89,10 @@ if (import.meta.main) {
     checkpoint: 'Completed investigation turn through native runtime, before original-question continuation',
     taskScoring: 'Normalized exact match of answer.txt against original ground_truth; gold is available to coordinator only',
     migrationModelCalls: 0,
+    programSandbox: { backend: 'srt', version: JSON.parse(readFileSync(join(root, 'node_modules/@anthropic-ai/sandbox-runtime/package.json'), 'utf8')).version,
+      denialProbesPassed: true, probeSha256: sha256(readFileSync(sandboxProof)),
+      boundary: 'One OS-sandboxed process per computation, QuickJS WASM inside, JSON-only stdin',
+      network: 'deny', environment: 'credential-free allowlist', memoryBytes: 64 * 1024 * 1024, guestDeadlineMs: 2000, processDeadlineMs: 10_000 },
     summary: {
       selectedCases: selected.length, completedCases: results.length,
       routes: results.reduce((total, item) => total + (item.routes?.length ?? 0), 0),

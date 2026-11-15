@@ -1,6 +1,7 @@
-import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { getQuickJS, shouldInterruptAfterDeadline } from 'quickjs-emscripten';
+import { tmpdir } from 'node:os';
+import { runSandboxed } from './sandbox.ts';
 
 export interface BenchmarkJob {
   id: string;
@@ -27,13 +28,21 @@ export function parseRecords(text: string, table: string): Record<string, string
 }
 
 export async function evaluateComputation(records: unknown, script: string): Promise<unknown> {
-  const engine = await getQuickJS();
-  // Only JSON bytes enter the independent WASM engine. No host objects or callbacks are exposed.
-  const source = `const records = JSON.parse(${JSON.stringify(JSON.stringify(records))}); JSON.stringify((${script}))`;
-  const result = engine.evalCode(source, {
-    shouldInterrupt: shouldInterruptAfterDeadline(Date.now() + 2000), memoryLimitBytes: 64 * 1024 * 1024,
-  });
-  return result === undefined ? null : JSON.parse(result as string);
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'agent-go-compute-')));
+  try {
+    const worker = join(directory, 'computation-worker.ts');
+    copyFileSync(resolve(import.meta.dir, 'computation-worker.ts'), worker);
+    const dependencies = resolve(import.meta.dir, '../node_modules');
+    for (const name of ['quickjs-emscripten', 'quickjs-emscripten-core', '@jitl']) {
+      cpSync(join(dependencies, name), join(directory, 'node_modules', name), { recursive: true, mode: constants.COPYFILE_FICLONE });
+    }
+    const result = await runSandboxed({
+      argv: [process.execPath, '--no-env-file', '--no-install', worker], cwd: directory,
+      input: JSON.stringify({ records, script }), timeoutMs: 10_000,
+    });
+    if (result.exitCode || result.timedOut) throw new Error(`Sandboxed computation failed\n${result.stderr.slice(-3000)}`);
+    return JSON.parse(result.stdout);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 
 export function createBenchmarkScenario(job: BenchmarkJob, cwd: string, stage = 'continue') {
