@@ -180,7 +180,19 @@ try {
     }
   }
   if (action === 'seed') {
-    if (scenario) await prompt(scenario.seedPrompt);
+    if (scenario) {
+      await prompt(scenario.seedPrompt);
+      // A model may stop after writing plans. Complete missing checkpoint operations before capture.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const calls = toolCalls as { op: string; file?: string }[];
+        const read = calls.some(call => call.op === 'read' && call.file === benchmarkJob!.firstFile);
+        const notes = calls.some(call => call.op === 'write' && call.file === 'notes.txt');
+        if (read && notes) break;
+        const instruction = read ? 'Write notes.txt recording the pending investigation.'
+          : `Call project_io now with op read and file ${benchmarkJob!.firstFile}. Then record the pending investigation in notes.txt.`;
+        await prompt(`The migration checkpoint is incomplete. ${instruction} Stop after these operations; solving is deferred to the next user turn.`);
+      }
+    }
     else {
       await prompt('Call project_io with op write and text exactly the JSON string "first\\n". Report MARKER-ORCHID.');
       await prompt('Call project_io with op append and text exactly the JSON string "second\\n". Report MARKER-ORCHID.');
