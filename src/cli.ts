@@ -8,18 +8,19 @@ import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
 import { scrubText } from './paths.ts';
 
-const help = `agenti — portable agent session images
+const help = `Agent Go — deterministic agent migration
 
-agenti save --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID]
-agenti load IMAGE --store DIR --into DIR [--target pi|dsh]
-agenti fork IMAGE --store DIR [--ref NAME]
-agenti sync IMAGE --store DIR --to STORE [--ref NAME]
-agenti sync --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
-agenti migrate --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target pi|dsh]
-agenti inspect IMAGE --store DIR
+agent-go save --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID]
+agent-go load IMAGE --store DIR --into DIR [--target pi|dsh]
+agent-go fork IMAGE --store DIR [--ref NAME]
+agent-go sync IMAGE --store DIR --to STORE [--ref NAME]
+agent-go sync --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
+agent-go migrate --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target pi|dsh]
+agent-go inspect IMAGE --store DIR
 
 save, load, fork, sync and migrate run without model calls.
 SOURCE is an installed upstream source checkout. load writes recovery.json with the native resume path.
+The agenti command remains available as a compatibility alias.
 `;
 
 try {

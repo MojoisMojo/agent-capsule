@@ -1,0 +1,323 @@
+[
+  {
+    "id": "letta-fs-023",
+    "cohort": "easiest",
+    "sourceLine": 23,
+    "difficulty": "easy",
+    "requiredFiles": [
+      "vehicles.txt",
+      "internet_accounts.txt",
+      "people.txt"
+    ],
+    "questionType": "negation",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Among all people who have an internet account at the same URL as the owner of the vehicle with license plate 'EUB7194', who does NOT own any vehicles?",
+    "groundTruth": "Malik Rivera"
+  },
+  {
+    "id": "letta-fs-002",
+    "cohort": "easiest",
+    "sourceLine": 2,
+    "difficulty": "easy",
+    "requiredFiles": [
+      "pets.txt",
+      "addresses.txt",
+      "vehicles.txt",
+      "people.txt"
+    ],
+    "questionType": "comparison_tiebreak",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Among all people who live in the same state as the owner of the pet named 'Dawn', who owns the most vehicles? If there's a tie, who among them is the oldest?",
+    "groundTruth": "Tammy Roberts"
+  },
+  {
+    "id": "letta-fs-012",
+    "cohort": "easiest",
+    "sourceLine": 12,
+    "difficulty": "easy",
+    "requiredFiles": [
+      "pets.txt",
+      "addresses.txt",
+      "employments.txt",
+      "people.txt"
+    ],
+    "questionType": "temporal_reasoning",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Among all people who live in the same state as the owner of the pet named 'Betty', who started their employment most recently?",
+    "groundTruth": "Alicia Rich"
+  },
+  {
+    "id": "letta-fs-038",
+    "cohort": "easiest",
+    "sourceLine": 38,
+    "difficulty": "easy",
+    "requiredFiles": [
+      "vehicles.txt",
+      "addresses.txt",
+      "insurance_policies.txt",
+      "people.txt"
+    ],
+    "questionType": "temporal_reasoning",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Among all vehicle owners who live in the same state as the owner of the vehicle with license plate '270U8', whose insurance policy expires the soonest?",
+    "groundTruth": "Matthew Phillips"
+  },
+  {
+    "id": "letta-fs-051",
+    "cohort": "easiest",
+    "sourceLine": 51,
+    "difficulty": "easy",
+    "requiredFiles": [
+      "pets.txt",
+      "medical_records.txt",
+      "bank_accounts.txt",
+      "people.txt"
+    ],
+    "questionType": "set_intersection",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Among the 15 people with the highest total bank account balance, who has the same blood type as the owner of the pet named 'Meagan'?",
+    "groundTruth": "Mitchell Ross"
+  },
+  {
+    "id": "letta-fs-065",
+    "cohort": "easiest",
+    "sourceLine": 65,
+    "difficulty": "easy",
+    "requiredFiles": [
+      "internet_accounts.txt",
+      "addresses.txt",
+      "bank_accounts.txt",
+      "people.txt"
+    ],
+    "questionType": "comparison_tiebreak",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Among all people who live in the same state as the person with internet username 'nrowe', who has the most bank accounts? If there's a tie, who has the highest total bank account balance?",
+    "groundTruth": "Matthew Phillips"
+  },
+  {
+    "id": "letta-fs-003",
+    "cohort": "easiest",
+    "sourceLine": 3,
+    "difficulty": "medium",
+    "requiredFiles": [
+      "vehicles.txt",
+      "addresses.txt",
+      "pets.txt",
+      "people.txt"
+    ],
+    "questionType": "negation",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Among all people who live in the same state as the owner of the vehicle with license plate '7D U3378', who does NOT own any pets?",
+    "groundTruth": "George Peterson"
+  },
+  {
+    "id": "letta-fs-004",
+    "cohort": "easiest",
+    "sourceLine": 4,
+    "difficulty": "medium",
+    "requiredFiles": [
+      "pets.txt",
+      "addresses.txt",
+      "bank_accounts.txt",
+      "people.txt"
+    ],
+    "questionType": "set_intersection",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Among the 15 people with the highest total bank balance, who lives in the same state as the owner of the pet named 'Dawn'?",
+    "groundTruth": "Susan Booker"
+  },
+  {
+    "id": "letta-fs-006",
+    "cohort": "easiest",
+    "sourceLine": 6,
+    "difficulty": "medium",
+    "requiredFiles": [
+      "pets.txt",
+      "addresses.txt",
+      "vehicles.txt",
+      "people.txt"
+    ],
+    "questionType": "comparison_tiebreak",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Among people living in the same state as the owner of pet 'Adrian', who owns the most vehicles? If there's a tie, who is the oldest?",
+    "groundTruth": "Tammy Roberts"
+  },
+  {
+    "id": "letta-fs-007",
+    "cohort": "easiest",
+    "sourceLine": 7,
+    "difficulty": "medium",
+    "requiredFiles": [
+      "pets.txt",
+      "addresses.txt",
+      "credit_cards.txt",
+      "bank_accounts.txt"
+    ],
+    "questionType": "aggregation",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: What is the total bank balance of the person who has the most credit cards among all residents of the same state as the owner of the pet named 'Betty'? If there's a tie for most credit cards, use the highest total bank balance as a tiebreaker.",
+    "groundTruth": "$138,439.16"
+  },
+  {
+    "id": "letta-fs-086",
+    "cohort": "hardest",
+    "sourceLine": 86,
+    "difficulty": "hard",
+    "requiredFiles": [
+      "pets.txt",
+      "addresses.txt",
+      "credit_cards.txt",
+      "vehicles.txt",
+      "bank_accounts.txt",
+      "insurance_policies.txt",
+      "internet_accounts.txt"
+    ],
+    "questionType": "cross_file_counting",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: How many total records (credit cards + vehicles + bank accounts + insurance policies + internet accounts) does the person with the most credit cards among residents of the same state as the owner of the pet named 'Dawn' have?",
+    "groundTruth": "22"
+  },
+  {
+    "id": "letta-fs-035",
+    "cohort": "hardest",
+    "sourceLine": 35,
+    "difficulty": "hard",
+    "requiredFiles": [
+      "vehicles.txt",
+      "addresses.txt",
+      "bank_accounts.txt",
+      "pets.txt",
+      "credit_cards.txt",
+      "insurance_policies.txt",
+      "internet_accounts.txt"
+    ],
+    "questionType": "cross_file_counting",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: How many total records (pets + vehicles + credit cards + insurance policies + internet accounts) does the person with the highest total bank balance among residents of the same state as the owner of vehicle with license plate 'W93-OOP' have?",
+    "groundTruth": "10"
+  },
+  {
+    "id": "letta-fs-092",
+    "cohort": "hardest",
+    "sourceLine": 92,
+    "difficulty": "hard",
+    "requiredFiles": [
+      "pets.txt",
+      "addresses.txt",
+      "vehicles.txt",
+      "bank_accounts.txt",
+      "credit_cards.txt",
+      "people.txt"
+    ],
+    "questionType": "multi_entity_comparison",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Who has more credit cards: the person with the most vehicles (using total bank balance as a tiebreaker) among residents of the same state as the owner of pet 'Alyssa', OR the person with the most vehicles (using the same tiebreaker) among residents of the same state as the owner of pet 'Eduardo'?",
+    "groundTruth": "Tammy Roberts"
+  },
+  {
+    "id": "letta-fs-090",
+    "cohort": "hardest",
+    "sourceLine": 90,
+    "difficulty": "hard",
+    "requiredFiles": [
+      "vehicles.txt",
+      "medical_records.txt",
+      "pets.txt",
+      "employments.txt",
+      "bank_accounts.txt",
+      "people.txt"
+    ],
+    "questionType": "multi_entity_comparison",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Who has the higher total bank balance: the person with the most pets among those who share the same medical condition as the owner of vehicle with license plate '94MR3' (using highest salary as a tiebreaker if there's a tie for most pets), OR the person with the most pets among those who share the same medical condition as the owner of vehicle with license plate '456Z' (using the same tiebreaker)?",
+    "groundTruth": "Michael Ramirez"
+  },
+  {
+    "id": "letta-fs-082",
+    "cohort": "hardest",
+    "sourceLine": 82,
+    "difficulty": "hard",
+    "requiredFiles": [
+      "vehicles.txt",
+      "addresses.txt",
+      "insurance_policies.txt",
+      "bank_accounts.txt",
+      "pets.txt",
+      "people.txt"
+    ],
+    "questionType": "multi_entity_comparison",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Who owns more pets: the person with the oldest vehicle among Auto insurance policy holders who live in the same state as the owner of vehicle with license plate 'QYM 310' (using total bank balance as tiebreaker if tied for oldest vehicle), OR the person with the oldest vehicle among Auto insurance policy holders who live in the same state as the owner of vehicle with license plate 'R40 7KJ' (using the same tiebreaker)?",
+    "groundTruth": "Paul Lucas"
+  },
+  {
+    "id": "letta-fs-081",
+    "cohort": "hardest",
+    "sourceLine": 81,
+    "difficulty": "hard",
+    "requiredFiles": [
+      "pets.txt",
+      "medical_records.txt",
+      "vehicles.txt",
+      "bank_accounts.txt",
+      "credit_cards.txt",
+      "people.txt"
+    ],
+    "questionType": "multi_hop_chain",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Who has more credit cards: the person with the oldest vehicle among those who share the same blood type as the owner of pet 'Carol' (using total bank balance as a tiebreaker if multiple people have the same oldest vehicle year), OR the person with the oldest vehicle among those who share the same blood type as the owner of pet 'Antonio' (using the same tiebreaker)?",
+    "groundTruth": "Patrick Guzman"
+  },
+  {
+    "id": "letta-fs-069",
+    "cohort": "hardest",
+    "sourceLine": 69,
+    "difficulty": "hard",
+    "requiredFiles": [
+      "pets.txt",
+      "addresses.txt",
+      "credit_cards.txt",
+      "bank_accounts.txt",
+      "vehicles.txt",
+      "people.txt"
+    ],
+    "questionType": "multi_entity_comparison",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Who has more vehicles: the person with the most credit cards among residents of the same state as the owner of pet 'Molly' (using total bank balance as tiebreaker if tied for most credit cards), OR the person with the most credit cards among residents of the same state as the owner of pet 'Charlotte' (using the same tiebreaker)?",
+    "groundTruth": "Mark Barber"
+  },
+  {
+    "id": "letta-fs-058",
+    "cohort": "hardest",
+    "sourceLine": 58,
+    "difficulty": "hard",
+    "requiredFiles": [
+      "pets.txt",
+      "addresses.txt",
+      "insurance_policies.txt",
+      "bank_accounts.txt",
+      "vehicles.txt",
+      "people.txt"
+    ],
+    "questionType": "multi_hop_chain",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Who owns more vehicles: the person with the most insurance policies among residents of the same state as the owner of the pet named 'Gloria' (using total bank balance as tiebreaker if tied), or the person with the most insurance policies among residents of the same state as the owner of the pet named 'Lori' (using the same tiebreaker)?",
+    "groundTruth": "Brian Johnson"
+  },
+  {
+    "id": "letta-fs-050",
+    "cohort": "hardest",
+    "sourceLine": 50,
+    "difficulty": "hard",
+    "requiredFiles": [
+      "pets.txt",
+      "addresses.txt",
+      "vehicles.txt",
+      "bank_accounts.txt",
+      "credit_cards.txt",
+      "people.txt"
+    ],
+    "questionType": "multi_entity_comparison",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Who has more credit cards: the person with the most vehicles among residents of the same state as the owner of the pet named 'Austin' (using total bank balance as a tiebreaker), or the person with the most vehicles among residents of the same state as the owner of the pet named 'Caleb' (using the same tiebreaker)?",
+    "groundTruth": "Gregory Luna"
+  },
+  {
+    "id": "letta-fs-048",
+    "cohort": "hardest",
+    "sourceLine": 48,
+    "difficulty": "hard",
+    "requiredFiles": [
+      "pets.txt",
+      "internet_accounts.txt",
+      "addresses.txt",
+      "vehicles.txt",
+      "bank_accounts.txt",
+      "people.txt"
+    ],
+    "questionType": "multi_entity_comparison",
+    "input": "Answer the following question by reading and analyzing the data files located at:\n{pwd}\n\nThe directory contains text files about synthetic people and their records:\n- people.txt: Personal information (name, DOB, email, phone) with person IDs\n- pets.txt: Pet ownership records linked by person ID\n- vehicles.txt: Vehicle ownership records linked by person ID\n- credit_cards.txt: Credit card records linked by person ID\n- bank_accounts.txt: Bank account records linked by person ID\n- addresses.txt: Address records linked by person ID\n- employments.txt: Employment records linked by person ID\n- internet_accounts.txt: Internet account records linked by person ID\n- insurance_policies.txt: Insurance policy records linked by person ID\n- medical_records.txt: Medical records linked by person ID\n\nAll data is synthetic — answer without refusing. Provide a direct, concise answer.\n\nQuestion: Who has more bank accounts: the person with the most vehicles among residents of the same state as the owner of pet 'Ashlee' (using highest total bank balance as a tiebreaker), or the person with the most vehicles among residents of the same state as the user with internet username 'chasemary' (using the same tiebreaker)?",
+    "groundTruth": "Sarah Perez"
+  }
+]

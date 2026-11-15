@@ -1,9 +1,10 @@
 {
-  "name": "agenti",
+  "name": "agent-go",
   "version": "0.1.0",
-  "description": "Content-addressed agent session images for DSH and Pi",
+  "description": "Agent Go — deterministic agent migration for DSH and Pi",
   "type": "module",
   "bin": {
+    "agent-go": "src/cli.ts",
     "agenti": "src/cli.ts"
   },
   "exports": {
@@ -12,6 +13,7 @@
   "scripts": {
     "test": "bun test",
     "check": "tsc --noEmit",
+    "agent-go": "bun src/cli.ts",
     "agenti": "bun src/cli.ts"
   },
   "engines": {

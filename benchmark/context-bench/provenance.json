@@ -1,0 +1,33 @@
+{
+  "source": "https://github.com/letta-ai/letta-evals",
+  "revision": "21dc940c4e30ecb145d4db4f3db16d14c806b069",
+  "datasetPath": "letta-leaderboard/filesystem-agent/datasets/filesystem_code.jsonl",
+  "datasetSha256": "394208fd38257fc8fe4a332df4e8865c6f8a1c34af428870152a67669f781ddf",
+  "sourceCaseCount": 100,
+  "selectionVersion": 1,
+  "ranking": "difficulty easy < medium < hard, then required_files count, then 1-based source line; first 10 and last 10 in that total order",
+  "cohortCounts": {
+    "easiest": 10,
+    "hardest": 10
+  },
+  "easiestLabels": {
+    "easy": 6,
+    "medium": 4
+  },
+  "hardestLabels": {
+    "hard": 10
+  },
+  "files": {
+    "people.txt": "ec633879861d9c1b49c492b1d9c5656bcb1f22cebd54a3a2afcafab51c39ab97",
+    "pets.txt": "49a8b9a01e32e94c71c3a1ac32d23d03fe1282938bd741a2b0bb48ec09cf3338",
+    "vehicles.txt": "c7ee984009861a10eabbce9ec0699bca4017a330b01740680ed6c8d9766c8e17",
+    "credit_cards.txt": "68451664f3dea44eb023d8719d9bdac48fdebc863b3784d7a285b113f22fb48e",
+    "bank_accounts.txt": "230667663fb1b1d700e8136c0f5f7a65966a07e33776236675f4b8d49fde7cc0",
+    "addresses.txt": "71b2686aa482bee96e7b77554a8f68a639d77a81a883ac78c35baaee717b4705",
+    "employments.txt": "77301b100025de3c534743376f4b148f514d0c69958d768637c91dc193f12544",
+    "internet_accounts.txt": "009a948d6ca659281a5840b4a0d137474dd1eba44a0c04a395b0095223dc60a6",
+    "insurance_policies.txt": "9e601fa52a4624a1169bdd33b1e09f059a82f38caa1887e61e96302ad60ba122",
+    "medical_records.txt": "7feabab89682a87c6ac5e2a94f66ab375c7151ea33fab451b2ce6db3964f95b6"
+  },
+  "licenseSha256": "1639ff41bb09c4c10f97d8f1043d980670ca6ed25682bf09286a26c070549bc4"
+}

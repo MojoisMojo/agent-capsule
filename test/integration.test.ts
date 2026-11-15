@@ -8,11 +8,11 @@ import { Store, captureSession } from '../src/index.ts';
 
 const cliPath = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
 const runnerPath = fileURLToPath(new URL('./runtime-runner.ts', import.meta.url));
-const runtimes = { pi: process.env.AGENTI_PI_RUNTIME, dsh: process.env.AGENTI_DSH_RUNTIME };
+const runtimes = { pi: process.env.AGENT_GO_PI_RUNTIME ?? process.env.AGENTI_PI_RUNTIME, dsh: process.env.AGENT_GO_DSH_RUNTIME ?? process.env.AGENTI_DSH_RUNTIME };
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function temporary() {
-  const root = mkdtempSync(join(process.env.AGENTI_TEST_TMP ?? tmpdir(), 'agenti-integration-'));
+  const root = mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? process.env.AGENTI_TEST_TMP ?? tmpdir(), 'agent-go-integration-'));
   roots.push(root);
   return root;
 }
