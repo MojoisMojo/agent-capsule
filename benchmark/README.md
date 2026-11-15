@@ -51,6 +51,8 @@ Replay writes a checkpoint continuation artifact. Original-question answer scori
 
 Set `AGENT_GO_API_KEY` in your local environment. `AGENT_GO_MODEL` defaults to `deepseek-flash`. The key is passed to the inference runtime through its child-process environment.
 
+Each runtime invocation permits up to 128 provider requests and has a four-minute coordinator deadline. Set `AGENT_GO_REQUEST_LIMIT` to choose a different request budget. A failed attempt remains part of the experiment record when a case is repeated.
+
 ```sh
 AGENT_GO_PI_RUNTIME=/path/to/pi \
 AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \

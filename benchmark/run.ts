@@ -83,6 +83,7 @@ if (import.meta.main) {
     codeHashes,
     platform: `${process.platform}-${process.arch}`,
     model: mode === 'live' ? process.env.AGENT_GO_MODEL ?? 'deepseek-flash' : 'deterministic scripted provider',
+    requestLimitPerRuntime: Number(process.env.AGENT_GO_REQUEST_LIMIT ?? 128),
     checkpoint: 'Completed investigation turn through native runtime, before original-question continuation',
     taskScoring: 'Normalized exact match of answer.txt against original ground_truth; gold is available to coordinator only',
     migrationModelCalls: 0,
@@ -190,7 +191,7 @@ if (import.meta.main) {
         }
       }
     } catch (error) {
-      result.error = String(error).split(key ?? '\0').join('[REDACTED]').split(runRoot).join('$RUN');
+      result.error = String(error).split(key ?? '\0').join('[REDACTED]').split(runRoot).join('$RUN').split(root).join('$PROJECT');
       console.error(JSON.stringify({ case: item.id, error: result.error }));
     }
     results.push(result);

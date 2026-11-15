@@ -18,6 +18,8 @@ mkdirSync(resources, { recursive: true });
 const benchmarkJob = process.env.AGENT_GO_BENCHMARK_JOB
   ? JSON.parse(readFileSync(process.env.AGENT_GO_BENCHMARK_JOB, 'utf8')) as BenchmarkJob : undefined;
 const scenario = benchmarkJob ? createBenchmarkScenario(benchmarkJob, cwd, action) : undefined;
+const requestLimit = Number(process.env.AGENT_GO_REQUEST_LIMIT ?? (scenario ? 128 : 24));
+if (!Number.isInteger(requestLimit) || requestLimit < 1) throw new Error('AGENT_GO_REQUEST_LIMIT must be a positive integer');
 if (action === 'seed') {
   writeFileSync(join(cwd, 'AGENTS.md'), scenario ? 'Investigate the original question from synthetic local records. Preserve investigation notes across devices.\n' : 'Use MARKER-ORCHID in completion reports.\n');
   writeFileSync(join(resources, 'memory.txt'), 'The experiment uses UTF-8 and two-space indentation.\n');
@@ -34,7 +36,7 @@ const plan = scenario ? (action === 'seed' ? scenario.seedPlan : scenario.contin
 const server = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(request) {
   const body = await request.json();
   payloads.push(body);
-  if (payloads.length > 24) return new Response('Maximum experiment requests reached', { status: 429 });
+  if (payloads.length > requestLimit) return new Response('Maximum experiment requests reached', { status: 429 });
   if (liveModel) {
     body.model = liveModel;
     body.max_tokens = 2048;
