@@ -1,5 +1,5 @@
 // Invoked by integration.test.ts with the selected upstream tsconfig.
-import { mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createBenchmarkScenario, type BenchmarkJob } from '../benchmark/runtime-scenario.ts';
@@ -66,6 +66,8 @@ const baseURL = `http://127.0.0.1:${server.port}`;
 const parameters = scenario?.parameters ?? { type: 'object', properties: { op: { type: 'string', enum: ['write', 'append'] }, text: { type: 'string' } }, required: ['op', 'text'], additionalProperties: false };
 const toolDescription = scenario?.description ?? 'Write or append to counter.txt';
 const toolCalls: unknown[] = [];
+const toolFailures: string[] = [];
+const cacheFixture = process.env.AGENT_GO_CACHE_FIXTURE === '1';
 async function execute(args: any) {
   if (scenario) {
     const result = await scenario.execute(args);
@@ -73,6 +75,18 @@ async function execute(args: any) {
     return result;
   }
   toolCalls.push(args);
+  if (cacheFixture && action !== 'seed') {
+    try {
+      const descriptor = openSync(join(cwd, 'cache/generated.bin'), 'r');
+      try {
+        const first = Buffer.alloc(1);
+        if (readSync(descriptor, first, 0, 1, 0) !== 1 || first[0] !== 37) throw new Error('Generated cache has incorrect content');
+      } finally { closeSync(descriptor); }
+    } catch (error) {
+      toolFailures.push(String(error));
+      throw error;
+    }
+  }
   const file = join(cwd, 'counter.txt');
   const previous = args.op === 'append' ? readFileSync(file, 'utf8') : '';
   writeFileSync(file, previous + args.text);
@@ -205,7 +219,8 @@ try {
   await dispose();
   writeFileSync(join(root, `${harness}-${action}-payloads.json`), JSON.stringify(payloads, null, 2));
   const result = { harness, workspace: cwd, resources, session: nativeFile, sessionId: recovery?.sessionId ?? (harness === 'dsh' ? 'fixture-session' : JSON.parse(readFileSync(nativeFile, 'utf8').split('\n')[0]).id), payloads: payloads.length,
-    ...(scenario ? { answer: finalAnswer, toolCalls } : { counter: readFileSync(join(cwd, 'counter.txt'), 'utf8') }) };
+    ...(scenario ? { answer: finalAnswer, toolCalls } : { counter: readFileSync(join(cwd, 'counter.txt'), 'utf8'),
+      ...(cacheFixture ? {toolCalls, toolFailures} : {}) }) };
   process.stdout.write(`${JSON.stringify(result)}\n`);
 } finally { server.stop(true); }
 function dirnameOf(path: string) { return path.slice(0, path.lastIndexOf('/')); }

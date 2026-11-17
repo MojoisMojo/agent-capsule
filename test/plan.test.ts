@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, openSync, ftruncateSync, closeSync, statSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, openSync, ftruncateSync, closeSync, statSync, existsSync, readdirSync, chmodSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { planWorkspace, saveCapture, Store } from '../src/index.ts';
+import {snapshotTree} from '../src/tree.ts';
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, {recursive:true,force:true}); });
@@ -48,6 +49,7 @@ test('metadata preflight handles a 100 GiB sparse selected file and reports requ
   expect(plan.workspace.selectedBytes).toBe(100 * 1024 ** 3);
   expect(plan.workspace.largeFiles).toEqual([{path:'essential.bin',bytes:100 * 1024 ** 3}]);
   expect(plan.payloadContentReads).toBe(0);
+  expect(plan.workspace.selectedPhysicalBytes).toBe(before.blocks*512);
   expect(plan.objectWrites).toBe(0);
   expect(existsSync(join(root,'store'))).toBe(false);
   expect(statSync(path).blocks).toBe(before.blocks);
@@ -73,4 +75,55 @@ test('plan is usable through the CLI without a store, source runtime, or model',
   const result = JSON.parse(execFileSync(process.execPath,['--no-env-file',cli,'plan','--workspace',workspace],{encoding:'utf8'}));
   expect(result.workspace.selectedBytes).toBe(5);
   expect(result.payloadContentReads).toBe(0);
+});
+
+test('resources policy-looking files have identical preflight and capture selection',()=>{
+  const {root,workspace}=fixture();
+  const resources=join(root,'resources');
+  mkdirSync(resources);
+  writeFileSync(join(resources,'.agentgoignore'),'essential.txt\n');
+  writeFileSync(join(resources,'essential.txt'),'must be captured');
+  const plan=planWorkspace({workspace,resources});
+  const store=new Store(join(root,'store'));
+  const tree=store.json<any>(snapshotTree(store,resources,{count:0,excluded:[]},'resources'));
+  expect(tree.entries.map((entry:any)=>entry.name)).toEqual(plan.resources!.files.map(entry=>entry.path));
+  expect(plan.resources!.files.some(entry=>entry.path==='essential.txt')).toBe(true);
+});
+
+test('deep plan predicts new sanitized CDC objects without writing the store',()=>{
+  const {root,workspace}=fixture();
+  writeFileSync(join(workspace,'source.txt'),'中文 🌱\nBearer '+'SyntheticOnly'.repeat(20000));
+  writeFileSync(join(workspace,'.agentgoignore'),'cache/\n');
+  mkdirSync(join(workspace,'cache'));
+  writeFileSync(join(workspace,'cache/data'),'excluded');
+  const store=new Store(join(root,'store'));
+  const plan=planWorkspace({workspace,estimateCAS:true,store:store.root});
+  expect(existsSync(store.root)).toBe(false);
+  snapshotTree(store,workspace,{count:0,excluded:[]});
+  let bytes=0,objects=0;
+  for(const prefix of readdirSync(join(store.root,'objects')))for(const tail of readdirSync(join(store.root,'objects',prefix))){
+    bytes+=statSync(join(store.root,'objects',prefix,tail)).size;
+    objects++;
+  }
+  expect(plan.estimatedAdditionalCAS.bytes).toBe(bytes);
+  expect(plan.estimatedAdditionalCAS.objects).toBe(objects);
+  expect(planWorkspace({workspace,estimateCAS:true,store:store.root}).estimatedAdditionalCAS.bytes).toBe(0);
+  expect(plan.objectWrites).toBe(0);
+  expect(plan.workspace.decisions.find(entry=>entry.path==='cache')?.source.file).toBe('.agentgoignore');
+});
+
+test.skipIf(process.getuid?.()===0)('omitting an unreadable directory records incomplete allocation and still captures',()=>{
+  const {root,workspace}=fixture();
+  const cache=join(workspace,'cache');
+  mkdirSync(cache);
+  writeFileSync(join(cache,'private'),'unneeded');
+  writeFileSync(join(workspace,'.agentgoignore'),'cache/\n');
+  chmodSync(cache,0);
+  try{
+    const plan=planWorkspace({workspace});
+    expect(plan.workspace.decisions.find(entry=>entry.path==='cache')).toMatchObject({action:'omit',allocationIncomplete:true});
+    const report:any={count:0,excluded:[]};
+    snapshotTree(new Store(join(root,'store')),workspace,report);
+    expect(report.policyManifest.entries.find((entry:any)=>entry.path==='cache')).toMatchObject({action:'omit',allocationIncomplete:true});
+  }finally{chmodSync(cache,0o700);}
 });

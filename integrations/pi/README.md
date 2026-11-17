@@ -12,6 +12,8 @@ Restart Pi after installing. The integration uses Pi's extension API available i
 
 Use `/go plan` to inspect the current workspace's selected logical bytes and large files before saving. It reads filesystem metadata and Git selection rules and creates zero image objects. Add `--resources DIRECTORY` to inspect an extra resource directory. Files at or above 64 MiB appear in the review list.
 
+Path decisions include rule provenance and physical allocation. `/go plan --estimate-cas` runs a streaming sanitized CDC scan against the selected store and estimates additional workspace/resource object bytes. Workspace `keep`, `rebuild`, `reference` and `omit` declarations travel with the image. [Workspace policy](../../docs/WORKSPACE-POLICY.md)
+
 ```text
 /go save travel
 /go status

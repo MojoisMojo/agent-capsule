@@ -1,0 +1,197 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { constants, openSync, closeSync, readSync, writeSync, fstatSync, lstatSync, renameSync, unlinkSync, existsSync, chmodSync, type BigIntStats } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { TextDecoder } from 'node:util';
+import type { Store } from './store.ts';
+import type { FileNode, Json } from './types.ts';
+import { scrubJson, scrubText } from './paths.ts';
+import { contentDefinedChunks } from './cdc.ts';
+import { relocateTextChunks, sanitizeText } from './stream-sanitizer.ts';
+
+const READ_BYTES = 64 * 1024;
+const SMALL_TEXT_BYTES = 64 * 1024;
+interface Counter {count: number}
+interface FileOptions { json?: boolean; gitConfig?: boolean }
+
+function* descriptorChunks(descriptor: number): Generator<Buffer> {
+  const buffer = Buffer.allocUnsafe(READ_BYTES);
+  let position = 0;
+  for (;;) {
+    const count = readSync(descriptor, buffer, 0, buffer.length, position);
+    if (!count) return;
+    position += count;
+    yield buffer.subarray(0, count);
+  }
+}
+
+function unchanged(path: string, descriptor: number, before: BigIntStats) {
+  const after = fstatSync(descriptor, {bigint: true});
+  const current = lstatSync(path, {bigint: true});
+  for (const key of ['size', 'mtimeNs', 'ctimeNs', 'ino', 'dev'] as const) {
+    if (before[key] !== after[key] || after[key] !== current[key]) throw new Error(`File changed during capture ${path}`);
+  }
+  if (!current.isFile()) throw new Error(`File changed during capture ${path}`);
+}
+
+function utf8(source: Iterable<Uint8Array>): boolean {
+  const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
+  try {
+    for (const bytes of source) {
+      if (bytes.includes(0)) return false;
+      decoder.decode(bytes, {stream: true});
+    }
+    decoder.decode();
+    return true;
+  } catch { return false; }
+}
+
+function* decode(source: Iterable<Uint8Array>): Generator<string> {
+  const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
+  for (const bytes of source) { const text = decoder.decode(bytes, {stream: true}); if (text) yield text; }
+  const tail = decoder.decode(); if (tail) yield tail;
+}
+
+function* encode(source: Iterable<string>): Generator<Buffer> {
+  for (const text of source) if (text) yield Buffer.from(text);
+}
+
+function scrubGitConfigText(text: string): {text: string; count: number} {
+  let count = 0;
+  let credentialSection = false;
+  const lines = text.split('\n').filter(line => {
+    const section = line.match(/^\s*\[([^\]]+)\]/);
+    if (section) credentialSection = /^credential(?:\s|$)/i.test(section[1]);
+    if (credentialSection || /^\s*(extraheader|sshcommand|password|token|apikey)\s*=/i.test(line)) { count++; return false; }
+    return true;
+  });
+  const urls = lines.join('\n').replace(/(https?:\/\/)[^\s/@]+@/g, (_match, protocol) => { count++; return protocol; });
+  const result = scrubText(urls);
+  return {text: result.text, count: count + result.count};
+}
+
+function* gitConfigLines(source: Iterable<string>, report: Counter): Generator<string> {
+  let pending = '';
+  let credentialSection = false;
+  function process(line: string): string | undefined {
+    const section = line.match(/^\s*\[([^\]]+)\]/);
+    if (section) credentialSection = /^credential(?:\s|$)/i.test(section[1]);
+    if (credentialSection || /^\s*(extraheader|sshcommand|password|token|apikey)\s*=/i.test(line)) { report.count++; return undefined; }
+    return line.replace(/(https?:\/\/)[^\s/@]+@/g, (_match, protocol) => { report.count++; return protocol; });
+  }
+  for (const block of source) {
+    pending += block;
+    for (let newline = pending.indexOf('\n'); newline >= 0; newline = pending.indexOf('\n')) {
+      if (newline > READ_BYTES) throw new Error('Git config line exceeds streaming parser budget');
+      const line = process(pending.slice(0, newline));
+      pending = pending.slice(newline + 1);
+      if (line !== undefined) yield `${line}\n`;
+    }
+    if (pending.length > READ_BYTES) throw new Error('Git config line exceeds streaming parser budget');
+  }
+  if (pending) { const line = process(pending); if (line !== undefined) yield line; }
+}
+
+/** Hash arbitrary file payloads with a bounded buffer and source revision checks. */
+export function hashFile(path: string): string {
+  const descriptor = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const before = fstatSync(descriptor, {bigint: true});
+    if (!before.isFile()) throw new Error(`Expected regular file ${path}`);
+    const digest = createHash('sha256');
+    for (const bytes of descriptorChunks(descriptor)) digest.update(bytes);
+    unchanged(path, descriptor, before);
+    return digest.digest('hex');
+  } finally { closeSync(descriptor); }
+}
+
+/** Yield a borrowed read buffer, valid until the iterator advances. */
+export function* readFileChunks(path: string): Generator<Buffer> {
+  const descriptor = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const before = fstatSync(descriptor, {bigint: true});
+    if (!before.isFile()) throw new Error(`Expected regular file ${path}`);
+    yield* descriptorChunks(descriptor);
+    unchanged(path, descriptor, before);
+  } finally { closeSync(descriptor); }
+}
+
+export function snapshotFile(store: Store, path: string, report: Counter, options: FileOptions = {}): FileNode {
+  const descriptor = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const before = fstatSync(descriptor, {bigint: true});
+    if (!before.isFile()) throw new Error(`Expected regular file ${path}`);
+    const text = utf8(descriptorChunks(descriptor));
+    unchanged(path, descriptor, before);
+    let source: Iterable<Uint8Array> = descriptorChunks(descriptor);
+    if (text && before.size <= BigInt(SMALL_TEXT_BYTES)) {
+      const bytes = Buffer.alloc(Number(before.size));
+      let offset = 0;
+      for (const chunk of descriptorChunks(descriptor)) { bytes.set(chunk, offset); offset += chunk.length; }
+      const original = bytes.toString('utf8');
+      let clean = options.gitConfig ? scrubGitConfigText(original) : scrubText(original);
+      if (options.json) try {
+        const result = scrubJson(JSON.parse(original) as Json);
+        clean = result.count ? {text: `${JSON.stringify(result.value, null, 2)}\n`, count: result.count} : {text: original, count: 0};
+      } catch {
+        const counter = {count: 0};
+        clean = {text: [...sanitizeText([original], counter, true)].join(''), count: counter.count};
+      }
+      const additional = {count: 0};
+      clean = {text: [...sanitizeText([clean.text], additional, options.json, false)].join(''), count: clean.count + additional.count};
+      report.count += clean.count;
+      source = [Buffer.from(clean.text)];
+    } else if (text) {
+      let strings: Iterable<string> = decode(source);
+      if (options.gitConfig) strings = gitConfigLines(strings, report);
+      source = encode(sanitizeText(strings, report, options.json));
+    }
+    const chunks: string[] = [];
+    for (const chunk of contentDefinedChunks(source)) chunks.push(store.put(chunk));
+    unchanged(path, descriptor, before);
+    return {kind: 'file', mode: Number(before.mode & 0o777n), chunks};
+  } finally { closeSync(descriptor); }
+}
+
+function* verifiedObject(store: Store, id: string): Generator<Buffer> {
+  const path = store.objectPath(id);
+  const descriptor = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const before = fstatSync(descriptor, {bigint: true});
+    const digest = createHash('sha256');
+    for (const bytes of descriptorChunks(descriptor)) { digest.update(bytes); yield bytes; }
+    unchanged(path, descriptor, before);
+    if (digest.digest('hex') !== id) throw new Error(`Corrupt object ${id}`);
+  } finally { closeSync(descriptor); }
+}
+
+function* fileChunks(store: Store, file: FileNode): Generator<Buffer> {
+  for (const id of file.chunks) yield* verifiedObject(store, id);
+}
+
+export function restoreFile(store: Store, file: FileNode, path: string, mappings: [string, string][] = []): void {
+  const temporary = join(dirname(path), `.agent-go-file-${randomUUID()}`);
+  const descriptor = openSync(temporary, 'wx', 0o600);
+  let closed = false;
+  try {
+    let chunks: Iterable<Uint8Array> = fileChunks(store, file);
+    if (mappings.length && utf8(chunks)) chunks = encode(relocateTextChunks(decode(fileChunks(store, file)), mappings));
+    else chunks = fileChunks(store, file);
+    for (const bytes of chunks) {
+      let offset = 0;
+      while (offset < bytes.length) {
+        const count = writeSync(descriptor, bytes, offset, bytes.length - offset);
+        if (!count) throw new Error('Unable to write restored file');
+        offset += count;
+      }
+    }
+    closeSync(descriptor);
+    closed = true;
+    if (existsSync(path)) throw new Error('Restored file destination appeared concurrently');
+    chmodSync(temporary, file.mode);
+    renameSync(temporary, path);
+  } catch (error) {
+    if (!closed) closeSync(descriptor);
+    if (existsSync(temporary)) unlinkSync(temporary);
+    throw error;
+  }
+}

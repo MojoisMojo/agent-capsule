@@ -137,6 +137,9 @@ try {
   await command('status');
   await command('plan');
   assert(notifications.at(-1)!.message.includes('file preflight'));
+  await command('plan --estimate-cas');
+  assert(notifications.at(-1)!.message.includes('sanitized-cdc-scan'));
+  assert.equal(existsSync(storePath),false);
   await host.session.prompt('Prepare this project for continuation.');
   host.session.sessionManager.appendCustomEntry('fixture/opaque-memory', { marker: 'opaque-native-state' });
   const originalId = host.session.sessionManager.getSessionId();

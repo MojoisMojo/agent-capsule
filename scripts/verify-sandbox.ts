@@ -38,7 +38,7 @@ const timeout = await runSandboxed({argv:[process.execPath, '--no-env-file', '-e
 if (!timeout.timedOut || timeout.exitCode === 0) throw new Error('Timeout failed');
 const missing = join(root, 'missing', 'benchmark');
 mkdirSync(missing, {recursive:true});
-copyFileSync(resolve(import.meta.dir, '../benchmark/sandbox.ts'), join(missing,'sandbox.ts'));
+copyFileSync(resolve(import.meta.dir, '../src/sandbox.ts'), join(missing,'sandbox.ts'));
 const missingScript = `import { runSandboxed } from ${JSON.stringify(join(missing,'sandbox.ts'))}; try { await runSandboxed({argv:['/bin/sh','-c','touch should-never-exist'],cwd:${JSON.stringify(allowed)}}); process.exit(2); } catch (error) { console.log(String(error)); }`;
 const failedClosed = await runSandboxed({argv:[process.execPath,'--no-env-file','-e',missingScript],cwd:allowed,read:[join(root,'missing')],timeoutMs:10_000});
 if (failedClosed.exitCode !== 0 || !failedClosed.stdout.includes('srt is required') || existsSync(join(allowed,'should-never-exist'))) throw new Error(`Missing backend did not fail closed ${JSON.stringify(failedClosed)}`);

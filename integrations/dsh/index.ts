@@ -13,13 +13,15 @@ import type {} from '@deepseek-ai/dsh-agent-preset-registry';
 // The build embeds this published MIT source entry and its relative dependencies.
 // Projection follows DeepSeek Harness 39163dd, version 0.2.2-rc.3.
 import { toPiContext } from '@deepseek-ai/dsh-llm-pi-ai/src/context.ts';
-import { Store, fork, load, planWorkspace, saveCapture, sync, type Capture, type Harness, type RecordValue } from '../../src/index.ts';
+import { Store, fork, load, planWorkspace, saveCaptureRecords, sync, type Harness, type RecordValue, type Json } from '../../src/index.ts';
+import type { CaptureRecords } from '../../src/image.ts';
+import { rowsFromFile } from '../../src/session-io.ts';
 
 export const name = 'agent-go';
 export const inject = ['commands', 'sessions', 'sessionPersistence', 'agents'];
 
 const HELP = `Agent Go — carry your working conversation to another workspace.
-/go plan [--resources directory]
+/go plan [--resources directory] [--estimate-cas]
 /go save [ref] [--resources directory]
 /go load <ref-or-image> <new-directory>
 /go fork <new-ref> <new-directory>
@@ -79,7 +81,7 @@ function assertEmptyInbox(events: readonly SessionEvent[]): void {
   }
 }
 
-async function capture(ctx: Context, agent: Agent, signal: AbortSignal): Promise<Capture> {
+async function capture(ctx: Context, agent: Agent, signal: AbortSignal): Promise<CaptureRecords> {
   signal.throwIfAborted();
   if (agent.inbox.nextTurn.length || agent.inbox.nextStep.length) {
     throw new Error('Finish or cancel queued input before saving this session');
@@ -103,8 +105,12 @@ async function capture(ctx: Context, agent: Agent, signal: AbortSignal): Promise
     }, undefined, reason => notes.push(reason), snapshot.requestContext()?.systemPromptUpdate === 'in-history');
     return {
       harness: 'dsh', harnessVersion: '0.2.2-rc.3',
-      native: `${[{ type: 'session', ...handle.header, delegationDepth: handle.header.delegationDepth ?? 0 }, ...events].map(row => JSON.stringify(row)).join('\n')}\n`,
-      context: context as unknown as RecordValue,
+      native: (function* () {
+        yield {type:'session',...handle.header,delegationDepth:handle.header.delegationDepth??0} as unknown as Json;
+        yield* events as unknown as Json[];
+      })(),
+      header: Object.fromEntries(Object.entries(context).filter(([key])=>key!=='messages')) as unknown as RecordValue,
+      messages: context.messages as unknown as Json[],
       model: JSON.parse(JSON.stringify(agent.model.current() ?? request.config)) as RecordValue,
       notes,
     };
@@ -115,10 +121,11 @@ type Recovery = ReturnType<typeof load>;
 
 async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): Promise<string> {
   signal.throwIfAborted();
-  const rows = readFileSync(recovery.session, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line));
-  const { type, ...sourceHeader } = rows[0];
+  const rows = rowsFromFile(recovery.session)[Symbol.iterator]();
+  const { type, ...sourceHeader } = rows.next().value as RecordValue;
   if (type !== 'session' || sourceHeader.version !== 4) throw new Error('Agent Go needs a DSH v4 session image');
-  const events = rows.slice(1) as SessionEvent[];
+  // Agent creation takes the runtime's native event array. Parse one row at a time.
+  const events = Array.from({[Symbol.iterator]:()=>rows}) as unknown as SessionEvent[];
   assertEmptyInbox(events);
   const boundary = events.findLast(event => event.type === 'turn/start' || event.type === 'turn/end');
   if (boundary?.type === 'turn/start') throw new Error('The image has an unfinished turn');
@@ -173,7 +180,7 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): 
 export async function execute(ctx: Context, invocation: CommandInvocation): Promise<CommandResult> {
   try {
     const { positionals, values } = parseArgs({ args: words(invocation.rawInput), allowPositionals: true,
-      options: { store: { type: 'string' }, resources: { type: 'string' }, target: { type: 'string' } } });
+      options: { store: { type: 'string' }, resources: { type: 'string' }, target: { type: 'string' }, 'estimate-cas':{type:'boolean'} } });
     const [command = 'help', ...args] = positionals;
     const agent = invocation.agent;
     const cwd = workspace(agent);
@@ -185,10 +192,11 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     if (!count || args.length < count[0] || args.length > count[1]) throw new Error(HELP);
     if (values.resources && !['save', 'fork', 'plan'].includes(command)) throw new Error('--resources is available with save, fork and plan');
     if (values.target && command !== 'migrate') throw new Error('--target is available with migrate');
+    if (values['estimate-cas'] && command !== 'plan') throw new Error('--estimate-cas is available with plan');
     if (command === 'help') return { kind: 'success', text: HELP };
     if (command === 'plan') {
-      const plan = planWorkspace({workspace: cwd, ...(values.resources ? {resources: path(values.resources)} : {})});
-      return {kind: 'success', text: `Agent Go file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${plan.captureFileIO}`};
+      const plan = planWorkspace({workspace: cwd, store:store.root, estimateCAS:!!values['estimate-cas'], ...(values.resources ? {resources: path(values.resources)} : {})});
+      return {kind: 'success', text: `Agent Go file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${JSON.stringify(plan.estimatedAdditionalCAS, null, 2)}\n${plan.captureFileIO}`};
     }
     if (command === 'status') return { kind: 'success', text: `Agent Go ready\nSession ${agent.id}\nWorkspace ${cwd}\nStore ${store.root}\nAgent ${agent.status}` };
     invocation.signal.throwIfAborted();
@@ -198,7 +206,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
       const saved = await agent.runMaintenance(async () => {
         const captured = await capture(ctx, agent, invocation.signal);
         invocation.signal.throwIfAborted();
-        return saveCapture(store, captured, { session: `dsh:${agent.id}`, workspace: cwd,
+        return saveCaptureRecords(store, captured, { session: `dsh:${agent.id}`, workspace: cwd,
           ...(values.resources ? { resources: path(values.resources) } : {}),
           ...(command === 'save' ? { ref: args[0] ?? String(agent.id) } : {}) });
       });

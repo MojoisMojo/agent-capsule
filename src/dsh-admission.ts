@@ -1,0 +1,52 @@
+// Record-local checks in Session.assertCurrentLlmShape at DSH 39163dd30f703a79079e2d2446545cff3c453738.
+// Message/surface admission uses its public adoptSessionEvent. These remaining
+// seed-only checks are private upstream and are reproduced against that pin.
+// Source is MIT, DeepSeek 2026, packages/core/session/src/index.ts.
+
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function assertDshRestorationFields(event: { type: string; seq: number; data: unknown }): void {
+  if (!Number.isSafeInteger(event.seq) || event.seq < 0 || Object.is(event.seq, -0))
+    throw new Error('DSH event has invalid sequence');
+  const data = record(event.data) ? event.data : undefined;
+  if (event.type === 'request/header') {
+    const header = record(data?.header) ? data.header : undefined;
+    const config = record(header?.config) ? header.config : undefined;
+    if (typeof config?.provider !== 'string' || !config.provider || typeof config.model !== 'string' || !config.model) {
+      throw new Error(`DSH request/header at ${event.seq} lacks provider/model`);
+    }
+    if (
+      config.reasoningEffort !== undefined &&
+      (typeof config.reasoningEffort !== 'string' || !config.reasoningEffort)
+    ) {
+      throw new Error(`DSH request/header at ${event.seq} has invalid reasoningEffort`);
+    }
+    const defaults = header?.adapterDefaults;
+    if (
+      defaults !== undefined &&
+      (!record(defaults) ||
+        Object.keys(defaults).some((key) => key !== 'reasoningEffort' && key !== 'maxTokens') ||
+        Object.values(defaults).some((value) => value !== true) ||
+        (defaults.reasoningEffort === true && config.reasoningEffort === undefined) ||
+        (defaults.maxTokens === true && config.maxTokens === undefined))
+    ) {
+      throw new Error(`DSH request/header at ${event.seq} has invalid adapterDefaults`);
+    }
+    const reason = data?.reason;
+    if (reason !== 'initial' && reason !== 'resume' && reason !== 'change' && reason !== 'series') {
+      throw new Error(`DSH request/header at ${event.seq} has invalid reason`);
+    }
+    if (data?.startsSeries !== undefined && data.startsSeries !== true) {
+      throw new Error(`DSH request/header at ${event.seq} has invalid startsSeries`);
+    }
+  }
+  if (event.type === 'assistant/message' || event.type === 'assistant/attempt') {
+    const valid = (value: unknown) =>
+      typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
+    if (!valid(data?.turn) || !valid(data?.step) || !Array.isArray(data?.stream)) {
+      throw new Error(`DSH ${event.type} at ${event.seq} has invalid settlement fields`);
+    }
+  }
+}

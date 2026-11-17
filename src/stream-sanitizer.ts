@@ -1,0 +1,172 @@
+interface Unit { decoded: string; raw: string }
+export interface RedactionCounter { count: number }
+const OVERLAP = 512;
+const BATCH_UNITS = 32 * 1024;
+const credentialKey = /^(api[_-]?key|access[_-]?token|refresh[_-]?token|password|authorization|secret)$/i;
+const tokenCharacter = /^[A-Za-z0-9_-]$/;
+const bearerCharacter = /^[A-Za-z0-9._~+/=-]$/;
+const secretStart = /\bsk-[A-Za-z0-9_-]{20,}|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/gi;
+const privateEnd = /-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----/i;
+
+/** JSON strings are decoded only for matching. Unchanged units retain original bytes. */
+function* units(source: Iterable<string>, json: boolean, report: RedactionCounter, redactFields: boolean): Generator<Unit> {
+  let inString = false;
+  let escape = '';
+  let key = '';
+  let keyOverflow = false;
+  let possibleKey: string | undefined;
+  let sensitiveValue = false;
+  let redactValue = false;
+  let valueStarted = false;
+  for (const block of source) for (const character of block) {
+    if (!json) { yield {decoded: character, raw: character}; continue; }
+    if (!inString) {
+      if (character === '"') {
+        inString = true; escape = ''; key = ''; keyOverflow = false;
+        redactValue = sensitiveValue && redactFields; sensitiveValue = false; valueStarted = false;
+        yield {decoded: character, raw: character};
+      } else {
+        if (character === ':' && possibleKey !== undefined) {
+          sensitiveValue = credentialKey.test(possibleKey);
+          possibleKey = undefined;
+        } else if (!/\s/.test(character)) {
+          sensitiveValue = false; possibleKey = undefined;
+        }
+        yield {decoded: character, raw: character};
+      }
+      continue;
+    }
+    if (!escape && character === '"') {
+      inString = false;
+      if (!keyOverflow) try { possibleKey = JSON.parse(`"${key}"`); } catch { possibleKey = undefined; }
+      else possibleKey = undefined;
+      yield {decoded: character, raw: character};
+      continue;
+    }
+    if (!keyOverflow) {
+      key += character;
+      if (key.length > 256) { key = ''; keyOverflow = true; }
+    }
+    if (redactValue && !valueStarted) {
+      report.count++;
+      valueStarted = true;
+      yield {decoded: '[REDACTED]', raw: '[REDACTED]'};
+    }
+    if (!escape && character === '\\') { escape = '\\'; continue; }
+    if (escape) {
+      escape += character;
+      if (escape === '\\u' || (escape.startsWith('\\u') && escape.length < 6)) continue;
+      if (!redactValue) {
+        let decoded: string;
+        try { decoded = JSON.parse(`"${escape}"`); } catch { decoded = escape; }
+        yield {decoded, raw: escape};
+      }
+      escape = '';
+    } else if (!redactValue) yield {decoded: character, raw: character};
+  }
+  if (escape && !redactValue) yield {decoded: escape, raw: escape};
+}
+
+/**
+ * A bounded overlap protects incomplete prefixes. After a secret is confirmed,
+ * its body is discarded incrementally, including arbitrarily long token runs.
+ */
+export function* sanitizeText(source: Iterable<string>, report: RedactionCounter, json = false, redactFields = true): Generator<string> {
+  let pending: Unit[] = [];
+  let mode: 'normal' | 'api' | 'bearer' | 'private' = 'normal';
+  let previous = '';
+  function* drain(final: boolean): Generator<string> {
+    // A confirmed key can end exactly at a batch boundary, leaving no units.
+    if (final && mode === 'private' && !pending.length) throw new Error('Unterminated private key cannot be safely captured');
+    while (pending.length) {
+      const text = pending.map(unit => unit.decoded).join('');
+      const boundary = (offset: number) => {
+        let size = 0;
+        let index = 0;
+        while (index < pending.length && size < offset) size += pending[index++].decoded.length;
+        return index;
+      };
+      if (mode === 'private') {
+        const ending = privateEnd.exec(text);
+        const closingQuote = json ? pending.findIndex(unit => unit.raw === '"') : -1;
+        if (closingQuote >= 0 && (!ending || closingQuote < boundary(ending.index + ending[0].length))) {
+          throw new Error('Unterminated private key cannot be safely captured within a JSON string');
+        }
+        if (ending) { pending.splice(0, boundary(ending.index + ending[0].length)); mode = 'normal'; previous = '-'; continue; }
+        if (final) throw new Error('Unterminated private key cannot be safely captured');
+        pending = pending.slice(-OVERLAP);
+        return;
+      }
+      if (mode === 'api' || mode === 'bearer') {
+        const allowed = mode === 'api' ? tokenCharacter : bearerCharacter;
+        let consumed = 0;
+        while (consumed < pending.length && allowed.test(pending[consumed].decoded)) consumed++;
+        if (consumed === pending.length) { pending = []; return; }
+        pending.splice(0, consumed); mode = 'normal'; previous = 'x';
+        continue;
+      }
+      // Prefixing the last emitted character preserves word-boundary semantics.
+      const prefix = previous ? previous.slice(-1) : '';
+      secretStart.lastIndex = 0;
+      const match = secretStart.exec(prefix + text);
+      if (match && match.index >= prefix.length) {
+        const start = boundary(match.index - prefix.length);
+        const end = boundary(match.index - prefix.length + match[0].length);
+        if (start) yield pending.slice(0, start).map(unit => unit.raw).join('');
+        yield '[REDACTED]'; report.count++;
+        const lower = match[0].toLowerCase();
+        const kind = lower.startsWith('sk-') ? 'api' : lower.startsWith('bearer') ? 'bearer' : 'private';
+        const reachesEnd = end === pending.length;
+        pending.splice(0, end);
+        previous = 'x';
+        if (kind === 'private' || reachesEnd) mode = kind;
+        continue;
+      }
+      const whitespacePrefix = /\bBearer\s*$/i.exec(text);
+      const pemPrefix = /-----BEGIN [A-Z0-9 ]*$/i.exec(text);
+      if ((whitespacePrefix?.[0].length ?? 0) > OVERLAP || (pemPrefix?.[0].length ?? 0) > OVERLAP) {
+        throw new Error('Credential prefix exceeds streaming lookahead budget');
+      }
+      let count = final ? pending.length : Math.max(0, pending.length - OVERLAP);
+      if (count && count < pending.length && /[\uD800-\uDBFF]$/.test(pending[count - 1].raw)
+        && /^[\uDC00-\uDFFF]/.test(pending[count].raw)) count--;
+      if (!count) return;
+      const selected = pending.splice(0, count);
+      previous = selected.at(-1)!.decoded;
+      yield selected.map(unit => unit.raw).join('');
+    }
+  }
+  for (const unit of units(source, json, report, redactFields)) {
+    pending.push(unit);
+    if (pending.length >= BATCH_UNITS) yield* drain(false);
+  }
+  yield* drain(true);
+}
+
+/** Rewrite root paths with bounded lookahead and the same non-cascading mapping. */
+export function* relocateTextChunks(source: Iterable<string>, mappings: [string, string][]): Generator<string> {
+  const ordered = [...mappings].filter(([from]) => from.length).sort((a, b) => b[0].length - a[0].length);
+  if (!ordered.length) { yield* source; return; }
+  const expression = new RegExp(ordered.map(([from]) => from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+  const overlap = Math.max(...ordered.map(([from]) => from.length)) + 2;
+  let pending = '';
+  function consume(final: boolean): string {
+    let cutoff = final ? pending.length : Math.max(0, pending.length - overlap);
+    if (cutoff && /[\uD800-\uDBFF]/.test(pending[cutoff - 1])) cutoff--;
+    let cursor = 0;
+    let output = '';
+    expression.lastIndex = 0;
+    for (let match = expression.exec(pending); match && match.index < cutoff; match = expression.exec(pending)) {
+      const next = pending[match.index + match[0].length];
+      output += pending.slice(cursor, match.index);
+      output += !next || /[/\\\s"'`)\]},:;]/.test(next) ? ordered.find(([from]) => from === match![0])![1] : match[0];
+      cursor = match.index + match[0].length;
+    }
+    const consumed = Math.max(cursor, cutoff);
+    output += pending.slice(cursor, consumed);
+    pending = pending.slice(consumed);
+    return output;
+  }
+  for (const block of source) { pending += block; const output = consume(false); if (output) yield output; }
+  const output = consume(true); if (output) yield output;
+}

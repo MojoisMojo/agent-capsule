@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { Store, saveCapture, load, fork, sync, type Capture } from '../src/index.ts';
-import { relocate, relocateText } from '../src/paths.ts';
+import { relocate, relocateText, scrubJson } from '../src/paths.ts';
 
 const directories: string[] = [];
 afterEach(() => { for (const path of directories.splice(0)) rmSync(path, { recursive: true, force: true }); });
@@ -26,6 +26,16 @@ function fixture() {
 }
 
 describe('content-addressed images', () => {
+  test('native text credentials are case insensitive and incomplete private keys prevent ref publication',()=>{
+    const f=fixture();
+    const token='SyntheticOnly'.repeat(20000);
+    const cleaned=scrubJson({content:'bearer '+token+'\nUTF-8 中文 🌱'});
+    expect(cleaned.value).toEqual({content:'[REDACTED]\nUTF-8 中文 🌱'});
+    expect(cleaned.count).toBe(1);
+    f.capture.context.messages=[{role:'user',content:'-----BEGIN PRIVATE KEY-----'}];
+    expect(()=>saveCapture(f.store,f.capture,f.options)).toThrow('Unterminated private key');
+    expect(f.store.readRef('latest')).toBeNull();
+  });
   test('stable saves reuse objects and restore workspace and native cwd', () => {
     const f = fixture();
     const first = saveCapture(f.store, f.capture, f.options);

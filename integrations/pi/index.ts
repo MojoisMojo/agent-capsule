@@ -2,11 +2,12 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { existsSync, readdirSync } from 'node:fs';
 import { convertToLlm, VERSION, type ExtensionAPI, type ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
-import { Store, fork, load, planWorkspace, saveCapture, sync } from '../../src/index.ts';
-import type { Capture, RecordValue } from '../../src/types.ts';
+import { Store, fork, load, planWorkspace, saveCaptureRecords, sync } from '../../src/index.ts';
+import type { CaptureRecords } from '../../src/image.ts';
+import type { Json, RecordValue } from '../../src/types.ts';
 
 const help = [
-  '/go plan [--resources directory]',
+  '/go plan [--resources directory] [--estimate-cas]',
   '/go save [name] [--resources directory]',
   '/go load <image-or-name> <new-directory>',
   '/go fork <name> <new-directory>',
@@ -58,10 +59,12 @@ function parse(text: string, cwd: string) {
   let store = process.env.AGENT_GO_STORE ?? join(homedir(), '.agent-go', 'store');
   let resources: string | undefined;
   let target: 'pi' | 'dsh' | undefined;
+  let estimateCAS = false;
   const tokens = words(text);
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index];
-    if (token === '--target') {
+    if (token === '--estimate-cas') estimateCAS = true;
+    else if (token === '--target') {
       const value = tokens[++index];
       if (value !== 'pi' && value !== 'dsh') throw new Error('--target must be pi or dsh.');
       target = value;
@@ -73,14 +76,14 @@ function parse(text: string, cwd: string) {
     } else if (token.startsWith('--')) throw new Error(`Unknown option ${token}`);
     else args.push(token);
   }
-  return { args, store: new Store(directory(cwd, store)), resources, target };
+  return { args, store: new Store(directory(cwd, store)), resources, target, estimateCAS };
 }
 
 function requireArguments(args: string[], count: number): void {
   if (args.length !== count) throw new Error(help);
 }
 
-async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<Capture> {
+async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<CaptureRecords> {
   await ctx.waitForIdle();
   if (ctx.hasPendingMessages()) throw new Error('Wait for queued messages to finish before saving.');
   const manager = ctx.sessionManager;
@@ -98,8 +101,9 @@ async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<
   }));
   return {
     harness: 'pi', harnessVersion: VERSION,
-    native: [header, ...manager.getEntries()].map(entry => JSON.stringify(entry)).join('\n') + '\n',
-    context: { messages, effectiveSystem: ctx.getSystemPrompt(), tools } as unknown as RecordValue,
+    native: (function* () { yield header as unknown as Json; yield* manager.getEntries() as unknown as Json[]; })(),
+    header: { effectiveSystem: ctx.getSystemPrompt(), tools } as unknown as RecordValue,
+    messages: messages as unknown as Json[],
     model: { ...(projection.model ?? {}), thinkingLevel: projection.thinkingLevel },
     leafId: manager.getLeafId() ?? undefined,
     notes: ['Captured from the running Pi session and active branch.'],
@@ -111,12 +115,13 @@ export default function agentGo(pi: ExtensionAPI): void {
     description: 'Save, continue, fork and transfer your Agent Go workspace',
     handler: async (text, ctx) => {
       try {
-        const { args, store, resources, target } = parse(text, ctx.cwd);
+        const { args, store, resources, target, estimateCAS } = parse(text, ctx.cwd);
         const action = args.shift() ?? 'help';
         if (resources && !['save', 'fork', 'plan'].includes(action)) {
           throw new Error('--resources is supported by save, fork and plan.');
         }
         if (target && action !== 'migrate') throw new Error('--target is supported by migrate.');
+        if (estimateCAS && action !== 'plan') throw new Error('--estimate-cas is supported by plan.');
         if (action === 'help') {
           requireArguments(args, 0);
           ctx.ui.notify(help, 'info');
@@ -124,8 +129,8 @@ export default function agentGo(pi: ExtensionAPI): void {
         }
         if (action === 'plan') {
           requireArguments(args, 0);
-          const plan = planWorkspace({workspace: ctx.cwd, resources});
-          ctx.ui.notify(`Agent Go file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${plan.captureFileIO}`, 'info');
+          const plan = planWorkspace({workspace: ctx.cwd, resources, estimateCAS, store:store.root});
+          ctx.ui.notify(`Agent Go file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${JSON.stringify(plan.estimatedAdditionalCAS, null, 2)}\n${plan.captureFileIO}`, 'info');
           return;
         }
         if (action === 'status') {
@@ -141,7 +146,7 @@ export default function agentGo(pi: ExtensionAPI): void {
           if (action === 'fork' && store.readRef(args[0])) throw new Error('This saved name already exists. Choose a new fork name.');
           if (action === 'fork' && existsSync(directory(ctx.cwd, args[1]))) throw new Error('Choose a new destination directory.');
           const state = await capture(pi, ctx);
-          const saved = saveCapture(store, state, {
+          const saved = saveCaptureRecords(store, state, {
             session: ctx.sessionManager.getSessionFile() ?? '', workspace: ctx.cwd, resources,
             ...(action === 'save' ? { ref: args[0], parent: store.readRef(args[0]) ?? undefined } : {}),
           });

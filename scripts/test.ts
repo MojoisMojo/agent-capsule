@@ -1,0 +1,35 @@
+import {spawn} from 'node:child_process';
+import {mkdtempSync, readdirSync, realpathSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
+import {runSandboxed} from '../src/sandbox.ts';
+
+const root=resolve(import.meta.dir,'..');
+// These trusted coordinators establish a separate sandbox for each program.
+// macOS prevents establishing a new Seatbelt policy inside an existing one.
+const coordinators=['benchmark.test.ts','rebuild.test.ts','cache-harness.test.ts'];
+const files=readdirSync(join(root,'test')).filter(name=>name.endsWith('.test.ts')&&!coordinators.includes(name));
+const directory=realpathSync(mkdtempSync(join(tmpdir(),'agent-go-suite-')));
+const env:Record<string,string>={AGENT_GO_TEST_TMP:directory};
+const runtimes:string[]=[];
+for(const name of ['AGENT_GO_PI_RUNTIME','AGENT_GO_DSH_RUNTIME'])if(process.env[name]){
+  env[name]=resolve(process.env[name]!);
+  runtimes.push(env[name]);
+}
+try{
+  const result=await runSandboxed({argv:[process.execPath,'--no-env-file','test',...files.map(name=>join(root,'test',name))],
+    cwd:directory,read:[root,directory,...runtimes],write:[directory],localNetwork:true,unixSockets:[directory],env,timeoutMs:600000});
+  process.stdout.write(result.stdout);
+  process.stderr.write(result.stderr);
+  if(result.exitCode!==0)process.exitCode=result.exitCode;
+  for(const file of coordinators){
+    const code=await new Promise<number>((complete,reject)=>{
+      const child=spawn(process.execPath,['--no-env-file','test',join(root,'test',file)],{
+        cwd:root,env:{PATH:process.env.PATH,...env},stdio:'inherit',
+      });
+      child.on('error',reject);
+      child.on('close',code=>complete(code??1));
+    });
+    if(code!==0)process.exitCode=code;
+  }
+}finally{rmSync(directory,{recursive:true,force:true});}

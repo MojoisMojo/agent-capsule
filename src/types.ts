@@ -33,6 +33,7 @@ export interface Image {
   workspace: string;
   resources?: string;
   git?: string;
+  policy?: string;
   native: string[];
   view: { header: string; messages: string[]; model: string };
   parent?: string;

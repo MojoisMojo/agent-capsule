@@ -1,14 +1,20 @@
-import { planTree } from './tree.ts';
+import { planTree, snapshotTree } from './tree.ts';
+import { Store, canonical } from './store.ts';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 
 function treeSummary(tree: ReturnType<typeof planTree>) {
   return {root: tree.root, files: tree.files.length, selectedBytes: tree.selectedBytes,
-    excludedPaths: tree.excluded.length, largeFiles: tree.largeFiles};
+    selectedPhysicalBytes: tree.selectedPhysicalBytes, excludedPaths: tree.excluded.length, largeFiles: tree.largeFiles,
+    classifications: tree.decisions.filter(entry=>entry.kind!=='directory'||entry.action!=='keep')};
 }
 
 export interface PlanOptions {
   workspace: string;
   resources?: string;
   largeFileBytes?: number;
+  estimateCAS?: boolean;
+  store?: string;
 }
 
 /** Inspect the file selection using metadata, before any image objects exist. */
@@ -17,13 +23,32 @@ export function planWorkspace(options: PlanOptions) {
   if (!Number.isSafeInteger(largeFileBytes) || largeFileBytes < 1) throw new Error('largeFileBytes must be a positive safe integer');
   const workspace = planTree(options.workspace, largeFileBytes, 'workspace');
   const resources = options.resources ? planTree(options.resources, largeFileBytes, 'resources') : undefined;
+  let cas: {method:string;bytes:number|null;objects?:number;scope:string}={method:'metadata-only',bytes:null,scope:'Run --estimate-cas for a sanitized CDC scan against --store; workspace/resource objects only'};
+  if(options.estimateCAS){
+    let bytes=0,objects=0;
+    const seen=new Set<string>();
+    const store=new Store(options.store??'/__agent_go_empty_estimate__');
+    store.put=(value:Uint8Array)=>{
+      const id=createHash('sha256').update(value).digest('hex');
+      if(seen.has(id))return id;
+      seen.add(id);
+      if(options.store&&existsSync(store.objectPath(id)))store.verify(id);
+      else {bytes+=value.length;objects++;}
+      return id;
+    };
+    store.putJson=value=>store.put(Buffer.from(canonical(value)));
+    snapshotTree(store,options.workspace,{count:0,excluded:[]});
+    if(options.resources)snapshotTree(store,options.resources,{count:0,excluded:[]},'resources');
+    cas={method:'sanitized-cdc-scan',bytes,objects,scope:'Additional unique workspace/resource tree and file objects; native/Git/policy image overhead separate'};
+  }
   return {
-    version: 1, operation: 'workspace-preflight', payloadContentReads: 0, objectWrites: 0,
+    version: 1, operation: 'workspace-preflight', payloadContentReads: options.estimateCAS?'streamed-scan':0, objectWrites: 0,
     selectionInputs: 'Filesystem metadata and Git index/ignore rules',
     largeFileBytes,
     byteScope: 'Selected workspace/resource logical file bytes; Git metadata and native session objects are captured separately',
-    captureFileIO: 'Capture and restore currently buffer each complete selected file. Review large files before saving.',
-    excludedDirectoryContents: 'Not traversed; omitted subtree sizes are unmeasured',
+    captureFileIO: 'Capture/restore stream payloads; CDC chunks are bounded at 4MiB. Review policy declarations before saving.',
+    excludedDirectoryContents: 'Allocation statistics inspect metadata without opening omitted payloads; allocationIncomplete marks inaccessible omitted subtrees',
+    estimatedAdditionalCAS:cas,
     summary: {workspace: treeSummary(workspace), ...(resources ? {resources: treeSummary(resources)} : {})},
     workspace,
     ...(resources ? {resources} : {}),

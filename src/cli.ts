@@ -8,10 +8,11 @@ import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
 import { scrubText } from './paths.ts';
 import { planWorkspace } from './plan.ts';
+import { rebuildFromRecovery } from './rebuild.ts';
 
 const help = `Agent Go — deterministic agent migration
 
-agent-go plan --workspace DIR [--resources DIR] [--large-file-bytes N]
+agent-go plan --workspace DIR [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--store DIR]
 agent-go save --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID]
 agent-go load IMAGE --store DIR --into DIR [--target pi|dsh]
 agent-go fork IMAGE --store DIR [--ref NAME]
@@ -19,6 +20,9 @@ agent-go sync IMAGE --store DIR --to STORE [--ref NAME]
 agent-go sync --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
 agent-go migrate --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target pi|dsh]
 agent-go inspect IMAGE --store DIR
+agent-go rebuild --recovery FILE --sandbox
+agent-go store fsck --store DIR
+agent-go store unlock NAME --store DIR [--force-unknown]
 
 save, load, fork, sync and migrate run without model calls.
 SOURCE is an installed upstream source checkout. load writes recovery.json with the native resume path.
@@ -26,8 +30,8 @@ The agenti command remains available as a compatibility alias.
 `;
 
 try {
-  const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' } };
-  for (const key of ['harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes']) {
+  const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'} };
+  for (const key of ['harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery']) {
     options[key] = { type: 'string' };
   }
   const { values, positionals } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options });
@@ -45,8 +49,14 @@ try {
     return value;
   };
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
+  if(command==='rebuild') {
+    if(!values.sandbox)throw new Error('Explicit --sandbox is required to execute rebuild declarations');
+    console.log(JSON.stringify(await rebuildFromRecovery(required('recovery'),{sandbox:true}),null,2));
+    process.exit(0);
+  }
   if (command === 'plan') {
     console.log(JSON.stringify(planWorkspace({ workspace: required('workspace'), resources: optional('resources'),
+      estimateCAS:!!values['estimate-cas'],store:optional('store'),
       ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }), null, 2));
     process.exit(0);
   }
@@ -62,6 +72,12 @@ try {
   };
   let result: unknown;
   switch (command) {
+    case 'store': {
+      if(argument==='fsck') {const report=store.fsck();result=report;if(!report.valid)process.exitCode=1;}
+      else if(argument==='unlock') {if(!positionals[2])throw new Error('Ref name is required');result=store.unlock(positionals[2],!!values['force-unknown']);}
+      else throw new Error('Use store fsck or store unlock');
+      break;
+    }
     case 'save': result = save(store, capture()); break;
     case 'load': result = load(store, image(), required('into'), harness('target')); break;
     case 'fork': result = fork(store, image(), optional('ref')); break;

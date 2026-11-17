@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, renameSync, openSync, closeSync, readSync, writeSync, fstatSync, statSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import type { Image, FileNode, TreeNode } from './types.ts';
 
 export function canonical(value: unknown): string {
@@ -24,6 +26,21 @@ export function assertName(name: string): void {
   if (!name || name === '.' || name === '..' || /[/\\\x00-\x1f]/.test(name)) {
     throw new Error('Invalid path component');
   }
+}
+
+function processStart(pid: number): string | undefined {
+  try { return execFileSync('ps', ['-p', String(pid), '-o', 'lstart='], {encoding:'utf8', stdio:['ignore','pipe','ignore'], env:{...process.env,LC_ALL:'C'}}).trim() || undefined; }
+  catch { return undefined; }
+}
+
+function lockOwner(path: string) {
+  let owner: any;
+  try { owner = JSON.parse(readFileSync(path,'utf8')); } catch { return {state:'unknown' as const}; }
+  if (owner?.kind !== 'agent-go-ref-lock' || !Number.isSafeInteger(owner.pid) || owner.pid < 1) return {state:'unknown' as const};
+  try { process.kill(owner.pid,0); }
+  catch (error: any) { return {state: error.code === 'ESRCH' ? 'stale' as const : 'active' as const, owner}; }
+  const start = processStart(owner.pid);
+  return {state: start && owner.processStart && start !== owner.processStart ? 'stale' as const : 'active' as const, owner};
 }
 
 export class Store {
@@ -54,6 +71,60 @@ export class Store {
 
   putJson(value: unknown): string { return this.put(Buffer.from(canonical(value))); }
 
+  /** Copy and hash a file using fixed payload buffers before publishing its object. */
+  putFile(source: string, expectedHash?: string): string {
+    const directory = join(this.root,'tmp');
+    mkdirSync(directory,{recursive:true});
+    const temp = join(directory,`${randomUUID()}.tmp`);
+    const input = openSync(source,'r');
+    let output: number | undefined;
+    try {
+      const before = fstatSync(input,{bigint:true});
+      output = openSync(temp,'wx',0o600);
+      const hash = createHash('sha256');
+      const buffer = Buffer.allocUnsafe(128*1024);
+      let length: number;
+      while ((length=readSync(input,buffer,0,buffer.length,null)) > 0) {
+        hash.update(buffer.subarray(0,length));
+        let written=0;
+        while (written<length) written+=writeSync(output,buffer,written,length-written);
+      }
+      const after = fstatSync(input,{bigint:true});
+      const current = statSync(source,{bigint:true});
+      for (const key of ['size','mtimeNs','ctimeNs','ino','dev'] as const) if (before[key] !== after[key] || after[key] !== current[key]) throw new Error('Object source changed during import');
+      const id = hash.digest('hex');
+      if (expectedHash && id !== expectedHash) throw new Error(`Corrupt object ${expectedHash}`);
+      closeSync(output); output=undefined;
+      const target=this.objectPath(id);
+      mkdirSync(dirname(target),{recursive:true});
+      try { linkSync(temp,target); } catch(error: any) { if(error.code!=='EEXIST') throw error; this.verify(id); }
+      return id;
+    } finally { closeSync(input); if(output!==undefined)closeSync(output); if(existsSync(temp))unlinkSync(temp); }
+  }
+
+  verify(id: string): number {
+    const descriptor=openSync(this.objectPath(id),'r');
+    try {
+      const hash=createHash('sha256');
+      const buffer=Buffer.allocUnsafe(128*1024);
+      let size=0,length: number;
+      while ((length=readSync(descriptor,buffer,0,buffer.length,null))>0) {hash.update(buffer.subarray(0,length));size+=length;}
+      if(hash.digest('hex')!==id)throw new Error(`Corrupt object ${id}`);
+      return size;
+    } finally {closeSync(descriptor);}
+  }
+
+  private refTransaction<T>(operation: () => T): T {
+    const directory=join(this.root,'refs');
+    mkdirSync(directory,{recursive:true});
+    const db=new DatabaseSync(join(this.root,'.ref-guard.sqlite'));
+    try {
+      db.exec('PRAGMA busy_timeout=30000; CREATE TABLE IF NOT EXISTS guard (id INTEGER PRIMARY KEY); BEGIN IMMEDIATE');
+      try { const result=operation();db.exec('COMMIT');return result; }
+      catch(error){db.exec('ROLLBACK');throw error;}
+    } finally {db.close();}
+  }
+
   get(id: string): Buffer {
     const bytes = readFileSync(this.objectPath(id));
     const actual = createHash('sha256').update(bytes).digest('hex');
@@ -83,7 +154,8 @@ export class Store {
     const directory = join(this.root, 'refs');
     mkdirSync(directory, { recursive: true });
     const lock = join(directory, `${name}.lock`);
-    writeFileSync(lock, '', { flag: 'wx', mode: 0o600 });
+    this.refTransaction(() => {
+    writeFileSync(lock, JSON.stringify({kind:'agent-go-ref-lock',version:1,pid:process.pid,processStart:processStart(process.pid),createdAt:new Date().toISOString(),owner:randomUUID()}), { flag: 'wx', mode: 0o600 });
     const temp = join(directory, `${name}.${randomUUID()}.tmp`);
     try {
       if (expected !== undefined && this.readRef(name) !== expected) throw new Error('Ref changed concurrently');
@@ -93,6 +165,51 @@ export class Store {
       if (existsSync(temp)) unlinkSync(temp);
       unlinkSync(lock);
     }
+    });
+  }
+
+  unlock(name: string, forceUnknown = false) {
+    assertName(name);
+    return this.refTransaction(() => {
+      const path=join(this.root,'refs',`${name}.lock`);
+      if(!existsSync(path))return {name,removed:false,state:'absent'};
+      const status=lockOwner(path);
+      if(status.state==='active')throw new Error('Ref lock owner is still active');
+      if(status.state==='unknown'&&!forceUnknown)throw new Error('Unknown legacy lock owner; inspect and use --force-unknown explicitly');
+      unlinkSync(path);
+      return {name,removed:true,state:status.state};
+    });
+  }
+
+  fsck() {
+    const errors: string[]=[];
+    const locks: {name:string;state:string;owner?:unknown}[]=[];
+    const refs: Record<string,string>={};
+    const temporaryRefs: string[]=[];
+    const reachable=new Set<string>();
+    const refDirectory=join(this.root,'refs');
+    if(existsSync(refDirectory))for(const name of readdirSync(refDirectory)) {
+      if(name.startsWith('.maintenance.sqlite'))continue;
+      if(/\.[a-f0-9-]{36}\.tmp$/.test(name)){temporaryRefs.push(name);continue;}
+      const path=join(refDirectory,name);
+      if(!statSync(path).isFile())continue;
+      const value=readFileSync(path,'utf8').trim();
+      if(name.endsWith('.lock')&&!/^[a-f0-9]{64}$/.test(value)){locks.push({name:name.slice(0,-5),...lockOwner(path)});continue;}
+      try {const id=this.resolve(name);refs[name]=id;for(const object of this.reachable(id))reachable.add(object);}
+      catch(error){errors.push(`${name}: ${String(error)}`);}
+    }
+    let objects=0,unreferenced=0;
+    const directory=join(this.root,'objects');
+    if(existsSync(directory))for(const prefix of readdirSync(directory)) {
+      if(!/^[a-f0-9]{2}$/.test(prefix)){errors.push(`Invalid object prefix ${prefix}`);continue;}
+      for(const tail of readdirSync(join(directory,prefix))) {
+        const id=prefix+tail;
+        if(tail.endsWith('.tmp'))continue;
+        try {assertHash(id);this.verify(id);objects++;if(!reachable.has(id))unreferenced++;}
+        catch(error){errors.push(String(error));}
+      }
+    }
+    return {valid:errors.length===0,refs,objects,unreferenced,locks,temporaryRefs,errors};
   }
 
   image(id: string): Image {
@@ -110,13 +227,14 @@ export class Store {
       if (ancestry.has(id)) throw new Error('Cyclic image graph');
       if (seen.has(`${type}:${id}`)) return;
       const next = new Set(ancestry).add(id);
-      this.get(id);
+      this.verify(id);
       seen.add(`${type}:${id}`);
       if (type === 'image') {
         const image = this.image(id);
         visit(image.workspace, 'tree', next);
         if (image.resources) visit(image.resources, 'tree', next);
         if (image.git) visit(image.git, 'tree', next);
+        if (image.policy) visit(image.policy, 'blob', next);
         for (const chunk of image.native) visit(chunk, 'blob', next);
         visit(image.view.header, 'blob', next);
         visit(image.view.model, 'blob', next);
@@ -156,11 +274,10 @@ export function sync(source: Store, target: Store, imageOrRef: string, ref?: str
   let transferredObjects = 0;
   let transferredBytes = 0;
   for (const object of objects) {
-    if (existsSync(target.objectPath(object))) { target.get(object); continue; }
-    const bytes = source.get(object);
-    target.put(bytes);
+    if (existsSync(target.objectPath(object))) { target.verify(object); continue; }
+    target.putFile(source.objectPath(object),object);
     transferredObjects++;
-    transferredBytes += bytes.length;
+    transferredBytes += statSync(source.objectPath(object)).size;
   }
   target.reachable(id);
   if (ref) target.publish(ref, id, expected);

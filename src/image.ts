@@ -1,9 +1,13 @@
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Store, canonical } from './store.ts';
-import { captureSession } from './adapter.ts';
-import { convertSession } from './convert.ts';
+import { captureSessionSpool } from './adapter.ts';
+import { spoolContextFile } from './context-spool.ts';
+import { convertSessionRows } from './convert-stream.ts';
+import { assertStamp, fileBuffers, jsonLines, rowsFromFile, stringRows, verifiedObjectBuffers, writeAll, writeJsonRows } from './session-io.ts';
+import { validatePolicyManifest, verifyReference, type PolicyManifest } from './policy.ts';
 import { inside, relocate, scrubJson } from './paths.ts';
 import { restoreTree, snapshotGit, snapshotTree } from './tree.ts';
 import type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
@@ -20,50 +24,113 @@ export interface SaveOptions {
   leaf?: string;
 }
 
+export interface CaptureRecords {
+  harness: Harness;
+  harnessVersion: string;
+  native: Iterable<Json>;
+  header: RecordValue;
+  messages: Iterable<Json>;
+  model: RecordValue;
+  notes: string[];
+  leafId?: string;
+}
+
+type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'resources' | 'ref' | 'parent'>;
+
 export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[] } {
   const workspace = resolve(options.workspace);
   if (inside(workspace, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
-  const before = readFileSync(options.session);
-  const capture = captureSession(options.harness, options.runtime, options.session, options.leaf);
-  if (options.view) capture.context = JSON.parse(readFileSync(options.view, 'utf8')) as RecordValue;
-  return saveCapture(store, capture, options, before);
+  const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf);
+  try {
+    let header: RecordValue = JSON.parse(readFileSync(spool.headerPath, 'utf8'));
+    let messages: Iterable<Json> = rowsFromFile(spool.messagesPath);
+    if (options.view) {
+      const headerPath = join(spool.directory, 'override-header.json');
+      const messagesPath = join(spool.directory, 'override-messages.jsonl');
+      spoolContextFile(options.view, headerPath, messagesPath);
+      header = JSON.parse(readFileSync(headerPath, 'utf8'));
+      messages = rowsFromFile(messagesPath);
+    }
+    return saveCaptureRecords(store, { ...spool, native: rowsFromFile(spool.nativePath), header, messages,
+      model: JSON.parse(readFileSync(spool.modelPath, 'utf8')) }, options,
+      () => assertStamp(options.session, spool.sourceStamp));
+  } finally { rmSync(spool.directory, { recursive: true, force: true }); }
 }
 
-export function saveCapture(store: Store, capture: Capture, options: Pick<SaveOptions, 'session' | 'workspace' | 'resources' | 'ref' | 'parent'>, sourceBytes?: Buffer) {
+export function saveCapture(store: Store, capture: Capture, options: CaptureOptions, sourceBytes?: Buffer) {
+  if (!Array.isArray(capture.context.messages)) throw new Error('Capture view must contain a messages array');
+  const {messages, ...header} = capture.context;
+  const verify = sourceBytes ? () => {
+    const actual = createHash('sha256');
+    for (const bytes of fileBuffers(options.session)) actual.update(bytes);
+    if (actual.digest('hex') !== createHash('sha256').update(sourceBytes).digest('hex')) throw new Error('Session changed during capture, retry after flush');
+  } : undefined;
+  return saveCaptureRecords(store, {...capture, native:stringRows(capture.native), header, messages}, options, verify);
+}
+
+export function saveCaptureRecords(store: Store, capture: CaptureRecords, options: CaptureOptions, verifySource?: () => void) {
   const cwd = resolve(options.workspace);
   const expected = options.ref ? store.readRef(options.ref) : undefined;
   if (inside(cwd, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
-  const report = { count: 0, excluded: [] as string[] };
-  const records = capture.native.trimEnd().split('\n').map(line => {
-    const sanitized = scrubJson(JSON.parse(line) as Json);
-    report.count += sanitized.count;
-    return JSON.stringify(sanitized.value);
-  });
+  const report: Image['redactions'] & {policyManifest?:PolicyManifest} = { count: 0, excluded: [] };
   const native: string[] = [];
-  for (let index = 0; index < records.length; index += 64) native.push(store.put(Buffer.from(`${records.slice(index, index + 64).join('\n')}\n`)));
-  const cleanContext = scrubJson(capture.context);
-  report.count += cleanContext.count;
+  const directory = mkdtempSync(join(tmpdir(), 'agent-go-segments-'));
+  const segment = join(directory, 'segment.jsonl');
+  let descriptor: number | undefined;
+  let records = 0;
+  let bytes = 0;
+  const flush = (): void => {
+    if (descriptor === undefined) return;
+    closeSync(descriptor);
+    descriptor = undefined;
+    native.push(store.putFile(segment));
+    rmSync(segment);
+    records = 0;
+    bytes = 0;
+  };
+  try {
+    for (const row of capture.native) {
+      const sanitized = scrubJson(row);
+      report.count += sanitized.count;
+      const line = JSON.stringify(sanitized.value) + '\n';
+      const length = Buffer.byteLength(line);
+      if (records && (records >= 64 || bytes + length > 1024 * 1024)) flush();
+      descriptor ??= openSync(segment, 'wx', 0o600);
+      writeAll(descriptor, line);
+      records++;
+      bytes += length;
+    }
+    flush();
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+    rmSync(directory, {recursive:true,force:true});
+  }
+  const cleanHeader = scrubJson(capture.header);
+  report.count += cleanHeader.count;
   const cleanModel = scrubJson(capture.model);
   report.count += cleanModel.count;
-  const context = cleanContext.value as RecordValue;
-  if (!Array.isArray(context.messages)) throw new Error('Capture view must contain a messages array');
-  const { messages, ...head } = context;
-  // Source prompt sections and tool-schema properties have meaningful insertion order.
+  // Prompt sections and tool-schema properties have meaningful insertion order.
   const putView = (value: Json) => store.put(Buffer.from(JSON.stringify(value)));
+  const viewMessages: string[] = [];
+  for (const message of capture.messages) {
+    const clean = scrubJson(message);
+    report.count += clean.count;
+    viewMessages.push(putView(clean.value));
+  }
   const workspaceId = snapshotTree(store, cwd, report);
   const resourcesId = options.resources ? snapshotTree(store, resolve(options.resources), report, 'resources') : undefined;
   const git = snapshotGit(store, cwd, report);
-  if (sourceBytes && !readFileSync(options.session).equals(sourceBytes)) throw new Error('Session changed during capture, retry after flush');
+  verifySource?.();
+  const policy = report.policyManifest ? store.putJson(report.policyManifest) : undefined;
   const image: Image = {
     kind: 'image', version: 1, harness: capture.harness, harnessVersion: capture.harnessVersion, cwd,
     ...(options.resources ? { resourceRoot: resolve(options.resources), resources: resourcesId } : {}),
-    workspace: workspaceId, native,
-    ...(git ? { git } : {}),
-    view: { header: putView(head), messages: (messages as Json[]).map(message => putView(message)), model: putView(cleanModel.value) },
+    workspace: workspaceId, native, ...(git ? { git } : {}), ...(policy ? {policy} : {}),
+    view: { header: putView(cleanHeader.value), messages: viewMessages, model: putView(cleanModel.value) },
     ...(options.parent ? { parent: store.resolve(options.parent) } : expected ? { parent: expected } : {}),
-    redactions: report, notes: capture.notes,
+    redactions: {count:report.count,excluded:report.excluded}, notes: capture.notes,
     ...(capture.leafId ? { leafId: capture.leafId } : {}),
   };
   if (image.parent) store.reachable(image.parent);
@@ -75,7 +142,7 @@ export function saveCapture(store: Store, capture: Capture, options: Pick<SaveOp
   }
   store.reachable(id);
   if (options.ref) store.publish(options.ref, id, expected);
-  return { image: id, report, notes: image.notes };
+  return { image: id, report: image.redactions, notes: image.notes };
 }
 
 export function fork(store: Store, imageOrRef: string, ref?: string) {
@@ -129,31 +196,52 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
   const resourceRoot = image.resourceRoot === image.cwd ? cwd : join(into, 'resources');
   const mappings: [string, string][] = [[image.cwd, cwd]];
   if (image.resourceRoot && image.resourceRoot !== image.cwd) mappings.push([image.resourceRoot, resourceRoot]);
-  const context = relocate({ ...store.json<RecordValue>(image.view.header), messages: image.view.messages.map(message => store.json<Json>(message)) }, mappings) as RecordValue;
+  const head = relocate(store.json<RecordValue>(image.view.header), mappings) as RecordValue;
+  const messages = function* (): Generator<RecordValue> {
+    for (const message of image.view.messages) yield relocate(store.json<Json>(message), mappings) as RecordValue;
+  };
   const model = store.json<RecordValue>(image.view.model);
   const changes: string[] = [];
-  let native = Buffer.concat(image.native.map(chunk => store.get(chunk))).toString('utf8');
-  let rows = native.trimEnd().split('\n').map(line => relocate(JSON.parse(line) as Json, mappings) as RecordValue);
-  const nativeId = String(rows[0].id);
-  const sessionId = image.branch ?? nativeId;
-  if (harness !== image.harness) {
-    const converted = convertSession(context, model, harness, cwd, sessionId);
-    native = converted.native;
-    changes.push(...converted.changes);
-  } else {
-    rows[0].id = sessionId;
-    if (image.harness === 'pi' && image.leafId) {
-      if (!rows.slice(1).some(row => row.id === image.leafId)) throw new Error('Image leaf does not exist in native history');
-      rows.push({ type: 'custom', id: `agenti-leaf-${id.slice(0, 24)}`, parentId: image.leafId,
-        timestamp: '2000-01-01T00:00:00.000Z', customType: 'agenti/selected-leaf', data: { leafId: image.leafId } });
+  const nativeRows = function* (): Generator<RecordValue> {
+    const chunks = function* (): Generator<Buffer> {
+      for (const chunk of image.native) yield* verifiedObjectBuffers(store.objectPath(chunk), chunk);
+    };
+    // Legacy v1 permitted arbitrarily large individual records. Their reader
+    // remains bounded by that largest record, while new worker input has a limit.
+    for (const row of jsonLines(chunks(), Infinity)) yield relocate(row, mappings) as RecordValue;
+  };
+  const probe = nativeRows();
+  let nativeHeader: RecordValue;
+  try {
+    const first = probe.next();
+    if (first.done || !first.value.id) throw new Error('Image has no native session header');
+    nativeHeader = first.value;
+  } finally { probe.return(undefined); }
+  const sessionId = image.branch ?? String(nativeHeader.id);
+  const restoredRows = function* (): Generator<RecordValue> {
+    if (harness !== image.harness) {
+      yield* convertSessionRows(head, messages(), model, harness, cwd, sessionId, changes);
+      return;
     }
-    native = `${rows.map(row => JSON.stringify(row)).join('\n')}\n`;
-  }
+    let first = true;
+    let leafFound = false;
+    for (const row of nativeRows()) {
+      if (first) { row.id = sessionId; first = false; }
+      else if (row.id === image.leafId) leafFound = true;
+      yield row;
+    }
+    if (image.harness === 'pi' && image.leafId) {
+      if (!leafFound) throw new Error('Image leaf does not exist in native history');
+      yield { type: 'custom', id: `agenti-leaf-${id.slice(0, 24)}`, parentId: image.leafId,
+        timestamp: '2000-01-01T00:00:00.000Z', customType: 'agenti/selected-leaf', data: { leafId: image.leafId } };
+    }
+  };
   const sessionRelative = harness === 'pi' ? join('state', `${encodeId(sessionId)}.jsonl`)
     : join('state', projectKey(cwd), encodeId(sessionId), 'session.v4.jsonl');
   const sessionPath = join(into, sessionRelative);
   const recovery = { image: id, harness, workspace: cwd, resources: image.resources ? resourceRoot : undefined,
-    session: sessionPath, sessionId, model, mappings, changes, redactions: image.redactions, notes: image.notes };
+    session: sessionPath, sessionId, model, mappings, changes, redactions: image.redactions, notes: image.notes,
+    ...(image.policy ? {policyManifest:'policy-manifest.json',policyHash:image.policy} : {}) };
   mkdirSync(dirname(into), { recursive: true });
   const staging = join(dirname(into), `.agenti-${randomUUID()}`);
   mkdirSync(staging, { mode: 0o700 });
@@ -163,8 +251,24 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
     if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings);
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
-    writeFileSync(stagedSession, native, { mode: 0o600, flag: 'wx' });
-    writeFileSync(join(staging, 'view.json'), `${JSON.stringify(context, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+    writeJsonRows(stagedSession, restoredRows());
+    const view = openSync(join(staging, 'view.json'), 'wx', 0o600);
+    try {
+      const prefix = JSON.stringify(head);
+      writeAll(view, prefix.slice(0, -1) + (Object.keys(head).length ? ',' : '') + '"messages":[');
+      let first = true;
+      for (const message of messages()) {
+        if (!first) writeAll(view, ',');
+        writeAll(view, JSON.stringify(message));
+        first = false;
+      }
+      writeAll(view, ']}\n');
+    } finally {closeSync(view);}
+    if (image.policy) {
+      const manifest = validatePolicyManifest(store.json(image.policy));
+      for (const entry of manifest.entries) if (entry.action === 'reference') verifyReference(join(staging, 'workspace'), entry);
+      writeFileSync(join(staging, 'policy-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', {mode:0o600,flag:'wx'});
+    }
     writeFileSync(join(staging, 'recovery.json'), `${JSON.stringify(recovery, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
     if (existsSync(into)) throw new Error('Destination appeared during restore');
     renameSync(staging, into);

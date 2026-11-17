@@ -35,9 +35,29 @@ writeFileSync(join(profileDir, 'cordis.yml'), '[]\n');
 const installOutput: string[] = [];
 const packageTemp = join(root, 'package-temp');
 mkdirSync(packageTemp, { recursive: true });
+const onlineInstall = process.env.AGENT_GO_INSTALL_OFFLINE === '0';
+const installEnvironment: Record<string, string> = {TMPDIR: packageTemp, TMP: packageTemp, TEMP: packageTemp};
+if (onlineInstall) {
+  // pnpm's fetch client needs its own proxy option when the upstream service
+  // starts children with an explicitly composed environment.
+  const loopbackProxy = (value: string | undefined) => {
+    if (!value) return undefined;
+    const url = new URL(value);
+    if (url.hostname === 'localhost') url.hostname = '127.0.0.1';
+    return url.toString();
+  };
+  // Node's hostname resolver is unavailable under the restricted macOS test
+  // profile. The sandbox proxy is reachable through its numeric loopback IP.
+  const proxy = loopbackProxy(process.env.HTTPS_PROXY ?? process.env.https_proxy);
+  if (proxy) Object.assign(installEnvironment, {npm_config_https_proxy: proxy, HTTPS_PROXY: proxy, https_proxy: proxy});
+  const httpProxy = loopbackProxy(process.env.HTTP_PROXY ?? process.env.http_proxy);
+  if (httpProxy) Object.assign(installEnvironment, {npm_config_proxy: httpProxy, HTTP_PROXY: httpProxy, http_proxy: httpProxy});
+  writeFileSync(join(root, 'install-routing.json'), JSON.stringify({httpsProxyPresent: !!proxy, httpProxyPresent: !!httpProxy,
+    nodeUseEnvProxy: process.env.NODE_USE_ENV_PROXY === '1', numericLoopbackProxy: true}));
+}
 const installed = await operations.runPluginCommand({ profile: 'agent-go-test', dir: profileDir, installAnchor, cwd: root, home },
-  ['add', tarball, '--offline', '--ignore-scripts', '--store-dir', join(root, 'pnpm-store')],
-  { execution: 'service', command: pnpm, env: { TMPDIR: packageTemp, TMP: packageTemp, TEMP: packageTemp }, outputBytes: 65536, lockWaitMs: 5000, lookupTimeoutMs: 5000,
+  ['add', tarball, ...(onlineInstall ? ['--fetch-retries', '0'] : ['--offline']), '--ignore-scripts', '--store-dir', join(root, 'pnpm-store')],
+  { execution: 'service', command: pnpm, env: installEnvironment, outputBytes: 65536, lockWaitMs: 5000, lookupTimeoutMs: 5000,
     onOutput: (text: string) => installOutput.push(text) });
 writeFileSync(join(root, 'install.json'), JSON.stringify({ installed, output: installOutput }, null, 2));
 assert.equal(installed.exitCode, 0, JSON.stringify(installed));
@@ -108,6 +128,9 @@ try {
   await command('/go status');
   const preflight = await command('/go plan');
   assert(preflight.text.includes('file preflight'));
+  const deepPreflight = await command('/go plan --estimate-cas');
+  assert(deepPreflight.text.includes('sanitized-cdc-scan'));
+  assert.equal(existsSync(store),false);
   await command('/go save warm');
   const destination = join(root, 'restored');
   await command(`/go load warm ${JSON.stringify(destination)}`);

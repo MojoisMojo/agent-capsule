@@ -4,8 +4,10 @@
   "workspaces": {
     "": {
       "name": "agent-go",
+      "dependencies": {
+        "@anthropic-ai/sandbox-runtime": "0.0.83",
+      },
       "devDependencies": {
-        "@anthropic-ai/sandbox-runtime": "^0.0.83",
         "@types/bun": "latest",
         "quickjs-emscripten": "^0.32.0",
         "typescript": "^5.9.3",

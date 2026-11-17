@@ -12,6 +12,8 @@ Use the profile you normally launch. The checked-out project includes prebuilt J
 
 Run `/go plan` before saving a large workspace. It reports selected logical bytes, exclusion counts and files at or above 64 MiB for review. It reads filesystem metadata and Git selection rules and creates zero image objects. `--resources DIRECTORY` also inspects the selected resource directory.
 
+Path decisions include rule provenance and physical allocation. `/go plan --estimate-cas` runs a streaming sanitized CDC scan against the selected store and estimates additional workspace/resource object bytes. Workspace `keep`, `rebuild`, `reference` and `omit` declarations travel with the image. [Workspace policy](../../docs/WORKSPACE-POLICY.md)
+
 After completing a conversation turn, enter these commands in DSH.
 
 ```text
