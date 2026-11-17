@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
@@ -76,7 +76,8 @@ if (import.meta.main) {
     revision: execFileSync('git', ['-C', resolve(runtimes[harness]!), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     trackedChanges: !!execFileSync('git', ['-C', resolve(runtimes[harness]!), 'status', '--porcelain', '--untracked-files=no'], { encoding: 'utf8' }).trim(),
   }]));
-  const codeHashes = Object.fromEntries(['benchmark/run.ts', 'benchmark/runtime-scenario.ts', 'benchmark/sandbox.ts', 'benchmark/computation-worker.ts', 'scripts/verify-sandbox.ts', 'test/runtime-runner.ts', 'src/convert.ts']
+  const codeHashes = Object.fromEntries(['benchmark/run.ts', 'benchmark/runtime-scenario.ts', 'benchmark/sandbox.ts', 'benchmark/computation-worker.ts', 'scripts/verify-sandbox.ts', 'test/runtime-runner.ts',
+    ...readdirSync(join(root,'src')).filter(file=>file.endsWith('.ts')).map(file=>'src/'+file)]
     .map(file => [file, sha256(readFileSync(join(root, file)))]));
   const results: any[] = [];
   const report = () => ({

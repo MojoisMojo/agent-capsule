@@ -52,7 +52,9 @@ Pi 的 v3 JSONL 用 `parentId` 建立会话树，DSH 的 v4 JSONL 用 surface �
 }
 ```
 
-`objects/<前两位>/<剩余 hash>` 保存对象字节，SHA-256 同时提供 identity 和读时完整性校验。目录 tree 连接文件或子目录，file node 保存 mode 与 chunk IDs，link entry 保存内部符号链接目标。native 每 64 条完整 JSONL 记录一个 segment，普通文件使用 1 MiB chunk，view 每条 message 独立寻址。[对象类型](../../src/types.ts) · [分段写入](../../src/image.ts) · [文件块](../../src/tree.ts)
+`objects/<前两位>/<剩余 hash>` 保存对象字节，SHA-256 同时提供 identity 和读时完整性校验。目录 tree 连接文件或子目录，file node 保存 mode 与有序 chunk IDs，link entry 保存内部符号链接目标。native 每段至多 64 条记录或约 1MiB，单条记录单独成段。文件使用 256KiB–4MiB Gear CDC，view 每条 message 独立寻址。v1 的有序 chunk 数组同时支持已有固定块和当前可变块。[对象类型](../../src/types.ts) · [分段写入](../../src/image.ts) · [CDC](../../src/cdc.ts)
+
+工作区 policy manifest 为路径记录 keep/rebuild/reference/omit、规则来源、逻辑/物理分配、外部资产指纹及缓存重建契约。显式 srt rebuild 验证输入锁与产物，store fsck/unlock 提供 SIGKILL 后的锁恢复。当前引擎的文件、会话、IPC 和存储复杂度统一记录在流式设计中。[工作区策略](../WORKSPACE-POLICY.md) · [流式引擎](../STREAMING-ENGINE.md)
 
 root、tree、file 使用 canonical JSON 保证元数据编码稳定。view 的 system sections、tool schema 和消息直接按插入顺序编码，保留请求组装中的语义顺序。相同 checkpoint 再次保存到同一 ref 时，内容相同则复用已有 image ID。[编码与去重](../../src/store.ts) · [保存实现](../../src/image.ts) · [顺序回归](../../test/view.test.ts)
 
@@ -60,7 +62,7 @@ root、tree、file 使用 canonical JSON 保证元数据编码稳定。view 的 
 
 native 槽位保存源系统全量 JSONL 记录，包括 Pi 分支、compaction、custom entry，以及 DSH surface、todo 和执行事件。凭据擦除和路径映射是捕获及恢复中可追踪的变换。有效 view 保存当前请求历史，跨 Harness 导入从该视图生成目标原生会话。[Pi 报告](pi-migration.md) · [DSH 报告](dsh-migration.md)
 
-这个双表示保留上游对原生状态的解释权，同时给异构转换一个小的共享接口。工具实现由目标 runtime 注册，源工具声明、历史调用和结果在镜像中保留可供验证的对应关系。`recovery.json` 记录导入变换、资源根映射和恢复入口。[转换实现](../../src/convert.ts) · [恢复描述](../../src/image.ts)
+这个双表示保留上游对原生状态的解释权，同时给异构转换一个小的共享接口。工具实现由目标 runtime 注册，源工具声明、历史调用和结果在镜像中保留可供验证的对应关系。`recovery.json` 记录导入变换、资源根映射和恢复入口。[转换实现](../../src/convert-stream.ts) · [恢复描述](../../src/image.ts)
 
 ## 增量同步与版本发布
 
@@ -102,19 +104,19 @@ DSH 的 backend 路径按目标 cwd 重新计算 `projectKey` 和编码后的 se
 
 ### Pi → DSH
 
-Pi 投影提供有效历史与 `effectiveSystem`。Agent Go 将系统更新折叠为当前文本，把 Pi `toolCall.arguments` 对象编码为 DSH JSON 字符串，将 thinking 文本映射为 reasoning，并构造 turn/step/tool 生命周期。每个 tool result 必须匹配 pending call，全部完成后关闭 step，最后关闭 turn。[转换代码](../../src/convert.ts)
+Pi 投影提供有效历史与 `effectiveSystem`。Agent Go 将系统更新折叠为当前文本，把 Pi `toolCall.arguments` 对象编码为 DSH JSON 字符串，将 thinking 文本映射为 reasoning，并构造 turn/step/tool 生命周期。每个 tool result 必须匹配 pending call，全部完成后关闭 step，最后关闭 turn。[转换代码](../../src/convert-stream.ts)
 
-`piReplayState()` 同时将源 assistant 的 provider-native metadata 投影到 DSH `source.replayState`，使用官方 `pi-ai` v2 envelope。response 层携带已有 API、provider/model、stop reason、response identity 和 thinking effort，blocks 层与正文索引对齐，保留已有 text/thinking/thought signature、namespace 和 redacted 标记。DSH adapter 验证 envelope 后重组 Pi assistant。[Agent Go 投影](../../src/convert.ts) · [DSH envelope 契约](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
+`piReplayState()` 同时将源 assistant 的 provider-native metadata 投影到 DSH `source.replayState`，使用官方 `pi-ai` v2 envelope。response 层携带已有 API、provider/model、stop reason、response identity 和 thinking effort，blocks 层与正文索引对齐，保留已有 text/thinking/thought signature、namespace 和 redacted 标记。DSH adapter 验证 envelope 后重组 Pi assistant。[Agent Go 投影](../../src/convert-stream.ts) · [DSH envelope 契约](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
 
 这一层关系直接影响请求等价性。DSH 在没有可用 replay state 时，将历史 API 标记为 `dsh-foreign`，因此正文中保留的 reasoning 会经过 provider-neutral 序列化。严格检查最终 HTTP 中的 `reasoning_content` 能发现这种变化，并推动 content 与 native metadata 一起迁移。源签名沿用已有值，目标 adapter/provider 校验 replay 适用性，prefix-bound 协议还要执行自己的上下文散列规则。[DSH 历史重建](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts#L165) · [Prefix binding](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/prefix-binding.ts)
 
 ### DSH → Pi
 
-DSH 通过 upstream `deriveMessages()`、`toolHistory()` 和 `toPiContext()` 提供 Pi 风格消息。Agent Go 创建 v3 header，再按顺序生成带 `id/parentId` 的 message entries，补齐 assistant 的 usage、stopReason、api/provider/model 等元数据。目标 Pi 使用自己的 SessionManager 和 AgentSession 继续组装请求。[Worker](../../src/worker.ts) · [Pi 导入](../../src/convert.ts)
+DSH 通过 upstream `deriveMessages()`、`toolHistory()` 和 `toPiContext()` 提供 Pi 风格消息。Agent Go 创建 v3 header，再按顺序生成带 `id/parentId` 的 message entries，补齐 assistant 的 usage、stopReason、api/provider/model 等元数据。目标 Pi 使用自己的 SessionManager 和 AgentSession 继续组装请求。[Worker](../../src/worker.ts) · [Pi 导入](../../src/convert-stream.ts)
 
 ### 历史与目标执行环境的衔接
 
-目标工具 registry 提供实际可执行能力。受测的 `project_io` 在两边保持相同名称和 write/append 语义，迁移后调用目标工具继续修改同一逻辑文件。目标 system/tool loadout 通过原生下一轮组装，变换报告保存在 `recovery.json.changes`。源 provider 的 native replay 数据随原始镜像保留，跨 Harness 导入记录自己进行的确定性转换。[Runtime 注册](../../test/runtime-runner.ts) · [导入报告](../../src/convert.ts)
+目标工具 registry 提供实际可执行能力。受测的 `project_io` 在两边保持相同名称和 write/append 语义，迁移后调用目标工具继续修改同一逻辑文件。目标 system/tool loadout 通过原生下一轮组装，变换报告保存在 `recovery.json.changes`。源 provider 的 native replay 数据随原始镜像保留，跨 Harness 导入记录自己进行的确定性转换。[Runtime 注册](../../test/runtime-runner.ts) · [导入报告](../../src/convert-stream.ts)
 
 ## 恢复发布与基础完整性
 

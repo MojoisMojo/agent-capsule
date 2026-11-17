@@ -1,0 +1,544 @@
+{
+  "date": "2026-11-17",
+  "platform": "darwin",
+  "architecture": "x64",
+  "runtime": "Bun 1.4.4",
+  "llmCalls": 0,
+  "sourceHashes": {
+    "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+    "src/image.ts": "0db6f32e914e6c013af508875ece6946efe2b8d3978b6c47fe1f72ab179b0d88",
+    "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+    "src/convert-stream.ts": "540cc5c7faa424f7f8c7f5b9e6c06f67d1e78a86a95a2b735ed136e7d86588e4",
+    "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+    "src/cli.ts": "c488d97af7470d2f1e3df447a428e363c4dbefd1874320ba35a738c876a02d71",
+    "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+    "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+    "src/types.ts": "8eeda6a5d609b29b1e739e943619ffb2316697113e453bc049629ca9f9fc1462",
+    "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+    "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+    "src/convert.ts": "9a5ca3cf679abecb632574460a3072710e88f552b8b20dbe62cbe329f1fcc659",
+    "src/adapter.ts": "2d34a29557ef28556434182be464693242ed65ead6d659ce03698112b656bf19",
+    "src/index.ts": "c5e901cb5f49efb273fc62d34a7cb243f5734f0856a946e0daff413df7bbdf48",
+    "src/paths.ts": "c79b3be7769b37d91c678451169d4eaddfcb28e8164a3326ef155c2ac95e6abb",
+    "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+    "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+    "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+    "src/tree.ts": "360dcc7d93557ef124eeb5130958825c08df802f7fe8055df5085e142da7bf3c",
+    "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591",
+    "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+    "src/store.ts": "9687a04eec511f38ce892ccb5d55b25d545e79cdb956fb066f151fafb8ccd7fa",
+    "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+    "integrations/pi/index.ts": "d619b51c443e23c0dff01d303a4575b3bc1017891b52ea90d681929a3de1eeff",
+    "integrations/dsh/index.ts": "dc4bd3e6d8a6bf3853ee8c119206fc200ac1b593fba2aa1d50b40b378515e952",
+    "test/runtime-runner.ts": "eea0a38d114ddbece85bf4c1ed56de4b06d05dd1c9cac6b099d68a06b770c291",
+    "scripts/test.ts": "3e5fdd868119797bf72a2c85efb2218326bc392ac7217b7bd512055bc2717524",
+    "benchmark/probes/streaming.ts": "aeb80c7b66270d28cfc6c9a5c4b64c9bfb3086a4273ac4705deb41acf19efb57",
+    "benchmark/probes/measured-entry.ts": "6ea9b8be8d7ac1be7636fd3459e4158661a89bca8b10c127c7575429f5e95dc9",
+    "benchmark/probes/streaming-case.ts": "efa784f6ac6668bf19ff9e5174339ce79745a94a5297f841eca6cd2eee7f568d"
+  },
+  "sourceDrift": false,
+  "monitoring": "External watchdog samples aggregate process-tree RSS every25ms, kills over768MiB; process.resourceUsage records kernel per-process maximum RSS for the CLI/fixture process. Sampling can miss between-sample transients.",
+  "steps": [
+    {
+      "name": "seed",
+      "milliseconds": 11647.267823,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 114274304,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 226,
+        "monitorIntervalMs": 25,
+        "maximumResidentSetSizeBytes": 39759872
+      },
+      "sandbox": {
+        "name": "srt",
+        "version": "0.0.83",
+        "platform": "darwin",
+        "policySha256": "9d2b1a8ff4a7f6230928fa8b96bc0e93709f2cfe3081a33a21c7d2a05c000287"
+      },
+      "result": {
+        "entropyBytes": 1073741824,
+        "entropySha256": "de3c244d06dd6ae0ca3ff43d1f7422a7249726a3cb8c22255417cedd1cdf2136",
+        "entropyPhysicalBytes": 1082654720,
+        "sparseLogicalBytes": 107374182400,
+        "sparsePhysicalBytes": 0,
+        "rounds": 2000,
+        "nativeBytes": 410603532,
+        "sourcePhysicalBytes": 1084092416
+      },
+      "stderr": "\nAGENT_GO_RUSAGE {\"maximumResidentSetSizeBytes\":39759872}\n"
+    },
+    {
+      "name": "plan",
+      "milliseconds": 555.689445,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 71901184,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 9,
+        "monitorIntervalMs": 25,
+        "maximumResidentSetSizeBytes": 10629120
+      },
+      "sandbox": {
+        "name": "srt",
+        "version": "0.0.83",
+        "platform": "darwin",
+        "policySha256": "bccb3dea52f448cadad0e355d54ac498758c098a5109ee52bebb4a6ded3fe1d6"
+      },
+      "result": {
+        "version": 1,
+        "operation": "workspace-preflight",
+        "payloadContentReads": 0,
+        "objectWrites": 0,
+        "selectionInputs": "Filesystem metadata and Git index/ignore rules",
+        "largeFileBytes": 67108864,
+        "byteScope": "Selected workspace/resource logical file bytes; Git metadata and native session objects are captured separately",
+        "captureFileIO": "Capture/restore stream payloads; CDC chunks are bounded at 4MiB. Review policy declarations before saving.",
+        "excludedDirectoryContents": "Allocation statistics inspect metadata without opening omitted payloads; allocationIncomplete marks inaccessible omitted subtrees",
+        "estimatedAdditionalCAS": {
+          "method": "metadata-only",
+          "bytes": null,
+          "scope": "Run --estimate-cas for a sanitized CDC scan against --store; workspace/resource objects only"
+        },
+        "summary": {
+          "workspace": {
+            "root": "$FIXTURE/source",
+            "files": 5,
+            "selectedBytes": 1075166025,
+            "selectedPhysicalBytes": 1084092416,
+            "excludedPaths": 1,
+            "largeFiles": [
+              {
+                "path": "archive.bin",
+                "bytes": 1073741824
+              }
+            ],
+            "classifications": [
+              {
+                "path": ".agentgo-policy.json",
+                "kind": "file",
+                "action": "keep",
+                "source": {
+                  "file": "built-in",
+                  "rule": 0,
+                  "pattern": "*"
+                },
+                "reason": "selected workspace state",
+                "explicit": false,
+                "logicalBytes": 113,
+                "physicalBytes": 4096,
+                "files": 1
+              },
+              {
+                "path": "archive.bin",
+                "kind": "file",
+                "action": "keep",
+                "source": {
+                  "file": "built-in",
+                  "rule": 0,
+                  "pattern": "*"
+                },
+                "reason": "selected workspace state",
+                "explicit": false,
+                "logicalBytes": 1073741824,
+                "physicalBytes": 1082654720,
+                "files": 1
+              },
+              {
+                "path": "notes.txt",
+                "kind": "file",
+                "action": "keep",
+                "source": {
+                  "file": "built-in",
+                  "rule": 0,
+                  "pattern": "*"
+                },
+                "reason": "selected workspace state",
+                "explicit": false,
+                "logicalBytes": 1017017,
+                "physicalBytes": 1019904,
+                "files": 1
+              },
+              {
+                "path": "project.txt",
+                "kind": "file",
+                "action": "keep",
+                "source": {
+                  "file": "built-in",
+                  "rule": 0,
+                  "pattern": "*"
+                },
+                "reason": "selected workspace state",
+                "explicit": false,
+                "logicalBytes": 27,
+                "physicalBytes": 4096,
+                "files": 1
+              },
+              {
+                "path": "records.jsonl",
+                "kind": "file",
+                "action": "keep",
+                "source": {
+                  "file": "built-in",
+                  "rule": 0,
+                  "pattern": "*"
+                },
+                "reason": "selected workspace state",
+                "explicit": false,
+                "logicalBytes": 407044,
+                "physicalBytes": 409600,
+                "files": 1
+              },
+              {
+                "path": "scratch.sparse",
+                "kind": "file",
+                "action": "omit",
+                "source": {
+                  "file": ".agentgo-policy.json",
+                  "rule": 1,
+                  "pattern": "scratch.sparse"
+                },
+                "reason": "Synthetic disposable sparse cache",
+                "explicit": true,
+                "logicalBytes": 107374182400,
+                "physicalBytes": 0,
+                "files": 1
+              }
+            ]
+          }
+        },
+        "workspace": {
+          "root": "$FIXTURE/source",
+          "scope": "workspace",
+          "selectedBytes": 1075166025,
+          "files": [
+            {
+              "path": ".agentgo-policy.json",
+              "bytes": 113
+            },
+            {
+              "path": "archive.bin",
+              "bytes": 1073741824
+            },
+            {
+              "path": "notes.txt",
+              "bytes": 1017017
+            },
+            {
+              "path": "project.txt",
+              "bytes": 27
+            },
+            {
+              "path": "records.jsonl",
+              "bytes": 407044
+            }
+          ],
+          "directories": 0,
+          "links": 0,
+          "excluded": [
+            {
+              "path": "scratch.sparse",
+              "reason": "Synthetic disposable sparse cache"
+            }
+          ],
+          "decisions": [
+            {
+              "path": ".agentgo-policy.json",
+              "kind": "file",
+              "action": "keep",
+              "source": {
+                "file": "built-in",
+                "rule": 0,
+                "pattern": "*"
+              },
+              "reason": "selected workspace state",
+              "explicit": false,
+              "logicalBytes": 113,
+              "physicalBytes": 4096,
+              "files": 1
+            },
+            {
+              "path": "archive.bin",
+              "kind": "file",
+              "action": "keep",
+              "source": {
+                "file": "built-in",
+                "rule": 0,
+                "pattern": "*"
+              },
+              "reason": "selected workspace state",
+              "explicit": false,
+              "logicalBytes": 1073741824,
+              "physicalBytes": 1082654720,
+              "files": 1
+            },
+            {
+              "path": "notes.txt",
+              "kind": "file",
+              "action": "keep",
+              "source": {
+                "file": "built-in",
+                "rule": 0,
+                "pattern": "*"
+              },
+              "reason": "selected workspace state",
+              "explicit": false,
+              "logicalBytes": 1017017,
+              "physicalBytes": 1019904,
+              "files": 1
+            },
+            {
+              "path": "project.txt",
+              "kind": "file",
+              "action": "keep",
+              "source": {
+                "file": "built-in",
+                "rule": 0,
+                "pattern": "*"
+              },
+              "reason": "selected workspace state",
+              "explicit": false,
+              "logicalBytes": 27,
+              "physicalBytes": 4096,
+              "files": 1
+            },
+            {
+              "path": "records.jsonl",
+              "kind": "file",
+              "action": "keep",
+              "source": {
+                "file": "built-in",
+                "rule": 0,
+                "pattern": "*"
+              },
+              "reason": "selected workspace state",
+              "explicit": false,
+              "logicalBytes": 407044,
+              "physicalBytes": 409600,
+              "files": 1
+            },
+            {
+              "path": "scratch.sparse",
+              "kind": "file",
+              "action": "omit",
+              "source": {
+                "file": ".agentgo-policy.json",
+                "rule": 1,
+                "pattern": "scratch.sparse"
+              },
+              "reason": "Synthetic disposable sparse cache",
+              "explicit": true,
+              "logicalBytes": 107374182400,
+              "physicalBytes": 0,
+              "files": 1
+            }
+          ],
+          "selectedPhysicalBytes": 1084092416,
+          "largeFiles": [
+            {
+              "path": "archive.bin",
+              "bytes": 1073741824
+            }
+          ]
+        }
+      },
+      "stderr": "\nAGENT_GO_RUSAGE {\"maximumResidentSetSizeBytes\":10629120}\n"
+    },
+    {
+      "name": "save",
+      "milliseconds": 107864.298337,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 235880448,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 2220,
+        "monitorIntervalMs": 25,
+        "maximumResidentSetSizeBytes": 58761216
+      },
+      "sandbox": {
+        "name": "srt",
+        "version": "0.0.83",
+        "platform": "darwin",
+        "policySha256": "1b0631a010e839bcc6d9bbd3b0972b4f84465461f712a823bbe8d935e2cc8741"
+      },
+      "result": {
+        "image": "6da57557f4d570aadb33478c2413d71fe491da004f623b7a9ef19f954e61fb1d",
+        "report": {
+          "count": 3,
+          "excluded": [
+            "scratch.sparse"
+          ]
+        },
+        "notes": [
+          "Captured persisted branch leaf; runtime-only prompt overrides require an explicit view."
+        ]
+      },
+      "stderr": "\nAGENT_GO_RUSAGE {\"maximumResidentSetSizeBytes\":58761216}\n"
+    },
+    {
+      "name": "sync",
+      "milliseconds": 39658.25082300001,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 121511936,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 1155,
+        "monitorIntervalMs": 25,
+        "maximumResidentSetSizeBytes": 18948096
+      },
+      "sandbox": {
+        "name": "srt",
+        "version": "0.0.83",
+        "platform": "darwin",
+        "policySha256": "aa8945db8f620acabab95a4bc4fff28aeec0764c6e95e9ee96a252c350cd43c9"
+      },
+      "result": {
+        "image": "6da57557f4d570aadb33478c2413d71fe491da004f623b7a9ef19f954e61fb1d",
+        "transferredObjects": 5274,
+        "transferredBytes": 1895633014,
+        "reachableObjects": 5274
+      },
+      "stderr": "\nAGENT_GO_RUSAGE {\"maximumResidentSetSizeBytes\":18948096}\n"
+    },
+    {
+      "name": "unchanged-sync",
+      "milliseconds": 28509.916218999977,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 118681600,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 856,
+        "monitorIntervalMs": 25,
+        "maximumResidentSetSizeBytes": 16715776
+      },
+      "sandbox": {
+        "name": "srt",
+        "version": "0.0.83",
+        "platform": "darwin",
+        "policySha256": "f14686e40946e282fea776757f80a1a92af045f2203db1b29449db6502124750"
+      },
+      "result": {
+        "image": "6da57557f4d570aadb33478c2413d71fe491da004f623b7a9ef19f954e61fb1d",
+        "transferredObjects": 0,
+        "transferredBytes": 0,
+        "reachableObjects": 5274
+      },
+      "stderr": "\nAGENT_GO_RUSAGE {\"maximumResidentSetSizeBytes\":16715776}\n"
+    },
+    {
+      "name": "load",
+      "milliseconds": 16373.741907999996,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 148578304,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 461,
+        "monitorIntervalMs": 25,
+        "maximumResidentSetSizeBytes": 44146688
+      },
+      "sandbox": {
+        "name": "srt",
+        "version": "0.0.83",
+        "platform": "darwin",
+        "policySha256": "38f444ebe530fef8171c41ccd44f894179127564933ee1329e2bd6730f060b0b"
+      },
+      "result": {
+        "image": "6da57557f4d570aadb33478c2413d71fe491da004f623b7a9ef19f954e61fb1d",
+        "harness": "pi",
+        "workspace": "$FIXTURE/restored/workspace",
+        "session": "$FIXTURE/restored/state/pressure-fixture.jsonl",
+        "sessionId": "pressure-fixture",
+        "model": {
+          "provider": "fixture",
+          "modelId": "fixture",
+          "thinkingLevel": "off"
+        },
+        "mappings": [
+          [
+            "$FIXTURE/source",
+            "$FIXTURE/restored/workspace"
+          ]
+        ],
+        "changes": [],
+        "redactions": {
+          "count": 3,
+          "excluded": [
+            "scratch.sparse"
+          ]
+        },
+        "notes": [
+          "Captured persisted branch leaf; runtime-only prompt overrides require an explicit view."
+        ],
+        "policyManifest": "policy-manifest.json",
+        "policyHash": "fd0076c64b4ba62aa194bbb06e486c3da4baa023283e4956d085056fbc27bef5"
+      },
+      "stderr": "\nAGENT_GO_RUSAGE {\"maximumResidentSetSizeBytes\":44146688}\n"
+    },
+    {
+      "name": "verify",
+      "milliseconds": 34246.862146,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 152150016,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 860,
+        "monitorIntervalMs": 25,
+        "maximumResidentSetSizeBytes": 56340480
+      },
+      "sandbox": {
+        "name": "srt",
+        "version": "0.0.83",
+        "platform": "darwin",
+        "policySha256": "a95307da48553890ce151b9c82d5ad12e90e0de7574d08cb8b8e3db947b9ed58"
+      },
+      "result": {
+        "verified": true,
+        "archiveHashExact": true,
+        "utf8AndSecretsVerified": true,
+        "nativeRows": 4001,
+        "viewMessages": 4000,
+        "sparseOmitted": true,
+        "localFsck": {
+          "valid": true,
+          "refs": {
+            "pressure": "6da57557f4d570aadb33478c2413d71fe491da004f623b7a9ef19f954e61fb1d"
+          },
+          "objects": 5274,
+          "unreferenced": 0,
+          "locks": [],
+          "temporaryRefs": [],
+          "errors": []
+        },
+        "remoteFsck": {
+          "valid": true,
+          "refs": {
+            "pressure": "6da57557f4d570aadb33478c2413d71fe491da004f623b7a9ef19f954e61fb1d"
+          },
+          "objects": 5274,
+          "unreferenced": 0,
+          "locks": [],
+          "temporaryRefs": [],
+          "errors": []
+        },
+        "storePhysicalBytes": 1913786368,
+        "remotePhysicalBytes": 1913786368,
+        "restoredPhysicalBytes": 1914118144
+      },
+      "stderr": "\nAGENT_GO_RUSAGE {\"maximumResidentSetSizeBytes\":56340480}\n"
+    }
+  ]
+}

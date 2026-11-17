@@ -37,7 +37,7 @@ bun scripts/verify-sandbox.ts /path/to/local-scratch/srt-proof.json
 
 The probes check allowed scratch writes, denied external reads and writes, symlink containment, inherited child-process restrictions, absent parent environment values, blocked HTTP and raw sockets, timeout termination, and failure when the backend package is missing.
 
-The trusted coordinator holds model authentication and grading data. It sends parsed synthetic records and an expression to the isolated computation worker. Worker dependencies are copied into a disposable directory, and model text travels as JSON on stdin. Each worker’s directory is removed after completion. The normal `bun test` driver starts these workers through the same enforced entry point. Native installation tests can use `scripts/sandbox-test.ts` with explicit fixture and runtime paths. On macOS, keep the computation driver outside a second seatbelt sandbox so that srt can establish each worker’s sandbox.
+The trusted coordinator holds model authentication and grading data. It sends parsed synthetic records and an expression to the isolated computation worker. Worker dependencies are copied into a disposable directory, and model text travels as JSON on stdin. Each worker’s directory is removed after completion. The normal `bun run test` driver starts these workers through the same enforced entry point. Native installation tests can use `scripts/sandbox-test.ts` with explicit fixture and runtime paths. On macOS, keep the computation driver outside a second seatbelt sandbox so that srt can establish each worker’s sandbox.
 
 The committed replay/live results below were collected before the srt addition and used QuickJS WASM isolation. Their historical records retain that execution setup. New reports include `programSandbox` and the sandbox/worker source hashes.
 
@@ -60,6 +60,19 @@ A loopback scripted provider produces an investigation file read and a post-rest
 - A homogeneous restore has the same first HTTP request and complete replay request sequence after replacing only workspace/resources roots.
 
 Replay writes a checkpoint continuation artifact. Original-question answer scoring is performed by the live trials.
+
+## Storage pressure and cache recovery
+
+The storage pressure probe is a separate deterministic profile. It creates 1GiB of real high-entropy bytes, a 100GiB sparse file with explicit omission, boundary-sensitive UTF-8 credentials and 2,000 native Pi rounds above the previous 256MiB IPC ceiling. Every stage executes in srt under an external process-tree RSS watchdog. The report records configured sampling, kernel RSS for the stage process, wall time, filesystem allocation, CAS transfer and integrity checks. Start with sufficient scratch space for source, two stores and recovery.
+
+```sh
+AGENT_GO_PI_RUNTIME=/path/to/pi \
+bun benchmark/probes/streaming.ts \
+  --work-dir /path/to/local-scratch \
+  --output /path/to/local-scratch/streaming-pressure.json
+```
+
+Separate regressions cover 64MiB prefix-insertion CDC, 10,000-round Pi/DSH projection, legacy v1 records and 32MiB cache recovery with actual next-tool execution in both harnesses. [Streaming architecture](../docs/STREAMING-ENGINE.md) · [Measured scale profiles](../docs/MIGRATION-MATRIX.md)
 
 ## Live model trials
 
@@ -111,7 +124,7 @@ Prepare the pinned harness runtimes as described in the [project README](../READ
 
 ```sh
 bun benchmark/run.ts --verify
-bun test test/benchmark.test.ts
+bun run test test/benchmark.test.ts
 ```
 
 ## Add cases

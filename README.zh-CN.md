@@ -12,13 +12,15 @@ Agent Go 保存已经形成工作状态的 agent 会话，并在另一工作区�
 
 | 命令 | 操作 |
 | --- | --- |
-| `plan` | 保存前查看已选逻辑字节、排除路径和大文件复核项 |
+| `plan` | 查看路径策略、逻辑/物理字节及预计新增 CAS 字节 |
 | `save` | 将已持久化的 Pi 或 DeepSeek Harness 会话保存为 agent image |
 | `load` | 恢复到全新工作区，可选择导入另一 harness |
 | `fork` | 共享不可变对象，派生具有新会话身份的分支 |
 | `sync` | 传输缺失对象，或持续跟踪已落盘的检查点 |
 | `migrate` | 一次完成捕获、传输与恢复 |
 | `inspect` | 查看镜像元数据和捕获报告 |
+| `rebuild` | 显式在 srt 中重建声明的缓存并验证指纹 |
+| `store fsck / unlock` | 检查对象完整性与恢复陈旧引用锁 |
 
 镜像使用 SHA-256 对象库、目录树、文件分块、原生日志分段和逐条消息视图。重复同步传输零对象字节。Git 快照保留 HEAD、objects、index、refs、reflog、活跃 hooks 和工作文件。Linked worktree 在目标恢复为独立仓库。
 
@@ -167,7 +169,15 @@ bun run agent-go migrate \
 bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
 ```
 
-`plan` 使用文件元数据与 Git 选文件规则，报告已选逻辑字节、排除路径和达到复核阈值的文件。Git 根工作区包含 tracked 与非 ignored 的 untracked 文件，子目录或非 Git 工作区使用内置排除规则。Git 元数据和原生会话对象另行捕获。默认大文件复核阈值为 64 MiB，当前保存和恢复会缓冲完整的已选文件，保存前应分类确认大资产与可重建缓存。[迁移能力矩阵](docs/MIGRATION-MATRIX.md)
+`plan` 报告路径分类、匹配规则、逻辑/物理分配和大文件。工作区策略支持 `keep`、`rebuild`、`reference` 和 `omit`。增加 `--estimate-cas --store /path/to/images` 后，按实际脱敏与 CDC 管线扫描，预计新增工作区/资源 CAS 字节，写入对象数量为零。两个 harness 均支持 `/go plan --estimate-cas`。文件使用有界缓冲区与 256KiB–4MiB 内容定义分块处理。[工作区策略](docs/WORKSPACE-POLICY.md) · [流式引擎设计](docs/STREAMING-ENGINE.md)
+
+```sh
+bun run agent-go rebuild --recovery /path/to/restored/recovery.json --sandbox
+bun run agent-go store fsck --store /path/to/images
+bun run agent-go store unlock paper-agent --store /path/to/images
+```
+
+Load 生成带锁文件和产物指纹的重建契约。显式 rebuild 在 srt 中限定可写路径、关闭网络，并校验产物。Reference 资产记录预期路径、大小、SHA-256 与离线处理方式。稀疏文件分别展示逻辑大小和物理分配。原生包验收使用 Node.js 24，其内置 SQLite 支持存储锁与恢复。独立 CLI 使用 Bun 1.4.4 或更新版本。
 
 测试通过真实 Pi 和 DSH loop 创建会话，使用 CLI 保存并恢复到新目录。在显式路径映射后比较下一轮 HTTP payload，并执行实际修改文件的工具。覆盖 compaction、历史分支、fork、异构导入、Git/worktree、对象损坏、路径边界、凭据擦除和增量同步。
 
@@ -175,7 +185,7 @@ bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
 bun run check
 AGENT_GO_PI_RUNTIME=/path/to/pi \
 AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
-bun test
+bun run test
 ```
 
 项目维护的 benchmark 按公开规则，从 Letta Context-Bench 文件系统套件中选出最简单和最难各 10 题。覆盖 Pi → Pi、DSH → DSH 及两个异构方向。确定性 replay 检查请求与状态保留，live 实验另行记录原题在迁移前后的答案。[基准、选择依据与结果](benchmark/README.md)
@@ -183,6 +193,8 @@ bun test
 2026-11-15 的验收中，**replay 80/80 条迁移检查通过，live 80/80 条迁移检查通过**。原题答案精确匹配为原地续写 **34/40**、恢复后 **71/80**。其中一题提高调查请求预算后重跑，首次尝试仍保留在记录中。本轮新增 srt 隔离后，完整 replay 再验 **80/80**，回归套件 **37 项测试、132 个断言通过**，TypeScript 检查通过。模型生成的 compute 程序通过 srt 启动，拒绝探针及后端缺失失败检查均通过。
 
 2026-11-17 的能力矩阵与文件预检增量通过 **43项测试、156个断言**、TypeScript 检查，以及 Pi 和 DSH 原生 `/go plan` 验证。100 GiB 稀疏文件案例验证元数据预检与选文件规则。[能力矩阵及实测范围](docs/MIGRATION-MATRIX.md)
+
+流式规模验收分别记录 1GiB 工作区、2,000 轮迁移、Pi/DSH 各 10,000 轮投影、CDC 文件头插入和沙箱缓存恢复。报告包含源码 hash、进程树采样 RSS、耗时、物理分配、传输字节与原生发行包检查。[流式验收证据](benchmark/capabilities/streaming.json)
 
 ## 技术报告
 

@@ -1,11 +1,11 @@
 {
   "version": 1,
   "asOf": "2026-11-17",
-  "reviewedImplementation": "a6d9658d8d89ab67bba9315adf674cc6d51f17f0",
+  "reviewedImplementation": "54fc4c3bf5dc4d77544c015a78ee1c58673e7ba7",
   "evidence": {
     "replay": {
-      "path": "benchmark/results/replay-srt.json",
-      "sha256": "b8fe967e145e03f347092efa7c9d6f55f15f7a7ecec56d47bffb1984c415c9d9"
+      "path": "benchmark/results/replay-streaming.json",
+      "sha256": "9503e5724dc209d337087b19f8afe1447b0a71a0f692c4d6a4be6802f19c59a5"
     },
     "live": {
       "path": "benchmark/results/live.json",
@@ -22,6 +22,14 @@
     "integration": {
       "path": "test/integration.test.ts",
       "sha256": "f750cfa23c3d821e2164c797dbc7a9620643316295ab9263b246905bbea8c1c5"
+    },
+    "streaming": {
+      "path": "benchmark/capabilities/streaming.json",
+      "sha256": "85c7bb039dc5b870c0a90650cd692f1d41ceee86a2a07f7622e2c4cf093790f1"
+    },
+    "pressure": {
+      "path": "benchmark/capabilities/streaming-pressure.json",
+      "sha256": "4b4e6267d1107df794308312e4bbe7c38618ce6d9eff087850bc051009a1e126"
     }
   },
   "harnesses": [
@@ -120,11 +128,12 @@
         "分支数",
         "compaction次数"
       ],
-      "observed": "基准checkpoint为1轮用户输入，再做1轮续写。另有compaction与Pi历史leaf回归。",
+      "observed": "Pi完整save/sync/load覆盖2000轮、约410MB原生日志。Pi/DSH各10000轮捕获投影，各20000消息，分支、compaction、legacy大record另有回归。",
       "evidence": [
         "replay",
-        "live",
-        "integration"
+        "integration",
+        "streaming",
+        "pressure"
       ]
     },
     {
@@ -169,10 +178,12 @@
         "保存/恢复耗时",
         "峰值内存"
       ],
-      "observed": "4MiB随机文件有保存/增量测量，100GiB sparse仅有元数据预检。",
+      "observed": "Pi完整迁移1GiB真实高熵文件，100GiB sparse显式omit，64MiB头插16bytes增量<4MiB，两Harness各32MiB缓存重建后实际工具续用。",
       "evidence": [
         "baseline",
-        "preflight"
+        "preflight",
+        "streaming",
+        "pressure"
       ]
     },
     {
@@ -344,5 +355,17 @@
     "unknown": "未评估组合保留未评估状态",
     "promotion": "实际运行结果、输入规模和检查项目一致时更新对应单元",
     "independence": "工具执行、完整请求等价、任务答案和外部状态分别记录"
+  },
+  "streamingProfile": {
+    "evidence": "streaming",
+    "pressureEvidence": "pressure",
+    "platform": "darwin-x64",
+    "workspaceHarness": "pi",
+    "projectionHarnesses": [
+      "pi",
+      "dsh"
+    ],
+    "historyRounds": 10000,
+    "workspaceBytes": 1073741824
   }
 }

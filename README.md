@@ -12,13 +12,15 @@ Capture conversation history, the effective model view, workspace files, Git sta
 
 | Command | Operation |
 | --- | --- |
-| `plan` | Inspect selected logical bytes, excluded paths and large files before saving |
+| `plan` | Inspect path policies, logical/physical bytes and new CAS estimates |
 | `save` | Capture a durable Pi or DeepSeek Harness session as an agent image |
 | `load` | Restore an image into a fresh workspace, with optional cross-harness import |
 | `fork` | Branch a saved agent with shared immutable objects and a new session identity |
 | `sync` | Transfer missing objects, or watch successive persisted checkpoints |
 | `migrate` | Capture, transfer, and restore in one operation |
 | `inspect` | Read image metadata and capture reports |
+| `rebuild` | Explicitly reconstruct declared caches in srt and verify their hashes |
+| `store fsck / unlock` | Inspect object integrity and recover stale reference locks |
 
 Images use SHA-256 objects, directory trees, chunked files, segmented native logs, and per-message views. Repeated syncs transfer zero object bytes. Git captures retain HEAD, objects, index, refs, reflogs, active hooks, and working files. A linked worktree restores as a self-contained repository.
 
@@ -167,7 +169,15 @@ Inspect file selection before saving a large workspace.
 bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
 ```
 
-`plan` reports selected logical file bytes, excluded paths and files at or above the review threshold, using filesystem metadata and Git selection rules. Git-root workspaces include tracked and non-ignored untracked files. Nested or non-Git workspaces use the built-in exclusions. Git metadata and native session objects are captured separately. The default review threshold is 64 MiB. Capture and restore currently buffer complete selected files. Classify large assets and regenerable caches before saving. [Migration capability matrix](docs/MIGRATION-MATRIX.md)
+`plan` reports path-level decisions, matching rules, logical/physical allocation and large files. Workspace policy supports `keep`, `rebuild`, `reference` and `omit`. Add `--estimate-cas --store /path/to/images` to scan sanitized CDC objects and estimate new workspace/resource CAS bytes without writing objects. Both harnesses accept `/go plan --estimate-cas`. File payloads stream through bounded buffers and 256KiB–4MiB content-defined chunks. [Workspace policy](docs/WORKSPACE-POLICY.md) · [Streaming architecture](docs/STREAMING-ENGINE.md)
+
+```sh
+bun run agent-go rebuild --recovery /path/to/restored/recovery.json --sandbox
+bun run agent-go store fsck --store /path/to/images
+bun run agent-go store unlock paper-agent --store /path/to/images
+```
+
+Load writes a rebuild contract with lock/output fingerprints. Explicit rebuild uses srt with declared write paths and denied network, then verifies generated outputs. Reference assets retain expected path, size, SHA-256 and offline behavior. Sparse files expose their logical and physical allocation. Native package validation uses Node.js 24, whose built-in SQLite supports store locking and recovery. The standalone CLI uses Bun 1.4.4 or newer.
 
 The suite creates sessions through real Pi and DSH loops, saves through the CLI, restores into fresh directories, compares the next HTTP payload after explicit path mapping, and executes file-modifying tools. It covers compaction, historical branches, forks, cross-harness imports, Git/worktrees, corruption, path containment, credentials, and incremental sync.
 
@@ -175,7 +185,7 @@ The suite creates sessions through real Pi and DSH loops, saves through the CLI,
 bun run check
 AGENT_GO_PI_RUNTIME=/path/to/pi \
 AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
-bun test
+bun run test
 ```
 
 The maintained benchmark contains the 10 easiest and 10 hardest cases under a documented ranking of Letta's public Context-Bench filesystem suite. It exercises Pi → Pi, DSH → DSH, and both cross-harness directions. Deterministic replay checks request and state preservation. Live trials separately record original-question answers before and after migration. [Benchmark, selection method and results](benchmark/README.md)
@@ -183,6 +193,8 @@ The maintained benchmark contains the 10 easiest and 10 hardest cases under a do
 The 2026-11-15 evaluation passed **80/80 replay migration checks** and **80/80 live migration checks**. Original-question exact match was **34/40** for un-migrated continuations and **71/80** after restoration. One case was repeated with a larger investigation request budget, with the first attempt retained. After adding srt isolation, the full replay rerun passed **80/80**, and the regression suite passed **37 tests and 132 assertions**, alongside TypeScript checking. Model-generated computations launch through srt, with denial probes and missing-backend rejection verified.
 
 The 2026-11-17 capability-matrix and file-preflight increment passed **43 tests and 156 assertions**, TypeScript checking, and native `/go plan` verification in Pi and DSH. The 100 GiB sparse-file trial verifies metadata preflight and file selection. [Capability matrix and measured scopes](docs/MIGRATION-MATRIX.md)
+
+Streaming scale profiles record the 1GiB workspace, 2,000-round migration, 10,000-round Pi/DSH projection, CDC prefix insertion and sandbox cache recovery separately. Reports include source hashes, sampled process-tree RSS, timing, allocation, transfer bytes and native package checks. [Streaming verification evidence](benchmark/capabilities/streaming.json)
 
 ## Technical reports
 

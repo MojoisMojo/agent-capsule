@@ -43,15 +43,17 @@ Agent loop 继续执行 context transform、消息转换和 provider normalizati
 
 一次 `save` 包含以下顺序。
 
-1. 读取 session 原始字节，记录捕获前的持久状态。
+1. 记录源文件描述符和路径状态，建立磁盘记录索引。
 2. 在 Pi 源码的模块解析环境启动 worker，验证 v3 格式和完整结尾行。
 3. 投影选定分支，要求最后一个会话消息处于已完成的 assistant checkpoint。
 4. 擦除匹配的凭据，分段保存原生日志，按消息保存 view。
 5. 快照工作区、选定 resources 和 Git 状态。
-6. 再次读取 session，确认捕获期间持久日志保持一致。
+6. 比较 size、mtime、ctime、inode 与 device，确认捕获期间持久日志保持一致。
 7. 验证可达对象后，以 compare-and-swap 发布命名 ref。
 
 worker 使用 `--no-install` 和 `--tsconfig-override`，通过固定源码调用本地投影逻辑，并将 `fetch` 替换为拒绝网络访问的实现。捕获前由调用方等待 session idle/flush，避免在工具尚在写文件时混合读取不同阶段的状态。[进程入口](../../src/adapter.ts) · [检查点校验](../../src/worker.ts) · [保存事务](../../src/image.ts)
+
+当前 CLI 通过 SQLite 索引逐条重放上游投影器，worker 返回 spool 描述符。原生日志、派生消息和恢复的 view 按记录处理。原生扩展直接传递 SessionManager 的记录迭代器，沿用当前 Harness 的内存视图。64MiB 单记录/有效 header 准入、v1 兼容读取和索引空间的计量见流式引擎报告。[磁盘投影](../../src/session-projector.ts) · [流式设计](../STREAMING-ENGINE.md)
 
 Pi 的资源来源影响恢复后的请求。AGENTS 可以来自 cwd 的祖先目录，skills 可以来自项目或 agentDir，扩展可以读取自己的 memory 文件。`--resources` 明确选择需要随镜像带走的资源根，身份认证通过目标 Pi 的正常配置提供。集成 fixture 使用隔离 loader，实际读取恢复后的 `AGENTS.md`、`SKILL.md` 和 `memory.txt`，使资源来源可追踪。[Pi resource loader](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/resource-loader.ts) · [真实运行时 fixture](../../test/runtime-runner.ts)
 
@@ -84,11 +86,11 @@ Pi 的 `branch()` 可以先改变内存 leaf，尚未追加时需要调用者显
 
 ## 工具轨迹与跨 Harness 投影
 
-Pi assistant 的 `toolCall.arguments` 是对象，工具结果用 `role: toolResult`、`toolCallId`、`toolName` 和 `isError` 表示。导入 DSH 时，Agent Go 把参数编码为 DSH 的 JSON 字符串，保持调用 ID 与结果配对，thinking 文本转换为 reasoning block。源镜像保留完整 Pi 原生记录，导入动作写进 `recovery.json.changes`。[转换代码](../../src/convert.ts)
+Pi assistant 的 `toolCall.arguments` 是对象，工具结果用 `role: toolResult`、`toolCallId`、`toolName` 和 `isError` 表示。导入 DSH 时，Agent Go 把参数编码为 DSH 的 JSON 字符串，保持调用 ID 与结果配对，thinking 文本转换为 reasoning block。源镜像保留完整 Pi 原生记录，导入动作写进 `recovery.json.changes`。[转换代码](../../src/convert-stream.ts)
 
 ### Native replay metadata 的双层投影
 
-Pi 的 assistant 还携带 `api`、provider/model、response identity 和 block 级 replay metadata。DSH 的 `llm-pi-ai` adapter 使用这些字段恢复 provider-native 历史。Agent Go 将源消息已经提供的元数据投影到 `source.replayState`，采用上游 `pi-ai` v2 envelope，并使 metadata blocks 与转换后的 content blocks 按索引对齐。[Agent Go piReplayState](../../src/convert.ts) · [DSH replay.ts](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
+Pi 的 assistant 还携带 `api`、provider/model、response identity 和 block 级 replay metadata。DSH 的 `llm-pi-ai` adapter 使用这些字段恢复 provider-native 历史。Agent Go 将源消息已经提供的元数据投影到 `source.replayState`，采用上游 `pi-ai` v2 envelope，并使 metadata blocks 与转换后的 content blocks 按索引对齐。[Agent Go piReplayState](../../src/convert-stream.ts) · [DSH replay.ts](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
 
 | 层级 | 从 Pi 保留的字段 | 目标 DSH 表达 |
 | --- | --- | --- |
@@ -130,7 +132,7 @@ bun install
 bun run check
 AGENT_GO_PI_RUNTIME=/path/to/pi \
 AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
-bun test
+bun run test
 ```
 
 日常捕获与恢复使用产品主入口。

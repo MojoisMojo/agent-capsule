@@ -114,7 +114,81 @@ export function validateMatrix(matrix: any, root = project) {
       assert.equal(reports.preflight.payloadContentReads, 0); assert.equal(reports.preflight.objectWrites, 0);
     }
   }
+  if (matrix.streamingProfile) validateStreaming(matrix.streamingProfile,reports,root);
   return reports;
+}
+
+function validateStreaming(profile:any,reports:Record<string,any>,root:string) {
+  const measured=reports[profile.evidence];
+  const pressure=reports[profile.pressureEvidence];
+  assert(measured&&pressure,'Streaming profile requires measured reports');
+  assert.equal(profile.platform,'darwin-x64');
+  assert.equal(profile.workspaceHarness,'pi');
+  assert.deepEqual(profile.projectionHarnesses,['pi','dsh']);
+  assert.equal(profile.historyRounds,10000);
+  assert.equal(profile.workspaceBytes,1024**3);
+  assert.equal(measured.platform,profile.platform);
+  assert.equal(measured.llmCalls,0);
+  assert.equal(pressure.llmCalls,0);
+  assert.equal(pressure.sourceDrift,false);
+  assert.equal(pressure.platform,'darwin');
+  assert.equal(pressure.architecture,'x64');
+  const stage=(name:string)=>pressure.steps.find((item:any)=>item.name===name);
+  assert.deepEqual(pressure.steps.map((item:any)=>item.name),['seed','plan','save','sync','unchanged-sync','load','verify']);
+  for(const item of pressure.steps){
+    assert.equal(item.exitCode,0);assert.equal(item.timedOut,false);
+    assert.equal(item.resources.rssLimitExceeded,false);
+    assert.equal(item.resources.rssLimitBytes,768*1024**2);
+    assert(item.resources.peakObservedTreeRssBytes>0&&item.resources.peakObservedTreeRssBytes<=item.resources.rssLimitBytes);
+    assert(item.resources.monitorSamples>0);
+    assert.equal(item.sandbox.name,'srt');
+  }
+  assert.equal(stage('seed').result.entropyBytes,profile.workspaceBytes);
+  assert(stage('seed').result.entropyPhysicalBytes>=profile.workspaceBytes);
+  assert.equal(stage('seed').result.sparseLogicalBytes,100*1024**3);
+  assert.equal(stage('seed').result.sparsePhysicalBytes,0);
+  assert.equal(stage('seed').result.rounds,2000);
+  assert(stage('seed').result.nativeBytes>256*1024**2);
+  assert(stage('sync').result.transferredBytes>=profile.workspaceBytes);
+  assert.equal(stage('unchanged-sync').result.transferredBytes,0);
+  assert.equal(stage('verify').result.verified,true);
+  assert.equal(stage('verify').result.nativeRows,4001);
+  for(const name of ['localFsck','remoteFsck']){
+    assert.equal(stage('verify').result[name].valid,true);
+    assert.equal(stage('verify').result[name].unreferenced,0);
+    assert.deepEqual(stage('verify').result[name].locks,[]);
+  }
+  assert.equal(measured.cdc.inputBytes,64*1024**2);
+  assert.equal(measured.cdc.insertedBytes,16);
+  assert(measured.cdc.transferredBytes>0&&measured.cdc.transferredBytes<4*1024**2);
+  assert.deepEqual(measured.sessions.projectionHarnesses,['pi','dsh']);
+  assert.equal(measured.sessions.rounds,profile.historyRounds);
+  assert.equal(measured.sessions.messagesPerHarness,20000);
+  assert(measured.sessions.descriptorBytesMaximum<4096);
+  assert(measured.sessions.legacyRecordBytes>64*1024**2);
+  for(const id of ['pi','dsh']){
+    const cache=measured.rebuild.find((item:any)=>item.cacheHarnessGate===id);
+    assert(cache,'Missing native cache recovery');
+    assert.equal(cache.cacheBytes,32*1024**2);
+    assert.equal(cache.rebuilt,'verified');
+    assert.equal(cache.nextToolCalls,1);assert.equal(cache.nextToolFailures,0);
+    assert.equal(cache.negativeToolFailures,1);assert.equal(cache.negativeCounterUnchanged,true);
+    assert.equal(measured.native[id].commandInferenceRequests,0);
+  }
+  assert.equal(measured.native.dsh.tarballInstall,'passed');
+  assert.equal(measured.native.pi.extractedReleaseDirectoryInstall,'passed');
+  assert.equal(measured.regression.failures,0);assert.equal(measured.regression.typecheck,true);
+  assert.equal(measured.release.byteIdenticalRebuild,true);
+  for(const hashes of [measured.sourceHashes,pressure.sourceHashes,measured.release.entrypoints,measured.release.fileHashes,reports.replay.codeHashes]){
+    assert(hashes&&Object.keys(hashes).length);
+    for(const [file,expected]of Object.entries(hashes)){
+      const absolute=resolve(root,file);
+      const local=relative(root,absolute);
+      assert(local&&!local.startsWith('..')&&!isAbsolute(local));
+      assert.equal(createHash('sha256').update(readFileSync(absolute)).digest('hex'),expected,`Streaming source drift ${file}`);
+    }
+  }
+  assert.equal(reports.replay.summary.routes,80);assert.equal(reports.replay.summary.passedRoutes,80);
 }
 
 function table(headers: string[], rows: string[][]): string {
@@ -151,6 +225,21 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
   })]);
   const complexityRows = matrix.dimensions.map((item: any) => [item.id, item.metrics.join('、'), item.observed, sources(item.evidence)]);
   const architectureGrid = matrix.architectures.map((source: string) => [source, ...matrix.architectures.map((target: string) => source === 'x64' && target === 'x64' ? '按上述OS/profile分别验收' : '未评估')]);
+  const scale=matrix.streamingProfile?reports[matrix.streamingProfile.evidence]:undefined;
+  const pressure=matrix.streamingProfile?reports[matrix.streamingProfile.pressureEvidence]:undefined;
+  const streamingSection=scale?`## 流式规模与重建验收
+
+${table(['profile','输入与操作','观察'],[
+    ['Pi完整迁移','1GiB真实高熵工作文件＋2000轮原生会话，save→sync→load',`采样进程树峰值${Math.max(...pressure.steps.map((item:any)=>item.resources.peakObservedTreeRssBytes))} bytes，768MiB watchdog通过`],
+    ['Sparse策略','100GiB sparse，显式omit','物理0bytes，manifest记录逻辑大小，恢复后省略'],
+    ['CDC头插','64MiB归档头部插入16bytes',`新增${scale.cdc.transferredBytes} bytes，门禁<4MiB`],
+    ['Pi与DSH长历史','各10000轮原生投影，各20000条消息','磁盘spool descriptor<4096bytes'],
+    ['Pi与DSH缓存','各32MiB缓存省略→srt重建→下一轮工具','正例工具成功，错误omit负例各一次工具失败'],
+  ])}
+
+上述规模profile固定macOS x64与所列Harness版本。1GiB完整迁移profile使用Pi，DSH长期历史对应捕获投影，缓存闭环覆盖两者。RSS为外部进程树采样值，采样间瞬态另有测量边界。新捕获单记录/header上限64MiB，旧v1读取按最大记录分配，ID与坐标元数据随记录数量增长。${sources([matrix.streamingProfile.evidence,matrix.streamingProfile.pressureEvidence])}
+
+`:'';
   return `# Agent Go 迁移能力矩阵
 
 证据快照日期为${matrix.asOf}，审阅实现为\`${matrix.reviewedImplementation.slice(0, 7)}\`。本页由[结构化矩阵](../benchmark/capabilities/matrix.json)与对应报告生成。每个单元绑定其输入、操作、方向和检查项目。
@@ -197,9 +286,9 @@ ${table(['维度', '独立计量', '现有覆盖', '证据'], complexityRows)}
 
 | 操作 | 实测输入 | 观察 |
 | --- | --- | --- |
-| 保存与增量同步 | 4 MiB随机文件＋两轮会话fixture | 重复sync为0对象字节，单字节修改约传输1.05 MB（约1.003 MiB） |
-| 元数据预检 | 100 GiB sparse已选文件，物理占用${reports.preflight.selectedSparseFile.physicalBytes} bytes | 报告107374182400逻辑字节，并标记大文件复核 |
-| Git根缓存选择 | Git ignored目录中100 GiB sparse文件 | 排除目录，目录子树字节保持未测量 |
+| 历史保存与增量同步 | 4 MiB随机文件＋两轮会话fixture | 重复sync为0对象字节，单字节修改约传输1.05 MB（约1.003 MiB） |
+| 历史元数据预检 | 100 GiB sparse已选文件，物理占用${reports.preflight.selectedSparseFile.physicalBytes} bytes | 报告107374182400逻辑字节，并标记大文件复核 |
+| 历史Git根缓存选择 | Git ignored目录中100 GiB sparse文件 | 排除目录，目录子树字节保持未测量 |
 
 ${sources(['baseline', 'preflight'])}
 
@@ -211,9 +300,9 @@ ${sources(['baseline', 'preflight'])}
 bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
 \`\`\`
 
-Git根工作区按tracked和非ignored untracked文件选择。子目录与非Git工作区使用内置排除规则。node_modules、__pycache__、凭据文件等按现有规则处理，.git由单独的Git状态捕获处理。默认64 MiB阈值用于复核列表，大文件继续保留其原文件选择结果。当前保存/恢复使用整文件缓冲，保存前确认必需资产、可重建缓存与平台相关依赖。
+Git根工作区按tracked和非ignored untracked文件选择。子目录与非Git工作区使用内置排除规则。node_modules、__pycache__、凭据文件等按现有规则处理，.git由单独的Git状态捕获处理。默认64 MiB阈值用于复核列表，大文件继续保留其原文件选择结果。当前保存/恢复逐块处理，工作区policy显式记录keep/rebuild/reference/omit。增加--estimate-cas可扫描预计新增CAS对象，显式rebuild --sandbox校验缓存重建。
 
-## 更新与复核
+${streamingSection}## 更新与复核
 
 \`\`\`sh
 bun benchmark/capabilities/check.ts

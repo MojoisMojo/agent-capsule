@@ -34,3 +34,15 @@ test('capability checker rejects evidence changes and expanded route/platform cl
   linux.platformEvidence[0].operation = 'native-continuation';
   expect(() => validateMatrix(linux)).toThrow('Unproven platform operation');
 });
+
+test('streaming scale declarations remain bound to their measured harness and size',()=>{
+  const dsh=source();
+  dsh.streamingProfile.workspaceHarness='dsh';
+  expect(()=>validateMatrix(dsh)).toThrow();
+  const larger=source();
+  larger.streamingProfile.workspaceBytes=2*1024**3;
+  expect(()=>validateMatrix(larger)).toThrow();
+  const longer=source();
+  longer.streamingProfile.historyRounds=20000;
+  expect(()=>validateMatrix(longer)).toThrow();
+});

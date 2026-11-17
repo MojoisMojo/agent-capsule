@@ -1,0 +1,277 @@
+{
+  "version": 1,
+  "date": "2026-11-17",
+  "implementation": "54fc4c3bf5dc4d77544c015a78ee1c58673e7ba7",
+  "platform": "darwin-x64",
+  "runtime": "Bun 1.4.4",
+  "llmCalls": 0,
+  "sourceHashes": {
+    "benchmark/capabilities/check.ts": "10dad00d84c96828be6e8219133e8f3081d99e842fd7399ba3a716079c175288",
+    "benchmark/probes/measured-entry.ts": "6ea9b8be8d7ac1be7636fd3459e4158661a89bca8b10c127c7575429f5e95dc9",
+    "benchmark/probes/streaming-case.ts": "efa784f6ac6668bf19ff9e5174339ce79745a94a5297f841eca6cd2eee7f568d",
+    "benchmark/probes/streaming.ts": "aeb80c7b66270d28cfc6c9a5c4b64c9bfb3086a4273ac4705deb41acf19efb57",
+    "benchmark/run.ts": "efe9f4831316a1cfa31b29790f61c52bb8e9fa6117fe639586c175109037f703",
+    "integrations/dsh/index.ts": "dc4bd3e6d8a6bf3853ee8c119206fc200ac1b593fba2aa1d50b40b378515e952",
+    "integrations/pi/index.ts": "d619b51c443e23c0dff01d303a4575b3bc1017891b52ea90d681929a3de1eeff",
+    "scripts/build.ts": "a399d5a7dde348cdedc922f6f2a161be9d8edeedbe3108c85743e809aa962e31",
+    "scripts/test.ts": "3e5fdd868119797bf72a2c85efb2218326bc392ac7217b7bd512055bc2717524",
+    "scripts/verify-sandbox.ts": "c6e2af8467568c769603e215a46639e5f717eeebbbac4056579d915d5bee987e",
+    "src/adapter.ts": "2d34a29557ef28556434182be464693242ed65ead6d659ce03698112b656bf19",
+    "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+    "src/cli.ts": "c488d97af7470d2f1e3df447a428e363c4dbefd1874320ba35a738c876a02d71",
+    "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+    "src/convert-stream.ts": "540cc5c7faa424f7f8c7f5b9e6c06f67d1e78a86a95a2b735ed136e7d86588e4",
+    "src/convert.ts": "9a5ca3cf679abecb632574460a3072710e88f552b8b20dbe62cbe329f1fcc659",
+    "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+    "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+    "src/image.ts": "0db6f32e914e6c013af508875ece6946efe2b8d3978b6c47fe1f72ab179b0d88",
+    "src/index.ts": "c5e901cb5f49efb273fc62d34a7cb243f5734f0856a946e0daff413df7bbdf48",
+    "src/paths.ts": "c79b3be7769b37d91c678451169d4eaddfcb28e8164a3326ef155c2ac95e6abb",
+    "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+    "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+    "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+    "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+    "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+    "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+    "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+    "src/store.ts": "9687a04eec511f38ce892ccb5d55b25d545e79cdb956fb066f151fafb8ccd7fa",
+    "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+    "src/tree.ts": "360dcc7d93557ef124eeb5130958825c08df802f7fe8055df5085e142da7bf3c",
+    "src/types.ts": "8eeda6a5d609b29b1e739e943619ffb2316697113e453bc049629ca9f9fc1462",
+    "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591",
+    "test/benchmark.test.ts": "0bda4a39fc78c31917ee765f2128711c5111008dd3a211df28d18a7d02598e79",
+    "test/cache-harness.test.ts": "70cb1f09a7459fd023fd32f33a71f58fe6a2873bda2902a817598296501048df",
+    "test/capabilities.test.ts": "11838159da0158f98f9cb563317aa5cf9dea45f2f619f9fff420e403df13fc62",
+    "test/core.test.ts": "0102f7520180366e0efb644c27ef7712f9ccd91d4354d67477b095b798ce98da",
+    "test/dsh-native-runner.ts": "b99f5654c8a333686215941a8785b7b22709e0036ec7eb519a6e640dbd3dae2f",
+    "test/integration.test.ts": "f750cfa23c3d821e2164c797dbc7a9620643316295ab9263b246905bbea8c1c5",
+    "test/pi-install-runner.ts": "3421627689b1e2abc566cd9d062deaf31c036ce87095eeb44a6526fd7f3dd971",
+    "test/plan.test.ts": "72b687d9568a44fece8623a7ba2a4905654f831db23de9bbd49540c9cc2996c8",
+    "test/policy.test.ts": "2659085245a8d9080fca77797bbc57424c737ffaad131cd2b49a8f23db4ae7ca",
+    "test/rebuild.test.ts": "42a6538f82fa6bdfd10c6699f320f319287076b812b1f3a53c91b05150ce0ff6",
+    "test/runtime-runner.ts": "eea0a38d114ddbece85bf4c1ed56de4b06d05dd1c9cac6b099d68a06b770c291",
+    "test/session-stream.test.ts": "8d3c0d7d600467eebff6ad393b102fc9b5645296b7b549857b0b21efd80ec52d",
+    "test/store-maintenance.test.ts": "05625ba4f706773905762d278e3cf1b8082b3dd395cd679336a2f5d022313b32",
+    "test/stream-files.test.ts": "5451363e7d75b2a416288eb4f3a004e57c2d414830d284829fb22bee796d790e",
+    "test/view.test.ts": "c49544ae91630505f565ab699882b4b22bf4a2396adb50258ef174a59a21df4b"
+  },
+  "cdc": {
+    "inputBytes": 67108864,
+    "insertedBytes": 16,
+    "transferredBytes": 1546702,
+    "transferredObjects": 5
+  },
+  "sessions": {
+    "projectionHarnesses": [
+      "pi",
+      "dsh"
+    ],
+    "rounds": 10000,
+    "messagesPerHarness": 20000,
+    "descriptorBytesMaximum": 4095,
+    "legacyRecordBytes": 68157440,
+    "recordLimitBytes": 67108864,
+    "sourceDigest": "ab85111c031af0bc40c5103227d84484cc1b9541a68d3328d52a00e43fc39677",
+    "dshMalformedCases": 11
+  },
+  "rebuild": [
+    {
+      "cacheHarnessGate": "pi",
+      "cacheBytes": 33554432,
+      "omittedBeforeRebuild": true,
+      "rebuilt": "verified",
+      "nextToolCalls": 1,
+      "nextToolFailures": 0,
+      "negativeToolFailures": 1,
+      "negativeCounterUnchanged": true,
+      "sandboxPolicyHashes": [
+        "5af9baa9d5b5fbe6e3c6a741ee67a4d351556ecbd3ac9f80485e80e2b908512f",
+        "ac118c7913fac8268fdcb84eedde0cd8a7b0e4c68212a9c475508f2d024d662e",
+        "f650096913e003ad2d2570be4f48ed95b9f2c58cb5ed0d6402df9b4aae168916",
+        "51075c84fc58127224c77723e5f8725b95404bd185c2536257a9416b50fde69a",
+        "44676968d299c58fbdc419a99c4e0b373c94501d1f512d74abc551f970eac543",
+        "98b048b474f43c1cfb42007381a7422b516202f3fcfd839044df5ca1e23c4916",
+        "242f9a6a9add171ee99530560180b2d57ef422f65f26ae73d822b630b6d9308e",
+        "02b1f0c92128a30061395247885275478889bc4c58d50fdab380a8dd04b0badf"
+      ]
+    },
+    {
+      "cacheHarnessGate": "dsh",
+      "cacheBytes": 33554432,
+      "omittedBeforeRebuild": true,
+      "rebuilt": "verified",
+      "nextToolCalls": 1,
+      "nextToolFailures": 0,
+      "negativeToolFailures": 1,
+      "negativeCounterUnchanged": true,
+      "sandboxPolicyHashes": [
+        "15cec6a3da19941abc425ea636c311eb68cefe1708ee3613e0a3a11a06b53d7b",
+        "c52326a918b899ee4da394384beb7dbb5d0369afc5f6d048030f4095d96a1d8b",
+        "763b329507744fb17ab3f5ef837d1637333569275050f11e7734f74c95d82bbb",
+        "c4c2d135208a5026a9d3c4a7354d5dd1e31541a0011eef530b7152e69d9fc5ef",
+        "ffdbcd3b1d342ff433c62603d097c93cd5a38a27ccac0bb0a6f6c352a3482ac2",
+        "8988052e67c5a7e0189c380a8ff9f740e3907bbe6b575a23b03c02e2c01af55f",
+        "a34922e81cb56c595a4b53080e63bf9d6b43f0fc2705f62ec4c771ff2c8a072e",
+        "2faa5912f130ebd8c6625f21a67aa109ffbaceb8fe0295746ee412af9ed12836"
+      ]
+    }
+  ],
+  "native": {
+    "pi": {
+      "directoryInstall": "passed",
+      "extractedReleaseDirectoryInstall": "passed",
+      "officialPackageManagerPersistedInstallation": true,
+      "nativeCommand": "/go",
+      "commands": [
+        "help",
+        "status",
+        "plan",
+        "plan --estimate-cas",
+        "save",
+        "load",
+        "fork",
+        "sync",
+        "migrate"
+      ],
+      "planEstimateMethod": "sanitized-cdc-scan",
+      "planEstimateBytes": 542,
+      "planEstimateObjects": 5,
+      "planEstimateLeavesStoreAbsent": true,
+      "nextHttpPayloadEquivalent": true,
+      "targetWorkspaceToolWrite": true,
+      "forkIdentityDistinct": true,
+      "secondSyncBytes": 0,
+      "pendingLoadRejected": true,
+      "dshTargetPrepared": true,
+      "commandInferenceRequests": 0,
+      "scriptedProviderRequestsPerRun": 5,
+      "localReports": [
+        "tmp/streaming-native-2026-11-17/pi-node24/report.json",
+        "tmp/streaming-native-2026-11-17/pi-node24-final-release/report.json"
+      ],
+      "finalReleaseInstall": "passed"
+    },
+    "dsh": {
+      "directoryInstall": "passed",
+      "tarballInstall": "passed",
+      "officialPluginOperation": "runPluginCommand + pnpm add local package directory",
+      "activation": "profile bundle patch + Cordis Loader",
+      "nativeCommand": "/go",
+      "commands": [
+        "help",
+        "status",
+        "plan",
+        "plan --estimate-cas",
+        "save",
+        "load",
+        "fork",
+        "sync",
+        "migrate"
+      ],
+      "planEstimateMethod": "sanitized-cdc-scan",
+      "planEstimateBytes": 483,
+      "planEstimateObjects": 5,
+      "planEstimateLeavesStoreAbsent": true,
+      "nextRequestSystemMessagesAndToolsEquivalent": true,
+      "targetWorkspaceToolWrite": true,
+      "secondSyncBytes": 0,
+      "pendingSaveRejected": true,
+      "commandInferenceRequests": 0,
+      "scriptedProviderRequests": 6,
+      "localReport": "tmp/streaming-native-2026-11-17/dsh-node24-offline-final/result.json",
+      "tarballLocalReport": "tmp/streaming-native-2026-11-17/dsh-node24-final-release/result.json",
+      "tarballInstallation": {
+        "packageManager": "pnpm",
+        "packageManagerVersion": "11.25.0",
+        "installedPackages": 6,
+        "installSeconds": 23.8,
+        "freshIsolatedCache": true,
+        "normalDependencyAcquisition": true,
+        "allowedDomains": [
+          "registry.npmjs.org"
+        ],
+        "ignoreDependencyLifecycleScripts": true,
+        "sandboxProxyUsesNumericLoopback": true,
+        "proxyConfigurationForwardedToPackageManager": true,
+        "localSandboxReport": "tmp/streaming-native-2026-11-17/sandbox-dsh-node24-final-release.json"
+      },
+      "offlineTarballInstall": {
+        "status": "dependency-cache-missing",
+        "errorCode": "ERR_PNPM_NO_OFFLINE_META",
+        "dependency": "@anthropic-ai/sandbox-runtime@0.0.83",
+        "environment": "fresh isolated HOME, pnpm store and metadata cache",
+        "localReport": "tmp/streaming-native-2026-11-17/dsh-node24-release/install.json"
+      },
+      "finalReleaseInstall": "passed"
+    },
+    "host": {
+      "runtime": "Node.js",
+      "version": "24.22.1",
+      "platform": "darwin-x64"
+    }
+  },
+  "release": {
+    "sha256": "56230ba69a10854e561cfc1311458219ccf0864874b465c90b2fe1ed190d1ab2",
+    "verifiedFileCount": 30,
+    "byteIdenticalRebuild": true,
+    "checkoutByteEqualityVerified": true,
+    "entrypoints": {
+      "lib/pi.js": "2479fafe181a6d72b238e8146bbb22cf91a7b04041fbeb9e518c16fdd40ccd31",
+      "lib/dsh.js": "ede94c673b3738bed304c4ad91c7b1d42f6642486587086e80c842c06d17475b"
+    },
+    "fileHashes": {
+      "LICENSE": "a520998ad65368dbd0377ced417dc43c7722cf0699822e4888e52c20a96b7182",
+      "README.md": "489e6a5cdafa9a2624e37dce63177ad04d2b6b1b305bc9fe3c3dfe28909fe000",
+      "README.zh-CN.md": "26681b39fcdc0ceafc9ec97d4d5cf1f6d93eec25d91ae25e1a0939783a085e82",
+      "integrations/dsh/cordis.patch.yml": "f75d33e5840281476957e87e1cf7c6e3e9e943cbb42a756d76b1a96075090d4f",
+      "lib/dsh.js": "ede94c673b3738bed304c4ad91c7b1d42f6642486587086e80c842c06d17475b",
+      "lib/pi.js": "2479fafe181a6d72b238e8146bbb22cf91a7b04041fbeb9e518c16fdd40ccd31",
+      "package.json": "20f2ca947f29c68958283919d9cbbb63947b7a3080a32367ebde01ba1c55ab60",
+      "src/adapter.ts": "2d34a29557ef28556434182be464693242ed65ead6d659ce03698112b656bf19",
+      "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+      "src/cli.ts": "c488d97af7470d2f1e3df447a428e363c4dbefd1874320ba35a738c876a02d71",
+      "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+      "src/convert-stream.ts": "540cc5c7faa424f7f8c7f5b9e6c06f67d1e78a86a95a2b735ed136e7d86588e4",
+      "src/convert.ts": "9a5ca3cf679abecb632574460a3072710e88f552b8b20dbe62cbe329f1fcc659",
+      "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+      "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+      "src/image.ts": "0db6f32e914e6c013af508875ece6946efe2b8d3978b6c47fe1f72ab179b0d88",
+      "src/index.ts": "c5e901cb5f49efb273fc62d34a7cb243f5734f0856a946e0daff413df7bbdf48",
+      "src/paths.ts": "c79b3be7769b37d91c678451169d4eaddfcb28e8164a3326ef155c2ac95e6abb",
+      "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+      "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+      "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+      "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+      "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+      "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+      "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+      "src/store.ts": "9687a04eec511f38ce892ccb5d55b25d545e79cdb956fb066f151fafb8ccd7fa",
+      "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+      "src/tree.ts": "360dcc7d93557ef124eeb5130958825c08df802f7fe8055df5085e142da7bf3c",
+      "src/types.ts": "8eeda6a5d609b29b1e739e943619ffb2316697113e453bc049629ca9f9fc1462",
+      "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591"
+    }
+  },
+  "regression": {
+    "tests": 84,
+    "assertions": 333,
+    "failures": 0,
+    "typecheck": true,
+    "runner": "bun run test; ordinary SRT suite plus three trusted per-program sandbox coordinators",
+    "logSha256": "1d8e182b1c65c0a61b388aedd2ea765f4659015126e6b59acf27738dec5cd066"
+  },
+  "sandbox": {
+    "backend": "srt",
+    "version": "0.0.83",
+    "migrationExternalNetwork": "denied",
+    "packageAcquisitionDomains": [
+      "registry.npmjs.org"
+    ],
+    "denialProbesPassed": true,
+    "probeSha256": "0ba1a38e067f8336b9eda4e16923381cb1a2c7fd6eb006c741ace4b5a2d43d26"
+  },
+  "pressure": {
+    "path": "benchmark/capabilities/streaming-pressure.json",
+    "sha256": "4b4e6267d1107df794308312e4bbe7c38618ce6d9eff087850bc051009a1e126"
+  }
+}

@@ -75,14 +75,15 @@ DSH 的 Agent idle 和持久 backend flush 分别表达计算状态与落盘状�
 
 ```text
 JSONL / zstd
-  → SessionLogScanner(strict)
-  → Session.create(header.id, events, meta, inheritedEventCount)
-  → requestHeader() + requestContext()
-  → deriveMessages() + toolHistory()
+  → releasedV4SessionFormatCodec + disk-backed event index
+  → SurfaceManager + native admission checks
+  → current request header/context + ordered effective messages
   → toPiContext(..., systemPromptUpdate === "in-history")
 ```
 
 `in-history` 标记决定系统提示更新如何映射到 Pi 风格 context，保留该设置可让有效视图遵循原 provider 的历史更新语义。原生日志中的 `session/end-seed` 等信息继续随镜像保存。[Worker](../../src/worker.ts) · [DSH Session 初始化](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/core/session/src/index.ts)
+
+当前 CLI 的 zstd 解码、磁盘事件索引、原生日志和派生消息采用逐条管线，worker 通过小型描述符交付 spool。原生插件使用记录迭代器保存，恢复激活阶段向 DSH Agent API 提供其所需的事件数组。新捕获的单记录与有效 header 准入、v1 兼容和元数据空间分开计量。[流式引擎](../STREAMING-ENGINE.md) · [会话投影](../../src/session-projector.ts)
 
 `load` 验证完整可达图，恢复 workspace、resources 和原生日志，并生成 `recovery.json`。目标 backend 指向恢复后的 `state/`，通过记录的 session ID 调用 DSH `agents.resume()`。fork 时使用新 identity，源镜像的事件内容仍由共享对象提供。[恢复实现](../../src/image.ts) · [原生 resume 调用](../../test/runtime-runner.ts)
 
@@ -90,13 +91,13 @@ JSONL / zstd
 
 DSH assistant 的工具块形态为 `type: tool-call`，`arguments` 是 JSON 字符串。`tool/call` 记录执行，`tool/result.data.message` 使用 `role: tool` 和 `toolCallId`。官方 `toPiContext()` 根据消息与 tool history 转成 Pi 的 `toolCall` 对象参数和 `toolResult` 消息。[DSH context 转换](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/context.ts)
 
-Pi → DSH 导入需要构造符合 DSH reader 契约的 event 生命周期。Agent Go 生成 closed turn、正整数 step、匹配的 `tool/call` 和 `tool/result`，并在所有 pending calls 完成后关闭 step。`reasoning` 和文本分别映射，源 prompt section 先 fold 成 `effectiveSystem`。确定性合成的 message identity 和固定导入时间减少转换中的非内容变化。[转换实现](../../src/convert.ts)
+Pi → DSH 导入需要构造符合 DSH reader 契约的 event 生命周期。Agent Go 生成 closed turn、正整数 step、匹配的 `tool/call` 和 `tool/result`，并在所有 pending calls 完成后关闭 step。`reasoning` 和文本分别映射，源 prompt section 先 fold 成 `effectiveSystem`。确定性合成的 message identity 和固定导入时间减少转换中的非内容变化。[转换实现](../../src/convert-stream.ts)
 
 ### Adapter-owned replay envelope
 
 DSH 的 assistant source 可以携带 `replayState`。官方 `llm-pi-ai` v2 envelope 分为 response 级与 block 级，前者记录 `kind/version`、API、provider、requested model、stop reason，以及可选 response model、response ID 和 thinking effort。后者与正文按索引对齐，分别保存 text signature、thinking signature/redacted、tool thought signature/namespace。[DSH replay.ts](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
 
-Agent Go 的 Pi → DSH 导入同步转换 content 和 envelope。`thinking` 正文进入 `reasoning`，对应 metadata block 也使用 `reasoning` tag。已有 `toolCall` 进入 `tool-call`，对应 metadata 保存其 signature 和 namespace。DSH 的 `toPiAssistant()` 验证版本、source provider/model、一一对齐的数量和 tag，随后将正文与 metadata 重新组合成 Pi assistant 交给 provider。[导入投影](../../src/convert.ts) · [原生重组](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts#L193)
+Agent Go 的 Pi → DSH 导入同步转换 content 和 envelope。`thinking` 正文进入 `reasoning`，对应 metadata block 也使用 `reasoning` tag。已有 `toolCall` 进入 `tool-call`，对应 metadata 保存其 signature 和 namespace。DSH 的 `toPiAssistant()` 验证版本、source provider/model、一一对齐的数量和 tag，随后将正文与 metadata 重新组合成 Pi assistant 交给 provider。[导入投影](../../src/convert-stream.ts) · [原生重组](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts#L193)
 
 这个 envelope 影响最终请求。DSH 对缺少可用 replay state 的历史使用 `dsh-foreign` API 标记，provider-native reasoning 的后续序列化会发生变化。基准的严格业务轨迹检查因此覆盖每条 user/assistant/tool、工具参数、结果配对和 HTTP `reasoning_content`，同时保留同构完整 body 比较。[业务轨迹检查](../../benchmark/run.ts)
 
@@ -142,7 +143,7 @@ node --import tsx native/system/scripts/build.ts --host-addon-only
 ```sh
 AGENT_GO_PI_RUNTIME=/path/to/pi \
 AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
-bun test
+bun run test
 ```
 
 捕获 DSH 会话时选择已 flush 的 generation 文件。目标恢复描述提供 native backend root 和 session identity 对应的文件路径。
