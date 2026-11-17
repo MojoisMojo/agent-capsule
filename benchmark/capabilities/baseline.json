@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "implementation": "a6d9658d8d89ab67bba9315adf674cc6d51f17f0",
+  "legacyCore": {
+    "date": "2026-11-13",
+    "implementation": "952bac2",
+    "linux": {
+      "architecture": "x64",
+      "passedTests": 21,
+      "assertions": 53,
+      "scope": "Core filesystem, CAS, Git/worktree, credentials and prompt-view order",
+      "crossMachineRestore": {
+        "nativeCwdMatchesDestination": true,
+        "workspaceContentsVerified": true
+      }
+    }
+  },
+  "incremental": {
+    "date": "2026-11-13",
+    "platform": "darwin-x64",
+    "runtime": "Bun 1.4.4",
+    "workload": "Real two-turn harness sessions, native reasoning/tool history and file tool continuation, plus a 4 MiB random workspace file. Inference uses a loopback scripted provider. Capture and transfer use no model calls.",
+    "measurements": [
+      {
+        "harness": "pi",
+        "bulkFileBytes": 4194304,
+        "versions": [
+          {
+            "version": "initial",
+            "captureMilliseconds": 208,
+            "syncMilliseconds": 98,
+            "transferredBytes": 4207286,
+            "transferredObjects": 28,
+            "reachableObjects": 28
+          },
+          {
+            "version": "unchanged",
+            "captureMilliseconds": 204,
+            "syncMilliseconds": 54,
+            "transferredBytes": 0,
+            "transferredObjects": 0,
+            "reachableObjects": 28
+          },
+          {
+            "version": "next-turn",
+            "captureMilliseconds": 213,
+            "syncMilliseconds": 63,
+            "transferredBytes": 11211,
+            "transferredObjects": 9,
+            "reachableObjects": 37
+          },
+          {
+            "version": "second-turn",
+            "captureMilliseconds": 220,
+            "syncMilliseconds": 67,
+            "transferredBytes": 13429,
+            "transferredObjects": 9,
+            "reachableObjects": 46
+          },
+          {
+            "version": "binary-edit",
+            "captureMilliseconds": 213,
+            "syncMilliseconds": 71,
+            "transferredBytes": 1051314,
+            "transferredObjects": 4,
+            "reachableObjects": 50
+          }
+        ]
+      },
+      {
+        "harness": "dsh",
+        "bulkFileBytes": 4194304,
+        "versions": [
+          {
+            "version": "initial",
+            "captureMilliseconds": 322,
+            "syncMilliseconds": 94,
+            "transferredBytes": 4213276,
+            "transferredObjects": 27,
+            "reachableObjects": 27
+          },
+          {
+            "version": "unchanged",
+            "captureMilliseconds": 298,
+            "syncMilliseconds": 76,
+            "transferredBytes": 0,
+            "transferredObjects": 0,
+            "reachableObjects": 27
+          },
+          {
+            "version": "next-turn",
+            "captureMilliseconds": 318,
+            "syncMilliseconds": 60,
+            "transferredBytes": 22461,
+            "transferredObjects": 9,
+            "reachableObjects": 36
+          },
+          {
+            "version": "second-turn",
+            "captureMilliseconds": 328,
+            "syncMilliseconds": 76,
+            "transferredBytes": 27805,
+            "transferredObjects": 6,
+            "reachableObjects": 42
+          },
+          {
+            "version": "binary-edit",
+            "captureMilliseconds": 356,
+            "syncMilliseconds": 97,
+            "transferredBytes": 1051166,
+            "transferredObjects": 4,
+            "reachableObjects": 46
+          }
+        ]
+      }
+    ]
+  },
+  "native": {
+    "date": "2026-11-17",
+    "platform": "darwin",
+    "architecture": "x64",
+    "pi": {
+      "host": {
+        "name": "Node.js",
+        "version": "24.22.1"
+      },
+      "installed": true,
+      "nextPayloadEquivalent": true,
+      "cwdRebound": true,
+      "planCommand": true,
+      "commandInferenceRequests": 0,
+      "scriptedRequests": 5
+    },
+    "dsh": {
+      "installed": "DSH runPluginCommand + pnpm add local package directory",
+      "activation": "profile bundle patch + Cordis Loader",
+      "planCommand": true,
+      "restoredToolWritesTargetWorkspace": true,
+      "zeroModelCallsDuringCommands": true,
+      "scope": "Headless profile with preset-free fixture and upstream scripted adapter"
+    }
+  },
+  "regression": {
+    "date": "2026-11-17",
+    "platform": "darwin",
+    "architecture": "x64",
+    "tests": 41,
+    "assertions": 147,
+    "failed": 0,
+    "typecheck": true
+  },
+  "sourceAttestations": {
+    "historicalCore": "898f4d7ef2ae92e0f7a1347394a3b536798d794ce4ca1e0ee86f95f394206f23",
+    "nativePi": "405161def29c832ead3dbdea8e4113e658898d7df892430e4838aacf7f54f4e8",
+    "nativeDsh": "4a7b83c7cd7bd2ae94e63f2582b2e02fe4d075970e0ce0117e19a2b8fc64ac5d"
+  }
+}

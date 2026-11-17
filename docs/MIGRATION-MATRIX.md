@@ -1,0 +1,104 @@
+# Agent Go 迁移能力矩阵
+
+证据快照日期为2026-11-17，审阅实现为`a6d9658`。本页由[结构化矩阵](../benchmark/capabilities/matrix.json)与对应报告生成。每个单元绑定其输入、操作、方向和检查项目。
+
+当前场景已验证单元采用macOS x64的本地合成profile，版本与依赖见各节。
+
+## 场景总览
+
+| 场景 / Harness | Pi | DeepSeek Harness | Codex CLI | Claude Code |
+| --- | --- | --- | --- | --- |
+| Coding Agent | 限定profile验证 | 限定profile验证 | 适配器未接入 | 适配器未接入 |
+| 办公 Agent | 限定profile验证 | 限定profile验证 | 适配器未接入 | 适配器未接入 |
+| Personal AI | 未评估 | 未评估 | 适配器未接入 | 适配器未接入 |
+| Physical AI | 未评估 | 未评估 | 适配器未接入 | 适配器未接入 |
+
+| 场景 | 当前评估 | 已定义profile | 关键状态依赖 | 证据 |
+| --- | --- | --- | --- | --- |
+| Coding Agent | 限定profile验证 | 本地文本项目、Git/worktree与文件工具fixture | 源码/变更、编译依赖、工具、项目指令与缓存策略 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) |
+| 办公 Agent | 限定profile验证 | Context-Bench合成文本记录查询与写入 | 文档格式、办公软件/API、账号、文件版本与协作状态 | [replay](../benchmark/results/replay-srt.json) · [live](../benchmark/results/live.json) |
+| Personal AI | 未评估 | 日程、邮件、长期偏好、提醒与外部服务 | 用户身份、授权、记忆、定时任务和服务端状态 |  |
+| Physical AI | 未评估 | 仿真/设备控制与感知任务 | 设备身份、校准、控制器、现场感知和执行中状态 |  |
+
+办公profile使用合成文本记录。文档格式应用、远程办公插件、个人账号服务及物理设备状态各自保留独立评估单元。
+
+## Harness迁移方向
+
+以下已验证组合固定在macOS x64。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。表格行表示源，列表示目标。
+
+| 源 → 目标 | Pi | DeepSeek Harness | Codex CLI | Claude Code |
+| --- | --- | --- | --- | --- |
+| Pi | 下一请求等价＋工具续用 | 有效历史保留＋工具续用 | 适配器未接入 | 适配器未接入 |
+| DeepSeek Harness | 有效历史保留＋工具续用 | 下一请求等价＋工具续用 | 适配器未接入 | 适配器未接入 |
+| Codex CLI | 适配器未接入 | 适配器未接入 | 适配器未接入 | 适配器未接入 |
+| Claude Code | 适配器未接入 | 适配器未接入 | 适配器未接入 | 适配器未接入 |
+
+同构请求比较映射workspace/resources根路径后完整相等。异构检查源有效user/assistant/tool历史在目标请求中有序保留、工具配对、文件完整性与实际工具执行，目标使用自身system和工具声明。Pi原始分支树的同构保留与跨Harness有效历史转换分别验证。
+
+| 方向 | Replay迁移检查 | 历史Live迁移检查 | 历史Live原题答案 | 证据 |
+| --- | --- | --- | --- | --- |
+| Pi → Pi | 20/20 | 20/20 | 17/20 | [replay](../benchmark/results/replay-srt.json) · [live](../benchmark/results/live.json) |
+| Pi → DeepSeek Harness | 20/20 | 20/20 | 18/20 | [replay](../benchmark/results/replay-srt.json) · [live](../benchmark/results/live.json) |
+| DeepSeek Harness → Pi | 20/20 | 20/20 | 18/20 | [replay](../benchmark/results/replay-srt.json) · [live](../benchmark/results/live.json) |
+| DeepSeek Harness → DeepSeek Harness | 20/20 | 20/20 | 18/20 | [replay](../benchmark/results/replay-srt.json) · [live](../benchmark/results/live.json) |
+
+原题答案严格评分另行记录，历史未迁移baseline为34/40。Live原始实验使用QuickJS，后续replay报告记录新增srt探针和实现hash。各报告保留其采集日期与执行环境。
+
+## OS与硬件架构
+
+| 源 → 目标 | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| macOS | x64固定版本运行期验收 | CLI文件与native cwd恢复（历史） | 未评估 |
+| Linux | 未评估 | 核心文件系统/CAS/Git/view测试（历史） | 未评估 |
+| Windows | 未评估 | 未评估 | 未评估 |
+
+Linux条目采集于2026-11-13，实现952bac2，覆盖21项核心测试及CLI文件/native cwd恢复。恢复后的Linux原生Harness续轮单独评估。[baseline](../benchmark/capabilities/baseline.json)
+
+| 源 → 目标 | x64 | arm64 |
+| --- | --- | --- |
+| x64 | 按上述OS/profile分别验收 | 未评估 |
+| arm64 | 未评估 | 未评估 |
+
+x64与arm64记录源和目标各自的实际架构。原生二进制、解释器依赖和工具执行单独验收。
+
+## Agent复杂度
+
+| 维度 | 独立计量 | 现有覆盖 | 证据 |
+| --- | --- | --- | --- |
+| history | 用户轮次、LLM请求数、有效消息数、原始日志字节、分支数、compaction次数 | 基准checkpoint为1轮用户输入，再做1轮续写。另有compaction与Pi历史leaf回归。 | [replay](../benchmark/results/replay-srt.json) · [live](../benchmark/results/live.json) · [integration](../test/integration.test.ts) |
+| tools | 工具身份数、调用次数、最长调用链、方言转换、执行副作用 | 基准共享project_io为1个工具身份，支持read/search/compute/write操作。 | [replay](../benchmark/results/replay-srt.json) · [live](../benchmark/results/live.json) |
+| skills | 技能数量、传递依赖深度、配置覆盖顺序、解释器/二进制依赖、目标激活检查 | 资源文件和项目指令随镜像保存，全局技能与扩展由接收端配置激活。复杂技能依赖图单独评估。 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) |
+| files | 已选逻辑字节、文件数、最大文件、Git对象字节、缓存字节、增量传输字节、保存/恢复耗时、峰值内存 | 4MiB随机文件有保存/增量测量，100GiB sparse仅有元数据预检。 | [baseline](../benchmark/capabilities/baseline.json) · [preflight](../benchmark/capabilities/workspace-plan.json) |
+| environment | 源/目标Harness与版本、源/目标OS、源/目标架构、宿主运行时、原生依赖重建 | Pi/DSH完整运行期证据集中在macOS x64，Linux x64记录为历史核心/CLI恢复。 | [replay](../benchmark/results/replay-srt.json) · [baseline](../benchmark/capabilities/baseline.json) |
+| external-state | 远程服务/账号数、权限映射、调度器状态、后台进程、设备状态、执行中事务 | 外部账号使用接收端配置，服务事务/后台进程/物理设备连续性逐项评估。 | [baseline](../benchmark/capabilities/baseline.json) |
+
+用户轮次、LLM工具循环请求、消息条数使用各自计数。技能文件随镜像保存，接收端全局技能、扩展及账户通过其自身配置激活。技能依赖闭包与激活后工具行为按profile验收。
+
+## 文件规模与选择
+
+| 操作 | 实测输入 | 观察 |
+| --- | --- | --- |
+| 保存与增量同步 | 4 MiB随机文件＋两轮会话fixture | 重复sync为0对象字节，单字节修改约传输1.05 MB（约1.003 MiB） |
+| 元数据预检 | 100 GiB sparse已选文件，物理占用0 bytes | 报告107374182400逻辑字节，并标记大文件复核 |
+| Git根缓存选择 | Git ignored目录中100 GiB sparse文件 | 排除目录，目录子树字节保持未测量 |
+
+[baseline](../benchmark/capabilities/baseline.json) · [preflight](../benchmark/capabilities/workspace-plan.json)
+
+预检统计已选工作区和资源文件的逻辑字节。Git对象、原生会话、CAS开销与传输字节各自计量。100 GiB条目对应元数据预检。保存、恢复、传输与下一轮工具续用分别记录实际测过的规模。预检后的RSS记录为采样值，峰值内存另行采集。
+
+在Pi或DSH会话中运行`/go plan`，或使用CLI查看完整文件决策。
+
+```sh
+bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
+```
+
+Git根工作区按tracked和非ignored untracked文件选择。子目录与非Git工作区使用内置排除规则。node_modules、__pycache__、凭据文件等按现有规则处理，.git由单独的Git状态捕获处理。默认64 MiB阈值用于复核列表，大文件继续保留其原文件选择结果。当前保存/恢复使用整文件缓冲，保存前确认必需资产、可重建缓存与平台相关依赖。
+
+## 更新与复核
+
+```sh
+bun benchmark/capabilities/check.ts
+bun benchmark/capabilities/check.ts --write
+```
+
+新增或重跑评估后，更新对应报告、证据hash、场景/profile、源与目标版本/OS/架构、操作、输入规模和检查项目，再重建本页。检查器核对hash、报告中的方向与断言，拒绝将异构历史保留声明为完整请求等价，拒绝将元数据预检声明为同规模完整迁移。文件选择与新功能通过常规回归和原生安装runner验收。

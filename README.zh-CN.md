@@ -12,6 +12,7 @@ Agent Go 保存已经形成工作状态的 agent 会话，并在另一工作区�
 
 | 命令 | 操作 |
 | --- | --- |
+| `plan` | 保存前查看已选逻辑字节、排除路径和大文件复核项 |
 | `save` | 将已持久化的 Pi 或 DeepSeek Harness 会话保存为 agent image |
 | `load` | 恢复到全新工作区，可选择导入另一 harness |
 | `fork` | 共享不可变对象，派生具有新会话身份的分支 |
@@ -46,6 +47,7 @@ dsh plugin --profile tui add /absolute/path/to/agentmigration
 在两个 harness 的会话中，都可以使用下面的命令。
 
 ```text
+/go plan
 /go save paper
 /go load paper /absolute/path/to/continued-paper
 /go fork reviewer-response /absolute/path/to/reviewer-response
@@ -159,6 +161,14 @@ bun run agent-go migrate \
 
 ## 验证迁移
 
+保存大型工作区前，先查看文件选择范围。
+
+```sh
+bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
+```
+
+`plan` 使用文件元数据与 Git 选文件规则，报告已选逻辑字节、排除路径和达到复核阈值的文件。Git 根工作区包含 tracked 与非 ignored 的 untracked 文件，子目录或非 Git 工作区使用内置排除规则。Git 元数据和原生会话对象另行捕获。默认大文件复核阈值为 64 MiB，当前保存和恢复会缓冲完整的已选文件，保存前应分类确认大资产与可重建缓存。[迁移能力矩阵](docs/MIGRATION-MATRIX.md)
+
 测试通过真实 Pi 和 DSH loop 创建会话，使用 CLI 保存并恢复到新目录。在显式路径映射后比较下一轮 HTTP payload，并执行实际修改文件的工具。覆盖 compaction、历史分支、fork、异构导入、Git/worktree、对象损坏、路径边界、凭据擦除和增量同步。
 
 ```sh
@@ -171,6 +181,8 @@ bun test
 项目维护的 benchmark 按公开规则，从 Letta Context-Bench 文件系统套件中选出最简单和最难各 10 题。覆盖 Pi → Pi、DSH → DSH 及两个异构方向。确定性 replay 检查请求与状态保留，live 实验另行记录原题在迁移前后的答案。[基准、选择依据与结果](benchmark/README.md)
 
 2026-11-15 的验收中，**replay 80/80 条迁移检查通过，live 80/80 条迁移检查通过**。原题答案精确匹配为原地续写 **34/40**、恢复后 **71/80**。其中一题提高调查请求预算后重跑，首次尝试仍保留在记录中。本轮新增 srt 隔离后，完整 replay 再验 **80/80**，回归套件 **37 项测试、132 个断言通过**，TypeScript 检查通过。模型生成的 compute 程序通过 srt 启动，拒绝探针及后端缺失失败检查均通过。
+
+2026-11-17 的能力矩阵与文件预检增量通过 **43项测试、156个断言**、TypeScript 检查，以及 Pi 和 DSH 原生 `/go plan` 验证。100 GiB 稀疏文件案例验证元数据预检与选文件规则。[能力矩阵及实测范围](docs/MIGRATION-MATRIX.md)
 
 ## 技术报告
 

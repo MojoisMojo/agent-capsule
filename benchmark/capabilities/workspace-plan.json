@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-17",
+  "operation": "metadata-preflight",
+  "platform": "darwin",
+  "architecture": "x64",
+  "runtime": "Bun 1.4.4",
+  "sandbox": "srt 0.0.83",
+  "sourceHashes": {
+    "src/plan.ts": "c4e2786fe56dcab6cfeaa7bce28cd51efed8a70adde4a1a471933d38079c6527",
+    "src/tree.ts": "b88a4ad6e633703800c6bbdc0f403563f6026ad71fef7d0ee7df311644d5ee8d",
+    "src/cli.ts": "f7cb85a9269dff64b5a335949beeae168e022bab9233481a6b9eac08b4d39730"
+  },
+  "selectedSparseFile": {
+    "logicalBytes": 107374182400,
+    "physicalBytes": 0,
+    "reportedSelectedBytes": 107374182400,
+    "largeFileThresholdBytes": 67108864,
+    "reviewFileCount": 1,
+    "milliseconds": 12.350995999999999
+  },
+  "gitIgnoredSparseCache": {
+    "logicalBytes": 107374182400,
+    "physicalBytes": 0,
+    "omittedDirectory": "cache",
+    "exclusionReason": "git-selection",
+    "reportedSelectedBytes": 31,
+    "omittedSubtreeBytesMeasured": false,
+    "milliseconds": 43.29408899999999
+  },
+  "cliPassed": true,
+  "payloadContentReads": 0,
+  "objectWrites": 0,
+  "imageStoreCreated": false,
+  "rssAfterBytes": 6881280,
+  "scope": "Metadata/selection and CLI only; full file capture, restore, transfer and next-turn continuation are separate evaluations"
+}

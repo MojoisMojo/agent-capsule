@@ -12,6 +12,7 @@ Capture conversation history, the effective model view, workspace files, Git sta
 
 | Command | Operation |
 | --- | --- |
+| `plan` | Inspect selected logical bytes, excluded paths and large files before saving |
 | `save` | Capture a durable Pi or DeepSeek Harness session as an agent image |
 | `load` | Restore an image into a fresh workspace, with optional cross-harness import |
 | `fork` | Branch a saved agent with shared immutable objects and a new session identity |
@@ -46,6 +47,7 @@ Use your usual DSH profile and reopen that harness after installation. DSH insta
 These commands work inside either harness.
 
 ```text
+/go plan
 /go save paper
 /go load paper /absolute/path/to/continued-paper
 /go fork reviewer-response /absolute/path/to/reviewer-response
@@ -159,6 +161,14 @@ bun run agent-go migrate \
 
 ## Verify a migration
 
+Inspect file selection before saving a large workspace.
+
+```sh
+bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
+```
+
+`plan` reports selected logical file bytes, excluded paths and files at or above the review threshold, using filesystem metadata and Git selection rules. Git-root workspaces include tracked and non-ignored untracked files. Nested or non-Git workspaces use the built-in exclusions. Git metadata and native session objects are captured separately. The default review threshold is 64 MiB. Capture and restore currently buffer complete selected files. Classify large assets and regenerable caches before saving. [Migration capability matrix](docs/MIGRATION-MATRIX.md)
+
 The suite creates sessions through real Pi and DSH loops, saves through the CLI, restores into fresh directories, compares the next HTTP payload after explicit path mapping, and executes file-modifying tools. It covers compaction, historical branches, forks, cross-harness imports, Git/worktrees, corruption, path containment, credentials, and incremental sync.
 
 ```sh
@@ -171,6 +181,8 @@ bun test
 The maintained benchmark contains the 10 easiest and 10 hardest cases under a documented ranking of Letta's public Context-Bench filesystem suite. It exercises Pi → Pi, DSH → DSH, and both cross-harness directions. Deterministic replay checks request and state preservation. Live trials separately record original-question answers before and after migration. [Benchmark, selection method and results](benchmark/README.md)
 
 The 2026-11-15 evaluation passed **80/80 replay migration checks** and **80/80 live migration checks**. Original-question exact match was **34/40** for un-migrated continuations and **71/80** after restoration. One case was repeated with a larger investigation request budget, with the first attempt retained. After adding srt isolation, the full replay rerun passed **80/80**, and the regression suite passed **37 tests and 132 assertions**, alongside TypeScript checking. Model-generated computations launch through srt, with denial probes and missing-backend rejection verified.
+
+The 2026-11-17 capability-matrix and file-preflight increment passed **43 tests and 156 assertions**, TypeScript checking, and native `/go plan` verification in Pi and DSH. The 100 GiB sparse-file trial verifies metadata preflight and file selection. [Capability matrix and measured scopes](docs/MIGRATION-MATRIX.md)
 
 ## Technical reports
 

@@ -1,0 +1,348 @@
+{
+  "version": 1,
+  "asOf": "2026-11-17",
+  "reviewedImplementation": "a6d9658d8d89ab67bba9315adf674cc6d51f17f0",
+  "evidence": {
+    "replay": {
+      "path": "benchmark/results/replay-srt.json",
+      "sha256": "b8fe967e145e03f347092efa7c9d6f55f15f7a7ecec56d47bffb1984c415c9d9"
+    },
+    "live": {
+      "path": "benchmark/results/live.json",
+      "sha256": "df5b2b0610bb5e8559c71dbc78a29b4436afe01788e731cc4ba6ee1fb5775093"
+    },
+    "baseline": {
+      "path": "benchmark/capabilities/baseline.json",
+      "sha256": "bc816f2782e69fd20e837307f31bfe7b3cac6e467726c22657acc79cd1150820"
+    },
+    "preflight": {
+      "path": "benchmark/capabilities/workspace-plan.json",
+      "sha256": "633272cf7ffec04c3936bb750d55aec0e77340d914fa4d184d2639d806472ff8"
+    },
+    "integration": {
+      "path": "test/integration.test.ts",
+      "sha256": "f750cfa23c3d821e2164c797dbc7a9620643316295ab9263b246905bbea8c1c5"
+    }
+  },
+  "harnesses": [
+    {
+      "id": "pi",
+      "label": "Pi",
+      "adapter": "extension",
+      "version": "1.5.2",
+      "revision": "90ed3e3b14b58c48193a467e4d5af035570ce56d"
+    },
+    {
+      "id": "dsh",
+      "label": "DeepSeek Harness",
+      "adapter": "plugin",
+      "version": "0.2.2-rc.3",
+      "revision": "39163dd30f703a79079e2d2446545cff3c453738"
+    },
+    {
+      "id": "codex",
+      "label": "Codex CLI",
+      "adapter": "absent"
+    },
+    {
+      "id": "claude",
+      "label": "Claude Code",
+      "adapter": "absent"
+    }
+  ],
+  "operatingSystems": [
+    "macos",
+    "linux",
+    "windows"
+  ],
+  "architectures": [
+    "x64",
+    "arm64"
+  ],
+  "scenarios": [
+    {
+      "id": "coding",
+      "label": "Coding Agent",
+      "status": "scoped",
+      "evaluatedHarnesses": [
+        "pi",
+        "dsh"
+      ],
+      "profile": "本地文本项目、Git/worktree与文件工具fixture",
+      "evidence": [
+        "baseline",
+        "integration"
+      ],
+      "dependencies": "源码/变更、编译依赖、工具、项目指令与缓存策略"
+    },
+    {
+      "id": "office",
+      "label": "办公 Agent",
+      "status": "scoped",
+      "evaluatedHarnesses": [
+        "pi",
+        "dsh"
+      ],
+      "profile": "Context-Bench合成文本记录查询与写入",
+      "evidence": [
+        "replay",
+        "live"
+      ],
+      "dependencies": "文档格式、办公软件/API、账号、文件版本与协作状态"
+    },
+    {
+      "id": "personal",
+      "label": "Personal AI",
+      "status": "not-evaluated",
+      "evaluatedHarnesses": [],
+      "profile": "日程、邮件、长期偏好、提醒与外部服务",
+      "evidence": [],
+      "dependencies": "用户身份、授权、记忆、定时任务和服务端状态"
+    },
+    {
+      "id": "physical",
+      "label": "Physical AI",
+      "status": "not-evaluated",
+      "evaluatedHarnesses": [],
+      "profile": "仿真/设备控制与感知任务",
+      "evidence": [],
+      "dependencies": "设备身份、校准、控制器、现场感知和执行中状态"
+    }
+  ],
+  "dimensions": [
+    {
+      "id": "history",
+      "metrics": [
+        "用户轮次",
+        "LLM请求数",
+        "有效消息数",
+        "原始日志字节",
+        "分支数",
+        "compaction次数"
+      ],
+      "observed": "基准checkpoint为1轮用户输入，再做1轮续写。另有compaction与Pi历史leaf回归。",
+      "evidence": [
+        "replay",
+        "live",
+        "integration"
+      ]
+    },
+    {
+      "id": "tools",
+      "metrics": [
+        "工具身份数",
+        "调用次数",
+        "最长调用链",
+        "方言转换",
+        "执行副作用"
+      ],
+      "observed": "基准共享project_io为1个工具身份，支持read/search/compute/write操作。",
+      "evidence": [
+        "replay",
+        "live"
+      ]
+    },
+    {
+      "id": "skills",
+      "metrics": [
+        "技能数量",
+        "传递依赖深度",
+        "配置覆盖顺序",
+        "解释器/二进制依赖",
+        "目标激活检查"
+      ],
+      "observed": "资源文件和项目指令随镜像保存，全局技能与扩展由接收端配置激活。复杂技能依赖图单独评估。",
+      "evidence": [
+        "baseline",
+        "integration"
+      ]
+    },
+    {
+      "id": "files",
+      "metrics": [
+        "已选逻辑字节",
+        "文件数",
+        "最大文件",
+        "Git对象字节",
+        "缓存字节",
+        "增量传输字节",
+        "保存/恢复耗时",
+        "峰值内存"
+      ],
+      "observed": "4MiB随机文件有保存/增量测量，100GiB sparse仅有元数据预检。",
+      "evidence": [
+        "baseline",
+        "preflight"
+      ]
+    },
+    {
+      "id": "environment",
+      "metrics": [
+        "源/目标Harness与版本",
+        "源/目标OS",
+        "源/目标架构",
+        "宿主运行时",
+        "原生依赖重建"
+      ],
+      "observed": "Pi/DSH完整运行期证据集中在macOS x64，Linux x64记录为历史核心/CLI恢复。",
+      "evidence": [
+        "replay",
+        "baseline"
+      ]
+    },
+    {
+      "id": "external-state",
+      "metrics": [
+        "远程服务/账号数",
+        "权限映射",
+        "调度器状态",
+        "后台进程",
+        "设备状态",
+        "执行中事务"
+      ],
+      "observed": "外部账号使用接收端配置，服务事务/后台进程/物理设备连续性逐项评估。",
+      "evidence": [
+        "baseline"
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "from": "pi",
+      "to": "pi",
+      "sourceOS": "macos",
+      "targetOS": "macos",
+      "sourceArch": "x64",
+      "targetArch": "x64",
+      "status": "verified-scoped",
+      "evidence": "replay",
+      "liveEvidence": "live",
+      "operation": "resume",
+      "sourceVersion": "1.5.2",
+      "targetVersion": "1.5.2",
+      "assertions": [
+        "workspace-integrity",
+        "effective-history",
+        "tool-execution",
+        "next-payload-exact",
+        "scripted-full-replay-exact"
+      ],
+      "profile": "context-bench-text",
+      "scope": "固定版本，共享project_io工具，显式workspace/resources根路径映射"
+    },
+    {
+      "from": "pi",
+      "to": "dsh",
+      "sourceOS": "macos",
+      "targetOS": "macos",
+      "sourceArch": "x64",
+      "targetArch": "x64",
+      "status": "verified-scoped",
+      "evidence": "replay",
+      "liveEvidence": "live",
+      "operation": "resume",
+      "sourceVersion": "1.5.2",
+      "targetVersion": "0.2.2-rc.3",
+      "assertions": [
+        "workspace-integrity",
+        "effective-history",
+        "tool-execution"
+      ],
+      "profile": "context-bench-text",
+      "scope": "固定版本，共享project_io工具，显式workspace/resources根路径映射"
+    },
+    {
+      "from": "dsh",
+      "to": "pi",
+      "sourceOS": "macos",
+      "targetOS": "macos",
+      "sourceArch": "x64",
+      "targetArch": "x64",
+      "status": "verified-scoped",
+      "evidence": "replay",
+      "liveEvidence": "live",
+      "operation": "resume",
+      "sourceVersion": "0.2.2-rc.3",
+      "targetVersion": "1.5.2",
+      "assertions": [
+        "workspace-integrity",
+        "effective-history",
+        "tool-execution"
+      ],
+      "profile": "context-bench-text",
+      "scope": "固定版本，共享project_io工具，显式workspace/resources根路径映射"
+    },
+    {
+      "from": "dsh",
+      "to": "dsh",
+      "sourceOS": "macos",
+      "targetOS": "macos",
+      "sourceArch": "x64",
+      "targetArch": "x64",
+      "status": "verified-scoped",
+      "evidence": "replay",
+      "liveEvidence": "live",
+      "operation": "resume",
+      "sourceVersion": "0.2.2-rc.3",
+      "targetVersion": "0.2.2-rc.3",
+      "assertions": [
+        "workspace-integrity",
+        "effective-history",
+        "tool-execution",
+        "next-payload-exact",
+        "scripted-full-replay-exact"
+      ],
+      "profile": "context-bench-text",
+      "scope": "固定版本，共享project_io工具，显式workspace/resources根路径映射"
+    }
+  ],
+  "platformEvidence": [
+    {
+      "sourceOS": "macos",
+      "targetOS": "linux",
+      "sourceArch": "x64",
+      "targetArch": "x64",
+      "status": "historical-core",
+      "operation": "cli-restore",
+      "evidence": "baseline"
+    },
+    {
+      "sourceOS": "linux",
+      "targetOS": "linux",
+      "sourceArch": "x64",
+      "targetArch": "x64",
+      "status": "historical-core",
+      "operation": "core-suite",
+      "evidence": "baseline"
+    }
+  ],
+  "fileEvidence": [
+    {
+      "operation": "capture-sync",
+      "logicalFileBytes": 4194304,
+      "status": "measured",
+      "evidence": "baseline"
+    },
+    {
+      "operation": "metadata-preflight",
+      "logicalFileBytes": 107374182400,
+      "status": "measured",
+      "evidence": "preflight"
+    }
+  ],
+  "maintenance": {
+    "recordKey": [
+      "scenario/profile",
+      "source/target harness+version",
+      "source/target OS+arch",
+      "operation",
+      "input scale",
+      "assertions",
+      "implementation",
+      "evidence hash"
+    ],
+    "unknown": "未评估组合保留未评估状态",
+    "promotion": "实际运行结果、输入规模和检查项目一致时更新对应单元",
+    "independence": "工具执行、完整请求等价、任务答案和外部状态分别记录"
+  }
+}
