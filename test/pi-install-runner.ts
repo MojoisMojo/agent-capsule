@@ -135,6 +135,8 @@ try {
   assert(host.session.extensionRunner.getRegisteredCommands().some((command: any) => command.name === 'go'));
   await command('help');
   await command('status');
+  await command('plan');
+  assert(notifications.at(-1)!.message.includes('file preflight'));
   await host.session.prompt('Prepare this project for continuation.');
   host.session.sessionManager.appendCustomEntry('fixture/opaque-memory', { marker: 'opaque-native-state' });
   const originalId = host.session.sessionManager.getSessionId();

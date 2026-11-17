@@ -2,10 +2,11 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { existsSync, readdirSync } from 'node:fs';
 import { convertToLlm, VERSION, type ExtensionAPI, type ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
-import { Store, fork, load, saveCapture, sync } from '../../src/index.ts';
+import { Store, fork, load, planWorkspace, saveCapture, sync } from '../../src/index.ts';
 import type { Capture, RecordValue } from '../../src/types.ts';
 
 const help = [
+  '/go plan [--resources directory]',
   '/go save [name] [--resources directory]',
   '/go load <image-or-name> <new-directory>',
   '/go fork <name> <new-directory>',
@@ -112,13 +113,19 @@ export default function agentGo(pi: ExtensionAPI): void {
       try {
         const { args, store, resources, target } = parse(text, ctx.cwd);
         const action = args.shift() ?? 'help';
-        if (resources && action !== 'save' && action !== 'fork') {
-          throw new Error('--resources is supported by save and fork.');
+        if (resources && !['save', 'fork', 'plan'].includes(action)) {
+          throw new Error('--resources is supported by save, fork and plan.');
         }
         if (target && action !== 'migrate') throw new Error('--target is supported by migrate.');
         if (action === 'help') {
           requireArguments(args, 0);
           ctx.ui.notify(help, 'info');
+          return;
+        }
+        if (action === 'plan') {
+          requireArguments(args, 0);
+          const plan = planWorkspace({workspace: ctx.cwd, resources});
+          ctx.ui.notify(`Agent Go file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${plan.captureFileIO}`, 'info');
           return;
         }
         if (action === 'status') {

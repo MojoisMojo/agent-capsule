@@ -7,9 +7,11 @@ import { Store, sync } from './store.ts';
 import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
 import { scrubText } from './paths.ts';
+import { planWorkspace } from './plan.ts';
 
 const help = `Agent Go — deterministic agent migration
 
+agent-go plan --workspace DIR [--resources DIR] [--large-file-bytes N]
 agent-go save --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID]
 agent-go load IMAGE --store DIR --into DIR [--target pi|dsh]
 agent-go fork IMAGE --store DIR [--ref NAME]
@@ -25,7 +27,7 @@ The agenti command remains available as a compatibility alias.
 
 try {
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' } };
-  for (const key of ['harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval']) {
+  for (const key of ['harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes']) {
     options[key] = { type: 'string' };
   }
   const { values, positionals } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options });
@@ -43,6 +45,11 @@ try {
     return value;
   };
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
+  if (command === 'plan') {
+    console.log(JSON.stringify(planWorkspace({ workspace: required('workspace'), resources: optional('resources'),
+      ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }), null, 2));
+    process.exit(0);
+  }
   const store = new Store(required('store'));
   const capture = (): SaveOptions => {
     const selectedHarness = harness('harness');

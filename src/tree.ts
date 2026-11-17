@@ -9,8 +9,9 @@ const CHUNK_BYTES = 1024 * 1024;
 const excludedDirectories = new Set(['.git', 'node_modules', '.agenti', '__pycache__']);
 const excludedFiles = new Set(['auth.json', 'credentials.json', '.DS_Store', 'session.lock']);
 
-export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[] }, scope: 'workspace' | 'resources' | 'git' = 'workspace'): string {
-  const absoluteRoot = resolve(root);
+type TreeScope = 'workspace' | 'resources' | 'git';
+
+function selectedPaths(absoluteRoot: string, scope: TreeScope): Set<string> | undefined {
   let selected: Set<string> | undefined;
   if (scope === 'workspace') {
     const gitOptions: ExecFileSyncOptionsWithStringEncoding = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
@@ -32,20 +33,63 @@ export function snapshotTree(store: Store, root: string, report: { count: number
         }
     }
   }
-  const hasSelected = (path: string) => !selected || selected.has(path);
+  return selected;
+}
+
+function exclusionReason(name: string, scope: TreeScope): string | undefined {
+  if (excludedDirectories.has(name)) return name === '.git' && scope === 'workspace' ? 'git-metadata-separate' : 'built-in-directory';
+  if (scope === 'resources' && name === 'sessions') return 'resource-sessions';
+  if (name === '.env' || (name.startsWith('.env.') && name !== '.env.example') || name === 'auth.json' || name === 'credentials.json') return 'credential-file';
+  if (excludedFiles.has(name)) return 'built-in-file';
+  if (scope === 'git' && (['worktrees', 'gitdir', 'commondir'].includes(name) || name.endsWith('.lock') || name.endsWith('.sample'))) return 'git-runtime-file';
+}
+
+export function planTree(root: string, largeFileBytes: number, scope: 'workspace' | 'resources') {
+  const absoluteRoot = resolve(root);
+  const selected = selectedPaths(absoluteRoot, scope);
+  const files: {path: string; bytes: number}[] = [];
+  const excluded: {path: string; reason: string}[] = [];
+  let directories = 0;
+  let links = 0;
+  const visit = (directory: string) => {
+    for (const name of readdirSync(directory).sort()) {
+      const path = join(directory, name);
+      const local = relative(absoluteRoot, path).split('\\').join('/');
+      const reason = exclusionReason(name, scope) ?? (selected && !selected.has(local) ? 'git-selection' : undefined);
+      if (reason) { excluded.push({path: local, reason}); continue; }
+      assertName(name);
+      const state = lstatSync(path);
+      if (state.isSymbolicLink()) {
+        const target = readlinkSync(path);
+        assertContainedLink(absoluteRoot, path, target);
+        links++;
+      } else if (state.isDirectory()) {
+        directories++;
+        visit(path);
+      } else if (state.isFile()) {
+        files.push({path: local, bytes: state.size});
+      } else throw new Error(`Unsupported file type ${local}`);
+    }
+  };
+  visit(absoluteRoot);
+  return {root: absoluteRoot, scope, selectedBytes: files.reduce((sum, file) => sum + file.bytes, 0), files,
+    directories, links, excluded, largeFiles: files.filter(file => file.bytes >= largeFileBytes)};
+}
+
+export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[] }, scope: TreeScope = 'workspace'): string {
+  const absoluteRoot = resolve(root);
+  const selected = selectedPaths(absoluteRoot, scope);
   const visit = (directory: string): string => {
     const entries: TreeNode['entries'] = [];
     for (const name of readdirSync(directory).sort()) {
       const path = join(directory, name);
       const local = relative(absoluteRoot, path).split('\\').join('/');
       const before = lstatSync(path);
-      if (excludedDirectories.has(name) || (scope === 'resources' && name === 'sessions') || excludedFiles.has(name)
-        || (scope === 'git' && (['worktrees', 'gitdir', 'commondir'].includes(name) || name.endsWith('.lock') || name.endsWith('.sample')))
-        || (name === '.env' || (name.startsWith('.env.') && name !== '.env.example'))) {
+      if (exclusionReason(name, scope)) {
         report.excluded.push(local);
         continue;
       }
-      if (!hasSelected(local)) continue;
+      if (selected && !selected.has(local)) continue;
       assertName(name);
       if (before.isSymbolicLink()) {
         const target = readlinkSync(path);

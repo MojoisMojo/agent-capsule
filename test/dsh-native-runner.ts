@@ -106,6 +106,8 @@ try {
   await prompt(agent, 'Prepare the task.');
   await command('/go help');
   await command('/go status');
+  const preflight = await command('/go plan');
+  assert(preflight.text.includes('file preflight'));
   await command('/go save warm');
   const destination = join(root, 'restored');
   await command(`/go load warm ${JSON.stringify(destination)}`);

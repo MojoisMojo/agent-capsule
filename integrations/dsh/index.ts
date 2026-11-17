@@ -13,12 +13,13 @@ import type {} from '@deepseek-ai/dsh-agent-preset-registry';
 // The build embeds this published MIT source entry and its relative dependencies.
 // Projection follows DeepSeek Harness 39163dd, version 0.2.2-rc.3.
 import { toPiContext } from '@deepseek-ai/dsh-llm-pi-ai/src/context.ts';
-import { Store, fork, load, saveCapture, sync, type Capture, type Harness, type RecordValue } from '../../src/index.ts';
+import { Store, fork, load, planWorkspace, saveCapture, sync, type Capture, type Harness, type RecordValue } from '../../src/index.ts';
 
 export const name = 'agent-go';
 export const inject = ['commands', 'sessions', 'sessionPersistence', 'agents'];
 
 const HELP = `Agent Go — carry your working conversation to another workspace.
+/go plan [--resources directory]
 /go save [ref] [--resources directory]
 /go load <ref-or-image> <new-directory>
 /go fork <new-ref> <new-directory>
@@ -179,12 +180,16 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     const path = (value: string) => value === '~' ? homedir()
       : resolve(cwd, value.startsWith('~/') ? join(homedir(), value.slice(2)) : value);
     const store = new Store(path(values.store ?? process.env.AGENT_GO_STORE ?? join(homedir(), '.agent-go', 'store')));
-    const counts: Record<string, [number, number]> = { help: [0, 0], status: [0, 0], save: [0, 1], load: [2, 2], fork: [2, 2], sync: [2, 2], migrate: [3, 3] };
+    const counts: Record<string, [number, number]> = { help: [0, 0], plan: [0, 0], status: [0, 0], save: [0, 1], load: [2, 2], fork: [2, 2], sync: [2, 2], migrate: [3, 3] };
     const count = counts[command];
     if (!count || args.length < count[0] || args.length > count[1]) throw new Error(HELP);
-    if (values.resources && command !== 'save' && command !== 'fork') throw new Error('--resources is available with save and fork');
+    if (values.resources && !['save', 'fork', 'plan'].includes(command)) throw new Error('--resources is available with save, fork and plan');
     if (values.target && command !== 'migrate') throw new Error('--target is available with migrate');
     if (command === 'help') return { kind: 'success', text: HELP };
+    if (command === 'plan') {
+      const plan = planWorkspace({workspace: cwd, ...(values.resources ? {resources: path(values.resources)} : {})});
+      return {kind: 'success', text: `Agent Go file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${plan.captureFileIO}`};
+    }
     if (command === 'status') return { kind: 'success', text: `Agent Go ready\nSession ${agent.id}\nWorkspace ${cwd}\nStore ${store.root}\nAgent ${agent.status}` };
     invocation.signal.throwIfAborted();
     if (command === 'save' || command === 'fork') {
@@ -231,6 +236,6 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
 
 export function apply(ctx: Context): void {
   ctx.commands.register({ name: 'go', description: 'Save, open, fork and carry an Agent Go conversation',
-    input: { hint: 'save | load | fork | sync | migrate | status | help' },
+    input: { hint: 'plan | save | load | fork | sync | migrate | status | help' },
     handler: invocation => execute(ctx, invocation) });
 }

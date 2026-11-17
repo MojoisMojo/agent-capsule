@@ -10,6 +10,8 @@ Restart Pi after installing. The integration uses Pi's extension API available i
 
 ## Save your working conversation
 
+Use `/go plan` to inspect the current workspace's selected logical bytes and large files before saving. It reads filesystem metadata and Git selection rules and creates zero image objects. Add `--resources DIRECTORY` to inspect an extra resource directory. Files at or above 64 MiB appear in the review list.
+
 ```text
 /go save travel
 /go status

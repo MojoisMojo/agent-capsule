@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { runSandboxed } from '../benchmark/sandbox.ts';
@@ -24,7 +24,7 @@ for (let index = 0; index < split; index++) {
   else if (args[index] === '--local-network') localNetwork = true;
   else throw new Error(`Unknown sandbox option ${args[index]}`);
 }
-const directory = mkdtempSync(join(tmpdir(), 'agent-go-tests-'));
+const directory = realpathSync(mkdtempSync(join(tmpdir(), 'agent-go-tests-')));
 const env: Record<string, string> = { AGENT_GO_TEST_TMP: directory };
 for (const name of ['AGENT_GO_PI_RUNTIME', 'AGENT_GO_DSH_RUNTIME', 'PI_CODING_AGENT_DIR', 'AGENT_GO_PACKAGE', 'AGENT_GO_INSTALL_TEST_ROOT']) {
   if (process.env[name]) env[name] = process.env[name]!;

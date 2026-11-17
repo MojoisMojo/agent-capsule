@@ -10,6 +10,8 @@ Use the profile you normally launch. The checked-out project includes prebuilt J
 
 ## Save tonight, continue tomorrow
 
+Run `/go plan` before saving a large workspace. It reports selected logical bytes, exclusion counts and files at or above 64 MiB for review. It reads filesystem metadata and Git selection rules and creates zero image objects. `--resources DIRECTORY` also inspects the selected resource directory.
+
 After completing a conversation turn, enter these commands in DSH.
 
 ```text
