@@ -1,3 +1,5 @@
+import {codexExitIndex,foldResult,resultOutputBytes} from './fold-tool-result.ts';
+import {dshAuthoredView} from './dsh-authored-view.ts';
 import {groupCodexCalls} from './codex-calls.ts';
 import {codexFromView,codexTeachingMessages} from './codex-rollout.ts';
 import {createHash} from 'node:crypto';
@@ -79,43 +81,6 @@ function* piBranch(store:Store,image:Image,db:DatabaseSync,requestedLeaf?:string
   }
 }
 
-/** DSH projects runtime context into role=user. Resolve genuine user turns from
- * current native surface nodes, using the pinned text projection for identity. */
-function* dshTeaching(store:Store,image:Image,db:DatabaseSync):Generator<RecordValue> {
-  db.exec('CREATE TABLE surface(seq INTEGER PRIMARY KEY,position INTEGER UNIQUE,author TEXT,digest TEXT); CREATE INDEX surface_user ON surface(digest,author)');
-  const index=db.prepare('INSERT INTO surface VALUES(?,?,?,?)'),position=db.prepare('SELECT position FROM surface WHERE seq=?');
-  const remove=db.prepare('DELETE FROM surface WHERE position BETWEEN ? AND ?');
-  const hash=(text:string)=>createHash('sha256').update(text).digest('hex');
-  const text=(content:unknown)=>typeof content==='string'?content:Array.isArray(content)?content.filter(b=>b?.type==='text').map(b=>b.text).join(''):undefined;
-  const bytes=function*(){for(const id of image.native)yield* verifiedObjectBuffers(store.objectPath(id),id);};
-  let end=0;
-  for(const row of jsonLines(bytes())){
-    if(!row.surfaceOp)continue;
-    let order=++end;
-    if(row.surfaceOp!=='append'){
-      const a=position.get(row.surfaceOp.startSeq),b=position.get(row.surfaceOp.endSeq);
-      if(!a||!b||Number(a.position)>Number(b.position))throw new Error('Cannot resolve DSH teaching surface replacement');
-      order=Number(a.position);remove.run(a.position,b.position);
-    }
-    const message=row.data?.message??row.data;
-    const value=row.type==='user/message'?text(message?.content):undefined;
-    const author=row.type==='user/message'&&message?.source?.kind==='user'?'user':'host';
-    index.run(row.seq,order,author,value===undefined?null:hash(value));
-  }
-  const authors=db.prepare('SELECT DISTINCT author FROM surface WHERE digest=?');
-  for(const id of image.view.messages){
-    const row=store.json<RecordValue>(id);
-    if(row.role==='user'){
-      const value=text(row.content);
-      if(value===undefined)throw new Error('Unsupported DSH teaching user content');
-      const possible=authors.all(hash(value));
-      if(!possible.some(record=>record.author==='user'))continue;
-      if(possible.some(record=>record.author!=='user'))throw new Error('Ambiguous DSH user and runtime-context provenance');
-    }
-    yield row;
-  }
-}
-
 function fields(source:RecordValue,names:string[]):RecordValue {
   return Object.fromEntries(names.filter(name=>source[name]!==undefined).map(name=>[name,source[name]]));
 }
@@ -132,13 +97,14 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
   const model=fields(store.json<RecordValue>(image.view.model),['provider','modelId','model','thinkingLevel','reasoningEffort']);
   const header=fields(store.json<RecordValue>(image.view.header),['agentGoToolDialect']);
   const codexRows=function*(){for(const segment of image.native)yield* verifiedObjectBuffers(store.objectPath(segment),segment);};
+  const nativeExit=image.harness==='codex'?codexExitIndex(db,jsonLines(codexRows())):undefined;
   const input=image.harness==='codex'?groupCodexCalls(codexTeachingMessages(jsonLines(codexRows()))):
-    image.harness==='pi'?piBranch(store,image,db,options.leaf):dshTeaching(store,image,db);
+    image.harness==='pi'?piBranch(store,image,db,options.leaf):(function*(){ for (const {message} of dshAuthoredView(store,image,db)) yield message; })();
   const selectedTurns:number[]=[],messages:string[]=[];
   db.exec('CREATE TABLE teaching(seq INTEGER PRIMARY KEY,turn INTEGER NOT NULL,body TEXT NOT NULL); CREATE INDEX teaching_turn ON teaching(turn,seq)');
   const insert=db.prepare('INSERT INTO teaching VALUES(?,?,?)');
   let turn=0,keep=false,terminal=false,folded=0;
-  const pending=new Set<string>();
+  const pending=new Map<string,RecordValue>();
   const complete=()=>{if(keep&&(!terminal||pending.size))throw new Error('Selected turn is not a closed user/assistant/tool checkpoint');};
   for(const row of input) {
     if(row.role==='system')continue;
@@ -154,17 +120,16 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
       if(pending.size)throw new Error('Assistant response precedes outstanding tool results');
       for(const call of calls){
         if(typeof call.id!=='string'||pending.has(call.id))throw new Error('Invalid tool call identity in selected turn');
-        pending.add(call.id);
+        pending.set(call.id,call);
       }
       terminal=!pending.size;
     }else if(message.role==='toolResult'){
-      if(!pending.delete(String(message.toolCallId)))throw new Error('Missing historical call for selected tool result');
-      const bytes=Buffer.byteLength(JSON.stringify([message.content,message.details??null]));
+      const id=String(message.toolCallId),call=pending.get(id);
+      if(!call)throw new Error('Missing historical call for selected tool result');
+      pending.delete(id);
+      const bytes=resultOutputBytes(message);
       if(bytes>limit){
-        const details=message.details as RecordValue|null;
-        const exit:RecordValue=details&&typeof details.exitCode==='number'?{exitCode:details.exitCode}:{};
-        message={...fields(message,['role','toolCallId','toolName','isError','timestamp']),
-          content:[{type:'text',text:'[Agent Go folded '+bytes+' bytes of historical tool output]'}],details:{...exit,foldedBytes:bytes}};
+        message=foldResult(image.harness,call,message,bytes,workspace,header.agentGoToolDialect as RecordValue|undefined,nativeExit?.(id));
         folded++;
       }
       terminal=false;
@@ -195,7 +160,7 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
     }
     let sequence=0;
     for(const [i,turn] of selectedTurns.entries()){
-      const rows=convertSessionRows({},messagesFor(turn),model,'dsh',workspace,session+'/'+turn,[]);
+      const rows=convertSessionRows(i===0?{effectiveSystem:''}:{},messagesFor(turn),model,'dsh',workspace,session+'/'+turn,[]);
       for(const row of rows){
         if(row.type==='session'){if(i===0)yield {...row,id:session};continue;}
         const data=row.data as RecordValue;

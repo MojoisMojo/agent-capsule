@@ -112,13 +112,20 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
       yield event('step/start', { turn: 1, step });
       stepOpen = true;
     }
+    if (index === 0 && crossHarness && message.role !== 'system') {
+      // DSH installs its current prompt by replacing the first system surface
+      // node. Without an initial slot it appends after the imported dialogue.
+      yield event('system/message', {turn: 1, step, message: {
+        id: identity([sessionId, 'target-system']), role: 'system', source: {kind: 'system-prompt'}, content: [],
+      }}, true);
+    }
     const id = identity([sessionId, index++]);
     let content = blocks(message.content);
     if (message.role === 'system') {
       const sections = message.sections as RecordValue | undefined;
       if (sections) content = [...content, ...Object.values(sections).filter((value): value is string => typeof value === 'string').map(text => ({ type: 'text', text }))];
       // Tool declarations are kept in the image; the target registry supplies executable tools.
-      if (content.length) yield event('system/message', { turn: 1, step, message: { id, role: 'system', source: { kind: 'system-prompt' }, content } }, true);
+      if (content.length || index===1) yield event('system/message', { turn: 1, step, message: { id, role: 'system', source: { kind: 'system-prompt' }, content } }, true);
     } else if (message.role === 'user') {
       yield event('user/message', { id, role: 'user', source: { kind: 'user' }, content }, true);
     } else if (message.role === 'assistant') {

@@ -349,7 +349,12 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   let published=false,activationPending=false;
   let reservation:ReturnType<typeof lstatSync>|undefined;
   try {
-    restoreTree(store,image.workspace,join(staging,'workspace'),image.workflow?mappings:[],directoryModes);
+    // A plain attached image keeps business files byte-exact. Only executable
+    // harness context must resolve its captured paths in the receiver's project.
+    const importedResource = (path: string) => path === 'AGENTS.md' || path === 'CLAUDE.md'
+      || (skillsOnly(path) && (!path.startsWith('skills/') || image.resourceRoot === image.cwd));
+    restoreTree(store, image.workspace, join(staging,'workspace'), image.workflow || attached ? mappings : [],
+      directoryModes, attached && !image.workflow ? importedResource : undefined);
     if (!attached && image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
     if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings, directoryModes);
     recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached);

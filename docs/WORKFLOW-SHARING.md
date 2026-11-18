@@ -18,7 +18,9 @@ Turn numbers start at one and ranges include both ends. Pi uses the branch selec
 
 Agent Go writes a new native transcript and a new portable view for the selected turns. Pi entries form a new parent chain. DSH turns contain closed native steps and tool events. Summaries can refer to a discarded discussion, so Agent Go builds the teaching transcript from the selected conversational entries. The source image digest in `workflow.source` records provenance. Publishing the template transfers only its own reachable graph.
 
-By default, a tool result larger than 16,384 bytes is replaced with a byte count. Its historical call retains the arguments and file paths. An available structured exit code remains in the view. Set `--max-tool-output-bytes 4096` to change the threshold.
+By default, a tool result larger than 16,384 bytes is replaced with a byte count. Its historical call retains the arguments and file paths. The folded result records a verified shell exit code when the native event or provider frame identifies it. DSH can emit the same terminal line for an actual failure and for a successful process printing that line. Agent Go retains the line as an annotation and reports the exit status as unknown in that case. Set `--max-tool-output-bytes 4096` to change the threshold.
+
+`inspect` counts DSH human turns on the selected native surface and Codex turns from its authored input events. In Codex this includes turns before a context compaction. `diff` also compares the effective Pi system prompt and reports changed skill files.
 
 ## Choose what travels
 
@@ -45,5 +47,7 @@ In the receiving harness, the last command can also be run as `/go load paper-re
 | `fail` | Default. Preflight all files and stop if any destination file exists. |
 | `backup` | Move each conflicting file into the sidecar's `backups/` under its original relative name. Install the image file and record both operations in `recovery.json`. A file/directory type conflict stops the attachment. |
 | `skip-workspace` | Keep the recipient's files and install missing skill packages and project instructions. |
+
+When attaching a full image, Agent Go relocates source paths in project instructions and captured skill files to the receiving directory. Other workspace files retain their captured bytes.
 
 The receipt lists installed, skipped and backed-up paths. The receiving project keeps its Git history and index. Captured skill packages and relative resources are available through the host's project skill roots. Existing recipient skills have precedence during resource activation. Pi uses its normal project trust setting. A failed attachment or a cancelled native session switch rolls back the overlay.

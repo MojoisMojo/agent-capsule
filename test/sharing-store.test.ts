@@ -102,3 +102,57 @@ test('audit locations redact credentials in filenames, while legacy ref suffixes
   expect(store.unlock('archived',true)).toMatchObject({removed:false,state:'named-ref'});
   expect(store.resolve('archived.lock')).toBe(image);
 });
+
+test('inspect compares Pi effective prompt text and distinguishes DSH system reminders from human turns', () => {
+  const {store,image}=setup(), base=store.image(image);
+  const withPiPrompt=(text:string,model:string)=>store.putJson({...base,view:{...base.view,
+    header:store.putJson({effectiveSystem:text,model})}});
+  const first=withPiPrompt('Review spelling','first');
+  expect(diffImages(store,first,withPiPrompt('Review units','first')).systemPromptChanged).toBe(true);
+  expect(diffImages(store,first,withPiPrompt('Review spelling','second')).systemPromptChanged).toBe(false);
+
+  const nativeHeader={type:'session',version:4,id:'dsh',createdAt:0,cwd:base.cwd,isSeeded:false,delegationDepth:0};
+  const user=(text:string)=>({role:'user',content:[{type:'text',text}]});
+  const make=(reminder:string)=>{
+    const messages=[user('Review the manuscript'),user(reminder)];
+    const events=messages.map((message,seq)=>({type:'user/message',seq,time:0,surfaceOp:'append',
+      data:{...message,id:String(seq),source:{kind:seq===0?'user':'runtime-context'}}}));
+    const native=store.put(Buffer.from([nativeHeader,...events].map(row=>JSON.stringify(row)).join('\n')+'\n'));
+    return store.putJson({...base,harness:'dsh',native:[native],view:{...base.view,messages:messages.map(row=>store.putJson(row))}});
+  };
+  const left=make('Old environment'),right=make('New environment');
+  expect(inspectImage(store,left).turns).toBe(1);
+  expect(diffImages(store,left,right).turns).toEqual({before:1,after:1,added:0,removed:0});
+});
+
+test('Codex inspect counts authored rollout events when the environment also projects as user',()=>{
+  const {store,image}=setup(),base=store.image(image);
+  const user=(text:string)=>({type:'message',role:'user',content:[{type:'input_text',text}]});
+  const meta={id:'00000000-0000-4000-8000-000000000001',timestamp:'2000-01-01T00:00:00Z',cwd:base.cwd,originator:'codex_exec',cli_version:'0.135.0',source:'exec'};
+  const snapshot=(environment:string)=>{
+    const records=[
+      {type:'session_meta',payload:meta},
+      {type:'response_item',payload:user(environment)},
+      {type:'response_item',payload:user('Review my draft')},
+      {type:'event_msg',payload:{type:'user_message',message:'Review my draft',local_images:[]}},
+      {type:'event_msg',payload:{type:'task_complete'}},
+    ];
+    const native=store.put(Buffer.from(records.map(r=>JSON.stringify({...r,timestamp:meta.timestamp})).join('\n')+'\n'));
+    return store.putJson({...base,harness:'codex',harnessVersion:'0.135.0',native:[native],view:{...base.view,
+      messages:[environment,'Review my draft'].map(content=>store.putJson({role:'user',content}))}});
+  };
+  const first=snapshot('cwd A'),second=snapshot('cwd B');
+  expect(inspectImage(store,first).turns).toBe(1);
+  expect(diffImages(store,first,second).turns).toEqual({before:1,after:1,added:0,removed:0});
+});
+
+test('DSH reserves surface position zero for its own prompt when restoring teaching-only history',async()=>{
+  const {convertSessionRows}=await import('../src/convert-stream.ts');
+  const messages=[{role:'user',content:'Use the agreed terminology.'},{role:'assistant',content:'Acknowledged.'}];
+  const rows=[...convertSessionRows({},messages,{},'dsh','/project','session',[],{sourceHarness:'pi'})];
+  const surface=rows.filter(row=>row.surfaceOp==='append');
+  expect(surface[0]).toMatchObject({type:'system/message',data:{message:{role:'system',source:{kind:'system-prompt'},content:[]}}});
+  expect(surface[1].type).toBe('user/message');
+  const withSystem=[...convertSessionRows({effectiveSystem:'Supplied system'},messages,{},'dsh','/project','session',[],{sourceHarness:'pi'})];
+  expect(withSystem.filter(row=>row.type==='system/message')).toHaveLength(1);
+});

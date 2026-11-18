@@ -45,7 +45,7 @@ test('multi-file Codex patch converts add, delete, anchor, repeated contexts, EO
     writeFileSync(join(cwd,'delete.txt'),'obsolete\n');
     const patch='*** Begin Patch\n*** Add File: greeting.txt\n+hello\n*** Update File: old.txt\n*** Move to: nested/new.txt\n@@ second\n-value\n+replacement\n@@\n-ending\n+done\n*** End of File\n*** Delete File: delete.txt\n*** End Patch';
     const map=translateBuiltinCall('codex',target,'apply_patch',{input:patch});
-    expect(map.calls.map(call=>call.name)).toEqual(['write','bash','bash']);
+    expect(map.calls.map(call=>call.name)).toEqual(['bash']);
     for(const call of map.calls) {
       if(call.name==='write')writeFileSync(join(cwd,String(call.args.path??call.args.file_path)),String(call.args.content));
       else execFileSync('/bin/sh',['-c',String(call.args.command)],{cwd});

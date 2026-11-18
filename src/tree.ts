@@ -150,7 +150,7 @@ export function snapshotGit(store: Store, workspace: string, report: { count: nu
   return store.putJson({ kind: 'tree', mode:statSync(directory).mode & 0o777, entries: [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')) } satisfies TreeNode);
 }
 
-export function restoreTree(store: Store, treeId: string, root: string, mappings: [string, string][] = [], deferredModes?: [string,number][]): void {
+export function restoreTree(store: Store, treeId: string, root: string, mappings: [string, string][] = [], deferredModes?: [string,number][], relocateFile?: (path: string) => boolean): void {
   const modes = deferredModes ?? [];
   const links: { path: string; target: string }[] = [];
   const visit = (id: string, directory: string) => {
@@ -170,7 +170,7 @@ export function restoreTree(store: Store, treeId: string, root: string, mappings
         links.push({ path, target: entry.target });
       } else {
         const file = store.json<FileNode>(entry.id!);
-        restoreFile(store, file, path, mappings);
+        restoreFile(store, file, path, !relocateFile || relocateFile(relative(root, path)) ? mappings : []);
       }
     }
   };

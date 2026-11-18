@@ -1,4 +1,4 @@
-import {CODEX_UPDATE_PROGRAM,parseCodexPatch} from './codex-patch.ts';
+import {CODEX_PATCH_PROGRAM,parseCodexPatch} from './codex-patch.ts';
 import {isAbsolute, resolve} from 'node:path';
 import {scrubJson} from './paths.ts';
 import {PI_EDIT_PROGRAM} from './tool-dialects-edit.ts';
@@ -272,20 +272,13 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
       return emit('bash',translated,'codex-exec');
     }
     if(name==='apply_patch') {
-      const files=parseCodexPatch(string(args,'input'));
-      for(const file of files){
-        const key=target==='pi'?'path':'file_path';
-        if(file.kind==='Add')mapping.calls.push({name:'write',args:{[key]:file.path,content:file.content}});
-        else if(file.kind==='Delete')mapping.calls.push({name:'bash',args:{command:argvCommand(['rm','--',file.path]),...(target==='dsh'?{description:'Imported file deletion'}:{})}});
-        else {
-          const command=argvCommand(['node','-e',CODEX_UPDATE_PROGRAM,'--',JSON.stringify(file)]);
-          mapping.calls.push({name:'bash',args:{command,...(target==='dsh'?{description:'Apply imported Codex patch hunks'}:{})}});
-
-        }
-      }
-      if(mapping.calls.some(call=>!available.includes(call.name)))return unavailable(mapping,args,'The target has disabled a tool required by this patch.');
-      mapping.audit.push('Parsed native Codex patch. File and hunk order retained; historical result describes the whole source patch. Anchored, fuzzy and end-of-file updates use Node through target-native bash.');
-      return mapping;
+      const {files,environmentId}=parseCodexPatch(string(args,'input'));
+      if(environmentId)return unavailable(mapping,args,'This patch binds a Codex host environment ID. Its result stays historical until that workspace is explicitly rebound.');
+      const only=files.length===1?files[0]:undefined;
+      if(only?.kind==='Add')return emit('write',{[target==='pi'?'path':'file_path']:only.path,content:only.content},'codex-patch');
+      const command=argvCommand(['node','-e',CODEX_PATCH_PROGRAM,'--',JSON.stringify(files)]);
+      mapping.audit.push('Codex patch kept one call ID and one original group result. Apply file operations in source order. A group failure may follow writes; per-file completion is unknown.');
+      return emit('bash',{command,...(target==='dsh'?{description:'Apply imported Codex patch'}:{})},'codex-patch');
     }
     return unavailable(mapping,args,'This Codex tool relies on its source host state. Use the receiving tool catalog.');
   }
@@ -461,6 +454,8 @@ function piReadToDsh(text: string, mapping: BuiltinCallMapping, metadata?: Built
 /** Normalize the visible result while preserving source failures and unknown envelopes. */
 export function translateBuiltinResult(mapping: BuiltinCallMapping, content: Json[], isError = false, metadata?: BuiltinResultMetadata): BuiltinResultTranslation {
   if(mapping.category!=='semantic'||mapping.source===mapping.target)return{content,audit:[]};
+  if(mapping.result.kind==='codex-patch')return {content,audit:isError?
+    ['Recorded the original Codex patch failure without assigning outcomes to individual files. Inspect the restored workspace for any changes.']:[]};
   const audit:string[]=[];
   let targetError=isError;
   const transformed=content.map(block=>{
