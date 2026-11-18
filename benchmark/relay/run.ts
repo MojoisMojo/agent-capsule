@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
-import { resolve, join, dirname } from "node:path";
+import { resolve, join, dirname, basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { codingCases, replayPlan, nativeCall } from "../native-coding/cases.ts";
 import { codexPlan } from "../native-coding/codex-runtime.ts";
@@ -51,11 +51,15 @@ const rg = (
 const revision = (dir: string) =>
   execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 async function run(dir: string, args: string[], localNetwork = false) {
+  const scope = dirname(dir);
+  assert.equal(dirname(scope), root, "A relay process must belong to one route");
+  const route = basename(scope);
+  assert(["codex-pi-dsh", "dsh-pi-codex"].includes(route));
   const proc = await runSandboxed({
     argv: [process.execPath, "--no-env-file", "--no-install", ...args],
     cwd: dir,
-    read: [project, ...Object.values(harnesses), root, ...(process.platform === "darwin" ? ["/etc"] : [])],
-    write: [root],
+    read: [project, ...Object.values(harnesses), scope, ...(process.platform === "darwin" ? ["/etc"] : [])],
+    write: [scope],
     localNetwork,
     env: {
       PATH: [
@@ -75,7 +79,12 @@ async function run(dir: string, args: string[], localNetwork = false) {
     join(root, "command-" + n + ".json"),
     JSON.stringify({ argv: args, stdout: proc.stdout, stderr: proc.stderr, exitCode: proc.exitCode }),
   );
+  assert(
+    !proc.backend.settings.filesystem.allowRead.includes(root) &&
+      !proc.backend.settings.filesystem.allowWrite.includes(root),
+  );
   policies.push({
+    route,
     policySha256: proc.backend.policySha256,
     backend: proc.backend.name,
     exitCode: proc.exitCode,

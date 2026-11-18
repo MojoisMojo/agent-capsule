@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {join,relative,resolve,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 import {runSandboxed} from '../../src/sandbox.ts';
@@ -143,7 +143,10 @@ const persist=()=>{
   if(output!==join(root,'report.json')){mkdirSync(resolve(output,'..'),{recursive:true});writeFileSync(output,bytes);}
 };
 async function execute(argv:string[],directory:string,localNetwork=false){
-  const response=await runSandboxed({argv:[process.execPath,'--no-env-file',...argv],cwd:directory,read:[project,root,resolve(runtimes.pi!),resolve(runtimes.dsh!),...(all?[resolve(codex!),...(process.platform==='darwin'?['/etc']:[])]:[])],write:[root],localNetwork,timeoutMs:360000});
+  const [caseId,sourceHost]=relative(root,directory).split(sep);
+  assert(selected.some(task=>task.id===caseId)&&hosts.includes(sourceHost as typeof hosts[number]),'Missing isolated case directory');
+  const fixture=join(root,caseId,sourceHost);
+  const response=await runSandboxed({argv:[process.execPath,'--no-env-file',...argv],cwd:directory,read:[project,fixture,resolve(runtimes.pi!),resolve(runtimes.dsh!),...(all?[resolve(codex!),...(process.platform==='darwin'?['/etc']:[])]:[])],write:[fixture],localNetwork,timeoutMs:360000});
   sandboxProofs.push({policySha256:response.backend.policySha256,exitCode:response.exitCode,timedOut:response.timedOut});
   const commandDirectory=join(root,'commands');
   mkdirSync(commandDirectory,{recursive:true});
