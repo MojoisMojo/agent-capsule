@@ -13,16 +13,57 @@ Capture conversation history, the effective model view, workspace files, Git sta
 | Command | Operation |
 | --- | --- |
 | `plan` | Inspect path policies, logical/physical bytes and new CAS estimates |
-| `save` | Capture a durable Pi or DeepSeek Harness session as an agent image |
+| `save` | Capture a durable Pi, DeepSeek Harness or Codex CLI session as an agent image |
 | `load` | Restore an image into a fresh workspace, with optional cross-harness import |
 | `fork` | Branch a saved agent with shared immutable objects and a new session identity |
 | `sync` | Transfer missing objects, or watch successive persisted checkpoints |
 | `migrate` | Transfer and prepare a target workspace; the standalone CLI can capture the source first |
 | `inspect` | Read image metadata and capture reports |
 | `rebuild` | Explicitly reconstruct declared caches in srt and verify their hashes |
+| `store gc` | Preview collection with `agent-go store gc --store "$STORE" --prune-incoming --dry-run`, then omit `--dry-run` to collect |
 | `store fsck / unlock` | Inspect object integrity and recover stale reference locks |
 
 Images use SHA-256 objects, directory trees, chunked files, segmented native logs, and per-message views. Repeated syncs transfer zero object bytes. Git captures retain HEAD, objects, index, refs, reflogs, active hooks, and working files. A linked worktree restores as a self-contained repository.
+
+## Share a working review process
+
+A mentor can teach an agent a review order in conversation, send those teaching turns to a student, and let the student start with their own draft. In this example the first three completed turns contain the instructions. The private manuscript and the later editing turn stay with the mentor.
+
+```sh
+STORE="$HOME/.agent-go/reviews"
+agent-go distill mentor --store "$STORE" --ref review-template --turns 1-3 --workspace-mode none
+agent-go diff mentor review-template --store "$STORE"
+agent-go audit-share review-template --store "$STORE" --deny-terms private-phrases.txt
+agent-go bundle create review-template --store "$STORE" --public --deny-terms private-phrases.txt -o review.agb
+agent-go inspect review.agb
+```
+
+Put one private phrase per line in `private-phrases.txt`. The public gate reads every reachable image, including parents, native logs, model-view records and reconstructed workspace files. It reports object identifiers for suspected credentials, personal paths, Git remotes, sensitive names and opaque binary content. A clean detached template can also be published using `agent-go push review-template --store "$STORE" --to "$REGISTRY" --ref review --public --deny-terms private-phrases.txt`.
+
+On the student's machine, run the following with `PAPER` pointing to their existing project. The receipt gives the new session ID, sidecar and activated resources.
+
+```sh
+STORE="$HOME/.agent-go/received"
+PAPER="$HOME/projects/student-paper"
+agent-go bundle unbundle review.agb --store "$STORE" --ref review
+agent-go load review --store "$STORE" --target dsh --attach "$PAPER" --on-conflict fail
+```
+
+Use `skeleton` and repeated `--include relative/path` options to carry selected templates or verification scripts. `full` captures the workspace according to its existing Git and path policies. `none` retains session state and selected skills. In an attach, `fail` stops at a collision, `backup` moves the original to the recovery sidecar, and `skip-workspace` keeps the recipient's files and activates available skills. The destination project and sidecar must share a filesystem. Inspect an incremental bundle with `agent-go inspect review.agb --store "$STORE"` when that store contains its base.
+
+## Resume a Codex CLI session
+
+The rollout adapter reads completed sessions from the official `@openai/codex@0.135.0` CLI. Set `ROLLOUT` to the session JSONL file and run the capture from its project. Restoration creates an isolated Codex home. Supply receiver credentials through your normal provider configuration in that home.
+
+```sh
+STORE="$HOME/.agent-go/images"
+agent-go save --harness codex --session "$ROLLOUT" --workspace "$PWD" --store "$STORE" --ref checkpoint
+agent-go load checkpoint --target codex --store "$STORE" --into "$PWD/../continued-codex"
+receipt="$PWD/../continued-codex/recovery.json"
+CODEX_HOME="$(jq -r .codexHome "$receipt")" codex -C "$(jq -r .workspace "$receipt")" resume "$(jq -r .sessionId "$receipt")"
+```
+
+[Codex rollout and tool translation](docs/reports/codex-migration.md) · [Office documents and Personal AI](docs/reports/office-and-personal.md)
 
 ## Install in your agent
 
@@ -54,6 +95,12 @@ These commands work inside either harness.
 /go load paper /absolute/path/to/continued-paper
 /go fork reviewer-response /absolute/path/to/reviewer-response
 /go status
+/go distill paper review-template --turns 1-3 --workspace-mode none
+/go inspect review-template
+/go audit-share review-template
+/go diff paper review-template
+/go load review-template --attach /absolute/path/to/student-project --on-conflict fail
+/go store gc --dry-run
 ```
 
 `save` captures the current conversation and workspace. Repeating the saved name creates another checkpoint. `load` restores a saved image in a fresh directory. `fork` branches the current working conversation under an unused name. Pi opens the restored session directly. DSH returns a session ID to open from its Sessions list.

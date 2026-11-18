@@ -20,9 +20,50 @@ Agent Go 保存已经形成工作状态的 agent 会话，并在另一工作区�
 | `migrate` | 传输镜像并准备目标工作区；独立 CLI 可先捕获源会话 |
 | `inspect` | 查看镜像元数据和捕获报告 |
 | `rebuild` | 显式在 srt 中重建声明的缓存并验证指纹 |
+| `store gc` | 用 `agent-go store gc --store "$STORE" --prune-incoming --dry-run` 预览，移除 `--dry-run` 后回收 |
 | `store fsck / unlock` | 检查对象完整性与恢复陈旧引用锁 |
 
 镜像使用 SHA-256 对象库、目录树、文件分块、原生日志分段和逐条消息视图。重复同步传输零对象字节。Git 快照保留 HEAD、objects、index、refs、reflog、活跃 hooks 和工作文件。Linked worktree 在目标恢复为独立仓库。
+
+### 把审稿习惯交给学生
+
+导师可以在对话中示范审稿顺序，让学生在自己的论文目录里沿用。下面的示例假设前三个完整轮次包含教学规则，私稿试改发生在后续轮次。
+
+```sh
+STORE="$HOME/.agent-go/reviews"
+agent-go distill mentor --store "$STORE" --ref review-template --turns 1-3 --workspace-mode none
+agent-go diff mentor review-template --store "$STORE"
+agent-go audit-share review-template --store "$STORE" --deny-terms private-phrases.txt
+agent-go bundle create review-template --store "$STORE" --public --deny-terms private-phrases.txt -o review.agb
+agent-go inspect review.agb
+```
+
+把需要拦截的私有短语逐行写入 `private-phrases.txt`。公开分享门禁扫描可达祖先、原生日志、模型视图和跨块重组的文件，发现可疑密钥、个人路径、Git 远端、敏感文件名或无法检查的二进制内容时给出对象定位。要通过 Registry 分享，可以运行 `agent-go push review-template --store "$STORE" --to "$REGISTRY" --ref review --public --deny-terms private-phrases.txt`。
+
+学生在已有项目旁收到 `review.agb` 后，执行以下命令。恢复回执里记录新会话身份、状态目录和已激活资源。
+
+```sh
+STORE="$HOME/.agent-go/received"
+PAPER="$HOME/projects/student-paper"
+agent-go bundle unbundle review.agb --store "$STORE" --ref review
+agent-go load review --store "$STORE" --target dsh --attach "$PAPER" --on-conflict fail
+```
+
+选择 `skeleton` 并重复指定 `--include 相对路径`，可携带样式文件和校验脚本。`full` 按工作区原有的 Git 和路径策略保存，`none` 保留会话及选定技能。挂载冲突时，`fail` 中止，`backup` 将原件移入恢复状态目录，`skip-workspace` 保留接收方项目文件并激活可用技能。状态目录和项目应位于同一文件系统。检查增量包时，通过 `agent-go inspect review.agb --store "$STORE"` 提供包含基础镜像的 Store。
+
+### 恢复 Codex CLI 会话
+
+适配器读取官方 `@openai/codex@0.135.0` 已结束的 rollout。把 `ROLLOUT` 设为会话 JSONL 路径，在原项目目录执行保存。目标端使用回执中的独立 Codex 主目录，按接收者的提供商配置完成授权。
+
+```sh
+STORE="$HOME/.agent-go/images"
+agent-go save --harness codex --session "$ROLLOUT" --workspace "$PWD" --store "$STORE" --ref checkpoint
+agent-go load checkpoint --target codex --store "$STORE" --into "$PWD/../continued-codex"
+receipt="$PWD/../continued-codex/recovery.json"
+CODEX_HOME="$(jq -r .codexHome "$receipt")" codex -C "$(jq -r .workspace "$receipt")" resume "$(jq -r .sessionId "$receipt")"
+```
+
+[Codex 会话与工具转换](docs/reports/codex-migration.md) · [Office 文档和 Personal AI 验证](docs/reports/office-and-personal.md)
 
 ## 在你的 Agent 中安装
 
@@ -54,6 +95,12 @@ dsh plugin --profile tui add /absolute/path/to/agentmigration
 /go load paper /absolute/path/to/continued-paper
 /go fork reviewer-response /absolute/path/to/reviewer-response
 /go status
+/go distill paper review-template --turns 1-3 --workspace-mode none
+/go inspect review-template
+/go audit-share review-template
+/go diff paper review-template
+/go load review-template --attach /absolute/path/to/student-project --on-conflict fail
+/go store gc --dry-run
 ```
 
 `save` 保存当前对话与工作区，同名保存会形成后续检查点。`load` 将已有镜像恢复到全新目录。`fork` 从当前正在工作的会话派生新分支，使用一个尚未占用的名称。Pi 直接打开恢复的会话，DSH 返回可在 Sessions 列表中打开的会话 ID。

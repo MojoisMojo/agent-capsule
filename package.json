@@ -1,7 +1,7 @@
 {
   "name": "agent-go",
-  "version": "0.1.0",
-  "description": "Agent Go — deterministic agent migration for DSH and Pi",
+  "version": "1.0.0",
+  "description": "Agent Go — deterministic session migration for Pi, DeepSeek Harness and Codex CLI",
   "type": "module",
   "bin": {
     "agent-go": "src/cli.ts",
