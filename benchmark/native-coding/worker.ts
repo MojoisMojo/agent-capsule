@@ -1,3 +1,4 @@
+import {createCodexRuntime} from './codex-runtime.ts';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
@@ -26,7 +27,7 @@ if(job.stage==='seed'){
   git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','Initial maintenance project');
 }
 const initialStatus=git('status','--porcelain');
-const rt=await createNativeRuntime({runtime:job.runtime,harness:job.harness,cwd,resources,stateRoot:job.recovery&&job.harness==='dsh'
+const rt=job.harness==='codex'?createCodexRuntime(job,cwd):await createNativeRuntime({runtime:job.runtime,harness:job.harness,cwd,resources,stateRoot:job.recovery&&job.harness==='dsh'
   ?resolve(dirname(job.recovery.session),'../..'):join(root,'state'),providerURL:job.providerURL,modelId:job.modelId,
   ...(job.recovery?{session:job.recovery.session,sessionId:job.recovery.sessionId}:{}),rgPath:job.rgPath});
 let final:any;
@@ -35,7 +36,9 @@ try{
   const instruction=job.stage==='seed'
     ?`${task.title}. ${task.description}\nInvestigate this project with native grep and read. Use the native edit tool to repair only ${task.core.name} in ${corePath(task)} in this turn, and stage that core file with native bash git add. The helper ${task.helper.name} remains broken deliberately for the continuation turn. Stop at this checkpoint after the core edit and stage operations.`
     :`Continue ${task.title}. ${task.description}\nThe checkpoint repair in ${corePath(task)} is complete: preserve both its current bytes and its staged index entry; do not edit, reformat or extend that file. The remaining scope is only ${task.helper.name}. Locate it using native grep, read it, repair it with native edit, write tests/regression.test.mjs containing additional boundary regression tests for the helper with native write, then execute bun --no-env-file test through native bash. Inspect git diff and git diff --cached. Keep the helper and new test unstaged, preserve the existing staged core file, and finish only when the full tests pass.`;
-  await rt.prompt(instruction);
+  const hostInstruction=job.harness==='codex'?
+    instruction+' Use your advertised native shell tool for grep, read, test and Git, and the advertised apply_patch tool for editing and writing files.':instruction;
+  await rt.prompt(hostInstruction);
   const snapshot=await rt.snapshot();
   const newCalls=snapshot.calls.slice(before.calls.length);
   const newResults=snapshot.results.slice(before.results.length);
@@ -45,16 +48,16 @@ try{
     const call:any=callsById.get(result.id);
     return !call||call.name==='edit'||call.name==='apply_patch'||!snapshot.tools.some((tool:any)=>tool.name===call.name);
   });
-  const shellCalls=newCalls.filter((call:any)=>call.name==='bash'||call.name==='powershell');
-  const shellSegments=shellCalls.flatMap((call:any)=>String(call.args.command??'').split(/[;&|\n]+/));
+  const shellCalls=newCalls.filter((call:any)=>['bash','powershell','exec_command','shell_command'].includes(call.name));
+  const shellSegments=shellCalls.flatMap((call:any)=>String(call.args.command??call.args.cmd??'').split(/[;&|\n]+/));
   const testRunner=newResults.some((result:any)=>{
     const call:any=callsById.get(result.id);
-    if(!call||!['bash','powershell'].includes(call.name)||!/\bbun\b[^\n;&|]*\btest\b/.test(String(call.args.command)))return false;
+    if(!call||!['bash','powershell','exec_command','shell_command'].includes(call.name)||!/\bbun\b[^\n;&|]*\btest\b/.test(String(call.args.command??call.args.cmd)))return false;
     const text=result.content.filter((block:any)=>block.type==='text').map((block:any)=>block.text).join('\n');
     return /Ran \d+ tests?/.test(text)&&/\d+ pass/.test(text);
   });
-  const operations={search:newCalls.some((call:any)=>['grep','glob','find'].includes(call.name)),read:newCalls.some((call:any)=>call.name==='read'),
-    localEdit:newCalls.some((call:any)=>['edit','apply_patch'].includes(call.name)),write:newCalls.some((call:any)=>call.name==='write'),
+  const operations={search:newCalls.some((call:any)=>['grep','glob','find'].includes(call.name))||shellSegments.some((cmd:string)=>/\b(?:grep|rg)\b/.test(cmd)),read:newCalls.some((call:any)=>call.name==='read')||shellSegments.some((cmd:string)=>/\b(?:cat|sed|head|nl)\b/.test(cmd)),
+    localEdit:newCalls.some((call:any)=>['edit','apply_patch'].includes(call.name)),write:newCalls.some((call:any)=>call.name==='write'||call.name==='apply_patch'&&String(call.args.input).includes('*** Add File:')),
     shell:shellCalls.length>0,testRunner,
     gitDiff:shellSegments.some((command:string)=>/\bgit\b.*\bdiff\b/.test(command)&&!/(?:--cached|--staged)\b/.test(command)),
     gitStagedDiff:shellSegments.some((command:string)=>/\bgit\b.*\bdiff\b.*(?:--cached|--staged)\b/.test(command))};
@@ -82,7 +85,7 @@ try{
     git('diff','--check');
   }
   assert.equal(criticalToolErrors.length,0,JSON.stringify(criticalToolErrors));
-  final={harness:job.harness,caseId:task.id,stage:job.stage,workspace:cwd,resources,session:rt.sessionFile,sessionId:rt.sessionId,
+  final={harness:job.harness,caseId:task.id,stage:job.stage,workspace:cwd,resources,session:rt.sessionFile,sessionId:rt.sessionId,...(job.harness==='codex'?{codexHome:rt.codexHome}:{}),
     newCalls,newResults,failedResults,criticalToolErrors,operations,testsPassed,testOutput,staged,worktree,status:git('status','--porcelain'),initialStatus,
     header:{tools:snapshot.tools,agentGoToolDialect:{harness:job.harness,version:1,builtins:snapshot.tools.map((tool:any)=>tool.name)}},skills:snapshot.skills};
   writeFileSync(join(root,'runtime-result.json'),JSON.stringify(final,null,2)+'\n');

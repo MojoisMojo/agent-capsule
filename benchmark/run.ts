@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs, isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { selectCases, sha256, type BenchmarkCase } from './select.ts';
-import type { Harness } from '../src/types.ts';
+type Harness = 'pi' | 'dsh'; // Frozen two-host Context-Bench profile.
 
 const root = resolve(import.meta.dir, '..');
 const data = join(import.meta.dir, 'context-bench');

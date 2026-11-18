@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 
 export interface HostJob {
   harness:'pi'|'dsh'; runtime:string; installation:string; root:string; store:string;
-  tarball:string; extractedPackage:string; pnpm:string; pnpmStore:string; pnpmCache:string;
+  projectSkills?:boolean; tarball:string; extractedPackage:string; pnpm:string; pnpmStore:string; pnpmCache:string;
 }
 
 const sdk = (job:HostJob, file:string):Promise<any> => import(pathToFileURL(join(job.runtime,file)).href);
@@ -56,14 +56,17 @@ export async function openHost(job:HostJob,cwd:string,endpoint:string):Promise<N
     const {AuthStorage}=await sdk(job,'packages/coding-agent/src/core/auth-storage.ts');
     const {createAgentSessionServices,createAgentSessionFromServices}=await sdk(job,'packages/coding-agent/src/core/agent-session-services.ts');
     const {AgentSessionRuntime}=await sdk(job,'packages/coding-agent/src/core/agent-session-runtime.ts');
+    const {SettingsManager}=await sdk(job,'packages/coding-agent/src/core/settings-manager.ts');
     const {streamSimple}=await sdk(job,'packages/ai/src/api/openai-completions.ts');
     const model={id:modelId,name:modelId,api:'openai-completions',provider:'travel',baseUrl:endpoint,reasoning:false,input:['text'],
       cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:128000,maxTokens:2048};
     const modelRuntime=await ModelRuntime.create({credentials:AuthStorage.inMemory({travel:{type:'api_key',key:'loopback-fixture'}}),modelsPath:null,allowModelNetwork:false});
     modelRuntime.registerProvider('travel',{api:'openai-completions',baseUrl:endpoint,apiKey:'loopback-fixture',models:[model]});
     async function create(options:any){
-      const services=await createAgentSessionServices({cwd:options.cwd,agentDir:job.installation,modelRuntime,
-        resourceLoaderOptions:{noSkills:true,noPromptTemplates:true,noThemes:true}});
+      const settings=SettingsManager.create(options.cwd,job.installation);
+      if(job.projectSkills)settings.setProjectTrusted(true);
+      const services=await createAgentSessionServices({cwd:options.cwd,agentDir:job.installation,modelRuntime,settingsManager:settings,
+        resourceLoaderOptions:{noSkills:!job.projectSkills,noPromptTemplates:true,noThemes:true}});
       const result=await createAgentSessionFromServices({services,sessionManager:options.sessionManager,sessionStartEvent:options.sessionStartEvent,model,tools:['read','write']});
       assert.deepEqual(result.extensionsResult.errors,[]);
       result.session.agent.streamFunction=(selected:any,context:any,settings:any)=>streamSimple(selected,context,{...settings,apiKey:'loopback-fixture',maxRetries:0});
@@ -102,6 +105,11 @@ export async function openHost(job:HostJob,cwd:string,endpoint:string):Promise<N
     await use('packages/fs/tool-fs/src/index.ts',{readImage:false});await use('packages/core/agent/src/index.ts');
     await use('packages/session/session-persistence-jsonl/src/index.ts',{root:join(job.root,'sessions'),compression:'none'});
     await use('packages/core/agent-loop/src/index.ts',{agents:[]});await use('packages/interaction/commands/src/index.ts');
+    if(job.projectSkills){
+      await use('packages/skill/skill/src/index.ts');
+      await use('packages/skill/skill-filesystem/src/index.ts',{watch:false,dshHome:home,agentsHome:join(home,'agents')});
+      await use('packages/skill/tool-skill/src/index.ts');
+    }
     const auth={credentials:{read:async()=>undefined,list:async()=>[]},authContext:{env:async()=>undefined,fileExists:async()=>false}};
     host.llm.registerAdapter(['travel'],new PiAiAdapter({profiles:()=>resolveProfiles({travel:{api:'openai-completions',baseURL:endpoint,models:[{id:modelId,contextWindow:128000,maxTokens:2048}]}}),resolveApiKey:async()=>'loopback-fixture',auth}));
   });

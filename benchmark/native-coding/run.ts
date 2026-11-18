@@ -1,3 +1,5 @@
+import {codexPlan} from './codex-runtime.ts';
+import {chatRequest,checkResponsesCall,codexItems,responsesEvents} from './responses-provider.ts';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -11,13 +13,18 @@ import {codingCases,replayPlan,type PlannedCall} from './cases.ts';
 import {validateCall} from './schema.ts';
 
 const project=resolve(import.meta.dir,'../..');
-const {values}=parseArgs({options:{mode:{type:'string',default:'replay'},case:{type:'string'},'work-dir':{type:'string'},output:{type:'string'}}});
+const {values}=parseArgs({options:{'with-codex':{type:'boolean'},mode:{type:'string',default:'replay'},case:{type:'string'},'work-dir':{type:'string'},output:{type:'string'}}});
 assert(values.mode==='replay'||values.mode==='live','Select replay or live');
 assert(values['work-dir'],'--work-dir is required');
 const work=resolve(values['work-dir']);
 assert(!inside(project,work),'Scratch belongs outside the public project');
 const runtimes={pi:process.env.AGENT_GO_PI_RUNTIME,dsh:process.env.AGENT_GO_DSH_RUNTIME};
 assert(runtimes.pi&&runtimes.dsh,'Set both pinned runtime paths');
+const all=!!values['with-codex'];
+const codex=process.env.AGENT_GO_CODEX_BINARY;
+if(all)assert(codex&&existsSync(codex),'Set AGENT_GO_CODEX_BINARY to the pinned binary');
+const hosts:Array<'pi'|'dsh'|'codex'>=all?['pi','dsh','codex']:['pi','dsh'];
+const runtimePath=(h:typeof hosts[number])=>resolve(h==='codex'?codex!:runtimes[h]!);
 const mode=values.mode;
 const key=process.env.AGENT_GO_API_KEY;
 if(mode==='live')assert(key,'Live coordinator requires AGENT_GO_API_KEY in its environment');
@@ -31,13 +38,14 @@ const model=mode==='live'?(process.env.AGENT_GO_MODEL??'deepseek-flash'):'script
 const hash=(file:string)=>createHash('sha256').update(readFileSync(file)).digest('hex');
 const sourceFiles=()=>[...readdirSync(join(project,'src')).filter(file=>file.endsWith('.ts')).map(file=>'src/'+file),
   ...readdirSync(import.meta.dir).filter(file=>file.endsWith('.ts')).map(file=>'benchmark/native-coding/'+file)].sort();
-const hashes=()=>Object.fromEntries(sourceFiles().map(file=>[file,hash(join(project,file))]));
+const hashes=()=>Object.fromEntries([...sourceFiles(),...(all?['benchmark/probes/codex-host.ts']:[])].map(file=>[file,hash(join(project,file))]));
 const sourceHashes=hashes();
-const harnesses=Object.fromEntries((['pi','dsh'] as const).map(harness=>{
+const harnesses:Record<string,unknown>=Object.fromEntries((['pi','dsh'] as const).map(harness=>{
   const directory=resolve(runtimes[harness]!);
   return [harness,{revision:execFileSync('git',['-C',directory,'rev-parse','HEAD'],{encoding:'utf8'}).trim(),
     trackedChanges:execFileSync('git',['-C',directory,'diff','--name-only','HEAD'],{encoding:'utf8'}).trim().split('\n').filter(Boolean)}];
 }));
+if(all)harnesses.codex={version:'0.135.0',binarySha256:hash(codex!)};
 const rgModule=await import(pathToFileURL(join(resolve(runtimes.dsh),'packages/fs/tool-fs-search/node_modules/@vscode/ripgrep/lib/index.js')).href);
 const rgPath=rgModule.rgPath as string;
 assert(existsSync(rgPath),'Pinned DSH ripgrep binary is unavailable');
@@ -74,12 +82,32 @@ const server=Bun.serve({hostname:'127.0.0.1',port:0,idleTimeout:120,async fetch(
   try{
     const body=await request.json();
     trial.requests.push(body);
+    writeFileSync(join(trial.directory,'http-requests.json'),JSON.stringify(trial.requests,null,2)+'\n');
     if(trial.requests.length>32)throw new Error('Per-stage request limit exceeded');
     let text:string;
-    if(mode==='live'){
+    const isResponses=new URL(request.url).pathname.endsWith('/responses');
+    if(isResponses){
+      let plan:Array<PlannedCall|string>,usage:any={input_tokens:0,output_tokens:0,total_tokens:0};
+      if(mode==='live'){
+        const payload=chatRequest(body,model);
+        const res=await fetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+key},body:JSON.stringify(payload),signal:AbortSignal.timeout(90000)});
+        const answer=await res.json();
+        writeFileSync(join(trial.directory,'provider-'+trial.requests.length+'.json'),JSON.stringify({request:payload,response:answer}));
+        if(!res.ok)throw new Error('Provider HTTP '+res.status);
+        const message=answer.choices[0].message;
+        plan=message.tool_calls?.length?message.tool_calls.map((c:any)=>({name:c.function.name,args:JSON.parse(c.function.arguments)})):[message.content];
+        usage={input_tokens:answer.usage.prompt_tokens,output_tokens:answer.usage.completion_tokens,total_tokens:answer.usage.total_tokens};
+      }else{
+        const step=trial.plan[trial.cursor++];if(step===undefined)throw new Error('Scripted plan exhausted');plan=[step];
+      }
+      const items=codexItems(plan,trial.requests.length,id);
+      for(const item of items)if(item.type!=='message')trial.calls.push({request:trial.requests.length,...checkResponsesCall(body,item)});
+      text=responsesEvents(items,trial.requests.length,usage);
+    }else if(mode==='live'){
       const upstream=await fetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},
         body:JSON.stringify({...body,model,max_tokens:4096,temperature:0,thinking:{type:'disabled'}}),signal:AbortSignal.timeout(90000)});
       text=await upstream.text();
+      if(!upstream.ok)writeFileSync(join(trial.directory,'provider-error-'+trial.requests.length+'.json'),JSON.stringify({status:upstream.status,body:text}));
       if(!upstream.ok)throw new Error(`Provider HTTP ${upstream.status} ${scrubText(text).text.slice(0,1000)}`);
     }else{
       const response=trial.plan[trial.cursor++];
@@ -115,7 +143,7 @@ const persist=()=>{
   if(output!==join(root,'report.json')){mkdirSync(resolve(output,'..'),{recursive:true});writeFileSync(output,bytes);}
 };
 async function execute(argv:string[],directory:string,localNetwork=false){
-  const response=await runSandboxed({argv:[process.execPath,'--no-env-file',...argv],cwd:directory,read:[project,root,resolve(runtimes.pi!),resolve(runtimes.dsh!)],write:[root],localNetwork,timeoutMs:360000});
+  const response=await runSandboxed({argv:[process.execPath,'--no-env-file',...argv],cwd:directory,read:[project,root,resolve(runtimes.pi!),resolve(runtimes.dsh!),...(all?[resolve(codex!),...(process.platform==='darwin'?['/etc']:[])]:[])],write:[root],localNetwork,timeoutMs:360000});
   sandboxProofs.push({policySha256:response.backend.policySha256,exitCode:response.exitCode,timedOut:response.timedOut});
   const commandDirectory=join(root,'commands');
   mkdirSync(commandDirectory,{recursive:true});
@@ -124,16 +152,16 @@ async function execute(argv:string[],directory:string,localNetwork=false){
   return JSON.parse(response.stdout.trim());
 }
 const cli=(directory:string,...args:string[])=>execute([join(project,'src/cli.ts'),...args],directory);
-async function runtime(task:any,harness:'pi'|'dsh',stage:'seed'|'continue',directory:string,recovery?:any){
+async function runtime(task:any,harness:'pi'|'dsh'|'codex',stage:'seed'|'continue',directory:string,recovery?:any){
   mkdirSync(directory,{recursive:true});
   const id=randomUUID();
-  const trial:ProxyTrial={directory,plan:replayPlan(task,harness,stage),cursor:0,requests:[],calls:[],responses:[],errors:[]};
+  const trial:ProxyTrial={directory,plan:harness==='codex'?codexPlan(task,stage):replayPlan(task,harness,stage),cursor:0,requests:[],calls:[],responses:[],errors:[]};
   trials.set(id,trial);
-  const job={caseId:task.id,harness,stage,directory,runtime:resolve(runtimes[harness]!),providerURL:`http://127.0.0.1:${server.port}/${id}/v1`,modelId:mode==='live'?model:'native-coding-fixture',recovery,rgPath};
+  const job={caseId:task.id,harness,stage,directory,runtime:runtimePath(harness),providerURL:`http://127.0.0.1:${server.port}/${id}/v1`,modelId:mode==='live'?model:'native-coding-fixture',recovery,rgPath};
   const jobFile=join(directory,'job.json');
   writeFileSync(jobFile,JSON.stringify(job));
   try{
-    const result=await execute(['--tsconfig-override',join(resolve(runtimes[harness]!),'tsconfig.json'),join(import.meta.dir,'worker.ts'),jobFile],directory,true);
+    const result=await execute([...(harness==='codex'?[]:['--tsconfig-override',join(runtimePath(harness),'tsconfig.json')]),join(import.meta.dir,'worker.ts'),jobFile],directory,true);
     assert.equal(trial.errors.length,0,JSON.stringify(trial.errors));
     assert(trial.calls.every(call=>call.schemaValid),JSON.stringify(trial.calls.filter(call=>!call.schemaValid)));
     return {result,trial};
@@ -143,17 +171,17 @@ try{
   for(const task of selected){
     const result:any={id:task.id,title:task.title,routes:[],baselines:[]};
     try{
-      for(const from of ['pi','dsh'] as const){
+      for(const from of hosts){
         const directory=join(root,task.id,from);
         mkdirSync(directory,{recursive:true});
         const seed=await runtime(task,from,'seed',join(directory,'source'));
         const store=join(directory,'images');
         const beforeRequests=[...trials.values()].reduce((sum,trial)=>sum+trial.requests.length,0);
-        const saved=await cli(directory,'save','--harness',from,'--runtime',resolve(runtimes[from]!),'--session',seed.result.session,'--workspace',seed.result.workspace,'--resources',seed.result.resources,'--store',store);
+        const saved=await cli(directory,'save','--harness',from,'--runtime',runtimePath(from),'--session',seed.result.session,'--workspace',seed.result.workspace,'--resources',seed.result.resources,'--store',store);
         const targets=[];
-        for(const to of ['pi','dsh'] as const){
+        for(const to of hosts){
           const into=join(directory,`to-${to}`);
-          const targetTools=to==='pi'?'read,bash,edit,write,grep':'read,write,edit,grep,glob,bash,skill';
+          const targetTools=to==='codex'?'exec_command,apply_patch':to==='pi'?'read,bash,edit,write,grep':'read,write,edit,grep,glob,bash,skill';
           const restored=await cli(directory,'load',saved.image,'--store',store,'--into',into,'--target',to,'--target-tools',targetTools);
           targets.push({to,into,restored});
         }
@@ -164,8 +192,14 @@ try{
         for(const {to,into,restored}of targets){
           const continued=await runtime(task,to,'continue',join(directory,`next-${to}`),restored);
           const first=continued.trial.calls.filter(call=>call.request===1);
-          const normalize=(body:any,workspace:string,resources:string)=>JSON.stringify(body).split(workspace).join('$WORKSPACE').split(resources).join('$RESOURCES');
-          const nextPayloadEquivalent=from===to?normalize(baseline.trial.requests[0],seed.result.workspace,seed.result.resources)===normalize(continued.trial.requests[0],restored.workspace,restored.resources):null;
+          const normalize=(body:any,workspace:string,resources:string,codexHome?:string)=>{
+            let canonical=body;
+            if(to==='codex'){const {client_metadata,...view}=body;canonical=view;}
+            let output=JSON.stringify(canonical).split(workspace).join('$WORKSPACE').split(resources).join('$RESOURCES');
+            if(codexHome)output=output.split(codexHome).join('$CODEX_HOME');
+            return output;
+          };
+          const nextPayloadEquivalent=from===to?normalize(baseline.trial.requests[0],seed.result.workspace,seed.result.resources,seed.result.codexHome)===normalize(continued.trial.requests[0],restored.workspace,restored.resources,restored.codexHome):null;
           const operations=Object.fromEntries(Object.keys(seed.result.operations).map(name=>[name,seed.result.operations[name]||continued.result.operations[name]]));
           const route={from,to,passed:false,
             firstToolCalls:first.length,legalFirstToolCalls:first.filter(call=>call.schemaValid).length,allCalls:continued.trial.calls.length,allCallsLegal:continued.trial.calls.every(call=>call.schemaValid),
@@ -188,4 +222,4 @@ try{
 }finally{server.stop(true);persist();}
 const final=report();
 console.log(JSON.stringify(final.summary));
-if(final.sourceDrift||final.summary.errors||final.summary.routes!==selected.length*4||final.summary.passedRoutes!==final.summary.routes)process.exitCode=1;
+if(final.sourceDrift||final.summary.errors||final.summary.routes!==selected.length*hosts.length**2||final.summary.passedRoutes!==final.summary.routes)process.exitCode=1;
