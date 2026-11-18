@@ -118,7 +118,7 @@
     },
     "releaseV1": {
       "path": "benchmark/capabilities/v1-release.json",
-      "sha256": "d19971ff64ed25f2ba18eb0adb75d0a6273c22b33436b038386134424f0e11f6"
+      "sha256": "049751311f7101c62ec485fdced5cefaffd4aa8bc589fbf5bc7ed338730c3820"
     },
     "mentor65325b92": {
       "path": "benchmark/capabilities/mentor-65325b92.json",

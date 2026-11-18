@@ -1,3 +1,4 @@
+import {historicalDigests} from './historical-digests.ts';
 import {execFileSync} from 'node:child_process';
 // Acceptance checks for the current network and native distribution evidence.
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import {isAbsolute, join, relative, resolve} from 'node:path';
 
 const project=resolve(import.meta.dir,'../..');
 export const distributionRevision='d17f0397afe6f43877313789ea6cdcbdc2443ca1';
-const historicalHashes=new Map<string,string>();
+
 const mib=1024**2;
 const osNames=['darwin','linux'];
 const harnessNames=['pi','dsh'];
@@ -41,13 +42,12 @@ function verifyFiles(root:string, hashes:Record<string,string>, required:string[
   assert(hashes&&typeof hashes==='object'&&!Array.isArray(hashes),'Missing source hash table');
   for(const file of required)assert(Object.hasOwn(hashes,file),'Missing current file hash: '+file);
   const boundary=realpathSync(root);
+  const archived=revision?historicalDigests(boundary,revision,Object.keys(hashes)):undefined;
   for(const [file,value] of Object.entries(hashes)){
     digest(value,file);
     assert(file.split('/').every(part=>part && part!=='.' && part!=='..' && !part.includes('\\')),'Invalid source path');
-    if(revision){
-      const key=JSON.stringify([boundary,revision,file]);
-      if(!historicalHashes.has(key))historicalHashes.set(key,sha(execFileSync('git',['-C',root,'show',revision+':'+file],{maxBuffer:16*1024**2})));
-      assert.equal(historicalHashes.get(key),value,'Historical source drift '+file);continue;
+    if(archived){
+      assert.equal(archived.get(file),value,'Historical source drift '+file);continue;
     }
     const path=realpathSync(resolve(boundary,file)), local=relative(boundary,path);
     assert(local && !isAbsolute(local) && !local.startsWith('..'),'Source outside project');

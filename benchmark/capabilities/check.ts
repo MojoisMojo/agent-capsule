@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve, relative, isAbsolute } from 'node:path';
-import {execFileSync} from 'node:child_process';
+import {historicalDigests} from './historical-digests.ts';
 import {validateDomainEvidence,officeProfile,personalProfile} from './domain-check.ts';
 import {validatePatchEvidence} from '../codex/patch-check.ts';
 import {validateMentorEvidence} from './mentor-check.ts';
@@ -18,7 +18,6 @@ const project = resolve(import.meta.dir, '../..');
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const matrixPath = join(import.meta.dir, 'matrix.json');
 const nativeRevision='340e94c1834184070fbca2be307725cb2dad8711';
-const immutableDigests = new Map<string,string>();
 const streamingRevision='d1053c94297f4478c404bf1216fb01ca8455d5ba';
 const directedRoutes=['dsh->dsh','dsh->pi','pi->dsh','pi->pi'];
 const nativeOperations=['search','read','localEdit','write','shell','testRunner','gitDiff','gitStagedDiff'];
@@ -33,19 +32,13 @@ function checks(value:any,names:string[],label:string){for(const name of names)a
 
 function verifySourceHashes(hashes:Record<string,unknown>,root:string,revision?:string){
   assert(hashes&&Object.keys(hashes).length,'Source hashes are required');
-  if(revision)assert(/^[a-f0-9]{40}$/.test(revision),'Invalid source snapshot revision');
+  const archived=revision?historicalDigests(root,revision,Object.keys(hashes)):undefined;
   for(const [file,expected]of Object.entries(hashes)){
     digest(expected,file);
     const path=resolve(root,file);
     const local=relative(root,path);
     assert(local&&!local.startsWith('..')&&!isAbsolute(local),'Source must remain inside project');
-    const key = JSON.stringify([root,revision,local]);
-    let actual = revision ? immutableDigests.get(key) : undefined;
-    if (!actual) {
-      const bytes = revision ? execFileSync('git',['-C',root,'show',`${revision}:${local.split('\\').join('/')}`],{maxBuffer:8*1024**2}) : readFileSync(path);
-      actual = createHash('sha256').update(bytes).digest('hex');
-      if (revision) immutableDigests.set(key,actual);
-    }
+    const actual=archived ? archived.get(file) : createHash('sha256').update(readFileSync(path)).digest('hex');
     assert.equal(actual,expected,`Source drift ${file}`);
   }
 }
