@@ -90,7 +90,7 @@ export function validateMatrix(matrix: any, root = project) {
       };
       assert(profiles[scenario.id], 'Scenario has no evaluated profile');
       assert.equal(scenario.profile, profiles[scenario.id].profile, 'Scenario profile differs from evidence');
-      assert.deepEqual(scenario.evidence, profiles[scenario.id].evidence);
+      assert.deepEqual(scenario.evidence, profiles[scenario.id].evidence, 'Scenario evidence does not support its stated profile');
       assert.deepEqual(scenario.evaluatedHarnesses,scenario.id==='coding'?['pi','dsh','codex']:['pi','dsh']);
     } else assert.deepEqual(scenario.evaluatedHarnesses, []);
   }

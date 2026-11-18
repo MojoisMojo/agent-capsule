@@ -118,7 +118,7 @@
     },
     "releaseV1": {
       "path": "benchmark/capabilities/v1-release.json",
-      "sha256": "a22d8ad527f2252eb5059856d5ca0e41e975578e5966ba8608e27ddafc0dcc01"
+      "sha256": "2cf63cc63ccadf025a2d7043d01a696ef9e69ffb4d871a4407447419500a692c"
     }
   },
   "harnesses": [

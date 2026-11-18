@@ -31,7 +31,11 @@ test('capability checker rejects evidence changes and expanded route/platform cl
   const personal = source();
   personal.scenarios[2].status = 'scoped';
   personal.scenarios[2].evidence = ['replay'];
-  expect(() => validateMatrix(personal)).toThrow('Scenario has no evaluated profile');
+  expect(() => validateMatrix(personal)).toThrow('Scenario evidence does not support its stated profile');
+  const physical = source();
+  physical.scenarios[3].status = 'scoped';
+  physical.scenarios[3].evidence = ['domainWorkflows'];
+  expect(() => validateMatrix(physical)).toThrow('Scenario has no evaluated profile');
   const linux = source();
   linux.platformEvidence[0].operation = 'native-continuation';
   expect(() => validateMatrix(linux)).toThrow('Unproven platform operation');
