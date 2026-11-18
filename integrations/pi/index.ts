@@ -5,6 +5,7 @@ import { convertToLlm, VERSION, type ExtensionAPI, type ExtensionCommandContext 
 import { Store, fork, load, planWorkspace, saveCaptureRecords, sync } from '../../src/index.ts';
 import type { CaptureRecords } from '../../src/image.ts';
 import type { Json, RecordValue } from '../../src/types.ts';
+import {assertStamp,stamp} from '../../src/session-io.ts';
 
 const help = [
   '/go plan [--resources directory] [--estimate-cas]',
@@ -15,6 +16,7 @@ const help = [
   '/go migrate <image-or-name> <target-store> <new-directory> [--target pi|dsh]',
   '/go status',
   'Use --store <directory> with any command. Quote paths containing spaces.',
+  'Load/migrate accept --target-tools name,name and --no-tool-rewrite for dialect debugging.',
   'Save defaults to the current session ID. Load and fork open the restored workspace.',
 ].join('\n');
 
@@ -60,10 +62,17 @@ function parse(text: string, cwd: string) {
   let resources: string | undefined;
   let target: 'pi' | 'dsh' | undefined;
   let estimateCAS = false;
+  let rewriteBuiltins = true;
+  let availableTargetTools: string[] | undefined;
   const tokens = words(text);
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index];
-    if (token === '--estimate-cas') estimateCAS = true;
+    if (token === '--no-tool-rewrite') rewriteBuiltins = false;
+    else if (token === '--target-tools') {
+      const value = tokens[++index];
+      if (!value || value.startsWith('--')) throw new Error('--target-tools requires comma-separated names.');
+      availableTargetTools = value.split(',').map(name=>name.trim());
+    } else if (token === '--estimate-cas') estimateCAS = true;
     else if (token === '--target') {
       const value = tokens[++index];
       if (value !== 'pi' && value !== 'dsh') throw new Error('--target must be pi or dsh.');
@@ -76,7 +85,7 @@ function parse(text: string, cwd: string) {
     } else if (token.startsWith('--')) throw new Error(`Unknown option ${token}`);
     else args.push(token);
   }
-  return { args, store: new Store(directory(cwd, store)), resources, target, estimateCAS };
+  return { args, store: new Store(directory(cwd, store)), resources, target, estimateCAS, rewriteBuiltins, availableTargetTools };
 }
 
 function requireArguments(args: string[], count: number): void {
@@ -87,6 +96,10 @@ async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<
   await ctx.waitForIdle();
   if (ctx.hasPendingMessages()) throw new Error('Wait for queued messages to finish before saving.');
   const manager = ctx.sessionManager;
+  const entries = manager.getEntries();
+  const leaf = manager.getLeafId();
+  const sessionFile = manager.getSessionFile();
+  const sourceStamp = sessionFile && existsSync(sessionFile) ? stamp(sessionFile) : undefined;
   const header = manager.getHeader();
   if (!header) throw new Error('This session has no persistent header. Start a session before saving.');
   const projection = manager.buildSessionProjection();
@@ -96,17 +109,25 @@ async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<
     throw new Error('Save after Pi completes the current assistant turn.');
   }
   const active = new Set(pi.getActiveTools());
-  const tools = pi.getAllTools().filter(tool => active.has(tool.name)).map(tool => ({
+  const allTools = pi.getAllTools();
+  const activeTools = allTools.filter(tool => active.has(tool.name));
+  const tools = activeTools.map(tool => ({
     name: tool.name, description: tool.description, parameters: tool.parameters,
   }));
   return {
     harness: 'pi', harnessVersion: VERSION,
-    native: (function* () { yield header as unknown as Json; yield* manager.getEntries() as unknown as Json[]; })(),
-    header: { effectiveSystem: ctx.getSystemPrompt(), tools } as unknown as RecordValue,
+    native: (function* () { yield header as unknown as Json; yield* entries as unknown as Json[]; })(),
+    header: { effectiveSystem: ctx.getSystemPrompt(), tools,
+      agentGoToolDialect:{version:1,harness:'pi',provenance:'registry-source',
+        builtins:allTools.filter(tool=>tool.sourceInfo.source==='builtin').map(tool=>tool.name)} } as unknown as RecordValue,
     messages: messages as unknown as Json[],
-    model: { ...(projection.model ?? {}), thinkingLevel: projection.thinkingLevel },
+    model: { ...(ctx.model?{provider:ctx.model.provider,modelId:ctx.model.id}:projection.model??{}), thinkingLevel: projection.thinkingLevel },
     leafId: manager.getLeafId() ?? undefined,
     notes: ['Captured from the running Pi session and active branch.'],
+    verifySource:()=>{
+      if (manager.getLeafId()!==leaf) throw new Error('Pi session changed during capture');
+      if (sessionFile && sourceStamp) assertStamp(sessionFile,sourceStamp);
+    },
   };
 }
 
@@ -115,13 +136,23 @@ export default function agentGo(pi: ExtensionAPI): void {
     description: 'Save, continue, fork and transfer your Agent Go workspace',
     handler: async (text, ctx) => {
       try {
-        const { args, store, resources, target, estimateCAS } = parse(text, ctx.cwd);
+        const { args, store, resources, target, estimateCAS, rewriteBuiltins, availableTargetTools } = parse(text, ctx.cwd);
         const action = args.shift() ?? 'help';
         if (resources && !['save', 'fork', 'plan'].includes(action)) {
           throw new Error('--resources is supported by save, fork and plan.');
         }
         if (target && action !== 'migrate') throw new Error('--target is supported by migrate.');
         if (estimateCAS && action !== 'plan') throw new Error('--estimate-cas is supported by plan.');
+        if ((!rewriteBuiltins || availableTargetTools) && !['load','migrate'].includes(action)) {
+          throw new Error('--no-tool-rewrite and --target-tools apply to load and migrate.');
+        }
+        const loadOptions = (selected: 'pi'|'dsh') => {
+          const active = pi.getActiveTools();
+          if (selected==='pi' && availableTargetTools?.some(name=>!active.includes(name))) {
+            throw new Error('Target tool names must be active in this Pi host.');
+          }
+          return {rewriteBuiltins,availableTargetTools:availableTargetTools??(selected==='pi'?active:undefined)};
+        };
         if (action === 'help') {
           requireArguments(args, 0);
           ctx.ui.notify(help, 'info');
@@ -156,7 +187,7 @@ export default function agentGo(pi: ExtensionAPI): void {
           }
           const image = fork(store, saved.image);
           store.publish(args[0], image.image, null);
-          const restored = load(store, image.image, directory(ctx.cwd, args[1]), 'pi');
+          const restored = load(store, image.image, directory(ctx.cwd, args[1]), 'pi',loadOptions('pi'));
           const result = await ctx.switchSession(restored.session, {
             withSession: async fresh => { fresh.ui.notify(`Opened ${args[0]} in ${restored.workspace}`, 'info'); },
           });
@@ -167,7 +198,7 @@ export default function agentGo(pi: ExtensionAPI): void {
           requireArguments(args, 2);
           await ctx.waitForIdle();
           if (ctx.hasPendingMessages()) throw new Error('Wait for queued messages to finish before loading.');
-          const restored = load(store, args[0], directory(ctx.cwd, args[1]), 'pi');
+          const restored = load(store, args[0], directory(ctx.cwd, args[1]), 'pi',loadOptions('pi'));
           const result = await ctx.switchSession(restored.session, {
             withSession: async fresh => { fresh.ui.notify(`Continued ${args[0]} in ${restored.workspace}`, 'info'); },
           });
@@ -182,7 +213,7 @@ export default function agentGo(pi: ExtensionAPI): void {
             ctx.ui.notify(`Synced ${copied.image}\n${copied.transferredObjects} objects, ${copied.transferredBytes} bytes\nTarget store ${targetStore.root}`, 'info');
             return;
           }
-          const restored = load(targetStore, copied.image, directory(ctx.cwd, args[2]), target ?? 'pi');
+          const restored = load(targetStore, copied.image, directory(ctx.cwd, args[2]), target ?? 'pi',loadOptions(target??'pi'));
           const next = restored.harness === 'pi' ? "Open this session with Pi's --session option."
             : `In DSH, use /go load ${copied.image} <new-directory> --store ${targetStore.root}`;
           ctx.ui.notify(`Transferred ${copied.image}\nTarget ${restored.harness}\nWorkspace ${restored.workspace}\nSession file ${restored.session}\n${next}`, 'info');

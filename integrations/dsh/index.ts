@@ -3,22 +3,26 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Context } from '@deepseek-ai/cordis';
-import { installModelSelection, type Agent } from '@deepseek-ai/dsh-agent';
+import { agentEvents, assembleContextFor, installModelSelection, type Agent } from '@deepseek-ai/dsh-agent';
 import { brandString } from '@deepseek-ai/dsh-brand';
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands';
-import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
-import { Session, SessionLogOffset, type SessionEvent, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session';
+import { createSystemMessage, LlmError, type ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { canonicalHeader, SessionLogOffset, type SessionEvent, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session';
+import {renderPrompt} from '@deepseek-ai/dsh-system-prompt';
 import type {} from '@deepseek-ai/dsh-session-persistence';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
+import type {} from '@deepseek-ai/dsh-tools';
 // The build embeds this published MIT source entry and its relative dependencies.
 // Projection follows DeepSeek Harness 39163dd, version 0.2.2-rc.3.
 import { toPiContext } from '@deepseek-ai/dsh-llm-pi-ai/src/context.ts';
 import { Store, fork, load, planWorkspace, saveCaptureRecords, sync, type Harness, type RecordValue, type Json } from '../../src/index.ts';
 import type { CaptureRecords } from '../../src/image.ts';
 import { rowsFromFile } from '../../src/session-io.ts';
+import {boundedJson} from '../../src/session-io.ts';
+import {foldMigrationState} from '../../src/migration-state.ts';
 
 export const name = 'agent-go';
-export const inject = ['commands', 'sessions', 'sessionPersistence', 'agents'];
+export const inject = ['commands', 'sessions', 'sessionPersistence', 'agents', 'tools', 'systemPrompt', 'llm'];
 
 const HELP = `Agent Go — carry your working conversation to another workspace.
 /go plan [--resources directory] [--estimate-cas]
@@ -29,6 +33,7 @@ const HELP = `Agent Go — carry your working conversation to another workspace.
 /go migrate <ref-or-image> <target-store> <new-directory> [--target pi|dsh]
 /go status
 Every command accepts --store <directory>. Relative paths use this session's workspace.
+Load/migrate accept --target-tools name,name and --no-tool-rewrite for dialect debugging.
 Save defaults to a reference named after this session. Load and fork create a DSH session in Sessions.
 No model request is made by these commands.`;
 
@@ -87,37 +92,111 @@ async function capture(ctx: Context, agent: Agent, signal: AbortSignal): Promise
     throw new Error('Finish or cancel queued input before saving this session');
   }
   if (!await ctx.sessions.flush(agent.session)) throw new Error('Configure DSH session persistence before saving');
-  const handle = await ctx.sessionPersistence.open(agent.id, 'read', { signal });
-  try {
-    const { events } = await handle.read(0, undefined, { signal });
-    assertEmptyInbox(events);
-    const boundary = events.findLast(event => event.type === 'turn/start' || event.type === 'turn/end');
-    if (boundary?.type === 'turn/start') throw new Error('Wait for the current turn to finish before saving');
-    const snapshot = Session.create(handle.id, events, handle.header, handle.inheritedEventCount, ctx.sessions.messageProjections);
-    const request = snapshot.requestHeader();
-    if (!request) throw new Error('Complete a conversation turn before saving its effective prompt');
-    const notes: string[] = [];
-    const context = toPiContext({
-      ...request.config,
-      messages: snapshot.deriveMessages(),
-      tools: request.tools,
-      toolHistory: snapshot.toolHistory(),
-    }, undefined, reason => notes.push(reason), snapshot.requestContext()?.systemPromptUpdate === 'in-history');
-    return {
-      harness: 'dsh', harnessVersion: '0.2.2-rc.3',
-      native: (function* () {
-        yield {type:'session',...handle.header,delegationDepth:handle.header.delegationDepth??0} as unknown as Json;
-        yield* events as unknown as Json[];
-      })(),
-      header: Object.fromEntries(Object.entries(context).filter(([key])=>key!=='messages')) as unknown as RecordValue,
-      messages: context.messages as unknown as Json[],
-      model: JSON.parse(JSON.stringify(agent.model.current() ?? request.config)) as RecordValue,
-      notes,
-    };
-  } finally { await handle.close(); }
+  const snapshot = agent.session;
+  // The SDK shares frozen event bodies and caches this readonly index until append.
+  const events = snapshot.snapshotEvents();
+  const sequence = snapshot.seq;
+  const generation = snapshot.surface.contentGeneration;
+  const verifySource = () => {
+    if (snapshot.seq!==sequence || snapshot.surface.contentGeneration!==generation) throw new Error('DSH session changed during capture');
+  };
+  assertEmptyInbox(events);
+  const boundary = events.findLast(event => event.type === 'turn/start' || event.type === 'turn/end');
+  if (boundary?.type === 'turn/start') throw new Error('Wait for the current turn to finish before saving');
+  const request = snapshot.requestHeader();
+  if (!request) throw new Error('Complete a conversation turn before saving its effective prompt');
+  const options = {...request.config,tools:request.tools};
+  const notes: string[] = [];
+  const replayNotes = new Set<string>();
+  const supportsUpdates = snapshot.requestContext()?.systemPromptUpdate === 'in-history';
+  const {messages:_messages,...header} = toPiContext({...options,messages:[]});
+  for (const seq of snapshot.surface.nodes) {
+    const message = snapshot.deriveEventMessage(events[seq]);
+    if (!message) continue;
+    if (message.role!=='system') break;
+    const text = toPiContext({...options,system:undefined,messages:[message]}).systemPrompt;
+    if (text) header.systemPrompt=[header.systemPrompt,text].filter(Boolean).join('\n\n');
+    boundedJson(header,'Native DSH view header');
+  }
+  boundedJson(header,'Native DSH view header');
+  const messages = function* (): Generator<Json> {
+    verifySource();
+    const pending = new Map<string,ReturnType<typeof snapshot.deriveEventMessage>>();
+    let leading = true;
+    const dummy = {role:'user' as const,content:[{type:'text' as const,text:''}],id:'agent-go-projection-prefix',source:{kind:'user' as const}};
+    for (const seq of snapshot.surface.nodes) {
+      const message = snapshot.deriveEventMessage(events[seq]);
+      if (!message) continue;
+      if (leading && message.role==='system') continue;
+      leading=false;
+      let prefix: any[]=[];
+      if (message.role==='tool') {
+        const call=pending.get(message.toolCallId);
+        if (call) prefix=[call];
+      } else if (message.role==='system') prefix=[dummy];
+      const context=toPiContext({...options,messages:[...prefix,message]},undefined,
+        reason=>replayNotes.add(reason),supportsUpdates);
+      for (const item of context.messages.slice(prefix.length)) yield item as unknown as Json;
+      if (message.role==='assistant') for (const block of message.content) {
+        if (block.type==='tool-call') pending.set(block.id,message);
+      }
+      if (message.role==='tool') pending.delete(message.toolCallId);
+    }
+    notes.push(...replayNotes);
+  };
+  return {
+    harness:'dsh',harnessVersion:'0.2.2-rc.3',
+    native:(function* () {
+      yield {type:'session',...snapshot.header,delegationDepth:snapshot.header.delegationDepth??0} as unknown as Json;
+      yield* events as unknown as Json[];
+    })(),
+    header:header as unknown as RecordValue,messages:messages(),
+    model:JSON.parse(JSON.stringify(agent.model.current()??request.config)) as RecordValue,notes,verifySource,
+  };
 }
 
 type Recovery = ReturnType<typeof load>;
+
+/** Bind a freshly imported history to a real target envelope without dispatch. */
+async function prepareImportedCheckpoint(ctx:Context,agent:Agent,recovery:Recovery,signal:AbortSignal):Promise<void>{
+  if(agent.session.requestHeader())return;
+  const selection=agent.model.current();
+  if(!selection)throw new Error('Select a target model before opening this imported conversation');
+  const toolSet=await ctx.tools.resolve({agent,modelSelection:selection,signal});
+  try{
+    const assembly=await ctx.systemPrompt.assemble({...assembleContextFor(agent,signal),modelSelection:selection,toolSet});
+    const events=agent.session.snapshotEvents();
+    const lastTurn=events.findLast(event=>event.type==='turn/start');
+    const turn=(lastTurn?.type==='turn/start'?lastTurn.data.turn:0)+1;
+    const proposed=await agentEvents(ctx,agent).waterfall('agent/request',{turn,step:1,signal},()=>Promise.resolve({...selection}));
+    if(proposed.provider!==selection.provider||proposed.model!==selection.model||proposed.reasoningEffort!==selection.reasoningEffort){
+      throw new Error('Target request preparation changed the selected model route');
+    }
+    let config=proposed;
+    let defaults;
+    try{
+      const prepared=await ctx.llm.prepareCall(proposed,signal);
+      config=prepared.config;defaults=prepared.adapterDefaults;
+    }catch(error){if(!(error instanceof LlmError)||error.code!=='NO_ADAPTER')throw error;}
+    signal.throwIfAborted();
+    const rendered=renderPrompt(assembly);
+    const systems=agent.session.surface.nodes.filter(seq=>agent.session.deriveEventMessage(events[seq])?.role==='system');
+    const todos=foldMigrationState(()=>events as unknown as RecordValue[],'dsh').todos;
+    agent.session.append('turn/start',{turn});
+    agent.session.append('step/start',{turn,step:1});
+    agent.session.append('request/header',{reason:'initial',header:canonicalHeader({config,...(defaults?{adapterDefaults:defaults}:{}),tools:assembly.tools})});
+    if(!systems.length)agent.session.append('system/message',{turn,step:1,message:createSystemMessage(rendered)},{surfaceOp:'append'});
+    else for(const [index,seq] of systems.entries()){
+      agent.session.append('system/message',{turn,step:1,message:createSystemMessage(index===0?rendered:'')},
+        {surfaceOp:{op:'replace',startSeq:seq,endSeq:seq},sourceEventSeqs:[seq]});
+    }
+    agent.session.append('step/end',{turn,step:1});
+    if(todos!==null)agent.session.append('todo/write',{todos});
+    agent.session.append('turn/end',{turn,reason:{kind:'completed'}});
+    recovery.changes.push('Target DSH envelope initialized through public model preparation and prompt/tool assembly in a closed local checkpoint turn; no model dispatch occurred.');
+    writeFileSync(join(dirname(recovery.workspace),'recovery.json'),JSON.stringify(recovery,null,2)+'\n',{mode:0o600});
+  }finally{toolSet.dispose();}
+}
 
 async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): Promise<string> {
   signal.throwIfAborted();
@@ -137,8 +216,8 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): 
     : 0;
   if (inherited === undefined) throw new Error('Seeded image is missing its inherited history marker');
   const inheritedEventCount = SessionLogOffset(inherited);
-  // Validate imported native vocabulary before publishing an Agent.
-  Session.create(sessionId, events, header, inheritedEventCount, ctx.sessions.messageProjections);
+  // The Agent factory validates/snapshots this seed before publishing. Repeating
+  // Session.create here would allocate a second complete restored session.
   const presets = ctx.get('agentPresets');
   const selectedPreset = [...events].reverse().find(event => event.type === 'agent-preset/selected');
   const presetId = selectedPreset?.type === 'agent-preset/selected'
@@ -157,7 +236,7 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): 
     },
     agentOptions: {
       ...(typeof model.provider === 'string' ? { provider: model.provider } : {}),
-      ...(typeof model.model === 'string' ? { model: model.model } : {}),
+      ...(typeof (model.model??model.modelId) === 'string' ? { model: (model.model??model.modelId) as string } : {}),
       ...(typeof model.reasoningEffort === 'string' ? { reasoningEffort: brandString<ReasoningEffortId>(model.reasoningEffort) } : {}),
     },
     signal,
@@ -167,6 +246,7 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): 
     },
   });
   try {
+    await handle.agent.runMaintenance(maintenanceSignal=>prepareImportedCheckpoint(ctx,handle.agent,recovery,maintenanceSignal));
     if (!await ctx.sessions.flush(handle.agent.session)) throw new Error('DSH persistence did not acknowledge the restored session');
   } catch (error) {
     await handle.dispose();
@@ -180,7 +260,8 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): 
 export async function execute(ctx: Context, invocation: CommandInvocation): Promise<CommandResult> {
   try {
     const { positionals, values } = parseArgs({ args: words(invocation.rawInput), allowPositionals: true,
-      options: { store: { type: 'string' }, resources: { type: 'string' }, target: { type: 'string' }, 'estimate-cas':{type:'boolean'} } });
+      options: { store: { type: 'string' }, resources: { type: 'string' }, target: { type: 'string' }, 'estimate-cas':{type:'boolean'},
+        'target-tools':{type:'string'},'no-tool-rewrite':{type:'boolean'} } });
     const [command = 'help', ...args] = positionals;
     const agent = invocation.agent;
     const cwd = workspace(agent);
@@ -193,6 +274,23 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     if (values.resources && !['save', 'fork', 'plan'].includes(command)) throw new Error('--resources is available with save, fork and plan');
     if (values.target && command !== 'migrate') throw new Error('--target is available with migrate');
     if (values['estimate-cas'] && command !== 'plan') throw new Error('--estimate-cas is available with plan');
+    if ((values['target-tools'] || values['no-tool-rewrite']) && !['load','migrate'].includes(command)) {
+      throw new Error('--target-tools and --no-tool-rewrite apply to load and migrate');
+    }
+    const loadOptions = async (selected: Harness) => {
+      const requested = values['target-tools']?.split(',').map(name=>name.trim());
+      let available: string[] | undefined;
+      if (selected==='dsh') {
+        const selection = agent.model.current();
+        if (selection) {
+          const resolved = await ctx.tools.resolve({agent,modelSelection:selection,signal:invocation.signal});
+          try {available=ctx.tools.schemas(agent,resolved).map(tool=>tool.name);}
+          finally {resolved.dispose();}
+        } else available=ctx.tools.schemas(agent).filter(tool=>ctx.tools.executable(tool.name,agent)).map(tool=>tool.name);
+        if (requested?.some(name=>!available!.includes(name))) throw new Error('Target tool names must be active in this DSH host');
+      }
+      return {rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:requested??available};
+    };
     if (command === 'help') return { kind: 'success', text: HELP };
     if (command === 'plan') {
       const plan = planWorkspace({workspace: cwd, store:store.root, estimateCAS:!!values['estimate-cas'], ...(values.resources ? {resources: path(values.resources)} : {})});
@@ -213,7 +311,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
       if (command === 'save') return { kind: 'success', text: `Saved ${saved.image}\nReference ${args[0] ?? agent.id}\nStore ${store.root}\nRedacted ${saved.report.count} values` };
       const branch = fork(store, saved.image);
       store.publish(args[0], branch.image, null);
-      const recovery = load(store, branch.image, path(args[1]), 'dsh');
+      const recovery = load(store, branch.image, path(args[1]), 'dsh',await loadOptions('dsh'));
       return { kind: 'success', text: await activate(ctx, recovery, invocation.signal) };
     }
     if (command === 'sync') {
@@ -233,7 +331,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     }
     // Every activation owns a new branch and cannot collide with its live source.
     image = fork(source, image).image;
-    const recovery = load(source, image, path(destination), target);
+    const recovery = load(source, image, path(destination), target,await loadOptions(target));
     const text = target === 'dsh' ? await activate(ctx, recovery, invocation.signal)
       : `Ready for Pi\nWorkspace ${recovery.workspace}\nSession ${recovery.session}\nUse Pi's /go load with image ${image} from store ${source.root}.`;
     return { kind: 'success', text };

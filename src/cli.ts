@@ -14,7 +14,7 @@ const help = `Agent Go — deterministic agent migration
 
 agent-go plan --workspace DIR [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--store DIR]
 agent-go save --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID]
-agent-go load IMAGE --store DIR --into DIR [--target pi|dsh]
+agent-go load IMAGE --store DIR --into DIR [--target pi|dsh] [--target-tools NAMES] [--no-tool-rewrite]
 agent-go fork IMAGE --store DIR [--ref NAME]
 agent-go sync IMAGE --store DIR --to STORE [--ref NAME]
 agent-go sync --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
@@ -30,8 +30,8 @@ The agenti command remains available as a compatibility alias.
 `;
 
 try {
-  const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'} };
-  for (const key of ['harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery']) {
+  const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
+  for (const key of ['harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools']) {
     options[key] = { type: 'string' };
   }
   const { values, positionals } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options });
@@ -49,6 +49,11 @@ try {
     return value;
   };
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
+  if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','migrate'].includes(command)) {
+    throw new Error('--no-tool-rewrite and --target-tools apply to load and migrate');
+  }
+  const loadOptions = {rewriteBuiltins:!values['no-tool-rewrite'],
+    ...(optional('target-tools')?{availableTargetTools:optional('target-tools')!.split(',').map(name=>name.trim())}:{})};
   if(command==='rebuild') {
     if(!values.sandbox)throw new Error('Explicit --sandbox is required to execute rebuild declarations');
     console.log(JSON.stringify(await rebuildFromRecovery(required('recovery'),{sandbox:true}),null,2));
@@ -79,7 +84,7 @@ try {
       break;
     }
     case 'save': result = save(store, capture()); break;
-    case 'load': result = load(store, image(), required('into'), harness('target')); break;
+    case 'load': result = load(store, image(), required('into'), harness('target'),loadOptions); break;
     case 'fork': result = fork(store, image(), optional('ref')); break;
     case 'sync': {
       const target = new Store(required('to'));
@@ -129,7 +134,7 @@ try {
       const into = required('into');
       const saved = save(store, capture());
       const transfer = sync(store, target, saved.image, optional('ref'));
-      result = { ...transfer, restored: load(target, saved.image, into, harness('target')) };
+      result = { ...transfer, restored: load(target, saved.image, into, harness('target'),loadOptions) };
       break;
     }
     case 'inspect': result = store.image(store.resolve(image())); break;

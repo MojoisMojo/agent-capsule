@@ -1,0 +1,21 @@
+import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {fileBuffers} from '../src/session-io.ts';
+
+const [runtimeArgument,path]=process.argv.slice(2);
+const runtime=resolve(runtimeArgument);
+const source=(file:string)=>import(pathToFileURL(join(runtime,file)).href);
+const {Session}=await source('packages/core/session/src/index.ts');
+const {SessionLogScanner}=await source('packages/session/session-persistence-jsonl/src/format.ts');
+const chunks=fileBuffers(path);
+const first=chunks.next();
+if(first.done)throw new Error('Oracle requires a native session');
+const boundary=first.value.indexOf(10)+1;
+if(!boundary)throw new Error('Oracle fixture requires a compact native header');
+const scanner=new SessionLogScanner(first.value.subarray(0,boundary),'strict');
+const {type,...header}=JSON.parse(first.value.subarray(0,boundary).toString('utf8'));
+scanner.write(first.value.subarray(boundary));
+for(const bytes of chunks)scanner.write(bytes);
+const scanned=scanner.finish();
+const session=Session.create(header.id,scanned.events,header,scanned.inheritedEventCount);
+console.log(JSON.stringify({events:scanned.events.length,messages:session.deriveMessages().length}));

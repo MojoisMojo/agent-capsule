@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Store, canonical } from './store.ts';
 import { captureSessionSpool } from './adapter.ts';
@@ -11,6 +11,9 @@ import { validatePolicyManifest, verifyReference, type PolicyManifest } from './
 import { inside, relocate, scrubJson } from './paths.ts';
 import { restoreTree, snapshotGit, snapshotTree } from './tree.ts';
 import type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
+import {targetBuiltinTools, type ToolHandoff} from './dialect-stream.ts';
+import {foldMigrationState} from './migration-state.ts';
+import {ToolProvenanceCollector} from './tool-provenance.ts';
 
 export interface SaveOptions {
   harness: Harness;
@@ -33,6 +36,7 @@ export interface CaptureRecords {
   model: RecordValue;
   notes: string[];
   leafId?: string;
+  verifySource?: () => void;
 }
 
 type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'resources' | 'ref' | 'parent'>;
@@ -107,22 +111,28 @@ export function saveCaptureRecords(store: Store, capture: CaptureRecords, option
     if (descriptor !== undefined) closeSync(descriptor);
     rmSync(directory, {recursive:true,force:true});
   }
-  const cleanHeader = scrubJson(capture.header);
+  const cleanHeader = scrubJson({...capture.header,agentGoEnvironment:capture.header.agentGoEnvironment??{version:1,home:homedir()}});
   report.count += cleanHeader.count;
   const cleanModel = scrubJson(capture.model);
   report.count += cleanModel.count;
   // Prompt sections and tool-schema properties have meaningful insertion order.
   const putView = (value: Json) => store.put(Buffer.from(JSON.stringify(value)));
   const viewMessages: string[] = [];
+  const provenance = new ToolProvenanceCollector(capture.harness,cleanHeader.value as RecordValue);
   for (const message of capture.messages) {
     const clean = scrubJson(message);
     report.count += clean.count;
+    provenance.visit(clean.value);
     viewMessages.push(putView(clean.value));
   }
+  const header = cleanHeader.value as RecordValue;
+  const dialect = provenance.finish(header.agentGoToolDialect);
+  if (dialect !== undefined) header.agentGoToolDialect = dialect;
   const workspaceId = snapshotTree(store, cwd, report);
   const resourcesId = options.resources ? snapshotTree(store, resolve(options.resources), report, 'resources') : undefined;
   const git = snapshotGit(store, cwd, report);
   verifySource?.();
+  capture.verifySource?.();
   const policy = report.policyManifest ? store.putJson(report.policyManifest) : undefined;
   const image: Image = {
     kind: 'image', version: 1, harness: capture.harness, harnessVersion: capture.harnessVersion, cwd,
@@ -184,7 +194,12 @@ function encodeId(id: string): string {
   return encoded;
 }
 
-export function load(store: Store, imageOrRef: string, destination: string, target?: Harness) {
+export interface LoadOptions {
+  rewriteBuiltins?: boolean;
+  availableTargetTools?: readonly string[];
+}
+
+export function load(store: Store, imageOrRef: string, destination: string, target?: Harness, options: LoadOptions = {}) {
   const id = store.resolve(imageOrRef);
   store.reachable(id);
   const image = store.image(id);
@@ -196,7 +211,10 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
   const resourceRoot = image.resourceRoot === image.cwd ? cwd : join(into, 'resources');
   const mappings: [string, string][] = [[image.cwd, cwd]];
   if (image.resourceRoot && image.resourceRoot !== image.cwd) mappings.push([image.resourceRoot, resourceRoot]);
-  const head = relocate(store.json<RecordValue>(image.view.header), mappings) as RecordValue;
+  const sourceHead = store.json<RecordValue>(image.view.header);
+  const head = relocate(sourceHead, mappings) as RecordValue;
+  const environment = sourceHead.agentGoEnvironment as RecordValue|undefined;
+  const sourceHome = environment?.version===1&&typeof environment.home==='string'?environment.home:undefined;
   const messages = function* (): Generator<RecordValue> {
     for (const message of image.view.messages) yield relocate(store.json<Json>(message), mappings) as RecordValue;
   };
@@ -218,9 +236,24 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
     nativeHeader = first.value;
   } finally { probe.return(undefined); }
   const sessionId = image.branch ?? String(nativeHeader.id);
+  const crossHarness = harness !== image.harness;
+  const state = crossHarness ? foldMigrationState(nativeRows,image.harness,image.leafId) : undefined;
+  const handoff: ToolHandoff | undefined = crossHarness ? {
+    version:1,sourceHarness:image.harness,targetHarness:harness,workspace:cwd,
+    rewriteBuiltins:options.rewriteBuiltins!==false,availableTargetTools:targetBuiltinTools(harness,options.availableTargetTools),
+    toolMap:[],unavailableMedia:[],state,
+  } : undefined;
+  const provenance = head.agentGoToolDialect as RecordValue | undefined;
+  if (provenance && (provenance.version !== 1 || provenance.harness !== image.harness)) throw new Error('Invalid captured tool dialect provenance');
+  const sourceBuiltinTools = Array.isArray(provenance?.builtins) ? provenance.builtins.map(String) : undefined;
+  const sourceCustomTools = Array.isArray(provenance?.custom) ? provenance.custom.map(String) : undefined;
+  if (crossHarness && !provenance) changes.push('Source tool dialect inferred from the pinned harness and each historical argument schema.');
   const restoredRows = function* (): Generator<RecordValue> {
     if (harness !== image.harness) {
-      yield* convertSessionRows(head, messages(), model, harness, cwd, sessionId, changes);
+      yield* convertSessionRows(head, messages(), model, harness, cwd, sessionId, changes,
+        {...options,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
+          sourceToolProvenance:typeof provenance?.provenance==='string'?provenance.provenance:undefined,
+          sourceArchive:'source-native.jsonl',sourceCwd:image.cwd,sourceHome,pathMappings:mappings,state,handoff});
       return;
     }
     let first = true;
@@ -241,6 +274,8 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
   const sessionPath = join(into, sessionRelative);
   const recovery = { image: id, harness, workspace: cwd, resources: image.resources ? resourceRoot : undefined,
     session: sessionPath, sessionId, model, mappings, changes, redactions: image.redactions, notes: image.notes,
+    ...(handoff ? {handoff,source:{harness:image.harness,image:id,store:store.root,cwd:image.cwd,
+      archive:join(into,'source-native.jsonl'),...(image.leafId?{selectedLeaf:image.leafId}:{})}} : {}),
     ...(image.policy ? {policyManifest:'policy-manifest.json',policyHash:image.policy} : {}) };
   mkdirSync(dirname(into), { recursive: true });
   const staging = join(dirname(into), `.agenti-${randomUUID()}`);
@@ -249,6 +284,12 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
     restoreTree(store, image.workspace, join(staging, 'workspace'));
     if (image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings);
     if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings);
+    if (crossHarness) {
+      const archive = openSync(join(staging,'source-native.jsonl'),'wx',0o600);
+      try {
+        for (const object of image.native) for (const bytes of verifiedObjectBuffers(store.objectPath(object),object)) writeAll(archive,bytes);
+      } finally {closeSync(archive);}
+    }
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
     writeJsonRows(stagedSession, restoredRows());

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { resolve, join, relative, isAbsolute } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const root = resolve(import.meta.dir, '..');
@@ -24,6 +24,7 @@ const imageDefaults = ['DEFAULT_REQUEST_IMAGE_PIXEL_BUDGET', 'DEFAULT_REQUEST_IM
 
 for (const harness of ['pi', 'dsh']) {
   const result = await Bun.build({
+    root,
     entrypoints: [join(root, `integrations/${harness}/index.ts`)],
     target: 'node', format: 'esm', packages: 'external', minify: false,
     plugins: [{ name: 'dsh-projection-source', setup(build) {
@@ -36,6 +37,14 @@ for (const harness of ['pi', 'dsh']) {
   });
   if (!result.success) throw new AggregateError(result.logs, 'Extension build failed');
   let text = await result.outputs[0].text();
+  text = text.replace(/^\/\/ (.+\.[cm]?[jt]s)$/gm, (line, label: string) => {
+    const absolute = resolve(process.cwd(), label);
+    for (const [directory, prefix] of [[root, ''], [resolve(sourceRoot), '@deepseek-ai/deepseek-harness@39163dd/']]) {
+      const local = relative(directory, absolute);
+      if (local && !local.startsWith('..') && !isAbsolute(local)) return `// ${prefix}${local.split('\\').join('/')}`;
+    }
+    return line;
+  });
   text = text.split(resolve(sourceRoot)).join('@deepseek-ai/deepseek-harness@39163dd');
   text = text.replaceAll('../agentmigration-dev/downloads/deepseek-harness/', '@deepseek-ai/deepseek-harness@39163dd/');
   if (text.includes('@deepseek-ai/dsh-llm-pi-ai/src/context.ts')) throw new Error('DSH projection remained an external TypeScript import');

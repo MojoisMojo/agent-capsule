@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { canonical } from './store.ts';
 import type { Harness, Json, RecordValue } from './types.ts';
+import {handoffNotice, rewriteToolMessages, targetBuiltinTools, type ConversionOptions, type ToolHandoff} from './dialect-stream.ts';
+import {MIGRATION_STATE_TYPE} from './migration-state.ts';
 
 const emptyUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const identity = (value: unknown) => createHash('sha256').update(canonical(value)).digest('hex').slice(0, 32);
@@ -38,8 +40,27 @@ function piReplayState(message: RecordValue, source: RecordValue): RecordValue |
   return { response, blocks: replayBlocks };
 }
 
-export function* convertSessionRows(context: RecordValue, sourceMessages: Iterable<RecordValue>, model: RecordValue, target: Harness, cwd: string, sessionId: string, changes: string[]): Generator<RecordValue> {
-  const messages = messagesOf(context, sourceMessages, target);
+export function* convertSessionRows(context: RecordValue, sourceMessages: Iterable<RecordValue>, model: RecordValue, target: Harness, cwd: string, sessionId: string, changes: string[], options: ConversionOptions = {}): Generator<RecordValue> {
+  const crossHarness = options.sourceHarness !== undefined && options.sourceHarness !== target;
+  const handoff: ToolHandoff | undefined = crossHarness ? options.handoff ?? {
+    version:1,sourceHarness:options.sourceHarness!,targetHarness:target,workspace:cwd,
+    rewriteBuiltins:options.rewriteBuiltins!==false,availableTargetTools:targetBuiltinTools(target,options.availableTargetTools),
+    toolMap:[],unavailableMedia:[],...(options.state?{state:options.state}:{}),
+  } : undefined;
+  const rewriting = crossHarness && options.rewriteBuiltins !== false;
+  const input = rewriting ? rewriteToolMessages(sourceMessages,options.sourceHarness!,target,cwd,changes,{...options,handoff}) : sourceMessages;
+  const header = rewriting ? {...context,tools:undefined} as unknown as RecordValue : context;
+  const messages = (function* (): Generator<RecordValue> {
+    yield* messagesOf(header,input,target);
+    if (handoff) {
+      const notice = handoffNotice(handoff);
+      // Host prompt assembly can replace system-owned nodes. A labelled durable
+      // assistant context entry survives that rebuild and remains a save checkpoint.
+      yield {role:'assistant',content:[{type:'text',text:notice}],timestamp:0,stopReason:'stop'};
+      changes.push(`Environment handoff recorded ${handoff.sourceHarness}->${handoff.targetHarness} in ${cwd}.`);
+      if (!handoff.rewriteBuiltins) changes.push('Built-in tool dialect rewriting explicitly disabled for debugging.');
+    }
+  })();
   changes.push('Effective history imported from source projection.', 'Target harness will assemble its current prompt and executable tool loadout.');
   if (target === 'dsh' && typeof context.effectiveSystem === 'string') changes.push('Source prompt section updates folded into their current effective system text.');
   const stamp = '2000-01-01T00:00:00.000Z';
@@ -56,6 +77,11 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
       const id = identity([sessionId, index++]);
       yield { type: 'message', id, parentId, timestamp: stamp, message: next };
       parentId = id;
+    }
+    if (options.state?.todos !== null && options.state?.todos !== undefined) {
+      yield {type:'custom',id:identity([sessionId,MIGRATION_STATE_TYPE]),parentId,timestamp:stamp,
+        customType:MIGRATION_STATE_TYPE,data:options.state as unknown as RecordValue};
+      changes.push('Current checkpoint todo state retained in a Pi custom entry and environment handoff.');
     }
     return;
   }
@@ -115,6 +141,10 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
   }
   if (pendingCalls.size) throw new Error('Historical tool calls remain unresolved');
   if (stepOpen) yield* closeStep();
+  if (options.state?.todos !== null && options.state?.todos !== undefined) {
+    yield event('todo/write',{todos:options.state.todos as unknown as Json});
+    changes.push('Current checkpoint todo state restored as a native DSH todo/write event.');
+  }
   yield event('turn/end', { turn: 1, reason: { kind: 'completed' } });
   changes.push('Pi tool-call argument objects encoded as DSH JSON strings.',
     'Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation.');

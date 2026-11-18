@@ -19,6 +19,7 @@
         "@deepseek-ai/dsh-brand": "*",
         "@deepseek-ai/dsh-llm": "*",
         "@deepseek-ai/dsh-session": "*",
+        "@deepseek-ai/dsh-system-prompt": "*",
         "@earendil-works/pi-coding-agent": ">=1.5.2",
       },
       "optionalPeers": [
@@ -28,6 +29,7 @@
         "@deepseek-ai/dsh-brand",
         "@deepseek-ai/dsh-llm",
         "@deepseek-ai/dsh-session",
+        "@deepseek-ai/dsh-system-prompt",
         "@earendil-works/pi-coding-agent",
       ],
     },
