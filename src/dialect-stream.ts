@@ -105,7 +105,10 @@ export function* rewriteToolMessages(messages: Iterable<RecordValue>, source: Ha
           if (((sourceNames && !sourceNames.has(String(block.name))) || customNames.has(String(block.name)))
             && !/delete|destroy|erase|wipe|sudo|deploy|permission/i.test(String(block.name))) {
             if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be a JSON object');
-            mapping = {source,target,sourceName:String(block.name),operation:'custom',category:'custom',
+            if ((source==='codex'||target==='codex')&&!targetNames.includes(String(block.name))) {
+              mapping={source,target,sourceName:String(block.name),operation:'source-only',category:'unmappable',calls:[],
+                visibleText:'Source-only tool '+String(block.name)+' '+JSON.stringify(args),audit:['Source registration is unavailable on this receiver.'],result:{kind:'passthrough'}};
+            } else mapping = {source,target,sourceName:String(block.name),operation:'custom',category:'custom',
               calls:[{name:String(block.name),args:args as RecordValue}],audit:['Explicit custom tool provenance retained.'],result:{kind:'passthrough'}};
           } else {
             const paths = args && typeof args==='object'&&!Array.isArray(args)

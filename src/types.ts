@@ -1,6 +1,6 @@
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type RecordValue = { [key: string]: Json };
-export type Harness = 'pi' | 'dsh';
+export type Harness = 'pi' | 'dsh' | 'codex';
 
 export interface Capture {
   harness: Harness;
@@ -27,6 +27,9 @@ export interface TreeNode {
 export interface HostPlatform { os: string; arch: string }
 
 export interface Image {
+  workspaceMode?: import("./workspace-mode.ts").WorkspaceMode;
+  workflow?: {source:string;sourceTurns:number;selectedTurns:number[];foldedToolResults:number};
+  externalServices?: import('./external-services.ts').ExternalService[];
   platform?: HostPlatform;
   kind: 'image';
   version: 1;

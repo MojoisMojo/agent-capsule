@@ -140,3 +140,20 @@ The 1,000-round native command probe covers four directions with 1,001 historica
 The rewriter processes one projected message/result at a time. Its pending-call map stores active call correspondence and lightweight descriptors, and source output bodies are consumed from the disk spool. It emits target tool arguments before results, carries target-native error flags and aligns replay-envelope blocks with rewritten assistant content. JSON property order is retained for existing prompt/tool-schema properties. The handoff records the host switch, receiving workspace and active tool correspondence, and directs new calls to the current advertised schemas.
 
 Malformed argument JSON fails before target publication. Unavailable host tools retain readable sanitized history and an audit. Audit strings contain tool identity/action, with original argument/output data retained through their dedicated sanitized history representation. Negative regressions cover malformed argument JSON, unknown high-risk host operations and unrecognized result envelopes. [Streaming implementation](../src/dialect-stream.ts) · [Dialect regressions](../test/tool-dialects.test.ts)
+
+## Codex CLI 0.135.0
+
+The official executable emits Responses API history. A JSON function invocation has a string-valued `arguments`, a name and a `call_id`. A custom `apply_patch` invocation carries its complete LF-delimited patch in `input`. Each result refers to the original call ID. An explicit namespace qualifies a function name before dialect matching. Dynamic tools come from `session_meta.dynamic_tools`. [Pinned protocol](https://github.com/openai/codex/blob/4daceea869704f9f35e0a3949fc34711ef978a4e/codex-rs/protocol/src/models.rs)
+
+| Source contract | Receiving history | Preserved semantics |
+| --- | --- | --- |
+| Codex `exec_command({cmd,workdir?})` | Pi `bash({command})` or DSH `bash({command,description,workdir?})` | The command and working directory survive. Yield intervals, output caps and source permission requests are historical attributes. |
+| Codex `apply_patch`, Add File | Pi `write({path,content})` or DSH `write({file_path,content})` | Each payload line appends one LF, including the final added line. |
+| Codex `apply_patch`, Update File | Native `bash` running Node, projected from parsed patch chunks | Matches ordered context, section anchors, trailing whitespace, Unicode punctuation and end-of-file anchors. Computes all replacements against the original file. Supports moving the resulting file. |
+| Codex `apply_patch`, Delete File | Native `bash` with a quoted pathname | Preserves file-operation order in multi-file patches. The original result covers the complete patch. |
+| Pi / DSH `read`, `write` | Codex `exec_command` | A 1-based line range uses sed. A complete write creates parent directories and writes literal UTF-8 through Node. |
+| Pi / DSH `edit`, `grep`, `find` / `glob`, `bash` | Codex `exec_command` | Source-specific replacement transactions, search commands and shell cwd come from the existing Pi / DSH translators. The receiver supplies Node and ripgrep for histories that reference them. |
+| DSH `todo_write` | Readable task snapshot and handoff | Active progress survives as context. |
+| Codex terminal handles, interactive shell options, goals, approvals, web tools and unregistered dynamic tools | Readable history, archived source-native record, change in recovery report | The receiver uses its own runtime handles, service permissions and tool definitions. |
+
+When one native patch becomes several target calls, result IDs derive from the original call ID and the file-operation ordinal. The retained source output describes the whole patch. Translation records this scope in the recovery report. A syntactically invalid successful call prevents publication. A failed source operation with schema-invalid arguments can travel as a readable failure with the originating record. [Implementation and real resume experiment](reports/codex-migration.md)

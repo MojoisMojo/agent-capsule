@@ -1,0 +1,214 @@
+import {groupCodexCalls} from './codex-calls.ts';
+import {closeSync, existsSync, realpathSync,renameSync, openSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
+import {homedir} from 'node:os';
+import {inside} from './paths.ts';
+import {assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeJsonRows,writeAll} from './session-io.ts';
+import type {CaptureSpool} from './session-spool.ts';
+import type {Json, RecordValue} from './types.ts';
+
+export const CODEX_VERSION = '0.135.0';
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function codexId(id: string): string {
+  if (uuid.test(id)) return id;
+  const hex = createHash('sha256').update('agent-go/codex/session/'+id).digest('hex');
+  return [hex.slice(0,8),hex.slice(8,12),'8'+hex.slice(13,16),'a'+hex.slice(17,20),hex.slice(20,32)].join('-');
+}
+
+// Canonicalize existing ancestor links before creating a recovery directory.
+export function isolatedCodexDestination(destination:string):void {
+  let path=resolve(destination);
+  const suffix:string[]=[];
+  while(!existsSync(path)){suffix.unshift(basename(path));path=dirname(path);}
+  const target=join(realpathSync(path),...suffix);
+  for(const root of [join(homedir(),'.codex'),process.env.CODEX_HOME].filter((s):s is string=>!!s&&isAbsolute(s))) {
+    if(inside(existsSync(root)?realpathSync(root):root,target))
+      throw new Error('Choose an isolated destination outside the active Codex home');
+  }
+}
+
+export function codexSessionPath(id:string,timestamp:unknown):string {
+  const instant=new Date(typeof timestamp==='string'||typeof timestamp==='number'?timestamp:0);
+  const iso=Number.isNaN(+instant)?codexTimestamp:instant.toISOString();
+  return join('state','codex','sessions',iso.slice(0,4),iso.slice(5,7),iso.slice(8,10),
+    'rollout-'+iso.slice(0,19).replaceAll(':','-')+'-'+id+'.jsonl');
+}
+
+export class CodexRolloutError extends Error {
+  constructor(public code: string, detail: string) { super(code+' '+detail); this.name='CodexRolloutError'; }
+}
+function reject(code: string, detail: string): never {throw new CodexRolloutError(code,detail);}
+function record(value: unknown): value is RecordValue {return value!==null && typeof value==='object' && !Array.isArray(value);}
+function field(row: RecordValue, key: string): string {
+  const value=row[key];
+  if(typeof value!=='string') reject('CODEX_INVALID_FIELD',key);
+  return value;
+}
+export function validateCodexRow(row: unknown, first: boolean): RecordValue {
+  if(!record(row)||typeof row.timestamp!=='string'||!Number.isFinite(Date.parse(row.timestamp))||!record(row.payload)) reject('CODEX_INVALID_ENVELOPE','timestamp and payload required');
+  const p=row.payload;
+  if(first) {
+    if(row.type!=='session_meta'||!uuid.test(field(p,'id'))||!field(p,'cwd')||!field(p,'originator')||!field(p,'timestamp')) reject('CODEX_INVALID_HEADER','expected rollout session_meta');
+    if(p.cli_version!==CODEX_VERSION) reject('CODEX_UNSUPPORTED_VERSION',String(p.cli_version));
+  } else if(!['response_item','compacted','turn_context','event_msg'].includes(String(row.type))) reject('CODEX_UNKNOWN_ROLLOUT_ITEM',String(row.type));
+  if(row.type==='event_msg'&&!observedEvents.has(String(p.type)))reject('CODEX_UNSUPPORTED_EVENT',String(p.type));
+  if(row.type==='response_item'&&!['message','reasoning','function_call','custom_tool_call','function_call_output','custom_tool_call_output'].includes(String(p.type)))
+    reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
+  return p;
+}
+const observedEvents = new Set(('task_started turn_started task_complete turn_complete token_count agent_message user_message agent_reasoning agent_reasoning_raw_content context_compacted exec_command_begin exec_command_end exec_command_output_delta terminal_interaction patch_apply_begin patch_apply_end turn_diff item_started item_completed plan_update warning error stream_error turn_aborted web_search_begin web_search_end mcp_tool_call_begin mcp_tool_call_end view_image_tool_call agent_reasoning_section_break agent_message_delta model_reroute thread_name_updated').split(' '));
+
+function project(p:RecordValue,pending:Map<string,string>,emit:(value:RecordValue)=>void) {
+  const time=0;
+  if(p.type==='message') {
+    const role=field(p,'role');
+    if(!['user','assistant','developer','system'].includes(role)||!Array.isArray(p.content))reject('CODEX_INVALID_MESSAGE',role);
+    const content=p.content.map(item=>{
+      if(!record(item))reject('CODEX_INVALID_CONTENT','expected object');
+      if(['input_text','output_text'].includes(String(item.type)))return {type:'text',text:field(item,'text')};
+      if(item.type==='input_image')return item;
+      return reject('CODEX_UNKNOWN_CONTENT',String(item.type));
+    });
+    emit({role:role==='developer'?'system':role,content,timestamp:time,...(role==='assistant'?{stopReason:'stop'}:{})});
+  } else if(p.type==='reasoning'){
+    if(!Array.isArray(p.summary))reject('CODEX_INVALID_REASONING','expected summary');
+    const summary=p.summary.map(item=>record(item)?field(item,'text'):reject('CODEX_INVALID_REASONING','summary text')).join('\n');
+    emit({role:'assistant',content:[{type:'thinking',thinking:summary,codexReasoning:p}],timestamp:time,stopReason:'stop'});
+  } else if(p.type==='function_call'||p.type==='custom_tool_call') {
+    const id=field(p,'call_id'),name=field(p,'name');
+    if(pending.has(id))reject('CODEX_DUPLICATE_CALL',id);
+    let args:unknown;
+    if(p.type==='custom_tool_call') args={input:field(p,'input')};
+    else try {args=JSON.parse(field(p,'arguments'));} catch {reject('CODEX_MALFORMED_ARGUMENTS',name);}
+    if(!record(args))reject('CODEX_MALFORMED_ARGUMENTS',name);
+    const qualified=typeof p.namespace==='string'?p.namespace+'.'+name:name;
+    pending.set(id,qualified);
+    emit({role:'assistant',content:[{type:'toolCall',id,name:qualified,arguments:args}],timestamp:time,stopReason:'toolUse'});
+  } else if(p.type==='function_call_output'||p.type==='custom_tool_call_output') {
+    const id=field(p,'call_id'),name=pending.get(id);
+    if(!name)reject('CODEX_UNPAIRED_OUTPUT',id);
+    pending.delete(id);
+    const result=p.output;
+    const content=typeof result==='string'?[{type:'text',text:result}]:Array.isArray(result)?result.map(block=>record(block)&&['input_text','output_text'].includes(String(block.type))?{type:'text',text:field(block,'text')}:block):reject('CODEX_INVALID_OUTPUT',id);
+    const isError=typeof result==='string'&&(/(?:Process exited with code |^Exit code: )(?!0\b)-?\d+/m.test(result)||/^apply_patch verification failed/.test(result));
+    emit({role:'toolResult',toolName:name,toolCallId:id,content,isError,timestamp:time});
+  } else reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
+}
+
+export function captureCodexSpool(session: string, directory: string): CaptureSpool {
+  const sourceStamp=stamp(session), nativePath=join(directory,'native.jsonl'),messagesPath=join(directory,'messages.jsonl');
+  const headerPath=join(directory,'header.json'),modelPath=join(directory,'model.json');
+  const native=openSync(nativePath,'wx',0o600);
+  let messages=openSync(messagesPath,'wx',0o600);
+  const pending=new Map<string,string>();
+  const notes=['Official Codex '+CODEX_VERSION+' rollout. Receiver supplies executable tools and authorization.'];
+  let header:RecordValue|undefined, model:RecordValue={}, openTurn=false;
+  const emit=(row:RecordValue)=>writeAll(messages,JSON.stringify(row)+'\n');
+
+  try {
+    for(const row of rowsFromFile(session)) {
+      const p=validateCodexRow(row,!header);
+      writeAll(native,JSON.stringify(row)+'\n');
+      if(row.type==='session_meta') {
+        const dynamic=Array.isArray(p.dynamic_tools)?p.dynamic_tools.filter(record).map(tool=>String(tool.name)):[];
+        const base=record(p.base_instructions)?field(p.base_instructions,'text'):'';
+        const sessions=dirname(dirname(dirname(dirname(resolve(session)))));
+        header={systemPrompt:base,...(sessions.endsWith('/sessions')?{agentGoCodexHome:dirname(sessions)}:{}),agentGoToolDialect:{version:1,harness:'codex',provenance:'pinned-rollout',builtins:['apply_patch','exec_command','shell_command','shell','write_stdin','update_plan','view_image','get_goal','create_goal','update_goal','request_user_input','tool_search','web_search'],custom:dynamic}};
+        model={provider:p.model_provider??'openai',api:'openai-responses'};
+      } else if(row.type==='turn_context') {
+        model={...model,modelId:field(p,'model'),...(p.effort?{effort:p.effort}:{})};
+      } else if(row.type==='response_item') project(p,pending,emit);
+      else if(row.type==='compacted') {
+        if(!Array.isArray(p.replacement_history))reject('CODEX_LEGACY_COMPACTION','no explicit replacement history');
+        closeSync(messages);messages=openSync(messagesPath,'w',0o600);pending.clear();
+        for(const item of p.replacement_history)if(record(item))project(item,pending,emit);else reject('CODEX_INVALID_COMPACTION','invalid replacement');
+      } else {
+        const kind=field(p,'type');
+        if(!observedEvents.has(kind))reject('CODEX_UNSUPPORTED_EVENT',kind);
+        if(kind==='task_started'||kind==='turn_started')openTurn=true;
+        if(['task_complete','turn_complete','turn_aborted'].includes(kind))openTurn=false;
+      }
+    }
+    if(!header)reject('CODEX_INVALID_HEADER','empty rollout');
+    if(openTurn||pending.size)reject('CODEX_UNFLUSHED_TURN','complete or cancel the active turn before saving');
+    assertStamp(session,sourceStamp);
+    writeFileSync(headerPath,JSON.stringify(header),{mode:0o600});
+    writeFileSync(modelPath,JSON.stringify(model),{mode:0o600});
+  } finally {closeSync(native);closeSync(messages);}
+  const grouped=join(directory,'grouped.jsonl');
+  writeJsonRows(grouped,groupCodexCalls(rowsFromFile(messagesPath)));
+  renameSync(grouped,messagesPath);
+  return {version:1,harness:'codex',harnessVersion:CODEX_VERSION,directory,nativePath,messagesPath,headerPath,modelPath,notes,sourceStamp,
+    memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'disk-backed',metadata:'surface positions, validator coordinates and v1 object identifiers'}};
+}
+
+// Codex also represents host instructions/environment as role=user response items.
+// Only the UI UserMessageEvent identifies a submitted user turn for distillation.
+export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<RecordValue> {
+  let first=true,active=false;
+  const pending=new Map<string,string>();
+  for(const row of rows){
+    const item=validateCodexRow(row,first);first=false;
+    if(row.type==='event_msg'&&item.type==='user_message'){
+      if(pending.size)reject('CODEX_UNFLUSHED_TURN','new teaching turn with outstanding tools');
+      if([item.images,item.local_images].some(images=>Array.isArray(images)&&images.length))
+        reject('CODEX_TEACHING_MEDIA','choose a text-only teaching checkpoint');
+      active=true;
+      yield {role:'user',content:[{type:'text',text:field(item,'message')}],timestamp:0};
+    }else if(row.type==='event_msg'&&['task_complete','turn_complete','task_started','turn_started','turn_aborted'].includes(String(item.type))){
+      if(pending.size)reject('CODEX_UNFLUSHED_TURN','incomplete teaching tool lifecycle');
+      if(active&&item.type==='turn_aborted')yield {role:'abortedCodexTurn',content:[]};
+      active=false;
+    }else if(active&&row.type==='response_item'){
+      if(item.type==='reasoning'||item.type==='message'&&item.role!=='assistant')continue;
+      const emitted:RecordValue[]=[];
+      project(item,pending,message=>emitted.push(message));
+      yield* emitted;
+    }
+  }
+  if(pending.size)reject('CODEX_UNFLUSHED_TURN','incomplete teaching tool lifecycle');
+}
+
+export const codexTimestamp='2000-01-01T00:00:00.000Z';
+export function codexRecord(type:string,payload:RecordValue):RecordValue {return {timestamp:codexTimestamp,type,payload};}
+export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,sessionId:string,changes:string[]):Generator<RecordValue> {
+  yield codexRecord('session_meta',{id:codexId(sessionId),timestamp:codexTimestamp,cwd,originator:'codex_exec',cli_version:CODEX_VERSION,source:'exec'});
+  const pending=new Map<string,string>();
+  for(const message of messages) {
+    const role=String(message.role);
+    const content:Json=typeof message.content==='string'?[{type:'text',text:message.content}]:message.content;
+    if(!Array.isArray(content))reject('CODEX_INVALID_MESSAGE',role);
+    if(role==='toolResult') {
+      const id=field(message,'toolCallId'), kind=pending.get(id);
+      if(!kind)reject('CODEX_UNPAIRED_OUTPUT',id);
+      pending.delete(id);
+      const output=content.map(block=>record(block)&&block.type==='text'?String(block.text):JSON.stringify(block)).join('\n');
+      yield codexRecord('response_item',{type:kind+'_output',call_id:id,output});continue;
+    }
+    let texts:Json[]=[];
+    function* flush(){if(texts.length){yield codexRecord('response_item',{type:'message',role:role==='system'?'developer':role,content:texts});texts=[];}}
+    for(const block of content) {
+      if(!record(block))reject('CODEX_INVALID_CONTENT','expected object');
+      if(block.type==='text')texts.push({type:role==='assistant'?'output_text':'input_text',text:field(block,'text')});
+      else if(block.type==='toolCall') {
+        yield* flush();
+        const name=field(block,'name'),id=field(block,'id'),args=block.arguments;
+        const kind=name==='apply_patch'?'custom_tool_call':'function_call';
+        pending.set(id,kind);
+        yield codexRecord('response_item',{type:kind,name,call_id:id,...(kind==='custom_tool_call'&&record(args)?{input:field(args,'input')}:{arguments:JSON.stringify(args)})});
+      } else if(block.type==='thinking') {
+        yield* flush();
+        if(record(block.codexReasoning))yield codexRecord('response_item',block.codexReasoning);
+        else {
+          const summary=typeof block.thinking==='string'?block.thinking:'';
+          if(summary)texts.push({type:'output_text',text:'[Imported reasoning summary]\n'+summary});
+          changes.push('Original provider reasoning metadata stays in source-native.jsonl. Readable summary retained.');
+        }
+      } else reject('CODEX_UNKNOWN_CONTENT',String(block.type));
+    }
+    yield* flush();
+    if(role==='user')yield codexRecord('event_msg',{type:'user_message',message:content.map(part=>record(part)?String(part.text??''):'').join('\n'),local_images:[],text_elements:[]});
+  }
+  if(pending.size)reject('CODEX_UNFLUSHED_TURN','unresolved imported call');
+}

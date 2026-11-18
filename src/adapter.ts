@@ -1,3 +1,4 @@
+import {captureCodexSpool} from './codex-rollout.ts';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,9 +10,14 @@ import { rowsFromFile } from './session-io.ts';
 
 export function captureSessionSpool(harness: Harness, runtime: string, session: string, leafId?: string): CaptureSpool {
   const worker = fileURLToPath(new URL('./worker.ts', import.meta.url));
-  const root = resolve(runtime);
+
   const directory = mkdtempSync(join(tmpdir(), 'agent-go-capture-'));
   try {
+    if (harness === 'codex') {
+      if (leafId) throw new Error('Codex rollouts have a linear history and do not accept --leaf');
+      return captureCodexSpool(resolve(session), directory);
+    }
+    const root = resolve(runtime);
     const output = execFileSync(
       process.execPath,
       [

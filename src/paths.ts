@@ -47,7 +47,7 @@ export function relocateText(text: string, mappings: [string, string][]): string
   const pattern = ordered.map(([from]) => from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   return text.replace(new RegExp(pattern, 'g'), (match: string, offset: number) => {
     const next = text[offset + match.length];
-    if (next && !/[/\\\s"'`)\]},:;]/.test(next)) return match;
+    if (next && !/[/\\\s"'`)\]},:;<]/.test(next)) return match;
     return ordered.find(([from]) => from === match)![1];
   });
 }

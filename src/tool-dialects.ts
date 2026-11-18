@@ -1,3 +1,4 @@
+import {CODEX_UPDATE_PROGRAM,parseCodexPatch} from './codex-patch.ts';
 import {isAbsolute, resolve} from 'node:path';
 import {scrubJson} from './paths.ts';
 import {PI_EDIT_PROGRAM} from './tool-dialects-edit.ts';
@@ -36,6 +37,7 @@ export const BUILTIN_TOOL_MAP = [
 ] as const;
 
 const defaultTools: Record<Harness, readonly string[]> = {
+  codex: ['exec_command','apply_patch','write_stdin','update_plan','view_image'],
   pi: ['read','bash','edit','write'],
   dsh: ['read','read_image','write','edit','bash','grep','glob','todo_write','working_directory'],
 };
@@ -51,6 +53,7 @@ const dshBuiltins = new Set([
   ...DSH_BUILTIN_SIGNATURES.map(signature=>signature.name),
 ]);
 export function builtinSourceNames(harness: Harness): readonly string[] {
+  if(harness==='codex')return [...defaultTools.codex,'shell','shell_command'];
   return [...(harness==='pi'?piBuiltins:dshBuiltins)];
 }
 
@@ -221,7 +224,7 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
   const args = argumentsObject(input);
   const mapping: BuiltinCallMapping = {source,target,sourceName:name,operation:name,category:'semantic',calls:[],audit:[],result:{kind:'passthrough'}};
   const available = options.availableTargetTools ?? defaultTools[target];
-  const builtin = (source === 'pi' ? piBuiltins : dshBuiltins).has(name);
+  const builtin = builtinSourceNames(source).includes(name);
   if (source === target) return {...mapping,calls:[{name,args}]};
   if (!builtin) {
     if (available.includes(name)) return {...mapping,category:'custom',calls:[{name,args}]};
@@ -239,9 +242,73 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
     mapping.audit.push(`Mapped ${source}.${name} to ${target}.${tool}.`);
     return mapping;
   };
-  if (args.sandbox_permissions !== undefined || args.justification !== undefined) {
+  if (source!=='codex' && (args.sandbox_permissions !== undefined || args.justification !== undefined)) {
     optionalString(args,'sandbox_permissions');optionalString(args,'justification');
     mapping.audit.push('Historical escalation fields remain source history and do not grant target authorization.');
+  }
+  if (source==='codex') {
+    if(name==='exec_command'||name==='shell_command'||name==='shell'){
+      const command=name==='exec_command'?string(args,'cmd'):name==='shell_command'?string(args,'command'):
+        Array.isArray(args.command)&&args.command.every(value=>typeof value==='string')?argvCommand(args.command as string[]):undefined;
+      if(!command)throw new Error('Invalid Codex shell invocation');
+      // The Rust Option fields accept null; empty justification is a legal string.
+      const present=Object.fromEntries(Object.entries(args).filter(([,value])=>value!==null));
+      const workdir=present.workdir===undefined?undefined:string(present,'workdir',true)||undefined;
+      const shell=present.shell===undefined?undefined:string(present,'shell',true)||undefined;
+      const login=optionalBoolean(present,'login');
+      if(optionalBoolean(present,'tty'))return unavailable(mapping,args,'Interactive terminal handles remain on the source host.');
+      for(const field of ['justification','sandbox_permissions'])if(present[field]!==undefined)string(present,field,true);
+      if(present.prefix_rule!==undefined&&(!Array.isArray(present.prefix_rule)||!present.prefix_rule.every(arg=>typeof arg==='string')))throw new Error('Invalid Codex prefix_rule');
+      for(const field of ['max_output_tokens','yield_time_ms'])if(present[field]!==undefined&&
+        (typeof present[field]!=='number'||!Number.isSafeInteger(present[field])||Number(present[field])<0))throw new Error('Invalid Codex '+field);
+      if(shell&&!/^(?:(?:\/usr)?\/bin\/)?(?:sh|bash|zsh|dash|ksh)$/.test(shell))
+        return unavailable(mapping,args,'The explicitly selected source shell requires its own target-native installation.');
+      let script=command;
+      if(shell)script=argvCommand([shell,login===false?'-c':'-lc',command]);
+      else if(login!==undefined)mapping.audit.push('Codex selected the source user shell. Target-native bash supplies its own initialization environment.');
+      const translated=target==='dsh'?{command:script,description:'Imported Codex command',...(workdir?{workdir}:{})}
+        :{command:workdir?'cd -- '+quoteToolShellArgument(workdir)+' || exit 1\n'+script:script};
+      mapping.audit.push('Source output quota, wait interval and permissions belong to the recorded invocation.');
+      return emit('bash',translated,'codex-exec');
+    }
+    if(name==='apply_patch') {
+      const files=parseCodexPatch(string(args,'input'));
+      for(const file of files){
+        const key=target==='pi'?'path':'file_path';
+        if(file.kind==='Add')mapping.calls.push({name:'write',args:{[key]:file.path,content:file.content}});
+        else if(file.kind==='Delete')mapping.calls.push({name:'bash',args:{command:argvCommand(['rm','--',file.path]),...(target==='dsh'?{description:'Imported file deletion'}:{})}});
+        else {
+          const command=argvCommand(['node','-e',CODEX_UPDATE_PROGRAM,'--',JSON.stringify(file)]);
+          mapping.calls.push({name:'bash',args:{command,...(target==='dsh'?{description:'Apply imported Codex patch hunks'}:{})}});
+
+        }
+      }
+      if(mapping.calls.some(call=>!available.includes(call.name)))return unavailable(mapping,args,'The target has disabled a tool required by this patch.');
+      mapping.audit.push('Parsed native Codex patch. File and hunk order retained; historical result describes the whole source patch. Anchored, fuzzy and end-of-file updates use Node through target-native bash.');
+      return mapping;
+    }
+    return unavailable(mapping,args,'This Codex tool relies on its source host state. Use the receiving tool catalog.');
+  }
+  if(target==='codex'){
+    const native=(command:string)=>emit('exec_command',{cmd:command},'codex-exec');
+    if(name==='read'||name==='write'){
+      const path=string(args,source==='pi'?'path':'file_path');
+      if(name==='write'){
+        const script="const fs=require('node:fs'),p=process.argv[1];fs.mkdirSync(require('node:path').dirname(p),{recursive:true});fs.writeFileSync(p,process.argv[2],'utf8')";
+        return native(argvCommand(['node','-e',script,'--',path,string(args,'content',true)]));
+      }
+      const offset=optionalNumber(args,'offset')??1,limit=optionalNumber(args,'limit');
+      if(!Number.isSafeInteger(offset)||limit!==undefined&&!Number.isSafeInteger(limit))throw new Error('Invalid read window');
+      return native(argvCommand(['sed','-n',String(offset)+','+(limit===undefined?'$':offset+limit-1)+'p',path]));
+    }
+    // Reuse the source-specific normalization and normalized shell fallbacks,
+    // including simultaneous Pi edits and DSH replace_all semantics.
+    const bridge=translateBuiltinCall(source,source==='pi'?'dsh':'pi',name,args,{...options,availableTargetTools:['bash']});
+    if(bridge.category!=='semantic')return {...bridge,target};
+    if(bridge.calls.length!==1||bridge.calls[0].name!=='bash')return unavailable(mapping,args,'No Codex equivalent for this operation.');
+    const shell=bridge.calls[0].args,workdir=optionalString(shell,'workdir');
+    mapping.audit.push(...bridge.audit,'Codex exec_command retains the original command and the source result.');
+    return emit('exec_command',{cmd:string(shell,'command'),...(workdir?{workdir}:{})},'codex-exec');
   }
   const escalation = source === 'dsh' ? ['sandbox_permissions','justification'] : [];
   if (name === 'read') {

@@ -32,6 +32,8 @@ export function* appendPlatformNotice(rows: Iterable<RecordValue>, notice: strin
     yield {type:'message', id, parentId:leaf, timestamp:'2000-01-01T00:00:00.000Z',
       message:{role:'assistant',content, api:'openai-completions',provider,model:modelId,stopReason:'stop',timestamp:0,
         usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost}}};
+  } else if(harness==='codex') {
+    yield {timestamp:'2000-01-01T00:00:00.000Z',type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:notice}]}};
   } else {
     turn++;
     const step = 1;

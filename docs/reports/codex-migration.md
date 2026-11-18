@@ -1,0 +1,81 @@
+# Moving an official Codex CLI session
+
+Agent Go reads a completed Codex rollout, captures the workspace and writes a resumable session under an isolated receiver-owned Codex home. A same-harness restore retains the upstream event stream. Pi and DeepSeek Harness imports construct target-native events from the effective conversation. Save, load and conversion complete locally.
+
+## Runtime and source
+
+The executable is pinned to `@openai/codex@0.135.0`, upstream commit `4daceea869704f9f35e0a3949fc34711ef978a4e`. The macOS fixture installed the official package with an isolated npm prefix and compared its executable against the SHA-256 of the native tarball member. [Official source](https://github.com/openai/codex/tree/4daceea869704f9f35e0a3949fc34711ef978a4e)
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Official launcher tarball | `58ad17eb08ad645c967abfcaa233be391a0bda432f9b3c9bcf4c6c66d0b8fba7` |
+| Darwin x64 native tarball | `0d1413b2ef4114382cc185bc8adb44ebf146ed4aa8a8d69b097e5f5505e639e2` |
+| Darwin x64 executable | `891916b913d584562c132428939bab58fd09c57d5c607ffd44ef7df8b68a2692` |
+| Linux x64 native tarball | `015b01a54ed3495190bba391096791949b68c60e0f147a88c389a042cbaacbbf` |
+| Linux x64 executable | `4f2033dede4ba85eafa504928d1fe089c1da2a21a2bfdad17f6e6c8c6fded6bb` |
+
+## From rollout to next request
+
+A rollout normally lives in `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread-id>.jsonl`. Its first `session_meta` contains the UUID, version, source cwd and base instructions. The file then interleaves three kinds of state.
+
+- `response_item` contains the model-visible messages, reasoning envelopes and paired function or custom tool I/O. Developer instructions and environment context are themselves messages. A custom patch carries raw patch text.
+- `turn_context` records durable settings, including model, cwd and permission context. `event_msg` contains UI and turn-lifecycle events. The capture checks for unmatched calls and open turns at end of input.
+- A `compacted` record with `replacement_history` resets the effective projected conversation. The native stream retains both sides of the boundary. An unrecognized version, critical event or compaction without an explicit replacement raises a named error before ref publication. [Rollout types](https://github.com/openai/codex/blob/4daceea869704f9f35e0a3949fc34711ef978a4e/codex-rs/protocol/src/protocol.rs)
+
+Each Responses item carries one invocation. For Chat-style targets Agent Go groups overlapping invocations in one assistant message, waits for all corresponding results, and spools early results to disk. A call arriving between two results stays in its open group. The grouping pass also handles source-only tools that become readable notes in the target history.
+
+The adapter reads JSONL by bounded record, writes spool files and retains outstanding call IDs until their results arrive. Same-harness restore preserves native record order and rewrites captured workspace and Codex-home references, including XML environment messages. An explicit fork receives a new UUID. A foreign-harness import encodes developer, user, assistant and tool messages into Responses items and appends a target-tool handoff. Provider-specific reasoning metadata remains in the source archive. [Rollout adapter](../../src/codex-rollout.ts) · [Tool dialect contracts](../BUILTIN-TOOL-DIALECTS.md)
+
+Codex discovers project instructions while assembling the next request. The native probe creates a Git workspace with a project-local `AGENTS.md` and checks its exact instruction in the HTTP request. It then resumes the relocated UUID by using the generated home, the restored workspace and the same receiver-controlled provider settings. [Native probe](../../benchmark/probes/codex-equivalence.ts)
+
+## Capture and resume
+
+The paths below assume a completed session in `$ROLLOUT`, its original Git working directory in `$PROJECT` and an installed Codex CLI 0.135.0.
+
+```sh
+agent-go save --harness codex --session "$ROLLOUT" --workspace "$PROJECT" --store ./image-store --ref review
+agent-go load review --store ./image-store --into ./restored --target codex
+state=$(cd ./restored && pwd)
+thread=$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1])).sessionId)' "$state/recovery.json")
+(cd "$state/workspace" && CODEX_HOME="$state/state/codex" codex resume "$thread")
+```
+
+Configure the selected receiver's provider or sign in to its isolated Codex home before a live turn. Migration captures the native rollout and explicitly selected files. The receiver supplies authentication, model availability and executable tools.
+
+## Teaching session export
+
+Codex uses the user role for both submitted prompts and host-generated material such as the workspace environment. Distillation counts actual `event_msg.user_message` submissions. It re-emits complete selected turns, omits opaque reasoning ciphertext and unselected source records, and generates a fresh native UUID. The original image ID is a lineage label outside the template's reachable object graph. A `--deny-terms` audit can verify that a private draft phrase is absent from the exported closure.
+
+## Comparing original and restored HTTP
+
+A loopback Responses provider returns a fixed patch call, a fixed foreground shell call and assistant completions. The official executable parses those responses and executes the real tool implementations inside `srt`. The test captures the complete HTTP JSON body before each response. Source investigation creates `source.txt` with native `apply_patch`. Each receiver's next `exec_command` reads that file and creates `verified.txt`. The assertion compares file bytes and the resumed thread ID at every destination.
+
+| Independent Darwin x64 and Linux x64 runs | Observed outcome |
+| --- | --- |
+| Restored model view after replacing workspace and Codex-home roots | Equal, including `instructions`, `input`, `tools`, model parameters and prompt cache key |
+| Complete body with two independently initialized installations | Different in the installation UUID carried in `client_metadata.x-codex-installation-id` |
+| Complete body with the same synthetic installation identity provisioned on both fixtures | Equal after the two path substitutions |
+| Provider requests during save and load | 0 |
+| Target file produced by native tool | `verified.txt` contains `SAPPHIRE` followed by LF |
+
+The native request experiment uses deterministic Replay. The comparison includes the original failed XML-cwd round trip and the subsequent successful trials. The reference fixture distinguishes an install-scoped identifier from model-visible content and from the resumable session UUID. [Hash-bound evidence](../../benchmark/capabilities/codex-equivalence.json)
+
+Reproduce in a fresh fixture directory. The sandbox allows the macOS `/etc` symlink so Codex can perform its managed configuration lookup. The script requires a loopback listener for its local provider.
+
+```sh
+root=$(pwd)
+tools=$(mktemp -d)
+output=$(mktemp -d)
+npm install --prefix "$tools" --ignore-scripts --no-audit --no-fund @openai/codex@0.135.0
+platform=$(node -p 'process.platform')
+case "$platform" in
+  darwin) triple=x86_64-apple-darwin ;;
+  linux) triple=x86_64-unknown-linux-musl ;;
+esac
+binary="$tools/node_modules/@openai/codex-${platform}-x64/vendor/$triple/bin/codex"
+bun scripts/sandbox-test.ts --local-network --read /etc --read "$tools" \
+  --read "$output" --write "$output" -- bun "$root/benchmark/probes/codex-equivalence.ts" \
+  "$binary" "$output/trial"
+```
+
+The command targets macOS and Linux x64 and uses the platform binary selected by the pinned launcher. Linux requires Bun 1.4.4 and the project sandbox backend. Point the sandbox process at a fixture-owned home and set `GIT_CONFIG_GLOBAL=/dev/null` if its launcher home restricts Git config access. Each run writes request bodies and its comparison summary beneath `trial`.

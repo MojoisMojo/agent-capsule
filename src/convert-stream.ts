@@ -1,3 +1,5 @@
+import {groupCodexCalls} from './codex-calls.ts';
+import {codexFromView} from './codex-rollout.ts';
 import { createHash } from 'node:crypto';
 import { canonical } from './store.ts';
 import type { Harness, Json, RecordValue } from './types.ts';
@@ -48,10 +50,14 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
     toolMap:[],unavailableMedia:[],...(options.state?{state:options.state}:{}),
   } : undefined;
   const rewriting = crossHarness && options.rewriteBuiltins !== false;
-  const input = rewriting ? rewriteToolMessages(sourceMessages,options.sourceHarness!,target,cwd,changes,{...options,handoff}) : sourceMessages;
+  const projected = options.sourceHarness==='codex'?groupCodexCalls(sourceMessages):sourceMessages;
+  const input = rewriting ? rewriteToolMessages(projected,options.sourceHarness!,target,cwd,changes,{...options,handoff}) : projected;
+  // A source-only call in a parallel group can become a readable assistant note.
+  // Keep it inside the group until every retained target call has its result.
+  const sequenced=rewriting&&options.sourceHarness==='codex'?groupCodexCalls(input):input;
   const header = rewriting ? {...context,tools:undefined} as unknown as RecordValue : context;
   const messages = (function* (): Generator<RecordValue> {
-    yield* messagesOf(header,input,target);
+    yield* messagesOf(header,sequenced,target);
     if (handoff) {
       const notice = handoffNotice(handoff);
       // Host prompt assembly can replace system-owned nodes. A labelled durable
@@ -64,6 +70,7 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
   changes.push('Effective history imported from source projection.', 'Target harness will assemble its current prompt and executable tool loadout.');
   if (target === 'dsh' && typeof context.effectiveSystem === 'string') changes.push('Source prompt section updates folded into their current effective system text.');
   const stamp = '2000-01-01T00:00:00.000Z';
+  if (target === 'codex') { yield* codexFromView(messages,cwd,sessionId,changes); return; }
   if (target === 'pi') {
     yield { type: 'session', version: 3, id: sessionId, timestamp: stamp, cwd };
     let parentId: string | null = null;

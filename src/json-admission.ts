@@ -1,3 +1,5 @@
+import {validateCodexRow} from './codex-rollout.ts';
+import {jsonLines} from './session-io.ts';
 import type {Harness} from './types.ts';
 
 // Distribution admits historical v1 scalar payloads that predate the 64 MiB capture limit.
@@ -172,6 +174,12 @@ export function validateViewStream(bytes: Iterable<Uint8Array>) {
 }
 
 export function validateNativeStream(bytes: Iterable<Uint8Array>, harness: Harness) {
+  if (harness === 'codex') {
+    let first=true;
+    for(const row of jsonLines(bytes)){validateCodexRow(row,first);first=false;}
+    if(first)throw new Error('Missing Codex rollout header');
+    return;
+  }
   const cursor = new JsonCursor(bytes,true);
   try {
     let first = true;
