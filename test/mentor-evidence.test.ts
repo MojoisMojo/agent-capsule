@@ -11,6 +11,13 @@ test("mentor sharing claims require live provider receipts, audited physical pru
   for(const mistake of [(r:any)=>r.transfers.pop(),(r:any)=>{r.transferSummary.allThree=4;},(r:any)=>{r.transfers[0].rules.term=true;},(r:any)=>{r.inPlace[0].restores=1;},(r:any)=>{r.inPlace[0].teachingPromptHashes=[];},(r:any)=>{r.transfers[1].targetPromptSha256='0'.repeat(64);}]){
     const bad=structuredClone(report);mistake(bad);expect(()=>validateMentorEvidence(bad)).toThrow();
   }
+  for(const mutation of [
+    (r:any)=>{r.stageCounts.transfer.firstEditAllThree=999;},
+    (r:any)=>{r.transfers[0].wireAudit.firstRequestInstructionRole='tool';},
+    (r:any)=>{r.transfers[0].wireAudit.steps[0].returnedInNextRequest=false;},
+    (r:any)=>{const s=r.transfers[0].wireAudit.steps.find((x:any)=>x.name==='edit');s.proposedRules.term=!s.proposedRules.term;},
+    (r:any)=>{const s=r.inPlace[0].wireAudit.steps.find((x:any)=>x.name==='bash');if(s)delete s.shellStatus;else r.inPlace[0].wireAudit.steps=[];},
+  ]){const bad=structuredClone(report);mutation(bad);expect(()=>validateMentorEvidence(bad)).toThrow();}
   for (const mutate of [
     (r: any) => {
       r.mode = "replay";

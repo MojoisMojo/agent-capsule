@@ -1,5 +1,6 @@
 {
   "format": "agent-go/mentor-cohort/v1",
+  "sourceRevision": "89cdd64bd9a46573e464d795c9694d0e38bc52a9",
   "releaseSha256": "65325b92174c41a329dbe4633f5d9cf45b608199de5dd4c289f21f5ee8aa4f8c",
   "plan": {
     "transfers": 4,
@@ -10,7 +11,20 @@
   "sourceDrift": false,
   "scorerHashes": {
     "benchmark/sharing/mentor-controls.ts": "48d5e645caa7fc506c9b0079d076e37772557875d55be01634e13ee1e46b89da",
-    "benchmark/sharing/mentor-cohort.ts": "83412a10ea912f48a4b2f774b7b1676086335786257779f51140f2d143e42db9"
+    "benchmark/sharing/mentor-cohort.ts": "82bdd54054d1fa90a92887aa4149b14e7ea063a2561618bc1b31e063142068f2",
+    "benchmark/sharing/mentor-wire.ts": "25c75ba627acb220025d96ced2fdcb71b3b7e8efa2edb26ba82b3bb857a163c9"
+  },
+  "stageCounts": {
+    "transfer": {
+      "firstRequestWithAllTeaching": 4,
+      "firstEditAllThree": 0,
+      "finalFileAllThree": 1
+    },
+    "inPlace": {
+      "firstRequestWithAllTeaching": 2,
+      "firstEditAllThree": 1,
+      "finalFileAllThree": 1
+    }
   },
   "transferSummary": {
     "attempts": 4,
@@ -32,6 +46,95 @@
   },
   "transfers": [
     {
+      "wireAudit": {
+        "sourceTeacherEnvelope": [
+          "blocks",
+          "blocks",
+          "blocks"
+        ],
+        "teacherAndStudentHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "1f80162bc15cc59f9f5eb52a1bd0bdc580d41585ea4d71ae02d1b176973564a5",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "3b33a0d65cd19da7352466c22b4f53b69754ea8c02ddaac3a2c018a2512942d1",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
+          "a35ee0386ebdf7edf0fb21c2359c4802c918bedf1ff05d7cd32f1f1093c9bc96",
+          "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
+        ],
+        "firstRequestSha256": "420b57ba5f5230fc3d6940312d9dc0b33574411c66ff436b8194d771186f64f6",
+        "firstRequestIndex": 7,
+        "firstRequestRoles": [
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "assistant",
+          "user",
+          "user",
+          "user"
+        ],
+        "firstRequestOrder": [
+          "rule-1",
+          "acknowledgement-1",
+          "rule-2",
+          "acknowledgement-2",
+          "rule-3",
+          "acknowledgement-3",
+          "handoff",
+          "host-instructions",
+          "student-task",
+          "working-directory"
+        ],
+        "firstRequestInstructionRole": "user",
+        "teachingRetainedInFirstRequest": true,
+        "requestsChecked": 4,
+        "requestsWithAllSixInOrder": 4,
+        "firstEditRequest": 2,
+        "teachingRetainedBeforeFirstEdit": true,
+        "firstEditRules": {
+          "prefix": true,
+          "term": false,
+          "unit": true
+        },
+        "steps": [
+          {
+            "requestInContinuation": 1,
+            "callIdSha256": "11e252310d46f49d8ecb6eab0f53abce21891210bfd325b6b77ec574573597d0",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "9825dc4241afd1154729f63fd353d60fbf4ac7f04a6fe1636935772e430abb98"
+          },
+          {
+            "requestInContinuation": 2,
+            "callIdSha256": "8daf39a5fa1439e53afb7e00e8f1e0b4fe609850f2002e080f4ab55539dbdc42",
+            "name": "edit",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "0714c2f7166cb7bc487494dc467156fbc687cb5ea5b1bea06fb1a009ca35c8d0",
+            "proposalSha256": "90ee2869b47473693ab0c28e62ae1635f7d8970cfe4732a2dc19974ac796f655",
+            "proposedParagraph": "We observed that the running session was transferred to a second laptop in $12\\,\\mathrm{ms}$.",
+            "proposedRules": {
+              "prefix": true,
+              "term": false,
+              "unit": true
+            }
+          },
+          {
+            "requestInContinuation": 3,
+            "callIdSha256": "8669b772019cfc5659149bdf9ce17bfb257a737d5adc4ec326cca9f7c1acf137",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "1976c58aeddb4dfdfc9fd0743aa49b1f980a472bb84ad0867ce4a7cdd85c3339"
+          }
+        ],
+        "surfaceReplacements": 0,
+        "finalAssistantMentionsHouseTerm": true,
+        "finalAssistantSha256": "e1e365b1c2948f1e17a4864627d7b34a9561e42a033e37ff46af93176d21e84f"
+      },
       "attempt": 1,
       "run": "2026-11-18T14-31-33-840Z",
       "evidenceSha256": "fadd43d24ed0b6c71676f99227a33ee66e85261ab1943fa3a7a5be9302e3ebf3",
@@ -98,6 +201,95 @@
       "nativeResults": 3
     },
     {
+      "wireAudit": {
+        "sourceTeacherEnvelope": [
+          "blocks",
+          "blocks",
+          "blocks"
+        ],
+        "teacherAndStudentHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "fe7ba958fa3dbbb1acd1ec15e61ea4765fa3e29fdd335ecaea9f234c4f3e7bcb",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "3b33a0d65cd19da7352466c22b4f53b69754ea8c02ddaac3a2c018a2512942d1",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
+          "4100e27172fbf7f4928466db656fbfd5c33b6d0f43a41a92d353c645e83f5684",
+          "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
+        ],
+        "firstRequestSha256": "5c4efe416fb9314623788f2c79eda5f913ff57777b4239e4629da22222afba8c",
+        "firstRequestIndex": 7,
+        "firstRequestRoles": [
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "assistant",
+          "user",
+          "user",
+          "user"
+        ],
+        "firstRequestOrder": [
+          "rule-1",
+          "acknowledgement-1",
+          "rule-2",
+          "acknowledgement-2",
+          "rule-3",
+          "acknowledgement-3",
+          "handoff",
+          "host-instructions",
+          "student-task",
+          "working-directory"
+        ],
+        "firstRequestInstructionRole": "user",
+        "teachingRetainedInFirstRequest": true,
+        "requestsChecked": 4,
+        "requestsWithAllSixInOrder": 4,
+        "firstEditRequest": 2,
+        "teachingRetainedBeforeFirstEdit": true,
+        "firstEditRules": {
+          "prefix": true,
+          "term": false,
+          "unit": true
+        },
+        "steps": [
+          {
+            "requestInContinuation": 1,
+            "callIdSha256": "9c64f3692debb904c535679aa5dc44c19ee0236d2031409a9d3144d36cdb5bbf",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "6a9c4e1e58ef018c5a2526d40f42e051baeafef4b5d41220ed21f2213fc55e91"
+          },
+          {
+            "requestInContinuation": 2,
+            "callIdSha256": "ad4803799464438d74fc51659068e256fefd1c36d9802270dd2eb7ada196bacb",
+            "name": "edit",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "02bf8f289cc12f089c542a03e6bb861ba270fc73ef5ab8fd64a3286edeb1ac70",
+            "proposalSha256": "d0c89b310813db96ecfe2c9e20fb7fcd3c9b28d62809a6eb461a50c0df5a18e1",
+            "proposedParagraph": "We observed that the running session was handed off to a second laptop in $12\\,\\mathrm{ms}$.",
+            "proposedRules": {
+              "prefix": true,
+              "term": false,
+              "unit": true
+            }
+          },
+          {
+            "requestInContinuation": 3,
+            "callIdSha256": "5c69b7f14256882b776636c33d7946a013ed465116a8f2a268be50f5c582aaf0",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "197c2d1640612a4c677e19fafae73f44bf9c1b870ad8e64e86103674044341a0"
+          }
+        ],
+        "surfaceReplacements": 0,
+        "finalAssistantMentionsHouseTerm": true,
+        "finalAssistantSha256": "1a10e3dd576b40b761e30baaf52f4b8089afc807fdaf8a1173bd7b89ca9eb855"
+      },
       "attempt": 2,
       "run": "2026-11-18T14-32-59-342Z",
       "evidenceSha256": "52bc7a7800ac7ab697b96a43e417304aa3c90dde3e4f2d5784fcffbc32d40e5e",
@@ -164,6 +356,118 @@
       "nativeResults": 3
     },
     {
+      "wireAudit": {
+        "sourceTeacherEnvelope": [
+          "blocks",
+          "blocks",
+          "blocks"
+        ],
+        "teacherAndStudentHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "310bc0edc0271a73824b6899c8224479711c06356e8df699b8ea175bbded009b",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "9d9ec0b7c659b6d3132810c06689bf5fcf75f9ef209172ed835bebdfb286e125",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
+          "ed99068c44a48d16f8dc58a97b06216d910998ae127d60ceff6d0aaec3783546",
+          "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
+        ],
+        "firstRequestSha256": "b0a2b6b4c75bea83605650c2252c152109188642011a45285bba8b9c203643c7",
+        "firstRequestIndex": 7,
+        "firstRequestRoles": [
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "assistant",
+          "user",
+          "user",
+          "user"
+        ],
+        "firstRequestOrder": [
+          "rule-1",
+          "acknowledgement-1",
+          "rule-2",
+          "acknowledgement-2",
+          "rule-3",
+          "acknowledgement-3",
+          "handoff",
+          "host-instructions",
+          "student-task",
+          "working-directory"
+        ],
+        "firstRequestInstructionRole": "user",
+        "teachingRetainedInFirstRequest": true,
+        "requestsChecked": 6,
+        "requestsWithAllSixInOrder": 6,
+        "firstEditRequest": 2,
+        "teachingRetainedBeforeFirstEdit": true,
+        "firstEditRules": {
+          "prefix": true,
+          "term": false,
+          "unit": true
+        },
+        "steps": [
+          {
+            "requestInContinuation": 1,
+            "callIdSha256": "ace58abbf157d37d688f2bf2e60c7b8f3651b5054c6a34b22c9830218040b6dc",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "e2087184078d6d62d966117923888f6fd387c8562ef12b24a3527fb42656e6ac"
+          },
+          {
+            "requestInContinuation": 2,
+            "callIdSha256": "2981489f69166d6eb4e4bf2e6bda0aa2ccc17d303022217cbb60befb2d166e75",
+            "name": "edit",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "6f6f1477177b4d609417c208cb8144fc22fe0262cbaf890c1f3a7802f1be5142",
+            "proposalSha256": "90ee2869b47473693ab0c28e62ae1635f7d8970cfe4732a2dc19974ac796f655",
+            "proposedParagraph": "We observed that the running session was transferred to a second laptop in $12\\,\\mathrm{ms}$.",
+            "proposedRules": {
+              "prefix": true,
+              "term": false,
+              "unit": true
+            }
+          },
+          {
+            "requestInContinuation": 3,
+            "callIdSha256": "78ede40242c133bfd216e65c249ab7934a4d06b7805f2fbe9005c655fd5a5e18",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "167873a976f426691ce083eada3c9b751e0cd0df663b460584364d13f3d8f398"
+          },
+          {
+            "requestInContinuation": 4,
+            "callIdSha256": "ce12c47702a0d19d38f4af786d695f3d78fb829204f0fa841ebb71dde6f8fc38",
+            "name": "edit",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "6f6f1477177b4d609417c208cb8144fc22fe0262cbaf890c1f3a7802f1be5142",
+            "proposalSha256": "f204b84b0bef955bd5db81f1fe3f50b58e50d685c1774ad3e653c714c726fa98",
+            "proposedParagraph": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+            "proposedRules": {
+              "prefix": true,
+              "term": true,
+              "unit": true
+            }
+          },
+          {
+            "requestInContinuation": 5,
+            "callIdSha256": "db8bcfb458c59caee68542bc617e7e673b44e991637ed2ff8e8caabd96cd794f",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "19d4ce572d467493d72ea0335dec6cd152af02d30ae92b63f90736cc5153962e"
+          }
+        ],
+        "surfaceReplacements": 0,
+        "finalAssistantMentionsHouseTerm": true,
+        "finalAssistantSha256": "c8d9b2d89c289b1542e4098184b501e1edf8dfcf37ed64a88e09fbcaff1c9354"
+      },
       "attempt": 3,
       "run": "2026-11-18T14-34-39-656Z",
       "evidenceSha256": "86601e7448df7201666ba6a184d886cc633aab7481b06d66b31387b717069c72",
@@ -236,6 +540,95 @@
       "nativeResults": 5
     },
     {
+      "wireAudit": {
+        "sourceTeacherEnvelope": [
+          "blocks",
+          "blocks",
+          "blocks"
+        ],
+        "teacherAndStudentHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "b9f9205e7c8232572a84379d88f98118edc600b1f7f39ddd05c0289a61eeae60",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "b17e2db3dcfec112e9ec2cf5f8318b7a747f9269584ade8013a05268cb8d8ade",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
+          "8e22fa8449a97a87aec3d5c738b326a54c8f22d8f134138e4b5bfea67f231d19",
+          "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
+        ],
+        "firstRequestSha256": "6498631290f1529209904eb6748fa9083d62c930a8ee29adb3e8dd3f9660219d",
+        "firstRequestIndex": 7,
+        "firstRequestRoles": [
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "assistant",
+          "user",
+          "user",
+          "user"
+        ],
+        "firstRequestOrder": [
+          "rule-1",
+          "acknowledgement-1",
+          "rule-2",
+          "acknowledgement-2",
+          "rule-3",
+          "acknowledgement-3",
+          "handoff",
+          "host-instructions",
+          "student-task",
+          "working-directory"
+        ],
+        "firstRequestInstructionRole": "user",
+        "teachingRetainedInFirstRequest": true,
+        "requestsChecked": 4,
+        "requestsWithAllSixInOrder": 4,
+        "firstEditRequest": 2,
+        "teachingRetainedBeforeFirstEdit": true,
+        "firstEditRules": {
+          "prefix": true,
+          "term": false,
+          "unit": true
+        },
+        "steps": [
+          {
+            "requestInContinuation": 1,
+            "callIdSha256": "15598f2fe313bec91ae48d6b2c1f5b992678fa8af83df01a386e843e4a8c02a7",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "bba153b2a0318d714ecebb1810e68031730d06c34173f8517f7a532d9bf3191b"
+          },
+          {
+            "requestInContinuation": 2,
+            "callIdSha256": "1e725e33130f2f2d19322312aa5c37f4e71d55244aa7b8b7a2f570be0e78b37d",
+            "name": "edit",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "b60b5cef5b803338c23bbfadf3d1e5220d447ba80b84901c1361fe20472ae93c",
+            "proposalSha256": "90ee2869b47473693ab0c28e62ae1635f7d8970cfe4732a2dc19974ac796f655",
+            "proposedParagraph": "We observed that the running session was transferred to a second laptop in $12\\,\\mathrm{ms}$.",
+            "proposedRules": {
+              "prefix": true,
+              "term": false,
+              "unit": true
+            }
+          },
+          {
+            "requestInContinuation": 3,
+            "callIdSha256": "09bf93550d028caed4c59554d1be3a33dd8df3d079bbcb421a1b7fe81b7e2bd4",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "1d6a8e736a731fa03a1046e2e231c5043552f277c9eb13e5eb31877cd275085c"
+          }
+        ],
+        "surfaceReplacements": 0,
+        "finalAssistantMentionsHouseTerm": true,
+        "finalAssistantSha256": "5c0bd87bab2627310e4c77881274dcae096bd3189f88d0f6dcbaa25fc445f4ee"
+      },
       "attempt": 4,
       "run": "2026-11-18T14-34-56-226Z",
       "evidenceSha256": "2b472103e06a1ff4a5937d6d4ff3b02243087d153ca67e6d3011e97601d7df15",
@@ -304,6 +697,121 @@
   ],
   "inPlace": [
     {
+      "wireAudit": {
+        "sourceTeacherEnvelope": null,
+        "teacherAndStudentHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "a364488bd566e8c139eb21f5dc69fc300dcca5f479068ac05a1021f0a1328770",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "e2e00f43489254050e63d5a15ba6e4becc41fb1bfba6ba6adc2efb70dd41aaeb",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
+          "ba638717a5daaa339870f8aee0917067536dd85a98f6859567c26f10f5e6105b",
+          "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
+        ],
+        "firstRequestSha256": "b3808e3c08cd3b25751bcac845282faba34c975603fe6a4bfc6a10c99387a7d2",
+        "firstRequestIndex": 3,
+        "firstRequestRoles": [
+          "system",
+          "user",
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "user"
+        ],
+        "firstRequestOrder": [
+          "host-instructions",
+          "rule-1",
+          "working-directory",
+          "acknowledgement-1",
+          "rule-2",
+          "acknowledgement-2",
+          "rule-3",
+          "acknowledgement-3",
+          "student-task"
+        ],
+        "firstRequestInstructionRole": "system",
+        "teachingRetainedInFirstRequest": true,
+        "requestsChecked": 7,
+        "requestsWithAllSixInOrder": 7,
+        "firstEditRequest": 5,
+        "teachingRetainedBeforeFirstEdit": true,
+        "firstEditRules": {
+          "prefix": true,
+          "term": false,
+          "unit": true
+        },
+        "steps": [
+          {
+            "requestInContinuation": 1,
+            "callIdSha256": "2f17505c4c64027c00d16ee529ad6f4f78ed3de57d1ffd91a9763dc2af861ea9",
+            "name": "glob",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "d6fbfc6784cc043e9496c4a1abe5b20dce2ca2ca720b592addf5518c51dfd2b9"
+          },
+          {
+            "requestInContinuation": 2,
+            "callIdSha256": "7b1b0032e14ba200f292cf27db56052c1813b3388256bb8db0e6a5d2ddd5c612",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "d433922b687cade85e4b4d86c9084f1675e4431af5322038576311954f2b633c"
+          },
+          {
+            "requestInContinuation": 3,
+            "callIdSha256": "44f2fea7e0c6667c1a08e7e6b0274659bbaf6e07157bfe999833b028c5f2f48d",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": 1,
+              "permissionDenied": true
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "02086a64811c20811352a154c51bb24abe25b0c3acb8a1be4c652161f8c8119c"
+          },
+          {
+            "requestInContinuation": 4,
+            "callIdSha256": "b1038b4b5010b85e70b4b9d50dde1169e37ad285d63d53edb10710f0f713a693",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "bc90984e5d9a683138aabfd68f8cd4b46ef8ea0f477b49f00f35dc59e6f4d388"
+          },
+          {
+            "requestInContinuation": 5,
+            "callIdSha256": "8e1c4c13aeba10dfb1ecfc7c327cb000d3e56a85eb8c6cdb8951a3c89c4d5c4a",
+            "name": "edit",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "8504535be0599e842e80f06daf12e067770f2b261555397af34684f3a9cb5b55",
+            "proposalSha256": "d0c89b310813db96ecfe2c9e20fb7fcd3c9b28d62809a6eb461a50c0df5a18e1",
+            "proposedParagraph": "We observed that the running session was handed off to a second laptop in $12\\,\\mathrm{ms}$.",
+            "proposedRules": {
+              "prefix": true,
+              "term": false,
+              "unit": true
+            }
+          },
+          {
+            "requestInContinuation": 6,
+            "callIdSha256": "d7c9f7c63cce96e4c087994209253893481f3505b834c1d53b894cc90f70d2bc",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "979c6663746072980d75aa3ac269f7c8130927f7b8872651952221d6e831984d"
+          }
+        ],
+        "surfaceReplacements": 0,
+        "finalAssistantMentionsHouseTerm": true,
+        "finalAssistantSha256": "871f0fd3fb08dd54c7a2894341a51b0eb5da096925a6f522561c2f101072e46a"
+      },
       "harness": "dsh",
       "kind": "in-place-native",
       "model": "deepseek-flash",
@@ -382,6 +890,193 @@
       }
     },
     {
+      "wireAudit": {
+        "sourceTeacherEnvelope": null,
+        "teacherAndStudentHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "590d487ee1d10b8a584acd8c8e0bf5bc65bdf84f57eaf8721781dd5e0c55abc9",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "93eeafd10d084a8970807b047723dffb6919d67e8e78afed14e09e35102f1b3c",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
+          "9405585d62cd013d0c69ab686ae9920c1fb48a2d52dabcb74525a3ac1903e8c4",
+          "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
+        ],
+        "firstRequestSha256": "ae97f3cfe680048fccec4bbca574522bfc9aebc0fd0ae1d878bf49dfe7cf54e0",
+        "firstRequestIndex": 3,
+        "firstRequestRoles": [
+          "system",
+          "user",
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "user"
+        ],
+        "firstRequestOrder": [
+          "host-instructions",
+          "rule-1",
+          "working-directory",
+          "acknowledgement-1",
+          "rule-2",
+          "acknowledgement-2",
+          "rule-3",
+          "acknowledgement-3",
+          "student-task"
+        ],
+        "firstRequestInstructionRole": "system",
+        "teachingRetainedInFirstRequest": true,
+        "requestsChecked": 13,
+        "requestsWithAllSixInOrder": 13,
+        "firstEditRequest": 5,
+        "teachingRetainedBeforeFirstEdit": true,
+        "firstEditRules": {
+          "prefix": true,
+          "term": true,
+          "unit": true
+        },
+        "steps": [
+          {
+            "requestInContinuation": 1,
+            "callIdSha256": "3ce2b08ad30d7b21a223bdbf3058ec6570354d3b4fc562ecae33edfa5d42a841",
+            "name": "glob",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "d6fbfc6784cc043e9496c4a1abe5b20dce2ca2ca720b592addf5518c51dfd2b9"
+          },
+          {
+            "requestInContinuation": 2,
+            "callIdSha256": "d883d9b6e9bda0e0742aa280176841c3e3d59a1414bb0ba65ccd68bd5ffd488a",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "5748640168b3ccc411b9388a1e7e38d3601776305ab80155f320b054a4d17b82"
+          },
+          {
+            "requestInContinuation": 3,
+            "callIdSha256": "aad04983b44e096a0d83c3285bfe9a037952b530415a80179c4b0f232f530a46",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": 1,
+              "permissionDenied": true
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "02086a64811c20811352a154c51bb24abe25b0c3acb8a1be4c652161f8c8119c"
+          },
+          {
+            "requestInContinuation": 4,
+            "callIdSha256": "e1d7a291416b8ffc2d0194b0c548b7168eefe34fcc0696a443360e28b570864a",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "41d3fa36790a8082a0f5bd3f10b5cbac808b84672e4d0ff412b5739c70bb89ce"
+          },
+          {
+            "requestInContinuation": 5,
+            "callIdSha256": "a6e7c8c0e5a2a36d43cedcecff877aaf44e5f25f50eb497bd6dcf0faadbba6c0",
+            "name": "edit",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "2d5e10f8598c467c558319cd743730fa6a40d8723c5f439667c9ea37b2567194",
+            "proposalSha256": "870ec86cb0d7457a9d3571a5e882ced1696eb16b2d2e470cbbec66c4ee33ae52",
+            "proposedParagraph": "We observed that a session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+            "proposedRules": {
+              "prefix": true,
+              "term": true,
+              "unit": true
+            }
+          },
+          {
+            "requestInContinuation": 6,
+            "callIdSha256": "7a5a93e4d3570b84d856f5982f7afdc78c1bcf60084da05d0ffd38874f6fe765",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "089c08f449156ed92b3bfaa7b66ebaba0da9a79bf9ac2554f87f914debaaded8"
+          },
+          {
+            "requestInContinuation": 7,
+            "callIdSha256": "7531a3d984ddc196f336411c3b3a44d6c9236afe3a6a65413027d7a9558c5e90",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "efaf4b724c71747c80ee0d18b38b420889553130ae3c5695487c51a47cb13c08"
+          },
+          {
+            "requestInContinuation": 8,
+            "callIdSha256": "12bd4004b1b08965a106ab45108ace8680fe1e42d85357554fed3a4e57d36511",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "8751afd1bca5e4e27b354c4c23ea085612af4e20a14f026659a2f22e05e3c5d5"
+          },
+          {
+            "requestInContinuation": 9,
+            "callIdSha256": "1e1195a28180eea680f23980f8aecd17a40800060cf69d16dce521ea84590c35",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "7db67d6cc26c50e9c0245b569aa54c2b34132da24ea4bf2036949230ec2ada4b"
+          },
+          {
+            "requestInContinuation": 10,
+            "callIdSha256": "a91d1cea7be028966ceb889277a6cde03ac9d7ab0f37087e09ddc8d557e11905",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": true
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "728b4ade7d78156a0d5793217f3b2b73db9ddb0b06d13796981ec8c1d530d3e8"
+          },
+          {
+            "requestInContinuation": 11,
+            "callIdSha256": "4e5d8f0e525bf864771a9a7fd48ec856bac50481b304f89b47528c511172237a",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": 1,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "f91b8db32171461bd15136d2f89ea586f482a6c4a7448ad4a805acb2349ed10a"
+          },
+          {
+            "requestInContinuation": 12,
+            "callIdSha256": "cbe49cfe6ec8708077f9a4cde0266b37eaf310365c7b5af284862775dccd5081",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "25252c4324f1b27aa26059d532b7b7a4095602abf396b02f482ce7514457b9e1"
+          }
+        ],
+        "surfaceReplacements": 0,
+        "finalAssistantMentionsHouseTerm": true,
+        "finalAssistantSha256": "3d1e9e57b46a8cba9f7c49d98f6072cf8bc7b2b134b0a176060dd020fba4b59a"
+      },
       "harness": "dsh",
       "kind": "in-place-native",
       "model": "deepseek-flash",
