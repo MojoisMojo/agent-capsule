@@ -7,6 +7,8 @@ const DIGITS = /[0-9]+/y;
 const INLINE_SPACE = /[ \t\r]+/y;
 const JSON_SPACE = /[ \t\r\n]+/y;
 const MAX_DEPTH = 512;
+const escapes: Record<string,string> = {'"':'"', '\\':'\\', '/':'/', b:'\b', f:'\f', n:'\n', r:'\r', t:'\t'};
+
 type NativeFields = {type?:string|number|null; id?:string|number|null; version?:string|number|null};
 
 function invalid(): never { throw new Error('Invalid distribution JSON syntax'); }
@@ -79,7 +81,6 @@ class JsonCursor {
         }
         keep(String.fromCharCode(parseInt(code,16)));
       } else {
-        const escapes: Record<string,string> = {'"':'"', '\\':'\\', '/':'/', b:'\b', f:'\f', n:'\n', r:'\r', t:'\t'};
         if (!Object.hasOwn(escapes,escape)) invalid();
         keep(escapes[escape]);
       }
