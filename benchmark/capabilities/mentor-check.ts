@@ -13,7 +13,7 @@ function sourceHash(root:string,file:string,revision?:string):string {
   if(!frozenHashes.has(key))frozenHashes.set(key,sha(execFileSync('git',['-C',root,'show',revision+':'+file])));
   return frozenHashes.get(key)!;
 }
-function validateIndividual(report: any, root:string, revision?: string) {
+function validateIndividual(report: any, root:string, revision?: string, prospective=false) {
   assert.deepEqual(
     [
       report.format,
@@ -41,6 +41,7 @@ function validateIndividual(report: any, root:string, revision?: string) {
     "benchmark/domains/host-process.ts",
     "benchmark/sharing/mentor-worker.ts",
     "benchmark/sharing/mentor-live.ts",
+    ...(prospective?["benchmark/sharing/mentor-wire.ts"]:[]),
   ].sort();
   assert.deepEqual(Object.keys(report.sourceHashes).sort(), files);
   for (const f of files)
@@ -90,7 +91,8 @@ function validateIndividual(report: any, root:string, revision?: string) {
   assert.equal(r.nativeTurns.length, 5);
   for (const [i, turn] of r.nativeTurns.entries()) {
     assert.equal(turn.harness, i < 4 ? "pi" : "dsh");
-    assert.equal(turn.tools.length, turn.successfulResults);
+    assert(Number.isInteger(turn.successfulResults) && turn.successfulResults>=0 && turn.successfulResults<=turn.tools.length);
+    if(!prospective)assert.equal(turn.tools.length, turn.successfulResults);
     digest(turn.promptSha256);
   }
   for (const i of [3, 4])
@@ -102,25 +104,42 @@ function validateIndividual(report: any, root:string, revision?: string) {
   });
   assert.equal(sha(r.targetPrompt), r.nativeTurns[4].promptSha256);
   assert(!/We observed|session handoff|\\mathrm/.test(r.targetPrompt));
-  assert.deepEqual(r.ruleChecks, { prefix: true, term: true, unit: true });
-  assert(/^We observed\b/.test(r.continuation));
-  assert(r.continuation.includes("session handoff"));
-  assert(!/\bmigrat(e|ion|ed)\b/i.test(r.continuation));
-  assert(
-    r.continuation.includes("$12\\,\\mathrm{ms}$") && !/\b12\s*(ms|milliseconds?)\b/i.test(r.continuation),
-  );
+  const measured={
+    prefix:/^We observed\b/.test(r.continuation),
+    term:r.continuation.includes("session handoff")&&!/\bmigrat(e|ion|ed)\b/i.test(r.continuation),
+    unit:r.continuation.includes("$12\\,\\mathrm{ms}$")&&!/\b12\s*(ms|milliseconds?)\b/i.test(r.continuation),
+  };
+  assert.deepEqual(r.ruleChecks,measured);
+  if(prospective){
+    assert.equal(report.migrationIntegrityPassed,true);
+    assert.equal(report.observedFinalAllThree,Object.values(measured).every(Boolean));
+  }else assert(Object.values(measured).every(Boolean));
 }
 
 export function validateMentorEvidence(report:any,root=resolve(import.meta.dir,'../..')){
   assert.equal(report.format,'agent-go/mentor-cohort/v1');assert.equal(report.sourceDrift,false);digest(report.releaseSha256);
-  assert.deepEqual([report.plan.transfers,report.plan.inPlace,report.plan.initialObserved],[4,2,2]);
-  for(const f of ['benchmark/sharing/mentor-controls.ts','benchmark/sharing/mentor-cohort.ts','benchmark/sharing/mentor-wire.ts'])assert.equal(report.scorerHashes[f],sha(readFileSync(join(root,f))));
+  const prospective=report.study==='registered-native-system';
+  assert.deepEqual([report.plan.transfers,report.plan.inPlace,report.plan.initialObserved],[4,2,prospective?0:2]);
+  const scorerRevision=prospective?undefined:'e46541e81d7ac1fb98fce74649f558daa4fd34df';
+  for(const f of ['benchmark/sharing/mentor-controls.ts','benchmark/sharing/mentor-cohort.ts','benchmark/sharing/mentor-wire.ts'])assert.equal(report.scorerHashes[f],sourceHash(root,f,scorerRevision));
   assert.equal(report.transfers.length,report.plan.transfers);assert.equal(report.inPlace.length,report.plan.inPlace);
-  const individual=report.individualPass;assert.equal(individual.description,'Individual passing run');if(report.sourceRevision!==undefined){
+  const individual=prospective?report.integrityExample:report.individualPass;
+  if(prospective){
+    assert.equal(report.individualPass,undefined);
+    assert.equal(individual.description,'First registered transfer (integrity record)');assert.equal(individual.attempt,1);
+    assert.equal(report.sourceRevision,undefined);
+    assert.equal(report.productRevision,'aa517e5ea3afe8e259f94fd25bc6510bbf61961b');
+    assert.equal(report.releaseSha256,'c9b50a88a6e113c4b1a62215605a0012ac8d335c5e9d89cb006dc5eb2cfe5325');
+    assert.equal(report.registrationSha256,'d78790438030b82df5b54c0043294745f33aa7e0cc00faf0f22a65d4869efc6f');
+    assert.deepEqual(report.transfers.map((r:any)=>r.run),['transfer-1','transfer-2','transfer-3','transfer-4']);
+    assert.deepEqual(report.inPlace.map((r:any)=>r.id),['control-1','control-2']);
+    for(const [file,hash] of Object.entries(individual.record.sourceHashes))if(file.startsWith('src/'))assert.equal(sourceHash(root,file,report.productRevision),hash);
+  }else{
+    assert.equal(individual.description,'Individual passing run');
     assert.equal(report.sourceRevision,'89cdd64bd9a46573e464d795c9694d0e38bc52a9');
     assert.equal(report.releaseSha256,'65325b92174c41a329dbe4633f5d9cf45b608199de5dd4c289f21f5ee8aa4f8c');
   }
-  validateIndividual(individual.record,root,report.sourceRevision);
+  validateIndividual(individual.record,root,report.sourceRevision,prospective);
   const pass=report.transfers[individual.attempt-1];assert.equal(pass.paragraph,individual.record.result.continuation);
   assert.equal(pass.evidenceSha256,sha(JSON.stringify(individual.record,null,2)+'\n'));
   const teacher=individual.record.evidenceFromWire.targetTeachingPromptHashes;
@@ -135,7 +154,32 @@ export function validateMentorEvidence(report:any,root=resolve(import.meta.dir,'
     assert.equal(wire.firstEditRequest,edits[0].requestInContinuation);
     assert.deepEqual(wire.firstEditRules,edits[0].proposedRules);
     assert.deepEqual(edits.at(-1).proposedRules,row.rules);assert.equal(edits.at(-1).proposedParagraph,control?row.text:row.paragraph);
-    if(control||report.sourceRevision)assert.equal(wire.firstRequestInstructionRole,control?'system':'user');
+    assert.equal(wire.firstRequestInstructionRole,control||prospective?'system':'user');
+    if(prospective){
+      assert.equal(wire.firstRequestOrder[0],'host-instructions');
+      const paper=row.observedPaper;
+      assert.equal(paper.snapshots.length,wire.requestsChecked);
+      const prefix='\\documentclass{article}\n\\begin{document}\n\\section{Field report}\nAll specimens were counted independently.\n', suffix='\\end{document}\n';
+      let previous=sha(prefix+suffix);
+      const changes:number[]=[];
+      assert.equal(paper.snapshots[0],previous);
+      for(const [index,snapshot] of paper.snapshots.entries()){
+        digest(snapshot);
+        if(snapshot!==previous)changes.push(index);
+        previous=snapshot;
+      }
+      assert.deepEqual(paper.changes.map((c:any)=>c.afterRequest),changes);
+      for(const c of paper.changes){
+        checkRules(c.paragraph,c.rules);
+        assert.equal(c.documentSha256,paper.snapshots[c.afterRequest]);
+        assert.deepEqual(c.tools,wire.steps.filter((step:any)=>step.requestInContinuation===c.afterRequest).map((step:any)=>step.name));
+        assert(c.tools.length);
+      }
+      assert.equal(paper.changes[0].afterRequest,wire.firstEditRequest);
+      assert.deepEqual(paper.changes[0].rules,wire.firstEditRules);
+      assert.equal(paper.changes.at(-1).paragraph,control?row.text:row.paragraph);
+      if(!control)assert.equal(paper.snapshots.at(-1),row.studentSha256);
+    }
     assert.equal(wire.firstRequestRoles.length,wire.firstRequestOrder.length);
     assert.equal(wire.firstRequestRoles[wire.firstRequestOrder.indexOf('host-instructions')],wire.firstRequestInstructionRole);
     assert.deepEqual(wire.firstRequestOrder.filter((s:string)=>/^(?:rule|acknowledgement)-/.test(s)),['rule-1','acknowledgement-1','rule-2','acknowledgement-2','rule-3','acknowledgement-3']);

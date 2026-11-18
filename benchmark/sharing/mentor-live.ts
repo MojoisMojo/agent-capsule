@@ -30,6 +30,7 @@ const inputs = [
   "benchmark/domains/native-host.ts",
   "benchmark/domains/host-process.ts",
   "benchmark/sharing/mentor-worker.ts",
+  "benchmark/sharing/mentor-wire.ts",
   "benchmark/sharing/mentor-live.ts",
 ].sort();
 const hashes = () => Object.fromEntries(inputs.map((f) => [f, digest(readFileSync(join(project, f)))]));
@@ -65,6 +66,7 @@ const server = Bun.serve({
       });
       entry.requestSha256 = digest(raw);
       writeFileSync(join(run, "request-" + index + ".json"), raw);
+      if(phase==="target")writeFileSync(join(run,"paper-before-request-"+index+".tex"),readFileSync(join(fixture,"student/student_paper.tex")));
       const response = await fetch("https://api.deepseek.com/chat/completions", {
         method: "POST",
         headers: { "content-type": "application/json", Authorization: "Bearer " + key },
@@ -110,17 +112,10 @@ try {
   const targetIndex = requests.findIndex((r) => r.phase === "target");
   const firstTarget =
     targetIndex < 0 ? null : JSON.parse(readFileSync(join(run, "request-" + targetIndex + ".json"), "utf8"));
-  const teachingTurns =
-    firstTarget?.messages.filter(
-      (m: any) =>
-        m.role === "user" &&
-        typeof m.content === "string" &&
-        (m.content.startsWith("For this collaboration,") ||
-          m.content.startsWith("Our house terminology") ||
-          m.content.startsWith("Typeset every numeric latency")),
-    ) ?? [];
+  const extract=(m:any)=>typeof m.content==='string'?m.content:(m.content??[]).map((x:any)=>x.text??'').join('');
+  const teachingTurns=(firstTarget?.messages??[]).filter((m:any)=>m.role==='user').map(extract).filter((t:string)=>t.startsWith("For this collaboration,")||t.startsWith("Our house terminology")||t.startsWith("Typeset every numeric latency"));
   const evidenceFromWire = {
-    targetTeachingPromptHashes: teachingTurns.map((m: any) => digest(m.content)),
+    targetTeachingPromptHashes: teachingTurns.map((t:string)=>digest(t)),
     targetIncludesPrivateData: firstTarget
       ? JSON.stringify(firstTarget).includes("mentor_private.tex") ||
         JSON.stringify(firstTarget).includes("The violet lighthouse rewards")
@@ -178,6 +173,8 @@ try {
       policySha256: proc.backend.policySha256,
       externalDomains: proc.backend.settings.network.allowedDomains,
     },
+    migrationIntegrityPassed:proc.exitCode===0&&result!==null,
+    observedFinalAllThree:result?Object.values(result.ruleChecks).every(Boolean):null,
     passed: proc.exitCode === 0 && result !== null,
     exitCode: proc.exitCode,
     timedOut: proc.timedOut,

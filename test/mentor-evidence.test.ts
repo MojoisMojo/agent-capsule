@@ -8,7 +8,7 @@ test("mentor sharing claims require live provider receipts, audited physical pru
     readFileSync(join(import.meta.dir, "../benchmark/capabilities/mentor-live.json"), "utf8"),
   );
   validateMentorEvidence(report);
-  for(const mistake of [(r:any)=>r.transfers.pop(),(r:any)=>{r.transferSummary.allThree=4;},(r:any)=>{r.transfers[0].rules.term=true;},(r:any)=>{r.inPlace[0].restores=1;},(r:any)=>{r.inPlace[0].teachingPromptHashes=[];},(r:any)=>{r.transfers[1].targetPromptSha256='0'.repeat(64);}]){
+  for(const mistake of [(r:any)=>r.transfers.pop(),(r:any)=>{r.transferSummary.allThree=999;},(r:any)=>{r.transfers[0].rules.term=!r.transfers[0].rules.term;},(r:any)=>{r.inPlace[0].restores=1;},(r:any)=>{r.inPlace[0].teachingPromptHashes=[];},(r:any)=>{r.transfers[1].targetPromptSha256='0'.repeat(64);}]){
     const bad=structuredClone(report);mistake(bad);expect(()=>validateMentorEvidence(bad)).toThrow();
   }
   for(const mutation of [
@@ -41,10 +41,10 @@ test("mentor sharing claims require live provider receipts, audited physical pru
       r.result.studentOriginalPreserved = false;
     },
     (r: any) => {
-      r.result.continuation = r.result.continuation.replace("session handoff", "migration");
+      r.result.ruleChecks.term = !r.result.ruleChecks.term;
     },
     (r: any) => {
-      r.result.continuation = r.result.continuation.replace("$12\\,\\mathrm{ms}$", "12 ms");
+      r.result.continuation += " 12 ms";
     },
     (r: any) => {
       r.requests[0].phase = "migration";
@@ -54,7 +54,24 @@ test("mentor sharing claims require live provider receipts, audited physical pru
     },
   ]) {
     const changed = structuredClone(report);
-    mutate(changed.individualPass.record);
+    mutate((changed.integrityExample ?? changed.individualPass).record);
     expect(() => validateMentorEvidence(changed)).toThrow();
+  }
+});
+
+test('new and historical mentor cohorts retain independent denominators and first-write measurements',()=>{
+  const load=(name:string)=>JSON.parse(readFileSync(join(import.meta.dir,'../benchmark/capabilities/'+name+'.json'),'utf8'));
+  const current=load('mentor-live'),archived=load('mentor-65325b92');
+  validateMentorEvidence(archived);validateMentorEvidence(current);
+  expect(current.releaseSha256).not.toEqual(archived.releaseSha256);
+  const corruptions=[
+    (r:any)=>{r.transfers[0].observedPaper.changes[0].afterRequest=0;},
+    (r:any)=>{r.transfers[0].observedPaper.snapshots.pop();},
+    (r:any)=>{r.transfers[0].observedPaper.changes[0].rules.term=!r.transfers[0].observedPaper.changes[0].rules.term;},
+    (r:any)=>{r.integrityExample.attempt=2;},
+    (r:any)=>{r.registrationSha256='0'.repeat(64);},
+  ];
+  for(const corrupt of corruptions){
+    const candidate=structuredClone(current);corrupt(candidate);expect(()=>validateMentorEvidence(candidate)).toThrow();
   }
 });

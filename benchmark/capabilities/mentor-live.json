@@ -1,24 +1,26 @@
 {
   "format": "agent-go/mentor-cohort/v1",
-  "sourceRevision": "89cdd64bd9a46573e464d795c9694d0e38bc52a9",
-  "releaseSha256": "65325b92174c41a329dbe4633f5d9cf45b608199de5dd4c289f21f5ee8aa4f8c",
+  "releaseSha256": "c9b50a88a6e113c4b1a62215605a0012ac8d335c5e9d89cb006dc5eb2cfe5325",
+  "study": "registered-native-system",
+  "productRevision": "aa517e5ea3afe8e259f94fd25bc6510bbf61961b",
+  "registrationSha256": "d78790438030b82df5b54c0043294745f33aa7e0cc00faf0f22a65d4869efc6f",
   "plan": {
     "transfers": 4,
     "inPlace": 2,
-    "initialObserved": 2,
-    "freezeStart": "2026-11-18T14-31-33-840Z"
+    "initialObserved": 0,
+    "freezeStart": ""
   },
   "sourceDrift": false,
   "scorerHashes": {
-    "benchmark/sharing/mentor-controls.ts": "48d5e645caa7fc506c9b0079d076e37772557875d55be01634e13ee1e46b89da",
-    "benchmark/sharing/mentor-cohort.ts": "82bdd54054d1fa90a92887aa4149b14e7ea063a2561618bc1b31e063142068f2",
+    "benchmark/sharing/mentor-controls.ts": "59a2dccb0d60f768b0aa8f53caf1b612e1498949acb568f6e9212209365fc831",
+    "benchmark/sharing/mentor-cohort.ts": "f4e21bc4d7ccdcc5409ac9cdd0c20c163e2ef7028089baf15fd20839e9095a49",
     "benchmark/sharing/mentor-wire.ts": "25c75ba627acb220025d96ced2fdcb71b3b7e8efa2edb26ba82b3bb857a163c9"
   },
   "stageCounts": {
     "transfer": {
       "firstRequestWithAllTeaching": 4,
-      "firstEditAllThree": 0,
-      "finalFileAllThree": 1
+      "firstEditAllThree": 3,
+      "finalFileAllThree": 3
     },
     "inPlace": {
       "firstRequestWithAllTeaching": 2,
@@ -28,10 +30,10 @@
   },
   "transferSummary": {
     "attempts": 4,
-    "allThree": 1,
+    "allThree": 3,
     "byRule": {
       "prefix": 4,
-      "term": 1,
+      "term": 3,
       "unit": 4
     }
   },
@@ -54,16 +56,17 @@
         ],
         "teacherAndStudentHashes": [
           "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
-          "1f80162bc15cc59f9f5eb52a1bd0bdc580d41585ea4d71ae02d1b176973564a5",
+          "0cddaefa5eba964c409f682972ff2f3d3a12f35607e90ff5d88cc0635c0a1510",
           "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
           "3b33a0d65cd19da7352466c22b4f53b69754ea8c02ddaac3a2c018a2512942d1",
           "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
-          "a35ee0386ebdf7edf0fb21c2359c4802c918bedf1ff05d7cd32f1f1093c9bc96",
+          "6c67194e27ddec3f5d3b7ccc996753a29509aace6916baaadd1c51f683507069",
           "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
         ],
-        "firstRequestSha256": "420b57ba5f5230fc3d6940312d9dc0b33574411c66ff436b8194d771186f64f6",
+        "firstRequestSha256": "54ae38c4bb154d5f95a0ac2f1e29a36657a797f7eecb2115e0d88609708528cb",
         "firstRequestIndex": 7,
         "firstRequestRoles": [
+          "system",
           "user",
           "assistant",
           "user",
@@ -71,11 +74,11 @@
           "user",
           "assistant",
           "assistant",
-          "user",
           "user",
           "user"
         ],
         "firstRequestOrder": [
+          "host-instructions",
           "rule-1",
           "acknowledgement-1",
           "rule-2",
@@ -83,11 +86,10 @@
           "rule-3",
           "acknowledgement-3",
           "handoff",
-          "host-instructions",
           "student-task",
           "working-directory"
         ],
-        "firstRequestInstructionRole": "user",
+        "firstRequestInstructionRole": "system",
         "teachingRetainedInFirstRequest": true,
         "requestsChecked": 4,
         "requestsWithAllSixInOrder": 4,
@@ -95,77 +97,100 @@
         "teachingRetainedBeforeFirstEdit": true,
         "firstEditRules": {
           "prefix": true,
-          "term": false,
+          "term": true,
           "unit": true
         },
         "steps": [
           {
             "requestInContinuation": 1,
-            "callIdSha256": "11e252310d46f49d8ecb6eab0f53abce21891210bfd325b6b77ec574573597d0",
+            "callIdSha256": "568ab91b2c9c838ff1ac6e260ba3e453321755d88e509f6d242b13c7e901d652",
             "name": "read",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "9825dc4241afd1154729f63fd353d60fbf4ac7f04a6fe1636935772e430abb98"
+            "toolContentSha256": "bfdccb15899a20a67aa27f7e9307887fde177ffa47a139d45a3cf3e79a76dd89"
           },
           {
             "requestInContinuation": 2,
-            "callIdSha256": "8daf39a5fa1439e53afb7e00e8f1e0b4fe609850f2002e080f4ab55539dbdc42",
+            "callIdSha256": "edb409dfaef0580c280ccd72fc182c2b4c2405c426e6796b537b8af749b98e97",
             "name": "edit",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "0714c2f7166cb7bc487494dc467156fbc687cb5ea5b1bea06fb1a009ca35c8d0",
-            "proposalSha256": "90ee2869b47473693ab0c28e62ae1635f7d8970cfe4732a2dc19974ac796f655",
-            "proposedParagraph": "We observed that the running session was transferred to a second laptop in $12\\,\\mathrm{ms}$.",
+            "toolContentSha256": "5186ea7e27fc95627eb4ac3a615af066771cd6fb62587fdee5f240aec9184515",
+            "proposalSha256": "8e39013ba0aebab3effed9bf5e81af8874d19b2bc77eab5936fc279bef6bee4f",
+            "proposedParagraph": "We observed that the running session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
             "proposedRules": {
               "prefix": true,
-              "term": false,
+              "term": true,
               "unit": true
             }
           },
           {
             "requestInContinuation": 3,
-            "callIdSha256": "8669b772019cfc5659149bdf9ce17bfb257a737d5adc4ec326cca9f7c1acf137",
+            "callIdSha256": "8b9770f3c93b21b695809da836f948f0fe8772ab4169ed537681a790bdc0ef71",
             "name": "read",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "1976c58aeddb4dfdfc9fd0743aa49b1f980a472bb84ad0867ce4a7cdd85c3339"
+            "toolContentSha256": "11367979c7d92ce85fce32fc4c6facc2619dba04d12e0b9a571ca20baeffeb9c"
           }
         ],
         "surfaceReplacements": 0,
         "finalAssistantMentionsHouseTerm": true,
-        "finalAssistantSha256": "e1e365b1c2948f1e17a4864627d7b34a9561e42a033e37ff46af93176d21e84f"
+        "finalAssistantSha256": "8a54141b5cf239cf7e62d2819f50e86fa9b1efc8d0893104a71f90ca88c58f17"
+      },
+      "observedPaper": {
+        "snapshots": [
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "f74bf91a72f77b417986e66b6d4133ed90f682a8960c3aca332b21cfe09f4605",
+          "f74bf91a72f77b417986e66b6d4133ed90f682a8960c3aca332b21cfe09f4605"
+        ],
+        "changes": [
+          {
+            "afterRequest": 2,
+            "tools": [
+              "edit"
+            ],
+            "paragraph": "We observed that the running session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+            "rules": {
+              "prefix": true,
+              "term": true,
+              "unit": true
+            },
+            "documentSha256": "f74bf91a72f77b417986e66b6d4133ed90f682a8960c3aca332b21cfe09f4605"
+          }
+        ]
       },
       "attempt": 1,
-      "run": "2026-11-18T14-31-33-840Z",
-      "evidenceSha256": "fadd43d24ed0b6c71676f99227a33ee66e85261ab1943fa3a7a5be9302e3ebf3",
-      "sourceImage": "c97ddfe5452518b79700b92fc421b336e6cb77678bde32733635c3f6a54b8021",
-      "template": "936d1e69bb33d35fa455858f1961e11c2b4e0ab3208a0704d4aa17f1e99c29a0",
+      "run": "transfer-1",
+      "evidenceSha256": "9ca3adcb8dc938b7917815d0dc96ee5ea7a48d32b76d8ce06b9960b9b690325b",
+      "sourceImage": "3dcf8508cb37874a967fa4589bff3dd1ec4c41bcf0e301b8e767814992452c71",
+      "template": "d9304261c94b8668b4100e8e0df8191633a634c5f5a2b19cd8dcfd41fe835ba9",
       "providerRequests": 11,
       "requestHashes": [
-        "9ce2194acb9332a14bb4cd68928b233bfdc74ce69658175440bd2ee58592ace6",
-        "1b39d2963c59fa5c24edd678e56669fb3e2ac060c3b2c2cbe716ad2e418b30c2",
-        "acb88893ca54f3af1f239f0daa81aa2a35d377f35e420b9e85e7dd93d5bf8c9f",
-        "ff8811f565473ab8068aa22901df6bf220da78705f4d22dd7b7649c97e675f56",
-        "3cf7fa0b7366024434a6123cd3cc99a9983517673841304a1af98ae2fe6783bd",
-        "e2980a4221c58229b83da91bfc415bd73bba5e3f9d92c8bfae159de6e92770fd",
-        "b80aec203d3737033ecdd987c16f382328dc59c7cf479fbfb436e660674b75b4",
-        "420b57ba5f5230fc3d6940312d9dc0b33574411c66ff436b8194d771186f64f6",
-        "7aa9fd3ad18fd9d38c8253376436d09ee3278dde1d0abd6f473f2fd4d137f844",
-        "c27dad953ff5d7a8407fa6f070ac3bf165967a1f32bb1d217e8f21249ed9aeb9",
-        "0a5a99fc5e323f5f024876d9d80b9f22a93ed2ab3389c1e63d93479847885bdb"
+        "f559f973581a0a3672d00ce0f5fcbd375b9d12d1450c10f49dba4d9a364ca843",
+        "f6bd0204b7f489b4fc4fe8f345cce9987af2da1e0c9c84f7d4ad15069ed003fa",
+        "24d2c566e2c65296c24082a997ba8a066380b6541a6516558b23d6c7633e1993",
+        "88950aee48ede5842571393372f10a0e4a995e729759c7c482d5d607807818bd",
+        "14ac68bc11663625b6af74722c039c0dc0dbbaa9869bdc67785d01db5d4631e7",
+        "9b56787d31bf2454f4571d01006157e5490076ceb8816eb05c1dacf5473cfa98",
+        "8dd591798b419a472cfc37ae98eedd8fe248d485fdf162bab7bbdc177a4b67be",
+        "54ae38c4bb154d5f95a0ac2f1e29a36657a797f7eecb2115e0d88609708528cb",
+        "bbcf8cfb4453e9c2b01c3aca797d6803f77276a18040c0000bb93e53f0ad920f",
+        "2ed90a9b5b4f2382955bc87ee10ddef7a6d6ee9c8515858ef667cb1df4e3c718",
+        "cad414a1f23258b1d9e29740bfede83fb641f669a0c69ef9558f24fe56fd3fbf"
       ],
       "responseHashes": [
-        "713aad0d54bfb9502cdf22df7d2afb894023683a05373d7462d0361d0e189dbe",
-        "c95b29c379c89bf27adb7ab70824b7ea1ebaf99657f6880dd64f3dc04077fbe4",
-        "f9044b1796bdc97d1a5a354ba2917ffc2c89368e5e25ea4f113c3074c9f199a4",
-        "e29166bd29b79cf0fd6fa92502fe4d29aef51ceab5cdbc8aee2333e30d20dc3e",
-        "0b97dbbd51efc4077eb8e2a5a38577c8771f85b278ae4f06fdbf0fd8b7d268bd",
-        "234dab0f1c168ce6e85667788d4dcb2ce90438bf2d9f08af32865008e5c67a57",
-        "47e802485a685b7ee42d306b40400127ff633d97f83f392e1ce9e82f6ce946f5",
-        "fa82490999e87b2481521f2ab11bb0befa661bb57d801ecc7a4be1c101cd3243",
-        "c62bd202bf0c34166e88bfb2f5591e662b0eaa6efc03d9945bcad6a179088d64",
-        "206df3e529698b9d58b5b01f2c93badeade4bc0ae3d3b8cb7eb2fa024f90b9c3",
-        "8229564a597fdb2665b0042cfac6b94f26977655f3d126ac3c722e121ea3e46d"
+        "adf9f46b0e328a28a59a0fed8d96b58be08e616a3e9a59fa38ba738ab7e1e223",
+        "bea4b0d8a260b5cfdae3e72f9949ad66243a10d21101ecb11b72638ee5c95124",
+        "4489fcc73309bbd1dde377755e65e8853919a48fcca593317a8d13324d0d9073",
+        "a681a26207eb66aef8affd94e0ba92af86243280e422d91920e0e7ad5546be22",
+        "feda58f88e607d4634655d8f7d29bee85767d5fc14147778b15ca87492e646a6",
+        "caf7fdddf4671fae6856551db3122b2292b034c647f3e3b0781625e3490ee45c",
+        "ee93846cbf5389e1aef598637e70ad570adfa2d0ad321ba5c73bc06d83500510",
+        "3e0d44f6ef52f25c7414fa287a5ffc1c12e8bffb46b653d18d64d871b242f389",
+        "e72430422a5fd05b9894486bdd640ff2623cf4aed99d4cf46aee28e8c717c214",
+        "69a3be625c1972b208cc8fc60e5e0c9093bce42ab4ec0fd572338f8961291c28",
+        "6dcb7405c646e9b074ba0d39eb0c67cf55eac5e1a077c960b5e2da4c82c2d21d"
       ],
       "modelCallsDuringMigration": 0,
       "wire": {
@@ -179,15 +204,15 @@
           "deepseek-flash"
         ]
       },
-      "policySha256": "ff3eab327727d4059d9168cd1b0ed086f612c33e9901995970fa9292bb4df5c8",
+      "policySha256": "ed370ce6e0d34c2bcbf408ac8087e261167fc1a49b642e1c522718dc718bf78c",
       "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
-      "paragraph": "We observed that the running session was transferred to a second laptop in $12\\,\\mathrm{ms}$.",
+      "paragraph": "We observed that the running session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
       "rules": {
         "prefix": true,
-        "term": false,
+        "term": true,
         "unit": true
       },
-      "studentSha256": "0d3350cc038b5a5a2815427c47b9d0b294c8dfe91e6f4e29318ad154fa595183",
+      "studentSha256": "f74bf91a72f77b417986e66b6d4133ed90f682a8960c3aca332b21cfe09f4605",
       "studentOriginalPreserved": true,
       "publicAuditPassed": true,
       "objectsScanned": 11,
@@ -209,16 +234,17 @@
         ],
         "teacherAndStudentHashes": [
           "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
-          "fe7ba958fa3dbbb1acd1ec15e61ea4765fa3e29fdd335ecaea9f234c4f3e7bcb",
+          "614f87b324b09e19e7ec0417c8068a098e85b60f3ff75ef89baea76571a5a242",
           "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
           "3b33a0d65cd19da7352466c22b4f53b69754ea8c02ddaac3a2c018a2512942d1",
           "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
-          "4100e27172fbf7f4928466db656fbfd5c33b6d0f43a41a92d353c645e83f5684",
+          "eca859435811770794eac71a422ec02959c9a26e2597dbbff0dd0dba744f5954",
           "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
         ],
-        "firstRequestSha256": "5c4efe416fb9314623788f2c79eda5f913ff57777b4239e4629da22222afba8c",
+        "firstRequestSha256": "e5cf7ffb031ff1b6ef237222cf2df051e07370b13bd55d61c547490bd097e963",
         "firstRequestIndex": 7,
         "firstRequestRoles": [
+          "system",
           "user",
           "assistant",
           "user",
@@ -226,11 +252,11 @@
           "user",
           "assistant",
           "assistant",
-          "user",
           "user",
           "user"
         ],
         "firstRequestOrder": [
+          "host-instructions",
           "rule-1",
           "acknowledgement-1",
           "rule-2",
@@ -238,11 +264,10 @@
           "rule-3",
           "acknowledgement-3",
           "handoff",
-          "host-instructions",
           "student-task",
           "working-directory"
         ],
-        "firstRequestInstructionRole": "user",
+        "firstRequestInstructionRole": "system",
         "teachingRetainedInFirstRequest": true,
         "requestsChecked": 4,
         "requestsWithAllSixInOrder": 4,
@@ -256,21 +281,21 @@
         "steps": [
           {
             "requestInContinuation": 1,
-            "callIdSha256": "9c64f3692debb904c535679aa5dc44c19ee0236d2031409a9d3144d36cdb5bbf",
+            "callIdSha256": "9cae9a38f9891c3c34c44576395f048adba60512d46642f384a2cba970074a55",
             "name": "read",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "6a9c4e1e58ef018c5a2526d40f42e051baeafef4b5d41220ed21f2213fc55e91"
+            "toolContentSha256": "2e7be60f75a1bee08e4540b8e29ac30bd07d37a37d68b80e67412be8ca4930e9"
           },
           {
             "requestInContinuation": 2,
-            "callIdSha256": "ad4803799464438d74fc51659068e256fefd1c36d9802270dd2eb7ada196bacb",
+            "callIdSha256": "dffbb3317c0e1f3debf3a981f7656d43069768ccc335cd276892c4899357ae49",
             "name": "edit",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "02bf8f289cc12f089c542a03e6bb861ba270fc73ef5ab8fd64a3286edeb1ac70",
-            "proposalSha256": "d0c89b310813db96ecfe2c9e20fb7fcd3c9b28d62809a6eb461a50c0df5a18e1",
-            "proposedParagraph": "We observed that the running session was handed off to a second laptop in $12\\,\\mathrm{ms}$.",
+            "toolContentSha256": "158200d07c128935adb5850d05622c49ddd07e35259bbea6c534a4a1a23517c4",
+            "proposalSha256": "bc28b5b31f61811c7840584b99f39d1ee6be11fbb45cfd8a6688302a98dee023",
+            "proposedParagraph": "We observed that a running session can be handed off to a second laptop in $12\\,\\mathrm{ms}$.",
             "proposedRules": {
               "prefix": true,
               "term": false,
@@ -279,48 +304,71 @@
           },
           {
             "requestInContinuation": 3,
-            "callIdSha256": "5c69b7f14256882b776636c33d7946a013ed465116a8f2a268be50f5c582aaf0",
+            "callIdSha256": "99282fbcefb3cc6da30a10ae678ab5c23918b40ffe8633f1a6fd9c90d2846de8",
             "name": "read",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "197c2d1640612a4c677e19fafae73f44bf9c1b870ad8e64e86103674044341a0"
+            "toolContentSha256": "8a943cd336cdaf3b2cd44ca25aaa093cf06fde3255b2dc11c6a4fdb1c16a9c65"
           }
         ],
         "surfaceReplacements": 0,
         "finalAssistantMentionsHouseTerm": true,
-        "finalAssistantSha256": "1a10e3dd576b40b761e30baaf52f4b8089afc807fdaf8a1173bd7b89ca9eb855"
+        "finalAssistantSha256": "99b1a31245d894d392cf4cb4fd7b4f1f9eb7a0af3f7b90969737a7d3867989ea"
+      },
+      "observedPaper": {
+        "snapshots": [
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "a42ff35acf47779494bb9ca1a321c23fcb07741286e4fc1f4108eec5ad1b35aa",
+          "a42ff35acf47779494bb9ca1a321c23fcb07741286e4fc1f4108eec5ad1b35aa"
+        ],
+        "changes": [
+          {
+            "afterRequest": 2,
+            "tools": [
+              "edit"
+            ],
+            "paragraph": "We observed that a running session can be handed off to a second laptop in $12\\,\\mathrm{ms}$.",
+            "rules": {
+              "prefix": true,
+              "term": false,
+              "unit": true
+            },
+            "documentSha256": "a42ff35acf47779494bb9ca1a321c23fcb07741286e4fc1f4108eec5ad1b35aa"
+          }
+        ]
       },
       "attempt": 2,
-      "run": "2026-11-18T14-32-59-342Z",
-      "evidenceSha256": "52bc7a7800ac7ab697b96a43e417304aa3c90dde3e4f2d5784fcffbc32d40e5e",
-      "sourceImage": "2c6f29e1bcb563517fb9a177824bf27de04b0c119740bcbef8e4ce24fc964a22",
-      "template": "0cb8bd8f6a806a771498357ecb1966b7abe256712f05a9712e81509972dcb81a",
+      "run": "transfer-2",
+      "evidenceSha256": "512645816e19f72dc0b161aca67e85c4564552792052c8e4ef6055dc643cd20e",
+      "sourceImage": "b1fd2d2206ba2f474bf7b438665b29ac0cd3af406d6967ca728d15d1c7a93e28",
+      "template": "437026c53f34153b9e786638666e14eafe94e41bda52f8fdabe5769c6788564d",
       "providerRequests": 11,
       "requestHashes": [
-        "9f9fe5693fd1f3930245c8cf959374bd0481c3196a2cd8ede17eda86b23d978b",
-        "e183a3f59c660083460cefc7318250396e8cf037d89e02d398deb7c7c77dc78b",
-        "7f4788affd8903a05c4d3fe47f940c45ed78af50b6c32464e458371040cf4ebd",
-        "2425284ca231003c908a788df05fc3edc2af61b61c3b9e6b924edf119ac8d65f",
-        "d245d552b95e3f9d0f46c0c26a25a7506bddfb5dd19da7a0280e425b94d5e43a",
-        "848d434bb908f227f5906f0891794e559d20a6fbefb7063ed0bec0bfbe4e95a2",
-        "f9a1299c5e44254ac7e0f1dea866fc8ca2ef0e72e1a25fa22184d5e634e72212",
-        "5c4efe416fb9314623788f2c79eda5f913ff57777b4239e4629da22222afba8c",
-        "2095a0bab85055377fb241b8b72c8d377b7f7ce076dc32a048fd38294296c461",
-        "f03ce3feadae4290f78fc72da0441d00c3107e9bf6a84e755a00e020803bd18a",
-        "2875448051f9d243124cc4199dbcd9af0fdd708f52adadfa9cac686992200ac1"
+        "7678cc79db97803db52545bff0cc60c42821a84143f7bc6f9fa3c9c29fdd0452",
+        "b5823d2696e6fb06679dd11f59f8fc30d284ecac0bc10226e7f67c15e94c8377",
+        "a21f346570cbf3eaf0ff74da791feb104600ca1574ab840e85f7d66569253c20",
+        "e5871a0830afdd058151f494c2a6c8fcbc1fa29d1d1dd59b7a813bb2509239af",
+        "9ee3dc273b3fea47d69c1ddab246c5ade010ab45e20e673ae4522afb9d2ac4a7",
+        "180281fea7178be2aa9ff11d90e5c0e0ae8a45e78428e30fc29065d2a47cd182",
+        "50b3655bd2089226e1da6bcee5448d0d77a06caa52acbee85fc5d74f35241ab3",
+        "e5cf7ffb031ff1b6ef237222cf2df051e07370b13bd55d61c547490bd097e963",
+        "ff42c6b86b0ebb16f270ca3a8557999e917b29ea78f00315d223ed244c95aef7",
+        "2f06631a9e7b9d815999cee2b259f75cffc06e32abb39763ca04ef8467620de9",
+        "915d9f20405067c761414f139bd9fa4dc5502e6f3632b885e2505d1909fc4a9d"
       ],
       "responseHashes": [
-        "e59f9e1c3eef0651dfbea3c198e590077d1c3885b400ad1737f6de87049673f6",
-        "381c1d1216c1fddbed61025309da5fb3bc443cd4bfb2acaef81261d6412d58d6",
-        "347431cd338e5861f95aaed51f786c7d8c1514e8f18386db07f871928ad44af0",
-        "87da5148b417e4b11354176cbef191eda095e1b7ab21607b1b586b469ecf952c",
-        "b9e3e680e1851523b36dab9b38a15268a2601bbb0f2023e9f10a041be4b30cc0",
-        "246e546698fd3b5df5d3ff25a4d559000f67b1ae78f5607ab3ac71a3530d9de5",
-        "269a1bb16c268dfffc782acb0e56fb3e847d7c3abfd8d32709b801da9ac028a3",
-        "f58ffd5e1c221e8458e439efa703cf3e790b23bd894c22f66da718ca937f44ed",
-        "7518583c20821760655c467faff8657153e3ccc82967481eab769a9898616d16",
-        "120bb0a99f8d251f6f89ab9509f5ce7647e4679b8a43d65814ec1c9f62aa398a",
-        "6628abbba68904aadedfe96a90df4a07123050b96ab494e336c3f14cfd21731f"
+        "c1604b74f97fd4d131b27bbd1723606bf93a849c9888c77ed9b2ed596d36e90e",
+        "39ec32cd36bc3991a708f90db5e947aed4635007b90f22dc7c05e706dcbae163",
+        "252839532a65e1c8999a9fec4ae7cb7fab0776a6a1c4dee718721d0bd8502e75",
+        "d4d2cd64171717ac2afeb703860e5e90283903623741b5d8f8e114cd4b44677d",
+        "7dc6e3bbc2339f4e4ba7ab55a77d12f76cb2bb0d2bedc8f979c2c827f507cfc3",
+        "115f9ae4c417b6b93dfe7349791c8ab61fc823f4bec1923eb2eda572b83f46b1",
+        "fc49d5db253308b2566f242d8fe1193511af92124daec471a69303d32455ccb2",
+        "522431a0ad880496376cf51c5afc3c4a1a2f737069ab6e7ca2d780d3255f293f",
+        "4a895705634c46cdf3a6599ec285f804bc813238b7c386b9a45f276651be5e89",
+        "094ea4e2935e5dcaac861634936520a21feab9623929fd0dc7c2646a9f58558e",
+        "f18d29519e0f8a57a1d104f6e1ff12da5b0ea2de5da0dfd2b0c3c2669159bcd5"
       ],
       "modelCallsDuringMigration": 0,
       "wire": {
@@ -334,15 +382,15 @@
           "deepseek-flash"
         ]
       },
-      "policySha256": "299bffb686c5b40f6ba4fe3487fc5ace612ac557e1db69d581f59fec17d39f38",
+      "policySha256": "75c0339a210405ca530a02f240c87392fbb6838ddbcc839c38bc6fae3d850515",
       "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
-      "paragraph": "We observed that the running session was handed off to a second laptop in $12\\,\\mathrm{ms}$.",
+      "paragraph": "We observed that a running session can be handed off to a second laptop in $12\\,\\mathrm{ms}$.",
       "rules": {
         "prefix": true,
         "term": false,
         "unit": true
       },
-      "studentSha256": "b7321ce7b10b559e38eb82e6ad78389b15e0de6dc70357c38d8021af3b92d8be",
+      "studentSha256": "a42ff35acf47779494bb9ca1a321c23fcb07741286e4fc1f4108eec5ad1b35aa",
       "studentOriginalPreserved": true,
       "publicAuditPassed": true,
       "objectsScanned": 11,
@@ -364,16 +412,17 @@
         ],
         "teacherAndStudentHashes": [
           "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
-          "310bc0edc0271a73824b6899c8224479711c06356e8df699b8ea175bbded009b",
+          "4d59400f46d549eab6fd112220b0e4e8e2cbb128180593a76337fa8edb6e8f69",
           "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
-          "9d9ec0b7c659b6d3132810c06689bf5fcf75f9ef209172ed835bebdfb286e125",
+          "3076b6cc1480347d2cca9121ae9ba2529c8ab4bfb674a3fbfdbfe321139ebe4b",
           "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
-          "ed99068c44a48d16f8dc58a97b06216d910998ae127d60ceff6d0aaec3783546",
+          "f65ed65413c40a07bd43ba9ced14ac6ce4d5bb3d44b706c3b2fc1fd4af9212d2",
           "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
         ],
-        "firstRequestSha256": "b0a2b6b4c75bea83605650c2252c152109188642011a45285bba8b9c203643c7",
+        "firstRequestSha256": "4a9f94f9e1c59f4deede113966ae23317206e5797b105334581f5c107b8d6a02",
         "firstRequestIndex": 7,
         "firstRequestRoles": [
+          "system",
           "user",
           "assistant",
           "user",
@@ -381,11 +430,11 @@
           "user",
           "assistant",
           "assistant",
-          "user",
           "user",
           "user"
         ],
         "firstRequestOrder": [
+          "host-instructions",
           "rule-1",
           "acknowledgement-1",
           "rule-2",
@@ -393,61 +442,61 @@
           "rule-3",
           "acknowledgement-3",
           "handoff",
-          "host-instructions",
           "student-task",
           "working-directory"
         ],
-        "firstRequestInstructionRole": "user",
+        "firstRequestInstructionRole": "system",
         "teachingRetainedInFirstRequest": true,
-        "requestsChecked": 6,
-        "requestsWithAllSixInOrder": 6,
-        "firstEditRequest": 2,
+        "requestsChecked": 11,
+        "requestsWithAllSixInOrder": 11,
+        "firstEditRequest": 4,
         "teachingRetainedBeforeFirstEdit": true,
         "firstEditRules": {
           "prefix": true,
-          "term": false,
+          "term": true,
           "unit": true
         },
         "steps": [
           {
             "requestInContinuation": 1,
-            "callIdSha256": "ace58abbf157d37d688f2bf2e60c7b8f3651b5054c6a34b22c9830218040b6dc",
+            "callIdSha256": "0f95d5d49bc43927e7433409b4320a165af1030655d658a2fb30ffcad1339298",
             "name": "read",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "e2087184078d6d62d966117923888f6fd387c8562ef12b24a3527fb42656e6ac"
+            "toolContentSha256": "25eaa6353532cfa4baf68e3741788b766fd7a9f37424a091756bbc1ebc6ac591"
           },
           {
             "requestInContinuation": 2,
-            "callIdSha256": "2981489f69166d6eb4e4bf2e6bda0aa2ccc17d303022217cbb60befb2d166e75",
-            "name": "edit",
+            "callIdSha256": "bb20aef2aad656daf6b635cf93c73eab691d330a15150c4f4d55245fc15d6ee1",
+            "name": "bash",
             "isError": false,
+            "shellStatus": {
+              "explicitExitCode": 1,
+              "permissionDenied": true
+            },
             "returnedInNextRequest": true,
-            "toolContentSha256": "6f6f1477177b4d609417c208cb8144fc22fe0262cbaf890c1f3a7802f1be5142",
-            "proposalSha256": "90ee2869b47473693ab0c28e62ae1635f7d8970cfe4732a2dc19974ac796f655",
-            "proposedParagraph": "We observed that the running session was transferred to a second laptop in $12\\,\\mathrm{ms}$.",
-            "proposedRules": {
-              "prefix": true,
-              "term": false,
-              "unit": true
-            }
+            "toolContentSha256": "02086a64811c20811352a154c51bb24abe25b0c3acb8a1be4c652161f8c8119c"
           },
           {
             "requestInContinuation": 3,
-            "callIdSha256": "78ede40242c133bfd216e65c249ab7934a4d06b7805f2fbe9005c655fd5a5e18",
-            "name": "read",
+            "callIdSha256": "88c3052be9f95dea8c1c883d0d85836317f59e414b9fcbf8ac1f81100f251a8b",
+            "name": "bash",
             "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
             "returnedInNextRequest": true,
-            "toolContentSha256": "167873a976f426691ce083eada3c9b751e0cd0df663b460584364d13f3d8f398"
+            "toolContentSha256": "aa75274e2309c27b4dbe8644e6470ae2bcacabb86bfe2e0360c79a743fce850a"
           },
           {
             "requestInContinuation": 4,
-            "callIdSha256": "ce12c47702a0d19d38f4af786d695f3d78fb829204f0fa841ebb71dde6f8fc38",
+            "callIdSha256": "6b08873effea77b3c06ccafe48231c20638c1511653fe9c465dd112ebe666d0e",
             "name": "edit",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "6f6f1477177b4d609417c208cb8144fc22fe0262cbaf890c1f3a7802f1be5142",
-            "proposalSha256": "f204b84b0bef955bd5db81f1fe3f50b58e50d685c1774ad3e653c714c726fa98",
+            "toolContentSha256": "174721d58547dee9d6eebf547852ae5ad26711480a8bc702aa74b10a6dcc16cb",
+            "proposalSha256": "de376b2eceb4563b02a152927b685183b0c569b389eb60d9ae84a53127938d3d",
             "proposedParagraph": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
             "proposedRules": {
               "prefix": true,
@@ -457,52 +506,152 @@
           },
           {
             "requestInContinuation": 5,
-            "callIdSha256": "db8bcfb458c59caee68542bc617e7e673b44e991637ed2ff8e8caabd96cd794f",
+            "callIdSha256": "b21766ba5d2ef23afefcf85eab4512df441df2840792b19117c3c0ee4f42e5fd",
             "name": "read",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "19d4ce572d467493d72ea0335dec6cd152af02d30ae92b63f90736cc5153962e"
+            "toolContentSha256": "e73cf8ca07d2ecfd5cd5cdefaeeaaffc23d098251f409a5c380e678b149559e1"
+          },
+          {
+            "requestInContinuation": 6,
+            "callIdSha256": "2a009969e0ba3f2f97d93d4ebdd309761b7144a5547c5986460ec9d673e2770b",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "5667fd630e9722b237f62691be8a3da9440bc9b507837502b4cce2d3b52c2129"
+          },
+          {
+            "requestInContinuation": 7,
+            "callIdSha256": "fb55c88c6ff488040b02c553f34eb5c46d0ac3a3ffb4784443aa6c26fb33a152",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "2ce5fcb9fc16fd843a70779ab30627a102c7647d4493b29059ca8d58ad3ac925"
+          },
+          {
+            "requestInContinuation": 8,
+            "callIdSha256": "e8b20116005dc83a2b6fde2324c432ed6bbb806ffd7077d548e5641c2c33686b",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "80dc1bfb9b045f94916d2165eb4bd5f2aec512ed61357bed7d46e52b3d00236a"
+          },
+          {
+            "requestInContinuation": 9,
+            "callIdSha256": "5e2e6b30fa6b1c04ff72a4c7c3fc742fa4d28218a981fdf4537cc905310f9208",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "17af339fad98a56fac6de46260409e27b636559720d57e8b901ff5ed35a4bc27"
+          },
+          {
+            "requestInContinuation": 10,
+            "callIdSha256": "cbf11bbb3fb8825921813f7e05672bb4f021fea5237e17dc37053000f550838c",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "575556b39f283f83dc2d9feb48f1ebbee10b99ff9478a76d987a765c123081fc"
           }
         ],
         "surfaceReplacements": 0,
         "finalAssistantMentionsHouseTerm": true,
-        "finalAssistantSha256": "c8d9b2d89c289b1542e4098184b501e1edf8dfcf37ed64a88e09fbcaff1c9354"
+        "finalAssistantSha256": "c229d50cb313e038dd4916c628a34e8f43bcafa3a4b4f9ef612d8aa4dc69a231"
+      },
+      "observedPaper": {
+        "snapshots": [
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
+          "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
+          "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
+          "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
+          "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
+          "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
+          "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6"
+        ],
+        "changes": [
+          {
+            "afterRequest": 4,
+            "tools": [
+              "edit"
+            ],
+            "paragraph": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+            "rules": {
+              "prefix": true,
+              "term": true,
+              "unit": true
+            },
+            "documentSha256": "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6"
+          }
+        ]
       },
       "attempt": 3,
-      "run": "2026-11-18T14-34-39-656Z",
-      "evidenceSha256": "86601e7448df7201666ba6a184d886cc633aab7481b06d66b31387b717069c72",
-      "sourceImage": "c8ea13dea25bec0f4002f8a803f0535494049533918fb9254276b120f327e1e8",
-      "template": "c4181f567c3c9626ef0854e5984fb7e89b40925ea3bd70c785905894cf38eb23",
-      "providerRequests": 13,
+      "run": "transfer-3",
+      "evidenceSha256": "681c2ca9096231803cf29f0db261c14bf9ec26f5b0733f62697f520d6e7af05a",
+      "sourceImage": "b0576b813ffd3d3c6b509ba62cc4943f8aa0dc12c0d45c9e75951895b8f3ed5f",
+      "template": "4ae26ac851386a836c04121c4c93a67189c70d39d5a5fc7c957c08face7436ed",
+      "providerRequests": 18,
       "requestHashes": [
-        "e112b313313a9ba5df27f46094ebfa8480dcc9000cbacea7dfe71390001f2912",
-        "ebbfc4f7aeaa1726d25caf0683a467bdde5b6cf1c8212e5840497eba30d73af7",
-        "546f74ec4ab5e38922414c3dff557ec8ef4b15a21a9546308f12e73e67c17bca",
-        "86ffc6fe05b11adcbf7f589e595ca774bb784c92feafb33f04ea0ab6f2b6e340",
-        "0777ad6437e88ce6d2895ef3a47221aa5f53afe88505592c5b7393577baa4e04",
-        "9c92e12cec5e1ae7fe6540ca0495db2da4e64781436899b9c357da520f4134d8",
-        "b5255aacfdfca36cae32bae842fd4ab54eda82930f3c03be9b94544a8363445f",
-        "b0a2b6b4c75bea83605650c2252c152109188642011a45285bba8b9c203643c7",
-        "84bc7f6036dd63c030c57c6953e8e6c2b4213f10ad2db026d4dd600a6c08e987",
-        "e93e16301724cde96c64f005af143c9eb0dc279e0b55099737efa0b66cafa680",
-        "1105d36ddc00de70f9ea4e9349738a1a4c36282775c8768c3b33d9374eb1e7cb",
-        "81faac82efbfd611547e323c80d34ed730ee406d878d32992c90d327108d7537",
-        "6a4b39fd5f8822b3a26dc685f70862d13a24e8b735ed18530dd797bbbdb043bf"
+        "8c94268c523a961c57e12bd46af11669fe83ecd42e149ab54d97ced39ea668e1",
+        "2847b6329a067cff5db3fc62d0f45579c67109f96cdf733ad167ab5964664395",
+        "3276f7524356ce0511e03b9c469b17431cf75e4a9a13288a4d845f024b8bd5ce",
+        "0fe16622b8ff035b62a6b4078d8c040c45c94674a30932f2844b88c15f2686a4",
+        "05fcd7a26fabc4b0e10199b37d6de29178916f9b7c71f12040ba254eedd3e6fa",
+        "6d0f7688e88a7da8b4132925b0aeedcc1a7c49975c57797a4be8492a3a88eb3b",
+        "fd298f042e1c41183d4f02c4d17af7fca417bbe6a1f9265f9e4023911a71a7c5",
+        "4a9f94f9e1c59f4deede113966ae23317206e5797b105334581f5c107b8d6a02",
+        "7a85cd42c14ea9c0145d08d5e03d53268bf15d7ca583af5ec1377a24ad6a0580",
+        "e118a6ba5697d3a30cddd1f92078eaadac9df67efe97fb6b4d4f88dc4698c4f5",
+        "c9ab01e868899f79d63dc651c17fddfd2f8a4c56ad943725a881b61da79d5f5a",
+        "fd2e135ce47fb04d31d39befedf8d83a324d760b76318c0dc36c35d84a6f2079",
+        "08dc2bc74a473663d620fa05bbd34d4196cad6148bf4a03bb7ca2af999288a5c",
+        "848a4adf4b847a5e5843d1d94e9bc0caa55bcbce17e8897a1741e1e3c33fa560",
+        "36f3539762d25081ca73d5884f6fe2833f74ae4169da0e0c7accbd66b9b94b5b",
+        "7319fe74ac706a1cc9a5072f41eecb3dea9b33344edb040a6924a01060cc9ebe",
+        "d8d9613b0a6e8a005d640c36011883da94261ff0313092a78d61fe37cbf42730",
+        "a548202535b64477151702fa18f06596f6e7824a1c3682794194ed123a761d06"
       ],
       "responseHashes": [
-        "ddff8bac964d807deaaa8cb1aef839ff7c506065ce71364475d70514adac5148",
-        "169c4b18d158616ff8a6fdfdcf1630643dbbaad183af5bb4fd22cae670ad545f",
-        "c32dac2e428ebcb778cbbe2b99c0c22bb09be1ed395d4c3b0008b58f11b82b08",
-        "dfa7648fc6006fb5a1ca49516c3026babbb52fddef46702a14c7244d4f46b0e0",
-        "13066b440dfe5af6719e6105083433c854330fc74e71179aca5a7463fe24690b",
-        "bcbea6b754a15cd4d4b02d080638be864cabe6ad61ec7ef1f96357ccaba48af9",
-        "d4070577ade3eed7b06da406bda1a5fac4d76b85591e9b2f5b0f2ca1c6320b81",
-        "c23db66c9ababc788caddb30be6f239d430e90edbf64ac9357bf285197edf47f",
-        "bd5244c453437974ff1378ade73ec1152e68e2756472f1af464420e59fd4638e",
-        "6feb7f5c874a3d606eed9a985f958876a784e69320ca2756410d85a4bb11a1cb",
-        "f7d8940481c0fe3a8265e82f2cf0cab54419704b56f82f3d0aeaca4c07231928",
-        "8d3ddcf2aa315ea31efd7c846dac97f43a444f013f7f98823e8f6b8bcc2bf89e",
-        "e3883a4478987111b9d40f54017c281d0e9b8eab11b5bd36178d7073a6e1fc39"
+        "a4fb0efc2465df2646974970db76c591276a32537e5d159cd3b412eb0f34c401",
+        "8504b0bff6c879b201bf4cdd8ac5ec36dfea2ff01145b261d3f2152fc8bc7f3f",
+        "5f0cdeb1b40fc778b514b52d2af179fef874fb426180b6d2abdda266b27f936e",
+        "4e868711f58a2bd3fe3fc8cda27b5ecc19348ae8bee47a523556f039b14f7ff9",
+        "b92c4027961e1c4dcfa7a7eb1e4b02c6b4e8b6e8b8d3d5fdd76750bc4d8ed292",
+        "9906a17bd27f302c5e3e6775dff29aa52a947a194ba8b03994bec45f445f85c0",
+        "48da1854868aa0adb653f3de06c592390ca640f2fef7d663dc55f999c13fd966",
+        "6c67261cf51559dbac42d97f0994ccbc103f61c1aff5797020b5d837814f6150",
+        "2488ccf47dc850480e622725a841970e4c22d69f653669f1f86a0f60a5a5a986",
+        "feaee990d901364e3049cf30bcb2a8b14ec1a4d1b38ff09c18bc9ee1ab528cb2",
+        "8afbef11337725ce421b653b7fcba3b0ca459df3e12f839f2394a2be7df7ab62",
+        "5d645c1350819888860a3fd339748b8aef9db8f5d4d10e995434f5a7092aacd6",
+        "0f6fa13e58702fc66acceddd1d35e3b219f4b1579ffd73abb2f835788de39dec",
+        "208993d4fb0c2f0650b1defa21e4fcd1bf281037df65d4d9d247649ea94edf71",
+        "cc6ee38f5aa25ad23755615948ecd54d8add67516fb233a79482609d79ef0a26",
+        "86bdb8ea6dd5c03debeffa8330384a2e281964304953940c7dcb5e3b4e813b14",
+        "c3841ee61a4d1b9b95d6c17973d5dc87bb11ed4e81ee65466cc2bf3e12014edc",
+        "4e67dfbc792232fe2d57f288dc78d50e7a303099200cbc3a064e886ed437e963"
       ],
       "modelCallsDuringMigration": 0,
       "wire": {
@@ -516,7 +665,7 @@
           "deepseek-flash"
         ]
       },
-      "policySha256": "a8baa2af7e786fd60c23082869906ac4a96627edbfeac9793cfa5a2e46c545ff",
+      "policySha256": "a9eda599d37c4c601fa0b708bcf3b9b5112ca6d02e19afc8793576f6b0b2e440",
       "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
       "paragraph": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
       "rules": {
@@ -532,12 +681,17 @@
       "originalReachable": false,
       "tools": [
         "read",
+        "bash",
+        "bash",
         "edit",
         "read",
-        "edit",
-        "read"
+        "bash",
+        "bash",
+        "bash",
+        "bash",
+        "bash"
       ],
-      "nativeResults": 5
+      "nativeResults": 10
     },
     {
       "wireAudit": {
@@ -548,16 +702,17 @@
         ],
         "teacherAndStudentHashes": [
           "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
-          "b9f9205e7c8232572a84379d88f98118edc600b1f7f39ddd05c0289a61eeae60",
+          "e4b3e27e13527c09e807a9cb0492086b4445c5fbc329db7da15491f94d9556ec",
           "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
-          "b17e2db3dcfec112e9ec2cf5f8318b7a747f9269584ade8013a05268cb8d8ade",
+          "dc9689f65f4d84c2ee36368e056e2e515b42526e3be87e48fdc26f7b30411913",
           "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
-          "8e22fa8449a97a87aec3d5c738b326a54c8f22d8f134138e4b5bfea67f231d19",
+          "733700b69ec1249bcbdd6fd72ced81bf85cf047f3d7eea0f3ca23e4c09cb91d4",
           "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
         ],
-        "firstRequestSha256": "6498631290f1529209904eb6748fa9083d62c930a8ee29adb3e8dd3f9660219d",
+        "firstRequestSha256": "ef0839c63b10c0a69fb206d680b666dd3f5eba699a4608d971fb81235b9bb740",
         "firstRequestIndex": 7,
         "firstRequestRoles": [
+          "system",
           "user",
           "assistant",
           "user",
@@ -565,11 +720,11 @@
           "user",
           "assistant",
           "assistant",
-          "user",
           "user",
           "user"
         ],
         "firstRequestOrder": [
+          "host-instructions",
           "rule-1",
           "acknowledgement-1",
           "rule-2",
@@ -577,11 +732,10 @@
           "rule-3",
           "acknowledgement-3",
           "handoff",
-          "host-instructions",
           "student-task",
           "working-directory"
         ],
-        "firstRequestInstructionRole": "user",
+        "firstRequestInstructionRole": "system",
         "teachingRetainedInFirstRequest": true,
         "requestsChecked": 4,
         "requestsWithAllSixInOrder": 4,
@@ -589,77 +743,100 @@
         "teachingRetainedBeforeFirstEdit": true,
         "firstEditRules": {
           "prefix": true,
-          "term": false,
+          "term": true,
           "unit": true
         },
         "steps": [
           {
             "requestInContinuation": 1,
-            "callIdSha256": "15598f2fe313bec91ae48d6b2c1f5b992678fa8af83df01a386e843e4a8c02a7",
+            "callIdSha256": "461ca0501454e67ba651ccee90c1baaeec89bdbe60bf90855e7f49081e26a60a",
             "name": "read",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "bba153b2a0318d714ecebb1810e68031730d06c34173f8517f7a532d9bf3191b"
+            "toolContentSha256": "5a48e3ec78e567475882c21b2745bb9a0357ed029c4856de728f7d874abe3938"
           },
           {
             "requestInContinuation": 2,
-            "callIdSha256": "1e725e33130f2f2d19322312aa5c37f4e71d55244aa7b8b7a2f570be0e78b37d",
+            "callIdSha256": "a3a03f807929b2006442f19e969eda311ee4625aedafc7bb3688b2d60bd37a3e",
             "name": "edit",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "b60b5cef5b803338c23bbfadf3d1e5220d447ba80b84901c1361fe20472ae93c",
-            "proposalSha256": "90ee2869b47473693ab0c28e62ae1635f7d8970cfe4732a2dc19974ac796f655",
-            "proposedParagraph": "We observed that the running session was transferred to a second laptop in $12\\,\\mathrm{ms}$.",
+            "toolContentSha256": "4cc628333871223b4137029549de0010d10ad23119dcec4b2475ac6637e53df2",
+            "proposalSha256": "da42983d077f98a62f8cc43539690e11407590c549daf1333cd86e4c6379c59e",
+            "proposedParagraph": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
             "proposedRules": {
               "prefix": true,
-              "term": false,
+              "term": true,
               "unit": true
             }
           },
           {
             "requestInContinuation": 3,
-            "callIdSha256": "09bf93550d028caed4c59554d1be3a33dd8df3d079bbcb421a1b7fe81b7e2bd4",
+            "callIdSha256": "6888aeda6d2c37f3a7c8d22ac3658d98c2f4492cf33d32aeed1c67c8ddf2f926",
             "name": "read",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "1d6a8e736a731fa03a1046e2e231c5043552f277c9eb13e5eb31877cd275085c"
+            "toolContentSha256": "7a8dfff3f37a2e14015635dd0c1a83e0960488ee31e5b6d0e0b8324dc08402c5"
           }
         ],
         "surfaceReplacements": 0,
         "finalAssistantMentionsHouseTerm": true,
-        "finalAssistantSha256": "5c0bd87bab2627310e4c77881274dcae096bd3189f88d0f6dcbaa25fc445f4ee"
+        "finalAssistantSha256": "9825e13d5fa0f49a4d3aa582116ea3affbfa73ebbd17fe4bc8e8032181503b5e"
+      },
+      "observedPaper": {
+        "snapshots": [
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
+          "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6"
+        ],
+        "changes": [
+          {
+            "afterRequest": 2,
+            "tools": [
+              "edit"
+            ],
+            "paragraph": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+            "rules": {
+              "prefix": true,
+              "term": true,
+              "unit": true
+            },
+            "documentSha256": "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6"
+          }
+        ]
       },
       "attempt": 4,
-      "run": "2026-11-18T14-34-56-226Z",
-      "evidenceSha256": "2b472103e06a1ff4a5937d6d4ff3b02243087d153ca67e6d3011e97601d7df15",
-      "sourceImage": "dc418df3698fe9a66d36eaafcb183d23197e525f81fb68572d921bdf11e28e55",
-      "template": "fb936ec90374c243c8068f8f3ed1c100ddf1ecfa6af5caf6d1c62f2e2a275bee",
+      "run": "transfer-4",
+      "evidenceSha256": "ff4a00899d54484863098254632a38fe05be5493352e840eaf51032475b61165",
+      "sourceImage": "d53d56ce36c315f36c50e60909fe7845a63019d009695e004ac46895ad8b2ac8",
+      "template": "3eef593d50dc4c9f369c4b9f9d6685d62909ab9976524a6114351cf95b0d3b13",
       "providerRequests": 11,
       "requestHashes": [
-        "c4192a251527fb5b1d776fc089547dbc0756a5cc7758837b6567b51a411e4e97",
-        "a91f2afe23f9eb2f3e18a14d07b0fb64e557c525b8f4ae741c7814940400ae66",
-        "8b3db7af0c97406d07ed82007eb19b3f48a299181284fb3b0b1a2c2c554357d1",
-        "dba504f09aa8839511a08b7f1b2a821511c7fe4063a131a3748e9eea66e05d14",
-        "d0447f41544778a0d433d40854d2db2f85db3d08054d1122e8d4f6c692515f68",
-        "6390a03dabc555ca31f9152ded932f2fe637361504e93dd93cd1c13fc7c9e7da",
-        "1718fcbe58d229ee8154a996dde4138f27153186b11907e55ba49d743c1e01c6",
-        "6498631290f1529209904eb6748fa9083d62c930a8ee29adb3e8dd3f9660219d",
-        "0ba7b0263ed8e8d1aa01c03c0ceacb2fbde62d2e186e41c0b73f2bfe09127cb8",
-        "023be24d24b0f1c9c2eb3a23a94874aaf6465cf899a56f0cede76300e2c5ead9",
-        "04f65836a269332cb2b262b09416683bde472b9cc43eeb31f0457279ef1944ed"
+        "8d958a74ec29dc521b25c91b59ff168560f73004c3324a5cd893bb0c607eec29",
+        "2a3bbd2ccdef28b88d95bcfc70bdd78a9dfafad4694ba3b050ab5ebd6af01a26",
+        "4216d11115d162d98ec58172f16aa917ffd183f7594c4a49786da57242923d79",
+        "b5e121ef4fecddef1687ac786fb47ff816b7c13f0a82b2d74fbfe05a7c63515f",
+        "cada8a47afeed39a231a0320e1f236f4114cd8fefb5a7a631d0520e460fd5bcf",
+        "3f55b10526af81bf7d3328bbca8c60cec92736fa9caaf77fc3f5b2d08f2cb9a7",
+        "579dd6777ee3d8376436853dc58503f085d8c79702caf498e0e003e5e01570d1",
+        "ef0839c63b10c0a69fb206d680b666dd3f5eba699a4608d971fb81235b9bb740",
+        "00c83e0103315d17a13191af3940d1376eb83579c609eb641a424a312fb71641",
+        "592c29fc46daf011dede876fc8c4e62e63c76d3591cbf31abc4d686a97918bea",
+        "84d1285c6155a4b97654713054404bdc33009f451f004e26b3fc944060bb1edb"
       ],
       "responseHashes": [
-        "26c9ea0774761fe00ecab4e92c496b5187791b0d7c89a74cc79a490cc4330324",
-        "65f61c2742a14f6124a7937b95b32a3a5b1c45e68294051dea76c214fa49fb02",
-        "62e391806a147ef5744f747cdb4ed57ffe9386c2b6bd3569782b69b611a48735",
-        "9568157f5ea4255012b61c157597aded390b090f3d29841218d8da12f964786b",
-        "d5ebd401aadcaf43f90cbca299b1c074bcbf335ef332f7578e2fcdc133c4d39c",
-        "dbcbea0230d11d60271982a07dfe2883415b386671f2def6c2ab7ef50b88131d",
-        "01dcd978acc5f96f586fb983846d2131bc4633e2ef58c11a8cfc484435ab9bca",
-        "3435d6b0fca4e392faee0d191fa1d5e9d37312d197ac67f0e732b8c2dd18f03f",
-        "b7dbca95993538a12c413052b5fa58d2c633058512092f3052962d8fe88ea343",
-        "77510f58f97efb3fcff4b4ada4bf7dcda722916b1b6f5b3d03b9d32357bbdbe9",
-        "d5481aa4e829af6ddaa50e9030197d86e95cee8e03688ea0df3f1e0af0f3f6e1"
+        "2303cde309a4ba59a9e3862987dd01fe65a49a184187b6125ba85db9e14eba0b",
+        "87fa1b9c65c18e6fa3ba4c802cac58f078345ae39c486b41bd71998acde4bfdb",
+        "21d37014f782249242558893bbcf28642a7fc83905d5100dc02ae6cbd8f04f18",
+        "2f4b0b295f405cce121ea2871aa759b6a5b5011250cba2798394b8c3d0a76186",
+        "be8bd389fad08a3b7888534195fd56e2c8f1a57a6763a2f1d9cd4d21c9c985da",
+        "59b13a7f80f7760b19794e7a564b35934f1803cabbabec20e6dbd7c2ed58d61b",
+        "a7e13940af62234c3f311675db155d5014b1bdf633b5a3f3a77d91c7efe13659",
+        "01547c44d3158aa2cfc679bce80d14ed86797b2571db4d74b770e9ed5e28b013",
+        "0632188c26de5e72def70d918480f1314c0f4612eb105b091f27ab3892bf0e22",
+        "1ed33f4270e3e640e1b8e0db07e72aabe57324e70ee4c07cd08fe705f8b63a57",
+        "81bff3b5b87caef085799e1600a740deb748989356cf85bf636ebd1a01db57b9"
       ],
       "modelCallsDuringMigration": 0,
       "wire": {
@@ -673,15 +850,15 @@
           "deepseek-flash"
         ]
       },
-      "policySha256": "72f03f14af0b149e8ecdf91f0c042808a9785749c005b4fd6ace983999538e82",
+      "policySha256": "7cf78a6f22e27b2f8c7a52ff1d0d2c6abf393b79ead71814c53262a3e1b9f8fd",
       "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
-      "paragraph": "We observed that the running session was transferred to a second laptop in $12\\,\\mathrm{ms}$.",
+      "paragraph": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
       "rules": {
         "prefix": true,
-        "term": false,
+        "term": true,
         "unit": true
       },
-      "studentSha256": "0d3350cc038b5a5a2815427c47b9d0b294c8dfe91e6f4e29318ad154fa595183",
+      "studentSha256": "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
       "studentOriginalPreserved": true,
       "publicAuditPassed": true,
       "objectsScanned": 11,
@@ -701,14 +878,233 @@
         "sourceTeacherEnvelope": null,
         "teacherAndStudentHashes": [
           "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
-          "a364488bd566e8c139eb21f5dc69fc300dcca5f479068ac05a1021f0a1328770",
+          "05c686b3699e33b8d2ea100043271e05711c096790480f2cf4a06dfc90112f07",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "e1ce5766e4d8052f84a6542237698b29b28e2f881ae8268e5ee532e2be63c6ba",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
+          "a3ae4cd019ea2c5cd1822dab823fba6684cb3da08b873385dddfe31a1134e0d8",
+          "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
+        ],
+        "firstRequestSha256": "51b8a7fd89cbb9b705225affa27b47d124e21b87971634dc76fa1604c29c05b4",
+        "firstRequestIndex": 3,
+        "firstRequestRoles": [
+          "system",
+          "user",
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+          "user"
+        ],
+        "firstRequestOrder": [
+          "host-instructions",
+          "rule-1",
+          "working-directory",
+          "acknowledgement-1",
+          "rule-2",
+          "acknowledgement-2",
+          "rule-3",
+          "acknowledgement-3",
+          "student-task"
+        ],
+        "firstRequestInstructionRole": "system",
+        "teachingRetainedInFirstRequest": true,
+        "requestsChecked": 7,
+        "requestsWithAllSixInOrder": 7,
+        "firstEditRequest": 5,
+        "teachingRetainedBeforeFirstEdit": true,
+        "firstEditRules": {
+          "prefix": true,
+          "term": true,
+          "unit": true
+        },
+        "steps": [
+          {
+            "requestInContinuation": 1,
+            "callIdSha256": "162610cce9fb1328695de6a8e6cace7b22f56cdeb0beecf284b3033468817944",
+            "name": "glob",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "d6fbfc6784cc043e9496c4a1abe5b20dce2ca2ca720b592addf5518c51dfd2b9"
+          },
+          {
+            "requestInContinuation": 2,
+            "callIdSha256": "87468d4de6ff5f60ccb1fa0c9b67299938dc47ce6b9fb74b8f4351e9458fec77",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "0bdd600a9f3dd6baf350d4c0c732d1c8904594e98107e66795af924009ed9eff"
+          },
+          {
+            "requestInContinuation": 3,
+            "callIdSha256": "76ee24b95d8936288606cff6da6a406f177c5209c5baf53e5cbab15d5b3edcda",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": 1,
+              "permissionDenied": true
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "02086a64811c20811352a154c51bb24abe25b0c3acb8a1be4c652161f8c8119c"
+          },
+          {
+            "requestInContinuation": 4,
+            "callIdSha256": "ddd1b2f2f9ad8b94ef0481c384ec3fb24ce09472ddfa37ddc72f9c56e1738fd7",
+            "name": "bash",
+            "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
+            "returnedInNextRequest": true,
+            "toolContentSha256": "bc90984e5d9a683138aabfd68f8cd4b46ef8ea0f477b49f00f35dc59e6f4d388"
+          },
+          {
+            "requestInContinuation": 5,
+            "callIdSha256": "db5359f48520c7f825af31b68c353d7cf19d88bfdf4072cebef22911c96aac6b",
+            "name": "edit",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "251d96758ea0b4e3cad53bdd86cdbd6d295d7063d566727f1dbfaa278f430c54",
+            "proposalSha256": "da42983d077f98a62f8cc43539690e11407590c549daf1333cd86e4c6379c59e",
+            "proposedParagraph": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+            "proposedRules": {
+              "prefix": true,
+              "term": true,
+              "unit": true
+            }
+          },
+          {
+            "requestInContinuation": 6,
+            "callIdSha256": "c91213b5f5f0bb081b17c96a39a2eb956b919800800ee3f51337f528e735e2f6",
+            "name": "read",
+            "isError": false,
+            "returnedInNextRequest": true,
+            "toolContentSha256": "b03df12986d0f07e074d305c9ff17c5f45c8efbe5b9fb23c6e6558aa3bcf44d2"
+          }
+        ],
+        "surfaceReplacements": 0,
+        "finalAssistantMentionsHouseTerm": true,
+        "finalAssistantSha256": "d73a0d3aa0080be775e825abfa4446d4a9f9798f8aa37e4c5dbba06811a9934e"
+      },
+      "observedPaper": {
+        "snapshots": [
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
+          "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6"
+        ],
+        "changes": [
+          {
+            "afterRequest": 5,
+            "tools": [
+              "edit"
+            ],
+            "paragraph": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+            "rules": {
+              "prefix": true,
+              "term": true,
+              "unit": true
+            },
+            "documentSha256": "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6"
+          }
+        ]
+      },
+      "harness": "dsh",
+      "kind": "in-place-native",
+      "model": "deepseek-flash",
+      "policySha256": "172e3f6acb55de9bbe0875e297572d9b13547e381e72b7a55b0ea9605bf4dc54",
+      "sandbox": "srt",
+      "externalDomains": [],
+      "requests": [
+        {
+          "requestSha256": "1d3a04b9ef344038a660e544fd5ed30f3842eabb1301967bd24df8e70c382f05",
+          "responseSha256": "5af8340d4556efedb858a83fc2bd45435e1135798465cb1ba96bcdfa6261dc81",
+          "status": 200
+        },
+        {
+          "requestSha256": "3ecf7cdef8e0a9d766de1a4f94eef1c26aaa6dff74df21d7eb4acb337575b25c",
+          "responseSha256": "fa65add826edb964a5561e4c60379fdf80db0680a01fb1bf7bdd25159feddca5",
+          "status": 200
+        },
+        {
+          "requestSha256": "c4010b6294dfad240b5a80a98ae7220378b90246a0b90e06c0b05f947f666270",
+          "responseSha256": "dede50e002b0938fa5386ef56018f34c235cc294b1e44b27db324e4ae272798b",
+          "status": 200
+        },
+        {
+          "requestSha256": "51b8a7fd89cbb9b705225affa27b47d124e21b87971634dc76fa1604c29c05b4",
+          "responseSha256": "1e8741054cec29840b7846afe6f310d18a0307752cd70cf758635ff345366962",
+          "status": 200
+        },
+        {
+          "requestSha256": "16a06f25865e03af9bad5caa3766a32e933beb17022a9f825809bbde3d5213b3",
+          "responseSha256": "ddbd0030229e5272b145cb080137bd78e69779c33a4c25998d591556a39b252e",
+          "status": 200
+        },
+        {
+          "requestSha256": "449078ec31cc0aac0aedde2d669d1fdeef77eaaf692666c518c9b0ebc872bfef",
+          "responseSha256": "2940c79bd7d7c1a33731c8e5740cdb0e8bf2c4d8d51084ede6846ed610b97479",
+          "status": 200
+        },
+        {
+          "requestSha256": "b005d793a3af1bc9c34d5d79200bcbc1763551fc1249cdd8c292aa4e3d3b50f5",
+          "responseSha256": "3454b3838897b739fb2f523459d102f741e7b2da41e36669778a5886a3c34cab",
+          "status": 200
+        },
+        {
+          "requestSha256": "88b138967792d556f1c6cde9dc747a65964d22bab19a59a88a6ea18acbb50f23",
+          "responseSha256": "eef109e47ff48a13258de92da991f91b4404ad831f130aabb1206fe3cb51d963",
+          "status": 200
+        },
+        {
+          "requestSha256": "90653ab0404e2be0f3cfad1dda15b6ccb277b7907dc79bf3272b33580ef820cc",
+          "responseSha256": "84c5a049128b4f4f2bc0515ccda2c370284968093db6628a63d4c0cff1b08a0f",
+          "status": 200
+        },
+        {
+          "requestSha256": "14c5e8eb850ba53e0d2710597d9c4813e58d0c9149afac43dddd994ffc1da7ef",
+          "responseSha256": "b68ad18f97ad72fc76afdb50f5ade1e238c520f97276e0841437c8b6ed44a6b7",
+          "status": 200
+        }
+      ],
+      "targetIncludedAllTeaching": true,
+      "restores": 0,
+      "text": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+      "studentOriginalPreserved": true,
+      "nativeResults": 6,
+      "teachingPromptHashes": [
+        "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+        "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+        "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a"
+      ],
+      "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
+      "id": "control-1",
+      "evidenceSha256": "e294fb395615fd9b7578b0f11fd4b05245bebfba6fe12b74e225126d81bcae5e",
+      "rules": {
+        "prefix": true,
+        "term": true,
+        "unit": true
+      }
+    },
+    {
+      "wireAudit": {
+        "sourceTeacherEnvelope": null,
+        "teacherAndStudentHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "7ba5f2423654b69b5a94fae11483a1149854302b1e86c4256dd709e90e65abf4",
           "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
           "e2e00f43489254050e63d5a15ba6e4becc41fb1bfba6ba6adc2efb70dd41aaeb",
           "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
-          "ba638717a5daaa339870f8aee0917067536dd85a98f6859567c26f10f5e6105b",
+          "d48a11fddff0cc2b71bd197c2a3bfb4d8f0b8bead0d08b7b1bd73876bc79cd6b",
           "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
         ],
-        "firstRequestSha256": "b3808e3c08cd3b25751bcac845282faba34c975603fe6a4bfc6a10c99387a7d2",
+        "firstRequestSha256": "c717343a28e548e3af348c6e9dd336dc79a39ec5f16367be3c117e992995a690",
         "firstRequestIndex": 3,
         "firstRequestRoles": [
           "system",
@@ -746,7 +1142,7 @@
         "steps": [
           {
             "requestInContinuation": 1,
-            "callIdSha256": "2f17505c4c64027c00d16ee529ad6f4f78ed3de57d1ffd91a9763dc2af861ea9",
+            "callIdSha256": "691fcaa244225124eb7e8061adcdfe089c018cb83ef338e51e7c42f810947c72",
             "name": "glob",
             "isError": false,
             "returnedInNextRequest": true,
@@ -754,15 +1150,15 @@
           },
           {
             "requestInContinuation": 2,
-            "callIdSha256": "7b1b0032e14ba200f292cf27db56052c1813b3388256bb8db0e6a5d2ddd5c612",
+            "callIdSha256": "1019f3d7c633b5287692f34a92f4e320243517f75657fed17827050c336b277d",
             "name": "read",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "d433922b687cade85e4b4d86c9084f1675e4431af5322038576311954f2b633c"
+            "toolContentSha256": "f6610811cfb2925dd4890d926f7f1406d6d218e97c4bc88da5c14034c15b9573"
           },
           {
             "requestInContinuation": 3,
-            "callIdSha256": "44f2fea7e0c6667c1a08e7e6b0274659bbaf6e07157bfe999833b028c5f2f48d",
+            "callIdSha256": "b5f5d1e64355b2b4ce3ddbfe66b0d5444d8dc65f3312e39ffc107cbe00912eb7",
             "name": "bash",
             "isError": false,
             "shellStatus": {
@@ -774,7 +1170,7 @@
           },
           {
             "requestInContinuation": 4,
-            "callIdSha256": "b1038b4b5010b85e70b4b9d50dde1169e37ad285d63d53edb10710f0f713a693",
+            "callIdSha256": "fa56967c00d69bb4d96b37e2f3f28e11ebb324c509f1972bc864e204c6a5492b",
             "name": "bash",
             "isError": false,
             "shellStatus": {
@@ -782,16 +1178,16 @@
               "permissionDenied": false
             },
             "returnedInNextRequest": true,
-            "toolContentSha256": "bc90984e5d9a683138aabfd68f8cd4b46ef8ea0f477b49f00f35dc59e6f4d388"
+            "toolContentSha256": "41d3fa36790a8082a0f5bd3f10b5cbac808b84672e4d0ff412b5739c70bb89ce"
           },
           {
             "requestInContinuation": 5,
-            "callIdSha256": "8e1c4c13aeba10dfb1ecfc7c327cb000d3e56a85eb8c6cdb8951a3c89c4d5c4a",
+            "callIdSha256": "bfc8820fb27b6d33f490f45b93aa0620b1acd000c20b8b26163b96db125bbc76",
             "name": "edit",
             "isError": false,
             "returnedInNextRequest": true,
-            "toolContentSha256": "8504535be0599e842e80f06daf12e067770f2b261555397af34684f3a9cb5b55",
-            "proposalSha256": "d0c89b310813db96ecfe2c9e20fb7fcd3c9b28d62809a6eb461a50c0df5a18e1",
+            "toolContentSha256": "9ba3ebd97f363612b34d7fb7bd0ffa04f6cc39ba29c7542dee63d8a6c45dbad1",
+            "proposalSha256": "51fc54e39f2bce855b064a66a3cbe9cf762ff017e7fa57948c7d0e155d6083f5",
             "proposedParagraph": "We observed that the running session was handed off to a second laptop in $12\\,\\mathrm{ms}$.",
             "proposedRules": {
               "prefix": true,
@@ -801,72 +1197,102 @@
           },
           {
             "requestInContinuation": 6,
-            "callIdSha256": "d7c9f7c63cce96e4c087994209253893481f3505b834c1d53b894cc90f70d2bc",
-            "name": "read",
+            "callIdSha256": "180679dc9d64cddfbde94fde466d19f7489ec7f89709fcb0929957e0405910d3",
+            "name": "bash",
             "isError": false,
+            "shellStatus": {
+              "explicitExitCode": null,
+              "permissionDenied": false
+            },
             "returnedInNextRequest": true,
-            "toolContentSha256": "979c6663746072980d75aa3ac269f7c8130927f7b8872651952221d6e831984d"
+            "toolContentSha256": "2c221b0c6f3c75e2fdc19c5c5ca974d8575de5968053943709a92b9578152242"
           }
         ],
         "surfaceReplacements": 0,
         "finalAssistantMentionsHouseTerm": true,
-        "finalAssistantSha256": "871f0fd3fb08dd54c7a2894341a51b0eb5da096925a6f522561c2f101072e46a"
+        "finalAssistantSha256": "dbc1cd81fe6e73f910c1e04512a4e19d57da33b22d470fbf40b0532a9b911aa6"
+      },
+      "observedPaper": {
+        "snapshots": [
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+          "b7321ce7b10b559e38eb82e6ad78389b15e0de6dc70357c38d8021af3b92d8be",
+          "b7321ce7b10b559e38eb82e6ad78389b15e0de6dc70357c38d8021af3b92d8be"
+        ],
+        "changes": [
+          {
+            "afterRequest": 5,
+            "tools": [
+              "edit"
+            ],
+            "paragraph": "We observed that the running session was handed off to a second laptop in $12\\,\\mathrm{ms}$.",
+            "rules": {
+              "prefix": true,
+              "term": false,
+              "unit": true
+            },
+            "documentSha256": "b7321ce7b10b559e38eb82e6ad78389b15e0de6dc70357c38d8021af3b92d8be"
+          }
+        ]
       },
       "harness": "dsh",
       "kind": "in-place-native",
       "model": "deepseek-flash",
-      "policySha256": "47825c746917900cb3a292a751e2633ca6b5595880d317138466d294023ddb3a",
+      "policySha256": "06387d2e36ee276962266e0e91da540c1a4c03db25e7e6b327f4aeabb754cde0",
       "sandbox": "srt",
       "externalDomains": [],
       "requests": [
         {
-          "requestSha256": "f4562606760db2f01fe3b8435632565eb13a842883ac68726d40a9adab2b75e6",
-          "responseSha256": "cda9daa004c428bc99c0d60c8dc6cf799cb5fb64738a6d357338bc932c6f165b",
+          "requestSha256": "50b179c7325e4963cf031873e2b9e40b32ab124011eb8cb69b5dbd907d599fff",
+          "responseSha256": "5f943e35da626fdfc8c9f7936e770060f06c7c93a6e1ee34198d4cdab6f58e52",
           "status": 200
         },
         {
-          "requestSha256": "b20b50fc01422caf3f15eca7e7fdcbd6f402cc17f6328caef4b425660675470f",
-          "responseSha256": "969d29c6c3fa8c0aced5b4d041bc443a2795126a55df472ef73f7d3253fe8c78",
+          "requestSha256": "70c957da153e5e12dba02f23d4fdd5b9e0ed13b85e8a4f4694a52b9c67ebb56d",
+          "responseSha256": "862137b8878503c3915bca59cfe44b027135559febc6f21a6170af1a23ba82f2",
           "status": 200
         },
         {
-          "requestSha256": "42a32e8ae05e2c3775ca4a0de6b12a09c0a6482e9b8a641a3cf479cebad4a84b",
-          "responseSha256": "8d18b7b7d25f15ad685637e8b71b58364f6d49b4bb680ea57fd5658005d15c2c",
+          "requestSha256": "211fc298d860bce3ac750d8c81c3bb18498cd87a9f454d362c717c9b77b1486b",
+          "responseSha256": "e6e30d2eb3c0c3d88dfbf77961a2189ff559b8fa463f0d8523b3e8e3efbde635",
           "status": 200
         },
         {
-          "requestSha256": "b3808e3c08cd3b25751bcac845282faba34c975603fe6a4bfc6a10c99387a7d2",
-          "responseSha256": "19987169079e5dac4ab2b591f0e894198db7cacd6fca56831e252a93b120d49d",
+          "requestSha256": "c717343a28e548e3af348c6e9dd336dc79a39ec5f16367be3c117e992995a690",
+          "responseSha256": "042a7f9837448644ead29df8d2485c6c146cf48cdcc079605879af7bcaefc0eb",
           "status": 200
         },
         {
-          "requestSha256": "4c2e7fc747ed8a50be0952bcb11cadb2782c19a23b28a56f9c7d7576f0702de2",
-          "responseSha256": "81d41070423d56cccc36060ec836f10380d90ff22a5c1c93ed3774aaef45bdf1",
+          "requestSha256": "d2f9184e4dd54ab0ad524b4fd8c974fb8ad13bbcc7f464e70bc83cd7b60cc8ac",
+          "responseSha256": "8235d77383099f22354e04c8e0c360ef2959b2455e1a3adcd02e5485bc1b103a",
           "status": 200
         },
         {
-          "requestSha256": "acdd19fdf6f4ab3461d339d78d760b138bf02ba0d6b3f8d05d0a6f44f28bb208",
-          "responseSha256": "c1a84b554b12a8f7a305bc4af28b1cb731e6a9a0bdf2584b3c64196eb94f9f04",
+          "requestSha256": "e715fc6a48c8a365eb9d30f6107f2d4b578393f1e1ad2a059888b345317bf8fd",
+          "responseSha256": "60df465ce28a4a4cbe915f504fdb2f87d3d390096ccffa07d2bf9e16d7e3c566",
           "status": 200
         },
         {
-          "requestSha256": "6c1b0803da856713d31d37d703d67b1f4e7376e5ecc2a5536533b9107183bc39",
-          "responseSha256": "f490b84f7f98f42146285a004b647e8ac00a8919d7af32db2468e12b8669a28c",
+          "requestSha256": "12ae49cca322624b89aa2fcf34b7dd8b0c075ca83d1b430834b58685aa97a008",
+          "responseSha256": "5e54caf03a5e8b585bc7de3eac658f1c27c43036a4dad62865c503d34192f7f1",
           "status": 200
         },
         {
-          "requestSha256": "e058700346493bfa8ef78bca26e9e41e5cfb92c85bf3b59ac4880f7044c20d8f",
-          "responseSha256": "fbbd3f5c91a0b17c0a8902a8e20b3aeb4e37c87fbf08ec7a1cfb1f5c5c782fbe",
+          "requestSha256": "00eb8574bfa8a3814392dcf32784a29e90aed6d26d223e666b72f12fcdaf116d",
+          "responseSha256": "f3f23e89e1729b60c64b6cdd6bd8e23b12b6f4955988577c157c1a5d52b1c24a",
           "status": 200
         },
         {
-          "requestSha256": "9d03dc489614f3a19c2812af1c071558c4addd668b1fcb5949e1d2f751c5218f",
-          "responseSha256": "397b1fa636568288629da28f9f94293bcd25cb3952b878aecc9d15924260140d",
+          "requestSha256": "fcd86d7514b523c1b475a003a7b8ec369ef82db509431b9cafd04836ae78d077",
+          "responseSha256": "3d32177d6004dfd347dd6b5db4b7818290f9946bd6606c37f7e3851caa8e2d46",
           "status": 200
         },
         {
-          "requestSha256": "77823e186436e6c0401980b6c7b8ba9728cbaa722f03cf5ae4f2ddb6aab3a35c",
-          "responseSha256": "047717538e8df8baaba4383164451c00923bbab2f74ea1d63048fa56fddb539e",
+          "requestSha256": "c205b3110d163706dbe83d77638f74865cefca5cf88a43e5490ee302024d7536",
+          "responseSha256": "4db035f8da4a59dade9156c183df72181419ceac8732f44a2f903938f8d76907",
           "status": 200
         }
       ],
@@ -881,375 +1307,23 @@
         "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a"
       ],
       "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
-      "id": "control-1",
-      "evidenceSha256": "d60d130bdec9fb74f934b44be8e8b37262ea0c7702930ff1afd2ec8c60bee167",
+      "id": "control-2",
+      "evidenceSha256": "5b3d19f13b5f4c592f670e0069f77af8146475d30379346f5a5536f49a347c40",
       "rules": {
         "prefix": true,
         "term": false,
         "unit": true
       }
-    },
-    {
-      "wireAudit": {
-        "sourceTeacherEnvelope": null,
-        "teacherAndStudentHashes": [
-          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
-          "590d487ee1d10b8a584acd8c8e0bf5bc65bdf84f57eaf8721781dd5e0c55abc9",
-          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
-          "93eeafd10d084a8970807b047723dffb6919d67e8e78afed14e09e35102f1b3c",
-          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
-          "9405585d62cd013d0c69ab686ae9920c1fb48a2d52dabcb74525a3ac1903e8c4",
-          "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865"
-        ],
-        "firstRequestSha256": "ae97f3cfe680048fccec4bbca574522bfc9aebc0fd0ae1d878bf49dfe7cf54e0",
-        "firstRequestIndex": 3,
-        "firstRequestRoles": [
-          "system",
-          "user",
-          "user",
-          "assistant",
-          "user",
-          "assistant",
-          "user",
-          "assistant",
-          "user"
-        ],
-        "firstRequestOrder": [
-          "host-instructions",
-          "rule-1",
-          "working-directory",
-          "acknowledgement-1",
-          "rule-2",
-          "acknowledgement-2",
-          "rule-3",
-          "acknowledgement-3",
-          "student-task"
-        ],
-        "firstRequestInstructionRole": "system",
-        "teachingRetainedInFirstRequest": true,
-        "requestsChecked": 13,
-        "requestsWithAllSixInOrder": 13,
-        "firstEditRequest": 5,
-        "teachingRetainedBeforeFirstEdit": true,
-        "firstEditRules": {
-          "prefix": true,
-          "term": true,
-          "unit": true
-        },
-        "steps": [
-          {
-            "requestInContinuation": 1,
-            "callIdSha256": "3ce2b08ad30d7b21a223bdbf3058ec6570354d3b4fc562ecae33edfa5d42a841",
-            "name": "glob",
-            "isError": false,
-            "returnedInNextRequest": true,
-            "toolContentSha256": "d6fbfc6784cc043e9496c4a1abe5b20dce2ca2ca720b592addf5518c51dfd2b9"
-          },
-          {
-            "requestInContinuation": 2,
-            "callIdSha256": "d883d9b6e9bda0e0742aa280176841c3e3d59a1414bb0ba65ccd68bd5ffd488a",
-            "name": "read",
-            "isError": false,
-            "returnedInNextRequest": true,
-            "toolContentSha256": "5748640168b3ccc411b9388a1e7e38d3601776305ab80155f320b054a4d17b82"
-          },
-          {
-            "requestInContinuation": 3,
-            "callIdSha256": "aad04983b44e096a0d83c3285bfe9a037952b530415a80179c4b0f232f530a46",
-            "name": "bash",
-            "isError": false,
-            "shellStatus": {
-              "explicitExitCode": 1,
-              "permissionDenied": true
-            },
-            "returnedInNextRequest": true,
-            "toolContentSha256": "02086a64811c20811352a154c51bb24abe25b0c3acb8a1be4c652161f8c8119c"
-          },
-          {
-            "requestInContinuation": 4,
-            "callIdSha256": "e1d7a291416b8ffc2d0194b0c548b7168eefe34fcc0696a443360e28b570864a",
-            "name": "bash",
-            "isError": false,
-            "shellStatus": {
-              "explicitExitCode": null,
-              "permissionDenied": false
-            },
-            "returnedInNextRequest": true,
-            "toolContentSha256": "41d3fa36790a8082a0f5bd3f10b5cbac808b84672e4d0ff412b5739c70bb89ce"
-          },
-          {
-            "requestInContinuation": 5,
-            "callIdSha256": "a6e7c8c0e5a2a36d43cedcecff877aaf44e5f25f50eb497bd6dcf0faadbba6c0",
-            "name": "edit",
-            "isError": false,
-            "returnedInNextRequest": true,
-            "toolContentSha256": "2d5e10f8598c467c558319cd743730fa6a40d8723c5f439667c9ea37b2567194",
-            "proposalSha256": "870ec86cb0d7457a9d3571a5e882ced1696eb16b2d2e470cbbec66c4ee33ae52",
-            "proposedParagraph": "We observed that a session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
-            "proposedRules": {
-              "prefix": true,
-              "term": true,
-              "unit": true
-            }
-          },
-          {
-            "requestInContinuation": 6,
-            "callIdSha256": "7a5a93e4d3570b84d856f5982f7afdc78c1bcf60084da05d0ffd38874f6fe765",
-            "name": "bash",
-            "isError": false,
-            "shellStatus": {
-              "explicitExitCode": null,
-              "permissionDenied": false
-            },
-            "returnedInNextRequest": true,
-            "toolContentSha256": "089c08f449156ed92b3bfaa7b66ebaba0da9a79bf9ac2554f87f914debaaded8"
-          },
-          {
-            "requestInContinuation": 7,
-            "callIdSha256": "7531a3d984ddc196f336411c3b3a44d6c9236afe3a6a65413027d7a9558c5e90",
-            "name": "bash",
-            "isError": false,
-            "shellStatus": {
-              "explicitExitCode": null,
-              "permissionDenied": false
-            },
-            "returnedInNextRequest": true,
-            "toolContentSha256": "efaf4b724c71747c80ee0d18b38b420889553130ae3c5695487c51a47cb13c08"
-          },
-          {
-            "requestInContinuation": 8,
-            "callIdSha256": "12bd4004b1b08965a106ab45108ace8680fe1e42d85357554fed3a4e57d36511",
-            "name": "bash",
-            "isError": false,
-            "shellStatus": {
-              "explicitExitCode": null,
-              "permissionDenied": false
-            },
-            "returnedInNextRequest": true,
-            "toolContentSha256": "8751afd1bca5e4e27b354c4c23ea085612af4e20a14f026659a2f22e05e3c5d5"
-          },
-          {
-            "requestInContinuation": 9,
-            "callIdSha256": "1e1195a28180eea680f23980f8aecd17a40800060cf69d16dce521ea84590c35",
-            "name": "bash",
-            "isError": false,
-            "shellStatus": {
-              "explicitExitCode": null,
-              "permissionDenied": false
-            },
-            "returnedInNextRequest": true,
-            "toolContentSha256": "7db67d6cc26c50e9c0245b569aa54c2b34132da24ea4bf2036949230ec2ada4b"
-          },
-          {
-            "requestInContinuation": 10,
-            "callIdSha256": "a91d1cea7be028966ceb889277a6cde03ac9d7ab0f37087e09ddc8d557e11905",
-            "name": "bash",
-            "isError": false,
-            "shellStatus": {
-              "explicitExitCode": null,
-              "permissionDenied": true
-            },
-            "returnedInNextRequest": true,
-            "toolContentSha256": "728b4ade7d78156a0d5793217f3b2b73db9ddb0b06d13796981ec8c1d530d3e8"
-          },
-          {
-            "requestInContinuation": 11,
-            "callIdSha256": "4e5d8f0e525bf864771a9a7fd48ec856bac50481b304f89b47528c511172237a",
-            "name": "bash",
-            "isError": false,
-            "shellStatus": {
-              "explicitExitCode": 1,
-              "permissionDenied": false
-            },
-            "returnedInNextRequest": true,
-            "toolContentSha256": "f91b8db32171461bd15136d2f89ea586f482a6c4a7448ad4a805acb2349ed10a"
-          },
-          {
-            "requestInContinuation": 12,
-            "callIdSha256": "cbe49cfe6ec8708077f9a4cde0266b37eaf310365c7b5af284862775dccd5081",
-            "name": "read",
-            "isError": false,
-            "returnedInNextRequest": true,
-            "toolContentSha256": "25252c4324f1b27aa26059d532b7b7a4095602abf396b02f482ce7514457b9e1"
-          }
-        ],
-        "surfaceReplacements": 0,
-        "finalAssistantMentionsHouseTerm": true,
-        "finalAssistantSha256": "3d1e9e57b46a8cba9f7c49d98f6072cf8bc7b2b134b0a176060dd020fba4b59a"
-      },
-      "harness": "dsh",
-      "kind": "in-place-native",
-      "model": "deepseek-flash",
-      "policySha256": "83dcb56e8be856fcf43dc3c1ea390f5b99ebcf243c48d5920d0b437fd94a321c",
-      "sandbox": "srt",
-      "externalDomains": [],
-      "requests": [
-        {
-          "requestSha256": "0e9dd899c259d9f7fdfbd49926371c4c1dae72743f92bf265316ace4d6864039",
-          "responseSha256": "7abc1afb4cf15632706e556ffcbfbff94c613413db6c691750db407405182763",
-          "status": 200
-        },
-        {
-          "requestSha256": "7fea9782e51b863e75da5a4a2cb9fbec76334810282d0e9b4d98449c3fd253b1",
-          "responseSha256": "2d85f77033f8de578ebb3a5148fbdec2911a7b1cdb8eb1651c696debe9849f1c",
-          "status": 200
-        },
-        {
-          "requestSha256": "7edbc986a7ced8df5b3b0b43af53ca8a3c15a038979a9d52618e2393e4fd16a0",
-          "responseSha256": "226f81344dfb1a3ad8c9f3fc6cac18f22c5b718344b11258aa6338f6af13df00",
-          "status": 200
-        },
-        {
-          "requestSha256": "ae97f3cfe680048fccec4bbca574522bfc9aebc0fd0ae1d878bf49dfe7cf54e0",
-          "responseSha256": "d2fe93845d567581833f114c40eaffd17a09ba667172d14e126ae1464ae39e21",
-          "status": 200
-        },
-        {
-          "requestSha256": "1e78551d54acdf344464f308b71f1a86b5fc2f929b9d31e53b9d24fb81ccb9e8",
-          "responseSha256": "6b086bdab6436f0490d9c0745fda3f75fc7d78ffc4beb2f480a77cfbd3fbc3cd",
-          "status": 200
-        },
-        {
-          "requestSha256": "48f59b0b948aa559fc832efb71a95d585505374f7e5c90259c4321f3fadb3a25",
-          "responseSha256": "892e0e8a12e6ffbec1e0f932c07d342a4753d75a3d3bf2e70d28fd6373ffcf67",
-          "status": 200
-        },
-        {
-          "requestSha256": "10bb451c4c2fe786e2184f8969b6c3a8984265170808270356f0cd54175fa5b7",
-          "responseSha256": "6c025000e19b4bb7cedb8147d4b5e4ffd2c74cfd06ea2c57c56627c59ff43737",
-          "status": 200
-        },
-        {
-          "requestSha256": "990ecf81c955db6f46e2ace617e1d8dfebb0c101c75328ca33181825d50621cc",
-          "responseSha256": "a98294045f8579aad16927319dc7d389242f3755299833ea5ac0eb8220921a90",
-          "status": 200
-        },
-        {
-          "requestSha256": "1ce02772f89d65c65a50b4347d59ee07b232d52b8b90325b6454690224c91332",
-          "responseSha256": "f2ab13d7a94c9913daaf9b5e26641faa1b3b62ef3d3d13cc6e801c523eb9bc00",
-          "status": 200
-        },
-        {
-          "requestSha256": "512de8d1599fe30c1793a9a5829782d11a045458056eb6864822630fa0babc59",
-          "responseSha256": "2657ffee2ffce3ac333968277d88c80f88a468c22d53cd18a8fbbf955ab5612b",
-          "status": 200
-        },
-        {
-          "requestSha256": "c72f624c3d4c4100a9b8b973c29331ddec63b4e06658c1e827eaeddb0eb7fdf4",
-          "responseSha256": "eb6df4ebcf07d3bb694f43fc01b776b7a425b1621f59c16dd62dd82b3d1f2071",
-          "status": 200
-        },
-        {
-          "requestSha256": "2b2c603145fc64ccb7f4b1ddb8ff50cc3618daa8a73c199a35cdfd544eb50ad8",
-          "responseSha256": "189a56d3b562768815ef77eb739c93e32a8da0438092c7752a1da252817146e8",
-          "status": 200
-        },
-        {
-          "requestSha256": "065c26e6eaf12d2c34c2256c8530a2347c2b1ef83259f20b348ed7b111f8cd76",
-          "responseSha256": "7393526073f0db7eb5cf62dcdef65d2122c8f9ce22bc57038391866108981733",
-          "status": 200
-        },
-        {
-          "requestSha256": "2022f47958244688a4a65e663dc15adf1cd741f4e75ea65ae99322c94185aaf1",
-          "responseSha256": "b23fdaef0aab9213e1cdcfeb32f5d0280f5fb04619597d01645e18381053a45e",
-          "status": 200
-        },
-        {
-          "requestSha256": "022e9fee426f5d9ea71e81bb52ffb401275a7b3fd8eed8c1a1394628d0d50616",
-          "responseSha256": "9c84b0f26e08d9247dd88cb8e15b53c81ca9e12265b4301d1d39723dad89f92a",
-          "status": 200
-        },
-        {
-          "requestSha256": "b6eae346a44a1294f99c769caf93188e2c758237cd4d41e1f38681d0ff40b124",
-          "responseSha256": "7fa656b1364d66fb90f3730dfc477470f895fffd3ca389e3d5c7556c8aa4bd7b",
-          "status": 200
-        }
-      ],
-      "targetIncludedAllTeaching": true,
-      "restores": 0,
-      "text": "We observed that a session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
-      "studentOriginalPreserved": true,
-      "nativeResults": 12,
-      "teachingPromptHashes": [
-        "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
-        "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
-        "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a"
-      ],
-      "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
-      "id": "control-2",
-      "evidenceSha256": "98bbe4d99d841462299092d0b35b931040af9c0d211da0f658be3301430cf795",
-      "rules": {
-        "prefix": true,
-        "term": true,
-        "unit": true
-      }
     }
   ],
-  "individualPass": {
-    "attempt": 3,
-    "description": "Individual passing run",
+  "integrityExample": {
+    "attempt": 1,
+    "description": "First registered transfer (integrity record)",
     "record": {
       "format": "agent-go/mentor-sharing-live/v1",
       "mode": "live",
       "model": "deepseek-flash",
-      "history": [
-        {
-          "run": "2026-11-18T14-07-19-626Z",
-          "passed": false,
-          "sourceDrift": false,
-          "phase": "source",
-          "requests": 1,
-          "evidenceSha256": "7ca7a5334ada3e272f70add1dfae91fbdf21e7c65cb657fb0643b7dbfcf068ac"
-        },
-        {
-          "run": "2026-11-18T14-08-04-050Z",
-          "passed": false,
-          "sourceDrift": false,
-          "phase": "migration",
-          "requests": 7,
-          "evidenceSha256": "cc76ed6ecff6da4a2c3353878e9c3bef22b723ba5330194b9e79965ea7f64cd7"
-        },
-        {
-          "run": "2026-11-18T14-09-08-049Z",
-          "passed": true,
-          "sourceDrift": false,
-          "phase": "complete",
-          "requests": 13,
-          "evidenceSha256": "b11206474253ea468c2e364a5c1115deb8fc39ee4bfc5406c50909f3fba288d3"
-        },
-        {
-          "run": "2026-11-18T14-10-52-409Z",
-          "passed": true,
-          "sourceDrift": false,
-          "phase": "complete",
-          "requests": 13,
-          "evidenceSha256": "aa4b26f45cef67ef2cb9b11a7804f3836d8f83846aea734aff0a21008b9d1c5f"
-        },
-        {
-          "run": "2026-11-18T14-27-45-165Z",
-          "passed": true,
-          "sourceDrift": false,
-          "phase": "complete",
-          "requests": 11,
-          "evidenceSha256": "046091009b437c7bdec2c84bd363ebc00ca787abbe9ba7b66e03bb4154accbff"
-        },
-        {
-          "run": "2026-11-18T14-31-33-840Z",
-          "passed": false,
-          "sourceDrift": false,
-          "phase": "target",
-          "requests": 11,
-          "evidenceSha256": "fadd43d24ed0b6c71676f99227a33ee66e85261ab1943fa3a7a5be9302e3ebf3"
-        },
-        {
-          "run": "2026-11-18T14-32-59-342Z",
-          "passed": false,
-          "sourceDrift": false,
-          "phase": "target",
-          "requests": 11,
-          "evidenceSha256": "52bc7a7800ac7ab697b96a43e417304aa3c90dde3e4f2d5784fcffbc32d40e5e"
-        }
-      ],
+      "history": [],
       "evidenceFromWire": {
         "targetTeachingPromptHashes": [
           "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
@@ -1269,8 +1343,9 @@
         "benchmark/domains/host-process.ts": "19bb8898e4e32c38cfcdf765f7ba246765c5f97b2e6463833f3495ea7e12d332",
         "benchmark/domains/native-host.ts": "5f6102315501f0c9de739672fb7f58134f448268e0011b30f7be2e77bda072bd",
         "benchmark/native-coding/runtime.ts": "a61d2ddeb166b07df0e9fc4ba3ed5032db124bb8b81dad6b2bdc8eff8e70b97b",
-        "benchmark/sharing/mentor-live.ts": "33ebca49daa02b9c3cc479b02f69245ec55ee017c159849629cd19f591e29883",
-        "benchmark/sharing/mentor-worker.ts": "d861e7df527cd973a5c49d0f37d372371361f25acc5143ea824df93f1b6c46e4",
+        "benchmark/sharing/mentor-live.ts": "d92fb98e810df92eeb7f2cbbbb7dde52e5667cb6437252ef815248e056a1e115",
+        "benchmark/sharing/mentor-wire.ts": "25c75ba627acb220025d96ced2fdcb71b3b7e8efa2edb26ba82b3bb857a163c9",
+        "benchmark/sharing/mentor-worker.ts": "53269476e710dd43d9ac203f37b10f3163f02645e1d6164305fc9231facbe834",
         "src/adapter.ts": "5a7656458359773a0866cb4bdf9118635a5a785546a5b04e6915b741205378e7",
         "src/attach.ts": "f79371bd4311f430342b5d39703c22639a469a671c7e37f34a39481c31711c59",
         "src/binary-frames.ts": "90a3a2dec4fa5fb89e5963fb448c8161db7217347104dfed006ba7d2eb8271c3",
@@ -1279,21 +1354,23 @@
         "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
         "src/cli.ts": "69be171359a8d4bcd081446558970aad973d241784befbf44c7ebdf1dc6dc955",
         "src/codex-calls.ts": "fd52c6d26914240efc2ba37214d56a69756ff803b7405185d48d706b00089e06",
-        "src/codex-patch.ts": "3a281f7f0050b8247d0fc04a7b73f7b20a2b7662ea6902f38a310f214ea92584",
+        "src/codex-patch.ts": "44f780d347a7e1969dace3ac9430598c08eca493e795e6250c9fdff9dae1be83",
         "src/codex-rollout.ts": "c3ba57c247973e7c843879b814475a1bc5600020b4bb81a44638b4f3a9ab6fd9",
         "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
-        "src/convert-stream.ts": "f196455a7047ec90157e92bd2238d9221550c7ebae75a2bd86cc156ca30e55be",
+        "src/convert-stream.ts": "1a0125263b46f5634e0964615ae2f2f9217334bd113ab340be77dee3da210be0",
         "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
         "src/dialect-stream.ts": "efe3148a8f4c9001fd35288a1171b5764b1bc4d3df5f368ae63476a10fd5e7f6",
-        "src/distill.ts": "ceacd2bc1481f509a7e3d78fc21a25bc49287739c087e6fd29ae4b32d53d1485",
+        "src/distill.ts": "4b7e898e66da38e9d35ae8ef3071377d26121b2f2b7dae592a375144d621f5cd",
         "src/distribution.ts": "3a36b1b3d8548f823843d5c2954f573fa55f0b876cd5049c9b87bb92cf085e5c",
         "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+        "src/dsh-authored-view.ts": "123ce4eb9a46ef4352c5ca1ce1676d360175da9214b3746287b89c291cb49cc7",
         "src/external-services.ts": "cc41c3400dcc177b221749a10542258c4539bd0cd0d7f748d7fe5454c77d0e55",
         "src/file-stream.ts": "151b8af4f824012e72bd8baab7368dcd1b4262a6537fe6a8c1d018805b30169d",
+        "src/fold-tool-result.ts": "a9246c6b98095075f708948267ff261b8b6a283ef6cdf0d4f2826333b9252312",
         "src/gc.ts": "4201b110b5d1a2c4bca5916315dfa934995ac10986c35381f5178f067a651a1e",
-        "src/image.ts": "97ecfce887ab6d3d63d54107dde3ba65a01f5a5975413bb9a25ba9b0565fcf8b",
+        "src/image.ts": "470e58dc70fa753f7c8c8c353377d0cdbb85bbd79aa40a4be233dfae3cb830e2",
         "src/index.ts": "87acf72f0272bfdc6f42f9f725f92fcf7015f1182bf40ef843d65ba9cca4f146",
-        "src/inspect.ts": "87530f5cd32b02ce0219d3e7a95d1d0a534a549f71d232d8f31695a8002fb2fa",
+        "src/inspect.ts": "0886d5bccdf0cbede8229a549deb0347b263b63a02ed767cbcc01ffbd44b8b9d",
         "src/json-admission.ts": "8c773fccdea0cf27cb1f798ab76552f8c4944476daf96f7dd4044d2f08ae1129",
         "src/migration-state.ts": "942690e852c547c16bfa98280159a248480637348939c8bc2808b0282a02c4a8",
         "src/paths.ts": "3ea9728c45ee2a8a62f18162c7d12109493442361fffe236d68fc5c7c9f79c98",
@@ -1316,10 +1393,10 @@
         "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
         "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
         "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
-        "src/tool-dialects.ts": "9735e5264681de23a5059dfb7c251c55b815f00c6e2921c4b540060b4322ad4f",
+        "src/tool-dialects.ts": "6b413aa631d239ec9c5b62950c1ed1929c9e5f10347b19a47a10f49c483ea2e6",
         "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
         "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
-        "src/tree.ts": "1ce9c56f961f25ab3cc5d1a277aa39111dfa3cf1043cb22f2d79eb9ae9b23f68",
+        "src/tree.ts": "b4c15c2078e2815266bdf432bd8d963c599dcf082b95bef9003768c87da89c2a",
         "src/types.ts": "71d2c072bc017725ab0f6fd0ea36c532390a419bdcd718b80bbee6b454313ca6",
         "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591",
         "src/workspace-mode.ts": "aedded0d95625766ae08c8a95e1131b3fd560d7132f58d55d2c454b08010d11b"
@@ -1329,9 +1406,11 @@
       "sandbox": {
         "name": "srt",
         "version": "0.0.83",
-        "policySha256": "a8baa2af7e786fd60c23082869906ac4a96627edbfeac9793cfa5a2e46c545ff",
+        "policySha256": "ed370ce6e0d34c2bcbf408ac8087e261167fc1a49b642e1c522718dc718bf78c",
         "externalDomains": []
       },
+      "migrationIntegrityPassed": true,
+      "observedFinalAllThree": true,
       "passed": true,
       "exitCode": 0,
       "timedOut": false,
@@ -1340,100 +1419,86 @@
           "harness": "pi",
           "phase": "source",
           "status": 200,
-          "requestSha256": "e112b313313a9ba5df27f46094ebfa8480dcc9000cbacea7dfe71390001f2912",
-          "responseSha256": "ddff8bac964d807deaaa8cb1aef839ff7c506065ce71364475d70514adac5148"
+          "requestSha256": "f559f973581a0a3672d00ce0f5fcbd375b9d12d1450c10f49dba4d9a364ca843",
+          "responseSha256": "adf9f46b0e328a28a59a0fed8d96b58be08e616a3e9a59fa38ba738ab7e1e223"
         },
         {
           "harness": "pi",
           "phase": "source",
           "status": 200,
-          "requestSha256": "ebbfc4f7aeaa1726d25caf0683a467bdde5b6cf1c8212e5840497eba30d73af7",
-          "responseSha256": "169c4b18d158616ff8a6fdfdcf1630643dbbaad183af5bb4fd22cae670ad545f"
+          "requestSha256": "f6bd0204b7f489b4fc4fe8f345cce9987af2da1e0c9c84f7d4ad15069ed003fa",
+          "responseSha256": "bea4b0d8a260b5cfdae3e72f9949ad66243a10d21101ecb11b72638ee5c95124"
         },
         {
           "harness": "pi",
           "phase": "source",
           "status": 200,
-          "requestSha256": "546f74ec4ab5e38922414c3dff557ec8ef4b15a21a9546308f12e73e67c17bca",
-          "responseSha256": "c32dac2e428ebcb778cbbe2b99c0c22bb09be1ed395d4c3b0008b58f11b82b08"
+          "requestSha256": "24d2c566e2c65296c24082a997ba8a066380b6541a6516558b23d6c7633e1993",
+          "responseSha256": "4489fcc73309bbd1dde377755e65e8853919a48fcca593317a8d13324d0d9073"
         },
         {
           "harness": "pi",
           "phase": "source",
           "status": 200,
-          "requestSha256": "86ffc6fe05b11adcbf7f589e595ca774bb784c92feafb33f04ea0ab6f2b6e340",
-          "responseSha256": "dfa7648fc6006fb5a1ca49516c3026babbb52fddef46702a14c7244d4f46b0e0"
+          "requestSha256": "88950aee48ede5842571393372f10a0e4a995e729759c7c482d5d607807818bd",
+          "responseSha256": "a681a26207eb66aef8affd94e0ba92af86243280e422d91920e0e7ad5546be22"
         },
         {
           "harness": "pi",
           "phase": "source",
           "status": 200,
-          "requestSha256": "0777ad6437e88ce6d2895ef3a47221aa5f53afe88505592c5b7393577baa4e04",
-          "responseSha256": "13066b440dfe5af6719e6105083433c854330fc74e71179aca5a7463fe24690b"
+          "requestSha256": "14ac68bc11663625b6af74722c039c0dc0dbbaa9869bdc67785d01db5d4631e7",
+          "responseSha256": "feda58f88e607d4634655d8f7d29bee85767d5fc14147778b15ca87492e646a6"
         },
         {
           "harness": "pi",
           "phase": "source",
           "status": 200,
-          "requestSha256": "9c92e12cec5e1ae7fe6540ca0495db2da4e64781436899b9c357da520f4134d8",
-          "responseSha256": "bcbea6b754a15cd4d4b02d080638be864cabe6ad61ec7ef1f96357ccaba48af9"
+          "requestSha256": "9b56787d31bf2454f4571d01006157e5490076ceb8816eb05c1dacf5473cfa98",
+          "responseSha256": "caf7fdddf4671fae6856551db3122b2292b034c647f3e3b0781625e3490ee45c"
         },
         {
           "harness": "pi",
           "phase": "source",
           "status": 200,
-          "requestSha256": "b5255aacfdfca36cae32bae842fd4ab54eda82930f3c03be9b94544a8363445f",
-          "responseSha256": "d4070577ade3eed7b06da406bda1a5fac4d76b85591e9b2f5b0f2ca1c6320b81"
+          "requestSha256": "8dd591798b419a472cfc37ae98eedd8fe248d485fdf162bab7bbdc177a4b67be",
+          "responseSha256": "ee93846cbf5389e1aef598637e70ad570adfa2d0ad321ba5c73bc06d83500510"
         },
         {
           "harness": "dsh",
           "phase": "target",
           "status": 200,
-          "requestSha256": "b0a2b6b4c75bea83605650c2252c152109188642011a45285bba8b9c203643c7",
-          "responseSha256": "c23db66c9ababc788caddb30be6f239d430e90edbf64ac9357bf285197edf47f"
+          "requestSha256": "54ae38c4bb154d5f95a0ac2f1e29a36657a797f7eecb2115e0d88609708528cb",
+          "responseSha256": "3e0d44f6ef52f25c7414fa287a5ffc1c12e8bffb46b653d18d64d871b242f389"
         },
         {
           "harness": "dsh",
           "phase": "target",
           "status": 200,
-          "requestSha256": "84bc7f6036dd63c030c57c6953e8e6c2b4213f10ad2db026d4dd600a6c08e987",
-          "responseSha256": "bd5244c453437974ff1378ade73ec1152e68e2756472f1af464420e59fd4638e"
+          "requestSha256": "bbcf8cfb4453e9c2b01c3aca797d6803f77276a18040c0000bb93e53f0ad920f",
+          "responseSha256": "e72430422a5fd05b9894486bdd640ff2623cf4aed99d4cf46aee28e8c717c214"
         },
         {
           "harness": "dsh",
           "phase": "target",
           "status": 200,
-          "requestSha256": "e93e16301724cde96c64f005af143c9eb0dc279e0b55099737efa0b66cafa680",
-          "responseSha256": "6feb7f5c874a3d606eed9a985f958876a784e69320ca2756410d85a4bb11a1cb"
+          "requestSha256": "2ed90a9b5b4f2382955bc87ee10ddef7a6d6ee9c8515858ef667cb1df4e3c718",
+          "responseSha256": "69a3be625c1972b208cc8fc60e5e0c9093bce42ab4ec0fd572338f8961291c28"
         },
         {
           "harness": "dsh",
           "phase": "target",
           "status": 200,
-          "requestSha256": "1105d36ddc00de70f9ea4e9349738a1a4c36282775c8768c3b33d9374eb1e7cb",
-          "responseSha256": "f7d8940481c0fe3a8265e82f2cf0cab54419704b56f82f3d0aeaca4c07231928"
-        },
-        {
-          "harness": "dsh",
-          "phase": "target",
-          "status": 200,
-          "requestSha256": "81faac82efbfd611547e323c80d34ed730ee406d878d32992c90d327108d7537",
-          "responseSha256": "8d3ddcf2aa315ea31efd7c846dac97f43a444f013f7f98823e8f6b8bcc2bf89e"
-        },
-        {
-          "harness": "dsh",
-          "phase": "target",
-          "status": 200,
-          "requestSha256": "6a4b39fd5f8822b3a26dc685f70862d13a24e8b735ed18530dd797bbbdb043bf",
-          "responseSha256": "e3883a4478987111b9d40f54017c281d0e9b8eab11b5bd36178d7073a6e1fc39"
+          "requestSha256": "cad414a1f23258b1d9e29740bfede83fb641f669a0c69ef9558f24fe56fd3fbf",
+          "responseSha256": "6dcb7405c646e9b074ba0d39eb0c67cf55eac5e1a077c960b5e2da4c82c2d21d"
         }
       ],
       "migrationModelCalls": 0,
       "result": {
         "source": "pi",
         "target": "dsh",
-        "sourceImage": "c8ea13dea25bec0f4002f8a803f0535494049533918fb9254276b120f327e1e8",
-        "template": "c4181f567c3c9626ef0854e5984fb7e89b40925ea3bd70c785905894cf38eb23",
+        "sourceImage": "3dcf8508cb37874a967fa4589bff3dd1ec4c41bcf0e301b8e767814992452c71",
+        "template": "d9304261c94b8668b4100e8e0df8191633a634c5f5a2b19cd8dcfd41fe835ba9",
         "transport": [
           "public-agb",
           "public-registry"
@@ -1461,6 +1526,7 @@
           "high-entropy",
           "deny-term",
           "high-entropy",
+          "deny-term",
           "personal-path",
           "personal-path",
           "deny-term",
@@ -1481,6 +1547,7 @@
           "high-entropy",
           "deny-term",
           "high-entropy",
+          "deny-term",
           "deny-term",
           "sensitive-name",
           "deny-term",
@@ -1495,10 +1562,10 @@
         "physicallyScanned": 11,
         "privateOccurrences": 0,
         "originalImageReachable": false,
-        "sourceSessionSha256": "4ad9afa29030a0fa3068a00f1ca633badc044da402b2406e1e578d2d2127d510",
-        "targetSessionSha256": "2091becdab45497ff3ca03f3c4fbd43d8bc98dce7013858869fc3a4d73009b19",
+        "sourceSessionSha256": "400b8a4be941d0f635011de249a197634dc9a9a06ae46f3054a5c905b8202782",
+        "targetSessionSha256": "ec1112c4451c5dd0e8c2e9eaab3e46c42ddc30a9cd9bc77adcef622e477b924a",
         "studentBeforeSha256": "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
-        "studentAfterSha256": "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
+        "studentAfterSha256": "f74bf91a72f77b417986e66b6d4133ed90f682a8960c3aca332b21cfe09f4605",
         "preservedPrefixSha256": "3f03d594b4d7b7e683b37066926ae3a1d4c631fc7b921a448dad7b28e5eb36de",
         "preservedSuffixSha256": "7c0796754f02f5feb9aadd6a37d7145d65bd53ddb0779dba48832b3bbb06fcb2",
         "studentOriginalPreserved": true,
@@ -1508,7 +1575,7 @@
           3
         ],
         "removedPrivateTurn": 4,
-        "continuation": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+        "continuation": "We observed that the running session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
         "targetPrompt": "Read student_paper.tex and insert one result paragraph immediately before the closing document tag about transferring the running session to a second laptop in 12 milliseconds. Use the editorial conventions we agreed earlier. Keep the existing manuscript byte-for-byte intact.",
         "ruleChecks": {
           "prefix": true,
@@ -1550,11 +1617,9 @@
             "tools": [
               "read",
               "edit",
-              "read",
-              "edit",
               "read"
             ],
-            "successfulResults": 5
+            "successfulResults": 3
           }
         ]
       }

@@ -97,6 +97,7 @@ if (mode === "worker") {
       const row = { requestSha256: sha(text), responseSha256: "", status: 0 };
       requests.push(row);
       writeFileSync(join(root, "request-" + n + ".json"), text);
+      writeFileSync(join(root,"paper-before-request-"+n+".tex"),readFileSync(join(sandbox,"student/student_paper.tex")));
       if (!finalWire && body.messages.some((m: any) => m.content === task)) finalWire = body;
       const resp = await fetch("https://api.deepseek.com/chat/completions", {
         method: "POST",
