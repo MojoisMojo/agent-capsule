@@ -1,6 +1,6 @@
 # Agent Go 迁移能力矩阵
 
-证据日期为 2026-11-18。1.0.0 双系统分发实测使用同一发行包，SHA-256 为 `65325b92174c41a329dbe4633f5d9cf45b608199de5dd4c289f21f5ee8aa4f8c`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
+证据日期为 2026-11-18。1.0.0 双系统分发实测使用同一发行包，SHA-256 为 `c9b50a88a6e113c4b1a62215605a0012ac8d335c5e9d89cb006dc5eb2cfe5325`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
 
 每个单元列出实际测过的场景、方向和操作。迁移命令独立统计模型调用；Replay 由脚本生成响应，Live 由外部模型续写。工具续写单元同时检查目标宿主实际执行的调用。
 
@@ -44,9 +44,9 @@ Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Li
 
 ### 三方原生编码与接力
 
-三类 Harness 各自执行内置工具。十项维护任务各经九个 Replay 方向恢复，检查单元测试、Git 暂存区、工作区和首批工具参数。Live 使用同一项 slug 维护任务走九个方向。Replay 通过 90/90 条，Live 通过 9/9 条，Live 首批工具名称和参数合法 24/24 次，整个 Live 实验发出 89 次外部推理请求。 两个方向的三棒实验在第二棒后重新保存，由第三款 Harness 修复或验证同一工程。[threeHarnessCoding](../benchmark/capabilities/three-harness-coding.json) · [codexEquivalence](../benchmark/capabilities/codex-equivalence.json) · [relayReplay](../benchmark/capabilities/relay-replay.json) · [relayLive](../benchmark/capabilities/relay-live.json)
+三类 Harness 各自执行内置工具。十项维护任务各经九个 Replay 方向恢复，检查单元测试、Git 暂存区、工作区和首批工具参数。Live 使用同一项 slug 维护任务走九个方向。Replay 通过 90/90 条，Live 通过 9/9 条，Live 首批工具名称和参数合法 24/24 次，整个 Live 实验发出 95 次外部推理请求。 两个方向的三棒实验在第二棒后重新保存，由第三款 Harness 修复或验证同一工程。[threeHarnessCoding](../benchmark/capabilities/three-harness-coding.json) · [codexEquivalence](../benchmark/capabilities/codex-equivalence.json) · [relayReplay](../benchmark/capabilities/relay-replay.json) · [relayLive](../benchmark/capabilities/relay-live.json)
 
-导师在 Pi 会话中教授三条行文规则。提炼后的镜像先通过公开 AGB 导入中转仓，再经 Registry 分发，最终挂载到已有学生项目进行一次 DSH 续写。四次跨宿主运行均在 DSH 请求中保留三条教学消息并通过两端文件检查。按词首、术语和单位分别计分，通过次数为 4、1、4。三条同时满足为 1/4；在 DSH 内原地教授相同规则并使用相同续写提示，对照结果为 1/2。[mentorLive](../benchmark/capabilities/mentor-live.json) · [domainWorkflows](../benchmark/capabilities/domain-workflows.json)
+导师在 Pi 会话中教授三条行文规则。提炼后的镜像先通过公开 AGB 导入中转仓，再经 Registry 分发，最终挂载到已有学生项目进行一次 DSH 续写。本次发行包的 4 次迁移中，4 次在 DSH 首请求完整保留三轮教学。三条规则在首次实际写入中同时遵守 3/4，在最终文件中同时遵守 3/4。原地 DSH 首次写入 1/2，最终文件 1/2。较早发行包单独复核，迁移保真 4/4、首次写入 0/4、最终文件 1/4。[mentorLive](../benchmark/capabilities/mentor-live.json) · [mentor65325b92](../benchmark/capabilities/mentor-65325b92.json) · [domainWorkflows](../benchmark/capabilities/domain-workflows.json)
 
 原题答案严格评分另行记录，历史未迁移baseline为34/40。Live原始实验使用QuickJS，后续replay报告记录新增srt探针和实现hash。各报告保留其采集日期与执行环境。
 
@@ -58,7 +58,7 @@ Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Li
 | Linux | x64 三宿主异构续写；历史 Pi/DSH 同构续写 | x64 Codex 同构请求对照；历史核心与 CLI 验收 | 未评估 |
 | Windows | 未评估 | 未评估 | 未评估 |
 
-macOS x64 与 Linux x64 双向覆盖 Pi、DSH、Codex。每个源宿主和传输方式在每个方向交付一次镜像，同一份接收图分别供另外两个宿主恢复。共 18 次跨机传输、36 次异构原生续写。每种传输的首次对象载荷为 1,060,885–1,097,999 字节，追加两轮的对象载荷为 8,719–30,534 字节。重复 Registry/SSH 传输的对象载荷为 0。增量 AGB 的完整归档大小为 9,519–31,335 字节。 迁移命令产生 0 次推理调用。回环 HTTP 驱动每次续写的两个请求，目标操作系统执行原生 write 或 apply_patch 并回传结果。[heterogeneousOS](../benchmark/capabilities/heterogeneous-os.json)
+macOS x64 与 Linux x64 双向覆盖 Pi、DSH、Codex。每个源宿主和传输方式在每个方向交付一次镜像，同一份接收图分别供另外两个宿主恢复。共 18 次跨机传输、36 次异构原生续写。每种传输的首次对象载荷为 1,060,885–1,097,999 字节，追加两轮的对象载荷为 8,721–30,534 字节。重复 Registry/SSH 传输的对象载荷为 0。增量 AGB 的完整归档大小为 9,521–31,335 字节。 迁移命令产生 0 次推理调用。回环 HTTP 驱动每次续写的两个请求，目标操作系统执行原生 write 或 apply_patch 并回传结果。[heterogeneousOS](../benchmark/capabilities/heterogeneous-os.json)
 
 历史 Linux 核心与 CLI 条目采集于2026-11-13，实现952bac2，覆盖21项核心测试及CLI文件/native cwd恢复。原生跨 OS 续写另按传输路径计量。[baseline](../benchmark/capabilities/baseline.json)
 

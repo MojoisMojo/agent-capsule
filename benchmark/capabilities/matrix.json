@@ -90,35 +90,43 @@
     },
     "domainWorkflows": {
       "path": "benchmark/capabilities/domain-workflows.json",
-      "sha256": "4634c42ce9631f6d19a61b952dada5950726e54312ba64aab91cf5d19caeaeef"
+      "sha256": "8657fae4b9ebd9aeeabcff3e8b7ec1f5b9a4c7ec4916572b60975d30e446d00f"
     },
     "mentorLive": {
       "path": "benchmark/capabilities/mentor-live.json",
-      "sha256": "e94cfa2949f068cdc5ea43fbdc9e763295bd90a08ef887634eb1ebed5782f7c3"
+      "sha256": "e4c1c3d34d7e2dfc3fc3170ca9f6d14c7af8316be5a84cec181c473957c4e586"
     },
     "codexEquivalence": {
       "path": "benchmark/capabilities/codex-equivalence.json",
-      "sha256": "9c22d2fbb114f403bf2a22ecde886ff4d9d91fb775cc73dfd9fe9f982b7d7ee8"
+      "sha256": "4ede11de7232871853576ec05f353bc1b409bfaf01bbfa120c19bd5b24f1a908"
     },
     "relayReplay": {
       "path": "benchmark/capabilities/relay-replay.json",
-      "sha256": "2659f9dbbd83d046735663cc651aafb89f8a903a66c3ad3b9bba9a41f51b4342"
+      "sha256": "350e83f95dc8213416f724ec5952d53bf76144cfc650654525fc74f40386ffe2"
     },
     "heterogeneousOS": {
       "path": "benchmark/capabilities/heterogeneous-os.json",
-      "sha256": "a0b89ca95370d1e4c40fa30a101b60dddc2da77baac7219de31ff56ef18192f4"
+      "sha256": "c4c7dac80a46fa909178a212c34f38c1c0ec3d420717c62cbfe81604e4164c15"
     },
     "threeHarnessCoding": {
       "path": "benchmark/capabilities/three-harness-coding.json",
-      "sha256": "665b406589513d88224eeafa41d5ec432957209da8e81ad269555fdd4864dcfe"
+      "sha256": "4ec54c1d81129f519306c270eed2e3ae55127a64c082e3aa62a68093a7479488"
     },
     "relayLive": {
       "path": "benchmark/capabilities/relay-live.json",
-      "sha256": "1639360ba2198fc7af6f770eec79e5d858e22d7305fc079d24f12dfe09fb8219"
+      "sha256": "b0b6d4a4dd7ce444b9bdd837b39bf00c09d1bffde53921b019807d9a8a42dcc2"
     },
     "releaseV1": {
       "path": "benchmark/capabilities/v1-release.json",
-      "sha256": "2cf63cc63ccadf025a2d7043d01a696ef9e69ffb4d871a4407447419500a692c"
+      "sha256": "d19971ff64ed25f2ba18eb0adb75d0a6273c22b33436b038386134424f0e11f6"
+    },
+    "mentor65325b92": {
+      "path": "benchmark/capabilities/mentor-65325b92.json",
+      "sha256": "247a468566028e28d94d3658206b03e7014de3ffd105f0b7be20aaa8f2c723cc"
+    },
+    "codexNativePatch": {
+      "path": "benchmark/codex/patch-evidence.json",
+      "sha256": "e840ed62856e4814c534c84eef73c97d5f03ab9a740f1899ef0cab7d01062e75"
     }
   },
   "harnesses": [

@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {validateDomainEvidence,officeProfile,personalProfile} from './domain-check.ts';
+import {validatePatchEvidence} from '../codex/patch-check.ts';
 import {validateMentorEvidence} from './mentor-check.ts';
 import {distributionRevision,validateDistribution} from './distribution-check.ts';
 import {codingCases} from '../native-coding/cases.ts';
@@ -178,11 +179,17 @@ export function validateMatrix(matrix: any, root = project) {
   validateCrossHarnessOS(reports.heterogeneousOS,root);
   validateRelease(reports.releaseV1,reports.heterogeneousOS,root);
   validateCodexEvidence(reports.codexEquivalence,root);
+  validatePatchEvidence(reports.codexNativePatch,root);
   validateThreeHarness(reports.threeHarnessCoding,root);
   validateRelayEvidence(reports.relayReplay,'replay',root);
   validateRelayEvidence(reports.relayLive,'live',root);
   validateDomainEvidence(reports.domainWorkflows,root);
   validateMentorEvidence(reports.mentorLive,root);
+  const previousMentor=reports.mentor65325b92;
+  assert.equal(matrix.evidence.mentor65325b92?.sha256,'247a468566028e28d94d3658206b03e7014de3ffd105f0b7be20aaa8f2c723cc','Archived mentor wire cohort drift');
+  assert.equal(previousMentor.releaseSha256,'65325b92174c41a329dbe4633f5d9cf45b608199de5dd4c289f21f5ee8aa4f8c');
+  assert.deepEqual(previousMentor.stageCounts.transfer,{firstRequestWithAllTeaching:4,firstEditAllThree:0,finalFileAllThree:1});
+  assert.equal(reports.mentorLive.releaseSha256,reports.releaseV1.tarballSha256,'Mentor cohort must match the installed archive');
   assert.deepEqual(matrix.sharingProfile,{source:'pi',target:'dsh',workspaceMode:'none',attach:'existing',transports:['public-agb','public-registry'],historyOnlyRules:3,evidence:'mentorLive'});
   if (matrix.distributionProfile) {
     assert.equal(crossOS.size,2,'Missing native distribution direction');
@@ -453,9 +460,10 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
   const crossOS=reports.heterogeneousOS;
   const coding=reports.threeHarnessCoding;
   const mentor=reports.mentorLive;
-  const sharingSummary=mentor?.transferSummary && mentor?.inPlaceSummary
-    ? `四次跨宿主运行均在 DSH 请求中保留三条教学消息并通过两端文件检查。按词首、术语和单位分别计分，通过次数为 ${mentor.transferSummary.byRule.prefix}、${mentor.transferSummary.byRule.term}、${mentor.transferSummary.byRule.unit}。三条同时满足为 ${mentor.transferSummary.allThree}/${mentor.transferSummary.attempts}；在 DSH 内原地教授相同规则并使用相同续写提示，对照结果为 ${mentor.inPlaceSummary.allThree}/${mentor.inPlaceSummary.attempts}。`
-    : '三项规则按最终产出的段落逐项评分。';
+  const transfer=mentor?.stageCounts?.transfer,control=mentor?.stageCounts?.inPlace;
+  const sharingSummary=transfer && control
+    ? `本次发行包的 ${mentor.transfers.length} 次迁移中，${transfer.firstRequestWithAllTeaching} 次在 DSH 首请求完整保留三轮教学。三条规则在首次实际写入中同时遵守 ${transfer.firstEditAllThree}/${mentor.transfers.length}，在最终文件中同时遵守 ${transfer.finalFileAllThree}/${mentor.transfers.length}。原地 DSH 首次写入 ${control.firstEditAllThree}/${mentor.inPlace.length}，最终文件 ${control.finalFileAllThree}/${mentor.inPlace.length}。较早发行包单独复核，迁移保真 4/4、首次写入 0/4、最终文件 1/4。`
+    : '逐次核对实际请求、首个编辑写入的文稿及任务结束后的文件。';
   const range=(rows:any[],key:string)=>[Math.min(...rows.map(r=>r[key])),Math.max(...rows.map(r=>r[key]))].map(n=>n.toLocaleString('en-US')).join('–');
   const harnessGrid = matrix.harnesses.map((source: any) => [source.label, ...matrix.harnesses.map((target: any) => {
     if (source.adapter === 'absent' || target.adapter === 'absent') return '适配器未接入';
@@ -605,7 +613,7 @@ ${table(['历史 Context-Bench 方向', 'Replay迁移检查', 'Live迁移检查'
 
 三类 Harness 各自执行内置工具。十项维护任务各经九个 Replay 方向恢复，检查单元测试、Git 暂存区、工作区和首批工具参数。Live 使用同一项 slug 维护任务走九个方向。${coding?`Replay 通过 ${coding.replay.summary.passedRoutes}/${coding.replay.summary.routes} 条，Live 通过 ${coding.live.summary.passedRoutes}/${coding.live.summary.routes} 条，Live 首批工具名称和参数合法 ${coding.live.summary.legalFirstToolCalls}/${coding.live.summary.firstToolCalls} 次，整个 Live 实验发出 ${coding.live.summary.externalLlmRequests} 次外部推理请求。`:''} 两个方向的三棒实验在第二棒后重新保存，由第三款 Harness 修复或验证同一工程。${sources(['threeHarnessCoding','codexEquivalence','relayReplay','relayLive'])}
 
-导师在 Pi 会话中教授三条行文规则。提炼后的镜像先通过公开 AGB 导入中转仓，再经 Registry 分发，最终挂载到已有学生项目进行一次 DSH 续写。${sharingSummary}${sources(['mentorLive','domainWorkflows'])}
+导师在 Pi 会话中教授三条行文规则。提炼后的镜像先通过公开 AGB 导入中转仓，再经 Registry 分发，最终挂载到已有学生项目进行一次 DSH 续写。${sharingSummary}${sources(['mentorLive','mentor65325b92','domainWorkflows'])}
 
 原题答案严格评分另行记录，历史未迁移baseline为34/40。Live原始实验使用QuickJS，后续replay报告记录新增srt探针和实现hash。各报告保留其采集日期与执行环境。
 
