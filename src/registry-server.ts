@@ -1,3 +1,5 @@
+import {withStoreActivity} from './store-activity.ts';
+import {markTransfer,finishUpload} from './gc.ts';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,6 +51,7 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
       cached.expires = now + 600_000;
       pins.delete(root);
       pins.set(root, cached);
+      markTransfer(store,root,'download');
       return cached.objects;
     }
     const refs = join(store.root,'refs');
@@ -68,6 +71,7 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
     const objects = validateDistributionGraph(store, root);
     if (pins.size >= 8) pins.delete(pins.keys().next().value!);
     pins.set(root, {objects, expires: now + 600_000});
+    markTransfer(store,root,'download');
     return objects;
   }
 
@@ -82,6 +86,7 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
   const server = Bun.serve({
     hostname, port, idleTimeout: 120, maxRequestBodySize: Math.max(maxControlBytes, maxObjectBytes),
     async fetch(request) {
+      return withStoreActivity(store.root,async()=>{
       counters.requests++;
       try {
         const { pathname, hostname: authority, searchParams } = new URL(request.url);
@@ -101,7 +106,9 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
             const image = objectId(data.image);
             const expected = data.expected === null ? null : objectId(data.expected);
             if (store.readRef(key) !== expected) throw new RegistryError(409, 'Ref changed concurrently');
-            return json(publishIncoming(store, image, key, expected));
+            const receipt=publishIncoming(store,image,key,expected);
+            finishUpload(store,image);
+            return json(receipt);
           }
         }
         if (resource === 'missing' && parts.length === 2 && method === 'POST') {
@@ -110,11 +117,14 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
           if (!Array.isArray(data.objects) || data.objects.length > batchSize) throw new RegistryError(400, 'Invalid negotiation batch');
           const ids = data.objects.map(objectId);
           if (new Set(ids).size !== ids.length) throw new RegistryError(400, 'Duplicate negotiation ID');
+          markTransfer(store,objectId(data.image),'upload');
           return json({missing: ids.filter(id => !hasVerified(store, id) && !hasVerified(stage, id))});
         }
         if (resource === 'incoming' && parts.length === 4 && method === 'PUT') {
           const stage = incomingStore(store, objectId(key));
+          markTransfer(store,key,'upload');
           await receiveObject(stage, objectId(sub), request, maxObjectBytes, n => counters.uploadedObjectBytes += n);
+          markTransfer(store,key,'upload');
           counters.uploadedObjects++;
           return json({stored: sub});
         }
@@ -160,6 +170,7 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
         // Disk paths and submitted control data stay out of protocol errors.
         return json({error: 'Invalid object, graph or registry request'}, 400);
       }
+      });
     },
   });
   return {url: server.url.href.replace(/\/$/, ''), counters, stop: () => server.stop(true)};
