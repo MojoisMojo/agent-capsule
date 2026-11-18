@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "date": "2026-11-18T01:42:23.779Z",
+  "profile": "native-git-pack",
+  "platform": "darwin-x64",
+  "sourceHashes": {
+    "src/tree.ts": "360dcc7d93557ef124eeb5130958825c08df802f7fe8055df5085e142da7bf3c",
+    "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+    "src/store.ts": "9687a04eec511f38ce892ccb5d55b25d545e79cdb956fb066f151fafb8ccd7fa",
+    "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+    "benchmark/probes/git-pack.ts": "cf85973827b8fb35beef3b06a5c01206e6c2bf6d01cea94dc298f54eb460afa1",
+    "benchmark/probes/git-pack-case.ts": "0eafadfcdac32dde80bc800283f7466b9a955386194bcb0190ae5bde5b062917"
+  },
+  "sourceDrift": false,
+  "llmCalls": 0,
+  "stages": [
+    {
+      "name": "seed",
+      "milliseconds": 19256.031944,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 619335680,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 499,
+        "monitorIntervalMs": 25
+      },
+      "primaryProcessMaximumRSSBytes": 8802304,
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "1ab7d645571eeee19885ca7450c2080125d8b2a76c781efb71e615ce881c09cc"
+      },
+      "result": {
+        "logicalPackBytes": 268517679,
+        "physicalPackBytes": 285278208,
+        "packName": "pack-915098def0bf93a7744989259facd9ad1c66c4d2.pack",
+        "packSha256": "ad750d42b36b9346f168848ed6b20c4d110af6000004cc434081ba118c6b40d4",
+        "head": "d081fa316f4942705582706d210ce2758f84054c",
+        "status": "D  archive.bin\nMM src/math.js\n",
+        "index": "export const a=2;\nexport const b=2;\n",
+        "worktree": "export const a=2;\nexport const b=3;\n"
+      }
+    },
+    {
+      "name": "save",
+      "milliseconds": 6218.684440000001,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 107495424,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 171,
+        "monitorIntervalMs": 25
+      },
+      "primaryProcessMaximumRSSBytes": 19107840,
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "549578a11b4e3214491f67d1b637d398ab8d6ebb9ba241f78dfbc6859c3b73c4"
+      },
+      "result": {
+        "image": "1e0f69dd9fe814250646b2453b270bba3e8621465a58ee0548c3e7410364126b",
+        "report": {
+          "count": 0,
+          "excluded": [
+            ".git"
+          ]
+        },
+        "notes": [
+          "Captured persisted branch leaf; runtime-only prompt overrides require an explicit view."
+        ]
+      }
+    },
+    {
+      "name": "sync",
+      "milliseconds": 3425.820093000002,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 103419904,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 99,
+        "monitorIntervalMs": 25
+      },
+      "primaryProcessMaximumRSSBytes": 20201472,
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "b691936da6189a54005df1f97a9da4a062a6a47da5f24e134e457d075279aa0b"
+      },
+      "result": {
+        "image": "1e0f69dd9fe814250646b2453b270bba3e8621465a58ee0548c3e7410364126b",
+        "transferredObjects": 265,
+        "transferredBytes": 268541763,
+        "reachableObjects": 265
+      }
+    },
+    {
+      "name": "load",
+      "milliseconds": 1947.9905609999987,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 107257856,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 56,
+        "monitorIntervalMs": 25
+      },
+      "primaryProcessMaximumRSSBytes": 20062208,
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "1bb879f96a786569ea6aaa0a30fdd4c071bda596b450401f8ef979612c03ff9e"
+      },
+      "result": {
+        "image": "1e0f69dd9fe814250646b2453b270bba3e8621465a58ee0548c3e7410364126b",
+        "harness": "pi",
+        "workspace": "$FIXTURE/restored/workspace",
+        "session": "$FIXTURE/restored/state/git-pack-fixture.jsonl",
+        "sessionId": "git-pack-fixture",
+        "model": {
+          "provider": "fixture",
+          "modelId": "fixture",
+          "thinkingLevel": "off"
+        },
+        "mappings": [
+          [
+            "$FIXTURE/source",
+            "$FIXTURE/restored/workspace"
+          ]
+        ],
+        "changes": [],
+        "redactions": {
+          "count": 0,
+          "excluded": [
+            ".git"
+          ]
+        },
+        "notes": [
+          "Captured persisted branch leaf; runtime-only prompt overrides require an explicit view."
+        ],
+        "policyManifest": "policy-manifest.json",
+        "policyHash": "24aa4b4b258451900305178b2059aaaeba1a4595d1e6dbca680d0e9b6957dc91"
+      }
+    },
+    {
+      "name": "verify",
+      "milliseconds": 3243.8752730000015,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 617115648,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 96,
+        "monitorIntervalMs": 25
+      },
+      "primaryProcessMaximumRSSBytes": 20291584,
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "7a78fcb8c0e17202c7a933cc4af5055e417d20c46fa88fa6b2762660b3d5a4e1"
+      },
+      "result": {
+        "verified": true,
+        "packBytes": 268517679,
+        "packHashExact": true,
+        "gitFsckPassed": true,
+        "indexAndWorktreeExact": true,
+        "headExact": true,
+        "chunks": 221,
+        "maximumChunkBytes": 4029403,
+        "fsck": {
+          "valid": true,
+          "refs": {
+            "packed": "1e0f69dd9fe814250646b2453b270bba3e8621465a58ee0548c3e7410364126b"
+          },
+          "objects": 265,
+          "unreferenced": 0,
+          "locks": [],
+          "temporaryRefs": [],
+          "errors": []
+        }
+      }
+    }
+  ],
+  "rawReportSha256": "bd8d862853d8f4c498c707ebccbf95138a6ecacab7811f67402855e06c33ba9e",
+  "publication": {
+    "sanitization": "Local paths replaced; measurements, source hashes, failures and attempts retained."
+  }
+}

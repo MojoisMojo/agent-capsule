@@ -1,11 +1,12 @@
 {
   "version": 1,
-  "asOf": "2026-11-17",
-  "reviewedImplementation": "54fc4c3bf5dc4d77544c015a78ee1c58673e7ba7",
+  "asOf": "2026-11-18",
+  "reviewedImplementation": "db2ff233b888a3dd6c5d0367318c2d4910add32e",
   "evidence": {
     "replay": {
       "path": "benchmark/results/replay-streaming.json",
-      "sha256": "9503e5724dc209d337087b19f8afe1447b0a71a0f692c4d6a4be6802f19c59a5"
+      "sha256": "9503e5724dc209d337087b19f8afe1447b0a71a0f692c4d6a4be6802f19c59a5",
+      "sourceRevision": "d1053c94297f4478c404bf1216fb01ca8455d5ba"
     },
     "live": {
       "path": "benchmark/results/live.json",
@@ -30,6 +31,42 @@
     "pressure": {
       "path": "benchmark/capabilities/streaming-pressure.json",
       "sha256": "4b4e6267d1107df794308312e4bbe7c38618ce6d9eff087850bc051009a1e126"
+    },
+    "nativeReplay": {
+      "path": "benchmark/capabilities/native-coding-replay.json",
+      "sha256": "621d124697a4f8383657ac50387475a02f969a5015ad73ab6744d4c3a6d84306"
+    },
+    "nativeLive": {
+      "path": "benchmark/capabilities/native-coding-live.json",
+      "sha256": "94d038fc459aaecabd13475b384d2e500b304d39952ff5b9a636d2fede3f7884"
+    },
+    "complexReplay": {
+      "path": "benchmark/capabilities/complex-replay.json",
+      "sha256": "368ced23ea382bca361f19489d6bf5390f429bf8f018818f4db590411c176af5"
+    },
+    "complexLive": {
+      "path": "benchmark/capabilities/complex-live.json",
+      "sha256": "59ac13d746d8b28cf6a7d40aca16908a539cee07505bec51f56d1f40604499a3"
+    },
+    "gitPack": {
+      "path": "benchmark/capabilities/git-pack.json",
+      "sha256": "8d911dfa81542ba20259789c2d3f4867a349e65ca70bcbf7231060d1bd6a7465"
+    },
+    "nativeCommands": {
+      "path": "benchmark/capabilities/native-commands-long.json",
+      "sha256": "4cbd63b27297ed693f5b93b8c4973d79c8f5204ecc10237769b9c56c5ee7dacc"
+    },
+    "nativeValidation": {
+      "path": "benchmark/capabilities/native-validation.json",
+      "sha256": "6267a940645a678f964733c16227b6294057359588f72cc3495d714ff1f99e3b"
+    },
+    "nativeAttempts": {
+      "path": "benchmark/capabilities/native-attempts.json",
+      "sha256": "421bc69a878957baabf0f12c71fe279be3a99f71526466df340ca5c10182ae5a"
+    },
+    "currentReplay": {
+      "path": "benchmark/results/replay-native-tools.json",
+      "sha256": "30540a698d52d945116a9d5031c60a464613942bfe2d359a81fd02eb7d00944b"
     }
   },
   "harnesses": [
@@ -366,6 +403,28 @@
       "dsh"
     ],
     "historyRounds": 10000,
-    "workspaceBytes": 1073741824
+    "workspaceBytes": 1073741824,
+    "status": "historical-source",
+    "sourceRevision": "d1053c94297f4478c404bf1216fb01ca8455d5ba"
+  },
+  "nativeToolsProfile": {
+    "status": "current-source",
+    "platform": "darwin-x64",
+    "cases": 10,
+    "branches": 5,
+    "historyRounds": 120,
+    "skills": 5,
+    "skillDepth": 4,
+    "harnesses": [
+      "pi",
+      "dsh"
+    ],
+    "replayEvidence": "nativeReplay",
+    "liveEvidence": "nativeLive",
+    "complexReplayEvidence": "complexReplay",
+    "complexLiveEvidence": "complexLive",
+    "gitPackEvidence": "gitPack",
+    "nativeCommandsEvidence": "nativeCommands",
+    "attemptsEvidence": "nativeAttempts"
   }
 }

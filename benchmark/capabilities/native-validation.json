@@ -1,0 +1,318 @@
+{
+  "version": 1,
+  "profile": "native-tool-dialect-final-verification",
+  "date": "2026-11-18T02:13:36.868Z",
+  "runtime": {
+    "bun": "1.4.4",
+    "node": {
+      "name": "Node.js",
+      "version": "24.22.1"
+    }
+  },
+  "regression": {
+    "pass": 134,
+    "fail": 0,
+    "skip": 0,
+    "assertions": 910,
+    "sourceDrift": false,
+    "sourceFileCount": 83,
+    "scriptVersion": "56b9276608dc0eac284c283c3d9d61c62f42ed4342eec6f8156b60a237b320fe",
+    "stages": [
+      {
+        "name": "suite",
+        "exitCode": 0,
+        "milliseconds": 172461.991986,
+        "log": "tmp/native-tools-final-regression-2/suite.log"
+      },
+      {
+        "name": "typescript",
+        "exitCode": 0,
+        "milliseconds": 3664.173202999984,
+        "log": "tmp/native-tools-final-regression-2/typescript.log"
+      },
+      {
+        "name": "whitespace",
+        "exitCode": 0,
+        "milliseconds": 28.85130000000936,
+        "log": "tmp/native-tools-final-regression-2/whitespace.log"
+      }
+    ],
+    "largeHistoryCase": {
+      "nativeBytesLowerBound": 268435456,
+      "sizeAssertion": "native log and restored view are each strictly larger than the bound",
+      "rounds": 2000,
+      "milliseconds": 99556.26,
+      "timeoutMilliseconds": 300000,
+      "assertionsUnchanged": true
+    },
+    "officialCatalog": {
+      "declarations": 77,
+      "milliseconds": 4130.77,
+      "timeoutMilliseconds": 30000,
+      "schemaAssertionsUnchanged": true
+    },
+    "rawReport": "tmp/native-tools-final-regression-2/report.json",
+    "rawLog": "tmp/native-tools-final-regression-2/suite.log"
+  },
+  "sourceHashes": {
+    "benchmark/capabilities/check.ts": "0a7012abc3e2d1f7ba8271c4863027d04130a4d5b63f60b5ef59db45a5c880b3",
+    "benchmark/computation-worker.ts": "659373873823e6a61231e23fa5b6c3150af5c405914bcc9548ac34586d0688fd",
+    "benchmark/native-coding/cases.ts": "7315a05fa9de6442423bf961d596bf97645eda2a8730f8b4b4454d0742b04d18",
+    "benchmark/native-coding/run.ts": "bb7a2f8174d18e0a0d4b0301731b79350b9ae8300f6ed107a4e46db3d5a04276",
+    "benchmark/native-coding/runtime.ts": "a61d2ddeb166b07df0e9fc4ba3ed5032db124bb8b81dad6b2bdc8eff8e70b97b",
+    "benchmark/native-coding/schema.ts": "a8a3136dff66770ed493dafb6e95234dfc485e75c46b359fd22f9fce3fb96772",
+    "benchmark/native-coding/worker.ts": "acfbf44477980ee4bf09473c21580fd6a3fad07a3dbdc41e9866d12dbbed9a33",
+    "benchmark/probes/complex-case.ts": "718672c580d9afdca37bf233687e2f3db55e2316184c4931384f686d19c1a0f5",
+    "benchmark/probes/complex-coding.ts": "65eedcf7854ad48747e732482f840ece752551729aa709fa99f11e057bbb429b",
+    "benchmark/probes/complex-fixture.ts": "1fad7143df3c90e11c9d09dca814ae2719d13a906f0962579a62a8b00bf23f61",
+    "benchmark/probes/git-pack-case.ts": "0eafadfcdac32dde80bc800283f7466b9a955386194bcb0190ae5bde5b062917",
+    "benchmark/probes/git-pack.ts": "cf85973827b8fb35beef3b06a5c01206e6c2bf6d01cea94dc298f54eb460afa1",
+    "benchmark/probes/measured-entry.ts": "6ea9b8be8d7ac1be7636fd3459e4158661a89bca8b10c127c7575429f5e95dc9",
+    "benchmark/probes/native-commands-long.ts": "39e33ad96572b1defec164d6dd82ff957c368fb3932d26c34e901fcb3166f133",
+    "benchmark/probes/streaming-case.ts": "efa784f6ac6668bf19ff9e5174339ce79745a94a5297f841eca6cd2eee7f568d",
+    "benchmark/probes/streaming.ts": "aeb80c7b66270d28cfc6c9a5c4b64c9bfb3086a4273ac4705deb41acf19efb57",
+    "benchmark/run.ts": "efe9f4831316a1cfa31b29790f61c52bb8e9fa6117fe639586c175109037f703",
+    "benchmark/runtime-scenario.ts": "c42d032295ff0ed740d4a64231f9cba37b679b5fcfd77af13d25369389f8ab5a",
+    "benchmark/sandbox.ts": "507a33a39eda3fe9460b2225d708cd2429ce4658f8c887ea9935d360aab698af",
+    "benchmark/select.ts": "ffe7947a1112bfeb05483618c34eeb978d406e9c931cbc5aeca8dbc5fb1a34cc",
+    "bun.lock": "951d6fbca7f8a19003aa2d267396d55cdc5e82dff687eb652da33d93792daa09",
+    "integrations/dsh/cordis.patch.yml": "f75d33e5840281476957e87e1cf7c6e3e9e943cbb42a756d76b1a96075090d4f",
+    "integrations/dsh/index.ts": "8faf7a67dee21dc2e986c0af6716b68a30ee59f01a8e356d8eaf6af8be427d06",
+    "integrations/pi/index.ts": "415ac01ff5d6675c21a9c17216b5191888e421bcf085465c75d190a4949ec03f",
+    "lib/dsh.js": "1dd06ecb28f78efb7b568690ff877fdefa7c7334dfb362dddaa30fe33e6cb34e",
+    "lib/pi.js": "b4648169fb3d5eedbf4866362eaa17c67f4b113b6ec0e6af335cfa6b667fb089",
+    "package.json": "3076fbfb9daff61fd8f303f72678d55060cea8aebe6c5663ea60ada4f8a4bf32",
+    "scripts/build.ts": "e9c9a4e42d1a1a48ff99e0b19b2d3ee68c6a32cdea12e4587baab8878753a679",
+    "scripts/sandbox-test.ts": "71cabff9b0e9c3d6794704cfb58edc97d9230132a6001a96682ed1d64fe41a5b",
+    "scripts/test.ts": "56b9276608dc0eac284c283c3d9d61c62f42ed4342eec6f8156b60a237b320fe",
+    "scripts/verify-sandbox.ts": "c6e2af8467568c769603e215a46639e5f717eeebbbac4056579d915d5bee987e",
+    "src/adapter.ts": "2d34a29557ef28556434182be464693242ed65ead6d659ce03698112b656bf19",
+    "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+    "src/cli.ts": "3e5a4961baa39b3aec7aa25bcf518de1016e6828d1752b30b4fdbfe343276a36",
+    "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+    "src/convert-stream.ts": "b3e754880aa8ed346d65ce4bfe0c37be9e13a0fd029ed6356703fbe88d9215cf",
+    "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+    "src/dialect-stream.ts": "4139fa27da2162032a76152ccfcf763e4a11dfeb5067d73009149e7e488d7ead",
+    "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+    "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+    "src/image.ts": "be4b0e9f881b9f273fd638e4122280bf6723ccda57a385537f5cb258c2823272",
+    "src/index.ts": "c5e901cb5f49efb273fc62d34a7cb243f5734f0856a946e0daff413df7bbdf48",
+    "src/migration-state.ts": "5649511c17df5d6dffb99e6b23d695c15a4337628b3caa884163774e331cfb57",
+    "src/paths.ts": "c79b3be7769b37d91c678451169d4eaddfcb28e8164a3326ef155c2ac95e6abb",
+    "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+    "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+    "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+    "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+    "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+    "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+    "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+    "src/store.ts": "9687a04eec511f38ce892ccb5d55b25d545e79cdb956fb066f151fafb8ccd7fa",
+    "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+    "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
+    "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
+    "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+    "src/tool-dialects.ts": "a33c1bacb35541a93b0f242c597ad223f94fe319d4e30819a8674a298bc6e251",
+    "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
+    "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+    "src/tree.ts": "360dcc7d93557ef124eeb5130958825c08df802f7fe8055df5085e142da7bf3c",
+    "src/types.ts": "8eeda6a5d609b29b1e739e943619ffb2316697113e453bc049629ca9f9fc1462",
+    "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591",
+    "test/benchmark.test.ts": "0bda4a39fc78c31917ee765f2128711c5111008dd3a211df28d18a7d02598e79",
+    "test/cache-harness.test.ts": "70cb1f09a7459fd023fd32f33a71f58fe6a2873bda2902a817598296501048df",
+    "test/capabilities.test.ts": "acb950389227349e70fed743e0e04133ef2efeefd211eaad93afc280843e5c5a",
+    "test/core.test.ts": "0102f7520180366e0efb644c27ef7712f9ccd91d4354d67477b095b798ce98da",
+    "test/dialect-native-oracle.ts": "2fb3a2040da80c8f80cfd626a270ed0de3fb5523f303520187fd0ae5a0317ba6",
+    "test/dialect-stream.test.ts": "b5480ae6a857fa38efab7036a91a81381937082141f9ad46b86d17a33297f085",
+    "test/dsh-native-runner.ts": "b99f5654c8a333686215941a8785b7b22709e0036ec7eb519a6e640dbd3dae2f",
+    "test/integration.test.ts": "f750cfa23c3d821e2164c797dbc7a9620643316295ab9263b246905bbea8c1c5",
+    "test/native-coding.test.ts": "ecba133d044d87f2eea40ed535fb6af4a11136b06a324771bd38bc0f6779afae",
+    "test/native-long-runner.ts": "1ed7cd0a7d0a5986b4ef74926355dc086e9744a7fd3238e792ce36eb10b5dbdc",
+    "test/pi-install-runner.ts": "3421627689b1e2abc566cd9d062deaf31c036ce87095eeb44a6526fd7f3dd971",
+    "test/plan.test.ts": "72b687d9568a44fece8623a7ba2a4905654f831db23de9bbd49540c9cc2996c8",
+    "test/policy.test.ts": "2659085245a8d9080fca77797bbc57424c737ffaad131cd2b49a8f23db4ae7ca",
+    "test/rebuild.test.ts": "42a6538f82fa6bdfd10c6699f320f319287076b812b1f3a53c91b05150ce0ff6",
+    "test/runtime-runner.ts": "eea0a38d114ddbece85bf4c1ed56de4b06d05dd1c9cac6b099d68a06b770c291",
+    "test/session-stream.test.ts": "8d3c0d7d600467eebff6ad393b102fc9b5645296b7b549857b0b21efd80ec52d",
+    "test/store-maintenance.test.ts": "05625ba4f706773905762d278e3cf1b8082b3dd395cd679336a2f5d022313b32",
+    "test/stream-files.test.ts": "5451363e7d75b2a416288eb4f3a004e57c2d414830d284829fb22bee796d790e",
+    "test/tool-dialects.test.ts": "4bc614cb6ee5a01cf38456b19de26220862f45a9aa4b4fa0915f2de0ec1f9b19",
+    "test/view.test.ts": "c49544ae91630505f565ab699882b4b22bf4a2396adb50258ef174a59a21df4b",
+    "tsconfig.json": "d7276b562492beedc5e82f279d22e14fa18dd55aa47cedfd51d9629f82fde562"
+  },
+  "release": {
+    "sha256": "eb21c50db6d427e4ac267a0b56b1f997178a84e5193081e2bd45097b34b73c99",
+    "verifiedFileCount": 38,
+    "byteIdenticalRebuild": true,
+    "fileHashes": {
+      "LICENSE": "a520998ad65368dbd0377ced417dc43c7722cf0699822e4888e52c20a96b7182",
+      "README.md": "f368793e5987269c50251ca2cc2216e06232aa57b8008ba5eb1510f3c24f58cf",
+      "README.zh-CN.md": "94bed938ec6a74474f25a764f898ba83f7ee26aab1e7e6206521ec23059353a2",
+      "integrations/dsh/cordis.patch.yml": "f75d33e5840281476957e87e1cf7c6e3e9e943cbb42a756d76b1a96075090d4f",
+      "lib/dsh.js": "1dd06ecb28f78efb7b568690ff877fdefa7c7334dfb362dddaa30fe33e6cb34e",
+      "lib/pi.js": "b4648169fb3d5eedbf4866362eaa17c67f4b113b6ec0e6af335cfa6b667fb089",
+      "package.json": "3076fbfb9daff61fd8f303f72678d55060cea8aebe6c5663ea60ada4f8a4bf32",
+      "src/adapter.ts": "2d34a29557ef28556434182be464693242ed65ead6d659ce03698112b656bf19",
+      "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+      "src/cli.ts": "3e5a4961baa39b3aec7aa25bcf518de1016e6828d1752b30b4fdbfe343276a36",
+      "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+      "src/convert-stream.ts": "b3e754880aa8ed346d65ce4bfe0c37be9e13a0fd029ed6356703fbe88d9215cf",
+      "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+      "src/dialect-stream.ts": "4139fa27da2162032a76152ccfcf763e4a11dfeb5067d73009149e7e488d7ead",
+      "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+      "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+      "src/image.ts": "be4b0e9f881b9f273fd638e4122280bf6723ccda57a385537f5cb258c2823272",
+      "src/index.ts": "c5e901cb5f49efb273fc62d34a7cb243f5734f0856a946e0daff413df7bbdf48",
+      "src/migration-state.ts": "5649511c17df5d6dffb99e6b23d695c15a4337628b3caa884163774e331cfb57",
+      "src/paths.ts": "c79b3be7769b37d91c678451169d4eaddfcb28e8164a3326ef155c2ac95e6abb",
+      "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+      "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+      "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+      "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+      "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+      "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+      "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+      "src/store.ts": "9687a04eec511f38ce892ccb5d55b25d545e79cdb956fb066f151fafb8ccd7fa",
+      "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+      "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
+      "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
+      "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+      "src/tool-dialects.ts": "a33c1bacb35541a93b0f242c597ad223f94fe319d4e30819a8674a298bc6e251",
+      "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
+      "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+      "src/tree.ts": "360dcc7d93557ef124eeb5130958825c08df802f7fe8055df5085e142da7bf3c",
+      "src/types.ts": "8eeda6a5d609b29b1e739e943619ffb2316697113e453bc049629ca9f9fc1462",
+      "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591"
+    },
+    "stages": [
+      {
+        "name": "build-copy",
+        "exitCode": 0,
+        "timedOut": false,
+        "backend": "srt",
+        "policySha256": "cf29573555e875529cb723a2959076579ae20b2e18470df05a8be295714a2bdc"
+      },
+      {
+        "name": "pack",
+        "exitCode": 0,
+        "timedOut": false,
+        "backend": "srt",
+        "policySha256": "438fcea461f821e61d16951129ab852af6151606e14c85eec98f1ea286cbefeb"
+      },
+      {
+        "name": "pi-install",
+        "exitCode": 0,
+        "timedOut": false,
+        "backend": "srt",
+        "policySha256": "5e1492d711e8fd57389ff25bb30fceb46e5a70a01cb2f67fd0e3f1b0d047d7e7"
+      },
+      {
+        "name": "dsh-install",
+        "exitCode": 0,
+        "timedOut": false,
+        "backend": "srt",
+        "policySha256": "010b98104493151314af634e00798f51a8e4509c9e6913b1b79908b82b9326ed"
+      },
+      {
+        "name": "verify-after-install",
+        "exitCode": 0,
+        "timedOut": false,
+        "backend": "srt",
+        "policySha256": "141798cfa5e789195184aed0507101cc7ce1354c033d8314ea91dcb5284ab5ca"
+      }
+    ],
+    "pi": {
+      "installed": true,
+      "hostRuntime": {
+        "name": "Node.js",
+        "version": "24.22.1"
+      },
+      "nextPayloadEquivalent": true,
+      "cwdRebound": true,
+      "forkIdentityDistinct": true,
+      "secondSyncBytes": 0,
+      "pendingLoadRejected": true,
+      "dshTargetPrepared": true,
+      "commandInferenceRequests": 0,
+      "scriptedInferenceRequests": 5
+    },
+    "dsh": {
+      "installation": "DSH runPluginCommand + pnpm add release tarball",
+      "activation": "profile bundle patch + Cordis Loader",
+      "zeroModelCallsDuringCommands": true,
+      "nextRequestSystemMessagesAndToolsEqual": true,
+      "restoredToolWritesTargetWorkspace": true,
+      "scriptedInferenceRequests": 6,
+      "acquisition": {
+        "allowedDomains": [
+          "registry.npmjs.org"
+        ],
+        "freshIsolatedCache": true,
+        "dependencyLifecycleScripts": "ignored"
+      }
+    },
+    "rawReport": "tmp/native-tools-final-release-2/report.json",
+    "tarball": "tmp/native-tools-final-release-2/agent-go-0.1.0.tgz"
+  },
+  "attempts": [
+    {
+      "name": "early-complete-suite",
+      "status": "parent-requested-interruption",
+      "exitCode": 143,
+      "reason": "Required schema collision refinement; process group and fixture cleaned.",
+      "record": "sessions/2026-11-18-native-rewriter.md"
+    },
+    {
+      "name": "release-worker-read-policy",
+      "status": "failed",
+      "exitCode": 1,
+      "reason": "Bun needed parent directory metadata; copied worker into fixture rather than granting broader private directory reads.",
+      "raw": "tmp/native-tools-final-release/build-copy-sandbox.json"
+    },
+    {
+      "name": "official-catalog-default-timeout",
+      "status": "failed",
+      "reason": "77-plugin boot exceeded the default 5s under concurrent load; single oracle budget explicitly set to 30s.",
+      "raw": "tmp/native-tools-final-validation/catalog-oracle.log"
+    },
+    {
+      "name": "complete-suite-concurrent-pressure",
+      "status": "failed",
+      "pass": 131,
+      "skip": 1,
+      "fail": 1,
+      "assertions": 817,
+      "reason": "392MiB/2000-round repeated capture timed out at319.706s under concurrent scale probes; NODE24 oracle unavailable in the old environment whitelist.",
+      "raw": "tmp/native-tools-final-validation/full-suite.log"
+    },
+    {
+      "name": "final-release",
+      "status": "passed",
+      "raw": "tmp/native-tools-final-release-2/report.json"
+    },
+    {
+      "name": "final-low-concurrency-complete-suite",
+      "status": "passed",
+      "pass": 134,
+      "fail": 0,
+      "skip": 0,
+      "assertions": 910,
+      "sourceDrift": false,
+      "raw": "tmp/native-tools-final-regression-2/report.json"
+    }
+  ],
+  "isolation": "Every test/build/package/install program executes under srt; test coordinators establish separate boundaries to avoid nested macOS Seatbelt policies.",
+  "externalLLMCalls": 0,
+  "commandInferenceRequests": 0,
+  "scriptedProviderTraffic": "Local deterministic fixtures only; real Live cohort is separate root-owned evidence.",
+  "reproductionScripts": {
+    "experiments/verify-native-regression.ts": "0db3ae45418b0552a38abce02ff69b4b1aa98c1ebf65369a1f09d2a15c9e3528",
+    "experiments/native-release-check.ts": "4ab6e03a8f0c08c32c79d65492721ecea6f9fe152bd612fc3795ce9fc499556a",
+    "experiments/native-release-worker.ts": "6b3c80c7fdd485fdcc489f80c97cfdc4dd86542e0789a1ac53147255391c5d00",
+    "experiments/summarize-native-validation.ts": "f96a076c289e61691cfc23c655c2b94a43089f6bdadc78062f2f18867793fadf"
+  },
+  "sourceDrift": false,
+  "rawReportSha256": "7c4fc01f727cf9605c3c55bc653e15acda2e33ad7dd7e729491c1b5519ecb7da",
+  "publication": {
+    "sanitization": "Local paths replaced; measurements, source hashes, failures and attempts retained."
+  }
+}

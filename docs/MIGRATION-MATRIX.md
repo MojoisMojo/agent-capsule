@@ -1,6 +1,6 @@
 # Agent Go 迁移能力矩阵
 
-证据快照日期为2026-11-17，审阅实现为`54fc4c3`。本页由[结构化矩阵](../benchmark/capabilities/matrix.json)与对应报告生成。每个单元绑定其输入、操作、方向和检查项目。
+证据快照日期为2026-11-18，审阅实现为`db2ff23`。本页由[结构化矩阵](../benchmark/capabilities/matrix.json)与对应报告生成。每个单元绑定其输入、操作、方向和检查项目。
 
 当前场景已验证单元采用macOS x64的本地合成profile，版本与依赖见各节。
 
@@ -15,7 +15,7 @@
 
 | 场景 | 当前评估 | 已定义profile | 关键状态依赖 | 证据 |
 | --- | --- | --- | --- | --- |
-| Coding Agent | 限定profile验证 | 本地文本项目、Git/worktree与文件工具fixture | 源码/变更、编译依赖、工具、项目指令与缓存策略 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) |
+| Coding Agent | 限定profile验证 | 10项原生工具维护、复杂技能闭包与长历史命令 | 源码/变更、编译依赖、工具、项目指令与缓存策略 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) · [nativeReplay](../benchmark/capabilities/native-coding-replay.json) · [nativeLive](../benchmark/capabilities/native-coding-live.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) · [gitPack](../benchmark/capabilities/git-pack.json) · [nativeCommands](../benchmark/capabilities/native-commands-long.json) |
 | 办公 Agent | 限定profile验证 | Context-Bench合成文本记录查询与写入 | 文档格式、办公软件/API、账号、文件版本与协作状态 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) |
 | Personal AI | 未评估 | 日程、邮件、长期偏好、提醒与外部服务 | 用户身份、授权、记忆、定时任务和服务端状态 |  |
 | Physical AI | 未评估 | 仿真/设备控制与感知任务 | 设备身份、校准、控制器、现场感知和执行中状态 |  |
@@ -65,10 +65,10 @@ x64与arm64记录源和目标各自的实际架构。原生二进制、解释器
 
 | 维度 | 独立计量 | 现有覆盖 | 证据 |
 | --- | --- | --- | --- |
-| history | 用户轮次、LLM请求数、有效消息数、原始日志字节、分支数、compaction次数 | Pi完整save/sync/load覆盖2000轮、约410MB原生日志。Pi/DSH各10000轮捕获投影，各20000消息，分支、compaction、legacy大record另有回归。 | [replay](../benchmark/results/replay-streaming.json) · [integration](../test/integration.test.ts) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) |
-| tools | 工具身份数、调用次数、最长调用链、方言转换、执行副作用 | 基准共享project_io为1个工具身份，支持read/search/compute/write操作。 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) |
-| skills | 技能数量、传递依赖深度、配置覆盖顺序、解释器/二进制依赖、目标激活检查 | 资源文件和项目指令随镜像保存，全局技能与扩展由接收端配置激活。复杂技能依赖图单独评估。 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) |
-| files | 已选逻辑字节、文件数、最大文件、Git对象字节、缓存字节、增量传输字节、保存/恢复耗时、峰值内存 | Pi完整迁移1GiB真实高熵文件，100GiB sparse显式omit，64MiB头插16bytes增量<4MiB，两Harness各32MiB缓存重建后实际工具续用。 | [baseline](../benchmark/capabilities/baseline.json) · [preflight](../benchmark/capabilities/workspace-plan.json) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) |
+| history | 用户轮次、LLM请求数、有效消息数、原始日志字节、分支数、compaction次数 | 当前原生profile含120轮调查、2次压缩、5个真实分支；Pi/DSH各1000轮原生命令恢复与工具续用。历史流式profile另按d1053c9快照记录。 | [replay](../benchmark/results/replay-streaming.json) · [integration](../test/integration.test.ts) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) · [nativeCommands](../benchmark/capabilities/native-commands-long.json) |
+| tools | 工具身份数、调用次数、最长调用链、方言转换、执行副作用 | 10项原生Coding维护，Replay与Live各四方向；read/grep/edit/write/bash实际执行，首批调用按目标请求声明校验。共享project_io基准另保留其历史profile。 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) · [nativeReplay](../benchmark/capabilities/native-coding-replay.json) · [nativeLive](../benchmark/capabilities/native-coding-live.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) |
+| skills | 技能数量、传递依赖深度、配置覆盖顺序、解释器/二进制依赖、目标激活检查 | 5个生效技能、4层传递引用，项目alpha覆盖同名资源shadow；模板与脚本逐项hash、目标激活和实际校验通过。 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) |
+| files | 已选逻辑字节、文件数、最大文件、Git对象字节、缓存字节、增量传输字节、保存/恢复耗时、峰值内存 | Pi完整迁移1GiB真实高熵文件，100GiB sparse显式omit，64MiB头插16bytes增量<4MiB，两Harness各32MiB缓存重建后实际工具续用。 当前原生Git profile另验证至少256MiB pack的hash、fsck、HEAD及staged/unstaged状态。 | [baseline](../benchmark/capabilities/baseline.json) · [preflight](../benchmark/capabilities/workspace-plan.json) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) · [gitPack](../benchmark/capabilities/git-pack.json) |
 | environment | 源/目标Harness与版本、源/目标OS、源/目标架构、宿主运行时、原生依赖重建 | Pi/DSH完整运行期证据集中在macOS x64，Linux x64记录为历史核心/CLI恢复。 | [replay](../benchmark/results/replay-streaming.json) · [baseline](../benchmark/capabilities/baseline.json) |
 | external-state | 远程服务/账号数、权限映射、调度器状态、后台进程、设备状态、执行中事务 | 外部账号使用接收端配置，服务事务/后台进程/物理设备连续性逐项评估。 | [baseline](../benchmark/capabilities/baseline.json) |
 
@@ -96,6 +96,8 @@ Git根工作区按tracked和非ignored untracked文件选择。子目录与非Gi
 
 ## 流式规模与重建验收
 
+本组采集源码快照为`d1053c9`，各源码和发行文件hash按该快照核验。
+
 | profile | 输入与操作 | 观察 |
 | --- | --- | --- |
 | Pi完整迁移 | 1GiB真实高熵工作文件＋2000轮原生会话，save→sync→load | 采样进程树峰值235880448 bytes，768MiB watchdog通过 |
@@ -105,6 +107,30 @@ Git根工作区按tracked和非ignored untracked文件选择。子目录与非Gi
 | Pi与DSH缓存 | 各32MiB缓存省略→srt重建→下一轮工具 | 正例工具成功，错误omit负例各一次工具失败 |
 
 上述规模profile固定macOS x64与所列Harness版本。1GiB完整迁移profile使用Pi，DSH长期历史对应捕获投影，缓存闭环覆盖两者。RSS为外部进程树采样值，采样间瞬态另有测量边界。新捕获单记录/header上限64MiB，旧v1读取按最大记录分配，ID与坐标元数据随记录数量增长。[streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json)
+
+## 原生工具与复杂编码验收
+
+本组绑定当前源码hash、macOS x64与上述Pi/DSH固定版本。每种模式运行10项原生Coding维护、四个恢复方向。模型续写调用接收端实际声明的工具；迁移操作本身调用模型0次，注册自定义桥接工具0个。
+
+| 方向 | Replay路径 | Live路径 | Replay首批调用schema合法 | Live首批调用schema合法 |
+| --- | --- | --- | --- | --- |
+| DeepSeek Harness → DeepSeek Harness | 10/10 | 10/10 | 10/10 | 20/20 |
+| DeepSeek Harness → Pi | 10/10 | 10/10 | 10/10 | 20/20 |
+| Pi → DeepSeek Harness | 10/10 | 10/10 | 10/10 | 20/20 |
+| Pi → Pi | 10/10 | 10/10 | 10/10 | 20/20 |
+
+首批调用按各HTTP请求实际返回的调用数计量，允许模型并行返回多个调用。表中比值表示工具名称和参数符合接收端schema；完整任务结果、关键编辑错误与Git状态分别验收。[nativeReplay](../benchmark/capabilities/native-coding-replay.json) · [nativeLive](../benchmark/capabilities/native-coding-live.json)
+
+| 组合profile | 输入与操作 | 观察 |
+| --- | --- | --- |
+| 复杂编码 | 120轮源调查、2次压缩、5分支；选择非末尾branch 2 | Replay 20/20分支，Live组合20/20分支；每个分支实际native read续用，四个选中分支由真实模型继续 |
+| 技能闭包 | 5个技能、4层引用，含模板、脚本与同名shadow | 逐资源hash、项目配置优先级、当前Todo首HTTP可见、目标catalog与native edit/bash校验通过 |
+| Git pack | 268517679 bytes，save→sync→load | pack hash、git fsck、HEAD、staged/unstaged状态一致；CAS最大chunk不超过4MiB |
+| 原生命令 | Pi与DSH各1000轮，四方向native save/load及恢复后再save | 命令模型请求0次；恢复后目标请求header与native工具续用通过 |
+
+复杂组合探索读取缺失为0，关键工具错误为0。
+
+复杂源历史通过scripted native loops构造；Live模型仅接手续写四个选中分支，其余分支通过native reader replay验收。选中分支遍历五个技能及模板/脚本，read后edit，实际运行verifier、bun test和两种Git diff。所有模型程序均在srt内执行，provider credential仅由沙箱外coordinator持有，阶段进程树RSS受768MiB watchdog检查。[complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) · [gitPack](../benchmark/capabilities/git-pack.json) · [nativeCommands](../benchmark/capabilities/native-commands-long.json) · [nativeAttempts](../benchmark/capabilities/native-attempts.json)
 
 ## 更新与复核
 

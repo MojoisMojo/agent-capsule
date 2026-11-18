@@ -2,10 +2,36 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve, relative, isAbsolute } from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {codingCases} from '../native-coding/cases.ts';
 
 const project = resolve(import.meta.dir, '../..');
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const matrixPath = join(import.meta.dir, 'matrix.json');
+const streamingRevision='d1053c94297f4478c404bf1216fb01ca8455d5ba';
+const directedRoutes=['dsh->dsh','dsh->pi','pi->dsh','pi->pi'];
+const nativeOperations=['search','read','localEdit','write','shell','testRunner','gitDiff','gitStagedDiff'];
+const complexOperations=['read','nativeEdit','nativeBash','testRunner','sourceReadBeforeEdit','skillClosureTraversed','relativeResourceReads','skillVerifier','gitStagedDiff','gitWorkingDiff'];
+const closurePaths=['workspace/.agents/skills/alpha/SKILL.md','workspace/.agents/skills/beta/SKILL.md',
+  'resources/skills/gamma/SKILL.md','resources/skills/delta/SKILL.md','workspace/.agents/skills/epsilon/SKILL.md',
+  'resources/skills/delta/templates/repair.txt','workspace/.agents/skills/epsilon/scripts/check.mjs','resources/skills/alpha/SKILL.md'];
+
+function digest(value:unknown,label:string){assert(typeof value==='string'&&/^[a-f0-9]{64}$/.test(value),`Invalid SHA-256 ${label}`);}
+function count(value:unknown,label:string){assert(typeof value==='number'&&Number.isSafeInteger(value)&&value>=0,`Invalid count ${label}`);return value;}
+function checks(value:any,names:string[],label:string){for(const name of names)assert.equal(value?.[name],true,`Unproven ${label} ${name}`);}
+
+function verifySourceHashes(hashes:Record<string,unknown>,root:string,revision?:string){
+  assert(hashes&&Object.keys(hashes).length,'Source hashes are required');
+  if(revision)assert(/^[a-f0-9]{40}$/.test(revision),'Invalid source snapshot revision');
+  for(const [file,expected]of Object.entries(hashes)){
+    digest(expected,file);
+    const path=resolve(root,file);
+    const local=relative(root,path);
+    assert(local&&!local.startsWith('..')&&!isAbsolute(local),'Source must remain inside project');
+    const bytes=revision?execFileSync('git',['-C',root,'show',`${revision}:${local.split('\\').join('/')}`],{maxBuffer:8*1024**2}):readFileSync(path);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),expected,`Source drift ${file}`);
+  }
+}
 
 /** Validate declarations against the hashed reports before rendering support views. */
 export function validateMatrix(matrix: any, root = project) {
@@ -18,6 +44,9 @@ export function validateMatrix(matrix: any, root = project) {
   assert.deepEqual(matrix.architectures, ['x64', 'arm64']);
   assert.deepEqual(matrix.harnesses.map((item: any) => item.id), ['pi', 'dsh', 'codex', 'claude']);
   assert.deepEqual(matrix.harnesses.map((item: any) => item.adapter), ['extension', 'plugin', 'absent', 'absent']);
+  assert.deepEqual(matrix.harnesses.slice(0,2).map((item:any)=>[item.version,item.revision]),[
+    ['1.5.2','90ed3e3b14b58c48193a467e4d5af035570ce56d'],['0.2.2-rc.3','39163dd30f703a79079e2d2446545cff3c453738'],
+  ],'Harness versions exceed the measured source revisions');
   assert.equal(matrix.routes.length, 4, 'The current evidence profile contains four directed routes');
   assert.deepEqual(matrix.scenarios.map((item: any) => item.id), ['coding', 'office', 'personal', 'physical']);
   assert.deepEqual(matrix.dimensions.map((item: any) => item.id), ['history', 'tools', 'skills', 'files', 'environment', 'external-state']);
@@ -115,10 +144,171 @@ export function validateMatrix(matrix: any, root = project) {
     }
   }
   if (matrix.streamingProfile) validateStreaming(matrix.streamingProfile,reports,root);
+  if (matrix.nativeToolsProfile) validateNativeTools(matrix.nativeToolsProfile,reports,matrix,root);
+  if(reports.replay.codeHashes){
+    assert.equal(matrix.evidence.replay.sourceRevision,streamingRevision,'Historical replay must retain its source snapshot');
+    verifySourceHashes(reports.replay.codeHashes,root,matrix.evidence.replay.sourceRevision);
+  }
   return reports;
 }
 
+export function validateNativeTools(profile:any,reports:Record<string,any>,matrix:any,root=project){
+  const fields=['status','platform','cases','branches','historyRounds','skills','skillDepth','harnesses','replayEvidence','liveEvidence',
+    'complexReplayEvidence','complexLiveEvidence','gitPackEvidence','nativeCommandsEvidence','attemptsEvidence'];
+  assert(Object.keys(profile).every(key=>fields.includes(key)),'Unmeasured native profile declaration');
+  assert.equal(profile.status,'current-source');
+  assert.equal(profile.platform,'darwin-x64');
+  assert.equal(profile.cases,10);assert.equal(profile.branches,5);
+  assert.equal(profile.historyRounds,120);assert.equal(profile.skills,5);assert.equal(profile.skillDepth,4);
+  assert.deepEqual(profile.harnesses,['pi','dsh']);
+  const expectedRoutes=directedRoutes;
+  const revisions=Object.fromEntries(matrix.harnesses.filter((item:any)=>profile.harnesses.includes(item.id)).map((item:any)=>[item.id,item.revision]));
+  const current=(id:string,required:string[])=>{
+    assert(matrix.evidence[id]&&!matrix.evidence[id].sourceRevision,'Current profile cannot use historical source evidence');
+    const report=reports[id];assert(report,`Missing native report ${id}`);
+    assert.equal(report.sourceDrift,false,'Native report source drift');assert.equal(report.platform,profile.platform);
+    digest(report.rawReportSha256??report.publication?.rawReportSha256,`raw report ${id}`);
+    for(const file of required)assert(report.sourceHashes?.[file],`Missing current source hash ${file}`);
+    verifySourceHashes(report.sourceHashes,root);
+    return report;
+  };
+  const harnesses=(report:any)=>{for(const id of profile.harnesses)assert.equal(report.harnesses[id].revision,revisions[id]);};
+  const codingSources=['src/image.ts','src/convert-stream.ts','src/dialect-stream.ts','src/tool-dialects.ts','src/tool-dialects-edit.ts',
+    'src/tool-dialects-dsh-edit.ts','src/tool-dialects-catalog.ts','src/tool-provenance.ts','src/migration-state.ts','benchmark/native-coding/runtime.ts',
+    'benchmark/native-coding/cases.ts','benchmark/native-coding/schema.ts'];
+  const sandboxStages=(report:any)=>{
+    assert(Array.isArray(report.stages)&&report.stages.length>0,'Missing sandbox stage evidence');
+    for(const stage of report.stages){
+      assert.equal(stage.exitCode,0);assert.equal(stage.timedOut,false);assert.equal(stage.sandbox.backend,'srt');
+      assert.equal(stage.resources.rssLimitExceeded,false);assert.equal(stage.resources.rssLimitBytes,768*1024**2);
+      assert(stage.resources.monitorSamples>0&&stage.resources.peakObservedTreeRssBytes>0&&stage.resources.peakObservedTreeRssBytes<=stage.resources.rssLimitBytes);
+    }
+  };
+  for(const [mode,id]of [['replay',profile.replayEvidence],['live',profile.liveEvidence]]){
+    const report=current(id,[...codingSources,'benchmark/native-coding/run.ts','benchmark/native-coding/worker.ts']);harnesses(report);assert.equal(report.mode,mode);
+    assert.equal(report.migrationModelCalls,0);assert.equal(report.toolProfile.customToolsRegistered,0);
+    assert.deepEqual(report.toolProfile.pi,['read','bash','edit','write','grep']);
+    assert.deepEqual(report.toolProfile.dsh,['read','write','edit','grep','glob','bash','skill']);
+    assert.equal(report.sandbox.backend,'srt');assert.equal(report.sandbox.harnessProcessesIsolated,true);
+    assert.equal(report.sandbox.caseEnvironmentContainsCredentials,false);
+    assert(report.sandbox.policies?.length>=14*profile.cases,'Missing native coding sandbox policies');
+    for(const policy of report.sandbox.policies){assert.equal(policy.exitCode,0);assert.equal(policy.timedOut,false);digest(policy.policySha256,'sandbox policy');}
+    assert.equal(report.results.length,profile.cases);assert.equal(new Set(report.results.map((item:any)=>item.id)).size,profile.cases);
+    assert.deepEqual(report.results.map((item:any)=>item.id).sort(),codingCases.map(item=>item.id).sort(),'Native coding cohort differs');
+    let firstCalls=0,legalFirstCalls=0;
+    for(const item of report.results){
+      assert(!item.error);assert.equal(item.baselines.length,2);assert(item.baselines.every((row:any)=>row.passed));
+      assert.deepEqual(item.baselines.map((row:any)=>row.harness).sort(),['dsh','pi']);
+      assert.deepEqual(item.routes.map((row:any)=>`${row.from}->${row.to}`).sort(),expectedRoutes);
+      for(const row of item.routes){
+        for(const key of ['passed','allCallsLegal','testsPassed','gitStateMatchesBaseline','operationCoverageComplete'])assert.equal(row[key],true,`Unproven native ${key}`);
+        assert.equal(row.unknownToolErrors,0);assert.equal(row.criticalToolErrors,0);assert.equal(row.migrationModelCalls,0);
+        count(row.toolErrors,'tool errors');count(row.allCalls,'all tool calls');count(row.firstToolCalls,'first tool calls');count(row.legalFirstToolCalls,'legal first tool calls');
+        assert(row.firstToolCalls>0);assert.equal(row.legalFirstToolCalls,row.firstToolCalls);
+        assert(row.allCalls>=row.firstToolCalls,'First tool count exceeds total calls');
+        assert(row.toolErrors<=row.allCalls,'Tool errors exceed total calls');
+        firstCalls+=row.firstToolCalls;legalFirstCalls+=row.legalFirstToolCalls;
+        checks(row.operations,nativeOperations,'native operation');
+        for(const operation of nativeOperations)assert.equal(row.operations[operation],row.sourceOperations?.[operation]===true||row.targetOperations?.[operation]===true,'Native operation coverage differs');
+        assert.equal(row.nextPayloadEquivalent,row.from===row.to?true:null,'Cross-harness payloads use distinct native system/tools');
+      }
+    }
+    assert.equal(report.summary.routes,40);assert.equal(report.summary.passedRoutes,40);assert.equal(report.summary.errors,0);
+    assert.equal(report.summary.legalFirstToolCalls,report.summary.firstToolCalls);
+    assert.equal(report.summary.firstToolCalls,firstCalls,'First tool count differs from route evidence');
+    assert.equal(report.summary.legalFirstToolCalls,legalFirstCalls,'Legal first tool count differs from route evidence');
+    assert.equal(report.summary.cases,profile.cases);assert.equal(report.summary.completedCases,profile.cases);
+    assert(mode==='live'?report.summary.externalLlmRequests>0:report.summary.externalLlmRequests===0);
+  }
+  const taskIds=(id:string)=>reports[id].results.map((item:any)=>item.id).sort();
+  assert.deepEqual(taskIds(profile.replayEvidence),taskIds(profile.liveEvidence),'Replay and live must run the same complete cohort');
+  for(const [mode,id]of [['replay',profile.complexReplayEvidence],['live',profile.complexLiveEvidence]]){
+    const report=current(id,[...codingSources,'benchmark/probes/complex-fixture.ts','benchmark/probes/complex-case.ts','benchmark/probes/complex-coding.ts']);harnesses(report);assert.equal(report.mode,mode);
+    assert.equal(report.profile,'complex-native-coding');
+    assert.equal(report.customToolsRegistered,0);assert.equal(report.migrationModelCalls,0);
+    assert.equal(report.sandbox.backend,'srt');assert.equal(report.sandbox.caseEnvironmentContainsCredentials,false);assert.equal(report.sandbox.harnessProcessesIsolated,true);
+    sandboxStages(report);
+    assert.equal(report.summary.routes,4);assert.equal(report.summary.passedRoutes,4);
+    assert.equal(report.summary.branches,20);assert.equal(report.summary.verifiedBranches,20);assert.equal(report.summary.errors,0);
+    assert.equal(report.summary.liveContinuations,mode==='live'?4:0);
+    assert(mode==='live'?report.externalLlmRequests>0:report.externalLlmRequests===0);
+    const routes=report.results.flatMap((item:any)=>item.routes);
+    assert.deepEqual(routes.map((row:any)=>`${row.from}->${row.to}`).sort(),expectedRoutes);
+    assert.deepEqual(report.results.map((source:any)=>source.from).sort(),['dsh','pi']);
+    for(const source of report.results){
+      assert(!source.error);const seed=source.seed;assert.equal(seed.harness,source.from);assert.equal(seed.historicalTurns,profile.historyRounds);
+      assert.equal(seed.compressions,2);assert.equal(seed.skillCount,profile.skills);assert.equal(seed.closureDepth,profile.skillDepth);
+      assert.equal(seed.branches.length,profile.branches);assert.equal(seed.selectedBranch,2);
+      assert.equal(seed.turns,126);assert.equal(seed.activationTurns,1);assert.equal(seed.explorationTurns,5);assert.equal(seed.allCallsLegal,true);
+      assert.deepEqual(Object.keys(seed.fileHashes).sort(),[...closurePaths].sort(),'Skill closure resource identities differ');
+      for(const [file,value]of Object.entries(seed.fileHashes))digest(value,file);
+      assert.deepEqual(seed.branches.map((branch:any)=>branch.label).sort(),['branch-0','branch-1','branch-2','branch-3','branch-4']);
+      for(const route of source.routes){assert.equal(route.from,source.from);assert.equal(route.selectedBranch,seed.selectedBranch);}
+    }
+    for(const route of routes){
+      assert.equal(route.passed,true);assert.equal(route.branchChecks.length,profile.branches);
+      assert.deepEqual(route.branchChecks.map((branch:any)=>branch.branch).sort(),[0,1,2,3,4]);
+      assert.equal(route.branchChecks.filter((branch:any)=>branch.selected).length,1);
+      const seed=report.results.find((source:any)=>source.from===route.from).seed;
+      for(const branch of route.branchChecks){
+        assert.equal(branch.harness,route.to);assert.equal(branch.selected,branch.branch===seed.selectedBranch);
+        assert.equal(branch.stage,branch.selected?'continue':'branch');
+        for(const key of ['verified','allCallsLegal','closureHashesExact','targetCatalogExact','todoStateExact','todoModelVisible','sourceArchivePreserved'])assert.equal(branch[key],true,`Unproven branch ${key}`);
+        if(route.from!==route.to)assert.equal(branch.handoffModelVisible,true);
+        assert.equal(branch.skills.length,profile.skills);
+        assert.deepEqual(branch.skills.map((skill:any)=>skill.name).sort(),['alpha','beta','delta','epsilon','gamma']);
+        assert(branch.skills.find((skill:any)=>skill.name==='alpha').path.includes('/.agents/skills/alpha/'),'Project skill precedence differs');
+        assert.deepEqual(branch.fileHashes,seed.fileHashes,'Restored skill/template/script hashes differ');
+        count(branch.toolCalls,'complex tool calls');count(branch.toolErrors,'complex tool errors');
+        count(branch.recoverableReadErrors,'recoverable read errors');count(branch.criticalToolErrors,'critical complex tool errors');
+        assert.equal(branch.criticalToolErrors,0,'Critical complex tool errors');
+        assert.equal(branch.toolErrors,branch.recoverableReadErrors,'Recoverable read count differs from tool errors');
+        assert(Array.isArray(branch.failedResults),'Missing complex failed result evidence');
+        assert.equal(branch.failedResults.length,branch.toolErrors,'Failed result count differs from tool errors');
+        for(const failed of branch.failedResults){
+          assert(failed&&typeof failed.id==='string'&&failed.id.length,'Invalid failed tool identity');
+          assert.equal(failed.isError,true,'Recovered result must be a source tool error');
+          const text=typeof failed.content==='string'?failed.content:Array.isArray(failed.content)
+            ?failed.content.filter((block:any)=>block?.type==='text'&&typeof block.text==='string').map((block:any)=>block.text).join('\n'):'';
+          assert(failed.name==='read'&&/ENOENT|not found|no such file/i.test(text),'Only missing native read failures may be recovered');
+        }
+        assert(branch.toolErrors<=branch.toolCalls,'Complex tool errors exceed total calls');
+        assert(branch.toolCalls>0);checks(branch.operations,['read'],'branch operation');
+        if(branch.selected)checks(branch.operations,complexOperations,'selected branch operation');
+        const targetTools=route.to==='pi'?['read','bash','edit','write','grep']:['read','write','edit','grep','glob','bash','skill','todo_write'];
+        assert.deepEqual([...branch.targetTools].sort(),targetTools.sort(),'Branch target catalog differs');
+        assert.equal(branch.caseEnvironmentContainsCredentials,false);
+        assert.equal(branch.mode,mode==='live'&&branch.selected?'live':'replay');
+      }
+    }
+  }
+  const pack=current(profile.gitPackEvidence,['src/tree.ts','src/file-stream.ts','src/store.ts','src/cdc.ts','benchmark/probes/git-pack.ts','benchmark/probes/git-pack-case.ts']);assert.equal(pack.llmCalls,0);
+  assert.equal(pack.profile,'native-git-pack');
+  assert.deepEqual(pack.stages.map((row:any)=>row.name),['seed','save','sync','load','verify']);
+  const verified=pack.stages.at(-1).result;
+  count(verified.packBytes,'Git pack bytes');count(verified.maximumChunkBytes,'Git chunk bytes');
+  assert(verified.packBytes>=256*1024**2);assert(verified.maximumChunkBytes>0&&verified.maximumChunkBytes<=4*1024**2);
+  for(const key of ['verified','packHashExact','gitFsckPassed','indexAndWorktreeExact','headExact'])assert.equal(verified[key],true);
+  assert.equal(verified.fsck.valid,true);assert.equal(verified.fsck.unreferenced,0);
+  const native=current(profile.nativeCommandsEvidence,[...codingSources,'integrations/pi/index.ts','integrations/dsh/index.ts','lib/pi.js','lib/dsh.js','test/native-long-runner.ts','benchmark/probes/native-commands-long.ts']);assert.equal(native.rounds,1000);
+  assert.equal(native.profile,'native-commands-long');
+  assert.deepEqual(native.runtimeRevisions,revisions);assert.equal(native.llmCalls,0);assert.equal(native.commandInferenceRequests,0);
+  assert.deepEqual(native.results.map((row:any)=>row.route.replace('-to-','->')).sort(),expectedRoutes);
+  for(const row of native.results){
+    const [from,to]=row.route.split('-to-');assert.equal(row.harness,to);
+    assert.equal(row.rounds,1000);assert.equal(row.loaded.calls,1001);assert.equal(row.loaded.allCallsLegal,true);
+    assert.equal(row.zeroModelCallsDuringCommands,true);assert.equal(row.targetRequestHeaderReady,true);assert.equal(row.externalLLMCalls,0);
+    assert(row.operations.length>0&&row.operations.every((operation:any)=>operation.kind==='success'&&operation.inferenceRequests===0));
+    assert.deepEqual(row.operations.map((operation:any)=>operation.command),from===to?['save','load','save']:['load','save']);
+    if(row.harness==='dsh')assert.equal(row.strictScannerPassed,true);
+  }
+  for(const report of [pack,native])sandboxStages(report);
+  if(profile.attemptsEvidence)assert(reports[profile.attemptsEvidence],'Missing linked attempt history');
+}
+
 function validateStreaming(profile:any,reports:Record<string,any>,root:string) {
+  assert.equal(profile.status,'historical-source','Streaming results retain their historical source scope');
+  assert.equal(profile.sourceRevision,streamingRevision,'Streaming results retain their measured source snapshot');
   const measured=reports[profile.evidence];
   const pressure=reports[profile.pressureEvidence];
   assert(measured&&pressure,'Streaming profile requires measured reports');
@@ -179,15 +369,8 @@ function validateStreaming(profile:any,reports:Record<string,any>,root:string) {
   assert.equal(measured.native.pi.extractedReleaseDirectoryInstall,'passed');
   assert.equal(measured.regression.failures,0);assert.equal(measured.regression.typecheck,true);
   assert.equal(measured.release.byteIdenticalRebuild,true);
-  for(const hashes of [measured.sourceHashes,pressure.sourceHashes,measured.release.entrypoints,measured.release.fileHashes,reports.replay.codeHashes]){
-    assert(hashes&&Object.keys(hashes).length);
-    for(const [file,expected]of Object.entries(hashes)){
-      const absolute=resolve(root,file);
-      const local=relative(root,absolute);
-      assert(local&&!local.startsWith('..')&&!isAbsolute(local));
-      assert.equal(createHash('sha256').update(readFileSync(absolute)).digest('hex'),expected,`Streaming source drift ${file}`);
-    }
-  }
+  for(const hashes of [measured.sourceHashes,pressure.sourceHashes,measured.release.entrypoints,measured.release.fileHashes])
+    verifySourceHashes(hashes,root,profile.sourceRevision);
   assert.equal(reports.replay.summary.routes,80);assert.equal(reports.replay.summary.passedRoutes,80);
 }
 
@@ -199,6 +382,9 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
   const names = Object.fromEntries(matrix.harnesses.map((item: any) => [item.id, item.label]));
   const sourceLink = (id: string) => `[${id}](../${matrix.evidence[id].path})`;
   const sources = (ids: string[]) => ids.map(sourceLink).join(' · ');
+  const native=matrix.nativeToolsProfile;
+  const nativeIds=native?[native.replayEvidence,native.liveEvidence,native.complexReplayEvidence,native.complexLiveEvidence,native.gitPackEvidence,native.nativeCommandsEvidence]:[];
+  const includeNative=(ids:string[])=>[...new Set([...ids,...nativeIds])];
   const osName: Record<string, string> = {macos: 'macOS', linux: 'Linux', windows: 'Windows'};
   const harnessGrid = matrix.harnesses.map((source: any) => [source.label, ...matrix.harnesses.map((target: any) => {
     if (source.adapter === 'absent' || target.adapter === 'absent') return '适配器未接入';
@@ -218,16 +404,32 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
     const operations: Record<string, string> = {'cli-restore': 'CLI文件与native cwd恢复', 'core-suite': '核心文件系统/CAS/Git/view测试'};
     return row ? `${operations[row.operation]}（历史）` : '未评估';
   })]);
-  const scenarioRows = matrix.scenarios.map((item: any) => [item.label, item.status === 'scoped' ? '限定profile验证' : '未评估', item.profile, item.dependencies, sources(item.evidence)]);
+  const scenarioRows = matrix.scenarios.map((item: any) => [item.label, item.status === 'scoped' ? '限定profile验证' : '未评估',
+    native&&item.id==='coding'?`${native.cases}项原生工具维护、复杂技能闭包与长历史命令`:item.profile,item.dependencies,
+    sources(native&&item.id==='coding'?includeNative(item.evidence):item.evidence)]);
   const scenarioGrid = matrix.scenarios.map((item: any) => [item.label, ...matrix.harnesses.map((harness: any) => {
     if (harness.adapter === 'absent') return '适配器未接入';
     return item.evaluatedHarnesses.includes(harness.id) ? '限定profile验证' : '未评估';
   })]);
-  const complexityRows = matrix.dimensions.map((item: any) => [item.id, item.metrics.join('、'), item.observed, sources(item.evidence)]);
+  const nativeDimensions:Record<string,string>=native?{
+    history:`当前原生profile含${native.historyRounds}轮调查、2次压缩、${native.branches}个真实分支；Pi/DSH各1000轮原生命令恢复与工具续用。历史流式profile另按d1053c9快照记录。`,
+    tools:`${native.cases}项原生Coding维护，Replay与Live各四方向；read/grep/edit/write/bash实际执行，首批调用按目标请求声明校验。共享project_io基准另保留其历史profile。`,
+    skills:`${native.skills}个生效技能、${native.skillDepth}层传递引用，项目alpha覆盖同名资源shadow；模板与脚本逐项hash、目标激活和实际校验通过。`,
+    files:`${matrix.dimensions.find((row:any)=>row.id==='files').observed} 当前原生Git profile另验证至少256MiB pack的hash、fsck、HEAD及staged/unstaged状态。`,
+  }:{};
+  const nativeDimensionIds:Record<string,string[]>=native?{
+    history:[native.complexReplayEvidence,native.complexLiveEvidence,native.nativeCommandsEvidence],
+    tools:[native.replayEvidence,native.liveEvidence,native.complexReplayEvidence,native.complexLiveEvidence],
+    skills:[native.complexReplayEvidence,native.complexLiveEvidence],files:[native.gitPackEvidence],
+  }:{};
+  const complexityRows = matrix.dimensions.map((item: any) => [item.id,item.metrics.join('、'),nativeDimensions[item.id]??item.observed,
+    sources(nativeDimensions[item.id]?[...new Set([...item.evidence,...nativeDimensionIds[item.id]])]:item.evidence)]);
   const architectureGrid = matrix.architectures.map((source: string) => [source, ...matrix.architectures.map((target: string) => source === 'x64' && target === 'x64' ? '按上述OS/profile分别验收' : '未评估')]);
   const scale=matrix.streamingProfile?reports[matrix.streamingProfile.evidence]:undefined;
   const pressure=matrix.streamingProfile?reports[matrix.streamingProfile.pressureEvidence]:undefined;
   const streamingSection=scale?`## 流式规模与重建验收
+
+本组采集源码快照为\`${matrix.streamingProfile.sourceRevision?.slice(0,7)??matrix.reviewedImplementation.slice(0,7)}\`，各源码和发行文件hash按该快照核验。
 
 ${table(['profile','输入与操作','观察'],[
     ['Pi完整迁移','1GiB真实高熵工作文件＋2000轮原生会话，save→sync→load',`采样进程树峰值${Math.max(...pressure.steps.map((item:any)=>item.resources.peakObservedTreeRssBytes))} bytes，768MiB watchdog通过`],
@@ -240,6 +442,45 @@ ${table(['profile','输入与操作','观察'],[
 上述规模profile固定macOS x64与所列Harness版本。1GiB完整迁移profile使用Pi，DSH长期历史对应捕获投影，缓存闭环覆盖两者。RSS为外部进程树采样值，采样间瞬态另有测量边界。新捕获单记录/header上限64MiB，旧v1读取按最大记录分配，ID与坐标元数据随记录数量增长。${sources([matrix.streamingProfile.evidence,matrix.streamingProfile.pressureEvidence])}
 
 `:'';
+  const nativeSection=native?(()=>{
+    const replay=reports[native.replayEvidence],live=reports[native.liveEvidence];
+    const rows=directedRoutes.map(route=>{
+      const [from,to]=route.split('->');
+      const measured=(report:any)=>report.results.flatMap((item:any)=>item.routes).filter((item:any)=>item.from===from&&item.to===to);
+      const a=measured(replay),b=measured(live);
+      const rate=(items:any[])=>`${items.reduce((sum,row)=>sum+row.legalFirstToolCalls,0)}/${items.reduce((sum,row)=>sum+row.firstToolCalls,0)}`;
+      return [`${names[from]} → ${names[to]}`,`${a.filter((row:any)=>row.passed).length}/${a.length}`,`${b.filter((row:any)=>row.passed).length}/${b.length}`,rate(a),rate(b)];
+    });
+    const complexReplay=reports[native.complexReplayEvidence],complexLive=reports[native.complexLiveEvidence];
+    const readErrors=(report:any)=>report.results.reduce((total:number,source:any)=>total+source.routes.reduce((sum:number,route:any)=>
+      sum+route.branchChecks.reduce((errors:number,branch:any)=>errors+branch.recoverableReadErrors,0),0),0);
+    const replayReadErrors=readErrors(complexReplay),liveReadErrors=readErrors(complexLive);
+    const readNote=replayReadErrors+liveReadErrors>0
+      ?`复杂组合探索读取缺失：Replay ${replayReadErrors}次，Live ${liveReadErrors}次，原始read失败明细随报告保留。必要技能与资源均最终成功读取，关键工具错误为0。`
+      :'复杂组合探索读取缺失为0，关键工具错误为0。';
+    const pack=reports[native.gitPackEvidence].stages.at(-1).result;
+    const command=reports[native.nativeCommandsEvidence];
+    return `## 原生工具与复杂编码验收
+
+本组绑定当前源码hash、macOS x64与上述Pi/DSH固定版本。每种模式运行${native.cases}项原生Coding维护、四个恢复方向。模型续写调用接收端实际声明的工具；迁移操作本身调用模型0次，注册自定义桥接工具0个。
+
+${table(['方向','Replay路径','Live路径','Replay首批调用schema合法','Live首批调用schema合法'],rows)}
+
+首批调用按各HTTP请求实际返回的调用数计量，允许模型并行返回多个调用。表中比值表示工具名称和参数符合接收端schema；完整任务结果、关键编辑错误与Git状态分别验收。${sources([native.replayEvidence,native.liveEvidence])}
+
+${table(['组合profile','输入与操作','观察'],[
+  ['复杂编码',`${native.historyRounds}轮源调查、2次压缩、${native.branches}分支；选择非末尾branch 2`, `Replay ${complexReplay.summary.verifiedBranches}/${complexReplay.summary.branches}分支，Live组合${complexLive.summary.verifiedBranches}/${complexLive.summary.branches}分支；每个分支实际native read续用，四个选中分支由真实模型继续`],
+  ['技能闭包',`${native.skills}个技能、${native.skillDepth}层引用，含模板、脚本与同名shadow`,'逐资源hash、项目配置优先级、当前Todo首HTTP可见、目标catalog与native edit/bash校验通过'],
+  ['Git pack',`${pack.packBytes} bytes，save→sync→load`,'pack hash、git fsck、HEAD、staged/unstaged状态一致；CAS最大chunk不超过4MiB'],
+  ['原生命令',`Pi与DSH各${command.rounds}轮，四方向native save/load及恢复后再save`,'命令模型请求0次；恢复后目标请求header与native工具续用通过'],
+])}
+
+${readNote}
+
+复杂源历史通过scripted native loops构造；Live模型仅接手续写四个选中分支，其余分支通过native reader replay验收。选中分支遍历五个技能及模板/脚本，read后edit，实际运行verifier、bun test和两种Git diff。所有模型程序均在srt内执行，provider credential仅由沙箱外coordinator持有，阶段进程树RSS受768MiB watchdog检查。${sources([native.complexReplayEvidence,native.complexLiveEvidence,native.gitPackEvidence,native.nativeCommandsEvidence])}${native.attemptsEvidence?' · '+sourceLink(native.attemptsEvidence):''}
+
+`;
+  })():'';
   return `# Agent Go 迁移能力矩阵
 
 证据快照日期为${matrix.asOf}，审阅实现为\`${matrix.reviewedImplementation.slice(0, 7)}\`。本页由[结构化矩阵](../benchmark/capabilities/matrix.json)与对应报告生成。每个单元绑定其输入、操作、方向和检查项目。
@@ -302,7 +543,7 @@ bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
 
 Git根工作区按tracked和非ignored untracked文件选择。子目录与非Git工作区使用内置排除规则。node_modules、__pycache__、凭据文件等按现有规则处理，.git由单独的Git状态捕获处理。默认64 MiB阈值用于复核列表，大文件继续保留其原文件选择结果。当前保存/恢复逐块处理，工作区policy显式记录keep/rebuild/reference/omit。增加--estimate-cas可扫描预计新增CAS对象，显式rebuild --sandbox校验缓存重建。
 
-${streamingSection}## 更新与复核
+${streamingSection}${nativeSection}## 更新与复核
 
 \`\`\`sh
 bun benchmark/capabilities/check.ts

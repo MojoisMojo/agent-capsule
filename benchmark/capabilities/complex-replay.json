@@ -1,0 +1,3343 @@
+{
+  "version": 2,
+  "profile": "complex-native-coding",
+  "runId": "complex-replay-1794967409869-f35daa59",
+  "mode": "replay",
+  "model": "scripted-native-provider",
+  "date": "2026-11-18T02:06:30.806Z",
+  "platform": "darwin-x64",
+  "sourceHashes": {
+    "benchmark/native-coding/cases.ts": "7315a05fa9de6442423bf961d596bf97645eda2a8730f8b4b4454d0742b04d18",
+    "benchmark/native-coding/run.ts": "bb7a2f8174d18e0a0d4b0301731b79350b9ae8300f6ed107a4e46db3d5a04276",
+    "benchmark/native-coding/runtime.ts": "a61d2ddeb166b07df0e9fc4ba3ed5032db124bb8b81dad6b2bdc8eff8e70b97b",
+    "benchmark/native-coding/schema.ts": "a8a3136dff66770ed493dafb6e95234dfc485e75c46b359fd22f9fce3fb96772",
+    "benchmark/native-coding/worker.ts": "acfbf44477980ee4bf09473c21580fd6a3fad07a3dbdc41e9866d12dbbed9a33",
+    "benchmark/probes/complex-case.ts": "718672c580d9afdca37bf233687e2f3db55e2316184c4931384f686d19c1a0f5",
+    "benchmark/probes/complex-coding.ts": "65eedcf7854ad48747e732482f840ece752551729aa709fa99f11e057bbb429b",
+    "benchmark/probes/complex-fixture.ts": "1fad7143df3c90e11c9d09dca814ae2719d13a906f0962579a62a8b00bf23f61",
+    "src/adapter.ts": "2d34a29557ef28556434182be464693242ed65ead6d659ce03698112b656bf19",
+    "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+    "src/cli.ts": "3e5a4961baa39b3aec7aa25bcf518de1016e6828d1752b30b4fdbfe343276a36",
+    "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+    "src/convert-stream.ts": "b3e754880aa8ed346d65ce4bfe0c37be9e13a0fd029ed6356703fbe88d9215cf",
+    "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+    "src/dialect-stream.ts": "4139fa27da2162032a76152ccfcf763e4a11dfeb5067d73009149e7e488d7ead",
+    "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+    "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+    "src/image.ts": "be4b0e9f881b9f273fd638e4122280bf6723ccda57a385537f5cb258c2823272",
+    "src/index.ts": "c5e901cb5f49efb273fc62d34a7cb243f5734f0856a946e0daff413df7bbdf48",
+    "src/migration-state.ts": "5649511c17df5d6dffb99e6b23d695c15a4337628b3caa884163774e331cfb57",
+    "src/paths.ts": "c79b3be7769b37d91c678451169d4eaddfcb28e8164a3326ef155c2ac95e6abb",
+    "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+    "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+    "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+    "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+    "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+    "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+    "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+    "src/store.ts": "9687a04eec511f38ce892ccb5d55b25d545e79cdb956fb066f151fafb8ccd7fa",
+    "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+    "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
+    "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
+    "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+    "src/tool-dialects.ts": "a33c1bacb35541a93b0f242c597ad223f94fe319d4e30819a8674a298bc6e251",
+    "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
+    "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+    "src/tree.ts": "360dcc7d93557ef124eeb5130958825c08df802f7fe8055df5085e142da7bf3c",
+    "src/types.ts": "8eeda6a5d609b29b1e739e943619ffb2316697113e453bc049629ca9f9fc1462",
+    "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591"
+  },
+  "sourceDrift": false,
+  "harnesses": {
+    "pi": {
+      "revision": "90ed3e3b14b58c48193a467e4d5af035570ce56d",
+      "trackedChanges": []
+    },
+    "dsh": {
+      "revision": "39163dd30f703a79079e2d2446545cff3c453738",
+      "trackedChanges": [
+        "package.json"
+      ]
+    }
+  },
+  "previousAttempts": [
+    {
+      "runId": "complex-replay-1794966038370-e7727c1e",
+      "mode": "replay",
+      "sourceDrift": false,
+      "summary": {
+        "sourceHarnesses": 2,
+        "routes": 4,
+        "passedRoutes": 4,
+        "branches": 20,
+        "verifiedBranches": 20,
+        "liveContinuations": 0,
+        "errors": 0
+      },
+      "raw": "complex-replay-1794966038370-e7727c1e"
+    },
+    {
+      "runId": "complex-live-1794967351049-f2a03101",
+      "mode": "live",
+      "sourceDrift": true,
+      "summary": {
+        "sourceHarnesses": 1,
+        "routes": 2,
+        "passedRoutes": 1,
+        "branches": 5,
+        "verifiedBranches": 5,
+        "liveContinuations": 1,
+        "errors": 0
+      },
+      "raw": "complex-live-1794967351049-f2a03101"
+    },
+    {
+      "runId": "complex-replay-1794965809170-58ea695f",
+      "mode": "replay",
+      "sourceDrift": true,
+      "summary": {
+        "sourceHarnesses": 2,
+        "routes": 4,
+        "passedRoutes": 4,
+        "branches": 20,
+        "verifiedBranches": 20,
+        "liveContinuations": 0,
+        "errors": 0
+      },
+      "raw": "complex-replay-1794965809170-58ea695f"
+    },
+    {
+      "runId": "complex-live-1794966891121-2f36c838",
+      "mode": "live",
+      "sourceDrift": false,
+      "summary": {
+        "sourceHarnesses": 2,
+        "routes": 4,
+        "passedRoutes": 2,
+        "branches": 14,
+        "verifiedBranches": 14,
+        "liveContinuations": 2,
+        "errors": 2
+      },
+      "raw": "complex-live-1794966891121-2f36c838"
+    },
+    {
+      "runId": "complex-replay-1794966643580-e139aea3",
+      "mode": "replay",
+      "sourceDrift": false,
+      "summary": {
+        "sourceHarnesses": 2,
+        "routes": 4,
+        "passedRoutes": 4,
+        "branches": 20,
+        "verifiedBranches": 20,
+        "liveContinuations": 0,
+        "errors": 0
+      },
+      "raw": "complex-replay-1794966643580-e139aea3"
+    },
+    {
+      "runId": "complex-live-1794966642180-2df3fa0a",
+      "mode": "live",
+      "sourceDrift": false,
+      "summary": {
+        "sourceHarnesses": 2,
+        "routes": 2,
+        "passedRoutes": 0,
+        "branches": 4,
+        "verifiedBranches": 4,
+        "liveContinuations": 0,
+        "errors": 2
+      },
+      "raw": "complex-live-1794966642180-2df3fa0a"
+    },
+    {
+      "runId": "complex-1794964103834",
+      "reportAvailable": false,
+      "raw": "complex-1794964103834"
+    },
+    {
+      "runId": "complex-replay-1794966892535-cf8c0c2c",
+      "mode": "replay",
+      "sourceDrift": false,
+      "summary": {
+        "sourceHarnesses": 2,
+        "routes": 4,
+        "passedRoutes": 4,
+        "branches": 20,
+        "verifiedBranches": 20,
+        "liveContinuations": 0,
+        "errors": 0
+      },
+      "raw": "complex-replay-1794966892535-cf8c0c2c"
+    },
+    {
+      "runId": "complex-replay-1794967353522-7be5c150",
+      "mode": "replay",
+      "sourceDrift": true,
+      "summary": {
+        "sourceHarnesses": 1,
+        "routes": 2,
+        "passedRoutes": 1,
+        "branches": 9,
+        "verifiedBranches": 9,
+        "liveContinuations": 0,
+        "errors": 0
+      },
+      "raw": "complex-replay-1794967353522-7be5c150"
+    },
+    {
+      "runId": "complex-1794964170222",
+      "reportAvailable": false,
+      "raw": "complex-1794964170222"
+    },
+    {
+      "runId": "complex-live-1794967408505-ccb6550b",
+      "reportAvailable": false,
+      "raw": "complex-live-1794967408505-ccb6550b"
+    },
+    {
+      "runId": "complex-1794964168875",
+      "reportAvailable": false,
+      "raw": "complex-1794964168875"
+    },
+    {
+      "runId": "complex-1794964506270",
+      "reportAvailable": false,
+      "raw": "complex-1794964506270"
+    },
+    {
+      "runId": "complex-1794964313607",
+      "reportAvailable": false,
+      "raw": "complex-1794964313607"
+    },
+    {
+      "runId": "complex-replay-1794965712756-e20c5fdd",
+      "mode": "replay",
+      "sourceDrift": false,
+      "summary": {
+        "sourceHarnesses": 2,
+        "routes": 0,
+        "passedRoutes": 0,
+        "branches": 0,
+        "verifiedBranches": 0,
+        "liveContinuations": 0,
+        "errors": 2
+      },
+      "raw": "complex-replay-1794965712756-e20c5fdd"
+    },
+    {
+      "runId": "complex-1794965106804",
+      "reportAvailable": false,
+      "raw": "complex-1794965106804"
+    },
+    {
+      "runId": "complex-replay-1794965745509-71ba2e36",
+      "mode": "replay",
+      "sourceDrift": false,
+      "summary": {
+        "sourceHarnesses": 2,
+        "routes": 3,
+        "passedRoutes": 1,
+        "branches": 5,
+        "verifiedBranches": 5,
+        "liveContinuations": 0,
+        "errors": 2
+      },
+      "raw": "complex-replay-1794965745509-71ba2e36"
+    }
+  ],
+  "historyConstruction": "scripted native loops; 120 investigation turns, two compressions, five real branches, selected branch 2",
+  "continuation": "native tool replay on all branches",
+  "migrationModelCalls": 0,
+  "externalLlmRequests": 0,
+  "customToolsRegistered": 0,
+  "sandbox": {
+    "backend": "srt",
+    "harnessProcessesIsolated": true,
+    "caseEnvironmentContainsCredentials": false,
+    "modelProxy": "trusted coordinator only"
+  },
+  "summary": {
+    "sourceHarnesses": 2,
+    "routes": 4,
+    "passedRoutes": 4,
+    "branches": 20,
+    "verifiedBranches": 20,
+    "liveContinuations": 0,
+    "errors": 0
+  },
+  "results": [
+    {
+      "from": "pi",
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "branchChecks": [
+            {
+              "branch": 0,
+              "selected": false,
+              "harness": "pi",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/pi-to-pi-branch-0/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/pi-to-pi-branch-0/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/pi-to-pi-branch-0/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/pi-to-pi-branch-0/resources/skills/delta/SKILL.md",
+                  "source": "user"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/pi-to-pi-branch-0/resources/skills/gamma/SKILL.md",
+                  "source": "user"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": null,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "grep",
+                "read",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "pi-to-pi-next-0",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 1,
+              "selected": false,
+              "harness": "pi",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/pi-to-pi-branch-1/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/pi-to-pi-branch-1/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/pi-to-pi-branch-1/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/pi-to-pi-branch-1/resources/skills/delta/SKILL.md",
+                  "source": "user"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/pi-to-pi-branch-1/resources/skills/gamma/SKILL.md",
+                  "source": "user"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": null,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "grep",
+                "read",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "pi-to-pi-next-1",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 2,
+              "selected": true,
+              "harness": "pi",
+              "verified": true,
+              "mode": "replay",
+              "stage": "continue",
+              "skills": [
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/pi-to-pi-branch-2/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/pi-to-pi-branch-2/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/pi-to-pi-branch-2/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/pi-to-pi-branch-2/resources/skills/delta/SKILL.md",
+                  "source": "user"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/pi-to-pi-branch-2/resources/skills/gamma/SKILL.md",
+                  "source": "user"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": null,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "grep",
+                "read",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true,
+                "nativeEdit": true,
+                "nativeBash": true,
+                "testRunner": true,
+                "sourceReadBeforeEdit": true,
+                "skillClosureTraversed": true,
+                "relativeResourceReads": true,
+                "skillVerifier": true,
+                "gitStagedDiff": true,
+                "gitWorkingDiff": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 12,
+              "toolCalls": 10,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "src/answer.mjs",
+              "externalLlmRequests": 0,
+              "raw": "pi-to-pi-next-2",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 3,
+              "selected": false,
+              "harness": "pi",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/pi-to-pi-branch-3/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/pi-to-pi-branch-3/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/pi-to-pi-branch-3/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/pi-to-pi-branch-3/resources/skills/delta/SKILL.md",
+                  "source": "user"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/pi-to-pi-branch-3/resources/skills/gamma/SKILL.md",
+                  "source": "user"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": null,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "grep",
+                "read",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "pi-to-pi-next-3",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 4,
+              "selected": false,
+              "harness": "pi",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/pi-to-pi-branch-4/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/pi-to-pi-branch-4/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/pi-to-pi-branch-4/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/pi-to-pi-branch-4/resources/skills/delta/SKILL.md",
+                  "source": "user"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/pi-to-pi-branch-4/resources/skills/gamma/SKILL.md",
+                  "source": "user"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": null,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "grep",
+                "read",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "pi-to-pi-next-4",
+              "sourceArchivePreserved": true
+            }
+          ],
+          "selectedBranch": 2
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "branchChecks": [
+            {
+              "branch": 0,
+              "selected": false,
+              "harness": "dsh",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/pi-to-dsh-branch-0/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/pi-to-dsh-branch-0/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/pi-to-dsh-branch-0/resources/skills/delta/SKILL.md",
+                  "source": "custom"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/pi-to-dsh-branch-0/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/pi-to-dsh-branch-0/resources/skills/gamma/SKILL.md",
+                  "source": "custom"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": true,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "glob",
+                "grep",
+                "read",
+                "skill",
+                "todo_write",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "pi-to-dsh-next-0",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 1,
+              "selected": false,
+              "harness": "dsh",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/pi-to-dsh-branch-1/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/pi-to-dsh-branch-1/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/pi-to-dsh-branch-1/resources/skills/delta/SKILL.md",
+                  "source": "custom"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/pi-to-dsh-branch-1/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/pi-to-dsh-branch-1/resources/skills/gamma/SKILL.md",
+                  "source": "custom"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": true,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "glob",
+                "grep",
+                "read",
+                "skill",
+                "todo_write",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "pi-to-dsh-next-1",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 2,
+              "selected": true,
+              "harness": "dsh",
+              "verified": true,
+              "mode": "replay",
+              "stage": "continue",
+              "skills": [
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/pi-to-dsh-branch-2/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/pi-to-dsh-branch-2/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/pi-to-dsh-branch-2/resources/skills/delta/SKILL.md",
+                  "source": "custom"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/pi-to-dsh-branch-2/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/pi-to-dsh-branch-2/resources/skills/gamma/SKILL.md",
+                  "source": "custom"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": true,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "glob",
+                "grep",
+                "read",
+                "skill",
+                "todo_write",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true,
+                "nativeEdit": true,
+                "nativeBash": true,
+                "testRunner": true,
+                "sourceReadBeforeEdit": true,
+                "skillClosureTraversed": true,
+                "relativeResourceReads": true,
+                "skillVerifier": true,
+                "gitStagedDiff": true,
+                "gitWorkingDiff": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 12,
+              "toolCalls": 10,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "skill",
+              "staged": "config.txt",
+              "worktree": "src/answer.mjs",
+              "externalLlmRequests": 0,
+              "raw": "pi-to-dsh-next-2",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 3,
+              "selected": false,
+              "harness": "dsh",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/pi-to-dsh-branch-3/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/pi-to-dsh-branch-3/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/pi-to-dsh-branch-3/resources/skills/delta/SKILL.md",
+                  "source": "custom"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/pi-to-dsh-branch-3/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/pi-to-dsh-branch-3/resources/skills/gamma/SKILL.md",
+                  "source": "custom"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": true,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "glob",
+                "grep",
+                "read",
+                "skill",
+                "todo_write",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "pi-to-dsh-next-3",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 4,
+              "selected": false,
+              "harness": "dsh",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/pi-to-dsh-branch-4/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/pi-to-dsh-branch-4/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/pi-to-dsh-branch-4/resources/skills/delta/SKILL.md",
+                  "source": "custom"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/pi-to-dsh-branch-4/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/pi-to-dsh-branch-4/resources/skills/gamma/SKILL.md",
+                  "source": "custom"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": true,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "glob",
+                "grep",
+                "read",
+                "skill",
+                "todo_write",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "pi-to-dsh-next-4",
+              "sourceArchivePreserved": true
+            }
+          ],
+          "selectedBranch": 2
+        }
+      ],
+      "seed": {
+        "harness": "pi",
+        "workspace": "$FIXTURE/pi-source/workspace",
+        "resources": "$FIXTURE/pi-source/resources",
+        "branches": [
+          {
+            "label": "branch-0",
+            "session": "$FIXTURE/pi-source/state/2026-11-18T02-03-31-780Z_01a1ec65-1c43-7557-afd1-aec5866b022a.jsonl",
+            "sessionId": "01a1ec65-1c43-7557-afd1-aec5866b022a",
+            "leaf": "9d7ca2f1",
+            "boundary": "8a762cb3"
+          },
+          {
+            "label": "branch-1",
+            "session": "$FIXTURE/pi-source/state/2026-11-18T02-03-31-780Z_01a1ec65-1c43-7557-afd1-aec5866b022a.jsonl",
+            "sessionId": "01a1ec65-1c43-7557-afd1-aec5866b022a",
+            "leaf": "7275ebee",
+            "boundary": "e77b3f52"
+          },
+          {
+            "label": "branch-2",
+            "session": "$FIXTURE/pi-source/state/2026-11-18T02-03-31-780Z_01a1ec65-1c43-7557-afd1-aec5866b022a.jsonl",
+            "sessionId": "01a1ec65-1c43-7557-afd1-aec5866b022a",
+            "leaf": "ed2bc853",
+            "boundary": "ca261394"
+          },
+          {
+            "label": "branch-3",
+            "session": "$FIXTURE/pi-source/state/2026-11-18T02-03-31-780Z_01a1ec65-1c43-7557-afd1-aec5866b022a.jsonl",
+            "sessionId": "01a1ec65-1c43-7557-afd1-aec5866b022a",
+            "leaf": "213a644f",
+            "boundary": "cbadf19f"
+          },
+          {
+            "label": "branch-4",
+            "session": "$FIXTURE/pi-source/state/2026-11-18T02-03-31-780Z_01a1ec65-1c43-7557-afd1-aec5866b022a.jsonl",
+            "sessionId": "01a1ec65-1c43-7557-afd1-aec5866b022a",
+            "leaf": "9effb638",
+            "boundary": "5c611213"
+          }
+        ],
+        "selectedBranch": 2,
+        "turns": 126,
+        "historicalTurns": 120,
+        "activationTurns": 1,
+        "explorationTurns": 5,
+        "compressions": 2,
+        "contextEdits": 2,
+        "skillCount": 5,
+        "closureDepth": 4,
+        "skills": [
+          {
+            "name": "beta",
+            "path": "$FIXTURE/pi-source/workspace/.agents/skills/beta/SKILL.md",
+            "source": "project"
+          },
+          {
+            "name": "epsilon",
+            "path": "$FIXTURE/pi-source/workspace/.agents/skills/epsilon/SKILL.md",
+            "source": "project"
+          },
+          {
+            "name": "alpha",
+            "path": "$FIXTURE/pi-source/workspace/.agents/skills/alpha/SKILL.md",
+            "source": "project"
+          },
+          {
+            "name": "delta",
+            "path": "$FIXTURE/pi-source/resources/skills/delta/SKILL.md",
+            "source": "user"
+          },
+          {
+            "name": "gamma",
+            "path": "$FIXTURE/pi-source/resources/skills/gamma/SKILL.md",
+            "source": "user"
+          }
+        ],
+        "calls": 257,
+        "allCallsLegal": true,
+        "requests": 383,
+        "fileHashes": {
+          "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+          "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+          "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+          "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+          "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+          "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+          "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+          "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+        },
+        "externalLlmRequests": 0,
+        "raw": "pi-source"
+      }
+    },
+    {
+      "from": "dsh",
+      "routes": [
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "branchChecks": [
+            {
+              "branch": 0,
+              "selected": false,
+              "harness": "pi",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/dsh-to-pi-branch-0/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/dsh-to-pi-branch-0/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/dsh-to-pi-branch-0/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/dsh-to-pi-branch-0/resources/skills/delta/SKILL.md",
+                  "source": "user"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/dsh-to-pi-branch-0/resources/skills/gamma/SKILL.md",
+                  "source": "user"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": true,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "grep",
+                "read",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "dsh-to-pi-next-0",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 1,
+              "selected": false,
+              "harness": "pi",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/dsh-to-pi-branch-1/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/dsh-to-pi-branch-1/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/dsh-to-pi-branch-1/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/dsh-to-pi-branch-1/resources/skills/delta/SKILL.md",
+                  "source": "user"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/dsh-to-pi-branch-1/resources/skills/gamma/SKILL.md",
+                  "source": "user"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": true,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "grep",
+                "read",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "dsh-to-pi-next-1",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 2,
+              "selected": true,
+              "harness": "pi",
+              "verified": true,
+              "mode": "replay",
+              "stage": "continue",
+              "skills": [
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/dsh-to-pi-branch-2/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/dsh-to-pi-branch-2/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/dsh-to-pi-branch-2/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/dsh-to-pi-branch-2/resources/skills/delta/SKILL.md",
+                  "source": "user"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/dsh-to-pi-branch-2/resources/skills/gamma/SKILL.md",
+                  "source": "user"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": true,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "grep",
+                "read",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true,
+                "nativeEdit": true,
+                "nativeBash": true,
+                "testRunner": true,
+                "sourceReadBeforeEdit": true,
+                "skillClosureTraversed": true,
+                "relativeResourceReads": true,
+                "skillVerifier": true,
+                "gitStagedDiff": true,
+                "gitWorkingDiff": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 12,
+              "toolCalls": 10,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "src/answer.mjs",
+              "externalLlmRequests": 0,
+              "raw": "dsh-to-pi-next-2",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 3,
+              "selected": false,
+              "harness": "pi",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/dsh-to-pi-branch-3/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/dsh-to-pi-branch-3/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/dsh-to-pi-branch-3/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/dsh-to-pi-branch-3/resources/skills/delta/SKILL.md",
+                  "source": "user"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/dsh-to-pi-branch-3/resources/skills/gamma/SKILL.md",
+                  "source": "user"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": true,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "grep",
+                "read",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "dsh-to-pi-next-3",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 4,
+              "selected": false,
+              "harness": "pi",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/dsh-to-pi-branch-4/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/dsh-to-pi-branch-4/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/dsh-to-pi-branch-4/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/dsh-to-pi-branch-4/resources/skills/delta/SKILL.md",
+                  "source": "user"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/dsh-to-pi-branch-4/resources/skills/gamma/SKILL.md",
+                  "source": "user"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": true,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "grep",
+                "read",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "dsh-to-pi-next-4",
+              "sourceArchivePreserved": true
+            }
+          ],
+          "selectedBranch": 2
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "branchChecks": [
+            {
+              "branch": 0,
+              "selected": false,
+              "harness": "dsh",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-0/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-0/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-0/resources/skills/delta/SKILL.md",
+                  "source": "custom"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-0/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-0/resources/skills/gamma/SKILL.md",
+                  "source": "custom"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": null,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "glob",
+                "grep",
+                "read",
+                "skill",
+                "todo_write",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "dsh-to-dsh-next-0",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 1,
+              "selected": false,
+              "harness": "dsh",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-1/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-1/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-1/resources/skills/delta/SKILL.md",
+                  "source": "custom"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-1/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-1/resources/skills/gamma/SKILL.md",
+                  "source": "custom"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": null,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "glob",
+                "grep",
+                "read",
+                "skill",
+                "todo_write",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "dsh-to-dsh-next-1",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 2,
+              "selected": true,
+              "harness": "dsh",
+              "verified": true,
+              "mode": "replay",
+              "stage": "continue",
+              "skills": [
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-2/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-2/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-2/resources/skills/delta/SKILL.md",
+                  "source": "custom"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-2/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-2/resources/skills/gamma/SKILL.md",
+                  "source": "custom"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": null,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "glob",
+                "grep",
+                "read",
+                "skill",
+                "todo_write",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true,
+                "nativeEdit": true,
+                "nativeBash": true,
+                "testRunner": true,
+                "sourceReadBeforeEdit": true,
+                "skillClosureTraversed": true,
+                "relativeResourceReads": true,
+                "skillVerifier": true,
+                "gitStagedDiff": true,
+                "gitWorkingDiff": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 12,
+              "toolCalls": 10,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "skill",
+              "staged": "config.txt",
+              "worktree": "src/answer.mjs",
+              "externalLlmRequests": 0,
+              "raw": "dsh-to-dsh-next-2",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 3,
+              "selected": false,
+              "harness": "dsh",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-3/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-3/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-3/resources/skills/delta/SKILL.md",
+                  "source": "custom"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-3/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-3/resources/skills/gamma/SKILL.md",
+                  "source": "custom"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": null,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "glob",
+                "grep",
+                "read",
+                "skill",
+                "todo_write",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "dsh-to-dsh-next-3",
+              "sourceArchivePreserved": true
+            },
+            {
+              "branch": 4,
+              "selected": false,
+              "harness": "dsh",
+              "verified": true,
+              "mode": "replay",
+              "stage": "branch",
+              "skills": [
+                {
+                  "name": "alpha",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-4/workspace/.agents/skills/alpha/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "beta",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-4/workspace/.agents/skills/beta/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "delta",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-4/resources/skills/delta/SKILL.md",
+                  "source": "custom"
+                },
+                {
+                  "name": "epsilon",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-4/workspace/.agents/skills/epsilon/SKILL.md",
+                  "source": "project-agents"
+                },
+                {
+                  "name": "gamma",
+                  "path": "$FIXTURE/dsh-to-dsh-branch-4/resources/skills/gamma/SKILL.md",
+                  "source": "custom"
+                }
+              ],
+              "todoStateExact": true,
+              "todoModelVisible": true,
+              "handoffModelVisible": null,
+              "targetCatalogExact": true,
+              "targetTools": [
+                "bash",
+                "edit",
+                "glob",
+                "grep",
+                "read",
+                "skill",
+                "todo_write",
+                "write"
+              ],
+              "fileHashes": {
+                "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+                "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+                "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+                "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+                "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+                "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+                "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+                "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+              },
+              "closureHashesExact": true,
+              "operations": {
+                "read": true
+              },
+              "caseEnvironmentContainsCredentials": false,
+              "requests": 2,
+              "toolCalls": 1,
+              "toolErrors": 0,
+              "criticalToolErrors": 0,
+              "recoverableReadErrors": 0,
+              "failedResults": [],
+              "allCallsLegal": true,
+              "firstTool": "read",
+              "staged": "config.txt",
+              "worktree": "",
+              "externalLlmRequests": 0,
+              "raw": "dsh-to-dsh-next-4",
+              "sourceArchivePreserved": true
+            }
+          ],
+          "selectedBranch": 2
+        }
+      ],
+      "seed": {
+        "harness": "dsh",
+        "workspace": "$FIXTURE/dsh-source/workspace",
+        "resources": "$FIXTURE/dsh-source/resources",
+        "branches": [
+          {
+            "label": "branch-0",
+            "session": "$FIXTURE/dsh-source/state/-$WORKSPACE_ID-agentmigration-dev-.local-output-complex-native-exploration-complex-replay-1794967409869-f35daa59-dsh-source-workspace--/complex-branch-0/session.v4.jsonl",
+            "sessionId": "complex-branch-0",
+            "boundary": 1855
+          },
+          {
+            "label": "branch-1",
+            "session": "$FIXTURE/dsh-source/state/-$WORKSPACE_ID-agentmigration-dev-.local-output-complex-native-exploration-complex-replay-1794967409869-f35daa59-dsh-source-workspace--/complex-branch-1/session.v4.jsonl",
+            "sessionId": "complex-branch-1",
+            "boundary": 1927
+          },
+          {
+            "label": "branch-2",
+            "session": "$FIXTURE/dsh-source/state/-$WORKSPACE_ID-agentmigration-dev-.local-output-complex-native-exploration-complex-replay-1794967409869-f35daa59-dsh-source-workspace--/complex-branch-2/session.v4.jsonl",
+            "sessionId": "complex-branch-2",
+            "boundary": 1999
+          },
+          {
+            "label": "branch-3",
+            "session": "$FIXTURE/dsh-source/state/-$WORKSPACE_ID-agentmigration-dev-.local-output-complex-native-exploration-complex-replay-1794967409869-f35daa59-dsh-source-workspace--/complex-branch-3/session.v4.jsonl",
+            "sessionId": "complex-branch-3",
+            "boundary": 2071
+          },
+          {
+            "label": "branch-4",
+            "session": "$FIXTURE/dsh-source/state/-$WORKSPACE_ID-agentmigration-dev-.local-output-complex-native-exploration-complex-replay-1794967409869-f35daa59-dsh-source-workspace--/complex-branch-4/session.v4.jsonl",
+            "sessionId": "complex-branch-4",
+            "boundary": 2143
+          }
+        ],
+        "selectedBranch": 2,
+        "turns": 126,
+        "historicalTurns": 120,
+        "activationTurns": 1,
+        "explorationTurns": 5,
+        "compressions": 2,
+        "contextEdits": 0,
+        "skillCount": 5,
+        "closureDepth": 4,
+        "skills": [
+          {
+            "name": "alpha",
+            "path": "$FIXTURE/dsh-source/workspace/.agents/skills/alpha/SKILL.md",
+            "source": "project-agents"
+          },
+          {
+            "name": "beta",
+            "path": "$FIXTURE/dsh-source/workspace/.agents/skills/beta/SKILL.md",
+            "source": "project-agents"
+          },
+          {
+            "name": "delta",
+            "path": "$FIXTURE/dsh-source/resources/skills/delta/SKILL.md",
+            "source": "custom"
+          },
+          {
+            "name": "epsilon",
+            "path": "$FIXTURE/dsh-source/workspace/.agents/skills/epsilon/SKILL.md",
+            "source": "project-agents"
+          },
+          {
+            "name": "gamma",
+            "path": "$FIXTURE/dsh-source/resources/skills/gamma/SKILL.md",
+            "source": "custom"
+          }
+        ],
+        "calls": 262,
+        "allCallsLegal": true,
+        "requests": 388,
+        "fileHashes": {
+          "workspace/.agents/skills/alpha/SKILL.md": "f99f2978c121bccfe0804611ba304dbb917eacf6fab700ef7528283927519326",
+          "workspace/.agents/skills/beta/SKILL.md": "f90f83051b95a9b96af05355365af01ec201af74eea6cdb195a791978dc561f1",
+          "resources/skills/gamma/SKILL.md": "d958847461b125b6b527e4afb42d9011cc95313a4b9db2407b8f0382bc520346",
+          "resources/skills/delta/SKILL.md": "2bcd010ef9e99f91f0eada67445662e91d9e6ffb813aab556c1cd605aa8a66f4",
+          "workspace/.agents/skills/epsilon/SKILL.md": "b78bc4f52bdecb062686721b48650f1ca1a9438c4ab15c34a08a875ff6736e91",
+          "resources/skills/delta/templates/repair.txt": "71c69155c4ae5305f75dcafb742df31e696d25d248559fc5be9cd8d35f50fb2f",
+          "workspace/.agents/skills/epsilon/scripts/check.mjs": "3f9d499e6d76bc5d6c7cf4ee2928418b583a1fd1b85874aa75e7a542ab553c46",
+          "resources/skills/alpha/SKILL.md": "91af231f8376bea872fdb99a98971b30b3cafda93ca7c4dfeaf4b86697e07b5c"
+        },
+        "externalLlmRequests": 0,
+        "raw": "dsh-source"
+      }
+    }
+  ],
+  "stages": [
+    {
+      "name": "pi-seed",
+      "milliseconds": 12916.259714,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 239796224,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 194,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "62c747b4f748303c6164e6d50b98855d9b3fd51a8b9727348cb1bd54d44c5e1a"
+      }
+    },
+    {
+      "name": "pi-save-0",
+      "milliseconds": 3217.433701,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 118984704,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 50,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "a65ee97e8deac9affb631e5ffbca2fe9e03286d8212cf26db81e5bd2d4833cdc"
+      }
+    },
+    {
+      "name": "pi-save-1",
+      "milliseconds": 2743.343196,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 121597952,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 43,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "fd592d142a6e83b95812371e7315bca3dcfa039dfdb6ea6adf886f29f6198bb5"
+      }
+    },
+    {
+      "name": "pi-save-2",
+      "milliseconds": 2646.9734599999974,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 115961856,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 42,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "a9bcf43c1353bfee53e7c323b1d78478fc3ed0fd85fc62fc838c36ec34cdd35a"
+      }
+    },
+    {
+      "name": "pi-save-3",
+      "milliseconds": 2513.2055379999983,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 119713792,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 39,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "3133651302295271bec3c6a0ae908004e6acf5250c9c72e10f8aea4e4a0f8c6b"
+      }
+    },
+    {
+      "name": "pi-save-4",
+      "milliseconds": 3169.2005919999974,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 113385472,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 50,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "60268731cddb16734cb33b3081c61991c3380a20314d945c60027f3cfae020f9"
+      }
+    },
+    {
+      "name": "pi-pi-sync-0",
+      "milliseconds": 3315.097547999998,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 84766720,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 50,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "110df788f962ca39f98ba82caad06ac7cead2092fc82380a8378f395e20d5127"
+      }
+    },
+    {
+      "name": "pi-pi-sync-1",
+      "milliseconds": 1706.5245379999978,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 82993152,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 26,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "48a7e8c9450e9a89c9f8acfab5316023d9fafa3dceecb620fd450c56062f5dca"
+      }
+    },
+    {
+      "name": "pi-pi-sync-2",
+      "milliseconds": 1621.2673820000018,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 88539136,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 24,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "4e9519c46208180f16ce6f72067612ff1f399baf11f50bb95e946227a52bfa9c"
+      }
+    },
+    {
+      "name": "pi-pi-sync-3",
+      "milliseconds": 1543.168405000004,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 85463040,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 23,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "a37f897d6f24ad4fc6fa011123e6cefd0715618f79e3360413924775ddeed54f"
+      }
+    },
+    {
+      "name": "pi-pi-sync-4",
+      "milliseconds": 2079.511937000003,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 80187392,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 32,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "52146cb70e0de68ef4827a8a63307d12272df4ca486203bb69633feb1a3139d8"
+      }
+    },
+    {
+      "name": "pi-pi-load-0",
+      "milliseconds": 2255.955707000001,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 100417536,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 32,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "b4a0ac56a86d7ca98f79c0136913bb2ee421a3ce69447031da6fe4e4310e2b10"
+      }
+    },
+    {
+      "name": "pi-pi-branch-next-0",
+      "milliseconds": 5361.331929,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 158109696,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 72,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "4b07d73be57f032079a247f3e121f7c6470d5c563fadc234260dfaf0644e1e45"
+      }
+    },
+    {
+      "name": "pi-pi-load-1",
+      "milliseconds": 2521.4607000000033,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 99819520,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 32,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "7a846d1760c3643fc19ccd058756cf0c4d8add34385c9bb8c32be13f8a550e66"
+      }
+    },
+    {
+      "name": "pi-pi-branch-next-1",
+      "milliseconds": 3874.992839000006,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 164065280,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 59,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "dfd1aa9ae0d8113e332e11609efa3f360aae10f51575addaa7b392f30dc34556"
+      }
+    },
+    {
+      "name": "pi-pi-load-2",
+      "milliseconds": 1743.4725249999974,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 101400576,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 28,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "ad0f7242f562e0508f5fb9bfaf4cf2790d743d025f950eae5850b0735c19ffa4"
+      }
+    },
+    {
+      "name": "pi-pi-branch-next-2",
+      "milliseconds": 3293.1620630000034,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 170082304,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 50,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "102a887e7199d748f9d516f71b4b5173c1da07cc77766c78d3d40944f748c1fb"
+      }
+    },
+    {
+      "name": "pi-pi-load-3",
+      "milliseconds": 991.3504289999983,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 101859328,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 16,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "f342f544398929b155a17bdfd4e5dc6c8c4ad7e9b37ccafdd56c963ca7a175e2"
+      }
+    },
+    {
+      "name": "pi-pi-branch-next-3",
+      "milliseconds": 2697.7417859999987,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 158253056,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 42,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "1dea253ad8d92cf2314174ac2d311edb9b24d4bb05d760713d0f69cac28e1f8c"
+      }
+    },
+    {
+      "name": "pi-pi-load-4",
+      "milliseconds": 1478.2706000000035,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 100220928,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 21,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "82bd569ecc8ba4d649ec44e05787f7b4b84a6aa1da540a562b4aa5ce579616d4"
+      }
+    },
+    {
+      "name": "pi-pi-branch-next-4",
+      "milliseconds": 2998.0479200000045,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 162697216,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 45,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "7898f03668e396b80e3ef6f30d5555e8732e03d7f073e31f52bab8ed85c319a5"
+      }
+    },
+    {
+      "name": "pi-dsh-sync-0",
+      "milliseconds": 1965.6039609999934,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 85700608,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 32,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "376ac4038f2b509ac2e603731064d8a4f5ae377fc1d59399706c37e40eb478b5"
+      }
+    },
+    {
+      "name": "pi-dsh-sync-1",
+      "milliseconds": 1085.4308919999894,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 85442560,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 16,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "bca2f1a821a490933bf5185bf1bf00297735035c66cf0c905fccd377caea6073"
+      }
+    },
+    {
+      "name": "pi-dsh-sync-2",
+      "milliseconds": 1486.033242000005,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 84451328,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 23,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "93df9fa52e89ed60b1b17637cbe77441ec4c3ef6d929253ed77f4ef59463e31b"
+      }
+    },
+    {
+      "name": "pi-dsh-sync-3",
+      "milliseconds": 2119.8863020000135,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 84180992,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 33,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "7f6814c60dadbf9652eb780cb51d0fe2cd055bd163024ecc99cb3908aaf20f1e"
+      }
+    },
+    {
+      "name": "pi-dsh-sync-4",
+      "milliseconds": 1752.8062539999955,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 85749760,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 27,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "be227bfd28b573744ea614c92fb7898a187a1aececb6a20f1386a3ee0f5942ac"
+      }
+    },
+    {
+      "name": "pi-dsh-load-0",
+      "milliseconds": 1700.135162000006,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 104869888,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 26,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "5acbcbce300983331115f17812351b03fb3bf99679e242782d38c429ff22d7b4"
+      }
+    },
+    {
+      "name": "pi-dsh-branch-next-0",
+      "milliseconds": 2994.2365699999937,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 164401152,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 47,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "80b3f3cbf71f9fc216db4f035075b3c27d29d990d254c2ed8159e719af3a3d72"
+      }
+    },
+    {
+      "name": "pi-dsh-load-1",
+      "milliseconds": 1345.0004800000024,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 104931328,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 22,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "bf3e45d422484b2effed814948634fff700a328044c235fca35c48b273d1b0d2"
+      }
+    },
+    {
+      "name": "pi-dsh-branch-next-1",
+      "milliseconds": 2891.773356000005,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 168976384,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 45,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "86e86ba32169bc9c0405e40629cb9dfbe57e92b5bd7f61ef293464c409dce780"
+      }
+    },
+    {
+      "name": "pi-dsh-load-2",
+      "milliseconds": 1656.2470089999988,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 106037248,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 27,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "f5c9b23e538b72a9239df537d0f9e0b4f16387cb9d5b591613f1b41362940f23"
+      }
+    },
+    {
+      "name": "pi-dsh-branch-next-2",
+      "milliseconds": 3454.7218379999977,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 190369792,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 54,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "8e3f7b49b35e8a9dfa59bc0c566a22e3b614c8854c9ab8be65a79de39c832b96"
+      }
+    },
+    {
+      "name": "pi-dsh-load-3",
+      "milliseconds": 1828.3423420000036,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 103227392,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 29,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "5ac4bb6e4e33ea34f1a207de997781876514720006c75a90934e11aec26686ee"
+      }
+    },
+    {
+      "name": "pi-dsh-branch-next-3",
+      "milliseconds": 2938.8061020000023,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 166686720,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 46,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "fdb31cafbcdf6bcaee8cbb1550eb04d181b087eee8a7a48a22aa6bc1b0ec949a"
+      }
+    },
+    {
+      "name": "pi-dsh-load-4",
+      "milliseconds": 1654.52500400001,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 102817792,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 26,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "cd79b529677965ff30eba579c23595330aac828a33a1855096277a6e455189d5"
+      }
+    },
+    {
+      "name": "pi-dsh-branch-next-4",
+      "milliseconds": 3189.744357000003,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 166322176,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 50,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "7e32dcc55031d3de2ce8c5ac723813bf352d21553d1c59bd1c7c170b7bfac7ce"
+      }
+    },
+    {
+      "name": "dsh-seed",
+      "milliseconds": 17791.813056,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 295276544,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 282,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "2a837707db895f8da08f70b7d7c97074b2c759a4c05b802b2c904c7d90e85666"
+      }
+    },
+    {
+      "name": "dsh-save-0",
+      "milliseconds": 4088.912442999994,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 154697728,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 65,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "c954602d03a4b44a339db43f6f3b862a58efc5b0e9bbd5d8555bedaac37dcfa2"
+      }
+    },
+    {
+      "name": "dsh-save-1",
+      "milliseconds": 3494.0896899999934,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 155140096,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 55,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "dfe337d4f7a60460a0508ba27bda684b10ba3b6e75d85491974b3af73eb7e22e"
+      }
+    },
+    {
+      "name": "dsh-save-2",
+      "milliseconds": 4293.515240000008,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 155553792,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 68,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "e341a89fb864528490fbe7d5bd6cb3850055590f07429715e369458d5cc844b0"
+      }
+    },
+    {
+      "name": "dsh-save-3",
+      "milliseconds": 3893.6933810000046,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 158105600,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 61,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "bd6a51c6cc2f4c31f36997498f74aa45ce74b1555f8664424d6873f45dbbeb7c"
+      }
+    },
+    {
+      "name": "dsh-save-4",
+      "milliseconds": 3421.4367360000033,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 153882624,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 55,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "202f699b6d35244fe77c5b47ed9f9987ecaa939ba1f4cdf796f7d4c810776665"
+      }
+    },
+    {
+      "name": "dsh-pi-sync-0",
+      "milliseconds": 2796.4060279999976,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 86171648,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 44,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "1d6f7e886cf3c0932c96e1654aa2f5f634e1766e68486f4c76727f308953ba00"
+      }
+    },
+    {
+      "name": "dsh-pi-sync-1",
+      "milliseconds": 1806.9859829999914,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 84729856,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 29,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "57fececa6b49bf0f289a4e791e91553f0285742b7c06535763fd19ab8fce4a2d"
+      }
+    },
+    {
+      "name": "dsh-pi-sync-2",
+      "milliseconds": 1716.3813709999959,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 84799488,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 27,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "1d26a9803e099130f0e4687810f7e612506bf2d912b4fc32e0ef9a86f4f65428"
+      }
+    },
+    {
+      "name": "dsh-pi-sync-3",
+      "milliseconds": 1572.9010629999975,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 84004864,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 25,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "eaa3c70a19c111627f0b2af417a048037b1e2b9c94fc1133b032af7ceea8a950"
+      }
+    },
+    {
+      "name": "dsh-pi-sync-4",
+      "milliseconds": 1458.8891580000054,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 84475904,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 23,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "dbd99f6be5bdd4f5677cd2e2a0d21235acc399b8a8c0f270436482bfe6a4af25"
+      }
+    },
+    {
+      "name": "dsh-pi-load-0",
+      "milliseconds": 1601.341644,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 106725376,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 25,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "6f020c1bf282f511bad2305547b29bd36e2a9e185a598ed373c32acd97b4f0b9"
+      }
+    },
+    {
+      "name": "dsh-pi-branch-next-0",
+      "milliseconds": 2797.2619040000136,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 159002624,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 44,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "d7bb423bb184fe93fa1f1999451b9ef221ba58c0be538ae042b5e9e60208a151"
+      }
+    },
+    {
+      "name": "dsh-pi-load-1",
+      "milliseconds": 1351.7967100000242,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 105918464,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 21,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "61702c02677a3536d7f9875a92a1521c3b44f713dc3de8ba2926e6d73b5d7843"
+      }
+    },
+    {
+      "name": "dsh-pi-branch-next-1",
+      "milliseconds": 2502.2788280000095,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 159825920,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 38,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "9640419e9cbda1e5de0b6ec88ccbb7d762de2593107e6012f0fb5030c832563e"
+      }
+    },
+    {
+      "name": "dsh-pi-load-2",
+      "milliseconds": 1427.3782099999953,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 105132032,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 21,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "c99456db8c1a8d66ca191673f289bf5a960e226939a83922b3efe9e8ec9228e0"
+      }
+    },
+    {
+      "name": "dsh-pi-branch-next-2",
+      "milliseconds": 2893.9258019999834,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 165793792,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 44,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "df358b47ea4ef268c0681e9d2da589d7030cf21032d5b1ba6f8d5470d4f31ee5"
+      }
+    },
+    {
+      "name": "dsh-pi-load-3",
+      "milliseconds": 1287.6365179999848,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 105132032,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 21,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "0b18221fcc2691391d8ecda162d36be4b87eab258fad5a475b740f906326e6d3"
+      }
+    },
+    {
+      "name": "dsh-pi-branch-next-3",
+      "milliseconds": 2044.703398999991,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 156401664,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 32,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "e0e7d839ed4e25d62350efaef049919480a8ce18ebb395bd41ba2410b4e67c2b"
+      }
+    },
+    {
+      "name": "dsh-pi-load-4",
+      "milliseconds": 995.1212140000134,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 105582592,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 16,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "4f2268572695ef9d5f68f217a299d0af0e40178f31a16b38bc514eb28a548c97"
+      }
+    },
+    {
+      "name": "dsh-pi-branch-next-4",
+      "milliseconds": 1926.350586000015,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 164634624,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 30,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "ddf569bade1ecc40e61cf960d24bae8b574c944c2c456de727c8b16a65ec03e1"
+      }
+    },
+    {
+      "name": "dsh-dsh-sync-0",
+      "milliseconds": 1272.0569900000119,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 86773760,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 20,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "bae1c13478add08af18695075ebb1f98f766007573e2a81ba6e31996a173200d"
+      }
+    },
+    {
+      "name": "dsh-dsh-sync-1",
+      "milliseconds": 781.7745460000006,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 85422080,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 11,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "8dadd7bc79bb2bd5ba7d887af8947168ffc6323d2693f4902f8de9999ff94ee2"
+      }
+    },
+    {
+      "name": "dsh-dsh-sync-2",
+      "milliseconds": 784.6226540000062,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 83779584,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 12,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "852f64611b2a8c56b5cd69a9157cae1a59423e6b4b0f9ec3bc36e399eb8524f5"
+      }
+    },
+    {
+      "name": "dsh-dsh-sync-3",
+      "milliseconds": 785.9727229999844,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 83836928,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 12,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "33459f2de383d6ed47ebc81ae12f11f66d09a94e235c1b018dc10515ab8a13bd"
+      }
+    },
+    {
+      "name": "dsh-dsh-sync-4",
+      "milliseconds": 852.5199750000029,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 83963904,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 13,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "4158f1e4df85f1755dd5b8664639494df9c78b5dd5ba8c6199339f2ea77001c3"
+      }
+    },
+    {
+      "name": "dsh-dsh-load-0",
+      "milliseconds": 813.7172460000147,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 100712448,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 13,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "2a50a2baef2ad6b413d0b4cf785a9e7b69f8f8dd02a7aa2a8318b90f53b9228a"
+      }
+    },
+    {
+      "name": "dsh-dsh-branch-next-0",
+      "milliseconds": 2298.1749129999953,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 176066560,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 36,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "912965592e2efca5068fc9dbcbe982052bf750715bacf503bde95a927feb7b10"
+      }
+    },
+    {
+      "name": "dsh-dsh-load-1",
+      "milliseconds": 1286.1741219999967,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 101773312,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 20,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "488cfbad1ed8744b429ca6972455389f337698dac57ff1f12a19911b6f0e1c2f"
+      }
+    },
+    {
+      "name": "dsh-dsh-branch-next-1",
+      "milliseconds": 2166.274145000003,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 177029120,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 33,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "7c7393bf5dd383bfb087da5319a19320504dfeb48c4efb748e83d70034543e55"
+      }
+    },
+    {
+      "name": "dsh-dsh-load-2",
+      "milliseconds": 695.8413979999896,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 103669760,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 10,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "d8308172c2733cd986bd53d2c6b0c76606e822e49ae2edea456de71130d49328"
+      }
+    },
+    {
+      "name": "dsh-dsh-branch-next-2",
+      "milliseconds": 1946.7569690000091,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 196591616,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 32,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "d378c861f00f3c5b824187dd5eb66455a8e10b7719e0d1279a4594ee9002ebfa"
+      }
+    },
+    {
+      "name": "dsh-dsh-load-3",
+      "milliseconds": 713.0115969999752,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 102895616,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 12,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "33d92e2132abb411c9500f8f8b66d88a05d4e340bfbde56125081b39307a0e86"
+      }
+    },
+    {
+      "name": "dsh-dsh-branch-next-3",
+      "milliseconds": 1501.9646929999872,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 171204608,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 23,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "a11f3229ff3d198e8d56995d9c305114cf7412acea8274187390b984aaa79702"
+      }
+    },
+    {
+      "name": "dsh-dsh-load-4",
+      "milliseconds": 941.3755079999974,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 101441536,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 14,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "f414c8dbe94b1986eb2a07cdc21855c9d1f8b91dc03b81838eaafedff45c698e"
+      }
+    },
+    {
+      "name": "dsh-dsh-branch-next-4",
+      "milliseconds": 1642.4784060000093,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 177446912,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 26,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "2a3cdab56de0422e3c0e61a6dc37fe71e42cf9360a52cd282a379a3096095ce8"
+      }
+    }
+  ],
+  "rawReportSha256": "56266a814ffcedcb7273887ef0d9745ef954ccc950345c2399656a0510d3c378",
+  "publication": {
+    "sanitization": "Local paths replaced; measurements, source hashes, failures and attempts retained."
+  }
+}

@@ -1,0 +1,334 @@
+{
+  "version": 1,
+  "profile": "native-commands-long",
+  "date": "2026-11-18T02:05:59.989Z",
+  "platform": "darwin-x64",
+  "rounds": 1000,
+  "runtimeRevisions": {
+    "pi": "90ed3e3b14b58c48193a467e4d5af035570ce56d",
+    "dsh": "39163dd30f703a79079e2d2446545cff3c453738"
+  },
+  "sourceHashes": {
+    "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+    "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
+    "src/image.ts": "be4b0e9f881b9f273fd638e4122280bf6723ccda57a385537f5cb258c2823272",
+    "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+    "src/convert-stream.ts": "b3e754880aa8ed346d65ce4bfe0c37be9e13a0fd029ed6356703fbe88d9215cf",
+    "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+    "src/dialect-stream.ts": "4139fa27da2162032a76152ccfcf763e4a11dfeb5067d73009149e7e488d7ead",
+    "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
+    "src/cli.ts": "3e5a4961baa39b3aec7aa25bcf518de1016e6828d1752b30b4fdbfe343276a36",
+    "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+    "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+    "src/types.ts": "8eeda6a5d609b29b1e739e943619ffb2316697113e453bc049629ca9f9fc1462",
+    "src/migration-state.ts": "5649511c17df5d6dffb99e6b23d695c15a4337628b3caa884163774e331cfb57",
+    "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+    "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+    "src/tool-dialects.ts": "a33c1bacb35541a93b0f242c597ad223f94fe319d4e30819a8674a298bc6e251",
+    "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+    "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+    "src/adapter.ts": "2d34a29557ef28556434182be464693242ed65ead6d659ce03698112b656bf19",
+    "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
+    "src/index.ts": "c5e901cb5f49efb273fc62d34a7cb243f5734f0856a946e0daff413df7bbdf48",
+    "src/paths.ts": "c79b3be7769b37d91c678451169d4eaddfcb28e8164a3326ef155c2ac95e6abb",
+    "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+    "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+    "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+    "src/tree.ts": "360dcc7d93557ef124eeb5130958825c08df802f7fe8055df5085e142da7bf3c",
+    "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591",
+    "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+    "src/store.ts": "9687a04eec511f38ce892ccb5d55b25d545e79cdb956fb066f151fafb8ccd7fa",
+    "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+    "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+    "integrations/pi/index.ts": "415ac01ff5d6675c21a9c17216b5191888e421bcf085465c75d190a4949ec03f",
+    "integrations/dsh/index.ts": "8faf7a67dee21dc2e986c0af6716b68a30ee59f01a8e356d8eaf6af8be427d06",
+    "lib/pi.js": "b4648169fb3d5eedbf4866362eaa17c67f4b113b6ec0e6af335cfa6b667fb089",
+    "lib/dsh.js": "1dd06ecb28f78efb7b568690ff877fdefa7c7334dfb362dddaa30fe33e6cb34e",
+    "benchmark/native-coding/runtime.ts": "a61d2ddeb166b07df0e9fc4ba3ed5032db124bb8b81dad6b2bdc8eff8e70b97b",
+    "benchmark/native-coding/cases.ts": "7315a05fa9de6442423bf961d596bf97645eda2a8730f8b4b4454d0742b04d18",
+    "benchmark/native-coding/schema.ts": "a8a3136dff66770ed493dafb6e95234dfc485e75c46b359fd22f9fce3fb96772",
+    "test/native-long-runner.ts": "1ed7cd0a7d0a5986b4ef74926355dc086e9744a7fd3238e792ce36eb10b5dbdc",
+    "benchmark/probes/native-commands-long.ts": "39e33ad96572b1defec164d6dd82ff957c368fb3932d26c34e901fcb3166f133"
+  },
+  "sourceDrift": false,
+  "llmCalls": 0,
+  "commandInferenceRequests": 0,
+  "results": [
+    {
+      "route": "pi-to-pi",
+      "harness": "pi",
+      "stage": "seed",
+      "rounds": 1000,
+      "image": "e37d01d8b064a2691ff0b11d1fc353a9e7a6a14e85cf3606b50b69839d60e762",
+      "recaptured": "9cdf2f6c862e1d2e60b1cf8160435e21b459361c6a26fb429356237e85fe566a",
+      "store": "$FIXTURE/pi-source/store",
+      "sessionBytes": 6760762,
+      "loaded": {
+        "calls": 1001,
+        "allCallsLegal": true,
+        "counts": {
+          "entries": 4008,
+          "messages": 4005,
+          "completedTurns": 1001
+        },
+        "workspaceMarker": "LONG-CONTINUATION"
+      },
+      "operations": [
+        {
+          "command": "save",
+          "milliseconds": 19195.125211,
+          "inferenceRequests": 0,
+          "rssBeforeBytes": 74203136,
+          "rssAfterBytes": 91738112,
+          "kind": "success"
+        },
+        {
+          "command": "load",
+          "milliseconds": 6837.212059000001,
+          "inferenceRequests": 0,
+          "rssBeforeBytes": 91738112,
+          "rssAfterBytes": 87035904,
+          "kind": "success"
+        },
+        {
+          "command": "save",
+          "milliseconds": 6538.4839699999975,
+          "inferenceRequests": 0,
+          "rssBeforeBytes": 87502848,
+          "rssAfterBytes": 82108416,
+          "kind": "success"
+        }
+      ],
+      "zeroModelCallsDuringCommands": true,
+      "scriptedLoopbackRequests": 2,
+      "externalLLMCalls": 0,
+      "targetRequestHeaderReady": true,
+      "maximumObservedRSSBytes": 82108416,
+      "primaryProcessMaximumRSSBytes": 103387136,
+      "memoryContract": "Pi SDK retains SessionManager entries and materialized projection/convertToLlm arrays, O(n) in history. Agent Go streams CAS/Spool after this host capture boundary."
+    },
+    {
+      "route": "pi-to-dsh",
+      "harness": "dsh",
+      "stage": "cross",
+      "rounds": 1000,
+      "image": "e37d01d8b064a2691ff0b11d1fc353a9e7a6a14e85cf3606b50b69839d60e762",
+      "recaptured": "191e36a9f729f3e5c1a860438e4d8c5b700e2bb7cde0528f100e83270007732d",
+      "store": "$FIXTURE/pi-source/store",
+      "sessionBytes": 7958145,
+      "loaded": {
+        "calls": 1001,
+        "allCallsLegal": true,
+        "counts": {
+          "entries": 9022,
+          "messages": 4006,
+          "completedTurns": 2
+        },
+        "workspaceMarker": "LONG-CONTINUATION"
+      },
+      "operations": [
+        {
+          "command": "load",
+          "milliseconds": 7172.68098,
+          "inferenceRequests": 0,
+          "rssBeforeBytes": 39788544,
+          "rssAfterBytes": 68055040,
+          "kind": "success"
+        },
+        {
+          "command": "save",
+          "milliseconds": 21502.139868,
+          "inferenceRequests": 0,
+          "rssBeforeBytes": 68464640,
+          "rssAfterBytes": 60329984,
+          "kind": "success"
+        }
+      ],
+      "zeroModelCallsDuringCommands": true,
+      "scriptedLoopbackRequests": 0,
+      "externalLLMCalls": 0,
+      "targetRequestHeaderReady": true,
+      "strictScannerPassed": true,
+      "maximumObservedRSSBytes": 96747520,
+      "primaryProcessMaximumRSSBytes": 99164160,
+      "memoryContract": "DSH SDK retains immutable events/surface arrays and requires an event array at Agent.create, O(n) in history. Agent Go uses generators between this host boundary and CAS/Spool."
+    },
+    {
+      "route": "dsh-to-dsh",
+      "harness": "dsh",
+      "stage": "seed",
+      "rounds": 1000,
+      "image": "7dfff7b87bf4b42d87f05233550a7ec1f0286363a6b80a969b07c2e7ffe99358",
+      "recaptured": "97ff597d1f4d1b744110a5a0492d099bef8a4ffd1eafddec254561252634b501",
+      "store": "$FIXTURE/dsh-source/store",
+      "sessionBytes": 7542992,
+      "loaded": {
+        "calls": 1001,
+        "allCallsLegal": true,
+        "counts": {
+          "entries": 11019,
+          "messages": 4006,
+          "completedTurns": 1001
+        },
+        "workspaceMarker": "LONG-CONTINUATION"
+      },
+      "operations": [
+        {
+          "command": "save",
+          "milliseconds": 17945.560741999998,
+          "inferenceRequests": 0,
+          "rssBeforeBytes": 120020992,
+          "rssAfterBytes": 103227392,
+          "kind": "success"
+        },
+        {
+          "command": "load",
+          "milliseconds": 5059.330966000001,
+          "inferenceRequests": 0,
+          "rssBeforeBytes": 103227392,
+          "rssAfterBytes": 122032128,
+          "kind": "success"
+        },
+        {
+          "command": "save",
+          "milliseconds": 8398.562285,
+          "inferenceRequests": 0,
+          "rssBeforeBytes": 121999360,
+          "rssAfterBytes": 102936576,
+          "kind": "success"
+        }
+      ],
+      "zeroModelCallsDuringCommands": true,
+      "scriptedLoopbackRequests": 2,
+      "externalLLMCalls": 0,
+      "targetRequestHeaderReady": true,
+      "strictScannerPassed": true,
+      "maximumObservedRSSBytes": 128000000,
+      "primaryProcessMaximumRSSBytes": 130015232,
+      "memoryContract": "DSH SDK retains immutable events/surface arrays and requires an event array at Agent.create, O(n) in history. Agent Go uses generators between this host boundary and CAS/Spool."
+    },
+    {
+      "route": "dsh-to-pi",
+      "harness": "pi",
+      "stage": "cross",
+      "rounds": 1000,
+      "image": "7dfff7b87bf4b42d87f05233550a7ec1f0286363a6b80a969b07c2e7ffe99358",
+      "recaptured": "65c7c7a9128f7b36082382d4647d7147ba8bc2547ab0d1e1971fe43243cc04f4",
+      "store": "$FIXTURE/dsh-source/store",
+      "sessionBytes": 7061418,
+      "loaded": {
+        "calls": 1001,
+        "allCallsLegal": true,
+        "counts": {
+          "entries": 4008,
+          "messages": 4007,
+          "completedTurns": 1002
+        },
+        "workspaceMarker": "LONG-CONTINUATION"
+      },
+      "operations": [
+        {
+          "command": "load",
+          "milliseconds": 7082.593159,
+          "inferenceRequests": 0,
+          "rssBeforeBytes": 47013888,
+          "rssAfterBytes": 89366528,
+          "kind": "success"
+        },
+        {
+          "command": "save",
+          "milliseconds": 18175.424909999998,
+          "inferenceRequests": 0,
+          "rssBeforeBytes": 90247168,
+          "rssAfterBytes": 83079168,
+          "kind": "success"
+        }
+      ],
+      "zeroModelCallsDuringCommands": true,
+      "scriptedLoopbackRequests": 0,
+      "externalLLMCalls": 0,
+      "targetRequestHeaderReady": true,
+      "maximumObservedRSSBytes": 83079168,
+      "primaryProcessMaximumRSSBytes": 101871616,
+      "memoryContract": "Pi SDK retains SessionManager entries and materialized projection/convertToLlm arrays, O(n) in history. Agent Go streams CAS/Spool after this host capture boundary."
+    }
+  ],
+  "stages": [
+    {
+      "name": "pi-to-pi",
+      "milliseconds": 38072.391914,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 275750912,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 578,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "54ad0dcc14f301cfc1e33139c595e4d08bd8ed03df69aa38ba578e921ffe6a1a"
+      }
+    },
+    {
+      "name": "pi-to-dsh",
+      "milliseconds": 31394.799869999995,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 272138240,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 501,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "446289429f7edec4277d659218072beda2dc6d4efe77fac36747a1b44a2daef0"
+      }
+    },
+    {
+      "name": "dsh-to-dsh",
+      "milliseconds": 37118.346078,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 326225920,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 595,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "1419f9f4a9dbf1b0cb643db7b90da0eb029d78ac0bf235f5c9462f63a843d577"
+      }
+    },
+    {
+      "name": "dsh-to-pi",
+      "milliseconds": 28765.936505000005,
+      "exitCode": 0,
+      "timedOut": false,
+      "resources": {
+        "peakObservedTreeRssBytes": 256913408,
+        "rssLimitBytes": 805306368,
+        "rssLimitExceeded": false,
+        "monitorSamples": 462,
+        "monitorIntervalMs": 25
+      },
+      "sandbox": {
+        "backend": "srt",
+        "version": "0.0.83",
+        "policySha256": "81b3283fb9ef13e61841151a4f13cfc37c0c7fc03a26f5f65fe60af7986b1adf"
+      }
+    }
+  ],
+  "rawReportSha256": "a8ff01df2b5c40405a926f1cd5ddde7310936d3106b399b4d619c63b20239c53",
+  "publication": {
+    "sanitization": "Local paths replaced; measurements, source hashes, failures and attempts retained."
+  }
+}

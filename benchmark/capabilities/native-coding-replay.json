@@ -1,0 +1,4004 @@
+{
+  "version": 1,
+  "benchmark": "Native built-in coding maintenance",
+  "runId": "native-replay-1794967352346-6745c753",
+  "date": "2026-11-18T02:06:59.506Z",
+  "mode": "replay",
+  "model": "scripted-native-provider",
+  "platform": "darwin-x64",
+  "harnesses": {
+    "pi": {
+      "revision": "90ed3e3b14b58c48193a467e4d5af035570ce56d",
+      "trackedChanges": []
+    },
+    "dsh": {
+      "revision": "39163dd30f703a79079e2d2446545cff3c453738",
+      "trackedChanges": [
+        "package.json"
+      ]
+    }
+  },
+  "sourceHashes": {
+    "benchmark/native-coding/cases.ts": "7315a05fa9de6442423bf961d596bf97645eda2a8730f8b4b4454d0742b04d18",
+    "benchmark/native-coding/run.ts": "bb7a2f8174d18e0a0d4b0301731b79350b9ae8300f6ed107a4e46db3d5a04276",
+    "benchmark/native-coding/runtime.ts": "a61d2ddeb166b07df0e9fc4ba3ed5032db124bb8b81dad6b2bdc8eff8e70b97b",
+    "benchmark/native-coding/schema.ts": "a8a3136dff66770ed493dafb6e95234dfc485e75c46b359fd22f9fce3fb96772",
+    "benchmark/native-coding/worker.ts": "acfbf44477980ee4bf09473c21580fd6a3fad07a3dbdc41e9866d12dbbed9a33",
+    "src/adapter.ts": "2d34a29557ef28556434182be464693242ed65ead6d659ce03698112b656bf19",
+    "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+    "src/cli.ts": "3e5a4961baa39b3aec7aa25bcf518de1016e6828d1752b30b4fdbfe343276a36",
+    "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+    "src/convert-stream.ts": "b3e754880aa8ed346d65ce4bfe0c37be9e13a0fd029ed6356703fbe88d9215cf",
+    "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+    "src/dialect-stream.ts": "4139fa27da2162032a76152ccfcf763e4a11dfeb5067d73009149e7e488d7ead",
+    "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+    "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+    "src/image.ts": "be4b0e9f881b9f273fd638e4122280bf6723ccda57a385537f5cb258c2823272",
+    "src/index.ts": "c5e901cb5f49efb273fc62d34a7cb243f5734f0856a946e0daff413df7bbdf48",
+    "src/migration-state.ts": "5649511c17df5d6dffb99e6b23d695c15a4337628b3caa884163774e331cfb57",
+    "src/paths.ts": "c79b3be7769b37d91c678451169d4eaddfcb28e8164a3326ef155c2ac95e6abb",
+    "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+    "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+    "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+    "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+    "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+    "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+    "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+    "src/store.ts": "9687a04eec511f38ce892ccb5d55b25d545e79cdb956fb066f151fafb8ccd7fa",
+    "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+    "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
+    "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
+    "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+    "src/tool-dialects.ts": "a33c1bacb35541a93b0f242c597ad223f94fe319d4e30819a8674a298bc6e251",
+    "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
+    "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+    "src/tree.ts": "360dcc7d93557ef124eeb5130958825c08df802f7fe8055df5085e142da7bf3c",
+    "src/types.ts": "8eeda6a5d609b29b1e739e943619ffb2316697113e453bc049629ca9f9fc1462",
+    "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591"
+  },
+  "sourceDrift": false,
+  "toolProfile": {
+    "pi": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "grep"
+    ],
+    "dsh": [
+      "read",
+      "write",
+      "edit",
+      "grep",
+      "glob",
+      "bash",
+      "skill"
+    ],
+    "customToolsRegistered": 0
+  },
+  "migrationModelCalls": 0,
+  "previousAttempts": [
+    {
+      "runId": "native-replay-1794966641138-3a4b42f1",
+      "mode": "replay",
+      "sourceHashes": {
+        "benchmark/native-coding/cases.ts": "3bce34f7940f0c77e29fbb4ab91b21cb0bf460ea37974de1f5a62bb6f457ce28",
+        "benchmark/native-coding/run.ts": "bb7a2f8174d18e0a0d4b0301731b79350b9ae8300f6ed107a4e46db3d5a04276",
+        "benchmark/native-coding/runtime.ts": "a61d2ddeb166b07df0e9fc4ba3ed5032db124bb8b81dad6b2bdc8eff8e70b97b",
+        "benchmark/native-coding/schema.ts": "a8a3136dff66770ed493dafb6e95234dfc485e75c46b359fd22f9fce3fb96772",
+        "benchmark/native-coding/worker.ts": "acfbf44477980ee4bf09473c21580fd6a3fad07a3dbdc41e9866d12dbbed9a33",
+        "src/adapter.ts": "2d34a29557ef28556434182be464693242ed65ead6d659ce03698112b656bf19",
+        "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+        "src/cli.ts": "3e5a4961baa39b3aec7aa25bcf518de1016e6828d1752b30b4fdbfe343276a36",
+        "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+        "src/convert-stream.ts": "b3e754880aa8ed346d65ce4bfe0c37be9e13a0fd029ed6356703fbe88d9215cf",
+        "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+        "src/dialect-stream.ts": "4139fa27da2162032a76152ccfcf763e4a11dfeb5067d73009149e7e488d7ead",
+        "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+        "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+        "src/image.ts": "be4b0e9f881b9f273fd638e4122280bf6723ccda57a385537f5cb258c2823272",
+        "src/index.ts": "c5e901cb5f49efb273fc62d34a7cb243f5734f0856a946e0daff413df7bbdf48",
+        "src/migration-state.ts": "5649511c17df5d6dffb99e6b23d695c15a4337628b3caa884163774e331cfb57",
+        "src/paths.ts": "c79b3be7769b37d91c678451169d4eaddfcb28e8164a3326ef155c2ac95e6abb",
+        "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+        "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+        "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+        "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+        "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+        "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+        "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+        "src/store.ts": "9687a04eec511f38ce892ccb5d55b25d545e79cdb956fb066f151fafb8ccd7fa",
+        "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+        "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
+        "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
+        "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+        "src/tool-dialects.ts": "a33c1bacb35541a93b0f242c597ad223f94fe319d4e30819a8674a298bc6e251",
+        "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
+        "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+        "src/tree.ts": "360dcc7d93557ef124eeb5130958825c08df802f7fe8055df5085e142da7bf3c",
+        "src/types.ts": "8eeda6a5d609b29b1e739e943619ffb2316697113e453bc049629ca9f9fc1462",
+        "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591"
+      },
+      "sourceDrift": false,
+      "summary": {
+        "cases": 10,
+        "completedCases": 10,
+        "routes": 40,
+        "passedRoutes": 40,
+        "firstToolCalls": 40,
+        "legalFirstToolCalls": 40,
+        "errors": 0,
+        "externalLlmRequests": 0
+      },
+      "raw": "native-replay-1794966641138-3a4b42f1"
+    },
+    {
+      "runId": "native-replay-1794965849186-a8a392c0",
+      "mode": "replay",
+      "sourceHashes": {
+        "benchmark/native-coding/cases.ts": "3bce34f7940f0c77e29fbb4ab91b21cb0bf460ea37974de1f5a62bb6f457ce28",
+        "benchmark/native-coding/run.ts": "4a7d18b456b43ffc09b081382963dfd7f55e816cada2fb3ba7cc9c3b06fa24de",
+        "benchmark/native-coding/runtime.ts": "a61d2ddeb166b07df0e9fc4ba3ed5032db124bb8b81dad6b2bdc8eff8e70b97b",
+        "benchmark/native-coding/schema.ts": "a8a3136dff66770ed493dafb6e95234dfc485e75c46b359fd22f9fce3fb96772",
+        "benchmark/native-coding/worker.ts": "339d7e91367600c6f6c519a8dcbac77dd90e0f46cf73fa9dab7b1f5c3e70e39d",
+        "src/adapter.ts": "2d34a29557ef28556434182be464693242ed65ead6d659ce03698112b656bf19",
+        "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+        "src/cli.ts": "3e5a4961baa39b3aec7aa25bcf518de1016e6828d1752b30b4fdbfe343276a36",
+        "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+        "src/convert-stream.ts": "b3e754880aa8ed346d65ce4bfe0c37be9e13a0fd029ed6356703fbe88d9215cf",
+        "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+        "src/dialect-stream.ts": "4139fa27da2162032a76152ccfcf763e4a11dfeb5067d73009149e7e488d7ead",
+        "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+        "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+        "src/image.ts": "be4b0e9f881b9f273fd638e4122280bf6723ccda57a385537f5cb258c2823272",
+        "src/index.ts": "c5e901cb5f49efb273fc62d34a7cb243f5734f0856a946e0daff413df7bbdf48",
+        "src/migration-state.ts": "5649511c17df5d6dffb99e6b23d695c15a4337628b3caa884163774e331cfb57",
+        "src/paths.ts": "c79b3be7769b37d91c678451169d4eaddfcb28e8164a3326ef155c2ac95e6abb",
+        "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+        "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+        "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+        "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+        "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+        "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+        "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+        "src/store.ts": "9687a04eec511f38ce892ccb5d55b25d545e79cdb956fb066f151fafb8ccd7fa",
+        "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+        "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
+        "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+        "src/tool-dialects.ts": "ffb722f92a4354c3929876e76f5b6fa9a2edd33732d75450dd6b1cb096369fb5",
+        "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
+        "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+        "src/tree.ts": "360dcc7d93557ef124eeb5130958825c08df802f7fe8055df5085e142da7bf3c",
+        "src/types.ts": "8eeda6a5d609b29b1e739e943619ffb2316697113e453bc049629ca9f9fc1462",
+        "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591"
+      },
+      "sourceDrift": false,
+      "summary": {
+        "cases": 10,
+        "completedCases": 10,
+        "routes": 40,
+        "passedRoutes": 40,
+        "firstToolCalls": 40,
+        "legalFirstToolCalls": 40,
+        "errors": 0,
+        "externalLlmRequests": 0
+      },
+      "raw": "native-replay-1794965849186-a8a392c0"
+    }
+  ],
+  "sandbox": {
+    "backend": "srt",
+    "version": "0.0.83",
+    "harnessProcessesIsolated": true,
+    "caseEnvironmentContainsCredentials": false,
+    "modelProxy": "trusted coordinator only",
+    "policies": [
+      {
+        "policySha256": "dd6b62188da64ff56953b625ff78cdb61e3d7bea800653a152718f812afe8bb1",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "4d7a97eaec6dfe0b96dadeb403f31c5520a9a73e1f902f513a915e9a4c4342b3",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "0ee3f75c521538a3f200a227ef8729709ae65bf7fe276618789705f91a22dd7f",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "ea2f4b07d6485de94eaeafda0169888c4a4168e45dfae0b09a539d168f279232",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "e234095f2383884e5bc69dcbc60bc2e6008110ab8fc668229240cb1cfcb8203b",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "fb2f610fd2072fae33476e3b490afeb97d5adb1d06073e157d03c22f22746437",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "5c3bdf44364f1935a34b5541cfaa9f7e698a0c9381b74d7cb8e8e2541889bce3",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "6d21e425774844086fb74002f0cbae7a6d81dbe4eba143f3cdf47d0b008b854c",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "b5f620c3212cea02485cabaa5539278244bd193f8f154cd41e973d6c4bbab722",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "b575c2b128cd9d2825e3991ff1de876617a67b6de19858eebb3cce00badb1af9",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "68ff9d40266cf92ec895d0c5e8482ae46f8c97447235b9fadc9b483b6f3a86aa",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "110f1e4741a85af5ea0d48672a3e8e32fae8470bc4f43c17622fab522c1a1716",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "be185e5f881617302fcb840464ea7a1e1a89ee0e9d08a6cf08f6e9154d5d3e43",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "bfdffd7451afc0e2eda0bd2024ffbb48df3205e9e80a6bc0ec6e5f0572278105",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "f0577d78a3ecbcb6b497a643a9747e3e431d67fa6e8007b833afb405733b4f7e",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "3d192e150311fcb72111c1d198843409aeed921cab4fa01681a2144677e86f78",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "5f907b17e472c5b392ec113fa00cf1fb7ff38f7c89dd4b077b22886055efacf9",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "6676b1c1ef20d319dd43e7467f59c580163b7ec9a9419b89be4d4ae46f5bbd38",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "2ef4773dd8e90969df82fba71cee1d47452735dc8d14b3a1c6152c2ef1b68ce4",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "75577a1ffad269528e12eea09e403ec1abceed6e60d3238ad851487b7626a846",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "1a54ea261a9cef64a23c97caf8a8f637297f613064885659cc0a23dc3ad56cbd",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "cdd9b26c063666a1d9e243c43dc5f619a0db9ab9691de10c38ae6913ba71a1db",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "aa642ba8a9427128aa7431c73d9208fe685f263cacf6947657d3cee6ec138085",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "c8a62f04b07a9bd419e78513e814cb77e6ca6231137ce205b4145b9d6f3c4f33",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "d0e4078784cec096bc737b9a88070f13f8c58c85778ac4e9a2c480cedbfb1398",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "cc0fbc8404d46272c71fb52225a9daebec81e5d42eae7ac1d25682ea36f60c21",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "154e376714dc3890bb601c6ae46ae122737603a3a07c35adbbd72bb905f0777b",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "631312890b00caff4c0e07795c2f7b6f4f690efa0029e249b2433c54b0f42afb",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "8cf63450b1a66f6e97013bc896b0ef612972e1840f570364ff057d8e36576b2d",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "60c99a106cbccd1c1c9ccc35d0637bac4ac57545da5e24c69c7c665c93f29dd0",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "2fd6c006de88a977ee4386f15cf4703755a970138806cd3f579b999b9481c183",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "c5b68ed9e50ab4f9cb353a206e900d0e55c68f719546ddd99d14b18d6a28c0ee",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "d8df23dcb9be3f4d43beb0fa9f7bc9a7aecdba45149f465ebe14c5478a318769",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "16ba67c28c8f45348a85e2168123afc9e2aab18d466760e6ae7dddeb87b7bcdf",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "e379c267da5fb34b4aca21eb3aaa9246037b8a944c63edf56434e1487d80dc15",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "21a50e378ee322c5e18afc329f09d0cf96833d0ed3cb9a6005b27b51c91b51ab",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "88664a1041ed10f19035e691709ca5149c65098467cc4de533a588465a4f2d33",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "4eac255c83dc034026d7f8df21956e158c85489c431c0a1e4ebb7414fc34e09e",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "4f85c2614a48140a25917459926fa6b4048a7eee34d8a8770f9431ab5a0918dd",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "5499fb60a4cc36421032289c3d5c0127d3b499ffba32f52bba848f1df042fe8c",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "1d3c66e43ceb598dbde32def2140badf70e1cfc5bb1ba8c666b9f6c8eee65f6f",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "89ec9c724d5e9f011420982c95fc37a4a17a58be4ac373265e7d321a1f890d46",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "bf3b42d92c9e3951023f0acf88ff4c1fadfce11f87f4058928bd3a4ebef20a47",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "aefb436c3de189ed430992e1c05a6d9512019f7ce3307cfbd8bfae511e5b2a8b",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "2976bf6ce58bd7a3f79b9ea887a9557f5337219c75273c9afd956bd168f8ea5f",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "3bf1a0091c5d6e82f702b9c7a2ae7016a21c17e3fa934e70637c1ec381909291",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "9a64a6795c34fdb4b57d1e072558f5fe74f9559da09b4e4d29f32e1ad63799fe",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "202c267451f4364a189f07792eb4624fac83958ecdf41087c819587670c55422",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "02f4798dd50a9226c00be63aac34cec3d3782f562a741f09b383ec736f1f7c20",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "047b9ccfa9f0544089e18959811ddc1da7cd2b29919e19bc1d8adf6a4ebb0e63",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "7dfe20db54959079211ab591542bd44cf229e9e6073d3516b70d7677dccdea4e",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "dbb2049f59649284c20a1f45a927e9d3891a11ae807e0c8972725b79e081c8c6",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "cc290a2c32d3c694bdba109d0d772f0fad10d952c469698a433cf86d2f6b2ef2",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "310d959988fc5aa582e606fd01757458179d6369845305771d132945edfaee72",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "fed37dac9906b5d7e5d46d2cca234d32efc0f2064fbb2c9630ca86b21a79f19a",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "5d382416f889646b4399819d153ba70b5123d227e42e52d33d0cca68c497f65a",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "a47412b8e7596a0cac1fa132f83c9890cfb1f7a18b541336f736555df6ba4f5d",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "62fd933074aa51a3cfc9fb48e908753f87bbe3b2a20ebe0e9f76aee866f8766d",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "bb8a0e002424267f834c407d4b2dd94653e9811faa72eb07764a7ba590a843a1",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "ca71248bac82479b0fd0011a8fe99b192ac1200557af04b0354028c79d9bc10f",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "ddf86bf5d972d2717861e7af42bbcdfa2aae991689bbed29c92a480d54c3a229",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "4c6d0cb7ea1e3807ea21917e13b4ca1853ef23921ee3c1b09b8230eb2e4249c5",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "0186a6bdb8b94f545000e5541f4058139bfc249f96a7fc14f4d8f58dd191c0c2",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "5d5517dc87c3e6e26d791880f6e088ffcb55d4f66f74cce19dfe793e61ad0f9c",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "86922ba6ff5ed5b5a0ec2244ef2e4a86c755953aa59faf18131a98ad00249b8d",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "8c0fe8bf647c8b6550a7e155d6e80f1b7d766df5bfee32b1b8cabbbb812a7a5c",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "e88c33505d55f5f1ea34235ba994c5a0ad70ded043a1e7b32f99e4692bf98528",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "8f619cd0bf60750da72081fe9f063d10e941ecdf79c2226fcceaaa4f4beab016",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "b536443b745b877dbb130d05e9b08c91bc3afb9af82f3e43b5c70159a4dded61",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "f2863530cf3bbe610bf38f967b1a1b78b8101865667c837980ee7b6f5da8ee06",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "00abe50d861758063f159a636cf15e77647659e2fb6238d7ea2c58d8dffee598",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "6fa08db5c68022e9b2482c771c40c60a4ff8d5400062a6004da216c3f05dccba",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "388903d3e56f6155c84f1311ca01a711b4d67c804336f69b44b38ccb3c223597",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "1f8d435273fb12ee73376d49661347d9b8ab44485904749968d6a0eb640dbe78",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "98ed926c3921b33d8aa25da009061a6935c5125971ec6548b1bdda19bd8fc404",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "a79fa10c41507bfc75054965760985e0ad01bf2bd1ee2eb4f7d1c9bb3560fc88",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "57f4440c7400b42d19c9433d15e5dfa8e12d71442e576f9aea57df1f0b6f371d",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "e0b00aed14652bbfce203d678ab2aea36feaacc05e5f41fde53393e7aff52d6f",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "89e30b33cdbadb06fc01b7be30c8cbd57151de1772ce9878f2ec2e17c40d6819",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "5f7e89faf85595a6a1ea76f5226485b6c5d8dd59686923d917af7ad856cb18d7",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "90485dcfd0cc0ebae2ba6befa46e3f44ee29abdba1b23bd95388f063bbb82f81",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "91a437ae3a40cda9c1ceecfa401cb5dabcdcecc3d04154522ddaed7f3da5733b",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "bb715313d4215045d7fd115a7901cc7177f82ba7963d265945a6b9c05085dd26",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "2489232e0609e4406c0d6bd8e5ce2d9ecb347af9bc08154a78b519cb34ee24cb",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "cf60f0fcad402c744fa855b2facf2b2efbaf851d4ba0a512da21ce01c4a7b2ae",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "adfe5966e11df1004a4b4d2e92150750b316cef9e27a3200933f8fd6baab7b11",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "8e9fc71bd0cab97869f2063534fda9c56504fe5ceee2f80f198ceba29545de08",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "c30fbce57c7af8c6316137d943e534a7487df31905afcd38325b80bff42dc3cb",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "7dc036603c4be5097c0181354dd5dbd7740b8b683f20724f8000ca2bb3733435",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "f571b2d0b791b94ce59389cb022c880a5ceb73538eb818125c6cbe2b269614dd",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "9b3410c89ee5b477fd8d6ed9eab1edb2dd8c7f978b78838774cc26287a6239b3",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "0854cadd6081a1afeb7e652706467fca50f92c8d58363ee1e7562f54f14435d1",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "529db1d3c0a8ea75176f9eb113c05849259266508cf0b2c91e640403668021e0",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "8b123f09d9ae17ebdda179cbccf35eaabe3f0345696943f8b8cd2421799105a5",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "dd2ba761e69c9d8eeb3b25eb3c4ca5a29e3ab81ee7e352e4ec7157622ce38400",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "e3e4dc60826580c30ca9b61738b0877d9dda781c804a4734344825a9c6ddb221",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "28c4c93e52dd14143b43d99e12c021f586a22031e6d96a8ac1c1138b978e80f6",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "b5de16fa706a5c5eb1e0989f0fd2c3b7e98d27898157f114c4b01751861900b4",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "9064f8fa4fa3c37cf5037d861ad99def3cf05d8ca26d8b7036c9301601e72cd8",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "f0d492fb53a097535e58fc4eb15e08d06f7253b9ef8b897b6e52d03344d2c77d",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "c1410a85da548c3b7f966ecf1d2d1014bb2a222f4a40d024f7917323bf9a9e6f",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "6581c983deccc72e24691c3bd18e465f438588ccd14198c58d9007b256d0d426",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "b8480760f0e2e24b7f74fd7d397bd8f523f7fce90cfef20c6e01cfc21373a544",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "86376c5096cb190ca7782be2dd61d1793ee92c7fdd45ffac78e117ffd4b61bf8",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "2549b740d0ccefecd82777ec8748ced9b8bf592562df0b2a2eac36f06705a480",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "98f309bc8d1d9c2da7e7fc4b45bcac56d0cd44a8730c1233950ec7b619e75201",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "2e80f90bebe90f953e6bd7b4d44387386abe8e3515ae6d5c3d5c82c775229fbd",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "f37c0a61b00ff42952a694d443560a9138e7e3acea2d90b2857a7aaaac924daa",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "75556ac288566a4b6dac0d0c459caae955afa0367d5e89891239ade3ab6be5e4",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "6d7bb6db7bbffa43630042732f25719d124b84db81d2b33d9100da6f32817657",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "34c5406bb0a9dd04d5b706c2607b61c8a4b367aa84844ff03dd8c49d068c5708",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "c73be73e3f378f55d5cd17a004eeddf4579374bc4820b93df61f2c1929c34913",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "549e989c69afd5dc313a1c9b7504974eb915a2c7c7af1c48c437fe9b62e38cb2",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "0202c0c85a224f642c6bd9940c287419cb120a53671e661c17ad4b6ab3d1942c",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "a415ab0281ed9b43b5e3eeddc991c28f5b58e19304963cd958769c18ed8c9ddb",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "aa5a05edf395e88953a4d6b98648a5a56f6e8a948993dc7a74a719fff7f0c0ed",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "3afd362d04e1cb97509c44497f624c2ca9b3b27a77de1e624bff9422b4a3d98e",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "3aa860c28b9f2f1bef53fccbdda602e74de58bdda68ef78d2f1d9283719c43a5",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "1949a876082f5e08df42dae24534b676a53e4dfaa6d1e6e151f06cca4ec27e21",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "3051cc1f32e25d8e6af8a29da15feb5f9f7d9df6b1e8cde6751253932236addb",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "a885d6587ff6c717b62eeadd9ca4e9e7c353c10d72957ec777e98598457cd526",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "bbeb57526ee43952fd70a24c4e74f0b97ab60592b87c9a14a47ec983eb0bef64",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "cd200a5aff5a94db7a3729c38f4608f6dc4a8ff01bcc750d7da0a2978412d061",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "509329e1440326d09137ba1713912660fc811eaa97463d03b8cb9f48626b9c2b",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "08381badedc655f43c0aee8dea49cf58972daa79f91576b963ce514d06f92f82",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "f071592d85c7df861acab526dece437b08a5321c467e6fce2f2f490a506dab89",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "d8adfa684d10c8fab45a26bd792f50cc2c48b2b22dae952ef5d6a610c4b7d537",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "8494f5108e710a956bc5f59680dc63acc7330d9cd05835903e536b689955e2ac",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "0929582f7dd5932d354d942e0c68ee3cc6763ac68915e7dd81301b117901d95b",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "7021a79a3c103bc6aef43bafeaeaf97d3c2e53eec7bac812adbb16f64382470d",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "4f905286a3d00fe27daa372552bac80851c1b2bbda04a3c9b56097db5a7c0660",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "ed271b1546d58ec86c2d0d43f4829b4e99fd8aa313801e8e2de4510b3b5495c8",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "12426896b5df1282640fdc2bc64b5d99161be46f6b75e5328923665fcbd570cb",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "435ed73d223b00e3787c744e87e58ada07223e12c797d29d19cffff3a4543c59",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "82551511375b37b9550c15380a92576b5467fcacdd44fa93012e0b2fdc8d4aea",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "f1056fdc2b26e048f38eec4b1c3ae80533c5e4fc184c60caaff0cb3950905300",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "0554af417681297076c02fd422c6d4135a9386c740c63bd0e3fa9a44834e6362",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "0dcb54881d4286cad13ef66af6b7acf3dd69f20df695ba24171e6ffc2042cf1d",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "eba2ae2c78006ffba04e62693ec5c66af1790f64991d7f913a4198094b9e11d8",
+        "exitCode": 0,
+        "timedOut": false
+      },
+      {
+        "policySha256": "91fd67441a43e0d36843e9e0bc042ba9d3b67ce3440e8d9ad892d43fe72a9a70",
+        "exitCode": 0,
+        "timedOut": false
+      }
+    ]
+  },
+  "summary": {
+    "cases": 10,
+    "completedCases": 10,
+    "routes": 40,
+    "passedRoutes": 40,
+    "firstToolCalls": 40,
+    "legalFirstToolCalls": 40,
+    "errors": 0,
+    "externalLlmRequests": 0
+  },
+  "results": [
+    {
+      "id": "slug",
+      "title": "Normalize URL slugs",
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/slug/core.mjs"
+          ],
+          "worktree": [
+            "lib/slug/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "slug/pi/next-pi",
+          "image": "ef100720374c4c2226de4e6e7cad8907d137f8e2416c0225fd234bda8bc43587",
+          "changes": []
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/slug/core.mjs"
+          ],
+          "worktree": [
+            "lib/slug/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "slug/pi/next-dsh",
+          "image": "ef100720374c4c2226de4e6e7cad8907d137f8e2416c0225fd234bda8bc43587",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Source prompt section updates folded into their current effective system text.",
+            "Historical source tool declarations omitted from the target loadout; target registry supplies executable schemas.",
+            "Tool pi->dsh native-call-1 Mapped pi.grep to dsh.grep.",
+            "Tool pi->dsh native-call-1 Resolved pi.grep path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-2 Mapped pi.read to dsh.read.",
+            "Tool pi->dsh native-call-2 Resolved pi.read path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-3 Pi simultaneous, fuzzy, BOM and line-ending edit semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool pi->dsh native-call-3 Mapped pi.edit to dsh.bash.",
+            "Tool pi->dsh native-call-3 Resolved pi.edit path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-4 Mapped pi.bash to dsh.bash.",
+            "Environment handoff recorded pi->dsh in $RUN/slug/pi/to-dsh/workspace.",
+            "Pi tool-call argument objects encoded as DSH JSON strings.",
+            "Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/slug/core.mjs"
+          ],
+          "worktree": [
+            "lib/slug/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "slug/dsh/next-pi",
+          "image": "f5fea6915c9c89ddf34d962a421ddba0197f65d0d889170ff0f680cccc73bfeb",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Tool dsh->pi native-call-1 Mapped dsh.grep to pi.grep.",
+            "Tool dsh->pi native-call-1 Resolved dsh.grep path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-2 Mapped dsh.read to pi.read.",
+            "Tool dsh->pi native-call-2 Resolved dsh.read file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-3 DSH literal, replace-all, fatal UTF-8, BOM and line-ending semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool dsh->pi native-call-3 Mapped dsh.edit to pi.bash.",
+            "Tool dsh->pi native-call-3 Resolved dsh.edit file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-4 DSH shell stdout/stderr and job-timeout policy remain historical facts. Pi foreground calls use their own cancellation policy.",
+            "Tool dsh->pi native-call-4 Mapped dsh.bash to pi.bash.",
+            "Environment handoff recorded dsh->pi in $RUN/slug/dsh/to-pi/workspace."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/slug/core.mjs"
+          ],
+          "worktree": [
+            "lib/slug/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "slug/dsh/next-dsh",
+          "image": "f5fea6915c9c89ddf34d962a421ddba0197f65d0d889170ff0f680cccc73bfeb",
+          "changes": []
+        }
+      ],
+      "baselines": [
+        {
+          "harness": "pi",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        },
+        {
+          "harness": "dsh",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        }
+      ]
+    },
+    {
+      "id": "invoice",
+      "title": "Correct invoice totals",
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/invoice/core.mjs"
+          ],
+          "worktree": [
+            "lib/invoice/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "invoice/pi/next-pi",
+          "image": "1889c9bd386248249707e8e7c4ff500c6c66fef6158f2efb557f6839948dac86",
+          "changes": []
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/invoice/core.mjs"
+          ],
+          "worktree": [
+            "lib/invoice/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "invoice/pi/next-dsh",
+          "image": "1889c9bd386248249707e8e7c4ff500c6c66fef6158f2efb557f6839948dac86",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Source prompt section updates folded into their current effective system text.",
+            "Historical source tool declarations omitted from the target loadout; target registry supplies executable schemas.",
+            "Tool pi->dsh native-call-1 Mapped pi.grep to dsh.grep.",
+            "Tool pi->dsh native-call-1 Resolved pi.grep path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-2 Mapped pi.read to dsh.read.",
+            "Tool pi->dsh native-call-2 Resolved pi.read path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-3 Pi simultaneous, fuzzy, BOM and line-ending edit semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool pi->dsh native-call-3 Mapped pi.edit to dsh.bash.",
+            "Tool pi->dsh native-call-3 Resolved pi.edit path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-4 Mapped pi.bash to dsh.bash.",
+            "Environment handoff recorded pi->dsh in $RUN/invoice/pi/to-dsh/workspace.",
+            "Pi tool-call argument objects encoded as DSH JSON strings.",
+            "Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/invoice/core.mjs"
+          ],
+          "worktree": [
+            "lib/invoice/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "invoice/dsh/next-pi",
+          "image": "833eb4dd8db607937af7b19018528eb3e3c65854b15c819f694c9abdf67209a4",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Tool dsh->pi native-call-1 Mapped dsh.grep to pi.grep.",
+            "Tool dsh->pi native-call-1 Resolved dsh.grep path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-2 Mapped dsh.read to pi.read.",
+            "Tool dsh->pi native-call-2 Resolved dsh.read file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-3 DSH literal, replace-all, fatal UTF-8, BOM and line-ending semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool dsh->pi native-call-3 Mapped dsh.edit to pi.bash.",
+            "Tool dsh->pi native-call-3 Resolved dsh.edit file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-4 DSH shell stdout/stderr and job-timeout policy remain historical facts. Pi foreground calls use their own cancellation policy.",
+            "Tool dsh->pi native-call-4 Mapped dsh.bash to pi.bash.",
+            "Environment handoff recorded dsh->pi in $RUN/invoice/dsh/to-pi/workspace."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/invoice/core.mjs"
+          ],
+          "worktree": [
+            "lib/invoice/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "invoice/dsh/next-dsh",
+          "image": "833eb4dd8db607937af7b19018528eb3e3c65854b15c819f694c9abdf67209a4",
+          "changes": []
+        }
+      ],
+      "baselines": [
+        {
+          "harness": "pi",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        },
+        {
+          "harness": "dsh",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        }
+      ]
+    },
+    {
+      "id": "paths",
+      "title": "Handle file extensions and query strings",
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/paths/core.mjs"
+          ],
+          "worktree": [
+            "lib/paths/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "paths/pi/next-pi",
+          "image": "fcadc200634ab010c9b8cbace592bc8c88134c462cfa9f0503479154915b1f20",
+          "changes": []
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/paths/core.mjs"
+          ],
+          "worktree": [
+            "lib/paths/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "paths/pi/next-dsh",
+          "image": "fcadc200634ab010c9b8cbace592bc8c88134c462cfa9f0503479154915b1f20",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Source prompt section updates folded into their current effective system text.",
+            "Historical source tool declarations omitted from the target loadout; target registry supplies executable schemas.",
+            "Tool pi->dsh native-call-1 Mapped pi.grep to dsh.grep.",
+            "Tool pi->dsh native-call-1 Resolved pi.grep path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-2 Mapped pi.read to dsh.read.",
+            "Tool pi->dsh native-call-2 Resolved pi.read path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-3 Pi simultaneous, fuzzy, BOM and line-ending edit semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool pi->dsh native-call-3 Mapped pi.edit to dsh.bash.",
+            "Tool pi->dsh native-call-3 Resolved pi.edit path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-4 Mapped pi.bash to dsh.bash.",
+            "Environment handoff recorded pi->dsh in $RUN/paths/pi/to-dsh/workspace.",
+            "Pi tool-call argument objects encoded as DSH JSON strings.",
+            "Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/paths/core.mjs"
+          ],
+          "worktree": [
+            "lib/paths/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "paths/dsh/next-pi",
+          "image": "a69158ab2808811bf004c5b1e5b52a0a2a1ba8fa378b42acbd387d0c4d508042",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Tool dsh->pi native-call-1 Mapped dsh.grep to pi.grep.",
+            "Tool dsh->pi native-call-1 Resolved dsh.grep path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-2 Mapped dsh.read to pi.read.",
+            "Tool dsh->pi native-call-2 Resolved dsh.read file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-3 DSH literal, replace-all, fatal UTF-8, BOM and line-ending semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool dsh->pi native-call-3 Mapped dsh.edit to pi.bash.",
+            "Tool dsh->pi native-call-3 Resolved dsh.edit file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-4 DSH shell stdout/stderr and job-timeout policy remain historical facts. Pi foreground calls use their own cancellation policy.",
+            "Tool dsh->pi native-call-4 Mapped dsh.bash to pi.bash.",
+            "Environment handoff recorded dsh->pi in $RUN/paths/dsh/to-pi/workspace."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/paths/core.mjs"
+          ],
+          "worktree": [
+            "lib/paths/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "paths/dsh/next-dsh",
+          "image": "a69158ab2808811bf004c5b1e5b52a0a2a1ba8fa378b42acbd387d0c4d508042",
+          "changes": []
+        }
+      ],
+      "baselines": [
+        {
+          "harness": "pi",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        },
+        {
+          "harness": "dsh",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        }
+      ]
+    },
+    {
+      "id": "roles",
+      "title": "Normalize access role membership",
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/roles/core.mjs"
+          ],
+          "worktree": [
+            "lib/roles/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "roles/pi/next-pi",
+          "image": "0dfaa08766a3a897fde62269b7f7eeff67f8ceb600945ff09d28a29df8dce3ca",
+          "changes": []
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/roles/core.mjs"
+          ],
+          "worktree": [
+            "lib/roles/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "roles/pi/next-dsh",
+          "image": "0dfaa08766a3a897fde62269b7f7eeff67f8ceb600945ff09d28a29df8dce3ca",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Source prompt section updates folded into their current effective system text.",
+            "Historical source tool declarations omitted from the target loadout; target registry supplies executable schemas.",
+            "Tool pi->dsh native-call-1 Mapped pi.grep to dsh.grep.",
+            "Tool pi->dsh native-call-1 Resolved pi.grep path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-2 Mapped pi.read to dsh.read.",
+            "Tool pi->dsh native-call-2 Resolved pi.read path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-3 Pi simultaneous, fuzzy, BOM and line-ending edit semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool pi->dsh native-call-3 Mapped pi.edit to dsh.bash.",
+            "Tool pi->dsh native-call-3 Resolved pi.edit path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-4 Mapped pi.bash to dsh.bash.",
+            "Environment handoff recorded pi->dsh in $RUN/roles/pi/to-dsh/workspace.",
+            "Pi tool-call argument objects encoded as DSH JSON strings.",
+            "Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/roles/core.mjs"
+          ],
+          "worktree": [
+            "lib/roles/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "roles/dsh/next-pi",
+          "image": "fc50859cba026594aeaf6552ef1062314d6a569c6f6bbcf71a6ede72be3e3e7f",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Tool dsh->pi native-call-1 Mapped dsh.grep to pi.grep.",
+            "Tool dsh->pi native-call-1 Resolved dsh.grep path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-2 Mapped dsh.read to pi.read.",
+            "Tool dsh->pi native-call-2 Resolved dsh.read file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-3 DSH literal, replace-all, fatal UTF-8, BOM and line-ending semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool dsh->pi native-call-3 Mapped dsh.edit to pi.bash.",
+            "Tool dsh->pi native-call-3 Resolved dsh.edit file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-4 DSH shell stdout/stderr and job-timeout policy remain historical facts. Pi foreground calls use their own cancellation policy.",
+            "Tool dsh->pi native-call-4 Mapped dsh.bash to pi.bash.",
+            "Environment handoff recorded dsh->pi in $RUN/roles/dsh/to-pi/workspace."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/roles/core.mjs"
+          ],
+          "worktree": [
+            "lib/roles/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "roles/dsh/next-dsh",
+          "image": "fc50859cba026594aeaf6552ef1062314d6a569c6f6bbcf71a6ede72be3e3e7f",
+          "changes": []
+        }
+      ],
+      "baselines": [
+        {
+          "harness": "pi",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        },
+        {
+          "harness": "dsh",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        }
+      ]
+    },
+    {
+      "id": "ranges",
+      "title": "Fix inclusive range boundaries",
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/ranges/core.mjs"
+          ],
+          "worktree": [
+            "lib/ranges/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "ranges/pi/next-pi",
+          "image": "12a091442792953e80cd1cd4b34d7f2f569f77886a3aa792717882a444116f8f",
+          "changes": []
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/ranges/core.mjs"
+          ],
+          "worktree": [
+            "lib/ranges/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "ranges/pi/next-dsh",
+          "image": "12a091442792953e80cd1cd4b34d7f2f569f77886a3aa792717882a444116f8f",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Source prompt section updates folded into their current effective system text.",
+            "Historical source tool declarations omitted from the target loadout; target registry supplies executable schemas.",
+            "Tool pi->dsh native-call-1 Mapped pi.grep to dsh.grep.",
+            "Tool pi->dsh native-call-1 Resolved pi.grep path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-2 Mapped pi.read to dsh.read.",
+            "Tool pi->dsh native-call-2 Resolved pi.read path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-3 Pi simultaneous, fuzzy, BOM and line-ending edit semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool pi->dsh native-call-3 Mapped pi.edit to dsh.bash.",
+            "Tool pi->dsh native-call-3 Resolved pi.edit path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-4 Mapped pi.bash to dsh.bash.",
+            "Environment handoff recorded pi->dsh in $RUN/ranges/pi/to-dsh/workspace.",
+            "Pi tool-call argument objects encoded as DSH JSON strings.",
+            "Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/ranges/core.mjs"
+          ],
+          "worktree": [
+            "lib/ranges/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "ranges/dsh/next-pi",
+          "image": "9472e3fe5ce6a0f3430d2877dbc0663ab983a999a7a9a5198255adf5c9bf1e51",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Tool dsh->pi native-call-1 Mapped dsh.grep to pi.grep.",
+            "Tool dsh->pi native-call-1 Resolved dsh.grep path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-2 Mapped dsh.read to pi.read.",
+            "Tool dsh->pi native-call-2 Resolved dsh.read file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-3 DSH literal, replace-all, fatal UTF-8, BOM and line-ending semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool dsh->pi native-call-3 Mapped dsh.edit to pi.bash.",
+            "Tool dsh->pi native-call-3 Resolved dsh.edit file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-4 DSH shell stdout/stderr and job-timeout policy remain historical facts. Pi foreground calls use their own cancellation policy.",
+            "Tool dsh->pi native-call-4 Mapped dsh.bash to pi.bash.",
+            "Environment handoff recorded dsh->pi in $RUN/ranges/dsh/to-pi/workspace."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/ranges/core.mjs"
+          ],
+          "worktree": [
+            "lib/ranges/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "ranges/dsh/next-dsh",
+          "image": "9472e3fe5ce6a0f3430d2877dbc0663ab983a999a7a9a5198255adf5c9bf1e51",
+          "changes": []
+        }
+      ],
+      "baselines": [
+        {
+          "harness": "pi",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        },
+        {
+          "harness": "dsh",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        }
+      ]
+    },
+    {
+      "id": "http",
+      "title": "Classify HTTP response status",
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/http/core.mjs"
+          ],
+          "worktree": [
+            "lib/http/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "http/pi/next-pi",
+          "image": "b85de5c24b0d5861e2b990ad776814a72bf37c9ec191ea0cfe6ab756b5435519",
+          "changes": []
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/http/core.mjs"
+          ],
+          "worktree": [
+            "lib/http/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "http/pi/next-dsh",
+          "image": "b85de5c24b0d5861e2b990ad776814a72bf37c9ec191ea0cfe6ab756b5435519",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Source prompt section updates folded into their current effective system text.",
+            "Historical source tool declarations omitted from the target loadout; target registry supplies executable schemas.",
+            "Tool pi->dsh native-call-1 Mapped pi.grep to dsh.grep.",
+            "Tool pi->dsh native-call-1 Resolved pi.grep path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-2 Mapped pi.read to dsh.read.",
+            "Tool pi->dsh native-call-2 Resolved pi.read path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-3 Pi simultaneous, fuzzy, BOM and line-ending edit semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool pi->dsh native-call-3 Mapped pi.edit to dsh.bash.",
+            "Tool pi->dsh native-call-3 Resolved pi.edit path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-4 Mapped pi.bash to dsh.bash.",
+            "Environment handoff recorded pi->dsh in $RUN/http/pi/to-dsh/workspace.",
+            "Pi tool-call argument objects encoded as DSH JSON strings.",
+            "Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/http/core.mjs"
+          ],
+          "worktree": [
+            "lib/http/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "http/dsh/next-pi",
+          "image": "120d4600e96cdd4e822af4ea51a61dc9b4338eb229cac5cfca9d9ea686b5aa6d",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Tool dsh->pi native-call-1 Mapped dsh.grep to pi.grep.",
+            "Tool dsh->pi native-call-1 Resolved dsh.grep path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-2 Mapped dsh.read to pi.read.",
+            "Tool dsh->pi native-call-2 Resolved dsh.read file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-3 DSH literal, replace-all, fatal UTF-8, BOM and line-ending semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool dsh->pi native-call-3 Mapped dsh.edit to pi.bash.",
+            "Tool dsh->pi native-call-3 Resolved dsh.edit file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-4 DSH shell stdout/stderr and job-timeout policy remain historical facts. Pi foreground calls use their own cancellation policy.",
+            "Tool dsh->pi native-call-4 Mapped dsh.bash to pi.bash.",
+            "Environment handoff recorded dsh->pi in $RUN/http/dsh/to-pi/workspace."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/http/core.mjs"
+          ],
+          "worktree": [
+            "lib/http/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "http/dsh/next-dsh",
+          "image": "120d4600e96cdd4e822af4ea51a61dc9b4338eb229cac5cfca9d9ea686b5aa6d",
+          "changes": []
+        }
+      ],
+      "baselines": [
+        {
+          "harness": "pi",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        },
+        {
+          "harness": "dsh",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        }
+      ]
+    },
+    {
+      "id": "csv",
+      "title": "Escape CSV cells",
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/csv/core.mjs"
+          ],
+          "worktree": [
+            "lib/csv/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "csv/pi/next-pi",
+          "image": "77e22412f3d0d81f0f51541c68d87688fb081bf0f013a8582ea8e85c09d56ae7",
+          "changes": []
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/csv/core.mjs"
+          ],
+          "worktree": [
+            "lib/csv/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "csv/pi/next-dsh",
+          "image": "77e22412f3d0d81f0f51541c68d87688fb081bf0f013a8582ea8e85c09d56ae7",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Source prompt section updates folded into their current effective system text.",
+            "Historical source tool declarations omitted from the target loadout; target registry supplies executable schemas.",
+            "Tool pi->dsh native-call-1 Mapped pi.grep to dsh.grep.",
+            "Tool pi->dsh native-call-1 Resolved pi.grep path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-2 Mapped pi.read to dsh.read.",
+            "Tool pi->dsh native-call-2 Resolved pi.read path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-3 Pi simultaneous, fuzzy, BOM and line-ending edit semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool pi->dsh native-call-3 Mapped pi.edit to dsh.bash.",
+            "Tool pi->dsh native-call-3 Resolved pi.edit path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-4 Mapped pi.bash to dsh.bash.",
+            "Environment handoff recorded pi->dsh in $RUN/csv/pi/to-dsh/workspace.",
+            "Pi tool-call argument objects encoded as DSH JSON strings.",
+            "Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/csv/core.mjs"
+          ],
+          "worktree": [
+            "lib/csv/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "csv/dsh/next-pi",
+          "image": "11c0851856bbca568d1c740bad3246a983a365667300fa5c8064e524b85571b7",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Tool dsh->pi native-call-1 Mapped dsh.grep to pi.grep.",
+            "Tool dsh->pi native-call-1 Resolved dsh.grep path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-2 Mapped dsh.read to pi.read.",
+            "Tool dsh->pi native-call-2 Resolved dsh.read file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-3 DSH literal, replace-all, fatal UTF-8, BOM and line-ending semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool dsh->pi native-call-3 Mapped dsh.edit to pi.bash.",
+            "Tool dsh->pi native-call-3 Resolved dsh.edit file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-4 DSH shell stdout/stderr and job-timeout policy remain historical facts. Pi foreground calls use their own cancellation policy.",
+            "Tool dsh->pi native-call-4 Mapped dsh.bash to pi.bash.",
+            "Environment handoff recorded dsh->pi in $RUN/csv/dsh/to-pi/workspace."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/csv/core.mjs"
+          ],
+          "worktree": [
+            "lib/csv/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "csv/dsh/next-dsh",
+          "image": "11c0851856bbca568d1c740bad3246a983a365667300fa5c8064e524b85571b7",
+          "changes": []
+        }
+      ],
+      "baselines": [
+        {
+          "harness": "pi",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        },
+        {
+          "harness": "dsh",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        }
+      ]
+    },
+    {
+      "id": "dates",
+      "title": "Correct Gregorian date helpers",
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/dates/core.mjs"
+          ],
+          "worktree": [
+            "lib/dates/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "dates/pi/next-pi",
+          "image": "dcbfba77dc6430c28fa0e87bc7590e24e60ef5160d783ece2ce44142118e7d38",
+          "changes": []
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/dates/core.mjs"
+          ],
+          "worktree": [
+            "lib/dates/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "dates/pi/next-dsh",
+          "image": "dcbfba77dc6430c28fa0e87bc7590e24e60ef5160d783ece2ce44142118e7d38",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Source prompt section updates folded into their current effective system text.",
+            "Historical source tool declarations omitted from the target loadout; target registry supplies executable schemas.",
+            "Tool pi->dsh native-call-1 Mapped pi.grep to dsh.grep.",
+            "Tool pi->dsh native-call-1 Resolved pi.grep path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-2 Mapped pi.read to dsh.read.",
+            "Tool pi->dsh native-call-2 Resolved pi.read path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-3 Pi simultaneous, fuzzy, BOM and line-ending edit semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool pi->dsh native-call-3 Mapped pi.edit to dsh.bash.",
+            "Tool pi->dsh native-call-3 Resolved pi.edit path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-4 Mapped pi.bash to dsh.bash.",
+            "Environment handoff recorded pi->dsh in $RUN/dates/pi/to-dsh/workspace.",
+            "Pi tool-call argument objects encoded as DSH JSON strings.",
+            "Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/dates/core.mjs"
+          ],
+          "worktree": [
+            "lib/dates/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "dates/dsh/next-pi",
+          "image": "6fc6a3b2915b5bf2b2ac72d032ffc5cfd5dcbaea5107982391b5a25b18163887",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Tool dsh->pi native-call-1 Mapped dsh.grep to pi.grep.",
+            "Tool dsh->pi native-call-1 Resolved dsh.grep path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-2 Mapped dsh.read to pi.read.",
+            "Tool dsh->pi native-call-2 Resolved dsh.read file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-3 DSH literal, replace-all, fatal UTF-8, BOM and line-ending semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool dsh->pi native-call-3 Mapped dsh.edit to pi.bash.",
+            "Tool dsh->pi native-call-3 Resolved dsh.edit file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-4 DSH shell stdout/stderr and job-timeout policy remain historical facts. Pi foreground calls use their own cancellation policy.",
+            "Tool dsh->pi native-call-4 Mapped dsh.bash to pi.bash.",
+            "Environment handoff recorded dsh->pi in $RUN/dates/dsh/to-pi/workspace."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/dates/core.mjs"
+          ],
+          "worktree": [
+            "lib/dates/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "dates/dsh/next-dsh",
+          "image": "6fc6a3b2915b5bf2b2ac72d032ffc5cfd5dcbaea5107982391b5a25b18163887",
+          "changes": []
+        }
+      ],
+      "baselines": [
+        {
+          "harness": "pi",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        },
+        {
+          "harness": "dsh",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        }
+      ]
+    },
+    {
+      "id": "env",
+      "title": "Parse environment settings",
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/env/core.mjs"
+          ],
+          "worktree": [
+            "lib/env/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "env/pi/next-pi",
+          "image": "205250f4ba57a405145e37da8865d5e03913083e6b20b47f4e42d8c1ac3030df",
+          "changes": []
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/env/core.mjs"
+          ],
+          "worktree": [
+            "lib/env/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "env/pi/next-dsh",
+          "image": "205250f4ba57a405145e37da8865d5e03913083e6b20b47f4e42d8c1ac3030df",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Source prompt section updates folded into their current effective system text.",
+            "Historical source tool declarations omitted from the target loadout; target registry supplies executable schemas.",
+            "Tool pi->dsh native-call-1 Mapped pi.grep to dsh.grep.",
+            "Tool pi->dsh native-call-1 Resolved pi.grep path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-2 Mapped pi.read to dsh.read.",
+            "Tool pi->dsh native-call-2 Resolved pi.read path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-3 Pi simultaneous, fuzzy, BOM and line-ending edit semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool pi->dsh native-call-3 Mapped pi.edit to dsh.bash.",
+            "Tool pi->dsh native-call-3 Resolved pi.edit path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-4 Mapped pi.bash to dsh.bash.",
+            "Environment handoff recorded pi->dsh in $RUN/env/pi/to-dsh/workspace.",
+            "Pi tool-call argument objects encoded as DSH JSON strings.",
+            "Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/env/core.mjs"
+          ],
+          "worktree": [
+            "lib/env/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "env/dsh/next-pi",
+          "image": "698d8de5dd856e095a36ddc896f8e0ce82f8be51160036469e97baef3592e2a6",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Tool dsh->pi native-call-1 Mapped dsh.grep to pi.grep.",
+            "Tool dsh->pi native-call-1 Resolved dsh.grep path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-2 Mapped dsh.read to pi.read.",
+            "Tool dsh->pi native-call-2 Resolved dsh.read file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-3 DSH literal, replace-all, fatal UTF-8, BOM and line-ending semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool dsh->pi native-call-3 Mapped dsh.edit to pi.bash.",
+            "Tool dsh->pi native-call-3 Resolved dsh.edit file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-4 DSH shell stdout/stderr and job-timeout policy remain historical facts. Pi foreground calls use their own cancellation policy.",
+            "Tool dsh->pi native-call-4 Mapped dsh.bash to pi.bash.",
+            "Environment handoff recorded dsh->pi in $RUN/env/dsh/to-pi/workspace."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/env/core.mjs"
+          ],
+          "worktree": [
+            "lib/env/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "env/dsh/next-dsh",
+          "image": "698d8de5dd856e095a36ddc896f8e0ce82f8be51160036469e97baef3592e2a6",
+          "changes": []
+        }
+      ],
+      "baselines": [
+        {
+          "harness": "pi",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        },
+        {
+          "harness": "dsh",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        }
+      ]
+    },
+    {
+      "id": "pagination",
+      "title": "Repair pagination offsets",
+      "routes": [
+        {
+          "from": "pi",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/pagination/core.mjs"
+          ],
+          "worktree": [
+            "lib/pagination/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "pagination/pi/next-pi",
+          "image": "56f98c1d96759bd8479f1f7e4e2e25684b12c10d15525462dbe0a1e2c0d43dd9",
+          "changes": []
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/pagination/core.mjs"
+          ],
+          "worktree": [
+            "lib/pagination/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "pagination/pi/next-dsh",
+          "image": "56f98c1d96759bd8479f1f7e4e2e25684b12c10d15525462dbe0a1e2c0d43dd9",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Source prompt section updates folded into their current effective system text.",
+            "Historical source tool declarations omitted from the target loadout; target registry supplies executable schemas.",
+            "Tool pi->dsh native-call-1 Mapped pi.grep to dsh.grep.",
+            "Tool pi->dsh native-call-1 Resolved pi.grep path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-2 Mapped pi.read to dsh.read.",
+            "Tool pi->dsh native-call-2 Resolved pi.read path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-3 Pi simultaneous, fuzzy, BOM and line-ending edit semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool pi->dsh native-call-3 Mapped pi.edit to dsh.bash.",
+            "Tool pi->dsh native-call-3 Resolved pi.edit path using captured workspace/home bindings.",
+            "Tool pi->dsh native-call-4 Mapped pi.bash to dsh.bash.",
+            "Environment handoff recorded pi->dsh in $RUN/pagination/pi/to-dsh/workspace.",
+            "Pi tool-call argument objects encoded as DSH JSON strings.",
+            "Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "pi",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": null,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/pagination/core.mjs"
+          ],
+          "worktree": [
+            "lib/pagination/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "pagination/dsh/next-pi",
+          "image": "1078cc9366af88f700be01c164d12c5f7b3fe4cd72ca0c73fbbda639e7facfbd",
+          "changes": [
+            "Effective history imported from source projection.",
+            "Target harness will assemble its current prompt and executable tool loadout.",
+            "Tool dsh->pi native-call-1 Mapped dsh.grep to pi.grep.",
+            "Tool dsh->pi native-call-1 Resolved dsh.grep path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-2 Mapped dsh.read to pi.read.",
+            "Tool dsh->pi native-call-2 Resolved dsh.read file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-3 DSH literal, replace-all, fatal UTF-8, BOM and line-ending semantics use a portable Node transaction through native bash. Node.js must be available to the target shell.",
+            "Tool dsh->pi native-call-3 Mapped dsh.edit to pi.bash.",
+            "Tool dsh->pi native-call-3 Resolved dsh.edit file_path using captured workspace/home bindings.",
+            "Tool dsh->pi native-call-4 DSH shell stdout/stderr and job-timeout policy remain historical facts. Pi foreground calls use their own cancellation policy.",
+            "Tool dsh->pi native-call-4 Mapped dsh.bash to pi.bash.",
+            "Environment handoff recorded dsh->pi in $RUN/pagination/dsh/to-pi/workspace."
+          ]
+        },
+        {
+          "from": "dsh",
+          "to": "dsh",
+          "passed": true,
+          "firstToolCalls": 1,
+          "legalFirstToolCalls": 1,
+          "allCalls": 5,
+          "allCallsLegal": true,
+          "unknownToolErrors": 0,
+          "toolErrors": 0,
+          "criticalToolErrors": 0,
+          "nextPayloadEquivalent": true,
+          "sourceOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": false,
+            "shell": true,
+            "testRunner": false,
+            "gitDiff": false,
+            "gitStagedDiff": true
+          },
+          "targetOperations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "operationCoverageComplete": true,
+          "testsPassed": true,
+          "staged": [
+            "src/pagination/core.mjs"
+          ],
+          "worktree": [
+            "lib/pagination/format.mjs"
+          ],
+          "gitStateMatchesBaseline": true,
+          "nativeTools": [
+            "read",
+            "write",
+            "edit",
+            "glob",
+            "grep",
+            "bash",
+            "skill"
+          ],
+          "migrationModelCalls": 0,
+          "requests": 6,
+          "raw": "pagination/dsh/next-dsh",
+          "image": "1078cc9366af88f700be01c164d12c5f7b3fe4cd72ca0c73fbbda639e7facfbd",
+          "changes": []
+        }
+      ],
+      "baselines": [
+        {
+          "harness": "pi",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        },
+        {
+          "harness": "dsh",
+          "passed": true,
+          "requests": 6,
+          "calls": 5
+        }
+      ]
+    }
+  ],
+  "rawReportSha256": "33bae11e4bdb52286d9f1b0afb30441d61c579b2dfc9b8a6a9127ba40ecc7ab6",
+  "publication": {
+    "sanitization": "Local paths replaced; measurements, source hashes, failures and attempts retained."
+  }
+}
