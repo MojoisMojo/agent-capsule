@@ -1,10 +1,13 @@
+import {requirePublicShare,type ShareOptions} from './share-audit.ts';
+import {withStoreActivity} from './store-activity.ts';
 import { existsSync } from 'node:fs';
 import { assertDistributionRef, hasVerified, incomingStore, publishIncoming, validateDistributionGraph } from './distribution.ts';
 import { Store } from './store.ts';
 import { batchSize, controlJson, defaultObjectBytes, objectBody, objectId, receiveObject, RegistryError } from './registry-wire.ts';
 export { serveRegistry, type RegistryServeOptions } from './registry-server.ts';
 
-export interface RegistryClientOptions {
+export interface RegistryClientOptions extends ShareOptions {
+  public?:boolean;
   token?: string;
   /** null means the destination ref must be absent. By default read it before copying. */
   expected?: string | null;
@@ -42,8 +45,13 @@ function jsonBody(method: string, data: unknown): RequestInit {
 }
 
 export async function pushRegistry(store: Store, imageOrRef: string, url: string, ref: string, options: RegistryClientOptions = {}) {
+  return withStoreActivity(store.root,()=> pushRegistryActive(store,imageOrRef,url,ref,options));
+}
+
+async function pushRegistryActive(store: Store, imageOrRef: string, url: string, ref: string, options: RegistryClientOptions = {}) {
   assertDistributionRef(ref);
   const image = objectId(store.resolve(imageOrRef));
+  if(options.public)requirePublicShare(store,image,options);
   const objects = validateDistributionGraph(store, image);
   const request = client(url, options.token);
   const before = await remoteRef(request, ref);
@@ -102,6 +110,10 @@ async function* inventory(response: Response) {
 }
 
 export async function pullRegistry(store: Store, remoteRefOrImage: string, url: string, localRef: string, options: RegistryClientOptions = {}) {
+  return withStoreActivity(store.root,()=> pullRegistryActive(store,remoteRefOrImage,url,localRef,options));
+}
+
+async function pullRegistryActive(store: Store, remoteRefOrImage: string, url: string, localRef: string, options: RegistryClientOptions = {}) {
   assertDistributionRef(localRef);
   const before = store.readRef(localRef);
   const expected = options.expected === undefined ? before : options.expected;

@@ -1,6 +1,11 @@
+import {codexId,codexSessionPath,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
+import {withStoreActivity} from './store-activity.ts';
+import {captureExternalServices} from './external-services.ts';
+import {attachRoot, bootstrapResources, overlay, type ConflictAction,type AttachReceipt} from './attach.ts';
+import {workspaceFilter, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
 import {platformTransition, appendPlatformNotice} from './platform.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync,rmdirSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Store, canonical } from './store.ts';
@@ -19,6 +24,8 @@ import {ToolProvenanceCollector} from './tool-provenance.ts';
 export interface SaveOptions {
   harness: Harness;
   runtime: string;
+  workspaceMode?: WorkspaceMode;
+  include?: string[];
   session: string;
   workspace: string;
   resources?: string;
@@ -40,9 +47,10 @@ export interface CaptureRecords {
   verifySource?: () => void;
 }
 
-type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'resources' | 'ref' | 'parent'>;
+type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'include'>;
 
 export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[] } {
+  if(options.harness==='codex')isolatedCodexDestination(store.root);
   const workspace = resolve(options.workspace);
   if (inside(workspace, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
@@ -75,7 +83,12 @@ export function saveCapture(store: Store, capture: Capture, options: CaptureOpti
 }
 
 export function saveCaptureRecords(store: Store, capture: CaptureRecords, options: CaptureOptions, verifySource?: () => void) {
+  return withStoreActivity(store.root,()=> saveCaptureRecordsActive(store,capture,options,verifySource));
+}
+
+function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options: CaptureOptions, verifySource?: () => void) {
   const cwd = resolve(options.workspace);
+  const externalServices = captureExternalServices(cwd);
   const expected = options.ref ? store.readRef(options.ref) : undefined;
   if (inside(cwd, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
@@ -129,24 +142,33 @@ export function saveCaptureRecords(store: Store, capture: CaptureRecords, option
   const header = cleanHeader.value as RecordValue;
   const dialect = provenance.finish(header.agentGoToolDialect);
   if (dialect !== undefined) header.agentGoToolDialect = dialect;
-  const workspaceId = snapshotTree(store, cwd, report);
-  const resourcesId = options.resources ? snapshotTree(store, resolve(options.resources), report, 'resources') : undefined;
-  const git = snapshotGit(store, cwd, report);
+  const mode = options.workspaceMode ?? 'full';
+  const include = workspaceFilter(mode,options.include);
+  const workspaceId = snapshotTree(store,cwd,report,'workspace', mode==='full'?undefined:include);
+  const resourcePath = options.resources ? resolve(options.resources) : undefined;
+  let resourcesId = resourcePath ? snapshotTree(store,resourcePath,report,'resources',mode==='full'?undefined:skillsOnly) : undefined;
+  if (mode==='none') {
+    const projectSkills = snapshotTree(store,cwd,report,'workspace',skillsOnly);
+    resourcesId = skillResources(store,projectSkills,resourcesId);
+  }
+  const git = mode==='full' ? snapshotGit(store,cwd,report) : undefined;
   verifySource?.();
   capture.verifySource?.();
   const policy = report.policyManifest ? store.putJson(report.policyManifest) : undefined;
   const image: Image = {
+    ...(externalServices?.length ? {externalServices} : {}),
     kind: 'image', version: 1, platform:{os:process.platform, arch:process.arch}, harness: capture.harness, harnessVersion: capture.harnessVersion, cwd,
-    ...(options.resources ? { resourceRoot: resolve(options.resources), resources: resourcesId } : {}),
+    ...(resourcesId ? { resourceRoot: mode!=='full' && (!resourcePath || resourcePath===cwd)?'/agent-go/resources':resourcePath!, resources: resourcesId } : {}),
+    ...(mode!=='full'?{workspaceMode:mode}:{}),
     workspace: workspaceId, native, ...(git ? { git } : {}), ...(policy ? {policy} : {}),
     view: { header: putView(cleanHeader.value), messages: viewMessages, model: putView(cleanModel.value) },
-    ...(options.parent ? { parent: store.resolve(options.parent) } : expected ? { parent: expected } : {}),
+    ...(mode!=='full'?{}:options.parent ? { parent: store.resolve(options.parent) } : expected ? { parent: expected } : {}),
     redactions: {count:report.count,excluded:report.excluded}, notes: capture.notes,
     ...(capture.leafId ? { leafId: capture.leafId } : {}),
   };
   if (image.parent) store.reachable(image.parent);
   let id = store.putJson(image);
-  if (expected) {
+  if (expected && mode==='full') {
     const previous = store.image(expected);
     const contentOnly = (value: Image) => canonical({ ...value, parent: undefined, branch: undefined });
     if (contentOnly(previous) === contentOnly(image)) id = expected;
@@ -157,6 +179,10 @@ export function saveCaptureRecords(store: Store, capture: CaptureRecords, option
 }
 
 export function fork(store: Store, imageOrRef: string, ref?: string) {
+  return withStoreActivity(store.root,()=> forkActive(store,imageOrRef,ref));
+}
+
+function forkActive(store: Store, imageOrRef: string, ref?: string) {
   const expected = ref ? store.readRef(ref) : undefined;
   const parent = store.resolve(imageOrRef);
   store.reachable(parent);
@@ -196,23 +222,39 @@ function encodeId(id: string): string {
 }
 
 export interface LoadOptions {
+  attach?: string;
+  onConflict?: ConflictAction;
+  onAttachRollback?: (undo:()=>void,commit:()=>void)=>void;
   rewriteBuiltins?: boolean;
   availableTargetTools?: readonly string[];
 }
 
 export function load(store: Store, imageOrRef: string, destination: string, target?: Harness, options: LoadOptions = {}) {
+  return withStoreActivity(store.root,()=> loadActive(store,imageOrRef,destination,target,options));
+}
+
+function loadActive(store: Store, imageOrRef: string, destination: string, target?: Harness, options: LoadOptions = {}) {
   const id = store.resolve(imageOrRef);
   store.reachable(id);
   const image = store.image(id);
   const into = resolve(destination);
   if (existsSync(into)) throw new Error('Destination already exists');
   const harness = target ?? image.harness;
-  if (!['pi', 'dsh'].includes(harness)) throw new Error('Unknown target harness');
-  const cwd = join(into, 'workspace');
+  if (!['pi', 'dsh', 'codex'].includes(harness)) throw new Error('Unknown target harness');
+  if(harness==='codex') {
+    isolatedCodexDestination(into);
+    if(options.attach)isolatedCodexDestination(options.attach);
+  }
+  const attached = options.attach ? attachRoot(options.attach,into,store.root) : undefined;
+  if (!attached && options.onConflict) throw new Error('--on-conflict requires --attach');
+  const cwd = attached ?? join(into, 'workspace');
   const resourceRoot = image.resourceRoot === image.cwd ? cwd : join(into, 'resources');
   const mappings: [string, string][] = [[image.cwd, cwd]];
   if (image.resourceRoot && image.resourceRoot !== image.cwd) mappings.push([image.resourceRoot, resourceRoot]);
   const sourceHead = store.json<RecordValue>(image.view.header);
+  if(image.harness==='codex' && harness==='codex' && typeof sourceHead.agentGoCodexHome==='string') {
+    mappings.push([sourceHead.agentGoCodexHome,join(into,'state','codex')]);
+  }
   const head = relocate(sourceHead, mappings) as RecordValue;
   const environment = sourceHead.agentGoEnvironment as RecordValue|undefined;
   const sourceHome = environment?.version===1&&typeof environment.home==='string'?environment.home:undefined;
@@ -228,16 +270,23 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
     };
     // Legacy v1 permitted arbitrarily large individual records. Their reader
     // remains bounded by that largest record, while new worker input has a limit.
-    for (const row of jsonLines(chunks(), Infinity)) yield relocate(row, mappings) as RecordValue;
+    let first=true;
+    for (const row of jsonLines(chunks(), image.harness==='codex'?undefined:Infinity)) {
+      if(image.harness==='codex')validateCodexRow(row,first);
+      first=false;
+      yield relocate(row, mappings) as RecordValue;
+    }
   };
   const probe = nativeRows();
   let nativeHeader: RecordValue;
   try {
     const first = probe.next();
-    if (first.done || !first.value.id) throw new Error('Image has no native session header');
+    if (first.done || !(image.harness === 'codex' ? validateCodexRow(first.value,true).id : first.value.id)) throw new Error('Image has no native session header');
     nativeHeader = first.value;
   } finally { probe.return(undefined); }
-  const sessionId = image.branch ?? String(nativeHeader.id);
+  const sourceId = String(image.harness === 'codex' ? (nativeHeader.payload as RecordValue).id : nativeHeader.id);
+  const requestedId = attached ? randomUUID() : image.branch ?? sourceId;
+  const sessionId = harness === 'codex' ? codexId(requestedId) : requestedId;
   const crossHarness = harness !== image.harness;
   const state = crossHarness ? foldMigrationState(nativeRows,image.harness,image.leafId) : undefined;
   const handoff: ToolHandoff | undefined = crossHarness ? {
@@ -261,7 +310,15 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
     let first = true;
     let leafFound = false;
     for (const row of nativeRows()) {
-      if (first) { row.id = sessionId; first = false; }
+      if (first) {
+        if (harness === 'codex') {
+          const metadata=row.payload as RecordValue;
+          if(metadata.id!==sessionId)metadata.forked_from_id=String(metadata.id);
+          metadata.id=sessionId;
+        }
+        else row.id = sessionId;
+        first = false;
+      }
       else if (row.id === image.leafId) leafFound = true;
       yield row;
     }
@@ -272,9 +329,13 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
     }
   };
   const sessionRelative = harness === 'pi' ? join('state', `${encodeId(sessionId)}.jsonl`)
+    : harness === 'codex' ? codexSessionPath(sessionId,(nativeHeader.payload as RecordValue|undefined)?.timestamp??nativeHeader.timestamp??nativeHeader.createdAt)
     : join('state', projectKey(cwd), encodeId(sessionId), 'session.v4.jsonl');
   const sessionPath = join(into, sessionRelative);
-  const recovery = { image: id, harness, platform, workspace: cwd, resources: image.resources ? resourceRoot : undefined,
+  const recovery = { image: id, directory:into, harness, platform, workspace: cwd,
+    activatedResources:[] as string[], attachReceipt:undefined as AttachReceipt|undefined, resources: image.resources ? resourceRoot : undefined,
+    ...(image.externalServices?.length ? {externalServices:image.externalServices} : {}),
+    ...(harness==='codex'?{codexHome:join(into,'state','codex'),resumeArgv:['codex','resume',sessionId]}:{}),
     session: sessionPath, sessionId, model, mappings, changes, redactions: image.redactions, notes: image.notes,
     ...(handoff ? {handoff,source:{harness:image.harness,image:id,store:store.root,cwd:image.cwd,
       archive:join(into,'source-native.jsonl'),...(image.leafId?{selectedLeaf:image.leafId}:{})}} : {}),
@@ -284,10 +345,14 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
   mkdirSync(staging, { mode: 0o700 });
   const directoryModes: [string,number][] = [];
   let applyingModes = false;
+  let installed:ReturnType<typeof overlay>|undefined;
+  let published=false,activationPending=false;
+  let reservation:ReturnType<typeof lstatSync>|undefined;
   try {
-    restoreTree(store, image.workspace, join(staging, 'workspace'), [], directoryModes);
-    if (image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
+    restoreTree(store,image.workspace,join(staging,'workspace'),image.workflow?mappings:[],directoryModes);
+    if (!attached && image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
     if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings, directoryModes);
+    recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached);
     if (crossHarness) {
       const archive = openSync(join(staging,'source-native.jsonl'),'wx',0o600);
       try {
@@ -315,15 +380,45 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
       for (const entry of manifest.entries) if (entry.action === 'reference') verifyReference(join(staging, 'workspace'), entry);
       writeFileSync(join(staging, 'policy-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', {mode:0o600,flag:'wx'});
     }
+    if (attached) {
+      installed=overlay(staging,attached,into,options.onConflict??'fail',recovery.activatedResources,new Map(directoryModes));
+      recovery.attachReceipt=installed.receipt;
+    }
     writeFileSync(join(staging, 'recovery.json'), `${JSON.stringify(recovery, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
     if (existsSync(into)) throw new Error('Destination appeared during restore');
     applyingModes = true;
-    for (const [path,mode] of [...directoryModes].reverse()) chmodSync(path,mode);
+    for (const [path,mode] of [...directoryModes].reverse()) if(!attached || !inside(join(staging,'workspace'),path))chmodSync(path,mode);
+    // Atomic mkdir reserves a previously absent pathname even if a competing
+    // loader completed its preflight at the same time. Rename can replace only
+    // this empty reservation, never an unrelated pre-existing empty directory.
+    mkdirSync(into,{mode:0o700});
+    reservation=lstatSync(into);
     renameSync(staging, into);
+    reservation=undefined;
+    published=true;
+    if(installed) {
+      rmSync(join(into,'workspace'),{recursive:true,force:true});
+      const state=installed;
+      if(options.onAttachRollback){
+        let settled=false;
+        const commit=()=>{if(!settled){settled=true;state.release();}};
+        options.onAttachRollback(()=>{
+          if(settled)return;
+          try{state.rollback(true);rmSync(into,{recursive:true,force:true});}finally{commit();}
+        },commit);
+        activationPending=true;
+      }
+    }
   } catch (error) {
-    if (applyingModes) for (const [path] of directoryModes) chmodSync(path,0o700);
+    if(reservation){
+      const found=lstatSync(into,{throwIfNoEntry:false});
+      if(found?.dev===reservation.dev&&found.ino===reservation.ino)rmdirSync(into);
+    }
+    installed?.rollback(published);
+    if (published) rmSync(into,{recursive:true,force:true});
+    if (!published && applyingModes) for (const [path] of directoryModes) chmodSync(path,0o700);
     rmSync(staging, { recursive: true, force: true });
     throw error;
-  }
+  }finally{if(!activationPending)installed?.release();}
   return recovery;
 }

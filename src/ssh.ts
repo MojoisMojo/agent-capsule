@@ -1,3 +1,4 @@
+import {withStoreActivity} from './store-activity.ts';
 import {spawn} from 'node:child_process';
 import {isIP} from 'node:net';
 import {isAbsolute, join} from 'node:path';
@@ -54,7 +55,7 @@ function validateOptions(raw: unknown): SSHOptions {
     if (options.expected !== null) hashField(options.expected);
   }
   if (options.into !== undefined) pathField(options.into);
-  if (options.target !== undefined && options.target !== 'pi' && options.target !== 'dsh') throw new Error('Unknown target harness');
+  if (options.target !== undefined && options.target !== 'pi' && options.target !== 'dsh' && options.target !== 'codex') throw new Error('Unknown target harness');
   if (options.loadOptions !== undefined) {
     const arg = options.loadOptions;
     if (!arg || typeof arg !== 'object' || Array.isArray(arg)
@@ -72,6 +73,10 @@ function hashList(value: unknown, limit: number) {
 }
 
 async function sendGraph(source: Store, imageOrRef: string, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
+  return withStoreActivity(source.root,()=> sendGraphActive(source,imageOrRef,reader,write));
+}
+
+async function sendGraphActive(source: Store, imageOrRef: string, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
   const image = source.resolve(imageOrRef);
   const ids = [...validateDistributionGraph(source, image)];
   await writeFrame(write, {op:'image', image, count:ids.length});
@@ -97,6 +102,10 @@ async function sendGraph(source: Store, imageOrRef: string, reader: FrameReader,
 }
 
 async function receiveGraph(target: Store, options: SSHOptions, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
+  return withStoreActivity(target.root,()=> receiveGraphActive(target,options,reader,write));
+}
+
+async function receiveGraphActive(target: Store, options: SSHOptions, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
   const expected = options.expected !== undefined ? options.expected : options.ref ? target.readRef(options.ref) : undefined;
   const imageFrame = await reader.frame('image');
   const image = hashField(imageFrame.image);

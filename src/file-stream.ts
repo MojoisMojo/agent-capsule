@@ -168,6 +168,15 @@ function* fileChunks(store: Store, file: FileNode): Generator<Buffer> {
   for (const id of file.chunks) yield* verifiedObject(store, id);
 }
 
+export function relocateFileNode(store:Store,id:string,mappings:[string,string][]) {
+  const file=store.json<FileNode>(id);
+  if(!mappings.length||!utf8(fileChunks(store,file)))return id;
+  const source=encode(relocateTextChunks(decode(fileChunks(store,file)),mappings));
+  const chunks:string[]=[];
+  for(const chunk of contentDefinedChunks(source))chunks.push(store.put(chunk));
+  return store.putJson({...file,chunks});
+}
+
 export function restoreFile(store: Store, file: FileNode, path: string, mappings: [string, string][] = []): void {
   const temporary = join(dirname(path), `.agent-go-file-${randomUUID()}`);
   const descriptor = openSync(temporary, 'wx', 0o600);

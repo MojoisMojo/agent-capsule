@@ -1,3 +1,5 @@
+import {requirePublicShare,type ShareOptions} from './share-audit.ts';
+import {withStoreActivity} from './store-activity.ts';
 import {randomUUID} from 'node:crypto';
 import {closeSync, createReadStream, fsyncSync, linkSync, openSync, unlinkSync} from 'node:fs';
 import {dirname, join} from 'node:path';
@@ -8,8 +10,13 @@ import {Store} from './store.ts';
 
 const MAGIC = Buffer.from('AGB1\r\n\x1a\n', 'ascii');
 
-export async function createBundle(store: Store, imageOrRef: string, output: string, baseRef?: string) {
+export async function createBundle(store: Store, imageOrRef: string, output: string, baseRef?: string, options:ShareOptions & {public?:boolean}={}) {
+  return withStoreActivity(store.root,()=> createBundleActive(store,imageOrRef,output,baseRef,options));
+}
+
+async function createBundleActive(store: Store, imageOrRef: string, output: string, baseRef?: string, options:ShareOptions & {public?:boolean}={}) {
   const image = store.resolve(imageOrRef);
+  if(options.public)requirePublicShare(store,image,options);
   const graph = validateDistributionGraph(store, image);
   const base = baseRef === undefined ? null : store.resolve(baseRef);
   const baseGraph = base ? validateDistributionGraph(store, base) : new Set<string>();
@@ -29,6 +36,10 @@ export async function createBundle(store: Store, imageOrRef: string, output: str
 }
 
 export async function unbundle(store: Store, input: string, options: {ref?:string;expected?:string|null} = {}) {
+  return withStoreActivity(store.root,()=> unbundleActive(store,input,options));
+}
+
+async function unbundleActive(store: Store, input: string, options: {ref?:string;expected?:string|null} = {}) {
   if (options.ref !== undefined) assertDistributionRef(options.ref);
   if (options.expected !== undefined && !options.ref) throw new Error('Expected version requires a target ref');
   const expected = options.expected !== undefined ? options.expected : options.ref ? store.readRef(options.ref) : undefined;

@@ -1,3 +1,5 @@
+import {parseArgs} from 'node:util';
+import {workflowFlags,workflowHelp,workflowSettings,runWorkflowCommand} from '../workflow.ts';
 import {nativeSSHTransfer} from '../../src/ssh.ts';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -15,6 +17,7 @@ const help = [
   '/go fork <name> <new-directory>',
   '/go sync <image-or-name> <target-store-or-ssh-uri>',
   '/go migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh]',
+  workflowHelp,
   '/go status',
   'Use --store <directory> with any command. Quote paths containing spaces.',
   'Load/migrate accept --target-tools name,name and --no-tool-rewrite for dialect debugging.',
@@ -58,35 +61,14 @@ function words(text: string): string[] {
 }
 
 function parse(text: string, cwd: string) {
-  const args: string[] = [];
-  let store = process.env.AGENT_GO_STORE ?? join(homedir(), '.agent-go', 'store');
-  let resources: string | undefined;
-  let target: 'pi' | 'dsh' | undefined;
-  let estimateCAS = false;
-  let rewriteBuiltins = true;
-  let availableTargetTools: string[] | undefined;
-  const tokens = words(text);
-  for (let index = 0; index < tokens.length; index++) {
-    const token = tokens[index];
-    if (token === '--no-tool-rewrite') rewriteBuiltins = false;
-    else if (token === '--target-tools') {
-      const value = tokens[++index];
-      if (!value || value.startsWith('--')) throw new Error('--target-tools requires comma-separated names.');
-      availableTargetTools = value.split(',').map(name=>name.trim());
-    } else if (token === '--estimate-cas') estimateCAS = true;
-    else if (token === '--target') {
-      const value = tokens[++index];
-      if (value !== 'pi' && value !== 'dsh') throw new Error('--target must be pi or dsh.');
-      target = value;
-    } else if (token === '--store' || token === '--resources') {
-      const value = tokens[++index];
-      if (!value || value.startsWith('--')) throw new Error(`${token} requires a directory.`);
-      if (token === '--store') store = directory(cwd, value);
-      else resources = directory(cwd, value);
-    } else if (token.startsWith('--')) throw new Error(`Unknown option ${token}`);
-    else args.push(token);
-  }
-  return { args, store: new Store(directory(cwd, store)), resources, target, estimateCAS, rewriteBuiltins, availableTargetTools };
+  const {positionals:args,values}=parseArgs({args:words(text),allowPositionals:true,options:{
+    ...workflowFlags, store:{type:'string'},resources:{type:'string'},target:{type:'string'},'estimate-cas':{type:'boolean'},
+    'no-tool-rewrite':{type:'boolean'},'target-tools':{type:'string'},
+  }});
+  if(values.target!==undefined && values.target!=='pi' && values.target!=='dsh')throw new Error('--target must be pi or dsh.');
+  return {args,values,store:new Store(directory(cwd,values.store??process.env.AGENT_GO_STORE??join(homedir(),'.agent-go','store'))),
+    resources:values.resources?directory(cwd,values.resources):undefined,target:values.target,estimateCAS:!!values['estimate-cas'],
+    rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',').map(name=>name.trim())};
 }
 
 function requireArguments(args: string[], count: number): void {
@@ -137,7 +119,7 @@ export default function agentGo(pi: ExtensionAPI): void {
     description: 'Save, continue, fork and transfer your Agent Go workspace',
     handler: async (text, ctx) => {
       try {
-        const { args, store, resources, target, estimateCAS, rewriteBuiltins, availableTargetTools } = parse(text, ctx.cwd);
+        const { args, values, store, resources, target, estimateCAS, rewriteBuiltins, availableTargetTools } = parse(text, ctx.cwd);
         const action = args.shift() ?? 'help';
         if (resources && !['save', 'fork', 'plan'].includes(action)) {
           throw new Error('--resources is supported by save, fork and plan.');
@@ -154,6 +136,9 @@ export default function agentGo(pi: ExtensionAPI): void {
           }
           return {rewriteBuiltins,availableTargetTools:availableTargetTools??(selected==='pi'?active:undefined)};
         };
+        const settings=workflowSettings(action,values,value=>directory(ctx.cwd,value));
+        const workflow=runWorkflowCommand(store,action,args,values,settings.save,value=>directory(ctx.cwd,value));
+        if(workflow!==undefined){ctx.ui.notify(workflow,'info');return;}
         if (action === 'help') {
           requireArguments(args, 0);
           ctx.ui.notify(help, 'info');
@@ -179,7 +164,7 @@ export default function agentGo(pi: ExtensionAPI): void {
           if (action === 'fork' && existsSync(directory(ctx.cwd, args[1]))) throw new Error('Choose a new destination directory.');
           const state = await capture(pi, ctx);
           const saved = saveCaptureRecords(store, state, {
-            session: ctx.sessionManager.getSessionFile() ?? '', workspace: ctx.cwd, resources,
+            session: ctx.sessionManager.getSessionFile() ?? '', workspace: ctx.cwd, resources,...settings.save,
             ...(action === 'save' ? { ref: args[0], parent: store.readRef(args[0]) ?? undefined } : {}),
           });
           if (action === 'save') {
@@ -196,14 +181,22 @@ export default function agentGo(pi: ExtensionAPI): void {
           return;
         }
         if (action === 'load') {
-          requireArguments(args, 2);
+          requireArguments(args, settings.attach?1:2);
           await ctx.waitForIdle();
           if (ctx.hasPendingMessages()) throw new Error('Wait for queued messages to finish before loading.');
-          const restored = load(store, args[0], directory(ctx.cwd, args[1]), 'pi',loadOptions('pi'));
-          const result = await ctx.switchSession(restored.session, {
-            withSession: async fresh => { fresh.ui.notify(`Continued ${args[0]} in ${restored.workspace}${restored.platform.notice ? '\n'+restored.platform.notice : ''}`, 'info'); },
+          let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
+          const restored = load(store,args[0],settings.destination??directory(ctx.cwd,args[1]),'pi',{
+            ...loadOptions('pi'),attach:settings.attach,onConflict:settings.onConflict,onAttachRollback:(rollback,accept)=>{undo=rollback;commit=accept;},
           });
-          if (result.cancelled) ctx.ui.notify(`Restored at ${restored.session}. Session switch was cancelled.`, 'warning');
+          try {
+            const result=await ctx.switchSession(restored.session,{
+              withSession:async fresh=>{fresh.ui.notify(`Continued ${args[0]} in ${restored.workspace}${restored.platform.notice ? '\n'+restored.platform.notice : ''}`,'info');},
+            });
+            if(result.cancelled){
+              undo?.();
+              ctx.ui.notify(undo?'Session switch cancelled. Attach rolled back.':`Restored at ${restored.session}. Session switch was cancelled.`,'warning');
+            }else commit?.();
+          }catch(error){undo?.();throw error;}
           return;
         }
         if (action === 'sync' || action === 'migrate') {

@@ -1,0 +1,155 @@
+import type {RecordValue} from '../src/types.ts';
+import {afterEach,expect,test} from 'bun:test';
+import {execFileSync} from 'node:child_process';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {captureCodexSpool,codexFromView,codexId,codexRecord,CODEX_VERSION} from '../src/codex-rollout.ts';
+import {rowsFromFile} from '../src/session-io.ts';
+import {translateBuiltinCall} from '../src/tool-dialects.ts';
+import {validateNativeStream} from '../src/json-admission.ts';
+
+const roots:string[]=[];
+function dir(){const d=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'codex-rollout-'));roots.push(d);return d;}
+afterEach(()=>{for(const d of roots.splice(0))rmSync(d,{recursive:true,force:true});});
+const meta=()=>codexRecord('session_meta',{id:codexId('test'),cwd:'/work',originator:'codex_exec',timestamp:'2000-01-01T00:00:00Z',cli_version:CODEX_VERSION});
+const txt=(text:string)=>({type:'message',role:'user',content:[{type:'input_text',text}]});
+function spool(rows:unknown[]){
+  const root=dir(),file=join(root,'rollout.jsonl'),out=join(root,'spool');mkdirSync(out);
+  writeFileSync(file,rows.map(v=>JSON.stringify(v)+'\n').join(''));
+  return captureCodexSpool(file,out);
+}
+test('Codex rejects unknown versions, sensitive state transitions and incomplete call lifecycles',()=>{
+  const h=meta();(h.payload as any).cli_version='999.9.9';
+  expect(()=>spool([h])).toThrow('CODEX_UNSUPPORTED_VERSION');
+  expect(()=>validateNativeStream([Buffer.from(JSON.stringify(h)+'\n')],'codex')).toThrow('CODEX_UNSUPPORTED_VERSION');
+  expect(()=>spool([meta(),codexRecord('event_msg',{type:'thread_rolled_back',num_turns:1})])).toThrow('CODEX_UNSUPPORTED_EVENT');
+  expect(()=>spool([meta(),codexRecord('response_item',{type:'unknown_runtime_item'})])).toThrow('CODEX_UNSUPPORTED_RESPONSE_ITEM');
+  expect(()=>spool([meta(),codexRecord('response_item',{type:'function_call',name:'exec_command',call_id:'call',arguments:'{'})])).toThrow('CODEX_MALFORMED_ARGUMENTS');
+  expect(()=>spool([meta(),codexRecord('response_item',{type:'function_call',name:'exec_command',call_id:'call',arguments:'{}'})])).toThrow('CODEX_UNFLUSHED_TURN');
+});
+test('Codex effective projection resets at replacement_history, native retains source bytes and reasoning envelope',()=>{
+  const reason={type:'reasoning',summary:[{type:'summary_text',text:'Brief summary'}],encrypted_content:'fixture-ciphertext'};
+  const data=spool([meta(),codexRecord('response_item',txt('before compact')),codexRecord('compacted',{message:'summary',replacement_history:[txt('replacement'),reason]})]);
+  const messages=[...rowsFromFile(data.messagesPath)];
+  expect(messages.map(row=>row.content[0].text??row.content[0].thinking)).toEqual(['replacement','Brief summary']);
+  expect(readFileSync(data.nativePath,'utf8')).toContain('before compact');
+  const regenerated=[...codexFromView(messages,'/target',codexId('test'),[])];
+  expect(regenerated.at(-1)?.payload).toEqual(reason);
+});
+test('multi-file Codex patch converts add, delete, anchor, repeated contexts, EOF and move to receiver-native operations',()=>{
+  const root=dir();
+  for(const target of ['pi','dsh'] as const){
+    const cwd=join(root,target);mkdirSync(cwd);
+    writeFileSync(join(cwd,'old.txt'),'first\nvalue\nsecond\nvalue\nending\n');
+    writeFileSync(join(cwd,'delete.txt'),'obsolete\n');
+    const patch='*** Begin Patch\n*** Add File: greeting.txt\n+hello\n*** Update File: old.txt\n*** Move to: nested/new.txt\n@@ second\n-value\n+replacement\n@@\n-ending\n+done\n*** End of File\n*** Delete File: delete.txt\n*** End Patch';
+    const map=translateBuiltinCall('codex',target,'apply_patch',{input:patch});
+    expect(map.calls.map(call=>call.name)).toEqual(['write','bash','bash']);
+    for(const call of map.calls) {
+      if(call.name==='write')writeFileSync(join(cwd,String(call.args.path??call.args.file_path)),String(call.args.content));
+      else execFileSync('/bin/sh',['-c',String(call.args.command)],{cwd});
+    }
+    expect(readFileSync(join(cwd,'nested','new.txt'),'utf8')).toBe('first\nvalue\nsecond\nreplacement\ndone\n');
+    expect(readFileSync(join(cwd,'greeting.txt'),'utf8')).toBe('hello\n');
+    expect(existsSync(join(cwd,'old.txt'))).toBe(false);
+    expect(existsSync(join(cwd,'delete.txt'))).toBe(false);
+  }
+});
+test('reverse edit, read and search become Codex exec_command; stateful terminals remain recorded',()=>{
+  expect(translateBuiltinCall('pi','codex','edit',{path:'a.txt',edits:[{oldText:'a',newText:'b'}]}).calls[0].name).toBe('exec_command');
+  expect(translateBuiltinCall('dsh','codex','read',{file_path:'a.txt',offset:2,limit:1}).calls[0].args.cmd).toContain('2,2p');
+  expect(translateBuiltinCall('dsh','codex','grep',{pattern:'TODO'}).calls[0].args.cmd).toContain('rg');
+  expect(translateBuiltinCall('codex','pi','write_stdin',{session_id:22,chars:'more'}).category).toBe('unmappable');
+});
+
+test('Codex live exec_command preserves explicit shell and accepts native empty or null option fields',()=>{
+  const args={cmd:'git status --short',workdir:'/work',shell:'zsh',login:false,tty:false,
+    max_output_tokens:2048,yield_time_ms:1000,justification:'',prefix_rule:[],sandbox_permissions:'use_default'};
+  const mapped=translateBuiltinCall('codex','dsh','exec_command',args);
+  expect(mapped.calls).toEqual([{name:'bash',args:{description:'Imported Codex command',workdir:'/work',command:"'zsh' '-c' 'git status --short'"}}]);
+  const nullable=Object.fromEntries(Object.keys(args).map(key=>[key,key==='cmd'?args.cmd:null]));
+  expect(translateBuiltinCall('codex','pi','exec_command',nullable).calls[0].args).toEqual({command:args.cmd});
+});
+
+test('Codex distillation uses submitted user turns, physically prunes native history, and creates an isolated UUID',async()=>{
+  const {save,load}=await import('../src/image.ts');
+  const {Store}=await import('../src/store.ts');
+  const {distill}=await import('../src/distill.ts');
+  const {auditShare}=await import('../src/share-audit.ts');
+  const root=dir(),workspace=join(root,'workspace'),file=join(root,'input.jsonl');
+  mkdirSync(workspace);writeFileSync(join(workspace,'draft.txt'),'private-fixture');
+  const resp=(value:any)=>codexRecord('response_item',value);
+  const evt=(type:string,fields={})=>codexRecord('event_msg',{type,...fields});
+  const source=meta();(source.payload as Record<string,any>).cwd=workspace;
+  const answer=(text:string)=>resp({type:'message',role:'assistant',content:[{type:'output_text',text}]});
+  const rows=[source,evt('task_started'),resp(txt('private-fixture environment')),resp(txt('use a short title')),evt('user_message',{message:'use a short title'}),
+    resp({type:'reasoning',summary:[],encrypted_content:'private-fixture'}),answer('Use four words.'),evt('task_complete'),
+    evt('task_started'),resp(txt('private-fixture scratch')),evt('user_message',{message:'private-fixture scratch'}),answer('private-fixture debug'),evt('task_complete')];
+  writeFileSync(file,rows.map(row=>JSON.stringify(row)+'\n').join(''));
+  const store=new Store(join(root,'store'));
+  const original=save(store,{harness:'codex',session:file,runtime:'',workspace}).image;
+  const template=distill(store,original,{turns:'1',workspaceMode:'none'});
+  expect(template.sourceTurns).toBe(2);expect(template.selectedTurns).toEqual([1]);
+  expect(auditShare(store,template.image,{denyTerms:['private-fixture']}).passed).toBe(true);
+  const recovery=load(store,template.image,join(root,'recovered'),'codex');
+  expect(recovery.sessionId).not.toBe((source.payload as any).id);
+  const restored=readFileSync(recovery.session,'utf8');
+  expect(restored).toContain('Use four words.');expect(restored).not.toContain('private-fixture');
+  const replayed=spool([...rowsFromFile(recovery.session)]);
+  expect([...rowsFromFile(replayed.messagesPath)].length).toBe(2);
+});
+
+test('a linked parent cannot redirect a Codex receiver into the active home',async()=>{
+  const {isolatedCodexDestination}=await import('../src/codex-rollout.ts');
+  const {symlinkSync}=await import('node:fs');
+  const root=dir(),protectedHome=join(root,'protected'),link=join(root,'alias'),previous=process.env.CODEX_HOME;
+  mkdirSync(protectedHome);symlinkSync(protectedHome,link);
+  try{
+    process.env.CODEX_HOME=protectedHome;
+    expect(()=>isolatedCodexDestination(join(link,'new','recovery'))).toThrow('isolated');
+    expect(()=>isolatedCodexDestination(join(root,'isolated'))).not.toThrow();
+  }finally{if(previous===undefined)delete process.env.CODEX_HOME;else process.env.CODEX_HOME=previous;}
+});
+
+test('overlapping Codex call batches reach Pi and DSH as one assistant followed by every result',async()=>{
+  const {convertSessionRows}=await import('../src/convert-stream.ts');
+  const call=(id:string)=>({role:'assistant',content:[{type:'toolCall',id,name:'exec_command',arguments:{cmd:'ls'}}]});
+  const output=(id:string)=>({role:'toolResult',toolName:'exec_command',toolCallId:id,content:[{type:'text',text:'ok'}],isError:false});
+  const input=[call('a'),call('b'),output('b'),call('c'),output('a'),output('c')];
+  for(const target of ['pi','dsh'] as const){
+    const rows=[...convertSessionRows({},input,{},target,'/work','test',[],{sourceHarness:'codex'})];
+    const messages=target==='pi'?rows.filter(row=>row.type==='message').map(row=>row.message as any):
+      rows.filter(row=>row.type==='assistant/message'||row.type==='tool/result').map(row=>(row.data as any).message);
+    const [assistant,...following]=messages;
+    expect(assistant.content.map((b:any)=>b.id)).toEqual(['a','b','c']);
+    expect(following.slice(0,3).map(row=>row.toolCallId)).toEqual(['b','a','c']);
+    expect(following[3].role).toBe('assistant');
+  }
+});
+
+test('a source-only result inside a mixed parallel group never interrupts target calls',async()=>{
+  const {convertSessionRows}=await import('../src/convert-stream.ts');
+  const assistant:RecordValue={role:'assistant',content:[
+    {type:'toolCall',id:'keep',name:'exec_command',arguments:{cmd:'ls'}},
+    {type:'toolCall',id:'host',name:'write_stdin',arguments:{session_id:1}}]};
+  const result=(id:string)=>({role:'toolResult',toolCallId:id,toolName:id,content:[{type:'text',text:'done'}],isError:false});
+  const rows=[...convertSessionRows({},[assistant,result('host'),result('keep')],{},'pi','/tmp/work','demo',[],{sourceHarness:'codex'})];
+  const messages=rows.filter(row=>row.type==='message').map(row=>row.message as any);
+  expect(messages.slice(0,2).map(row=>row.role)).toEqual(['assistant','toolResult']);
+  expect(messages[1].toolCallId).toBe('keep');
+  expect(JSON.stringify(messages[0])).toContain('Historical write_stdin result');
+});
+
+test('Codex bootstraps captured Pi skills into its native root and preserves the receiver override',async()=>{
+  const {bootstrapResources}=await import('../src/attach.ts');
+  const root=dir(),project=join(root,'workspace'),student=join(root,'student');
+  const local=join(project,'.pi','skills','reviewer');
+  mkdirSync(local,{recursive:true});writeFileSync(join(local,'SKILL.md'),'source skill');
+  expect(bootstrapResources(undefined,project,'codex')).toEqual(['.agents/skills/reviewer']);
+  expect(readFileSync(join(project,'.agents','skills','reviewer','SKILL.md'),'utf8')).toBe('source skill');
+  const existing=join(student,'.agents','skills','reviewer');
+  mkdirSync(existing,{recursive:true});writeFileSync(join(existing,'SKILL.md'),'target priority');
+  expect(bootstrapResources(undefined,project,'codex',student)).toEqual([]);
+  expect(readFileSync(join(existing,'SKILL.md'),'utf8')).toBe('target priority');
+});

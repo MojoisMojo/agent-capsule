@@ -30,8 +30,9 @@ export function collectStore(store:Store,options:{pruneIncoming?:boolean;dryRun?
     const expired:string[]=[], garbage:string[]=[], incoming:string[]=[];
     for (const ref of children(join(store.root,'refs'))) {
       const path=join(store.root,'refs',ref);
-      if (!lstatSync(path).isFile() || ref.endsWith('.lock') || ref.endsWith('.tmp')) throw new Error('Resolve pending or invalid refs before collection');
-      const root=readFileSync(path,'utf8').trim();assertHash(root);
+      if (!lstatSync(path).isFile()) throw new Error('Invalid store reference');
+      const root=readFileSync(path,'utf8').trim();
+      if(!/^[a-f0-9]{64}$/.test(root))throw new Error('Resolve pending or invalid refs before collection');
       for (const id of store.reachable(root)) reachable.add(id);
     }
     for (const kind of ['upload','download'] as const) {

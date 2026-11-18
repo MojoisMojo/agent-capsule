@@ -1,3 +1,4 @@
+import {workflowFlags,workflowHelp,workflowSettings,runWorkflowCommand} from '../workflow.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import {nativeSSHTransfer} from '../../src/ssh.ts';
 import { homedir } from 'node:os';
@@ -32,6 +33,7 @@ const HELP = `Agent Go — carry your working conversation to another workspace.
 /go fork <new-ref> <new-directory>
 /go sync <ref-or-image> <target-store-or-ssh-uri>
 /go migrate <ref-or-image> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh]
+${workflowHelp}
 /go status
 Every command accepts --store <directory>. Relative paths use this session's workspace.
 Load/migrate accept --target-tools name,name and --no-tool-rewrite for dialect debugging.
@@ -195,11 +197,11 @@ async function prepareImportedCheckpoint(ctx:Context,agent:Agent,recovery:Recove
     if(todos!==null)agent.session.append('todo/write',{todos});
     agent.session.append('turn/end',{turn,reason:{kind:'completed'}});
     recovery.changes.push('Target DSH envelope initialized through public model preparation and prompt/tool assembly in a closed local checkpoint turn; no model dispatch occurred.');
-    writeFileSync(join(dirname(recovery.workspace),'recovery.json'),JSON.stringify(recovery,null,2)+'\n',{mode:0o600});
+    writeFileSync(join(recovery.directory,'recovery.json'),JSON.stringify(recovery,null,2)+'\n',{mode:0o600});
   }finally{toolSet.dispose();}
 }
 
-async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): Promise<string> {
+async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, receivingAgent?:Agent): Promise<string> {
   signal.throwIfAborted();
   const rows = rowsFromFile(recovery.session)[Symbol.iterator]();
   const { type, ...sourceHeader } = rows.next().value as RecordValue;
@@ -225,7 +227,8 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): 
     ? selectedPreset.data.agentPreset : header.agentPreset;
   if (presetId && !presets) throw new Error(`Install the DSH preset ${presetId} before loading this image`);
   if (presets) await presets.resolve(presetId);
-  const model = recovery.model;
+  const selection=recovery.handoff?receivingAgent?.model.current():undefined;
+  const model = selection?{...recovery.model,provider:selection.provider,model:selection.model,reasoningEffort:selection.reasoningEffort}:recovery.model;
   const handle = await ctx.agents.create({
     sessionId, seed: events, inheritedEventCount,
     meta: {
@@ -253,7 +256,7 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): 
     await handle.dispose();
     throw error;
   }
-  writeFileSync(join(dirname(recovery.workspace), 'agent-go-session.json'),
+  writeFileSync(join(recovery.directory, 'agent-go-session.json'),
     `${JSON.stringify({ sessionId, workspace: recovery.workspace }, null, 2)}\n`, { mode: 0o600 });
   return `Open session ${sessionId} from DSH Sessions to continue.\nWorkspace ${recovery.workspace}\nRecovery ${recovery.session}${recovery.platform.notice ? '\n'+recovery.platform.notice : ''}`;
 }
@@ -261,7 +264,7 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): 
 export async function execute(ctx: Context, invocation: CommandInvocation): Promise<CommandResult> {
   try {
     const { positionals, values } = parseArgs({ args: words(invocation.rawInput), allowPositionals: true,
-      options: { store: { type: 'string' }, resources: { type: 'string' }, target: { type: 'string' }, 'estimate-cas':{type:'boolean'},
+      options: { ...workflowFlags, store: { type: 'string' }, resources: { type: 'string' }, target: { type: 'string' }, 'estimate-cas':{type:'boolean'},
         'target-tools':{type:'string'},'no-tool-rewrite':{type:'boolean'} } });
     const [command = 'help', ...args] = positionals;
     const agent = invocation.agent;
@@ -269,7 +272,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     const path = (value: string) => value === '~' ? homedir()
       : resolve(cwd, value.startsWith('~/') ? join(homedir(), value.slice(2)) : value);
     const store = new Store(path(values.store ?? process.env.AGENT_GO_STORE ?? join(homedir(), '.agent-go', 'store')));
-    const counts: Record<string, [number, number]> = { help: [0, 0], plan: [0, 0], status: [0, 0], save: [0, 1], load: [2, 2], fork: [2, 2], sync: [2, 2], migrate: [3, 3] };
+    const counts: Record<string, [number, number]> = { help: [0, 0], plan: [0, 0], status: [0, 0], save: [0, 1], load: [values.attach?1:2, values.attach?1:2], distill:[2,2], inspect:[1,1], diff:[2,2], 'audit-share':[1,1], store:[1,1], fork: [2, 2], sync: [2, 2], migrate: [3, 3] };
     const count = counts[command];
     if (!count || args.length < count[0] || args.length > count[1]) throw new Error(HELP);
     if (values.resources && !['save', 'fork', 'plan'].includes(command)) throw new Error('--resources is available with save, fork and plan');
@@ -292,6 +295,9 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
       }
       return {rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:requested??available};
     };
+    const settings=workflowSettings(command,values,path);
+    const workflow=runWorkflowCommand(store,command,args,values,settings.save,path);
+    if(workflow!==undefined)return {kind:'success',text:workflow};
     if (command === 'help') return { kind: 'success', text: HELP };
     if (command === 'plan') {
       const plan = planWorkspace({workspace: cwd, store:store.root, estimateCAS:!!values['estimate-cas'], ...(values.resources ? {resources: path(values.resources)} : {})});
@@ -305,7 +311,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
       const saved = await agent.runMaintenance(async () => {
         const captured = await capture(ctx, agent, invocation.signal);
         invocation.signal.throwIfAborted();
-        return saveCaptureRecords(store, captured, { session: `dsh:${agent.id}`, workspace: cwd,
+        return saveCaptureRecords(store, captured, { session: `dsh:${agent.id}`, workspace: cwd,...settings.save,
           ...(values.resources ? { resources: path(values.resources) } : {}),
           ...(command === 'save' ? { ref: args[0] ?? String(agent.id) } : {}) });
       });
@@ -313,7 +319,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
       const branch = fork(store, saved.image);
       store.publish(args[0], branch.image, null);
       const recovery = load(store, branch.image, path(args[1]), 'dsh',await loadOptions('dsh'));
-      return { kind: 'success', text: await activate(ctx, recovery, invocation.signal) };
+      return { kind: 'success', text: await activate(ctx, recovery, invocation.signal,agent) };
     }
     if ((command === 'sync' || command === 'migrate') && args[1].includes('://')) {
       const selected = values.target ?? 'dsh';
@@ -338,11 +344,17 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
       destination = args[2];
     }
     // Every activation owns a new branch and cannot collide with its live source.
-    image = fork(source, image).image;
-    const recovery = load(source, image, path(destination), target,await loadOptions(target));
-    const text = target === 'dsh' ? await activate(ctx, recovery, invocation.signal)
-      : `Ready for Pi\nWorkspace ${recovery.workspace}\nSession ${recovery.session}\nUse Pi's /go load with image ${image} from store ${source.root}.`;
-    return { kind: 'success', text };
+    if(!settings.attach)image = fork(source, image).image;
+    let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
+    const recovery = load(source,image,settings.destination??path(destination),target,{
+      ...await loadOptions(target),attach:settings.attach,onConflict:settings.onConflict,onAttachRollback:(rollback,accept)=>{undo=rollback;commit=accept;},
+    });
+    try{
+      const text = target === 'dsh' ? await activate(ctx, recovery, invocation.signal,agent)
+        : `Ready for Pi\nWorkspace ${recovery.workspace}\nSession ${recovery.session}\nUse Pi's /go load with image ${image} from store ${source.root}.`;
+      commit?.();return {kind:'success',text};
+    }catch(error){undo?.();throw error;}
+
   } catch (error) {
     return { kind: 'error', text: error instanceof Error ? error.message : String(error) };
   }
@@ -350,6 +362,6 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
 
 export function apply(ctx: Context): void {
   ctx.commands.register({ name: 'go', description: 'Save, open, fork and carry an Agent Go conversation',
-    input: { hint: 'plan | save | load | fork | sync | migrate | status | help' },
+    input: { hint: 'plan | save | distill | load | fork | sync | migrate | inspect | diff | audit-share | store gc | status | help' },
     handler: invocation => execute(ctx, invocation) });
 }

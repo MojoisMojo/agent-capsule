@@ -1,3 +1,5 @@
+import {withStoreActivity} from './store-activity.ts';
+import {validateExternalServices} from './external-services.ts';
 // Distribution admission is shared by HTTP, SSH and offline packages.
 import {existsSync, linkSync, mkdirSync, statSync} from 'node:fs';
 import {dirname, join} from 'node:path';
@@ -123,12 +125,13 @@ export function validateDistributionGraph(store: Store, root: string): Set<strin
     if (images.has(id)) throw new Error('Cyclic image history');
     images.add(id);
     const image: Image = json<Image>(id);
-    if (image?.kind !== 'image' || image.version !== 1 || !['pi','dsh'].includes(image.harness)
+    if (image?.kind !== 'image' || image.version !== 1 || !['pi','dsh','codex'].includes(image.harness)
         || typeof image.harnessVersion !== 'string' || typeof image.cwd !== 'string' || !image.cwd
         || !Array.isArray(image.native) || !image.native.length || !record(image.view) || !Array.isArray(image.view.messages)
         || !Array.isArray(image.notes) || !image.notes.every(note=>typeof note==='string')
         || !image.redactions || !Number.isSafeInteger(image.redactions.count) || image.redactions.count<0 || !Array.isArray(image.redactions.excluded))
       throw new Error('Invalid distribution image');
+    if (image.externalServices !== undefined) validateExternalServices(image.externalServices);
     if (image.platform !== undefined && (!record(image.platform)
         || ![image.platform.os,image.platform.arch].every(value=>typeof value==='string' && /^[a-z0-9_]{1,24}$/.test(value)))) throw new Error('Invalid source platform');
     if (!image.redactions.excluded.every(path=>typeof path==='string') || image.leafId !== undefined && typeof image.leafId !== 'string') throw new Error('Invalid image metadata');
@@ -168,6 +171,10 @@ export function incomingGraph(target: Store, root: string): Set<string> {
 }
 
 export function publishIncoming(target: Store, root: string, ref?: string, expected?: string|null) {
+  return withStoreActivity(target.root,()=> publishIncomingActive(target,root,ref,expected));
+}
+
+function publishIncomingActive(target: Store, root: string, ref?: string, expected?: string|null) {
   if (expected !== undefined && ref === undefined) throw new Error('Expected version requires a target ref');
   if (ref !== undefined) assertDistributionRef(ref);
   if (expected !== undefined && expected !== null) assertHash(expected);

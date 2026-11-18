@@ -1,3 +1,4 @@
+import {withStoreActivity} from './store-activity.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, renameSync, openSync, closeSync, readSync, writeSync, fstatSync, statSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -53,6 +54,10 @@ export class Store {
   }
 
   put(bytes: Uint8Array): string {
+    return withStoreActivity(this.root,()=>this.putActive(bytes));
+  }
+
+  private putActive(bytes: Uint8Array): string {
     const id = createHash('sha256').update(bytes).digest('hex');
     const path = this.objectPath(id);
     if (existsSync(path)) { this.get(id); return id; }
@@ -73,6 +78,10 @@ export class Store {
 
   /** Copy and hash a file using fixed payload buffers before publishing its object. */
   putFile(source: string, expectedHash?: string): string {
+    return withStoreActivity(this.root,()=>this.putFileActive(source,expectedHash));
+  }
+
+  private putFileActive(source: string, expectedHash?: string): string {
     const directory = join(this.root,'tmp');
     mkdirSync(directory,{recursive:true});
     const temp = join(directory,`${randomUUID()}.tmp`);
@@ -149,6 +158,10 @@ export class Store {
   }
 
   publish(name: string, id: string, expected?: string | null): void {
+    return withStoreActivity(this.root,()=>this.publishActive(name,id,expected));
+  }
+
+  private publishActive(name: string, id: string, expected?: string | null): void {
     assertName(name);
     this.reachable(id);
     this.commitGraph(id, name, expected, () => {});
@@ -156,6 +169,10 @@ export class Store {
 
   /** Serialize insertion of an already validated graph with every CAS ref writer. */
   commitGraph(id: string, name: string | undefined, expected: string | null | undefined, insert: () => void): void {
+    return withStoreActivity(this.root,()=>this.commitGraphActive(id,name,expected,insert));
+  }
+
+  private commitGraphActive(id: string, name: string | undefined, expected: string | null | undefined, insert: () => void): void {
     assertHash(id);
     if (name !== undefined) assertName(name);
     this.refTransaction(() => {
@@ -184,6 +201,7 @@ export class Store {
     return this.refTransaction(() => {
       const path=join(this.root,'refs',`${name}.lock`);
       if(!existsSync(path))return {name,removed:false,state:'absent'};
+      if(/^[a-f0-9]{64}$/.test(readFileSync(path,'utf8').trim()))return {name,removed:false,state:'named-ref'};
       const status=lockOwner(path);
       if(status.state==='active')throw new Error('Ref lock owner is still active');
       if(status.state==='unknown'&&!forceUnknown)throw new Error('Unknown legacy lock owner; inspect and use --force-unknown explicitly');
@@ -225,7 +243,7 @@ export class Store {
 
   image(id: string): Image {
     const image = this.json<Image>(id);
-    if (image.kind !== 'image' || image.version !== 1 || !['pi', 'dsh'].includes(image.harness)
+    if (image.kind !== 'image' || image.version !== 1 || !['pi', 'dsh', 'codex'].includes(image.harness)
       || typeof image.cwd !== 'string' || !Array.isArray(image.native) || !image.view
       || !Array.isArray(image.view.messages)) throw new Error('Unsupported image format');
     return image;
@@ -279,6 +297,10 @@ export class Store {
 }
 
 export function sync(source: Store, target: Store, imageOrRef: string, ref?: string) {
+  return withStoreActivity(source.root,()=> withStoreActivity(target.root,()=> syncActive(source,target,imageOrRef,ref)));
+}
+
+function syncActive(source: Store, target: Store, imageOrRef: string, ref?: string) {
   const expected = ref ? target.readRef(ref) : undefined;
   const id = source.resolve(imageOrRef);
   const objects = source.reachable(id);

@@ -87,7 +87,7 @@ export function planTree(root: string, largeFileBytes: number, scope: 'workspace
     largeFiles: files.filter(file => file.bytes >= largeFileBytes)};
 }
 
-export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[]; policyManifest?:PolicyManifest }, scope: TreeScope = 'workspace'): string {
+export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[]; policyManifest?:PolicyManifest }, scope: TreeScope = 'workspace', include?: (path:string)=>boolean): string {
   const absoluteRoot = resolve(root);
   const selected = selectedPaths(absoluteRoot, scope);
   const policy=scope==='workspace'?loadPolicy(absoluteRoot):undefined;
@@ -97,6 +97,7 @@ export function snapshotTree(store: Store, root: string, report: { count: number
     for (const name of readdirSync(directory).sort()) {
       const path = join(directory, name);
       const local = relative(absoluteRoot, path).split('\\').join('/');
+      if (include && !include(local)) continue;
       const before = lstatSync(path);
       const reason=exclusionReason(name,scope)??(selected&&!selected.has(local)?'git-selection':undefined);
       if(policy){
@@ -121,7 +122,7 @@ export function snapshotTree(store: Store, root: string, report: { count: number
     return store.putJson({ kind: 'tree', mode:statSync(directory).mode & 0o777, entries } satisfies TreeNode);
   };
   const tree=visit(absoluteRoot);
-  if(policy){
+  if(policy && !include){
     const manifest=createPolicyManifest(absoluteRoot,decisions,policy);
     for(const contract of manifest.rebuilds)for(const lock of contract.locks){
       const decision=decisions.find(entry=>entry.path===lock.path);

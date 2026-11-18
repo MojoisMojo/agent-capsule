@@ -11,26 +11,40 @@ import { assertHash, Store, sync } from './store.ts';
 import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
 import { scrubText } from './paths.ts';
+import {collectStore} from './gc.ts';
+import {defaultAttachDestination,type ConflictAction} from './attach.ts';
+import {distill} from './distill.ts';
+import {inspectImage,diffImages} from './inspect.ts';
+import {auditShare,readDenyTerms} from './share-audit.ts';
+import {withBundle} from './bundle-view.ts';
+import {preflightExternal} from './external-services.ts';
+import type {WorkspaceMode} from './workspace-mode.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
 
 const help = `Agent Go — deterministic agent migration
 
 agent-go plan --workspace DIR [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--store DIR]
-agent-go save --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID]
-agent-go load IMAGE --store DIR --into DIR [--target pi|dsh] [--target-tools NAMES] [--no-tool-rewrite]
+agent-go save --harness pi|dsh|codex [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
+agent-go load IMAGE --store DIR --into DIR [--target pi|dsh|codex] [--target-tools NAMES] [--no-tool-rewrite]
 agent-go fork IMAGE --store DIR [--ref NAME]
 agent-go serve --store DIR [--host 127.0.0.1] [--port 8787]
-agent-go push IMAGE --store DIR --to HTTP_URL [--ref NAME] [--expected SHA|absent]
+agent-go push IMAGE --store DIR --to HTTP_URL [--ref NAME] [--expected SHA|absent] [--public] [--deny-terms FILE]
 agent-go pull IMAGE --from HTTP_URL --store DIR [--ref NAME] [--expected SHA|absent]
-agent-go clone IMAGE --from HTTP_URL --store DIR --into DIR [--target pi|dsh] [--ref NAME]
-agent-go bundle create IMAGE --store DIR -o FILE [--base IMAGE]
+agent-go clone IMAGE --from HTTP_URL --store DIR --into DIR [--target pi|dsh|codex] [--ref NAME]
+agent-go bundle create IMAGE --store DIR -o FILE [--base IMAGE] [--public] [--deny-terms FILE]
 agent-go bundle unbundle FILE --store DIR [--ref NAME] [--expected SHA|absent]
 agent-go sync IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) [--ref NAME]
-agent-go migrate IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target pi|dsh]
-agent-go sync --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
-agent-go migrate --harness pi|dsh --runtime SOURCE --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target pi|dsh]
-agent-go inspect IMAGE --store DIR
+agent-go migrate IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target pi|dsh|codex]
+agent-go sync --harness pi|dsh|codex [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
+agent-go migrate --harness pi|dsh|codex [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target pi|dsh|codex]
+agent-go distill IMAGE --store DIR [--ref NAME] [--workspace-mode skeleton|none|full] [--include PATH ...] [--leaf ID] [--turns 1,3-5] [--max-tool-output-bytes N]
+agent-go load IMAGE --store DIR --attach PROJECT [--into SIDECAR] [--target pi|dsh|codex] [--on-conflict fail|backup|skip-workspace]
+agent-go inspect IMAGE|FILE.agb [--store DIR]
+agent-go diff LEFT RIGHT --store DIR
+agent-go audit-share IMAGE|FILE.agb [--store DIR] [--deny-terms FILE]
+agent-go preflight-external IMAGE --store DIR --bindings FILE
+agent-go store gc --store DIR [--prune-incoming] [--dry-run]
 agent-go rebuild --recovery FILE --sandbox
 agent-go store fsck --store DIR
 agent-go store unlock NAME --store DIR [--force-unknown]
@@ -43,8 +57,10 @@ The agenti command remains available as a compatibility alias.
 
 try {
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
+  for(const key of ['prune-incoming','dry-run','public'])options[key]={type:'boolean'};
+  options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
-  for (const key of ['host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools']) {
+  for (const key of ['workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools']) {
     options[key] = { type: 'string' };
   }
   const { values, positionals } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options });
@@ -59,14 +75,23 @@ try {
   const optional = (name: string) => typeof values[name] === 'string' ? values[name] as string : undefined;
   const harness = (name: string): Harness | undefined => {
     const value = optional(name);
-    if (value !== undefined && value !== 'pi' && value !== 'dsh') throw new Error(`Invalid --${name}`);
+    if (value !== undefined && value !== 'pi' && value !== 'dsh' && value !== 'codex') throw new Error(`Invalid --${name}`);
     return value;
   };
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
   if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','migrate','clone'].includes(command)) {
     throw new Error('--no-tool-rewrite and --target-tools apply to load and migrate');
   }
-  const loadOptions = {rewriteBuiltins:!values['no-tool-rewrite'],
+  if(values.public && command!=='push' && !(command==='bundle' && argument==='create'))throw new Error('--public applies to push or bundle create');
+  if(optional('deny-terms')&&!values.public&&command!=='audit-share')throw new Error('--deny-terms requires audit-share or --public');
+  const shareOptions={public:!!values.public,denyTerms:optional('deny-terms')?readDenyTerms(required('deny-terms')):undefined};
+  const mode=optional('workspace-mode') as WorkspaceMode|undefined;
+  if(mode&&!['full','skeleton','none'].includes(mode))throw new Error('Invalid workspace mode');
+  const include=values.include as string[]|undefined;
+  const conflict=optional('on-conflict') as ConflictAction|undefined;
+  if(conflict&&!['fail','backup','skip-workspace'].includes(conflict))throw new Error('Invalid attach conflict action');
+  if((conflict||values.attach)&&(command!=='load'||!values.attach))throw new Error('Overlay options require load --attach');
+  const loadOptions = {attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
     ...(optional('target-tools')?{availableTargetTools:optional('target-tools')!.split(',').map(name=>name.trim())}:{})};
   if(command==='rebuild') {
     if(!values.sandbox)throw new Error('Explicit --sandbox is required to execute rebuild declarations');
@@ -78,6 +103,12 @@ try {
       estimateCAS:!!values['estimate-cas'],store:optional('store'),
       ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }), null, 2));
     process.exit(0);
+  }
+  if((command==='audit-share'||command==='inspect') && argument?.endsWith('.agb')&&existsSync(argument)){
+    const result=await withBundle(argument,optional('store')?new Store(required('store')):undefined,(store,id)=>
+      command==='inspect'?inspectImage(store,id):auditShare(store,id,shareOptions));
+    console.log(JSON.stringify(result,null,2));
+    process.exit('passed' in result && !result.passed?1:0);
   }
   const storePath = required('store');
   if (storePath.includes('://')) throw new Error('--store is a local directory. Set the endpoint with --from or --to');
@@ -95,7 +126,7 @@ try {
     const selectedHarness = harness('harness');
     if (!selectedHarness) throw new Error('Missing --harness');
     return {
-      harness: selectedHarness, runtime: required('runtime'), session: resolve(required('session')),
+      harness: selectedHarness, workspaceMode:mode,include,runtime: selectedHarness==='codex'?(optional('runtime')??''):required('runtime'), session: resolve(required('session')),
       workspace: required('workspace'), resources: optional('resources'), ref: optional('ref'),
       parent: optional('parent'), view: optional('view'), leaf: optional('leaf'),
     };
@@ -116,7 +147,7 @@ try {
       result = server.counters;
       break;
     }
-    case 'push': result = await pushRegistry(store,image(),required('to'),distributionRef(),{token,expected}); break;
+    case 'push': result = await pushRegistry(store,image(),required('to'),distributionRef(),{token,expected,...shareOptions}); break;
     case 'pull':
     case 'clone': {
       const into = command === 'clone' ? required('into') : undefined;
@@ -129,19 +160,21 @@ try {
     case 'bundle': {
       const operand = positionals[2];
       if (!operand) throw new Error('Bundle create requires an image; unbundle requires an input file');
-      if (argument === 'create') result = await createBundle(store,operand,required('output'),optional('base'));
+      if (argument === 'create') result = await createBundle(store,operand,required('output'),optional('base'),shareOptions);
       else if (argument === 'unbundle') result = await unbundle(store,operand,{ref:optional('ref'),expected});
       else throw new Error('Use bundle create or bundle unbundle');
       break;
     }
     case 'store': {
-      if(argument==='fsck') {const report=store.fsck();result=report;if(!report.valid)process.exitCode=1;}
+      if(argument==='gc')result=collectStore(store,{pruneIncoming:!!values['prune-incoming'],dryRun:!!values['dry-run']});
+      else if(argument==='fsck') {const report=store.fsck();result=report;if(!report.valid)process.exitCode=1;}
       else if(argument==='unlock') {if(!positionals[2])throw new Error('Ref name is required');result=store.unlock(positionals[2],!!values['force-unknown']);}
-      else throw new Error('Use store fsck or store unlock');
+      else throw new Error('Use store fsck, store gc or store unlock');
       break;
     }
     case 'save': result = save(store, capture()); break;
-    case 'load': result = load(store, image(), required('into'), harness('target'),loadOptions); break;
+    case 'distill': result=distill(store,image(),{ref:optional('ref'),workspaceMode:mode,include,turns:optional('turns'),leaf:optional('leaf'),maxToolOutputBytes:optional('max-tool-output-bytes')===undefined?undefined:Number(required('max-tool-output-bytes'))});break;
+    case 'load': result = load(store, image(), optional('into')??(values.attach?defaultAttachDestination(required('attach')):required('into')), harness('target'),loadOptions); break;
     case 'fork': result = fork(store, image(), optional('ref')); break;
     case 'sync': {
       const from = optional('from');
@@ -223,7 +256,10 @@ try {
       }
       break;
     }
-    case 'inspect': result = store.image(store.resolve(image())); break;
+    case 'inspect': result=inspectImage(store,image());break;
+    case 'diff': if(!positionals[2])throw new Error('Two image selectors are required');result=diffImages(store,image(),positionals[2]);break;
+    case 'audit-share': {const report=auditShare(store,image(),shareOptions);result=report;if(!report.passed)process.exitCode=1;break;}
+    case 'preflight-external': result=await preflightExternal(store,image(),required('bindings'));break;
     default: throw new Error(`Unknown command ${command}`);
   }
   console.log(JSON.stringify(result, null, 2));
