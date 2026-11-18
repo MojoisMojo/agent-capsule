@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {captureCodexSpool,codexFromView,codexId,codexRecord,CODEX_VERSION} from '../src/codex-rollout.ts';
 import {rowsFromFile} from '../src/session-io.ts';
-import {translateBuiltinCall} from '../src/tool-dialects.ts';
+import {translateBuiltinCall,translateBuiltinResult} from '../src/tool-dialects.ts';
 import {validateNativeStream} from '../src/json-admission.ts';
 
 const roots:string[]=[];
@@ -55,6 +55,45 @@ test('multi-file Codex patch converts add, delete, anchor, repeated contexts, EO
     expect(existsSync(join(cwd,'old.txt'))).toBe(false);
     expect(existsSync(join(cwd,'delete.txt'))).toBe(false);
   }
+});
+test('Codex literal heredoc envelopes honor native grammar, source-specific environments and aggregate outcomes',()=>{
+  const body='*** Begin Patch\n*** Add File: x.txt\n+text\n*** Delete File: y.txt\n*** End Patch';
+  for(const target of ['pi','dsh'] as const){
+    const baseline=translateBuiltinCall('codex',target,'apply_patch',{input:body});
+    for(const delimiter of ['EOF',"'EOF'",'"EOF"']){
+      const input='<<'+delimiter+'\n'+body+'\nEOF';
+      const mapped=translateBuiltinCall('codex',target,'apply_patch',{input});
+      expect(mapped.calls).toEqual(baseline.calls);
+      const content=[{type:'text',text:'fixture result body, including whitespace\n'}];
+      for(const isError of [false,true]){
+        const result=translateBuiltinResult(mapped,content,isError);
+        expect(result.content).toEqual(content);
+        if(isError)expect(result.audit.join(' ')).toContain('without assigning outcomes');
+      }
+    }
+    expect(()=>translateBuiltinCall('codex',target,'apply_patch',{input:'<<CUSTOM\n'+body+'\nCUSTOM'})).toThrow('Invalid Codex patch envelope');
+    const scoped=translateBuiltinCall('codex',target,'apply_patch',{input:body.replace('*** Add File:', '*** Environment ID: fixture-remote\n*** Add File:')});
+    expect(scoped.category).toBe('unmappable');expect(scoped.calls).toEqual([]);
+    expect(scoped.audit.join(' ')).toContain('environment ID');
+    expect(scoped.visibleText).toContain('fixture-remote');
+  }
+});
+
+test('public share audit detects text confined to a Codex group result without echoing it',async()=>{
+  const {save}=await import('../src/image.ts');
+  const {Store}=await import('../src/store.ts');
+  const {auditShare}=await import('../src/share-audit.ts');
+  const root=dir(),cwd=join(root,'workspace'),session=join(root,'session.jsonl');
+  mkdirSync(cwd);const h=meta();(h.payload as any).cwd=cwd;
+  const term='DUMMY_PRIVATE_GROUP_RECEIPT';
+  const patch='*** Begin Patch\n*** Add File: a.txt\n+ok\n*** Delete File: b.txt\n*** End Patch';
+  const rows=[h,codexRecord('response_item',{type:'custom_tool_call',name:'apply_patch',call_id:'group',input:patch}),
+    codexRecord('response_item',{type:'custom_tool_call_output',call_id:'group',output:'Exit code: 1\n'+term})];
+  writeFileSync(session,rows.map(r=>JSON.stringify(r)).join('\n')+'\n');
+  const store=new Store(join(root,'store')),image=save(store,{harness:'codex',runtime:'',workspace:cwd,session,ref:'fixture'}).image;
+  const audit=auditShare(store,image,{denyTerms:[term]});
+  expect(audit.counts['deny-term']).toBeGreaterThan(0);
+  expect(JSON.stringify(audit)).not.toContain(term);
 });
 test('reverse edit, read and search become Codex exec_command; stateful terminals remain recorded',()=>{
   expect(translateBuiltinCall('pi','codex','edit',{path:'a.txt',edits:[{oldText:'a',newText:'b'}]}).calls[0].name).toBe('exec_command');

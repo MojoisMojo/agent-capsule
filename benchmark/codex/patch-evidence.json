@@ -1,0 +1,754 @@
+{
+  "schema": 1,
+  "productCommit": "aa517e5ea3afe8e259f94fd25bc6510bbf61961b",
+  "current": {
+    "format": 1,
+    "mode": "native-host deterministic replay",
+    "externalModelCalls": 0,
+    "platform": "darwin",
+    "arch": "x64",
+    "runtime": {
+      "pi": {
+        "revision": "90ed3e3b14b58c48193a467e4d5af035570ce56d",
+        "packageJsonSha256": "620719a8db400d61daf034212f36611bbdd00f570a6f689c13b7007649f10d6d",
+        "changedTrackedFiles": []
+      },
+      "dsh": {
+        "revision": "39163dd30f703a79079e2d2446545cff3c453738",
+        "packageJsonSha256": "7b9a3651f1e6880db7d4c913e55d9a85ebe03d9ae6e9acb5686c72fc4a6ad6a1",
+        "changedTrackedFiles": [
+          "package.json"
+        ]
+      },
+      "codex": "0.135.0",
+      "codexBinarySha256": "891916b913d584562c132428939bab58fd09c57d5c607ffd44ef7df8b68a2692"
+    },
+    "sourceSha256": {
+      "benchmark/codex/patch-fixture.ts": "76949794e1b9a4991e41ac4a8bb71c68744376669d72518cff02d3539f202b4e",
+      "benchmark/codex/patch-host.ts": "b8f5fd6194bdda89ae0ae8b60796f31c75325dcce723f63125d96411cd34e0a3",
+      "benchmark/codex/patch-provider.ts": "5e80501d8871770951891c5b9bca06b2ee3e9a8bb6ba13ccddcf8a4f013977e7",
+      "benchmark/codex/patch-reverse.ts": "d6b3354722d4932a1e6f73732c2e8881e867880529478b174498c540c786f424",
+      "benchmark/codex/patch.ts": "43622774620ca4c97e408f41a31aef1d42d3e19080d0f14b357d7843c4411472",
+      "benchmark/native-coding/runtime.ts": "a61d2ddeb166b07df0e9fc4ba3ed5032db124bb8b81dad6b2bdc8eff8e70b97b",
+      "benchmark/native-coding/schema.ts": "a8a3136dff66770ed493dafb6e95234dfc485e75c46b359fd22f9fce3fb96772",
+      "benchmark/probes/codex-host.ts": "7a42245c1e8c5c58955825e296c2247b0bb8ae08bc9c93c02dc27c514ef3772e",
+      "src/adapter.ts": "5a7656458359773a0866cb4bdf9118635a5a785546a5b04e6915b741205378e7",
+      "src/attach.ts": "f79371bd4311f430342b5d39703c22639a469a671c7e37f34a39481c31711c59",
+      "src/binary-frames.ts": "90a3a2dec4fa5fb89e5963fb448c8161db7217347104dfed006ba7d2eb8271c3",
+      "src/bundle-view.ts": "9900caa7644d41fa6807b22a4ea1d21eafe62e7b3d2132cec4e0b73cbf4a836d",
+      "src/bundle.ts": "04f201dd6d407a0441506802153ef8bda41b061e563273de22543bc30753c3fc",
+      "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+      "src/cli.ts": "69be171359a8d4bcd081446558970aad973d241784befbf44c7ebdf1dc6dc955",
+      "src/codex-calls.ts": "fd52c6d26914240efc2ba37214d56a69756ff803b7405185d48d706b00089e06",
+      "src/codex-patch.ts": "44f780d347a7e1969dace3ac9430598c08eca493e795e6250c9fdff9dae1be83",
+      "src/codex-rollout.ts": "c3ba57c247973e7c843879b814475a1bc5600020b4bb81a44638b4f3a9ab6fd9",
+      "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+      "src/convert-stream.ts": "1a0125263b46f5634e0964615ae2f2f9217334bd113ab340be77dee3da210be0",
+      "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+      "src/dialect-stream.ts": "efe3148a8f4c9001fd35288a1171b5764b1bc4d3df5f368ae63476a10fd5e7f6",
+      "src/distill.ts": "4b7e898e66da38e9d35ae8ef3071377d26121b2f2b7dae592a375144d621f5cd",
+      "src/distribution.ts": "3a36b1b3d8548f823843d5c2954f573fa55f0b876cd5049c9b87bb92cf085e5c",
+      "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+      "src/dsh-authored-view.ts": "123ce4eb9a46ef4352c5ca1ce1676d360175da9214b3746287b89c291cb49cc7",
+      "src/external-services.ts": "cc41c3400dcc177b221749a10542258c4539bd0cd0d7f748d7fe5454c77d0e55",
+      "src/file-stream.ts": "151b8af4f824012e72bd8baab7368dcd1b4262a6537fe6a8c1d018805b30169d",
+      "src/fold-tool-result.ts": "a9246c6b98095075f708948267ff261b8b6a283ef6cdf0d4f2826333b9252312",
+      "src/gc.ts": "4201b110b5d1a2c4bca5916315dfa934995ac10986c35381f5178f067a651a1e",
+      "src/image.ts": "470e58dc70fa753f7c8c8c353377d0cdbb85bbd79aa40a4be233dfae3cb830e2",
+      "src/index.ts": "87acf72f0272bfdc6f42f9f725f92fcf7015f1182bf40ef843d65ba9cca4f146",
+      "src/inspect.ts": "0886d5bccdf0cbede8229a549deb0347b263b63a02ed767cbcc01ffbd44b8b9d",
+      "src/json-admission.ts": "8c773fccdea0cf27cb1f798ab76552f8c4944476daf96f7dd4044d2f08ae1129",
+      "src/migration-state.ts": "942690e852c547c16bfa98280159a248480637348939c8bc2808b0282a02c4a8",
+      "src/paths.ts": "3ea9728c45ee2a8a62f18162c7d12109493442361fffe236d68fc5c7c9f79c98",
+      "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+      "src/platform.ts": "0f6680d8e4e8b33270f65a8b3937d35d1e3bad76aef2e9170b50deefb30ed824",
+      "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+      "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+      "src/registry-server.ts": "a9fda0f73bafc14b7de9b3ff135fa6953d71b271d74e62de5540fc864455babb",
+      "src/registry-wire.ts": "65ad099a908d189c4644e465bbb6ec9046f3d55a165346ab647d605f20add91d",
+      "src/registry.ts": "19e576d95307b77ba030cb311acf5cfb15539ff9b021b19832a30aa0efa4ae41",
+      "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+      "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+      "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+      "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+      "src/share-audit.ts": "99d1c13bd9d36be5f9a00dc99807993834ce047794c483204cf447ba27e455d3",
+      "src/ssh.ts": "6fb55183d00a92d73b4ed0de3dcb4bd14a3829bddc7d97cf2d91ed0fd4f829f2",
+      "src/store-activity.ts": "470e3a99a08619450dc2bc5f2cb3f4d7e743241819c542f8fb470ad4fd0329a8",
+      "src/store.ts": "d2ead04afcf8185fbeabc7d2652993538684e7d9eb375a6b4448df8f959d048b",
+      "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+      "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
+      "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
+      "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+      "src/tool-dialects.ts": "6b413aa631d239ec9c5b62950c1ed1929c9e5f10347b19a47a10f49c483ea2e6",
+      "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
+      "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+      "src/tree.ts": "b4c15c2078e2815266bdf432bd8d963c599dcf082b95bef9003768c87da89c2a",
+      "src/types.ts": "71d2c072bc017725ab0f6fd0ea36c532390a419bdcd718b80bbee6b454313ca6",
+      "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591",
+      "src/workspace-mode.ts": "aedded0d95625766ae08c8a95e1131b3fd560d7132f58d55d2c454b08010d11b"
+    },
+    "stages": [
+      {
+        "stage": "patch-host",
+        "harness": "codex",
+        "exitCode": 0,
+        "timeout": false,
+        "sandbox": "srt",
+        "sandboxVersion": "0.0.83",
+        "policySha256": "6a179abe97e3d7876b96ba2b090ae73695159776fe74c6f6adeeda8c72c283ae"
+      },
+      {
+        "stage": "patch-host",
+        "harness": "pi",
+        "exitCode": 0,
+        "timeout": false,
+        "sandbox": "srt",
+        "sandboxVersion": "0.0.83",
+        "policySha256": "39257c1a1443665f2168d217c759ba618da89363e735f64c5825a5c7c4154e19"
+      },
+      {
+        "stage": "patch-host",
+        "harness": "dsh",
+        "exitCode": 0,
+        "timeout": false,
+        "sandbox": "srt",
+        "sandboxVersion": "0.0.83",
+        "policySha256": "a43209e92dba5922d98f2f0d479563ac3b58e519dce057068b2f2eebe6bdfeea"
+      },
+      {
+        "stage": "patch-reverse",
+        "harness": "pi",
+        "exitCode": 0,
+        "timeout": false,
+        "sandbox": "srt",
+        "sandboxVersion": "0.0.83",
+        "policySha256": "27f3017041fb70d0dd64136f9e1d0b4aff196ff02213354ad05723dce61907a6"
+      },
+      {
+        "stage": "patch-reverse",
+        "harness": "dsh",
+        "exitCode": 0,
+        "timeout": false,
+        "sandbox": "srt",
+        "sandboxVersion": "0.0.83",
+        "policySha256": "2b1a8f92ab8a133d7927de566714fb992541bb5a9508e5db17461ed84f28b3d5"
+      }
+    ],
+    "scenarios": [
+      {
+        "name": "composite",
+        "hosts": {
+          "codex": {
+            "id": "patch-1",
+            "image": "f920d214cc2b804434fd8f6f2abd55bde13b4685e3079cfa09debee48e098b9a",
+            "outputSha256": "29ecd33da8387aef3f79afda737f3a21525bc08287f42b17fb60e361bc86a0ac",
+            "normalizedOutputSha256": "29ecd33da8387aef3f79afda737f3a21525bc08287f42b17fb60e361bc86a0ac",
+            "failed": false,
+            "harness": "codex",
+            "scenario": "composite",
+            "files": {
+              "nested/greeting.txt": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+              "nested/new.txt": "1f9261dc40dddb5c46dd002b3eadf67b16a928b4e0c9bb0eace21ba55eb443e7",
+              "blocked": "177507a4ee8737f0930661b3261e9e50edcec96d5cca59b7a4ef3b260936ce09"
+            },
+            "returned": [
+              {
+                "id": "patch-1",
+                "body": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nA nested/greeting.txt\nM nested/new.txt\nD delete.txt\n",
+                "sha256": "41df4bbf937dc48deda11dd928bc14c76c82d79387d756322da32efff7b929a3"
+              }
+            ],
+            "requestSha256": [
+              "95cdcb5f0b819f01e401840187c1f757c5eb93cb6f1f879eba15825ca0d3b59c",
+              "541b51320ea775de4e68c9a1a84ad57e7853fd55ed5cb52985cb76ead7fae8d6"
+            ]
+          },
+          "pi": {
+            "tool": "bash",
+            "failed": false,
+            "history": {
+              "calls": 1,
+              "results": 1,
+              "idMatched": true,
+              "originalOutputSha256": "29ecd33da8387aef3f79afda737f3a21525bc08287f42b17fb60e361bc86a0ac",
+              "originalError": false,
+              "changeLogSha256": "f2c16b3dc65f171761faee1e97d12e31ee72361ae4923eb3936fd6e2d924baec"
+            },
+            "harness": "pi",
+            "scenario": "composite",
+            "files": {
+              "nested/greeting.txt": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+              "nested/new.txt": "1f9261dc40dddb5c46dd002b3eadf67b16a928b4e0c9bb0eace21ba55eb443e7",
+              "blocked": "177507a4ee8737f0930661b3261e9e50edcec96d5cca59b7a4ef3b260936ce09"
+            },
+            "returned": [
+              {
+                "id": "patch-1",
+                "body": "(no output)",
+                "sha256": "efefc15c24ee8645a3f5f6958389db729c1577eb6b32aeac4caab2a86d90daa3"
+              }
+            ],
+            "requestSha256": [
+              "13a58156a5c2557e281e635e570cac8f154922b3dddeabfc14a824ea83c1ae47",
+              "49f91f47b39ba25eabfa1fe48ec272fbf4e277410e15e86f50e98e1bc42f7380"
+            ]
+          },
+          "dsh": {
+            "tool": "bash",
+            "failed": false,
+            "history": {
+              "calls": 1,
+              "results": 1,
+              "idMatched": true,
+              "originalOutputSha256": "29ecd33da8387aef3f79afda737f3a21525bc08287f42b17fb60e361bc86a0ac",
+              "originalError": false,
+              "changeLogSha256": "b077e81f72f7c68bd7c9267488c8022f6945331ade56f22b1a5ab4bb9af16d50"
+            },
+            "harness": "dsh",
+            "scenario": "composite",
+            "files": {
+              "nested/greeting.txt": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+              "nested/new.txt": "1f9261dc40dddb5c46dd002b3eadf67b16a928b4e0c9bb0eace21ba55eb443e7",
+              "blocked": "177507a4ee8737f0930661b3261e9e50edcec96d5cca59b7a4ef3b260936ce09"
+            },
+            "returned": [
+              {
+                "id": "patch-1",
+                "body": "(no output)",
+                "sha256": "efefc15c24ee8645a3f5f6958389db729c1577eb6b32aeac4caab2a86d90daa3"
+              }
+            ],
+            "requestSha256": [
+              "df9c90469f27ec6ffe2c7e29bfb113df6eda46950e08278e6431686c29bf616a",
+              "618da4abd594fb3802bf803c9fed087af97a573ebd5fb0431305469f5f4c8d93"
+            ]
+          }
+        }
+      },
+      {
+        "name": "partial",
+        "hosts": {
+          "codex": {
+            "id": "patch-1",
+            "image": "eaa548b77aa98f9302410a66ee049cd51cb922db4f01315211da17cc31741956",
+            "outputSha256": "5cf436123796615a63b947183605789d4b8be2d6ae13637a98aa26c72a90b19a",
+            "normalizedOutputSha256": "724ed7af369f8cc4e0da8f6e2513110b30c362decb6dd49b48289b49d52e7818",
+            "failed": true,
+            "harness": "codex",
+            "scenario": "partial",
+            "files": {
+              "old.txt": "bdffee6c8f151f17e03b60f54b30f2f5c2d92a4985d187db1b7972c3234d084a",
+              "committed.txt": "85b3fc64db68888e572ec8911e7eed93cbbe6e38fb366b79ec5be8f83a9070ab",
+              "blocked": "177507a4ee8737f0930661b3261e9e50edcec96d5cca59b7a4ef3b260936ce09",
+              "delete.txt": "abdcccf4a6a5fae3da2c8232d6fbf33b61d5db886742c35218e724b8e5c6b0e0"
+            },
+            "returned": [
+              {
+                "id": "patch-1",
+                "body": "Exit code: 1\nWall time: 0 seconds\nOutput:\nFailed to write file <WORKSPACE>/blocked/child.txt\n",
+                "sha256": "b8d86434511efe1d894d13f7a52f7bdb415c5a7ccb913eef2cf184d6fcc43e90"
+              }
+            ],
+            "requestSha256": [
+              "e6a960bb7d09c3988b4ac4d2606e13b48c3a6883d279414f122536da5fcf9c3a",
+              "c639c514cad2842c560afb8f773bad7c4df3b27f9291c2ae9df4b0cef2a7bf62"
+            ]
+          },
+          "pi": {
+            "tool": "bash",
+            "failed": true,
+            "history": {
+              "calls": 1,
+              "results": 1,
+              "idMatched": true,
+              "originalOutputSha256": "5cf436123796615a63b947183605789d4b8be2d6ae13637a98aa26c72a90b19a",
+              "originalError": true,
+              "changeLogSha256": "a5e7add694455914f45d2416c16353d1379d92a3d1af5cc516aedc19b9167df7"
+            },
+            "harness": "pi",
+            "scenario": "partial",
+            "files": {
+              "old.txt": "bdffee6c8f151f17e03b60f54b30f2f5c2d92a4985d187db1b7972c3234d084a",
+              "committed.txt": "85b3fc64db68888e572ec8911e7eed93cbbe6e38fb366b79ec5be8f83a9070ab",
+              "blocked": "177507a4ee8737f0930661b3261e9e50edcec96d5cca59b7a4ef3b260936ce09",
+              "delete.txt": "abdcccf4a6a5fae3da2c8232d6fbf33b61d5db886742c35218e724b8e5c6b0e0"
+            },
+            "returned": [
+              {
+                "id": "patch-1",
+                "body": "node:fs:1374\n  const result = binding.mkdir(\n                         ^\n\nError: EEXIST: file already exists, mkdir 'blocked'\n    at Object.mkdirSync (node:fs:1374:26)\n    at [eval]:65:39\n    at runScriptInThisContext (node:internal/vm:209:10)\n    at node:internal/process/execution:118:14\n    at [eval]-wrapper:6:24\n    at runScript (node:internal/process/execution:101:62)\n    at evalScript (node:internal/process/execution:136:3)\n    at node:internal/main/eval_string:51:3 {\n  errno: -17,\n  code: 'EEXIST',\n  syscall: 'mkdir',\n  path: 'blocked'\n}\n\nNode.js v22.3.0\n\n\nCommand exited with code 1",
+                "sha256": "a27727577f9643c14be6c3a8726609276afa60b9505f3a88e1ec4d16c4ca8666"
+              }
+            ],
+            "requestSha256": [
+              "a071c9d4979a7d92fd86685e589bed5058bba1c4ac91ec6c0a4214b0995b4811",
+              "deeae54ec5ac068cab85aa32371b02edce25d8454dc5246ba6c3509cc60f3d87"
+            ]
+          },
+          "dsh": {
+            "tool": "bash",
+            "failed": true,
+            "history": {
+              "calls": 1,
+              "results": 1,
+              "idMatched": true,
+              "originalOutputSha256": "5cf436123796615a63b947183605789d4b8be2d6ae13637a98aa26c72a90b19a",
+              "originalError": true,
+              "changeLogSha256": "1044468f6d8bc67e39e93dd9973dbb60ab046201bf90c177a5f533e4d942ea11"
+            },
+            "harness": "dsh",
+            "scenario": "partial",
+            "files": {
+              "old.txt": "bdffee6c8f151f17e03b60f54b30f2f5c2d92a4985d187db1b7972c3234d084a",
+              "committed.txt": "85b3fc64db68888e572ec8911e7eed93cbbe6e38fb366b79ec5be8f83a9070ab",
+              "blocked": "177507a4ee8737f0930661b3261e9e50edcec96d5cca59b7a4ef3b260936ce09",
+              "delete.txt": "abdcccf4a6a5fae3da2c8232d6fbf33b61d5db886742c35218e724b8e5c6b0e0"
+            },
+            "returned": [
+              {
+                "id": "patch-1",
+                "body": "[stderr]\nnode:fs:1374\n  const result = binding.mkdir(\n                         ^\n\nError: EEXIST: file already exists, mkdir 'blocked'\n    at Object.mkdirSync (node:fs:1374:26)\n    at [eval]:65:39\n    at runScriptInThisContext (node:internal/vm:209:10)\n    at node:internal/process/execution:118:14\n    at [eval]-wrapper:6:24\n    at runScript (node:internal/process/execution:101:62)\n    at evalScript (node:internal/process/execution:136:3)\n    at node:internal/main/eval_string:51:3 {\n  errno: -17,\n  code: 'EEXIST',\n  syscall: 'mkdir',\n  path: 'blocked'\n}\n\nNode.js v22.3.0\n[exit code: 1]",
+                "sha256": "6468517338c588705586cd0302ef15c7fecd0426d72c14fe011d17f643b0d0c0"
+              }
+            ],
+            "requestSha256": [
+              "f8d832cd082f7b3ffa673359a333c550aad40f8c753246cf71827e0c4f1095db",
+              "aba79b8f7eeb400b5b5ac80cda4ccee0d514ebe4b196dece288a7a9d6abf4442"
+            ]
+          }
+        }
+      },
+      {
+        "name": "preflight",
+        "hosts": {
+          "codex": {
+            "id": "patch-1",
+            "image": "bb76ee02950569236debbac82bb4a5bcf5b91664270a1a995b4f9c23af2755f9",
+            "outputSha256": "2a817690a85a0f07517fe554d37c67c5f4d331c21aff56e8547e172adbf1edcb",
+            "normalizedOutputSha256": "69db150d182acfcd3a18e530e651ba07d96b56e15f03e6968073b3851e208c18",
+            "failed": true,
+            "harness": "codex",
+            "scenario": "preflight",
+            "files": {
+              "old.txt": "bdffee6c8f151f17e03b60f54b30f2f5c2d92a4985d187db1b7972c3234d084a",
+              "blocked": "177507a4ee8737f0930661b3261e9e50edcec96d5cca59b7a4ef3b260936ce09",
+              "delete.txt": "abdcccf4a6a5fae3da2c8232d6fbf33b61d5db886742c35218e724b8e5c6b0e0"
+            },
+            "returned": [
+              {
+                "id": "patch-1",
+                "body": "apply_patch verification failed: Failed to find expected lines in <WORKSPACE>/old.txt:\nmissing-context",
+                "sha256": "24b660b430ad7274c6c720c8fbad60d86842d17ebd9e16c8389336bf6d76b8ac"
+              }
+            ],
+            "requestSha256": [
+              "e5582cec4bdc92caa6cf73ce7ee1af7ef57eec5a06b937b7760484d4a82d5ab7",
+              "7e601ae084f0494ed241da8fd4fc5ebf65c5c6d731253cf64643ad08b7011d83"
+            ]
+          },
+          "pi": {
+            "tool": "bash",
+            "failed": true,
+            "history": {
+              "calls": 1,
+              "results": 1,
+              "idMatched": true,
+              "originalOutputSha256": "2a817690a85a0f07517fe554d37c67c5f4d331c21aff56e8547e172adbf1edcb",
+              "originalError": true,
+              "changeLogSha256": "4baa367c7e9bf4bbacef06f58e72939c1a3831e80354809e71361700a6111d44"
+            },
+            "harness": "pi",
+            "scenario": "preflight",
+            "files": {
+              "old.txt": "bdffee6c8f151f17e03b60f54b30f2f5c2d92a4985d187db1b7972c3234d084a",
+              "blocked": "177507a4ee8737f0930661b3261e9e50edcec96d5cca59b7a4ef3b260936ce09",
+              "delete.txt": "abdcccf4a6a5fae3da2c8232d6fbf33b61d5db886742c35218e724b8e5c6b0e0"
+            },
+            "returned": [
+              {
+                "id": "patch-1",
+                "body": "[eval]:41\n    if (at<0) throw Error('Missing edit context');\n              ^\n\nError: Missing edit context\n    at updated ([eval]:41:21)\n    at [eval]:56:29\n    at runScriptInThisContext (node:internal/vm:209:10)\n    at node:internal/process/execution:118:14\n    at [eval]-wrapper:6:24\n    at runScript (node:internal/process/execution:101:62)\n    at evalScript (node:internal/process/execution:136:3)\n    at node:internal/main/eval_string:51:3\n\nNode.js v22.3.0\n\n\nCommand exited with code 1",
+                "sha256": "2ec84ad0d3946bc1f3a8e8dd540e473013d3da60d9828ad870aa34c717f50940"
+              }
+            ],
+            "requestSha256": [
+              "b2da50016f4b13b86e40cc550587f15835e603662cdf41511c221e81399fe379",
+              "89cb9ac665aa6d66c211162fc2a4161597d0112fb338671907f561f6dbd5834b"
+            ]
+          },
+          "dsh": {
+            "tool": "bash",
+            "failed": true,
+            "history": {
+              "calls": 1,
+              "results": 1,
+              "idMatched": true,
+              "originalOutputSha256": "2a817690a85a0f07517fe554d37c67c5f4d331c21aff56e8547e172adbf1edcb",
+              "originalError": true,
+              "changeLogSha256": "e2768c12de2e98294362e7928a3a6bf9552a675ca929d1f905baab72c705fa3f"
+            },
+            "harness": "dsh",
+            "scenario": "preflight",
+            "files": {
+              "old.txt": "bdffee6c8f151f17e03b60f54b30f2f5c2d92a4985d187db1b7972c3234d084a",
+              "blocked": "177507a4ee8737f0930661b3261e9e50edcec96d5cca59b7a4ef3b260936ce09",
+              "delete.txt": "abdcccf4a6a5fae3da2c8232d6fbf33b61d5db886742c35218e724b8e5c6b0e0"
+            },
+            "returned": [
+              {
+                "id": "patch-1",
+                "body": "[stderr]\n[eval]:41\n    if (at<0) throw Error('Missing edit context');\n              ^\n\nError: Missing edit context\n    at updated ([eval]:41:21)\n    at [eval]:56:29\n    at runScriptInThisContext (node:internal/vm:209:10)\n    at node:internal/process/execution:118:14\n    at [eval]-wrapper:6:24\n    at runScript (node:internal/process/execution:101:62)\n    at evalScript (node:internal/process/execution:136:3)\n    at node:internal/main/eval_string:51:3\n\nNode.js v22.3.0\n[exit code: 1]",
+                "sha256": "0fa8ece007234dee8f4f50255df8301ea847c1ef2dbe725f03a396e42be0deac"
+              }
+            ],
+            "requestSha256": [
+              "d12bd3b7bbceef1024110fb74de31b2febb8fbd8ba12da87be804b70c318e3ec",
+              "94b57c6c1ecdd9e7c55dbc4a12ea507f56fc329c9ed2b01b0326ac432378f9c0"
+            ]
+          }
+        }
+      }
+    ],
+    "reverse": [
+      {
+        "harness": "pi",
+        "sourceTools": [
+          "read",
+          "edit",
+          "write"
+        ],
+        "receiverTools": [
+          "exec_command",
+          "exec_command",
+          "exec_command"
+        ],
+        "callIdsPreserved": true,
+        "files": {
+          "old.txt": "783d03bfe93bc49af39693e250c259f43dbf5c4ba10af76cd2975e269f5bee2f",
+          "notes.txt": "0f15384d18789b1ebf3043dc7b6bc27273c8576373fbeb6f3e15854b588141c0",
+          "blocked": "177507a4ee8737f0930661b3261e9e50edcec96d5cca59b7a4ef3b260936ce09",
+          "delete.txt": "abdcccf4a6a5fae3da2c8232d6fbf33b61d5db886742c35218e724b8e5c6b0e0"
+        },
+        "sourceReturned": [
+          {
+            "id": "patch-1",
+            "body": "first\nvalue\nsecond\nvalue\nending\n",
+            "sha256": "bdffee6c8f151f17e03b60f54b30f2f5c2d92a4985d187db1b7972c3234d084a"
+          },
+          {
+            "id": "patch-2",
+            "body": "Successfully replaced 2 block(s) in old.txt.",
+            "sha256": "f670e6c1c32628b45d5f8eaa6cbd63080ac86c8a27b9a48b16cf129d23471c94"
+          },
+          {
+            "id": "patch-3",
+            "body": "Successfully wrote to notes.txt",
+            "sha256": "43b8373d686be81fd390f06880a5b5858c1a8e5153f2f263d5ebf02dbf1b2f17"
+          }
+        ],
+        "receiverReturned": [
+          {
+            "id": "patch-1",
+            "body": "Chunk ID: e748bb\nWall time: 0.0001 seconds\nProcess exited with code 0\nOriginal token count: 8\nOutput:\nfirst\nvalue\nsecond\nvalue\nending\n",
+            "sha256": "4f7a9bbfb47377b2d02c7b39101e6178c4ca4792b612e32d1eacf02fbbe78485"
+          },
+          {
+            "id": "patch-2",
+            "body": "Chunk ID: c54e17\nWall time: 0.2001 seconds\nProcess exited with code 0\nOriginal token count: 47\nOutput:\nSuccessfully replaced 2 block(s) in <WORKSPACE>/old.txt.\n",
+            "sha256": "cf0dbeb78cee96ff03739c78ceb11ddab0b0b8425c2f5356588a6dae26fcf45c"
+          },
+          {
+            "id": "patch-3",
+            "body": "Chunk ID: 94c704\nWall time: 0.2897 seconds\nProcess exited with code 0\nOriginal token count: 0\nOutput:\n",
+            "sha256": "da8cdb3f81c30ace0e41dc8334202320cd11cf705667df81254fcd7b8edb7f81"
+          }
+        ],
+        "sourceRequestSha256": [
+          "c4b247ed08a25357d83632e2ecda73a95451cd4cab2bef696dd6f63369c92e55",
+          "6b81a67da53eb8a2d78199ebf52a6f34498189a76156b493bc98765b63c17c11",
+          "4a9e6044bbfa2e882b1851f750c3c0f6f3c463a9774736173008c842c5310aad",
+          "4f00f86c46f617b31cde93aaac2627d20b237790319d9106642adb7941a91fc0"
+        ],
+        "receiverRequestSha256": [
+          "a9fff18c05448a6dadc709346c2f174fcc0c3c1b25417a9143263ac1825c4bd2",
+          "5ecf7011077fe9609b166aef53e0c3d2ed5e5c84cb06e263aaa372028da657a9",
+          "e01b92a44da21eb0b9d8994f7330a9d5a43d8d2a871c84679a0f974b46173146",
+          "df34fa85ce49d7aa23214436be06c32379ac46981e44111e41a85f26715e099f"
+        ]
+      },
+      {
+        "harness": "dsh",
+        "sourceTools": [
+          "read",
+          "edit",
+          "write"
+        ],
+        "receiverTools": [
+          "exec_command",
+          "exec_command",
+          "exec_command"
+        ],
+        "callIdsPreserved": true,
+        "files": {
+          "old.txt": "d5902e3374aa83e1868d64d6c66cd6a5bb0700667cc7ceac34363449f5dcf6dd",
+          "notes.txt": "0f15384d18789b1ebf3043dc7b6bc27273c8576373fbeb6f3e15854b588141c0",
+          "blocked": "177507a4ee8737f0930661b3261e9e50edcec96d5cca59b7a4ef3b260936ce09",
+          "delete.txt": "abdcccf4a6a5fae3da2c8232d6fbf33b61d5db886742c35218e724b8e5c6b0e0"
+        },
+        "sourceReturned": [
+          {
+            "id": "patch-1",
+            "body": "<path><WORKSPACE>/old.txt</path>\n<type>file</type>\n<content>\n1: first\n2: value\n3: second\n4: value\n5: ending\n\n(End of file - total 5 lines)\n</content>",
+            "sha256": "9e949761246788898f3aa2d34962dde0e1625203c335e70ff5f282282bc9e2cb"
+          },
+          {
+            "id": "patch-2",
+            "body": "The file <WORKSPACE>/old.txt has been updated. All occurrences were successfully replaced.",
+            "sha256": "18f1adb4b15092eff10c700dd1a81840aeb5e741fce0e141be0487e93b63806a"
+          },
+          {
+            "id": "patch-3",
+            "body": "<path><WORKSPACE>/notes.txt</path>\n<type>file</type>\n<content>\nCreated file\n</content>",
+            "sha256": "c9e0b2adf3fc03e7fbcec283ec295266ebb3a341a83028a6a2c9016c94bdf888"
+          }
+        ],
+        "receiverReturned": [
+          {
+            "id": "patch-1",
+            "body": "Chunk ID: b294d7\nWall time: 0.0000 seconds\nProcess exited with code 0\nOriginal token count: 8\nOutput:\nfirst\nvalue\nsecond\nvalue\nending\n",
+            "sha256": "e9c2cc8333b24167c779923ec437a55b18e643494ded90c502d4cbc5aff9c1cf"
+          },
+          {
+            "id": "patch-2",
+            "body": "Chunk ID: e2dd05\nWall time: 0.0608 seconds\nProcess exited with code 0\nOriginal token count: 11\nOutput:\nApplied imported DSH literal replacement.\n",
+            "sha256": "d79cbcbf9a4de088d9c5421ed1115a3d5d2affe42b99ea33325408c1b2722578"
+          },
+          {
+            "id": "patch-3",
+            "body": "Chunk ID: ba0f99\nWall time: 0.0354 seconds\nProcess exited with code 0\nOriginal token count: 0\nOutput:\n",
+            "sha256": "45457978d57dde2d07ee980b93936770948d26b044fdc7fb1fa1ee9e748366b6"
+          }
+        ],
+        "sourceRequestSha256": [
+          "a5dbc54842ff53b99e118b0da0ee6a6a528700fdf746e66da57130841b7cd7b6",
+          "ca0f5a3c53df7dd8f69076e0e6fa33524156191c8466c68091850ea5928fffb0",
+          "00377d5f5b757ff6046fec0ab5bf7f386c6d200f832cbd90ca25b791e5638cc8",
+          "57dbd739e3795b8439038bab1ea67b313cb31b6b1acbc5a981a95a2fc154b588"
+        ],
+        "receiverRequestSha256": [
+          "9f97e8020dbd9394a32cd3936b27e4fdb20faee3f9cfa0d04afdf0db25ba6c5d",
+          "ef5fdf8c39f1f0fa6119b6fdaf9a21df934d3b738709d73584c879782b1fb046",
+          "fba1af7b66dc5cab97aa4b9555152ac443de7d9212b4216bbf444909ff06447c",
+          "081c4dac7932a402c3b45e01d6c398e93d114a8ebde18fde011f409f36e3677d"
+        ]
+      }
+    ]
+  },
+  "latest": "run-T8dSxa",
+  "attempts": [
+    {
+      "name": "run-XvIqnQ",
+      "stages": [
+        {
+          "stage": "patch-host",
+          "harness": "codex",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-host",
+          "harness": "pi",
+          "exitCode": 1
+        }
+      ],
+      "reportSha256": "4fce4109f233c22738ca65375fc0be5a7b57f1f0580b22cb5808ae3c185f0d34",
+      "logSha256": {
+        "codex.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "pi.log": "e907c05c210e151c15a1492d2224a573fcfd5addbe5cb41b70dc3957b2602f74"
+      },
+      "outcome": "Receiver workspace path changed as designed. Raw-result equality was corrected to normalize both workspace roots."
+    },
+    {
+      "name": "run-xoqlNR",
+      "stages": [
+        {
+          "stage": "patch-host",
+          "harness": "codex",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-host",
+          "harness": "pi",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-host",
+          "harness": "dsh",
+          "exitCode": 0
+        }
+      ],
+      "reportSha256": "c8c0ffdff2201f86c166c9b34237eb8d4a7dd83d3535179a49ee178576e54d4b",
+      "logSha256": {
+        "codex.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "dsh.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "pi.log": "a81e0246367fd6b7791d718df7197c44583d450535b2ee185083269a3f2749b4"
+      },
+      "outcome": "All three source-patch cases matched across three native hosts. Reverse-direction cases were added next."
+    },
+    {
+      "name": "run-T2f5JR",
+      "stages": [
+        {
+          "stage": "patch-host",
+          "harness": "codex",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-host",
+          "harness": "pi",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-host",
+          "harness": "dsh",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-reverse",
+          "harness": "pi",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-reverse",
+          "harness": "dsh",
+          "exitCode": 1
+        }
+      ],
+      "reportSha256": "7bff489ced790b054d01da403af26f499f58426ddaf35b09d106faa9fe580187",
+      "logSha256": {
+        "patch-host-codex.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patch-host-dsh.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patch-host-pi.log": "a81e0246367fd6b7791d718df7197c44583d450535b2ee185083269a3f2749b4",
+        "patch-reverse-dsh.log": "b6c9bae20cbdeef523aa6b395947037d52edce3bb104bd785249150462bc82f0",
+        "patch-reverse-pi.log": "101dbe2ba73c3d32bee91cdb2e7223032afd97c36bd508a97b98606461edcac3"
+      },
+      "outcome": "The DSH persistence writer still held an open turn checkpoint. The harness fixture now disposes its native runtime and flushes the writer before capturing."
+    },
+    {
+      "name": "run-6AZcgh",
+      "stages": [
+        {
+          "stage": "patch-host",
+          "harness": "codex",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-host",
+          "harness": "pi",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-host",
+          "harness": "dsh",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-reverse",
+          "harness": "pi",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-reverse",
+          "harness": "dsh",
+          "exitCode": 0
+        }
+      ],
+      "reportSha256": "838bd95ee0d4d8377a221a0b782f6ae882bff10fd9de87b3d6374b73dda5082f",
+      "logSha256": {
+        "patch-host-codex.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patch-host-dsh.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patch-host-pi.log": "a81e0246367fd6b7791d718df7197c44583d450535b2ee185083269a3f2749b4",
+        "patch-reverse-dsh.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patch-reverse-pi.log": "101dbe2ba73c3d32bee91cdb2e7223032afd97c36bd508a97b98606461edcac3"
+      },
+      "outcome": "Source-patch and reverse-direction checks passed. The final fixture also compares IDs against the native source and records runtime pin provenance."
+    },
+    {
+      "name": "run-3hUfaU",
+      "stages": [
+        {
+          "stage": "patch-host",
+          "harness": "codex",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-host",
+          "harness": "pi",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-host",
+          "harness": "dsh",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-reverse",
+          "harness": "pi",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-reverse",
+          "harness": "dsh",
+          "exitCode": 0
+        }
+      ],
+      "reportSha256": "369477211e1752d7c63a962e6df7fccbd734dcef7b4fe01bb3d0ac7774fde5b6",
+      "logSha256": {
+        "patch-host-codex.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patch-host-dsh.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patch-host-pi.log": "a81e0246367fd6b7791d718df7197c44583d450535b2ee185083269a3f2749b4",
+        "patch-reverse-dsh.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patch-reverse-pi.log": "101dbe2ba73c3d32bee91cdb2e7223032afd97c36bd508a97b98606461edcac3"
+      },
+      "outcome": "Every planned native call, file digest, paired result and process exit matched."
+    },
+    {
+      "name": "run-T8dSxa",
+      "stages": [
+        {
+          "stage": "patch-host",
+          "harness": "codex",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-host",
+          "harness": "pi",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-host",
+          "harness": "dsh",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-reverse",
+          "harness": "pi",
+          "exitCode": 0
+        },
+        {
+          "stage": "patch-reverse",
+          "harness": "dsh",
+          "exitCode": 0
+        }
+      ],
+      "reportSha256": "c865912b5f0916b7542699404e5395b2ab96163f563442609f5642cb71dfc702",
+      "logSha256": {
+        "patch-host-codex.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patch-host-dsh.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patch-host-pi.log": "a81e0246367fd6b7791d718df7197c44583d450535b2ee185083269a3f2749b4",
+        "patch-reverse-dsh.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patch-reverse-pi.log": "101dbe2ba73c3d32bee91cdb2e7223032afd97c36bd508a97b98606461edcac3"
+      },
+      "outcome": "All native source and receiver actions passed. The next native HTTP requests recorded each actual tool result."
+    }
+  ]
+}

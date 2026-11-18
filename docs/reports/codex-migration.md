@@ -79,3 +79,23 @@ bun scripts/sandbox-test.ts --local-network --read /etc --read "$tools" \
 ```
 
 The command targets macOS and Linux x64 and uses the platform binary selected by the pinned launcher. Linux requires Bun 1.4.4 and the project sandbox backend. Point the sandbox process at a fixture-owned home and set `GIT_CONFIG_GLOBAL=/dev/null` if its launcher home restricts Git config access. Each run writes request bodies and its comparison summary beneath `trial`.
+
+## What happens to a multi-file patch?
+
+A Codex patch can add a file, edit two ranges, move the edited file and delete another file in one invocation. Codex emits one tool result for this group. A write failure can leave earlier changes on disk. On Pi and DSH, Agent Go represents the entire group with one native `bash` call carrying the original ID and its paired group result. A single Add File uses native `write`. The migration records historical invocations without executing them. The receiver executes a command only if a new turn requests it. [Codex parser](https://github.com/openai/codex/blob/4daceea869704f9f35e0a3949fc34711ef978a4e/codex-rs/apply-patch/src/parser.rs) · [Codex file operations](https://github.com/openai/codex/blob/4daceea869704f9f35e0a3949fc34711ef978a4e/codex-rs/apply-patch/src/lib.rs)
+
+The native replay below starts each host from identical file bytes. A loopback provider supplies the call. Codex executes its official `apply_patch` tool, and the Pi SDK and DSH execute the exact tool arguments from their restored sessions. The probe compares all file names and SHA-256 digests against an independently declared result. It also checks the original result text, after normalizing the relocated workspace root, together with its ID and error flag. [Replay source](../../benchmark/codex/patch-host.ts) · [File expectations](../../benchmark/codex/patch-fixture.ts)
+
+| Codex patch | Observed in Codex, Pi and DSH |
+| --- | --- |
+| Quoted heredoc around an add, two-hunk update with section and end-of-file anchors, move, and delete | Exactly three files remained. The moved file contained both edits. The original path and deleted file were absent. |
+| First add followed by a write below a regular file | The first file remained on disk. The group returned an error. Its history retained one result and the recovery report recorded uncertainty about per-file outcomes. |
+| First add followed by an update with missing context | Preflight stopped the group. Every source file kept its original bytes and the added file was absent. |
+
+The reverse-direction probe uses Pi's simultaneous two-range `edit` and DSH's literal `replace_all`. Each native source reads the file, edits it and writes a second file. A fresh official Codex process executes the three `exec_command` invocations imported from that source against the same starting bytes. Each process completed all three operations. The resulting file sets and hashes matched. This experiment used deterministic Replay with zero external model calls. The evidence includes the native executable digest, exact upstream revisions, hashes of local changes to upstream package manifests, sandbox policies, request digests and prior runs. [Reverse replay](../../benchmark/codex/patch-reverse.ts) · [Evidence](../../benchmark/codex/patch-evidence.json)
+
+From the product repository, supply two pinned checkouts with their runtime dependencies installed and a version 0.135.0 Codex executable. The coordinator creates a fresh run directory and launches each worker under `srt`. Use an output directory outside the product repository.
+
+```sh
+bun benchmark/codex/patch.ts "$OUTPUT" "$PI_CHECKOUT" "$DSH_CHECKOUT" "$CODEX_BINARY"
+```

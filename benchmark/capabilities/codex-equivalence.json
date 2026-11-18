@@ -15,15 +15,15 @@
       "sourceHashes": {
         "src/adapter.ts": "5a7656458359773a0866cb4bdf9118635a5a785546a5b04e6915b741205378e7",
         "src/codex-calls.ts": "fd52c6d26914240efc2ba37214d56a69756ff803b7405185d48d706b00089e06",
-        "src/codex-patch.ts": "3a281f7f0050b8247d0fc04a7b73f7b20a2b7662ea6902f38a310f214ea92584",
+        "src/codex-patch.ts": "44f780d347a7e1969dace3ac9430598c08eca493e795e6250c9fdff9dae1be83",
         "src/codex-rollout.ts": "c3ba57c247973e7c843879b814475a1bc5600020b4bb81a44638b4f3a9ab6fd9",
-        "src/convert-stream.ts": "f196455a7047ec90157e92bd2238d9221550c7ebae75a2bd86cc156ca30e55be",
+        "src/convert-stream.ts": "1a0125263b46f5634e0964615ae2f2f9217334bd113ab340be77dee3da210be0",
         "src/dialect-stream.ts": "efe3148a8f4c9001fd35288a1171b5764b1bc4d3df5f368ae63476a10fd5e7f6",
-        "src/image.ts": "97ecfce887ab6d3d63d54107dde3ba65a01f5a5975413bb9a25ba9b0565fcf8b",
+        "src/image.ts": "470e58dc70fa753f7c8c8c353377d0cdbb85bbd79aa40a4be233dfae3cb830e2",
         "src/json-admission.ts": "8c773fccdea0cf27cb1f798ab76552f8c4944476daf96f7dd4044d2f08ae1129",
         "src/paths.ts": "3ea9728c45ee2a8a62f18162c7d12109493442361fffe236d68fc5c7c9f79c98",
         "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
-        "src/tool-dialects.ts": "9735e5264681de23a5059dfb7c251c55b815f00c6e2921c4b540060b4322ad4f",
+        "src/tool-dialects.ts": "6b413aa631d239ec9c5b62950c1ed1929c9e5f10347b19a47a10f49c483ea2e6",
         "benchmark/probes/codex-host.ts": "7a42245c1e8c5c58955825e296c2247b0bb8ae08bc9c93c02dc27c514ef3772e",
         "benchmark/probes/codex-equivalence.ts": "5cb06898e98c4ab2b161897db7c3794fe23f266885b9d95df805bca31c49dd40"
       },
@@ -33,25 +33,25 @@
       },
       "projectInstructionsObserved": true,
       "codexVersion": "0.135.0",
-      "image": "4b56194c6914b4e2dea9f1950bed774afdb334aefba98de0ab0fa1032d4213d2",
+      "image": "3ca2672b990c8509cb39d2a1e54493d2c7aa861c631bbc3a6ff96ec80dd44612",
       "raw": {
         "source": {
-          "request": "7936442f6cbca78f15960590a552f0cc9f815ca09845a3fe80da53c9e6876a96",
-          "view": "520d611f02b7d0a81a2e73da9e4aae183158956276ac5d1ebc31a377bea2c276",
+          "request": "144c26537e00cad734dffc1a6952bec27f296aac962490c7a425ac76a08e7c1d",
+          "view": "4eb0d167582518c213fe8f558b8e0f8aa2457be3191ca64b9e8c2e460a7b00aa",
           "toolCalled": "exec_command",
           "workspaceResult": "SAPPHIRE",
           "requests": 2
         },
         "receiver": {
-          "request": "d3cc212993f4c2664d8051dd857159541b60dd5e3dc7e2871f67fe03c8a6319e",
-          "view": "520d611f02b7d0a81a2e73da9e4aae183158956276ac5d1ebc31a377bea2c276",
+          "request": "728137d881e155bb10d3e86bfe82f5bbefa943f3d680363ff3a44d212eee5520",
+          "view": "4eb0d167582518c213fe8f558b8e0f8aa2457be3191ca64b9e8c2e460a7b00aa",
           "toolCalled": "exec_command",
           "workspaceResult": "SAPPHIRE",
           "requests": 2
         },
         "controlled": {
-          "request": "7936442f6cbca78f15960590a552f0cc9f815ca09845a3fe80da53c9e6876a96",
-          "view": "520d611f02b7d0a81a2e73da9e4aae183158956276ac5d1ebc31a377bea2c276",
+          "request": "144c26537e00cad734dffc1a6952bec27f296aac962490c7a425ac76a08e7c1d",
+          "view": "4eb0d167582518c213fe8f558b8e0f8aa2457be3191ca64b9e8c2e460a7b00aa",
           "toolCalled": "exec_command",
           "workspaceResult": "SAPPHIRE",
           "requests": 2
@@ -68,15 +68,15 @@
       "sourceHashes": {
         "src/adapter.ts": "5a7656458359773a0866cb4bdf9118635a5a785546a5b04e6915b741205378e7",
         "src/codex-calls.ts": "fd52c6d26914240efc2ba37214d56a69756ff803b7405185d48d706b00089e06",
-        "src/codex-patch.ts": "3a281f7f0050b8247d0fc04a7b73f7b20a2b7662ea6902f38a310f214ea92584",
+        "src/codex-patch.ts": "44f780d347a7e1969dace3ac9430598c08eca493e795e6250c9fdff9dae1be83",
         "src/codex-rollout.ts": "c3ba57c247973e7c843879b814475a1bc5600020b4bb81a44638b4f3a9ab6fd9",
-        "src/convert-stream.ts": "f196455a7047ec90157e92bd2238d9221550c7ebae75a2bd86cc156ca30e55be",
+        "src/convert-stream.ts": "1a0125263b46f5634e0964615ae2f2f9217334bd113ab340be77dee3da210be0",
         "src/dialect-stream.ts": "efe3148a8f4c9001fd35288a1171b5764b1bc4d3df5f368ae63476a10fd5e7f6",
-        "src/image.ts": "97ecfce887ab6d3d63d54107dde3ba65a01f5a5975413bb9a25ba9b0565fcf8b",
+        "src/image.ts": "470e58dc70fa753f7c8c8c353377d0cdbb85bbd79aa40a4be233dfae3cb830e2",
         "src/json-admission.ts": "8c773fccdea0cf27cb1f798ab76552f8c4944476daf96f7dd4044d2f08ae1129",
         "src/paths.ts": "3ea9728c45ee2a8a62f18162c7d12109493442361fffe236d68fc5c7c9f79c98",
         "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
-        "src/tool-dialects.ts": "9735e5264681de23a5059dfb7c251c55b815f00c6e2921c4b540060b4322ad4f",
+        "src/tool-dialects.ts": "6b413aa631d239ec9c5b62950c1ed1929c9e5f10347b19a47a10f49c483ea2e6",
         "benchmark/probes/codex-host.ts": "7a42245c1e8c5c58955825e296c2247b0bb8ae08bc9c93c02dc27c514ef3772e",
         "benchmark/probes/codex-equivalence.ts": "5cb06898e98c4ab2b161897db7c3794fe23f266885b9d95df805bca31c49dd40"
       },
@@ -86,25 +86,25 @@
       },
       "projectInstructionsObserved": true,
       "codexVersion": "0.135.0",
-      "image": "b6c064749faa8e7d4d6325b06607581ba573d4840670d54fa1bd62ceb14b4117",
+      "image": "577acfa28d75491c1b839eb78ad9aa8e5cb36344b948c33ad6b078598b454ee7",
       "raw": {
         "source": {
-          "request": "f407cb8d678be8ebf292e95043fec24e86b4a8bcb26e791ea2b41679ca9ba11f",
-          "view": "d906691136c7c2e3673c661bdda3d01b9111057b4a34e9f4277be1fc18760f08",
+          "request": "a0445f56493c8eac011b71356c3645dcc1c54c0875ef0d167d252b6dbd494d91",
+          "view": "c8d76af9b7dff97f2d36a694fb7b985ec0cb6ae0cf3edbc9717e19e5d5b34f75",
           "toolCalled": "exec_command",
           "workspaceResult": "SAPPHIRE",
           "requests": 2
         },
         "receiver": {
-          "request": "c1570492e93a730a08224c1b13f2fa1471afa28332866b8ade01f0b24ce52a0e",
-          "view": "d906691136c7c2e3673c661bdda3d01b9111057b4a34e9f4277be1fc18760f08",
+          "request": "733e584dd35e03fbb324a35e65177e69ab4e952919e89b67d292f1c5eb696ef7",
+          "view": "c8d76af9b7dff97f2d36a694fb7b985ec0cb6ae0cf3edbc9717e19e5d5b34f75",
           "toolCalled": "exec_command",
           "workspaceResult": "SAPPHIRE",
           "requests": 2
         },
         "controlled": {
-          "request": "f407cb8d678be8ebf292e95043fec24e86b4a8bcb26e791ea2b41679ca9ba11f",
-          "view": "d906691136c7c2e3673c661bdda3d01b9111057b4a34e9f4277be1fc18760f08",
+          "request": "a0445f56493c8eac011b71356c3645dcc1c54c0875ef0d167d252b6dbd494d91",
+          "view": "c8d76af9b7dff97f2d36a694fb7b985ec0cb6ae0cf3edbc9717e19e5d5b34f75",
           "toolCalled": "exec_command",
           "workspaceResult": "SAPPHIRE",
           "requests": 2
@@ -118,8 +118,8 @@
     }
   },
   "latest": {
-    "darwin": "equivalence-08",
-    "linux": "linux-06"
+    "darwin": "equivalence-09",
+    "linux": "linux-07"
   },
   "attempts": [
     {
@@ -328,6 +328,40 @@
       },
       "reportSha256": "0d3cfd1f24011356af8c330b4c6ae1c808ae0ce837f8a1f0e062e800520afa89",
       "sandboxStageSha256": "c3c4f994d09e8afe2fc2c0a89a1192801a944ee4bc8f21f2147d392d1c78da16"
+    },
+    {
+      "name": "equivalence-09",
+      "system": "darwin",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "135f5826e061bbc0fd368b479e089dc76827e862918843682a064e292fb72577",
+        "controlled-http-2": "68fe217f7da99f19670b0720011b8c8ef9619ad73b91b7c6635fbb5ba4eb4cf6",
+        "receiver-http-1": "5a8dab5e3ccbdf18179e3765a0cd0b44cc766c52933bcd2cad4d7fd3e6c3fc39",
+        "receiver-http-2": "5bf66a193e089155c423ac0dbcd1ecba8b2f785541c6c4ddc2427c3a97caa51d",
+        "seed-http-1": "53d8124c0221f5eb42f0a08b3d7986a3f0926fb2bccf7632d3f744d06e95a60b",
+        "seed-http-2": "16a6c1ecdc0eeeddac794de505fa5c4a188582e5a394d46493cc99b6ef1edb18",
+        "source-http-1": "4504fa863ee9486adba8f491ecceaae434998d637a6e0612db13d0e9239bd742",
+        "source-http-2": "52ed8e35b402dda31cce3d315db40164bc7065358d78e891538efc8f35c78b11"
+      },
+      "reportSha256": "a84df3c70b86f5baebd2ebf9304570e0754fd45244811ef788cc820d65163c74",
+      "sandboxStageSha256": "8312bffaf86f8bfb4e918ffedcd1968ec5bddea8183ae7f468c13244817cc579"
+    },
+    {
+      "name": "linux-07",
+      "system": "linux",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "81012bd116ecb282e8e9514eeda521c25428cf354be56edabc9f12104395d59d",
+        "controlled-http-2": "327afe7bd08fbf588bc2a06262de0128e554d1ea9cd4fe9c9fe1bfa024afaffb",
+        "receiver-http-1": "ab38fb58cdba54a205c65212cdb335962ebcf0644aad34f25be3621e1b08a5d5",
+        "receiver-http-2": "a042b70c7a9d348e952fc28cdb791fa7811832edaa1aca2fa4f8233d545f058f",
+        "seed-http-1": "63a8ab5832016a4230b17741bc35e54ebe4924aa5d2a42789caec589ccb8f66f",
+        "seed-http-2": "03b407883f6aefaed584df2587149ef415878aa2c7b28568187702a9ff245f7e",
+        "source-http-1": "4263133c26bfc68b9cabd280e4c2fbba65a1f898749c2e1420d9123f079d90cc",
+        "source-http-2": "589d8a3b18c02eb6e6a7a26ca0bcb43a865e5015991d6f692e6ed1903fd2e8c7"
+      },
+      "reportSha256": "394843abf1d1b54b9058581eb2c2de02552c5b1d0f99fc64a7de2e6c31d49650",
+      "sandboxStageSha256": "d618175205eb1c7abf03bc06a460ceff89a564b25bc1f8c9d421040a154195d9"
     }
   ],
   "bootstrapAttempts": [
