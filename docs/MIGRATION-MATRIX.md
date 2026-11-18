@@ -1,6 +1,6 @@
 # Agent Go 迁移能力矩阵
 
-证据快照日期为2026-11-18，审阅实现为`db2ff23`。本页由[结构化矩阵](../benchmark/capabilities/matrix.json)与对应报告生成。每个单元绑定其输入、操作、方向和检查项目。
+证据快照日期为2026-11-18，审阅实现为`6a224f3`。本页由[结构化矩阵](../benchmark/capabilities/matrix.json)与对应报告生成。每个单元绑定其输入、操作、方向和检查项目。
 
 当前场景已验证单元采用macOS x64的本地合成profile，版本与依赖见各节。
 
@@ -48,11 +48,11 @@
 
 | 源 → 目标 | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| macOS | x64固定版本运行期验收 | CLI文件与native cwd恢复（历史） | 未评估 |
-| Linux | 未评估 | 核心文件系统/CAS/Git/view测试（历史） | 未评估 |
+| macOS | x64固定版本运行期验收 | x64 · Pi / DSH 原生续写 · HTTP、SSH、Bundle | 未评估 |
+| Linux | x64 · Pi / DSH 原生续写 · HTTP、SSH、Bundle | 核心文件系统/CAS/Git/view测试（历史） | 未评估 |
 | Windows | 未评估 | 未评估 | 未评估 |
 
-Linux条目采集于2026-11-13，实现952bac2，覆盖21项核心测试及CLI文件/native cwd恢复。恢复后的Linux原生Harness续轮单独评估。[baseline](../benchmark/capabilities/baseline.json)
+历史 Linux 核心与 CLI 条目采集于2026-11-13，实现952bac2，覆盖21项核心测试及CLI文件/native cwd恢复。原生跨 OS 续写另按传输路径计量。[baseline](../benchmark/capabilities/baseline.json)
 
 | 源 → 目标 | x64 | arm64 |
 | --- | --- | --- |
@@ -93,6 +93,19 @@ bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
 ```
 
 Git根工作区按tracked和非ignored untracked文件选择。子目录与非Git工作区使用内置排除规则。node_modules、__pycache__、凭据文件等按现有规则处理，.git由单独的Git状态捕获处理。默认64 MiB阈值用于复核列表，大文件继续保留其原文件选择结果。当前保存/恢复逐块处理，工作区policy显式记录keep/rebuild/reference/omit。增加--estimate-cas可扫描预计新增CAS对象，显式rebuild --sandbox校验缓存重建。
+
+## 无挂载分发与跨 OS 原生续写
+
+| 方向（x64） | 原生 Harness | 传输 | 实际请求、宿主提示及 write |
+| --- | --- | --- | --- |
+| macOS → Linux | Pi | bundle / registry / ssh | 3/3 |
+| macOS → Linux | DeepSeek Harness | bundle / registry / ssh | 3/3 |
+| Linux → macOS | Pi | bundle / registry / ssh | 3/3 |
+| Linux → macOS | DeepSeek Harness | bundle / registry / ssh | 3/3 |
+
+两端安装同一发布包。每条路径保存基础检查点，再传输两轮追加内容，在接收端用原生 /go load 继续。脚本化回环 HTTP 提供工具调用，目标 Harness 执行 write 并回传结果。跨 OS 测试使用同构 Harness；外部模型请求为零。检查包括目录及文件权限、相对链接、CRLF、接收端环境和工作区内容。[distributionNative](../benchmark/capabilities/distribution-cross-os.json)
+
+HTTP 独立带宽门禁使用 64 MiB 工作文件和 128 轮源历史。首发对象 67,188,974 字节，追加两轮传输 6 个对象、19,540 字节，含控制数据的请求体合计 20,184 字节。重复 push/pull 的对象字节及重复 pull 的 inventory 字节均为 0。中断、重启与 CAS 竞争证据见报告。[distributionRegistry](../benchmark/capabilities/distribution-registry.json)
 
 ## 流式规模与重建验收
 

@@ -1,0 +1,219 @@
+{
+  "version": 1,
+  "profile": "distribution-http-v1",
+  "date": "2026-11-18T04:39:49.766Z",
+  "platform": "darwin",
+  "architecture": "x64",
+  "runtime": "Bun 1.4.4",
+  "sourceHashes": {
+    "src/registry.ts": "c50155ae7b5306a2a257c4531b1e420f91fc79cd8e4183e18667acc19be93503",
+    "src/registry-server.ts": "a2d63aeec7e7b7a1dbcc59bf6a1a1f99687c845fcca6cddadb7759988d5713a1",
+    "src/registry-wire.ts": "65ad099a908d189c4644e465bbb6ec9046f3d55a165346ab647d605f20add91d",
+    "src/distribution.ts": "4fd535a76ab411294c3036d2afb2ce938f9c65807c3ceddbe41428fc80ba49b1",
+    "src/json-admission.ts": "f19f7282945f1b928b582b28942c66a09efd50d6e973037a0b15cfab921274a5",
+    "src/store.ts": "6ed685fcc848ea54823f9955529d136bdac8b0114e62f208ba4f758faff092d4",
+    "src/image.ts": "03c9b751799c89224643257eb0459000d02488ea547e6ed121e517668366388f",
+    "src/tree.ts": "18f0107beb2aadaa7c83b5b448fec51136dd46c5da981224375396e533141cc5",
+    "src/file-stream.ts": "7e69e0b817a5a568d17f22330440f9d2b222765545d87b6d10c79c9ed6bcbed2",
+    "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+    "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+    "src/cli.ts": "906f004a2d917d2f5fd7aec175218c0143f03852b371a43e9faf1e1df813fe6d",
+    "benchmark/probes/registry.ts": "c3ebe94d1a8b2f6c9c6182c839033f04d0dd70df0b3b0a8e3abc374103cb2990",
+    "benchmark/probes/registry-case.ts": "c5be3fd9fa91f1f2d2f8a2bc9c86f511b485a42553407e9a64466dd9a880a929",
+    "test/registry.test.ts": "d3f9010ba2ed2fcc170c9edc3112c1a5beec1c5de4e90707084eea56ec049688"
+  },
+  "sourceDrift": false,
+  "llmCalls": 0,
+  "testSummary": {
+    "passed": 5,
+    "failed": 0,
+    "expectCalls": 21,
+    "policySha256": "6ad7f6d478e903893363de5d0bff09b38d4e75b7b8f78617a749141acc500b56"
+  },
+  "sandbox": {
+    "name": "srt",
+    "version": "0.0.83",
+    "policySha256": "d68a36983c39eb07329fd9535a3665f6d0578373b51e872bd7d011dd18765aba",
+    "network": "loopback"
+  },
+  "efficiency": {
+    "fileBytes": 67108864,
+    "initialRounds": 128,
+    "appendedRounds": 2,
+    "deltaRequestBodyBytes": 20184,
+    "stages": {
+      "firstPush": {
+        "transfer": {
+          "image": "4eb9b0d3dd0af17d96450e4517bb849a40f212d2ab47fd22b760bf7bdae3d07d",
+          "reachableObjects": 314,
+          "transferredObjects": 314,
+          "transferredBytes": 67188974
+        },
+        "server": {
+          "requests": 317,
+          "requestControlBytes": 21218,
+          "responseControlBytes": 45342,
+          "inventoryBytes": 0,
+          "uploadedObjectBytes": 67188974,
+          "downloadedObjectBytes": 0,
+          "uploadedObjects": 314,
+          "downloadedObjects": 0
+        },
+        "elapsedMs": 2251
+      },
+      "firstPull": {
+        "transfer": {
+          "image": "4eb9b0d3dd0af17d96450e4517bb849a40f212d2ab47fd22b760bf7bdae3d07d",
+          "reachableObjects": 314,
+          "transferredObjects": 314,
+          "transferredBytes": 67188974
+        },
+        "server": {
+          "requests": 316,
+          "requestControlBytes": 0,
+          "responseControlBytes": 76,
+          "inventoryBytes": 20410,
+          "uploadedObjectBytes": 0,
+          "downloadedObjectBytes": 67188974,
+          "uploadedObjects": 0,
+          "downloadedObjects": 314
+        },
+        "elapsedMs": 2736
+      },
+      "deltaPush": {
+        "transfer": {
+          "image": "7b2a396eb3aa30b6903ddd83d3b86e784eb59b81feb97a22ed1138f004e10231",
+          "reachableObjects": 320,
+          "transferredObjects": 6,
+          "transferredBytes": 19540
+        },
+        "server": {
+          "requests": 9,
+          "requestControlBytes": 644,
+          "responseControlBytes": 1052,
+          "inventoryBytes": 0,
+          "uploadedObjectBytes": 19540,
+          "downloadedObjectBytes": 0,
+          "uploadedObjects": 6,
+          "downloadedObjects": 0
+        },
+        "elapsedMs": 1519
+      },
+      "deltaPull": {
+        "transfer": {
+          "image": "7b2a396eb3aa30b6903ddd83d3b86e784eb59b81feb97a22ed1138f004e10231",
+          "reachableObjects": 320,
+          "transferredObjects": 6,
+          "transferredBytes": 19540
+        },
+        "server": {
+          "requests": 8,
+          "requestControlBytes": 0,
+          "responseControlBytes": 76,
+          "inventoryBytes": 390,
+          "uploadedObjectBytes": 0,
+          "downloadedObjectBytes": 19540,
+          "uploadedObjects": 0,
+          "downloadedObjects": 6
+        },
+        "elapsedMs": 1382
+      },
+      "repeatPush": {
+        "transfer": {
+          "image": "7b2a396eb3aa30b6903ddd83d3b86e784eb59b81feb97a22ed1138f004e10231",
+          "reachableObjects": 320,
+          "transferredObjects": 0,
+          "transferredBytes": 0
+        },
+        "server": {
+          "requests": 2,
+          "requestControlBytes": 154,
+          "responseControlBytes": 175,
+          "inventoryBytes": 0,
+          "uploadedObjectBytes": 0,
+          "downloadedObjectBytes": 0,
+          "uploadedObjects": 0,
+          "downloadedObjects": 0
+        },
+        "elapsedMs": 506
+      },
+      "repeatPull": {
+        "transfer": {
+          "image": "7b2a396eb3aa30b6903ddd83d3b86e784eb59b81feb97a22ed1138f004e10231",
+          "reachableObjects": 320,
+          "transferredObjects": 0,
+          "transferredBytes": 0
+        },
+        "server": {
+          "requests": 2,
+          "requestControlBytes": 0,
+          "responseControlBytes": 76,
+          "inventoryBytes": 0,
+          "uploadedObjectBytes": 0,
+          "downloadedObjectBytes": 0,
+          "uploadedObjects": 0,
+          "downloadedObjects": 0
+        },
+        "elapsedMs": 549
+      }
+    },
+    "initialImage": "4eb9b0d3dd0af17d96450e4517bb849a40f212d2ab47fd22b760bf7bdae3d07d",
+    "finalImage": "7b2a396eb3aa30b6903ddd83d3b86e784eb59b81feb97a22ed1138f004e10231",
+    "restoredBytes": 67108864,
+    "restoredHashExact": true,
+    "registryFsck": {
+      "valid": true,
+      "refs": {
+        "shared": "7b2a396eb3aa30b6903ddd83d3b86e784eb59b81feb97a22ed1138f004e10231"
+      },
+      "objects": 320,
+      "unreferenced": 0,
+      "locks": [],
+      "temporaryRefs": [],
+      "errors": []
+    }
+  },
+  "faults": {
+    "interruptedPut": {
+      "sentPrefixBytes": 922,
+      "declaredBytes": 1844,
+      "partialRetained": false,
+      "completedRetainedAcrossRestart": 1,
+      "image": "f76f16a427bdccfc942846c86850f4936ffda055ca5270978bb72dc678757bb0",
+      "reachableObjects": 22,
+      "transferredObjects": 5,
+      "transferredBytes": 2170
+    },
+    "interruptedPull": {
+      "completedRetained": 2,
+      "image": "f76f16a427bdccfc942846c86850f4936ffda055ca5270978bb72dc678757bb0",
+      "reachableObjects": 22,
+      "transferredObjects": 20,
+      "transferredBytes": 792361
+    },
+    "oldRefReadable": true,
+    "digestMismatchRejected": true,
+    "invalidTreeRejected": true,
+    "undistributedGraphDenied": true,
+    "storeUnchangedAfterFailures": true,
+    "rejectedUnauthenticated": 401,
+    "rejectedReadOnly": 403,
+    "concurrent": {
+      "successes": 1,
+      "conflicts": 1,
+      "previousRoot": "f76f16a427bdccfc942846c86850f4936ffda055ca5270978bb72dc678757bb0",
+      "winner": "2184987eb081e02c6313a845e6898303da41520bebf3f6fab36b6d9ef21aa43a"
+    },
+    "storeFsck": {
+      "valid": true,
+      "refs": {
+        "shared": "2184987eb081e02c6313a845e6898303da41520bebf3f6fab36b6d9ef21aa43a"
+      },
+      "objects": 38,
+      "unreferenced": 0,
+      "locks": [],
+      "temporaryRefs": [],
+      "errors": []
+    }
+  }
+}

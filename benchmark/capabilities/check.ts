@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import {execFileSync} from 'node:child_process';
+import {validateDistribution} from './distribution-check.ts';
 import {codingCases} from '../native-coding/cases.ts';
 
 const project = resolve(import.meta.dir, '../..');
@@ -128,7 +129,19 @@ export function validateMatrix(matrix: any, root = project) {
   assert(baseline.native.pi.planCommand && baseline.native.dsh.planCommand);
   assert.equal(baseline.native.pi.commandInferenceRequests, 0);
   assert.equal(baseline.native.dsh.zeroModelCallsDuringCommands, true);
+  const crossOS = new Set<string>();
   for (const entry of matrix.platformEvidence) {
+    if (entry.operation === 'distributed-native-resume') {
+      const profile = matrix.distributionProfile;
+      assert(profile && entry.evidence === profile.nativeEvidence, 'Missing distribution evidence');
+      assert.equal(entry.status,'verified-scoped');
+      assert.equal(entry.sourceArch,'x64'); assert.equal(entry.targetArch,'x64');
+      assert.deepEqual([entry.sourceOS,entry.targetOS].sort(),['linux','macos']);
+      const direction = [entry.sourceOS,entry.targetOS].join('->');
+      assert(!crossOS.has(direction),'Duplicate distribution direction');
+      crossOS.add(direction);
+      continue;
+    }
     assert.equal(entry.evidence, 'baseline');
     assert.equal(entry.status, 'historical-core');
     assert.equal(entry.targetOS, 'linux');
@@ -151,6 +164,13 @@ export function validateMatrix(matrix: any, root = project) {
       assert.equal(reports.preflight.payloadContentReads, 0); assert.equal(reports.preflight.objectWrites, 0);
     }
   }
+  if (matrix.distributionProfile) {
+    assert.equal(crossOS.size,2,'Missing native distribution direction');
+    for (const id of [matrix.distributionProfile.registryEvidence,matrix.distributionProfile.nativeEvidence]) {
+      assert(matrix.evidence[id] && !matrix.evidence[id].sourceRevision,'Distribution evidence must bind current sources');
+    }
+    validateDistribution(matrix.distributionProfile,reports,root);
+  }
   if (matrix.streamingProfile) validateStreaming(matrix.streamingProfile,reports,root);
   if (matrix.nativeToolsProfile) {
     assert.equal(matrix.nativeToolsProfile.status,'historical-source','Native cohort must retain its historical source scope');
@@ -160,6 +180,15 @@ export function validateMatrix(matrix: any, root = project) {
   if(reports.replay.codeHashes){
     assert.equal(matrix.evidence.replay.sourceRevision,streamingRevision,'Historical replay must retain its source snapshot');
     verifySourceHashes(reports.replay.codeHashes,root,matrix.evidence.replay.sourceRevision);
+  }
+  if (reports.currentReplay) {
+    assert.equal(matrix.evidence.currentReplay.sourceRevision,nativeRevision);
+    verifySourceHashes(reports.currentReplay.codeHashes,root,nativeRevision);
+  }
+  if (reports.nativeValidation) {
+    assert.equal(matrix.evidence.nativeValidation.sourceRevision,nativeRevision);
+    verifySourceHashes(reports.nativeValidation.sourceHashes,root,nativeRevision);
+    verifySourceHashes(reports.nativeValidation.release.fileHashes,root,nativeRevision);
   }
   return reports;
 }
@@ -415,6 +444,9 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
   });
   const osGrid = matrix.operatingSystems.map((source: string) => [osName[source], ...matrix.operatingSystems.map((target: string) => {
     if (source === 'macos' && target === 'macos') return 'x64固定版本运行期验收';
+    if (matrix.platformEvidence.some((item:any)=>item.operation==='distributed-native-resume' && item.sourceOS===source && item.targetOS===target)) {
+      return 'x64 · Pi / DSH 原生续写 · HTTP、SSH、Bundle';
+    }
     const row = matrix.platformEvidence.find((item: any) => item.sourceOS === source && item.targetOS === target);
     const operations: Record<string, string> = {'cli-restore': 'CLI文件与native cwd恢复', 'core-suite': '核心文件系统/CAS/Git/view测试'};
     return row ? `${operations[row.operation]}（历史）` : '未评估';
@@ -439,6 +471,26 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
   }:{};
   const complexityRows = matrix.dimensions.map((item: any) => [item.id,item.metrics.join('、'),nativeDimensions[item.id]??item.observed,
     sources(nativeDimensions[item.id]?[...new Set([...item.evidence,...nativeDimensionIds[item.id]])]:item.evidence)]);
+  const distribution = matrix.distributionProfile;
+  const distributionSection = distribution ? (() => {
+    const http = reports[distribution.registryEvidence], native = reports[distribution.nativeEvidence];
+    const steps = http.efficiency.stages;
+    const routes = (os:string,harness:string) => native.routes.filter((row:any)=>row.sourceOS===os && row.harness===harness);
+    const rows = ['darwin','linux'].flatMap(os=>['pi','dsh'].map(harness=>{
+      const samples=routes(os,harness);
+      return [os==='darwin'?'macOS → Linux':'Linux → macOS',names[harness],samples.map((row:any)=>row.transport).sort().join(' / '),
+        samples.filter((row:any)=>row.toolResultObserved && row.noticeObserved).length + '/3'];
+    }));
+    return `## 无挂载分发与跨 OS 原生续写
+
+${table(['方向（x64）','原生 Harness','传输','实际请求、宿主提示及 write'],rows)}
+
+两端安装同一发布包。每条路径保存基础检查点，再传输两轮追加内容，在接收端用原生 /go load 继续。脚本化回环 HTTP 提供工具调用，目标 Harness 执行 write 并回传结果。跨 OS 测试使用同构 Harness；外部模型请求为零。检查包括目录及文件权限、相对链接、CRLF、接收端环境和工作区内容。${sources([distribution.nativeEvidence])}
+
+HTTP 独立带宽门禁使用 64 MiB 工作文件和 128 轮源历史。首发对象 ${steps.firstPush.transfer.transferredBytes.toLocaleString('en-US')} 字节，追加两轮传输 ${steps.deltaPush.transfer.transferredObjects} 个对象、${steps.deltaPush.transfer.transferredBytes.toLocaleString('en-US')} 字节，含控制数据的请求体合计 ${http.efficiency.deltaRequestBodyBytes.toLocaleString('en-US')} 字节。重复 push/pull 的对象字节及重复 pull 的 inventory 字节均为 0。中断、重启与 CAS 竞争证据见报告。${sources([distribution.registryEvidence])}
+
+`;
+  })() : '';
   const architectureGrid = matrix.architectures.map((source: string) => [source, ...matrix.architectures.map((target: string) => source === 'x64' && target === 'x64' ? '按上述OS/profile分别验收' : '未评估')]);
   const scale=matrix.streamingProfile?reports[matrix.streamingProfile.evidence]:undefined;
   const pressure=matrix.streamingProfile?reports[matrix.streamingProfile.pressureEvidence]:undefined;
@@ -526,7 +578,7 @@ ${table(['方向', 'Replay迁移检查', '历史Live迁移检查', '历史Live�
 
 ${table(['源 → 目标', ...matrix.operatingSystems.map((item: string) => osName[item])], osGrid)}
 
-Linux条目采集于${reports.baseline.legacyCore.date}，实现${reports.baseline.legacyCore.implementation}，覆盖21项核心测试及CLI文件/native cwd恢复。恢复后的Linux原生Harness续轮单独评估。${sources(['baseline'])}
+历史 Linux 核心与 CLI 条目采集于${reports.baseline.legacyCore.date}，实现${reports.baseline.legacyCore.implementation}，覆盖21项核心测试及CLI文件/native cwd恢复。原生跨 OS 续写另按传输路径计量。${sources(['baseline'])}
 
 ${table(['源 → 目标', ...matrix.architectures], architectureGrid)}
 
@@ -558,7 +610,7 @@ bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
 
 Git根工作区按tracked和非ignored untracked文件选择。子目录与非Git工作区使用内置排除规则。node_modules、__pycache__、凭据文件等按现有规则处理，.git由单独的Git状态捕获处理。默认64 MiB阈值用于复核列表，大文件继续保留其原文件选择结果。当前保存/恢复逐块处理，工作区policy显式记录keep/rebuild/reference/omit。增加--estimate-cas可扫描预计新增CAS对象，显式rebuild --sandbox校验缓存重建。
 
-${streamingSection}${nativeSection}## 更新与复核
+${distributionSection}${streamingSection}${nativeSection}## 更新与复核
 
 \`\`\`sh
 bun benchmark/capabilities/check.ts

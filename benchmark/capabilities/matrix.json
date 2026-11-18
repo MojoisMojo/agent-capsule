@@ -1,7 +1,7 @@
 {
   "version": 1,
   "asOf": "2026-11-18",
-  "reviewedImplementation": "db2ff233b888a3dd6c5d0367318c2d4910add32e",
+  "reviewedImplementation": "6a224f369c2f045537f20eba490d4d072948691c",
   "evidence": {
     "replay": {
       "path": "benchmark/results/replay-streaming.json",
@@ -75,6 +75,16 @@
       "path": "benchmark/results/replay-native-tools.json",
       "sha256": "30540a698d52d945116a9d5031c60a464613942bfe2d359a81fd02eb7d00944b",
       "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
+    },
+    "distributionRegistry": {
+      "path": "benchmark/capabilities/distribution-registry.json",
+      "sha256": "8264acb106b8a4ad84f5764b83bb605541ea81cf835c52d9f2cc7f2f04e8010e",
+      "description": "HTTP 服务端计量、连接中断、权限及并发 CAS"
+    },
+    "distributionNative": {
+      "path": "benchmark/capabilities/distribution-cross-os.json",
+      "sha256": "a7580434f5777e618d682cde065b07bee16d6bb7d1d45730713f6798bd4c48f9",
+      "description": "实际 macOS 与 Linux 双向原生安装及续写"
     }
   },
   "harnesses": [
@@ -370,6 +380,24 @@
       "status": "historical-core",
       "operation": "core-suite",
       "evidence": "baseline"
+    },
+    {
+      "sourceOS": "macos",
+      "targetOS": "linux",
+      "sourceArch": "x64",
+      "targetArch": "x64",
+      "status": "verified-scoped",
+      "operation": "distributed-native-resume",
+      "evidence": "distributionNative"
+    },
+    {
+      "sourceOS": "linux",
+      "targetOS": "macos",
+      "sourceArch": "x64",
+      "targetArch": "x64",
+      "status": "verified-scoped",
+      "operation": "distributed-native-resume",
+      "evidence": "distributionNative"
     }
   ],
   "fileEvidence": [
@@ -435,5 +463,29 @@
     "nativeCommandsEvidence": "nativeCommands",
     "attemptsEvidence": "nativeAttempts",
     "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
+  },
+  "distributionProfile": {
+    "status": "current-source",
+    "protocolVersion": 1,
+    "registryEvidence": "distributionRegistry",
+    "nativeEvidence": "distributionNative",
+    "platforms": [
+      "darwin-x64",
+      "linux-x64"
+    ],
+    "harnesses": [
+      "pi",
+      "dsh"
+    ],
+    "transports": [
+      "registry",
+      "ssh",
+      "bundle"
+    ],
+    "routes": 12,
+    "continuation": "scripted-http-native-write",
+    "registryFileBytes": 67108864,
+    "initialRounds": 128,
+    "appendedRounds": 2
   }
 }
