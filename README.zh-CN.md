@@ -17,7 +17,7 @@ Agent Go 保存已经形成工作状态的 agent 会话，并在另一工作区�
 | `load` | 恢复到全新工作区，可选择导入另一 harness |
 | `fork` | 共享不可变对象，派生具有新会话身份的分支 |
 | `sync` | 传输缺失对象，或持续跟踪已落盘的检查点 |
-| `migrate` | 一次完成捕获、传输与恢复 |
+| `migrate` | 传输镜像并准备目标工作区；独立 CLI 可先捕获源会话 |
 | `inspect` | 查看镜像元数据和捕获报告 |
 | `rebuild` | 显式在 srt 中重建声明的缓存并验证指纹 |
 | `store fsck / unlock` | 检查对象完整性与恢复陈旧引用锁 |
@@ -26,7 +26,7 @@ Agent Go 保存已经形成工作状态的 agent 会话，并在另一工作区�
 
 ## 在你的 Agent 中安装
 
-安装包包含已构建的 Pi 和 DSH 入口，以及迁移引擎。使用当前 harness 的原生包管理入口安装本项目目录。
+安装包包含已构建的 Pi 和 DSH 入口，以及迁移引擎。使用当前 harness 的原生包管理入口安装本项目目录。原生入口使用宿主运行时的 `node:sqlite` API，已在 Node.js 24 与 Bun 1.4.4 上验收。
 
 ### Pi
 
@@ -58,7 +58,7 @@ dsh plugin --profile tui add /absolute/path/to/agentmigration
 
 `save` 保存当前对话与工作区，同名保存会形成后续检查点。`load` 将已有镜像恢复到全新目录。`fork` 从当前正在工作的会话派生新分支，使用一个尚未占用的名称。Pi 直接打开恢复的会话，DSH 返回可在 Sessions 列表中打开的会话 ID。
 
-默认镜像库为 `~/.agent-go/store`。含空格的路径请加引号。所有命令支持 `--store DIRECTORY`，`save` 与 `fork` 可通过 `--resources DIRECTORY` 额外保存资源目录。工作区指令按目标 harness 的正常规则发现，全局扩展、技能和模型账户使用接收端配置。
+默认镜像库为 `~/.agent-go/store`。含空格的路径请加引号。所有命令支持 `--store DIRECTORY`，`save` 与 `fork` 可通过 `--resources DIRECTORY` 额外保存资源目录。工作区指令和项目技能按目标 harness 的正常规则发现。复制到 `resources/` 的文件可在接收端资源加载器中配置使用，`/go load` 不会自动把任意资源目录加入加载器。全局扩展、技能和模型账户使用接收端配置。
 
 ### 带到另一台设备或另一个 Harness
 
@@ -68,7 +68,15 @@ dsh plugin --profile tui add /absolute/path/to/agentmigration
 /go migrate paper /shared/agent-go-store /shared/prepared-agent
 ```
 
-通过共享目录或文件传输工具把镜像库交给目标设备，然后在接收端使用 `/go load` 指向该镜像库。镜像会导入执行命令的 harness，支持 Pi ↔ DSH 转换。`migrate` 传输已保存的镜像并准备恢复目录，Pi 打印供 `pi --session` 使用的会话文件，DSH 将新会话加入 Sessions。添加 `--target pi` 或 `--target dsh` 可准备另一 harness 的原生文件。
+通过共享目录或文件传输工具把镜像库交给目标设备，然后在接收端使用 `/go load` 指向该镜像库。镜像会导入执行命令的 harness，支持 Pi ↔ DSH 转换。`/go migrate` 传输已保存的镜像并准备恢复目录，Pi 打印供 `pi --session` 使用的会话文件，DSH 将新会话加入 Sessions。给 `/go migrate` 添加 `--target pi` 或 `--target dsh` 可准备另一 harness 的原生文件。
+
+### 继续使用原生编码工具
+
+跨 harness 加载时，系统把已识别的内置文件、搜索和 Shell 历史转换为接收端工具。Pi 的文件参数使用 `path`，DSH 使用 `file_path`，Shell 超时单位和读取结果的行号排版也会对应转换。历史编辑以目标原生 `bash` 中的固定事务表示，保留源编辑器的匹配规则；重新执行这类事务需要工具 Shell 的 PATH 中提供 `node`。后续新编辑使用接收端公布的原生工具。
+
+当前 Todo 状态会出现在交接说明中。没有接收端对应能力的源宿主操作保留为可读历史，并在 `recovery.json` 中审计。源原生日志另存为 `source-native.jsonl`。编码流程直接使用两端的原生工具，无需注册自定义桥接工具。[工具方言规范](docs/BUILTIN-TOOL-DIALECTS.md)
+
+`load` 与 `migrate` 支持 `--target-tools read,bash,edit,write` 选择目标已公布的工具集合，以及用于方言调试的 `--no-tool-rewrite`。导入当前宿主时，原生 `/go` 自动发现其活跃工具并校验显式指定的名称；准备另一 harness 时使用指定或默认目标工具集。独立 CLI 也支持这两个参数；目标 profile 的工具集与默认值不同时，可用 `--target-tools` 指定。
 
 [Pi 扩展使用说明](integrations/pi/README.md) · [DSH 插件使用说明](integrations/dsh/README.md)
 
@@ -196,11 +204,14 @@ bun run test
 
 流式规模验收分别记录 1GiB 工作区、2,000 轮迁移、Pi/DSH 各 10,000 轮投影、CDC 文件头插入和沙箱缓存恢复。报告包含源码 hash、进程树采样 RSS、耗时、物理分配、传输字节与原生发行包检查。[流式验收证据](benchmark/capabilities/streaming.json)
 
+[原生编码基准](benchmark/native-coding/README.md)维护十个软件维护项目，覆盖 Pi/DSH 四条迁移路径，分别记录 Replay 与 Live。基准按目标实际 Schema 校验工具调用，在 srt 内运行测试，并核对 Git 暂存与工作区状态。独立的 1,000 轮探针在 768MiB 进程树 RSS 门限下验证原生 `/go save`、`/go load` 与立即再次保存；内存统计包含上游 SDK 持有的历史数组。
+
 ## 技术报告
 
 - [Pi 上的 Agent Migration](docs/reports/pi-migration.md)
 - [DeepSeek Harness 上的 Agent Migration](docs/reports/dsh-migration.md)
 - [跨设备、跨 harness 的 Agent Migration](docs/reports/cross-platform-migration.md)
+- [内置工具方言与转换契约](docs/BUILTIN-TOOL-DIALECTS.md)
 
 ## 把已经进入状态的 AI 工作带走
 

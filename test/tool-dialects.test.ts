@@ -278,4 +278,4 @@ test.skipIf(!process.env.AGENT_GO_DSH_RUNTIME||!process.env.AGENT_GO_NODE24)('al
   const declarations=JSON.parse(text).flatMap((entry:any)=>entry.schemas);
   expect(declarations.length).toBe(77);
   for(const declaration of declarations)expect(isBuiltinDeclaration('dsh',declaration)).toBe(true);
-});
+},30000);

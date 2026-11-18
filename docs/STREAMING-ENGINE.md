@@ -31,6 +31,12 @@ New disk captures admit individual records and accumulated header/model state up
 
 `view.json` recovery and Pi ↔ DSH conversion write one message/event at a time. Explicit `--view` files use a per-value parser and message spool. DSH native activation supplies the event array required by the installed harness API.
 
+Cross-harness built-in tool rewriting runs in that same spool pipeline. It retains unresolved call correspondence, rewrites each argument/result pair, folds the selected branch's Todo state and emits closed target lifecycles. The sanitized original native log remains in `source-native.jsonl`; `recovery.json` carries per-action changes and the handoff. Existing JSON property order is retained. [Dialect contracts](BUILTIN-TOOL-DIALECTS.md)
+
+The native `/go` boundary includes SDK-owned memory: Pi retains SessionManager entries and materialized effective-context arrays; DSH retains immutable events and surface indexes and accepts an event array when creating an Agent. Agent Go reuses those snapshots and streams record bodies into CAS rather than serializing or cloning another complete history. On a newly imported DSH session without a request header, public model preparation and prompt/tool assembly establish a closed local checkpoint without inference. The imported conversation can be saved immediately. [Installed-command and combined coding probes](../benchmark/native-coding/README.md)
+
+Git metadata and object files use the separate Git snapshot plane. Large `.git/objects/pack/*.pack` files pass through the same 64KiB descriptor reads and Gear CDC as workspace file payloads. The pack probe separately checks Git HEAD, staged/worktree differences and `git fsck` after recovery.
+
 ## Workspace decisions
 
 Workspace `.agentgoignore` and `.agentgo-policy.json` define `keep`, `rebuild`, `reference` and `omit`. Each manifest entry records rule provenance, reason and allocation. Resources retain their own selection rules. Inaccessible omitted subtrees carry `allocationIncomplete`, and their byte totals cover the measured portion. Git state uses a separate snapshot plane, with explicit `.git` omission available. [Policy configuration](WORKSPACE-POLICY.md)

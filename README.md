@@ -17,7 +17,7 @@ Capture conversation history, the effective model view, workspace files, Git sta
 | `load` | Restore an image into a fresh workspace, with optional cross-harness import |
 | `fork` | Branch a saved agent with shared immutable objects and a new session identity |
 | `sync` | Transfer missing objects, or watch successive persisted checkpoints |
-| `migrate` | Capture, transfer, and restore in one operation |
+| `migrate` | Transfer and prepare a target workspace; the standalone CLI can capture the source first |
 | `inspect` | Read image metadata and capture reports |
 | `rebuild` | Explicitly reconstruct declared caches in srt and verify their hashes |
 | `store fsck / unlock` | Inspect object integrity and recover stale reference locks |
@@ -26,7 +26,7 @@ Images use SHA-256 objects, directory trees, chunked files, segmented native log
 
 ## Install in your agent
 
-The package ships built Pi and DSH entries with the migration engine. Install this checkout through the package manager of the harness you use.
+The package ships built Pi and DSH entries with the migration engine. Install this checkout through the package manager of the harness you use. Native entries use the host runtime's `node:sqlite` API, validated with Node.js 24 and Bun 1.4.4.
 
 ### Pi
 
@@ -58,7 +58,7 @@ These commands work inside either harness.
 
 `save` captures the current conversation and workspace. Repeating the saved name creates another checkpoint. `load` restores a saved image in a fresh directory. `fork` branches the current working conversation under an unused name. Pi opens the restored session directly. DSH returns a session ID to open from its Sessions list.
 
-The default store is `~/.agent-go/store`. Quote paths containing spaces. Every command accepts `--store DIRECTORY`, and `save` and `fork` accept `--resources DIRECTORY` to include an additional resource directory. Workspace instructions follow the target harness's normal discovery. Global extensions, skills and model accounts use the receiving installation's configuration.
+The default store is `~/.agent-go/store`. Quote paths containing spaces. Every command accepts `--store DIRECTORY`, and `save` and `fork` accept `--resources DIRECTORY` to include an additional resource directory. Workspace instructions and project skills follow the target harness's normal discovery. Files copied into `resources/` remain available to configure in the receiving resource loader; `/go load` does not add arbitrary resource directories to that loader. Global extensions, skills and model accounts use the receiving installation's configuration.
 
 ### Take it to another device or harness
 
@@ -68,7 +68,15 @@ The default store is `~/.agent-go/store`. Quote paths containing spaces. Every c
 /go migrate paper /shared/agent-go-store /shared/prepared-agent
 ```
 
-Transfer the store directory through a shared folder or your file-transfer tool. On the receiving device, run `/go load` against that store. It imports the image into the harness handling the command, including Pi ↔ DSH conversion. `migrate` transfers the saved image and prepares a recovery directory. Pi prints the native session file for `pi --session`, and DSH creates a session in Sessions. Add `--target pi` or `--target dsh` to prepare another harness's native files.
+Transfer the store directory through a shared folder or your file-transfer tool. On the receiving device, run `/go load` against that store. It imports the image into the harness handling the command, including Pi ↔ DSH conversion. `/go migrate` transfers the saved image and prepares a recovery directory. Pi prints the native session file for `pi --session`, and DSH creates a session in Sessions. Add `--target pi` or `--target dsh` to `/go migrate` to prepare another harness's native files.
+
+### Keep using native coding tools
+
+Cross-harness loading rewrites recognized built-in file, search and shell history to the receiving tools. Pi uses `path` for file operations, while DSH uses `file_path`; shell timeout units and read-result line numbering are translated too. Imported edits are represented by the target's native `bash` with a fixed transaction preserving the source editor's matching rules. Replaying that transaction requires `node` on the tool shell's PATH. New edits use the receiving harness's advertised tools.
+
+The saved Todo state appears in the handoff. Source-host operations with no receiving equivalent remain readable, with an audit in `recovery.json`. The source-native log is retained as `source-native.jsonl`. This coding workflow uses the harnesses' native tools without a custom bridge. [Tool dialect specification](docs/BUILTIN-TOOL-DIALECTS.md)
+
+`load` and `migrate` accept `--target-tools read,bash,edit,write` to select an advertised target roster and `--no-tool-rewrite` for dialect debugging. When importing into the current host, native `/go` commands discover its active roster and check explicit names against it. Preparing another harness uses the specified or default target roster. The standalone CLI accepts the same switches; supply `--target-tools` for a target profile that differs from its default roster.
 
 [Pi extension guide](integrations/pi/README.md) · [DSH plugin guide](integrations/dsh/README.md)
 
@@ -196,11 +204,14 @@ The 2026-11-17 capability-matrix and file-preflight increment passed **43 tests 
 
 Streaming scale profiles record the 1GiB workspace, 2,000-round migration, 10,000-round Pi/DSH projection, CDC prefix insertion and sandbox cache recovery separately. Reports include source hashes, sampled process-tree RSS, timing, allocation, transfer bytes and native package checks. [Streaming verification evidence](benchmark/capabilities/streaming.json)
 
+The [native coding benchmark](benchmark/native-coding/README.md) maintains ten software maintenance projects across all four Pi/DSH directions, with separate Replay and Live runs. It checks calls against the actual target schemas, runs tests inside srt, and verifies Git staged and working state. A separate 1,000-round probe exercises native `/go save`, `/go load` and immediate recapture under a 768MiB process-tree RSS watchdog. Its memory contract includes the upstream SDK's retained history arrays.
+
 ## Technical reports
 
 - [Agent migration on Pi](docs/reports/pi-migration.md)
 - [Agent migration on DeepSeek Harness](docs/reports/dsh-migration.md)
 - [Cross-device and cross-harness migration](docs/reports/cross-platform-migration.md)
+- [Built-in tool dialects and translation contracts](docs/BUILTIN-TOOL-DIALECTS.md)
 
 ## Bring your working conversation along
 

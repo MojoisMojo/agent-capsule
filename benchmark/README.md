@@ -43,6 +43,8 @@ The committed replay/live results below were collected before the srt addition a
 
 ## Deterministic replay
 
+For coding workflows using only Pi/DSH native tools, see the separate [native coding benchmark](native-coding/README.md). It covers ten maintenance projects in four directions, Replay and Live, plus combined history/branch/skill and installed-command profiles. The Context-Bench profile below retains its original shared `project_io` tool and answer-scoring contract.
+
 ```sh
 AGENT_GO_PI_RUNTIME=/path/to/pi \
 AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
