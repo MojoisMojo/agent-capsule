@@ -1,0 +1,1040 @@
+{
+  "format": "agent-go/tri-harness-relay/v1",
+  "mode": "live",
+  "model": "deepseek-flash",
+  "previousAttempts": [
+    {
+      "run": "live-2026-11-18T14-16-15-226Z",
+      "mode": "live",
+      "passed": false,
+      "sourceDrift": true,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": false
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": true
+        }
+      ],
+      "sha256": "dc7dbd5519c85f4b3eab7e4a5b7bcdbf83ca092d35600d219f8538155679d7a9"
+    },
+    {
+      "run": "live-2026-11-18T14-18-46-365Z",
+      "mode": "live",
+      "passed": false,
+      "sourceDrift": false,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": false
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": true
+        }
+      ],
+      "sha256": "27338c42cd1081eb6eff87a7f388332e17a77d6c02cb2fe41b8bfe126dda9af1"
+    },
+    {
+      "run": "live-2026-11-18T14-21-13-125Z",
+      "mode": "live",
+      "passed": false,
+      "sourceDrift": false,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": false
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": false
+        }
+      ],
+      "sha256": "0e1f7f5800adc4ca3a8f80bf5f381c128d5f266c106d66a880cf03d94d768b65"
+    },
+    {
+      "run": "live-2026-11-18T14-22-35-427Z",
+      "mode": "live",
+      "passed": false,
+      "sourceDrift": false,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": false
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": false
+        }
+      ],
+      "sha256": "45b10fa9857fc53cb35d5409e621a006fc382b1c23af14c65d1b9729f6ab1beb"
+    },
+    {
+      "run": "live-2026-11-18T14-27-45-181Z",
+      "mode": "live",
+      "passed": true,
+      "sourceDrift": false,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": true
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": true
+        }
+      ],
+      "sha256": "b3dcc7dd7f471c26ad88092dcdf3449bac8ce03efd673b999fbfc502974dd680"
+    },
+    {
+      "run": "live-2026-11-18T14-31-33-839Z",
+      "mode": "live",
+      "passed": true,
+      "sourceDrift": false,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": true
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": true
+        }
+      ],
+      "sha256": "d901781f18f982e998f1c35da309966acbf84135bcae2d8db75bad5f099807b3"
+    },
+    {
+      "run": "replay-2026-11-18T14-15-36-915Z",
+      "mode": "replay",
+      "passed": true,
+      "sourceDrift": false,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": true
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": true
+        }
+      ],
+      "sha256": "b38a699b9f707f1f9aeab8a7325186b9f67ba00c55a6d102381c24c0c6823701"
+    },
+    {
+      "run": "replay-2026-11-18T14-19-06-094Z",
+      "mode": "replay",
+      "passed": true,
+      "sourceDrift": false,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": true
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": true
+        }
+      ],
+      "sha256": "654b30eb24d123fb2a7df00719d80f10d41a32d0a821cbadef204acc1671ad86"
+    },
+    {
+      "run": "replay-2026-11-18T14-21-21-754Z",
+      "mode": "replay",
+      "passed": true,
+      "sourceDrift": false,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": true
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": true
+        }
+      ],
+      "sha256": "0a7992d19285c677d632b6889267e0411197009900b07e0482408fbbde59f8cc"
+    },
+    {
+      "run": "replay-2026-11-18T14-27-45-174Z",
+      "mode": "replay",
+      "passed": true,
+      "sourceDrift": false,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": true
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": true
+        }
+      ],
+      "sha256": "e274eb8f23306ad3d2f1ee7efa8e59adeb9199a84a1925e002b3a5db56710335"
+    },
+    {
+      "run": "replay-2026-11-18T14-31-33-842Z",
+      "mode": "replay",
+      "passed": true,
+      "sourceDrift": false,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": true
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": true
+        }
+      ],
+      "sha256": "705851be62a572f3410b9439592920a61d80bc99cfe4e7edfbbfd591853d2cef"
+    },
+    {
+      "run": "replay-2026-11-18T14-42-31-500Z",
+      "mode": "replay",
+      "passed": true,
+      "sourceDrift": false,
+      "routes": [
+        {
+          "order": [
+            "codex",
+            "pi",
+            "dsh"
+          ],
+          "passed": true
+        },
+        {
+          "order": [
+            "dsh",
+            "pi",
+            "codex"
+          ],
+          "passed": true
+        }
+      ],
+      "sha256": "2659f9dbbd83d046735663cc651aafb89f8a903a66c3ad3b9bba9a41f51b4342"
+    }
+  ],
+  "sourceHashes": {
+    "benchmark/native-coding/cases.ts": "7315a05fa9de6442423bf961d596bf97645eda2a8730f8b4b4454d0742b04d18",
+    "benchmark/native-coding/codex-runtime.ts": "38f0263463e9ee44c53e16950af10f7bc2846054f142ee59436f13f2f86cae04",
+    "benchmark/native-coding/responses-provider.ts": "5f28785359fdf436a51ab80dd34bc698064b86e724942590592437816665091f",
+    "benchmark/native-coding/run.ts": "530c4307d12dfc899d04f93b9a1fb724f7de2a1177931c3bb9d705cff62da209",
+    "benchmark/native-coding/runtime.ts": "a61d2ddeb166b07df0e9fc4ba3ed5032db124bb8b81dad6b2bdc8eff8e70b97b",
+    "benchmark/native-coding/schema.ts": "a8a3136dff66770ed493dafb6e95234dfc485e75c46b359fd22f9fce3fb96772",
+    "benchmark/native-coding/worker.ts": "4fc2f55d8807e773dd6a1cc746bb453a7693c43c15b9163c927a50d44724d0d6",
+    "benchmark/probes/codex-host.ts": "7a42245c1e8c5c58955825e296c2247b0bb8ae08bc9c93c02dc27c514ef3772e",
+    "benchmark/relay/git-proof.ts": "87c9c336b4db882d40a32504764ec2f4c29c94aa4479b1ff8621e6251a2595d1",
+    "benchmark/relay/provider.ts": "89297f4ffd53e6c3d2c001effcc1ccbe46cc947b0bc046733b8376319030de61",
+    "benchmark/relay/run.ts": "6ae43fb5a07558bcde6ec6a21e73d6e35ab777d9d6c1a3b86859df9f4c1fa9bc",
+    "benchmark/relay/seed-worker.ts": "8e3ad4ec722bda9ec6ad054f444562f347d1725dbacc58562bd089152c2984de",
+    "benchmark/relay/verify-worker.ts": "3b800eacf08d7693ec302106b4c05d86875d9222605f56ccdf3794670dbc7848",
+    "src/adapter.ts": "5a7656458359773a0866cb4bdf9118635a5a785546a5b04e6915b741205378e7",
+    "src/attach.ts": "f79371bd4311f430342b5d39703c22639a469a671c7e37f34a39481c31711c59",
+    "src/binary-frames.ts": "90a3a2dec4fa5fb89e5963fb448c8161db7217347104dfed006ba7d2eb8271c3",
+    "src/bundle-view.ts": "9900caa7644d41fa6807b22a4ea1d21eafe62e7b3d2132cec4e0b73cbf4a836d",
+    "src/bundle.ts": "04f201dd6d407a0441506802153ef8bda41b061e563273de22543bc30753c3fc",
+    "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+    "src/cli.ts": "69be171359a8d4bcd081446558970aad973d241784befbf44c7ebdf1dc6dc955",
+    "src/codex-calls.ts": "fd52c6d26914240efc2ba37214d56a69756ff803b7405185d48d706b00089e06",
+    "src/codex-patch.ts": "3a281f7f0050b8247d0fc04a7b73f7b20a2b7662ea6902f38a310f214ea92584",
+    "src/codex-rollout.ts": "c3ba57c247973e7c843879b814475a1bc5600020b4bb81a44638b4f3a9ab6fd9",
+    "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+    "src/convert-stream.ts": "f196455a7047ec90157e92bd2238d9221550c7ebae75a2bd86cc156ca30e55be",
+    "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+    "src/dialect-stream.ts": "efe3148a8f4c9001fd35288a1171b5764b1bc4d3df5f368ae63476a10fd5e7f6",
+    "src/distill.ts": "ceacd2bc1481f509a7e3d78fc21a25bc49287739c087e6fd29ae4b32d53d1485",
+    "src/distribution.ts": "3a36b1b3d8548f823843d5c2954f573fa55f0b876cd5049c9b87bb92cf085e5c",
+    "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+    "src/external-services.ts": "cc41c3400dcc177b221749a10542258c4539bd0cd0d7f748d7fe5454c77d0e55",
+    "src/file-stream.ts": "151b8af4f824012e72bd8baab7368dcd1b4262a6537fe6a8c1d018805b30169d",
+    "src/gc.ts": "4201b110b5d1a2c4bca5916315dfa934995ac10986c35381f5178f067a651a1e",
+    "src/image.ts": "97ecfce887ab6d3d63d54107dde3ba65a01f5a5975413bb9a25ba9b0565fcf8b",
+    "src/index.ts": "87acf72f0272bfdc6f42f9f725f92fcf7015f1182bf40ef843d65ba9cca4f146",
+    "src/inspect.ts": "87530f5cd32b02ce0219d3e7a95d1d0a534a549f71d232d8f31695a8002fb2fa",
+    "src/json-admission.ts": "8c773fccdea0cf27cb1f798ab76552f8c4944476daf96f7dd4044d2f08ae1129",
+    "src/migration-state.ts": "942690e852c547c16bfa98280159a248480637348939c8bc2808b0282a02c4a8",
+    "src/paths.ts": "3ea9728c45ee2a8a62f18162c7d12109493442361fffe236d68fc5c7c9f79c98",
+    "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+    "src/platform.ts": "0f6680d8e4e8b33270f65a8b3937d35d1e3bad76aef2e9170b50deefb30ed824",
+    "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+    "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+    "src/registry-server.ts": "a9fda0f73bafc14b7de9b3ff135fa6953d71b271d74e62de5540fc864455babb",
+    "src/registry-wire.ts": "65ad099a908d189c4644e465bbb6ec9046f3d55a165346ab647d605f20add91d",
+    "src/registry.ts": "19e576d95307b77ba030cb311acf5cfb15539ff9b021b19832a30aa0efa4ae41",
+    "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+    "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+    "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+    "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+    "src/share-audit.ts": "99d1c13bd9d36be5f9a00dc99807993834ce047794c483204cf447ba27e455d3",
+    "src/ssh.ts": "6fb55183d00a92d73b4ed0de3dcb4bd14a3829bddc7d97cf2d91ed0fd4f829f2",
+    "src/store-activity.ts": "470e3a99a08619450dc2bc5f2cb3f4d7e743241819c542f8fb470ad4fd0329a8",
+    "src/store.ts": "d2ead04afcf8185fbeabc7d2652993538684e7d9eb375a6b4448df8f959d048b",
+    "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+    "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
+    "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
+    "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+    "src/tool-dialects.ts": "9735e5264681de23a5059dfb7c251c55b815f00c6e2921c4b540060b4322ad4f",
+    "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
+    "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+    "src/tree.ts": "1ce9c56f961f25ab3cc5d1a277aa39111dfa3cf1043cb22f2d79eb9ae9b23f68",
+    "src/types.ts": "71d2c072bc017725ab0f6fd0ea36c532390a419bdcd718b80bbee6b454313ca6",
+    "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591",
+    "src/workspace-mode.ts": "aedded0d95625766ae08c8a95e1131b3fd560d7132f58d55d2c454b08010d11b"
+  },
+  "sourceDrift": false,
+  "platform": "darwin-x64",
+  "caseId": "slug",
+  "fixtureSha256": "d3aa3a80c45b89d2f45e88dfeac510e73225d5bb966587e1f71d965cb18e1155",
+  "harnesses": {
+    "pi": "90ed3e3b14b58c48193a467e4d5af035570ce56d",
+    "dsh": "39163dd30f703a79079e2d2446545cff3c453738",
+    "codex": {
+      "version": "0.135.0",
+      "binarySha256": "891916b913d584562c132428939bab58fd09c57d5c607ffd44ef7df8b68a2692",
+      "launcherSha256": "58ad17eb08ad645c967abfcaa233be391a0bda432f9b3c9bcf4c6c66d0b8fba7",
+      "platformArchiveSha256": "0d1413b2ef4114382cc185bc8adb44ebf146ed4aa8a8d69b097e5f5505e639e2"
+    }
+  },
+  "routes": [
+    {
+      "order": [
+        "codex",
+        "pi",
+        "dsh"
+      ],
+      "passed": true,
+      "legs": [
+        {
+          "harness": "codex",
+          "stage": "investigate",
+          "nativeCalls": [
+            "exec_command",
+            "exec_command",
+            "exec_command",
+            "exec_command",
+            "exec_command",
+            "exec_command",
+            "apply_patch",
+            "exec_command",
+            "exec_command"
+          ],
+          "nativeResultCount": 9,
+          "testsPassed": null,
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "shell": true
+          },
+          "git": {
+            "stagedSha256": "1ba39f0f897bde3d1d22f622d990d0f4a96b3470259a331bf13c8d34960e75c7",
+            "workingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "regressionSha256": null,
+            "status": "M  src/slug/core.mjs\n"
+          },
+          "retainedSeed": true,
+          "retainedMiddle": true,
+          "sessionSha256": "f5e14fb0658d1dd4e3740baddf883cef4ffd12d8ffb09805df9a6f3a3a969c2d",
+          "nativeResultSha256": "d51e522c8c3638757c33ed3543c8af35274c7290d0f66efb40bf953555cb4b99",
+          "requests": [
+            {
+              "requestSha256": "0cbc6ea5e0358b27b38dcde9d0be68cdccbd30c426f7e1adccda550c2908c3f8",
+              "responseSha256": "83b345e0a6b811f08cf6acb191da717c40afea5e007f8d650803523ab03ea02a",
+              "transport": "responses"
+            },
+            {
+              "requestSha256": "0551c71175691a4f7ce1c1bedd9b4e43e4e7e92d8e511c0d8bf9e2797bb4199c",
+              "responseSha256": "bbc698aa7fa9116b5702dba150a41bfbfee2e1ae3cca929be896c7afa0a3f240",
+              "transport": "responses"
+            },
+            {
+              "requestSha256": "3b168f4059e4e1461523a177266810cb17886d25c124a756bad8b88862bc4413",
+              "responseSha256": "cf801b5a06af61f9e567ff15828da64b138c2eff423d07e9ec9a6d25e28005bf",
+              "transport": "responses"
+            },
+            {
+              "requestSha256": "d8906aadbcd2e262aae984181ef85292022079e19e61f66960d709a2b3368021",
+              "responseSha256": "5574bde1af6532f4051dc09958d42f97aa0de0893cc915d22e6449813496b74e",
+              "transport": "responses"
+            },
+            {
+              "requestSha256": "d51b9ed0d135a77879a0214389057a18163d784547582c8d733cf0b0615c91f1",
+              "responseSha256": "4e738bd1d64fcbaa4212726b0d1fa277e3098119fb550997073e6f9e93914c80",
+              "transport": "responses"
+            },
+            {
+              "requestSha256": "9d77b3046ca040f0175ae7121daf237f8649ee93669b1c414b04115cae95e960",
+              "responseSha256": "aa83da420e587e539e01d6181ff695cf8e8aa89ef0fdef1ee4b8ff7342490ec9",
+              "transport": "responses"
+            }
+          ],
+          "allCallsSchemaValid": true
+        },
+        {
+          "harness": "pi",
+          "stage": "edit-and-test",
+          "nativeCalls": [
+            "bash",
+            "grep",
+            "read",
+            "read",
+            "edit",
+            "write",
+            "bash",
+            "bash"
+          ],
+          "nativeResultCount": 8,
+          "testsPassed": true,
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "git": {
+            "stagedSha256": "1ba39f0f897bde3d1d22f622d990d0f4a96b3470259a331bf13c8d34960e75c7",
+            "workingSha256": "b9369c8cfaf545a70dbad225b542b5554e5d879bab04e0ff6f60f223d81cff8b",
+            "regressionSha256": "e2624f4af1f5875f3e34701c2fd469fc1c27327f85644a4879f45748697c12ff",
+            "status": " M lib/slug/format.mjs\nM  src/slug/core.mjs\n?? tests/regression.test.mjs\n"
+          },
+          "retainedSeed": true,
+          "retainedMiddle": true,
+          "sessionSha256": "477ba16d5328af8d63044ad323c8178109c80ba57a7c173d48e2cc3f3e4f238b",
+          "nativeResultSha256": "f8e376c1559109b7cf89923064e9216a36327e6590b8eb1242d1459f76d16b5a",
+          "requests": [
+            {
+              "requestSha256": "ac14e9d60d40f1c8d08d246f808b5b5fc26343df42dff30c47f32b1bba359129",
+              "responseSha256": "85085e34713865676f31d10f8c1aeb5e7d06982de298258f59708dd51a4e57df",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "15aeb78cc20fcb2da8488e28af8796a42de85b41908eb9a2e417a4ec7339336b",
+              "responseSha256": "c57710920735dd26b703cb37294f6bb77cb96a50a42e7097fcdc90e636df9f94",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "86adc056304e3dfd2fcb3aea3b69fc68ff691357b7ac0170c460eca5edc729e9",
+              "responseSha256": "125e4f2ed2a2cc9625e10f80fa4cbbb91902933c1e2383e33a0e95ff05482fac",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "e7abc2e7a83ee221db5ee6cdd1097c672b37917598d42710a9234f603167d80f",
+              "responseSha256": "b3c8f27cff86d5996510e6524bfab3e4d18ed69561df03e7a55d0bd0e1b11370",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "d89d5487305702cc5fd656b765f63edf3c28ae4067c6caef138b2408151a57f6",
+              "responseSha256": "dfdec75dd4d9e44ee10e6c6a0af510bc534cd104709455b0d1b594e742a4752f",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "ae6c266a21e0d3ea6c2fb3bc87f9cecd1924eb09d146c9e2083d370136c51ff9",
+              "responseSha256": "d797ade3bc3a40e861ebe8a12779cc7986b7ac77eff39a7449f3716041d413ed",
+              "transport": "chat-completions"
+            }
+          ],
+          "allCallsSchemaValid": true
+        },
+        {
+          "harness": "dsh",
+          "stage": "verify",
+          "nativeCalls": [
+            "bash",
+            "bash"
+          ],
+          "nativeResultCount": 2,
+          "testsPassed": true,
+          "operations": {
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "git": {
+            "stagedSha256": "1ba39f0f897bde3d1d22f622d990d0f4a96b3470259a331bf13c8d34960e75c7",
+            "workingSha256": "b9369c8cfaf545a70dbad225b542b5554e5d879bab04e0ff6f60f223d81cff8b",
+            "regressionSha256": "e2624f4af1f5875f3e34701c2fd469fc1c27327f85644a4879f45748697c12ff",
+            "status": " M lib/slug/format.mjs\nM  src/slug/core.mjs\n?? tests/regression.test.mjs\n"
+          },
+          "retainedSeed": true,
+          "retainedMiddle": true,
+          "sessionSha256": "7b651350f427765b7ff9b97b04b40326a45b465e7b79487c14f462f78e0a4cb3",
+          "nativeResultSha256": "18247af7347ebf1fbdbe34976bd93cef56ff70129c697e37e8cbbca7509280bc",
+          "requests": [
+            {
+              "requestSha256": "0d54ee0898e961d0fd08a19c41cb9eb24cc255f20e8d4bf1039e44af7407fe4f",
+              "responseSha256": "43213b6ef2c000c41b8f21662e70d9f295db8d7c6795199bba961476551fb73f",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "ccdf06741d88ead490d86b4138c548a205aa6c597cb6e971d34f3e835db10562",
+              "responseSha256": "e2b6f74d21d5073a38ac0ad1c4579b730088fa95797c92b74d68c5c6085dd6ea",
+              "transport": "chat-completions"
+            }
+          ],
+          "allCallsSchemaValid": true
+        }
+      ],
+      "transfers": [
+        {
+          "from": "codex",
+          "to": "pi",
+          "image": "48e0fe8195bddb0f38d694896f97134bcc582be22f3480cbf4278ff341c1a364",
+          "parent": null,
+          "sourceSessionSha256": "f5e14fb0658d1dd4e3740baddf883cef4ffd12d8ffb09805df9a6f3a3a969c2d",
+          "restoredSessionSha256": "b7475facfc83f81e04de3b959ac690752a31ec4f927ec1552c6057c0b26a829c",
+          "git": {
+            "stagedSha256": "1ba39f0f897bde3d1d22f622d990d0f4a96b3470259a331bf13c8d34960e75c7",
+            "workingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "regressionSha256": null,
+            "status": "M  src/slug/core.mjs\n"
+          },
+          "restoredGit": {
+            "stagedSha256": "1ba39f0f897bde3d1d22f622d990d0f4a96b3470259a331bf13c8d34960e75c7",
+            "workingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "regressionSha256": null,
+            "status": "M  src/slug/core.mjs\n"
+          },
+          "modelCalls": 0
+        },
+        {
+          "from": "pi",
+          "to": "dsh",
+          "image": "f7006a1307d66b1ef26940abe6a17c3aaba34904935ec05891f8a5a60fe067b4",
+          "parent": "48e0fe8195bddb0f38d694896f97134bcc582be22f3480cbf4278ff341c1a364",
+          "sourceSessionSha256": "477ba16d5328af8d63044ad323c8178109c80ba57a7c173d48e2cc3f3e4f238b",
+          "restoredSessionSha256": "29f65c6c4c65db7f0c21dd049ccf7b24a2c821c300676c191129ad78e86b1811",
+          "git": {
+            "stagedSha256": "1ba39f0f897bde3d1d22f622d990d0f4a96b3470259a331bf13c8d34960e75c7",
+            "workingSha256": "b9369c8cfaf545a70dbad225b542b5554e5d879bab04e0ff6f60f223d81cff8b",
+            "regressionSha256": "e2624f4af1f5875f3e34701c2fd469fc1c27327f85644a4879f45748697c12ff",
+            "status": " M lib/slug/format.mjs\nM  src/slug/core.mjs\n?? tests/regression.test.mjs\n"
+          },
+          "restoredGit": {
+            "stagedSha256": "1ba39f0f897bde3d1d22f622d990d0f4a96b3470259a331bf13c8d34960e75c7",
+            "workingSha256": "b9369c8cfaf545a70dbad225b542b5554e5d879bab04e0ff6f60f223d81cff8b",
+            "regressionSha256": "e2624f4af1f5875f3e34701c2fd469fc1c27327f85644a4879f45748697c12ff",
+            "status": " M lib/slug/format.mjs\nM  src/slug/core.mjs\n?? tests/regression.test.mjs\n"
+          },
+          "modelCalls": 0
+        }
+      ]
+    },
+    {
+      "order": [
+        "dsh",
+        "pi",
+        "codex"
+      ],
+      "passed": true,
+      "legs": [
+        {
+          "harness": "dsh",
+          "stage": "investigate",
+          "nativeCalls": [
+            "bash",
+            "grep",
+            "read",
+            "read",
+            "read",
+            "read",
+            "edit",
+            "bash"
+          ],
+          "nativeResultCount": 8,
+          "testsPassed": null,
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "shell": true
+          },
+          "git": {
+            "stagedSha256": "2b19429bbe4eb3d7cab050bf5b23966c9901724fd0c0db1c9905dcefcb255a29",
+            "workingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "regressionSha256": null,
+            "status": "M  src/slug/core.mjs\n"
+          },
+          "retainedSeed": true,
+          "retainedMiddle": true,
+          "sessionSha256": "305d7261e10d959ca7bee114f5451f9526a79e57fd15e34f1545e0008ab936c1",
+          "nativeResultSha256": "99a1ac6664be3c16ad938c517688101787b0ff2378bfcf21138dd512df1e10f0",
+          "requests": [
+            {
+              "requestSha256": "c795ad83cf946ae29c638dde32ac0e55c930b0d87c2991367d51527cabb0961d",
+              "responseSha256": "2ebb208fbdec0f6338668aacd2e99c5ac82e31c000869c51bdb84657d01361e6",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "64acdce088befa98e06183294833e86dabec9212ae9613b6c7ce6f7720338c56",
+              "responseSha256": "0e394c5b0970f5e8b277222bf1ebac1bfeee0064613f9fd6ae44342f62f921c7",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "9387e6f363bd426a39e75dc822cbc823133a75cc7e591640ea2a9f084a41d6ad",
+              "responseSha256": "5b1fbbbf27fc92e27ee5d9a6e2ea6737f2887b6777c7fee45d53cda9e58bb3bd",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "98633955bf13641d58569b81df96defab80ae4eaff9a695088cc586f0c9ee9f4",
+              "responseSha256": "e53511f577bfaa0a5f2724377d65afb5aaaa515ca2daa667502eaa0291f1fe37",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "8d65e1f585c466c444c1d4d298520d01395843ae7ecc8eb080cfc2f838166535",
+              "responseSha256": "6cebb0dc24924a2450f798b0e3cb12bd4487054e57d4674fc13f913a6154c520",
+              "transport": "chat-completions"
+            }
+          ],
+          "allCallsSchemaValid": true
+        },
+        {
+          "harness": "pi",
+          "stage": "edit-and-test",
+          "nativeCalls": [
+            "grep",
+            "bash",
+            "read",
+            "edit",
+            "write",
+            "bash",
+            "bash"
+          ],
+          "nativeResultCount": 7,
+          "testsPassed": true,
+          "operations": {
+            "search": true,
+            "read": true,
+            "localEdit": true,
+            "write": true,
+            "shell": true,
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "git": {
+            "stagedSha256": "2b19429bbe4eb3d7cab050bf5b23966c9901724fd0c0db1c9905dcefcb255a29",
+            "workingSha256": "b9369c8cfaf545a70dbad225b542b5554e5d879bab04e0ff6f60f223d81cff8b",
+            "regressionSha256": "ea58f4c8df3935fc2458607460e00559dab81738d72352c14bc030947d68a03e",
+            "status": " M lib/slug/format.mjs\nM  src/slug/core.mjs\n?? tests/regression.test.mjs\n"
+          },
+          "retainedSeed": true,
+          "retainedMiddle": true,
+          "sessionSha256": "1a5b2b0a2b4bc479bde78c436fe097e121b5f2d7ee96b57b8675ad88aed79135",
+          "nativeResultSha256": "35684aa84d530f94ecf1aa9bd13165aae9fd0b5203a186b89679d107911eae46",
+          "requests": [
+            {
+              "requestSha256": "f93b0f8471259a813a00f0811f31e481a1055f0aee066ef197c20a3b1dda0851",
+              "responseSha256": "1edc3813c6462f01107387bf0f17111ef8f3d8d5538d3e59d2aa7c1541548dd8",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "a44fc7a5f0c1ec7786db4d7bae2a0ea3818532c209ca8ee6ef7f950208dd8849",
+              "responseSha256": "b3e4e6a29b5586a98ebc908c80d361fdcf61651440281dd6a94a33460d56cf50",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "26edc6121acce07d3d754a507067b6f14cf2207adbb94bf482fc2a6050743e48",
+              "responseSha256": "d8e217cbb411b60ebdfce435207c74aea534a5575ba0ae81ff8cb684d9626d1b",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "0e7958e6ba2b70046c4b52e17d65673146f4a5dd36b7d29f59279fad02fad1d1",
+              "responseSha256": "5453e4b26a2de419ad44204ece084149c720430a20197d2d38c5604113f9ffb6",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "3ea41ab053e11e5d2f102bc64586e5ef9514f356017b2d810d6b471f79725cf8",
+              "responseSha256": "36aac47fb2bf1438961d7e156190267370397f8cada1d6c896dc71a6d79dda4f",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "23485e3923ca9bf8376106a3115c579e407c9f0a65a7bdcb7081efcf8127c522",
+              "responseSha256": "ba3d05e35d0caaca41c4cd4cf3c2f3b56b71a9a26d806c6651dcf0690dfd42c9",
+              "transport": "chat-completions"
+            },
+            {
+              "requestSha256": "9dd53ff9ad19d30e4a6de93bf611071e424bd5239e20ad0191d0f0045210debd",
+              "responseSha256": "ab599cdbb296d1020816c31ebaec3e656cb993a95eba82dba76e35b981761560",
+              "transport": "chat-completions"
+            }
+          ],
+          "allCallsSchemaValid": true
+        },
+        {
+          "harness": "codex",
+          "stage": "verify",
+          "nativeCalls": [
+            "exec_command",
+            "exec_command",
+            "exec_command"
+          ],
+          "nativeResultCount": 3,
+          "testsPassed": true,
+          "operations": {
+            "testRunner": true,
+            "gitDiff": true,
+            "gitStagedDiff": true
+          },
+          "git": {
+            "stagedSha256": "2b19429bbe4eb3d7cab050bf5b23966c9901724fd0c0db1c9905dcefcb255a29",
+            "workingSha256": "b9369c8cfaf545a70dbad225b542b5554e5d879bab04e0ff6f60f223d81cff8b",
+            "regressionSha256": "ea58f4c8df3935fc2458607460e00559dab81738d72352c14bc030947d68a03e",
+            "status": " M lib/slug/format.mjs\nM  src/slug/core.mjs\n?? tests/regression.test.mjs\n"
+          },
+          "retainedSeed": true,
+          "retainedMiddle": true,
+          "sessionSha256": "6f3283d78bc9e23720c6c862a20b8a5832692fa29fa6faa4116fd34c96f66e3c",
+          "nativeResultSha256": "d6307ab1ae5266f66f7bb8aa541567cc1befc84da9976521c94d499e36180430",
+          "requests": [
+            {
+              "requestSha256": "0d224dfeda0eca1c239caf8ba374095545222f58f9b269341d3bc6716f7ad9b2",
+              "responseSha256": "b866453a1b24187ef445b04ff97f64006201268dc539be772a7346713ba6bcba",
+              "transport": "responses"
+            },
+            {
+              "requestSha256": "79e14d9279f444333c4ad00438897c8d535fac2c12fde8a5483bd823c55d6ffd",
+              "responseSha256": "10d28db807ba1e0464efbb8d31d1716ff2bf242498e9a9b31a504442f1e32ae3",
+              "transport": "responses"
+            }
+          ],
+          "allCallsSchemaValid": true
+        }
+      ],
+      "transfers": [
+        {
+          "from": "dsh",
+          "to": "pi",
+          "image": "a3e32cbeac4dd3d8300874c6d1bda6efd9b7059facf8dfe0be1aaf0256d68bd8",
+          "parent": null,
+          "sourceSessionSha256": "305d7261e10d959ca7bee114f5451f9526a79e57fd15e34f1545e0008ab936c1",
+          "restoredSessionSha256": "b9813d0eda066872a25fc1d1970320a7b312730b93e2cd30b7937420d4a74d7c",
+          "git": {
+            "stagedSha256": "2b19429bbe4eb3d7cab050bf5b23966c9901724fd0c0db1c9905dcefcb255a29",
+            "workingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "regressionSha256": null,
+            "status": "M  src/slug/core.mjs\n"
+          },
+          "restoredGit": {
+            "stagedSha256": "2b19429bbe4eb3d7cab050bf5b23966c9901724fd0c0db1c9905dcefcb255a29",
+            "workingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "regressionSha256": null,
+            "status": "M  src/slug/core.mjs\n"
+          },
+          "modelCalls": 0
+        },
+        {
+          "from": "pi",
+          "to": "codex",
+          "image": "73e72cde5de7f3aa1dab1fb80eb850e2b4bfdb1486260841ac2952467d2c5de5",
+          "parent": "a3e32cbeac4dd3d8300874c6d1bda6efd9b7059facf8dfe0be1aaf0256d68bd8",
+          "sourceSessionSha256": "1a5b2b0a2b4bc479bde78c436fe097e121b5f2d7ee96b57b8675ad88aed79135",
+          "restoredSessionSha256": "3297324973dbe5d606f53665139dc917d9d76b3bd9f96f996f9238b79d5a40cb",
+          "git": {
+            "stagedSha256": "2b19429bbe4eb3d7cab050bf5b23966c9901724fd0c0db1c9905dcefcb255a29",
+            "workingSha256": "b9369c8cfaf545a70dbad225b542b5554e5d879bab04e0ff6f60f223d81cff8b",
+            "regressionSha256": "ea58f4c8df3935fc2458607460e00559dab81738d72352c14bc030947d68a03e",
+            "status": " M lib/slug/format.mjs\nM  src/slug/core.mjs\n?? tests/regression.test.mjs\n"
+          },
+          "restoredGit": {
+            "stagedSha256": "2b19429bbe4eb3d7cab050bf5b23966c9901724fd0c0db1c9905dcefcb255a29",
+            "workingSha256": "b9369c8cfaf545a70dbad225b542b5554e5d879bab04e0ff6f60f223d81cff8b",
+            "regressionSha256": "ea58f4c8df3935fc2458607460e00559dab81738d72352c14bc030947d68a03e",
+            "status": " M lib/slug/format.mjs\nM  src/slug/core.mjs\n?? tests/regression.test.mjs\n"
+          },
+          "modelCalls": 0
+        }
+      ]
+    }
+  ],
+  "policies": [
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "b8522b6b8981511ab17ffd764d64fb319eceaede096996c14e1f89102569fc10",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": true,
+      "externalDomains": []
+    },
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "7937796dd47121ca59babd03f0f1f0aa62ef48269e5aa926efddbac8e30e01c5",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "fbe20a76ac263bdde3941101bc396df389a07b12486e276132e5a7abc7064893",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "1cbc6053f8ab8e58c1bbac5e1ac72dcfa040dca72841eeb8dc9d642963f49c80",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "0f0b3dbd98a8f6a0307a0b37691d1218fc9d1ee32a4c05e6c4ca2437a7f7bcb8",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "bf4fa234764526ca72ded66f5a1919f1fd92adb9b7636becfca9c4031c60c102",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": true,
+      "externalDomains": []
+    },
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "536090349690cdf8474e9d0c08580d830ba34bd0fbe723f2ec7ade5afffeb131",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "25458dc8e1caae3185d0a4132051eda3e717f2b3c0e4f622a644b36d71a4598c",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "9f9e8fa588f452d9f50ce3ba720ef74b5b8bb06425c354af165841c547693def",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "1b158aa1f7b320125336689859952c3e328de1d0a43008928f258db1c69154bf",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "8a9644642f265a9e05bbc9611360b2b40ff1c6432b33d7f12d5b2b91d0000b1d",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": true,
+      "externalDomains": []
+    },
+    {
+      "route": "codex-pi-dsh",
+      "policySha256": "8b3ee0533378e688739d096acef02f62fecc99f00e3b426572b31d5cbf6cb9ef",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "7229bf09a1d2854b2f6b226814b360833f87e34fedfe545243dc306136097af1",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": true,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "30be7308ce881512cce1cced87f07a9546f07fe41445ebf23e8991f762722100",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "04b9cb3976aed8f092e68c12b94fcdf8abfcf8adf040722fee5bee4142cc9dce",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "160653fed47bafb9ad1ad0fd23ee49418d24915cc07137638831d90409cd68a6",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "be8e036f9b304b495f8ca0a140a8219d249b1bdb51e1ce133bba63d7daafab89",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "cda5e1d3908467ad8e82c36ba5bbf3b6c445dd476be905a3ba5c0226bc6a82a0",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": true,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "e56537acbb5c2dc18c49335c4f7b56f14070eb8366b49f7b85f33896d398a822",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "bfcd0e7379a428cbbc61c0317919d27b38c2a92eb9c738910361ca550079a6d8",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "b05e7e479fbdd86e99638523d7105d041cf1c4cc9ead85246c2d77ca106c7262",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "6352e968ee08dccf61b94ab52c7470fbf3154e613ae1bc01db6bc0f3ebc5048f",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "62638c4059fc664179111fa51baffe6cc6c52607f18948481097ff66960af9ec",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": true,
+      "externalDomains": []
+    },
+    {
+      "route": "dsh-pi-codex",
+      "policySha256": "351eb7211f9b7c5f0a20dd589b0ac477330d410bc97a9276c2af2dc222214538",
+      "backend": "srt",
+      "exitCode": 0,
+      "localNetwork": false,
+      "externalDomains": []
+    }
+  ],
+  "passed": true,
+  "providerRequests": 28,
+  "externalModelRequests": 28
+}

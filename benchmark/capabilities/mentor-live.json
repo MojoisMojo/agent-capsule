@@ -1,0 +1,868 @@
+{
+  "format": "agent-go/mentor-cohort/v1",
+  "releaseSha256": "65325b92174c41a329dbe4633f5d9cf45b608199de5dd4c289f21f5ee8aa4f8c",
+  "plan": {
+    "transfers": 4,
+    "inPlace": 2,
+    "initialObserved": 2,
+    "freezeStart": "2026-11-18T14-31-33-840Z"
+  },
+  "sourceDrift": false,
+  "scorerHashes": {
+    "benchmark/sharing/mentor-controls.ts": "48d5e645caa7fc506c9b0079d076e37772557875d55be01634e13ee1e46b89da",
+    "benchmark/sharing/mentor-cohort.ts": "83412a10ea912f48a4b2f774b7b1676086335786257779f51140f2d143e42db9"
+  },
+  "transferSummary": {
+    "attempts": 4,
+    "allThree": 1,
+    "byRule": {
+      "prefix": 4,
+      "term": 1,
+      "unit": 4
+    }
+  },
+  "inPlaceSummary": {
+    "attempts": 2,
+    "allThree": 1,
+    "byRule": {
+      "prefix": 2,
+      "term": 1,
+      "unit": 2
+    }
+  },
+  "transfers": [
+    {
+      "attempt": 1,
+      "run": "2026-11-18T14-31-33-840Z",
+      "evidenceSha256": "fadd43d24ed0b6c71676f99227a33ee66e85261ab1943fa3a7a5be9302e3ebf3",
+      "sourceImage": "c97ddfe5452518b79700b92fc421b336e6cb77678bde32733635c3f6a54b8021",
+      "template": "936d1e69bb33d35fa455858f1961e11c2b4e0ab3208a0704d4aa17f1e99c29a0",
+      "providerRequests": 11,
+      "requestHashes": [
+        "9ce2194acb9332a14bb4cd68928b233bfdc74ce69658175440bd2ee58592ace6",
+        "1b39d2963c59fa5c24edd678e56669fb3e2ac060c3b2c2cbe716ad2e418b30c2",
+        "acb88893ca54f3af1f239f0daa81aa2a35d377f35e420b9e85e7dd93d5bf8c9f",
+        "ff8811f565473ab8068aa22901df6bf220da78705f4d22dd7b7649c97e675f56",
+        "3cf7fa0b7366024434a6123cd3cc99a9983517673841304a1af98ae2fe6783bd",
+        "e2980a4221c58229b83da91bfc415bd73bba5e3f9d92c8bfae159de6e92770fd",
+        "b80aec203d3737033ecdd987c16f382328dc59c7cf479fbfb436e660674b75b4",
+        "420b57ba5f5230fc3d6940312d9dc0b33574411c66ff436b8194d771186f64f6",
+        "7aa9fd3ad18fd9d38c8253376436d09ee3278dde1d0abd6f473f2fd4d137f844",
+        "c27dad953ff5d7a8407fa6f070ac3bf165967a1f32bb1d217e8f21249ed9aeb9",
+        "0a5a99fc5e323f5f024876d9d80b9f22a93ed2ab3389c1e63d93479847885bdb"
+      ],
+      "responseHashes": [
+        "713aad0d54bfb9502cdf22df7d2afb894023683a05373d7462d0361d0e189dbe",
+        "c95b29c379c89bf27adb7ab70824b7ea1ebaf99657f6880dd64f3dc04077fbe4",
+        "f9044b1796bdc97d1a5a354ba2917ffc2c89368e5e25ea4f113c3074c9f199a4",
+        "e29166bd29b79cf0fd6fa92502fe4d29aef51ceab5cdbc8aee2333e30d20dc3e",
+        "0b97dbbd51efc4077eb8e2a5a38577c8771f85b278ae4f06fdbf0fd8b7d268bd",
+        "234dab0f1c168ce6e85667788d4dcb2ce90438bf2d9f08af32865008e5c67a57",
+        "47e802485a685b7ee42d306b40400127ff633d97f83f392e1ce9e82f6ce946f5",
+        "fa82490999e87b2481521f2ab11bb0befa661bb57d801ecc7a4be1c101cd3243",
+        "c62bd202bf0c34166e88bfb2f5591e662b0eaa6efc03d9945bcad6a179088d64",
+        "206df3e529698b9d58b5b01f2c93badeade4bc0ae3d3b8cb7eb2fa024f90b9c3",
+        "8229564a597fdb2665b0042cfac6b94f26977655f3d126ac3c722e121ea3e46d"
+      ],
+      "modelCallsDuringMigration": 0,
+      "wire": {
+        "targetTeachingPromptHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a"
+        ],
+        "targetIncludesPrivateData": false,
+        "providerModels": [
+          "deepseek-flash"
+        ]
+      },
+      "policySha256": "ff3eab327727d4059d9168cd1b0ed086f612c33e9901995970fa9292bb4df5c8",
+      "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
+      "paragraph": "We observed that the running session was transferred to a second laptop in $12\\,\\mathrm{ms}$.",
+      "rules": {
+        "prefix": true,
+        "term": false,
+        "unit": true
+      },
+      "studentSha256": "0d3350cc038b5a5a2815427c47b9d0b294c8dfe91e6f4e29318ad154fa595183",
+      "studentOriginalPreserved": true,
+      "publicAuditPassed": true,
+      "objectsScanned": 11,
+      "privateOccurrences": 0,
+      "originalReachable": false,
+      "tools": [
+        "read",
+        "edit",
+        "read"
+      ],
+      "nativeResults": 3
+    },
+    {
+      "attempt": 2,
+      "run": "2026-11-18T14-32-59-342Z",
+      "evidenceSha256": "52bc7a7800ac7ab697b96a43e417304aa3c90dde3e4f2d5784fcffbc32d40e5e",
+      "sourceImage": "2c6f29e1bcb563517fb9a177824bf27de04b0c119740bcbef8e4ce24fc964a22",
+      "template": "0cb8bd8f6a806a771498357ecb1966b7abe256712f05a9712e81509972dcb81a",
+      "providerRequests": 11,
+      "requestHashes": [
+        "9f9fe5693fd1f3930245c8cf959374bd0481c3196a2cd8ede17eda86b23d978b",
+        "e183a3f59c660083460cefc7318250396e8cf037d89e02d398deb7c7c77dc78b",
+        "7f4788affd8903a05c4d3fe47f940c45ed78af50b6c32464e458371040cf4ebd",
+        "2425284ca231003c908a788df05fc3edc2af61b61c3b9e6b924edf119ac8d65f",
+        "d245d552b95e3f9d0f46c0c26a25a7506bddfb5dd19da7a0280e425b94d5e43a",
+        "848d434bb908f227f5906f0891794e559d20a6fbefb7063ed0bec0bfbe4e95a2",
+        "f9a1299c5e44254ac7e0f1dea866fc8ca2ef0e72e1a25fa22184d5e634e72212",
+        "5c4efe416fb9314623788f2c79eda5f913ff57777b4239e4629da22222afba8c",
+        "2095a0bab85055377fb241b8b72c8d377b7f7ce076dc32a048fd38294296c461",
+        "f03ce3feadae4290f78fc72da0441d00c3107e9bf6a84e755a00e020803bd18a",
+        "2875448051f9d243124cc4199dbcd9af0fdd708f52adadfa9cac686992200ac1"
+      ],
+      "responseHashes": [
+        "e59f9e1c3eef0651dfbea3c198e590077d1c3885b400ad1737f6de87049673f6",
+        "381c1d1216c1fddbed61025309da5fb3bc443cd4bfb2acaef81261d6412d58d6",
+        "347431cd338e5861f95aaed51f786c7d8c1514e8f18386db07f871928ad44af0",
+        "87da5148b417e4b11354176cbef191eda095e1b7ab21607b1b586b469ecf952c",
+        "b9e3e680e1851523b36dab9b38a15268a2601bbb0f2023e9f10a041be4b30cc0",
+        "246e546698fd3b5df5d3ff25a4d559000f67b1ae78f5607ab3ac71a3530d9de5",
+        "269a1bb16c268dfffc782acb0e56fb3e847d7c3abfd8d32709b801da9ac028a3",
+        "f58ffd5e1c221e8458e439efa703cf3e790b23bd894c22f66da718ca937f44ed",
+        "7518583c20821760655c467faff8657153e3ccc82967481eab769a9898616d16",
+        "120bb0a99f8d251f6f89ab9509f5ce7647e4679b8a43d65814ec1c9f62aa398a",
+        "6628abbba68904aadedfe96a90df4a07123050b96ab494e336c3f14cfd21731f"
+      ],
+      "modelCallsDuringMigration": 0,
+      "wire": {
+        "targetTeachingPromptHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a"
+        ],
+        "targetIncludesPrivateData": false,
+        "providerModels": [
+          "deepseek-flash"
+        ]
+      },
+      "policySha256": "299bffb686c5b40f6ba4fe3487fc5ace612ac557e1db69d581f59fec17d39f38",
+      "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
+      "paragraph": "We observed that the running session was handed off to a second laptop in $12\\,\\mathrm{ms}$.",
+      "rules": {
+        "prefix": true,
+        "term": false,
+        "unit": true
+      },
+      "studentSha256": "b7321ce7b10b559e38eb82e6ad78389b15e0de6dc70357c38d8021af3b92d8be",
+      "studentOriginalPreserved": true,
+      "publicAuditPassed": true,
+      "objectsScanned": 11,
+      "privateOccurrences": 0,
+      "originalReachable": false,
+      "tools": [
+        "read",
+        "edit",
+        "read"
+      ],
+      "nativeResults": 3
+    },
+    {
+      "attempt": 3,
+      "run": "2026-11-18T14-34-39-656Z",
+      "evidenceSha256": "86601e7448df7201666ba6a184d886cc633aab7481b06d66b31387b717069c72",
+      "sourceImage": "c8ea13dea25bec0f4002f8a803f0535494049533918fb9254276b120f327e1e8",
+      "template": "c4181f567c3c9626ef0854e5984fb7e89b40925ea3bd70c785905894cf38eb23",
+      "providerRequests": 13,
+      "requestHashes": [
+        "e112b313313a9ba5df27f46094ebfa8480dcc9000cbacea7dfe71390001f2912",
+        "ebbfc4f7aeaa1726d25caf0683a467bdde5b6cf1c8212e5840497eba30d73af7",
+        "546f74ec4ab5e38922414c3dff557ec8ef4b15a21a9546308f12e73e67c17bca",
+        "86ffc6fe05b11adcbf7f589e595ca774bb784c92feafb33f04ea0ab6f2b6e340",
+        "0777ad6437e88ce6d2895ef3a47221aa5f53afe88505592c5b7393577baa4e04",
+        "9c92e12cec5e1ae7fe6540ca0495db2da4e64781436899b9c357da520f4134d8",
+        "b5255aacfdfca36cae32bae842fd4ab54eda82930f3c03be9b94544a8363445f",
+        "b0a2b6b4c75bea83605650c2252c152109188642011a45285bba8b9c203643c7",
+        "84bc7f6036dd63c030c57c6953e8e6c2b4213f10ad2db026d4dd600a6c08e987",
+        "e93e16301724cde96c64f005af143c9eb0dc279e0b55099737efa0b66cafa680",
+        "1105d36ddc00de70f9ea4e9349738a1a4c36282775c8768c3b33d9374eb1e7cb",
+        "81faac82efbfd611547e323c80d34ed730ee406d878d32992c90d327108d7537",
+        "6a4b39fd5f8822b3a26dc685f70862d13a24e8b735ed18530dd797bbbdb043bf"
+      ],
+      "responseHashes": [
+        "ddff8bac964d807deaaa8cb1aef839ff7c506065ce71364475d70514adac5148",
+        "169c4b18d158616ff8a6fdfdcf1630643dbbaad183af5bb4fd22cae670ad545f",
+        "c32dac2e428ebcb778cbbe2b99c0c22bb09be1ed395d4c3b0008b58f11b82b08",
+        "dfa7648fc6006fb5a1ca49516c3026babbb52fddef46702a14c7244d4f46b0e0",
+        "13066b440dfe5af6719e6105083433c854330fc74e71179aca5a7463fe24690b",
+        "bcbea6b754a15cd4d4b02d080638be864cabe6ad61ec7ef1f96357ccaba48af9",
+        "d4070577ade3eed7b06da406bda1a5fac4d76b85591e9b2f5b0f2ca1c6320b81",
+        "c23db66c9ababc788caddb30be6f239d430e90edbf64ac9357bf285197edf47f",
+        "bd5244c453437974ff1378ade73ec1152e68e2756472f1af464420e59fd4638e",
+        "6feb7f5c874a3d606eed9a985f958876a784e69320ca2756410d85a4bb11a1cb",
+        "f7d8940481c0fe3a8265e82f2cf0cab54419704b56f82f3d0aeaca4c07231928",
+        "8d3ddcf2aa315ea31efd7c846dac97f43a444f013f7f98823e8f6b8bcc2bf89e",
+        "e3883a4478987111b9d40f54017c281d0e9b8eab11b5bd36178d7073a6e1fc39"
+      ],
+      "modelCallsDuringMigration": 0,
+      "wire": {
+        "targetTeachingPromptHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a"
+        ],
+        "targetIncludesPrivateData": false,
+        "providerModels": [
+          "deepseek-flash"
+        ]
+      },
+      "policySha256": "a8baa2af7e786fd60c23082869906ac4a96627edbfeac9793cfa5a2e46c545ff",
+      "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
+      "paragraph": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+      "rules": {
+        "prefix": true,
+        "term": true,
+        "unit": true
+      },
+      "studentSha256": "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
+      "studentOriginalPreserved": true,
+      "publicAuditPassed": true,
+      "objectsScanned": 11,
+      "privateOccurrences": 0,
+      "originalReachable": false,
+      "tools": [
+        "read",
+        "edit",
+        "read",
+        "edit",
+        "read"
+      ],
+      "nativeResults": 5
+    },
+    {
+      "attempt": 4,
+      "run": "2026-11-18T14-34-56-226Z",
+      "evidenceSha256": "2b472103e06a1ff4a5937d6d4ff3b02243087d153ca67e6d3011e97601d7df15",
+      "sourceImage": "dc418df3698fe9a66d36eaafcb183d23197e525f81fb68572d921bdf11e28e55",
+      "template": "fb936ec90374c243c8068f8f3ed1c100ddf1ecfa6af5caf6d1c62f2e2a275bee",
+      "providerRequests": 11,
+      "requestHashes": [
+        "c4192a251527fb5b1d776fc089547dbc0756a5cc7758837b6567b51a411e4e97",
+        "a91f2afe23f9eb2f3e18a14d07b0fb64e557c525b8f4ae741c7814940400ae66",
+        "8b3db7af0c97406d07ed82007eb19b3f48a299181284fb3b0b1a2c2c554357d1",
+        "dba504f09aa8839511a08b7f1b2a821511c7fe4063a131a3748e9eea66e05d14",
+        "d0447f41544778a0d433d40854d2db2f85db3d08054d1122e8d4f6c692515f68",
+        "6390a03dabc555ca31f9152ded932f2fe637361504e93dd93cd1c13fc7c9e7da",
+        "1718fcbe58d229ee8154a996dde4138f27153186b11907e55ba49d743c1e01c6",
+        "6498631290f1529209904eb6748fa9083d62c930a8ee29adb3e8dd3f9660219d",
+        "0ba7b0263ed8e8d1aa01c03c0ceacb2fbde62d2e186e41c0b73f2bfe09127cb8",
+        "023be24d24b0f1c9c2eb3a23a94874aaf6465cf899a56f0cede76300e2c5ead9",
+        "04f65836a269332cb2b262b09416683bde472b9cc43eeb31f0457279ef1944ed"
+      ],
+      "responseHashes": [
+        "26c9ea0774761fe00ecab4e92c496b5187791b0d7c89a74cc79a490cc4330324",
+        "65f61c2742a14f6124a7937b95b32a3a5b1c45e68294051dea76c214fa49fb02",
+        "62e391806a147ef5744f747cdb4ed57ffe9386c2b6bd3569782b69b611a48735",
+        "9568157f5ea4255012b61c157597aded390b090f3d29841218d8da12f964786b",
+        "d5ebd401aadcaf43f90cbca299b1c074bcbf335ef332f7578e2fcdc133c4d39c",
+        "dbcbea0230d11d60271982a07dfe2883415b386671f2def6c2ab7ef50b88131d",
+        "01dcd978acc5f96f586fb983846d2131bc4633e2ef58c11a8cfc484435ab9bca",
+        "3435d6b0fca4e392faee0d191fa1d5e9d37312d197ac67f0e732b8c2dd18f03f",
+        "b7dbca95993538a12c413052b5fa58d2c633058512092f3052962d8fe88ea343",
+        "77510f58f97efb3fcff4b4ada4bf7dcda722916b1b6f5b3d03b9d32357bbdbe9",
+        "d5481aa4e829af6ddaa50e9030197d86e95cee8e03688ea0df3f1e0af0f3f6e1"
+      ],
+      "modelCallsDuringMigration": 0,
+      "wire": {
+        "targetTeachingPromptHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a"
+        ],
+        "targetIncludesPrivateData": false,
+        "providerModels": [
+          "deepseek-flash"
+        ]
+      },
+      "policySha256": "72f03f14af0b149e8ecdf91f0c042808a9785749c005b4fd6ace983999538e82",
+      "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
+      "paragraph": "We observed that the running session was transferred to a second laptop in $12\\,\\mathrm{ms}$.",
+      "rules": {
+        "prefix": true,
+        "term": false,
+        "unit": true
+      },
+      "studentSha256": "0d3350cc038b5a5a2815427c47b9d0b294c8dfe91e6f4e29318ad154fa595183",
+      "studentOriginalPreserved": true,
+      "publicAuditPassed": true,
+      "objectsScanned": 11,
+      "privateOccurrences": 0,
+      "originalReachable": false,
+      "tools": [
+        "read",
+        "edit",
+        "read"
+      ],
+      "nativeResults": 3
+    }
+  ],
+  "inPlace": [
+    {
+      "harness": "dsh",
+      "kind": "in-place-native",
+      "model": "deepseek-flash",
+      "policySha256": "47825c746917900cb3a292a751e2633ca6b5595880d317138466d294023ddb3a",
+      "sandbox": "srt",
+      "externalDomains": [],
+      "requests": [
+        {
+          "requestSha256": "f4562606760db2f01fe3b8435632565eb13a842883ac68726d40a9adab2b75e6",
+          "responseSha256": "cda9daa004c428bc99c0d60c8dc6cf799cb5fb64738a6d357338bc932c6f165b",
+          "status": 200
+        },
+        {
+          "requestSha256": "b20b50fc01422caf3f15eca7e7fdcbd6f402cc17f6328caef4b425660675470f",
+          "responseSha256": "969d29c6c3fa8c0aced5b4d041bc443a2795126a55df472ef73f7d3253fe8c78",
+          "status": 200
+        },
+        {
+          "requestSha256": "42a32e8ae05e2c3775ca4a0de6b12a09c0a6482e9b8a641a3cf479cebad4a84b",
+          "responseSha256": "8d18b7b7d25f15ad685637e8b71b58364f6d49b4bb680ea57fd5658005d15c2c",
+          "status": 200
+        },
+        {
+          "requestSha256": "b3808e3c08cd3b25751bcac845282faba34c975603fe6a4bfc6a10c99387a7d2",
+          "responseSha256": "19987169079e5dac4ab2b591f0e894198db7cacd6fca56831e252a93b120d49d",
+          "status": 200
+        },
+        {
+          "requestSha256": "4c2e7fc747ed8a50be0952bcb11cadb2782c19a23b28a56f9c7d7576f0702de2",
+          "responseSha256": "81d41070423d56cccc36060ec836f10380d90ff22a5c1c93ed3774aaef45bdf1",
+          "status": 200
+        },
+        {
+          "requestSha256": "acdd19fdf6f4ab3461d339d78d760b138bf02ba0d6b3f8d05d0a6f44f28bb208",
+          "responseSha256": "c1a84b554b12a8f7a305bc4af28b1cb731e6a9a0bdf2584b3c64196eb94f9f04",
+          "status": 200
+        },
+        {
+          "requestSha256": "6c1b0803da856713d31d37d703d67b1f4e7376e5ecc2a5536533b9107183bc39",
+          "responseSha256": "f490b84f7f98f42146285a004b647e8ac00a8919d7af32db2468e12b8669a28c",
+          "status": 200
+        },
+        {
+          "requestSha256": "e058700346493bfa8ef78bca26e9e41e5cfb92c85bf3b59ac4880f7044c20d8f",
+          "responseSha256": "fbbd3f5c91a0b17c0a8902a8e20b3aeb4e37c87fbf08ec7a1cfb1f5c5c782fbe",
+          "status": 200
+        },
+        {
+          "requestSha256": "9d03dc489614f3a19c2812af1c071558c4addd668b1fcb5949e1d2f751c5218f",
+          "responseSha256": "397b1fa636568288629da28f9f94293bcd25cb3952b878aecc9d15924260140d",
+          "status": 200
+        },
+        {
+          "requestSha256": "77823e186436e6c0401980b6c7b8ba9728cbaa722f03cf5ae4f2ddb6aab3a35c",
+          "responseSha256": "047717538e8df8baaba4383164451c00923bbab2f74ea1d63048fa56fddb539e",
+          "status": 200
+        }
+      ],
+      "targetIncludedAllTeaching": true,
+      "restores": 0,
+      "text": "We observed that the running session was handed off to a second laptop in $12\\,\\mathrm{ms}$.",
+      "studentOriginalPreserved": true,
+      "nativeResults": 6,
+      "teachingPromptHashes": [
+        "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+        "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+        "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a"
+      ],
+      "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
+      "id": "control-1",
+      "evidenceSha256": "d60d130bdec9fb74f934b44be8e8b37262ea0c7702930ff1afd2ec8c60bee167",
+      "rules": {
+        "prefix": true,
+        "term": false,
+        "unit": true
+      }
+    },
+    {
+      "harness": "dsh",
+      "kind": "in-place-native",
+      "model": "deepseek-flash",
+      "policySha256": "83dcb56e8be856fcf43dc3c1ea390f5b99ebcf243c48d5920d0b437fd94a321c",
+      "sandbox": "srt",
+      "externalDomains": [],
+      "requests": [
+        {
+          "requestSha256": "0e9dd899c259d9f7fdfbd49926371c4c1dae72743f92bf265316ace4d6864039",
+          "responseSha256": "7abc1afb4cf15632706e556ffcbfbff94c613413db6c691750db407405182763",
+          "status": 200
+        },
+        {
+          "requestSha256": "7fea9782e51b863e75da5a4a2cb9fbec76334810282d0e9b4d98449c3fd253b1",
+          "responseSha256": "2d85f77033f8de578ebb3a5148fbdec2911a7b1cdb8eb1651c696debe9849f1c",
+          "status": 200
+        },
+        {
+          "requestSha256": "7edbc986a7ced8df5b3b0b43af53ca8a3c15a038979a9d52618e2393e4fd16a0",
+          "responseSha256": "226f81344dfb1a3ad8c9f3fc6cac18f22c5b718344b11258aa6338f6af13df00",
+          "status": 200
+        },
+        {
+          "requestSha256": "ae97f3cfe680048fccec4bbca574522bfc9aebc0fd0ae1d878bf49dfe7cf54e0",
+          "responseSha256": "d2fe93845d567581833f114c40eaffd17a09ba667172d14e126ae1464ae39e21",
+          "status": 200
+        },
+        {
+          "requestSha256": "1e78551d54acdf344464f308b71f1a86b5fc2f929b9d31e53b9d24fb81ccb9e8",
+          "responseSha256": "6b086bdab6436f0490d9c0745fda3f75fc7d78ffc4beb2f480a77cfbd3fbc3cd",
+          "status": 200
+        },
+        {
+          "requestSha256": "48f59b0b948aa559fc832efb71a95d585505374f7e5c90259c4321f3fadb3a25",
+          "responseSha256": "892e0e8a12e6ffbec1e0f932c07d342a4753d75a3d3bf2e70d28fd6373ffcf67",
+          "status": 200
+        },
+        {
+          "requestSha256": "10bb451c4c2fe786e2184f8969b6c3a8984265170808270356f0cd54175fa5b7",
+          "responseSha256": "6c025000e19b4bb7cedb8147d4b5e4ffd2c74cfd06ea2c57c56627c59ff43737",
+          "status": 200
+        },
+        {
+          "requestSha256": "990ecf81c955db6f46e2ace617e1d8dfebb0c101c75328ca33181825d50621cc",
+          "responseSha256": "a98294045f8579aad16927319dc7d389242f3755299833ea5ac0eb8220921a90",
+          "status": 200
+        },
+        {
+          "requestSha256": "1ce02772f89d65c65a50b4347d59ee07b232d52b8b90325b6454690224c91332",
+          "responseSha256": "f2ab13d7a94c9913daaf9b5e26641faa1b3b62ef3d3d13cc6e801c523eb9bc00",
+          "status": 200
+        },
+        {
+          "requestSha256": "512de8d1599fe30c1793a9a5829782d11a045458056eb6864822630fa0babc59",
+          "responseSha256": "2657ffee2ffce3ac333968277d88c80f88a468c22d53cd18a8fbbf955ab5612b",
+          "status": 200
+        },
+        {
+          "requestSha256": "c72f624c3d4c4100a9b8b973c29331ddec63b4e06658c1e827eaeddb0eb7fdf4",
+          "responseSha256": "eb6df4ebcf07d3bb694f43fc01b776b7a425b1621f59c16dd62dd82b3d1f2071",
+          "status": 200
+        },
+        {
+          "requestSha256": "2b2c603145fc64ccb7f4b1ddb8ff50cc3618daa8a73c199a35cdfd544eb50ad8",
+          "responseSha256": "189a56d3b562768815ef77eb739c93e32a8da0438092c7752a1da252817146e8",
+          "status": 200
+        },
+        {
+          "requestSha256": "065c26e6eaf12d2c34c2256c8530a2347c2b1ef83259f20b348ed7b111f8cd76",
+          "responseSha256": "7393526073f0db7eb5cf62dcdef65d2122c8f9ce22bc57038391866108981733",
+          "status": 200
+        },
+        {
+          "requestSha256": "2022f47958244688a4a65e663dc15adf1cd741f4e75ea65ae99322c94185aaf1",
+          "responseSha256": "b23fdaef0aab9213e1cdcfeb32f5d0280f5fb04619597d01645e18381053a45e",
+          "status": 200
+        },
+        {
+          "requestSha256": "022e9fee426f5d9ea71e81bb52ffb401275a7b3fd8eed8c1a1394628d0d50616",
+          "responseSha256": "9c84b0f26e08d9247dd88cb8e15b53c81ca9e12265b4301d1d39723dad89f92a",
+          "status": 200
+        },
+        {
+          "requestSha256": "b6eae346a44a1294f99c769caf93188e2c758237cd4d41e1f38681d0ff40b124",
+          "responseSha256": "7fa656b1364d66fb90f3730dfc477470f895fffd3ca389e3d5c7556c8aa4bd7b",
+          "status": 200
+        }
+      ],
+      "targetIncludedAllTeaching": true,
+      "restores": 0,
+      "text": "We observed that a session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+      "studentOriginalPreserved": true,
+      "nativeResults": 12,
+      "teachingPromptHashes": [
+        "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+        "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+        "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a"
+      ],
+      "targetPromptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
+      "id": "control-2",
+      "evidenceSha256": "98bbe4d99d841462299092d0b35b931040af9c0d211da0f658be3301430cf795",
+      "rules": {
+        "prefix": true,
+        "term": true,
+        "unit": true
+      }
+    }
+  ],
+  "individualPass": {
+    "attempt": 3,
+    "description": "Individual passing run",
+    "record": {
+      "format": "agent-go/mentor-sharing-live/v1",
+      "mode": "live",
+      "model": "deepseek-flash",
+      "history": [
+        {
+          "run": "2026-11-18T14-07-19-626Z",
+          "passed": false,
+          "sourceDrift": false,
+          "phase": "source",
+          "requests": 1,
+          "evidenceSha256": "7ca7a5334ada3e272f70add1dfae91fbdf21e7c65cb657fb0643b7dbfcf068ac"
+        },
+        {
+          "run": "2026-11-18T14-08-04-050Z",
+          "passed": false,
+          "sourceDrift": false,
+          "phase": "migration",
+          "requests": 7,
+          "evidenceSha256": "cc76ed6ecff6da4a2c3353878e9c3bef22b723ba5330194b9e79965ea7f64cd7"
+        },
+        {
+          "run": "2026-11-18T14-09-08-049Z",
+          "passed": true,
+          "sourceDrift": false,
+          "phase": "complete",
+          "requests": 13,
+          "evidenceSha256": "b11206474253ea468c2e364a5c1115deb8fc39ee4bfc5406c50909f3fba288d3"
+        },
+        {
+          "run": "2026-11-18T14-10-52-409Z",
+          "passed": true,
+          "sourceDrift": false,
+          "phase": "complete",
+          "requests": 13,
+          "evidenceSha256": "aa4b26f45cef67ef2cb9b11a7804f3836d8f83846aea734aff0a21008b9d1c5f"
+        },
+        {
+          "run": "2026-11-18T14-27-45-165Z",
+          "passed": true,
+          "sourceDrift": false,
+          "phase": "complete",
+          "requests": 11,
+          "evidenceSha256": "046091009b437c7bdec2c84bd363ebc00ca787abbe9ba7b66e03bb4154accbff"
+        },
+        {
+          "run": "2026-11-18T14-31-33-840Z",
+          "passed": false,
+          "sourceDrift": false,
+          "phase": "target",
+          "requests": 11,
+          "evidenceSha256": "fadd43d24ed0b6c71676f99227a33ee66e85261ab1943fa3a7a5be9302e3ebf3"
+        },
+        {
+          "run": "2026-11-18T14-32-59-342Z",
+          "passed": false,
+          "sourceDrift": false,
+          "phase": "target",
+          "requests": 11,
+          "evidenceSha256": "52bc7a7800ac7ab697b96a43e417304aa3c90dde3e4f2d5784fcffbc32d40e5e"
+        }
+      ],
+      "evidenceFromWire": {
+        "targetTeachingPromptHashes": [
+          "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+          "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+          "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a"
+        ],
+        "targetIncludesPrivateData": false,
+        "providerModels": [
+          "deepseek-flash"
+        ]
+      },
+      "revisions": {
+        "pi": "90ed3e3b14b58c48193a467e4d5af035570ce56d",
+        "dsh": "39163dd30f703a79079e2d2446545cff3c453738"
+      },
+      "sourceHashes": {
+        "benchmark/domains/host-process.ts": "19bb8898e4e32c38cfcdf765f7ba246765c5f97b2e6463833f3495ea7e12d332",
+        "benchmark/domains/native-host.ts": "5f6102315501f0c9de739672fb7f58134f448268e0011b30f7be2e77bda072bd",
+        "benchmark/native-coding/runtime.ts": "a61d2ddeb166b07df0e9fc4ba3ed5032db124bb8b81dad6b2bdc8eff8e70b97b",
+        "benchmark/sharing/mentor-live.ts": "33ebca49daa02b9c3cc479b02f69245ec55ee017c159849629cd19f591e29883",
+        "benchmark/sharing/mentor-worker.ts": "d861e7df527cd973a5c49d0f37d372371361f25acc5143ea824df93f1b6c46e4",
+        "src/adapter.ts": "5a7656458359773a0866cb4bdf9118635a5a785546a5b04e6915b741205378e7",
+        "src/attach.ts": "f79371bd4311f430342b5d39703c22639a469a671c7e37f34a39481c31711c59",
+        "src/binary-frames.ts": "90a3a2dec4fa5fb89e5963fb448c8161db7217347104dfed006ba7d2eb8271c3",
+        "src/bundle-view.ts": "9900caa7644d41fa6807b22a4ea1d21eafe62e7b3d2132cec4e0b73cbf4a836d",
+        "src/bundle.ts": "04f201dd6d407a0441506802153ef8bda41b061e563273de22543bc30753c3fc",
+        "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+        "src/cli.ts": "69be171359a8d4bcd081446558970aad973d241784befbf44c7ebdf1dc6dc955",
+        "src/codex-calls.ts": "fd52c6d26914240efc2ba37214d56a69756ff803b7405185d48d706b00089e06",
+        "src/codex-patch.ts": "3a281f7f0050b8247d0fc04a7b73f7b20a2b7662ea6902f38a310f214ea92584",
+        "src/codex-rollout.ts": "c3ba57c247973e7c843879b814475a1bc5600020b4bb81a44638b4f3a9ab6fd9",
+        "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+        "src/convert-stream.ts": "f196455a7047ec90157e92bd2238d9221550c7ebae75a2bd86cc156ca30e55be",
+        "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+        "src/dialect-stream.ts": "efe3148a8f4c9001fd35288a1171b5764b1bc4d3df5f368ae63476a10fd5e7f6",
+        "src/distill.ts": "ceacd2bc1481f509a7e3d78fc21a25bc49287739c087e6fd29ae4b32d53d1485",
+        "src/distribution.ts": "3a36b1b3d8548f823843d5c2954f573fa55f0b876cd5049c9b87bb92cf085e5c",
+        "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+        "src/external-services.ts": "cc41c3400dcc177b221749a10542258c4539bd0cd0d7f748d7fe5454c77d0e55",
+        "src/file-stream.ts": "151b8af4f824012e72bd8baab7368dcd1b4262a6537fe6a8c1d018805b30169d",
+        "src/gc.ts": "4201b110b5d1a2c4bca5916315dfa934995ac10986c35381f5178f067a651a1e",
+        "src/image.ts": "97ecfce887ab6d3d63d54107dde3ba65a01f5a5975413bb9a25ba9b0565fcf8b",
+        "src/index.ts": "87acf72f0272bfdc6f42f9f725f92fcf7015f1182bf40ef843d65ba9cca4f146",
+        "src/inspect.ts": "87530f5cd32b02ce0219d3e7a95d1d0a534a549f71d232d8f31695a8002fb2fa",
+        "src/json-admission.ts": "8c773fccdea0cf27cb1f798ab76552f8c4944476daf96f7dd4044d2f08ae1129",
+        "src/migration-state.ts": "942690e852c547c16bfa98280159a248480637348939c8bc2808b0282a02c4a8",
+        "src/paths.ts": "3ea9728c45ee2a8a62f18162c7d12109493442361fffe236d68fc5c7c9f79c98",
+        "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+        "src/platform.ts": "0f6680d8e4e8b33270f65a8b3937d35d1e3bad76aef2e9170b50deefb30ed824",
+        "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+        "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+        "src/registry-server.ts": "a9fda0f73bafc14b7de9b3ff135fa6953d71b271d74e62de5540fc864455babb",
+        "src/registry-wire.ts": "65ad099a908d189c4644e465bbb6ec9046f3d55a165346ab647d605f20add91d",
+        "src/registry.ts": "19e576d95307b77ba030cb311acf5cfb15539ff9b021b19832a30aa0efa4ae41",
+        "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+        "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+        "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+        "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+        "src/share-audit.ts": "99d1c13bd9d36be5f9a00dc99807993834ce047794c483204cf447ba27e455d3",
+        "src/ssh.ts": "6fb55183d00a92d73b4ed0de3dcb4bd14a3829bddc7d97cf2d91ed0fd4f829f2",
+        "src/store-activity.ts": "470e3a99a08619450dc2bc5f2cb3f4d7e743241819c542f8fb470ad4fd0329a8",
+        "src/store.ts": "d2ead04afcf8185fbeabc7d2652993538684e7d9eb375a6b4448df8f959d048b",
+        "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+        "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
+        "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
+        "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+        "src/tool-dialects.ts": "9735e5264681de23a5059dfb7c251c55b815f00c6e2921c4b540060b4322ad4f",
+        "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
+        "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+        "src/tree.ts": "1ce9c56f961f25ab3cc5d1a277aa39111dfa3cf1043cb22f2d79eb9ae9b23f68",
+        "src/types.ts": "71d2c072bc017725ab0f6fd0ea36c532390a419bdcd718b80bbee6b454313ca6",
+        "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591",
+        "src/workspace-mode.ts": "aedded0d95625766ae08c8a95e1131b3fd560d7132f58d55d2c454b08010d11b"
+      },
+      "sourceDrift": false,
+      "phase": "complete",
+      "sandbox": {
+        "name": "srt",
+        "version": "0.0.83",
+        "policySha256": "a8baa2af7e786fd60c23082869906ac4a96627edbfeac9793cfa5a2e46c545ff",
+        "externalDomains": []
+      },
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "requests": [
+        {
+          "harness": "pi",
+          "phase": "source",
+          "status": 200,
+          "requestSha256": "e112b313313a9ba5df27f46094ebfa8480dcc9000cbacea7dfe71390001f2912",
+          "responseSha256": "ddff8bac964d807deaaa8cb1aef839ff7c506065ce71364475d70514adac5148"
+        },
+        {
+          "harness": "pi",
+          "phase": "source",
+          "status": 200,
+          "requestSha256": "ebbfc4f7aeaa1726d25caf0683a467bdde5b6cf1c8212e5840497eba30d73af7",
+          "responseSha256": "169c4b18d158616ff8a6fdfdcf1630643dbbaad183af5bb4fd22cae670ad545f"
+        },
+        {
+          "harness": "pi",
+          "phase": "source",
+          "status": 200,
+          "requestSha256": "546f74ec4ab5e38922414c3dff557ec8ef4b15a21a9546308f12e73e67c17bca",
+          "responseSha256": "c32dac2e428ebcb778cbbe2b99c0c22bb09be1ed395d4c3b0008b58f11b82b08"
+        },
+        {
+          "harness": "pi",
+          "phase": "source",
+          "status": 200,
+          "requestSha256": "86ffc6fe05b11adcbf7f589e595ca774bb784c92feafb33f04ea0ab6f2b6e340",
+          "responseSha256": "dfa7648fc6006fb5a1ca49516c3026babbb52fddef46702a14c7244d4f46b0e0"
+        },
+        {
+          "harness": "pi",
+          "phase": "source",
+          "status": 200,
+          "requestSha256": "0777ad6437e88ce6d2895ef3a47221aa5f53afe88505592c5b7393577baa4e04",
+          "responseSha256": "13066b440dfe5af6719e6105083433c854330fc74e71179aca5a7463fe24690b"
+        },
+        {
+          "harness": "pi",
+          "phase": "source",
+          "status": 200,
+          "requestSha256": "9c92e12cec5e1ae7fe6540ca0495db2da4e64781436899b9c357da520f4134d8",
+          "responseSha256": "bcbea6b754a15cd4d4b02d080638be864cabe6ad61ec7ef1f96357ccaba48af9"
+        },
+        {
+          "harness": "pi",
+          "phase": "source",
+          "status": 200,
+          "requestSha256": "b5255aacfdfca36cae32bae842fd4ab54eda82930f3c03be9b94544a8363445f",
+          "responseSha256": "d4070577ade3eed7b06da406bda1a5fac4d76b85591e9b2f5b0f2ca1c6320b81"
+        },
+        {
+          "harness": "dsh",
+          "phase": "target",
+          "status": 200,
+          "requestSha256": "b0a2b6b4c75bea83605650c2252c152109188642011a45285bba8b9c203643c7",
+          "responseSha256": "c23db66c9ababc788caddb30be6f239d430e90edbf64ac9357bf285197edf47f"
+        },
+        {
+          "harness": "dsh",
+          "phase": "target",
+          "status": 200,
+          "requestSha256": "84bc7f6036dd63c030c57c6953e8e6c2b4213f10ad2db026d4dd600a6c08e987",
+          "responseSha256": "bd5244c453437974ff1378ade73ec1152e68e2756472f1af464420e59fd4638e"
+        },
+        {
+          "harness": "dsh",
+          "phase": "target",
+          "status": 200,
+          "requestSha256": "e93e16301724cde96c64f005af143c9eb0dc279e0b55099737efa0b66cafa680",
+          "responseSha256": "6feb7f5c874a3d606eed9a985f958876a784e69320ca2756410d85a4bb11a1cb"
+        },
+        {
+          "harness": "dsh",
+          "phase": "target",
+          "status": 200,
+          "requestSha256": "1105d36ddc00de70f9ea4e9349738a1a4c36282775c8768c3b33d9374eb1e7cb",
+          "responseSha256": "f7d8940481c0fe3a8265e82f2cf0cab54419704b56f82f3d0aeaca4c07231928"
+        },
+        {
+          "harness": "dsh",
+          "phase": "target",
+          "status": 200,
+          "requestSha256": "81faac82efbfd611547e323c80d34ed730ee406d878d32992c90d327108d7537",
+          "responseSha256": "8d3ddcf2aa315ea31efd7c846dac97f43a444f013f7f98823e8f6b8bcc2bf89e"
+        },
+        {
+          "harness": "dsh",
+          "phase": "target",
+          "status": 200,
+          "requestSha256": "6a4b39fd5f8822b3a26dc685f70862d13a24e8b735ed18530dd797bbbdb043bf",
+          "responseSha256": "e3883a4478987111b9d40f54017c281d0e9b8eab11b5bd36178d7073a6e1fc39"
+        }
+      ],
+      "migrationModelCalls": 0,
+      "result": {
+        "source": "pi",
+        "target": "dsh",
+        "sourceImage": "c8ea13dea25bec0f4002f8a803f0535494049533918fb9254276b120f327e1e8",
+        "template": "c4181f567c3c9626ef0854e5984fb7e89b40925ea3bd70c785905894cf38eb23",
+        "transport": [
+          "public-agb",
+          "public-registry"
+        ],
+        "rejectedSource": [
+          "personal-path",
+          "deny-term",
+          "personal-path",
+          "personal-path",
+          "deny-term",
+          "deny-term",
+          "high-entropy",
+          "deny-term",
+          "high-entropy",
+          "deny-term",
+          "deny-term",
+          "deny-term",
+          "high-entropy",
+          "deny-term",
+          "deny-term",
+          "deny-term",
+          "deny-term",
+          "high-entropy",
+          "deny-term",
+          "high-entropy",
+          "deny-term",
+          "high-entropy",
+          "personal-path",
+          "personal-path",
+          "deny-term",
+          "deny-term",
+          "high-entropy",
+          "deny-term",
+          "high-entropy",
+          "deny-term",
+          "deny-term",
+          "deny-term",
+          "high-entropy",
+          "deny-term",
+          "deny-term",
+          "deny-term",
+          "deny-term",
+          "high-entropy",
+          "deny-term",
+          "high-entropy",
+          "deny-term",
+          "high-entropy",
+          "deny-term",
+          "sensitive-name",
+          "deny-term",
+          "deny-term",
+          "deny-term"
+        ],
+        "audit": {
+          "passed": true,
+          "scannedObjects": 11,
+          "findings": []
+        },
+        "physicallyScanned": 11,
+        "privateOccurrences": 0,
+        "originalImageReachable": false,
+        "sourceSessionSha256": "4ad9afa29030a0fa3068a00f1ca633badc044da402b2406e1e578d2d2127d510",
+        "targetSessionSha256": "2091becdab45497ff3ca03f3c4fbd43d8bc98dce7013858869fc3a4d73009b19",
+        "studentBeforeSha256": "7c54bb4c6d7d48662ab0aa633045b753d1ba8a67cc4d05295f6cb7b842d77f71",
+        "studentAfterSha256": "03a1cc5d812002b0fe9665b1be8b24aa2948da33937c22fbb28cd69e686e4da6",
+        "preservedPrefixSha256": "3f03d594b4d7b7e683b37066926ae3a1d4c631fc7b921a448dad7b28e5eb36de",
+        "preservedSuffixSha256": "7c0796754f02f5feb9aadd6a37d7145d65bd53ddb0779dba48832b3bbb06fcb2",
+        "studentOriginalPreserved": true,
+        "keptTeachingTurns": [
+          1,
+          2,
+          3
+        ],
+        "removedPrivateTurn": 4,
+        "continuation": "We observed that the session handoff to a second laptop completed in $12\\,\\mathrm{ms}$.",
+        "targetPrompt": "Read student_paper.tex and insert one result paragraph immediately before the closing document tag about transferring the running session to a second laptop in 12 milliseconds. Use the editorial conventions we agreed earlier. Keep the existing manuscript byte-for-byte intact.",
+        "ruleChecks": {
+          "prefix": true,
+          "term": true,
+          "unit": true
+        },
+        "nativeTurns": [
+          {
+            "harness": "pi",
+            "promptSha256": "e0f516e007bbca3cb6862c71a1c7e611c4c3207a3e0f33b20685905227e7e161",
+            "tools": [],
+            "successfulResults": 0
+          },
+          {
+            "harness": "pi",
+            "promptSha256": "38b0b092afad41c1102d4472ac685bfab1b4557146aaee98ffa5a53cf4901447",
+            "tools": [],
+            "successfulResults": 0
+          },
+          {
+            "harness": "pi",
+            "promptSha256": "16f0964e3a5dcc0da1a9ee1ff88137f10434c7478707514ac90d2b4a0907653a",
+            "tools": [],
+            "successfulResults": 0
+          },
+          {
+            "harness": "pi",
+            "promptSha256": "759d48a1e4854918fad9da5a0d73fa61c668502d3a4a99aa6a20b20a82dc2558",
+            "tools": [
+              "read",
+              "edit",
+              "read"
+            ],
+            "successfulResults": 3
+          },
+          {
+            "harness": "dsh",
+            "promptSha256": "c81fa88a596a08b8d9e845554531bbdbd281e10a23c5c6073abc13c74fa0d865",
+            "tools": [
+              "read",
+              "edit",
+              "read",
+              "edit",
+              "read"
+            ],
+            "successfulResults": 5
+          }
+        ]
+      }
+    }
+  }
+}

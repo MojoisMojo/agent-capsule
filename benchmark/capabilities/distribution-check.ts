@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 // Acceptance checks for the current network and native distribution evidence.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -5,6 +6,8 @@ import {readFileSync, readdirSync, realpathSync, statSync} from 'node:fs';
 import {isAbsolute, join, relative, resolve} from 'node:path';
 
 const project=resolve(import.meta.dir,'../..');
+export const distributionRevision='d17f0397afe6f43877313789ea6cdcbdc2443ca1';
+const historicalHashes=new Map<string,string>();
 const mib=1024**2;
 const osNames=['darwin','linux'];
 const harnessNames=['pi','dsh'];
@@ -34,20 +37,29 @@ function integer(value:unknown,label:string,minimum=0):number {
 function keys(data:Record<string,unknown>, names:string[], label:string) {
   assert.deepEqual(Object.keys(data).sort(),[...names].sort(),label);
 }
-function verifyFiles(root:string, hashes:Record<string,string>, required:string[]) {
+function verifyFiles(root:string, hashes:Record<string,string>, required:string[],revision?:string) {
   assert(hashes&&typeof hashes==='object'&&!Array.isArray(hashes),'Missing source hash table');
   for(const file of required)assert(Object.hasOwn(hashes,file),'Missing current file hash: '+file);
   const boundary=realpathSync(root);
   for(const [file,value] of Object.entries(hashes)){
     digest(value,file);
     assert(file.split('/').every(part=>part && part!=='.' && part!=='..' && !part.includes('\\')),'Invalid source path');
+    if(revision){
+      const key=JSON.stringify([boundary,revision,file]);
+      if(!historicalHashes.has(key))historicalHashes.set(key,sha(execFileSync('git',['-C',root,'show',revision+':'+file],{maxBuffer:16*1024**2})));
+      assert.equal(historicalHashes.get(key),value,'Historical source drift '+file);continue;
+    }
     const path=realpathSync(resolve(boundary,file)), local=relative(boundary,path);
     assert(local && !isAbsolute(local) && !local.startsWith('..'),'Source outside project');
     assert.equal(sha(readFileSync(path)),value,'Source drift '+file);
   }
 }
 
-function releaseMembers(root:string):string[] {
+function releaseMembers(root:string,revision?:string):string[] {
+  if(revision){
+    const manifest=JSON.parse(execFileSync('git',['-C',root,'show',revision+':package.json'],{encoding:'utf8'}));
+    return execFileSync('git',['-C',root,'ls-tree','--name-only','-r',revision,'--','package.json',...manifest.files],{encoding:'utf8'}).trim().split('\n');
+  }
   const pkg=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
   const files=new Set<string>(['package.json']);
   const visit=(name:string)=>{
@@ -69,7 +81,7 @@ function cleanFsck(fsck:any,name:string,image:string) {
   integer(fsck.objects,'published store objects',1);
 }
 
-function registryEvidence(report:any,root:string) {
+function registryEvidence(report:any,root:string,revision?:string) {
   assert.equal(report.profile,'distribution-http-v1');
   assert.equal(report.version,1);
   assert.equal(report.sourceDrift,false);
@@ -77,7 +89,7 @@ function registryEvidence(report:any,root:string) {
   assert.equal(report.llmCalls,0);assert.equal(report.sandbox.name,'srt');
   assert.equal(report.sandbox.version,'0.0.83');assert.equal(report.sandbox.network,'loopback');
   digest(report.sandbox.policySha256,'Registry sandbox');
-  verifyFiles(root,report.sourceHashes,registryFiles);
+  verifyFiles(root,report.sourceHashes,registryFiles,revision);
   integer(report.testSummary.passed,'Registry tests',5);assert.equal(report.testSummary.failed,0);
   integer(report.testSummary.expectCalls,'Registry assertions',21);digest(report.testSummary.policySha256,'Registry test sandbox');
   const e=report.efficiency;
@@ -137,7 +149,7 @@ function registryEvidence(report:any,root:string) {
   cleanFsck(faults.storeFsck,'shared',faults.concurrent.winner);
 }
 
-function nativeEvidence(report:any,root:string) {
+function nativeEvidence(report:any,root:string,revision?:string) {
   assert.equal(report.profile,'distribution-native-cross-os-v1');assert.equal(report.schemaVersion,1);
   assert.equal(report.allPassed,true);assert.equal(report.sourceDrift,false);assert.equal(report.migrationModelCalls,0);
   assert.equal(report.mode,'scripted-loopback-http');assert.equal(report.externalModelRequests,0);
@@ -147,12 +159,12 @@ function nativeEvidence(report:any,root:string) {
   for(const field of ['readDeny','writeDeny','linkDeny','parentEnvWithheld','hostLoopbackDenied'])assert.equal(report.sandbox[field],true,'Missing native isolation proof '+field);
   for(const os of osNames)digest(report.sandbox.policySha256[os],os+' isolation');
   assert.deepEqual(report.harnesses,pinnedHarnesses);
-  verifyFiles(root,report.sourceHashes,nativeFiles);
+  verifyFiles(root,report.sourceHashes,nativeFiles,revision);
   digest(report.releaseSha256,'release tarball');
-  const members=releaseMembers(root);
+  const members=releaseMembers(root,revision);
   keys(report.releaseFiles,members,'Release file coverage');
   verifyFiles(root,report.releaseFiles,['package.json','lib/pi.js','lib/dsh.js','integrations/dsh/cordis.patch.yml',
-    'src/registry.ts','src/ssh.ts','src/bundle.ts','src/platform.ts','src/distribution.ts']);
+    'src/registry.ts','src/ssh.ts','src/bundle.ts','src/platform.ts','src/distribution.ts'],revision);
   assert.equal(report.installations.length,4,'Expected four native installations');
   const installations=new Set<string>();
   for(const installation of report.installations) {
@@ -215,7 +227,9 @@ function nativeEvidence(report:any,root:string) {
 
 /** Scope is exact. Adding a platform, model mode or transport requires measured evidence. */
 export function validateDistribution(profile:unknown,reports:Record<string,any>,root=project) {
-  assert.deepEqual(profile,expectedProfile,'Unmeasured distribution profile');
-  registryEvidence(reports[expectedProfile.registryEvidence],root);
-  nativeEvidence(reports[expectedProfile.nativeEvidence],root);
+  const historical=(profile as {status?:string})?.status==='historical-source';
+  const revision=historical?distributionRevision:undefined;
+  assert.deepEqual(profile,historical?{...expectedProfile,status:'historical-source',sourceRevision:revision}:expectedProfile,'Unmeasured distribution profile');
+  registryEvidence(reports[expectedProfile.registryEvidence],root,revision);
+  nativeEvidence(reports[expectedProfile.nativeEvidence],root,revision);
 }

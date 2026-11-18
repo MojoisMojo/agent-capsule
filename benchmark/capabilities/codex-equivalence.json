@@ -1,0 +1,364 @@
+{
+  "schema": 1,
+  "pin": {
+    "package": "@openai/codex",
+    "version": "0.135.0",
+    "revision": "4daceea869704f9f35e0a3949fc34711ef978a4e",
+    "launcherSha256": "58ad17eb08ad645c967abfcaa233be391a0bda432f9b3c9bcf4c6c66d0b8fba7",
+    "darwinNativeTarSha256": "0d1413b2ef4114382cc185bc8adb44ebf146ed4aa8a8d69b097e5f5505e639e2",
+    "linuxNativeTarSha256": "015b01a54ed3495190bba391096791949b68c60e0f147a88c389a042cbaacbbf"
+  },
+  "measurement": "official native CLI with loopback Responses Replay under srt",
+  "current": {
+    "darwin": {
+      "version": 1,
+      "sourceHashes": {
+        "src/adapter.ts": "5a7656458359773a0866cb4bdf9118635a5a785546a5b04e6915b741205378e7",
+        "src/codex-calls.ts": "fd52c6d26914240efc2ba37214d56a69756ff803b7405185d48d706b00089e06",
+        "src/codex-patch.ts": "3a281f7f0050b8247d0fc04a7b73f7b20a2b7662ea6902f38a310f214ea92584",
+        "src/codex-rollout.ts": "c3ba57c247973e7c843879b814475a1bc5600020b4bb81a44638b4f3a9ab6fd9",
+        "src/convert-stream.ts": "f196455a7047ec90157e92bd2238d9221550c7ebae75a2bd86cc156ca30e55be",
+        "src/dialect-stream.ts": "efe3148a8f4c9001fd35288a1171b5764b1bc4d3df5f368ae63476a10fd5e7f6",
+        "src/image.ts": "97ecfce887ab6d3d63d54107dde3ba65a01f5a5975413bb9a25ba9b0565fcf8b",
+        "src/json-admission.ts": "8c773fccdea0cf27cb1f798ab76552f8c4944476daf96f7dd4044d2f08ae1129",
+        "src/paths.ts": "3ea9728c45ee2a8a62f18162c7d12109493442361fffe236d68fc5c7c9f79c98",
+        "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+        "src/tool-dialects.ts": "9735e5264681de23a5059dfb7c251c55b815f00c6e2921c4b540060b4322ad4f",
+        "benchmark/probes/codex-host.ts": "7a42245c1e8c5c58955825e296c2247b0bb8ae08bc9c93c02dc27c514ef3772e",
+        "benchmark/probes/codex-equivalence.ts": "5cb06898e98c4ab2b161897db7c3794fe23f266885b9d95df805bca31c49dd40"
+      },
+      "system": {
+        "os": "darwin",
+        "arch": "x64"
+      },
+      "projectInstructionsObserved": true,
+      "codexVersion": "0.135.0",
+      "image": "4b56194c6914b4e2dea9f1950bed774afdb334aefba98de0ab0fa1032d4213d2",
+      "raw": {
+        "source": {
+          "request": "7936442f6cbca78f15960590a552f0cc9f815ca09845a3fe80da53c9e6876a96",
+          "view": "520d611f02b7d0a81a2e73da9e4aae183158956276ac5d1ebc31a377bea2c276",
+          "toolCalled": "exec_command",
+          "workspaceResult": "SAPPHIRE",
+          "requests": 2
+        },
+        "receiver": {
+          "request": "d3cc212993f4c2664d8051dd857159541b60dd5e3dc7e2871f67fe03c8a6319e",
+          "view": "520d611f02b7d0a81a2e73da9e4aae183158956276ac5d1ebc31a377bea2c276",
+          "toolCalled": "exec_command",
+          "workspaceResult": "SAPPHIRE",
+          "requests": 2
+        },
+        "controlled": {
+          "request": "7936442f6cbca78f15960590a552f0cc9f815ca09845a3fe80da53c9e6876a96",
+          "view": "520d611f02b7d0a81a2e73da9e4aae183158956276ac5d1ebc31a377bea2c276",
+          "toolCalled": "exec_command",
+          "workspaceResult": "SAPPHIRE",
+          "requests": 2
+        }
+      },
+      "installationIndependentModelView": true,
+      "controlledFullRequestEqual": true,
+      "independentFullRequestEqual": false,
+      "migrationRequests": 0,
+      "modelInference": false
+    },
+    "linux": {
+      "version": 1,
+      "sourceHashes": {
+        "src/adapter.ts": "5a7656458359773a0866cb4bdf9118635a5a785546a5b04e6915b741205378e7",
+        "src/codex-calls.ts": "fd52c6d26914240efc2ba37214d56a69756ff803b7405185d48d706b00089e06",
+        "src/codex-patch.ts": "3a281f7f0050b8247d0fc04a7b73f7b20a2b7662ea6902f38a310f214ea92584",
+        "src/codex-rollout.ts": "c3ba57c247973e7c843879b814475a1bc5600020b4bb81a44638b4f3a9ab6fd9",
+        "src/convert-stream.ts": "f196455a7047ec90157e92bd2238d9221550c7ebae75a2bd86cc156ca30e55be",
+        "src/dialect-stream.ts": "efe3148a8f4c9001fd35288a1171b5764b1bc4d3df5f368ae63476a10fd5e7f6",
+        "src/image.ts": "97ecfce887ab6d3d63d54107dde3ba65a01f5a5975413bb9a25ba9b0565fcf8b",
+        "src/json-admission.ts": "8c773fccdea0cf27cb1f798ab76552f8c4944476daf96f7dd4044d2f08ae1129",
+        "src/paths.ts": "3ea9728c45ee2a8a62f18162c7d12109493442361fffe236d68fc5c7c9f79c98",
+        "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+        "src/tool-dialects.ts": "9735e5264681de23a5059dfb7c251c55b815f00c6e2921c4b540060b4322ad4f",
+        "benchmark/probes/codex-host.ts": "7a42245c1e8c5c58955825e296c2247b0bb8ae08bc9c93c02dc27c514ef3772e",
+        "benchmark/probes/codex-equivalence.ts": "5cb06898e98c4ab2b161897db7c3794fe23f266885b9d95df805bca31c49dd40"
+      },
+      "system": {
+        "os": "linux",
+        "arch": "x64"
+      },
+      "projectInstructionsObserved": true,
+      "codexVersion": "0.135.0",
+      "image": "b6c064749faa8e7d4d6325b06607581ba573d4840670d54fa1bd62ceb14b4117",
+      "raw": {
+        "source": {
+          "request": "f407cb8d678be8ebf292e95043fec24e86b4a8bcb26e791ea2b41679ca9ba11f",
+          "view": "d906691136c7c2e3673c661bdda3d01b9111057b4a34e9f4277be1fc18760f08",
+          "toolCalled": "exec_command",
+          "workspaceResult": "SAPPHIRE",
+          "requests": 2
+        },
+        "receiver": {
+          "request": "c1570492e93a730a08224c1b13f2fa1471afa28332866b8ade01f0b24ce52a0e",
+          "view": "d906691136c7c2e3673c661bdda3d01b9111057b4a34e9f4277be1fc18760f08",
+          "toolCalled": "exec_command",
+          "workspaceResult": "SAPPHIRE",
+          "requests": 2
+        },
+        "controlled": {
+          "request": "f407cb8d678be8ebf292e95043fec24e86b4a8bcb26e791ea2b41679ca9ba11f",
+          "view": "d906691136c7c2e3673c661bdda3d01b9111057b4a34e9f4277be1fc18760f08",
+          "toolCalled": "exec_command",
+          "workspaceResult": "SAPPHIRE",
+          "requests": 2
+        }
+      },
+      "installationIndependentModelView": true,
+      "controlledFullRequestEqual": true,
+      "independentFullRequestEqual": false,
+      "migrationRequests": 0,
+      "modelInference": false
+    }
+  },
+  "latest": {
+    "darwin": "equivalence-08",
+    "linux": "linux-06"
+  },
+  "attempts": [
+    {
+      "name": "equivalence-01",
+      "system": "darwin",
+      "passed": false,
+      "requests": {
+        "controlled-http-1": "3b65dd2e701afa0303af13f452c640131505dfac838a44ff186e97a18c1c9725",
+        "controlled-http-2": "929ac237046ffbab5618c5afc0dd67b4a396f361846fa0734bad7d23eb14ee74",
+        "receiver-http-1": "bda15e5078a00847b68caec1bab62e25e6f644197b41124d94e0d684ad46dd88",
+        "receiver-http-2": "f006201e3376268402541a6108f1db70caa930b29e7b8464949ac9d1dfe319ef",
+        "seed-http-1": "fc67dc40ac1788053fd2cbd8d010e6ad28c32e3640ee5d02f0d87ae1fbb6cf74",
+        "seed-http-2": "3d6a99d5364393925102e307dde7d021ab7da6deb0845628c4266ce4b041b9ea",
+        "source-http-1": "a2439ee80669ca479f633142632ca6fd95bc4fbf0a23223f63b6b6f1ebb95097",
+        "source-http-2": "0dc74451c83c9449a114efcb1ffe4a1a8fa7b70f3285b6e72ddb7eba877729a9"
+      },
+      "reportSha256": "63e59f83a358a9feb613ca26d27c0d45cc37bec0a4a4116ccb76c2d173a815c9",
+      "outcome": "An XML close tag prevented workspace root relocation."
+    },
+    {
+      "name": "equivalence-02",
+      "system": "darwin",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "cdb0fd951431543168b16de04ac94df8ca7de6417c0e7c73b260acf94340264e",
+        "controlled-http-2": "5cbd4f21727577fe56025ad5822295ffb49184fa9a6301c1055432eb0ca73215",
+        "receiver-http-1": "46cff3df25fcd51bfb8e157360783fdaac06eb26af5fac3c7eb60a564dfefda0",
+        "receiver-http-2": "91342d2d84f604078cc51f8d52fdd8ff2f2fc08c1ba13921f5f30df5a7347401",
+        "seed-http-1": "3217767d42032e4664500a582a4e986b6c5ae516dedda5cdfb3068fb6b01dd4d",
+        "seed-http-2": "4155a97194f356333fce5e4beac27e0a380948986e923806f209253ee96755e6",
+        "source-http-1": "2b393d24543513a18458802a988c3817f61b4afcacfa343f65b18b5ff541fb19",
+        "source-http-2": "bd6dcdd52dee25ed87a2f9ef27cc0573d1e2d77788f4146c383fd57ee66bfc60"
+      },
+      "reportSha256": "cc95bab4f7b938006ecfad4cd6af6e8fc92dfbe49dc4ffe7166726155dd83ca6"
+    },
+    {
+      "name": "equivalence-03",
+      "system": "darwin",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "89cb7d9f4d320eccf13f8175e30e44350956fe156fb21e54a752e6cd74e79f86",
+        "controlled-http-2": "dfce2a8b447a37401d5f2eeb3ae2130ed49163eb0dadf0b6ea81d116d9a0977e",
+        "receiver-http-1": "050061881ef096b6cabd90d0081ebde13e23cb681d58cefc19369ff11da1c381",
+        "receiver-http-2": "ca4d0bdb1b774005fc4abfb6c5d062cea837ff15d95e5fb3d5980938b380ece5",
+        "seed-http-1": "7dca9026f194f0c797ea73611e3904c01ab329063cbc10fa8ba8b57566ecee81",
+        "seed-http-2": "04f39960b4da5636295114cf2d70cd87cbfe6ae354d45e96229b31b14bf19b75",
+        "source-http-1": "3740680b050e5ab9e3dd6808feaf4196262446f4ad8ef812f2c74cf265324e0a",
+        "source-http-2": "30c05b9455a3f01be3466d2a0b69196148a087acfbdcb0d61e269b480e54dc8b"
+      },
+      "reportSha256": "bf4a459a040b5a49c1e89c0f0bfa05cac66232be873c5e175c831bc47bfd5ddf"
+    },
+    {
+      "name": "equivalence-04",
+      "system": "darwin",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "6123b3d387b3463883943842474e6e918fb40762abe39f42d9639d5d0d6e9fb4",
+        "controlled-http-2": "d20554ad5947e9e394d331b5964c6d4b95a34264af893666c9ee18793abde5fa",
+        "receiver-http-1": "cecfd1d85049286bfc73d19ddd3981e7b063f904866caf86048d0b1a5a3f13e2",
+        "receiver-http-2": "b7bfe4f21f129de929ea111e1deff588101a09feec31e7a06a2290df57e9a158",
+        "seed-http-1": "c89700faa96e788d30ace5f63ab78b5b742f61ed4c68b19658a0b2c9269a62ab",
+        "seed-http-2": "5b5f0a4975374ffa31729c5730fad5e82f95bd49b76691d88c8e6affab125b2c",
+        "source-http-1": "9875173e0ee7895d644c8e100518abe71237a289d63f188a8c38a3eb11fa8e0e",
+        "source-http-2": "9bd887edc95655914d5f4dfeb8f6a710be48f5a32d42fe64f76fc9dc7f0ddb34"
+      },
+      "reportSha256": "4f83e3d448ac26dfff54116b2bea7317a4be99c00360b0b78d90c580b2cae51d"
+    },
+    {
+      "name": "equivalence-05",
+      "system": "darwin",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "f63a9d0c8de027651676bfc69cf11fe5febf9b88d84365ad2d89aca97df0c9f8",
+        "controlled-http-2": "9af8275f682b068638b17ccf63cff9e6ae4cf34305211da7a985d0beeebfd67f",
+        "receiver-http-1": "53fb20811663b7d48fa90592b83f0b20d4243d5205013cd349e6021f6128e8d1",
+        "receiver-http-2": "983948d9d741f47c612daab95a28104e6255395c0508a4550c61ae2a66e98f5d",
+        "seed-http-1": "cd5958d6cd6ff0b0d327917bb70bf4b391382b4af9f6b8694b8c2e7eaf675631",
+        "seed-http-2": "85b68dd10f8a86f2cbd8de2a8d275f77c9bd516ee3d8965c5b88fdfe3b51888c",
+        "source-http-1": "cbb255136bb1523fc4338ead1aed93589f236a1f781513cd259311edd8a92b74",
+        "source-http-2": "eb3ad677898f85aad26da3f45d49cb1502fb1b14d49c141c05739368a138968c"
+      },
+      "reportSha256": "353fb4da88b4442b06f05a971903983446eaefa9c03ee7ad1ef6e7495b6b4c99"
+    },
+    {
+      "name": "equivalence-06",
+      "system": "darwin",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "e6af066e1ea81ad909d16106203a9fa43a395eaeac0f0d9226507560e7d8d176",
+        "controlled-http-2": "c611283cbcf8e979fecd5efda11c1c20b1aef5cdcef01bcc1da9cea5c04ec4bd",
+        "receiver-http-1": "1c26fa3540bd9c194bc7bbe67af0ba99e9979a5532293ad983412ebc2a17b345",
+        "receiver-http-2": "dba7fe63acf71fef6865f38b939ea745c9cd4628b6093abe904e7177108ec992",
+        "seed-http-1": "bf8995a62921a4c5c86fb80ddf5bcf8cea288882ca043ee82d104ea037b6f16a",
+        "seed-http-2": "f53feac4cadcf344f730d5069f7c3c20c4b05894cc7376666a605f7c2f483d79",
+        "source-http-1": "c4da06344abfa35087823b7835a07d512095b5c8a213fcdda47b663e94f35075",
+        "source-http-2": "78e2513230eb1fffc0536f20779e97365e237352466ec397e1a4e4d2ec0b4a70"
+      },
+      "reportSha256": "cc2df62f3e3bf8b633cc082b4b88d7c40ee5157e78b436615e1ba9aa2881aef0"
+    },
+    {
+      "name": "equivalence-07",
+      "system": "darwin",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "706b356c815055296a11debac4afb34ee974c5471068f7fd301bf396b7236065",
+        "controlled-http-2": "e401f798a523d1cbcab5159f2bf85698a39de6ae017a1bf1ffa4abad88d48c59",
+        "receiver-http-1": "3562dc4875a976a5408ee3ff3c1cbf431e0ef3f402a503907a2c0ea577a739c1",
+        "receiver-http-2": "07d006f5fc246886accfbecb8d502369457b7164ccbec975e52bed583d1ac43a",
+        "seed-http-1": "c1ac370f8173185ba5cdca350cdc7d582f749be840620933ee9465a11d41be8e",
+        "seed-http-2": "076e93e0b47651ac7e11a4bbbcb2fc01d1d56236499bbf4d08ff93d47b1e3d25",
+        "source-http-1": "1df98b06941b1663a1d02201772ede5fcf04fbdff07bfdab4ce3b5eac6b0e595",
+        "source-http-2": "81bf580428c2da7fa3773318e1223215d67e45136e7f21f34711f7640ec73ff2"
+      },
+      "reportSha256": "ad304741e3eb3ddc978eacf5c335a9261d3f0897de8eea05438eccb2a7f8d567"
+    },
+    {
+      "name": "equivalence-08",
+      "system": "darwin",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "2788af510a593da36f7f38feaf26745e2e47fd868ddc29c2f4aa677ce7e83223",
+        "controlled-http-2": "a227d2c49f7acb859540999603b6f74addced37d57c9a7cda16f7b442db969e7",
+        "receiver-http-1": "29151c1f6a42dd58daf8f6ef497a09fc8a17474f83f0226bf515a5b7e6c28f88",
+        "receiver-http-2": "557a929de9f21e8b3d3c67353da76be3f2db87d42e509c32f058d42f15dcfd73",
+        "seed-http-1": "6c942448c4bdad647008bcd9dc361ddae28eb3436ea5d85ba2f46ab2ba24d8ba",
+        "seed-http-2": "06fac3291fd114144e7014e9e44db22de339c88c9e8d80f0bd6610c1320e555c",
+        "source-http-1": "386da60034fcf8927ddaa86423436f69c78b3629134d886091fb86037c3abf73",
+        "source-http-2": "3aac296924a1584b2457891f65770f7d31c135530b57436fa7c2a27601b9701e"
+      },
+      "reportSha256": "2a05c3b4a0f95ef307470f08d6a81418a13c04a284bda1cff5598249037c8494"
+    },
+    {
+      "name": "linux-01",
+      "system": "linux",
+      "passed": false,
+      "requests": {},
+      "outcome": "Older Bun lacked node:sqlite.",
+      "sandboxStageSha256": "d05e731052a5cd01a23acd8a1fa19089ff8c121babcb3c1b03d6cae078c7211e"
+    },
+    {
+      "name": "linux-02",
+      "system": "linux",
+      "passed": false,
+      "requests": {},
+      "outcome": "Git could not read sandbox launcher global config during init.",
+      "sandboxStageSha256": "7f5da395c50a7bf32996399f5a1aa5895fd83f8b4e525a7557ada6ee31426876"
+    },
+    {
+      "name": "linux-03",
+      "system": "linux",
+      "passed": false,
+      "requests": {
+        "seed-http-1": "6e0de6e6eeb42bf4d861c47095f016b8fc21140e16298ad06d53e11b303813c0",
+        "seed-http-2": "12b4ef1d688d6c9aa4c300d896e800352b5f40097dd3ee4a3c1e08b1e97224eb"
+      },
+      "outcome": "Git global config was inaccessible during snapshot.",
+      "sandboxStageSha256": "e0c5ef793a9b5b77d227dc52f655617790921cfcf9cc260c59b257876e3a6dfb"
+    },
+    {
+      "name": "linux-04",
+      "system": "linux",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "bcdfdcef9d98a8349daff9c210fd493f68eec7acc7db050d168f9a0826b8ab82",
+        "controlled-http-2": "6f55335e2415b51de5721d21610871f3b0246a3bb07a6b33e5af7a9e0ead6f1e",
+        "receiver-http-1": "033321af05de847ec907a5b9a13f386c62d7a912a1374c17c50c70d083714807",
+        "receiver-http-2": "ab715f314f0d8f75cc6691fd571ad6e0d12eecf7a54988c2295badd6a8c5d343",
+        "seed-http-1": "166eab7569beea1b4d5228566743c64a619742ce2ff1f9525979c94b91cc5e57",
+        "seed-http-2": "526df0f7021ae3a95a48a4c4059ad524069ba3e65cc1d95fb5a5fd85730e049c",
+        "source-http-1": "2dbf020afd860517bcfcf0fa1b42d214a5b2c2b3b6a946711762dfec57bb8a94",
+        "source-http-2": "7ff979f8c9c29aba7a73230aa22ce9e9f3703ad0cac345463985e89c6f9ff74c"
+      },
+      "reportSha256": "97fa5d0bb4ec59e49b39bd649fb88db5f5806a08a1323b1b80bf3d8364138f10",
+      "sandboxStageSha256": "d531b30edc5615e1d7b15128a9389a8efa39e89b4ebd9308b8d0cb96f5ed2110"
+    },
+    {
+      "name": "linux-05",
+      "system": "linux",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "5bed9fa5d5885e42a56e51952fe281ead0885560018265c9000e41f060f3f540",
+        "controlled-http-2": "e05b6d648074e95c3c2a53e9e0c99a0a8b047e5418b0c87716cfde06777d33e0",
+        "receiver-http-1": "26e3dae9a2c57e830424742de384800fa709eeb2e411116f5bfa2e43cfdfdd1b",
+        "receiver-http-2": "fae7065381d16600f398ae63071d1a703067076ee20293aa4e4763f4ccc2148f",
+        "seed-http-1": "8631c6dd109a373eed8344545c16b9763836065ffb0726ee7f9ba8d084300d84",
+        "seed-http-2": "93ebabea66e4a8d87bd94585b62d8ecf8e989d2d4fac695c61d37cc930c6a62c",
+        "source-http-1": "72027a944f6e0fcab4b42de482f2a8f6b4b57c1d254b545154ae00894af48680",
+        "source-http-2": "1292ffda1d54f15673bd36377c04219e34b9cff976aef9c0350b4fb5489ea4e9"
+      },
+      "reportSha256": "f352ad2b157692c9c0c48b05ff82d86d1bd31b3014ef26431e88053c155b5d53",
+      "sandboxStageSha256": "e72c7e5fd7430a7b8541d7d4012c0354b2cbd04a3284ded9149ff7b69b36e74f"
+    },
+    {
+      "name": "linux-06",
+      "system": "linux",
+      "passed": true,
+      "requests": {
+        "controlled-http-1": "98ed6685667364278409a1d977b4ccc25acba8b5104462922ea8eb77e4c47f8e",
+        "controlled-http-2": "ffeef4e1906242c055fd084336aa47044c5faf85648cb43b2c3b626772109e3a",
+        "receiver-http-1": "70104dda19bd2e50320cc57f89efda902b4fbab1369f202c43947135456377aa",
+        "receiver-http-2": "3a88ee6c444ff90580c18c7ee500818197bb993ee6dddcc19618aecb3ad9be32",
+        "seed-http-1": "05e3b0be4b065da6a037d13b36bed0355ed1ee5f6a0c4dbd9580337222820b23",
+        "seed-http-2": "60f1d26f0a29a3187153a5e1aebbfab2191befad355b99e77018ba98e6a3450d",
+        "source-http-1": "21145fe0551263d181a8663099bf66c676666bca8420aab6dd71b7d206018df8",
+        "source-http-2": "cbd4e2d5bb691a281a2410a904222f8f58e011c7fd2f442d225dba6347660b7e"
+      },
+      "reportSha256": "0d3cfd1f24011356af8c330b4c6ae1c808ae0ce837f8a1f0e062e800520afa89",
+      "sandboxStageSha256": "c3c4f994d09e8afe2fc2c0a89a1192801a944ee4bc8f21f2147d392d1c78da16"
+    }
+  ],
+  "bootstrapAttempts": [
+    {
+      "system": "darwin",
+      "version": "0.116.0",
+      "outcome": "Executable had not finished extracting; spawn reported ENOENT."
+    },
+    {
+      "system": "darwin",
+      "version": "0.116.0",
+      "outcome": "Native execution was killed, OS assessment returned CSSMERR_TP_CERT_REVOKED.",
+      "stageSha256": "6ac8cf52803f662b731a491cf215efe3a89674146a6f17df968a1ff6592d8202"
+    },
+    {
+      "system": "darwin",
+      "version": "0.135.0",
+      "outcome": "Managed-config lookup denied for /etc symlink.",
+      "stageSha256": "be7f3b9e6ffb6b2d0fa4a7150ac0cb72ae8eab0674ce17893b27b2fa521f622b"
+    },
+    {
+      "system": "darwin",
+      "version": "0.135.0",
+      "outcome": "Exact requirements path allowance still denied symlink lookup.",
+      "stageSha256": "d8b8aec30abfd0e657f2e844ab59f566d9b3429e1957f007ac8bc5b280014472"
+    },
+    {
+      "system": "darwin",
+      "version": "0.135.0",
+      "outcome": "Native apply_patch and final completion succeeded.",
+      "stageSha256": "79b64ba8b9599e7434c5595462b7bac1bea42487529254eaeae3bbd11654eba1"
+    }
+  ]
+}

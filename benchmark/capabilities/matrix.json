@@ -79,12 +79,46 @@
     "distributionRegistry": {
       "path": "benchmark/capabilities/distribution-registry.json",
       "sha256": "8264acb106b8a4ad84f5764b83bb605541ea81cf835c52d9f2cc7f2f04e8010e",
-      "description": "HTTP 服务端计量、连接中断、权限及并发 CAS"
+      "description": "HTTP 服务端计量、连接中断、权限及并发 CAS",
+      "sourceRevision": "d17f0397afe6f43877313789ea6cdcbdc2443ca1"
     },
     "distributionNative": {
       "path": "benchmark/capabilities/distribution-cross-os.json",
       "sha256": "a7580434f5777e618d682cde065b07bee16d6bb7d1d45730713f6798bd4c48f9",
-      "description": "实际 macOS 与 Linux 双向原生安装及续写"
+      "description": "实际 macOS 与 Linux 双向原生安装及续写",
+      "sourceRevision": "d17f0397afe6f43877313789ea6cdcbdc2443ca1"
+    },
+    "domainWorkflows": {
+      "path": "benchmark/capabilities/domain-workflows.json",
+      "sha256": "4634c42ce9631f6d19a61b952dada5950726e54312ba64aab91cf5d19caeaeef"
+    },
+    "mentorLive": {
+      "path": "benchmark/capabilities/mentor-live.json",
+      "sha256": "e94cfa2949f068cdc5ea43fbdc9e763295bd90a08ef887634eb1ebed5782f7c3"
+    },
+    "codexEquivalence": {
+      "path": "benchmark/capabilities/codex-equivalence.json",
+      "sha256": "9c22d2fbb114f403bf2a22ecde886ff4d9d91fb775cc73dfd9fe9f982b7d7ee8"
+    },
+    "relayReplay": {
+      "path": "benchmark/capabilities/relay-replay.json",
+      "sha256": "2659f9dbbd83d046735663cc651aafb89f8a903a66c3ad3b9bba9a41f51b4342"
+    },
+    "heterogeneousOS": {
+      "path": "benchmark/capabilities/heterogeneous-os.json",
+      "sha256": "a0b89ca95370d1e4c40fa30a101b60dddc2da77baac7219de31ff56ef18192f4"
+    },
+    "threeHarnessCoding": {
+      "path": "benchmark/capabilities/three-harness-coding.json",
+      "sha256": "665b406589513d88224eeafa41d5ec432957209da8e81ad269555fdd4864dcfe"
+    },
+    "relayLive": {
+      "path": "benchmark/capabilities/relay-live.json",
+      "sha256": "1639360ba2198fc7af6f770eec79e5d858e22d7305fc079d24f12dfe09fb8219"
+    },
+    "releaseV1": {
+      "path": "benchmark/capabilities/v1-release.json",
+      "sha256": "a22d8ad527f2252eb5059856d5ca0e41e975578e5966ba8608e27ddafc0dcc01"
     }
   },
   "harnesses": [
@@ -105,7 +139,9 @@
     {
       "id": "codex",
       "label": "Codex CLI",
-      "adapter": "absent"
+      "adapter": "rollout",
+      "version": "0.135.0",
+      "revision": "4daceea869704f9f35e0a3949fc34711ef978a4e"
     },
     {
       "id": "claude",
@@ -129,12 +165,16 @@
       "status": "scoped",
       "evaluatedHarnesses": [
         "pi",
-        "dsh"
+        "dsh",
+        "codex"
       ],
-      "profile": "本地文本项目、Git/worktree与文件工具fixture",
+      "profile": "原生工具维护、Git 暂存区与三棒跨 Harness 接力",
       "evidence": [
         "baseline",
-        "integration"
+        "integration",
+        "threeHarnessCoding",
+        "relayReplay",
+        "relayLive"
       ],
       "dependencies": "源码/变更、编译依赖、工具、项目指令与缓存策略"
     },
@@ -146,21 +186,27 @@
         "pi",
         "dsh"
       ],
-      "profile": "Context-Bench合成文本记录查询与写入",
+      "profile": "Real DOCX/XLSX with tracked review and recalculated formulas (Pi → DSH)",
       "evidence": [
         "replay",
-        "live"
+        "live",
+        "domainWorkflows"
       ],
-      "dependencies": "文档格式、办公软件/API、账号、文件版本与协作状态"
+      "dependencies": "OOXML 包、接收者稿件、文档技能和独立公式计算引擎"
     },
     {
       "id": "personal",
       "label": "Personal AI",
-      "status": "not-evaluated",
-      "evaluatedHarnesses": [],
-      "profile": "日程、邮件、长期偏好、提醒与外部服务",
-      "evidence": [],
-      "dependencies": "用户身份、授权、记忆、定时任务和服务端状态"
+      "status": "scoped",
+      "evaluatedHarnesses": [
+        "pi",
+        "dsh"
+      ],
+      "profile": "Scoped calendar, preferences and idempotent reminders over loopback HTTP (DSH → Pi)",
+      "evidence": [
+        "domainWorkflows"
+      ],
+      "dependencies": "接收者授权、时区、作用域和持久幂等键"
     },
     {
       "id": "physical",
@@ -200,10 +246,13 @@
         "方言转换",
         "执行副作用"
       ],
-      "observed": "基准共享project_io为1个工具身份，支持read/search/compute/write操作。",
+      "observed": "Pi、DSH、Codex 原生工具九方向编码维护；工具名、参数、测试和暂存状态逐条核验；双向三棒接力在第二棒后再保存。",
       "evidence": [
         "replay",
-        "live"
+        "live",
+        "threeHarnessCoding",
+        "relayReplay",
+        "relayLive"
       ]
     },
     {
@@ -215,10 +264,13 @@
         "解释器/二进制依赖",
         "目标激活检查"
       ],
-      "observed": "资源文件和项目指令随镜像保存，全局技能与扩展由接收端配置激活。复杂技能依赖图单独评估。",
+      "observed": "非空项目保留其同名技能优先级，导入技能进入宿主的发现目录。导师模板与 OOXML 办公分别验证教学轨迹和项目技能。",
       "evidence": [
         "baseline",
-        "integration"
+        "integration",
+        "mentorLive",
+        "heterogeneousOS",
+        "domainWorkflows"
       ]
     },
     {
@@ -250,10 +302,12 @@
         "宿主运行时",
         "原生依赖重建"
       ],
-      "observed": "Pi/DSH完整运行期证据集中在macOS x64，Linux x64记录为历史核心/CLI恢复。",
+      "observed": "macOS x64 与 Linux x64 各运行 Pi、DSH 及 Codex。三种传输、双向异构目标运行期及原生工具覆盖 36 条路径。",
       "evidence": [
         "replay",
-        "baseline"
+        "baseline",
+        "heterogeneousOS",
+        "codexEquivalence"
       ]
     },
     {
@@ -266,9 +320,10 @@
         "设备状态",
         "执行中事务"
       ],
-      "observed": "外部账号使用接收端配置，服务事务/后台进程/物理设备连续性逐项评估。",
+      "observed": "本地日历与提醒服务验证接收者凭据重绑、时区、预检与幂等接续。外部 SaaS 账号和物理设备独立评估。",
       "evidence": [
-        "baseline"
+        "baseline",
+        "domainWorkflows"
       ]
     }
   ],
@@ -465,7 +520,7 @@
     "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
   },
   "distributionProfile": {
-    "status": "current-source",
+    "status": "historical-source",
     "protocolVersion": 1,
     "registryEvidence": "distributionRegistry",
     "nativeEvidence": "distributionNative",
@@ -486,6 +541,129 @@
     "continuation": "scripted-http-native-write",
     "registryFileBytes": 67108864,
     "initialRounds": 128,
-    "appendedRounds": 2
+    "appendedRounds": 2,
+    "sourceRevision": "d17f0397afe6f43877313789ea6cdcbdc2443ca1"
+  },
+  "sharingProfile": {
+    "source": "pi",
+    "target": "dsh",
+    "workspaceMode": "none",
+    "attach": "existing",
+    "transports": [
+      "public-agb",
+      "public-registry"
+    ],
+    "historyOnlyRules": 3,
+    "evidence": "mentorLive"
+  },
+  "nativeCodingRoutes": [
+    {
+      "to": "pi",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "pi"
+    },
+    {
+      "to": "dsh",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "pi"
+    },
+    {
+      "to": "codex",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "pi"
+    },
+    {
+      "to": "pi",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "dsh"
+    },
+    {
+      "to": "dsh",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "dsh"
+    },
+    {
+      "to": "codex",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "dsh"
+    },
+    {
+      "to": "pi",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "codex"
+    },
+    {
+      "to": "dsh",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "codex"
+    },
+    {
+      "to": "codex",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "codex"
+    }
+  ],
+  "crossHarnessDistribution": {
+    "systems": [
+      "darwin-x64",
+      "linux-x64"
+    ],
+    "harnesses": [
+      "pi",
+      "dsh",
+      "codex"
+    ],
+    "transports": [
+      "registry",
+      "ssh",
+      "bundle"
+    ],
+    "routes": 36,
+    "evidence": "heterogeneousOS"
   }
 }

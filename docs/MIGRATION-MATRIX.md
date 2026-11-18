@@ -1,46 +1,52 @@
 # Agent Go 迁移能力矩阵
 
-证据快照日期为2026-11-18，审阅实现为`6a224f3`。本页由[结构化矩阵](../benchmark/capabilities/matrix.json)与对应报告生成。每个单元绑定其输入、操作、方向和检查项目。
+证据日期为 2026-11-18。1.0.0 双系统分发实测使用同一发行包，SHA-256 为 `65325b92174c41a329dbe4633f5d9cf45b608199de5dd4c289f21f5ee8aa4f8c`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
 
-当前场景已验证单元采用macOS x64的本地合成profile，版本与依赖见各节。
+每个单元列出实际测过的场景、方向和操作。迁移命令独立统计模型调用；Replay 由脚本生成响应，Live 由外部模型续写。工具续写单元同时检查目标宿主实际执行的调用。
 
 ## 场景总览
 
 | 场景 / Harness | Pi | DeepSeek Harness | Codex CLI | Claude Code |
 | --- | --- | --- | --- | --- |
-| Coding Agent | 限定profile验证 | 限定profile验证 | 适配器未接入 | 适配器未接入 |
-| 办公 Agent | 限定profile验证 | 限定profile验证 | 适配器未接入 | 适配器未接入 |
-| Personal AI | 未评估 | 未评估 | 适配器未接入 | 适配器未接入 |
-| Physical AI | 未评估 | 未评估 | 适配器未接入 | 适配器未接入 |
+| Coding Agent | 限定profile验证 | 限定profile验证 | 限定profile验证 | 适配器未接入 |
+| 办公 Agent | 限定profile验证 | 限定profile验证 | 未评估 | 适配器未接入 |
+| Personal AI | 限定profile验证 | 限定profile验证 | 未评估 | 适配器未接入 |
+| Physical AI | 未评估 | 未评估 | 未评估 | 适配器未接入 |
 
 | 场景 | 当前评估 | 已定义profile | 关键状态依赖 | 证据 |
 | --- | --- | --- | --- | --- |
-| Coding Agent | 限定profile验证 | 10项原生工具维护、复杂技能闭包与长历史命令 | 源码/变更、编译依赖、工具、项目指令与缓存策略 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) · [nativeReplay](../benchmark/capabilities/native-coding-replay.json) · [nativeLive](../benchmark/capabilities/native-coding-live.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) · [gitPack](../benchmark/capabilities/git-pack.json) · [nativeCommands](../benchmark/capabilities/native-commands-long.json) |
-| 办公 Agent | 限定profile验证 | Context-Bench合成文本记录查询与写入 | 文档格式、办公软件/API、账号、文件版本与协作状态 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) |
-| Personal AI | 未评估 | 日程、邮件、长期偏好、提醒与外部服务 | 用户身份、授权、记忆、定时任务和服务端状态 |  |
+| Coding Agent | 限定profile验证 | 原生工具维护、Git 暂存区与三棒跨 Harness 接力 | 源码/变更、编译依赖、工具、项目指令与缓存策略 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) · [threeHarnessCoding](../benchmark/capabilities/three-harness-coding.json) · [relayReplay](../benchmark/capabilities/relay-replay.json) · [relayLive](../benchmark/capabilities/relay-live.json) · [nativeReplay](../benchmark/capabilities/native-coding-replay.json) · [nativeLive](../benchmark/capabilities/native-coding-live.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) · [gitPack](../benchmark/capabilities/git-pack.json) · [nativeCommands](../benchmark/capabilities/native-commands-long.json) |
+| 办公 Agent | 限定profile验证 | Real DOCX/XLSX with tracked review and recalculated formulas (Pi → DSH) | OOXML 包、接收者稿件、文档技能和独立公式计算引擎 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) · [domainWorkflows](../benchmark/capabilities/domain-workflows.json) |
+| Personal AI | 限定profile验证 | Scoped calendar, preferences and idempotent reminders over loopback HTTP (DSH → Pi) | 接收者授权、时区、作用域和持久幂等键 | [domainWorkflows](../benchmark/capabilities/domain-workflows.json) |
 | Physical AI | 未评估 | 仿真/设备控制与感知任务 | 设备身份、校准、控制器、现场感知和执行中状态 |  |
 
-办公profile使用合成文本记录。文档格式应用、远程办公插件、个人账号服务及物理设备状态各自保留独立评估单元。
+办公的真实文档路径为 Pi → DSH，包括完整迁移和工作流挂载，分别检查 DOCX 段落样式与批注、XLSX 跨表公式及重新计算。Personal AI 路径为 DSH → Pi，回环服务检查接收者授权、时区和持久幂等键。两组由脚本化 HTTP 驱动宿主；历史 Context-Bench 文本另有 Replay 与 Live 成绩。
 
 ## Harness迁移方向
 
-以下已验证组合固定在macOS x64。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。表格行表示源，列表示目标。
+以下已验证组合固定在macOS x64。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。表格行表示源，列表示目标。
 
 | 源 → 目标 | Pi | DeepSeek Harness | Codex CLI | Claude Code |
 | --- | --- | --- | --- | --- |
-| Pi | 下一请求等价＋工具续用 | 有效历史保留＋工具续用 | 适配器未接入 | 适配器未接入 |
-| DeepSeek Harness | 有效历史保留＋工具续用 | 下一请求等价＋工具续用 | 适配器未接入 | 适配器未接入 |
-| Codex CLI | 适配器未接入 | 适配器未接入 | 适配器未接入 | 适配器未接入 |
+| Pi | 下一请求等价＋原生编码续写 | 有效历史保留＋原生编码续写 | 原生编码续写（Replay＋Live） | 适配器未接入 |
+| DeepSeek Harness | 有效历史保留＋原生编码续写 | 下一请求等价＋原生编码续写 | 原生编码续写（Replay＋Live） | 适配器未接入 |
+| Codex CLI | 原生编码续写（Replay＋Live） | 原生编码续写（Replay＋Live） | 原生编码续写（Replay＋Live） | 适配器未接入 |
 | Claude Code | 适配器未接入 | 适配器未接入 | 适配器未接入 | 适配器未接入 |
 
-同构请求比较映射workspace/resources根路径后完整相等。异构检查源有效user/assistant/tool历史在目标请求中有序保留、工具配对、文件完整性与实际工具执行，目标使用自身system和工具声明。Pi原始分支树的同构保留与跨Harness有效历史转换分别验证。
+Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Linux 的 Codex 同构实验同时记录独立接收者模型视图和完整 HTTP 请求，后者包含设备安装标识；两端预置同一合成安装标识时也验证请求体完全相等。Pi/DSH 的 Context-Bench 异构检查验证有效 user/assistant/tool 历史有序保留、工具配对、文件完整性和工具执行。九方向编码任务检验目标宿主的原生工具与任务结果。Pi原始分支树的同构保留与跨Harness有效历史转换分别验证。
 
-| 方向 | Replay迁移检查 | 历史Live迁移检查 | 历史Live原题答案 | 证据 |
+| 历史 Context-Bench 方向 | Replay迁移检查 | Live迁移检查 | Live原题答案 | 证据 |
 | --- | --- | --- | --- | --- |
 | Pi → Pi | 20/20 | 20/20 | 17/20 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) |
 | Pi → DeepSeek Harness | 20/20 | 20/20 | 18/20 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) |
 | DeepSeek Harness → Pi | 20/20 | 20/20 | 18/20 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) |
 | DeepSeek Harness → DeepSeek Harness | 20/20 | 20/20 | 18/20 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) |
+
+### 三方原生编码与接力
+
+三类 Harness 各自执行内置工具。十项维护任务各经九个 Replay 方向恢复，检查单元测试、Git 暂存区、工作区和首批工具参数。Live 使用同一项 slug 维护任务走九个方向。Replay 通过 90/90 条，Live 通过 9/9 条，Live 首批工具名称和参数合法 24/24 次，整个 Live 实验发出 89 次外部推理请求。 两个方向的三棒实验在第二棒后重新保存，由第三款 Harness 修复或验证同一工程。[threeHarnessCoding](../benchmark/capabilities/three-harness-coding.json) · [codexEquivalence](../benchmark/capabilities/codex-equivalence.json) · [relayReplay](../benchmark/capabilities/relay-replay.json) · [relayLive](../benchmark/capabilities/relay-live.json)
+
+导师在 Pi 会话中教授三条行文规则。提炼后的镜像先通过公开 AGB 导入中转仓，再经 Registry 分发，最终挂载到已有学生项目进行一次 DSH 续写。四次跨宿主运行均在 DSH 请求中保留三条教学消息并通过两端文件检查。按词首、术语和单位分别计分，通过次数为 4、1、4。三条同时满足为 1/4；在 DSH 内原地教授相同规则并使用相同续写提示，对照结果为 1/2。[mentorLive](../benchmark/capabilities/mentor-live.json) · [domainWorkflows](../benchmark/capabilities/domain-workflows.json)
 
 原题答案严格评分另行记录，历史未迁移baseline为34/40。Live原始实验使用QuickJS，后续replay报告记录新增srt探针和实现hash。各报告保留其采集日期与执行环境。
 
@@ -48,9 +54,11 @@
 
 | 源 → 目标 | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| macOS | x64固定版本运行期验收 | x64 · Pi / DSH 原生续写 · HTTP、SSH、Bundle | 未评估 |
-| Linux | x64 · Pi / DSH 原生续写 · HTTP、SSH、Bundle | 核心文件系统/CAS/Git/view测试（历史） | 未评估 |
+| macOS | x64 固定版本运行期验收 | x64 三宿主异构续写；历史 Pi/DSH 同构续写 | 未评估 |
+| Linux | x64 三宿主异构续写；历史 Pi/DSH 同构续写 | x64 Codex 同构请求对照；历史核心与 CLI 验收 | 未评估 |
 | Windows | 未评估 | 未评估 | 未评估 |
+
+macOS x64 与 Linux x64 双向覆盖 Pi、DSH、Codex。每个源宿主和传输方式在每个方向交付一次镜像，同一份接收图分别供另外两个宿主恢复。共 18 次跨机传输、36 次异构原生续写。每种传输的首次对象载荷为 1,060,885–1,097,999 字节，追加两轮的对象载荷为 8,719–30,534 字节。重复 Registry/SSH 传输的对象载荷为 0。增量 AGB 的完整归档大小为 9,519–31,335 字节。 迁移命令产生 0 次推理调用。回环 HTTP 驱动每次续写的两个请求，目标操作系统执行原生 write 或 apply_patch 并回传结果。[heterogeneousOS](../benchmark/capabilities/heterogeneous-os.json)
 
 历史 Linux 核心与 CLI 条目采集于2026-11-13，实现952bac2，覆盖21项核心测试及CLI文件/native cwd恢复。原生跨 OS 续写另按传输路径计量。[baseline](../benchmark/capabilities/baseline.json)
 
@@ -65,12 +73,12 @@ x64与arm64记录源和目标各自的实际架构。原生二进制、解释器
 
 | 维度 | 独立计量 | 现有覆盖 | 证据 |
 | --- | --- | --- | --- |
-| history | 用户轮次、LLM请求数、有效消息数、原始日志字节、分支数、compaction次数 | 实测原生profile含120轮调查、2次压缩、5个真实分支；Pi/DSH各1000轮原生命令恢复与工具续用。历史流式profile另按d1053c9快照记录。 | [replay](../benchmark/results/replay-streaming.json) · [integration](../test/integration.test.ts) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) · [nativeCommands](../benchmark/capabilities/native-commands-long.json) |
-| tools | 工具身份数、调用次数、最长调用链、方言转换、执行副作用 | 10项原生Coding维护，Replay与Live各四方向；read/grep/edit/write/bash实际执行，首批调用按目标请求声明校验。共享project_io基准另保留其历史profile。 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) · [nativeReplay](../benchmark/capabilities/native-coding-replay.json) · [nativeLive](../benchmark/capabilities/native-coding-live.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) |
-| skills | 技能数量、传递依赖深度、配置覆盖顺序、解释器/二进制依赖、目标激活检查 | 5个生效技能、4层传递引用，项目alpha覆盖同名资源shadow；模板与脚本逐项hash、目标激活和实际校验通过。 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) |
-| files | 已选逻辑字节、文件数、最大文件、Git对象字节、缓存字节、增量传输字节、保存/恢复耗时、峰值内存 | Pi完整迁移1GiB真实高熵文件，100GiB sparse显式omit，64MiB头插16bytes增量<4MiB，两Harness各32MiB缓存重建后实际工具续用。 当前原生Git profile另验证至少256MiB pack的hash、fsck、HEAD及staged/unstaged状态。 | [baseline](../benchmark/capabilities/baseline.json) · [preflight](../benchmark/capabilities/workspace-plan.json) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) · [gitPack](../benchmark/capabilities/git-pack.json) |
-| environment | 源/目标Harness与版本、源/目标OS、源/目标架构、宿主运行时、原生依赖重建 | Pi/DSH完整运行期证据集中在macOS x64，Linux x64记录为历史核心/CLI恢复。 | [replay](../benchmark/results/replay-streaming.json) · [baseline](../benchmark/capabilities/baseline.json) |
-| external-state | 远程服务/账号数、权限映射、调度器状态、后台进程、设备状态、执行中事务 | 外部账号使用接收端配置，服务事务/后台进程/物理设备连续性逐项评估。 | [baseline](../benchmark/capabilities/baseline.json) |
+| history | 用户轮次、LLM请求数、有效消息数、原始日志字节、分支数、compaction次数 | 历史 Pi/DSH 原生实验含120轮调查、2次压缩、5个真实分支；Pi/DSH各1000轮原生命令恢复与工具续用。历史流式profile另按d1053c9快照记录。 | [replay](../benchmark/results/replay-streaming.json) · [integration](../test/integration.test.ts) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) · [nativeCommands](../benchmark/capabilities/native-commands-long.json) |
+| tools | 工具身份数、调用次数、最长调用链、方言转换、执行副作用 | Pi、DSH、Codex 原生工具九方向编码维护；工具名、参数、测试和暂存状态逐条核验；双向三棒接力在第二棒后再保存。 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) · [threeHarnessCoding](../benchmark/capabilities/three-harness-coding.json) · [relayReplay](../benchmark/capabilities/relay-replay.json) · [relayLive](../benchmark/capabilities/relay-live.json) · [nativeReplay](../benchmark/capabilities/native-coding-replay.json) · [nativeLive](../benchmark/capabilities/native-coding-live.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) |
+| skills | 技能数量、传递依赖深度、配置覆盖顺序、解释器/二进制依赖、目标激活检查 | 历史 Pi/DSH 组合含5个生效技能、4层传递引用，项目 alpha 覆盖同名资源。1.0.0 双系统 Pi/DSH 原生插件共四次挂载，在接收端下一轮实际请求中发现技能说明。 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) · [mentorLive](../benchmark/capabilities/mentor-live.json) · [heterogeneousOS](../benchmark/capabilities/heterogeneous-os.json) · [domainWorkflows](../benchmark/capabilities/domain-workflows.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) |
+| files | 已选逻辑字节、文件数、最大文件、Git对象字节、缓存字节、增量传输字节、保存/恢复耗时、峰值内存 | 历史流式实验中，Pi完整迁移1GiB真实高熵文件，100GiB sparse显式omit，64MiB头插16bytes增量<4MiB，两Harness各32MiB缓存重建后实际工具续用。 历史原生Git profile另验证至少256MiB pack的hash、fsck、HEAD及staged/unstaged状态。 | [baseline](../benchmark/capabilities/baseline.json) · [preflight](../benchmark/capabilities/workspace-plan.json) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) · [gitPack](../benchmark/capabilities/git-pack.json) |
+| environment | 源/目标Harness与版本、源/目标OS、源/目标架构、宿主运行时、原生依赖重建 | macOS x64 与 Linux x64 各运行 Pi、DSH 及 Codex。三种传输、双向异构目标运行期及原生工具覆盖 36 条路径。 | [replay](../benchmark/results/replay-streaming.json) · [baseline](../benchmark/capabilities/baseline.json) · [heterogeneousOS](../benchmark/capabilities/heterogeneous-os.json) · [codexEquivalence](../benchmark/capabilities/codex-equivalence.json) |
+| external-state | 远程服务/账号数、权限映射、调度器状态、后台进程、设备状态、执行中事务 | 本地日历与提醒服务验证接收者凭据重绑、时区、预检与幂等接续。外部 SaaS 账号和物理设备独立评估。 | [baseline](../benchmark/capabilities/baseline.json) · [domainWorkflows](../benchmark/capabilities/domain-workflows.json) |
 
 用户轮次、LLM工具循环请求、消息条数使用各自计数。技能文件随镜像保存，接收端全局技能、扩展及账户通过其自身配置激活。技能依赖闭包与激活后工具行为按profile验收。
 
@@ -103,7 +111,7 @@ Git根工作区按tracked和非ignored untracked文件选择。子目录与非Gi
 | Linux → macOS | Pi | bundle / registry / ssh | 3/3 |
 | Linux → macOS | DeepSeek Harness | bundle / registry / ssh | 3/3 |
 
-两端安装同一发布包。每条路径保存基础检查点，再传输两轮追加内容，在接收端用原生 /go load 继续。脚本化回环 HTTP 提供工具调用，目标 Harness 执行 write 并回传结果。跨 OS 测试使用同构 Harness；外部模型请求为零。检查包括目录及文件权限、相对链接、CRLF、接收端环境和工作区内容。[distributionNative](../benchmark/capabilities/distribution-cross-os.json)
+两端安装同一发布包。每条路径保存基础检查点，再传输两轮追加内容，在接收端用原生 /go load 继续。脚本化回环 HTTP 提供工具调用，目标 Harness 执行 write 并回传结果。这组历史测试覆盖同构 Harness，外部模型请求为零。检查包括目录及文件权限、相对链接、CRLF、接收端环境和工作区内容。[distributionNative](../benchmark/capabilities/distribution-cross-os.json)
 
 HTTP 独立带宽门禁使用 64 MiB 工作文件和 128 轮源历史。首发对象 67,188,974 字节，追加两轮传输 6 个对象、19,540 字节，含控制数据的请求体合计 20,184 字节。重复 push/pull 的对象字节及重复 pull 的 inventory 字节均为 0。中断、重启与 CAS 竞争证据见报告。[distributionRegistry](../benchmark/capabilities/distribution-registry.json)
 

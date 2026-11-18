@@ -1,0 +1,736 @@
+{
+  "previousAttempts": [
+    {
+      "recorded": "2026-11-18T13:56:46.471Z",
+      "evidenceSha256": "c621638fb0690ef307a8fdbd03ae3b0a223025fb421725b8abcc3c494e87c115",
+      "sourceDrift": false,
+      "cases": [
+        {
+          "profile": "office-full",
+          "exitCode": 1
+        },
+        {
+          "profile": "personal",
+          "exitCode": 1
+        }
+      ]
+    },
+    {
+      "recorded": "2026-11-18T13:57:54.214Z",
+      "evidenceSha256": "107c6e8caec47ef07447b4323379cf084c9deb6f68e0c1a6a15f182a77f5cbcf",
+      "sourceDrift": false,
+      "cases": [
+        {
+          "profile": "office-full",
+          "exitCode": 1
+        },
+        {
+          "profile": "personal",
+          "exitCode": 0
+        },
+        {
+          "profile": "office-attach",
+          "exitCode": 1
+        }
+      ]
+    },
+    {
+      "recorded": "2026-11-18T13:58:29.680Z",
+      "evidenceSha256": "62d1683f27c70a60e3a4125d2078fbd2e6d4e5d315e1f1c0da93f1f2d9c129ae",
+      "sourceDrift": false,
+      "cases": [
+        {
+          "profile": "office-full",
+          "exitCode": 0
+        },
+        {
+          "profile": "office-attach",
+          "exitCode": 0
+        },
+        {
+          "profile": "personal",
+          "exitCode": 0
+        }
+      ]
+    },
+    {
+      "recorded": "2026-11-18T14:04:43.751Z",
+      "evidenceSha256": "775c25211278b459925734bcf232cbfff03670756697d235ea165848ac30424e",
+      "sourceDrift": false,
+      "cases": [
+        {
+          "profile": "office-full",
+          "exitCode": 0
+        },
+        {
+          "profile": "office-attach",
+          "exitCode": 1
+        },
+        {
+          "profile": "personal",
+          "exitCode": 0
+        }
+      ]
+    },
+    {
+      "recorded": "2026-11-18T14:07:52.246Z",
+      "evidenceSha256": "5014b9cf8e2820ee7ca868c330bb489c84c3d3111d08a775a8ad119e26042076",
+      "sourceDrift": false,
+      "cases": [
+        {
+          "profile": "office-full",
+          "exitCode": 0
+        },
+        {
+          "profile": "office-attach",
+          "exitCode": 0
+        },
+        {
+          "profile": "personal",
+          "exitCode": 0
+        }
+      ]
+    },
+    {
+      "recorded": "2026-11-18T14:12:31.213Z",
+      "evidenceSha256": "7a820911ac719d48f8a4a93984a69a5a94638f31f6c021f34e95d66debfea20b",
+      "sourceDrift": true,
+      "cases": [
+        {
+          "profile": "office-full",
+          "exitCode": 0
+        },
+        {
+          "profile": "office-attach",
+          "exitCode": 0
+        },
+        {
+          "profile": "personal",
+          "exitCode": 0
+        }
+      ]
+    },
+    {
+      "recorded": "2026-11-18T14:16:02.262Z",
+      "evidenceSha256": "9d5952227004982c6a8d1e090995a4a475c433726b3ac1028e9a5de377eaf0d3",
+      "sourceDrift": false,
+      "cases": [
+        {
+          "profile": "office-full",
+          "exitCode": 0
+        },
+        {
+          "profile": "office-attach",
+          "exitCode": 0
+        },
+        {
+          "profile": "personal",
+          "exitCode": 0
+        }
+      ]
+    },
+    {
+      "recorded": "2026-11-18T14:28:17.297Z",
+      "evidenceSha256": "7ed97fe5f79cafcbe70217c530be3d2bd5b93fbaed2175c39bdb7a45b1fbe4ee",
+      "sourceDrift": false,
+      "cases": [
+        {
+          "profile": "office-full",
+          "exitCode": 0
+        },
+        {
+          "profile": "office-attach",
+          "exitCode": 0
+        },
+        {
+          "profile": "personal",
+          "exitCode": 0
+        }
+      ]
+    }
+  ],
+  "format": "agent-go/domain-workflows/v1",
+  "recorded": "2026-11-18T14:32:12.936Z",
+  "sourceHashes": {
+    "benchmark/domains/host-process.ts": "19bb8898e4e32c38cfcdf765f7ba246765c5f97b2e6463833f3495ea7e12d332",
+    "benchmark/domains/native-host.ts": "5f6102315501f0c9de739672fb7f58134f448268e0011b30f7be2e77bda072bd",
+    "benchmark/domains/office-skill.md": "9ac064f449b7cc105a87ab8640e9b8d36ec58da68ccf2fa28fa860f38d8f6377",
+    "benchmark/domains/office.py": "da1a7d3214d5abafa9aed34ef457954d939daa0aeed070654bbef38240e1fbfa",
+    "benchmark/domains/personal-client.mjs": "aab4c22584269eb6887d70ef118598e699dd0f448f152a2e4676ee734893fefe",
+    "benchmark/domains/requirements.txt": "a90f0e575c7b46d2c0295f32fa40efe705fd33ed0995b543626259e798c00e84",
+    "benchmark/domains/run.ts": "9f08fd2a7d8b0331ac1d0de40f87fb43061b7783a239d5ca3f39f44ddcf6ac01",
+    "benchmark/domains/service.ts": "8d211e884f5bacdeefb1260967ef12d2c0ad8f066a095e34f62073e687eb57c0",
+    "benchmark/domains/workflows.ts": "903766176f4cb1175dfa473186098a104edbbfc65051b9ad110650b52700b80f",
+    "benchmark/native-coding/runtime.ts": "a61d2ddeb166b07df0e9fc4ba3ed5032db124bb8b81dad6b2bdc8eff8e70b97b",
+    "src/adapter.ts": "5a7656458359773a0866cb4bdf9118635a5a785546a5b04e6915b741205378e7",
+    "src/attach.ts": "f79371bd4311f430342b5d39703c22639a469a671c7e37f34a39481c31711c59",
+    "src/binary-frames.ts": "90a3a2dec4fa5fb89e5963fb448c8161db7217347104dfed006ba7d2eb8271c3",
+    "src/bundle-view.ts": "9900caa7644d41fa6807b22a4ea1d21eafe62e7b3d2132cec4e0b73cbf4a836d",
+    "src/bundle.ts": "04f201dd6d407a0441506802153ef8bda41b061e563273de22543bc30753c3fc",
+    "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+    "src/cli.ts": "69be171359a8d4bcd081446558970aad973d241784befbf44c7ebdf1dc6dc955",
+    "src/codex-calls.ts": "fd52c6d26914240efc2ba37214d56a69756ff803b7405185d48d706b00089e06",
+    "src/codex-patch.ts": "3a281f7f0050b8247d0fc04a7b73f7b20a2b7662ea6902f38a310f214ea92584",
+    "src/codex-rollout.ts": "c3ba57c247973e7c843879b814475a1bc5600020b4bb81a44638b4f3a9ab6fd9",
+    "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+    "src/convert-stream.ts": "f196455a7047ec90157e92bd2238d9221550c7ebae75a2bd86cc156ca30e55be",
+    "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+    "src/dialect-stream.ts": "efe3148a8f4c9001fd35288a1171b5764b1bc4d3df5f368ae63476a10fd5e7f6",
+    "src/distill.ts": "ceacd2bc1481f509a7e3d78fc21a25bc49287739c087e6fd29ae4b32d53d1485",
+    "src/distribution.ts": "3a36b1b3d8548f823843d5c2954f573fa55f0b876cd5049c9b87bb92cf085e5c",
+    "src/dsh-admission.ts": "a03d27364a58dee90a3c32bd80a8a618ec918c3803a5ec1e40b2a5856601005e",
+    "src/external-services.ts": "cc41c3400dcc177b221749a10542258c4539bd0cd0d7f748d7fe5454c77d0e55",
+    "src/file-stream.ts": "151b8af4f824012e72bd8baab7368dcd1b4262a6537fe6a8c1d018805b30169d",
+    "src/gc.ts": "4201b110b5d1a2c4bca5916315dfa934995ac10986c35381f5178f067a651a1e",
+    "src/image.ts": "97ecfce887ab6d3d63d54107dde3ba65a01f5a5975413bb9a25ba9b0565fcf8b",
+    "src/index.ts": "87acf72f0272bfdc6f42f9f725f92fcf7015f1182bf40ef843d65ba9cca4f146",
+    "src/inspect.ts": "87530f5cd32b02ce0219d3e7a95d1d0a534a549f71d232d8f31695a8002fb2fa",
+    "src/json-admission.ts": "8c773fccdea0cf27cb1f798ab76552f8c4944476daf96f7dd4044d2f08ae1129",
+    "src/migration-state.ts": "942690e852c547c16bfa98280159a248480637348939c8bc2808b0282a02c4a8",
+    "src/paths.ts": "3ea9728c45ee2a8a62f18162c7d12109493442361fffe236d68fc5c7c9f79c98",
+    "src/plan.ts": "d2f1c08dff646d9bfb5bf384e0a6c4f98fb866494fc107ccf20401449fbb7caf",
+    "src/platform.ts": "0f6680d8e4e8b33270f65a8b3937d35d1e3bad76aef2e9170b50deefb30ed824",
+    "src/policy.ts": "ff74f1d75d58139b41e5135d5d1757159c815737f1c73f036d26859c2a35ffb1",
+    "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+    "src/registry-server.ts": "a9fda0f73bafc14b7de9b3ff135fa6953d71b271d74e62de5540fc864455babb",
+    "src/registry-wire.ts": "65ad099a908d189c4644e465bbb6ec9046f3d55a165346ab647d605f20add91d",
+    "src/registry.ts": "19e576d95307b77ba030cb311acf5cfb15539ff9b021b19832a30aa0efa4ae41",
+    "src/sandbox.ts": "01454613c91c1ade68cd273e3ded2a72de907440750e70c9f74e2913d215d851",
+    "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+    "src/session-projector.ts": "ffe3f2fc73d7f8d983fb3c3bd17474031b687d2402dbbabb273d40916326771a",
+    "src/session-spool.ts": "865699187bc569b4ffc5986e468415abb39804fad9169fe967f92acca86afbda",
+    "src/share-audit.ts": "99d1c13bd9d36be5f9a00dc99807993834ce047794c483204cf447ba27e455d3",
+    "src/ssh.ts": "6fb55183d00a92d73b4ed0de3dcb4bd14a3829bddc7d97cf2d91ed0fd4f829f2",
+    "src/store-activity.ts": "470e3a99a08619450dc2bc5f2cb3f4d7e743241819c542f8fb470ad4fd0329a8",
+    "src/store.ts": "d2ead04afcf8185fbeabc7d2652993538684e7d9eb375a6b4448df8f959d048b",
+    "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+    "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
+    "src/tool-dialects-dsh-edit.ts": "8e2e06d9d2fed92fec7e2cfb58e30acaf9d285be1f39581a13f5f7f40bfb2781",
+    "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+    "src/tool-dialects.ts": "9735e5264681de23a5059dfb7c251c55b815f00c6e2921c4b540060b4322ad4f",
+    "src/tool-paths.ts": "54857cb2b757540e1b8519096f40d26b9a4350051812c4a95bfc0d5c5fce9167",
+    "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+    "src/tree.ts": "1ce9c56f961f25ab3cc5d1a277aa39111dfa3cf1043cb22f2d79eb9ae9b23f68",
+    "src/types.ts": "71d2c072bc017725ab0f6fd0ea36c532390a419bdcd718b80bbee6b454313ca6",
+    "src/worker.ts": "de8b8b7b5bb92574c46f7c44cb4472c3a76e4e788f6e2984cce418acfcccf591",
+    "src/workspace-mode.ts": "aedded0d95625766ae08c8a95e1131b3fd560d7132f58d55d2c454b08010d11b"
+  },
+  "runtimes": {
+    "pi": "90ed3e3b14b58c48193a467e4d5af035570ce56d",
+    "dsh": "39163dd30f703a79079e2d2446545cff3c453738"
+  },
+  "sourceDrift": false,
+  "cases": [
+    {
+      "profile": "office-full",
+      "rawHashes": {
+        "stdout.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr.txt": "101dbe2ba73c3d32bee91cdb2e7223032afd97c36bd508a97b98606461edcac3",
+        "provider-requests.json": "75ab6ff04350018c7fcbdbcd26299c0608169866f5e0d3db03a9b1c6295de5fc",
+        "result.json": "641804122c06f3599aded628ce47183aae0f962a5c7aab1e6fb838091f12a597"
+      },
+      "exitCode": 0,
+      "timedOut": false,
+      "backend": {
+        "name": "srt",
+        "version": "0.0.83",
+        "policySha256": "2f8fe89a9834e8b2c2a36ae6545b320bad6fa7fcadbe2c8c625ae17c58f0d3e1",
+        "platform": "darwin",
+        "externalDomains": [],
+        "allowLocalBinding": true
+      },
+      "result": {
+        "source": "pi",
+        "target": "dsh",
+        "image": "647734f4e9d5b0f1e33e25e8157e3215f1912ba6b019702099fdc9aa307f3e86",
+        "sourceDocs": {
+          "wordPartSha256": "cbe5a299ded1e4fe8933a2a7c7f3d199d352fdd4f11ab618ff5902a48f989d4d",
+          "workbookPartSha256": "32107f4c2c7fdeaeeb18d26474076a8fb53db214dc0cd999d9d563cdaa720c39",
+          "docxSha256": "cecf44a914bbd4bdacaaffb3a018678179adb6a8b9ccf4d97754e94e000c39b9",
+          "xlsxSha256": "c648d8f437d65ae864d77807c747037f0e3e1854e0b5aada7c7db1ea3e229043",
+          "owner": "Mentor",
+          "stage": "checkpoint",
+          "styles": [
+            "Title",
+            "Normal",
+            "Heading1",
+            "BodyText"
+          ],
+          "commentAnchored": true,
+          "trackedInsert": false,
+          "tableRows": 1,
+          "sheetNames": [
+            "Rates",
+            "Entries",
+            "Review"
+          ],
+          "formulas": [
+            "=B2*VLOOKUP(A2,Rates!$A$2:$B$3,2,0)",
+            "=SUM(Entries!C2:C2)"
+          ],
+          "numberFormat": "#,##0.00;[Red](#,##0.00)",
+          "computedTotal": 22,
+          "recalculatedTotal": 38,
+          "docxVersion": "1.2.0",
+          "openpyxlVersion": "3.1.5",
+          "formulaEngine": "HyperFormula 3.1.0"
+        },
+        "before": {
+          "wordPartSha256": "cbe5a299ded1e4fe8933a2a7c7f3d199d352fdd4f11ab618ff5902a48f989d4d",
+          "workbookPartSha256": "32107f4c2c7fdeaeeb18d26474076a8fb53db214dc0cd999d9d563cdaa720c39",
+          "docxSha256": "cecf44a914bbd4bdacaaffb3a018678179adb6a8b9ccf4d97754e94e000c39b9",
+          "xlsxSha256": "c648d8f437d65ae864d77807c747037f0e3e1854e0b5aada7c7db1ea3e229043",
+          "owner": "Mentor",
+          "stage": "checkpoint",
+          "styles": [
+            "Title",
+            "Normal",
+            "Heading1",
+            "BodyText"
+          ],
+          "commentAnchored": true,
+          "trackedInsert": false,
+          "tableRows": 1,
+          "sheetNames": [
+            "Rates",
+            "Entries",
+            "Review"
+          ],
+          "formulas": [
+            "=B2*VLOOKUP(A2,Rates!$A$2:$B$3,2,0)",
+            "=SUM(Entries!C2:C2)"
+          ],
+          "numberFormat": "#,##0.00;[Red](#,##0.00)",
+          "computedTotal": 22,
+          "recalculatedTotal": 38,
+          "docxVersion": "1.2.0",
+          "openpyxlVersion": "3.1.5",
+          "formulaEngine": "HyperFormula 3.1.0"
+        },
+        "after": {
+          "wordPartSha256": "248b78f8b50d0715125a3152267594f69a1c14d5355930842a3c17a960fc5b2f",
+          "workbookPartSha256": "32107f4c2c7fdeaeeb18d26474076a8fb53db214dc0cd999d9d563cdaa720c39",
+          "docxSha256": "0fc84b40f9a65304c300c225cb7e661a7357a838ec2396da87cca88e97a208f9",
+          "xlsxSha256": "a25f41c4be2da9390eabea0f413a260dd89ba587d6d6d5c681293c08e1f02f3c",
+          "owner": "Mentor",
+          "stage": "finish",
+          "styles": [
+            "Title",
+            "Normal",
+            "Heading1",
+            "BodyText",
+            "Heading2"
+          ],
+          "commentAnchored": true,
+          "trackedInsert": true,
+          "tableRows": 2,
+          "sheetNames": [
+            "Rates",
+            "Entries",
+            "Review"
+          ],
+          "formulas": [
+            "=B2*VLOOKUP(A2,Rates!$A$2:$B$3,2,0)",
+            "=B3*VLOOKUP(A3,Rates!$A$2:$B$3,2,0)",
+            "=SUM(Entries!C2:C3)"
+          ],
+          "numberFormat": "#,##0.00;[Red](#,##0.00)",
+          "computedTotal": 43,
+          "recalculatedTotal": 59,
+          "docxVersion": "1.2.0",
+          "openpyxlVersion": "3.1.5",
+          "formulaEngine": "HyperFormula 3.1.0"
+        },
+        "historyPreserved": true,
+        "skillDiscovered": true,
+        "attached": false,
+        "archiveSha256": "e32d264fc24a1f0151ffe237ce0fafecb7a70d7956c7fb2b592d20d3a06edbb4"
+      },
+      "nativeTurns": [
+        {
+          "harness": "pi",
+          "tools": [
+            "read",
+            "bash"
+          ],
+          "requestSha256": "eb0caefb92bf491b0de9a813058e323ec70c18b9ee92a9aec264e757cf86f757",
+          "successfulResults": 2
+        },
+        {
+          "harness": "dsh",
+          "tools": [
+            "read",
+            "bash"
+          ],
+          "requestSha256": "bccdca6e9dfdefb0f695ccc7572e64f452fa2fd4f514057517a9ef5fb2b28e80",
+          "successfulResults": 2
+        }
+      ],
+      "migrationModelCalls": 0,
+      "externalModelCalls": 0,
+      "scriptedHTTPRequests": 6
+    },
+    {
+      "profile": "office-attach",
+      "rawHashes": {
+        "stdout.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr.txt": "101dbe2ba73c3d32bee91cdb2e7223032afd97c36bd508a97b98606461edcac3",
+        "provider-requests.json": "9c7dd3ddfc5f672b3c529c918dedbc1efa45a8b49c2d1d146635f6704d9e13fb",
+        "result.json": "c253093c586ffadf73111757564bbf0f23d7d042fdd9b4b85a3618635c994a89"
+      },
+      "exitCode": 0,
+      "timedOut": false,
+      "backend": {
+        "name": "srt",
+        "version": "0.0.83",
+        "policySha256": "7b6ada45d7024092e76d4c0b0ab9272eba03df37d56005b2b02d38133a6b0769",
+        "platform": "darwin",
+        "externalDomains": [],
+        "allowLocalBinding": true
+      },
+      "result": {
+        "source": "pi",
+        "target": "dsh",
+        "image": "fec983122d9a4984b30450abdae8af62187c9041939be663691c6e8b26cb5aee",
+        "sourceDocs": {
+          "wordPartSha256": "cbe5a299ded1e4fe8933a2a7c7f3d199d352fdd4f11ab618ff5902a48f989d4d",
+          "workbookPartSha256": "32107f4c2c7fdeaeeb18d26474076a8fb53db214dc0cd999d9d563cdaa720c39",
+          "docxSha256": "871190031937525a8b0abbd3f3cc71ba8f189a33e64a96b8c051344cce69eaa8",
+          "xlsxSha256": "7bdb5f9b96cea00f69231dcb3f1bf0be2390ccd82d16358bf1e5de8762bc3069",
+          "owner": "Mentor",
+          "stage": "checkpoint",
+          "styles": [
+            "Title",
+            "Normal",
+            "Heading1",
+            "BodyText"
+          ],
+          "commentAnchored": true,
+          "trackedInsert": false,
+          "tableRows": 1,
+          "sheetNames": [
+            "Rates",
+            "Entries",
+            "Review"
+          ],
+          "formulas": [
+            "=B2*VLOOKUP(A2,Rates!$A$2:$B$3,2,0)",
+            "=SUM(Entries!C2:C2)"
+          ],
+          "numberFormat": "#,##0.00;[Red](#,##0.00)",
+          "computedTotal": 22,
+          "recalculatedTotal": 38,
+          "docxVersion": "1.2.0",
+          "openpyxlVersion": "3.1.5",
+          "formulaEngine": "HyperFormula 3.1.0"
+        },
+        "before": {
+          "wordPartSha256": "888c487fa9324a26a84149529ddf6522162bf864e7de8f0b8a2d69bbdec91c1a",
+          "workbookPartSha256": "32107f4c2c7fdeaeeb18d26474076a8fb53db214dc0cd999d9d563cdaa720c39",
+          "docxSha256": "0218c37b93ea335ff0077698ff1e165318b66d03f3144b2fe14231bf6ddd6867",
+          "xlsxSha256": "0a9945369321aa916f1c03751d6d77b82ce4ce32f103393e7b135e73d8e47ea9",
+          "owner": "Student",
+          "stage": "checkpoint",
+          "styles": [
+            "Title",
+            "Normal",
+            "Heading1",
+            "BodyText"
+          ],
+          "commentAnchored": true,
+          "trackedInsert": false,
+          "tableRows": 1,
+          "sheetNames": [
+            "Rates",
+            "Entries",
+            "Review"
+          ],
+          "formulas": [
+            "=B2*VLOOKUP(A2,Rates!$A$2:$B$3,2,0)",
+            "=SUM(Entries!C2:C2)"
+          ],
+          "numberFormat": "#,##0.00;[Red](#,##0.00)",
+          "computedTotal": 44,
+          "recalculatedTotal": 76,
+          "docxVersion": "1.2.0",
+          "openpyxlVersion": "3.1.5",
+          "formulaEngine": "HyperFormula 3.1.0"
+        },
+        "after": {
+          "wordPartSha256": "a5cad0d5ef48cf62d4425684e3ce86bdc8da1fed6f6f2473732555f18991ed51",
+          "workbookPartSha256": "32107f4c2c7fdeaeeb18d26474076a8fb53db214dc0cd999d9d563cdaa720c39",
+          "docxSha256": "510a8c2ccb85f18571295cb0c784eeb2ca067818f327fe254086c21acc3ed91b",
+          "xlsxSha256": "7cb170fa0789b00c43636356cde1fb6f7c4effe971a114132618a85b1f8a1817",
+          "owner": "Student",
+          "stage": "finish",
+          "styles": [
+            "Title",
+            "Normal",
+            "Heading1",
+            "BodyText",
+            "Heading2"
+          ],
+          "commentAnchored": true,
+          "trackedInsert": true,
+          "tableRows": 2,
+          "sheetNames": [
+            "Rates",
+            "Entries",
+            "Review"
+          ],
+          "formulas": [
+            "=B2*VLOOKUP(A2,Rates!$A$2:$B$3,2,0)",
+            "=B3*VLOOKUP(A3,Rates!$A$2:$B$3,2,0)",
+            "=SUM(Entries!C2:C3)"
+          ],
+          "numberFormat": "#,##0.00;[Red](#,##0.00)",
+          "computedTotal": 65,
+          "recalculatedTotal": 97,
+          "docxVersion": "1.2.0",
+          "openpyxlVersion": "3.1.5",
+          "formulaEngine": "HyperFormula 3.1.0"
+        },
+        "historyPreserved": true,
+        "removedDocumentObjects": [
+          "871190031937525a8b0abbd3f3cc71ba8f189a33e64a96b8c051344cce69eaa8",
+          "7bdb5f9b96cea00f69231dcb3f1bf0be2390ccd82d16358bf1e5de8762bc3069"
+        ],
+        "studentBefore": {
+          "wordPartSha256": "888c487fa9324a26a84149529ddf6522162bf864e7de8f0b8a2d69bbdec91c1a",
+          "workbookPartSha256": "32107f4c2c7fdeaeeb18d26474076a8fb53db214dc0cd999d9d563cdaa720c39",
+          "docxSha256": "0218c37b93ea335ff0077698ff1e165318b66d03f3144b2fe14231bf6ddd6867",
+          "xlsxSha256": "0a9945369321aa916f1c03751d6d77b82ce4ce32f103393e7b135e73d8e47ea9",
+          "owner": "Student",
+          "stage": "checkpoint",
+          "styles": [
+            "Title",
+            "Normal",
+            "Heading1",
+            "BodyText"
+          ],
+          "commentAnchored": true,
+          "trackedInsert": false,
+          "tableRows": 1,
+          "sheetNames": [
+            "Rates",
+            "Entries",
+            "Review"
+          ],
+          "formulas": [
+            "=B2*VLOOKUP(A2,Rates!$A$2:$B$3,2,0)",
+            "=SUM(Entries!C2:C2)"
+          ],
+          "numberFormat": "#,##0.00;[Red](#,##0.00)",
+          "computedTotal": 44,
+          "recalculatedTotal": 76,
+          "docxVersion": "1.2.0",
+          "openpyxlVersion": "3.1.5",
+          "formulaEngine": "HyperFormula 3.1.0"
+        },
+        "audit": {
+          "image": "fec983122d9a4984b30450abdae8af62187c9041939be663691c6e8b26cb5aee",
+          "passed": true,
+          "scannedObjects": 20,
+          "scannedFiles": 2,
+          "counts": {},
+          "findings": []
+        },
+        "skillDiscovered": true,
+        "attached": true,
+        "archiveSha256": "e8c4cff0bd64cc5eaabdf1e15f4f2782f14f0fdcb114b4aa58b288bede3f4dc4"
+      },
+      "nativeTurns": [
+        {
+          "harness": "pi",
+          "tools": [
+            "read",
+            "bash"
+          ],
+          "requestSha256": "f30550aa60589f2796f554ad90737990a9476024930c803dd5261aa04c28f175",
+          "successfulResults": 2
+        },
+        {
+          "harness": "dsh",
+          "tools": [
+            "read",
+            "bash"
+          ],
+          "requestSha256": "a6a2ce9c4183b8b2be3d58b0a101f74a702bcad2628e616efc53285623a06cbf",
+          "successfulResults": 2
+        }
+      ],
+      "migrationModelCalls": 0,
+      "externalModelCalls": 0,
+      "scriptedHTTPRequests": 6
+    },
+    {
+      "profile": "personal",
+      "rawHashes": {
+        "stdout.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr.txt": "101dbe2ba73c3d32bee91cdb2e7223032afd97c36bd508a97b98606461edcac3",
+        "provider-requests.json": "8bc65c6e3aac7d10e63d62e6acbe16f8e009b53f8b87ab127642e81976b1e543",
+        "result.json": "d76119068d89da88547e62f857fe8c878020e23379b23d025ed9cab8144805b9"
+      },
+      "exitCode": 0,
+      "timedOut": false,
+      "backend": {
+        "name": "srt",
+        "version": "0.0.83",
+        "policySha256": "e59aa23f70852a70c502656fb9afd1e2c4b6c06656c6d5a105918324287f2fc5",
+        "platform": "darwin",
+        "externalDomains": [],
+        "allowLocalBinding": true
+      },
+      "result": {
+        "source": "dsh",
+        "target": "pi",
+        "image": "d5681d10e206f24e7248d80bd22e4542997e82d72845348e72b2e29ef9bc2b61",
+        "queued": {
+          "created": 1,
+          "reminders": [
+            {
+              "id": "briefing-17",
+              "title": "Review the morning briefing",
+              "when": "2027-01-21T02:00:00Z",
+              "status": "pending"
+            }
+          ],
+          "queue": [
+            "briefing-17"
+          ],
+          "fired": []
+        },
+        "finished": {
+          "created": 1,
+          "reminders": [
+            {
+              "id": "briefing-17",
+              "title": "Review the morning briefing",
+              "when": "2027-01-21T02:00:00Z",
+              "status": "completed"
+            }
+          ],
+          "queue": [],
+          "fired": []
+        },
+        "preflight": {
+          "image": "d5681d10e206f24e7248d80bd22e4542997e82d72845348e72b2e29ef9bc2b61",
+          "services": [
+            {
+              "id": "agenda",
+              "accountScope": "team-demo",
+              "scopes": [
+                "calendar.read",
+                "preferences.read",
+                "reminders.write"
+              ],
+              "sourceTimeZone": "Asia/Shanghai",
+              "receiverTimeZone": "America/Los_Angeles",
+              "timeZoneChanged": true
+            }
+          ]
+        },
+        "requests": [
+          {
+            "principal": "source",
+            "method": "GET",
+            "path": "/preferences",
+            "status": 200
+          },
+          {
+            "principal": "source",
+            "method": "GET",
+            "path": "/calendar",
+            "status": 200
+          },
+          {
+            "principal": "source",
+            "method": "POST",
+            "path": "/reminders",
+            "status": 201
+          },
+          {
+            "principal": "unauthorized",
+            "method": "GET",
+            "path": "/.well-known/agent-go-capabilities",
+            "status": 401
+          },
+          {
+            "principal": "other-account",
+            "method": "GET",
+            "path": "/.well-known/agent-go-capabilities",
+            "status": 200
+          },
+          {
+            "principal": "receiver",
+            "method": "GET",
+            "path": "/.well-known/agent-go-capabilities",
+            "status": 200
+          },
+          {
+            "principal": "receiver",
+            "method": "GET",
+            "path": "/preferences",
+            "status": 200
+          },
+          {
+            "principal": "receiver",
+            "method": "GET",
+            "path": "/calendar",
+            "status": 200
+          },
+          {
+            "principal": "receiver",
+            "method": "POST",
+            "path": "/reminders",
+            "status": 200
+          },
+          {
+            "principal": "receiver",
+            "method": "PATCH",
+            "path": "/reminders/briefing-17",
+            "status": 200
+          }
+        ],
+        "revokedSourceRejected": true,
+        "otherAccountRejected": true,
+        "stateStore": "sqlite-reopened",
+        "sourceCredentialAbsent": true,
+        "checkedObjects": 27,
+        "historyPreserved": true
+      },
+      "nativeTurns": [
+        {
+          "harness": "dsh",
+          "tools": [
+            "bash",
+            "bash",
+            "bash"
+          ],
+          "requestSha256": "159a22822cd5838246d0ba8a0ea575e5b523cc66a088780588b8c9df3668732f",
+          "successfulResults": 3
+        },
+        {
+          "harness": "dsh",
+          "tools": [],
+          "requestSha256": "22275e74909fbca773bdb7670fa9a864d565992fe2db93429b30352e95c19230",
+          "successfulResults": 0
+        },
+        {
+          "harness": "pi",
+          "tools": [
+            "bash",
+            "bash",
+            "bash",
+            "bash"
+          ],
+          "requestSha256": "b2d59817b9a2a632fb97d5a59c2c44cfe3df6715421fdd2c7ae4f61877f74978",
+          "successfulResults": 4
+        }
+      ],
+      "migrationModelCalls": 0,
+      "externalModelCalls": 0,
+      "scriptedHTTPRequests": 10
+    }
+  ]
+}
