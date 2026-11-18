@@ -1,5 +1,6 @@
+import {platformTransition, appendPlatformNotice} from './platform.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Store, canonical } from './store.ts';
@@ -135,7 +136,7 @@ export function saveCaptureRecords(store: Store, capture: CaptureRecords, option
   capture.verifySource?.();
   const policy = report.policyManifest ? store.putJson(report.policyManifest) : undefined;
   const image: Image = {
-    kind: 'image', version: 1, harness: capture.harness, harnessVersion: capture.harnessVersion, cwd,
+    kind: 'image', version: 1, platform:{os:process.platform, arch:process.arch}, harness: capture.harness, harnessVersion: capture.harnessVersion, cwd,
     ...(options.resources ? { resourceRoot: resolve(options.resources), resources: resourcesId } : {}),
     workspace: workspaceId, native, ...(git ? { git } : {}), ...(policy ? {policy} : {}),
     view: { header: putView(cleanHeader.value), messages: viewMessages, model: putView(cleanModel.value) },
@@ -219,7 +220,8 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
     for (const message of image.view.messages) yield relocate(store.json<Json>(message), mappings) as RecordValue;
   };
   const model = store.json<RecordValue>(image.view.model);
-  const changes: string[] = [];
+  const platform = platformTransition(image.platform);
+  const changes: string[] = platform.notice ? [platform.notice] : [];
   const nativeRows = function* (): Generator<RecordValue> {
     const chunks = function* (): Generator<Buffer> {
       for (const chunk of image.native) yield* verifiedObjectBuffers(store.objectPath(chunk), chunk);
@@ -241,7 +243,7 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
   const handoff: ToolHandoff | undefined = crossHarness ? {
     version:1,sourceHarness:image.harness,targetHarness:harness,workspace:cwd,
     rewriteBuiltins:options.rewriteBuiltins!==false,availableTargetTools:targetBuiltinTools(harness,options.availableTargetTools),
-    toolMap:[],unavailableMedia:[],state,
+    toolMap:[],unavailableMedia:[],state,platformNotice:platform.notice,
   } : undefined;
   const provenance = head.agentGoToolDialect as RecordValue | undefined;
   if (provenance && (provenance.version !== 1 || provenance.harness !== image.harness)) throw new Error('Invalid captured tool dialect provenance');
@@ -272,7 +274,7 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
   const sessionRelative = harness === 'pi' ? join('state', `${encodeId(sessionId)}.jsonl`)
     : join('state', projectKey(cwd), encodeId(sessionId), 'session.v4.jsonl');
   const sessionPath = join(into, sessionRelative);
-  const recovery = { image: id, harness, workspace: cwd, resources: image.resources ? resourceRoot : undefined,
+  const recovery = { image: id, harness, platform, workspace: cwd, resources: image.resources ? resourceRoot : undefined,
     session: sessionPath, sessionId, model, mappings, changes, redactions: image.redactions, notes: image.notes,
     ...(handoff ? {handoff,source:{harness:image.harness,image:id,store:store.root,cwd:image.cwd,
       archive:join(into,'source-native.jsonl'),...(image.leafId?{selectedLeaf:image.leafId}:{})}} : {}),
@@ -280,10 +282,12 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
   mkdirSync(dirname(into), { recursive: true });
   const staging = join(dirname(into), `.agenti-${randomUUID()}`);
   mkdirSync(staging, { mode: 0o700 });
+  const directoryModes: [string,number][] = [];
+  let applyingModes = false;
   try {
-    restoreTree(store, image.workspace, join(staging, 'workspace'));
-    if (image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings);
-    if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings);
+    restoreTree(store, image.workspace, join(staging, 'workspace'), [], directoryModes);
+    if (image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
+    if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings, directoryModes);
     if (crossHarness) {
       const archive = openSync(join(staging,'source-native.jsonl'),'wx',0o600);
       try {
@@ -292,7 +296,8 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
     }
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
-    writeJsonRows(stagedSession, restoredRows());
+    const rows = restoredRows();
+    writeJsonRows(stagedSession, platform.notice && !crossHarness ? appendPlatformNotice(rows, platform.notice, harness, id, model) : rows);
     const view = openSync(join(staging, 'view.json'), 'wx', 0o600);
     try {
       const prefix = JSON.stringify(head);
@@ -312,8 +317,11 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
     }
     writeFileSync(join(staging, 'recovery.json'), `${JSON.stringify(recovery, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
     if (existsSync(into)) throw new Error('Destination appeared during restore');
+    applyingModes = true;
+    for (const [path,mode] of [...directoryModes].reverse()) chmodSync(path,mode);
     renameSync(staging, into);
   } catch (error) {
+    if (applyingModes) for (const [path] of directoryModes) chmodSync(path,0o700);
     rmSync(staging, { recursive: true, force: true });
     throw error;
   }

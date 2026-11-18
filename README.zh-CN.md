@@ -169,6 +169,41 @@ bun run agent-go migrate \
   --into /mounted/target/continued --target dsh
 ```
 
+## 跨设备分享检查点
+
+在团队机器上启动 Registry。通过服务进程环境设置独立的读写令牌 `AGENT_GO_REGISTRY_WRITE_TOKEN` 和只读令牌 `AGENT_GO_REGISTRY_READ_TOKEN`。示例监听回环地址，配合 HTTPS 反向代理或 SSH 隧道使用。
+
+```sh
+bun run agent-go serve --store /srv/agent-go --host 127.0.0.1 --port 8787
+```
+
+发布端在 `AGENT_GO_REGISTRY_TOKEN` 中设置读写令牌，接收端使用只读令牌。`pull` 将镜像存入本地 Store，`clone` 还会恢复到新目录。也可以在 Pi 或 DSH 中选择同一 Store，用 `/go load paper-agent ./continued` 打开已拉取的会话。
+
+```sh
+bun run agent-go push paper-agent --store ./images --to https://agents.example.org --ref paper-agent
+bun run agent-go pull paper-agent --from https://agents.example.org --store ./images
+bun run agent-go clone paper-agent --from https://agents.example.org --store ./images --into ./continued
+```
+
+两台机器之间已有 SSH 登录时，将 `agent-go` 和 Bun 放在远端登录环境的 PATH 中。以下命令依次演示推送、在对端恢复、从对端拉取。原生 `/go sync` 和 `/go migrate` 的目标 Store 参数也接受 SSH URI。
+
+```sh
+bun run agent-go sync paper-agent --store ./images --to ssh://laptop/srv/agent-go --ref paper-agent
+bun run agent-go migrate paper-agent --store ./images --to ssh://laptop/srv/agent-go --into /home/me/continued
+bun run agent-go sync paper-agent --from ssh://laptop/srv/agent-go --store ./images --ref paper-agent
+```
+
+离线分享时，先发送完整包。下一次保存后，针对接收方已有的镜像制作增量包。保存基础镜像的 SHA 或为它保留独立 ref。
+
+```sh
+bun run agent-go bundle create paper-agent --store ./images -o paper.agb
+bun run agent-go bundle create revision-two --store ./images --base paper-agent -o updates.agb
+bun run agent-go bundle unbundle paper.agb --store ./received --ref paper-agent
+bun run agent-go bundle unbundle updates.agb --store ./received --ref paper-agent
+```
+
+网络传输和包导入在更新 ref 前校验对象图。`--expected absent` 表示只允许新建，指定旧根 SHA 可固定更新条件。连接中断后重试会复用已收全的对象。[Registry、SSH 和 Bundle 协议](docs/REGISTRY-PROTOCOL-V1.md)
+
 ## 验证迁移
 
 保存大型工作区前，先查看文件选择范围。

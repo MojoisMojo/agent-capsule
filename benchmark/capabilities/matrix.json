@@ -34,31 +34,38 @@
     },
     "nativeReplay": {
       "path": "benchmark/capabilities/native-coding-replay.json",
-      "sha256": "621d124697a4f8383657ac50387475a02f969a5015ad73ab6744d4c3a6d84306"
+      "sha256": "621d124697a4f8383657ac50387475a02f969a5015ad73ab6744d4c3a6d84306",
+      "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
     },
     "nativeLive": {
       "path": "benchmark/capabilities/native-coding-live.json",
-      "sha256": "94d038fc459aaecabd13475b384d2e500b304d39952ff5b9a636d2fede3f7884"
+      "sha256": "94d038fc459aaecabd13475b384d2e500b304d39952ff5b9a636d2fede3f7884",
+      "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
     },
     "complexReplay": {
       "path": "benchmark/capabilities/complex-replay.json",
-      "sha256": "368ced23ea382bca361f19489d6bf5390f429bf8f018818f4db590411c176af5"
+      "sha256": "368ced23ea382bca361f19489d6bf5390f429bf8f018818f4db590411c176af5",
+      "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
     },
     "complexLive": {
       "path": "benchmark/capabilities/complex-live.json",
-      "sha256": "59ac13d746d8b28cf6a7d40aca16908a539cee07505bec51f56d1f40604499a3"
+      "sha256": "59ac13d746d8b28cf6a7d40aca16908a539cee07505bec51f56d1f40604499a3",
+      "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
     },
     "gitPack": {
       "path": "benchmark/capabilities/git-pack.json",
-      "sha256": "8d911dfa81542ba20259789c2d3f4867a349e65ca70bcbf7231060d1bd6a7465"
+      "sha256": "8d911dfa81542ba20259789c2d3f4867a349e65ca70bcbf7231060d1bd6a7465",
+      "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
     },
     "nativeCommands": {
       "path": "benchmark/capabilities/native-commands-long.json",
-      "sha256": "4cbd63b27297ed693f5b93b8c4973d79c8f5204ecc10237769b9c56c5ee7dacc"
+      "sha256": "4cbd63b27297ed693f5b93b8c4973d79c8f5204ecc10237769b9c56c5ee7dacc",
+      "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
     },
     "nativeValidation": {
       "path": "benchmark/capabilities/native-validation.json",
-      "sha256": "6267a940645a678f964733c16227b6294057359588f72cc3495d714ff1f99e3b"
+      "sha256": "6267a940645a678f964733c16227b6294057359588f72cc3495d714ff1f99e3b",
+      "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
     },
     "nativeAttempts": {
       "path": "benchmark/capabilities/native-attempts.json",
@@ -66,7 +73,8 @@
     },
     "currentReplay": {
       "path": "benchmark/results/replay-native-tools.json",
-      "sha256": "30540a698d52d945116a9d5031c60a464613942bfe2d359a81fd02eb7d00944b"
+      "sha256": "30540a698d52d945116a9d5031c60a464613942bfe2d359a81fd02eb7d00944b",
+      "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
     }
   },
   "harnesses": [
@@ -408,7 +416,7 @@
     "sourceRevision": "d1053c94297f4478c404bf1216fb01ca8455d5ba"
   },
   "nativeToolsProfile": {
-    "status": "current-source",
+    "status": "historical-source",
     "platform": "darwin-x64",
     "cases": 10,
     "branches": 5,
@@ -425,6 +433,7 @@
     "complexLiveEvidence": "complexLive",
     "gitPackEvidence": "gitPack",
     "nativeCommandsEvidence": "nativeCommands",
-    "attemptsEvidence": "nativeAttempts"
+    "attemptsEvidence": "nativeAttempts",
+    "sourceRevision": "340e94c1834184070fbca2be307725cb2dad8711"
   }
 }

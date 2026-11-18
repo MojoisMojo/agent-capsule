@@ -1,3 +1,4 @@
+import {nativeSSHTransfer} from '../../src/ssh.ts';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { existsSync, readdirSync } from 'node:fs';
@@ -12,8 +13,8 @@ const help = [
   '/go save [name] [--resources directory]',
   '/go load <image-or-name> <new-directory>',
   '/go fork <name> <new-directory>',
-  '/go sync <image-or-name> <target-store>',
-  '/go migrate <image-or-name> <target-store> <new-directory> [--target pi|dsh]',
+  '/go sync <image-or-name> <target-store-or-ssh-uri>',
+  '/go migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh]',
   '/go status',
   'Use --store <directory> with any command. Quote paths containing spaces.',
   'Load/migrate accept --target-tools name,name and --no-tool-rewrite for dialect debugging.',
@@ -200,13 +201,18 @@ export default function agentGo(pi: ExtensionAPI): void {
           if (ctx.hasPendingMessages()) throw new Error('Wait for queued messages to finish before loading.');
           const restored = load(store, args[0], directory(ctx.cwd, args[1]), 'pi',loadOptions('pi'));
           const result = await ctx.switchSession(restored.session, {
-            withSession: async fresh => { fresh.ui.notify(`Continued ${args[0]} in ${restored.workspace}`, 'info'); },
+            withSession: async fresh => { fresh.ui.notify(`Continued ${args[0]} in ${restored.workspace}${restored.platform.notice ? '\n'+restored.platform.notice : ''}`, 'info'); },
           });
           if (result.cancelled) ctx.ui.notify(`Restored at ${restored.session}. Session switch was cancelled.`, 'warning');
           return;
         }
         if (action === 'sync' || action === 'migrate') {
           requireArguments(args, action === 'sync' ? 2 : 3);
+          if (args[1].includes('://')) {
+            const result = await nativeSSHTransfer(store,args[0],args[1],args[2],target??'pi',{rewriteBuiltins,availableTargetTools});
+            ctx.ui.notify(result,'info');
+            return;
+          }
           const targetStore = new Store(directory(ctx.cwd, args[1]));
           const copied = sync(store, targetStore, args[0], /^[a-f0-9]{64}$/.test(args[0]) ? undefined : args[0]);
           if (action === 'sync') {

@@ -19,11 +19,11 @@ export function canonical(value: unknown): string {
 }
 
 export function assertHash(id: string): void {
-  if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Invalid object id');
+  if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new Error('Invalid object id');
 }
 
 export function assertName(name: string): void {
-  if (!name || name === '.' || name === '..' || /[/\\\x00-\x1f]/.test(name)) {
+  if (typeof name !== 'string' || !name || name === '.' || name === '..' || /[/\\\x00-\x1f]/.test(name)) {
     throw new Error('Invalid path component');
   }
 }
@@ -151,20 +151,31 @@ export class Store {
   publish(name: string, id: string, expected?: string | null): void {
     assertName(name);
     this.reachable(id);
-    const directory = join(this.root, 'refs');
-    mkdirSync(directory, { recursive: true });
-    const lock = join(directory, `${name}.lock`);
+    this.commitGraph(id, name, expected, () => {});
+  }
+
+  /** Serialize insertion of an already validated graph with every CAS ref writer. */
+  commitGraph(id: string, name: string | undefined, expected: string | null | undefined, insert: () => void): void {
+    assertHash(id);
+    if (name !== undefined) assertName(name);
     this.refTransaction(() => {
-    writeFileSync(lock, JSON.stringify({kind:'agent-go-ref-lock',version:1,pid:process.pid,processStart:processStart(process.pid),createdAt:new Date().toISOString(),owner:randomUUID()}), { flag: 'wx', mode: 0o600 });
-    const temp = join(directory, `${name}.${randomUUID()}.tmp`);
-    try {
-      if (expected !== undefined && this.readRef(name) !== expected) throw new Error('Ref changed concurrently');
-      writeFileSync(temp, `${id}\n`, { flag: 'wx', mode: 0o600 });
-      renameSync(temp, join(directory, name));
-    } finally {
-      if (existsSync(temp)) unlinkSync(temp);
-      unlinkSync(lock);
-    }
+      if (name === undefined) { insert(); return; }
+      const directory = join(this.root, 'refs');
+      const lock = join(directory, `${name}.lock`);
+      writeFileSync(lock, JSON.stringify({
+        kind:'agent-go-ref-lock', version:1, pid:process.pid, processStart:processStart(process.pid),
+        createdAt:new Date().toISOString(), owner:randomUUID(),
+      }), { flag:'wx', mode:0o600 });
+      const temp = join(directory, `${name}.${randomUUID()}.tmp`);
+      try {
+        if (expected !== undefined && this.readRef(name) !== expected) throw new Error('Ref changed concurrently');
+        writeFileSync(temp, `${id}\n`, {flag:'wx', mode:0o600});
+        insert();
+        renameSync(temp, join(directory, name));
+      } finally {
+        if (existsSync(temp)) unlinkSync(temp);
+        unlinkSync(lock);
+      }
     });
   }
 

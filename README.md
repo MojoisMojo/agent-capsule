@@ -169,6 +169,41 @@ bun run agent-go migrate \
   --into /mounted/target/continued --target dsh
 ```
 
+## Share a checkpoint across machines
+
+Start a registry at the team endpoint. Set distinct secrets in its environment using `AGENT_GO_REGISTRY_WRITE_TOKEN` and `AGENT_GO_REGISTRY_READ_TOKEN`. The example binds loopback for an HTTPS reverse proxy or SSH tunnel.
+
+```sh
+bun run agent-go serve --store /srv/agent-go --host 127.0.0.1 --port 8787
+```
+
+On the publishing machine, set `AGENT_GO_REGISTRY_TOKEN` to the write token. On the receiving machine, use a read token. `pull` populates the local store. `clone` also restores into a fresh directory. Open a pulled checkpoint in either harness with `/go load paper-agent ./continued` using the same store.
+
+```sh
+bun run agent-go push paper-agent --store ./images --to https://agents.example.org --ref paper-agent
+bun run agent-go pull paper-agent --from https://agents.example.org --store ./images
+bun run agent-go clone paper-agent --from https://agents.example.org --store ./images --into ./continued
+```
+
+With two machines and an SSH login, put `agent-go` and Bun on the remote login PATH. Push, restore remotely, or fetch a remote checkpoint over the existing SSH connection. Native `/go sync` and `/go migrate` also accept the SSH URI in place of a target store.
+
+```sh
+bun run agent-go sync paper-agent --store ./images --to ssh://laptop/srv/agent-go --ref paper-agent
+bun run agent-go migrate paper-agent --store ./images --to ssh://laptop/srv/agent-go --into /home/me/continued
+bun run agent-go sync paper-agent --from ssh://laptop/srv/agent-go --store ./images --ref paper-agent
+```
+
+For offline sharing, send a full package once. After another checkpoint, create a delta against the exact image the receiver already has. Retain an immutable SHA or a separate ref for that base.
+
+```sh
+bun run agent-go bundle create paper-agent --store ./images -o paper.agb
+bun run agent-go bundle create revision-two --store ./images --base paper-agent -o updates.agb
+bun run agent-go bundle unbundle paper.agb --store ./received --ref paper-agent
+bun run agent-go bundle unbundle updates.agb --store ./received --ref paper-agent
+```
+
+Network transfers and imports verify the graph before advancing its ref. Use `--expected absent` for create-only publication, or supply the exact previous root. An interrupted copy reuses completed objects on retry. [Registry, SSH and bundle wire formats](docs/REGISTRY-PROTOCOL-V1.md)
+
 ## Verify a migration
 
 Inspect file selection before saving a large workspace.

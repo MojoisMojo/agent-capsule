@@ -1,0 +1,80 @@
+# Agent-Native Distribution Protocol v1
+
+A checkpoint is an immutable **image root**. A **ref** is a mutable name pointing to one root. A team registry, an SSH peer and an offline importer can distribute the same image byte for byte. A recipient can resume it using the existing Pi extension or DSH plugin.
+
+## Object graph and publication
+
+An object ID is the lowercase, 64-digit SHA-256 of the exact stored bytes. JSON property order in a captured model view is significant. Copy those bytes verbatim. The closure of a v1 image comprises its workspace, resources, Git tree, policy manifest, native log segments, model, view header, per-message records and all parent images. Tree entries point to subtrees or files, and file nodes point to ordered chunks. Traverse references according to the object's role. File chunks are opaque bytes.
+
+A distribution ref matches `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`. A digest, or a name ending in `.lock` or `.tmp` (case-insensitive), is reserved. Names identify refs in one store. Share separate stores and tokens with teams that need separate access scopes.
+
+1. The receiver records the destination ref value, including absence. An explicit `expected` pins the caller's chosen head.
+2. Negotiate available object IDs. The receiver streams each missing object into private temporary storage, checks its length and SHA-256, then installs the complete object in an incoming cache scoped to the proposed root.
+3. Before publishing, validate the **union** of admitted and previously committed objects against the root. This includes file modes, typed JSON and native session framing, tree names and duplicates, symlink chains within each tree, and policy contracts. The receiver derives the closure from the actual root. The sender's inventory alone cannot establish completeness.
+4. Under the same writer transaction used for local ref updates, compare the destination ref again, link the validated closure into the immutable store, and atomically rename the prepared ref. Missing data, invalid graphs and lost comparisons leave the previous ref intact.
+5. Restore into a fresh directory. Files are staged first, checked links and permissions are applied, and the directory is renamed into place. Ref publication and workspace creation have separate completion boundaries. If the directory already exists, the validated image can be loaded into a different destination.
+
+The reference implementation hashes binary data in bounded buffers. Image, tree, file-node and policy metadata objects have a 64 MiB bound. Projection objects and native JSONL records are syntax-checked as a stream, including legacy records over 64 MiB. Their nesting limit is 512. A filesystem plane may expand to at most one million entries and 256 subdirectory levels. The local v1 load API also supports legacy data. Completed incoming objects survive a disconnect or server restart. A partial object restarts at byte zero. Cancellation of a ref update never makes an incoming object addressable over the read API. The reference server keeps its per-root incoming cache under `STORE/incoming`. Published objects share data with cache entries through hard links. An operator can reclaim old incoming directories when all store writers are offline.
+
+## HTTP API
+
+A registry base URL designates one store. Append `/v1` and the paths below. Use HTTPS at the external endpoint or access the loopback service through an SSH tunnel. The bundled listener speaks HTTP and defaults to `127.0.0.1:8787`. The CLI prints its bound URL on startup, including the selected port when `--port 0` is used.
+
+| Method and path under `/v1` | Request | Successful response |
+| --- | --- | --- |
+| `GET /refs/{name}` | None | JSON `{"image":SHA_OR_NULL}` |
+| `POST /missing` | JSON `{"image":SHA,"objects":[SHA,…]}`, ≤512 distinct IDs per batch | JSON `{"missing":[SHA,…]}`, a subset of the offer |
+| `PUT /incoming/{image}/{object}` | Exact object octets with `Content-Length` | JSON `{"stored":SHA}` |
+| `PUT /refs/{name}` | JSON `{"image":SHA,"expected":SHA_OR_NULL}`. Supply the field on every call. | JSON `{"image":SHA,"reachableObjects":N}` |
+| `GET /graphs/{image}[?have={base}]` | Optional previously validated base image | Stream of 64 ASCII hex digits and LF per object, in arbitrary traversal order |
+| `GET /graphs/{image}/objects/{id}` | None | Object octets. The client verifies the advertised size and the digest. |
+
+Control bodies are UTF-8 JSON objects limited to 128 KiB. A published root includes its image ancestors. Downloads address only members of a published closure. A reader which has started an inventory can finish against an immutable root after the ref advances. The reference service caches up to eight recently used graph inventories for ten minutes of inactivity. A receiver supplies `have` only after validating that base locally. A known base subtracts its closure from the inventory, and an unknown base yields the full inventory. An empty difference has a zero-byte inventory body.
+
+Object uploads require `Content-Length`. On downloads the receiver accepts `Content-Length` or `X-Agent-Go-Object-Size` for a chunked body and checks agreement when both exist. The reference HTTP implementation defaults to a 512 MiB ceiling per opaque object. Controls and object bytes have separate size limits.
+
+An unchanged push still compares and publishes the expected head. A changed push may subtract the locally known closure of the confirmed remote head before missing-object negotiation. Concurrent writers that read the same expected head can advance the ref only once. HTTP 409 asks the losing caller to re-read the ref and decide which image to publish. The CLI accepts `--expected absent` for create-only publication and `--expected <sha>` for a pinned update.
+
+### Authentication and accounting
+
+Clients use `Authorization: Bearer <token>`, supplied to the CLI in `AGENT_GO_REGISTRY_TOKEN`. The server reads `AGENT_GO_REGISTRY_READ_TOKEN` and `AGENT_GO_REGISTRY_WRITE_TOKEN` at startup. A write token may also read. A read token grants GET operations. Configure different values for the two roles. Without tokens, the service accepts anonymous reads on loopback and disables writes. Binding a non-loopback listener requires at least one token. The client rejects credentials embedded in URLs and does not follow redirects carrying authorization.
+
+Typical errors are 400 for invalid data, 401 for missing/incorrect authentication, 403 for insufficient permission, 404 for an unknown graph, 409 for an expected-head conflict, 411 for a missing object length, and 413 for an oversized body. A client must check HTTP status before accepting a payload and must verify the root before local publication.
+
+The reference service reports counters on shutdown. Upload payload bytes are counted while the request body is consumed. Control request/response bytes, inventory bytes and object downloads are tracked separately. These are HTTP entity-body measurements. TLS records, HTTP headers and TCP retransmissions belong to a different measurement layer.
+
+## SSH pipe
+
+Both peers need Agent Go and its CLI runtime, plus working SSH access. There is no registry service to start. The initiator runs OpenSSH without a PTY and starts the fixed remote command `agent-go transport-stdio`. For a non-interactive login that requires an absolute path, set `AGENT_GO_SSH_REMOTE_BIN` to the executable. Host, optional login and port are separate SSH arguments. Store and destination paths travel inside frames. Standard SSH config, authentication and host-key checking apply.
+
+Each control frame is a four-byte unsigned big-endian length followed by ≤131072 bytes of UTF-8 JSON. Binary bodies follow their control frame immediately. Stdout is reserved for frames and stderr carries diagnostics.
+
+| Order | Sender | Frame |
+| --- | --- | --- |
+| 1 | Initiator | `hello` with `protocol:"agent-go/ssh/1"`, `direction:"push"\|"pull"`, absolute remote `store`, and push `options` or pull `selector` |
+| 2 | Image sender | `image` with root `image` and distinct object `count` |
+| 3 | Image sender → receiver | `offer` with up to 1024 `ids`; peer responds with `need` and its missing `ids` |
+| 4 | Image sender | One `object` frame with `id` and integer `size`, followed by that many raw bytes, per requested ID |
+| 5 | Receiver | `received` for the batch. Repeat from step 3 until the offered count is reached. |
+| 6 | Image sender → receiver | `commit`; verify exact inventory and closure, publish and optionally load. Reply `published` with image, reachable count, transferred bytes/count and optional restore receipt. |
+
+Errors may end the exchange with an `error` frame. EOF before an object boundary discards that partial object. A repeat exchange reuses completed objects. A remote `--into` is an absolute path **on the receiver**. For reverse migration the initiator can pull over the same SSH connection, without running an SSH server on its workstation. The target harness can open a transferred ref with its native `/go load`.
+
+## Portable Agent Go Bundle
+
+An `.agb` is a single binary file. It transmits the same graph without a server or shared filesystem.
+
+| Component | Encoding |
+| --- | --- |
+| Magic | Eight bytes, hex `41 47 42 31 0d 0a 1a 0a` |
+| Header | Length-prefixed JSON frame `{"version":1,"image":SHA,"base":null_OR_SHA,"objects":N}` |
+| Records | Ascending distinct SHA order. Each frame `{"op":"object","id":SHA,"size":N}` is followed by exactly N raw bytes. |
+| End | EOF immediately after the announced records |
+
+The framing and integer rules match the SSH transport. A full bundle contains exactly the root closure. A delta contains exactly `closure(image) − closure(base)`. The receiver must already have a complete verified base, even when it has some of the delta objects cached. The importer verifies every record, rejects missing or extra records and trailing bytes, and then optionally publishes a named ref. Creating an archive uses a sibling temporary file and refuses to overwrite an existing output file. Neither form requires subsequent contact with the source machine.
+
+## Host boundary on restore
+
+New images record source OS and architecture. Recovery records the target pair and the workspace mapping. When either part changes, the restore engine adds a labelled host-change notice visible in the next native request. Older images with no platform metadata report an unknown source. Pi and DSH resolve executables, permissions and environment from the receiving host. Migration does not copy process environment variables or run historical shell/tool calls.
+
+Files retain their POSIX permission bits (owner/group/other rwx), including executability. New directory nodes carry the same nine bits, applied after their children have been restored. Old trees use receiver directory defaults. Relative links are resolved within their captured tree, and ordinary workspace content retains its line endings. Source user IDs, group IDs and extended ACLs are outside these v1 fields.

@@ -1,0 +1,125 @@
+import { existsSync } from 'node:fs';
+import { assertDistributionRef, hasVerified, incomingStore, publishIncoming, validateDistributionGraph } from './distribution.ts';
+import { Store } from './store.ts';
+import { batchSize, controlJson, defaultObjectBytes, objectBody, objectId, receiveObject, RegistryError } from './registry-wire.ts';
+export { serveRegistry, type RegistryServeOptions } from './registry-server.ts';
+
+export interface RegistryClientOptions {
+  token?: string;
+  /** null means the destination ref must be absent. By default read it before copying. */
+  expected?: string | null;
+  maxObjectBytes?: number;
+}
+
+function client(url: string, token?: string) {
+  const endpoint = new URL(url);
+  if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new Error('Expected an HTTP(S) registry base URL');
+  }
+  const prefix = endpoint.href.replace(/\/+$/, '') + '/v1';
+  return async (path: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers);
+    if (token) headers.set('authorization','Bearer ' + token);
+    const response = await fetch(prefix + path, {...init, headers, redirect: 'error'});
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new RegistryError(response.status, response.status === 409 ? 'Ref changed concurrently' : `Registry returned HTTP ${response.status}`);
+    }
+    return response;
+  };
+}
+
+type Requester = ReturnType<typeof client>;
+
+async function remoteRef(request: Requester, name: string) {
+  assertDistributionRef(name);
+  const data = await controlJson(await request('/refs/' + encodeURIComponent(name)));
+  return data.image === null ? null : objectId(data.image);
+}
+
+function jsonBody(method: string, data: unknown): RequestInit {
+  return {method, headers:{'content-type':'application/json'}, body:JSON.stringify(data)};
+}
+
+export async function pushRegistry(store: Store, imageOrRef: string, url: string, ref: string, options: RegistryClientOptions = {}) {
+  assertDistributionRef(ref);
+  const image = objectId(store.resolve(imageOrRef));
+  const objects = validateDistributionGraph(store, image);
+  const request = client(url, options.token);
+  const before = await remoteRef(request, ref);
+  const expected = options.expected === undefined ? before : options.expected;
+  if (expected !== before) throw new RegistryError(409, 'Ref changed concurrently');
+  // A committed root implies possession of its complete closure. Other roots,
+  // including partial uploads from previous attempts, go through negotiation.
+  const known = before === image ? objects :
+    before && existsSync(store.objectPath(before)) ? validateDistributionGraph(store, before) : new Set<string>();
+  let transferredBytes = 0, transferredObjects = 0;
+  const staged: string[] = [];
+  async function sendBatch() {
+    const offered = staged.splice(0);
+    const {missing} = await controlJson(await request('/missing', jsonBody('POST', { image, objects: offered })));
+    if (!Array.isArray(missing) || missing.length > offered.length) throw new Error('Invalid registry missing list');
+    const allowed = new Set(offered);
+    for (const id of missing.map(objectId)) {
+      if (!allowed.delete(id)) throw new Error('Registry requested an object outside the offered batch');
+      const file = Bun.file(store.objectPath(id));
+      const ack = await controlJson(await request('/incoming/' + image + '/' + id, {
+        method:'PUT', body:objectBody(store.objectPath(id)), headers:{'content-type':'application/octet-stream','content-length':String(file.size)},
+      }));
+      if (ack.stored !== id) throw new Error('Invalid object acknowledgement');
+      transferredObjects++;
+      transferredBytes += file.size;
+    }
+  }
+  for (const id of objects) {
+    if (known.has(id)) continue;
+    staged.push(id);
+    if (staged.length === batchSize) await sendBatch();
+  }
+  if (staged.length) await sendBatch();
+  const result = await controlJson(await request('/refs/' + encodeURIComponent(ref), jsonBody('PUT', {image, expected})));
+  if (result.image !== image || result.reachableObjects !== objects.size) throw new Error('Invalid ref acknowledgement');
+  return {image, reachableObjects:objects.size, transferredObjects, transferredBytes};
+}
+
+async function* inventory(response: Response) {
+  if (!response.body) throw new Error('Empty registry inventory');
+  // Each line has exactly 64 lowercase ASCII hex digits and a newline. A UTF-8
+  // decoder in fatal mode also rejects non-ASCII byte sequences as invalid IDs.
+  const decoder = new TextDecoder('utf-8', {fatal:true});
+  let tail = '';
+  for await (const part of response.body) {
+    const text = tail + decoder.decode(part, {stream:true});
+    let offset = 0;
+    for (let newline = text.indexOf('\n'); newline >= 0; newline = text.indexOf('\n', offset)) {
+      yield objectId(text.slice(offset, newline));
+      offset = newline + 1;
+    }
+    tail = text.slice(offset);
+    if (tail.length > 64) throw new Error('Invalid registry inventory line');
+  }
+  if (tail + decoder.decode()) throw new Error('Truncated registry inventory');
+}
+
+export async function pullRegistry(store: Store, remoteRefOrImage: string, url: string, localRef: string, options: RegistryClientOptions = {}) {
+  assertDistributionRef(localRef);
+  const before = store.readRef(localRef);
+  const expected = options.expected === undefined ? before : options.expected;
+  if (expected !== before) throw new RegistryError(409, 'Ref changed concurrently');
+  const request = client(url, options.token);
+  const image = /^[a-f0-9]{64}$/.test(remoteRefOrImage) ? remoteRefOrImage : await remoteRef(request, remoteRefOrImage);
+  if (!image) throw new RegistryError(404, 'Remote ref not found');
+  const stage = incomingStore(store, image);
+  let transferredObjects = 0, transferredBytes = 0;
+  if (before) validateDistributionGraph(store, before);
+  const response = await request('/graphs/' + image + (before ? '?have=' + before : ''));
+  for await (const id of inventory(response)) {
+    if (hasVerified(store, id) || hasVerified(stage, id)) continue;
+    const downloaded = await request('/graphs/' + image + '/objects/' + id);
+    const bytes = await receiveObject(stage, id, downloaded, options.maxObjectBytes ?? defaultObjectBytes);
+    transferredObjects++;
+    transferredBytes += bytes;
+  }
+  const result = publishIncoming(store, image, localRef, expected);
+  return {...result, transferredObjects, transferredBytes};
+}

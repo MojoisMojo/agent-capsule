@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {nativeSSHTransfer} from '../../src/ssh.ts';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -29,8 +30,8 @@ const HELP = `Agent Go — carry your working conversation to another workspace.
 /go save [ref] [--resources directory]
 /go load <ref-or-image> <new-directory>
 /go fork <new-ref> <new-directory>
-/go sync <ref-or-image> <target-store>
-/go migrate <ref-or-image> <target-store> <new-directory> [--target pi|dsh]
+/go sync <ref-or-image> <target-store-or-ssh-uri>
+/go migrate <ref-or-image> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh]
 /go status
 Every command accepts --store <directory>. Relative paths use this session's workspace.
 Load/migrate accept --target-tools name,name and --no-tool-rewrite for dialect debugging.
@@ -254,7 +255,7 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal): 
   }
   writeFileSync(join(dirname(recovery.workspace), 'agent-go-session.json'),
     `${JSON.stringify({ sessionId, workspace: recovery.workspace }, null, 2)}\n`, { mode: 0o600 });
-  return `Open session ${sessionId} from DSH Sessions to continue.\nWorkspace ${recovery.workspace}\nRecovery ${recovery.session}`;
+  return `Open session ${sessionId} from DSH Sessions to continue.\nWorkspace ${recovery.workspace}\nRecovery ${recovery.session}${recovery.platform.notice ? '\n'+recovery.platform.notice : ''}`;
 }
 
 export async function execute(ctx: Context, invocation: CommandInvocation): Promise<CommandResult> {
@@ -313,6 +314,13 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
       store.publish(args[0], branch.image, null);
       const recovery = load(store, branch.image, path(args[1]), 'dsh',await loadOptions('dsh'));
       return { kind: 'success', text: await activate(ctx, recovery, invocation.signal) };
+    }
+    if ((command === 'sync' || command === 'migrate') && args[1].includes('://')) {
+      const selected = values.target ?? 'dsh';
+      if (selected !== 'pi' && selected !== 'dsh') throw new Error('Invalid target harness');
+      const text = await nativeSSHTransfer(store,args[0],args[1],args[2],selected,
+        {rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',')});
+      return {kind:'success', text};
     }
     if (command === 'sync') {
       const result = sync(store, new Store(path(args[1])), args[0], args[0].length === 64 ? undefined : args[0]);

@@ -65,7 +65,7 @@ x64与arm64记录源和目标各自的实际架构。原生二进制、解释器
 
 | 维度 | 独立计量 | 现有覆盖 | 证据 |
 | --- | --- | --- | --- |
-| history | 用户轮次、LLM请求数、有效消息数、原始日志字节、分支数、compaction次数 | 当前原生profile含120轮调查、2次压缩、5个真实分支；Pi/DSH各1000轮原生命令恢复与工具续用。历史流式profile另按d1053c9快照记录。 | [replay](../benchmark/results/replay-streaming.json) · [integration](../test/integration.test.ts) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) · [nativeCommands](../benchmark/capabilities/native-commands-long.json) |
+| history | 用户轮次、LLM请求数、有效消息数、原始日志字节、分支数、compaction次数 | 实测原生profile含120轮调查、2次压缩、5个真实分支；Pi/DSH各1000轮原生命令恢复与工具续用。历史流式profile另按d1053c9快照记录。 | [replay](../benchmark/results/replay-streaming.json) · [integration](../test/integration.test.ts) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) · [nativeCommands](../benchmark/capabilities/native-commands-long.json) |
 | tools | 工具身份数、调用次数、最长调用链、方言转换、执行副作用 | 10项原生Coding维护，Replay与Live各四方向；read/grep/edit/write/bash实际执行，首批调用按目标请求声明校验。共享project_io基准另保留其历史profile。 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) · [nativeReplay](../benchmark/capabilities/native-coding-replay.json) · [nativeLive](../benchmark/capabilities/native-coding-live.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) |
 | skills | 技能数量、传递依赖深度、配置覆盖顺序、解释器/二进制依赖、目标激活检查 | 5个生效技能、4层传递引用，项目alpha覆盖同名资源shadow；模板与脚本逐项hash、目标激活和实际校验通过。 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) |
 | files | 已选逻辑字节、文件数、最大文件、Git对象字节、缓存字节、增量传输字节、保存/恢复耗时、峰值内存 | Pi完整迁移1GiB真实高熵文件，100GiB sparse显式omit，64MiB头插16bytes增量<4MiB，两Harness各32MiB缓存重建后实际工具续用。 当前原生Git profile另验证至少256MiB pack的hash、fsck、HEAD及staged/unstaged状态。 | [baseline](../benchmark/capabilities/baseline.json) · [preflight](../benchmark/capabilities/workspace-plan.json) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) · [gitPack](../benchmark/capabilities/git-pack.json) |
@@ -110,7 +110,7 @@ Git根工作区按tracked和非ignored untracked文件选择。子目录与非Gi
 
 ## 原生工具与复杂编码验收
 
-本组绑定当前源码hash、macOS x64与上述Pi/DSH固定版本。每种模式运行10项原生Coding维护、四个恢复方向。模型续写调用接收端实际声明的工具；迁移操作本身调用模型0次，注册自定义桥接工具0个。
+本组绑定采集时源码快照`340e94c`及其hash、macOS x64与上述Pi/DSH固定版本。每种模式运行10项原生Coding维护、四个恢复方向。模型续写调用接收端实际声明的工具；迁移操作本身调用模型0次，注册自定义桥接工具0个。
 
 | 方向 | Replay路径 | Live路径 | Replay首批调用schema合法 | Live首批调用schema合法 |
 | --- | --- | --- | --- | --- |

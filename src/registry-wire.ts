@@ -1,0 +1,96 @@
+import { closeSync, createReadStream, mkdirSync, openSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { writeAll } from './session-io.ts';
+import { assertHash, Store } from './store.ts';
+
+export const batchSize = 512;
+export const maxControlBytes = 128 * 1024;
+export const defaultObjectBytes = 512 * 1024 ** 2;
+
+export class RegistryError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+export function objectId(value: unknown): string {
+  if (typeof value !== 'string') throw new RegistryError(400, 'Expected an object ID');
+  assertHash(value);
+  return value;
+}
+
+export function contentLength(headers: Headers, maximum: number, download: boolean): number {
+  const httpLength = headers.get('content-length');
+  const declared = download ? headers.get('x-agent-go-object-size') : null;
+  if (httpLength !== null && declared !== null && httpLength !== declared) throw new RegistryError(400, 'Object length mismatch');
+  const field = declared ?? httpLength;
+  if (field === null) throw new RegistryError(411, 'Object length required');
+  if (!/^(0|[1-9][0-9]*)$/.test(field)) throw new RegistryError(400, 'Invalid object length');
+  const length = Number(field);
+  if (!Number.isSafeInteger(length) || length > maximum) throw new RegistryError(413, 'Object exceeds size limit');
+  return length;
+}
+
+/** Only control documents are collected in memory. */
+export async function controlJson(message: Request | Response, count?: (bytes: number) => void): Promise<Record<string, unknown>> {
+  if (Number(message.headers.get('content-length')) > maxControlBytes) throw new RegistryError(413, 'Control document too large');
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  if (message.body) {
+    for await (const part of message.body) {
+      count?.(part.length);
+      size += part.length;
+      if (size > maxControlBytes) throw new RegistryError(413, 'Control document too large');
+      parts.push(part);
+    }
+  }
+  const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts, size)));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new RegistryError(400, 'Expected control document');
+  return value as Record<string, unknown>;
+}
+
+/** Authenticate exact bytes before installing even an object in the quarantine. */
+export async function receiveObject(
+  stage: Store, id: string, message: Request | Response, maximum: number, count?: (bytes: number) => void,
+) {
+  const length = contentLength(message.headers, maximum, message instanceof Response);
+  const tempDir = join(stage.root, 'tmp');
+  mkdirSync(tempDir, {recursive: true, mode: 0o700});
+  const path = join(tempDir, randomUUID());
+  let fd: number | undefined = openSync(path, 'wx', 0o600);
+  try {
+    let bytes = 0;
+    if (message.body) {
+      for await (const piece of message.body) {
+        count?.(piece.length);
+        bytes += piece.length;
+        if (bytes > length) throw new RegistryError(400, 'Object length mismatch');
+        writeAll(fd, piece);
+      }
+    }
+    if (bytes !== length) throw new RegistryError(400, 'Incomplete object');
+    closeSync(fd);
+    fd = undefined;
+    stage.putFile(path, id);
+    return bytes;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+    rmSync(path, {force: true});
+  }
+}
+
+/** Use bounded user-space reads, including in environments that restrict sendfile. */
+export function objectBody(path: string, count?: (bytes: number) => void): ReadableStream<Uint8Array> {
+  const stream = createReadStream(path, {highWaterMark: 64*1024});
+  const chunks = stream[Symbol.asyncIterator]();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = await chunks.next();
+      if (next.done) controller.close();
+      else {
+        count?.(next.value.length);
+        controller.enqueue(next.value);
+      }
+    },
+    cancel() { stream.destroy(); },
+  });
+}

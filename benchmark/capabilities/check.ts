@@ -8,6 +8,8 @@ import {codingCases} from '../native-coding/cases.ts';
 const project = resolve(import.meta.dir, '../..');
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const matrixPath = join(import.meta.dir, 'matrix.json');
+const nativeRevision='340e94c1834184070fbca2be307725cb2dad8711';
+const immutableDigests = new Map<string,string>();
 const streamingRevision='d1053c94297f4478c404bf1216fb01ca8455d5ba';
 const directedRoutes=['dsh->dsh','dsh->pi','pi->dsh','pi->pi'];
 const nativeOperations=['search','read','localEdit','write','shell','testRunner','gitDiff','gitStagedDiff'];
@@ -28,8 +30,14 @@ function verifySourceHashes(hashes:Record<string,unknown>,root:string,revision?:
     const path=resolve(root,file);
     const local=relative(root,path);
     assert(local&&!local.startsWith('..')&&!isAbsolute(local),'Source must remain inside project');
-    const bytes=revision?execFileSync('git',['-C',root,'show',`${revision}:${local.split('\\').join('/')}`],{maxBuffer:8*1024**2}):readFileSync(path);
-    assert.equal(createHash('sha256').update(bytes).digest('hex'),expected,`Source drift ${file}`);
+    const key = JSON.stringify([root,revision,local]);
+    let actual = revision ? immutableDigests.get(key) : undefined;
+    if (!actual) {
+      const bytes = revision ? execFileSync('git',['-C',root,'show',`${revision}:${local.split('\\').join('/')}`],{maxBuffer:8*1024**2}) : readFileSync(path);
+      actual = createHash('sha256').update(bytes).digest('hex');
+      if (revision) immutableDigests.set(key,actual);
+    }
+    assert.equal(actual,expected,`Source drift ${file}`);
   }
 }
 
@@ -144,7 +152,11 @@ export function validateMatrix(matrix: any, root = project) {
     }
   }
   if (matrix.streamingProfile) validateStreaming(matrix.streamingProfile,reports,root);
-  if (matrix.nativeToolsProfile) validateNativeTools(matrix.nativeToolsProfile,reports,matrix,root);
+  if (matrix.nativeToolsProfile) {
+    assert.equal(matrix.nativeToolsProfile.status,'historical-source','Native cohort must retain its historical source scope');
+    assert.equal(matrix.nativeToolsProfile.sourceRevision,nativeRevision,'Native cohort must retain its measured source snapshot');
+    validateNativeTools(matrix.nativeToolsProfile,reports,matrix,root);
+  }
   if(reports.replay.codeHashes){
     assert.equal(matrix.evidence.replay.sourceRevision,streamingRevision,'Historical replay must retain its source snapshot');
     verifySourceHashes(reports.replay.codeHashes,root,matrix.evidence.replay.sourceRevision);
@@ -154,9 +166,11 @@ export function validateMatrix(matrix: any, root = project) {
 
 export function validateNativeTools(profile:any,reports:Record<string,any>,matrix:any,root=project){
   const fields=['status','platform','cases','branches','historyRounds','skills','skillDepth','harnesses','replayEvidence','liveEvidence',
-    'complexReplayEvidence','complexLiveEvidence','gitPackEvidence','nativeCommandsEvidence','attemptsEvidence'];
+    'complexReplayEvidence','complexLiveEvidence','gitPackEvidence','nativeCommandsEvidence','attemptsEvidence','sourceRevision'];
   assert(Object.keys(profile).every(key=>fields.includes(key)),'Unmeasured native profile declaration');
-  assert.equal(profile.status,'current-source');
+  const historical = profile.status === 'historical-source';
+  if (historical) assert.equal(profile.sourceRevision,nativeRevision,'Native cohort must retain its measured source snapshot');
+  else { assert.equal(profile.status,'current-source'); assert.equal(profile.sourceRevision,undefined); }
   assert.equal(profile.platform,'darwin-x64');
   assert.equal(profile.cases,10);assert.equal(profile.branches,5);
   assert.equal(profile.historyRounds,120);assert.equal(profile.skills,5);assert.equal(profile.skillDepth,4);
@@ -164,12 +178,13 @@ export function validateNativeTools(profile:any,reports:Record<string,any>,matri
   const expectedRoutes=directedRoutes;
   const revisions=Object.fromEntries(matrix.harnesses.filter((item:any)=>profile.harnesses.includes(item.id)).map((item:any)=>[item.id,item.revision]));
   const current=(id:string,required:string[])=>{
-    assert(matrix.evidence[id]&&!matrix.evidence[id].sourceRevision,'Current profile cannot use historical source evidence');
+    if (historical) assert.equal(matrix.evidence[id]?.sourceRevision,nativeRevision,'Missing native snapshot binding');
+    else assert(matrix.evidence[id]&&!matrix.evidence[id].sourceRevision,'Current profile cannot use historical source evidence');
     const report=reports[id];assert(report,`Missing native report ${id}`);
     assert.equal(report.sourceDrift,false,'Native report source drift');assert.equal(report.platform,profile.platform);
     digest(report.rawReportSha256??report.publication?.rawReportSha256,`raw report ${id}`);
     for(const file of required)assert(report.sourceHashes?.[file],`Missing current source hash ${file}`);
-    verifySourceHashes(report.sourceHashes,root);
+    verifySourceHashes(report.sourceHashes,root,profile.sourceRevision);
     return report;
   };
   const harnesses=(report:any)=>{for(const id of profile.harnesses)assert.equal(report.harnesses[id].revision,revisions[id]);};
@@ -412,7 +427,7 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
     return item.evaluatedHarnesses.includes(harness.id) ? '限定profile验证' : '未评估';
   })]);
   const nativeDimensions:Record<string,string>=native?{
-    history:`当前原生profile含${native.historyRounds}轮调查、2次压缩、${native.branches}个真实分支；Pi/DSH各1000轮原生命令恢复与工具续用。历史流式profile另按d1053c9快照记录。`,
+    history:`实测原生profile含${native.historyRounds}轮调查、2次压缩、${native.branches}个真实分支；Pi/DSH各1000轮原生命令恢复与工具续用。历史流式profile另按d1053c9快照记录。`,
     tools:`${native.cases}项原生Coding维护，Replay与Live各四方向；read/grep/edit/write/bash实际执行，首批调用按目标请求声明校验。共享project_io基准另保留其历史profile。`,
     skills:`${native.skills}个生效技能、${native.skillDepth}层传递引用，项目alpha覆盖同名资源shadow；模板与脚本逐项hash、目标激活和实际校验通过。`,
     files:`${matrix.dimensions.find((row:any)=>row.id==='files').observed} 当前原生Git profile另验证至少256MiB pack的hash、fsck、HEAD及staged/unstaged状态。`,
@@ -462,7 +477,7 @@ ${table(['profile','输入与操作','观察'],[
     const command=reports[native.nativeCommandsEvidence];
     return `## 原生工具与复杂编码验收
 
-本组绑定当前源码hash、macOS x64与上述Pi/DSH固定版本。每种模式运行${native.cases}项原生Coding维护、四个恢复方向。模型续写调用接收端实际声明的工具；迁移操作本身调用模型0次，注册自定义桥接工具0个。
+本组绑定采集时源码快照\`${native.sourceRevision?.slice(0,7)??matrix.reviewedImplementation.slice(0,7)}\`及其hash、macOS x64与上述Pi/DSH固定版本。每种模式运行${native.cases}项原生Coding维护、四个恢复方向。模型续写调用接收端实际声明的工具；迁移操作本身调用模型0次，注册自定义桥接工具0个。
 
 ${table(['方向','Replay路径','Live路径','Replay首批调用schema合法','Live首批调用schema合法'],rows)}
 

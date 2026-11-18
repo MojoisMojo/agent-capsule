@@ -1,0 +1,67 @@
+import {randomUUID} from 'node:crypto';
+import {closeSync, createReadStream, fsyncSync, linkSync, openSync, unlinkSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {countField, FrameReader, hashField, readObject, writeFrame, writeObject} from './binary-frames.ts';
+import {assertDistributionRef, hasVerified, incomingGraph, incomingStore, publishIncoming, validateDistributionGraph} from './distribution.ts';
+import {writeAll} from './session-io.ts';
+import {Store} from './store.ts';
+
+const MAGIC = Buffer.from('AGB1\r\n\x1a\n', 'ascii');
+
+export async function createBundle(store: Store, imageOrRef: string, output: string, baseRef?: string) {
+  const image = store.resolve(imageOrRef);
+  const graph = validateDistributionGraph(store, image);
+  const base = baseRef === undefined ? null : store.resolve(baseRef);
+  const baseGraph = base ? validateDistributionGraph(store, base) : new Set<string>();
+  const ids = [...graph].filter(id => !baseGraph.has(id)).sort();
+  const temp = join(dirname(output), `.agent-go-${randomUUID()}.agb.tmp`);
+  const fd = openSync(temp, 'wx', 0o600);
+  const write = (bytes: Buffer) => writeAll(fd, bytes);
+  let transferredBytes = 0;
+  try {
+    write(MAGIC);
+    await writeFrame(write, {version:1, image, base, objects:ids.length});
+    for (const id of ids) transferredBytes += await writeObject(write, store, id);
+    fsyncSync(fd);
+    linkSync(temp, output);
+  } finally { closeSync(fd); unlinkSync(temp); }
+  return {image, base, transferredObjects:ids.length, transferredBytes, reachableObjects:graph.size};
+}
+
+export async function unbundle(store: Store, input: string, options: {ref?:string;expected?:string|null} = {}) {
+  if (options.ref !== undefined) assertDistributionRef(options.ref);
+  if (options.expected !== undefined && !options.ref) throw new Error('Expected version requires a target ref');
+  const expected = options.expected !== undefined ? options.expected : options.ref ? store.readRef(options.ref) : undefined;
+  const file = createReadStream(input, {highWaterMark:64 * 1024});
+  const reader = new FrameReader(file);
+  try {
+    if (!(await reader.small(MAGIC.length)).equals(MAGIC)) throw new Error('Unknown bundle format');
+    const header = await reader.frame();
+    if (header.version !== 1) throw new Error('Unknown bundle version');
+    const image = hashField(header.image);
+    const base = header.base === null ? null : hashField(header.base);
+    const count = countField(header.objects);
+    const baseGraph = base ? validateDistributionGraph(store, base) : new Set<string>();
+    const stage = incomingStore(store, image);
+    const inventory = new Set<string>();
+    let previous = '', transferredBytes = 0;
+    for (let n = 0; n < count; n++) {
+      const frame = await reader.frame('object');
+      const id = hashField(frame.id);
+      const size = countField(frame.size);
+      if (id <= previous || baseGraph.has(id)) throw new Error('Unexpected bundle inventory order or base object');
+      previous = id;
+      inventory.add(id);
+      await readObject(reader, stage, id, size, hasVerified(store, id) || hasVerified(stage, id));
+      transferredBytes += size;
+    }
+    await reader.end();
+    const graph = incomingGraph(store, image);
+    for (const id of graph) {
+      if (!baseGraph.has(id) && !inventory.delete(id)) throw new Error('Incomplete bundle inventory');
+    }
+    if (inventory.size) throw new Error('Bundle contains objects outside its image');
+    const result = publishIncoming(store, image, options.ref, expected);
+    return {...result, base, transferredBytes, transferredObjects:count};
+  } finally { file.destroy(); }
+}

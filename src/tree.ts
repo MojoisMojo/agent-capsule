@@ -118,7 +118,7 @@ export function snapshotTree(store: Store, root: string, report: { count: number
         entries.push({name, kind: 'file', id: store.putJson(file)});
       } else throw new Error(`Unsupported file type ${local}`);
     }
-    return store.putJson({ kind: 'tree', entries } satisfies TreeNode);
+    return store.putJson({ kind: 'tree', mode:statSync(directory).mode & 0o777, entries } satisfies TreeNode);
   };
   const tree=visit(absoluteRoot);
   if(policy){
@@ -146,14 +146,19 @@ export function snapshotGit(store: Store, workspace: string, report: { count: nu
   const local = snapshotTree(store, directory, report, 'git');
   const merged = new Map(store.json<TreeNode>(first).entries.map(entry => [entry.name, entry]));
   for (const entry of store.json<TreeNode>(local).entries) merged.set(entry.name, entry);
-  return store.putJson({ kind: 'tree', entries: [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')) } satisfies TreeNode);
+  return store.putJson({ kind: 'tree', mode:statSync(directory).mode & 0o777, entries: [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')) } satisfies TreeNode);
 }
 
-export function restoreTree(store: Store, treeId: string, root: string, mappings: [string, string][] = []): void {
+export function restoreTree(store: Store, treeId: string, root: string, mappings: [string, string][] = [], deferredModes?: [string,number][]): void {
+  const modes = deferredModes ?? [];
   const links: { path: string; target: string }[] = [];
   const visit = (id: string, directory: string) => {
-    mkdirSync(directory, { recursive: true });
+    mkdirSync(directory);
     const tree = store.json<TreeNode>(id);
+    if (tree.mode !== undefined) {
+      if (!Number.isInteger(tree.mode) || tree.mode < 0 || tree.mode > 0o777) throw new Error('Invalid directory mode');
+      modes.push([directory,tree.mode]);
+    }
     for (const entry of tree.entries) {
       assertName(entry.name);
       const path = join(directory, entry.name);
@@ -175,4 +180,5 @@ export function restoreTree(store: Store, treeId: string, root: string, mappings
     symlinkSync(link.target, link.path);
   }
   for (const link of links) assertContainedLink(root, link.path, link.target);
+  if (!deferredModes) for (const [path,mode] of modes.reverse()) chmodSync(path,mode);
 }

@@ -20,10 +20,14 @@ export interface FileNode {
 
 export interface TreeNode {
   kind: 'tree';
+  mode?: number;
   entries: { name: string; kind: 'file' | 'tree' | 'link'; id?: string; target?: string }[];
 }
 
+export interface HostPlatform { os: string; arch: string }
+
 export interface Image {
+  platform?: HostPlatform;
   kind: 'image';
   version: 1;
   harness: Harness;
