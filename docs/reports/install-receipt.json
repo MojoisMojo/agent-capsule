@@ -2,7 +2,7 @@
   "bun": "1.4.4",
   "platform": "darwin",
   "arch": "x64",
-  "tarballSha256": "5e062e85e87518db50cdc508d0e2e9a042a0420780023195e1b405c99bdbe3ec",
+  "tarballSha256": "b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850",
   "matchedExternalCandidate": true,
   "readmeExamples": {
     "README.md": 12,
@@ -15,8 +15,8 @@
       "timedOut": false,
       "backend": "srt",
       "sandboxVersion": "0.0.83",
-      "policySha256": "c30fe21a22c0b5a9cead5893c5a506b5324a9a4ebd407e01842c3cbf58a12774",
-      "stdoutSha256": "6414538b7af24a80cab39b60170ddead4a8c92d7983ff90edbd54ec01528ec0c",
+      "policySha256": "caf1819dc469205c0af1e4f2db87153488b9dc368d3f504878c9848fafa07ad5",
+      "stdoutSha256": "a8bbebbfde8043b1b248f62acfb438a9acef61f58cb426c2f438d1b436125d97",
       "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "networkDomains": []
     },
@@ -26,8 +26,8 @@
       "timedOut": false,
       "backend": "srt",
       "sandboxVersion": "0.0.83",
-      "policySha256": "9e32f4c1600d1242fbb4f3239290f6c06566daa2a64bbff15d6aa577cfdb962d",
-      "stdoutSha256": "7fe2d315fbdea14d1d9865b33fa157dc026e24da5d47beb2798f45da8725dca5",
+      "policySha256": "fcef7f1c57d01c78fa0894c3d501600685d74c9a48814813b2d58a6a5b7438a9",
+      "stdoutSha256": "25d3b73c4d1499fbbd08364019d06d66d8875549912c4bbf3da3d103d1d764c4",
       "stderrSha256": "be297e194a3749366a1a7462846dffa2dc5241c69496f2eaf883be79e96bb784",
       "networkDomains": [
         "registry.npmjs.org"
@@ -39,8 +39,8 @@
       "timedOut": false,
       "backend": "srt",
       "sandboxVersion": "0.0.83",
-      "policySha256": "292b9f218ba964a0149b0a2aeb8a251d596a015e863c49a1278b48627419f544",
-      "stdoutSha256": "a5d5fc37c64c264f3a28df95f219866d065222466d579f314215036d6a85f02c",
+      "policySha256": "e890c25343ba98175e06e0b32c7340a28e9affb649d18da85be9c36a3d716977",
+      "stdoutSha256": "9fdc29dafc50c33e2ea68f9d4938c1568d69a3525da03c1e23bc969181d3313e",
       "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "networkDomains": []
     },
@@ -50,8 +50,8 @@
       "timedOut": false,
       "backend": "srt",
       "sandboxVersion": "0.0.83",
-      "policySha256": "14f4c23445a97090aa28f81e3e429343127ff6c41a7a10d2d3a1197a14a735b6",
-      "stdoutSha256": "e7041b00ed0084e4fbd3b44a799e3bf5f27d03ca1a9757cc00c220a24305d19b",
+      "policySha256": "3cc092545ac03b176761a23d0600f92d3156af177e7b071470eb14c72a9bd5eb",
+      "stdoutSha256": "b4b7cb3661eab7079369b6da596c8627d5a74259663e46b7aef2e647b9cf661c",
       "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "networkDomains": []
     }
