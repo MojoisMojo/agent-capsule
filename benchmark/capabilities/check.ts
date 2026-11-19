@@ -1,4 +1,4 @@
-import {validateRelease} from './release-check.ts';
+import {validateRelease,validateMentorRuntime} from './release-check.ts';
 import {validateCrossHarnessOS} from './heterogeneous-os-check.ts';
 import {validateCodexEvidence} from './codex-check.ts';
 import {validateThreeHarness} from './v1-coding-check.ts';
@@ -182,7 +182,7 @@ export function validateMatrix(matrix: any, root = project) {
   assert.equal(matrix.evidence.mentor65325b92?.sha256,'247a468566028e28d94d3658206b03e7014de3ffd105f0b7be20aaa8f2c723cc','Archived mentor wire cohort drift');
   assert.equal(previousMentor.releaseSha256,'65325b92174c41a329dbe4633f5d9cf45b608199de5dd4c289f21f5ee8aa4f8c');
   assert.deepEqual(previousMentor.stageCounts.transfer,{firstRequestWithAllTeaching:4,firstEditAllThree:0,finalFileAllThree:1});
-  assert.equal(reports.mentorLive.releaseSha256,reports.releaseV1.tarballSha256,'Mentor cohort must match the installed archive');
+  validateMentorRuntime(reports.mentorLive,reports.releaseV1,root);
   assert.deepEqual(matrix.sharingProfile,{source:'pi',target:'dsh',workspaceMode:'none',attach:'existing',transports:['public-agb','public-registry'],historyOnlyRules:3,evidence:'mentorLive'});
   if (matrix.distributionProfile) {
     assert.equal(crossOS.size,2,'Missing native distribution direction');
@@ -455,7 +455,7 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
   const mentor=reports.mentorLive;
   const transfer=mentor?.stageCounts?.transfer,control=mentor?.stageCounts?.inPlace;
   const sharingSummary=transfer && control
-    ? `本次发行包的 ${mentor.transfers.length} 次迁移中，${transfer.firstRequestWithAllTeaching} 次在 DSH 首请求完整保留三轮教学。三条规则在首次实际写入中同时遵守 ${transfer.firstEditAllThree}/${mentor.transfers.length}，在最终文件中同时遵守 ${transfer.finalFileAllThree}/${mentor.transfers.length}。原地 DSH 首次写入 ${control.firstEditAllThree}/${mentor.inPlace.length}，最终文件 ${control.finalFileAllThree}/${mentor.inPlace.length}。较早发行包单独复核，迁移保真 4/4、首次写入 0/4、最终文件 1/4。`
+    ? `导师 Live 实测包（可执行文件已与当前包逐字节比对）的 ${mentor.transfers.length} 次迁移中，${transfer.firstRequestWithAllTeaching} 次在 DSH 首请求完整保留三轮教学。三条规则在首次实际写入中同时遵守 ${transfer.firstEditAllThree}/${mentor.transfers.length}，在最终文件中同时遵守 ${transfer.finalFileAllThree}/${mentor.transfers.length}。原地 DSH 首次写入 ${control.firstEditAllThree}/${mentor.inPlace.length}，最终文件 ${control.finalFileAllThree}/${mentor.inPlace.length}。较早发行包单独复核，迁移保真 4/4、首次写入 0/4、最终文件 1/4。`
     : '逐次核对实际请求、首个编辑写入的文稿及任务结束后的文件。';
   const range=(rows:any[],key:string)=>[Math.min(...rows.map(r=>r[key])),Math.max(...rows.map(r=>r[key]))].map(n=>n.toLocaleString('en-US')).join('–');
   const harnessGrid = matrix.harnesses.map((source: any) => [source.label, ...matrix.harnesses.map((target: any) => {

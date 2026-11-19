@@ -23,3 +23,15 @@ test('release includes independently installed archive and complete source, test
   delete release.sourceHashes['test/workflow.test.ts'];
   expect(()=>validateRelease(release,transport,root)).toThrow();
 });
+
+test('launch documentation can change while the measured mentor runtime is pinned byte for byte', async()=>{
+  const {validateMentorRuntime}=await import('../benchmark/capabilities/release-check.ts');
+  const file=(name:string)=>JSON.parse(readFileSync(join(root,'benchmark/capabilities',name+'.json'),'utf8'));
+  const mentor=file('mentor-live'),release=file('v1-release');
+  validateMentorRuntime(mentor,release,root);
+  for(const path of ['lib/pi.js','integrations/dsh/cordis.patch.yml','src/cli.ts','examples/unknown-entry.ts']){
+    const changed={...release,releaseFiles:{...release.releaseFiles,[path]:'a'.repeat(64)}};
+    expect(()=>validateMentorRuntime(mentor,changed,root)).toThrow('Mentor cohort runtime drift');
+  }
+  expect(()=>validateMentorRuntime({...mentor,releaseSha256:'0'.repeat(64)},release,root)).toThrow('Wrong archive');
+});
