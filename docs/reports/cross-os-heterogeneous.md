@@ -17,7 +17,7 @@ The target starts through the installed Pi or DSH plugin, or through the officia
 | macOS x64 | Linux x64 | Pi → DSH or Codex, DSH → Pi or Codex, Codex → Pi or DSH | 9 | 18 |
 | Linux x64 | macOS x64 | Pi → DSH or Codex, DSH → Pi or Codex, Codex → Pi or DSH | 9 | 18 |
 
-All 36 continuations passed with the same Agent Go 1.0.0 package on both hosts. The base images required 1,060,885–1,097,999 object bytes. Appending two turns added 8,721–30,534 object bytes. Repeating the Registry or SSH transfer sent zero object bytes. Across the six Registry runs, each server received and returned 1,073,081–1,128,533 object bytes per run, including both checkpoints. The six full bundle files occupied 1,062,847–1,100,068 bytes each. Their incremental bundles occupied 9,521–31,335 bytes, including archive framing.
+All 36 continuations passed with the same Agent Go 1.0.0 archive on both hosts (`b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850`). The base images required 1,060,885–1,097,999 object bytes. Appending two turns added 8,719–30,534 object bytes. Repeating the Registry or SSH transfer sent zero object bytes. Across the six Registry runs, each server received and returned 1,073,079–1,128,533 object bytes per run, including both checkpoints. The six full bundle files occupied 1,062,847–1,100,068 bytes each. Their incremental bundles occupied 9,519–31,335 bytes, including archive framing.
 
 macOS resolved an alternate-case spelling of the instruction file and Linux required its exact spelling. Both preserved the stored filename.
 
