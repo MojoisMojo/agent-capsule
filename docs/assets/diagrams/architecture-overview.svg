@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="600" viewBox="0 0 1080 600" role="img" aria-labelledby="title desc">
+  <title id="title">Agent Image v1 capture, content-addressed storage and native restoration</title>
+  <desc id="desc">A skill declares instructions like a Dockerfile. Agent Go saves a running session, including feedback and Git state. Four logical groups share a SHA-256 object store. The receiver restores native records on the same harness or rewrites the prompt view, tool calls and results for a different harness. Pi, DeepSeek Harness and Codex CLI can resume the result.</desc>
+  <style>
+    :root{--ground:#0A0C10;--panel:#11151C;--edge:#21262D;--wire:#484F58;--fg:#F0F6FC;--body:#A9B4C0;--brand:#2DD4BF;--storage:#8DB7FF;--storage-line:#3B82F6;--rewrite:#F59E0B;--dot:#10B981}
+    @media(prefers-color-scheme:light){:root{--ground:#fff;--panel:#F5F7FA;--edge:#CCD4DB;--wire:#8493A1;--fg:#11151C;--body:#485464;--brand:#005948;--storage:#24489C;--storage-line:#3B82F6;--rewrite:#793C00;--dot:#10B981}}
+    text{font-family:"JetBrains Mono",SFMono-Regular,Menlo,monospace;fill:var(--fg)}
+    .title,.subhead{font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-weight:700}.title{font-size:32px}.subhead{font-size:21px}
+    .label{font-size:14px;letter-spacing:1px;fill:var(--body)}.small{font-size:15px;fill:var(--body)}.name{font-size:17px;font-weight:600}
+    .brand{fill:var(--brand)}.storage{fill:var(--storage)}.rewrite{fill:var(--rewrite)}
+    .box{fill:var(--panel);stroke:var(--edge)}.ground{fill:var(--ground);stroke:var(--edge)}.rule{stroke:var(--edge)}
+    .wire{stroke:var(--wire);fill:none;stroke-width:1.5}.flow{stroke:var(--brand);fill:none;stroke-width:1.5}
+  </style>
+  <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1l5 3-5 3" fill="none" stroke="var(--brand)" stroke-width="1.2"/></marker></defs>
+  <rect x=".5" y=".5" width="1079" height="599" rx="6" class="ground"/>
+  <text x="28" y="50" class="title">Inside an Agent Image</text>
+  <text x="1052" y="45" text-anchor="end" class="label">FORMAT v1 / SHA-256 CAS</text>
+  <path d="M28 68h1024" class="rule"/>
+  <text x="28" y="102" class="label">CAPTURE</text><text x="310" y="102" class="label">IMAGE OBJECT GRAPH</text><text x="752" y="102" class="label">RESTORE</text>
+  <rect x="28.5" y="122.5" width="241" height="126" rx="3" class="box"/>
+  <text x="45" y="150" class="small">Static declaration</text>
+  <text x="45" y="181" class="name">SKILL.md / prompt</text>
+  <text x="45" y="212" class="small">Like a Dockerfile</text>
+  <text x="45" y="234" class="small">Authored instructions</text>
+  <rect x="28.5" y="266.5" width="241" height="182" rx="3" class="box"/>
+  <rect x="28" y="267" width="3" height="181" fill="var(--dot)"/>
+  <text x="45" y="295" class="small">Session checkpoint</text>
+  <text x="45" y="326" class="name brand">agent-go save</text>
+  <text x="45" y="357" class="small">Like docker commit</text>
+  <text x="45" y="382" class="small">Feedback, tools, edits</text>
+  <path d="M45 399h204" class="rule"/>
+  <text x="45" y="428" class="small" style="font-size:14px">agent-go push ≈ git push</text>
+  <path d="M270 351h38" class="flow" marker-end="url(#arrow)"/>
+  <rect x="310.5" y="122.5" width="392" height="326" rx="3" class="box"/>
+  <text x="328" y="154" class="subhead">Four logical state groups</text>
+  <path d="M328 169h355M328 225h355M328 281h355M328 337h355" class="rule"/>
+  <text x="328" y="194" class="name storage">L0</text><text x="366" y="195" class="name">System &amp; skills</text>
+  <text x="366" y="216" class="small">Effective prompt and resources</text>
+  <text x="328" y="250" class="name storage">L1</text><text x="366" y="251" class="name">Git-aware workspace</text>
+  <text x="366" y="272" class="small">Index, worktree, Gear CDC chunks</text>
+  <text x="328" y="306" class="name storage">L2</text><text x="366" y="307" class="name">Memory &amp; policy</text>
+  <text x="366" y="328" class="small">Captured files and path decisions</text>
+  <text x="328" y="363" class="name storage">L3</text><text x="366" y="364" class="name">Dual session plane</text>
+  <path d="M369 376v40h11m-11-26h11" class="wire"/>
+  <text x="389" y="395" class="small">Native session log</text>
+  <text x="389" y="422" class="small">Canonical prompt view</text>
+  <path d="M703 351h22V183h24m-24 168h24" class="flow"/>
+  <path d="M733 183h16" class="flow" marker-end="url(#arrow)"/><path d="M733 351h16" class="flow" marker-end="url(#arrow)"/>
+  <rect x="752.5" y="122.5" width="299" height="121" rx="3" class="box"/>
+  <text x="770" y="151" class="small">Same harness</text>
+  <text x="770" y="182" class="name">Replay native records</text>
+  <text x="770" y="213" class="small">Rebind paths and identity.</text>
+  <rect x="752.5" y="265.5" width="299" height="183" rx="3" class="box"/>
+  <rect x="752" y="266" width="3" height="182" fill="var(--rewrite)"/>
+  <text x="770" y="295" class="small">Cross-harness</text>
+  <text x="770" y="325" class="name rewrite">Rewrite tool dialects</text>
+  <text x="770" y="354" class="small">apply_patch → write / bash</text>
+  <text x="770" y="378" class="small">edit / write → exec_command</text>
+  <text x="770" y="412" class="small">Pair calls with results.</text>
+  <text x="770" y="435" class="small">Align replay envelopes.</text>
+  <path d="M1052 183h12v278H905" class="flow"/><path d="M905 449v30" class="flow" marker-end="url(#arrow)"/>
+  <rect x="28.5" y="481.5" width="1023" height="80" rx="3" class="box"/>
+  <text x="48" y="515" class="label brand">0 MODEL TOKENS</text><text x="48" y="539" class="small">During migration</text>
+  <path d="M253 497v49M509 497v49M785 497v49" class="rule"/>
+  <text x="381" y="530" text-anchor="middle" class="subhead">Pi</text><text x="647" y="530" text-anchor="middle" class="subhead">DeepSeek Harness</text><text x="917" y="530" text-anchor="middle" class="subhead">Codex CLI</text>
+  <text x="28" y="584" class="small">Each state group reuses immutable objects. A named ref publishes the complete graph.</text>
+</svg>

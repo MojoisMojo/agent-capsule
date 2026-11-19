@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Agent Go</title>
+  <style>:root{--body:#f0f6fc;--route:#2dd4bf}@media(prefers-color-scheme:light){:root{--body:#11151c;--route:#005948}}</style>
+  <path fill="none" stroke="var(--body)" stroke-width="5" stroke-linejoin="miter" d="M30 6 7 19v26l23 13 11-6.4M7 19l23 13 12-7m-12 7v26"/>
+  <path fill="none" stroke="var(--route)" stroke-width="5" stroke-linejoin="miter" d="M27 20h16l10-10m-11 0h11v11M41 38h15m-7-7 7 7-7 7"/>
+</svg>

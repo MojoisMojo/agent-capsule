@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="628" viewBox="0 0 1080 628" role="img" aria-labelledby="title desc">
+  <title id="title">Measured costs and tested migration routes</title>
+  <desc id="desc">The registry sent six objects totaling 19,540 bytes after two appended turns, and 20,184 bytes including request control data. Capture reached approximately 225 MiB peak sampled process-tree RSS with a 1 GiB high-entropy file and 2,000 turns. Across Pi, DeepSeek Harness and Codex CLI, replay passed 90 out of 90 and live continuation passed 9 out of 9. All 36 two-host scripted continuations ran the destination's native tool. Migration used zero model tokens.</desc>
+  <style>
+    :root{--ground:#0A0C10;--panel:#11151C;--edge:#21262D;--wire:#484F58;--fg:#F0F6FC;--body:#A9B4C0;--brand:#2DD4BF;--storage:#8DB7FF;--bar:#3B82F6;--amber:#F59E0B}
+    @media(prefers-color-scheme:light){:root{--ground:#FFF;--panel:#F5F7FA;--edge:#CCD4DB;--wire:#8493A1;--fg:#11151C;--body:#485464;--brand:#005948;--storage:#24489C;--bar:#3B82F6;--amber:#793C00}}
+    text{font-family:"JetBrains Mono",SFMono-Regular,Menlo,monospace;fill:var(--fg)}
+    .title,.metric,.cardname{font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-weight:700}.title{font-size:31px}.metric{font-size:38px}.cardname{font-size:21px}
+    .body,.small,.label{fill:var(--body)}.body{font-size:16px}.small{font-size:15px}.label{font-size:14px;letter-spacing:1px}
+    .brand{fill:var(--brand)}.blue{fill:var(--storage)}.amber{fill:var(--amber)}.box{fill:var(--panel);stroke:var(--edge)}.rule{stroke:var(--edge)}.grid{stroke:var(--wire);stroke-dasharray:2 5}.bar{fill:var(--bar)}
+  </style>
+  <rect x=".5" y=".5" width="1079" height="627" rx="6" fill="var(--ground)" stroke="var(--edge)"/>
+  <text x="28" y="50" class="title">Migration on the wire and in memory</text>
+  <text x="1052" y="45" text-anchor="end" class="label">MEASURED ON x64</text>
+  <path d="M28 68h1024" class="rule"/>
+
+  <rect x="28.5" y="91.5" width="385" height="132" rx="3" class="box"/>
+  <text x="47" y="119" class="label">MIGRATION COST</text>
+  <text x="47" y="165" class="metric brand">0 LLM tokens</text>
+  <text x="47" y="200" class="small">Capture, transport and restore.</text>
+
+  <rect x="28.5" y="240.5" width="385" height="164" rx="3" class="box"/>
+  <text x="47" y="270" class="label">INCREMENTAL REGISTRY PUSH</text>
+  <text x="47" y="313" class="metric blue">19.5 kB</text>
+  <text x="47" y="342" class="small">6 objects · 19,540 payload bytes</text>
+  <text x="47" y="366" class="small">20,184 B total HTTP request bodies</text>
+  <text x="47" y="390" class="small">64 MiB file · 128 turns + 2</text>
+
+  <rect x="430.5" y="91.5" width="621" height="313" rx="3" class="box"/>
+  <text x="451" y="119" class="label">PROCESS-TREE RSS / SAMPLED EVERY 25 ms</text>
+  <text x="451" y="165" class="metric">225 MiB</text>
+  <text x="451" y="193" class="small">Peak capture · 1 GiB high-entropy file</text>
+  <text x="451" y="216" class="small">2,000 turns · 410,603,532 B native log</text>
+  <path d="M537.5 245v111m184-111v111m184-111v111" class="grid" fill="none"/>
+  <text x="451" y="266" class="body">save</text><rect x="538" y="251" width="323" height="15" class="bar"/><rect x="869" y="249" width="83" height="22" fill="var(--panel)"/><text x="873" y="266" class="small">225 MiB</text>
+  <text x="451" y="305" class="body">sync</text><rect x="538" y="290" width="167" height="15" class="bar"/><rect x="713" y="288" width="83" height="22" fill="var(--panel)"/><text x="717" y="305" class="small">116 MiB</text>
+  <text x="451" y="344" class="body">load</text><rect x="538" y="329" width="204" height="15" class="bar"/><text x="754" y="344" class="small">142 MiB</text>
+  <path d="M537 356h369" class="rule"/><text x="538" y="380" class="small" text-anchor="middle">0</text><text x="721" y="380" class="small" text-anchor="middle">128</text><text x="906" y="380" class="small" text-anchor="middle">256 MiB</text>
+
+  <text x="28" y="443" class="label">NATIVE TOOL CONTINUATION</text>
+  <rect x="28.5" y="458.5" width="1023" height="143" rx="3" class="box"/>
+  <path d="M364.5 478v103M691.5 478v103" class="rule"/>
+  <text x="47" y="508" class="metric">90 / 90</text><text x="47" y="540" class="cardname">Coding replay</text><text x="47" y="570" class="small">10 tasks × 9 harness routes</text>
+  <text x="383" y="508" class="metric">9 / 9</text><text x="383" y="540" class="cardname">Live coding</text><text x="383" y="570" class="small">1 task × 9 harness routes</text>
+  <text x="711" y="508" class="metric brand">36 / 36</text><text x="711" y="540" class="cardname">macOS ↔ Linux</text><text x="711" y="568" class="small">Cross-harness · 3 transports</text><text x="711" y="588" class="small">Scripted HTTP · native tools</text>
+</svg>
