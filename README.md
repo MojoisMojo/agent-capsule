@@ -9,7 +9,10 @@
   <p><a href="docs/product/index.html">Product page</a> · <a href="docs/MIGRATION-MATRIX.md">Capability matrix</a> · <a href="docs/REGISTRY-PROTOCOL-V1.md">Registry protocol</a> · <a href="docs/BUILTIN-TOOL-DIALECTS.md">Tool dialects</a></p>
 </div>
 
-<p align="center"><img src="docs/assets/demos/demo-hero-relay.svg" width="880" alt="Terminal replay of a Codex patch, a Pi edit and the final DSH test run"></p>
+<p align="center"><picture>
+  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-hero-relay-compact.svg">
+  <img src="docs/assets/demos/demo-hero-relay.svg" width="880" alt="Terminal replay of a Codex patch, a Pi edit and the final DSH test run">
+</picture></p>
 
 ## Why Agent Go?
 
@@ -44,7 +47,10 @@ agent-go pull checkpoint --from "$REGISTRY" --store "$DEMO/received" --ref check
 agent-go load checkpoint --store "$DEMO/received" --into "$DEMO/desk" --target pi
 ```
 
-![Incremental workspace transfer and receiver restore](docs/assets/demos/demo-cross-device-sync.svg)
+<p align="center"><picture>
+  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-cross-device-sync-compact.svg">
+  <img src="docs/assets/demos/demo-cross-device-sync.svg" width="880" alt="Incremental workspace transfer and receiver restore">
+</picture></p>
 
 For direct transfer, use an `ssh://user@host/absolute/store` destination with `sync` or `migrate`. For offline delivery, create one `.agb` file, optionally relative to a base the receiver already holds. [Terminal transcript](docs/assets/demos/README.md#cross-device-sync) · [Registry, SSH and bundle protocol](docs/REGISTRY-PROTOCOL-V1.md)
 
@@ -58,7 +64,10 @@ agent-go audit-share teaching --store "$DEMO/store"
 agent-go bundle create teaching --store "$DEMO/store" --public -o "$DEMO/teaching.agb"
 ```
 
-![Selecting a teaching turn, auditing its closure and attaching to an existing paper](docs/assets/demos/demo-mentor-distill.svg)
+<p align="center"><picture>
+  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-mentor-distill-compact.svg">
+  <img src="docs/assets/demos/demo-mentor-distill.svg" width="880" alt="Selecting a teaching turn, auditing its closure and attaching to an existing paper">
+</picture></p>
 
 The recipient imports the bundle and attaches it to an existing project. Attachment creates a new session identity. The default conflict policy stops before overwriting an existing file. The public gate also accepts a private deny-list for manuscript phrases. [Terminal transcript](docs/assets/demos/README.md#mentor-distillation) · [Distillation, audit and attach](docs/WORKFLOW-SHARING.md)
 

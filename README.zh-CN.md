@@ -9,7 +9,10 @@
   <p><a href="docs/product/index.html">产品主页</a> · <a href="docs/MIGRATION-MATRIX.md">能力矩阵</a> · <a href="docs/REGISTRY-PROTOCOL-V1.md">分发协议</a> · <a href="docs/BUILTIN-TOOL-DIALECTS.md">工具方言</a></p>
 </div>
 
-<p align="center"><img src="docs/assets/demos/demo-hero-relay.svg" width="880" alt="三棒接力终端实录：Codex 修复并暂存，Pi 编辑代码，DSH 运行测试"></p>
+<p align="center"><picture>
+  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-hero-relay-compact.svg">
+  <img src="docs/assets/demos/demo-hero-relay.svg" width="880" alt="三棒接力终端实录：Codex 修复并暂存，Pi 编辑代码，DSH 运行测试">
+</picture></p>
 
 ## 为什么需要 Agent Go？
 
@@ -44,7 +47,10 @@ agent-go pull checkpoint --from "$REGISTRY" --store "$DEMO/received" --ref check
 agent-go load checkpoint --store "$DEMO/received" --into "$DEMO/desk" --target pi
 ```
 
-![增量传输工作区，在接收端恢复会话](docs/assets/demos/demo-cross-device-sync.svg)
+<p align="center"><picture>
+  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-cross-device-sync-compact.svg">
+  <img src="docs/assets/demos/demo-cross-device-sync.svg" width="880" alt="增量传输工作区，在接收端恢复会话">
+</picture></p>
 
 两台机器可以通过 SSH 直连，向 `sync` 或 `migrate` 提供 `ssh://user@host/absolute/store` 即可。离线时可打成单个 `.agb` 文件；接收端已有基线镜像时，也能只发相对基线的增量包。[终端文字稿](docs/assets/demos/README.md#cross-device-sync) · [Registry、SSH 和离线包协议](docs/REGISTRY-PROTOCOL-V1.md)
 
@@ -58,7 +64,10 @@ agent-go audit-share teaching --store "$DEMO/store"
 agent-go bundle create teaching --store "$DEMO/store" --public -o "$DEMO/teaching.agb"
 ```
 
-![选取教学轮次，审计镜像，并挂载到学生已有的论文目录](docs/assets/demos/demo-mentor-distill.svg)
+<p align="center"><picture>
+  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-mentor-distill-compact.svg">
+  <img src="docs/assets/demos/demo-mentor-distill.svg" width="880" alt="选取教学轮次，审计镜像，并挂载到学生已有的论文目录">
+</picture></p>
 
 学生导入包后，可以直接挂载到自己正在写的论文目录。每次挂载都创建新会话身份；默认遇到已有同名文件就停止。公开分享前还可以加入私稿词表，检查具体句子是否残留。[终端文字稿](docs/assets/demos/README.md#mentor-distillation) · [提炼、审计和安全挂载](docs/WORKFLOW-SHARING.md)
 
