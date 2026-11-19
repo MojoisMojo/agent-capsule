@@ -14,12 +14,17 @@ function localLinks(source: string) {
 }
 
 test('the two README entries and the offline site resolve their local launch assets and documents', () => {
-  for (const page of ['README.md', 'README.zh-CN.md', 'docs/product/index.html', 'docs/index.html']) {
+  for (const page of ['README.md', 'README.zh-CN.md', 'docs/product/index.html', 'docs/product/reference.html', 'docs/index.html']) {
     const source = read(page);
     const links = localLinks(source);
     expect(links.length).toBeGreaterThan(0);
     for (const link of links) {
-      expect(existsSync(resolve(project, dirname(page), decodeURIComponent(link.split('#')[0]))), page + ' ' + link).toBe(true);
+      const [file, fragment] = link.split('#');
+      const destination = resolve(project, dirname(page), decodeURIComponent(file));
+      expect(existsSync(destination), page + ' ' + link).toBe(true);
+      if (fragment && file.endsWith('.html')) {
+        expect(readFileSync(destination, 'utf8'), page + ' ' + link).toContain('id="' + fragment + '"');
+      }
     }
     if (page.startsWith('README')) {
       expect(source.split('\n')[0]).toBe('[English](README.md) | [简体中文](README.zh-CN.md)');
