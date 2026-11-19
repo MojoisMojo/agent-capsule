@@ -6,3 +6,5 @@
 /node_modules/
 /dist/
 .taste-skill/
+__pycache__/
+*.py[cod]
