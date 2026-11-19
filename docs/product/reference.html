@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="The storage, tool translation, transport and workflow-sharing contracts behind Agent Go, with scoped measurements from the release benchmarks.">
+  <title>Engineering reference · Agent Go</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/logo-mark.svg">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="reference.css">
+</head>
+<body class="reference">
+  <a class="skip" href="#main">Skip to reference</a>
+  <header class="mast">
+    <div class="shell header-row">
+      <a class="wordmark" href="index.html"><img src="../assets/logo-mark.svg" width="32" height="32" alt="">Agent Go</a>
+      <a class="home-link" href="index.html">Project overview <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main id="main" class="reading">
+    <h1>Engineering reference</h1>
+    <p class="intro-copy">What a checkpoint preserves, how a receiver opens it, and what the release benchmarks measured.</p>
+    <nav class="toc" aria-label="Reference sections">
+      <a href="#matrix">Tested routes</a><a href="#storage">Storage</a><a href="#dialects">Tool dialects</a>
+      <a href="#registry">Registry</a><a href="#sharing">Sharing</a><a href="#mentor">Mentor study</a>
+    </nav>
+    <section id="matrix" aria-labelledby="matrix-title">
+      <h2 id="matrix-title">Tested routes</h2>
+      <p>Pi 1.5.2, DeepSeek Harness 0.2.2-rc.3 and Codex CLI 0.135.0 form nine ordered source–target pairs. The three same-harness routes restore native history. The six cross-harness routes translate the effective history into the target format.</p>
+      <dl class="facts">
+        <div><dt>90 / 90</dt><dd>Ten coding tasks on all nine routes with a scripted provider. The native harness executed the tools.</dd></div>
+        <div><dt>9 / 9</dt><dd>One coding task on all nine routes with a live model. All 24 first-batch tool calls matched the destination schemas.</dd></div>
+        <div><dt>36 / 36</dt><dd>Cross-harness continuations between macOS x64 and Linux x64, in both directions over Registry, SSH and offline bundles. Requests used a scripted loopback provider.</dd></div>
+      </dl>
+      <p class="sources"><a href="index.html#matrix">Route table</a> · <a href="../reports/cross-os-heterogeneous.md" download>Download cross-OS report (.md)</a> · <a href="../reports/darwin-arm64-artifacts.json">Apple Silicon binary inspection (.json)</a></p>
+    </section>
+    <section id="storage" aria-labelledby="storage-title">
+      <h2 id="storage-title">Streaming storage</h2>
+      <p>Agent Go keeps ordered chunks for each captured file. Gear content-defined boundaries let unchanged regions retain their IDs after earlier bytes move. The Git plane captures the index, objects and refs together with the worktree. A second plane holds native session records and a canonical prompt view.</p>
+      <dl class="facts">
+        <div><dt>224.95 MiB</dt><dd>Peak sampled process-tree RSS for Pi capture on macOS x64. This run combined a 1 GiB high-entropy file with 2,000 turns in a 410,603,532-byte native log. Sampling interval was 25 ms.</dd></div>
+      </dl>
+      <p>Path policy marks workspace files <code>keep</code>, <code>rebuild</code>, <code>reference</code> or <code>omit</code>. The recovery receipt carries the declared rebuild contract. A caller can explicitly request a sandboxed rebuild and verify its output hashes.</p>
+      <p class="sources"><a href="../assets/diagrams/architecture-overview.svg">Image architecture</a> · <a href="../STREAMING-ENGINE.md" download>Download storage report (.md)</a></p>
+    </section>
+    <section id="dialects" aria-labelledby="dialects-title">
+      <h2 id="dialects-title">Native tool dialects</h2>
+      <p>The receiver advertises its own tools. Agent Go rewrites supported historical calls and their paired results to match that vocabulary while preserving the original order. The handoff records changes for the next turn.</p>
+      <dl class="contracts">
+        <div><dt>Codex patch → Pi or DSH</dt><dd>A single-file addition can become a native write. A compound patch stays one ordered shell operation, preserving the original call ID and group result.</dd></div>
+        <div><dt>Pi or DSH → Codex</dt><dd>File and shell histories can be expressed through Codex <code>exec_command</code>. Reasoning items and replay envelopes follow the receiving format.</dd></div>
+        <div><dt>Host-specific tools</dt><dd>Task state can become target-visible context. An unavailable historical tool remains readable and its changed availability is recorded in the recovery audit.</dd></div>
+      </dl>
+      <p class="sources"><a href="../BUILTIN-TOOL-DIALECTS.md" download>Download tool schemas and mapping contracts (.md)</a></p>
+    </section>
+    <section id="registry" aria-labelledby="registry-title">
+      <h2 id="registry-title">Registry protocol v1</h2>
+      <p>A ref names an immutable SHA-256 image root. The sender offers batches of object IDs and uploads the receiver’s missing objects. The receiver verifies each digest and validates the reachable graph. It publishes the new ref atomically after checking the expected previous root.</p>
+      <dl class="facts">
+        <div><dt>19,540 B</dt><dd>Six additional object payloads after two more turns in a 128-turn session with a 64 MiB file. HTTP request bodies totaled 20,184 bytes including negotiation. A repeated push transferred zero object bytes.</dd></div>
+      </dl>
+      <p>SSH uses a framed stream between peers. A full <code>.agb</code> archive carries the complete closure. A base-relative bundle carries the objects absent from its declared base.</p>
+      <p class="sources"><a href="../REGISTRY-PROTOCOL-V1.md" download>Download endpoints and framing (.md)</a></p>
+    </section>
+    <section id="sharing" aria-labelledby="sharing-title">
+      <h2 id="sharing-title">Distill, audit, attach</h2>
+      <ol class="steps">
+        <li><strong>Choose what travels.</strong> <code>distill</code> selects a branch and teaching turns. The default skeleton contains project instructions, project skills and explicitly included files.</li>
+        <li><strong>Inspect the release.</strong> <code>audit-share</code> scans reachable objects for risk patterns and caller-supplied deny terms. Public pushes and public bundles enforce this check.</li>
+        <li><strong>Join an existing project.</strong> <code>load --attach</code> gives the receiver a fresh session identity. The default conflict policy stops on a collision. The recovery receipt lists installed, backed-up or skipped paths.</li>
+      </ol>
+      <p class="sources"><a href="../WORKFLOW-SHARING.md" download>Download selection and conflict rules (.md)</a></p>
+    </section>
+    <section id="mentor" aria-labelledby="mentor-title">
+      <h2 id="mentor-title">Did the writing rules survive?</h2>
+      <p>A mentor taught three rules through conversation. The student attached a distilled Pi session to a different manuscript in DSH. A second group performed the same edit in DSH without moving sessions. The experiment checked the request sent to the provider and the first edited file independently.</p>
+      <table class="study">
+        <caption>Live cohort · build c9b50a88</caption>
+        <thead><tr><th scope="col">Observation</th><th scope="col">Pi → DSH</th><th scope="col">In-place DSH</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">First request retained all three rules</th><td>4 / 4</td><td>2 / 2</td></tr>
+          <tr><th scope="row">First edit followed all three</th><td>3 / 4</td><td>1 / 2</td></tr>
+          <tr><th scope="row">Student’s original text preserved</th><td>4 / 4</td><td>2 / 2</td></tr>
+        </tbody>
+      </table>
+      <p>The same required term was missing from one migrated first edit and one control first edit. The full report retains the earlier cohort and scores final file bytes separately from the assistant’s chat reply.</p>
+      <p class="sources"><a href="../reports/mentor-adherence.md" download>Download observations for both cohorts (.md)</a></p>
+    </section>
+  </main>
+</body>
+</html>

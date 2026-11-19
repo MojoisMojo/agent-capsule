@@ -1,0 +1,34 @@
+.reading{width:min(760px,calc(100% - 40px));margin:0 auto;padding:clamp(40px,7vw,88px) 0}
+.reference .home-link,.toc,.sources,.study caption{font-family:var(--mono)}
+.reference .home-link{font-size:13px;color:var(--body)}
+.reference .home-link span,.reading .sources a,.reading .facts dt{color:var(--brand)}
+.reading h1{font-size:clamp(38px,6vw,68px);line-height:1.04;letter-spacing:-.055em}
+.reading .intro-copy{margin:16px 0 26px;font-size:clamp(17px,2.4vw,21px);max-width:54ch}
+.reading p,.reading dd,.reading li{color:var(--body);line-height:1.58;overflow-wrap:break-word}
+.reading section{padding:clamp(30px,5vw,52px) 0;border-top:1px solid var(--line);scroll-margin-top:12px}
+.reading h2{font-size:clamp(26px,4.5vw,42px);margin-bottom:14px}
+.reading section p+p,.reading dl,.reading ol,.reading table,.reading section .sources{margin-top:16px}
+.reading p{max-width:74ch}
+.reading section .sources{font-size:13px;line-height:1.65}
+.reading .sources a{text-decoration:underline;text-underline-offset:3px}
+.reading .toc{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 30px;font-size:14px}
+.reading .toc a{display:inline-flex;align-items:center;min-height:37px;border-bottom:1px solid var(--brand-line)}
+.reading .facts>div,.reading .contracts>div{display:grid;grid-template-columns:minmax(9ch,1fr) minmax(0,3.25fr);gap:15px;padding:12px 0;border-top:1px solid var(--line)}
+.reading .contracts>div{grid-template-columns:minmax(14ch,1fr) minmax(0,2.4fr)}
+.reading dt{font-weight:640}
+.reading .facts dt{font:600 clamp(18px,3.2vw,24px)/1.5 var(--mono);letter-spacing:-.04em}
+.reading .steps{padding-left:1.3em}
+.reading .steps li{margin-top:10px;padding-left:4px}
+.reading .steps strong,.reading code{color:var(--heading)}
+.reading code{white-space:nowrap}
+.reading .study + p{margin-top:14px}
+.reading .study{font-family:var(--sans);font-size:15px;table-layout:fixed}
+.reading .study th:first-child{width:54%;text-align:left}
+.reading .study td,.reading .study th{padding:10px;vertical-align:top}
+.reading .study td{color:var(--brand);font:600 15px/1.4 var(--mono)}
+@media(max-width:520px){
+  .reading .facts>div,.reading .contracts>div{display:block}
+  .reading dd{margin-top:3px}
+  .reading .study{font-size:14px}
+  .reading .study td,.reading .study th{padding:8px 5px}
+}
