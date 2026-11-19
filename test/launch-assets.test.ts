@@ -1,4 +1,5 @@
 import {expect, test} from 'bun:test';
+import {createHash} from 'node:crypto';
 import {existsSync, readFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 
@@ -51,4 +52,23 @@ test('all three terminal recordings ship as portable dual-theme vector animation
     expect(svg).toContain('prefers-color-scheme');
     expect(svg).not.toMatch(/<(?:image|foreignObject|script)\b/i);
   }
+});
+
+test('the three recording receipts identify their capture sources and the exact byte counters', () => {
+  const captures: {file: string; provenance: {sourceSha256: Record<string, string>}; receipts: any}[] =
+    JSON.parse(read('docs/assets/demos/recordings.json'));
+  expect(captures.map(item => item.file).sort()).toEqual(recordings.map(stem => stem + '.svg').sort());
+  for (const {provenance} of captures) {
+    expect(Object.keys(provenance.sourceSha256).length).toBeGreaterThan(0);
+    for (const [name, sha] of Object.entries(provenance.sourceSha256)) {
+      expect(createHash('sha256').update(readFileSync(resolve(project, name))).digest('hex'), name).toBe(sha);
+    }
+  }
+  const receipt = (file: string) => captures.find(c => c.file === file + '.svg')!.receipts;
+  expect(receipt('demo-hero-relay').migrationModelCalls).toEqual([0, 0]);
+  expect(receipt('demo-mentor-distill').migrationModelCalls).toBe(0);
+  const wire = receipt('demo-cross-device-sync').serverDelta;
+  expect(wire.uploadedObjects).toBeGreaterThan(0);
+  expect(wire.uploadedObjectBytes).toBeLessThan(2 ** 30);
+  expect(wire.requestControlBytes).toBeGreaterThan(0);
 });
