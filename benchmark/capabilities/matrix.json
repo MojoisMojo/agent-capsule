@@ -106,7 +106,7 @@
     },
     "heterogeneousOS": {
       "path": "benchmark/capabilities/heterogeneous-os.json",
-      "sha256": "c4c7dac80a46fa909178a212c34f38c1c0ec3d420717c62cbfe81604e4164c15"
+      "sha256": "4b581c4eecd79a9171b259eff84681414dc4cf1b18f7a74dc5e779c5851ebd4b"
     },
     "threeHarnessCoding": {
       "path": "benchmark/capabilities/three-harness-coding.json",
@@ -118,7 +118,7 @@
     },
     "releaseV1": {
       "path": "benchmark/capabilities/v1-release.json",
-      "sha256": "049751311f7101c62ec485fdced5cefaffd4aa8bc589fbf5bc7ed338730c3820"
+      "sha256": "9dd7c606d8cb451cb43763b08f6a7b2a1726b7b855de2116015ebd3848a9f83d"
     },
     "mentor65325b92": {
       "path": "benchmark/capabilities/mentor-65325b92.json",
