@@ -69,7 +69,7 @@
     },
     "nativeAttempts": {
       "path": "benchmark/capabilities/native-attempts.json",
-      "sha256": "421bc69a878957baabf0f12c71fe279be3a99f71526466df340ca5c10182ae5a"
+      "sha256": "8dc2e2be34feae5a033f52d7a46e5cc6ce47d0111c95d7be6416a77fe875325a"
     },
     "currentReplay": {
       "path": "benchmark/results/replay-native-tools.json",

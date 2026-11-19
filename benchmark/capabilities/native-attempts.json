@@ -5,7 +5,6 @@
   "attempts": [
     {
       "runId": "native-replay-1794963460686-51ffedd3",
-      "rawDirectory": ".local-output/native-coding-exploration/native-replay-1794963460686-51ffedd3",
       "reportAvailable": true,
       "rawReportSha256": "018b192fe2217c84e1d295dcc8c6c35279b76a07278eacfa249996a4eec573b0",
       "mode": "replay",
@@ -62,7 +61,6 @@
     },
     {
       "runId": "native-replay-1794963512101-f0358893",
-      "rawDirectory": ".local-output/native-coding-exploration/native-replay-1794963512101-f0358893",
       "reportAvailable": true,
       "rawReportSha256": "327cf34e328b0d155189f1c646b788e3a87519eec10ea799853c9c4d98905714",
       "mode": "replay",
@@ -115,7 +113,6 @@
     },
     {
       "runId": "native-replay-1794963796083-70e4c09b",
-      "rawDirectory": ".local-output/native-coding-exploration/native-replay-1794963796083-70e4c09b",
       "reportAvailable": true,
       "rawReportSha256": "cb8be151286608b73947f081d8549d5450a0d22bebd216cebb7ee7925dfec4b7",
       "mode": "replay",
@@ -168,7 +165,6 @@
     },
     {
       "runId": "native-replay-1794963883669-29c746dc",
-      "rawDirectory": ".local-output/native-coding-exploration/native-replay-1794963883669-29c746dc",
       "reportAvailable": true,
       "rawReportSha256": "08d356ab02a6e265c81cfbbcf775c63f9aaf35ce7a1ba5335dc41ff7f3dfbe62",
       "mode": "replay",
@@ -221,7 +217,6 @@
     },
     {
       "runId": "native-replay-1794964249119-ef912db5",
-      "rawDirectory": ".local-output/native-coding-exploration/native-replay-1794964249119-ef912db5",
       "reportAvailable": true,
       "rawReportSha256": "da6f09c243a810bc19d53d01b019b1e65d271daaa57f6e63a8a9b2480e9edcf8",
       "mode": "replay",
@@ -276,7 +271,6 @@
     },
     {
       "runId": "native-replay-1794965849186-a8a392c0",
-      "rawDirectory": ".local-output/native-coding-replay/native-replay-1794965849186-a8a392c0",
       "reportAvailable": true,
       "rawReportSha256": "bcd0f61d05eaf5a1da2f1ef8fd7280d1ea6c83c78269eec695bf19ef910fc656",
       "mode": "replay",
@@ -332,7 +326,6 @@
     },
     {
       "runId": "native-replay-1794966641138-3a4b42f1",
-      "rawDirectory": ".local-output/native-coding-replay/native-replay-1794966641138-3a4b42f1",
       "reportAvailable": true,
       "rawReportSha256": "d28e9ea38effee537c198d81635c64d0e2406498ea89a764b65dcde6c9f4994a",
       "mode": "replay",
@@ -389,7 +382,6 @@
     },
     {
       "runId": "native-replay-1794967352346-6745c753",
-      "rawDirectory": ".local-output/native-coding-replay/native-replay-1794967352346-6745c753",
       "reportAvailable": true,
       "rawReportSha256": "33bae11e4bdb52286d9f1b0afb30441d61c579b2dfc9b8a6a9127ba40ecc7ab6",
       "mode": "replay",
@@ -446,7 +438,6 @@
     },
     {
       "runId": "native-live-1794963901928-473b0ac5",
-      "rawDirectory": ".local-output/native-coding-live-exploration/native-live-1794963901928-473b0ac5",
       "reportAvailable": true,
       "rawReportSha256": "40e7ceaed381b9c986197de05c6798daf564a187ed01c07ce04f7d24064f9fea",
       "mode": "live",
@@ -499,7 +490,6 @@
     },
     {
       "runId": "native-live-1794965847881-1f4728de",
-      "rawDirectory": ".local-output/native-coding-live-exploration/native-live-1794965847881-1f4728de",
       "reportAvailable": true,
       "rawReportSha256": "7c42dc2eb3546d93d2b682deb9ea0ae009d093e9655b2aed5a329aee95042ca8",
       "mode": "live",
@@ -554,7 +544,8 @@
       "failures": [
         {
           "id": "paths",
-          "error": "Error: Sandbox child failed 1\nWarning: Could not read $PROJECT-dev/AGENTS.md: Error: EPERM: operation not permitted, stat '$PROJECT-dev/AGENTS.md'\nWarning: Could not read $PROJECT-dev/AGENTS.MD: Error: EPERM: operation not permitted, stat '$PROJECT-dev/AGENTS.MD'\nWarning: Could not read $WORKSPACE/AGENTS.md: Error: EPERM: operation not permitted, stat '$WORKSPACE/AGENTS.md'\nWarning: Could not read $WORKSPACE/AGENTS.MD: Error: EPERM: operation not permitted, stat '$WORKSPACE/AGENTS.MD'\n75 |     assert(existsSync(join(cwd,'tests/regression.test.mjs')),'New regression test missing');\n76 |     const test=execFileSync(process.execPath,['--no-env-file','test'],{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']});\n77 |     testOutput=test;\n78 |     testsPassed=true;\n79 |     assert.deepEqual(staged,[corePath(task)]);\n80 |     assert.deepEqual(worktree,[helperPath(task)]);\n                ^\nAssertionError: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    'lib/paths/format.mjs',\n+   'src/paths/core.mjs'\n  ]\n\n generatedMessage: true,\n     actual: [ \"lib/paths/format.mjs\", \"src/paths/core.mjs\" ],\n   expected: [ \"lib/paths/format.mjs\" ],\n   operator: \"deepStrictEqual\",\n       diff: \"simple\",\n       code: \"ERR_ASSERTION\"\n\n      at $PROJECT/benchmark/native-coding/worker.ts:80:12\n\nBun v1.4.4 (macOS x64)\n\n"
+          "error": "Error: Sandbox child failed 1",
+          "rawErrorSha256": "70b1e3ad3dd5908d88d02f4f1575e1502371a35a167cc2a03bd7154a22177c02"
         },
         {
           "id": "ranges",
@@ -564,7 +555,6 @@
     },
     {
       "runId": "native-live-1794966639849-20f65979",
-      "rawDirectory": ".local-output/native-coding-live-exploration/native-live-1794966639849-20f65979",
       "reportAvailable": true,
       "rawReportSha256": "307f84f66c424b982b3156b6a60fab3e36903a4cdb5b61e81dc3a12f79388acd",
       "mode": "live",
@@ -630,7 +620,6 @@
     },
     {
       "runId": "native-live-1794967349904-0de2fc51",
-      "rawDirectory": ".local-output/native-coding-live-exploration/native-live-1794967349904-0de2fc51",
       "reportAvailable": true,
       "rawReportSha256": "82c3da2af11006736eb38ab5e8792300356aa0bd97d46f13cc28a2fafd3b3165",
       "mode": "live",
@@ -687,37 +676,30 @@
     },
     {
       "runId": "complex-1794964103834",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-1794964103834",
       "reportAvailable": false
     },
     {
       "runId": "complex-1794964168875",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-1794964168875",
       "reportAvailable": false
     },
     {
       "runId": "complex-1794964170222",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-1794964170222",
       "reportAvailable": false
     },
     {
       "runId": "complex-1794964313607",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-1794964313607",
       "reportAvailable": false
     },
     {
       "runId": "complex-1794964506270",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-1794964506270",
       "reportAvailable": false
     },
     {
       "runId": "complex-1794965106804",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-1794965106804",
       "reportAvailable": false
     },
     {
       "runId": "complex-live-1794966642180-2df3fa0a",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-live-1794966642180-2df3fa0a",
       "reportAvailable": true,
       "rawReportSha256": "e5c418dd9c5b13420b56e9fe3713a6bdb887e91f376c549dc39a277f9189a2cf",
       "mode": "live",
@@ -775,17 +757,18 @@
       "failures": [
         {
           "id": "pi",
-          "error": "AssertionError [ERR_ASSERTION]: pi-pi-branch-next-2\nWarning: Could not read $PROJECT-dev/AGENTS.md: Error: EPERM: operation not permitted, stat '$PROJECT-dev/AGENTS.md'\nWarning: Could not read $PROJECT-dev/AGENTS.MD: Error: EPERM: operation not permitted, stat '$PROJECT-dev/AGENTS.MD'\nWarning: Could not read $WORKSPACE/AGENTS.md: Error: EPERM: operation not permitted, stat '$WORKSPACE/AGENTS.md'\nWarning: Could not read $WORKSPACE/AGENTS.MD: Error: EPERM: operation not permitted, stat '$WORKSPACE/AGENTS.MD'\n257 |       ]);\n258 |     }\n259 |     const after=await rt.snapshot();\n260 |     const newCalls=after.calls.slice(before.calls.length);\n261 |     const newResults=after.results.slice(before.results.length);\n262 |     assert(newResults.every((result:any)=>!result.isError),JSON.stringify(newResults.filter((result:any)=>result.isError)));\n          ^\nAssertionError: [{\"id\":\"call_00_r6mHjcMEohYnbQ4msWd59119\",\"name\":\"read\",\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"ENOENT: no such file or directory, access '$PROJECT-dev/.local-output/resources/skills/gamma/SKILL.md'\"}]}]\n generatedMessage: false,\n     actual: false,\n   expected: true,\n   operator: \"==\",\n       diff: \"simple\",\n       code: \"ERR_ASSERTION\"\n\n      at $PROJECT/benchmark/probes/complex-case.ts:262:5\n\nBun v1.4.4 (macOS x64)\n\n\n1 !== 0\n"
+          "error": "AssertionError [ERR_ASSERTION]: pi-pi-branch-next-2",
+          "rawErrorSha256": "8511672a84b58d8d03ca86589329489c2ed33653fcc2d51ea7e4c0ab165d791c"
         },
         {
           "id": "dsh",
-          "error": "AssertionError [ERR_ASSERTION]: dsh-pi-branch-next-2\nWarning: Could not read $PROJECT-dev/AGENTS.md: Error: EPERM: operation not permitted, stat '$PROJECT-dev/AGENTS.md'\nWarning: Could not read $PROJECT-dev/AGENTS.MD: Error: EPERM: operation not permitted, stat '$PROJECT-dev/AGENTS.MD'\nWarning: Could not read $WORKSPACE/AGENTS.md: Error: EPERM: operation not permitted, stat '$WORKSPACE/AGENTS.md'\nWarning: Could not read $WORKSPACE/AGENTS.MD: Error: EPERM: operation not permitted, stat '$WORKSPACE/AGENTS.MD'\n289 |       operations={read:true,nativeEdit:newCalls.some((call:any)=>call.name==='edit'),nativeBash:shells.length>0,testRunner:tested,\n290 |         sourceReadBeforeEdit:sourceRead>=0&&sourceRead<firstEdit,\n291 |         skillClosureTraversed:activated,relativeResourceReads:closure.slice(5).every(file=>reads.has(file)),\n292 |         skillVerifier:verified,gitStagedDiff:commands.some((text:string)=>/\\bgit\\b.*\\bdiff\\b.*(?:--cached|--staged)\\b/.test(text)),\n293 |         gitWorkingDiff:commands.some((text:string)=>/\\bgit\\b.*\\bdiff\\b/.test(text)&&!/(?:--cached|--staged)\\b/.test(text))};\n294 |       assert(Object.values(operations).every(Boolean),`Missing native continuation operations ${JSON.stringify(operations)}`);\n            ^\nAssertionError: Missing native continuation operations {\"read\":true,\"nativeEdit\":true,\"nativeBash\":true,\"testRunner\":true,\"sourceReadBeforeEdit\":false,\"skillClosureTraversed\":true,\"relativeResourceReads\":true,\"skillVerifier\":true,\"gitStagedDiff\":true,\"gitWorkingDiff\":true}\n generatedMessage: false,\n     actual: false,\n   expected: true,\n   operator: \"==\",\n       diff: \"simple\",\n       code: \"ERR_ASSERTION\"\n\n      at $PROJECT/benchmark/probes/complex-case.ts:294:7\n\nBun v1.4.4 (macOS x64)\n\n\n1 !== 0\n"
+          "error": "AssertionError [ERR_ASSERTION]: dsh-pi-branch-next-2",
+          "rawErrorSha256": "db805a21070110b8344b443382e400cf43523cb2ca4262c04900d3ecfd2bdbed"
         }
       ]
     },
     {
       "runId": "complex-live-1794966891121-2f36c838",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-live-1794966891121-2f36c838",
       "reportAvailable": true,
       "rawReportSha256": "ef500cbe94aa0570f6594b2fe68c20b1720e365d2c6de0d24abeb08cee5074a0",
       "mode": "live",
@@ -853,7 +836,6 @@
     },
     {
       "runId": "complex-live-1794967351049-f2a03101",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-live-1794967351049-f2a03101",
       "reportAvailable": true,
       "rawReportSha256": "b2021ffe2f4bb7ad72175c3363ffd03046000afa207ecd29163bcc9fda08cc25",
       "mode": "live",
@@ -916,7 +898,6 @@
     },
     {
       "runId": "complex-live-1794967408505-ccb6550b",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-live-1794967408505-ccb6550b",
       "reportAvailable": true,
       "rawReportSha256": "527d1b17dddbe2a602db8e3cf33fb1ea5eefc409da2ee8fe4fd14a3691e839a3",
       "mode": "live",
@@ -975,7 +956,6 @@
     },
     {
       "runId": "complex-replay-1794965712756-e20c5fdd",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-replay-1794965712756-e20c5fdd",
       "reportAvailable": true,
       "rawReportSha256": "dadee2a62a3fc3e4b82b65081309294e2fef1a06345e06b464e73357f36164ef",
       "mode": "replay",
@@ -1042,7 +1022,6 @@
     },
     {
       "runId": "complex-replay-1794965745509-71ba2e36",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-replay-1794965745509-71ba2e36",
       "reportAvailable": true,
       "rawReportSha256": "93be135ea4a220238b4bbb9232557107a6b8019b3ec2be55e097b7d7fb2489a5",
       "mode": "replay",
@@ -1103,13 +1082,13 @@
         },
         {
           "id": "dsh",
-          "error": "AssertionError [ERR_ASSERTION]: dsh-pi-branch-next-0\nWarning: Could not read $PROJECT-dev/AGENTS.md: Error: EPERM: operation not permitted, stat '$PROJECT-dev/AGENTS.md'\nWarning: Could not read $PROJECT-dev/AGENTS.MD: Error: EPERM: operation not permitted, stat '$PROJECT-dev/AGENTS.MD'\nWarning: Could not read $WORKSPACE/AGENTS.md: Error: EPERM: operation not permitted, stat '$WORKSPACE/AGENTS.md'\nWarning: Could not read $WORKSPACE/AGENTS.MD: Error: EPERM: operation not permitted, stat '$WORKSPACE/AGENTS.MD'\n117 |     assert(!messages.some((text:string)=>text.includes(`Complete CLOSURE-5 repair for branch ${branch}`)),'Another branch Todo leaked into first payload');\n118 |   }\n119 |   let handoffVisible:boolean|null=null;\n120 |   if(job.recovery.handoff){\n121 |     const handoff=messages.find((text:string)=>text.includes('[Agent Go environment handoff]'));\n122 |     assert(handoff?.includes(JSON.stringify(todos(job.branchIndex))),'Persistent handoff Todo missing from the real first payload');\n          ^\nAssertionError: Persistent handoff Todo missing from the real first payload\n generatedMessage: false,\n     actual: undefined,\n   expected: true,\n   operator: \"==\",\n       diff: \"simple\",\n       code: \"ERR_ASSERTION\"\n\n      at checkPayload ($PROJECT/benchmark/probes/complex-case.ts:122:5)\n\nBun v1.4.4 (macOS x64)\n\n\n1 !== 0\n"
+          "error": "AssertionError [ERR_ASSERTION]: dsh-pi-branch-next-0",
+          "rawErrorSha256": "2588a29b757b01da45deb41183ea800ffa1b005c14776ddfd099ecc67a6809bc"
         }
       ]
     },
     {
       "runId": "complex-replay-1794965809170-58ea695f",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-replay-1794965809170-58ea695f",
       "reportAvailable": true,
       "rawReportSha256": "29ee84cbb5808840ca5db3976d57bd276a9c11cc63f226d2f61f8174901bf511",
       "mode": "replay",
@@ -1167,7 +1146,6 @@
     },
     {
       "runId": "complex-replay-1794966038370-e7727c1e",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-replay-1794966038370-e7727c1e",
       "reportAvailable": true,
       "rawReportSha256": "32733946854d4a9580825d44042a116545dc9c6e7a347749b6f2f5c0ab359360",
       "mode": "replay",
@@ -1225,7 +1203,6 @@
     },
     {
       "runId": "complex-replay-1794966643580-e139aea3",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-replay-1794966643580-e139aea3",
       "reportAvailable": true,
       "rawReportSha256": "cef24d8a2990903ff39c9438c5b84457930e5cd2213089756e81ad337ab42126",
       "mode": "replay",
@@ -1284,7 +1261,6 @@
     },
     {
       "runId": "complex-replay-1794966892535-cf8c0c2c",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-replay-1794966892535-cf8c0c2c",
       "reportAvailable": true,
       "rawReportSha256": "3c140a4c7b9c1895a496a12b3098e8e814b9a3e6191ceec0d491f38fbaeaaa73",
       "mode": "replay",
@@ -1343,7 +1319,6 @@
     },
     {
       "runId": "complex-replay-1794967353522-7be5c150",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-replay-1794967353522-7be5c150",
       "reportAvailable": true,
       "rawReportSha256": "183f30a65090b54578392bae5534fd0f1e49c9e574f5ccec035d6cec65001a84",
       "mode": "replay",
@@ -1406,7 +1381,6 @@
     },
     {
       "runId": "complex-replay-1794967409869-f35daa59",
-      "rawDirectory": ".local-output/complex-native-exploration/complex-replay-1794967409869-f35daa59",
       "reportAvailable": true,
       "rawReportSha256": "56266a814ffcedcb7273887ef0d9745ef954ccc950345c2399656a0510d3c378",
       "mode": "replay",
@@ -1465,47 +1439,38 @@
     },
     {
       "runId": "native-commands-long-1794965213534",
-      "rawDirectory": "tmp/native-commands-long-1794965213534",
       "reportAvailable": false
     },
     {
       "runId": "native-commands-long-1794965253214",
-      "rawDirectory": "tmp/native-commands-long-1794965253214",
       "reportAvailable": false
     },
     {
       "runId": "native-commands-long-1794965502098",
-      "rawDirectory": "tmp/native-commands-long-1794965502098",
       "reportAvailable": false
     },
     {
       "runId": "native-commands-long-1794965543117",
-      "rawDirectory": "tmp/native-commands-long-1794965543117",
       "reportAvailable": false
     },
     {
       "runId": "native-commands-long-1794965630278",
-      "rawDirectory": "tmp/native-commands-long-1794965630278",
       "reportAvailable": false
     },
     {
       "runId": "native-commands-long-1794965693296",
-      "rawDirectory": "tmp/native-commands-long-1794965693296",
       "reportAvailable": false
     },
     {
       "runId": "native-commands-long-1794965870505",
-      "rawDirectory": "tmp/native-commands-long-1794965870505",
       "reportAvailable": false
     },
     {
       "runId": "native-commands-long-1794966674565",
-      "rawDirectory": "tmp/native-commands-long-1794966674565",
       "reportAvailable": false
     },
     {
       "runId": "native-commands-long-1794967424584",
-      "rawDirectory": "tmp/native-commands-long-1794967424584",
       "reportAvailable": false
     },
     {
