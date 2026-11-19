@@ -9,7 +9,7 @@ const diagrams = ['architecture-overview', 'benchmark-highlights'];
 
 function localLinks(source: string) {
   const markdown = [...source.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)].map(match => match[1]);
-  const html = [...source.matchAll(/\b(?:href|src)="([^"]+)"/g)].map(match => match[1]);
+  const html = [...source.matchAll(/\b(?:href|src|srcset)="([^"]+)"/g)].map(match => match[1]);
   return [...markdown, ...html].filter(link => !link.startsWith('#') && !/^[a-z]+:/i.test(link));
 }
 
@@ -37,7 +37,7 @@ test('the two README entries and the offline site resolve their local launch ass
 });
 
 test('all three terminal recordings ship as portable dual-theme vector animations under 300 kB', () => {
-  for (const name of recordings) {
+  for (const name of recordings.flatMap(stem => [stem, stem + '-compact'])) {
     const svg = read('docs/assets/demos/' + name + '.svg');
     expect(Buffer.byteLength(svg)).toBeLessThan(300_000);
     expect(svg).toMatch(/<svg\b/);
