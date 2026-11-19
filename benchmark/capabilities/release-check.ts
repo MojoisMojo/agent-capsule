@@ -18,9 +18,13 @@ export function fileDigests(root:string,paths:string[],excluded=new Set<string>(
 }
 
 export function releaseInputs(root:string) {
-  // The matrix and its rendered view reference this manifest. check.ts verifies both separately.
-  return fileDigests(root,['README.md','README.zh-CN.md','LICENSE','package.json','tsconfig.json','bun.lock','src','scripts','test','integrations','lib','docs','benchmark','examples'],
-    new Set(['benchmark/capabilities/matrix.json','benchmark/capabilities/v1-release.json','docs/MIGRATION-MATRIX.md']));
+  // The matrix and its rendered view reference this manifest and are verified separately.
+  const derived = new Set(['benchmark/capabilities/matrix.json', 'benchmark/capabilities/v1-release.json', 'docs/MIGRATION-MATRIX.md']);
+  const roots = ['README.md', 'README.zh-CN.md', 'LICENSE', 'package.json', 'tsconfig.json', 'bun.lock',
+    'src', 'scripts', 'test', 'integrations', 'lib', 'docs', 'benchmark', 'examples'];
+  const names = execFileSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...roots])
+    .toString().split('\0').filter(name => name && !derived.has(name));
+  return fileDigests(root, [...new Set(names)].sort());
 }
 
 export function validateRelease(report:any,distribution:any,root:string) {
