@@ -1,306 +1,136 @@
-# Agent Go
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+<div align="center">
+  <img src="docs/assets/logo-mark.svg" width="64" height="64" alt="">
+  <h1>Agent Go</h1>
+  <p><strong><code>docker commit</code> and <code>git push</code> for stateful AI agents.</strong></p>
+  <p>Take a working session, its tool history and its Git workspace across Codex CLI, Pi and DeepSeek Harness.</p>
+  <p><code>0 migration tokens</code> · <code>SHA-256 / Gear CDC</code> · <code>macOS / Linux</code> · <a href="LICENSE">MIT</a></p>
+  <p><a href="docs/product/index.html">Product page</a> · <a href="docs/MIGRATION-MATRIX.md">Capability matrix</a> · <a href="docs/REGISTRY-PROTOCOL-V1.md">Registry protocol</a> · <a href="docs/BUILTIN-TOOL-DIALECTS.md">Tool dialects</a></p>
+</div>
 
-![Keep working when your laptop closes — Mucha-inspired Agent Go product concept](docs/product/assets/product-hero.jpg)
+<p align="center"><img src="docs/assets/demos/demo-hero-relay.svg" width="880" alt="Terminal replay of a Codex patch, a Pi edit and the final DSH test run"></p>
 
-Agent Go saves a working agent session and restores it in another workspace, device, or harness. **Agent migration** is the underlying technology. **Agent Go** is the product and CLI.
+## Why Agent Go?
 
-Capture conversation history, the effective model view, workspace files, Git state, skills, and selected memory resources. Continue through the target harness's normal session and tool lifecycle. The migration commands make **zero model calls**.
+Fifty turns into a repair, the useful state is scattered across the conversation, rejected fixes, tool results, active skills and staged changes. Close the laptop or switch harnesses and a chat export leaves you reconstructing the project by hand. Agent Go checkpoints a completed turn locally, then restores it where the next tool call will run. Capture and transfer never ask a model to read or summarize the session.
 
-## What you can do
+## The mental model
 
-| Command | Operation |
-| --- | --- |
-| `plan` | Inspect path policies, logical/physical bytes and new CAS estimates |
-| `save` | Capture a durable Pi, DeepSeek Harness or Codex CLI session as an agent image |
-| `load` | Restore an image into a fresh workspace, with optional cross-harness import |
-| `fork` | Branch a saved agent with shared immutable objects and a new session identity |
-| `sync` | Transfer missing objects, or watch successive persisted checkpoints |
-| `migrate` | Transfer and prepare a target workspace; the standalone CLI can capture the source first |
-| `inspect` | Read image metadata and capture reports |
-| `rebuild` | Explicitly reconstruct declared caches in srt and verify their hashes |
-| `store gc` | Preview collection with `agent-go store gc --store "$STORE" --prune-incoming --dry-run`, then omit `--dry-run` to collect |
-| `store fsck / unlock` | Inspect object integrity and recover stale reference locks |
+A skill is a recipe, like a `Dockerfile`. A saved Agent Image captures what happened after you started working, like `docker commit`. A named ref lets you push the resulting graph and pull it elsewhere.
 
-Images use SHA-256 objects, directory trees, chunked files, segmented native logs, and per-message views. Repeated syncs transfer zero object bytes. Git captures retain HEAD, objects, index, refs, reflogs, active hooks, and working files. A linked worktree restores as a self-contained repository.
+| | Skill / prompt | Raw chat export | Agent Image |
+|---|---|---|---|
+| Creation effort | Author and maintain instructions | Export or copy the transcript | Save a completed turn |
+| Live feedback | Encode corrections by hand | Corrections remain in the text | Ordered turns, tool results and selected skills |
+| Cross-harness execution | Bring compatible tools and files | Reconstruct the target session | Native adapters rewrite supported tool histories |
+| Migration tokens | Copying the file costs zero | Copying costs zero; model-based reconstruction consumes tokens | Zero model calls throughout migration |
+| Incremental bandwidth | Depends on file distribution | Depends on the export format | Transfer missing content-addressed objects |
+| Private file stripping | Choose what to package | Review the exported text separately | Select turns and paths, then audit the reachable graph |
 
-## Share a working review process
+## Three workflows
 
-A mentor can teach an agent a review order in conversation, send those teaching turns to a student, and let the student start with their own draft. In this example the first three completed turns contain the instructions. The private manuscript and the later editing turn stay with the mentor.
+### 1. Switch harnesses mid-fix
 
-```sh
-STORE="$HOME/.agent-go/reviews"
-agent-go distill mentor --store "$STORE" --ref review-template --turns 1-3 --workspace-mode none
-agent-go diff mentor review-template --store "$STORE"
-agent-go audit-share review-template --store "$STORE" --deny-terms private-phrases.txt
-agent-go bundle create review-template --store "$STORE" --public --deny-terms private-phrases.txt -o review.agb
-agent-go inspect review.agb
-```
+Codex CLI locates a slug formatter bug, applies a patch and stages it. Pi resumes at that checkpoint, fixes the second file and writes a regression test. DeepSeek Harness picks up Pi’s **new checkpoint**, runs the tests and checks both Git diffs. The terminal at the top shows the handoffs. Each host runs its own built-in tools. [Terminal transcript](docs/assets/demos/README.md#cross-harness-relay) · [Two-way relay report](docs/reports/tri-harness-relay.md)
 
-Put one private phrase per line in `private-phrases.txt`. The public gate reads every reachable image, including parents, native logs, model-view records and reconstructed workspace files. It reports object identifiers for suspected credentials, personal paths, Git remotes, sensitive names and opaque binary content. A clean detached template can also be published using `agent-go push review-template --store "$STORE" --to "$REGISTRY" --ref review --public --deny-terms private-phrases.txt`.
+### 2. Close the laptop. Push the delta.
 
-On the student's machine, run the following with `PAPER` pointing to their existing project. The receipt gives the new session ID, sidecar and activated resources.
+After the quickstart below, set `REGISTRY` to a running Agent Go HTTP registry. The first push seeds it. Subsequent pushes negotiate missing SHA-256 objects. Run the pull and load on the receiving machine with its own writable `DEMO` directory.
 
 ```sh
-STORE="$HOME/.agent-go/received"
-PAPER="$HOME/projects/student-paper"
-agent-go bundle unbundle review.agb --store "$STORE" --ref review
-agent-go load review --store "$STORE" --target dsh --attach "$PAPER" --on-conflict fail
+agent-go push checkpoint --store "$DEMO/store" --to "$REGISTRY" --ref checkpoint
+agent-go pull checkpoint --from "$REGISTRY" --store "$DEMO/received" --ref checkpoint
+agent-go load checkpoint --store "$DEMO/received" --into "$DEMO/desk" --target pi
 ```
 
-Use `skeleton` and repeated `--include relative/path` options to carry selected templates or verification scripts. `full` captures the workspace according to its existing Git and path policies. `none` retains session state and selected skills. In an attach, `fail` stops at a collision, `backup` moves the original to the recovery sidecar, and `skip-workspace` keeps the recipient's files and activates available skills. The destination project and sidecar must share a filesystem. Inspect an incremental bundle with `agent-go inspect review.agb --store "$STORE"` when that store contains its base.
+![Incremental workspace transfer and receiver restore](docs/assets/demos/demo-cross-device-sync.svg)
 
-## Resume a Codex CLI session
+For direct transfer, use an `ssh://user@host/absolute/store` destination with `sync` or `migrate`. For offline delivery, create one `.agb` file, optionally relative to a base the receiver already holds. [Terminal transcript](docs/assets/demos/README.md#cross-device-sync) · [Registry, SSH and bundle protocol](docs/REGISTRY-PROTOCOL-V1.md)
 
-The rollout adapter reads completed sessions from the official `@openai/codex@0.135.0` CLI. Set `ROLLOUT` to the session JSONL file and run the capture from its project. Restoration creates an isolated Codex home. Supply receiver credentials through your normal provider configuration in that home.
+### 3. Share the review workflow. Keep the draft.
+
+Keep the turn where a mentor corrected the review order. A skeleton carries project instructions and explicitly selected scaffolding. Later editing turns and the mentor’s private draft can stay behind.
 
 ```sh
-STORE="$HOME/.agent-go/images"
-agent-go save --harness codex --session "$ROLLOUT" --workspace "$PWD" --store "$STORE" --ref checkpoint
-agent-go load checkpoint --target codex --store "$STORE" --into "$PWD/../continued-codex"
-receipt="$PWD/../continued-codex/recovery.json"
-CODEX_HOME="$(jq -r .codexHome "$receipt")" codex -C "$(jq -r .workspace "$receipt")" resume "$(jq -r .sessionId "$receipt")"
+agent-go distill checkpoint --store "$DEMO/store" --ref teaching --turns 1 --workspace-mode skeleton
+agent-go audit-share teaching --store "$DEMO/store"
+agent-go bundle create teaching --store "$DEMO/store" --public -o "$DEMO/teaching.agb"
 ```
 
-[Codex rollout and tool translation](docs/reports/codex-migration.md) · [Office documents and Personal AI](docs/reports/office-and-personal.md)
+![Selecting a teaching turn, auditing its closure and attaching to an existing paper](docs/assets/demos/demo-mentor-distill.svg)
 
-## Install in your agent
+The recipient imports the bundle and attaches it to an existing project. Attachment creates a new session identity. The default conflict policy stops before overwriting an existing file. The public gate also accepts a private deny-list for manuscript phrases. [Terminal transcript](docs/assets/demos/README.md#mentor-distillation) · [Distillation, audit and attach](docs/WORKFLOW-SHARING.md)
 
-The package ships built Pi and DSH entries with the migration engine. Install this checkout through the package manager of the harness you use. Native entries use the host runtime's `node:sqlite` API, validated with Node.js 24 and Bun 1.4.4.
+## 30-second quickstart
 
-### Pi
+**Standalone CLI.** From the repository root, with Bun 1.4.4 or newer and the Bun global bin directory on `PATH`, run the following.
 
 ```sh
-pi install /absolute/path/to/agentmigration
+bun install --frozen-lockfile
+bun link
 ```
 
-Restart Pi, then type `/go help` in a conversation. Pi 1.5.2 is the tested extension API.
+If you have the release tarball, extract it into an empty directory, then run `bun install --production && bun link` from its `package/` directory. The example below also ships in the tarball.
 
-### DeepSeek Harness
+| Platform | Installation and verification |
+|---|---|
+| macOS x64 | Bun CLI and native Pi / DSH installs tested. Cross-host tool continuation verified. |
+| macOS arm64 | Use arm64 Bun for the CLI and arm64 Node.js for Pi / DSH. The package inspection covers this path. Native tool continuation was tested on Intel Macs. |
+| Linux x64 | Same checkout and tarball commands. Cross-host tool continuation verified on Linux x64. |
+
+**Native `/go`.** Choose the command for your harness from the checkout or extracted package directory, then reopen the harness. Native verification used Node.js 24, Pi 1.5.2 and DSH 0.2.2-rc.3. [Installation and architecture checks](docs/reports/install-platforms.md)
 
 ```sh
-dsh plugin --profile tui add /absolute/path/to/agentmigration
+pi install "$PWD"
+dsh plugin --profile tui add "$PWD"
 ```
-
-Use your usual DSH profile and reopen that harness after installation. DSH installs the bundle and adds `/go` to its native command menu. The tested DSH revision is `39163dd`, version `0.2.2-rc.3`.
-
-### Save and continue
-
-These commands work inside either harness.
 
 ```text
 /go plan
-/go save paper
-/go load paper /absolute/path/to/continued-paper
-/go fork reviewer-response /absolute/path/to/reviewer-response
+/go save checkpoint
 /go status
-/go distill paper review-template --turns 1-3 --workspace-mode none
-/go inspect review-template
-/go audit-share review-template
-/go diff paper review-template
-/go load review-template --attach /absolute/path/to/student-project --on-conflict fail
-/go store gc --dry-run
 ```
 
-`save` captures the current conversation and workspace. Repeating the saved name creates another checkpoint. `load` restores a saved image in a fresh directory. `fork` branches the current working conversation under an unused name. Pi opens the restored session directly. DSH returns a session ID to open from its Sessions list.
+**Try it without a model account.** Run the block from the repository or extracted package root after installing the CLI. The fixture creates a one-turn Codex 0.135.0 rollout, a project with private notes and a second project with an existing paper. The two stores simulate independent machines.
 
-The default store is `~/.agent-go/store`. Quote paths containing spaces. Every command accepts `--store DIRECTORY`, and `save` and `fork` accept `--resources DIRECTORY` to include an additional resource directory. Workspace instructions and project skills follow the target harness's normal discovery. Files copied into `resources/` remain available to configure in the receiving resource loader; `/go load` does not add arbitrary resource directories to that loader. Global extensions, skills and model accounts use the receiving installation's configuration.
-
-### Take it to another device or harness
-
-```text
-/go sync paper /shared/agent-go-store
-/go load paper /absolute/path/to/continued --store /shared/agent-go-store
-/go migrate paper /shared/agent-go-store /shared/prepared-agent
-```
-
-Transfer the store directory through a shared folder or your file-transfer tool. On the receiving device, run `/go load` against that store. It imports the image into the harness handling the command, including Pi ↔ DSH conversion. `/go migrate` transfers the saved image and prepares a recovery directory. Pi prints the native session file for `pi --session`, and DSH creates a session in Sessions. Add `--target pi` or `--target dsh` to `/go migrate` to prepare another harness's native files.
-
-### Keep using native coding tools
-
-Cross-harness loading rewrites recognized built-in file, search and shell history to the receiving tools. Pi uses `path` for file operations, while DSH uses `file_path`; shell timeout units and read-result line numbering are translated too. Imported edits are represented by the target's native `bash` with a fixed transaction preserving the source editor's matching rules. Replaying that transaction requires `node` on the tool shell's PATH. New edits use the receiving harness's advertised tools.
-
-The saved Todo state appears in the handoff. Source-host operations with no receiving equivalent remain readable, with an audit in `recovery.json`. The source-native log is retained as `source-native.jsonl`. This coding workflow uses the harnesses' native tools without a custom bridge. [Tool dialect specification](docs/BUILTIN-TOOL-DIALECTS.md)
-
-`load` and `migrate` accept `--target-tools read,bash,edit,write` to select an advertised target roster and `--no-tool-rewrite` for dialect debugging. When importing into the current host, native `/go` commands discover its active roster and check explicit names against it. Preparing another harness uses the specified or default target roster. The standalone CLI accepts the same switches; supply `--target-tools` for a target profile that differs from its default roster.
-
-[Pi extension guide](integrations/pi/README.md) · [DSH plugin guide](integrations/dsh/README.md)
-
-## Standalone CLI
-
-For scripted capture and offline image operations, install [Bun 1.4.4 or later](https://bun.sh) and run from this checkout.
-
+<!-- quickstart:begin -->
 ```sh
-bun install
-bun run agent-go --help
+DEMO="$(mktemp -d "${TMPDIR:-/tmp}/agent-go.XXXXXX")"
+bun examples/quickstart/setup.ts "$DEMO"
+agent-go save --harness codex --session "$DEMO/rollout.jsonl" --workspace "$DEMO/project" --store "$DEMO/store" --ref checkpoint
+agent-go load checkpoint --store "$DEMO/store" --into "$DEMO/restored" --target codex
+agent-go fork checkpoint --store "$DEMO/store" --ref experiment
+agent-go migrate experiment --store "$DEMO/store" --to "$DEMO/peer" --into "$DEMO/pi" --target pi
+agent-go distill checkpoint --store "$DEMO/store" --ref review --turns 1 --workspace-mode skeleton
+agent-go load review --store "$DEMO/store" --attach "$DEMO/paper" --target dsh --on-conflict fail
 ```
+<!-- quickstart:end -->
 
-`agent-go` is the primary CLI. `agenti` remains a compatibility alias. Existing v1 images retain the same format.
+The original student file is `$DEMO/paper/draft.md`. The attached project also gains `AGENTS.md`. Each load prints a recovery receipt with the session path and workspace. To capture your own session, use a completed rollout from the pinned Codex CLI or use `/go save` in Pi or DSH. [Codex resume and isolated configuration](docs/reports/codex-migration.md)
 
-### Prepare a harness runtime
+## How it works
 
-Capture uses an installed upstream source checkout supplied with `--runtime`. The tested versions are pinned below.
+![Agent Image v1 graph and deterministic restore pipelines](docs/assets/diagrams/architecture-overview.svg)
 
-| Harness | Version | Source commit |
-| --- | --- | --- |
-| Pi | 1.5.2 | [90ed3e3](https://github.com/earendil-works/pi/tree/90ed3e3b14b58c48193a467e4d5af035570ce56d) |
-| DeepSeek Harness | 0.2.2-rc.3 | [39163dd](https://github.com/deepseek-ai/deepseek-harness/tree/39163dd30f703a79079e2d2446545cff3c453738) |
+1. **Two session representations.** The native log preserves host-specific branches, compaction and events. The canonical prompt view carries the effective history a different harness can project. Prompt-view equivalence is tested at the next outbound provider request after path mapping. The target supplies its own tools, permissions and credentials. [Pi](docs/reports/pi-migration.md) · [DSH](docs/reports/dsh-migration.md) · [Codex CLI](docs/reports/codex-migration.md)
+2. **Streaming storage and Git.** Gear CDC splits file streams into variable-size chunks. The SHA-256 store reuses unchanged content, including large packfiles. Capture preserves HEAD, refs, objects, the index, active hooks and working files. A linked worktree restores as a self-contained repository. [Streaming engine](docs/STREAMING-ENGINE.md)
+3. **Deterministic tool translation.** A Codex single-file addition becomes a native write. A compound patch stays one ordered shell operation with its original call ID and group result. Pi and DSH edit histories can be expressed through Codex `exec_command`. The rewriter pairs results and rebuilds replay envelopes without inference. [Built-in tool contracts](docs/BUILTIN-TOOL-DIALECTS.md)
+4. **Explicit workspace policy.** Classify paths as `keep`, `rebuild`, `reference` or `omit`. Streaming UTF-8 sanitation handles credentials across chunk boundaries. Restore records rebuild contracts; an explicit sandboxed rebuild checks input and output hashes. [Workspace policy](docs/WORKSPACE-POLICY.md)
 
-In each upstream checkout, run `bun install --ignore-scripts`. For Pi, generate model data from its `packages/ai` directory.
+## Verified engineering numbers
 
-```sh
-bun catalog/generate.ts --strict --data-only
-```
+![Measured migration, transport, memory and native continuation profiles](docs/assets/diagrams/benchmark-highlights.svg)
 
-For DSH, build its session-lock addon from the DSH root with Node, N-API development headers, and a C compiler.
+| Measurement | Observed result and scope |
+|---|---|
+| Migration inference | **0 model calls, 0 tokens** for capture, conversion and transfer. Live continuation is measured separately. |
+| Incremental HTTP push | **19,540 object bytes** in 6 objects, **20,184 request-body bytes** including negotiation. A 64 MiB file and 128 turns were already present; two turns were added. Repeating the push sent 0 object bytes. [Wire counters](benchmark/capabilities/distribution-registry.json) |
+| Streaming RSS | **224.95 MiB** sampled process-tree peak during Pi save on macOS x64. Input included 1 GiB of high-entropy file data and 2,000 turns in a 410,603,532-byte native log. [Pressure profile](benchmark/capabilities/streaming-pressure.json) |
+| Native coding | **90/90 Replay** across 10 tasks × 9 routes; **9/9 Live** for one task across the same routes. All 24 first-batch Live calls matched the advertised schemas. [Coding receipts](benchmark/capabilities/three-harness-coding.json) |
+| Cross-OS continuation | **36/36** macOS x64 ↔ Linux x64 heterogeneous continuations over Registry, SSH and bundle. Real hosts executed native tools against a scripted loopback provider. [Cross-OS report](docs/reports/cross-os-heterogeneous.md) |
+| Mentor sharing | **4/4** first receiver requests retained all three rules. The first actual edit followed all three in **3/4** migrated runs and **1/2** in-place DSH controls. [Per-run manuscript checks](docs/reports/mentor-adherence.md) |
 
-```sh
-node --import tsx native/system/scripts/build.ts --host-addon-only
-```
+[Full capability matrix](docs/MIGRATION-MATRIX.md) · [Context-Bench selection and results](benchmark/README.md) · [Office documents and Personal AI](docs/reports/office-and-personal.md)
 
-### Save and resume
-
-Wait for the source session to become idle and flush its persistent state. Select the resource directory containing the instructions, skills, memory files, or configuration used by the session.
-
-```sh
-bun run agent-go save \
-  --harness pi --runtime /path/to/pi \
-  --session /path/to/session.jsonl \
-  --workspace /path/to/project --resources /path/to/resources \
-  --store /path/to/images --ref paper-agent
-
-bun run agent-go load paper-agent \
-  --store /path/to/images --into /path/to/restored
-```
-
-The restored directory contains `workspace/`, selected `resources/`, native `state/`, `view.json`, and `recovery.json`. The recovery descriptor provides the session ID, resume path, path mappings, redaction counts, and import transformations.
-
-For Pi, enter the restored workspace and use `pi --session` with the recorded session path. For DSH, point its JSONL persistence backend at the restored `state/` directory and resume the recorded session ID. Authentication comes from the target harness's normal configuration.
-
-DSH capture accepts plaintext and Zstandard-compressed v4 sessions. Pi uses v3 sessions. `--leaf ENTRY_ID` captures a selected Pi branch while retaining the full tree. `--view FILE` accepts a runtime-exported context with a `messages` array for cross-harness projection.
-
-## Branch and move an agent
-
-```sh
-bun run agent-go fork paper-agent --store /path/to/images --ref experiment
-bun run agent-go load experiment --store /path/to/images --into /path/to/experiment
-```
-
-Transfer an image to a filesystem store on a mounted target device. Only missing objects are copied.
-
-```sh
-bun run agent-go sync paper-agent \
-  --store /path/to/images --to /mounted/target/images --ref paper-agent
-```
-
-Capture and synchronize a session as durable turn checkpoints arrive.
-
-```sh
-bun run agent-go sync \
-  --harness pi --runtime /path/to/pi \
-  --session /path/to/session.jsonl --workspace /path/to/project \
-  --resources /path/to/resources \
-  --store /path/to/images --to /mounted/target/images \
-  --ref paper-agent --watch --interval 1000
-```
-
-Migrate directly from Pi to DSH. The target assembles its current system prompt and executable tools when resumed, and records history transformations in `recovery.json`.
-
-```sh
-bun run agent-go migrate \
-  --harness pi --runtime /path/to/pi \
-  --session /path/to/session.jsonl --workspace /path/to/project \
-  --resources /path/to/resources \
-  --store /path/to/images --to /mounted/target/images \
-  --into /mounted/target/continued --target dsh
-```
-
-## Share a checkpoint across machines
-
-Start a registry at the team endpoint. Set distinct secrets in its environment using `AGENT_GO_REGISTRY_WRITE_TOKEN` and `AGENT_GO_REGISTRY_READ_TOKEN`. The example binds loopback for an HTTPS reverse proxy or SSH tunnel.
-
-```sh
-bun run agent-go serve --store /srv/agent-go --host 127.0.0.1 --port 8787
-```
-
-On the publishing machine, set `AGENT_GO_REGISTRY_TOKEN` to the write token. On the receiving machine, use a read token. `pull` populates the local store. `clone` also restores into a fresh directory. Open a pulled checkpoint in either harness with `/go load paper-agent ./continued` using the same store.
-
-```sh
-bun run agent-go push paper-agent --store ./images --to https://agents.example.org --ref paper-agent
-bun run agent-go pull paper-agent --from https://agents.example.org --store ./images
-bun run agent-go clone paper-agent --from https://agents.example.org --store ./images --into ./continued
-```
-
-With two machines and an SSH login, put `agent-go` and Bun on the remote login PATH. Push, restore remotely, or fetch a remote checkpoint over the existing SSH connection. Native `/go sync` and `/go migrate` also accept the SSH URI in place of a target store.
-
-```sh
-bun run agent-go sync paper-agent --store ./images --to ssh://laptop/srv/agent-go --ref paper-agent
-bun run agent-go migrate paper-agent --store ./images --to ssh://laptop/srv/agent-go --into /home/me/continued
-bun run agent-go sync paper-agent --from ssh://laptop/srv/agent-go --store ./images --ref paper-agent
-```
-
-For offline sharing, send a full package once. After another checkpoint, create a delta against the exact image the receiver already has. Retain an immutable SHA or a separate ref for that base.
-
-```sh
-bun run agent-go bundle create paper-agent --store ./images -o paper.agb
-bun run agent-go bundle create revision-two --store ./images --base paper-agent -o updates.agb
-bun run agent-go bundle unbundle paper.agb --store ./received --ref paper-agent
-bun run agent-go bundle unbundle updates.agb --store ./received --ref paper-agent
-```
-
-Network transfers and imports verify the graph before advancing its ref. Use `--expected absent` for create-only publication, or supply the exact previous root. An interrupted copy reuses completed objects on retry. [Registry, SSH and bundle wire formats](docs/REGISTRY-PROTOCOL-V1.md)
-
-## Verify a migration
-
-Inspect file selection before saving a large workspace.
-
-```sh
-bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
-```
-
-`plan` reports path-level decisions, matching rules, logical/physical allocation and large files. Workspace policy supports `keep`, `rebuild`, `reference` and `omit`. Add `--estimate-cas --store /path/to/images` to scan sanitized CDC objects and estimate new workspace/resource CAS bytes without writing objects. Both harnesses accept `/go plan --estimate-cas`. File payloads stream through bounded buffers and 256KiB–4MiB content-defined chunks. [Workspace policy](docs/WORKSPACE-POLICY.md) · [Streaming architecture](docs/STREAMING-ENGINE.md)
-
-```sh
-bun run agent-go rebuild --recovery /path/to/restored/recovery.json --sandbox
-bun run agent-go store fsck --store /path/to/images
-bun run agent-go store unlock paper-agent --store /path/to/images
-```
-
-Load writes a rebuild contract with lock/output fingerprints. Explicit rebuild uses srt with declared write paths and denied network, then verifies generated outputs. Reference assets retain expected path, size, SHA-256 and offline behavior. Sparse files expose their logical and physical allocation. Native package validation uses Node.js 24, whose built-in SQLite supports store locking and recovery. The standalone CLI uses Bun 1.4.4 or newer.
-
-The suite creates sessions through real Pi and DSH loops, saves through the CLI, restores into fresh directories, compares the next HTTP payload after explicit path mapping, and executes file-modifying tools. It covers compaction, historical branches, forks, cross-harness imports, Git/worktrees, corruption, path containment, credentials, and incremental sync.
-
-```sh
-bun run check
-AGENT_GO_PI_RUNTIME=/path/to/pi \
-AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
-bun run test
-```
-
-The maintained benchmark contains the 10 easiest and 10 hardest cases under a documented ranking of Letta's public Context-Bench filesystem suite. It exercises Pi → Pi, DSH → DSH, and both cross-harness directions. Deterministic replay checks request and state preservation. Live trials separately record original-question answers before and after migration. [Benchmark, selection method and results](benchmark/README.md)
-
-The 2026-11-15 evaluation passed **80/80 replay migration checks** and **80/80 live migration checks**. Original-question exact match was **34/40** for un-migrated continuations and **71/80** after restoration. One case was repeated with a larger investigation request budget, with the first attempt retained. After adding srt isolation, the full replay rerun passed **80/80**, and the regression suite passed **37 tests and 132 assertions**, alongside TypeScript checking. Model-generated computations launch through srt, with denial probes and missing-backend rejection verified.
-
-The 2026-11-17 capability-matrix and file-preflight increment passed **43 tests and 156 assertions**, TypeScript checking, and native `/go plan` verification in Pi and DSH. The 100 GiB sparse-file trial verifies metadata preflight and file selection. [Capability matrix and measured scopes](docs/MIGRATION-MATRIX.md)
-
-Streaming scale profiles record the 1GiB workspace, 2,000-round migration, 10,000-round Pi/DSH projection, CDC prefix insertion and sandbox cache recovery separately. Reports include source hashes, sampled process-tree RSS, timing, allocation, transfer bytes and native package checks. [Streaming verification evidence](benchmark/capabilities/streaming.json)
-
-The [native coding benchmark](benchmark/native-coding/README.md) maintains ten software maintenance projects across all four Pi/DSH directions, with separate Replay and Live runs. It checks calls against the actual target schemas, runs tests inside srt, and verifies Git staged and working state. A separate 1,000-round probe exercises native `/go save`, `/go load` and immediate recapture under a 768MiB process-tree RSS watchdog. Its memory contract includes the upstream SDK's retained history arrays.
-
-## Technical reports
-
-- [Agent migration on Pi](docs/reports/pi-migration.md)
-- [Agent migration on DeepSeek Harness](docs/reports/dsh-migration.md)
-- [Cross-device and cross-harness migration](docs/reports/cross-platform-migration.md)
-- [Built-in tool dialects and translation contracts](docs/BUILTIN-TOOL-DIALECTS.md)
-
-## Bring your working conversation along
-
-Leave your desk with a paper half edited. Change AI tools after tuning a review workflow. Share a mentor’s prepared writing session so a student can branch it for their own project.
-
-The [user-facing product story](docs/product/README.md) and [Mucha-inspired product concepts](docs/product/index.html) show these situations through phones, laptops and people working together. The page presents interaction concepts. Native commands and the CLI above are the available product entry points.
-
-## License
-
-Agent Go is MIT licensed. The vendored Letta Context-Bench questions and synthetic files use Apache-2.0, with their original license and source attribution in [benchmark/NOTICE.md](benchmark/NOTICE.md).
+Agent Go is [MIT licensed](LICENSE). The vendored Context-Bench questions and fixtures retain their [Apache-2.0 attribution](benchmark/NOTICE.md).
