@@ -1,0 +1,86 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Terminal transcripts · Agent Go</title><style>
+:root{color-scheme:dark light;--bg:#0A0C10;--fg:#F0F6FC;--panel:#11151C;--rule:#21262D;--muted:#ACB5BF;--accent:#2DD4BF}
+@media(prefers-color-scheme:light){:root{--bg:#F8FAFC;--fg:#11151C;--panel:#EEF2F6;--rule:#CAD1D9;--muted:#404B55;--accent:#065B49}}
+*{box-sizing:border-box}body{max-width:800px;margin:0 auto;padding:36px 20px 80px;font:16px/1.55 Inter,-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--fg)}
+a{color:var(--accent)}h1,h2,h3{line-height:1.18}h1{font-size:clamp(2.1rem,7vw,3.5rem);margin:.5em 0}h2{margin:2em 0 .5em;font-size:1.8rem}h3{font-size:1.13rem;margin:1.6em 0 .6em}p{color:var(--muted)}pre{background:var(--panel);border:1px solid var(--rule);padding:13px 16px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}code{font:14px/1.5 'JetBrains Mono',SFMono-Regular,Menlo,monospace}nav{display:flex;flex-wrap:wrap;gap:1em}a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+</style><main>
+<a href="../../product/">Agent Go</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Loop timings are edited for playback. Process wall times include CLI startup.</p>
+<nav aria-label="Recordings"><a href="#cross-harness-relay">Cross-harness relay</a><a href="#cross-device-sync">Cross-device sync</a><a href="#mentor-distillation">Mentor distillation</a></nav>
+<section id="cross-harness-relay"><h2>Cross-harness relay</h2><p>One slug fix, three native harnesses. A scripted provider drives the real tools. Both CLI migrations ran with model access closed.</p>
+<h3>Patch the first module</h3>
+<pre><code>git grep -n normalizeTitle -- src
+*** Update File: src/slug/core.mjs
+-  return text.trim();
++  return text.trim().toLowerCase();</code></pre>
+<p>1 hunk · Codex native patch · src/slug/core.mjs</p>
+<h3>Carry the checkpoint into Pi</h3>
+<pre><code>agent-go migrate seed --store cas --to peer --into to-pi --target pi
+&quot;transferredBytes&quot;: 72005
+&quot;transferredObjects&quot;: 92</code></pre>
+<p>356 ms · wall clock · 0 migration LLM tokens</p>
+<h3>Finish the edit and add coverage</h3>
+<pre><code>Successfully replaced 1 block(s) in lib/slug/format.mjs.
+Successfully wrote to tests/regression.test.mjs</code></pre>
+<p>2 files · Pi native edit + regression test</p>
+<h3>Hand the test suite to DSH</h3>
+<pre><code>agent-go migrate next --store cas --to peer --into to-dsh --target dsh
+&quot;transferredBytes&quot;: 4859812
+&quot;transferredObjects&quot;: 47</code></pre>
+<p>393 ms · wall clock · 0 migration LLM tokens</p>
+<h3>Run the tests and check Git</h3>
+<pre><code>bun --no-env-file test &amp;&amp; git diff --check &amp;&amp; git diff --stat &amp;&amp; git diff --cached --stat
+ 4 pass
+ 0 fail
+Ran 4 tests across 2 files. [13.00ms]</code></pre>
+<p>4 pass · DSH native shell · 0 fail</p>
+</section>
+<section id="cross-device-sync"><h2>Cross-device sync</h2><p>One GiB of deterministic high-entropy data, one edited source line, and 256 → 258 synthetic Pi turns. The macOS push used a loopback registry. Linux pulled its objects over an SSH-forwarded HTTP connection and executed native Pi read. The delta push sent 38,807 object bytes and 93,620 control bytes (132,427 HTTP request-body bytes).</p>
+<h3>Push the first 256 turns</h3>
+<pre><code>agent-go push base --store cas --to &quot;$REGISTRY&quot;
+&quot;transferredBytes&quot;: 1074093737
+&quot;transferredObjects&quot;: 1383</code></pre>
+<p>1 GiB dataset · macOS loopback HTTP registry · initial push</p>
+<h3>Change one line and add two turns</h3>
+<pre><code>agent-go push head --store cas --to &quot;$REGISTRY&quot;
+&quot;transferredBytes&quot;: 38807
+&quot;transferredObjects&quot;: 9</code></pre>
+<p>13,851 ms · macOS push · 854/854 large-file chunks reused</p>
+<h3>Push the same head again</h3>
+<pre><code>agent-go push head --store cas --to &quot;$REGISTRY&quot;
+&quot;transferredBytes&quot;: 0
+&quot;transferredObjects&quot;: 0</code></pre>
+<p>0 object bytes · idempotent repeat · HTTP control traffic remains</p>
+<h3>Pull the two-turn update</h3>
+<pre><code>agent-go pull head --from &quot;$REGISTRY&quot; --store cas
+&quot;transferredBytes&quot;: 38807
+&quot;transferredObjects&quot;: 9</code></pre>
+<p>38,807 B · CAS object bodies · SSH-forwarded HTTP</p>
+<h3>Resume in the restored worktree</h3>
+<pre><code>agent-go load head --store cas --into desk --target pi
+&quot;path&quot;: &quot;retry.ts&quot;
+export const retryLimit = 3;</code></pre>
+<p>258 turns · Pi native read · restored source file</p>
+</section>
+<section id="mentor-distillation"><h2>Mentor distillation</h2><p>Two teaching turns survive. The private draft and the third turn are excluded. A second native Pi attach verifies the skill and both rules in its next request.</p>
+<h3>Save the writing session</h3>
+<pre><code>/go save mentor --store ../cas --resources ../captured</code></pre>
+<p>3 turns · two teaching turns + one private note</p>
+<h3>Keep the two teaching turns</h3>
+<pre><code>agent-go distill mentor --workspace-mode skeleton --turns 1-2 --store cas --ref style
+&quot;sourceTurns&quot;: 3
+&quot;selectedTurns&quot;: [1, 2]</code></pre>
+<p>2 of 3 turns · skeleton workspace · private draft excluded</p>
+<h3>Scan the template before sharing</h3>
+<pre><code>agent-go audit-share style --store cas --deny-terms deny.txt
+&quot;passed&quot;: true
+&quot;scannedObjects&quot;: 18
+&quot;findings&quot;: []</code></pre>
+<p>0 findings · built-in checks + private-draft deny term</p>
+<h3>Attach to an existing manuscript</h3>
+<pre><code>agent-go load style --store cas --attach ./my-paper --target pi --into receipt
+&quot;harness&quot;: &quot;pi&quot;
+AGENTS.md
+.agents/skills/citations</code></pre>
+<p>22 B preserved · student_paper.tex · identical SHA-256</p>
+</section>
+<p><a href="recordings.json">Portable receipts (JSON)</a></p></main></html>
