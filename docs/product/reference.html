@@ -27,11 +27,11 @@
     </nav>
     <section id="matrix" aria-labelledby="matrix-title">
       <h2 id="matrix-title">Tested routes</h2>
-      <p>Pi 1.5.2, DeepSeek Harness 0.2.2-rc.3 and Codex CLI 0.135.0 form nine ordered source–target pairs. The three same-harness routes restore native history. The six cross-harness routes translate the effective history into the target format.</p>
+      <p>Claude Code 2.1.332, Codex CLI 0.135.0, DeepSeek Harness 0.2.2-rc.3 and Pi 1.5.2 form sixteen ordered pairs. Four restore native history. Twelve translate effective history into another host’s tools and session format.</p>
       <dl class="facts">
-        <div><dt>90 / 90</dt><dd>Ten coding tasks on all nine routes with a scripted provider. The native harness executed the tools.</dd></div>
-        <div><dt>9 / 9</dt><dd>One coding task on all nine routes with a live model. All 24 first-batch tool calls matched the destination schemas.</dd></div>
-        <div><dt>36 / 36</dt><dd>Cross-harness continuations between macOS x64 and Linux x64, in both directions over Registry, SSH and offline bundles. Requests used a scripted loopback provider.</dd></div>
+        <div><dt>160 / 160</dt><dd>Ten coding tasks on all sixteen macOS x64 routes with a scripted provider. The native harness executed the tools.</dd></div>
+        <div><dt>12 / 12</dt><dd>One coding task from four source hosts to three paid targets. All 28 first-batch tool calls matched the destination schemas. Claude targets used a loopback Messages server.</dd></div>
+        <div><dt>36 / 36</dt><dd>Codex, Pi and DSH cross-harness continuations between macOS x64 and Linux x64, in both directions over Registry, SSH and offline bundles. Requests used a scripted loopback provider.</dd></div>
       </dl>
       <p class="sources"><a href="index.html#matrix">Route table</a> · <a href="../reports/cross-os-heterogeneous.md" download>Download cross-OS report (.md)</a> · <a href="../reports/darwin-arm64-artifacts.json">Apple Silicon binary inspection (.json)</a></p>
     </section>

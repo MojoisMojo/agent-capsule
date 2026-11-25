@@ -1,0 +1,50 @@
+name: Prepare a release archive
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - name: Fetch the pinned native projectors
+        run: |
+          for spec in 'pi badlogic/pi-mono 90ed3e3b14b58c48193a467e4d5af035570ce56d' 'dsh deepseek-ai/deepseek-harness 39163dd30f703a79079e2d2446545cff3c453738'; do
+            read -r name repo revision <<< "$spec"
+            git init "$RUNNER_TEMP/$name"
+            git -C "$RUNNER_TEMP/$name" fetch --depth 1 "https://github.com/$repo.git" "$revision"
+            git -C "$RUNNER_TEMP/$name" checkout --detach FETCH_HEAD
+            test "$(git -C "$RUNNER_TEMP/$name" rev-parse HEAD)" = "$revision"
+          done
+      - name: Build independent archives, compare payload and verify checksum
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          export AGENT_GO_PI_RUNTIME="$RUNNER_TEMP/pi" AGENT_GO_DSH_RUNTIME="$RUNNER_TEMP/dsh"
+          for phase in first second; do
+            root="$RUNNER_TEMP/$phase"
+            mkdir -p "$root/checkout" "$root/output"
+            git archive HEAD | tar -x -C "$root/checkout"
+            (
+              cd "$root/checkout"
+              bun install --frozen-lockfile
+              bun scripts/sandbox-test.ts --read "$AGENT_GO_PI_RUNTIME" --read "$AGENT_GO_DSH_RUNTIME" --write "$PWD/lib" -- "$(command -v bun)" "$PWD/scripts/build.ts"
+              diff -r "$GITHUB_WORKSPACE/lib" lib
+              npm pack --ignore-scripts --pack-destination "$root/output"
+            )
+          done
+          cmp "$RUNNER_TEMP/first/output/"*.tgz "$RUNNER_TEMP/second/output/"*.tgz
+          cd "$RUNNER_TEMP/first/output"
+          shasum -a 256 *.tgz > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+      - name: Attach the verified package for human review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes "$RUNNER_TEMP/first/output/"*.tgz "$RUNNER_TEMP/first/output/SHA256SUMS"

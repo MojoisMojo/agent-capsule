@@ -1,6 +1,6 @@
 # Terminal recordings
 
-The three 30-second loops use native tool calls and selected CLI JSON fields. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Recording receipts](recordings.json)
+The 30-second loops use native tool calls and selected CLI JSON fields. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Original recordings](recordings.json) · [Quota and warm-path recordings](sprint-recordings.json)
 
 ## Cross-harness relay
 
@@ -194,6 +194,77 @@ AGENTS.md
 
 22 B preserved · student_paper.tex · identical SHA-256.
 
+## Claude quota failover
+
+A native Claude Code session is interrupted by a scripted 429. Codex and DSH each resume independently from the same pending request. Paths are shown as shell variables.
+
+
+**One change still pending**
+
+```text
+Update part A
+Update part B and test the combined result
+```
+
+1 complete / 1 pending · Official CLI · scripted Messages.
+
+**The next turn hits quota**
+
+```text
+HTTP 429
+Fixture quota exhausted
+```
+
+Exit status 1 · Unanswered request persisted.
+
+**Resume the pending fix**
+
+```sh
+agent-go migrate --to codex --into "$OUT" --store "$STORE"
+```
+
+0 migration requests · Native shell · fixture tests pass.
+
+**Resume the pending fix**
+
+```sh
+agent-go migrate --to dsh --into "$OUT" --store "$STORE"
+```
+
+0 migration requests · Native shell · fixture tests pass.
+
+## Warm incremental push
+
+One macOS x64 loopback measurement per condition. A 1 GiB random file, 5,000 small files and 256 turns. Wall time includes save and push. Variables replace local paths and the ephemeral loopback port.
+
+
+**Capture the first checkpoint**
+
+```sh
+agent-go save gate --store "$STORE"
+agent-go push gate --ref gate --store "$STORE" --to "$URL"
+```
+
+90.29 s · 1,077,496,773 B in object bodies.
+
+**Repeat without edits**
+
+```sh
+agent-go save gate --store "$STORE"
+agent-go push gate --ref gate --store "$STORE" --to "$URL"
+```
+
+293.04 ms · 0 B in object bodies.
+
+**Change one small file**
+
+```sh
+agent-go save gate --store "$STORE"
+agent-go push gate --ref gate --store "$STORE" --to "$URL"
+```
+
+763.26 ms · 57,802 B in object bodies.
+
 ## Reproduce the artwork
 
-From a repository checkout, run `python3 scripts/demos/render.py`. The renderer reads `recordings.json` and regenerates the SVGs and both transcripts. It uses no external fonts, packages, network, or model. The [capture sources](../../../scripts/demos/) define the scripted native tools, inputs, and assertions. Relay and teaching sessions ran inside srt against local fixture providers. The device workload records both sender and receiver CLI stdout hashes.
+From a repository checkout, run `python3 scripts/demos/render.py`. The renderer reads both recording manifests and regenerates the SVGs and both transcripts. It uses no external fonts, packages, network, or model. The [capture sources](../../../scripts/demos/) define the scripted native tools, inputs, and assertions. Relay and teaching sessions ran inside srt against local fixture providers. The device workload records both sender and receiver CLI stdout hashes.

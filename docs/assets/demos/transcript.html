@@ -5,7 +5,7 @@
 a{color:var(--accent)}h1,h2,h3{line-height:1.18}h1{font-size:clamp(2.1rem,7vw,3.5rem);margin:.5em 0}h2{margin:2em 0 .5em;font-size:1.8rem}h3{font-size:1.13rem;margin:1.6em 0 .6em}p{color:var(--muted)}pre{background:var(--panel);border:1px solid var(--rule);padding:13px 16px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}code{font:14px/1.5 'JetBrains Mono',SFMono-Regular,Menlo,monospace}nav{display:flex;flex-wrap:wrap;gap:1em}a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 </style><main>
 <a href="../../product/">Agent Go</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Loop timings are edited for playback. Process wall times include CLI startup.</p>
-<nav aria-label="Recordings"><a href="#cross-harness-relay">Cross-harness relay</a><a href="#cross-device-sync">Cross-device sync</a><a href="#mentor-distillation">Mentor distillation</a></nav>
+<nav aria-label="Recordings"><a href="#cross-harness-relay">Cross-harness relay</a><a href="#cross-device-sync">Cross-device sync</a><a href="#mentor-distillation">Mentor distillation</a><a href="#claude-quota-failover">Claude quota failover</a><a href="#warm-incremental-push">Warm incremental push</a></nav>
 <section id="cross-harness-relay"><h2>Cross-harness relay</h2><p>One slug fix, three native harnesses. A scripted provider drives the real tools. Both CLI migrations ran with model access closed.</p>
 <h3>Patch the first module</h3>
 <pre><code>git grep -n normalizeTitle -- src
@@ -83,4 +83,34 @@ AGENTS.md
 .agents/skills/citations</code></pre>
 <p>22 B preserved · student_paper.tex · identical SHA-256</p>
 </section>
-<p><a href="recordings.json">Portable receipts (JSON)</a></p></main></html>
+<section id="claude-quota-failover"><h2>Claude quota failover</h2><p>A native Claude Code session is interrupted by a scripted 429. Codex and DSH each resume independently from the same pending request. Paths are shown as shell variables.</p>
+<h3>One change still pending</h3>
+<pre><code>Update part A
+Update part B and test the combined result</code></pre>
+<p>1 complete / 1 pending · Official CLI · scripted Messages</p>
+<h3>The next turn hits quota</h3>
+<pre><code>HTTP 429
+Fixture quota exhausted</code></pre>
+<p>Exit status 1 · Unanswered request persisted</p>
+<h3>Resume the pending fix</h3>
+<pre><code>agent-go migrate --to codex --into &quot;$OUT&quot; --store &quot;$STORE&quot;</code></pre>
+<p>0 migration requests · Native shell · fixture tests pass</p>
+<h3>Resume the pending fix</h3>
+<pre><code>agent-go migrate --to dsh --into &quot;$OUT&quot; --store &quot;$STORE&quot;</code></pre>
+<p>0 migration requests · Native shell · fixture tests pass</p>
+</section>
+<section id="warm-incremental-push"><h2>Warm incremental push</h2><p>One macOS x64 loopback measurement per condition. A 1 GiB random file, 5,000 small files and 256 turns. Wall time includes save and push. Variables replace local paths and the ephemeral loopback port.</p>
+<h3>Capture the first checkpoint</h3>
+<pre><code>agent-go save gate --store &quot;$STORE&quot;
+agent-go push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;</code></pre>
+<p>90.29 s · 1,077,496,773 B in object bodies</p>
+<h3>Repeat without edits</h3>
+<pre><code>agent-go save gate --store &quot;$STORE&quot;
+agent-go push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;</code></pre>
+<p>293.04 ms · 0 B in object bodies</p>
+<h3>Change one small file</h3>
+<pre><code>agent-go save gate --store &quot;$STORE&quot;
+agent-go push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;</code></pre>
+<p>763.26 ms · 57,802 B in object bodies</p>
+</section>
+<p><a href="recordings.json">Original receipts</a> · <a href="sprint-recordings.json">Quota and warm-path receipts</a></p></main></html>

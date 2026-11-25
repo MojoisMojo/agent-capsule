@@ -52,7 +52,7 @@ def panel(d,mobile=False):
         y+=18 if mobile else 30
         def ink(rows, delay):
             tick=round(delay*10)
-            if tick==0:return ''.join(rows)
+            if tick==0 or (d.get('immediateFrame') and i==0):return ''.join(rows)
             return f'<g class="ink" opacity="0">'+animate([(0,0),(start+delay,1),(30,1)])+''.join(rows)+'</g>'
         row=0
         for cmd in s['commands']:
@@ -111,7 +111,7 @@ text{font-family:"JetBrains Mono",SFMono-Regular,Menlo,monospace;fill:var(--titl
 '''
 
 def transcript(data):
-    s=['# Terminal recordings','','The three 30-second loops use native tool calls and selected CLI JSON fields. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Recording receipts](recordings.json)']
+    s=['# Terminal recordings','','The 30-second loops use native tool calls and selected CLI JSON fields. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Original recordings](recordings.json) · [Quota and warm-path recordings](sprint-recordings.json)']
     for d in data:
         s+=['',f"## {d['name']}",'',d['caption'],'']
         for scene in d['scenes']:
@@ -119,7 +119,7 @@ def transcript(data):
             if scene['commands']:s+=['```'+('text' if scene['actor']=='Pi slash command' else 'sh'),*scene['commands'],'```','']
             if scene['output']:s+=['```text',*scene['output'],'```','']
             s+=[scene['metric']+' · '+scene['detail']+'.']
-    s+=['','## Reproduce the artwork','','From a repository checkout, run `python3 scripts/demos/render.py`. The renderer reads `recordings.json` and regenerates the SVGs and both transcripts. It uses no external fonts, packages, network, or model. The [capture sources](../../../scripts/demos/) define the scripted native tools, inputs, and assertions. Relay and teaching sessions ran inside srt against local fixture providers. The device workload records both sender and receiver CLI stdout hashes.']
+    s+=['','## Reproduce the artwork','','From a repository checkout, run `python3 scripts/demos/render.py`. The renderer reads both recording manifests and regenerates the SVGs and both transcripts. It uses no external fonts, packages, network, or model. The [capture sources](../../../scripts/demos/) define the scripted native tools, inputs, and assertions. Relay and teaching sessions ran inside srt against local fixture providers. The device workload records both sender and receiver CLI stdout hashes.']
     return '\n'.join(s)+'\n'
 def html_transcript(data):
     style="""
@@ -138,10 +138,10 @@ a{color:var(--accent)}h1,h2,h3{line-height:1.18}h1{font-size:clamp(2.1rem,7vw,3.
             out+=['<h3>'+esc(s['title'])+'</h3>','<pre><code>'+esc('\n'.join(lines))+'</code></pre>' if lines else '',
                   '<p>'+esc(s['metric']+' · '+s['detail'])+'</p>']
         out+=['</section>']
-    return '\n'.join(out+['<p><a href="recordings.json">Portable receipts (JSON)</a></p></main></html>'])+'\n'
+    return '\n'.join(out+['<p><a href="recordings.json">Original receipts</a> · <a href="sprint-recordings.json">Quota and warm-path receipts</a></p></main></html>'])+'\n'
 
 if __name__=='__main__':
-    data=json.loads((ASSETS/'recordings.json').read_text())
+    data=json.loads((ASSETS/'recordings.json').read_text()) + json.loads((ASSETS/'sprint-recordings.json').read_text())
     for demo in data:
         image=svg(demo)
         assert len(image.encode())<300_000

@@ -137,3 +137,20 @@ thead th:first-of-type,tbody th{text-wrap:balance}
   .install code{font-size:10.5px}
   .console-foot>span{max-width:19ch}
 }
+.hub-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:4px;background:var(--line);gap:1px}
+.hub-cards article{min-width:0;display:flex;flex-direction:column;gap:13px;background:var(--panel);padding:24px;border-top:2px solid transparent}
+.hub-cards article.selected{border-top-color:var(--brand)}
+.hub-cards h3{font-size:22px;line-height:1.15;letter-spacing:-.04em}
+.hub-cards p,.hub-cards dt,.hub-command label,.copy-status{color:var(--body)}
+.hub-cards dl{display:grid;grid-template-columns:auto 1fr;gap:6px 8px;margin-top:auto;padding-top:15px;border-top:1px solid var(--line);font:12px/1.5 var(--mono)}
+.hub-cards dd{text-align:right;overflow-wrap:anywhere}
+.hub-cards a{align-self:start;color:var(--brand);font:13px/1.5 var(--mono);padding:6px 0}
+.hub-command{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
+.hub-command label{display:grid;gap:6px;font-size:13px}
+.hub-command select,.hub-command input,.hub-command button{min-width:0;border:1px solid var(--guide);border-radius:3px;background:var(--panel);color:var(--heading);padding:10px;font:14px var(--mono)}
+.hub-command :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.copy-row{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;background:var(--panel);border:1px solid var(--line)}
+.copy-row code{color:var(--brand);overflow-wrap:anywhere;font:14px/1.6 var(--mono)}
+.copy-row button{flex:none;cursor:pointer}.copy-row button:hover{border-color:var(--brand)}.copy-status{grid-column:1/-1;font-size:13px}
+@media(max-width:840px){.hub-cards article{padding:15px}.hub-cards dl{display:block}.hub-cards dd{text-align:start;margin-bottom:4px}}
+@media(max-width:600px){.hub-cards,.hub-command{grid-template-columns:minmax(0,1fr)}.hub-cards dl{display:grid}.hub-cards dd{text-align:right}.copy-row{flex-direction:column;align-items:start}.hub-cards article{padding:18px}.hub-command{gap:10px}}

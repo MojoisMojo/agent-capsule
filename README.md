@@ -4,15 +4,38 @@
   <img src="docs/assets/logo-mark.svg" width="64" height="64" alt="">
   <h1>Agent Go</h1>
   <p><strong><code>docker commit</code> and <code>git push</code> for stateful AI agents.</strong></p>
-  <p>Take a working session, its tool history and its Git workspace across Codex CLI, Pi and DeepSeek Harness.</p>
-  <p><code>0 migration tokens</code> · <code>SHA-256 / Gear CDC</code> · <code>macOS / Linux</code> · <a href="LICENSE">MIT</a></p>
+  <p>Take a working session, its tool history and its Git workspace across Claude Code, Codex CLI, DeepSeek Harness and Pi.</p>
+  <p><code>0 migration tokens</code> · <code>4 harnesses · 16 routes</code> · <code>SHA-256 / Gear CDC</code> · <code>macOS / Linux</code> · <a href="LICENSE">MIT</a></p>
   <p><a href="docs/product/index.html">Product page</a> · <a href="docs/MIGRATION-MATRIX.md">Capability matrix</a> · <a href="docs/REGISTRY-PROTOCOL-V1.md">Registry protocol</a> · <a href="docs/BUILTIN-TOOL-DIALECTS.md">Tool dialects</a></p>
 </div>
 
 <p align="center"><picture>
-  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-hero-relay-compact.svg">
-  <img src="docs/assets/demos/demo-hero-relay.svg" width="880" alt="Terminal replay of a Codex patch, a Pi edit and the final DSH test run">
+  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-quota-failover-compact.svg">
+  <img src="docs/assets/demos/demo-quota-failover.svg" width="880" alt="Claude quota failover to Codex and DSH">
 </picture></p>
+
+## Move your current session in three lines
+
+Run these from a project with a completed session. Point the first command at your downloaded release archive. Agent Go finds the latest eligible session and prints the receiving Codex resume command.
+
+```sh
+npm install -g ./agent-go-1.0.0.tgz
+agent-go save
+agent-go migrate --to codex
+```
+
+For one-off use, run `npx --yes --package=./agent-go-1.0.0.tgz agent-go doctor`. The Bun equivalent is `bun x --package ./agent-go-1.0.0.tgz agent-go doctor`.
+
+## Try a pre-warmed agent in 10 seconds
+
+Start with four rounds of worked feedback, one project skill and its worksheet. Choose a harness in **Starter agents** on the product page to copy a command for that site's origin. To try the same Hub locally, run the server from the checkout, then run the second line in another terminal beside an existing paper directory.
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory docs/product
+agent-go clone http://127.0.0.1:8000/hub/systems-paper-reviewer --attach ./my-paper --target claude
+```
+
+Choose `tdd-bug-hunter`, `systems-paper-reviewer` or `safe-refactor-architect`. The receiver checks the archive size, SHA-256 and image root. Attach stops on a file conflict by default. [Static Hub protocol and publishing](docs/STATIC-HUB.md)
 
 ## Why Agent Go?
 
@@ -35,7 +58,7 @@ A skill is a recipe, like a `Dockerfile`. A saved Agent Image captures what happ
 
 ### 1. Switch harnesses mid-fix
 
-Codex CLI locates a slug formatter bug, applies a patch and stages it. Pi resumes at that checkpoint, fixes the second file and writes a regression test. DeepSeek Harness picks up Pi’s **new checkpoint**, runs the tests and checks both Git diffs. The terminal at the top shows the handoffs. Each host runs its own built-in tools. [Terminal transcript](docs/assets/demos/README.md#cross-harness-relay) · [Two-way relay report](docs/reports/tri-harness-relay.md)
+Codex CLI locates a slug formatter bug, applies a patch and stages it. Pi resumes at that checkpoint, fixes the second file and writes a regression test. DeepSeek Harness picks up Pi’s **new checkpoint**, runs the tests and checks both Git diffs. The opening recording follows a separate native session interrupted by Claude HTTP 429. Codex and DSH each recover its pending request and task list. Each host runs its own built-in tools. [Terminal transcript](docs/assets/demos/README.md#cross-harness-relay) · [Two-way relay report](docs/reports/tri-harness-relay.md)
 
 ### 2. Close the laptop. Push the delta.
 
@@ -48,8 +71,8 @@ agent-go load checkpoint --store "$DEMO/received" --into "$DEMO/desk" --target p
 ```
 
 <p align="center"><picture>
-  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-cross-device-sync-compact.svg">
-  <img src="docs/assets/demos/demo-cross-device-sync.svg" width="880" alt="Incremental workspace transfer and receiver restore">
+  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-warm-push-compact.svg">
+  <img src="docs/assets/demos/demo-warm-push.svg" width="880" alt="Incremental workspace transfer and receiver restore">
 </picture></p>
 
 For direct transfer, use an `ssh://user@host/absolute/store` destination with `sync` or `migrate`. For offline delivery, create one `.agb` file, optionally relative to a base the receiver already holds. [Terminal transcript](docs/assets/demos/README.md#cross-device-sync) · [Registry, SSH and bundle protocol](docs/REGISTRY-PROTOCOL-V1.md)
@@ -144,6 +167,8 @@ The original student file is `$DEMO/paper/draft.md`. The attached project also g
 
 | Measurement | Observed result and scope |
 |---|---|
+| Four-harness coding | **160/160 Replay**, ten tasks × sixteen routes. **12/12 paid Live** on one task with Codex, DSH and Pi as targets, 28/28 legal first-batch calls. Claude targets used the official CLI with loopback Messages. [Route receipts](benchmark/capabilities/four-harness-coding.json) |
+| Warm save + push | Local registry, 1 GiB random file, 5,000 small files and 256 turns. Unchanged macOS/Linux x64 runs took 293/212 ms. A small edit and two more turns took 763/499 ms. One observation per condition. |
 | Migration inference | **0 model calls, 0 tokens** for capture, conversion and transfer. Live continuation is measured separately. |
 | Incremental HTTP push | **19,540 object bytes** in 6 objects, **20,184 request-body bytes** including negotiation. A 64 MiB file and 128 turns were already present; two turns were added. Repeating the push sent 0 object bytes. [Wire counters](benchmark/capabilities/distribution-registry.json) |
 | Streaming RSS | **224.95 MiB** sampled process-tree peak during Pi save on macOS x64. Input included 1 GiB of high-entropy file data and 2,000 turns in a 410,603,532-byte native log. [Pressure profile](benchmark/capabilities/streaming-pressure.json) |

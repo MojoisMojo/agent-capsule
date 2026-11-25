@@ -1,0 +1,205 @@
+[
+  {
+    "immediateFrame": true,
+    "file": "demo-quota-failover.svg",
+    "anchor": "claude-quota-failover",
+    "name": "Claude quota failover",
+    "caption": "A native Claude Code session is interrupted by a scripted 429. Codex and DSH each resume independently from the same pending request. Paths are shown as shell variables.",
+    "os": "macOS x64",
+    "receipts": {
+      "product": "0e7ce99b382cacebcf56dc83c8fea43258c9ddf9",
+      "packageSha256": "e683d07715e2520bd92e423a4b28d0b9f165eb3ab0f2d73cc6b557679e062aab",
+      "stage4Sha256": "e143c9c8616104a1c4e8375ef9861ddd4f3488393837ca31f0d13c0293d69bed",
+      "legacy": {
+        "receiptSha256": "1704770f1f1ab448cf5782a94d7894b931af63caeba8ed6999ee0dd3771912f5",
+        "targets": {
+          "codex": {
+            "todos": [
+              {
+                "content": "Update part A",
+                "status": "completed"
+              },
+              {
+                "content": "Update part B and test the combined result",
+                "status": "pending"
+              }
+            ],
+            "recoverySha256": "2f572961ad1ef3b2c805f2b3db89156402e3ee19a4a00e773822188614cb050c",
+            "producerRequests": 2
+          },
+          "pi": {
+            "todos": [
+              {
+                "content": "Update part A",
+                "status": "completed"
+              },
+              {
+                "content": "Update part B and test the combined result",
+                "status": "pending"
+              }
+            ],
+            "recoverySha256": "db4a8a444d6b8f97ef0b70b24d677f794a8d5f2f339d40647e4208c6925ff203",
+            "producerRequests": 2
+          },
+          "dsh": {
+            "todos": [
+              {
+                "content": "Update part A",
+                "status": "completed"
+              },
+              {
+                "content": "Update part B and test the combined result",
+                "status": "pending"
+              }
+            ],
+            "recoverySha256": "4b1e2a6b0a36ca200df060f855907785e3d69a5e7a49949d44d253f4bc804d71",
+            "producerRequests": 2
+          }
+        }
+      },
+      "strictProtocol": 200
+    },
+    "scenes": [
+      {
+        "tag": "CLAUDE CODE",
+        "title": "One change still pending",
+        "actor": "Native TodoWrite",
+        "commands": [],
+        "output": [
+          "Update part A",
+          "Update part B and test the combined result"
+        ],
+        "compact": [
+          "Update part A",
+          "Update part B and test the combined result"
+        ],
+        "metric": "1 complete / 1 pending",
+        "detail": "Official CLI · scripted Messages"
+      },
+      {
+        "tag": "MESSAGES API",
+        "title": "The next turn hits quota",
+        "actor": "Loopback response",
+        "commands": [],
+        "output": [
+          "HTTP 429",
+          "Fixture quota exhausted"
+        ],
+        "compact": [
+          "HTTP 429",
+          "Fixture quota exhausted"
+        ],
+        "metric": "Exit status 1",
+        "detail": "Unanswered request persisted"
+      },
+      {
+        "tag": "CLAUDE → CODEX",
+        "title": "Resume the pending fix",
+        "actor": "Codex CLI",
+        "commands": [
+          "agent-go migrate --to codex --into \"$OUT\" --store \"$STORE\""
+        ],
+        "output": [],
+        "compact": [],
+        "metric": "0 migration requests",
+        "detail": "Native shell · fixture tests pass"
+      },
+      {
+        "tag": "CLAUDE → DSH",
+        "title": "Resume the pending fix",
+        "actor": "DeepSeek Harness",
+        "commands": [
+          "agent-go migrate --to dsh --into \"$OUT\" --store \"$STORE\""
+        ],
+        "output": [],
+        "compact": [],
+        "metric": "0 migration requests",
+        "detail": "Native shell · fixture tests pass"
+      }
+    ]
+  },
+  {
+    "immediateFrame": true,
+    "file": "demo-warm-push.svg",
+    "anchor": "warm-incremental-push",
+    "name": "Warm incremental push",
+    "caption": "One macOS x64 loopback measurement per condition. A 1 GiB random file, 5,000 small files and 256 turns. Wall time includes save and push. Variables replace local paths and the ephemeral loopback port.",
+    "os": "macOS x64",
+    "receipts": {
+      "product": "259d9f1c39922571e147ece1daea9c5b6caff4c3",
+      "packageSha256": "f877845d8f4a2fc2f66d47f4ee5d69e2fad351c3a93409e00d362400e301a572",
+      "trialSha256": "bdb47aa5b83f17265a1481bba63c704c2b861a33a6eda91b7fd49b559a06ccf4",
+      "linuxTrialSha256": "aa1bf367ec19e1a60ff663c5e137436748bbfc287f563d2c4227a1e4687ae60b",
+      "observations": [
+        {
+          "label": "cold",
+          "elapsedMs": 90294.807105,
+          "assetReadBytes": 1073807360,
+          "objectBytes": 1077496773,
+          "controlBytes": 772552,
+          "pushStdoutSha256": "7b942016fd0d62e9c4310bde2be00d9f02be26224b8e250c58f13b63ef8514da",
+          "saveStdoutSha256": "782b80cd13a4815deac5927126e5e16f05952c7667bf34d1ce664753c2393254"
+        },
+        {
+          "label": "A-unchanged",
+          "elapsedMs": 293.03858199999377,
+          "assetReadBytes": 0,
+          "objectBytes": 0,
+          "controlBytes": 115,
+          "pushStdoutSha256": "22db001f847297d918f6f2fdaffa0e3a9aaff1262962fd0f905a4a167b46515f",
+          "saveStdoutSha256": "e57947d17db513b1d889f120d066e76471fad938fa653e8d74abebf28fbd61ac"
+        },
+        {
+          "label": "B-increment",
+          "elapsedMs": 763.2599189999892,
+          "assetReadBytes": 0,
+          "objectBytes": 57802,
+          "controlBytes": 1207,
+          "pushStdoutSha256": "8c80ab32f5e2e00cd87db5d5e301b65b5bfeb938524d20db6267a39645c2e31b",
+          "saveStdoutSha256": "04344616c1c7fa77a9dab2c3f565c99dfaa3b6f7196358be976ce04bbb17b922"
+        }
+      ]
+    },
+    "scenes": [
+      {
+        "tag": "COLD BASELINE",
+        "title": "Capture the first checkpoint",
+        "actor": "Local registry · macOS x64",
+        "commands": [
+          "agent-go save gate --store \"$STORE\"",
+          "agent-go push gate --ref gate --store \"$STORE\" --to \"$URL\""
+        ],
+        "output": [],
+        "compact": [],
+        "metric": "90.29 s",
+        "detail": "1,077,496,773 B in object bodies"
+      },
+      {
+        "tag": "WARM / UNCHANGED",
+        "title": "Repeat without edits",
+        "actor": "Local registry · macOS x64",
+        "commands": [
+          "agent-go save gate --store \"$STORE\"",
+          "agent-go push gate --ref gate --store \"$STORE\" --to \"$URL\""
+        ],
+        "output": [],
+        "compact": [],
+        "metric": "293.04 ms",
+        "detail": "0 B in object bodies"
+      },
+      {
+        "tag": "WARM / TWO TURNS",
+        "title": "Change one small file",
+        "actor": "Local registry · macOS x64",
+        "commands": [
+          "agent-go save gate --store \"$STORE\"",
+          "agent-go push gate --ref gate --store \"$STORE\" --to \"$URL\""
+        ],
+        "output": [],
+        "compact": [],
+        "metric": "763.26 ms",
+        "detail": "57,802 B in object bodies"
+      }
+    ]
+  }
+]

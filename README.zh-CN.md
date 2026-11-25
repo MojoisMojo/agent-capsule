@@ -4,15 +4,38 @@
   <img src="docs/assets/logo-mark.svg" width="64" height="64" alt="">
   <h1>Agent Go</h1>
   <p><strong>给有状态的 AI Agent 用的 <code>docker commit</code> 与 <code>git push</code>。</strong></p>
-  <p>在 Codex CLI、Pi 和 DeepSeek Harness 之间带走会话、工具历史与 Git 工作区。</p>
-  <p><code>0 迁移 Token</code> · <code>SHA-256 / Gear CDC</code> · <code>macOS / Linux</code> · <a href="LICENSE">MIT</a></p>
+  <p>在 Claude Code、Codex CLI、DeepSeek Harness 和 Pi 之间带走会话、工具历史与 Git 工作区。</p>
+  <p><code>0 迁移 Token</code> · <code>四宿主 · 16 个方向</code> · <code>SHA-256 / Gear CDC</code> · <code>macOS / Linux</code> · <a href="LICENSE">MIT</a></p>
   <p><a href="docs/product/index.html">产品主页</a> · <a href="docs/MIGRATION-MATRIX.md">能力矩阵</a> · <a href="docs/REGISTRY-PROTOCOL-V1.md">分发协议</a> · <a href="docs/BUILTIN-TOOL-DIALECTS.md">工具方言</a></p>
 </div>
 
 <p align="center"><picture>
-  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-hero-relay-compact.svg">
-  <img src="docs/assets/demos/demo-hero-relay.svg" width="880" alt="三棒接力终端实录：Codex 修复并暂存，Pi 编辑代码，DSH 运行测试">
+  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-quota-failover-compact.svg">
+  <img src="docs/assets/demos/demo-quota-failover.svg" width="880" alt="Claude 遇到 429 后迁往 Codex 和 DSH 的终端实录">
 </picture></p>
+
+## 三行接手当前项目
+
+在有已结束会话的项目目录运行。第一行指向下载的发行包。CLI 自动寻找当前工程最近的可保存会话；最后一行输出目标 Codex 的接续命令。
+
+```sh
+npm install -g ./agent-go-1.0.0.tgz
+agent-go save
+agent-go migrate --to codex
+```
+
+也可以用 `npx --yes --package=./agent-go-1.0.0.tgz agent-go doctor` 直接运行包内 CLI。Bun 对应的临时运行命令是 `bun x --package ./agent-go-1.0.0.tgz agent-go doctor`。
+
+## 十秒试用一个预热 Agent
+
+从包含纠偏记录的公开模板开始。三个模板各有四轮示范、一个项目技能和一份工作表。打开产品页的 **Starter agents**，选择宿主并复制当前站点的一行命令。也可在仓库根运行下面第一条，在另一终端从已有论文目录的上一级运行第二条。
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory docs/product
+agent-go clone http://127.0.0.1:8000/hub/systems-paper-reviewer --attach ./my-paper --target claude
+```
+
+可选模板为 `tdd-bug-hunter`、`systems-paper-reviewer`、`safe-refactor-architect`。下载端校验归档大小、SHA-256 和镜像根；默认遇到文件冲突会停下。[静态 Hub 协议与发布](docs/STATIC-HUB.md)
 
 ## 为什么需要 Agent Go？
 
@@ -35,7 +58,7 @@
 
 ### 1. 换工具不断片
 
-Codex CLI 找到 slug 格式化器的 bug，打补丁并把第一处修复暂存。Pi 从这里接手，修第二个文件，补上回归测试。DeepSeek Harness 打开 **Pi 刚保存的新检查点**，跑测试，分别检查暂存区和工作区的 Git diff。页首终端演示就是这三棒。每一棒调用当前宿主自己的内置工具。[终端文字稿](docs/assets/demos/README.md#cross-harness-relay) · [双向三棒接力报告](docs/reports/tri-harness-relay.md)
+Codex CLI 找到 slug 格式化器的 bug，打补丁并把第一处修复暂存。Pi 从这里接手，修第二个文件，补上回归测试。DeepSeek Harness 打开 **Pi 刚保存的新检查点**，跑测试，分别检查暂存区和工作区的 Git diff。页首展示另一条实录：Claude 遇到 429 后分别迁往 Codex 或 DSH，保留待办和未回答的请求。每一棒调用当前宿主自己的内置工具。[终端文字稿](docs/assets/demos/README.md#cross-harness-relay) · [双向三棒接力报告](docs/reports/tri-harness-relay.md)
 
 ### 2. 合盖即走，只传增量
 
@@ -48,8 +71,8 @@ agent-go load checkpoint --store "$DEMO/received" --into "$DEMO/desk" --target p
 ```
 
 <p align="center"><picture>
-  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-cross-device-sync-compact.svg">
-  <img src="docs/assets/demos/demo-cross-device-sync.svg" width="880" alt="增量传输工作区，在接收端恢复会话">
+  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-warm-push-compact.svg">
+  <img src="docs/assets/demos/demo-warm-push.svg" width="880" alt="增量传输工作区，在接收端恢复会话">
 </picture></p>
 
 两台机器可以通过 SSH 直连，向 `sync` 或 `migrate` 提供 `ssh://user@host/absolute/store` 即可。离线时可打成单个 `.agb` 文件；接收端已有基线镜像时，也能只发相对基线的增量包。[终端文字稿](docs/assets/demos/README.md#cross-device-sync) · [Registry、SSH 和离线包协议](docs/REGISTRY-PROTOCOL-V1.md)
@@ -144,6 +167,8 @@ agent-go load review --store "$DEMO/store" --attach "$DEMO/paper" --target dsh -
 
 | 项目 | 实测结果与边界 |
 |---|---|
+| 四宿主编码 | **160/160 Replay**，十题 × 十六向。四源迁往 Codex、DSH、Pi 的同一题 **12/12 外部 Live**，首批工具 28/28 合法。Claude 目标端使用官方 CLI 和回环 Messages。 [逐路证据](benchmark/capabilities/four-harness-coding.json) |
+| 热缓存 save + push | 本机回环，1 GiB 高熵文件、5,000 个小文件、256 轮。无改动 macOS/Linux x64 分别 293/212 ms；小改动加两轮 763/499 ms。每组各一次。 |
 | 迁移推理开销 | 捕获、转换与传输合计 **0 次模型调用、0 Token**。模型在目标宿主继续工作时另行计量。 |
 | HTTP 增量推送 | 已有 64 MiB 文件与 128 轮会话，追加两轮后发送 6 个 CAS 对象，共 **19,540 字节**；含协商数据的请求体为 **20,184 字节**。再次推送的对象字节为零。[传输计数器](benchmark/capabilities/distribution-registry.json) |
 | 流式内存 | macOS x64 上，Pi 保存阶段采样到的进程树 RSS 峰值为 **224.95 MiB**。输入为 1 GiB 高熵文件及 2,000 轮、410,603,532 字节的原生日志。[压力测试](benchmark/capabilities/streaming-pressure.json) |
