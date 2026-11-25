@@ -171,15 +171,19 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const layout = workspaceGit(cwd);
   const checkpoint=options.ref && mode==='full' && options.statCache!==false && !cache.stats.unavailable
     ? WorkspaceCheckpoint.observe(store,cwd,layout,options.ref,expected) : undefined;
-  const reused=checkpoint?.read(expected,cache.stats);
+  const reused=checkpoint?.read(expected,cache);
   if (!reused) cache.witness=checkpoint?.witness;
   const startWorkspace=capturedTotals(cache.stats);
-  const workspaceId=reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'?undefined:include,cache,layout,checkpoint?.gitInventory);
+  const workspaceId=reused?.patch?.id ?? reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'?undefined:include,cache,layout,checkpoint?.gitInventory);
   if(reused) {
-    report.count+=reused.workspace.count;
+    report.count+=reused.workspace.count+(reused.patch?.redactions ?? 0);
     for(const path of reused.workspaceExcluded) report.excluded.push(path);
-    cache.stats.hits+=reused.workspace.files;
-    cache.stats.sourceBytesReused+=reused.workspace.bytes;
+    cache.stats.hits+=reused.workspace.files-(reused.patch?.files ?? 0);
+    if (reused.patch) {
+      cache.stats.patchedFiles=reused.patch.files;
+      cache.stats.misses+=reused.patch.files;
+    }
+    cache.stats.sourceBytesReused+=reused.workspace.bytes-(reused.patch?.bytes ?? 0);
     cache.stats.sourceLogicalBytes+=reused.workspace.bytes;
   }
   const workspaceCounts={...totalDifference(startWorkspace,capturedTotals(cache.stats)),
@@ -235,7 +239,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   if(checkpoint && !cache.stats.unavailable && (!reused || id!==expected)) {
     try { checkpoint.remember(id,workspaceCounts,gitCounts); } catch { /* The published image owns its complete state. */ }
   }
-  const workspaceCache:CacheResult = reused ? 'hit' : checkpoint ? 'miss' : 'off';
+  const workspaceCache:CacheResult = reused && !reused.patch ? 'hit' : checkpoint ? 'miss' : 'off';
   return { image: id, report: image.redactions, notes: image.notes, statCache:cache.stats,workspaceCache };
 
 }

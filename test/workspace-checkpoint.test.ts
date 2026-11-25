@@ -223,3 +223,67 @@ test('an intact workspace checkpoint bypasses a discarded path index and a chang
   expect(existsSync(index)).toBe(true);
   expect(f.save({statCache:false}).image).toBe(changed.image);
 });
+
+test('an isolated same-layout edit retains the recovery contract and only replaces its captured ancestors',async()=>{
+  const f=fixture(),dir=join(f.cwd,'src');
+  mkdirSync(dir);
+  for(let i=0;i<140;i++)writeFileSync(join(dir,i+'.txt'),'original');
+  await age();
+  const old=f.save(),oldImage=f.store.image(old.image);
+  writeFileSync(join(dir,'13.txt'),'modified');
+  const update=f.save(),next=f.store.image(update.image);
+  expect(next.workspace).not.toBe(oldImage.workspace);
+  expect(next.policy).toBe(oldImage.policy);
+  if(process.platform==='linux') expect(update.statCache.patchedFiles).toBe(1);
+  expect(f.save({statCache:false}).image).toBe(update.image);
+  // Layout changes must recalculate the contract, even when file count is fixed.
+  writeFileSync(join(dir,'14.txt'),'larger replacement');
+  const resized=f.save();
+  expect(resized.statCache.patchedFiles).toBeUndefined();
+  expect(f.store.image(resized.image).policy).not.toBe(next.policy);
+  expect(f.save({statCache:false}).image).toBe(resized.image);
+});
+
+test('edited secrets get a fresh redaction count and ignored credentials never enter a patched tree',async()=>{
+  const f=fixture(), redacted='Bearer '+'unstored-value-'.repeat(4);
+  for(let i=0;i<128;i++)writeFileSync(join(f.cwd,'row-'+i),'stable');
+  const token=join(f.cwd,'settings.txt'), ignored=join(f.cwd,'auth.json');
+  writeFileSync(token,'x'.repeat(redacted.length));writeFileSync(ignored,'old');
+  await age(); f.save();
+  writeFileSync(token,redacted);
+  const updated=f.save();
+  expect(updated.report.count).toBeGreaterThan(0);
+  if(process.platform==='linux') expect(updated.statCache.patchedFiles).toBe(1);
+  expect(f.save({statCache:false}).image).toBe(updated.image);
+  for(const id of f.store.reachable(updated.image)) expect(f.store.get(id).includes(redacted)).toBe(false);
+  writeFileSync(token,'x'.repeat(redacted.length));writeFileSync(ignored,'new');
+  const clean=f.save();
+  expect(clean.statCache.patchedFiles).toBeUndefined();
+  expect(clean.report.count).toBe(0);
+  expect(clean.report.excluded).toContain('auth.json');
+  expect(f.save({statCache:false}).image).toBe(clean.image);
+});
+
+test('a changed ignored file, invalid stamp sidecar and changed Git selection fall back to full capture',async()=>{
+  const f=fixture(),ignored=join(f.cwd,'auth.json');
+  for(let i=0;i<135;i++)writeFileSync(join(f.cwd,'unit-'+i),'abcd');
+  writeFileSync(ignored,'private-old');
+  await age(); f.save();
+  writeFileSync(ignored,'private-new');
+  expect(f.save().statCache.patchedFiles).toBeUndefined();
+  const source=join(f.cwd,'unit-2');
+  const stamps=join(f.store.root,'observations','file-stamps');
+  if(existsSync(stamps))writeFileSync(join(stamps,readdirSync(stamps)[0]),'partial sidecar');
+  writeFileSync(source,'WXYZ');
+  const rebuilt=f.save();
+  expect(rebuilt.statCache.patchedFiles).toBeUndefined();
+  expect(f.save({statCache:false}).image).toBe(rebuilt.image);
+  const git=(...args:string[])=>execFileSync('git',['-c','core.fsmonitor=false','-C',f.cwd,...args],{stdio:'pipe'});
+  git('init','-q'); git('add','unit-1');
+  await age(); const g=f.save();
+  git('add','unit-2'); writeFileSync(source,'1234');
+  const staged=f.save();
+  expect(staged.statCache.patchedFiles).toBeUndefined();
+  expect(f.store.image(g.image).git).not.toBe(f.store.image(staged.image).git);
+  expect(f.save({statCache:false}).image).toBe(staged.image);
+});

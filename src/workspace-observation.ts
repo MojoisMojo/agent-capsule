@@ -6,6 +6,7 @@ import { existsSync, lstatSync, readdirSync, realpathSync, type BigIntStats } fr
 import { endianness } from 'node:os';
 import { join } from 'node:path';
 import type { workspaceGit } from './tree.ts';
+import {WorkspaceFileStamps} from './workspace-delta.ts';
 import { sameFileStat } from './stat-cache.ts';
 
 export interface WorkspaceObservation {
@@ -16,6 +17,7 @@ export interface WorkspaceObservation {
   newestChangeMs: number;
   // Undefined when the bounded proof cannot cover the complete time window.
   recent?: string[];
+  fileStamps?: WorkspaceFileStamps;
 }
 
 /**
@@ -66,6 +68,10 @@ function walkWorkspace(absolute: string, sinceMs?: number): WorkspaceObservation
     if (recent.length >= 32 || recentBytes > 1024n * 1024n) recent = undefined;
     else recent.push(path);
   }
+  let fileStamps:WorkspaceFileStamps|undefined=new WorkspaceFileStamps();
+  function remember(path:string,state:BigIntStats) {
+    if (fileStamps && !fileStamps.observe(path,state)) fileStamps=undefined;
+  }
   const names = createHash('sha256'), stats = createHash('sha256');
   const packed = new BigUint64Array(7 * 256);
   const bytes = Buffer.from(packed.buffer);
@@ -84,7 +90,7 @@ function walkWorkspace(absolute: string, sinceMs?: number): WorkspaceObservation
   };
   const walk = (directory: string, relative: string, before: BigIntStats): boolean => {
     if (!before.isDirectory()) return false;
-    append(before); observedDirectories++; collect(directory,before);
+    remember(relative,before); append(before); observedDirectories++; collect(directory,before);
     const children = readdirSync(directory).sort();
     if (children.some(name => name.includes('\uFFFD'))) return false;
     // Empty names and NUL cannot occur in filesystem path components. Empty
@@ -95,7 +101,7 @@ function walkWorkspace(absolute: string, sinceMs?: number): WorkspaceObservation
       if (s.isDirectory()) {
         if (!walk(path,relative ? relative+'/'+name : name,s)) return false;
       } else if (s.isFile()) {
-        collect(path,s); append(s); observedFiles++; logicalBytes += Number(s.size);
+        remember(relative ? relative+'/'+name : name,s); collect(path,s); append(s); observedFiles++; logicalBytes += Number(s.size);
       } else return false;
     }
     return sameFileStat(before,lstatSync(directory,{bigint:true}));
@@ -108,7 +114,9 @@ function walkWorkspace(absolute: string, sinceMs?: number): WorkspaceObservation
   }
   if (!Number.isSafeInteger(logicalBytes)) return;
   if (fields) stats.update(bytes.subarray(0,fields*8));
+  const nameDigest=names.digest();
+  fileStamps?.finish(nameDigest);
   const digest = createHash('sha256').update('workspace-observation-v2/'+endianness()+'/')
-    .update(names.digest()).update(stats.digest()).digest('hex');
-  return {digest, ...(recent ? {recent} : {}), observedFiles, observedDirectories, logicalBytes, newestChangeMs:Number((newest+999_999n)/1_000_000n)};
+    .update(nameDigest).update(stats.digest()).digest('hex');
+  return {digest,fileStamps, ...(recent ? {recent} : {}), observedFiles, observedDirectories, logicalBytes, newestChangeMs:Number((newest+999_999n)/1_000_000n)};
 }

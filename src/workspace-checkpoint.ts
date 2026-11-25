@@ -4,9 +4,10 @@ import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,mkdirSync,lstatSync,readdirSync,readFileSync,realpathSync,renameSync,rmSync,statSync,writeFileSync,type BigIntStats} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {hasVerifiedGraph} from './distribution.ts';
-import {fileCaptureRevision,sameFileStat,type CaptureWitness,type StatCacheStats} from './stat-cache.ts';
+import {fileCaptureRevision,sameFileStat,type CaptureWitness,type StatCacheStats,type SourceStatCache} from './stat-cache.ts';
 import {type Store} from './store.ts';
 import {hashFile} from './file-stream.ts';
+import {maxStampBytes,patchWorkspace,type ChangedTree} from './workspace-delta.ts';
 import type {Image} from './types.ts';
 import {readGitSelection,type workspaceGit} from './tree.ts';
 import {observeWorkspace,type WorkspaceObservation} from './workspace-observation.ts';
@@ -17,7 +18,7 @@ let revision: string | undefined;
 function captureRevision() {
   // The package ships the sources beside its compiled entries. A stripped
   // package can still capture; it simply cannot authenticate this hint.
-  return revision ??= hash(JSON.stringify([fileCaptureRevision,...['tree.ts','workspace-observation.ts','workspace-checkpoint.ts']
+  return revision ??= hash(JSON.stringify([fileCaptureRevision,...['tree.ts','workspace-delta.ts','workspace-observation.ts','workspace-checkpoint.ts']
     .map(name=>hash(readFileSync(new URL('../src/'+name,import.meta.url))))]));
 }
 type Totals={files:number;bytes:number};
@@ -33,10 +34,10 @@ export interface PlaneCounts extends Totals {
 }
 interface Receipt {
   key:string; image:string; observation:string; selection:string; recordedAt:number;
-  workspace:PlaneCounts; git:PlaneCounts; window?:WindowProof;
+  workspace:PlaneCounts; git:PlaneCounts; window?:WindowProof; files?:{layout:string;sha256:string};
 }
 export interface WorkspaceReuse {
-  image:Image; workspace:PlaneCounts; git:PlaneCounts;
+  image:Image; patch?:ChangedTree; workspace:PlaneCounts; git:PlaneCounts;
   workspaceExcluded:string[]; gitExcluded:string[];
 }
 const numeric=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0;
@@ -79,6 +80,7 @@ class CapturedWindow implements CaptureWitness {
 
 export class WorkspaceCheckpoint {
   readonly witness?: CapturedWindow;
+  private checked?:WorkspaceObservation;
   private constructor(private readonly store:Store,private readonly path:string,private readonly key:string,
     private readonly cwd:string,private readonly layout:Layout,private readonly first:WorkspaceObservation,
     readonly gitInventory:Buffer|undefined,private readonly selection:string,private readonly recordedAt:number,private readonly prior:Receipt|undefined) {
@@ -139,33 +141,73 @@ export class WorkspaceCheckpoint {
     return hash(JSON.stringify(values))===entry.window.contents;
   }
 
-  read(expected:string|null|undefined, io:StatCacheStats):WorkspaceReuse|undefined {
-    if (!expected) return;
+  private get stampPath() {return join(this.store.root,'observations','file-stamps',this.key);}
+
+  read(expected:string|null|undefined, cache:SourceStatCache):WorkspaceReuse|undefined {
+    const entry=this.prior;
+    if (!expected || !entry || entry.image!==expected || entry.selection!==this.selection) return;
+    let image:Image,changed:number[]|undefined;
+    const stamps=this.first.fileStamps;
     try {
-      const entry=this.prior;
-      if (!entry || entry.image!==expected || entry.observation!==this.first.digest ||
-        entry.selection!==this.selection || !hasVerifiedGraph(this.store,expected)) return;
-      if (!this.checkWindow(entry,io)) return;
+      if (entry.observation===this.first.digest) {
+        if (!this.checkWindow(entry,cache.stats)) return;
+      } else {
+        // Replacing captured files must not inherit their old redaction
+        // contributions. A nonzero aggregate needs a complete recount.
+        if (!entry.files || !stamps || entry.workspace.count || entry.files.layout!==stamps.layout) return;
+        if (entry.window && (!this.first.recent ||
+            this.first.recent.some(p=>p.startsWith(join(this.cwd,'.git')+'/')))) return;
+        if (statSync(this.stampPath).size>maxStampBytes) return;
+        const prior=readFileSync(this.stampPath);
+        if (hash(prior)!==entry.files.sha256) return;
+        changed=stamps.changes(prior,BigInt(entry.recordedAt-1000)*1_000_000n);
+        if (!changed?.length) return;
+      }
+      if (!hasVerifiedGraph(this.store,expected)) return;
       this.store.verifiedPath(expected);
-      const image=this.store.image(expected), excluded=image.redactions.excluded;
+      image=this.store.image(expected);
       if (image.cwd!==this.cwd || (image.workspaceMode && image.workspaceMode!=='full') ||
-        entry.workspace.excluded+entry.git.excluded>excluded.length ||
+        entry.workspace.excluded+entry.git.excluded>image.redactions.excluded.length ||
         entry.workspace.count+entry.git.count>image.redactions.count) return;
-      return {image,workspace:entry.workspace,git:entry.git,workspaceExcluded:excluded.slice(0,entry.workspace.excluded),
-        gitExcluded:entry.git.excluded ? excluded.slice(-entry.git.excluded) : []};
     } catch { return; }
+    let patch:ChangedTree|undefined;
+    if (changed && stamps) {
+      cache.witness=this.witness;
+      patch=patchWorkspace(this.store,this.cwd,image.workspace,stamps,changed,cache);
+      if (!patch) return;
+      // The payload reader protects each changed file. Recheck the complete
+      // directory membership and Git selection before admitting their siblings.
+      this.checked=observeWorkspace(this.cwd,this.layout,this.witness ? this.recordedAt-1000 : undefined);
+      if (this.checked?.digest!==this.first.digest ||
+        (this.layout && hash(readGitSelection(this.cwd))!==this.selection))
+        throw new Error('Workspace changed during incremental capture');
+    }
+    const excluded=image.redactions.excluded;
+    return {image,patch,workspace:entry.workspace,git:entry.git,workspaceExcluded:excluded.slice(0,entry.workspace.excluded),
+      gitExcluded:entry.git.excluded ? excluded.slice(-entry.git.excluded) : []};
   }
 
   remember(image:string,workspace:PlaneCounts,git:PlaneCounts) {
     const racy=this.first.newestChangeMs>=this.recordedAt-1000;
     if ((racy && !this.witness) || !hasVerifiedGraph(this.store,image)) return;
-    const final=observeWorkspace(this.cwd,this.layout,racy ? this.recordedAt-1000 : undefined);
+    const final=this.checked ?? observeWorkspace(this.cwd,this.layout,racy ? this.recordedAt-1000 : undefined);
     if (!final || final.digest!==this.first.digest ||
-      (this.layout && hash(readGitSelection(this.cwd))!==this.selection)) return;
+      (!this.checked && this.layout && hash(readGitSelection(this.cwd))!==this.selection)) return;
     const window=racy && final.recent ? this.witness?.proof(final.recent) : undefined;
     if (racy && !window) return;
     const entry:Receipt={key:this.key,image,observation:final.digest,selection:this.selection,
       recordedAt:this.recordedAt,workspace,git,...(window ? {window} : {})};
+    const stamps=final.fileStamps;
+    if (stamps?.layout && stamps.paths.length>=128) {
+      const bytes=stamps.bytes();
+      const sidecar=this.stampPath+'.'+randomUUID()+'.tmp';
+      try {
+        mkdirSync(dirname(sidecar),{recursive:true,mode:0o700});
+        writeFileSync(sidecar,bytes,{flag:'wx',mode:0o600});
+        renameSync(sidecar,this.stampPath);
+        entry.files={layout:stamps.layout,sha256:hash(bytes)};
+      } finally {rmSync(sidecar,{force:true});}
+    }
     const temp=this.path+'.'+randomUUID()+'.tmp';
     try {
       mkdirSync(dirname(this.path),{recursive:true,mode:0o700});

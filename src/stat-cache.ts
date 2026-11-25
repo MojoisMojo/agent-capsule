@@ -18,6 +18,8 @@ export const sameFileStat = (left: BigIntStats, right: BigIntStats): boolean =>
 
 export interface StatCacheStats {
   hits: number;
+  /** Kept files reread while repairing a verified workspace tree. */
+  patchedFiles?: number;
   misses: number;
   racy: number;
   /** Positive payload reads for kept source files, including UTF-8 classification; excludes policy declarations. */
