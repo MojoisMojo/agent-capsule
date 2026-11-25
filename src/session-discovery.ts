@@ -69,9 +69,19 @@ function* bucketSessions(root: string, harness: 'pi' | 'dsh'): Generator<string>
       const path = join(directory, item.name);
       if (harness === 'pi' && item.isFile() && item.name.endsWith('.jsonl')) yield path;
       if (harness === 'dsh' && item.isDirectory()) {
-        const current = [...entries(path)].filter(file => file.isFile() && /^session\.v4\.jsonl(?:\.zstd)?$/.test(file.name));
-        // A persistence root uses exactly one encoding. Mixed generations require explicit selection.
-        if (current.length === 1) yield join(path, current[0].name);
+        let current: string | undefined;
+        let ambiguous = false;
+        for (const file of entries(path)) {
+          if (!file.isFile()) continue;
+          const generation = /^session\.v(\d+)\.jsonl(?:\.zstd)?$/.exec(file.name);
+          if (!generation) continue;
+          const version = Number(generation[1]);
+          if (version > 4 || (version === 4 && current !== undefined)) ambiguous = true;
+          if (version === 4) current = file.name;
+        }
+        // Retained old generations are immutable predecessors. Never silently select one
+        // when a newer unknown generation exists, or guess between mixed encodings.
+        if (current && !ambiguous) yield join(path, current);
       }
     }
   }
@@ -271,6 +281,7 @@ async function discoverSession(harness: Harness, session: string, workspace: str
       for await (const row of rows) {
         const p = validateCodexRow(row, false);
         if (row.type === 'response_item') {
+          completed = undefined;
           if (p.type === 'function_call' || p.type === 'custom_tool_call') {
             if (typeof p.call_id !== 'string' || pending.has(p.call_id)) return;
             pending.add(p.call_id);
@@ -279,7 +290,9 @@ async function discoverSession(harness: Harness, session: string, workspace: str
             if (typeof p.call_id !== 'string' || !pending.delete(p.call_id)) return;
           }
         }
+        if (row.type === 'turn_context') completed = undefined;
         if (row.type !== 'event_msg') continue;
+        if (p.type === 'user_message') completed = undefined;
         if (p.type === 'task_started' || p.type === 'turn_started') {
           active = true; completed = undefined;
         }

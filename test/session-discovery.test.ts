@@ -117,6 +117,8 @@ test('DSH only considers an unambiguous current generation with a matching compl
   const make = (id:string) => dshRows(f.project,id,100);
   put(join(bucket,'old','session.v3.jsonl'),make('old'));
   put(join(bucket,'open','session.v4.jsonl'),make('open').slice(0,-1));
+  put(join(bucket,'upgraded','session.v4.jsonl'),make('upgraded'));
+  put(join(bucket,'upgraded','session.v5.jsonl'),[{...make('upgraded')[0], version: 5}]);
   const interrupted = make('interrupted');
   interrupted[2].data!.reason!.kind = 'interrupted';
   put(join(bucket,'interrupted','session.v4.jsonl'),interrupted);
@@ -140,6 +142,8 @@ test('Codex rejects aborted turns, dangling tools, unknown versions, and changed
   const unsupported = codexRows(f.project,'unsupported',110); unsupported[0].payload.cli_version = '0.0.0';
   put(codexPath(f,'unsupported'),unsupported);
   put(codexPath(f,'open'),codexRows(f.project,'open',100).slice(0,-1));
+  put(codexPath(f,'new-user'),[...codexRows(f.project,'new-user',100),
+    {type:'event_msg',timestamp:iso(101),payload:{type:'user_message',message:'next task'}}]);
   for(const id of ['b','a']) put(codexPath(f,id),codexRows(f.project,id,10));
   const all = await discoverSessions(f.project,f);
   expect(all.map(s => s.id)).toEqual([codexId('a'),codexId('b')].sort());
