@@ -1,0 +1,7 @@
+{
+  "format": "agent-go/static-hub/1",
+  "name": "tdd-bug-hunter",
+  "image": "d5d7fd54739a5432d30b5ba409a2bf54fffb07820953b5e391bc9c6c74dd34c5",
+  "sha256": "6c2fe2b1d20990dd46e3966052b1315f3e2bf81c7228849ac77ece69fecac114",
+  "bytes": 10724
+}

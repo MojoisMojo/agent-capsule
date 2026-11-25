@@ -1,0 +1,7 @@
+{
+  "format": "agent-go/static-hub/1",
+  "name": "systems-paper-reviewer",
+  "image": "f17e6a8be154a8dec053d36dd3d9ea6dec45a1e79119dae2061eb5468f7dc29e",
+  "sha256": "78518c8abe7da5d2cb6c1629411e01aa7ecc10a0705bb7d0fe05e5a72e754ada",
+  "bytes": 11130
+}

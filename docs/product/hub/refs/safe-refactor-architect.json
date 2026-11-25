@@ -1,0 +1,7 @@
+{
+  "format": "agent-go/static-hub/1",
+  "name": "safe-refactor-architect",
+  "image": "03ea448c23095d267db2e99e636977a56c5c5df4b05ce519593bd68a0f1f2c98",
+  "sha256": "fd31a0092488ef47b9b5cc992b22d89add8b9e9a4ce04eb9c04cfdcaa4844b92",
+  "bytes": 10891
+}

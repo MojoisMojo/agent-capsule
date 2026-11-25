@@ -8,6 +8,7 @@ import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
 import { existsSync, statSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
+import {buildHub,pullHub} from './static-hub.ts';
 import { createBundle, unbundle } from './bundle.ts';
 import { serveRegistry, pushRegistry, pullRegistry } from './registry.ts';
 import { serveSSHStdio, syncSSH, pullSSH } from './ssh.ts';
@@ -41,6 +42,9 @@ agent-go serve --store DIR [--host 127.0.0.1] [--port 8787]
 agent-go push IMAGE --store DIR --to HTTP_URL [--ref NAME] [--expected SHA|absent] [--public] [--deny-terms FILE]
 agent-go pull IMAGE --from HTTP_URL --store DIR [--ref NAME] [--expected SHA|absent]
 agent-go clone IMAGE --from HTTP_URL --store DIR --into DIR [--target pi|dsh|codex|claude] [--ref NAME]
+agent-go hub build [REF ...] --store DIR --out DIRECTORY [--deny-terms FILE]
+agent-go pull HTTP_HUB_URL/REF [--store DIR] [--ref NAME]
+agent-go clone HTTP_HUB_URL/REF --attach PROJECT [--target pi|dsh|codex|claude] [--on-conflict fail|backup|skip-workspace]
 agent-go bundle create IMAGE --store DIR -o FILE [--base IMAGE] [--public] [--deny-terms FILE]
 agent-go bundle unbundle FILE --store DIR [--ref NAME] [--expected SHA|absent]
 agent-go sync IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) [--ref NAME]
@@ -75,7 +79,7 @@ try {
   for(const key of ['prune-incoming','dry-run','public','pick','strict-single','verify-all','no-stat-cache'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
-  for (const key of ['workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools']) {
+  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools']) {
     options[key] = { type: 'string' };
   }
   const { values, positionals } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options });
@@ -113,7 +117,7 @@ try {
     throw new Error('--no-tool-rewrite and --target-tools apply to load and migrate');
   }
   if(values.public && command!=='push' && !(command==='bundle' && argument==='create'))throw new Error('--public applies to push or bundle create');
-  if(optional('deny-terms')&&!values.public&&command!=='audit-share')throw new Error('--deny-terms requires audit-share or --public');
+  if(optional('deny-terms')&&!values.public&&command!=='audit-share'&&command!=='hub')throw new Error('--deny-terms requires audit-share or --public');
   const forceScan = values['verify-all'] || values['no-stat-cache'];
   if (forceScan && !(command === 'save' || command === 'plan' && values['estimate-cas']
     || ['sync','migrate'].includes(command) && !argument && !values.from)) {
@@ -126,7 +130,7 @@ try {
   const include=values.include as string[]|undefined;
   const conflict=optional('on-conflict') as ConflictAction|undefined;
   if(conflict&&!['fail','backup','skip-workspace'].includes(conflict))throw new Error('Invalid attach conflict action');
-  if((conflict||values.attach)&&(command!=='load'||!values.attach))throw new Error('Overlay options require load --attach');
+  if((conflict||values.attach)&&(!['load','clone'].includes(command)||!values.attach))throw new Error('Overlay options require load or clone --attach');
   const loadOptions = {attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
     ...(optional('target-tools')?{availableTargetTools:optional('target-tools')!.split(',').map(name=>name.trim())}:{})};
   if(command==='rebuild') {
@@ -211,13 +215,24 @@ try {
       break;
     }
     case 'push': result = await pushRegistry(store,image(),required('to'),distributionRef(),{token,expected,...shareOptions}); break;
+    case 'hub': {
+      if(argument!=='build') throw new Error('Use hub build [REF ...] --out DIRECTORY');
+      result = await buildHub(store,required('out'),positionals.slice(2),shareOptions.denyTerms);
+      break;
+    }
     case 'pull':
     case 'clone': {
-      const into = command === 'clone' ? required('into') : undefined;
+      const into = command === 'clone' ? (optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : required('into'))) : undefined;
       const target = harness('target');
       if (into && existsSync(into)) throw new Error('Destination already exists');
-      const received = await pullRegistry(store,image(),required('from'),distributionRef(),{token,expected});
-      result = into ? {...received,restored:load(store,received.image,into,target,loadOptions)} : received;
+      const isStatic = /^https?:\/\//.test(image());
+      if (isStatic && values.from) throw new Error('A static Hub URL already specifies the origin');
+      const received = isStatic ? await pullHub(store,image(),optional('ref'),expected)
+        : await pullRegistry(store,image(),required('from'),distributionRef(),{token,expected});
+      if (into) {
+        const restored = load(store,received.image,into,target,loadOptions);
+        result = {...received,restored,resume:resumeCommand(restored,restored.image,store.root)};
+      } else result = received;
       break;
     }
     case 'bundle': {

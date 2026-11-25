@@ -35,11 +35,11 @@ async function createBundleActive(store: Store, imageOrRef: string, output: stri
   return {image, base, transferredObjects:ids.length, transferredBytes, reachableObjects:graph.size};
 }
 
-export async function unbundle(store: Store, input: string, options: {ref?:string;expected?:string|null} = {}) {
+export async function unbundle(store: Store, input: string, options: {ref?:string;expected?:string|null;expectedImage?:string} = {}) {
   return withStoreActivity(store.root,()=> unbundleActive(store,input,options));
 }
 
-async function unbundleActive(store: Store, input: string, options: {ref?:string;expected?:string|null} = {}) {
+async function unbundleActive(store: Store, input: string, options: {ref?:string;expected?:string|null;expectedImage?:string} = {}) {
   if (options.ref !== undefined) assertDistributionRef(options.ref);
   if (options.expected !== undefined && !options.ref) throw new Error('Expected version requires a target ref');
   const expected = options.expected !== undefined ? options.expected : options.ref ? store.readRef(options.ref) : undefined;
@@ -50,6 +50,7 @@ async function unbundleActive(store: Store, input: string, options: {ref?:string
     const header = await reader.frame();
     if (header.version !== 1) throw new Error('Unknown bundle version');
     const image = hashField(header.image);
+    if (options.expectedImage !== undefined && (image !== options.expectedImage || header.base !== null)) throw new Error('Static Hub requires a full bundle matching the advertised image');
     const base = header.base === null ? null : hashField(header.base);
     const count = countField(header.objects);
     const baseGraph = base ? validateDistributionGraph(store, base) : new Set<string>();

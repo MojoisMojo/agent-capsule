@@ -43,7 +43,7 @@ export function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
 }
 
-type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string };
+type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string; attachReceipt?:unknown };
 
 // DSH activates imported files through the installed /go command in the receiving host.
 export function resumeCommand(result: Restored, image: string, store: string): string {
@@ -58,5 +58,6 @@ export function resumeCommand(result: Restored, image: string, store: string): s
   if (result.harness === 'pi') return 'cd ' + shellWord(result.workspace) + ' && pi --session ' + shellWord(result.session);
   // DSH's command parser supports double quotes and backslash escapes, without shell expansion.
   const quote = (value: string) => '"' + value.replace(/["\\]/g, '\\$&') + '"';
+  if (result.attachReceipt) return '/go load ' + image + ' --attach ' + quote(result.workspace) + ' --on-conflict skip-workspace --store ' + quote(store);
   return '/go load ' + image + ' ' + quote(result.workspace + '-dsh-' + randomUUID().slice(0,8)) + ' --store ' + quote(store);
 }
