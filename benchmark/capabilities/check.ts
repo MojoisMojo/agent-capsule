@@ -1,3 +1,4 @@
+import {validateSchemaPlatform} from './schema-platform-check.ts';
 import {validateRelease,validateMentorRuntime} from './release-check.ts';
 import {validateCrossHarnessOS} from './heterogeneous-os-check.ts';
 import {validateCodexEvidence} from './codex-check.ts';
@@ -210,6 +211,7 @@ export function validateMatrix(matrix: any, root = project) {
     verifySourceHashes(reports.nativeValidation.sourceHashes,root,nativeRevision);
     verifySourceHashes(reports.nativeValidation.release.fileHashes,root,nativeRevision);
   }
+  validateSchemaPlatform(matrix.schemaPlatform,reports.schemaPlatform,root);
   return reports;
 }
 
@@ -621,6 +623,18 @@ macOS x64 与 Linux x64 双向覆盖 Pi、DSH、Codex。每个源宿主和传输
 ${table(['源 → 目标', ...matrix.architectures], architectureGrid)}
 
 x64与arm64记录源和目标各自的实际架构。原生二进制、解释器依赖和工具执行单独验收。
+
+### 2026-11-26 版本兼容及 ARM 制品验收
+
+三款固定格式共有 12 份变异记录。6 份兼容扩展在同构恢复时保留原生数据并给出告警，另 6 份触发拒绝后，旧 ref 仍可恢复。官方 Codex 0.135.0 实际读取了带模拟 0.136.2 声明的日志，迁移时 0 次请求，恢复后原生 shell 完成文件写入。
+
+| 平台 | 观察层次 | 实测内容 |
+|---|---|---|
+| macOS arm64 | 制品及路径 | npm 在 x64 上按 ARM64 平台选择包，停用安装脚本。libsql Mach-O ARM64、通用文件枚举器与 Homebrew 路径通过检查。 |
+| Linux arm64 | 模拟执行 CLI | x64 主机的 QEMU 10.0.13 与 srt 内运行 AArch64 Node 22.3、Node 24.22.3 和 Bun 1.4.4，三套均保存 Codex、恢复三种目标并校验工作文件，通过 fsck 后从 SQLite 副本修复缺失对象。 |
+| macOS / Linux x64 | 物理运行 | 前文的真实宿主与跨机续写仍归属于各自冻结版本。ARM 实机跨宿主续写另计。 |
+
+[逐例回执、平台与制品摘要](../benchmark/capabilities/schema-platform.json) · [宿主兼容与实测条件](reports/schema-compatibility.md)
 
 ## Agent复杂度
 

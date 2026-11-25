@@ -127,6 +127,11 @@
     "codexNativePatch": {
       "path": "benchmark/codex/patch-evidence.json",
       "sha256": "e840ed62856e4814c534c84eef73c97d5f03ab9a740f1899ef0cab7d01062e75"
+    },
+    "schemaPlatform": {
+      "path": "benchmark/capabilities/schema-platform.json",
+      "sha256": "770488b45ecbc63994a9cdf0b6afc57e8dd6e0ab3846fd87684e2d3392f85628",
+      "sourceRevision": "7b4cb8208028fdcab3e299cde72bd75dc707800b"
     }
   },
   "harnesses": [
@@ -673,5 +678,15 @@
     ],
     "routes": 36,
     "evidence": "heterogeneousOS"
+  },
+  "schemaPlatform": {
+    "product": "7b4cb8208028fdcab3e299cde72bd75dc707800b",
+    "evidence": "schemaPlatform",
+    "architecture": {
+      "darwin-arm64": "artifact-and-path",
+      "linux-arm64": "emulated-cli",
+      "darwin-x64": "physical-host",
+      "linux-x64": "physical-host"
+    }
   }
 }

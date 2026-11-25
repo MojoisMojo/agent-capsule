@@ -1,0 +1,316 @@
+{
+  "product": "7b4cb8208028fdcab3e299cde72bd75dc707800b",
+  "archiveSHA256": "8149fb96ea4d020ba9c095ec9b77002b3e65ec3252d98faa57fb97bd11b8a264",
+  "sourceHashes": {
+    "src/harness-compatibility.ts": "3d3aa97ff8facf74671d0f923e42cdb0bcd340c0cebd6260f791c171870b5eca",
+    "src/image.ts": "a4e36eaaa3b26bfdb3094000570fedd58b01b5ec50d56ea411462438be5f383c",
+    "src/codex-rollout.ts": "503454d5edae3fcbbe91c831e612ce6256601c755f5f79ad01afbec98bb52564",
+    "src/session-projector.ts": "fd3a1ec73f727792b2e11f9ed2c53dc19e7d479eb77c15b823df581543003527",
+    "src/pi-view.ts": "8a689311e1a8d96e2746bc615ea9df08797b11b6c4ebd4757c6e03fb71819d1b",
+    "src/dsh-admission.ts": "d9ed0eeb29fa41d5bb8da11813ea5633bb3911997fe2cac6fa647ef861a5d555",
+    "src/session-cache.ts": "5068eb3327e5109e4bf69d3c0ccd1d03b7d3afbda76200f211dd560d0261c479",
+    "src/pi-linear-spool.ts": "868275f4e018c7a0b1d7e41ac939ef910f649094ff3414b8de6a3b777a16f18d",
+    "src/sandbox.ts": "3b9d84f2c7a5bb2af46b0dbc7fb941527cd036e1559886ba4056aa48e2f4ba25",
+    "src/sqlite.ts": "a8181a340967b481ac5cb948cedd1064625200e3b7cf83388096255767ee37b5",
+    "src/graph-seal.ts": "92c5ea77cdc05d3fac317cfc9984dd539dfd15561506c56ba98c2ddf3bdc9c2a",
+    "integrations/pi/index.ts": "5dec1b6d0a8e632ea32fe26c1215256c04c222f46e66d650039b3b2bc181801c",
+    "integrations/dsh/index.ts": "1bd8834f5f81a0aacd90111034ceaff1733653816fd1794e5a809a9c3b92967c",
+    "lib/capture-worker.js": "a11a1fc0b2280827a70ba1f55ff21bef3b0b09b1b59e3d596f46d88b285b8f2a",
+    "lib/cli.js": "3bcf92df1b2f1216767e89c33cb3a1c764b57186e8e6f84179ba927a0e48146b",
+    "lib/pi.js": "1f67be58abe94070de92e208b0608bdf730bc560e34ce69b2e285e4772ca572c",
+    "lib/dsh.js": "d90ae9ed8435f2439780eb1dce5e9ed64f49ae0e729d1c7938db81fcbb508121",
+    "lib/projection-dsh.js": "7ce87186919b487b6074112d59727af0608e3fa752e1da906a05de045a5211de",
+    "lib/projection-pi.js": "3bf0752d5bf0badafe8e3c8aee8f14122e979b233f4286d20914f092405b5fef",
+    "lib/workspace-stat-darwin": "48af0e57b9f410c088f98119976f1a8f8b9975d7de7ccb1e4eecc5d399b86ed5",
+    "bun.lock": "4a117d6a6e0bf708afaa2fc16ce5fa548eed70d8bb33a57aef9d66f0e65de308",
+    "test/schema-drift.test.ts": "16e995d503bf4a8db3b948021c4d45f5520bcc3021f379ffa6247764c10a9b90",
+    "test/graph-seal.test.ts": "500b505db8e8e52526556a801866d7fcbf693a136f2f6c963340b4a7bafe2242",
+    "test/platform-paths.test.ts": "29a577a13a046ff594f475f23a20abe18198b2654b184ca35102e020ea129e33"
+  },
+  "testLogSHA256": "244299ea92dcca35e3c4354c4adc37c67a776c506a97aa377fbeb9f70d2165af",
+  "schema": [
+    {
+      "harness": "pi",
+      "name": "assistant gains nested statistics",
+      "observed": "preserved-with-warning",
+      "testExit": 0
+    },
+    {
+      "harness": "pi",
+      "name": "usage gains a counter",
+      "observed": "preserved-with-warning",
+      "testExit": 0
+    },
+    {
+      "harness": "pi",
+      "name": "unknown context replacement",
+      "observed": "ref-retained-and-reopened",
+      "testExit": 0
+    },
+    {
+      "harness": "pi",
+      "name": "call missing pairing ID",
+      "observed": "ref-retained-and-reopened",
+      "testExit": 0
+    },
+    {
+      "harness": "dsh",
+      "name": "settled assistant gains statistics",
+      "observed": "preserved-with-warning",
+      "testExit": 0
+    },
+    {
+      "harness": "dsh",
+      "name": "new ignorable metric event",
+      "observed": "preserved-with-warning",
+      "testExit": 0
+    },
+    {
+      "harness": "dsh",
+      "name": "unknown required event",
+      "observed": "ref-retained-and-reopened",
+      "testExit": 0
+    },
+    {
+      "harness": "dsh",
+      "name": "unknown event marked ignorable modifies surface",
+      "observed": "ref-retained-and-reopened",
+      "testExit": 0
+    },
+    {
+      "harness": "codex",
+      "name": "forward version adds a tool annotation",
+      "observed": "preserved-with-warning",
+      "testExit": 0
+    },
+    {
+      "harness": "codex",
+      "name": "forward version adds numerical telemetry",
+      "observed": "preserved-with-warning",
+      "testExit": 0
+    },
+    {
+      "harness": "codex",
+      "name": "unrecognized rollout schema",
+      "observed": "ref-retained-and-reopened",
+      "testExit": 0
+    },
+    {
+      "harness": "codex",
+      "name": "opaque compaction without replacement history",
+      "observed": "ref-retained-and-reopened",
+      "testExit": 0
+    }
+  ],
+  "prebuilds": [
+    {
+      "name": "@libsql/darwin-arm64",
+      "version": "0.5.29",
+      "url": "https://registry.npmjs.org/@libsql/darwin-arm64/-/darwin-arm64-0.5.29.tgz",
+      "lockedSHA512": "K+2RIB1OGFPYQbfay48GakLhqf3ArcbHqPFu7EZiaUcRgFcdw8RoltsMyvbj5ix2fY0HV3Q3Ioa/ByvQdaSM0A==",
+      "archiveSHA256": "c2f451572527ed9980485a427201a1d2bf95716d7c6d90a18a0dee00c72d925a",
+      "member": "package/index.node",
+      "binarySHA256": "3fd9e58190311b5ee027c3e5452a6a410b31a5d610fd55853d797bb3c9f5db0c",
+      "format": "Mach-O 64 ARM64",
+      "executed": false
+    },
+    {
+      "name": "@libsql/linux-arm64-gnu",
+      "version": "0.5.29",
+      "url": "https://registry.npmjs.org/@libsql/linux-arm64-gnu/-/linux-arm64-gnu-0.5.29.tgz",
+      "lockedSHA512": "gURBqaiXIGGwFNEaUj8Ldk7Hps4STtG+31aEidCk5evMMdtsdfL3HPCpvys+ZF/tkOs2MWlRWoSq7SOuCE9k3w==",
+      "archiveSHA256": "0a0a68397f08d0382935b2965535e1f243d9403b26aee9e39ef2ee1f8328f210",
+      "member": "package/index.node",
+      "binarySHA256": "712f59a8f50a2e537afb7cc1cd57013f29e6026f355a9a4bd4716c0eccbe48c5",
+      "format": "ELF64 AArch64",
+      "executed": false
+    },
+    {
+      "name": "@libsql/linux-arm64-musl",
+      "version": "0.5.29",
+      "url": "https://registry.npmjs.org/@libsql/linux-arm64-musl/-/linux-arm64-musl-0.5.29.tgz",
+      "lockedSHA512": "fwgYZ0H8mUkyVqXZHF3mT/92iIh1N94Owi/f66cPVNsk9BdGKq5gVpoKO+7UxaNzuEH1roJp2QEwsCZMvBLpqg==",
+      "archiveSHA256": "9f631f12b4759b65a2695485390a9d497cdf8d6268aef9b3913d93f170b2e133",
+      "member": "package/index.node",
+      "binarySHA256": "e4a292a56e0b4baf88f22ab5ade36e4ea0991a11577b1c31a6fe19f5e4218fb9",
+      "format": "ELF64 AArch64",
+      "executed": false
+    }
+  ],
+  "workspaceHelper": {
+    "sha256": "48af0e57b9f410c088f98119976f1a8f8b9975d7de7ccb1e4eecc5d399b86ed5",
+    "slices": [
+      {
+        "cpu": 16777223,
+        "sha256": "8671747dc45c621c9dea2115cc37fe33cc3526fb196073b8cff0946106406bbf"
+      },
+      {
+        "cpu": 16777228,
+        "sha256": "5062287290a62e41b285f72eb4c853dd3bbbe366c3eec32f916c8cb4b33f457e"
+      }
+    ]
+  },
+  "installations": [
+    {
+      "trial": "arm-install-0r0xch",
+      "packageSHA256": "8149fb96ea4d020ba9c095ec9b77002b3e65ec3252d98faa57fb97bd11b8a264",
+      "os": "darwin",
+      "architecture": "arm64",
+      "installerHost": "x64",
+      "scriptsEnabled": false,
+      "exitCode": 0,
+      "srt": "0.0.83",
+      "policySHA256": "a56e14ebfef1867f69db9fb1c03690a361ce52f3cbb6b5daa7dd290089af55c1",
+      "logSHA256": "65dffca0034af15bcca6e54a926fb93c52b0946e89e16f6fb94d26e0f3d53632",
+      "binarySHA256": "3fd9e58190311b5ee027c3e5452a6a410b31a5d610fd55853d797bb3c9f5db0c"
+    },
+    {
+      "trial": "arm-install-0r0xch",
+      "packageSHA256": "8149fb96ea4d020ba9c095ec9b77002b3e65ec3252d98faa57fb97bd11b8a264",
+      "os": "linux",
+      "architecture": "arm64",
+      "installerHost": "x64",
+      "scriptsEnabled": false,
+      "exitCode": 0,
+      "srt": "0.0.83",
+      "policySHA256": "403fb85b067180d9fbeccd09e59aa41ae502d36c95f2dd5d44f28601e95ec527",
+      "logSHA256": "64baf9f0758e657c4190c610de3adc9c03a4f9ee36c98720817bb468ce732dc1",
+      "binarySHA256": "712f59a8f50a2e537afb7cc1cd57013f29e6026f355a9a4bd4716c0eccbe48c5"
+    }
+  ],
+  "physicalArmHosts": 0,
+  "emulation": [
+    {
+      "trial": "emulated-dpt5sv",
+      "engine": "node",
+      "version": "22.3.0",
+      "interpreterMode": "default",
+      "physicalHost": "x64",
+      "emulatorSHA256": "73cc2584f119f9e74c85c0a8549dbb6fd104ae3897a06a7500797f9e5b4d0943",
+      "runtimeSHA256": "1a0d46ca31603d2926f6099a51a4fdd003a3829cad07c74b9db96df425d7745f",
+      "cliSHA256": "3bcf92df1b2f1216767e89c33cb3a1c764b57186e8e6f84179ba927a0e48146b",
+      "exitCode": 0,
+      "sandbox": "0.0.83",
+      "policySHA256": "66f4598faf331022d611051f6dae709a1b35e087d3a5b56b783ee16b4f103f14",
+      "logSHA256": "c884eac47fc9805b10b2d09a7fc437a5736c602f66ca66ccc1c6073edae73b61",
+      "guest": {
+        "architecture": "arm64",
+        "version": "v22.3.0"
+      },
+      "sqlite": "libsql-prebuilt",
+      "root": "1607038b7c7c6afd39fd875d97be1636167b4736f072a3e68c886367c6f54880",
+      "checks": {
+        "dsh": "dsh",
+        "fsck": true,
+        "repaired": true
+      },
+      "homogeneous": "codex",
+      "heterogeneous": "pi",
+      "sameFileSHA256": "75bb77250cfbf7c4fe0b9cff53de1f7a014395dfedb177bf01dff72437eb628e"
+    },
+    {
+      "trial": "emulated-X75KzL",
+      "engine": "node",
+      "version": "24.22.3",
+      "interpreterMode": "default",
+      "physicalHost": "x64",
+      "emulatorSHA256": "73cc2584f119f9e74c85c0a8549dbb6fd104ae3897a06a7500797f9e5b4d0943",
+      "runtimeSHA256": "8f9c2a55879e9705cb285b6cdd649d95df642c6720f052cb30f300d2677da99f",
+      "cliSHA256": "3bcf92df1b2f1216767e89c33cb3a1c764b57186e8e6f84179ba927a0e48146b",
+      "exitCode": 0,
+      "sandbox": "0.0.83",
+      "policySHA256": "1e79bdbf61359925fa833ca869169ad5d9078e9d56f207bed9fde4f78f1f58a5",
+      "logSHA256": "ceff26f08ea5241c2be94f40b8502d02229ef167b0d2ebf16802dc0d9f6d315d",
+      "guest": {
+        "architecture": "arm64",
+        "version": "v24.22.3"
+      },
+      "sqlite": "node:sqlite",
+      "root": "b7d0bee89464e24b221838480be62ba04df5b60b664174b689802e55b1b67ce1",
+      "checks": {
+        "dsh": "dsh",
+        "fsck": true,
+        "repaired": true
+      },
+      "homogeneous": "codex",
+      "heterogeneous": "pi",
+      "sameFileSHA256": "75bb77250cfbf7c4fe0b9cff53de1f7a014395dfedb177bf01dff72437eb628e"
+    },
+    {
+      "trial": "emulated-K847U2",
+      "engine": "bun",
+      "version": "1.4.4",
+      "interpreterMode": "default",
+      "physicalHost": "x64",
+      "emulatorSHA256": "73cc2584f119f9e74c85c0a8549dbb6fd104ae3897a06a7500797f9e5b4d0943",
+      "runtimeSHA256": "354c2b049c716aca07b2e5cddb887928ac58950675d1258bb6312083917793b6",
+      "cliSHA256": "3bcf92df1b2f1216767e89c33cb3a1c764b57186e8e6f84179ba927a0e48146b",
+      "exitCode": 0,
+      "sandbox": "0.0.83",
+      "policySHA256": "73bb1a76040e90110709703d94ccbc01b85fd48d19c81142a26b85e98aea29a5",
+      "logSHA256": "c9a8e98fc88d24ae57f51fb89f0e3350969eeffaf9de76c54f2a53001c636891",
+      "guest": {
+        "architecture": "arm64",
+        "version": "1.4.4"
+      },
+      "sqlite": "node:sqlite",
+      "root": "5f323c0d49e9f5f9eeb0d93ebae94f6aa98e40ea8dc8155c75c7fc771438af86",
+      "checks": {
+        "dsh": "dsh",
+        "fsck": true,
+        "repaired": true
+      },
+      "homogeneous": "codex",
+      "heterogeneous": "pi",
+      "sameFileSHA256": "75bb77250cfbf7c4fe0b9cff53de1f7a014395dfedb177bf01dff72437eb628e"
+    }
+  ],
+  "nativeCodex": {
+    "officialHost": "codex-cli 0.135.0",
+    "binarySHA256": "891916b913d584562c132428939bab58fd09c57d5c607ffd44ef7df8b68a2692",
+    "declaredMutation": "0.136.2",
+    "originalSHA256": "222854f8236316caebeefd2d65e309827c4bde9b6aaf444e7e6f160e3ec7258d",
+    "mutatedSHA256": "b5fa30160c1eb5e4caa215a90cb63c0cf9ec7a9c04539e36c7673233081aac04",
+    "restoredSHA256": "2ebecab64143407ba61662432f81ae1bddf5baa7afa3f041eef7a79833d73649",
+    "image": "a042cf19bebe3597f510298b3440895d4d13319a8956794cb4e17d3e3b841c6f",
+    "requests": {
+      "seed": 1,
+      "migration": 0,
+      "resume": 2,
+      "external": 0
+    },
+    "workspaceToolEffect": true,
+    "retainedMetric": true,
+    "retainedMessageExtension": true,
+    "warning": {
+      "tier": "compatible-minor-patch",
+      "harness": "codex",
+      "sourceVersion": "0.136.2",
+      "verifiedVersion": "0.135.0",
+      "nativeExtensions": "retained",
+      "validation": "structural",
+      "features": [
+        "telemetry-event"
+      ]
+    },
+    "requestDigests": {
+      "resume-2.json": "d2254c9d4ed6b1f5d69c0119c217c1de5321d09a112e139b7c736a2682e8f3b4",
+      "resume-3.json": "afcaea25b2767bd446c2e76c0f61cfbb19d9244d3496f665a647464fa4ef162b",
+      "seed-1.json": "ff3bbefe30e9255ac751e14844c9003aad23dfcb21b0e5c463cb32856af1508c"
+    }
+  },
+  "nativePlugins": {
+    "pi": {
+      "exitCode": 0,
+      "archiveSHA256": "8149fb96ea4d020ba9c095ec9b77002b3e65ec3252d98faa57fb97bd11b8a264",
+      "logSHA256": "a752fe9cebebc869ad59a880e51c7f93d8a1821f3997ca681c03ed4b8482fe11",
+      "policySHA256": "cbe5876a738523d8757ae65ad45be9cba35cc63f9ee39c8ffa31ef94aea69d1f"
+    },
+    "dsh": {
+      "exitCode": 0,
+      "archiveSHA256": "8149fb96ea4d020ba9c095ec9b77002b3e65ec3252d98faa57fb97bd11b8a264",
+      "logSHA256": "78296690ecad81f08372348ce7248b7e5555637b4183532698eade4a4330a2e2",
+      "policySHA256": "42f992a46dbfefe5d47a5059e40da12ee6d565e349c5895ce279e8604abc0458"
+    }
+  }
+}
