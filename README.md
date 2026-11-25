@@ -73,14 +73,24 @@ The recipient imports the bundle and attaches it to an existing project. Attachm
 
 ## 30-second quickstart
 
-**Standalone CLI.** From the repository root, with Bun 1.4.4 or newer and the Bun global bin directory on `PATH`, run the following.
+**Standalone CLI.** Install the release tarball with Node.js 22+ or Bun 1.4+. Pick one package manager.
 
 ```sh
-bun install --frozen-lockfile
-bun link
+npm install -g ./agent-go-1.0.0.tgz
+# or
+bun add -g ./agent-go-1.0.0.tgz
 ```
 
-If you have the release tarball, extract it into an empty directory, then run `bun install --production && bun link` from its `package/` directory. The example below also ships in the tarball.
+From a project with a completed Pi, DSH or Codex session:
+
+```sh
+agent-go doctor
+agent-go sessions
+agent-go save checkpoint
+agent-go load checkpoint --to codex
+```
+
+The last command prints the exact resume command with an isolated Codex home. By default, save selects the most recent completed turn for the project. Use `--harness pi` to narrow the source, `--pick` to choose interactively, or `--strict-single` to require exactly one match in a script. The store and new restore directories live under `${AGENT_GO_HOME:-~/.agent-go}`. The bundled readers also support an explicit upstream checkout via `--runtime`.
 
 | Platform | Installation and verification |
 |---|---|
@@ -98,6 +108,7 @@ dsh plugin --profile tui add "$PWD"
 ```text
 /go plan
 /go save checkpoint
+/go migrate --target codex
 /go status
 ```
 

@@ -1,3 +1,4 @@
+import {restoreDestination,resumeCommand,storeDirectory} from '../../src/cli-paths.ts';
 import {parseArgs} from 'node:util';
 import {workflowFlags,workflowHelp,workflowSettings,runWorkflowCommand} from '../workflow.ts';
 import {nativeSSHTransfer} from '../../src/ssh.ts';
@@ -16,7 +17,8 @@ const help = [
   '/go load <image-or-name> <new-directory>',
   '/go fork <name> <new-directory>',
   '/go sync <image-or-name> <target-store-or-ssh-uri>',
-  '/go migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh]',
+  '/go migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex]',
+  '/go migrate [image-or-name] --target pi|dsh|codex',
   workflowHelp,
   '/go status',
   'Use --store <directory> with any command. Quote paths containing spaces.',
@@ -65,8 +67,8 @@ function parse(text: string, cwd: string) {
     ...workflowFlags, store:{type:'string'},resources:{type:'string'},target:{type:'string'},'estimate-cas':{type:'boolean'},
     'no-tool-rewrite':{type:'boolean'},'target-tools':{type:'string'},
   }});
-  if(values.target!==undefined && values.target!=='pi' && values.target!=='dsh')throw new Error('--target must be pi or dsh.');
-  return {args,values,store:new Store(directory(cwd,values.store??process.env.AGENT_GO_STORE??join(homedir(),'.agent-go','store'))),
+  if(values.target!==undefined && values.target!=='pi' && values.target!=='dsh' && values.target!=='codex')throw new Error('--target must be pi, dsh or codex.');
+  return {args,values,store:new Store(storeDirectory(values.store ? directory(cwd,values.store) : undefined,cwd)),
     resources:values.resources?directory(cwd,values.resources):undefined,target:values.target,estimateCAS:!!values['estimate-cas'],
     rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',').map(name=>name.trim())};
 }
@@ -129,7 +131,7 @@ export default function agentGo(pi: ExtensionAPI): void {
         if ((!rewriteBuiltins || availableTargetTools) && !['load','migrate'].includes(action)) {
           throw new Error('--no-tool-rewrite and --target-tools apply to load and migrate.');
         }
-        const loadOptions = (selected: 'pi'|'dsh') => {
+        const loadOptions = (selected: 'pi'|'dsh'|'codex') => {
           const active = pi.getActiveTools();
           if (selected==='pi' && availableTargetTools?.some(name=>!active.includes(name))) {
             throw new Error('Target tool names must be active in this Pi host.');
@@ -155,6 +157,14 @@ export default function agentGo(pi: ExtensionAPI): void {
           const refs = join(store.root, 'refs');
           const names = existsSync(refs) ? readdirSync(refs).filter(name => !name.endsWith('.lock') && !name.endsWith('.tmp')) : [];
           ctx.ui.notify(`Session ${ctx.sessionManager.getSessionId()}\nWorkspace ${ctx.cwd}\nAgent Go store ${store.root}\n${names.length ? names.map(name => `${name}  ${store.resolve(name).slice(0, 12)}`).join('\n') : 'No saved agents yet. Use /go save.'}`, 'info');
+          return;
+        }
+        if (action === 'migrate' && target && args.length <= 1) {
+          const image = args[0] ?? saveCaptureRecords(store,await capture(pi,ctx),{
+            session:ctx.sessionManager.getSessionFile() ?? '', workspace:ctx.cwd,
+          }).image;
+          const restored = load(store,image,restoreDestination(image),target,loadOptions(target));
+          ctx.ui.notify(`Ready for ${target}\n${resumeCommand(restored,restored.image,store.root)}`, 'info');
           return;
         }
         if (action === 'save' || action === 'fork') {
@@ -213,8 +223,7 @@ export default function agentGo(pi: ExtensionAPI): void {
             return;
           }
           const restored = load(targetStore, copied.image, directory(ctx.cwd, args[2]), target ?? 'pi',loadOptions(target??'pi'));
-          const next = restored.harness === 'pi' ? "Open this session with Pi's --session option."
-            : `In DSH, use /go load ${copied.image} <new-directory> --store ${targetStore.root}`;
+          const next = resumeCommand(restored,restored.image,targetStore.root);
           ctx.ui.notify(`Transferred ${copied.image}\nTarget ${restored.harness}\nWorkspace ${restored.workspace}\nSession file ${restored.session}\n${next}`, 'info');
           return;
         }

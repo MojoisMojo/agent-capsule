@@ -73,14 +73,24 @@ agent-go bundle create teaching --store "$DEMO/store" --public -o "$DEMO/teachin
 
 ## 30 秒快速上手
 
-**独立 CLI。** 在仓库根目录执行以下两行。需要 Bun 1.4.4 或更新版本，并将 Bun 的全局 bin 目录加入 `PATH`。
+**独立 CLI。** 下载发行包，使用 Node.js 22+ 或 Bun 1.4+。任选一种方式安装。
 
 ```sh
-bun install --frozen-lockfile
-bun link
+npm install -g ./agent-go-1.0.0.tgz
+# 或者
+bun add -g ./agent-go-1.0.0.tgz
 ```
 
-拿到发行压缩包后，把它解压到空目录，在解压出的 `package/` 目录下运行 `bun install --production && bun link`。下方示例也随包分发。
+在已有 Pi、DSH 或 Codex 完整会话的项目目录里运行：
+
+```sh
+agent-go doctor
+agent-go sessions
+agent-go save checkpoint
+agent-go load checkpoint --to codex
+```
+
+最后一条命令会打印可直接执行的接续命令，并为 Codex 指定独立的状态目录。保存时默认选择当前项目最近完成的一轮。可以用 `--harness pi` 限定来源，用 `--pick` 在终端里选，或用 `--strict-single` 让脚本仅在匹配到一条会话时继续。默认 Store 和新的恢复目录均在 `${AGENT_GO_HOME:-~/.agent-go}` 下。发行包已含宿主读取器，维护者可通过 `--runtime` 指定源码树做对照。
 
 | 平台 | 安装路径与验证范围 |
 |---|---|
@@ -98,6 +108,7 @@ dsh plugin --profile tui add "$PWD"
 ```text
 /go plan
 /go save checkpoint
+/go migrate --target codex
 /go status
 ```
 

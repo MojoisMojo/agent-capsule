@@ -1,5 +1,6 @@
 // Run inside the project SRT runner with the pinned DSH tsconfig override.
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,6 +9,7 @@ const [runtimeArgument, rootArgument, tarballArgument, pnpm] = process.argv.slic
 if (!runtimeArgument || !rootArgument || !tarballArgument || !pnpm) throw new Error('Expected DSH checkout, test directory, package directory or tarball and pnpm path');
 const runtime = resolve(runtimeArgument);
 const root = resolve(rootArgument);
+process.env.AGENT_GO_HOME = join(root, 'agent-go-home');
 const tarball = resolve(tarballArgument);
 const source = (file: string) => import(pathToFileURL(join(runtime, file)).href);
 mkdirSync(root, { recursive: true });
@@ -147,6 +149,14 @@ try {
   await command(`/go sync warm ${JSON.stringify(join(root, 'target-store'))}`);
   await command(`/go sync warm ${JSON.stringify(join(root, 'target-store'))}`);
   await command(`/go migrate warm ${JSON.stringify(join(root, 'target-store'))} ${JSON.stringify(join(root, 'migrated'))}`);
+  const shortcut = await command('/go migrate --target codex');
+  assert.match(shortcut.text,/CODEX_HOME=.* codex resume [\da-f-]{36}/);
+  const restoredFolders = readdirSync(join(root,'agent-go-home','restores'));
+  assert.equal(restoredFolders.length,1);
+  const codex = JSON.parse(readFileSync(join(root,'agent-go-home','restores',restoredFolders[0],'recovery.json'),'utf8'));
+  assert.equal(codex.harness,'codex');
+  assert(existsSync(codex.session));
+  assert(shortcut.text.includes(codex.sessionId));
   agent.inbox.append('next-turn', llm.createUserMessage({ content: [{ type: 'text', text: 'Pending' }], source: { kind: 'user' } }));
   await command('/go save blocked', 'error');
   agent.inbox.clear();

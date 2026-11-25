@@ -1,6 +1,6 @@
 // Run through the project's approved OS sandbox with a disposable root.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createServer } from 'node:http';
@@ -11,6 +11,7 @@ const [runtimePath, packagePath, temporaryPath] = process.argv.slice(2);
 if (!runtimePath || !packagePath || !temporaryPath) throw new Error('Expected Pi runtime, package and disposable directory arguments');
 const runtime = resolve(runtimePath);
 const root = resolve(temporaryPath);
+process.env.AGENT_GO_HOME = join(root, 'agent-go-home');
 const agentDir = join(root, 'pi-agent');
 const workspace = join(root, 'original-project');
 const storePath = join(root, 'images');
@@ -180,6 +181,15 @@ try {
   await command(`migrate experiment "${join(root, 'remote-store')}" "${join(root, 'migrated')}"`);
   await command(`migrate experiment "${join(root, 'remote-store')}" "${join(root, 'migrated-dsh')}" --target dsh`);
   assert.equal(JSON.parse(readFileSync(join(root, 'migrated-dsh', 'recovery.json'), 'utf8')).harness, 'dsh');
+  await command('migrate --target codex');
+  const resume = notifications.at(-1)!.message;
+  assert.match(resume,/CODEX_HOME=.* codex resume [\da-f-]{36}/);
+  const restoredFolders = readdirSync(join(root,'agent-go-home','restores'));
+  assert.equal(restoredFolders.length,1);
+  const codex = JSON.parse(readFileSync(join(root,'agent-go-home','restores',restoredFolders[0],'recovery.json'),'utf8'));
+  assert.equal(codex.harness,'codex');
+  assert(existsSync(codex.session));
+  assert(resume.includes(codex.sessionId));
   const pendingDestination = join(root, 'pending-load');
   const currentSession = host.session.sessionManager.getSessionId();
   const pendingRequests = payloads.length;

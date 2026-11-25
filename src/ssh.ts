@@ -1,3 +1,4 @@
+import {resumeCommand} from './cli-paths.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {spawn} from 'node:child_process';
 import {isIP} from 'node:net';
@@ -24,7 +25,7 @@ interface TransferResult {
   transferredBytes: number;
   transferredObjects: number;
   reachableObjects: number;
-  restored?: {image:string; harness:Harness; workspace:string; session:string; sessionId:string; resources?:string; recovery:string};
+  restored?: {image:string; harness:Harness; workspace:string; session:string; sessionId:string; resources?:string; resume?:string; recovery:string};
 }
 
 function pathField(value: unknown): string {
@@ -141,7 +142,7 @@ async function receiveGraphActive(target: Store, options: SSHOptions, reader: Fr
   if (options.into) {
     const recovery = load(target, image, options.into, options.target, options.loadOptions);
     const {workspace, session, sessionId, harness, resources} = recovery;
-    result.restored = {image, workspace, session, sessionId, harness, resources, recovery:join(options.into, 'recovery.json')};
+    result.restored = {image, workspace, session, sessionId, harness, resources, resume:resumeCommand(recovery,image,target.root), recovery:join(options.into, 'recovery.json')};
   }
   await writeFrame(write, {op:'published', ...result});
   return result;
@@ -224,5 +225,5 @@ export async function nativeSSHTransfer(store: Store, image: string, endpoint: s
   const ref = /^[a-f0-9]{64}$/.test(image) ? undefined : image;
   const receipt = await syncSSH(store,endpoint,image,{ref,into,target,loadOptions});
   const transfer = `Synced ${receipt.image}\nTransferred ${receipt.transferredObjects} objects (${receipt.transferredBytes} bytes)`;
-  return receipt.restored ? `${transfer}\nTarget ${receipt.restored.harness}\nRemote workspace ${receipt.restored.workspace}\nRemote session ${receipt.restored.session}` : transfer;
+  return receipt.restored ? `${transfer}\nTarget ${receipt.restored.harness}\nRemote workspace ${receipt.restored.workspace}\nRemote session ${receipt.restored.session}${receipt.restored.resume?'\n'+receipt.restored.resume:''}` : transfer;
 }

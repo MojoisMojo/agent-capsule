@@ -1,3 +1,4 @@
+import {restoreDestination,resumeCommand,storeDirectory} from '../../src/cli-paths.ts';
 import {workflowFlags,workflowHelp,workflowSettings,runWorkflowCommand} from '../workflow.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import {nativeSSHTransfer} from '../../src/ssh.ts';
@@ -32,7 +33,8 @@ const HELP = `Agent Go — carry your working conversation to another workspace.
 /go load <ref-or-image> <new-directory>
 /go fork <new-ref> <new-directory>
 /go sync <ref-or-image> <target-store-or-ssh-uri>
-/go migrate <ref-or-image> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh]
+/go migrate <ref-or-image> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex]
+/go migrate [image-or-name] --target pi|dsh|codex
 ${workflowHelp}
 /go status
 Every command accepts --store <directory>. Relative paths use this session's workspace.
@@ -271,11 +273,12 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     const cwd = workspace(agent);
     const path = (value: string) => value === '~' ? homedir()
       : resolve(cwd, value.startsWith('~/') ? join(homedir(), value.slice(2)) : value);
-    const store = new Store(path(values.store ?? process.env.AGENT_GO_STORE ?? join(homedir(), '.agent-go', 'store')));
-    const counts: Record<string, [number, number]> = { help: [0, 0], plan: [0, 0], status: [0, 0], save: [0, 1], load: [values.attach?1:2, values.attach?1:2], distill:[2,2], inspect:[1,1], diff:[2,2], 'audit-share':[1,1], store:[1,1], fork: [2, 2], sync: [2, 2], migrate: [3, 3] };
+    const store = new Store(storeDirectory(values.store ? path(values.store) : undefined,cwd));
+    const counts: Record<string, [number, number]> = { help: [0, 0], plan: [0, 0], status: [0, 0], save: [0, 1], load: [values.attach?1:2, values.attach?1:2], distill:[2,2], inspect:[1,1], diff:[2,2], 'audit-share':[1,1], store:[1,1], fork: [2, 2], sync: [2, 2], migrate: values.target && args.length <= 1 ? [0,1] : [3,3] };
     const count = counts[command];
     if (!count || args.length < count[0] || args.length > count[1]) throw new Error(HELP);
     if (values.resources && !['save', 'fork', 'plan'].includes(command)) throw new Error('--resources is available with save, fork and plan');
+    if (values.target && !['pi','dsh','codex'].includes(values.target)) throw new Error('--target must be pi, dsh or codex');
     if (values.target && command !== 'migrate') throw new Error('--target is available with migrate');
     if (values['estimate-cas'] && command !== 'plan') throw new Error('--estimate-cas is available with plan');
     if ((values['target-tools'] || values['no-tool-rewrite']) && !['load','migrate'].includes(command)) {
@@ -305,7 +308,8 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     }
     if (command === 'status') return { kind: 'success', text: `Agent Go ready\nSession ${agent.id}\nWorkspace ${cwd}\nStore ${store.root}\nAgent ${agent.status}` };
     invocation.signal.throwIfAborted();
-    if (command === 'save' || command === 'fork') {
+    const captureAndMigrate = command === 'migrate' && values.target && !args.length;
+    if (command === 'save' || command === 'fork' || captureAndMigrate) {
       if (command === 'fork' && store.readRef(args[0])) throw new Error('Choose a new reference name for this fork');
       if (command === 'fork' && existsSync(path(args[1]))) throw new Error('Choose a new destination directory for this fork');
       const saved = await agent.runMaintenance(async () => {
@@ -315,15 +319,21 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
           ...(values.resources ? { resources: path(values.resources) } : {}),
           ...(command === 'save' ? { ref: args[0] ?? String(agent.id) } : {}) });
       });
+      if (captureAndMigrate) {
+        const selected = values.target as Harness;
+        const recovery = load(store,saved.image,restoreDestination(saved.image),selected,await loadOptions(selected));
+        const text = selected === 'dsh' ? await activate(ctx,recovery,invocation.signal,agent) : resumeCommand(recovery,recovery.image,store.root);
+        return {kind:'success',text};
+      }
       if (command === 'save') return { kind: 'success', text: `Saved ${saved.image}\nReference ${args[0] ?? agent.id}\nStore ${store.root}\nRedacted ${saved.report.count} values` };
       const branch = fork(store, saved.image);
       store.publish(args[0], branch.image, null);
       const recovery = load(store, branch.image, path(args[1]), 'dsh',await loadOptions('dsh'));
       return { kind: 'success', text: await activate(ctx, recovery, invocation.signal,agent) };
     }
-    if ((command === 'sync' || command === 'migrate') && args[1].includes('://')) {
+    if ((command === 'sync' || command === 'migrate') && args[1]?.includes('://')) {
       const selected = values.target ?? 'dsh';
-      if (selected !== 'pi' && selected !== 'dsh') throw new Error('Invalid target harness');
+      if (selected !== 'pi' && selected !== 'dsh' && selected !== 'codex') throw new Error('Invalid target harness');
       const text = await nativeSSHTransfer(store,args[0],args[1],args[2],selected,
         {rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',')});
       return {kind:'success', text};
@@ -337,11 +347,13 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     let destination = args[1];
     let target: Harness = 'dsh';
     if (command === 'migrate') {
-      if (values.target && values.target !== 'pi' && values.target !== 'dsh') throw new Error('--target must be pi or dsh');
       target = (values.target as Harness | undefined) ?? 'dsh';
-      source = new Store(path(args[1]));
-      image = sync(store, source, image).image;
-      destination = args[2];
+      if (args.length === 1) destination = restoreDestination(image);
+      else {
+        source = new Store(path(args[1]));
+        image = sync(store, source, image).image;
+        destination = args[2];
+      }
     }
     // Every activation owns a new branch and cannot collide with its live source.
     if(!settings.attach)image = fork(source, image).image;
@@ -351,7 +363,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     });
     try{
       const text = target === 'dsh' ? await activate(ctx, recovery, invocation.signal,agent)
-        : `Ready for Pi\nWorkspace ${recovery.workspace}\nSession ${recovery.session}\nUse Pi's /go load with image ${image} from store ${source.root}.`;
+         : resumeCommand(recovery,recovery.image,source.root);
       commit?.();return {kind:'success',text};
     }catch(error){undo?.();throw error;}
 

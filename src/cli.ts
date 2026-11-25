@@ -1,6 +1,10 @@
 #!/usr/bin/env bun
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import { resolveWorkspace, discoverSessions, selectDiscovered, assertSessionUnchanged } from './session-discovery.ts';
+import { storeDirectory, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
+import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
 import { existsSync, statSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
@@ -24,7 +28,12 @@ import { rebuildFromRecovery } from './rebuild.ts';
 
 const help = `Agent Go — deterministic agent migration
 
-agent-go plan --workspace DIR [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--store DIR]
+agent-go doctor [--store DIR]
+agent-go sessions [--workspace DIR] [--harness pi|dsh|codex]
+agent-go save [NAME] [--harness pi|dsh|codex] [--pick | --strict-single]
+agent-go load IMAGE [--to pi|dsh|codex] [--into DIR]
+agent-go migrate [IMAGE] --to pi|dsh|codex [--into DIR]
+agent-go plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--store DIR]
 agent-go save --harness pi|dsh|codex [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
 agent-go load IMAGE --store DIR --into DIR [--target pi|dsh|codex] [--target-tools NAMES] [--no-tool-rewrite]
 agent-go fork IMAGE --store DIR [--ref NAME]
@@ -51,13 +60,15 @@ agent-go store unlock NAME --store DIR [--force-unknown]
 
 Registry credentials use AGENT_GO_REGISTRY_TOKEN on clients and AGENT_GO_REGISTRY_READ_TOKEN / AGENT_GO_REGISTRY_WRITE_TOKEN on the server.
 Capture, transfer and restore run without model calls.
-SOURCE is an installed upstream source checkout. load writes recovery.json with the native resume path.
+By default save selects the most recent completed session for the project. Use --pick to choose in a terminal.
+The default store is under AGENT_GO_HOME (usually ~/.agent-go/store). Named restores use new private directories.
+SOURCE overrides the bundled reader with an upstream source checkout. load writes recovery.json with the native resume path.
 The agenti command remains available as a compatibility alias.
 `;
 
 try {
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
-  for(const key of ['prune-incoming','dry-run','public'])options[key]={type:'boolean'};
+  for(const key of ['prune-incoming','dry-run','public','pick','strict-single'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
   for (const key of ['workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools']) {
@@ -78,6 +89,21 @@ try {
     if (value !== undefined && value !== 'pi' && value !== 'dsh' && value !== 'codex') throw new Error(`Invalid --${name}`);
     return value;
   };
+  if (values.pick && values['strict-single']) throw new Error('Select either --pick or --strict-single');
+  if ((values.pick || values['strict-single']) && (optional('session') || !['save','migrate','sync'].includes(command))) {
+    throw new Error('--pick and --strict-single apply to session discovery');
+  }
+  const project = () => {
+    const found = resolveWorkspace(optional('workspace'));
+    if (found.ascended) console.error('Using project root ' + found.workspace);
+    return found.workspace;
+  };
+  if (command === 'sessions') {
+    const workspace = project();
+    const candidates = await discoverSessions(workspace, {harness:harness('harness')});
+    console.log(JSON.stringify({workspace, sessions:candidates.map(({harness,id,session,completedAtMs})=>({harness,id,session,completedAtMs}))}, null, 2));
+    process.exit(0);
+  }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
   if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','migrate','clone'].includes(command)) {
     throw new Error('--no-tool-rewrite and --target-tools apply to load and migrate');
@@ -99,7 +125,7 @@ try {
     process.exit(0);
   }
   if (command === 'plan') {
-    console.log(JSON.stringify(planWorkspace({ workspace: required('workspace'), resources: optional('resources'),
+    console.log(JSON.stringify(planWorkspace({ workspace: project(), resources: optional('resources'),
       estimateCAS:!!values['estimate-cas'],store:optional('store'),
       ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }), null, 2));
     process.exit(0);
@@ -110,8 +136,7 @@ try {
     console.log(JSON.stringify(result,null,2));
     process.exit('passed' in result && !result.passed?1:0);
   }
-  const storePath = required('store');
-  if (storePath.includes('://')) throw new Error('--store is a local directory. Set the endpoint with --from or --to');
+  const storePath = storeDirectory(optional('store'));
   const store = new Store(storePath);
   const token = process.env.AGENT_GO_REGISTRY_TOKEN;
   const expectedArg = optional('expected');
@@ -122,22 +147,50 @@ try {
     assertDistributionRef(ref);
     return ref;
   };
-  const capture = (): SaveOptions => {
-    const selectedHarness = harness('harness');
-    if (!selectedHarness) throw new Error('Missing --harness');
+  const capture = async (positionalRef?: string): Promise<SaveOptions> => {
+    const workspace = project();
+    let selectedHarness = harness('harness');
+    let session = optional('session');
+    let workspaceAlias: string | undefined;
+    let verifySelection: (()=>void) | undefined;
+    if (!session) {
+      const sessions = await discoverSessions(workspace, {harness:selectedHarness});
+      let candidate = selectDiscovered(sessions, !!values['strict-single']);
+      if (values.pick) {
+        if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error('--pick needs an interactive terminal');
+        sessions.forEach((item,index)=>console.error(`${index + 1}. ${item.harness}  ${new Date(item.completedAtMs).toISOString()}  ${item.id}`));
+        const reader = createInterface({input:process.stdin,output:process.stderr});
+        try {
+          const choice = Number(await reader.question('Session number: '));
+          if (!Number.isInteger(choice) || choice < 1 || choice > sessions.length) throw new Error('Invalid session number');
+          candidate = sessions[choice - 1];
+        } finally { reader.close(); }
+      }
+      assertSessionUnchanged(candidate);
+      workspaceAlias = candidate.nativeCwd !== workspace ? candidate.nativeCwd : undefined;
+      verifySelection = () => assertSessionUnchanged(candidate);
+      selectedHarness = candidate.harness;
+      session = candidate.session;
+      console.error(`Selected ${selectedHarness} session ${candidate.id} in ${workspace}`);
+    }
+    if (!selectedHarness) throw new Error('Pass --harness when supplying an explicit --session');
+    if (positionalRef && optional('ref') && positionalRef !== optional('ref')) throw new Error('Conflicting save reference names');
+    const ref = positionalRef ?? optional('ref') ?? workspaceReference(workspace);
+    assertDistributionRef(ref);
     return {
-      harness: selectedHarness, workspaceMode:mode,include,runtime: selectedHarness==='codex'?(optional('runtime')??''):required('runtime'), session: resolve(required('session')),
-      workspace: required('workspace'), resources: optional('resources'), ref: optional('ref'),
-      parent: optional('parent'), view: optional('view'), leaf: optional('leaf'),
+      harness:selectedHarness, verifySelection, workspaceAlias, workspaceMode:mode, include, runtime:optional('runtime'), session:resolve(session),
+      workspace, resources:optional('resources'), ref, parent:optional('parent'), view:optional('view'), leaf:optional('leaf'),
     };
   };
   let result: unknown;
   switch (command) {
+    case 'doctor': { const report = doctor(store); result = report; if (!report.store.valid) process.exitCode = 1; break; }
     case 'serve': {
       const port = Number(optional('port') ?? 8787);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid TCP port');
       const server = serveRegistry(store,{hostname:optional('host'),port,
         readToken:process.env.AGENT_GO_REGISTRY_READ_TOKEN,writeToken:process.env.AGENT_GO_REGISTRY_WRITE_TOKEN});
+      await server.ready;
       console.log(JSON.stringify({protocol:'agent-go/registry/1',url:server.url}));
       await new Promise<void>(done => {
         const stop = () => { server.stop(); done(); };
@@ -172,9 +225,22 @@ try {
       else throw new Error('Use store fsck, store gc or store unlock');
       break;
     }
-    case 'save': result = save(store, capture()); break;
+    case 'save': {
+      const options = await capture(argument);
+      const saved = save(store, options);
+      const ref = options.ref!;
+      result = {...saved, ref, source:{harness:options.harness,session:options.session,workspace:options.workspace},
+        loadCommand:'agent-go load ' + shellWord(ref) + (optional('store') ? ' --store ' + shellWord(store.root) : '')};
+      break;
+    }
     case 'distill': result=distill(store,image(),{ref:optional('ref'),workspaceMode:mode,include,turns:optional('turns'),leaf:optional('leaf'),maxToolOutputBytes:optional('max-tool-output-bytes')===undefined?undefined:Number(required('max-tool-output-bytes'))});break;
-    case 'load': result = load(store, image(), optional('into')??(values.attach?defaultAttachDestination(required('attach')):required('into')), harness('target'),loadOptions); break;
+    case 'load': {
+      if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
+      const into = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : restoreDestination(image()));
+      const restored = load(store, image(), into, harness('to') ?? harness('target'), loadOptions);
+      result = {...restored, resume:resumeCommand(restored,restored.image,store.root)};
+      break;
+    }
     case 'fork': result = fork(store, image(), optional('ref')); break;
     case 'sync': {
       const from = optional('from');
@@ -187,15 +253,16 @@ try {
       if (to.includes('://') && !to.startsWith('ssh://')) throw new Error('Use push for an HTTP registry');
       const target = to.startsWith('ssh://') ? undefined : new Store(to);
       if (target && expected !== undefined) throw new Error('--expected requires a distribution transport');
-      const captureOptions = optional('session') ? { ...capture(), ref: optional('ref') ?? 'latest' } : undefined;
+      let captureOptions = !argument || optional('session') ? await capture() : undefined;
       const imageOrRef = captureOptions ? captureOptions.ref : image();
       const ref = captureOptions?.ref ?? optional('ref');
       let lastCheckpoint: string | undefined;
       let remoteExpected = expected;
       const synchronize = async () => {
         if (captureOptions) {
+          if (values.watch && !optional('session')) captureOptions = await capture();
           const state = statSync(captureOptions.session, { bigint: true });
-          const checkpoint = `${state.size}:${state.mtimeNs}`;
+          const checkpoint = `${captureOptions.session}:${state.ino}:${state.size}:${state.mtimeNs}:${state.ctimeNs}`;
           if (!values.watch || checkpoint !== lastCheckpoint) {
             save(store, captureOptions);
             lastCheckpoint = checkpoint;
@@ -234,6 +301,13 @@ try {
       process.exit(0);
     }
     case 'migrate': {
+      if (!values.target && !values.from && ['pi','dsh','codex'].includes(optional('to') ?? '')) {
+        if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
+        const id = argument ?? save(store,await capture()).image;
+        const restored = load(store,id,optional('into') ?? restoreDestination(id),harness('to'),loadOptions);
+        result = {image:restored.image, restored, resume:resumeCommand(restored,restored.image,store.root)};
+        break;
+      }
       const into = required('into');
       if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
       const targetHarness = harness('target');
@@ -245,7 +319,7 @@ try {
       } else {
         const to = required('to');
         if (to.includes('://') && !to.startsWith('ssh://')) throw new Error('Use clone to restore from an HTTP registry');
-        const id = argument ? image() : save(store,capture()).image;
+        const id = argument ? image() : save(store,await capture()).image;
         if (to.startsWith('ssh://')) result = await syncSSH(store,to,id,opts);
         else {
           if (expected !== undefined) throw new Error('--expected requires a distribution transport');
