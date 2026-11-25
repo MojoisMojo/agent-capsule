@@ -47,3 +47,15 @@ bun benchmark/probes/native-commands-long.ts \
 ```
 
 The [capability matrix](../../docs/MIGRATION-MATRIX.md) binds measured results to source hashes, harness revisions, platform, input complexity and individual assertions. [Tool dialect contracts](../../docs/BUILTIN-TOOL-DIALECTS.md) describe deterministic rewrites and host-specific audit records.
+
+## Four-harness coding
+
+Set the two pinned runtime directories, `AGENT_GO_CODEX_BINARY` and `AGENT_GO_CLAUDE_BINARY` to the actual executables, then run the existing srt coordinator with an external scratch directory:
+
+```sh
+bun benchmark/native-coding/run.ts --with-claude --mode replay --work-dir ../scratch/four-hosts
+```
+
+This runs ten maintenance projects in all sixteen directions using the built CLI. Claude 2.1.332 uses its Messages endpoint, native Bash, Read, Edit and Write. Call parameters are checked against the exact tools advertised on that request. Each restored continuation has an independent in-place control, staged-index and worktree assertions, real tool side effects and unit tests. The coding fixture supplies the same instructions in both native instruction filenames. The separate project-instruction probe covers a receiver missing its native file.
+
+With an authorized DeepSeek credential in the coordinator environment, `--mode live --case slug` runs the three available paid target harnesses. The Claude source checkpoint and its in-place Claude control use scripted Messages responses. Anthropic target-side paid inference requires its own credentials and evidence.

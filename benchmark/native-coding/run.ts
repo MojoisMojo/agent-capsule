@@ -25,12 +25,16 @@ assert(runtimes.pi&&runtimes.dsh,'Set both pinned runtime paths');
 const four=!!values['with-claude'];
 const all=four||!!values['with-codex'];
 const claude=process.env.AGENT_GO_CLAUDE_BINARY;
-if(four){assert(claude&&existsSync(claude),'Set AGENT_GO_CLAUDE_BINARY');assert.equal(values.mode,'replay','The Messages fixture supports local replay');}
+if(four){assert(claude&&existsSync(claude),'Set AGENT_GO_CLAUDE_BINARY');}
 const codex=process.env.AGENT_GO_CODEX_BINARY;
 if(all)assert(codex&&existsSync(codex),'Set AGENT_GO_CODEX_BINARY to the pinned binary');
 const hosts:Array<'pi'|'dsh'|'codex'|'claude'>=four?['claude','codex','pi','dsh']:all?['pi','dsh','codex']:['pi','dsh'];
 const runtimePath=(h:typeof hosts[number])=>resolve(h==='claude'?claude!:h==='codex'?codex!:runtimes[h]!);
 const mode=values.mode;
+// No external Anthropic account is configured. Claude can still supply a
+// real native source checkpoint for a paid continuation on another host.
+const targetsAvailable=hosts.filter(h=>mode==='replay'||h!=='claude');
+let externalRequests=0;
 const key=process.env.AGENT_GO_API_KEY;
 if(mode==='live')assert(key,'Live coordinator requires AGENT_GO_API_KEY in its environment');
 const selected=values.case?codingCases.filter(item=>item.id===values.case):codingCases;
@@ -110,6 +114,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port:0,idleTimeout:120,async fetch(
       let plan:Array<PlannedCall|string>,usage:any={input_tokens:0,output_tokens:0,total_tokens:0};
       if(mode==='live'){
         const payload=chatRequest(body,model);
+        externalRequests++;
         const res=await fetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+key},body:JSON.stringify(payload),signal:AbortSignal.timeout(90000)});
         const answer=await res.json();
         writeFileSync(join(trial.directory,'provider-'+trial.requests.length+'.json'),JSON.stringify({request:payload,response:answer}));
@@ -124,6 +129,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port:0,idleTimeout:120,async fetch(
       for(const item of items)if(item.type!=='message')trial.calls.push({request:trial.requests.length,...checkResponsesCall(body,item)});
       text=responsesEvents(items,trial.requests.length,usage);
     }else if(mode==='live'){
+      externalRequests++;
       const upstream=await fetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},
         body:JSON.stringify({...body,model,max_tokens:4096,temperature:0,thinking:{type:'disabled'}}),signal:AbortSignal.timeout(90000)});
       text=await upstream.text();
@@ -155,7 +161,7 @@ function report(){
     sandbox:{backend:'srt',version:'0.0.83',harnessProcessesIsolated:true,caseEnvironmentContainsCredentials:false,modelProxy:'trusted coordinator only',policies:sandboxProofs},
     summary:{cases:selected.length,completedCases:results.length,routes:rows.length,passedRoutes:rows.filter(row=>row.passed).length,
       firstToolCalls:rows.reduce((sum,row)=>sum+row.firstToolCalls,0),legalFirstToolCalls:rows.reduce((sum,row)=>sum+row.legalFirstToolCalls,0),
-      errors:results.filter(result=>result.error).length,externalLlmRequests:mode==='live'?[...trials.values()].reduce((sum,trial)=>sum+trial.requests.length,0):0},results};
+      errors:results.filter(result=>result.error).length,externalLlmRequests:externalRequests},results};
 }
 const persist=()=>{
   const bytes=JSON.stringify(report(),null,2).split(root).join('$RUN').split(project).join('$PROJECT')+'\n';
@@ -202,7 +208,7 @@ try{
         const beforeRequests=[...trials.values()].reduce((sum,trial)=>sum+trial.requests.length,0);
         const saved=await cli(directory,'save','--harness',from,...(four?[]:['--runtime',runtimePath(from)]),'--session',seed.result.session,'--workspace',seed.result.workspace,'--resources',seed.result.resources,'--store',store);
         const targets=[];
-        for(const to of hosts){
+        for(const to of targetsAvailable){
           const into=join(directory,`to-${to}`);
           const targetTools=to==='claude'?codingTools.join(','):to==='codex'?'exec_command,apply_patch':to==='pi'?'read,bash,edit,write,grep':'read,write,edit,grep,glob,bash,skill';
           const restored=await cli(directory,'load',saved.image,'--store',store,'--into',into,'--target',to,'--target-tools',targetTools);
@@ -231,7 +237,7 @@ try{
           };
           const nextPayloadEquivalent=from===to?normalize(baseline.trial.requests[0],seed.result.workspace,seed.result.resources,seed.result.codexHome,seed.result.claudeHome,seed.result.hostHome)===normalize(continued.trial.requests[0],restored.workspace,restored.resources,restored.codexHome,continued.result.claudeHome,continued.result.hostHome):null;
           const operations=Object.fromEntries(Object.keys(seed.result.operations).map(name=>[name,seed.result.operations[name]||continued.result.operations[name]]));
-          const route={from,to,passed:false,
+          const route={from,to,sourceProvider:from==='claude'?'scripted Messages':mode,targetProvider:mode,passed:false,
             firstToolCalls:first.length,legalFirstToolCalls:first.filter(call=>call.schemaValid).length,allCalls:continued.trial.calls.length,allCallsLegal:continued.trial.calls.every(call=>call.schemaValid),
             unknownToolErrors:continued.trial.calls.filter(call=>call.errors.some((error:string)=>error.startsWith('Unknown'))).length,toolErrors:continued.result.failedResults.length,
             criticalToolErrors:continued.result.criticalToolErrors.length,nextPayloadEquivalent,sourceOperations:seed.result.operations,targetOperations:continued.result.operations,operations,
@@ -252,4 +258,4 @@ try{
 }finally{server.stop(true);persist();}
 const final=report();
 console.log(JSON.stringify(final.summary));
-if(final.sourceDrift||final.summary.errors||final.summary.routes!==selected.length*hosts.length**2||final.summary.passedRoutes!==final.summary.routes)process.exitCode=1;
+if(final.sourceDrift||final.summary.errors||final.summary.routes!==selected.length*hosts.length*targetsAvailable.length||final.summary.passedRoutes!==final.summary.routes)process.exitCode=1;
