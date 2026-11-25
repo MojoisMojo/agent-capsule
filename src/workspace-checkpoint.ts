@@ -1,8 +1,9 @@
 // A disposable observation of an admitted workspace. The referenced image owns
 // every tree, policy and Git byte; this receipt contains only verification data.
-import {createHash,randomUUID} from 'node:crypto';
-import {existsSync,mkdirSync,lstatSync,readdirSync,readFileSync,realpathSync,renameSync,rmSync,statSync,writeFileSync,type BigIntStats} from 'node:fs';
-import {dirname,join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {existsSync,lstatSync,readdirSync,readFileSync,realpathSync,type BigIntStats} from 'node:fs';
+import {readReceipt,writeReceipt,writeObservation} from './observation-file.ts';
+import {join} from 'node:path';
 import {hasVerifiedGraph} from './distribution.ts';
 import {fileCaptureRevision,sameFileStat,type CaptureWitness,type StatCacheStats,type SourceStatCache} from './stat-cache.ts';
 import {type Store} from './store.ts';
@@ -107,8 +108,9 @@ export class WorkspaceCheckpoint {
       const path=join(store.root,'observations','workspaces',key+'.json');
       let prior:Receipt|undefined;
       if (expected) try {
-        if (statSync(path).size<=4096) {
-          const {entry,digest}=JSON.parse(readFileSync(path,'utf8')) as {entry:Receipt;digest:string};
+        const row=readReceipt(path);
+        if (row) {
+          const {entry,digest}=row as {entry:Receipt;digest:string};
           if (entry && digest===hash(JSON.stringify(entry)) && entry.key===key && entry.image===expected &&
             numeric(entry.recordedAt) && entry.recordedAt<=started && validCounts(entry.workspace) && validCounts(entry.git)) prior=entry;
         }
@@ -209,19 +211,8 @@ export class WorkspaceCheckpoint {
     const stamps=final.fileStamps;
     if (stamps?.layout && stamps.paths.length>=128) {
       const bytes=stamps.bytes();
-      const sidecar=this.stampPath+'.'+randomUUID()+'.tmp';
-      try {
-        mkdirSync(dirname(sidecar),{recursive:true,mode:0o700});
-        writeFileSync(sidecar,bytes,{flag:'wx',mode:0o600});
-        renameSync(sidecar,this.stampPath);
-        entry.files={layout:stamps.layout,sha256:hash(bytes)};
-      } finally {rmSync(sidecar,{force:true});}
+      if (writeObservation(this.stampPath,bytes)) entry.files={layout:stamps.layout,sha256:hash(bytes)};
     }
-    const temp=this.path+'.'+randomUUID()+'.tmp';
-    try {
-      mkdirSync(dirname(this.path),{recursive:true,mode:0o700});
-      writeFileSync(temp,JSON.stringify({entry,digest:hash(JSON.stringify(entry))}),{flag:'wx',mode:0o600});
-      renameSync(temp,this.path);
-    } finally {rmSync(temp,{force:true});}
+    writeReceipt(this.path,{entry,digest:hash(JSON.stringify(entry))});
   }
 }

@@ -1,9 +1,10 @@
 // The ref remains authoritative. This local hint binds its session planes to
 // the exact native input and decoder, and never adds an edge to the image graph.
-import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import {readReceipt,writeReceipt} from './observation-file.ts';
 import { fileURLToPath } from 'node:url';
 import type { SaveOptions } from './image.ts';
 import { fileBuffers, type SourceStamp } from './session-io.ts';
@@ -72,11 +73,10 @@ export class SessionCheckpoint {
   }
 
   read(expected: string | null | undefined): SessionPlane | undefined {
-    if (!expected || !existsSync(this.file)) return;
+    if (!expected) return;
     let row;
     try {
-      if (statSync(this.file).size > 4096) return;
-      row = JSON.parse(readFileSync(this.file,'utf8'));
+      row = readReceipt(this.file);
     } catch { return; }
     if (!row || row.key !== this.key || row.image !== expected || JSON.stringify(row.stamp) !== JSON.stringify(this.stamp)
       || !Number.isSafeInteger(row.redactions) || row.redactions < 0 || !Number.isSafeInteger(row.observedMs)
@@ -92,11 +92,6 @@ export class SessionCheckpoint {
   remember(image: string, redactions: number, observedMs: number, contentDigest?: string): void {
     const key = this.key, stamp = this.stamp;
     const digest = hash(JSON.stringify([key,image,stamp,redactions,observedMs,...(contentDigest ? [contentDigest] : [])]));
-    const temp = this.file + '.' + randomUUID() + '.tmp';
-    try {
-      mkdirSync(dirname(this.file),{recursive:true,mode:0o700});
-      writeFileSync(temp,JSON.stringify({key,image,stamp,redactions,observedMs,contentDigest,digest}),{flag:'wx',mode:0o600});
-      renameSync(temp,this.file);
-    } finally { rmSync(temp,{force:true}); }
+    writeReceipt(this.file,{key,image,stamp,redactions,observedMs,contentDigest,digest});
   }
 }

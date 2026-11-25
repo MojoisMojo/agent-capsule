@@ -329,3 +329,39 @@ test('a recent Git file can be proved independently of the working tree file bei
   expect(next.statCache.sourceBytesRead).toBeGreaterThanOrEqual(13);
   expect(f.save({statCache:false}).image).toBe(next.image);
 });
+
+test('disposable receipts reuse their inode and reject torn, stale, oversized or linked records', async()=>{
+  const {linkSync,statSync,symlinkSync,unlinkSync}=await import('node:fs');
+  const f=fixture(),session=join(f.root,'s.jsonl'),{image}=f.save();
+  const now=Date.now(),checkpoint=new SessionCheckpoint(f.store,{harness:'pi',session,workspace:f.cwd,ref:'test'},stamp(session));
+  const content=checkpoint.racyDigest(now),file=checkpoint.file;
+  const remember=(count:number)=>checkpoint.remember(image,count,now,content);
+  remember(0);
+  const inode=statSync(file).ino,first=readFileSync(file);
+  remember(2);
+  expect(statSync(file).ino).toBe(inode);
+  expect(checkpoint.read(image)?.redactions).toBe(2);
+  expect(checkpoint.read('a'.repeat(64))).toBeUndefined();
+  const torn=JSON.parse(first.toString());
+  torn.redactions=2;
+  writeFileSync(file,JSON.stringify(torn));
+  expect(checkpoint.read(image)).toBeUndefined();
+  writeFileSync(file,Buffer.alloc(8192));
+  expect(checkpoint.read(image)).toBeUndefined();
+  remember(3);
+  expect(checkpoint.read(image)?.redactions).toBe(3);
+  // Older, unpadded JSON has the same signed fields.
+  writeFileSync(file,JSON.stringify(JSON.parse(first.toString())));
+  expect(checkpoint.read(image)?.redactions).toBe(0);
+  const target=join(f.root,'unrelated');writeFileSync(target,'original');
+  unlinkSync(file);linkSync(target,file);remember(4);
+  expect(readFileSync(target,'utf8')).toBe('original');
+  expect(checkpoint.read(image)).toBeUndefined();
+  unlinkSync(file);symlinkSync(target,file);
+  expect(()=>remember(4)).toThrow();
+  expect(readFileSync(target,'utf8')).toBe('original');
+  expect(checkpoint.read(image)).toBeUndefined();
+  unlinkSync(file);execFileSync('mkfifo',[file]);
+  expect(checkpoint.read(image)).toBeUndefined();
+  expect(()=>remember(4)).toThrow();
+});

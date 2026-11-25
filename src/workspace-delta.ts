@@ -2,7 +2,8 @@
 // the original tree and every reconstructed node. Paths always come from a
 // fresh walk, never from the sidecar.
 import {createHash} from 'node:crypto';
-import {closeSync,constants,fstatSync,lstatSync,openSync,readSync,realpathSync,type BigIntStats} from 'node:fs';
+import {lstatSync,realpathSync,type BigIntStats} from 'node:fs';
+import {readObservation} from './observation-file.ts';
 import {join} from 'node:path';
 import {snapshotFile} from './file-stream.ts';
 import type {SourceStatCache} from './stat-cache.ts';
@@ -74,18 +75,7 @@ export class WorkspaceFileStamps {
 export function readFileStamps(path:string, fileCount:number):Buffer|undefined {
   const size=fileCount*fields*8;
   if (!Number.isSafeInteger(size) || size<0 || size>maxStampBytes) return;
-  const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
-  try {
-    const state=fstatSync(fd);
-    if (!state.isFile() || state.size!==size) return;
-    const bytes=Buffer.allocUnsafe(size);
-    for(let at=0;at<size;){
-      const read=readSync(fd,bytes,at,size-at,at);
-      if (!read) return;
-      at+=read;
-    }
-    return bytes;
-  } finally {closeSync(fd);}
+  return readObservation(path,size,true);
 }
 
 export interface ChangedTree {id:string; files:number; bytes:number; redactions:number}
