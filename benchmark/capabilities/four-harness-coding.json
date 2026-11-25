@@ -1,0 +1,3473 @@
+{
+  "version": 1,
+  "scope": "macOS x64",
+  "product": "0e7ce99b382cacebcf56dc83c8fea43258c9ddf9",
+  "runtime": {
+    "cli.js": "08075c1f89f474ea82d05f846285ca1886a1bf4a5eb681267b6e009cfe15aeec",
+    "pi.js": "debd7795a26587b9445bf5ad884fef4134af9c1f8851d4ca1c93fc48e63785a5",
+    "dsh.js": "66e166520c0ac7eb00d9018e2a01fee9a6878456f7dc0de14f5f0884b60e3fc9"
+  },
+  "archiveSha256": "e683d07715e2520bd92e423a4b28d0b9f165eb3ab0f2d73cc6b557679e062aab",
+  "replay": {
+    "cases": [
+      {
+        "id": "slug",
+        "routes": [
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "0876011152c8274e961f1d9813c5801decf29bdf518b1d4e1495a796314c9e3c",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e59301b295427697e238b3c5a0f473b720e863135ca601760fd84375f507635e",
+            "nativeResult": "97228c3e46d49d8eb73266420017f5c11e680645e0b21c14226d73e78557e788",
+            "schemaReceipt": "6e819f550e7665b092820a304d9d1bdf72c950b0eba6c438bf5aac29865dc2ba",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude",
+            "officialProcess": "2d874ddb91c1d7b0c9167e2c5e812bacc72ac51fa14282d61f1b7a662f55515c"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "0876011152c8274e961f1d9813c5801decf29bdf518b1d4e1495a796314c9e3c",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "16ff133d244d68f980c477eb762af7cf0b241ecc63576dd167c1680e87ae28a2",
+            "nativeResult": "d4a32c609e75443cb8a894b67176d5d27fd33c77cf1dfbd1d7a986738782701c",
+            "schemaReceipt": "6fa81b37377ae82b9668a479fd4e58c6b2e9546ca59982f20ba5cd4a720377a2",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "0876011152c8274e961f1d9813c5801decf29bdf518b1d4e1495a796314c9e3c",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "d3a61eb1b056c75d2c3f85c1cf9e9b89d3adeedaf8311a11136c1a6912278a7c",
+            "nativeResult": "8538b1f666aad5a5146008f9181129a115a15cc070cf6c17420efbe7760f1c63",
+            "schemaReceipt": "b72d02836155368e962f9bcafdc39b3a5d79ff3baab9fdbba565f021d6f1841e",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "0876011152c8274e961f1d9813c5801decf29bdf518b1d4e1495a796314c9e3c",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "be5dc78177f7be574a7d1ca2b466722be0cd9a5309b54900d6deb4748c759f73",
+            "nativeResult": "a431f3d5e009d9fe7e790b5dd7acb8091b91e52c2693108a3940aede1c50b527",
+            "schemaReceipt": "a7c813fd38837de34f333b44382b4af61f4b53208c4069d091f8ef90ba9c522c",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "be2da1aeaceca63c8461332df12ecb50d82061fd811d420c06cdf4d897f802e2",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "d9491e3318178168e57bdaeb587751ebfe768e6915a4fb633b388f3eef145090",
+            "nativeResult": "7880e7f6fd67cfebded5d356adc1a53abcbd97d30c2fbc3d022766a80818a79d",
+            "schemaReceipt": "37947b2870eb739545b04d715dcf5f872328b399f676a5ae6c60de15152ca502",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex",
+            "officialProcess": "e99cc663985ea6522adfbba0b687cb6168220541c5a97e36f00a5fe26178ed67"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "be2da1aeaceca63c8461332df12ecb50d82061fd811d420c06cdf4d897f802e2",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "5aa0ebe3b188264d820c979d3b4312c0f7ac21f5cda65d18fa700f74bcd35923",
+            "nativeResult": "a1486a9342da7453c4b8c090f0e6422d7a22559bb148f12a82a528b23618f4c4",
+            "schemaReceipt": "f8819a32dea2e39fb8f629d4640ea8625a817da1bac52ef302cd4609f3d4385e",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "be2da1aeaceca63c8461332df12ecb50d82061fd811d420c06cdf4d897f802e2",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "b12bbbe3709e1aafe6298436c271b7770bf861aa30abc85c64e2c40ab58f925d",
+            "nativeResult": "688ab818e8a0b412e3690f1b2d5e3de9fcb426c8b4faf12443016ef642786fe7",
+            "schemaReceipt": "b72d02836155368e962f9bcafdc39b3a5d79ff3baab9fdbba565f021d6f1841e",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "be2da1aeaceca63c8461332df12ecb50d82061fd811d420c06cdf4d897f802e2",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e47d26887f769b5dce344da49b36a3280b2d5aa0b970586f0fd8ae6d60a2d95d",
+            "nativeResult": "3d5df6d9c373cb331b14326a611a2318a2ceaf9d9ef82d1c53635cd423874a3d",
+            "schemaReceipt": "a7c813fd38837de34f333b44382b4af61f4b53208c4069d091f8ef90ba9c522c",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "904ebd76dab55b23ecd73c12aae47b827387a50fb5bfe7cdbca2fb9f42f99c86",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "15e7234b8ca7682a64e54f8a0d2c00c96cfbf3ece565fc5d4f62c334194b472e",
+            "nativeResult": "381b9000630c19395e51ce004be049dcf96ec1e6053648ae4021eed1ccd52e90",
+            "schemaReceipt": "c7f173f5bbc7e2aa285bb084a3d8c73d4b21def7c36da7b154521399c2c87d2d",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi",
+            "officialProcess": "5b7d2134adb9a1ac4678dcde34aa41f9314772d35628d72ddbca2be0b986494b"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "904ebd76dab55b23ecd73c12aae47b827387a50fb5bfe7cdbca2fb9f42f99c86",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "410700cb64c1a0f435e5b0b44561e3ff60620c22ae58deeba145552f4ebef254",
+            "nativeResult": "b255a8206f14e4be779d1a3c4c4318297bafc5e25741d4d1dbbd668ce0d3755b",
+            "schemaReceipt": "d56df3763e5792c329a022787ffa41911d5bb968b0d2df7b17ff9270df47994f",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "904ebd76dab55b23ecd73c12aae47b827387a50fb5bfe7cdbca2fb9f42f99c86",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "30dcb3a1913e9f25a6a9015c502e66725d5eafd6a8ea4f200d11d17d735dd464",
+            "nativeResult": "72de93bfe5c566d144f22e3b9c688aeef531df271c13ce38c007b4b6ca668241",
+            "schemaReceipt": "b72d02836155368e962f9bcafdc39b3a5d79ff3baab9fdbba565f021d6f1841e",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "904ebd76dab55b23ecd73c12aae47b827387a50fb5bfe7cdbca2fb9f42f99c86",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "7a7958fa294e6422302f2a31f4f63f90d8821ed209ee3a2e3c38db8e4cb28d7f",
+            "nativeResult": "c4a0ff64cd716714952e8724c54a90bc27177c63fce302f1cabd9ab2a1f23a93",
+            "schemaReceipt": "a7c813fd38837de34f333b44382b4af61f4b53208c4069d091f8ef90ba9c522c",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "fe749455b22056cde27ce3c37fc0eec83cea569bdb8a71b95fcf5387a7c01b45",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "43a04121845c4e739045e293bad1c5be6dc05d985138456ccdd593440d0be0b5",
+            "nativeResult": "819b5b5ee3703e4894c9046eb0fb776ec0d3b1d541df946eff7adf17fc070c07",
+            "schemaReceipt": "67786a2ae40305f6efc010cadd802cf8d5fe288507383b024d2e571c24fd4870",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh",
+            "officialProcess": "cb31ed9e09fdceaa4d38acf6160b87e50a646d6b820ba2eeafa4cb047d2b9dbe"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "fe749455b22056cde27ce3c37fc0eec83cea569bdb8a71b95fcf5387a7c01b45",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "9c128ee4f1c9dd7e25fa6c05f2dad653c9dccd32d6bdf50dcdf80defd70e5947",
+            "nativeResult": "45e680cc0333ed2df09281bd864644a45310f79089270dd67ce2dbee48d1005e",
+            "schemaReceipt": "f1cf832acc08ac92dcb2a5f05f95c144595cf56fac83bab726c6eb1bbc6224b1",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "fe749455b22056cde27ce3c37fc0eec83cea569bdb8a71b95fcf5387a7c01b45",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "bc2928591c4dcac83bef40f0c1cf5111947f45c48a23046e54ca26bde5f235e8",
+            "nativeResult": "cbb1d2a8c5eeaf850951fd0f2affa34be41e5a7bb8cefa311993506eb45f183d",
+            "schemaReceipt": "b72d02836155368e962f9bcafdc39b3a5d79ff3baab9fdbba565f021d6f1841e",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "fe749455b22056cde27ce3c37fc0eec83cea569bdb8a71b95fcf5387a7c01b45",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "33d732f2ecbeab795ee0e1c4732ecead3178815a7070577d6a2e5948c90b097e",
+            "nativeResult": "e8e20793258abbb771c8734345065a403bb4a47d168be1f97bfe421164184260",
+            "schemaReceipt": "a7c813fd38837de34f333b44382b4af61f4b53208c4069d091f8ef90ba9c522c",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          }
+        ]
+      },
+      {
+        "id": "invoice",
+        "routes": [
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "923089ac7d71846f44438ff63c92df0de441f9b984d9eb5b7e68a0467f8d7641",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "c947f5939bb4410dae4fbd685b3228193539e9a9eb341eff6d0261a1b24f3ac4",
+            "nativeResult": "92ddbf3b559c42e2de892f1bb6bdec028f1e08a5d8e167eaa8702c562d346635",
+            "schemaReceipt": "58f366bf8fdf4c490536eb957bb85a92efaacd3819d11bb6755008b5a1b2102f",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude",
+            "officialProcess": "2ebd6170bde6f4bbbaef7946d7531ea1c714c4e4ea9d19eed6ffb1f53d2ed8ab"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "923089ac7d71846f44438ff63c92df0de441f9b984d9eb5b7e68a0467f8d7641",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "571742499c7d08d90398ebe220ec8d8077a8aeb0819a5ff0e437f8a4929211b5",
+            "nativeResult": "e0df21496049235730dc57aca73412a8ac9c414b9374e763c9255244cf112615",
+            "schemaReceipt": "33a39be9c4b590fc4ceec7cf42269da8380b566018fee49c24f4784a212628ad",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "923089ac7d71846f44438ff63c92df0de441f9b984d9eb5b7e68a0467f8d7641",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e2a515ff039888fbd1b4a1d81445298ef2c0c91d1ff00b8b23d390ccc4967eb8",
+            "nativeResult": "895bf505362ad2466e8f99963b85b32056ba91e0e35c86ef5c3480c9b4cd8f6d",
+            "schemaReceipt": "dc2405d540d6311cd52cd54642d55582b9d107f410564f0c10c1357e55572ce8",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "923089ac7d71846f44438ff63c92df0de441f9b984d9eb5b7e68a0467f8d7641",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "7027bb61edab6ce61cd40e43ec863cb62751a3bcd8906a974dbcd89df227ecbf",
+            "nativeResult": "edb9c1380f4ee63bc69b727a1b252a35dc05a625312d9b040d39a5eeb7101f52",
+            "schemaReceipt": "29a0bb8aae34dc1c2110451dd13c8bdb62a6018d380f08ad6ec15c6d2a7f4ca0",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "836fe8f069d8c502ba0acfdd63436325b99ad4c5b92e9376518ee5c27d34c729",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e14852fc17ab5561a6f32b89da1ba256af9c60eae2e1e6b86a06c6ce22589393",
+            "nativeResult": "3595bad4a4473e3f56886b62f39dfc15b8ca4ee25d6e5813304af89b9d61e26f",
+            "schemaReceipt": "8e24cc3d8438370f16bcd66756dc0e0ab1ff4b50c17fc6be6bee834e8ff45d9a",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex",
+            "officialProcess": "0b9e3fdb503ebdeba7cf2df28285360596ba3b3a48c3460806ee39710a869474"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "836fe8f069d8c502ba0acfdd63436325b99ad4c5b92e9376518ee5c27d34c729",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "b4141ed4757cefa42944aebf46c958dca3ef4ea50aa8fb9641360eda59eb312e",
+            "nativeResult": "49985a537d610fad183428941572d61cd7aacff521077d2f0b5ef5292143381d",
+            "schemaReceipt": "11f7261cd46ae0f426d603156981d50e97bbab4c1497daeefb9384e486c208e2",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "836fe8f069d8c502ba0acfdd63436325b99ad4c5b92e9376518ee5c27d34c729",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e4e2b2f169fd7d6f4f608dd1fea95c37ccde602e4720f7ca573d3605925d2735",
+            "nativeResult": "ca70d05e0fcc7d72256691034eb6a3c0d8d15ba208613e17ef027e3bac240664",
+            "schemaReceipt": "dc2405d540d6311cd52cd54642d55582b9d107f410564f0c10c1357e55572ce8",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "836fe8f069d8c502ba0acfdd63436325b99ad4c5b92e9376518ee5c27d34c729",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "2008c588d0c5970daed543fc34dbed8cc7f6236afed4e9b7c2b502539defaa6d",
+            "nativeResult": "073fd34e2ec883f53afddda48bd0003540a6b90374f535cad88ea5e855090d65",
+            "schemaReceipt": "29a0bb8aae34dc1c2110451dd13c8bdb62a6018d380f08ad6ec15c6d2a7f4ca0",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "d9356960cdeb24019ef47535b0f168b0daa08e1e2b7ee6a403faa42b0a6d4595",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "86dfdd7a788f91bd626d4707bb0e6b00c79e634e3360b7319cd35c540543b2be",
+            "nativeResult": "72bac503cfa367e25d62dc532148c2e46e7775a9e53cb924a7226ffc4d0a4d0c",
+            "schemaReceipt": "ade3db858d053064502d3efb6c6bee57ad03dd6e679534bda3c34fbc47c26eea",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi",
+            "officialProcess": "d09af93da097bf5dd7b3141484072afbcc898dde20f2889c6fe0546e0f8cfb7e"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "d9356960cdeb24019ef47535b0f168b0daa08e1e2b7ee6a403faa42b0a6d4595",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "7549b4a9e470787f6ef3e6c3acc35600e9f1331d8edc82965b25c8eca5c64143",
+            "nativeResult": "5999e11a4c7f272320768f1fca1c08e509c761e971b690e3f2e40d96e0f4fb37",
+            "schemaReceipt": "50c7e2c3e81a0390548e676d87f5d7021287f45c7a8b85005a8f858b94f762bc",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "d9356960cdeb24019ef47535b0f168b0daa08e1e2b7ee6a403faa42b0a6d4595",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "2315448ada83d03fffcacac3f8d951a85b57eafa3d7fe53eae8ec7d2dc0cbbda",
+            "nativeResult": "962fe6ed6a4b2cb5b199daeb128c31b9cbf19fe7fd12c34bc9ed265b6c63f90e",
+            "schemaReceipt": "dc2405d540d6311cd52cd54642d55582b9d107f410564f0c10c1357e55572ce8",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "d9356960cdeb24019ef47535b0f168b0daa08e1e2b7ee6a403faa42b0a6d4595",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "194e9950187ae2cf3639851932b4ec8e8c1fdd80f7d7a98d182a435f0aa0b59c",
+            "nativeResult": "d05d35b798a93f58ae2678ce33228b2dd236b7a6d6d01e707f1b98ed40de8a6b",
+            "schemaReceipt": "29a0bb8aae34dc1c2110451dd13c8bdb62a6018d380f08ad6ec15c6d2a7f4ca0",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "800eabb2e15c0db98ca2f8a437bd398a1253f05153e9c516987d47f5c8f92e5f",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "1118e704f921baeda4ebc909f933a3c567488634559db344888e8d44eff08d63",
+            "nativeResult": "98600346b589e1902930db848db639ee8e375f099f1199355e2690d5e5d60a8a",
+            "schemaReceipt": "12a30487f6fe0a0701fd42cdb4587a930e9ac3a48aa2b5374caaf0c899176587",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh",
+            "officialProcess": "1d9a02f17a28b35526720cfd3aec3098638b872a3a767bd4515e75d8c7d29ad4"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "800eabb2e15c0db98ca2f8a437bd398a1253f05153e9c516987d47f5c8f92e5f",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "ac875841fdd4920e9eacf4810986d08835774b8fd6a812f7903e2e5c96250507",
+            "nativeResult": "546275dcff0e06bb934d255caf2f51d61aa16ff83907155185c18ef32a095e77",
+            "schemaReceipt": "77e8e36c2cae13be50bc469f3824b32d65b1b7d5595f7aee16c89d4e1562d4f2",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "800eabb2e15c0db98ca2f8a437bd398a1253f05153e9c516987d47f5c8f92e5f",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "4643ba4340ea9ce8fb32826aae44fc0f773a5f74894db38b9c4abe06d4435b52",
+            "nativeResult": "6416cb88dd061b848441170e03a4ce4c8427ac6892306caca07ddcae0ae6993d",
+            "schemaReceipt": "dc2405d540d6311cd52cd54642d55582b9d107f410564f0c10c1357e55572ce8",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "800eabb2e15c0db98ca2f8a437bd398a1253f05153e9c516987d47f5c8f92e5f",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "9cded7b62eecc860032cb2a01ff441f2c53ec4daece4233f0b288729f2a363ec",
+            "nativeResult": "87f967eaaa171b3de0ad0b13af683cbdcd502fc138f5974f760e9294d96030d8",
+            "schemaReceipt": "29a0bb8aae34dc1c2110451dd13c8bdb62a6018d380f08ad6ec15c6d2a7f4ca0",
+            "staged": [
+              "src/invoice/core.mjs"
+            ],
+            "worktree": [
+              "lib/invoice/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          }
+        ]
+      },
+      {
+        "id": "paths",
+        "routes": [
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "e8a1818d7504ac018b135eac96f580a6f28210ac2f47055473d3972ec47f8980",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "8def1c761d8829d8894bc56a68e2b01ab355c3f163f7c52b0745f45494994c5b",
+            "nativeResult": "d39829386033166df941bfddd5541fa9f545abb32f7df832469ef62a1ded3792",
+            "schemaReceipt": "7d2bfe495fc6e979ebdf224a1cdfb2de455efe8998f0cebc5b7004bf9d94e445",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude",
+            "officialProcess": "5f42a28bc70982def712ed1ab7d15df1a754b37cc7356ed114e5a764739e30d8"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "e8a1818d7504ac018b135eac96f580a6f28210ac2f47055473d3972ec47f8980",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "38f49cad4b4aa29c70057584150da97734300b5d721f53f34914f3dd29cb54a4",
+            "nativeResult": "4c229ab5d4d0a95e462e3b49c999d87a9462cc6f8bfe8f030f0a28d69bd2bb81",
+            "schemaReceipt": "e1334b38dea81ab9a04c5b8083fec751aa0cefe23354809ca2e6487aed1a97e4",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "e8a1818d7504ac018b135eac96f580a6f28210ac2f47055473d3972ec47f8980",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "d78e4cf33cdc9a928302f1c4036b43bcfb2f2c97d320037c196474d33a476276",
+            "nativeResult": "c2441307e0c3c0ce6c6b268aa6e64192f2ce0328b0fd2af957a7db2b0e2e6786",
+            "schemaReceipt": "a98759ce5eebfefd930ed428ac0fa012b0f38115a17ee4f26dc6cf185aa3bf1f",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "e8a1818d7504ac018b135eac96f580a6f28210ac2f47055473d3972ec47f8980",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "0cbb6da74b0536fb92cef791229da7adc67461833d6335c7b6eec17dc9b1c0bc",
+            "nativeResult": "8ed068fe35419f340da086084aba495f74cbd060a5679e0ecea3674445e01ec5",
+            "schemaReceipt": "ccd5384dea9b736b971d84d66d27a64bc8dc60acc59ea573a3de65607a2bb67a",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "2869492c0351647d35fc3b295745af49e1496d7eb69a872e70cfaf650e6bd455",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "16a6ceb2c07035e120e67c0cfd5a74d7847b14de76ca2dede6607c9ef24e00a5",
+            "nativeResult": "c8c256769a61c97c1f3c79d02e1a7521309b017eae4a84f7c1d63ddb45a06a33",
+            "schemaReceipt": "d1aae6129b62e92ba8538ce6d9c0b18b8a263a004c7dbc0991d0da029a12e64a",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex",
+            "officialProcess": "01f840e7d7f2b0cf4b8649e65d153c072efd5325cd37018b6c17f2470e538abe"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "2869492c0351647d35fc3b295745af49e1496d7eb69a872e70cfaf650e6bd455",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "f6fcdfabf2b1128f9211661c63dc9c430bdae30e51e02c74ad0d966c4284b603",
+            "nativeResult": "09b361400390ccb148f6a51eefe868187130e061e7c644666e2e969ca6f31cf5",
+            "schemaReceipt": "161778c7a22b85a2da425a53c42c4860e29c7792b84a509de37e06578de51b8c",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "2869492c0351647d35fc3b295745af49e1496d7eb69a872e70cfaf650e6bd455",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "70bd8e769f23ca93ab4a0e28ecf10a398dcc53be2fdb5cc4f9ff1c3b54224594",
+            "nativeResult": "58acf816259911da50736460f9017d0f8bd3b16e6086751b3e10298e3b0c411e",
+            "schemaReceipt": "a98759ce5eebfefd930ed428ac0fa012b0f38115a17ee4f26dc6cf185aa3bf1f",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "2869492c0351647d35fc3b295745af49e1496d7eb69a872e70cfaf650e6bd455",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "2f559236de2ad74347a72e78f2fa5034ec4c3404586a88b2afaa671f8a2c5ff4",
+            "nativeResult": "b4ab762ce94dbaf67c9adc490d1be6068090e74da5086594d38ab9dad03014ad",
+            "schemaReceipt": "ccd5384dea9b736b971d84d66d27a64bc8dc60acc59ea573a3de65607a2bb67a",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "7f13ff4cf8b52a56af95e24c1a09554eaaca8d6a93958f87a1957e471c7b5919",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "2d2e848d924e8379081764b43b92381258b2520e23202d42d2857331f31fe0ea",
+            "nativeResult": "baaec3fb60069d27aeb0118a0a22a9504937e705afe64759bcb517954f2e1974",
+            "schemaReceipt": "fdadd17d368a296caff2a3b4d8e215e809287bb40f3a08d4d7af192631794d66",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi",
+            "officialProcess": "f608b70ab271b93055e8820569f494e4ace8f00056d3530ce7e48e390fee4790"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "7f13ff4cf8b52a56af95e24c1a09554eaaca8d6a93958f87a1957e471c7b5919",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "0a34dc92334e4295e1d13e3be37c99a3ac92ddc63dbfc9c8ad366356b4774e46",
+            "nativeResult": "2e31753af49c00912908ab4a063800102cc34f6ba8e098e98bc5f9fbbc40f80e",
+            "schemaReceipt": "15d7cd36301aa0b352d0e67445c56730f9830875c1efa285160d7e36a74f4527",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "7f13ff4cf8b52a56af95e24c1a09554eaaca8d6a93958f87a1957e471c7b5919",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "76417bac2886e497639a07645a5611379153ae35bacec9613fe8aabf5197a7a1",
+            "nativeResult": "2f551b205712220bd5e1f0351db5245805a09f093ad338cd2c6793f7718e0df5",
+            "schemaReceipt": "a98759ce5eebfefd930ed428ac0fa012b0f38115a17ee4f26dc6cf185aa3bf1f",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "7f13ff4cf8b52a56af95e24c1a09554eaaca8d6a93958f87a1957e471c7b5919",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "65634e88f634a0487758ea9ced57eab864a15ad5d7e07ae2457c61aee02bbaf3",
+            "nativeResult": "eb0aac5c267bdfad1f7f21c1fdc8efff90c593d92f31cceb1624710c14352b94",
+            "schemaReceipt": "ccd5384dea9b736b971d84d66d27a64bc8dc60acc59ea573a3de65607a2bb67a",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "77f38665ebfbed0ad718dd1eaa75a54759f639862bc06d51e4beda2b6289faa0",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "85200e3d81fb732ee3260e258236dfbea01e988b65015e10bf699d72a434a3c2",
+            "nativeResult": "34b08bf752bba574ad2d730499fbe5d4e3c99e8fd8cebd7c589ab92732701e9b",
+            "schemaReceipt": "48558d763eebf8c759612e4f7b4d92525b5c64fd5582d15d32bd97914615071c",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh",
+            "officialProcess": "5c10c9f9f3360da27e158e25d9a72e5d0e8dd01c9ac185db174c176b431056b4"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "77f38665ebfbed0ad718dd1eaa75a54759f639862bc06d51e4beda2b6289faa0",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "809ab8b0d8b3e492bee5bc513966dae9ff0a9d116e8c3aec1808c722167629d1",
+            "nativeResult": "3fc01e9e13cf7ac77bd36c4dc4240dbba8c167432666ad7b2881075fb6b29a4a",
+            "schemaReceipt": "5a82f6c72c4a7ef2cf6117785564578111f80164b8f735d9bf25d8b0c3ee304e",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "77f38665ebfbed0ad718dd1eaa75a54759f639862bc06d51e4beda2b6289faa0",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "4facbf23af63d6296f5b0a755abfd42190af8f15e8b4ad7f9d96a68ff7f1bed7",
+            "nativeResult": "f536a9169a8e718644d1de269a5e7f74f2364382e0b208b50819b760b611cf21",
+            "schemaReceipt": "a98759ce5eebfefd930ed428ac0fa012b0f38115a17ee4f26dc6cf185aa3bf1f",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "77f38665ebfbed0ad718dd1eaa75a54759f639862bc06d51e4beda2b6289faa0",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "eb896c132115705629ed9ae04f054790c14c580fd07a1c033c1e9234902bd573",
+            "nativeResult": "cea43eee22090511439a746df553012c4435037b0890b61deaa93db8b37db4b8",
+            "schemaReceipt": "ccd5384dea9b736b971d84d66d27a64bc8dc60acc59ea573a3de65607a2bb67a",
+            "staged": [
+              "src/paths/core.mjs"
+            ],
+            "worktree": [
+              "lib/paths/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          }
+        ]
+      },
+      {
+        "id": "roles",
+        "routes": [
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "f4b07ec3d41abbc75f61a8c72eb559058a24cf0ed4d92636d6ec7a0046a8c0fb",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "8e15975b8e9049ac354e54f9f6ba1a7acca29fc3bc210fbd86f62532722585cc",
+            "nativeResult": "4718c70b0ceca6029c76c9975a907d6452f7c375603828204662a9e9f1ddbbe5",
+            "schemaReceipt": "fb3b7d7169097283aeb9886b2a6385a5d1559782782afd83a0ddfaed183b36aa",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude",
+            "officialProcess": "8787dae98c132242047c669ef46c9cb8d67fb51f0b7b0727d24224c370048452"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "f4b07ec3d41abbc75f61a8c72eb559058a24cf0ed4d92636d6ec7a0046a8c0fb",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "0c2e25a8242467764e753b759637485e7749a0ed537ea8485e9912973a32e5c7",
+            "nativeResult": "a980952f683c8036861cf7d985febf553769d3f570593a29f8ba952c3b577df1",
+            "schemaReceipt": "fe1499ea21b34e3d7175e5288e6bbc046303a3ac59f3a135d1eb3434b15a2596",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "f4b07ec3d41abbc75f61a8c72eb559058a24cf0ed4d92636d6ec7a0046a8c0fb",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "16284d7a4dc17219918527bd421db8e236b8c2aca642402f9cf0f35ebba81b01",
+            "nativeResult": "4dd229df0cf93726876ee31ef0ae6221338e746ba7fb772580114a7a6c55f3db",
+            "schemaReceipt": "9f2e0bb6cade8489fa6e52cf67afb94feeca9eeeac544291bb86a9315040d721",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "f4b07ec3d41abbc75f61a8c72eb559058a24cf0ed4d92636d6ec7a0046a8c0fb",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "5d02982e99f079bc76787e53707c0be6adde7bd026c93acf154347e9f768fb59",
+            "nativeResult": "c3bc18c1a7425bf29caa68cd5fa2dba8effdab020781fd37008ada4ddc9a47de",
+            "schemaReceipt": "ba9143610930bdd5abef2be03bc4ba80e04d4b1e9384b6df348266b9c5a5b99c",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "52c719749227f28cd526e7428cc8aca7480d937e11a5ef38208cbab7f01e635e",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "566b06b183f4c81ed049cf3f6ee64c9bfd001e9228c2ea3ba6671ab83e2e1ba9",
+            "nativeResult": "116221cd191a11c88aeebe3d5858ef8eb2b1c2d1d512b40a500123a5c3b4aa5c",
+            "schemaReceipt": "6eaedcbf53ac2510aaa108891e8d7a7b6ddad18782b050f8e741a48bd910a7f1",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex",
+            "officialProcess": "ed547740731e770312209a032f3292391200aa44aa7c61fee805c2c82de63f32"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "52c719749227f28cd526e7428cc8aca7480d937e11a5ef38208cbab7f01e635e",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "fd81e754e7822fed35a054ffacfc8d6de3100eeeb8b77e197f18b43f770f7e6d",
+            "nativeResult": "08afffb4d3b3dba31005d72a1cb7bdeb9bdd50181c1261511467280ed019e69f",
+            "schemaReceipt": "7b9be18d6c44f4c42ed7ce88eb749ee0ec4db17a24d122351792dd59123ea466",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "52c719749227f28cd526e7428cc8aca7480d937e11a5ef38208cbab7f01e635e",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "6198d40a51bf252331f8ce3863c9f6abdfb708d570af4530a257d63d439ec296",
+            "nativeResult": "9bbc968b27c36852d19991d749f795d63967f3aee8cc50a8bef0c792123fc673",
+            "schemaReceipt": "9f2e0bb6cade8489fa6e52cf67afb94feeca9eeeac544291bb86a9315040d721",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "52c719749227f28cd526e7428cc8aca7480d937e11a5ef38208cbab7f01e635e",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "99bc74e9c578acf41f074fb009724e7be5a7885ee8192883b28ad0ed74893de0",
+            "nativeResult": "ce7c5c8444f574a6ca1dce243c19afe9fdb689ce6e67f4e62810a972721c0995",
+            "schemaReceipt": "ba9143610930bdd5abef2be03bc4ba80e04d4b1e9384b6df348266b9c5a5b99c",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "3083ec527c4ed34ca602c3d82498ea9a6c4cc5a103ff295dbfcf223cca970707",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e43d9bfe6c09b93b303d22e6e5f8a2b0c7e8bb265c63bf5de6e4931483b6ddc0",
+            "nativeResult": "17daf2f010bb51493e21f9b9b1945b3fc959c3a36cbb4a67dc1dacc1c4cd655a",
+            "schemaReceipt": "23c6f4df63d001dd4397173091c864783bf97842cd8b5b51c24f60200a98b2f9",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi",
+            "officialProcess": "c0d5c18a74877736e89265a1fd57c3624d25ff6b62ae7a55f2815594632d781e"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "3083ec527c4ed34ca602c3d82498ea9a6c4cc5a103ff295dbfcf223cca970707",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "5d04cfdd896e240088e35028d963a21369c1e8f94080f8416a9859ba0da186e7",
+            "nativeResult": "eaca815df30fa95d94538bfc1027342ac46df58f2882e0a4ce74ba6753ca28c5",
+            "schemaReceipt": "83a10de4babc708449a75a40129ecdaf32df82eefa7c3700f1f6a3ed1d1a0152",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "3083ec527c4ed34ca602c3d82498ea9a6c4cc5a103ff295dbfcf223cca970707",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e896a432ad5fec39cb791b860861506f7cc4c8a9088eccb04cc9dee6ed7b57e6",
+            "nativeResult": "fa60275d1ccd3a5389c8f61420a1c52569aad2b6e997ac630687a2b61ed97965",
+            "schemaReceipt": "9f2e0bb6cade8489fa6e52cf67afb94feeca9eeeac544291bb86a9315040d721",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "3083ec527c4ed34ca602c3d82498ea9a6c4cc5a103ff295dbfcf223cca970707",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "ce4a58f113b87f15612837938a56a90208fd909b3d0d1c4595976da8f0c4e6cb",
+            "nativeResult": "63e18eb95f786be47b0967c8f8a036db3d3238b4ef7bd9d986a17a24c34eb686",
+            "schemaReceipt": "ba9143610930bdd5abef2be03bc4ba80e04d4b1e9384b6df348266b9c5a5b99c",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "5f90645bc81502101e12856025a993d021111ee9669d235f893b88bbe432c82d",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "25e2ea9a65765d3fa21e452d3e4765cfc7546f6709b23c4a90a20f1365d3d5f9",
+            "nativeResult": "3caa118d959ffb0406f4dc70dfd69b3c45dcd368e8d1e372e84bb292cee5dd75",
+            "schemaReceipt": "64e8c2e9e6cfe4f4960405ccfe155064dd4ee8d960623ec7c5985a5a214540a3",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh",
+            "officialProcess": "319ad16608a79d9eaa19636bc97c12dd65f4b05a7ac26c0d456580af2b8cee89"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "5f90645bc81502101e12856025a993d021111ee9669d235f893b88bbe432c82d",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "20261b2d88fe0ab72651f6e27f6a42968bddbb26770ead3019b584c7b54b79c8",
+            "nativeResult": "f923a9b8cd9a6d824a04ef5e58d932688cb431fa57fab69e83c9adeeb69a6c7d",
+            "schemaReceipt": "2f40275f2435724d1b0bc211763d7d5218fae65b67aec0a0ab066930f572e1cd",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "5f90645bc81502101e12856025a993d021111ee9669d235f893b88bbe432c82d",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "0347a7a14b2366590c3f77ee107f5963dd44481044ab095b36e5798113988812",
+            "nativeResult": "2e12902e5bac70c468b1ac949623b3f9e9b184175102e1a7fc86f052cf117126",
+            "schemaReceipt": "9f2e0bb6cade8489fa6e52cf67afb94feeca9eeeac544291bb86a9315040d721",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "5f90645bc81502101e12856025a993d021111ee9669d235f893b88bbe432c82d",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "ba995f696fb095416c1bb4fc4c88d76eedbe1607a7de3d931ed0abe327d54564",
+            "nativeResult": "ce193644fdf8cb20af0e242f9ad24d55331e3bdd5deba876e5f8705dc2a361b8",
+            "schemaReceipt": "ba9143610930bdd5abef2be03bc4ba80e04d4b1e9384b6df348266b9c5a5b99c",
+            "staged": [
+              "src/roles/core.mjs"
+            ],
+            "worktree": [
+              "lib/roles/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          }
+        ]
+      },
+      {
+        "id": "ranges",
+        "routes": [
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "2cfbe15ce29975dc7af36fa10a95b44912ea445a0634ddc32372a38b1e0ea3b5",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e023635707d53b5f92fdb04e3f0b81c718bacb7887585d446c266257b88c68dd",
+            "nativeResult": "1ba9c3ed95ef56332c0aabf3bb21490e10c308c7e33f70e0117e0a917a16458d",
+            "schemaReceipt": "adff29d22ce442ca3cbe32918377a44deab4afd5568a1358de93096ddd724079",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude",
+            "officialProcess": "a83798756b63e9d6a0fa1f577a11676464ff9839a485cb2ca01f7ebe0527d4f3"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "2cfbe15ce29975dc7af36fa10a95b44912ea445a0634ddc32372a38b1e0ea3b5",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "8fa25342180176ca1d93223672f7dedaa55591306c5226fb27cef8e318e9d426",
+            "nativeResult": "7aa0cacc1bce1f2deb214b1ebb2ce1606479588fe030b59619f159c4817b5491",
+            "schemaReceipt": "e4e87ec895c90fd1aaac686e4cf6ebcfac20ddacec026c3e84106796fc665ae7",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "2cfbe15ce29975dc7af36fa10a95b44912ea445a0634ddc32372a38b1e0ea3b5",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e13e84b0ec9b3b74963ee6c90d9594b9e2230c8bf89512010756a7661ef85d79",
+            "nativeResult": "21eb5b1e4e83f6b21058c423091591338d77ef96157dbc3429e01007ba1be1d1",
+            "schemaReceipt": "b702b8880658ed3cb4287b15b9807c716dac89a8284336ad04cddd061a5ce439",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "2cfbe15ce29975dc7af36fa10a95b44912ea445a0634ddc32372a38b1e0ea3b5",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "aeb8cda469d33896e3250731700ae90f11c372788e080e2ab217473bf42b0e80",
+            "nativeResult": "f7ada842efdedef17023f2c8984d4ef1375d6d3000081c12360121c9949a1c19",
+            "schemaReceipt": "f46f317d06a3f74bb209cf6f30f427de6687be6c6679599acbb4a0a37105a78c",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "14c9e03fcf1fd99b7569a137007bb7dce95756d14ec9b1fdb63a93548c95c2fe",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "cc5c3129bec443a04589546526feba3ee6e4263b7a0655ccf875e11eaac2a7a9",
+            "nativeResult": "28d6d7f8e976c06fa0394378c9bfdcf1793dc09ea22155501ddc7070692a95c0",
+            "schemaReceipt": "78bb66392ccbfaf1747fdd7c11afc44ebdeca5dd3c09bc7fe3237bef18a54ed7",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex",
+            "officialProcess": "1a7b2e905d43d89197b085c9804c66292766cd71373b66ea1f2a3dd1d954fbad"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "14c9e03fcf1fd99b7569a137007bb7dce95756d14ec9b1fdb63a93548c95c2fe",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "ceda8aa2fbb2135b1d8f7f54bd5465510a7d75cf1f2c3797c99a62a044d1863e",
+            "nativeResult": "91c1e4ee67679bc3b86e4fc5ad8bd71ab6efc67acd67058e14d2c79b13461185",
+            "schemaReceipt": "86a65181bf46145fde54792c4c454a8d88eaf0445e179b151f4a8904c9e15ebd",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "14c9e03fcf1fd99b7569a137007bb7dce95756d14ec9b1fdb63a93548c95c2fe",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "029c063324fbe22d5e4196db9810e0964a0ae2e44942e4a2e0479c24b302145b",
+            "nativeResult": "7ec2147d0552ecfc0636cc42d84557935917883af645faaf6e63b497b46c0497",
+            "schemaReceipt": "b702b8880658ed3cb4287b15b9807c716dac89a8284336ad04cddd061a5ce439",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "14c9e03fcf1fd99b7569a137007bb7dce95756d14ec9b1fdb63a93548c95c2fe",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "69eb0c5a9599c8d79cbb3d7b30eea859c48e8472aa4d0175879cbc24b14a5aee",
+            "nativeResult": "75b22746077eba9f22bdab1143d95a8791f6b6705decd234afc6a2bf66014b46",
+            "schemaReceipt": "f46f317d06a3f74bb209cf6f30f427de6687be6c6679599acbb4a0a37105a78c",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "be2a23ab67e7dbaada2d9dbc0340218ff7db820108621988fa05a63fbccc5043",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "efeb38c8671f63cc79b905c1dd9b98f8e6f92ddd322279017dd3dd2a88d9d25d",
+            "nativeResult": "f487599bb0109788c9709d1acb8003e76047b9c5f7338117fb7cb16f5972a798",
+            "schemaReceipt": "8e765574bce22e12c05090ab2760f704fe263063fd222cc779bab6ccef87ced8",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi",
+            "officialProcess": "8e47bbd8c1b599dc5adf5155e2ba7f7d20fdd436755fb8fab1944158456ca227"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "be2a23ab67e7dbaada2d9dbc0340218ff7db820108621988fa05a63fbccc5043",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "c08e2a2858830202381c64dc9f67222048e271eb16826e9c78457eea4d165c14",
+            "nativeResult": "a475865dd367aff8c5a6b88368e22e51a8ce54fa188ffcf7e4e830414d11328c",
+            "schemaReceipt": "cd82653178967b0e21351fba35f5ca79ba9717d5ce1a101ecff1bff5a24a7783",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "be2a23ab67e7dbaada2d9dbc0340218ff7db820108621988fa05a63fbccc5043",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "4c661702590037b5ef37f63049156cacfc87808be11b5e783d69b06dcef11541",
+            "nativeResult": "aefd2af00105c3aac29de2884c6a3ba79bf9d52418f925332223ef438a113625",
+            "schemaReceipt": "b702b8880658ed3cb4287b15b9807c716dac89a8284336ad04cddd061a5ce439",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "be2a23ab67e7dbaada2d9dbc0340218ff7db820108621988fa05a63fbccc5043",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e0f147b0944182cd37e1495142510704ef40e3a52cd62d836124bdf4de7de66d",
+            "nativeResult": "955886b624dade14b34de218b75f2e19b52f180469ea5707c52845e02e62a9d8",
+            "schemaReceipt": "f46f317d06a3f74bb209cf6f30f427de6687be6c6679599acbb4a0a37105a78c",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "68ee2fb7634854a3362098e66daafdd058dea184d84b71e7a7625f4d4f23c2c9",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "4e8d97e276162499f158a010662b9dc9e234cbf1f65646760c34342a8225a2c6",
+            "nativeResult": "e466fffd20b7507bce89c0e85854066c78f8b2691358634e84ec31b7fd233270",
+            "schemaReceipt": "4de85de3dd96a45bd0fe6055faad2b9f24a06060345504d5bad0c35a324ca595",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh",
+            "officialProcess": "bb3f72578955b5a7a8872d68142afe1c769fcdfa13b44ef7f689ffc3a84f2afd"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "68ee2fb7634854a3362098e66daafdd058dea184d84b71e7a7625f4d4f23c2c9",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "316f84d4aee4f3d2076347c39797bb97bd8c20655ecf4575ee0f8e78c91b05cd",
+            "nativeResult": "7cd0e491860ba9390727e1d047bda472ed9d1427d867ea70c0789d82a0d5a780",
+            "schemaReceipt": "82c6aa5a98cd4f11e48d09365ed440abc7d504a23e3b9f1496814842e954d8e7",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "68ee2fb7634854a3362098e66daafdd058dea184d84b71e7a7625f4d4f23c2c9",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "ef4e49dababb4582e3771fb08c76630bca0b67decd5766e8f732f968a0893c24",
+            "nativeResult": "f41f4fadb65033f114424c04289fa63a8f512241a542dbd70c53ccec68b2321b",
+            "schemaReceipt": "b702b8880658ed3cb4287b15b9807c716dac89a8284336ad04cddd061a5ce439",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "68ee2fb7634854a3362098e66daafdd058dea184d84b71e7a7625f4d4f23c2c9",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e0219a57afb7423e2400588473b9ae9dc9e27b518180c256b009d0da564ff9f8",
+            "nativeResult": "6e600ceb60a8a26381c1294f327e833bfa90ea4628362d9f9f002c729f47f638",
+            "schemaReceipt": "f46f317d06a3f74bb209cf6f30f427de6687be6c6679599acbb4a0a37105a78c",
+            "staged": [
+              "src/ranges/core.mjs"
+            ],
+            "worktree": [
+              "lib/ranges/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          }
+        ]
+      },
+      {
+        "id": "http",
+        "routes": [
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "ce657e7dc9a6026322b9a0b6919de667d93dbcc8b0fbb32026964436546592d6",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "d7cde881f108cf61d9dbc6ac829a75f3948fd78367a81d5cb70233cb7c621df1",
+            "nativeResult": "cb22a905fd57fdffcc5fb914bed4416ced0253d901a2017025a866a95d5d590d",
+            "schemaReceipt": "dc5782afff2130fa7a0a0820b123dd338180f77701a3e4b9ce17c424e2826835",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude",
+            "officialProcess": "0348832b1396dece1c2f60dd481d8a58ad8a565f6ca5ec03a3f5fb8655100c50"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "ce657e7dc9a6026322b9a0b6919de667d93dbcc8b0fbb32026964436546592d6",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "2ff78bf20efdba0c7eb0854bd912d5915821a1ec4c0671631a25de18b9a4cbcb",
+            "nativeResult": "9261dc521637eb1322062d60229aa9f3344e1d80f2c9727d78bd84cf28ac0cb0",
+            "schemaReceipt": "9e7788bc37db823d66c715ed0d6184eec654c9188c1ee114b9a096bfa756b0f7",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "ce657e7dc9a6026322b9a0b6919de667d93dbcc8b0fbb32026964436546592d6",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "38f92c0a8ed5ee8f4b353c59842ad2bf700acf5cb03df6c15f9da90e26a8f2ba",
+            "nativeResult": "805071b13e3f7670ee1602310365a15da6becbf28cb615f5280fa81ae99737d5",
+            "schemaReceipt": "7f30fdb4c1aaee951dbb6507bf88e318fda9e98f3e08181e82d5191df107c221",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "ce657e7dc9a6026322b9a0b6919de667d93dbcc8b0fbb32026964436546592d6",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "3582090972bd59a35e806d1b4a4aa9e9de473aa40332d625cf818f53566291d2",
+            "nativeResult": "f64976bbf30cefc075fbbdf41f341db97ea11b3a1112f2955c54e7c274a53ae8",
+            "schemaReceipt": "3bdb68afa0ee0c189ec10120823f355afb08f41aa793ea42724facc5bda47871",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "3907f4ba2a1c4087acfe1022be7616c97ac4acab806709a3953deabb718128d7",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "7edb765ff53f67959b1cf6e45b2752991e45bc727d51ac7c55621c001e2dfb33",
+            "nativeResult": "afa2f8ca7a14225d899c610a24d5336f2fba9219198282bc625617f611c894e7",
+            "schemaReceipt": "5de2c9f21f20b996cd7af4a95c1888830fee8a688fa3e468b06401741162a521",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex",
+            "officialProcess": "ee9aa07e165d84c39a42bb22e05536e310e0f2a3d220869fbe086e58dea5989f"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "3907f4ba2a1c4087acfe1022be7616c97ac4acab806709a3953deabb718128d7",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "0b3515479901c98d7f043d1c59c9bb6ae60a5681085a2d4fcf0b698ed3dde824",
+            "nativeResult": "ab021445e16a1fd7ec533eeb9879aeeba6efd8ead20258f586660e39c9002669",
+            "schemaReceipt": "fcab9950acf9e0857583ce58df4b21bee157798dc86441deb02aeb8514ec39fd",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "3907f4ba2a1c4087acfe1022be7616c97ac4acab806709a3953deabb718128d7",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "1fa67a3b6a4420a94d7ac8e8a04dac0aae59986ced8a6290e628786eb6507955",
+            "nativeResult": "4fe885e22152ff6ac842cac0b723fd782d38428ff44aca16a62590b5f61cde17",
+            "schemaReceipt": "7f30fdb4c1aaee951dbb6507bf88e318fda9e98f3e08181e82d5191df107c221",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "3907f4ba2a1c4087acfe1022be7616c97ac4acab806709a3953deabb718128d7",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "477cd82180bf99e82b0c77f364abd83ff3b0a1da5c3948a902b854ee63da1079",
+            "nativeResult": "84983f9c43885c373cc371e6909da21c5720af7dc221c734750fee14b7832323",
+            "schemaReceipt": "3bdb68afa0ee0c189ec10120823f355afb08f41aa793ea42724facc5bda47871",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "50a3df0e95df0056bf6e5af3531505f260f277c4c5a3e64e909fac8e6d9c9ac4",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "4fbbac2fff34d0e3f92d22a13ef73170e274a353aa20cede34febf2451cc4223",
+            "nativeResult": "13d3da284394c6c26586e5d19b86f5f2e02a37fea3df802d0c8f9307ddf1caa6",
+            "schemaReceipt": "47956e27c20852c26f15e98caf0d7a83e16ee0f05a8da8eed07634fc01b0f69b",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi",
+            "officialProcess": "1c6648bec0c5951b0e0f02cd555805eff516e808e04168dddd18c5448f2e4c4e"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "50a3df0e95df0056bf6e5af3531505f260f277c4c5a3e64e909fac8e6d9c9ac4",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "180d72a2faf845287ab5a5b12f8f00bb92e4ba77b96a11fe244717f677fbf66c",
+            "nativeResult": "3c51bc7eae68a919544aa6a132794d42a4b10ecf95ea97cba9e8a5e5e4f04e72",
+            "schemaReceipt": "0a3956eb25c3f6da67b2b55a7a0d7f8cfc8e84f1b88c2e6b9306d59f4ec98f2d",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "50a3df0e95df0056bf6e5af3531505f260f277c4c5a3e64e909fac8e6d9c9ac4",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "2219975b220ef1684a610c5213f4c35c5b286bba1cd0a161aaa2016002edd44e",
+            "nativeResult": "f70a9ea7f07b72e746e1c0a1dd3088cffc810bc3afa96b82a6ee3326a7924ed6",
+            "schemaReceipt": "7f30fdb4c1aaee951dbb6507bf88e318fda9e98f3e08181e82d5191df107c221",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "50a3df0e95df0056bf6e5af3531505f260f277c4c5a3e64e909fac8e6d9c9ac4",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e7f756ebd225509b75b24af449d81719e8c05376e4c06e2e1fefdc1eb18951b9",
+            "nativeResult": "c65faa6728ef5564b7ef7b60be3d4d8f49720f8ba8a0e611dadd4bf2e00af083",
+            "schemaReceipt": "3bdb68afa0ee0c189ec10120823f355afb08f41aa793ea42724facc5bda47871",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "ec29ce791f34a36ed79afd63dd3ea3268adfd0a1ea7f01750021c0fe00a2b065",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "f67737a841c0394e841af2bff69ca9895d375b7081152f2d09a7d9b0ec30a9a9",
+            "nativeResult": "56e9dfd20f6cde256a146bec1319ec0532040cff6b09ad9b75e8040801129f62",
+            "schemaReceipt": "c9c73ddf47ef3f2b706156e03d08a3c8134e35ef39a219bfbe16610010fe29ab",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh",
+            "officialProcess": "3451b89c7764c7f1f0e8ff429f38e4c42a7695b293c11c9dee9477b7ae091e38"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "ec29ce791f34a36ed79afd63dd3ea3268adfd0a1ea7f01750021c0fe00a2b065",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "7895066f5adb940208a066665b15bfa3924da287165eab9c08ba4c6ab450c668",
+            "nativeResult": "70f99d3b18413916b629b63d69067927b68b4442733fbd0ccf857a283d224a19",
+            "schemaReceipt": "1e45d6b5627b628309ebef254ed122ec47bfe51d77a89581837ac4ed7329669d",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "ec29ce791f34a36ed79afd63dd3ea3268adfd0a1ea7f01750021c0fe00a2b065",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e16e33f0c5deca1d1c8d15ed0433f17773ae1caf6e12afaaf8d5d147ccf7d543",
+            "nativeResult": "aa9907edcf28251cecd1de2e294c88276a57b5f544fdd5b56e220fa8c4428e8c",
+            "schemaReceipt": "7f30fdb4c1aaee951dbb6507bf88e318fda9e98f3e08181e82d5191df107c221",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "ec29ce791f34a36ed79afd63dd3ea3268adfd0a1ea7f01750021c0fe00a2b065",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "b9e2a69b6675b1cb09982bfa5fd20737e57ba133bbba60c7c393cd2fd09c480b",
+            "nativeResult": "a37770dd831d450c8b65bbd0894af4e915fe6448b872ae6b07964c15e477d4e5",
+            "schemaReceipt": "3bdb68afa0ee0c189ec10120823f355afb08f41aa793ea42724facc5bda47871",
+            "staged": [
+              "src/http/core.mjs"
+            ],
+            "worktree": [
+              "lib/http/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          }
+        ]
+      },
+      {
+        "id": "csv",
+        "routes": [
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "a66df88ac779478c727fe09aa89effa5977eaf9eefea9c80a2f365c3576b6432",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "b63a7fd2c5a45b41e3c0fe2ed43ef0db52d1f4b5238d7f2e7804fa8337a7d676",
+            "nativeResult": "1f6a2ea9fa9026610eb987a2f83757553bce8b4cd3f904e128db850448dd08fe",
+            "schemaReceipt": "47bc83d4a3fcbab6cb7c9cc82e96392359568b29a10b5c52f3a6ae3635859f68",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude",
+            "officialProcess": "39def20c0b45b4979853f6bada4149c9a26ae8364400c35e784ff860444ca6ab"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "a66df88ac779478c727fe09aa89effa5977eaf9eefea9c80a2f365c3576b6432",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "6bb54659c77aa91e11083d9feab709d2c183be7008fbe81f52f3f47656703cdb",
+            "nativeResult": "f909a53d5fcd75bd3b654fbab0bcd5213302abce13112d146b1c4eb938f2aed9",
+            "schemaReceipt": "5f54e7e457930010cbf5f5b493dced21cf4178f66682adb23fcffd11c4e6d745",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "a66df88ac779478c727fe09aa89effa5977eaf9eefea9c80a2f365c3576b6432",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "2618a197abea80c8f7be7785b6d95f85a52a8639cf4dde631a91af7a439b1c2d",
+            "nativeResult": "1766ad507fc3d7c833f38dbe94cca282c8a8047cb6dde6e15ac68497f90f3468",
+            "schemaReceipt": "6c98f44c85b76da41dab05a59e3332218a0ebbb1962cdeb8bb41f5a9d55170a5",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "a66df88ac779478c727fe09aa89effa5977eaf9eefea9c80a2f365c3576b6432",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "f727a8b21f12c14cae8a2fe23e70a558f4f8009d0928e4e9cca3a9648f8b865c",
+            "nativeResult": "0a2cfb0c6d74a0471c051e08b04455f9a86921d9f8a0b762cb5918e9d1658433",
+            "schemaReceipt": "374b8bfe3d7ac69eff1f49744a5ea3b5a60ed36dcc92401ca90d286ef27a97a9",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "1921ed6995bcf775a3b60bd0ab65d6f2324df520bbb9417726196f84583efe80",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "de88eaea58f243f070878a82bfd6bbce267cdd432e11426d94b0701583c6a86a",
+            "nativeResult": "a5791379ddab4884ff3b3c9b81e4af0f4294262f05f768e602c741e2bce3abf0",
+            "schemaReceipt": "406e0631c2611ca9368bae4435e480cf665b109b2c01e05225e87b1a41f1c418",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex",
+            "officialProcess": "4b18ba3e9076cd187bac5aba3863ab1b1ee37bc06c746de91fc51ea96855449e"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "1921ed6995bcf775a3b60bd0ab65d6f2324df520bbb9417726196f84583efe80",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "1491e8aa572854373db9d6bd83128738158717c85ebf4baa0d4e4bdd1f6d9045",
+            "nativeResult": "1471ac2d219b0202406e4475d24b276fd6c1af10f0377e3a568fa4fdafd4be0d",
+            "schemaReceipt": "c15e4e4f752f954894b8e26ea7f96813cc77a839aebfc9bf6c93f6444ad0ac9a",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "1921ed6995bcf775a3b60bd0ab65d6f2324df520bbb9417726196f84583efe80",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "cbadf6f58212aee798ccc207ba162a29bbb82c57c878acbddc7a5dc92e51dd45",
+            "nativeResult": "a46769f680c44a29a641d521d0458cb548a25ae18d53a62d39912113ad716ef9",
+            "schemaReceipt": "6c98f44c85b76da41dab05a59e3332218a0ebbb1962cdeb8bb41f5a9d55170a5",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "1921ed6995bcf775a3b60bd0ab65d6f2324df520bbb9417726196f84583efe80",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "60e56dd076d26765b8e74c5dd9329d259f2594a0827580e835963e2ff04bd8d0",
+            "nativeResult": "e9ca79786ccd159d016f6495ea958e3600ce79ecd277bce7eeb54bd13461a04e",
+            "schemaReceipt": "374b8bfe3d7ac69eff1f49744a5ea3b5a60ed36dcc92401ca90d286ef27a97a9",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "507d33c7261ff3ece7152a2f5d288346a4539db894967f05827d59af38130db3",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "1b36fac03e9725240ce03029fab5a40003d0c7f7bc9bc3389df34a3d86aefba4",
+            "nativeResult": "99eb9b178e704a79071f08b7e711de74a45184a9fce425a42b12851c76acad0c",
+            "schemaReceipt": "6e936d2dfc065a7d4895ed8196e43f2c218a5c6b1e8f18959dd6cda7f6eee106",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi",
+            "officialProcess": "8eca86dc621731d879685183c035d68aca61a097b93dd0704972413427bd197b"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "507d33c7261ff3ece7152a2f5d288346a4539db894967f05827d59af38130db3",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "6eb6b949b321664acc23d53440e4f6cd1669e0f2eab1b223dbc86c6057078df0",
+            "nativeResult": "94d7cd79846e7012ff4bc7fb1ef37401b9e5607579d1771609a6ccf19e3d9448",
+            "schemaReceipt": "5a6db083147e76debd08d00576a15e650a1e9ada31ab583a1159672be8af95ed",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "507d33c7261ff3ece7152a2f5d288346a4539db894967f05827d59af38130db3",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "67343aefa2439a405b93879279c0eb7abd253d61f56ced7f1e1bfeac3055be54",
+            "nativeResult": "d486ff5e437e8795b3442ddd1a43ea2662b0ac13d4a6bc4959d503af5a0ba5a6",
+            "schemaReceipt": "6c98f44c85b76da41dab05a59e3332218a0ebbb1962cdeb8bb41f5a9d55170a5",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "507d33c7261ff3ece7152a2f5d288346a4539db894967f05827d59af38130db3",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "2daadf6da779e956d9da75c1f6091a46c58429b9629a2f40e8c946d0628abdfc",
+            "nativeResult": "e95459d04ac0a8da5e86f990ae50122ea8fe4425ac7efefcb88907a4a898ed9d",
+            "schemaReceipt": "374b8bfe3d7ac69eff1f49744a5ea3b5a60ed36dcc92401ca90d286ef27a97a9",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "ec72197e120d254454e247ff93560e6fc57c30d81052e591368d748d335df251",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "1155bb22c956b0b53030ea2f988ed1fc4bf9674c081d150802bd2b68703b6bb1",
+            "nativeResult": "597c44bd2b231ebcc113815c1f67241ae2a5f824172167d17f95ce7e20c47293",
+            "schemaReceipt": "1b47e565e25678715d101191f90031b58bc45ba42ff2a9dc2826837baefce88a",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh",
+            "officialProcess": "1ced56a1ad8c59df778fdf1a22727e2cdefb24242c3aec6a714905219ece4451"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "ec72197e120d254454e247ff93560e6fc57c30d81052e591368d748d335df251",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "cb644dbfaab8df64665f2d4004cdcab43b0c9e1d67894732c3e33d0e521a1337",
+            "nativeResult": "e70cb60e9f1d50ec70f0465eccbe38ab94e8b72ca0350f96a576624ca3138ed6",
+            "schemaReceipt": "6ba59c2d63e634957cf5cceb17d94aab61b3c7e0ff622d5b71ecc5eab5f49717",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "ec72197e120d254454e247ff93560e6fc57c30d81052e591368d748d335df251",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "978d07ef1040d720ec476d2db66136e080820c2b4a55c94d131e17befbe2f104",
+            "nativeResult": "deb16243477da9480ea1462acc5492700344575eb73daeba37ab7d7c5d442a43",
+            "schemaReceipt": "6c98f44c85b76da41dab05a59e3332218a0ebbb1962cdeb8bb41f5a9d55170a5",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "ec72197e120d254454e247ff93560e6fc57c30d81052e591368d748d335df251",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "1af6fcc44fc7b9e76d0fd9c5d8be3acae401d84905cb897c35f7aa9d2658b831",
+            "nativeResult": "251e9170228b26dd93e5058013be0faa5eeb06de6b6ce0abc84f7a4ce553f5a1",
+            "schemaReceipt": "374b8bfe3d7ac69eff1f49744a5ea3b5a60ed36dcc92401ca90d286ef27a97a9",
+            "staged": [
+              "src/csv/core.mjs"
+            ],
+            "worktree": [
+              "lib/csv/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          }
+        ]
+      },
+      {
+        "id": "dates",
+        "routes": [
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "6e49b5eefdcc72ac3bd7d98e8ee9eee10c108bd80985ff7e8ae0ea1c09de34c1",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "f180faa485fba5a07e53f2700e51f19bc64c95f5385efbbaff4bcfabd66b09c8",
+            "nativeResult": "b5245f2d962cf4f08eb8f76aa8a359c69f75089a248a3cb9eb0492abfeac734b",
+            "schemaReceipt": "431e1dde9e2ca4664cdb81b7589fe90fb63e3f49909010ef78767e9806bf5faf",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude",
+            "officialProcess": "aee33fcd61367a1cf691d0b090deb5d54ae45c3bee40246be279c511c4e02bf5"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "6e49b5eefdcc72ac3bd7d98e8ee9eee10c108bd80985ff7e8ae0ea1c09de34c1",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "6c5a9f17906b90c4c07f50013c4366d3e2119ec43cbbfae0de0a18f9504a3e66",
+            "nativeResult": "1b84bf7411cab2a4eb6306ee9862cadb324ac56230117b967ca5504f73a8897c",
+            "schemaReceipt": "a7fba52e0dea89f07176fb428af9a7440c1ff8f2d2bee3c154cbf404df7addbd",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "6e49b5eefdcc72ac3bd7d98e8ee9eee10c108bd80985ff7e8ae0ea1c09de34c1",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "e8b2f23312d07ef2266fe3d35a55520ae2b944c5bd683a233256457819d07ed4",
+            "nativeResult": "e08347a85a80000f9936d8d7f05cbbdb52e5f7d528e3ccfa3ef420554dffd3d8",
+            "schemaReceipt": "e382451f00ecb1534a22f8bb8c89aafd84e27be321341480ab113f31483de29c",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "6e49b5eefdcc72ac3bd7d98e8ee9eee10c108bd80985ff7e8ae0ea1c09de34c1",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "43ba96d85b7e3a2238f769b9720adeaba74e65b62041974ba5f7540c5cd5776f",
+            "nativeResult": "f79347136e955d630b28a6458218746cba752a9f1e200fecf211df0f3bb527cb",
+            "schemaReceipt": "3e77b4892f515bd031d14cf05be95bc0f28c37264090ae0fa825b936dcaa3cf1",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "f4e7f3cd23e651df13af7e0ada539c6f3695cae88b61ca447101a1c63574a863",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "d3860a2a93eb8ae6c3b1a5d534e30856f6bf9ad0c11170f6fa6cc562cd14ca71",
+            "nativeResult": "b65e44de2e69a411172c0b9a931ccb630e4f96799063426f98d6c65f31257f1d",
+            "schemaReceipt": "5b59ab533b9843f7c9d2e2cc383a0b94d516074dcbecf617708a16c064b3bbf2",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex",
+            "officialProcess": "d1176f4109d5e36437cf890831ce9c127e429d9a1051ca8987a8a2f8505dab9e"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "f4e7f3cd23e651df13af7e0ada539c6f3695cae88b61ca447101a1c63574a863",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "5b849be5cafc49fa109dfb2048a627c83a67501e5303a68c11ae519e7b2e766f",
+            "nativeResult": "d674a22de7871d95d9986867e858aaed8a2a5f3d3a01e920a7c6ae5829f6f11d",
+            "schemaReceipt": "cf8cdb12edbe8ba5174f418a4cd04f2d2e955bd5e043c3a6985a0ffa9d44f88c",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "f4e7f3cd23e651df13af7e0ada539c6f3695cae88b61ca447101a1c63574a863",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "3102221959cac1c3e4e3ab6ef507cd047c5e99e286983200d9a0ac663968845f",
+            "nativeResult": "a0046f2c840c7958ce1fec9df1fa0d804003f9c66c0592ddf85749a910b34408",
+            "schemaReceipt": "e382451f00ecb1534a22f8bb8c89aafd84e27be321341480ab113f31483de29c",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "f4e7f3cd23e651df13af7e0ada539c6f3695cae88b61ca447101a1c63574a863",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "3a9c86d12128d7c0ac620c70483ada12efd61577f6a48270f736d3503f5e0ee3",
+            "nativeResult": "f60b1a164dfbf43abcc2786eb23e8f177c1f77c4dac8ba552b930ab9da4927fd",
+            "schemaReceipt": "3e77b4892f515bd031d14cf05be95bc0f28c37264090ae0fa825b936dcaa3cf1",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "2c17bcfa6f07d62c2afb7e45f69c0f0e11bf35a6aadd446eb90583c29e8364dc",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "d03ebf59b768988b126d0cb01019b88ee62e9dbb82e1304db5fc37a11ee93db8",
+            "nativeResult": "e1a8d2f2e96d8162a9c5e40ce4dbbf1de498db94309fd4678d73f3f67228e14f",
+            "schemaReceipt": "2afe6e3fc2f49b4620a07d07092dae1fece6f10dfe7d9feb550b5fc48f60c674",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi",
+            "officialProcess": "ff2ed9d42d5ee7d410f675004431a655d1f475939b8f99ded7e34741a8a42987"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "2c17bcfa6f07d62c2afb7e45f69c0f0e11bf35a6aadd446eb90583c29e8364dc",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "ff5639892b32712f30344a5e13130a2216f89e762872c75746d6e98df8abf510",
+            "nativeResult": "3c1c5534703a593e0ebcfb6a7c13cab377aaa815a0849f2beddd84fa82ccafc1",
+            "schemaReceipt": "ddcc7ec5e15f64ffd7eef7cf0818c117348a8e4b1ba9f35866e2ebd28d36ec07",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "2c17bcfa6f07d62c2afb7e45f69c0f0e11bf35a6aadd446eb90583c29e8364dc",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "410cdcdf21612f34f1338f819ced87987b33843d88a937a8ee404447678bbe8b",
+            "nativeResult": "d9b87913047e1145e54d486147508b9b6eaaa34de1fd5ffa842638678c74206c",
+            "schemaReceipt": "e382451f00ecb1534a22f8bb8c89aafd84e27be321341480ab113f31483de29c",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "2c17bcfa6f07d62c2afb7e45f69c0f0e11bf35a6aadd446eb90583c29e8364dc",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "2844e84a8624eb11c513d15f69167d2b836284f33eada44a7d8a4c6e10032473",
+            "nativeResult": "c051acffa0b2581c1140794b6aede14e34bff3ccd5de0799ac076fcee4d45db5",
+            "schemaReceipt": "3e77b4892f515bd031d14cf05be95bc0f28c37264090ae0fa825b936dcaa3cf1",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "7b72bc19e7608d1d13a3c5cd8cf67d723f282a0741443addec81970b43fbeec9",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "269f552d7c187ee554f550b3941dab52c271feb71e6269a5143691e90c41499d",
+            "nativeResult": "8fd8aedb7ee9f2e224ac643cd93b657859226e45081a413b63cde081678bb845",
+            "schemaReceipt": "98ef9013dcacd26c50812d704c2ba7b9370750f6e175431637b5368b10c03029",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh",
+            "officialProcess": "0bca108ba74fea65235fd3d5dac3ed869f0240d95569766c0f05b52ea5d44c0a"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "7b72bc19e7608d1d13a3c5cd8cf67d723f282a0741443addec81970b43fbeec9",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "486682999c3efd82b83bc56381751f4a57b8e7f593df341cdedba3d481378183",
+            "nativeResult": "15cdc1243f3453b2032deb1d815705c4513d46138fcaa0870650335d48d52955",
+            "schemaReceipt": "05e02edbbde7f322f155667b7032b3fde4f117be294c91dee5d207abad52a24a",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "7b72bc19e7608d1d13a3c5cd8cf67d723f282a0741443addec81970b43fbeec9",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "377ea0237f92a64f2ecb4de65143653e153f7eae054a01806bf3857d572ec7ce",
+            "nativeResult": "cef61f072509b592b82d661dd189cd5e79ff772bfa22400ef541adc3a0970780",
+            "schemaReceipt": "e382451f00ecb1534a22f8bb8c89aafd84e27be321341480ab113f31483de29c",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "7b72bc19e7608d1d13a3c5cd8cf67d723f282a0741443addec81970b43fbeec9",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "d4f6c0cff0438d12d9bea8e9085e5b0e9ca3fbc15ede86965a985b29d4248f8e",
+            "nativeResult": "a477d9f33a25a1c1372ec44ca51b698d0f69e42916e1a93a8fd8f73caffa2ea2",
+            "schemaReceipt": "3e77b4892f515bd031d14cf05be95bc0f28c37264090ae0fa825b936dcaa3cf1",
+            "staged": [
+              "src/dates/core.mjs"
+            ],
+            "worktree": [
+              "lib/dates/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          }
+        ]
+      },
+      {
+        "id": "env",
+        "routes": [
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "449090e9116426c461292cf26da95742773fefc021466dc4eef9ab4cb71a1e31",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "98974d02380c77dcdaffe7e3bff25e965bb443313a2ccb1149fac08b492fe109",
+            "nativeResult": "7ccd5a4fa8f21ef6bdbeb558c8ca924aebb0538f9077bf02ecd38d0a47193e5c",
+            "schemaReceipt": "e35dea55ed7ec6909be3802d0fc6226235197565b89e7b450516e8dbcda1d767",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude",
+            "officialProcess": "c7ea7d5c9b9df4a52425ea04a4a414a9c32435aa52a10b107c724ced2936fe1b"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "449090e9116426c461292cf26da95742773fefc021466dc4eef9ab4cb71a1e31",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "bf2a8997a4777f1eea1f49051fc2c3010848075eea47aad087ef654c97a948c2",
+            "nativeResult": "3ed4d4e688db102eca155337f7975c385be8e678260d338b3172b35c14d3851b",
+            "schemaReceipt": "06c08218fd299bd20c80efe5ab6bfb1334165d5be22d0f9683be49add27a34e9",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "449090e9116426c461292cf26da95742773fefc021466dc4eef9ab4cb71a1e31",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "cae9095a192c3555243814f075b9d22c5bf8f4228dda74d18dd41855ab91e444",
+            "nativeResult": "66d981904e7c0008a19c8fc45edda0aca43f5d614565891f4a00de9fcaff963a",
+            "schemaReceipt": "21e458323d2e6c5bdf90b4bca82ed4e145d69d937252252e464bad73d1fbb1ee",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "449090e9116426c461292cf26da95742773fefc021466dc4eef9ab4cb71a1e31",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "90e454535eab310531e16878aeb97de2aaad893b78495f74dc0f497207f506ae",
+            "nativeResult": "9a4667e90b78e9d57f2f30f4f0bd6a8145989285e2296011180e7619193178d3",
+            "schemaReceipt": "32553fc9eb28c619856c97b3b2d2c7098c6ffd4296b2f48bbd6a8be1ef404886",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "a2d0ea7725249d4117f664fcd0c0284ec3233ba1a993f136d3505d2d803f6d62",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "2083f8592d71b03dd53b43904253bbdc58072505d4d11ab40faecdbb4fdf3cc3",
+            "nativeResult": "14e2a3150e998cd998e9b06948579bd2b9a196b3d7a7b010fa93b1df44ece49c",
+            "schemaReceipt": "3423bc35a3e0b2e98a12dbeee31694cec475acc0f6281cb5651ba6d3591d6092",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex",
+            "officialProcess": "ae628886da27d574ac73c53015e024802ec26a85e32010e05325d4b24210e9f4"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "a2d0ea7725249d4117f664fcd0c0284ec3233ba1a993f136d3505d2d803f6d62",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "187fa92170db3c7eeb3049db2e4b94858fc13672d1ffcf096f0adcfc6a09de7f",
+            "nativeResult": "8bee6383f97bd13c187e0143068e4bcd6507afbb82404b29df16ffce06b5ba61",
+            "schemaReceipt": "1d39c62d1ba2e9547c9f253675e24409cd1b9430396a39e1ff9abb291091d9dc",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "a2d0ea7725249d4117f664fcd0c0284ec3233ba1a993f136d3505d2d803f6d62",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "c966568eda2d7c0a573ee5758360f9eb4a285e51f86fbf0e977a0a1405cfc729",
+            "nativeResult": "d0edb4425a33f9670c530cdb3d8c226a7ae6e7737a9a5c6bfb7a1cdf34f59b8b",
+            "schemaReceipt": "21e458323d2e6c5bdf90b4bca82ed4e145d69d937252252e464bad73d1fbb1ee",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "a2d0ea7725249d4117f664fcd0c0284ec3233ba1a993f136d3505d2d803f6d62",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "7aeff0a1656a0ca68dbb23312010608637f9faa9238779467c9d209fb98592f0",
+            "nativeResult": "328792d3663c2e3e0785a4875bf953e935a13d4a9c2a294ca390322abf0352b0",
+            "schemaReceipt": "32553fc9eb28c619856c97b3b2d2c7098c6ffd4296b2f48bbd6a8be1ef404886",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "6cafe5509114b29e03cd2dd4d7076012ff338624493838edcce5d309968b7496",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "716b7d4a6bb52df422eb35d120ecaa67086b338d0c5e7ae896339d8f30b4f905",
+            "nativeResult": "6eba81c8c62c6304ee7c39b89947eecdc4c30d76cf84e6154c1346ae156356c2",
+            "schemaReceipt": "2e10cc9b65b7494824aafc3d80d79b1fec760310274ffdca1ac610ebf266eef5",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi",
+            "officialProcess": "9e4171fd90c0993792821fd6a1873f127b40cdf779c3a036da7ad5a3e68cf696"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "6cafe5509114b29e03cd2dd4d7076012ff338624493838edcce5d309968b7496",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "0f8afc56ecf5fd1a781f950b4335714b8f4a404184428bd615068dacb5a32cd5",
+            "nativeResult": "3a9bfb26b466526a0d27b3db3bd75e2542806ae8501bfcb9be441208de981671",
+            "schemaReceipt": "6f9c64c3e20ba49bfaf6c29d45abbc9453e1e9475b430dc951a866c990f66a33",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "6cafe5509114b29e03cd2dd4d7076012ff338624493838edcce5d309968b7496",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "1cc00d225b6fc10e54beb0cb3b59f84a2de78806c1f9c616fd671a9a754064fd",
+            "nativeResult": "687068ae2442e46868a83825def69e45196c64d8988b49f7cb836d02fe62c5c3",
+            "schemaReceipt": "21e458323d2e6c5bdf90b4bca82ed4e145d69d937252252e464bad73d1fbb1ee",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "6cafe5509114b29e03cd2dd4d7076012ff338624493838edcce5d309968b7496",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "d5402172022c90fff019457bfb2c243fba7117ee0236b2c8f53e882bcc1fce00",
+            "nativeResult": "ece084cba164fffc9fe3537f4a47ba1e1ab5fbf8ca299b0206d093f119cfd29e",
+            "schemaReceipt": "32553fc9eb28c619856c97b3b2d2c7098c6ffd4296b2f48bbd6a8be1ef404886",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "0841f1f3f20ec39ebf32a8f5f990fd9263649ea20812157f33a7fe7d24a25f6a",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "0f063eacbfeed5b30ff8828641bf13a2ea6a155b90d446c51655f41b01045cdd",
+            "nativeResult": "9bf29b9c9f6fa669415c140e5adba4c7b6a7d1105db053e72a6c987867f233cd",
+            "schemaReceipt": "f3ee8c785d11e9d043b5c1ab1b6fc7584fb226ed282cb996e7a0c420afd7a3a8",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh",
+            "officialProcess": "ac067f6360d6a914c149c165747bc6a2b14043164472fa15e5104626a3d38369"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "0841f1f3f20ec39ebf32a8f5f990fd9263649ea20812157f33a7fe7d24a25f6a",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "32799f096c2bb983a9329a1689123414f9ab27734c5dbce353f28d881d972647",
+            "nativeResult": "73daba2897e7556cb45c1b49c28c6a7cf5e187bef5fc086c8043e00b9499234c",
+            "schemaReceipt": "36fd3e921b6236a4941b90760e8709dd49527957ae12dd901f93d75423eab7ee",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "0841f1f3f20ec39ebf32a8f5f990fd9263649ea20812157f33a7fe7d24a25f6a",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "18e4aad210c8db3459c7943c513de7c1323e7fc8d7361deac381cbe482d2bcab",
+            "nativeResult": "35c093a205536cd43f023da41a497bcdedbc6797545ee5c6cf6a0f86a370efd2",
+            "schemaReceipt": "21e458323d2e6c5bdf90b4bca82ed4e145d69d937252252e464bad73d1fbb1ee",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "0841f1f3f20ec39ebf32a8f5f990fd9263649ea20812157f33a7fe7d24a25f6a",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "d796bf6b574d2d9c9238c865a7a148696fe9543f476b0a5209e0769541b0160f",
+            "nativeResult": "e71e972ad71e7668cd89a4cd9f21c992be3aa716bbc636a8f11ae62a939ef09f",
+            "schemaReceipt": "32553fc9eb28c619856c97b3b2d2c7098c6ffd4296b2f48bbd6a8be1ef404886",
+            "staged": [
+              "src/env/core.mjs"
+            ],
+            "worktree": [
+              "lib/env/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          }
+        ]
+      },
+      {
+        "id": "pagination",
+        "routes": [
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "03da769a7d1d378e1b18fdb66d0f57e8df455da1765bafaab1474f26e3a4e8da",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "a611227c580bd6a60a5ca19b36f97a558c72c2bf06ac4ef457bd801aa9d7a65f",
+            "nativeResult": "f45d6a33f65d054a3eeac9f211f8303879158eb33f119fd9cc008a89f42df1cc",
+            "schemaReceipt": "996545cec59f04868a21eb0b2752f9e5fba3aa73e6f516ffb91feaa243ad06de",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude",
+            "officialProcess": "eb1ee3736bc4e2ab82cd9464d18c9ddddeb013edcaa16021297689b65f70d2fd"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "03da769a7d1d378e1b18fdb66d0f57e8df455da1765bafaab1474f26e3a4e8da",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "9297c3c77c91efc6272edcb166621dab99cff4cba1e030f59ea21af92bf64ddf",
+            "nativeResult": "ce18f17e6f1050ecf158e320255b85c97d06b6ca2dc57f50e463a054e085f943",
+            "schemaReceipt": "3d8790dad225a3fe7616ffa47b38a5cfd58829729710963db58be4d95c69e871",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "03da769a7d1d378e1b18fdb66d0f57e8df455da1765bafaab1474f26e3a4e8da",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "110cf7fd7753a07a46c7343d21d5ed047908ed6090c9acf2478f855e32de288b",
+            "nativeResult": "6355b8e362453e7cd53d26f3d1d5ded76e3eddc329d67b871b7741c8ffc1e8c5",
+            "schemaReceipt": "12c661d439c573f4758e454d34112ff776f54d0d7e660e18ab46b8e81619a8ce",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "03da769a7d1d378e1b18fdb66d0f57e8df455da1765bafaab1474f26e3a4e8da",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "861edc72f1e8433cbb9ed6a91aaceb3ee0c34cc32727ccf386e9cc6fe2b08f71",
+            "nativeResult": "f3770da18145e430b11c020777ffd45975bbbe11fa2e12547475a9e9a64c275f",
+            "schemaReceipt": "4d71297d6261c596b3f6be99593ed39a3d6aa9a014eae72da3ea898ccc9f1783",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "4408ae12ba378bf6752a393ef3c28b273d71fa58a3da72ee751f039d19316819",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "3c21caf7896a69d7ab6f780dc3f340e464409aaa619774b32c2b0dc776f1d367",
+            "nativeResult": "004283de1cad17839ebd458536579c171d4ab0a28532d2f953e9f6768b95fa84",
+            "schemaReceipt": "d4fe9e904fc9717c58468fcecbd949bc39015e521d41372a4601a0d31c57703a",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex",
+            "officialProcess": "e1c294aaea52d250e0bc20f1ec1cff1222c8db8e65b51754b324bc016e2909d0"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "4408ae12ba378bf6752a393ef3c28b273d71fa58a3da72ee751f039d19316819",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "b7dd95445693356455c9a724f5b3c374e11c66b1bd74e3c51669b1017a26f19b",
+            "nativeResult": "e2cefd6010fb6c94bb4ef5b24ea77248b9a71de3ee719f31f6b6fe13b3f8ab6a",
+            "schemaReceipt": "bc40a801e6b81619152acac07599d896b64a7da79a959b80a0a3d7b0d522278e",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "4408ae12ba378bf6752a393ef3c28b273d71fa58a3da72ee751f039d19316819",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "436498d6ba98ae1cccc9257cc529d1f5b54ab957f488d986844deee1aff0353a",
+            "nativeResult": "064808b13faf69169398fe527911655b646ea6fd5871731330e4e6274739a6db",
+            "schemaReceipt": "12c661d439c573f4758e454d34112ff776f54d0d7e660e18ab46b8e81619a8ce",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "4408ae12ba378bf6752a393ef3c28b273d71fa58a3da72ee751f039d19316819",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "91c768e4da776c95cf2e6dd2284643ea433dcbce7e0ad3f068723858c9ed13d1",
+            "nativeResult": "eafca6840b43b804f5d62a2d9daae57c0d50de1126d44a21dfa17d70294704da",
+            "schemaReceipt": "4d71297d6261c596b3f6be99593ed39a3d6aa9a014eae72da3ea898ccc9f1783",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "d093a6c790bf440f25de9c1ce9c2db55bd2681ab1ae4a0fd9df45556a49da383",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "08239bcfafe98bb7d83b55f50de6a482dd29af7286b6210b9ef1bfa3f7d38957",
+            "nativeResult": "880dde7b22fdd86f453ef6015726542fb037800c519bbee9e0887a339bcd03fa",
+            "schemaReceipt": "88d16853d5f88147748dcbe29cf8af8c94b3f4de5fca9fd492fafb509e64a68a",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi",
+            "officialProcess": "1d570acc673279388ddf96b43acf7b5f7f1112aa648f0d1d726f617edf05f70c"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "d093a6c790bf440f25de9c1ce9c2db55bd2681ab1ae4a0fd9df45556a49da383",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "387a3abf2559ce158a30fd14760a0ceecf92b1c39313a27e670fad9b3d44c0e3",
+            "nativeResult": "da292771631c92772c4bbe29d5d160da4329f1a6932a6bb1c5d3cf8313b713a5",
+            "schemaReceipt": "f725d1864db22442c89921daa9104ec50ce0f5065f715df1228d5aec020b93f0",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "d093a6c790bf440f25de9c1ce9c2db55bd2681ab1ae4a0fd9df45556a49da383",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "d36b3b2cce0780750e7d710d1dd25ff4ea8555b262476d5659b1b19de850928e",
+            "nativeResult": "79890d231288dbf615aea10253a0fc866f9379f8692543cb28d469bff96669b8",
+            "schemaReceipt": "12c661d439c573f4758e454d34112ff776f54d0d7e660e18ab46b8e81619a8ce",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "d093a6c790bf440f25de9c1ce9c2db55bd2681ab1ae4a0fd9df45556a49da383",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "3062161c692b3126d19c06a129a65250343e80bf44df06bc297fbbb7455423c9",
+            "nativeResult": "c1217825ec5ae6ba0d1a9539775ec341fe900d6365bea10f3ed82975fa982627",
+            "schemaReceipt": "4d71297d6261c596b3f6be99593ed39a3d6aa9a014eae72da3ea898ccc9f1783",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "claude",
+            "externalTarget": false,
+            "image": "aeccd9821074a263c43cb1c19a2e6ec8f77326690593894ccdc7efd2149e538c",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "1f2c7d0ee2a0112e0dc2709a271b123d9d0122792ae00883cc437ecf41b2e2fd",
+            "nativeResult": "ac81d05349e0f6a22b976cebeb75957d363709de65b76e9e30670097c01a7fc2",
+            "schemaReceipt": "a3211dfed8db3c9f9543788ad8c8a37c8bc3193cb16047b7fbbf83897b52c55b",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh",
+            "officialProcess": "2261488bcc8e69d5ccaed9abb17f005058139908625ef59fde04030ccd4b8939"
+          },
+          {
+            "to": "codex",
+            "externalTarget": false,
+            "image": "aeccd9821074a263c43cb1c19a2e6ec8f77326690593894ccdc7efd2149e538c",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "52eccf99027235f2d5052abbd1d722a06678b6d52bb098d890f314813476c72a",
+            "nativeResult": "06217574ad5841c22c95fcb35fd9c01d6cca54cce37aec134d9db61f94871ea1",
+            "schemaReceipt": "6a6a44bfae0fca2746b371c0c8707c73c2b9e6829741b00cb5d05432d07fff7b",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "pi",
+            "externalTarget": false,
+            "image": "aeccd9821074a263c43cb1c19a2e6ec8f77326690593894ccdc7efd2149e538c",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "d0c928f77822399ae12837d79fbe1bff6f95185504e850faee4c2d2f3c34550b",
+            "nativeResult": "e2a3dafb67c4fbd0969e3cc12be29fa14aece761315635b5eb1727d556a73403",
+            "schemaReceipt": "12c661d439c573f4758e454d34112ff776f54d0d7e660e18ab46b8e81619a8ce",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": false,
+            "image": "aeccd9821074a263c43cb1c19a2e6ec8f77326690593894ccdc7efd2149e538c",
+            "inPlacePayload": true,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "3134d41e9959f2df625aa3500c5a63135b81fb09cea527bd7137596371208b42",
+            "nativeResult": "5e2a170bb9ade7c9b8ffb81f330aa0407d620fc3e53b6af7a0889c1e9d26398e",
+            "schemaReceipt": "4d71297d6261c596b3f6be99593ed39a3d6aa9a014eae72da3ea898ccc9f1783",
+            "staged": [
+              "src/pagination/core.mjs"
+            ],
+            "worktree": [
+              "lib/pagination/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          }
+        ]
+      }
+    ],
+    "passed": 160,
+    "legalFirstCalls": 160,
+    "externalCalls": 0,
+    "migrationCalls": 0,
+    "sourceDrift": false,
+    "reportSha256": "9466b70c212518b0a4dcb3ac93181d253c82a475feae700d8f12d1450e0dffab",
+    "sourceRevision": "0e7ce99b382cacebcf56dc83c8fea43258c9ddf9",
+    "anthropicPaid": false
+  },
+  "live": {
+    "cases": [
+      {
+        "id": "slug",
+        "routes": [
+          {
+            "to": "codex",
+            "externalTarget": true,
+            "image": "dd040691a8fc80f43b11ee2c313e45e26af41e7ce4c094235aa6c5c34daba18d",
+            "inPlacePayload": null,
+            "firstCalls": 3,
+            "requests": 8,
+            "requestLog": "3c2448249fa75830c87bcf46efb0efaea8ed613ddd517c2e8dac8bea8f725551",
+            "nativeResult": "a0fd1d4a6057c02c1b9794035ed041164722c2c20068ddc209c3b8572c91dc00",
+            "schemaReceipt": "b8dc7455f317fe4345b403e964a9aebb633b7b50615ea560ceb428607606b1ea",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 2,
+            "from": "claude"
+          },
+          {
+            "to": "pi",
+            "externalTarget": true,
+            "image": "dd040691a8fc80f43b11ee2c313e45e26af41e7ce4c094235aa6c5c34daba18d",
+            "inPlacePayload": null,
+            "firstCalls": 1,
+            "requests": 6,
+            "requestLog": "b98d913378c6d5cb9f1f218cfe35c56f91c772afd16bb95ddec697d701d7c552",
+            "nativeResult": "91c0049d3fc8105ee910d919fc1f241b535149d4de2b24f9d19c457cc7c4da63",
+            "schemaReceipt": "540d9d3e7619391833bd161506daa50b6effd9793ba4207fd596599eef995dab",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 1,
+            "from": "claude"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": true,
+            "image": "dd040691a8fc80f43b11ee2c313e45e26af41e7ce4c094235aa6c5c34daba18d",
+            "inPlacePayload": null,
+            "firstCalls": 2,
+            "requests": 7,
+            "requestLog": "1ed0c214d2177efc980369cc151941903aede69a53a62b3159bd55a5bda726e8",
+            "nativeResult": "4f7129f638f0ca247b33e593932555a9a17c11a88502e1586c37902dcea5f6d7",
+            "schemaReceipt": "47833a0093a604ed815c1dcb302c5da7580f318feec8e5fbbe3e5b8aa1913bdf",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "claude"
+          },
+          {
+            "to": "codex",
+            "externalTarget": true,
+            "image": "dcd2074dda4303d42a9f5c97b7cb99754bbebf5a4b8c54a59e563872159bd4b3",
+            "inPlacePayload": true,
+            "firstCalls": 3,
+            "requests": 5,
+            "requestLog": "d7ab4977b284b727bfa64aa3ec6ee84f97b99e9b04fdbe2bb9ff1f7c6233e66e",
+            "nativeResult": "b0cf1bb08b291e751ee8ef67541f2635e6bed82142298436765ae022e8ea90fb",
+            "schemaReceipt": "6c651e243b132c497a808870950021b288a3d865404967a49f9e3c8353e237d9",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "pi",
+            "externalTarget": true,
+            "image": "dcd2074dda4303d42a9f5c97b7cb99754bbebf5a4b8c54a59e563872159bd4b3",
+            "inPlacePayload": null,
+            "firstCalls": 4,
+            "requests": 6,
+            "requestLog": "0e7dbc303ef540d6d5b4d1520884b52f463e126cdf00d7c805cae23d44ff667c",
+            "nativeResult": "f2e8d52060168396c78d6881c3c56046aba377681ea35d114369897071e9b18c",
+            "schemaReceipt": "e8d9ccb9e68befe679238a447e90866be1005a62f585258391ac214cb89ce32f",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": true,
+            "image": "dcd2074dda4303d42a9f5c97b7cb99754bbebf5a4b8c54a59e563872159bd4b3",
+            "inPlacePayload": null,
+            "firstCalls": 2,
+            "requests": 6,
+            "requestLog": "cb6453b0c1e3cfc0320225083ff1d21df9288897567a6f5fdfb6bee78470f5ac",
+            "nativeResult": "cdf82ddcceef1990122f5b5458396ee87fcc3298e57d737816a52f31b596a573",
+            "schemaReceipt": "b681e46106f597ad42a8daac30f7c4084ad199d414a5924e6749cdde6a89bd49",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "codex"
+          },
+          {
+            "to": "codex",
+            "externalTarget": true,
+            "image": "13ef1cf88dafe862b939d8b998789575132db36c57a471c0e3e623dd59ef0183",
+            "inPlacePayload": null,
+            "firstCalls": 3,
+            "requests": 5,
+            "requestLog": "f3d72cc93fa80e4591419b6788fd2a625b7739aab519ba3c63a635dbe3a94e0e",
+            "nativeResult": "1654eff5b721365748ba7f9b3c6d10626bdb9c50902666f428dda06ffe565199",
+            "schemaReceipt": "250584929c10afd3974ff52ee30c7fa21be361901e9bd1e6ca46357953bb0705",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "pi",
+            "externalTarget": true,
+            "image": "13ef1cf88dafe862b939d8b998789575132db36c57a471c0e3e623dd59ef0183",
+            "inPlacePayload": true,
+            "firstCalls": 2,
+            "requests": 6,
+            "requestLog": "6389354cf57f0cbbe3d86c02d3c242513880f75e0b4d9fb28f8afc195db8584b",
+            "nativeResult": "9e58c2f36b00048427cc2b46d889b0a479dc077f6e730591942271ce83622f61",
+            "schemaReceipt": "db128725f970a764db759f193b5286c92a188fce9f93f674f0d0b5d1022c1dd7",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": true,
+            "image": "13ef1cf88dafe862b939d8b998789575132db36c57a471c0e3e623dd59ef0183",
+            "inPlacePayload": null,
+            "firstCalls": 2,
+            "requests": 7,
+            "requestLog": "e4d4e45ace796babac5258d048c336d40ba4a2f5ffa1587964865aca7d7a435b",
+            "nativeResult": "086955706d9a5dd3662bed28d4207337af4e7a0780475253bb74fb25fb1d638a",
+            "schemaReceipt": "7aee1e0e731f217cd56eba7e574ace6b169efb16acf6a1c1d2e7c43bd2f4b03f",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "pi"
+          },
+          {
+            "to": "codex",
+            "externalTarget": true,
+            "image": "7e3dad7d74007a1e9b3ff9166f5b740a063a215bcf5a56ca47e70eb24b16fab7",
+            "inPlacePayload": null,
+            "firstCalls": 2,
+            "requests": 7,
+            "requestLog": "8644a58f1a1c56044dd719c42895b4d4a21a9b3f99bbf1f759609307cf1c29e5",
+            "nativeResult": "87b5e10e18a96b507060dc6b64f3d4507c53b683c7b11748101e62a736c7be15",
+            "schemaReceipt": "220018f2a3afe956b37b9a68136cc44154d5cb2472814e2e741697f744d51447",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 1,
+            "from": "dsh"
+          },
+          {
+            "to": "pi",
+            "externalTarget": true,
+            "image": "7e3dad7d74007a1e9b3ff9166f5b740a063a215bcf5a56ca47e70eb24b16fab7",
+            "inPlacePayload": null,
+            "firstCalls": 2,
+            "requests": 9,
+            "requestLog": "2b6ea7bc309c9d8b8fccc4dc56baf48d54c570c457bf2ded967819a29b6d0685",
+            "nativeResult": "0731f5cf81618756f1557e21653ed411946615810da2fb47501d98ca1af6a9f7",
+            "schemaReceipt": "f96763bbf232371bc62c9613a1eecc37d3a9c5daf38103a1924a049aadd3c731",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 1,
+            "from": "dsh"
+          },
+          {
+            "to": "dsh",
+            "externalTarget": true,
+            "image": "7e3dad7d74007a1e9b3ff9166f5b740a063a215bcf5a56ca47e70eb24b16fab7",
+            "inPlacePayload": true,
+            "firstCalls": 2,
+            "requests": 7,
+            "requestLog": "7e0156efb3c38e7d642fe5921478ba3b4c0b21973fc3597685cca99c6808a74f",
+            "nativeResult": "9ccee5c675667bf50257fab47a3cd8df44a3155925748f9543498957f2c048e4",
+            "schemaReceipt": "3693d425ab16a9952381a2b2545dbf962269da83fee5276302b915a9a8fe2016",
+            "staged": [
+              "src/slug/core.mjs"
+            ],
+            "worktree": [
+              "lib/slug/format.mjs"
+            ],
+            "toolErrors": 0,
+            "from": "dsh"
+          }
+        ]
+      }
+    ],
+    "passed": 12,
+    "legalFirstCalls": 28,
+    "externalCalls": 117,
+    "migrationCalls": 0,
+    "sourceDrift": false,
+    "reportSha256": "1a016da40b1e48c19c696286afd569f688ab8658816b42f422c241824f401299",
+    "sourceRevision": "ebbcfe0",
+    "anthropicPaid": false
+  },
+  "relay": [
+    {
+      "host": "claude",
+      "image": "0876011152c8274e961f1d9813c5801decf29bdf518b1d4e1495a796314c9e3c"
+    },
+    {
+      "host": "codex",
+      "image": "72f59f7168106f3348f8b301e0fc40c54a59512d4d85195bcb92dad57ad46222",
+      "requests": 2
+    },
+    {
+      "host": "pi",
+      "image": "1569b5d084ecd59c0df8eb5ba64388b42a3d826805929f78e2a405b00a102106",
+      "requests": 2
+    },
+    {
+      "host": "dsh",
+      "image": "fef9ea572e9adbaf8f538add39a6c576961e4d0f15956549639c684b2415696d",
+      "requests": 4
+    }
+  ],
+  "failover": {
+    "legacy": {
+      "codex": {
+        "statuses": [
+          "completed",
+          "pending"
+        ],
+        "recoverySha256": "2f572961ad1ef3b2c805f2b3db89156402e3ee19a4a00e773822188614cb050c"
+      },
+      "pi": {
+        "statuses": [
+          "completed",
+          "pending"
+        ],
+        "recoverySha256": "db4a8a444d6b8f97ef0b70b24d677f794a8d5f2f339d40647e4208c6925ff203"
+      },
+      "dsh": {
+        "statuses": [
+          "completed",
+          "pending"
+        ],
+        "recoverySha256": "4b1e2a6b0a36ca200df060f855907785e3d69a5e7a49949d44d253f4bc804d71"
+      }
+    },
+    "tasks": {
+      "codex": {
+        "statuses": [
+          "completed",
+          "pending"
+        ],
+        "recoverySha256": "c41f9ec77c5da0fe4c1e51087f4d9dfc1e0f2a0f6a667b39906f30b4c2b1115a"
+      },
+      "pi": {
+        "statuses": [
+          "completed",
+          "pending"
+        ],
+        "recoverySha256": "b7561d47f617757b6e1ed14e0a038da60731046aa65687eb4fad51d4d1858cee"
+      },
+      "dsh": {
+        "statuses": [
+          "completed",
+          "pending"
+        ],
+        "recoverySha256": "567b568fecd412dd79a81ca89e7c685a80bde357de06958f9c7ba95d2ce764bf"
+      }
+    }
+  },
+  "protocolStatuses": [
+    200,
+    400,
+    400,
+    400
+  ]
+}
