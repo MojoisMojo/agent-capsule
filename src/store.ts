@@ -291,7 +291,7 @@ export class Store {
 
   image(id: string): Image {
     const image = this.json<Image>(id);
-    if (image.kind !== 'image' || image.version !== 1 || !['pi', 'dsh', 'codex'].includes(image.harness)
+    if (image.kind !== 'image' || image.version !== 1 || !['pi', 'dsh', 'codex', 'claude'].includes(image.harness)
       || typeof image.cwd !== 'string' || !Array.isArray(image.native) || !image.view
       || !Array.isArray(image.view.messages)) throw new Error('Unsupported image format');
     return image;

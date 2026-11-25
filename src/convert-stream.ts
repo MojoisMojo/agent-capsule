@@ -43,6 +43,7 @@ function piReplayState(message: RecordValue, source: RecordValue): RecordValue |
 }
 
 export function* convertSessionRows(context: RecordValue, sourceMessages: Iterable<RecordValue>, model: RecordValue, target: Harness, cwd: string, sessionId: string, changes: string[], options: ConversionOptions = {}): Generator<RecordValue> {
+  if (target==='claude' || options.sourceHarness==='claude') throw new Error('Claude cross-harness projection requires a supported target tool dialect');
   const crossHarness = options.sourceHarness !== undefined && options.sourceHarness !== target;
   const handoff: ToolHandoff | undefined = crossHarness ? options.handoff ?? {
     version:1,sourceHarness:options.sourceHarness!,targetHarness:target,workspace:cwd,

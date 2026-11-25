@@ -1,5 +1,7 @@
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
+import {claudeProjectDirectory,rewriteClaudeArchive} from './claude-transcript.ts';
+import {validateClaudeRow} from './claude-checkpoint.ts';
 import {codexId,codexSessionPath,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
@@ -61,7 +63,7 @@ type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'workspaceAlia
 type CacheResult = 'hit'|'miss'|'off';
 
 export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats; sessionCache: CacheResult; workspaceCache: CacheResult } {
-  if(options.harness==='codex')isolatedCodexDestination(store.root);
+  if(options.harness==='codex' || options.harness==='claude')isolatedCodexDestination(store.root,options.harness==='codex'?'Codex':'Claude');
   const workspace = resolve(options.workspace);
   if (inside(workspace, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
@@ -83,6 +85,9 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
     const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf);
     try {
       let header: RecordValue = JSON.parse(readFileSync(spool.headerPath, 'utf8'));
+      const claudeMetadata=header.agentGoClaude as RecordValue|undefined;
+      if (options.harness==='claude' && (typeof claudeMetadata?.cwd!=='string' || realpathSync(claudeMetadata.cwd)!==realpathSync(workspace)))
+        throw new Error('Claude transcript cwd must match the captured workspace');
       let messages: Iterable<Json> = rowsFromFile(spool.messagesPath);
       if (options.view) {
         const headerPath = join(spool.directory, 'override-header.json');
@@ -90,6 +95,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
         spoolContextFile(options.view, headerPath, messagesPath);
         header = JSON.parse(readFileSync(headerPath, 'utf8'));
         messages = rowsFromFile(messagesPath);
+        if (claudeMetadata) header.agentGoClaude=claudeMetadata;
       }
       assertStamp(options.session,spool.sourceStamp);
       const plane = writeSessionPlane(store,{...spool,native:rowsFromFile(spool.nativePath),header,messages,
@@ -260,10 +266,16 @@ function writeSessionPlane(store: Store, capture: CaptureRecords, options: Captu
     records = 0;
     bytes = 0;
   };
-  for (const row of capture.native) {
-    const sanitized = scrubJson(row);
-    redactions += sanitized.count;
-    const line = JSON.stringify(sanitized.value) + '\n';
+  function scrub(value:Json):Json {
+    const result=scrubJson(value);
+    redactions+=result.count;
+    return result.value;
+  }
+  const sanitizedRows=capture.harness==='claude'
+    ? rewriteClaudeArchive(capture.native as Iterable<RecordValue>,r=>scrub(r) as RecordValue)
+    : (function*(){for(const row of capture.native) yield scrub(row);})();
+  for (const row of sanitizedRows) {
+    const line = JSON.stringify(row) + '\n';
     const length = Buffer.byteLength(line);
     if (records >= 64 || bytes + length > target) flush();
     if (length > target) {
@@ -381,10 +393,11 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const into = resolve(destination);
   if (existsSync(into)) throw new Error('Destination already exists');
   const harness = target ?? image.harness;
-  if (!['pi', 'dsh', 'codex'].includes(harness)) throw new Error('Unknown target harness');
-  if(harness==='codex') {
-    isolatedCodexDestination(into);
-    if(options.attach)isolatedCodexDestination(options.attach);
+  if (!['pi', 'dsh', 'codex', 'claude'].includes(harness)) throw new Error('Unknown target harness');
+  if(harness==='codex'||harness==='claude') {
+    const host=harness==='codex'?'Codex':'Claude';
+    isolatedCodexDestination(into,host);
+    if(options.attach)isolatedCodexDestination(options.attach,host);
   }
   const attached = options.attach ? attachRoot(options.attach,into,store.root) : undefined;
   if (!attached && options.onConflict) throw new Error('--on-conflict requires --attach');
@@ -403,6 +416,9 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   if(image.harness==='codex' && harness==='codex' && typeof sourceHead.agentGoCodexHome==='string') {
     mappings.push([sourceHead.agentGoCodexHome,join(into,'state','codex')]);
   }
+  const claude=sourceHead.agentGoClaude as RecordValue|undefined;
+  if (image.harness==='claude' && harness==='claude' && typeof claude?.config==='string' && isAbsolute(claude.config) && dirname(claude.config)!==claude.config)
+    mappings.push([claude.config,join(into,'state','claude')]);
   const head = relocate(sourceHead, mappings) as RecordValue;
   const sourceHome = environment?.version===1&&typeof environment.home==='string'?environment.home:undefined;
   const messages = function* (): Generator<RecordValue> {
@@ -417,6 +433,10 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     };
     // Legacy v1 permitted arbitrarily large individual records. Their reader
     // remains bounded by that largest record, while new worker input has a limit.
+    if (image.harness==='claude') {
+      yield* rewriteClaudeArchive(jsonLines(chunks()),r=>relocate(r,mappings) as RecordValue);
+      return;
+    }
     let first=true;
     for (const row of jsonLines(chunks(), image.harness==='codex'?undefined:Infinity)) {
       if(image.harness==='codex')validateCodexRow(row,first);
@@ -428,12 +448,14 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   let nativeHeader: RecordValue;
   try {
     const first = probe.next();
-    if (first.done || !(image.harness === 'codex' ? validateCodexRow(first.value,true).id : first.value.id)) throw new Error('Image has no native session header');
+    if (first.done) throw new Error('Image has no native session header');
+    if (image.harness==='claude') validateClaudeRow(first.value);
+    else if (!(image.harness==='codex'?validateCodexRow(first.value,true).id:first.value.id)) throw new Error('Image has no native session header');
     nativeHeader = first.value;
   } finally { probe.return(undefined); }
-  const sourceId = String(image.harness === 'codex' ? (nativeHeader.payload as RecordValue).id : nativeHeader.id);
+  const sourceId = String(image.harness === 'codex' ? (nativeHeader.payload as RecordValue).id : image.harness==='claude' ? nativeHeader.sessionId : nativeHeader.id);
   const requestedId = attached ? randomUUID() : image.branch ?? sourceId;
-  const sessionId = harness === 'codex' ? codexId(requestedId) : requestedId;
+  const sessionId = harness === 'codex' || harness === 'claude' ? codexId(requestedId) : requestedId;
   const crossHarness = harness !== image.harness;
   const state = crossHarness ? foldMigrationState(nativeRows,image.harness,image.leafId) : undefined;
   const handoff: ToolHandoff | undefined = crossHarness ? {
@@ -452,6 +474,10 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
         {...options,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
           sourceToolProvenance:typeof provenance?.provenance==='string'?provenance.provenance:undefined,
           sourceArchive:'source-native.jsonl',sourceCwd:image.cwd,sourceHome,pathMappings:mappings,state,handoff});
+      return;
+    }
+    if (harness==='claude') {
+      for (const row of nativeRows()) yield {...row,sessionId};
       return;
     }
     let first = true;
@@ -476,6 +502,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     }
   };
   const sessionRelative = harness === 'pi' ? join('state', `${encodeId(sessionId)}.jsonl`)
+    : harness === 'claude' ? join('state','claude','projects',claudeProjectDirectory(cwd),sessionId+'.jsonl')
     : harness === 'codex' ? codexSessionPath(sessionId,(nativeHeader.payload as RecordValue|undefined)?.timestamp??nativeHeader.timestamp??nativeHeader.createdAt)
     : join('state', projectKey(cwd), encodeId(sessionId), 'session.v4.jsonl');
   const sessionPath = join(into, sessionRelative);
@@ -493,6 +520,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     ...(compatibilityWarning ? {compatibilityWarning} : {}),
     activatedResources:[] as string[], attachReceipt:undefined as AttachReceipt|undefined, resources: image.resources ? resourceRoot : undefined,
     ...(image.externalServices?.length ? {externalServices:image.externalServices} : {}),
+    ...(harness==='claude'?{claudeHome:join(into,'state','claude'),resumeArgv:['claude','--resume',sessionId]}:{}),
     ...(harness==='codex'?{codexHome:join(into,'state','codex'),resumeArgv:['codex','resume',sessionId]}:{}),
     session: sessionPath, sessionId, model, mappings, changes, redactions: image.redactions, notes: image.notes,
     ...(handoff ? {handoff,source:{harness:image.harness,image:id,store:store.root,cwd:image.cwd,
@@ -525,7 +553,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
     const rows = restoredRows();
-    writeJsonRows(stagedSession, platform.notice && !crossHarness ? appendPlatformNotice(rows, platform.notice, harness, id, model) : rows);
+    writeJsonRows(stagedSession, platform.notice && !crossHarness && harness!=='claude' ? appendPlatformNotice(rows, platform.notice, harness, id, model) : rows);
     const view = openSync(join(staging, 'view.json'), 'wx', 0o600);
     try {
       const prefix = JSON.stringify(head);

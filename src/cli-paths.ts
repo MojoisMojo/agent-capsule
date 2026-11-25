@@ -43,10 +43,14 @@ export function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
 }
 
-type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string };
+type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string };
 
 // DSH activates imported files through the installed /go command in the receiving host.
 export function resumeCommand(result: Restored, image: string, store: string): string {
+  if (result.harness==='claude') {
+    if (!result.claudeHome) throw new Error('Missing isolated Claude configuration in recovery');
+    return 'cd '+shellWord(result.workspace)+' && CLAUDE_CONFIG_DIR='+shellWord(result.claudeHome)+' claude --resume '+shellWord(result.sessionId);
+  }
   if (result.harness === 'codex') {
     if (!result.codexHome) throw new Error('Missing isolated CODEX_HOME in recovery');
     return 'cd ' + shellWord(result.workspace) + ' && CODEX_HOME=' + shellWord(result.codexHome) + ' codex resume ' + shellWord(result.sessionId);

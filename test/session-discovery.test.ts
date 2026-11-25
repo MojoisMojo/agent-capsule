@@ -163,7 +163,7 @@ test('workspace resolution canonicalizes symlinks, discovers Git/worktree root, 
   expect(resolveWorkspace('.',sub)).toEqual({workspace:sub,ascended:false});
 });
 
-test('Claude layout is available to future adapters while transcripts and subagent logs stay out of selection', async () => {
+test('Claude enumeration ignores subagent logs and discovery rejects a transcript without a session identity', async () => {
   const f = fixture();
   const bucket = join(f.home, '.claude', 'projects', '-project');
   const transcript = put(join(bucket,'main.jsonl'),[{cwd: f.project, type:'assistant'}]);

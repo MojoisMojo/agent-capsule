@@ -6,6 +6,8 @@ import {
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createZstdDecompress } from './zstd.ts';
+import {validateClaudeRow} from './claude-checkpoint.ts';
+import {claudeProjectDirectory} from './claude-transcript.ts';
 import { validateCodexRow } from './codex-rollout.ts';
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp, type SourceStamp } from './session-io.ts';
 import type { Harness } from './types.ts';
@@ -112,10 +114,8 @@ function homePath(value: string | undefined, home: string, fallback: string): st
   return configured.startsWith('~/') ? join(home, configured.slice(2)) : resolve(configured);
 }
 
-// Enumeration is independent of admission. Claude's top-level transcripts can be enumerated
-// by a future adapter, but remain ineligible until it supplies a native checkpoint decoder.
-export function nativeSessionFiles(harness: Harness | 'claude', env: NodeJS.ProcessEnv, home: string): Iterable<string> {
-  if (harness === 'claude') return claudeTranscripts(join(home, '.claude', 'projects'));
+export function nativeSessionFiles(harness: Harness, env: NodeJS.ProcessEnv, home: string): Iterable<string> {
+  if (harness === 'claude') return claudeTranscripts(join(homePath(env.CLAUDE_CONFIG_DIR,home,'.claude'),'projects'));
   if (harness === 'pi') return bucketSessions(join(homePath(env.PI_CODING_AGENT_DIR, home, '.pi/agent'), 'sessions'), 'pi');
   if (harness === 'dsh') {
     // Both released base and sdk-minimal compose the persistence backend with dshHomePath('sessions').
@@ -245,6 +245,28 @@ function piCompletion(path: string): number | undefined {
 
 async function discoverSession(harness: Harness, session: string, workspace: string): Promise<DiscoveredSession | undefined> {
   const before = stamp(session);
+  if (harness==='claude') {
+    // Bucket names can collide after punctuation folding. Confirm the row's cwd as well.
+    if (!session.endsWith('.jsonl')) return;
+    let closed=false, queued=false, id:string|undefined, cwd:string|undefined, time:number|undefined;
+    for (const row of rowsFromFile(session)) {
+      validateClaudeRow(row);
+      id ??= String(row.sessionId);
+      if (row.sessionId!==id) return;
+      if (row.type==='queue-operation') queued=row.operation==='enqueue';
+      if (row.isSidechain || (row.type!=='user' && row.type!=='assistant')) continue;
+      cwd=String(row.cwd);
+      if (realpathSync(cwd)!==workspace) return;
+      const msg=row.message as Record<string,unknown>;
+      closed=row.type==='assistant' && msg.stop_reason==='end_turn' && typeof row.requestRef==='string';
+      time=milliseconds(row.timestamp);
+    }
+    if (!cwd || !id || !closed || queued || time===undefined || !session.endsWith('/'+claudeProjectDirectory(cwd)+'/'+id+'.jsonl')) return;
+    assertStamp(session,before);
+    const result={harness,session,workspace,nativeCwd:cwd,completedAtMs:time,id};
+    fingerprints.set(result,before);
+    return result;
+  }
   const rows = session.endsWith('.zstd') ? compressedRows(session) : rowsFromFile(session);
   let completed: number | undefined;
   let nativeCwd: string | undefined;
@@ -318,8 +340,7 @@ export async function discoverSessions(workspace: string, options: DiscoveryOpti
   const home = options.home ?? env.HOME ?? homedir();
   const root = realpathSync(workspace);
   const result: DiscoveredSession[] = [];
-  // A future host must supply both native path enumeration and a completed-turn decoder.
-  const harnesses: Harness[] = options.harness ? [options.harness] : ['pi', 'dsh', 'codex'];
+  const harnesses: Harness[] = options.harness ? [options.harness] : ['pi', 'dsh', 'codex', 'claude'];
   for (const harness of harnesses) {
     for (const path of nativeSessionFiles(harness, env, home)) {
       try {

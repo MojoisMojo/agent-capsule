@@ -19,14 +19,15 @@ export function codexId(id: string): string {
 }
 
 // Canonicalize existing ancestor links before creating a recovery directory.
-export function isolatedCodexDestination(destination:string):void {
+export function isolatedCodexDestination(destination:string, host:'Codex'|'Claude'='Codex'):void {
   let path=resolve(destination);
   const suffix:string[]=[];
   while(!existsSync(path)){suffix.unshift(basename(path));path=dirname(path);}
   const target=join(realpathSync(path),...suffix);
-  for(const root of [join(homedir(),'.codex'),process.env.CODEX_HOME].filter((s):s is string=>!!s&&isAbsolute(s))) {
+  const roots=host==='Codex' ? [join(homedir(),'.codex'),process.env.CODEX_HOME] : [join(homedir(),'.claude'),process.env.CLAUDE_CONFIG_DIR];
+  for(const root of roots.filter((s):s is string=>!!s&&isAbsolute(s))) {
     if(inside(existsSync(root)?realpathSync(root):root,target))
-      throw new Error('Choose an isolated destination outside the active Codex home');
+      throw new Error('Choose an isolated destination outside the active '+host+' home');
   }
 }
 

@@ -1,6 +1,6 @@
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type RecordValue = { [key: string]: Json };
-export type Harness = 'pi' | 'dsh' | 'codex';
+export type Harness = 'pi' | 'dsh' | 'codex' | 'claude';
 
 export interface Capture {
   harness: Harness;

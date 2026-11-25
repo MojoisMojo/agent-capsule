@@ -35,7 +35,8 @@ function readerFingerprint(harness: string): string {
   const files = here.endsWith('.js') ? [here] : [
     'session-cache.ts','harness-compatibility.ts','image.ts','adapter.ts','pi-linear-spool.ts','pi-view.ts','paths.ts','codex-rollout.ts','tool-provenance.ts','tool-dialects-catalog.ts',
   ].map(name=>join(dirname(here),name));
-  if (harness !== 'codex') {
+  if (harness==='claude' && !here.endsWith('.js')) files.push(...['claude-checkpoint.ts','claude-transcript.ts'].map(name=>join(dirname(here),name)));
+  if (harness === 'pi' || harness === 'dsh') {
     files.push(fileURLToPath(new URL('capture-worker.js',dist)),fileURLToPath(new URL('projection-'+harness+'.js',dist)));
   }
   const result = hash(JSON.stringify(files.map(file=>[basename(file),hash(readFileSync(file))])));

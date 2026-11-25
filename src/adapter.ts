@@ -1,3 +1,4 @@
+import {captureClaudeSpool} from './claude-checkpoint.ts';
 import {captureLinearPi} from './pi-linear-spool.ts';
 import {captureCodexSpool} from './codex-rollout.ts';
 import { execFileSync } from 'node:child_process';
@@ -12,6 +13,7 @@ import { rowsFromFile } from './session-io.ts';
 export function captureSessionSpool(harness: Harness, runtime: string | undefined, session: string, leafId?: string): CaptureSpool {
   const directory = mkdtempSync(join(tmpdir(), 'agent-go-capture-'));
   try {
+    if (harness === 'claude') return captureClaudeSpool(resolve(session), directory, leafId);
     if (harness === 'codex') {
       if (leafId) throw new Error('Codex rollouts have a linear history and do not accept --leaf');
       return captureCodexSpool(resolve(session), directory);

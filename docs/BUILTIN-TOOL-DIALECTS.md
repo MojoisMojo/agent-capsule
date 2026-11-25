@@ -157,3 +157,18 @@ The official executable emits Responses API history. A JSON function invocation 
 | Codex terminal handles, interactive shell options, goals, approvals, web tools and unregistered dynamic tools | Readable history, archived source-native record, change in recovery report | The receiver uses its own runtime handles, service permissions and tool definitions. |
 
 Each parsed Codex patch retains one call ID, one target invocation and one original aggregate result. Workspace paths in that result follow normal relocation. If an ordered write fails, its predecessors can have completed. The recovery report records the uncertainty for individual files. The parser accepts literal `<<EOF`, `<<'EOF'` and `<<"EOF"` wrappers. An explicit Codex environment ID stays in readable source history until the receiver rebinds it. A syntactically invalid successful call prevents publication. A failed source operation with schema-invalid arguments can travel as a readable failure with the originating record. [Implementation and real resume experiment](reports/codex-migration.md)
+
+## Claude Code 2.1.332 wire observations
+
+The official macOS x64 CLI registered the following common coding tools in the first Messages request of the measured default profile. The receiver obtains the actual enabled list from its own configuration. Tool and result IDs are paired across assistant tool_use and user tool_result blocks.
+
+| Tool | Required input | Other declared fields | Observation |
+|---|---|---|---|
+| Read | file_path | offset, limit, pages, allow_large | A native text read returned line-prefixed content and loaded the applicable nested project instruction. |
+| Write | file_path, content | — | In-place and relocated tools wrote identical bytes and returned their results on the next HTTP call. |
+| Edit | file_path, old_string, new_string | replace_all | Schema captured from the request. |
+| Bash | command | timeout, description, run_in_background, dangerouslyDisableSandbox | Schema captured from the request. Host permissions apply to execution. |
+| Skill | skill | args | The skill description and command name were visible before invocation. |
+| ToolSearch | query | max_results | Default profile also advertised deferred tool discovery. |
+
+The same default request listed Agent, ListAgents, ReportFindings, ScheduleWakeup, Workflow and DeferredToolPlaceholder. The controlled Read/Write profile advertised exactly two tools. Parameter declarations and successful executions are recorded independently. [Claude persistence and native request comparison](reports/claude-code-migration.md)

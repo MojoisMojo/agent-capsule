@@ -37,6 +37,7 @@ export const BUILTIN_TOOL_MAP = [
 ] as const;
 
 const defaultTools: Record<Harness, readonly string[]> = {
+  claude: ['Read','Write','Edit','Bash','Glob','Grep','TodoWrite'],
   codex: ['exec_command','apply_patch','write_stdin','update_plan','view_image'],
   pi: ['read','bash','edit','write'],
   dsh: ['read','read_image','write','edit','bash','grep','glob','todo_write','working_directory'],

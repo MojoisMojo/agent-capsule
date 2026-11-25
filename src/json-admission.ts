@@ -1,3 +1,4 @@
+import {validateClaudeRow} from './claude-checkpoint.ts';
 import {validateCodexRow} from './codex-rollout.ts';
 import {jsonLines} from './session-io.ts';
 import type {Harness} from './types.ts';
@@ -174,6 +175,12 @@ export function validateViewStream(bytes: Iterable<Uint8Array>) {
 }
 
 export function validateNativeStream(bytes: Iterable<Uint8Array>, harness: Harness, continuation = false) {
+  if (harness === 'claude') {
+    let count=0;
+    for (const row of jsonLines(bytes)) {validateClaudeRow(row);count++;}
+    if (!count) throw new Error('Empty Claude native segment');
+    return;
+  }
   if (harness === 'codex') {
     let first=true;
     for(const row of jsonLines(bytes)){validateCodexRow(row,first && !continuation);first=false;}

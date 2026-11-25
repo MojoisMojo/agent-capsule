@@ -91,6 +91,7 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
   const mode=options.workspaceMode??'skeleton',included=workspaceFilter(mode,options.include);
   const limit=options.maxToolOutputBytes??16384, ranges=turnSelection(options.turns);
   if(!Number.isSafeInteger(limit)||limit<0)throw new Error('Invalid tool output byte limit');
+  if(image.harness==='claude')throw new Error('Claude teaching export requires explicit authored-turn selection');
   if(image.harness!=='pi'&&options.leaf)throw new Error('--leaf requires a Pi source');
   const mappings:[string,string][]=[[image.cwd,workspace]];
   if(image.resourceRoot && image.resourceRoot!==image.cwd)mappings.push([image.resourceRoot,resourceRoot]);

@@ -29,12 +29,12 @@ import { rebuildFromRecovery } from './rebuild.ts';
 const help = `Agent Go — deterministic agent migration
 
 agent-go doctor [--store DIR]
-agent-go sessions [--workspace DIR] [--harness pi|dsh|codex]
-agent-go save [NAME] [--harness pi|dsh|codex] [--pick | --strict-single] [--verify-all | --no-stat-cache]
-agent-go load IMAGE [--to pi|dsh|codex] [--into DIR]
+agent-go sessions [--workspace DIR] [--harness pi|dsh|codex|claude]
+agent-go save [NAME] [--harness pi|dsh|codex|claude] [--pick | --strict-single] [--verify-all | --no-stat-cache]
+agent-go load IMAGE [--to pi|dsh|codex|claude] [--into DIR]
 agent-go migrate [IMAGE] --to pi|dsh|codex [--into DIR]
 agent-go plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR]
-agent-go save --harness pi|dsh|codex [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
+agent-go save --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
 agent-go load IMAGE --store DIR --into DIR [--target pi|dsh|codex] [--target-tools NAMES] [--no-tool-rewrite]
 agent-go fork IMAGE --store DIR [--ref NAME]
 agent-go serve --store DIR [--host 127.0.0.1] [--port 8787]
@@ -90,7 +90,7 @@ try {
   const optional = (name: string) => typeof values[name] === 'string' ? values[name] as string : undefined;
   const harness = (name: string): Harness | undefined => {
     const value = optional(name);
-    if (value !== undefined && value !== 'pi' && value !== 'dsh' && value !== 'codex') throw new Error(`Invalid --${name}`);
+    if (value !== undefined && value !== 'pi' && value !== 'dsh' && value !== 'codex' && value !== 'claude') throw new Error(`Invalid --${name}`);
     return value;
   };
   if (values.pick && values['strict-single']) throw new Error('Select either --pick or --strict-single');
@@ -312,7 +312,7 @@ try {
       process.exit(0);
     }
     case 'migrate': {
-      if (!values.target && !values.from && ['pi','dsh','codex'].includes(optional('to') ?? '')) {
+      if (!values.target && !values.from && ['pi','dsh','codex','claude'].includes(optional('to') ?? '')) {
         if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
         const id = argument ?? save(store,await capture()).image;
         const restored = load(store,id,optional('into') ?? restoreDestination(id),harness('to'),loadOptions);
