@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {saveCapture} from '../src/image.ts';
 import {Store} from '../src/store.ts';
+import {SessionCheckpoint} from '../src/session-cache.ts';
+import {stamp} from '../src/session-io.ts';
 import type {Capture} from '../src/types.ts';
 const clean:string[]=[];
 afterEach(()=>{for(const root of clean.splice(0))rmSync(root,{recursive:true,force:true});});
@@ -109,4 +111,20 @@ test('a previous v1 allocation sample survives a verified full scan until the re
   const result = f.save({statCache:false});
   expect(result.image).not.toBe(different);
   expect(f.store.image(result.image).policy).toBe(image.policy);
+});
+
+test('a short log in the same timestamp tick must match its original bytes before projection reuse', () => {
+  const f = fixture(), session = join(f.root,'s.jsonl');
+  const {image} = f.save();
+  const observed = Date.now(), source = stamp(session);
+  const options = {harness:'pi' as const, session, workspace:f.cwd, ref:'current'};
+  const receipt = new SessionCheckpoint(f.store,options,source);
+  const digest = receipt.racyDigest(observed);
+  expect(digest).toHaveLength(64);
+  receipt.remember(image,0,observed,digest);
+  expect(receipt.read(image)?.harness).toBe('pi');
+  const native = readFileSync(session,'utf8');
+  writeFileSync(session,native.replace('checkpoint','checkpoinX'));
+  // Supply the same complete tuple to model a coarse timestamp filesystem.
+  expect(new SessionCheckpoint(f.store,options,source).read(image)).toBeUndefined();
 });

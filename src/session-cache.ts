@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SaveOptions } from './image.ts';
-import type { SourceStamp } from './session-io.ts';
+import { fileBuffers, type SourceStamp } from './session-io.ts';
 import type { Store } from './store.ts';
 import type { Image } from './types.ts';
 
@@ -44,11 +44,31 @@ function readerFingerprint(harness: string): string {
 export class SessionCheckpoint {
   readonly file: string;
   private readonly key: string;
+  private readonly source: string;
   constructor(private store: Store, options: SaveOptions, private stamp: SourceStamp) {
+    this.source = options.session;
     this.file = join(store.root,'.session-checkpoints',hash(options.ref!) + '.json');
     this.key = hash(JSON.stringify([readerFingerprint(options.harness),process.versions.bun ?? process.versions.node,
       resolve(options.session),resolve(options.workspace),options.harness,options.leaf ?? null,
       options.workspaceAlias ?? null,homedir(),process.env.CODEX_HOME ?? null]));
+  }
+
+  // Short logs can be verified by content even when their file timestamps
+  // share the previous capture's tick. Long logs keep the full projection fallback.
+  racyDigest(observedMs: number): string | undefined {
+    const floor = BigInt(observedMs - 1000) * 1_000_000n;
+    if (BigInt(this.stamp.mtimeNs) < floor && BigInt(this.stamp.ctimeNs) < floor) return;
+    const limit = 4 * 1024 ** 2;
+    if (BigInt(this.stamp.size) > BigInt(limit)) return;
+    const digest = createHash('sha256');
+    let read = 0;
+    for (const block of fileBuffers(this.source)) {
+      read += block.length;
+      if (read > limit) throw new Error('Session changed during capture');
+      digest.update(block);
+    }
+    if (BigInt(read) !== BigInt(this.stamp.size)) throw new Error('Session changed during capture');
+    return digest.digest('hex');
   }
 
   read(expected: string | null | undefined): SessionPlane | undefined {
@@ -60,20 +80,22 @@ export class SessionCheckpoint {
     } catch { return; }
     if (!row || row.key !== this.key || row.image !== expected || JSON.stringify(row.stamp) !== JSON.stringify(this.stamp)
       || !Number.isSafeInteger(row.redactions) || row.redactions < 0 || !Number.isSafeInteger(row.observedMs)
-      || row.observedMs > Date.now() || row.digest !== hash(JSON.stringify([row.key,row.image,row.stamp,row.redactions,row.observedMs]))) return;
+      || row.observedMs > Date.now() || row.digest !== hash(JSON.stringify([row.key,row.image,row.stamp,row.redactions,row.observedMs,...(row.contentDigest ? [row.contentDigest] : [])]))) return;
     const floor = BigInt(row.observedMs - 1000)*1_000_000n;
-    if (BigInt(this.stamp.mtimeNs) >= floor || BigInt(this.stamp.ctimeNs) >= floor) return;
+    if (BigInt(this.stamp.mtimeNs) >= floor || BigInt(this.stamp.ctimeNs) >= floor) {
+      if (typeof row.contentDigest !== 'string' || this.racyDigest(row.observedMs) !== row.contentDigest) return;
+    }
     const {harness,harnessVersion,native,view,notes,leafId} = this.store.image(expected);
     return {harness,harnessVersion,native,view,notes,leafId,redactions:row.redactions};
   }
 
-  remember(image: string, redactions: number, observedMs: number): void {
+  remember(image: string, redactions: number, observedMs: number, contentDigest?: string): void {
     const key = this.key, stamp = this.stamp;
-    const digest = hash(JSON.stringify([key,image,stamp,redactions,observedMs]));
+    const digest = hash(JSON.stringify([key,image,stamp,redactions,observedMs,...(contentDigest ? [contentDigest] : [])]));
     const temp = this.file + '.' + randomUUID() + '.tmp';
     try {
       mkdirSync(dirname(this.file),{recursive:true,mode:0o700});
-      writeFileSync(temp,JSON.stringify({key,image,stamp,redactions,observedMs,digest}),{flag:'wx',mode:0o600});
+      writeFileSync(temp,JSON.stringify({key,image,stamp,redactions,observedMs,contentDigest,digest}),{flag:'wx',mode:0o600});
       renameSync(temp,this.file);
     } finally { rmSync(temp,{force:true}); }
   }

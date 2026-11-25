@@ -69,6 +69,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
     ? new SessionCheckpoint(store,options,initial) : undefined;
   let count: number | undefined;
   let reused: string | undefined;
+  let contentDigest: string | undefined;
   const result = savePrepared(store,options,expected => {
     const cached = receipt?.read(expected);
     if (cached) {
@@ -76,6 +77,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
       count = cached.redactions;
       return cached;
     }
+    contentDigest = receipt?.racyDigest(observedMs);
     const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf);
     try {
       let header: RecordValue = JSON.parse(readFileSync(spool.headerPath, 'utf8'));
@@ -93,11 +95,15 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
       count = plane.redactions;
       return plane;
     } finally { rmSync(spool.directory, { recursive: true, force: true }); }
-  }, () => { assertStamp(options.session,initial); options.verifySelection?.(); });
+  }, () => {
+    assertStamp(options.session,initial);
+    if (contentDigest && receipt?.racyDigest(observedMs) !== contentDigest) throw new Error('Session changed during capture');
+    options.verifySelection?.();
+  });
   // An optional metadata write cannot turn a completed atomic ref publication
   // into an apparent failure. The next capture can always re-project the log.
   if (receipt && count !== undefined && result.image !== reused) {
-    try { receipt.remember(result.image,count,observedMs); } catch { /* Hint discarded. */ }
+    try { receipt.remember(result.image,count,observedMs,contentDigest); } catch { /* Hint discarded. */ }
   }
   return {...result,sessionCache:reused?'hit':receipt?'miss':'off'};
 }
