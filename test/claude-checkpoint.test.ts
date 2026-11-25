@@ -79,3 +79,37 @@ test('Claude checkpoint restores its rewritten archive, refuses broken history, 
     }
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('only the verified first unanswered request after a native 429 is portable',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'ag-claude-quota-'));
+  try{
+    const cwd=join(dir,'work'),session=join(dir,'log.jsonl');
+    mkdirSync(cwd);
+    const base=checkpoint(cwd),old=base.at(-1)!,request=randomUUID(),user=randomUUID(),text='Finish the remaining work.';
+    const message={role:'user',content:[{type:'text',text}]}, shape=base[2].shape as RecordValue,params=base[4].params as RecordValue;
+    const prior={role:'assistant',content:(old.message as RecordValue).content};
+    const followup:RecordValue[]=[
+      {...base[1],uuid:user,parentUuid:old.uuid,message:{role:'user',content:text}},
+      {type:'api-request-blob',sessionId:uid,message,hash:hash(message)},
+      {...base[4],id:request,thread:{type:'none'},tail:[hash(prior),hash(message)],requestDigest:hash({...params,...shape,messages:[prior,message]})},
+      {...old,uuid:randomUUID(),parentUuid:user,requestRef:undefined as any,isApiErrorMessage:true,apiErrorStatus:429,error:'rate_limit',
+        apiErrorType:'rate_limit_error',failedResponseHadNoToolCall:true,message:{role:'assistant',content:[{type:'text',text:'Rate limited'}],stop_reason:'stop_sequence'}},
+    ];
+    const store=new Store(join(dir,'store'));
+    const put=(tail:RecordValue[])=>writeFileSync(session,[...base,...tail].map(row=>JSON.stringify(row)+'\n').join(''));
+    const opts={workspace:cwd,session,harness:'claude' as const,ref:'work',statCache:false};
+    put(followup);const saved=save(store,opts);
+    expect(saved.notes.join(' ')).toContain('429');
+    for(const change of [
+      (rows:RecordValue[])=>{rows[3].failedResponseHadNoToolCall=false;},
+      (rows:RecordValue[])=>{rows[3].apiErrorStatus=500;},
+      (rows:RecordValue[])=>{rows[0].message={role:'user',content:'different question'};},
+      (rows:RecordValue[])=>{rows[3].parentUuid=base[1].uuid;},
+      (rows:RecordValue[])=>{rows.splice(2,1);},
+    ]){
+      const tail=structuredClone(followup);change(tail);put(tail);
+      expect(()=>save(store,opts)).toThrow();
+      expect(store.resolve('work')).toBe(saved.image);
+    }
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});

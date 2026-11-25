@@ -26,6 +26,50 @@ export function validateClaudeRow(row:unknown): asserts row is RecordValue {
   if (row.type !== 'attachment' && (!record(row.message) || row.message.role !== row.type)) fail('message role');
 }
 
+// A quota rejection has no assistant completion. Only the pinned native
+// terminal marker following one fresh, tool-free user turn is eligible.
+// The failed request archive supplies the still-unanswered user intent.
+export class ClaudeRateLimitBoundary {
+  private phase: 'idle'|'completed'|'user' = 'idle';
+  private parent?: string;
+  private text?: string;
+  private archive?: string;
+  private previousText?: string;
+  accepted?: {leaf:string;requestId:string;userText:string;previousText:string};
+
+  observe(row:RecordValue):void {
+    if (row.isSidechain) return;
+    if (row.type==='api-request' && this.phase==='user') {
+      if (this.archive || typeof row.id!=='string' || !record(row.thread) || row.thread.type!=='none') this.phase='idle';
+      else this.archive=row.id;
+      return;
+    }
+    if (!['assistant','user','attachment'].includes(String(row.type))) return;
+    this.accepted=undefined;
+    if (row.parentUuid!==this.parent) this.phase='idle';
+    this.parent=String(row.uuid);
+    if (row.type==='attachment') return;
+    const msg=row.message;
+    if (!record(msg)) {this.phase='idle';return;}
+    if (row.type==='user' && this.phase==='completed' && typeof msg.content==='string' && msg.content.length) {
+      this.phase='user';this.text=msg.content;this.archive=undefined;return;
+    }
+    if (row.type==='assistant' && this.phase==='user' && this.text && this.archive && this.previousText &&
+        row.isApiErrorMessage===true && row.apiErrorStatus===429 && row.error==='rate_limit' &&
+        row.apiErrorType==='rate_limit_error' && row.failedResponseHadNoToolCall===true &&
+        !row.requestRef && msg.stop_reason==='stop_sequence' &&
+        Array.isArray(msg.content) && msg.content.every(block=>record(block)&&block.type==='text')) {
+      this.accepted={leaf:this.parent,requestId:this.archive,userText:this.text,previousText:this.previousText};
+    }
+    this.phase=row.type==='assistant' && !row.isApiErrorMessage && msg.stop_reason==='end_turn' &&
+      typeof row.requestRef==='string' ? 'completed' : 'idle';
+    const blocks=Array.isArray(msg.content)?msg.content:[];
+    const finalBlock=blocks.at(-1);
+    this.previousText=this.phase==='completed' && record(finalBlock) && finalBlock.type==='text' && typeof finalBlock.text==='string' ? finalBlock.text : undefined;
+    this.text=undefined;this.archive=undefined;
+  }
+}
+
 function project(wire:RecordValue, pending:Map<string,string>, emit:(r:RecordValue)=>void) {
   const role=wire.role;
   if (role!=='user' && role!=='assistant') fail('wire role');
@@ -71,9 +115,11 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     db.exec('CREATE TABLE nodes(id TEXT PRIMARY KEY,parent TEXT,side INTEGER,row TEXT NOT NULL); BEGIN');
     const exists=db.prepare('SELECT 1 AS found FROM nodes WHERE id=?');
     const insert=db.prepare('INSERT INTO nodes VALUES(?,?,?,?)');
+    const quota=new ClaudeRateLimitBoundary();
     let sessionId:string|undefined, last:string|undefined, queued=false;
     for (const row of rowsFromFile(session)) {
       validateClaudeRow(row);
+      quota.observe(row);
       sessionId ??= String(row.sessionId);
       if (sessionId!==row.sessionId) fail('mixed session identities');
       if (row.type==='queue-operation') queued=row.operation==='enqueue';
@@ -87,8 +133,9 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     const selected=leaf && db.prepare('SELECT row FROM nodes WHERE id=? AND side=0').get(leaf);
     if (!selected || (queued && !leafId)) fail('no closed main branch');
     const finalRow=JSON.parse(String(selected.row)) as RecordValue, final=finalRow.message;
-    if (finalRow.type!=='assistant' || !record(final) || final.stop_reason!=='end_turn' ||
-        typeof finalRow.requestRef!=='string') fail('complete the assistant turn before capture');
+    const denied=quota.accepted?.leaf===leaf ? quota.accepted : undefined;
+    if (finalRow.type!=='assistant' || !record(final) || (!denied && (final.stop_reason!=='end_turn' ||
+        typeof finalRow.requestRef!=='string'))) fail('complete the assistant turn before capture');
     // Walk the actual ancestry, including attachments, and reject a main leaf
     // referencing a sidechain. Request archives identify the exact visible prefix.
     const ancestry=db.prepare(`WITH RECURSIVE a(id,parent,side) AS
@@ -100,18 +147,25 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     const fd=openSync(messagesPath,'wx',0o600);
     try {
       writeJsonRows(nativePath,rewriteClaudeArchive(rowsFromFile(session),r=>r,{
-        requestId:finalRow.requestRef,accept(shape,params,messages) {
+        requestId:denied?.requestId??String(finalRow.requestRef),accept(shape,params,messages) {
           const pending=new Map<string,string>();
           const emit=(r:RecordValue)=>writeAll(fd,JSON.stringify(r)+'\n');
           if (observed || !Array.isArray(shape.system) || !Array.isArray(shape.tools)) fail('request shape');
-          for (const item of messages) project(item,pending,emit);
+          let tail:RecordValue|undefined, previous:RecordValue|undefined;
+          for (const item of messages) {project(item,pending,emit);previous=tail;tail=item;}
+          if (denied && (previous?.role!=='assistant' || !Array.isArray(previous.content) ||
+              !previous.content.some(block=>record(block)&&block.type==='text'&&block.text===denied.previousText) ||
+              tail?.role!=='user' || !Array.isArray(tail.content) ||
+              !tail.content.some(block=>record(block)&&block.type==='text'&&block.text===denied.userText))) {
+            fail('429 request archive does not contain the unanswered user turn');
+          }
           // The last HTTP response can itself have multiple assistant rows.
           const response=db.prepare(`WITH RECURSIVE a(id,parent,row,depth) AS (
             SELECT id,parent,row,0 FROM nodes WHERE id=? UNION ALL
             SELECT n.id,n.parent,n.row,a.depth+1 FROM nodes n JOIN a ON n.id=a.parent)
             SELECT row FROM a WHERE json_extract(row,'$.requestRef')=?
             AND json_extract(row,'$.message.id')=? ORDER BY depth DESC`);
-          for (const part of response.iterate(leaf!,String(finalRow.requestRef),String(final.id)))
+          if (!denied) for (const part of response.iterate(leaf!,String(finalRow.requestRef),String(final.id)))
             project(JSON.parse(String(part.row)).message,pending,emit);
           if (pending.size) fail('unclosed tool use');
           const system=shape.system.map(b=>record(b)&&typeof b.text==='string'?b.text:fail('system block'));
@@ -130,7 +184,7 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     if (!observed) fail('selected assistant request unavailable');
     assertStamp(session,sourceStamp);
     return {version:1,harness:'claude',harnessVersion:String(finalRow.version),directory,nativePath,messagesPath,
-      headerPath,modelPath,notes:[],sourceStamp,...(leafId?{leafId}:{}),
+      headerPath,modelPath,notes:denied?['Claude Code received HTTP 429 before running a tool in the new turn. The last verified request retains the unanswered user message.']:[],sourceStamp,...(leafId?{leafId}:{}),
       memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'disk-backed',
         metadata:'surface positions, validator coordinates and v1 object identifiers'}};
   } finally {db.close();}

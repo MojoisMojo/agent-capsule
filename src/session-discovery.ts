@@ -6,7 +6,7 @@ import {
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createZstdDecompress } from './zstd.ts';
-import {validateClaudeRow} from './claude-checkpoint.ts';
+import {ClaudeRateLimitBoundary,validateClaudeRow} from './claude-checkpoint.ts';
 import {claudeProjectDirectory} from './claude-transcript.ts';
 import { validateCodexRow } from './codex-rollout.ts';
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp, type SourceStamp } from './session-io.ts';
@@ -248,9 +248,11 @@ async function discoverSession(harness: Harness, session: string, workspace: str
   if (harness==='claude') {
     // Bucket names can collide after punctuation folding. Confirm the row's cwd as well.
     if (!session.endsWith('.jsonl')) return;
+    const quota=new ClaudeRateLimitBoundary();
     let closed=false, queued=false, id:string|undefined, cwd:string|undefined, time:number|undefined;
     for (const row of rowsFromFile(session)) {
       validateClaudeRow(row);
+      quota.observe(row);
       id ??= String(row.sessionId);
       if (row.sessionId!==id) return;
       if (row.type==='queue-operation') queued=row.operation==='enqueue';
@@ -258,7 +260,7 @@ async function discoverSession(harness: Harness, session: string, workspace: str
       cwd=String(row.cwd);
       if (realpathSync(cwd)!==workspace) return;
       const msg=row.message as Record<string,unknown>;
-      closed=row.type==='assistant' && msg.stop_reason==='end_turn' && typeof row.requestRef==='string';
+      closed=(row.type==='assistant' && msg.stop_reason==='end_turn' && typeof row.requestRef==='string') || quota.accepted?.leaf===row.uuid;
       time=milliseconds(row.timestamp);
     }
     if (!cwd || !id || !closed || queued || time===undefined || !session.endsWith('/'+claudeProjectDirectory(cwd)+'/'+id+'.jsonl')) return;

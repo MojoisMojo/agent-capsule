@@ -57,3 +57,19 @@ The measurements describe the official binary on macOS x64, in the same-host, cr
 During a cross-harness load, the converter reads the selected message stream from the image. For a Claude receiver it emits native user and assistant rows, assigns fresh linked message identities and pairs tool results by call ID. The receiver creates its own request archive on the next native turn. The source archive remains available in the recovery directory. A foreign thinking block becomes ordinary historical text. Opaque reasoning receives a reference to the source archive. These projections require no inference. The current capture reader expects an actual completed native request before saving a restored Claude session again.
 
 A packaged macOS x64 trial ran Claude Code → Codex CLI → Claude Code with a local scripted provider. The first Claude process read a marker. Codex's next request contained it and its native shell wrote a second marker. A new Claude installation resumed with both markers in its Messages request, executed Write and produced a checkpoint that Agent Go saved again. Neither foreign request contained the source test signature. The three native legs made two loopback requests each, and the two migrations made zero. This measures native persistence and execution with scripted tool selection.
+
+## A rejected request at a native turn boundary
+
+The pinned CLI completed a real Edit in a two-file project and updated its task list. The loopback server returned HTTP 429 on the next user turn. The CLI exited with status 1, appended the serialized request and wrote an assistant error row. That row had `isApiErrorMessage=true`, `error=rate_limit`, `apiErrorStatus=429`, and `failedResponseHadNoToolCall=true`. It had no `requestRef`. The file still contained a verifiable request with the previous completed answer and the unanswered user message.
+
+Agent Go recognizes this terminal form after an earlier completed turn and a directly linked, tool-free new request. It verifies the archived request digest, matches both messages at the end of the request and surfaces the rejection in the recovery notes. The original transcript retains the native error, while the cross-harness view carries the unanswered user instruction. Ambiguous, unpaired and partial tool interactions remain ineligible. Each of Codex, Pi and DSH resumed this fixture, executed a native shell repair, verified the combined result and produced another saved checkpoint.
+
+From the Claude project with a matching terminal transcript the corresponding commands are:
+
+```sh
+agent-go migrate --to codex --into ../codex-recovery
+agent-go migrate --to pi --into ../pi-recovery
+agent-go migrate --to dsh --into ../dsh-recovery
+```
+
+In this profile `ToolSearch` resolved the legacy `TodoWrite` under the CLI's task-tool configuration. The visible successful update had one completed item and one pending item. Each target received both statuses. The migration operations produced no provider requests.

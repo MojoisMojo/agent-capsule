@@ -35,3 +35,29 @@ test('foreign thinking stays readable without a signature and Claude native tool
   expect(()=>run(incoming.slice(1))).toThrow('Unpaired');
   expect(()=>run([incoming[0]])).toThrow('unresolved');
 });
+
+test('a Claude todo snapshot follows the successful call even when a later revision fails',async()=>{
+  const {claudeTodoState}=await import('../src/migration-state.ts');
+  const call=(id:string,content:string)=>({role:'assistant',content:[{type:'toolCall',id,name:'TodoWrite',arguments:{todos:[{content,status:'pending'}]}}]});
+  const result=(id:string,isError:boolean)=>({role:'toolResult',toolCallId:id,isError});
+  expect(claudeTodoState([call('a','first'),result('a',false),call('b','failed change'),result('b',true),call('c','unresolved')]).todos)
+    .toEqual([{content:'first',status:'pending'}]);
+});
+
+test('the Messages replay endpoint contract rejects a foreign signature, duplicate result and missing tool result',async()=>{
+  const {validateReplayHistory}=await import('../benchmark/native-coding/messages-provider.ts');
+  const call={role:'assistant',content:[{type:'tool_use',id:'t',name:'Read'}]};
+  const result={role:'user',content:[{type:'tool_result',tool_use_id:'t'}]};
+  expect(()=>validateReplayHistory([call,result])).not.toThrow();
+  expect(()=>validateReplayHistory([call])).toThrow('Unresolved');
+  expect(()=>validateReplayHistory([call,result,result])).toThrow('Orphan');
+  expect(()=>validateReplayHistory([{role:'assistant',content:[{type:'thinking',thinking:'text',signature:'foreign'}]}])).toThrow('signed thinking');
+});
+
+test('Claude numbered reads preserve embedded tabs and colons in a Pi read result',async()=>{
+  const {translateBuiltinResult}=await import('../src/tool-dialects.ts');
+  const mapping=translateBuiltinCall('claude','pi','Read',{file_path:'/project/a',offset:7});
+  expect(translateBuiltinResult(mapping,[{type:'text',text:'7\ta:b\n8\t\tindented'}]).content)
+    .toEqual([{type:'text',text:'a:b\n\tindented'}]);
+  expect(translateBuiltinResult(mapping,[{type:'text',text:'unrecognized output'}]).audit.length).toBe(1);
+});
