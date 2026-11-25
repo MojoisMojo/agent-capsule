@@ -13,27 +13,45 @@ const excludedFiles = new Set(['auth.json', 'credentials.json', '.DS_Store', 'se
 
 export type TreeScope = 'workspace' | 'resources' | 'git';
 
-export function selectedPaths(absoluteRoot: string, scope: TreeScope): Set<string> | undefined {
-  let selected: Set<string> | undefined;
-  if (scope === 'workspace') {
-    const gitOptions: ExecFileSyncOptionsWithStringEncoding = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
-    let repositoryRoot: string | undefined;
-    try {
-      repositoryRoot = execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', absoluteRoot, 'rev-parse', '--show-toplevel'], gitOptions).trim();
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('Git executable is required to detect workspace files');
-      if (existsSync(join(absoluteRoot, '.git'))) throw new Error('Unable to read workspace Git metadata');
+interface GitLayout { root: string; directory: string; common: string }
+const gitOptions: ExecFileSyncOptionsWithStringEncoding = {encoding:'utf8',stdio:['ignore','pipe','ignore']};
+
+export function workspaceGit(workspace: string): GitLayout | null {
+  if (!existsSync(join(workspace,'.git')) && !process.env.GIT_DIR && !process.env.GIT_WORK_TREE) return null;
+  const query = (...args:string[]) => execFileSync('git',['-c','core.fsmonitor=false','-C',workspace,'rev-parse',...args],gitOptions).replace(/\n$/,'');
+  try {
+    const fields = ['--show-toplevel','--absolute-git-dir','--git-common-dir'];
+    let paths = query(...fields).split('\n');
+    // A repository path may itself contain a newline; keep its exact spelling.
+    if (paths.length !== fields.length) paths = fields.map(field => query(field));
+    const [root,directory,common] = paths;
+    return {root:realpathSync(root),directory:realpathSync(directory),common:realpathSync(resolve(workspace,common))};
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('Git executable or repository path is unavailable');
+    if (existsSync(join(workspace,'.git'))) throw new Error('Unable to read workspace Git metadata');
+    return null;
+  }
+}
+
+export function selectedPaths(absoluteRoot: string, scope: TreeScope, layout?: GitLayout | null): Set<string> | undefined {
+  if (scope !== 'workspace') return;
+  const git = layout === undefined ? workspaceGit(absoluteRoot) : layout;
+  if (!git || git.root !== realpathSync(absoluteRoot)) return;
+  const output = execFileSync('git',['-c','core.fsmonitor=false','-C',absoluteRoot,
+    'ls-files','-t','--stage','--cached','--others','--exclude-standard','-z'],{...gitOptions,maxBuffer:256*1024**2});
+  const selected = new Set<string>();
+  for (const record of output.split('\0')) {
+    if (!record) continue;
+    let file: string;
+    if (record.startsWith('? ')) file = record.slice(2);
+    else {
+      const separator = record.indexOf('\t');
+      if (separator < 0) throw new Error('Unexpected Git index record');
+      if (record.slice(2,8) === '160000') throw new Error('Git submodules require their own agent image capture');
+      file = record.slice(separator+1);
     }
-    if (repositoryRoot && realpathSync(repositoryRoot) === realpathSync(absoluteRoot)) {
-        const output = execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', absoluteRoot, 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], gitOptions);
-        const staged = execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', absoluteRoot, 'ls-files', '--stage'], gitOptions);
-        if (staged.split('\n').some(line => line.startsWith('160000 '))) throw new Error('Git submodules require their own agent image capture');
-        selected = new Set(output.split('\0').filter(Boolean));
-        for (const file of [...selected]) {
-          let directory = dirname(file);
-          while (directory !== '.') { selected.add(directory); directory = dirname(directory); }
-        }
-    }
+    selected.add(file);
+    for (let dir = dirname(file); dir !== '.' && !selected.has(dir); dir = dirname(dir)) selected.add(dir);
   }
   return selected;
 }
@@ -88,54 +106,72 @@ export function planTree(root: string, largeFileBytes: number, scope: 'workspace
     largeFiles: files.filter(file => file.bytes >= largeFileBytes)};
 }
 
-export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[]; policyManifest?:PolicyManifest }, scope: TreeScope = 'workspace', include?: (path:string)=>boolean, cache?: SourceStatCache): string {
+export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[]; policyManifest?:PolicyManifest }, scope: TreeScope = 'workspace', include?: (path:string)=>boolean, cache?: SourceStatCache, git?: GitLayout | null): string {
   const absoluteRoot = resolve(root);
-  const selected = selectedPaths(absoluteRoot, scope);
+  const selected = selectedPaths(absoluteRoot, scope, git);
   const policy=scope==='workspace'?loadPolicy(absoluteRoot):undefined;
   const decisions:PolicyDecision[]=[];
   const key = cache?.tree(absoluteRoot,scope,policy?.sources ?? []);
   const allocations = policy && !include ? new Map<string, PathAllocation>() : undefined;
-  const visit = (directory: string): string => {
+  const visit = (directory: string, prefix = '', directoryStat = statSync(directory,{bigint:true})): string => {
+    const total: PathAllocation = {logicalBytes:0,physicalBytes:0,files:0};
+    const account = (path: string, allocation: PathAllocation) => {
+      allocations!.set(path,allocation);
+      total.logicalBytes += allocation.logicalBytes;
+      total.physicalBytes += allocation.physicalBytes;
+      total.files += allocation.files;
+      if (allocation.allocationIncomplete) total.allocationIncomplete = true;
+    };
     const entries: TreeNode['entries'] = [];
     for (const name of readdirSync(directory).sort()) {
       const path = join(directory, name);
-      const local = relative(absoluteRoot, path).split('\\').join('/');
+      const local = (prefix ? prefix + '/' + name : name).replaceAll('\\','/');
       if (include && !include(local)) continue;
       const before = lstatSync(path, {bigint:true});
       if (allocations && before.isFile()) {
-        allocations.set(local,{logicalBytes:Number(before.size),physicalBytes:Number(before.blocks)*512,files:1});
+        account(local,{logicalBytes:Number(before.size),physicalBytes:Number(before.blocks)*512,files:1});
       }
       const reason=exclusionReason(name,scope)??(selected&&!selected.has(local)?'git-selection':undefined);
       if(policy){
         const kind:PolicyKind=before.isSymbolicLink()?'link':before.isDirectory()?'directory':before.isFile()?'file':'special';
         const decision=policy.decide(local,kind,reason);
         decisions.push(decision);
-        if(decision.action!=='keep'){report.excluded.push(local);continue;}
+        if(decision.action!=='keep'){
+          if (allocations && !before.isFile()) account(local,pathAllocation(absoluteRoot,local,decision.action!=='omit'));
+          report.excluded.push(local);continue;
+        }
       } else if(reason){if(exclusionReason(name,scope))report.excluded.push(local);continue;}
       assertName(name);
       if (before.isSymbolicLink()) {
         const target = readlinkSync(path);
         if (!inside(absoluteRoot, resolve(dirname(path), target))) throw new Error(`External symbolic link ${local}`);
         assertContainedLink(absoluteRoot, path, target);
+        if (allocations) account(local,{logicalBytes:0,physicalBytes:0,files:0});
         entries.push({ name, kind: 'link', target: target.startsWith('/') ? relative(dirname(path), target) : target });
       } else if (before.isDirectory()) {
-        entries.push({ name, kind: 'tree', id: visit(path) });
+        entries.push({ name, kind: 'tree', id: visit(path,local,before) });
+        if (allocations) account(local,allocations.get(local)!);
       } else if (before.isFile()) {
-        let id = key && cache?.reuse(key,local,before,report);
-        if (id) {
-          if (!sameFileStat(before,lstatSync(path,{bigint:true}))) throw new Error(`File changed during capture ${path}`);
-        } else {
+        const json = /\.(json|jsonl|ndjson)$/i.test(name);
+        const gitConfig = scope === 'git' && name.startsWith('config');
+        const transform = Number(json) + 2 * Number(gitConfig);
+        let id = key && cache?.reuse(key,local,before,transform,report);
+        // On a hit the atomic lstat above is the snapshot observation. All membership
+        // proofs were obtained before the walk; no file contents are consumed here.
+        if (!id) {
           const observed = Date.now();
           const prior = report.count;
-          const file = snapshotFile(store, path, report, {json: /\.(json|jsonl|ndjson)$/i.test(name),
-            gitConfig: scope === 'git' && name.startsWith('config'), expected:before, io:cache?.stats});
+          const file = snapshotFile(store, path, report, {json,gitConfig,expected:before,io:cache?.stats});
           id = store.putJson(file);
-          if (key) cache?.captured(key,local,before,id,file,report.count-prior,observed);
+          if (key) cache?.captured(key,local,before,transform,id,file,report.count-prior,observed);
         }
         entries.push({name, kind:'file', id});
       } else throw new Error(`Unsupported file type ${local}`);
     }
-    return store.putJson({ kind: 'tree', mode:statSync(directory).mode & 0o777, entries } satisfies TreeNode);
+    const after = prefix ? lstatSync(directory,{bigint:true}) : statSync(directory,{bigint:true});
+    if (!after.isDirectory() || !sameFileStat(directoryStat,after)) throw new Error(`Directory changed during capture ${directory}`);
+    if (prefix) allocations?.set(prefix,total);
+    return store.putJson({kind:'tree', mode:Number(directoryStat.mode & 0o777n), entries} satisfies TreeNode);
   };
   const tree=visit(absoluteRoot);
   if(policy && !include){
@@ -149,17 +185,16 @@ export function snapshotTree(store: Store, root: string, report: { count: number
   return tree;
 }
 
-export function snapshotGit(store: Store, workspace: string, report: { count: number; excluded: string[] }, cache?: SourceStatCache): string | undefined {
+export function snapshotGit(store: Store, workspace: string, report: { count: number; excluded: string[] }, cache?:SourceStatCache, layout?:GitLayout|null): string | undefined {
   if (!existsSync(join(workspace, '.git'))) return undefined;
   const decision=loadPolicy(workspace).decide('.git','directory','git-metadata-separate');
   if(decision.explicit&&decision.action==='omit')return undefined;
-  const gitOptions: ExecFileSyncOptionsWithStringEncoding = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', workspace, ...args], gitOptions).trim();
-  const directory = git('rev-parse', '--absolute-git-dir');
-  const common = resolve(workspace, git('rev-parse', '--git-common-dir'));
+  const git = layout === undefined ? workspaceGit(workspace) : layout;
+  if (!git) throw new Error('Unable to read workspace Git metadata');
+  const {directory,common} = git;
   if (existsSync(join(common, 'objects/info/alternates'))) throw new Error('Git alternate object stores must be made self-contained before capture');
   const first = snapshotTree(store, common, report, 'git', undefined, cache);
-  if (realpathSync(common) === realpathSync(directory)) return first;
+  if (common === directory) return first;
   const local = snapshotTree(store, directory, report, 'git', undefined, cache);
   const merged = new Map(store.json<TreeNode>(first).entries.map(entry => [entry.name, entry]));
   for (const entry of store.json<TreeNode>(local).entries) merged.set(entry.name, entry);

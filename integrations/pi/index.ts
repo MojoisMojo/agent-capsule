@@ -148,7 +148,7 @@ export default function agentGo(pi: ExtensionAPI): void {
         }
         if (action === 'plan') {
           requireArguments(args, 0);
-          const plan = planWorkspace({workspace: ctx.cwd, resources, estimateCAS, store:store.root});
+          const plan = planWorkspace({workspace: ctx.cwd, resources, estimateCAS,statCache:settings.save.statCache, store:store.root});
           ctx.ui.notify(`Agent Go file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${JSON.stringify(plan.estimatedAdditionalCAS, null, 2)}\n${plan.captureFileIO}`, 'info');
           return;
         }
@@ -161,7 +161,7 @@ export default function agentGo(pi: ExtensionAPI): void {
         }
         if (action === 'migrate' && target && args.length <= 1) {
           const image = args[0] ?? saveCaptureRecords(store,await capture(pi,ctx),{
-            session:ctx.sessionManager.getSessionFile() ?? '', workspace:ctx.cwd,
+            session:ctx.sessionManager.getSessionFile() ?? '', workspace:ctx.cwd,statCache:settings.save.statCache,
           }).image;
           const restored = load(store,image,restoreDestination(image),target,loadOptions(target));
           ctx.ui.notify(`Ready for ${target}\n${resumeCommand(restored,restored.image,store.root)}`, 'info');

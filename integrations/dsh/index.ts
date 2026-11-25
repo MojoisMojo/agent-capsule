@@ -303,7 +303,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     if(workflow!==undefined)return {kind:'success',text:workflow};
     if (command === 'help') return { kind: 'success', text: HELP };
     if (command === 'plan') {
-      const plan = planWorkspace({workspace: cwd, store:store.root, estimateCAS:!!values['estimate-cas'], ...(values.resources ? {resources: path(values.resources)} : {})});
+      const plan = planWorkspace({workspace: cwd, store:store.root,statCache:settings.save.statCache, estimateCAS:!!values['estimate-cas'], ...(values.resources ? {resources: path(values.resources)} : {})});
       return {kind: 'success', text: `Agent Go file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${JSON.stringify(plan.estimatedAdditionalCAS, null, 2)}\n${plan.captureFileIO}`};
     }
     if (command === 'status') return { kind: 'success', text: `Agent Go ready\nSession ${agent.id}\nWorkspace ${cwd}\nStore ${store.root}\nAgent ${agent.status}` };

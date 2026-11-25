@@ -8,14 +8,18 @@ function agentHome(): string {
   return resolve(process.env.AGENT_GO_HOME || join(homedir(), '.agent-go'));
 }
 
-export function storeDirectory(explicit?: string, cwd = process.cwd()): string {
+export function storePath(explicit?: string, cwd = process.cwd()): string {
   const configured = explicit || process.env.AGENT_GO_STORE;
   if (configured) {
     if (configured.includes('://')) throw new Error('--store is a local directory. Set the endpoint with --from or --to');
     return resolve(cwd, configured);
   }
-  const directory = join(agentHome(), 'store');
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  return join(agentHome(), 'store');
+}
+
+export function storeDirectory(explicit?: string, cwd = process.cwd()): string {
+  const directory = storePath(explicit,cwd);
+  if (!explicit && !process.env.AGENT_GO_STORE) mkdirSync(directory, { recursive:true, mode:0o700 });
   return directory;
 }
 

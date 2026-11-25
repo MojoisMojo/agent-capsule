@@ -1,6 +1,6 @@
 import {expect, test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {readdirSync,copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {shellWord} from '../src/cli-paths.ts';
@@ -8,7 +8,7 @@ import {shellWord} from '../src/cli-paths.ts';
 const cli = resolve(import.meta.dir,'../src/cli.ts');
 const setup = resolve(import.meta.dir,'../examples/quickstart/setup.ts');
 
-test('a nested project discovers its completed rollout, saves to a private store and restores with a usable resume command', () => {
+test('a nested project discovers its completed rollout, saves to a private store and restores with a usable resume command', async () => {
   const root = realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(),'agent-go-dx-')));
   try {
     const home = join(root,'home');
@@ -38,6 +38,27 @@ test('a nested project discovers its completed rollout, saves to a private store
     expect(saved.ref).toBe('project-latest');
     expect(saved.source.session).toBe(join(state,'rollout-complete.jsonl'));
     expect(saved.loadCommand).toBe('agent-go load project-latest');
+    const [receiptName] = readdirSync(join(app,'store','.session-checkpoints'));
+    const receiptFile = join(app,'store','.session-checkpoints',receiptName);
+    const originalReceipt = readFileSync(receiptFile,'utf8');
+    expect(JSON.parse(originalReceipt).image).toBe(saved.image);
+    // A discarded or damaged local hint must force a real capture and recover.
+    writeFileSync(receiptFile,'{}');
+    const afterDamage = output('save');
+    expect(afterDamage.image).toBe(saved.image);
+    expect(JSON.parse(readFileSync(receiptFile,'utf8')).image).toBe(saved.image);
+    const fullyScanned = output('save','--no-stat-cache');
+    expect(fullyScanned.image).toBe(saved.image);
+    expect(fullyScanned.statCache.hits).toBe(0);
+    expect(fullyScanned.sessionCache).toBe('off');
+    await Bun.sleep(1100);
+    output('save'); // The first observation may have been in the source timestamp's own tick.
+    expect(output('save').sessionCache).toBe('hit');
+    writeFileSync(join(project,'extra.txt'),'A workspace-only change.\n');
+    expect(output('save').sessionCache).toBe('hit');
+    expect(output('save').sessionCache).toBe('hit');
+    rmSync(join(project,'extra.txt'));
+
     expect(statSync(join(app,'store')).mode & 0o777).toBe(0o700);
     const recovery = output('load',saved.ref,'--to','codex');
     expect(readFileSync(join(recovery.workspace,'AGENTS.md'),'utf8')).toContain('Check the evidence');

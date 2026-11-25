@@ -26,6 +26,18 @@ function fixture() {
 }
 
 describe('content-addressed images', () => {
+  test('identical named saves reuse the root without allocating unreachable children', () => {
+    const f = fixture();
+    const first = saveCapture(f.store,f.capture,f.options);
+    const before = f.store.fsck();
+    for (let index=0;index<3;index++)
+      expect(saveCapture(f.store,f.capture,f.options).image).toBe(first.image);
+    const after = f.store.fsck();
+    expect(after.valid).toBe(true);
+    expect(after.objects).toBe(before.objects);
+    expect(after.unreferenced).toBe(0);
+  });
+
   test('native text credentials are case insensitive and incomplete private keys prevent ref publication',()=>{
     const f=fixture();
     const token='SyntheticOnly'.repeat(20000);

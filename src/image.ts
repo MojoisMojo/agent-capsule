@@ -13,10 +13,11 @@ import { Store, canonical } from './store.ts';
 import { captureSessionSpool } from './adapter.ts';
 import { spoolContextFile } from './context-spool.ts';
 import { convertSessionRows } from './convert-stream.ts';
-import { assertStamp, fileBuffers, jsonLines, rowsFromFile, stringRows, verifiedObjectBuffers, writeAll, writeJsonRows } from './session-io.ts';
+import { SessionCheckpoint, type SessionPlane } from './session-cache.ts';
+import { stamp, assertStamp, fileBuffers, jsonLines, rowsFromFile, stringRows, verifiedObjectBuffers, writeAll, writeJsonRows } from './session-io.ts';
 import { validatePolicyManifest, verifyReference, type PolicyManifest } from './policy.ts';
 import { inside, relocate, scrubJson } from './paths.ts';
-import { restoreTree, snapshotGit, snapshotTree } from './tree.ts';
+import { restoreTree, snapshotGit, snapshotTree, workspaceGit } from './tree.ts';
 import type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
 import {targetBuiltinTools, type ToolHandoff} from './dialect-stream.ts';
 import {foldMigrationState} from './migration-state.ts';
@@ -55,26 +56,48 @@ export interface CaptureRecords {
 
 type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'include' | 'statCache'>;
 
-export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats } {
+export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats; sessionCache: 'hit'|'miss'|'off' } {
   if(options.harness==='codex')isolatedCodexDestination(store.root);
   const workspace = resolve(options.workspace);
   if (inside(workspace, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
-  const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf);
-  try {
-    let header: RecordValue = JSON.parse(readFileSync(spool.headerPath, 'utf8'));
-    let messages: Iterable<Json> = rowsFromFile(spool.messagesPath);
-    if (options.view) {
-      const headerPath = join(spool.directory, 'override-header.json');
-      const messagesPath = join(spool.directory, 'override-messages.jsonl');
-      spoolContextFile(options.view, headerPath, messagesPath);
-      header = JSON.parse(readFileSync(headerPath, 'utf8'));
-      messages = rowsFromFile(messagesPath);
+  const observedMs = Date.now();
+  const initial = stamp(options.session);
+  const receipt = options.ref && options.statCache !== false && !options.runtime && !options.view
+    ? new SessionCheckpoint(store,options,initial) : undefined;
+  let count: number | undefined;
+  let reused: string | undefined;
+  const result = savePrepared(store,options,expected => {
+    const cached = receipt?.read(expected);
+    if (cached) {
+      reused = expected!;
+      count = cached.redactions;
+      return cached;
     }
-    return saveCaptureRecords(store, { ...spool, native: rowsFromFile(spool.nativePath), header, messages,
-      model: JSON.parse(readFileSync(spool.modelPath, 'utf8')) }, options,
-      () => { assertStamp(options.session, spool.sourceStamp); options.verifySelection?.(); });
-  } finally { rmSync(spool.directory, { recursive: true, force: true }); }
+    const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf);
+    try {
+      let header: RecordValue = JSON.parse(readFileSync(spool.headerPath, 'utf8'));
+      let messages: Iterable<Json> = rowsFromFile(spool.messagesPath);
+      if (options.view) {
+        const headerPath = join(spool.directory, 'override-header.json');
+        const messagesPath = join(spool.directory, 'override-messages.jsonl');
+        spoolContextFile(options.view, headerPath, messagesPath);
+        header = JSON.parse(readFileSync(headerPath, 'utf8'));
+        messages = rowsFromFile(messagesPath);
+      }
+      assertStamp(options.session,spool.sourceStamp);
+      const plane = writeSessionPlane(store,{...spool,native:rowsFromFile(spool.nativePath),header,messages,
+        model:JSON.parse(readFileSync(spool.modelPath,'utf8'))},options);
+      count = plane.redactions;
+      return plane;
+    } finally { rmSync(spool.directory, { recursive: true, force: true }); }
+  }, () => { assertStamp(options.session,initial); options.verifySelection?.(); });
+  // An optional metadata write cannot turn a completed atomic ref publication
+  // into an apparent failure. The next capture can always re-project the log.
+  if (receipt && count !== undefined && result.image !== reused) {
+    try { receipt.remember(result.image,count,observedMs); } catch { /* Hint discarded. */ }
+  }
+  return {...result,sessionCache:reused?'hit':receipt?'miss':'off'};
 }
 
 export function saveCapture(store: Store, capture: Capture, options: CaptureOptions, sourceBytes?: Buffer) {
@@ -89,11 +112,19 @@ export function saveCapture(store: Store, capture: Capture, options: CaptureOpti
 }
 
 export function saveCaptureRecords(store: Store, capture: CaptureRecords, options: CaptureOptions, verifySource?: () => void) {
-  return withStoreActivity(store.root,()=> withSourceStatCache(store,options.statCache === false ? 'off' : 'save',
-    cache => saveCaptureRecordsActive(store,capture,options,cache,verifySource)));
+  return savePrepared(store,options,()=>writeSessionPlane(store,capture,options),()=>{
+    verifySource?.();
+    capture.verifySource?.();
+  });
 }
 
-function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options: CaptureOptions, cache: SourceStatCache, verifySource?: () => void) {
+type PrepareSession = (expected: string | null | undefined) => SessionPlane;
+function savePrepared(store: Store, options: CaptureOptions, prepare: PrepareSession, verify: () => void) {
+  return withStoreActivity(store.root,()=> withSourceStatCache(store,options.statCache === false ? 'off' : 'save',
+    cache => savePreparedActive(store,options,cache,prepare,verify)));
+}
+
+function savePreparedActive(store: Store, options: CaptureOptions, cache: SourceStatCache, prepare: PrepareSession, verify: () => void) {
   const cwd = resolve(options.workspace);
   const alias = options.workspaceAlias;
   const verifyAlias = () => {
@@ -106,6 +137,52 @@ function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options
   if (inside(cwd, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
   const report: Image['redactions'] & {policyManifest?:PolicyManifest} = { count: 0, excluded: [] };
+  const plane = prepare(expected);
+  report.count += plane.redactions;
+  const mode = options.workspaceMode ?? 'full';
+  const include = workspaceFilter(mode,options.include);
+  const layout = workspaceGit(cwd);
+  const workspaceId = snapshotTree(store,cwd,report,'workspace', mode==='full'?undefined:include,cache,layout);
+  const resourcePath = options.resources ? resolve(options.resources) : undefined;
+  let resourcesId = resourcePath ? snapshotTree(store,resourcePath,report,'resources',mode==='full'?undefined:skillsOnly,cache) : undefined;
+  if (mode==='none') {
+    const projectSkills = snapshotTree(store,cwd,report,'workspace',skillsOnly,cache,layout);
+    resourcesId = skillResources(store,projectSkills,resourcesId);
+  }
+  const git = mode==='full' ? snapshotGit(store,cwd,report,cache,layout) : undefined;
+  verify();
+  verifyAlias();
+  const policy = report.policyManifest ? store.putJson(report.policyManifest) : undefined;
+  const image: Image = {
+    ...(externalServices?.length ? {externalServices} : {}),
+    kind: 'image', version: 1, platform:{os:process.platform, arch:process.arch}, harness:plane.harness, harnessVersion:plane.harnessVersion, cwd,
+    ...(resourcesId ? { resourceRoot: mode!=='full' && (!resourcePath || resourcePath===cwd)?'/agent-go/resources':resourcePath!, resources: resourcesId } : {}),
+    ...(mode!=='full'?{workspaceMode:mode}:{}),
+    workspace: workspaceId, native:plane.native, ...(git ? { git } : {}), ...(policy ? {policy} : {}),
+    view:plane.view,
+    ...(mode!=='full'?{}:options.parent ? { parent: store.resolve(options.parent) } : expected ? { parent: expected } : {}),
+    redactions: {count:report.count,excluded:report.excluded}, notes:plane.notes,
+    ...(plane.leafId ? { leafId:plane.leafId } : {}),
+  };
+  // The equivalent checkpoint already owns its history. Publishing a new
+  // child before comparing would leave an unreachable root after every warm save.
+  let id: string | undefined;
+  if (expected && mode==='full') {
+    const previous = store.image(expected);
+    const contentOnly = (value: Image) => canonical({ ...value, parent: undefined, branch: undefined });
+    if (contentOnly(previous) === contentOnly(image)) id = expected;
+  }
+  if (id && options.parent && image.parent && image.parent !== expected) store.validateReachable(image.parent);
+  id ??= store.putJson(image);
+  // publish validates the graph, including its parent, before changing the ref.
+  if (options.ref) store.publish(options.ref, id, expected);
+  else store.validateReachable(id);
+  return { image: id, report: image.redactions, notes: image.notes, statCache:cache.stats };
+}
+
+function writeSessionPlane(store: Store, capture: CaptureRecords, options: CaptureOptions): SessionPlane {
+  const cwd = resolve(options.workspace), alias = options.workspaceAlias;
+  let redactions = 0;
   const native: string[] = [];
   const directory = mkdtempSync(join(tmpdir(), 'agent-go-segments-'));
   const segment = join(directory, 'segment.jsonl');
@@ -124,7 +201,7 @@ function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options
   try {
     for (const row of capture.native) {
       const sanitized = scrubJson(row);
-      report.count += sanitized.count;
+      redactions += sanitized.count;
       const line = JSON.stringify(sanitized.value) + '\n';
       const length = Buffer.byteLength(line);
       if (records && (records >= 64 || bytes + length > 1024 * 1024)) flush();
@@ -145,60 +222,24 @@ function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options
   delete environment.workspaceAlias;
   if (alias !== undefined && alias !== cwd) environment.workspaceAlias = alias;
   const cleanHeader = scrubJson({...capture.header,agentGoEnvironment:environment});
-  report.count += cleanHeader.count;
+  redactions += cleanHeader.count;
   const cleanModel = scrubJson(capture.model);
-  report.count += cleanModel.count;
+  redactions += cleanModel.count;
   // Prompt sections and tool-schema properties have meaningful insertion order.
   const putView = (value: Json) => store.put(Buffer.from(JSON.stringify(value)));
   const viewMessages: string[] = [];
   const provenance = new ToolProvenanceCollector(capture.harness,cleanHeader.value as RecordValue);
   for (const message of capture.messages) {
     const clean = scrubJson(message);
-    report.count += clean.count;
+    redactions += clean.count;
     provenance.visit(clean.value);
     viewMessages.push(putView(clean.value));
   }
   const header = cleanHeader.value as RecordValue;
   const dialect = provenance.finish(header.agentGoToolDialect);
   if (dialect !== undefined) header.agentGoToolDialect = dialect;
-  const mode = options.workspaceMode ?? 'full';
-  const include = workspaceFilter(mode,options.include);
-  const workspaceId = snapshotTree(store,cwd,report,'workspace', mode==='full'?undefined:include,cache);
-  const resourcePath = options.resources ? resolve(options.resources) : undefined;
-  let resourcesId = resourcePath ? snapshotTree(store,resourcePath,report,'resources',mode==='full'?undefined:skillsOnly,cache) : undefined;
-  if (mode==='none') {
-    const projectSkills = snapshotTree(store,cwd,report,'workspace',skillsOnly,cache);
-    resourcesId = skillResources(store,projectSkills,resourcesId);
-  }
-  const git = mode==='full' ? snapshotGit(store,cwd,report,cache) : undefined;
-  verifySource?.();
-  capture.verifySource?.();
-  verifyAlias();
-  const policy = report.policyManifest ? store.putJson(report.policyManifest) : undefined;
-  const image: Image = {
-    ...(externalServices?.length ? {externalServices} : {}),
-    kind: 'image', version: 1, platform:{os:process.platform, arch:process.arch}, harness: capture.harness, harnessVersion: capture.harnessVersion, cwd,
-    ...(resourcesId ? { resourceRoot: mode!=='full' && (!resourcePath || resourcePath===cwd)?'/agent-go/resources':resourcePath!, resources: resourcesId } : {}),
-    ...(mode!=='full'?{workspaceMode:mode}:{}),
-    workspace: workspaceId, native, ...(git ? { git } : {}), ...(policy ? {policy} : {}),
-    view: { header: putView(cleanHeader.value), messages: viewMessages, model: putView(cleanModel.value) },
-    ...(mode!=='full'?{}:options.parent ? { parent: store.resolve(options.parent) } : expected ? { parent: expected } : {}),
-    redactions: {count:report.count,excluded:report.excluded}, notes: capture.notes,
-    ...(capture.leafId ? { leafId: capture.leafId } : {}),
-  };
-  // The equivalent checkpoint already owns its history. Publishing a new
-  // child before comparing would leave an unreachable root after every warm save.
-  let id: string | undefined;
-  if (expected && mode==='full') {
-    const previous = store.image(expected);
-    const contentOnly = (value: Image) => canonical({ ...value, parent: undefined, branch: undefined });
-    if (contentOnly(previous) === contentOnly(image)) id = expected;
-  }
-  id ??= store.putJson(image);
-  // publish validates the graph, including its parent, before changing the ref.
-  if (options.ref) store.publish(options.ref, id, expected);
-  else store.reachable(id);
-  return { image: id, report: image.redactions, notes: image.notes, statCache:cache.stats };
+  return {harness:capture.harness,harnessVersion:capture.harnessVersion,notes:capture.notes,leafId:capture.leafId,
+    native,view:{header:putView(cleanHeader.value),messages:viewMessages,model:putView(cleanModel.value)},redactions};
 }
 
 export function fork(store: Store, imageOrRef: string, ref?: string) {

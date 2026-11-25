@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { resolveWorkspace, discoverSessions, selectDiscovered, assertSessionUnchanged } from './session-discovery.ts';
-import { storeDirectory, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
+import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
 import { existsSync, statSync } from 'node:fs';
@@ -30,10 +30,10 @@ const help = `Agent Go — deterministic agent migration
 
 agent-go doctor [--store DIR]
 agent-go sessions [--workspace DIR] [--harness pi|dsh|codex]
-agent-go save [NAME] [--harness pi|dsh|codex] [--pick | --strict-single]
+agent-go save [NAME] [--harness pi|dsh|codex] [--pick | --strict-single] [--verify-all | --no-stat-cache]
 agent-go load IMAGE [--to pi|dsh|codex] [--into DIR]
 agent-go migrate [IMAGE] --to pi|dsh|codex [--into DIR]
-agent-go plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--store DIR]
+agent-go plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR]
 agent-go save --harness pi|dsh|codex [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
 agent-go load IMAGE --store DIR --into DIR [--target pi|dsh|codex] [--target-tools NAMES] [--no-tool-rewrite]
 agent-go fork IMAGE --store DIR [--ref NAME]
@@ -68,7 +68,7 @@ The agenti command remains available as a compatibility alias.
 
 try {
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
-  for(const key of ['prune-incoming','dry-run','public','pick','strict-single'])options[key]={type:'boolean'};
+  for(const key of ['prune-incoming','dry-run','public','pick','strict-single','verify-all','no-stat-cache'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
   for (const key of ['workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools']) {
@@ -110,6 +110,12 @@ try {
   }
   if(values.public && command!=='push' && !(command==='bundle' && argument==='create'))throw new Error('--public applies to push or bundle create');
   if(optional('deny-terms')&&!values.public&&command!=='audit-share')throw new Error('--deny-terms requires audit-share or --public');
+  const forceScan = values['verify-all'] || values['no-stat-cache'];
+  if (forceScan && !(command === 'save' || command === 'plan' && values['estimate-cas']
+    || ['sync','migrate'].includes(command) && !argument && !values.from)) {
+    throw new Error('--verify-all and --no-stat-cache apply to capture or plan --estimate-cas');
+  }
+  const statCache = !forceScan;
   const shareOptions={public:!!values.public,denyTerms:optional('deny-terms')?readDenyTerms(required('deny-terms')):undefined};
   const mode=optional('workspace-mode') as WorkspaceMode|undefined;
   if(mode&&!['full','skeleton','none'].includes(mode))throw new Error('Invalid workspace mode');
@@ -126,7 +132,7 @@ try {
   }
   if (command === 'plan') {
     console.log(JSON.stringify(planWorkspace({ workspace: project(), resources: optional('resources'),
-      estimateCAS:!!values['estimate-cas'],store:optional('store'),
+      estimateCAS:!!values['estimate-cas'],store:resolveStorePath(optional('store')),statCache,
       ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }), null, 2));
     process.exit(0);
   }
@@ -178,7 +184,7 @@ try {
     const ref = positionalRef ?? optional('ref') ?? workspaceReference(workspace);
     assertDistributionRef(ref);
     return {
-      harness:selectedHarness, verifySelection, workspaceAlias, workspaceMode:mode, include, runtime:optional('runtime'), session:resolve(session),
+      harness:selectedHarness, verifySelection, workspaceAlias, statCache, workspaceMode:mode, include, runtime:optional('runtime'), session:resolve(session),
       workspace, resources:optional('resources'), ref, parent:optional('parent'), view:optional('view'), leaf:optional('leaf'),
     };
   };
