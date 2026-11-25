@@ -1,3 +1,4 @@
+import {checkLaunchFiles, launchFiles, launchPackage} from './launch-snapshot.ts';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -17,26 +18,26 @@ export function fileDigests(root:string,paths:string[],excluded=new Set<string>(
   return files;
 }
 
+const derived = new Set(['benchmark/capabilities/matrix.json', 'benchmark/capabilities/v1-release.json', 'docs/MIGRATION-MATRIX.md']);
+const roots = ['README.md', 'README.zh-CN.md', 'LICENSE', 'package.json', 'tsconfig.json', 'bun.lock',
+    'src', 'scripts', 'test', 'integrations', 'lib', 'docs', 'benchmark', 'examples'];
+
 export function releaseInputs(root:string) {
   // The matrix and its rendered view reference this manifest and are verified separately.
-  const derived = new Set(['benchmark/capabilities/matrix.json', 'benchmark/capabilities/v1-release.json', 'docs/MIGRATION-MATRIX.md']);
-  const roots = ['README.md', 'README.zh-CN.md', 'LICENSE', 'package.json', 'tsconfig.json', 'bun.lock',
-    'src', 'scripts', 'test', 'integrations', 'lib', 'docs', 'benchmark', 'examples'];
   const names = execFileSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...roots])
     .toString().split('\0').filter(name => name && !derived.has(name));
   return fileDigests(root, [...new Set(names)].sort());
 }
 
 export function validateRelease(report:any,distribution:any,root:string) {
-  const pkg=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
+  const pkg=launchPackage(root);
   assert.equal(pkg.version,'1.0.0');assert.equal(report.packageVersion,pkg.version);
   assert.equal(report.byteIdenticalRebuild,true);assert.equal(report.sourceDrift,false);
   assert.equal(report.tarballSha256,distribution.releaseSha256,'Archive differs from independently installed cross-OS package');
-  assert.deepEqual(report.releaseFiles,fileDigests(root,['package.json',...pkg.files]));
+  checkLaunchFiles(root, report.releaseFiles, launchFiles(root,['package.json',...pkg.files]));
   assert.deepEqual(report.stages.map((s:any)=>[s.operation,s.backend,s.exitCode]),[['build','srt',0],['pack','srt',0]]);
   for(const s of report.stages)assert(/^[a-f0-9]{64}$/.test(s.policySha256));
-  const sources=releaseInputs(root);assert.deepEqual(Object.keys(report.sourceHashes).sort(),Object.keys(sources).sort());
-  for(const [file,hash] of Object.entries(sources))assert.equal(report.sourceHashes[file],hash,'Release manifest drift '+file);
+  checkLaunchFiles(root, report.sourceHashes, launchFiles(root,roots).filter(file => !derived.has(file)));
 }
 
 
@@ -49,8 +50,8 @@ export function validateMentorRuntime(mentor: {releaseSha256: string}, release: 
   const measured=archived('benchmark/capabilities/v1-release.json');
   assert.equal(mentor.releaseSha256, measured.tarballSha256, 'Wrong archive for mentor observations');
   const oldPackage=archived('package.json');
-  const currentPackage=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
-  assert.deepEqual(currentPackage, {...oldPackage, files:oldPackage.files.toSpliced(oldPackage.files.indexOf('src')+1,0,'examples/quickstart')},
+  const launchConfig=launchPackage(root);
+  assert.deepEqual(launchConfig, {...oldPackage, files:oldPackage.files.toSpliced(oldPackage.files.indexOf('src')+1,0,'examples/quickstart')},
     'The launch package changed runtime configuration');
   const documentation=new Set(['README.md','README.zh-CN.md','package.json','examples/quickstart/setup.ts']);
   const runtime=(members: Record<string,string>)=>Object.fromEntries(Object.entries(members).filter(([name])=>!documentation.has(name)));

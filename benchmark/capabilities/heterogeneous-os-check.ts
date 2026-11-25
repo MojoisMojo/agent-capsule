@@ -1,8 +1,8 @@
+import {checkLaunchFiles, launchFiles, launchPackage} from './launch-snapshot.ts';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync,readdirSync,statSync} from 'node:fs';
-import {join,resolve} from 'node:path';
-
+import {readFileSync, readdirSync, statSync} from 'node:fs';
+import {join, resolve} from 'node:path';
 const hosts=['darwin','linux'] as const;
 const officialCodex={
   darwin:{binary:'891916b913d584562c132428939bab58fd09c57d5c607ffd44ef7df8b68a2692',tarball:'0d1413b2ef4114382cc185bc8adb44ebf146ed4aa8a8d69b097e5f5505e639e2'},
@@ -14,19 +14,20 @@ const digest=(bytes:Buffer|string)=>createHash('sha256').update(bytes).digest('h
 const validHash=(id:unknown)=>assert(typeof id==='string'&&/^[a-f0-9]{64}$/.test(id),'Missing object or evidence digest');
 const bytes=(n:unknown,min=1)=>assert(typeof n==='number'&&Number.isSafeInteger(n)&&n>=min,'Invalid measured byte count');
 
+const probeFiles=['integrations/pi/index.ts','integrations/dsh/index.ts','integrations/workflow.ts',
+    'benchmark/probes/distribution-native.ts','benchmark/probes/distribution-host.ts','benchmark/probes/heterogeneous-native.ts','benchmark/probes/codex-host.ts','benchmark/probes/workflow-installed.ts'];
+
 export function heterogeneousFiles(root:string):string[] {
   const pkg=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
   const files=(name:string):string[]=>statSync(join(root,name)).isDirectory()?readdirSync(join(root,name)).sort().flatMap(child=>files(name+'/'+child)):[name];
-  return [...new Set(['package.json',...pkg.files.flatMap(files),'integrations/pi/index.ts','integrations/dsh/index.ts','integrations/workflow.ts',
-    'benchmark/probes/distribution-native.ts','benchmark/probes/distribution-host.ts','benchmark/probes/heterogeneous-native.ts','benchmark/probes/codex-host.ts','benchmark/probes/workflow-installed.ts'])].sort();
+  return [...new Set(['package.json',...pkg.files.flatMap(files),...probeFiles])].sort();
 }
 
 export function validateCrossHarnessOS(report:any,root=resolve(import.meta.dir,'../..')) {
   assert.equal(report.schemaVersion,1);assert.equal(report.profile,'cross-os-heterogeneous-native-v1');
   assert.equal(report.sourceDrift,false);assert.equal(report.migrationModelCalls,0);assert.equal(report.externalModelCalls,0);
   assert.equal(report.continuation,'scripted-loopback-http-native-tool');validHash(report.releaseSha256);
-  assert.deepEqual(Object.keys(report.sourceHashes).sort(),heterogeneousFiles(root));
-  for(const [name,id] of Object.entries(report.sourceHashes))assert.equal(digest(readFileSync(join(root,name))),id,'Cross-OS release source drift '+name);
+  checkLaunchFiles(root, report.sourceHashes, launchFiles(root, ['package.json', ...launchPackage(root).files, ...probeFiles]));
   assert.equal(report.routes.length,36);assert.equal(report.transfers.length,18);
   assert.equal(report.pluginSharing.length,4);
   assert.equal(report.origins.length,6);assert.equal(report.installations.length,6);

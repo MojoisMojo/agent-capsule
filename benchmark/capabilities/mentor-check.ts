@@ -1,3 +1,4 @@
+import {launchRevision} from './launch-snapshot.ts';
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -120,7 +121,7 @@ export function validateMentorEvidence(report:any,root=resolve(import.meta.dir,'
   assert.equal(report.format,'agent-go/mentor-cohort/v1');assert.equal(report.sourceDrift,false);digest(report.releaseSha256);
   const prospective=report.study==='registered-native-system';
   assert.deepEqual([report.plan.transfers,report.plan.inPlace,report.plan.initialObserved],[4,2,prospective?0:2]);
-  const scorerRevision=prospective?undefined:'e46541e81d7ac1fb98fce74649f558daa4fd34df';
+  const scorerRevision=prospective?launchRevision:'e46541e81d7ac1fb98fce74649f558daa4fd34df';
   for(const f of ['benchmark/sharing/mentor-controls.ts','benchmark/sharing/mentor-cohort.ts','benchmark/sharing/mentor-wire.ts'])assert.equal(report.scorerHashes[f],sourceHash(root,f,scorerRevision));
   assert.equal(report.transfers.length,report.plan.transfers);assert.equal(report.inPlace.length,report.plan.inPlace);
   const individual=prospective?report.integrityExample:report.individualPass;
@@ -139,7 +140,7 @@ export function validateMentorEvidence(report:any,root=resolve(import.meta.dir,'
     assert.equal(report.sourceRevision,'89cdd64bd9a46573e464d795c9694d0e38bc52a9');
     assert.equal(report.releaseSha256,'65325b92174c41a329dbe4633f5d9cf45b608199de5dd4c289f21f5ee8aa4f8c');
   }
-  validateIndividual(individual.record,root,report.sourceRevision,prospective);
+  validateIndividual(individual.record,root,prospective ? launchRevision : report.sourceRevision,prospective);
   const pass=report.transfers[individual.attempt-1];assert.equal(pass.paragraph,individual.record.result.continuation);
   assert.equal(pass.evidenceSha256,sha(JSON.stringify(individual.record,null,2)+'\n'));
   const teacher=individual.record.evidenceFromWire.targetTeachingPromptHashes;

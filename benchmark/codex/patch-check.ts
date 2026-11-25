@@ -1,9 +1,7 @@
+import {launchFiles, checkLaunchFiles} from '../capabilities/launch-snapshot.ts';
 // Independent promotion gate for the measured Codex composite-patch profile.
 import assert from 'node:assert/strict';
-import {readdirSync,readFileSync} from 'node:fs';
-import {join} from 'node:path';
 import {cases,digest,expected,hashes,seed,type Fixture} from './patch-fixture.ts';
-
 const hex=(value:unknown)=>assert.match(String(value),/^[a-f0-9]{64}$/);
 function actual(output:any,id:string){
   assert.equal(output.id,id);
@@ -26,11 +24,10 @@ export function validatePatchEvidence(record:any,project:string){
   assert.equal(run.runtime.codex,'0.135.0');hex(run.runtime.codexBinarySha256);
   assert.equal(run.runtime.pi.revision,'90ed3e3b14b58c48193a467e4d5af035570ce56d');
   assert.equal(run.runtime.dsh.revision,'39163dd30f703a79079e2d2446545cff3c453738');
-  const files=readdirSync(join(project,'src')).filter(f=>f.endsWith('.ts')).map(f=>'src/'+f)
+  const files=launchFiles(project,['src']).filter(f=>f.endsWith('.ts'))
     .concat(['benchmark/probes/codex-host.ts','benchmark/native-coding/runtime.ts','benchmark/native-coding/schema.ts',
       ...['fixture','host','provider','reverse'].map(name=>'benchmark/codex/patch-'+name+'.ts'),'benchmark/codex/patch.ts']).sort();
-  assert.deepEqual(Object.keys(run.sourceSha256).sort(),files);
-  for(const file of files)assert.equal(digest(readFileSync(join(project,file))),run.sourceSha256[file],'Source drift: '+file);
+  checkLaunchFiles(project, run.sourceSha256, files);
   assert.deepEqual(run.scenarios.map((s:any)=>s.name),Object.keys(cases));
   for(const {hosts,name} of run.scenarios){
     assert.deepEqual(Object.keys(hosts).sort(),['codex','dsh','pi']);

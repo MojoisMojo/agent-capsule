@@ -1,21 +1,18 @@
+import {launchFiles, checkLaunchFiles} from './launch-snapshot.ts';
 import assert from 'node:assert/strict';
-import {readFileSync,readdirSync} from 'node:fs';
-import {createHash} from 'node:crypto';
-import {join} from 'node:path';
 import {codingCases,corePath,helperPath} from '../native-coding/cases.ts';
 const hosts=['codex','dsh','pi'];
 const digest=(s:unknown)=>assert(typeof s==='string' && /^[0-9a-f]{64}$/.test(s),'Missing SHA-256 receipt');
 const operations=['search','read','localEdit','write','shell','testRunner','gitDiff','gitStagedDiff'];
 export function validateThreeHarness(e:any,root:string) {
   assert.equal(e.profile,'three-harness-native-coding-v1');
-  const expectedSources=['src','benchmark/native-coding'].flatMap(dir=>readdirSync(join(root,dir)).filter(f=>f.endsWith('.ts')).map(f=>dir+'/'+f)).concat('benchmark/probes/codex-host.ts').sort();
+  const expectedSources = launchFiles(root, ['src','benchmark/native-coding']).filter(file => file.endsWith('.ts')).concat('benchmark/probes/codex-host.ts');
   for(const mode of ['replay','live']){
     const r=e[mode];assert.equal(r.mode,mode);assert.equal(r.sourceDrift,false);assert.equal(r.platform,'darwin-x64');
     assert.equal(r.harnesses.pi.revision,'90ed3e3b14b58c48193a467e4d5af035570ce56d');
     assert.equal(r.harnesses.dsh.revision,'39163dd30f703a79079e2d2446545cff3c453738');
     assert.deepEqual(r.harnesses.codex,{version:'0.135.0',binarySha256:'891916b913d584562c132428939bab58fd09c57d5c607ffd44ef7df8b68a2692'});
-    assert.deepEqual(Object.keys(r.sourceHashes).sort(),expectedSources);
-    for(const file of expectedSources)assert.equal(r.sourceHashes[file],createHash('sha256').update(readFileSync(join(root,file))).digest('hex'),'Coding source drift '+file);
+    checkLaunchFiles(root, r.sourceHashes, expectedSources);
     assert.equal(r.customTools,0);assert.equal(r.summary.errors,0);
     if(mode==='live'){assert.equal(r.model,'deepseek-flash');assert(r.modelRequests>=18);}else assert.equal(r.modelRequests,0);
     assert.equal(r.sandbox.backend,'srt');assert.equal(r.sandbox.version,'0.0.83');

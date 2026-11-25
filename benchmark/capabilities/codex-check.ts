@@ -1,8 +1,6 @@
+import {checkLaunchFiles} from './launch-snapshot.ts';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync} from 'node:fs';
-import {join} from 'node:path';
-
 const bindings=['src/adapter.ts','src/codex-calls.ts','src/codex-patch.ts','src/codex-rollout.ts','src/convert-stream.ts',
   'src/dialect-stream.ts','src/image.ts','src/json-admission.ts','src/paths.ts','src/session-io.ts','src/tool-dialects.ts',
   'benchmark/probes/codex-host.ts','benchmark/probes/codex-equivalence.ts'];
@@ -19,11 +17,7 @@ export function validateCodexEvidence(evidence:any,project:string){
     assert.equal(report.projectInstructionsObserved,true);
     assert.equal(report.installationIndependentModelView,true);assert.equal(report.controlledFullRequestEqual,true);
     assert.equal(report.independentFullRequestEqual,false);
-    assert.deepEqual(Object.keys(report.sourceHashes).sort(),[...bindings].sort());
-    for(const path of bindings){
-      const hash=createHash('sha256').update(readFileSync(join(project,path))).digest('hex');
-      assert.equal(report.sourceHashes[path],hash,'Codex probe source drift '+path);
-    }
+    checkLaunchFiles(project, report.sourceHashes, bindings);
     const {source,receiver,controlled}=report.raw;
     for(const run of [source,receiver,controlled]){
       assert.equal(run.requests,2);assert.equal(run.toolCalled,'exec_command');assert.equal(run.workspaceResult,'SAPPHIRE');

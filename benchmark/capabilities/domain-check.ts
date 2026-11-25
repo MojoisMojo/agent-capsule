@@ -1,8 +1,6 @@
+import {launchFiles, checkLaunchFiles} from './launch-snapshot.ts';
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
-import { resolve, join } from "node:path";
-
+import {resolve} from "node:path";
 const pinned = {
   pi: "90ed3e3b14b58c48193a467e4d5af035570ce56d",
   dsh: "39163dd30f703a79079e2d2446545cff3c453738",
@@ -11,7 +9,6 @@ export const officeProfile = "Real DOCX/XLSX with tracked review and recalculate
 export const personalProfile =
   "Scoped calendar, preferences and idempotent reminders over loopback HTTP (DSH → Pi)";
 const digest = (s: unknown) => assert(typeof s === "string" && /^[a-f0-9]{64}$/.test(s), "Missing SHA-256");
-const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 function verifyPackage(doc: any, owner: string, final: boolean) {
   const qty = owner === "Mentor" ? 2 : 4;
   for (const field of ["docxSha256", "xlsxSha256", "wordPartSha256", "workbookPartSha256"])
@@ -129,20 +126,9 @@ export function validateDomainEvidence(evidence: any, root = resolve(import.meta
   assert.equal(evidence.format, "agent-go/domain-workflows/v1");
   assert.equal(evidence.sourceDrift, false);
   assert.deepEqual(evidence.runtimes, pinned);
-  const inputs = [
-    ...readdirSync(join(root, "src"))
-      .filter((f) => f.endsWith(".ts"))
-      .map((f) => "src/" + f),
-    "benchmark/native-coding/runtime.ts",
-    ...readdirSync(join(root, "benchmark/domains")).map((f) => "benchmark/domains/" + f),
-  ].sort();
-  assert.deepEqual(Object.keys(evidence.sourceHashes).sort(), inputs);
-  for (const filename of inputs)
-    assert.equal(
-      evidence.sourceHashes[filename],
-      hash(readFileSync(join(root, filename))),
-      "Domain evidence source drift " + filename,
-    );
+  const inputs = [...launchFiles(root, ['src']).filter(file => file.endsWith('.ts')),
+    'benchmark/native-coding/runtime.ts', ...launchFiles(root, ['benchmark/domains'])];
+  checkLaunchFiles(root, evidence.sourceHashes, inputs);
   assert.deepEqual(
     evidence.cases.map((r: any) => r.profile),
     ["office-full", "office-attach", "personal"],

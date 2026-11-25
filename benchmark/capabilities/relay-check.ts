@@ -1,9 +1,8 @@
+import {launchFiles, checkLaunchFiles} from './launch-snapshot.ts';
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { join, resolve } from "node:path";
-import { readFileSync, readdirSync } from "node:fs";
+import {createHash} from "node:crypto";
+import {resolve} from "node:path";
 import { codingCases } from "../native-coding/cases.ts";
-
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const digest = (s: unknown) => assert(typeof s === "string" && /^[a-f0-9]{64}$/.test(s), "Missing SHA-256");
 const seedStatus = "M  src/slug/core.mjs\n";
@@ -34,21 +33,8 @@ export function validateRelayEvidence(
     ],
   );
   assert.equal(report.fixtureSha256, sha(JSON.stringify(codingCases.find((t) => t.id === "slug"))));
-  const files = ["src", "benchmark/relay", "benchmark/native-coding"]
-    .flatMap((dir) =>
-      readdirSync(join(root, dir))
-        .filter((f) => f.endsWith(".ts"))
-        .map((f) => dir + "/" + f),
-    )
-    .concat("benchmark/probes/codex-host.ts")
-    .sort();
-  assert.deepEqual(Object.keys(report.sourceHashes).sort(), files);
-  for (const file of files)
-    assert.equal(
-      report.sourceHashes[file],
-      sha(readFileSync(join(root, file))),
-      "Relay source drift " + file,
-    );
+  const files = launchFiles(root, ['src','benchmark/relay','benchmark/native-coding']).filter(file => file.endsWith('.ts'));
+  checkLaunchFiles(root, report.sourceHashes, [...files,'benchmark/probes/codex-host.ts']);
   assert.deepEqual(report.harnesses, {
     pi: "90ed3e3b14b58c48193a467e4d5af035570ce56d",
     dsh: "39163dd30f703a79079e2d2446545cff3c453738",
