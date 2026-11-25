@@ -3,6 +3,7 @@ import { constants, openSync, closeSync, readSync, writeSync, fstatSync, lstatSy
 import { dirname, join } from 'node:path';
 import { TextDecoder } from 'node:util';
 import type { Store } from './store.ts';
+import { sameFileStat, type StatCacheStats } from './stat-cache.ts';
 import type { FileNode, Json } from './types.ts';
 import { scrubJson, scrubText } from './paths.ts';
 import { contentDefinedChunks } from './cdc.ts';
@@ -11,15 +12,16 @@ import { relocateTextChunks, sanitizeText } from './stream-sanitizer.ts';
 const READ_BYTES = 64 * 1024;
 const SMALL_TEXT_BYTES = 64 * 1024;
 interface Counter {count: number}
-interface FileOptions { json?: boolean; gitConfig?: boolean }
+interface FileOptions { json?: boolean; gitConfig?: boolean; expected?: BigIntStats; io?: StatCacheStats }
 
-function* descriptorChunks(descriptor: number): Generator<Buffer> {
+function* descriptorChunks(descriptor: number, io?: StatCacheStats): Generator<Buffer> {
   const buffer = Buffer.allocUnsafe(READ_BYTES);
   let position = 0;
   for (;;) {
     const count = readSync(descriptor, buffer, 0, buffer.length, position);
     if (!count) return;
     position += count;
+    if (io) io.sourceBytesRead += count;
     yield buffer.subarray(0, count);
   }
 }
@@ -27,10 +29,7 @@ function* descriptorChunks(descriptor: number): Generator<Buffer> {
 function unchanged(path: string, descriptor: number, before: BigIntStats) {
   const after = fstatSync(descriptor, {bigint: true});
   const current = lstatSync(path, {bigint: true});
-  for (const key of ['size', 'mtimeNs', 'ctimeNs', 'ino', 'dev'] as const) {
-    if (before[key] !== after[key] || after[key] !== current[key]) throw new Error(`File changed during capture ${path}`);
-  }
-  if (!current.isFile()) throw new Error(`File changed during capture ${path}`);
+  if (!sameFileStat(before, after) || !sameFileStat(after, current) || !current.isFile()) throw new Error(`File changed during capture ${path}`);
 }
 
 function utf8(source: Iterable<Uint8Array>): boolean {
@@ -120,13 +119,14 @@ export function snapshotFile(store: Store, path: string, report: Counter, option
   try {
     const before = fstatSync(descriptor, {bigint: true});
     if (!before.isFile()) throw new Error(`Expected regular file ${path}`);
-    const text = utf8(descriptorChunks(descriptor));
+    if (options.expected && !sameFileStat(options.expected,before)) throw new Error(`File changed during capture ${path}`);
+    const text = utf8(descriptorChunks(descriptor,options.io));
     unchanged(path, descriptor, before);
-    let source: Iterable<Uint8Array> = descriptorChunks(descriptor);
+    let source: Iterable<Uint8Array> = descriptorChunks(descriptor,options.io);
     if (text && before.size <= BigInt(SMALL_TEXT_BYTES)) {
       const bytes = Buffer.alloc(Number(before.size));
       let offset = 0;
-      for (const chunk of descriptorChunks(descriptor)) { bytes.set(chunk, offset); offset += chunk.length; }
+      for (const chunk of descriptorChunks(descriptor,options.io)) { bytes.set(chunk, offset); offset += chunk.length; }
       const original = bytes.toString('utf8');
       let clean = options.gitConfig ? scrubGitConfigText(original) : scrubText(original);
       if (options.json) try {

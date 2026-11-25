@@ -1,5 +1,6 @@
 import {codexId,codexSessionPath,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
+import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
 import {captureExternalServices} from './external-services.ts';
 import {attachRoot, bootstrapResources, overlay, type ConflictAction,type AttachReceipt} from './attach.ts';
 import {workspaceFilter, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
@@ -24,6 +25,7 @@ import {ToolProvenanceCollector} from './tool-provenance.ts';
 export interface SaveOptions {
   /** Verify an auto-selected session still matches the closed generation the caller inspected. */
   verifySelection?: () => void;
+  statCache?: boolean;
   harness: Harness;
   runtime?: string;
   workspaceMode?: WorkspaceMode;
@@ -51,9 +53,9 @@ export interface CaptureRecords {
   verifySource?: () => void;
 }
 
-type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'include'>;
+type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'include' | 'statCache'>;
 
-export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[] } {
+export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats } {
   if(options.harness==='codex')isolatedCodexDestination(store.root);
   const workspace = resolve(options.workspace);
   if (inside(workspace, store.root)) throw new Error('Image store must be outside captured workspace');
@@ -87,10 +89,11 @@ export function saveCapture(store: Store, capture: Capture, options: CaptureOpti
 }
 
 export function saveCaptureRecords(store: Store, capture: CaptureRecords, options: CaptureOptions, verifySource?: () => void) {
-  return withStoreActivity(store.root,()=> saveCaptureRecordsActive(store,capture,options,verifySource));
+  return withStoreActivity(store.root,()=> withSourceStatCache(store,options.statCache === false ? 'off' : 'save',
+    cache => saveCaptureRecordsActive(store,capture,options,cache,verifySource)));
 }
 
-function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options: CaptureOptions, verifySource?: () => void) {
+function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options: CaptureOptions, cache: SourceStatCache, verifySource?: () => void) {
   const cwd = resolve(options.workspace);
   const alias = options.workspaceAlias;
   const verifyAlias = () => {
@@ -160,14 +163,14 @@ function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options
   if (dialect !== undefined) header.agentGoToolDialect = dialect;
   const mode = options.workspaceMode ?? 'full';
   const include = workspaceFilter(mode,options.include);
-  const workspaceId = snapshotTree(store,cwd,report,'workspace', mode==='full'?undefined:include);
+  const workspaceId = snapshotTree(store,cwd,report,'workspace', mode==='full'?undefined:include,cache);
   const resourcePath = options.resources ? resolve(options.resources) : undefined;
-  let resourcesId = resourcePath ? snapshotTree(store,resourcePath,report,'resources',mode==='full'?undefined:skillsOnly) : undefined;
+  let resourcesId = resourcePath ? snapshotTree(store,resourcePath,report,'resources',mode==='full'?undefined:skillsOnly,cache) : undefined;
   if (mode==='none') {
-    const projectSkills = snapshotTree(store,cwd,report,'workspace',skillsOnly);
+    const projectSkills = snapshotTree(store,cwd,report,'workspace',skillsOnly,cache);
     resourcesId = skillResources(store,projectSkills,resourcesId);
   }
-  const git = mode==='full' ? snapshotGit(store,cwd,report) : undefined;
+  const git = mode==='full' ? snapshotGit(store,cwd,report,cache) : undefined;
   verifySource?.();
   capture.verifySource?.();
   verifyAlias();
@@ -183,16 +186,19 @@ function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options
     redactions: {count:report.count,excluded:report.excluded}, notes: capture.notes,
     ...(capture.leafId ? { leafId: capture.leafId } : {}),
   };
-  if (image.parent) store.reachable(image.parent);
-  let id = store.putJson(image);
+  // The equivalent checkpoint already owns its history. Publishing a new
+  // child before comparing would leave an unreachable root after every warm save.
+  let id: string | undefined;
   if (expected && mode==='full') {
     const previous = store.image(expected);
     const contentOnly = (value: Image) => canonical({ ...value, parent: undefined, branch: undefined });
     if (contentOnly(previous) === contentOnly(image)) id = expected;
   }
-  store.reachable(id);
+  id ??= store.putJson(image);
+  // publish validates the graph, including its parent, before changing the ref.
   if (options.ref) store.publish(options.ref, id, expected);
-  return { image: id, report: image.redactions, notes: image.notes };
+  else store.reachable(id);
+  return { image: id, report: image.redactions, notes: image.notes, statCache:cache.stats };
 }
 
 export function fork(store: Store, imageOrRef: string, ref?: string) {

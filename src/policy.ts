@@ -247,8 +247,10 @@ export function fingerprintFile(path: string): {sha256: string; bytes: number} {
 
 export interface PathAllocation { logicalBytes: number; physicalBytes: number; files: number; allocationIncomplete?: boolean }
 
-export function pathAllocation(root: string, path: string, validateLinks = true): PathAllocation {
+export function pathAllocation(root: string, path: string, validateLinks = true, known?: ReadonlyMap<string, PathAllocation>): PathAllocation {
   const local = policyPath(path);
+  const allocation = known?.get(local);
+  if (allocation) return allocation;
   const parent = policyFile(root, posix.dirname(local));
   const absolute = join(parent, posix.basename(local));
   const state = lstatSync(absolute);
@@ -259,7 +261,7 @@ export function pathAllocation(root: string, path: string, validateLinks = true)
   if (state.isDirectory()) {
     try {
       return readdirSync(absolute).reduce<PathAllocation>((total, name) => {
-        const child = pathAllocation(root, posix.join(path, name), validateLinks);
+        const child = pathAllocation(root, posix.join(path, name), validateLinks, known);
         return {logicalBytes: total.logicalBytes + child.logicalBytes, physicalBytes: total.physicalBytes + child.physicalBytes,
           files: total.files + child.files, ...(total.allocationIncomplete || child.allocationIncomplete ? {allocationIncomplete:true} : {})};
       }, {logicalBytes: 0, physicalBytes: 0, files: 0});
@@ -277,11 +279,11 @@ function capturedFingerprint(root: string, item: {path: string; sha256?: string}
   return {path: policyPath(item.path), ...actual};
 }
 
-export function createPolicyManifest(root: string, decisions: Iterable<PolicyDecision>, policy = loadPolicy(root)): PolicyManifest {
+export function createPolicyManifest(root: string, decisions: Iterable<PolicyDecision>, policy = loadPolicy(root), known?: ReadonlyMap<string, PathAllocation>): PolicyManifest {
   const manifest: PolicyManifest = {kind: 'policy-manifest', version: 1, sources: policy.sources, entries: [], rebuilds: []};
   const contracts = new Map<string, RebuildContract>();
   for (const decision of decisions) {
-    const allocation = pathAllocation(root, decision.path, decision.action !== 'omit');
+    const allocation = pathAllocation(root, decision.path, decision.action !== 'omit', known);
     const entry: PolicyManifestEntry = {path: decision.path, kind: decision.kind, action: decision.action, source: decision.source, reason: decision.reason, ...allocation};
     if (decision.action === 'rebuild') {
       if (decision.kind !== 'file' && decision.kind !== 'directory') throw new Error('Rebuild paths must be regular files or directories');

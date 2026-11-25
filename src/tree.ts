@@ -5,7 +5,8 @@ import { Store, assertName } from './store.ts';
 import { assertContainedLink, inside, relocateText, scrubJson, scrubText } from './paths.ts';
 import type { FileNode, TreeNode } from './types.ts';
 import { snapshotFile, restoreFile } from './file-stream.ts';
-import { loadPolicy, createPolicyManifest, pathAllocation, type PolicyDecision, type PolicyManifest, type PolicyKind } from './policy.ts';
+import { sameFileStat, type SourceStatCache } from './stat-cache.ts';
+import { loadPolicy, createPolicyManifest, pathAllocation, type PolicyDecision, type PolicyManifest, type PolicyKind, type PathAllocation } from './policy.ts';
 
 const excludedDirectories = new Set(['.git', 'node_modules', '.agenti', '__pycache__']);
 const excludedFiles = new Set(['auth.json', 'credentials.json', '.DS_Store', 'session.lock']);
@@ -87,18 +88,23 @@ export function planTree(root: string, largeFileBytes: number, scope: 'workspace
     largeFiles: files.filter(file => file.bytes >= largeFileBytes)};
 }
 
-export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[]; policyManifest?:PolicyManifest }, scope: TreeScope = 'workspace', include?: (path:string)=>boolean): string {
+export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[]; policyManifest?:PolicyManifest }, scope: TreeScope = 'workspace', include?: (path:string)=>boolean, cache?: SourceStatCache): string {
   const absoluteRoot = resolve(root);
   const selected = selectedPaths(absoluteRoot, scope);
   const policy=scope==='workspace'?loadPolicy(absoluteRoot):undefined;
   const decisions:PolicyDecision[]=[];
+  const key = cache?.tree(absoluteRoot,scope,policy?.sources ?? []);
+  const allocations = policy && !include ? new Map<string, PathAllocation>() : undefined;
   const visit = (directory: string): string => {
     const entries: TreeNode['entries'] = [];
     for (const name of readdirSync(directory).sort()) {
       const path = join(directory, name);
       const local = relative(absoluteRoot, path).split('\\').join('/');
       if (include && !include(local)) continue;
-      const before = lstatSync(path);
+      const before = lstatSync(path, {bigint:true});
+      if (allocations && before.isFile()) {
+        allocations.set(local,{logicalBytes:Number(before.size),physicalBytes:Number(before.blocks)*512,files:1});
+      }
       const reason=exclusionReason(name,scope)??(selected&&!selected.has(local)?'git-selection':undefined);
       if(policy){
         const kind:PolicyKind=before.isSymbolicLink()?'link':before.isDirectory()?'directory':before.isFile()?'file':'special';
@@ -115,15 +121,25 @@ export function snapshotTree(store: Store, root: string, report: { count: number
       } else if (before.isDirectory()) {
         entries.push({ name, kind: 'tree', id: visit(path) });
       } else if (before.isFile()) {
-        const file = snapshotFile(store, path, report, {json: /\.(json|jsonl|ndjson)$/i.test(name), gitConfig: scope === 'git' && name.startsWith('config')});
-        entries.push({name, kind: 'file', id: store.putJson(file)});
+        let id = key && cache?.reuse(key,local,before,report);
+        if (id) {
+          if (!sameFileStat(before,lstatSync(path,{bigint:true}))) throw new Error(`File changed during capture ${path}`);
+        } else {
+          const observed = Date.now();
+          const prior = report.count;
+          const file = snapshotFile(store, path, report, {json: /\.(json|jsonl|ndjson)$/i.test(name),
+            gitConfig: scope === 'git' && name.startsWith('config'), expected:before, io:cache?.stats});
+          id = store.putJson(file);
+          if (key) cache?.captured(key,local,before,id,file,report.count-prior,observed);
+        }
+        entries.push({name, kind:'file', id});
       } else throw new Error(`Unsupported file type ${local}`);
     }
     return store.putJson({ kind: 'tree', mode:statSync(directory).mode & 0o777, entries } satisfies TreeNode);
   };
   const tree=visit(absoluteRoot);
   if(policy && !include){
-    const manifest=createPolicyManifest(absoluteRoot,decisions,policy);
+    const manifest=createPolicyManifest(absoluteRoot,decisions,policy,allocations);
     for(const contract of manifest.rebuilds)for(const lock of contract.locks){
       const decision=decisions.find(entry=>entry.path===lock.path);
       if(!decision||decision.action!=='keep')throw new Error(`Rebuild lock must be kept in the image ${lock.path}`);
@@ -133,7 +149,7 @@ export function snapshotTree(store: Store, root: string, report: { count: number
   return tree;
 }
 
-export function snapshotGit(store: Store, workspace: string, report: { count: number; excluded: string[] }): string | undefined {
+export function snapshotGit(store: Store, workspace: string, report: { count: number; excluded: string[] }, cache?: SourceStatCache): string | undefined {
   if (!existsSync(join(workspace, '.git'))) return undefined;
   const decision=loadPolicy(workspace).decide('.git','directory','git-metadata-separate');
   if(decision.explicit&&decision.action==='omit')return undefined;
@@ -142,9 +158,9 @@ export function snapshotGit(store: Store, workspace: string, report: { count: nu
   const directory = git('rev-parse', '--absolute-git-dir');
   const common = resolve(workspace, git('rev-parse', '--git-common-dir'));
   if (existsSync(join(common, 'objects/info/alternates'))) throw new Error('Git alternate object stores must be made self-contained before capture');
-  const first = snapshotTree(store, common, report, 'git');
+  const first = snapshotTree(store, common, report, 'git', undefined, cache);
   if (realpathSync(common) === realpathSync(directory)) return first;
-  const local = snapshotTree(store, directory, report, 'git');
+  const local = snapshotTree(store, directory, report, 'git', undefined, cache);
   const merged = new Map(store.json<TreeNode>(first).entries.map(entry => [entry.name, entry]));
   for (const entry of store.json<TreeNode>(local).entries) merged.set(entry.name, entry);
   return store.putJson({ kind: 'tree', mode:statSync(directory).mode & 0o777, entries: [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')) } satisfies TreeNode);

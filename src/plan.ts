@@ -2,6 +2,7 @@ import { planTree, snapshotTree } from './tree.ts';
 import { Store, canonical } from './store.ts';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { withSourceStatCache, type StatCacheStats } from './stat-cache.ts';
 
 function treeSummary(tree: ReturnType<typeof planTree>) {
   return {root: tree.root, files: tree.files.length, selectedBytes: tree.selectedBytes,
@@ -14,6 +15,7 @@ export interface PlanOptions {
   resources?: string;
   largeFileBytes?: number;
   estimateCAS?: boolean;
+  statCache?: boolean;
   store?: string;
 }
 
@@ -24,6 +26,7 @@ export function planWorkspace(options: PlanOptions) {
   const workspace = planTree(options.workspace, largeFileBytes, 'workspace');
   const resources = options.resources ? planTree(options.resources, largeFileBytes, 'resources') : undefined;
   let cas: {method:string;bytes:number|null;objects?:number;scope:string}={method:'metadata-only',bytes:null,scope:'Run --estimate-cas for a sanitized CDC scan against --store; workspace/resource objects only'};
+  let statCache: StatCacheStats | undefined;
   if(options.estimateCAS){
     let bytes=0,objects=0;
     const seen=new Set<string>();
@@ -37,8 +40,11 @@ export function planWorkspace(options: PlanOptions) {
       return id;
     };
     store.putJson=value=>store.put(Buffer.from(canonical(value)));
-    snapshotTree(store,options.workspace,{count:0,excluded:[]});
-    if(options.resources)snapshotTree(store,options.resources,{count:0,excluded:[]},'resources');
+    statCache = withSourceStatCache(store,options.statCache === false || !options.store ? 'off' : 'estimate', cache => {
+      snapshotTree(store,options.workspace,{count:0,excluded:[]},'workspace',undefined,cache);
+      if(options.resources)snapshotTree(store,options.resources,{count:0,excluded:[]},'resources',undefined,cache);
+      return cache.stats;
+    });
     cas={method:'sanitized-cdc-scan',bytes,objects,scope:'Additional unique workspace/resource tree and file objects; native/Git/policy image overhead separate'};
   }
   return {
@@ -48,7 +54,7 @@ export function planWorkspace(options: PlanOptions) {
     byteScope: 'Selected workspace/resource logical file bytes; Git metadata and native session objects are captured separately',
     captureFileIO: 'Capture/restore stream payloads; CDC chunks are bounded at 4MiB. Review policy declarations before saving.',
     excludedDirectoryContents: 'Allocation statistics inspect metadata without opening omitted payloads; allocationIncomplete marks inaccessible omitted subtrees',
-    estimatedAdditionalCAS:cas,
+    estimatedAdditionalCAS:cas, ...(statCache ? {statCache} : {}),
     summary: {workspace: treeSummary(workspace), ...(resources ? {resources: treeSummary(resources)} : {})},
     workspace,
     ...(resources ? {resources} : {}),
