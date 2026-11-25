@@ -36,7 +36,11 @@ export function loadTail(path:string, baseStamp:string, expectedDigest:string):T
   const encoded = readSizedFile(path,size);
   if (encoded[64] !== 10 || encoded.toString('ascii',0,64) !== expectedDigest || expectedDigest !== hash(encoded.subarray(65)))
     throw new Error('Graph tail checksum mismatch');
-  const data:Tail = JSON.parse(encoded.toString('utf8',65));
+  return parseTail(encoded.subarray(65),baseStamp);
+}
+
+export function parseTail(body:Buffer, baseStamp:string):Tail {
+  const data:Tail = JSON.parse(body.toString('utf8'));
   if (data.baseStamp !== baseStamp) throw new Error('Graph tail base stamp mismatch');
   if (!Array.isArray(data.graphs) || !data.graphs.length || data.graphs.length>maxGraphs || !Array.isArray(data.objects))
     throw new Error('Invalid graph tail');
@@ -44,8 +48,8 @@ export function loadTail(path:string, baseStamp:string, expectedDigest:string):T
 }
 
 /** Larger updates use the complete SQLite transaction. */
-export function writeTail(root:string, baseStamp:string, prior:Tail|undefined, delta:GraphDelta,
-  source:(id:string)=>string, stamp:(path:string)=>string, hasCopy:(id:string)=>boolean):string|undefined {
+export function encodeTail(baseStamp:string, prior:Tail|undefined, delta:GraphDelta,
+  source:(id:string)=>string, stamp:(path:string)=>string, hasCopy:(id:string)=>boolean):Buffer|undefined {
   if (!delta.base || delta.added.size>128 || (prior?.graphs.length ?? 0)>=maxGraphs) return;
   const roles:RoleRows = [];
   let metadataBytes = 0;
@@ -72,6 +76,10 @@ export function writeTail(root:string, baseStamp:string, prior:Tail|undefined, d
   }
   const body=Buffer.from(JSON.stringify(data));
   if (body.length+65>limit) return;
+  return body;
+}
+
+export function writeTail(root:string, body:Buffer):string {
   const digest=hash(body);
   const final=join(root,tailName+'.'+digest), temp=final+'.'+randomUUID()+'.tmp';
   const fd=openSync(temp,'wx',0o600);

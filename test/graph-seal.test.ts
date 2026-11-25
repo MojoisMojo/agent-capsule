@@ -1,5 +1,5 @@
 import {afterEach,expect,test} from 'bun:test';
-import {appendFileSync,existsSync,mkdtempSync,readFileSync,renameSync,rmSync,statSync,writeFileSync} from 'node:fs';
+import {appendFileSync,closeSync,existsSync,openSync,readdirSync,writeSync,mkdtempSync,readFileSync,renameSync,rmSync,statSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -11,12 +11,14 @@ import {withStoreActivity} from '../src/store-activity.ts';
 
 const clean: string[] = [];
 afterEach(()=>{ for (const dir of clean.splice(0)) rmSync(dir,{recursive:true,force:true}); });
-function fixture() {
+function fixture(large = false) {
   const root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(),'seal-'));
   clean.push(root);
   const source=new Store(join(root,'source')), remote=new Store(join(root,'server')), replica=new Store(join(root,'replica'));
   const bytes=Buffer.from('verified durable contents'), blob=source.put(bytes);
-  const file=source.putJson({kind:'file',mode:0o644,chunks:[blob]});
+  const chunks=[blob];
+  if (large) for(let i=0;i<8;i++) chunks.push(source.put(Buffer.alloc(4*1024*1024,i)));
+  const file=source.putJson({kind:'file',mode:0o644,chunks});
   const tree=source.putJson({kind:'tree',entries:[{kind:'file',name:'code',id:file}]});
   const header=source.putJson({}),native=source.put(Buffer.from('{"type":"session","id":"s","version":3}\n'));
   function checkpoint(parent?: string,note='seed') {
@@ -229,4 +231,63 @@ test('process death on either side of the tail marker switch preserves the prior
     expect(collectStore(s).orphanObjects).toBe(0);
     expect(s.readRef('main')).toBe(next);
   }
+});
+
+test('large graph journals recover interrupted appends, detect bit changes and rotate into SQLite', () => {
+  const f=fixture(true), s=f.source;
+  s.publish('main',f.first,null);
+  const journalFile=()=>join(s.root,readdirSync(s.root).find(name=>name.startsWith('.graph-v1.journal.'))!);
+  const original=journalFile();
+  const prior=f.checkpoint(f.first,'previously committed child');
+  s.publish('main',prior,f.first);
+  const next=f.checkpoint(prior,'second delta carrying new bytes');
+  const script=join(f.root,'interrupt-journal.cjs');
+  writeFileSync(script,`
+    const fs=require('node:fs'), write=fs.writeSync, flush=fs.fdatasyncSync;
+    const point=process.argv[3];
+    fs.writeSync=function(fd,b,offset,len,pos){
+      if (point==='body' && ArrayBuffer.isView(b) && len===68 && b.readUInt32LE()>0) process.kill(process.pid,'SIGKILL');
+      return write.apply(this,arguments);
+    };
+    fs.fdatasyncSync=function(fd) {
+      const result=flush(fd);
+      if(point==='flushed')process.kill(process.pid,'SIGKILL');
+      return result;
+    };
+    require('node:module').syncBuiltinESMExports();
+    (async()=>{const {Store}=await import(process.argv[2]);new Store(process.argv[4]).publish('main',process.argv[5],process.argv[6]);})();
+  `);
+  for (const point of ['body','flushed']) {
+    const child=spawnSync(process.env.AGENT_GO_NODE24 ?? process.execPath,
+      [...(process.env.AGENT_GO_NODE24?['--experimental-transform-types']:[]),script,
+        resolve(import.meta.dir,'../src/store.ts'),point,s.root,next,prior],
+      {encoding:'utf8',timeout:10000});
+    expect({signal:child.signal,error:child.signal==='SIGKILL'?'':child.stderr}).toEqual({signal:'SIGKILL',error:''});
+    expect(s.readRef('main')).toBe(prior);
+    expect(hasVerifiedGraph(s,prior)).toBe(true);
+    expect(hasVerifiedGraph(s,next)).toBe(point==='flushed');
+  }
+  s.publish('main',next,prior);
+  const path=s.objectPath(s.image(next).view.messages[0]), bytes=readFileSync(path);
+  rmSync(path);
+  expect(readFileSync(s.verifiedPath(s.image(next).view.messages[0]))).toEqual(bytes);
+
+  // A torn or changed newest frame cannot attest to the child. Previous frames
+  // still attest to the parent and its repair bytes. The next writer consolidates.
+  const content=readFileSync(original);
+  const secondFrame=68+content.readUInt32LE();
+  const fd=openSync(original,'r+');
+  try {writeSync(fd,Buffer.from([content[secondFrame+68]^1]),0,1,secondFrame+68);}
+  finally {closeSync(fd);}
+  expect(hasVerifiedGraph(s,next)).toBe(false);
+  expect(hasVerifiedGraph(s,prior)).toBe(true);
+  expect(s.fsck().valid).toBe(false);
+  verifiedGraph(s,next);
+  expect(journalFile()).not.toBe(original);
+  expect(existsSync(original)).toBe(false);
+  expect(hasVerifiedGraph(s,prior)).toBe(true);
+  expect(hasVerifiedGraph(s,next)).toBe(true);
+  expect(s.fsck().valid).toBe(true);
+  collectStore(s);
+  expect(readdirSync(s.root).some(name=>name.startsWith('.graph-v1.journal.'))).toBe(false);
 });

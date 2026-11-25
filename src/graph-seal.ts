@@ -5,7 +5,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, constants, fstatSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readSync,
   renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import {loadTail, tailName, TailReader, writeTail, type Tail} from './graph-tail.ts';
+import {appendJournal,createJournal,journalPath,readJournal,type Journal} from './graph-journal.ts';
+import {encodeTail, loadTail, tailName, TailReader, writeTail, type Tail} from './graph-tail.ts';
 import { DatabaseSync } from './sqlite.ts';
 
 export interface VerifiedGraph {
@@ -25,7 +26,7 @@ function fileStamp(path: string): string {
 }
 const database = (root: string) => join(root, '.graph-v1.sqlite');
 const marker = (root: string) => join(root, '.graph-v1.stamp');
-const connections = new Map<string, { stamp:string; sql:SqlSealReader; revision:string; view:SealReader }>();
+const connections = new Map<string, { stamp:string; sql:SqlSealReader; revision:string; view:SealReader; journal?:Journal }>();
 const hierarchy = 'WITH RECURSIVE chain(id) AS (SELECT ? UNION ALL SELECT g.base FROM roots g JOIN chain c ON c.id=g.id WHERE g.base IS NOT NULL)';
 function forget(root: string) {
   const existing = connections.get(root);
@@ -34,7 +35,7 @@ function forget(root: string) {
   if (existing) connections.delete(root);
 }
 function tailFiles(root:string):string[] {
-  try { return readdirSync(root).filter(name=>/^\.graph-v1\.tail\.[a-f0-9]{64}(?:\.[a-f0-9-]{36}\.tmp)?$/.test(name)); }
+  try { return readdirSync(root).filter(name=>/^\.graph-v1\.tail\.[a-f0-9]{64}(?:\.[a-f0-9-]{36}\.tmp)?$/.test(name) || /^\.graph-v1\.journal\.[a-f0-9]{32}$/.test(name)); }
   catch (error) { if ((error as NodeJS.ErrnoException).code==='ENOENT') return []; throw error; }
 }
 export function graphSealBytes(root: string) {
@@ -189,7 +190,7 @@ function hashFile(path: string) {
 export function readSeal(root: string): SealReader | undefined {
   try {
     const stamp = fileStamp(database(root));
-    let digest:string|undefined;
+    let digest:string|undefined, epoch:string|undefined;
     const fd=openSync(marker(root),constants.O_RDONLY|(constants.O_NOFOLLOW ?? 0));
     try {
       const st=fstatSync(fd,{bigint:true});
@@ -212,16 +213,24 @@ export function readSeal(root: string): SealReader | undefined {
         if (alias.dev!==st.dev || alias.ino!==st.ino) return;
       } else {
         const [expected, legacyDigest, extra]=prefix.toString('utf8').split('\n');
-        if (expected!==stamp || extra!==undefined || (legacyDigest!==undefined && !/^[a-f0-9]{64}$/.test(legacyDigest))) return;
-        digest=legacyDigest;
+        if (expected!==stamp || extra!==undefined) return;
+        if (legacyDigest?.startsWith('journal1/')) {
+          epoch=legacyDigest.slice(9);
+          if (!/^[a-f0-9]{32}$/.test(epoch)) return;
+        } else {
+          if (legacyDigest!==undefined && !/^[a-f0-9]{64}$/.test(legacyDigest)) return;
+          digest=legacyDigest;
+        }
       }
     } finally {closeSync(fd);}
-    const file=digest ? join(root,tailName+'.'+digest) : undefined;
-    const revision=file ? stamp+'/'+digest+'/'+fileStamp(file) : stamp;
+    const file=epoch ? journalPath(root,epoch) : digest ? join(root,tailName+'.'+digest) : undefined;
+    const key=stamp+'/'+(epoch ?? digest)+'/';
+    const revision=file ? key+fileStamp(file) : stamp;
     const cached=connections.get(root);
     if (cached?.revision===revision) return cached.view;
-    const tail=file ? loadTail(file,stamp,digest!) : undefined;
-    if (file && revision!==stamp+'/'+digest+'/'+fileStamp(file)) return;
+    const journal=epoch ? readJournal(root,epoch,stamp) : undefined;
+    const tail=journal ? journal.tail : file ? loadTail(file,stamp,digest!) : undefined;
+    if (file && revision!==key+fileStamp(file)) return;
     let sql=cached?.stamp===stamp ? cached.sql : undefined;
     if (!sql) {
       const db=new DatabaseSync(database(root));
@@ -230,9 +239,9 @@ export function readSeal(root: string): SealReader | undefined {
         sql=new SqlSealReader(db);
       } catch(error) {db.close();throw error;}
     }
-    const view=tail ? new TailReader(sql,tail,digest!,fileStamp) : sql;
+    const view=tail ? new TailReader(sql,tail,(journal?.digest ?? digest)!,fileStamp) : sql;
     if (!cached && connections.size>=16) forget(connections.keys().next().value!);
-    connections.set(root,{stamp,revision,sql,view});
+    connections.set(root,{stamp,revision,sql,view,journal});
     return view;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code==='ENOENT' || (error instanceof Error && /^(Graph tail|Invalid graph tail)/.test(error.message))) return;
@@ -246,6 +255,7 @@ export function inspectGraphSeal(root: string) {
     const proof = readSeal(root);
     if (!proof) return {status:'changed',bytes,objects:0,errors:['Verified graph seal changed; revalidate the store']};
     const result = proof.audit();
+    if (connections.get(root)?.journal?.damaged) result.errors.push('Damaged graph journal frame');
     return { status:result.errors.length?'corrupt':'verified', bytes, ...result };
   } catch (error:any) {
     if (error.code==='ENOENT') return {status:'absent',bytes:0,objects:0,errors:[]};
@@ -316,11 +326,14 @@ export function sealDelta(root: string, delta: GraphDelta, source: (id: string)=
     if (valid?.graph(delta.root)) return;
     if (delta.base && !valid?.graph(delta.base)) throw new Error('Verified graph base changed, retry the operation');
     const tail=valid instanceof TailReader ? valid.tail : undefined;
-    const previous=valid instanceof TailReader ? valid.digest : undefined;
+    const journal=valid ? connections.get(root)?.journal : undefined;
+    const previous=!journal && valid instanceof TailReader ? valid.digest : undefined;
     if (valid && delta.base) {
       const stamp=fileStamp(database(root));
-      const digest=writeTail(root,stamp,tail,delta,source,fileStamp,id=>valid.hasCopy(id));
-      if (digest) {
+      const body=encodeTail(stamp,tail,delta,source,fileStamp,id=>valid.hasCopy(id));
+      if (body && journal && appendJournal(root,journal,body)) return;
+      if (body && !journal) {
+        const digest=writeTail(root,body);
         publishStamp(root,stamp,true,join(root,tailName+'.'+digest));
         if (previous && previous!==digest) rmSync(join(root,tailName+'.'+previous),{force:true});
         return;
@@ -351,7 +364,11 @@ export function sealDelta(root: string, delta: GraphDelta, source: (id: string)=
       db.prepare('INSERT INTO roots VALUES(?,?,?)').run(delta.root,delta.base??null,delta.size);
       db.exec('COMMIT');
     } finally { db.close(); }
-    publishStamp(root,fileStamp(database(root)),!!tail);
+    const stamp=fileStamp(database(root));
+    // Bound the two-MiB reservation to at most 1/16 of the verified database.
+    const epoch=statSync(database(root)).size>=32*1024*1024 ? createJournal(root) : undefined;
+    publishStamp(root,epoch ? stamp+'\njournal1/'+epoch : stamp,!!(epoch || tail || journal));
+    if (journal) rmSync(journalPath(root,journal.epoch),{force:true});
     if (previous) rmSync(join(root,tailName+'.'+previous),{force:true});
   } finally { guard.close(); }
 }
