@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, constants, fstatSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readSync,
   renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import {appendJournal,createJournal,journalPath,readJournal,type Journal} from './graph-journal.ts';
+import {appendJournal,createJournal,flushJournal,journalPath,journalStillEndsAt,readJournal,type Journal} from './graph-journal.ts';
 import {encodeTail, loadTail, tailName, TailReader, writeTail, type Tail} from './graph-tail.ts';
 import { DatabaseSync } from './sqlite.ts';
 
@@ -27,6 +27,11 @@ function fileStamp(path: string): string {
 const database = (root: string) => join(root, '.graph-v1.sqlite');
 const marker = (root: string) => join(root, '.graph-v1.stamp');
 const connections = new Map<string, { stamp:string; sql:SqlSealReader; revision:string; view:SealReader; journal?:Journal }>();
+const localFlushes = new Map<string,{epoch:string; digest:string}>();
+function rememberFlush(root:string, epoch:string, digest:string) {
+  if (localFlushes.size>=16) localFlushes.delete(localFlushes.keys().next().value!);
+  localFlushes.set(root,{epoch,digest});
+}
 const hierarchy = 'WITH RECURSIVE chain(id) AS (SELECT ? UNION ALL SELECT g.base FROM roots g JOIN chain c ON c.id=g.id WHERE g.base IS NOT NULL)';
 function forget(root: string) {
   const existing = connections.get(root);
@@ -48,6 +53,7 @@ export function graphSealBytes(root: string) {
 }
 export function discardGraphSeal(root: string) {
   forget(root);
+  localFlushes.delete(root);
   rmSync(marker(root), { force: true });
   for (const file of tailFiles(root)) rmSync(join(root,file),{force:true});
   for (const suffix of ['', '-journal', '-shm', '-wal']) rmSync(database(root) + suffix, { force: true });
@@ -227,7 +233,7 @@ export function readSeal(root: string): SealReader | undefined {
     const key=stamp+'/'+(epoch ?? digest)+'/';
     const revision=file ? key+fileStamp(file) : stamp;
     const cached=connections.get(root);
-    if (cached?.revision===revision) return cached.view;
+    if (cached?.revision===revision && (!cached.journal || journalStillEndsAt(root,cached.journal))) return cached.view;
     const journal=epoch ? readJournal(root,epoch,stamp) : undefined;
     const tail=journal ? journal.tail : file ? loadTail(file,stamp,digest!) : undefined;
     if (file && revision!==key+fileStamp(file)) return;
@@ -248,6 +254,17 @@ export function readSeal(root: string): SealReader | undefined {
     throw error;
   }
 }
+export function confirmJournalRef(root:string, image:string) {
+  const proof=readSeal(root);
+  const state=connections.get(root)?.journal;
+  if (!(proof instanceof TailReader) || !state?.tail || !state.digest ||
+      !state.tail.graphs.some(graph=>graph.root===image)) return;
+  const local=localFlushes.get(root);
+  if (local?.epoch===state.epoch && local.digest===state.digest) return;
+  flushJournal(root,state.epoch);
+  rememberFlush(root,state.epoch,state.digest);
+}
+
 export function inspectGraphSeal(root: string) {
   try {
     statSync(database(root));
@@ -331,7 +348,10 @@ export function sealDelta(root: string, delta: GraphDelta, source: (id: string)=
     if (valid && delta.base) {
       const stamp=fileStamp(database(root));
       const body=encodeTail(stamp,tail,delta,source,fileStamp,id=>valid.hasCopy(id));
-      if (body && journal && appendJournal(root,journal,body)) return;
+      if (body && journal && appendJournal(root,journal,body)) {
+        rememberFlush(root,journal.epoch,createHash('sha256').update(body).digest('hex'));
+        return;
+      }
       if (body && !journal) {
         const digest=writeTail(root,body);
         publishStamp(root,stamp,true,join(root,tailName+'.'+digest));

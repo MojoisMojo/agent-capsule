@@ -50,6 +50,18 @@ function writeAt(fd:number, bytes:Buffer, offset:number) {
   }
 }
 
+/** Size and inode stay fixed. Two writers on a coarse-clock volume can also
+ * share an mtime/ctime. A cached tail must still end at the first blank header. */
+export function journalStillEndsAt(root:string, journal:Journal):boolean {
+  if (journal.damaged) return false;
+  const fd=openSync(journalPath(root,journal.epoch),constants.O_RDONLY|constants.O_NOFOLLOW);
+  try {
+    const header=Buffer.allocUnsafe(headerBytes);
+    readAt(fd,header,journal.end);
+    return header.equals(empty);
+  } finally {closeSync(fd);}
+}
+
 export function readJournal(root:string, epoch:string, baseStamp:string):Journal {
   const fd=openSync(journalPath(root,epoch),constants.O_RDONLY|constants.O_NOFOLLOW);
   const state:Journal={epoch,end:0};
@@ -61,7 +73,7 @@ export function readJournal(root:string, epoch:string, baseStamp:string):Journal
       readAt(fd,header,state.end);
       if (header.equals(empty)) break;
       const size=header.readUInt32LE(), digest=header.subarray(4,36);
-      if (!size || size>1024*1024 || state.end+headerBytes+size>capacity ||
+      if (!size || size>1024*1024 || state.end+2*headerBytes+size>capacity ||
           !checksum(epoch,state.end,header.subarray(0,36)).equals(header.subarray(36))) {
         state.damaged=true;
         break;
@@ -76,6 +88,13 @@ export function readJournal(root:string, epoch:string, baseStamp:string):Journal
     if (last) state.tail=parseTail(last,baseStamp);
     return state;
   } finally { closeSync(fd); }
+}
+
+/** A previous writer may have died after the header write and before its flush.
+ * Confirm such a frame before a different writer publishes a named ref. */
+export function flushJournal(root:string, epoch:string) {
+  const fd=openSync(journalPath(root,epoch),constants.O_RDWR|constants.O_NOFOLLOW);
+  try {fdatasyncSync(fd);} finally {closeSync(fd);}
 }
 
 export function appendJournal(root:string, journal:Journal, body:Buffer):boolean {

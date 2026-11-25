@@ -1,5 +1,5 @@
 import {hasVerifiedGraph, verifiedGraph} from './distribution.ts';
-import {readSeal,inspectGraphSeal} from './graph-seal.ts';
+import {confirmJournalRef,readSeal,inspectGraphSeal} from './graph-seal.ts';
 import {withStoreActivity} from './store-activity.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, renameSync, openSync, closeSync, readSync, writeSync, fstatSync, statSync, readdirSync } from 'node:fs';
@@ -227,6 +227,7 @@ export class Store {
         if (expected !== undefined && this.readRef(name) !== expected) throw new Error('Ref changed concurrently');
         writeFileSync(temp, `${id}\n`, {flag:'wx', mode:0o600});
         insert();
+        confirmJournalRef(this.root,id);
         renameSync(temp, join(directory, name));
       } finally {
         if (existsSync(temp)) unlinkSync(temp);

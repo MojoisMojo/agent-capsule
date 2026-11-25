@@ -250,6 +250,7 @@ test('large graph journals recover interrupted appends, detect bit changes and r
       return write.apply(this,arguments);
     };
     fs.fdatasyncSync=function(fd) {
+      if(point==='beforeflush')process.kill(process.pid,'SIGKILL');
       const result=flush(fd);
       if(point==='flushed')process.kill(process.pid,'SIGKILL');
       return result;
@@ -257,7 +258,7 @@ test('large graph journals recover interrupted appends, detect bit changes and r
     require('node:module').syncBuiltinESMExports();
     (async()=>{const {Store}=await import(process.argv[2]);new Store(process.argv[4]).publish('main',process.argv[5],process.argv[6]);})();
   `);
-  for (const point of ['body','flushed']) {
+  for (const point of ['body','beforeflush','flushed']) {
     const child=spawnSync(process.env.AGENT_GO_NODE24 ?? process.execPath,
       [...(process.env.AGENT_GO_NODE24?['--experimental-transform-types']:[]),script,
         resolve(import.meta.dir,'../src/store.ts'),point,s.root,next,prior],
@@ -265,7 +266,9 @@ test('large graph journals recover interrupted appends, detect bit changes and r
     expect({signal:child.signal,error:child.signal==='SIGKILL'?'':child.stderr}).toEqual({signal:'SIGKILL',error:''});
     expect(s.readRef('main')).toBe(prior);
     expect(hasVerifiedGraph(s,prior)).toBe(true);
-    expect(hasVerifiedGraph(s,next)).toBe(point==='flushed');
+    expect(hasVerifiedGraph(s,next)).toBe(point!=='body');
+    // The retry that flushes an already visible frame holds the named ref lock.
+    if (point==='flushed') expect(s.unlock('main').removed).toBe(true);
   }
   s.publish('main',next,prior);
   const path=s.objectPath(s.image(next).view.messages[0]), bytes=readFileSync(path);
@@ -290,4 +293,35 @@ test('large graph journals recover interrupted appends, detect bit changes and r
   expect(s.fsck().valid).toBe(true);
   collectStore(s);
   expect(readdirSync(s.root).some(name=>name.startsWith('.graph-v1.journal.'))).toBe(false);
+});
+
+test('a cached reader observes another journal publisher even with identical file timestamps', () => {
+  const f=fixture(true), s=f.source;
+  s.publish('main',f.first,null);
+  const next=f.checkpoint(f.first,'published from a separate process');
+  const script=join(f.root,'coarse-clock.cjs');
+  writeFileSync(script,`
+    const fs=require('node:fs'), stat=fs.statSync, cp=require('node:child_process');
+    fs.statSync=function(path,options) {
+      const s=stat.apply(this,arguments);
+      if (options?.bigint && String(path).includes('.graph-v1.journal.')) s.mtimeNs=s.ctimeNs=1n;
+      return s;
+    };
+    require('node:module').syncBuiltinESMExports();
+    (async()=>{
+      const [mode,api,path,first,next]=process.argv.slice(2);
+      const {Store}=await import(api+'/store.ts');
+      const {hasVerifiedGraph}=await import(api+'/distribution.ts');
+      const store=new Store(path);
+      if(mode==='writer'){store.publish('main',next,first);return;}
+      if(!hasVerifiedGraph(store,first)||hasVerifiedGraph(store,next))throw Error('Expected only base');
+      cp.execFileSync(process.execPath,[...process.execArgv,__filename,'writer',api,path,first,next]);
+      if(!hasVerifiedGraph(store,next))throw Error('Peer commit hidden by coarse journal clock');
+    })();
+  `);
+  const result=spawnSync(process.env.AGENT_GO_NODE24 ?? process.execPath,
+    [...(process.env.AGENT_GO_NODE24?['--experimental-transform-types']:[]),script,'reader',
+      resolve(import.meta.dir,'../src'),s.root,f.first,next],{encoding:'utf8',timeout:15000});
+  expect({code:result.status,error:result.status===0?'':result.stderr}).toEqual({code:0,error:''});
+  expect(s.readRef('main')).toBe(next);
 });
