@@ -129,6 +129,9 @@ function savePrepared(store: Store, options: CaptureOptions, prepare: PrepareSes
 // v1 records the allocation observed at the first capture of a recovery contract.
 // A filesystem can reserve or release extents after close, without changing a file.
 function savePolicy(store: Store, manifest: PolicyManifest, previous?: Image): string {
+  const bytes = Buffer.from(canonical(manifest));
+  const current = createHash('sha256').update(bytes).digest('hex');
+  if (previous?.policy === current) return previous.policy;
   if (previous?.policy) {
     const old = store.json<PolicyManifest>(previous.policy);
     if (old.entries.length === manifest.entries.length) {
@@ -139,7 +142,7 @@ function savePolicy(store: Store, manifest: PolicyManifest, previous?: Image): s
       if (digest === previous.policy) return previous.policy;
     }
   }
-  return store.putJson(manifest);
+  return store.put(bytes);
 }
 
 function savePreparedActive(store: Store, options: CaptureOptions, cache: SourceStatCache, prepare: PrepareSession, verify: () => void) {
@@ -195,7 +198,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   verifyAlias();
   const previous = expected && mode==='full' ? store.image(expected) : undefined;
   const policy = reused ? reused.image.policy : report.policyManifest
-    ? savePolicy(store, report.policyManifest, previous?.workspace === workspaceId && previous.cwd === cwd ? previous : undefined)
+    ? savePolicy(store, report.policyManifest, previous?.cwd === cwd ? previous : undefined)
     : undefined;
   const image: Image = {
     ...(externalServices?.length ? {externalServices} : {}),

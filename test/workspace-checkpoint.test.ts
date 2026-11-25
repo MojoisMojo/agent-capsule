@@ -97,11 +97,15 @@ test('a previous v1 allocation sample survives a verified full scan until the re
   const historical = f.store.putJson({...image, policy: f.store.putJson(policy)});
   f.store.publish('current', historical, original.image);
   expect(f.save({statCache:false}).image).toBe(historical);
+  writeFileSync(f.text, 'UVWXYZ');
+  const edit = f.save({statCache:false}).image;
+  expect(f.store.image(edit).workspace).not.toBe(image.workspace);
+  expect(f.store.image(edit).policy).toBe(f.store.image(historical).policy);
 
   // Same tree and size, different decision metadata must start a new generation.
   file.reason += ' (previous rule)';
   const different = f.store.putJson({...image, policy: f.store.putJson(policy)});
-  f.store.publish('current', different, historical);
+  f.store.publish('current', different, edit);
   const result = f.save({statCache:false});
   expect(result.image).not.toBe(different);
   expect(f.store.image(result.image).policy).toBe(image.policy);
