@@ -75,6 +75,28 @@ test('same-tick observations are rehashed, and an equal-length edit retaining it
   expect(readFileSync(join(restored.workspace,'value'),'utf8')).toBe('new!');
 });
 
+test('a recent edit does not journal a permanently unusable source row',async()=>{
+  const f=fixture();
+  const path=join(f.workspace,'value');
+  writeFileSync(join(f.workspace,'.agentgoignore'),'unused\n'); // use the per-file cache
+  writeFileSync(path,'old!');
+  await Bun.sleep(1100); f.save();
+  const db=new DatabaseSync(join(f.store.root,'.source-stat-cache-v1.sqlite'));
+  try {
+    const row=()=>db.prepare("SELECT file_node_sha256 FROM stat_cache WHERE relative_path='value'").get()?.file_node_sha256;
+    const old=row(); expect(old).toBeString();
+    writeFileSync(path,'new!');
+    const changed=f.save();
+    expect(row()).toBe(old);
+    expect(changed.statCache.sourceBytesRead).toBeGreaterThan(0);
+    expect(f.save().image).toBe(changed.image);
+    await Bun.sleep(1100);
+    expect(f.save().image).toBe(changed.image);
+    expect(row()).not.toBe(old);
+    expect(f.save().statCache.sourceBytesRead).toBe(0);
+  } finally {db.close();}
+});
+
 test('policy content and mode changes invalidate the source observation',async()=>{
   const f=fixture(),path=join(f.workspace,'script');
   writeFileSync(path,'echo ok\n',{mode:0o644});

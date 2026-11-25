@@ -8,7 +8,7 @@ import { captureSessionSpool } from '../src/adapter.ts';
 import { spoolContextFile } from '../src/context-spool.ts';
 import { convertSession } from '../src/convert.ts';
 import { convertSessionRows } from '../src/convert-stream.ts';
-import { load, save } from '../src/image.ts';
+import { load, save, saveCaptureRecords } from '../src/image.ts';
 import {
   boundedJson,
   fileBuffers,
@@ -48,6 +48,32 @@ test('JSONL decoder preserves UTF-8 across tiny chunks and rejects torn records'
   expect([...jsonLines(chunks())][0].text).toBe('中文 🌱');
   expect(() => [...jsonLines([Buffer.from('{"truncated":true}')])]).toThrow('incomplete');
 });
+test('native v1 segments keep their record and byte boundaries, including oversized Unicode records',()=>{
+  const root=temporary();
+  try {
+    const workspace=join(root,'project'); mkdirSync(workspace);
+    const store=new Store(join(root,'store'));
+    const header={type:'session',id:'segment-test',version:3,cwd:workspace};
+    const custom=(id:string,data:string)=>({type:'custom',customType:'fixture',id,data});
+    const line=(row:unknown)=>JSON.stringify(row)+'\n';
+    const tiny=Array.from({length:63},(_,i)=>custom(String(i),'λ'));
+    const exact=custom('exact','');
+    exact.data='x'.repeat(1024*1024-Buffer.byteLength(line(exact)));
+    const huge=custom('wide','');
+    // Place a supplementary character across the encoder's UTF-16 slice.
+    huge.data='x'.repeat(32767-line(huge).lastIndexOf('"'))+'🌱'+'中'.repeat(350000);
+    const tail=custom('tail','after the large record');
+    const segments=[[header,...tiny],[exact],[huge],[tail]];
+    const result=saveCaptureRecords(store,{harness:'pi',harnessVersion:'1.5.2',native:segments.flat(),
+      header:{},messages:[],model:{},notes:[]},{workspace,session:join(root,'session.jsonl')});
+    const ids=store.image(result.image).native;
+    expect(ids).toHaveLength(segments.length);
+    for(let i=0;i<ids.length;i++) {
+      expect(store.get(ids[i]).equals(Buffer.from(segments[i].map(line).join('')))).toBe(true);
+    }
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+
 test('legacy v1 native objects retain records above the new capture admission limit', () => {
   const root = temporary();
   try {

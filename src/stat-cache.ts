@@ -132,6 +132,11 @@ export class SourceStatCache {
 
   captured(key: TreeKey, path: string, state: BigIntStats, transform: number, node: string, file: FileNode, redactions: number, at: number) {
     if (!this.db || this.mode !== 'save' || this.stats.unavailable) return;
+    // reuse() can never admit this tuple: its source timestamp stays in
+    // the original capture window even after the wall clock advances.
+    // A later stable read can install a usable row for the same path.
+    const earliest = BigInt(at) * 1_000_000n - racyWindowNs;
+    if (state.mtimeNs >= earliest || state.ctimeNs >= earliest) return;
     this.writes.push({root:key.root, policy:key.policies[transform], path, state, node, chunks:hash(file.chunks.join('\n')), redactions, at});
   }
 

@@ -244,37 +244,46 @@ function writeSessionPlane(store: Store, capture: CaptureRecords, options: Captu
   const cwd = resolve(options.workspace), alias = options.workspaceAlias;
   let redactions = 0;
   const native: string[] = [];
-  const directory = mkdtempSync(join(tmpdir(), 'agent-go-segments-'));
-  const segment = join(directory, 'segment.jsonl');
-  let descriptor: number | undefined;
+  const target = 1024 * 1024;
+  let segment: Buffer | undefined;
   let records = 0;
   let bytes = 0;
-  const flush = (): void => {
-    if (descriptor === undefined) return;
-    closeSync(descriptor);
-    descriptor = undefined;
-    native.push(store.putFile(segment));
-    rmSync(segment);
+  const flush = () => {
+    if (segment && bytes) native.push(store.put(segment.subarray(0,bytes)));
     records = 0;
     bytes = 0;
   };
-  try {
-    for (const row of capture.native) {
-      const sanitized = scrubJson(row);
-      redactions += sanitized.count;
-      const line = JSON.stringify(sanitized.value) + '\n';
-      const length = Buffer.byteLength(line);
-      if (records && (records >= 64 || bytes + length > 1024 * 1024)) flush();
-      descriptor ??= openSync(segment, 'wx', 0o600);
-      writeAll(descriptor, line);
+  for (const row of capture.native) {
+    const sanitized = scrubJson(row);
+    redactions += sanitized.count;
+    const line = JSON.stringify(sanitized.value) + '\n';
+    const length = Buffer.byteLength(line);
+    if (records >= 64 || bytes + length > target) flush();
+    if (length > target) {
+      // Native v1 segments are record-aligned. A single large record is
+      // streamed through the file importer without a second record-sized buffer.
+      const directory = mkdtempSync(join(tmpdir(), 'agent-go-segments-'));
+      try {
+        const path = join(directory,'segment.jsonl');
+        const fd = openSync(path,'wx',0o600);
+        try {
+          for (let start=0; start<line.length;) {
+            let end=Math.min(start+32*1024,line.length);
+            const last=line.charCodeAt(end-1);
+            if (end<line.length && last>=0xd800 && last<=0xdbff) end--;
+            writeAll(fd,line.slice(start,end));
+            start=end;
+          }
+        } finally { closeSync(fd); }
+        native.push(store.putFile(path));
+      } finally { rmSync(directory,{recursive:true,force:true}); }
+    } else {
+      segment ??= Buffer.allocUnsafe(target);
+      bytes += segment.write(line,bytes,length,'utf8');
       records++;
-      bytes += length;
     }
-    flush();
-  } finally {
-    if (descriptor !== undefined) closeSync(descriptor);
-    rmSync(directory, {recursive:true,force:true});
   }
+  flush();
   const sourceEnvironment = capture.header.agentGoEnvironment;
   const environment: RecordValue = sourceEnvironment && typeof sourceEnvironment === 'object' && !Array.isArray(sourceEnvironment)
     ? {...sourceEnvironment} : {version:1, home:homedir()};
