@@ -67,6 +67,10 @@ The agenti command remains available as a compatibility alias.
 `;
 
 try {
+  if (process.versions.bun) {
+    const [major, minor] = process.versions.bun.split('.').map(Number);
+    if (major < 1 || (major === 1 && minor < 4)) throw new Error('Agent Go requires Bun >=1.4');
+  }
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
   for(const key of ['prune-incoming','dry-run','public','pick','strict-single','verify-all','no-stat-cache'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};

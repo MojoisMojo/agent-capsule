@@ -24,10 +24,7 @@ const launcher = [
   '  version=$(node --version 2>/dev/null); major=${version#v}; major=${major%%.*};',
   '  if [ "$major" -ge 22 ] 2>/dev/null; then exec node "$0" "$@"; fi;',
   'fi;',
-  'if command -v bun >/dev/null 2>&1; then',
-  '  version=$(bun --version 2>/dev/null); major=${version%%.*}; minor=${version#*.}; minor=${minor%%.*};',
-  '  if [ "$major" -gt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -ge 4 ]; }; then exec bun "$0" "$@"; fi;',
-  'fi;',
+  'if command -v bun >/dev/null 2>&1; then exec bun "$0" "$@"; fi;',
   "echo 'Agent Go requires Node >=22 or Bun >=1.4' >&2; exit 127",
 ].join(' ');
 const entry = "#!/bin/sh\n':' //; " + launcher + '\n';
