@@ -115,8 +115,13 @@ test('SSH helper negotiates push, pull, incremental reuse and atomic remote rest
   const invoke = (...args:string[]) => JSON.parse(execFileSync(process.execPath,[cli,...args],{env,encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']}));
   const push = (selector:string) => invoke('sync',selector,'--store',store.root,'--to',uri,'--ref','team');
   expect(push('first').image).toBe(first);
-  expect(push('first').transferredBytes).toBe(0);
-  expect(push('next').transferredBytes).toBeLessThan(4096);
+  const repeated = push('first');
+  expect(repeated.transferredBytes).toBe(0);
+  expect(repeated.wire.controlBytes).toBeLessThan(1024);
+  expect(repeated.wire.controlBytes).toBe(repeated.wire.sentBytes+repeated.wire.receivedBytes);
+  const increment = push('next');
+  expect(increment.transferredBytes).toBeLessThan(4096);
+  expect(increment.wire.controlBytes).toBeLessThan(2048);
   const into = join(root,'remote output');
   const migrated = invoke('migrate','next','--store',store.root,'--to',uri,'--ref','team','--into',into);
   expect(migrated.transferredObjects).toBe(0);
@@ -130,7 +135,9 @@ test('SSH helper negotiates push, pull, incremental reuse and atomic remote rest
   const local = join(root,'pulled');
   const pull = () => invoke('sync','team','--from',uri,'--store',local,'--ref','local');
   expect(pull().transferredBytes).toBeGreaterThan(512 * 1024);
-  expect(pull().transferredObjects).toBe(0);
+  const again = pull();
+  expect(again.transferredObjects).toBe(0);
+  expect(again.wire.controlBytes).toBeLessThan(1024);
   expect(new Store(local).resolve('local')).toBe(next);
   expect(new Store(peer).fsck().unreferenced).toBe(0);
 }, 60000);
@@ -176,4 +183,28 @@ test('SSH retry negotiates completed objects from quarantine after an interrupte
   expect(receipt.transferredBytes).toBe(bytes);
   expect(target.resolve('main')).toBe(first);
   expect(target.fsck().unreferenced).toBe(0);
+});
+
+test('the upgraded SSH sender can stream a complete inventory to a legacy v1 receiver', async () => {
+  const {store,first} = fixture();
+  const input = new PassThrough(), output = new PassThrough();
+  const done = serveSSHStdio(input,output);
+  const read = new FrameReader(output);
+  const write = (bytes:Buffer) => {input.write(bytes);};
+  await writeFrame(write,{op:'hello',protocol:'agent-go/ssh/1',direction:'pull',store:store.root,selector:'first'});
+  const image = await read.frame('image');
+  const ids = new Set<string>();
+  // An existing v1 receiver answers a plain need frame and has no base negotiation.
+  for (;;) {
+    const message = await read.frame();
+    if (message.op === 'commit') break;
+    expect(message.op).toBe('offer');
+    for (const id of message.ids as string[]) ids.add(id);
+    await writeFrame(write,{op:'need',ids:[]});
+    await writeFrame(write,{op:'received'});
+  }
+  expect(ids).toEqual(store.reachable(first));
+  await writeFrame(write,{op:'published',image:first,reachableObjects:ids.size,transferredObjects:0,transferredBytes:0});
+  await done;
+  input.end(); output.end();
 });

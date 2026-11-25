@@ -5,7 +5,7 @@ import {isIP} from 'node:net';
 import {isAbsolute, join} from 'node:path';
 import type {Readable, Writable} from 'node:stream';
 import {countField, FrameReader, hashField, readObject, type WriteBytes, writeFrame, writeObject} from './binary-frames.ts';
-import {assertDistributionRef, hasVerified, incomingGraph, incomingStore, publishIncoming, validateDistributionGraph} from './distribution.ts';
+import {assertDistributionRef, hasVerified, hasVerifiedGraph, incomingStore, publishIncoming, verifiedGraph} from './distribution.ts';
 import {load, type LoadOptions} from './image.ts';
 import {Store} from './store.ts';
 import type {Harness} from './types.ts';
@@ -79,13 +79,14 @@ async function sendGraph(source: Store, imageOrRef: string, reader: FrameReader,
 
 async function sendGraphActive(source: Store, imageOrRef: string, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
   const image = source.resolve(imageOrRef);
-  const ids = [...validateDistributionGraph(source, image)];
-  await writeFrame(write, {op:'image', image, count:ids.length});
+  const graph = verifiedGraph(source,image);
+  await writeFrame(write, {op:'image', image, count:graph.size, delta:1});
   let transferredObjects = 0, transferredBytes = 0;
-  for (let start = 0; start < ids.length; start += BATCH) {
-    const batch = ids.slice(start, start + BATCH);
+
+  const offer = async (batch: string[]) => {
     await writeFrame(write, {op:'offer', ids:batch});
-    const need = hashList((await reader.frame('need')).ids, batch.length);
+    const response = await reader.frame('need');
+    const need = hashList(response.ids, batch.length);
     const allowed = new Set(batch);
     for (const id of need) {
       if (!allowed.delete(id)) throw new Error('Peer requested an unoffered object');
@@ -93,13 +94,30 @@ async function sendGraphActive(source: Store, imageOrRef: string, reader: FrameR
       transferredObjects++;
     }
     await reader.frame('received');
+    return response;
+  };
+  // The first offer is valid on every v1 peer. An older receiver simply
+  // answers "need"; it never waits for a negotiation reply it cannot parse.
+  const first = await offer([image]);
+  let base: string | undefined;
+  if (first.delta === 1) {
+    const suggested = first.base == null ? undefined : hashField(first.base);
+    if (suggested && hasVerifiedGraph(source,suggested)) base = suggested;
+    await writeFrame(write, {op:'plan',base:base ?? null});
   }
+  let batch: string[] = [];
+  for (const id of graph.ids(base)) {
+    if (id === image) continue;
+    batch.push(id);
+    if (batch.length === BATCH) { await offer(batch); batch = []; }
+  }
+  if (batch.length) await offer(batch);
   await writeFrame(write, {op:'commit'});
   const done = await reader.frame('published');
-  if (done.image !== image || done.reachableObjects !== ids.length || done.transferredBytes !== transferredBytes || done.transferredObjects !== transferredObjects) {
+  if (done.image !== image || done.reachableObjects !== graph.size || done.transferredBytes !== transferredBytes || done.transferredObjects !== transferredObjects) {
     throw new Error('Remote publication receipt does not match the transfer');
   }
-  return {image, reachableObjects:ids.length, transferredObjects, transferredBytes, ...(done.restored ? {restored:done.restored as TransferResult['restored']} : {})};
+  return {image, reachableObjects:graph.size, transferredObjects, transferredBytes, ...(done.restored ? {restored:done.restored as TransferResult['restored']} : {})};
 }
 
 async function receiveGraph(target: Store, options: SSHOptions, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
@@ -114,16 +132,30 @@ async function receiveGraphActive(target: Store, options: SSHOptions, reader: Fr
   const stage = incomingStore(target, image);
   const offered = new Set<string>();
   let transferredObjects = 0, transferredBytes = 0;
-  while (offered.size < count) {
-    const ids = hashList((await reader.frame('offer')).ids, Math.min(BATCH, count - offered.size));
+  if (!count) throw new Error('SSH image inventory must include its root');
+  const delta = imageFrame.delta === 1;
+  let confirmedBase: string | undefined;
+  let base: string | undefined;
+  for (;;) {
+    const frame = await reader.frame();
+    if (frame.op === 'commit') break;
+    if (frame.op !== 'offer') throw new Error('Expected an SSH offer or commit frame');
+    const ids = hashList(frame.ids,Math.min(BATCH,count-offered.size));
     if (!ids.length) throw new Error('Empty SSH object offer');
+    const first = delta && offered.size === 0;
+    if (first && (ids.length !== 1 || ids[0] !== image)) throw new Error('Expected image root in the first SSH offer');
     const need: string[] = [];
     for (const id of ids) {
       if (offered.has(id)) throw new Error('Duplicate SSH object offer');
       offered.add(id);
       if (!hasVerified(target, id) && !hasVerified(stage, id)) need.push(id);
     }
-    await writeFrame(write, {op:'need', ids:need});
+    if (first) {
+      const candidate = options.ref ? target.readRef(options.ref) : undefined;
+      confirmedBase = hasVerifiedGraph(target,image) ? image :
+        candidate && hasVerifiedGraph(target,candidate) ? candidate : undefined;
+    }
+    await writeFrame(write, {op:'need', ids:need, ...(first ? {delta:1,base:confirmedBase ?? null} : {})});
     for (const id of need) {
       const object = await reader.frame('object');
       if (hashField(object.id) !== id) throw new Error('Unexpected object in SSH stream');
@@ -133,11 +165,18 @@ async function receiveGraphActive(target: Store, options: SSHOptions, reader: Fr
       transferredObjects++;
     }
     await writeFrame(write, {op:'received'});
+    if (first) {
+      const plan = await reader.frame('plan');
+      if (plan.base !== null) {
+        base = hashField(plan.base);
+        if (base !== confirmedBase) throw new Error('SSH base was not confirmed by the receiver');
+      }
+    }
   }
-  await reader.frame('commit');
-  const graph = incomingGraph(target, image);
-  if (graph.size !== offered.size || [...graph].some(id => !offered.has(id))) throw new Error('SSH inventory differs from the image graph');
-  const published = publishIncoming(target, image, options.ref, expected);
+  if (!offered.has(image)) throw new Error('SSH inventory is missing its image root');
+  // The root probe is not part of the delta if the confirmed base already owns it.
+  if (base && verifiedGraph(target,base).has(image)) offered.delete(image);
+  const published = publishIncoming(target, image, options.ref, expected, {base,offered,count});
   const result: TransferResult = {...published, transferredObjects, transferredBytes};
   if (options.into) {
     const recovery = load(target, image, options.into, options.target, options.loadOptions);
@@ -194,14 +233,18 @@ async function transferSSH(direction: 'push'|'pull', store: Store, uri: string, 
     child.once('close', resolve);
   });
   const reader = new FrameReader(child.stdout);
-  const write = streamWriter(child.stdin);
+  const send = streamWriter(child.stdin);
+  let written = 0;
+  const write: WriteBytes = async bytes => { await send(bytes); written += bytes.length; };
   try {
     const hello = {op:'hello', protocol:PROTOCOL, direction, store:endpoint.store};
     await writeFrame(write, direction === 'push' ? {...hello, options} : {...hello, selector});
     const result = direction === 'push' ? await sendGraph(store, selector, reader, write) : await receiveGraph(store, options, reader, write);
     child.stdin.end();
+    await reader.end();
     if (await closed !== 0) throw new Error('SSH transport exited unsuccessfully');
-    return result;
+    return {...result,wire:{sentBytes:written,receivedBytes:reader.receivedBytes,
+      controlBytes:written+reader.receivedBytes-result.transferredBytes}};
   } catch (error) {
     child.stdin.destroy();
     child.stdout.destroy();

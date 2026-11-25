@@ -22,6 +22,7 @@ export function countField(value: unknown): number {
 
 /** Control frames are bounded; payloads are length-delimited streams and may contain any byte. */
 export class FrameReader {
+  receivedBytes = 0;
   private input: AsyncIterator<Uint8Array>;
   private pending: Buffer<ArrayBufferLike> = Buffer.alloc(0);
 
@@ -31,6 +32,7 @@ export class FrameReader {
     while (!this.pending.length) {
       const next = await this.input.next();
       if (next.done) return false;
+      this.receivedBytes += next.value.byteLength;
       this.pending = Buffer.from(next.value.buffer, next.value.byteOffset, next.value.byteLength);
     }
     return true;
@@ -80,7 +82,7 @@ export async function writeFrame(write: WriteBytes, value: Frame): Promise<void>
 }
 
 export async function writeObject(write: WriteBytes, store: Store, id: string): Promise<number> {
-  const path = store.objectPath(id);
+  const path = store.verifiedPath(id);
   const size = countField(lstatSync(path).size);
   await writeFrame(write, {op:'object', id, size});
   const digest = createHash('sha256');
