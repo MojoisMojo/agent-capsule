@@ -2,7 +2,7 @@
 // the original tree and every reconstructed node. Paths always come from a
 // fresh walk, never from the sidecar.
 import {createHash} from 'node:crypto';
-import {lstatSync,realpathSync,type BigIntStats} from 'node:fs';
+import {closeSync,constants,fstatSync,lstatSync,openSync,readSync,realpathSync,type BigIntStats} from 'node:fs';
 import {join} from 'node:path';
 import {snapshotFile} from './file-stream.ts';
 import type {SourceStatCache} from './stat-cache.ts';
@@ -10,7 +10,7 @@ import {canonical,type Store} from './store.ts';
 import type {TreeNode} from './types.ts';
 
 const fields=7, limit=32768;
-export const maxStampBytes=limit*fields*8;
+const maxStampBytes=limit*fields*8;
 const hash=(bytes:Uint8Array|string)=>createHash('sha256').update(bytes).digest('hex');
 function pack(a:BigUint64Array,i:number,s:BigIntStats) {
   a[i++]=s.dev; a[i++]=s.ino; a[i++]=s.mode; a[i++]=s.size;
@@ -67,6 +67,25 @@ export class WorkspaceFileStamps {
     pack(a,0,s);
     return this.blocks[i>>>8].subarray((i%256)*fields,(i%256+1)*fields).every((v,j)=>v===a[j]);
   }
+}
+
+/** Open the same regular inode that supplies the size. A damaged or racing
+ * hint cannot turn an otherwise bounded metadata read into a pipe or a long read. */
+export function readFileStamps(path:string, fileCount:number):Buffer|undefined {
+  const size=fileCount*fields*8;
+  if (!Number.isSafeInteger(size) || size<0 || size>maxStampBytes) return;
+  const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  try {
+    const state=fstatSync(fd);
+    if (!state.isFile() || state.size!==size) return;
+    const bytes=Buffer.allocUnsafe(size);
+    for(let at=0;at<size;){
+      const read=readSync(fd,bytes,at,size-at,at);
+      if (!read) return;
+      at+=read;
+    }
+    return bytes;
+  } finally {closeSync(fd);}
 }
 
 export interface ChangedTree {id:string; files:number; bytes:number; redactions:number}

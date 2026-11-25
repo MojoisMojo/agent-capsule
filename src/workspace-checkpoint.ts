@@ -7,7 +7,7 @@ import {hasVerifiedGraph} from './distribution.ts';
 import {fileCaptureRevision,sameFileStat,type CaptureWitness,type StatCacheStats,type SourceStatCache} from './stat-cache.ts';
 import {type Store} from './store.ts';
 import {hashFile} from './file-stream.ts';
-import {maxStampBytes,patchWorkspace,type ChangedTree} from './workspace-delta.ts';
+import {readFileStamps,patchWorkspace,type ChangedTree} from './workspace-delta.ts';
 import type {Image} from './types.ts';
 import {readGitSelection,type workspaceGit} from './tree.ts';
 import {observeWorkspace,type WorkspaceObservation} from './workspace-observation.ts';
@@ -48,7 +48,12 @@ function validCounts(value:PlaneCounts|undefined):value is PlaneCounts {
 // The path set covers *all* regular files and directories in the ambiguous
 // timestamp window, including ignored entries. A proof is issued only when
 // the real capture visited every one. No path from a receipt is opened.
-interface WindowProof { paths:string; contents:string }
+interface PathProof { paths:string; contents:string }
+interface WindowProof extends PathProof { git?:PathProof }
+function gitPaths(cwd:string, paths:string[]) {
+  const directory=join(cwd,'.git');
+  return paths.filter(path=>path===directory || path.startsWith(directory+'/'));
+}
 function stateValue(state:BigIntStats) {
   return [state.dev,state.ino,state.mode,state.size,state.nlink,state.ctimeNs,state.mtimeNs].join('/');
 }
@@ -71,10 +76,14 @@ class CapturedWindow implements CaptureWitness {
     this.bytes+=state.size;
     return (digest:string) => {this.values.set(path,fileValue(state,digest));};
   }
-  proof(paths:string[]):WindowProof|undefined {
+  private covered(paths:string[]):PathProof|undefined {
     const values=paths.map(path=>this.values.get(path));
     if (values.some(value=>value===undefined)) return;
     return {paths:hash(JSON.stringify(paths)),contents:hash(JSON.stringify(values))};
+  }
+  proof(paths:string[],cwd:string):WindowProof|undefined {
+    const complete=this.covered(paths);
+    return complete && {...complete,git:this.covered(gitPaths(cwd,paths))};
   }
 }
 
@@ -120,12 +129,14 @@ export class WorkspaceCheckpoint {
     if (!entry.window) return false;
     // Re-enumerate at the *original* capture boundary. A later save can
     // happen hours after an equal-length rewrite on a coarse-clock volume.
-    const observed=this.first;
-    if (!observed.recent ||
-      hash(JSON.stringify(observed.recent))!==entry.window.paths) return false;
+    return this.checkPaths(this.first.recent,entry.window,io);
+  }
+
+  private checkPaths(paths:string[]|undefined, proof:PathProof|undefined, io:StatCacheStats):boolean {
+    if (!paths || !proof || hash(JSON.stringify(paths))!==proof.paths) return false;
     const values:string[]=[];
     let sourceBytes=0n;
-    for (const path of observed.recent) {
+    for (const path of paths) {
       if (realpathSync(path)!==path) return false;
       const state=lstatSync(path,{bigint:true});
       if (state.isDirectory()) {
@@ -138,7 +149,7 @@ export class WorkspaceCheckpoint {
         values.push(fileValue(state,hashFile(path,state,io)));
       } else return false;
     }
-    return hash(JSON.stringify(values))===entry.window.contents;
+    return hash(JSON.stringify(values))===proof.contents;
   }
 
   private get stampPath() {return join(this.store.root,'observations','file-stamps',this.key);}
@@ -155,11 +166,9 @@ export class WorkspaceCheckpoint {
         // Replacing captured files must not inherit their old redaction
         // contributions. A nonzero aggregate needs a complete recount.
         if (!entry.files || !stamps || entry.workspace.count || entry.files.layout!==stamps.layout) return;
-        if (entry.window && (!this.first.recent ||
-            this.first.recent.some(p=>p.startsWith(join(this.cwd,'.git')+'/')))) return;
-        if (statSync(this.stampPath).size>maxStampBytes) return;
-        const prior=readFileSync(this.stampPath);
-        if (hash(prior)!==entry.files.sha256) return;
+        if (entry.window && !this.checkPaths(this.first.recent && gitPaths(this.cwd,this.first.recent),entry.window.git,cache.stats)) return;
+        const prior=readFileStamps(this.stampPath,stamps.paths.length);
+        if (!prior || hash(prior)!==entry.files.sha256) return;
         changed=stamps.changes(prior,BigInt(entry.recordedAt-1000)*1_000_000n);
         if (!changed?.length) return;
       }
@@ -193,7 +202,7 @@ export class WorkspaceCheckpoint {
     const final=this.checked ?? observeWorkspace(this.cwd,this.layout,racy ? this.recordedAt-1000 : undefined);
     if (!final || final.digest!==this.first.digest ||
       (!this.checked && this.layout && hash(readGitSelection(this.cwd))!==this.selection)) return;
-    const window=racy && final.recent ? this.witness?.proof(final.recent) : undefined;
+    const window=racy && final.recent ? this.witness?.proof(final.recent,this.cwd) : undefined;
     if (racy && !window) return;
     const entry:Receipt={key:this.key,image,observation:final.digest,selection:this.selection,
       recordedAt:this.recordedAt,workspace,git,...(window ? {window} : {})};

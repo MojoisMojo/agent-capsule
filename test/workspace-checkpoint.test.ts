@@ -287,3 +287,45 @@ test('a changed ignored file, invalid stamp sidecar and changed Git selection fa
   expect(f.store.image(g.image).git).not.toBe(f.store.image(staged.image).git);
   expect(f.save({statCache:false}).image).toBe(staged.image);
 });
+
+test('a stat sidecar reader bounds regular files and declines pipes without waiting for a writer',async()=>{
+  const {readFileStamps}=await import('../src/workspace-delta.ts');
+  const f=fixture(),file=join(f.root,'stamps'),pipe=join(f.root,'pipe');
+  writeFileSync(file,Buffer.alloc(7*8,123));
+  expect(readFileStamps(file,1)).toEqual(Buffer.alloc(7*8,123));
+  expect(readFileStamps(file,2)).toBeUndefined();
+  expect(readFileStamps(file,32769)).toBeUndefined();
+  execFileSync('mkfifo',[pipe]);
+  expect(readFileStamps(pipe,1)).toBeUndefined();
+});
+
+test('equal stat tuples at the original capture tick still require a payload read during tree repair',async()=>{
+  const {WorkspaceFileStamps}=await import('../src/workspace-delta.ts');
+  const {lstatSync}=await import('node:fs');
+  const f=fixture(),state=lstatSync(f.text,{bigint:true});
+  const stamps=new WorkspaceFileStamps();
+  expect(stamps.observe('main.txt',state)).toBe(true);
+  const original=stamps.bytes(),latest=state.mtimeNs>state.ctimeNs?state.mtimeNs:state.ctimeNs;
+  expect(stamps.changes(original,latest)).toEqual([0]);
+  expect(stamps.changes(original,latest+1n)).toEqual([]);
+  // The budget applies across all ambiguous regular files in the walk.
+  for(let i=0;i<32;i++)stamps.observe('more-'+i,state);
+  expect(stamps.changes(stamps.bytes(),latest)).toBeUndefined();
+});
+
+test('a recent Git file can be proved independently of the working tree file being repaired',async()=>{
+  const f=fixture();
+  const git=(...args:string[])=>execFileSync('git',['-c','core.fsmonitor=false','-C',f.cwd,...args],{stdio:'pipe'});
+  git('init','-q');
+  for(let i=0;i<130;i++)writeFileSync(join(f.cwd,'file-'+i),'example');
+  await age();
+  writeFileSync(join(f.cwd,'.git','info','exclude'),'# local-only\n');
+  const checkpoint=f.save();
+  expect(f.save().workspaceCache).toBe('hit');
+  writeFileSync(f.text,'update');
+  const next=f.save();
+  if(process.platform==='linux')expect(next.statCache.patchedFiles).toBe(1);
+  expect(f.store.image(next.image).git).toBe(f.store.image(checkpoint.image).git);
+  expect(next.statCache.sourceBytesRead).toBeGreaterThanOrEqual(13);
+  expect(f.save({statCache:false}).image).toBe(next.image);
+});
