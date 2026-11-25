@@ -1,7 +1,7 @@
 import {requirePublicShare,type ShareOptions} from './share-audit.ts';
 import {withStoreActivity} from './store-activity.ts';
-import { existsSync, statSync } from 'node:fs';
-import { assertDistributionRef, hasVerified, incomingStore, publishIncoming, validateDistributionGraph } from './distribution.ts';
+import { statSync } from 'node:fs';
+import { assertDistributionRef, hasVerified, incomingStore, publishIncoming, hasVerifiedGraph, verifiedGraph } from './distribution.ts';
 import { Store } from './store.ts';
 import { batchSize, controlJson, defaultObjectBytes, objectBody, objectId, receiveObject, RegistryError } from './registry-wire.ts';
 export { serveRegistry, type RegistryServeOptions } from './registry-server.ts';
@@ -35,10 +35,10 @@ function client(url: string, token?: string) {
 
 type Requester = ReturnType<typeof client>;
 
-async function remoteRef(request: Requester, name: string) {
+async function remoteState(request: Requester, name: string) {
   assertDistributionRef(name);
   const data = await controlJson(await request('/refs/' + encodeURIComponent(name)));
-  return data.image === null ? null : objectId(data.image);
+  return {image:data.image === null ? null : objectId(data.image), verified:data.verified === true};
 }
 
 function jsonBody(method: string, data: unknown): RequestInit {
@@ -53,35 +53,42 @@ async function pushRegistryActive(store: Store, imageOrRef: string, url: string,
   assertDistributionRef(ref);
   const image = objectId(store.resolve(imageOrRef));
   if(options.public)requirePublicShare(store,image,options);
-  const objects = validateDistributionGraph(store, image);
+  const objects = verifiedGraph(store, image);
   const request = client(url, options.token);
-  const before = await remoteRef(request, ref);
+  const remote = await remoteState(request, ref);
+  const before = remote.image;
   const expected = options.expected === undefined ? before : options.expected;
   if (expected !== before) throw new RegistryError(409, 'Ref changed concurrently');
   // A committed root implies possession of its complete closure. Other roots,
   // including partial uploads from previous attempts, go through negotiation.
-  const known = before === image ? objects :
-    before && existsSync(store.objectPath(before)) ? validateDistributionGraph(store, before) : new Set<string>();
+  const known = remote.verified && before && hasVerifiedGraph(store,before) ? before : undefined;
   let transferredBytes = 0, transferredObjects = 0;
   const staged: string[] = [];
   async function sendBatch() {
     const offered = staged.splice(0);
-    const {missing} = await controlJson(await request('/missing', jsonBody('POST', { image, objects: offered })));
+    const response = await controlJson(await request('/missing', jsonBody('POST', { image, objects: offered, format:'bitmap' })));
+    let missing: unknown = response.missing;
+    if (typeof response.bitmap === 'string') {
+      const bits = Buffer.from(response.bitmap,'base64');
+      if (bits.length !== Math.ceil(offered.length/8) || bits.toString('base64') !== response.bitmap
+        || (offered.length % 8 && bits[bits.length-1] >> (offered.length%8))) throw new Error('Invalid registry missing bitmap');
+      missing = offered.filter((_,i)=>(bits[i>>3] & (1<<(i%8)))!==0);
+    }
     if (!Array.isArray(missing) || missing.length > offered.length) throw new Error('Invalid registry missing list');
     const allowed = new Set(offered);
     for (const id of missing.map(objectId)) {
       if (!allowed.delete(id)) throw new Error('Registry requested an object outside the offered batch');
-      const file = statSync(store.objectPath(id));
-      const ack = await controlJson(await request('/incoming/' + image + '/' + id, {
-        method:'PUT', body:objectBody(store.objectPath(id)), headers:{'content-type':'application/octet-stream','content-length':String(file.size)},
-      }));
-      if (ack.stored !== id) throw new Error('Invalid object acknowledgement');
+      const path = store.verifiedPath(id);
+      const file = statSync(path);
+      const ack = await request('/incoming/' + image + '/' + id + '?ack=empty', {
+        method:'PUT', body:objectBody(path), headers:{'content-type':'application/octet-stream','content-length':String(file.size)},
+      });
+      if (ack.status !== 204 && (await controlJson(ack)).stored !== id) throw new Error('Invalid object acknowledgement');
       transferredObjects++;
       transferredBytes += file.size;
     }
   }
-  for (const id of objects) {
-    if (known.has(id)) continue;
+  for (const id of objects.ids(known)) {
     staged.push(id);
     if (staged.length === batchSize) await sendBatch();
   }
@@ -120,11 +127,11 @@ async function pullRegistryActive(store: Store, remoteRefOrImage: string, url: s
   const expected = options.expected === undefined ? before : options.expected;
   if (expected !== before) throw new RegistryError(409, 'Ref changed concurrently');
   const request = client(url, options.token);
-  const image = /^[a-f0-9]{64}$/.test(remoteRefOrImage) ? remoteRefOrImage : await remoteRef(request, remoteRefOrImage);
+  const image = /^[a-f0-9]{64}$/.test(remoteRefOrImage) ? remoteRefOrImage : (await remoteState(request, remoteRefOrImage)).image;
   if (!image) throw new RegistryError(404, 'Remote ref not found');
   const stage = incomingStore(store, image);
   let transferredObjects = 0, transferredBytes = 0;
-  if (before) validateDistributionGraph(store, before);
+  if (before) verifiedGraph(store, before);
   const response = await request('/graphs/' + image + (before ? '?have=' + before : ''));
   for await (const id of inventory(response)) {
     if (hasVerified(store, id) || hasVerified(stage, id)) continue;

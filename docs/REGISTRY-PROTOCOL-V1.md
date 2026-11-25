@@ -29,6 +29,8 @@ A registry base URL designates one store. Append `/v1` and the paths below. Use 
 | `GET /graphs/{image}[?have={base}]` | Optional previously validated base image | Stream of 64 ASCII hex digits and LF per object, in arbitrary traversal order |
 | `GET /graphs/{image}/objects/{id}` | None | Object octets. The client verifies the advertised size and the digest. |
 
+A reference server can include `"verified":true` in a ref lookup when it holds a sealed, fully validated copy of the image closure. A sender with a verified local copy of that base offers the set difference. Older servers receive a full offer. An optional `"format":"bitmap"` on a missing request asks for `{"bitmap":"BASE64"}`. Decode exactly one bit per offered ID, least significant bit first within each byte. A set bit requests the object. Padding bits must be zero. Both response forms are accepted. A client can append `?ack=empty` to an object upload to request HTTP 204 after successful admission. Servers that return the JSON acknowledgement remain interoperable. Ref publication still compares the expected digest.
+
 Control bodies are UTF-8 JSON objects limited to 128 KiB. A published root includes its image ancestors. Downloads address only members of a published closure. A reader with a pinned inventory can continue against that immutable root after the ref advances. If a superseded root loses its pin and is no longer reachable, restart lookup from the named ref. The reference service caches up to eight recently used graph inventories for ten minutes of inactivity. A receiver supplies `have` only after validating that base locally. A known base subtracts its closure from the inventory, and an unknown base yields the full inventory. An empty difference has a zero-byte inventory body.
 
 Object uploads require `Content-Length`. On downloads the receiver accepts `Content-Length` or `X-Agent-Go-Object-Size` for a chunked body and checks agreement when both exist. The reference HTTP implementation defaults to a 512 MiB ceiling per opaque object. Controls and object bytes have separate size limits.
@@ -58,6 +60,8 @@ Each control frame is a four-byte unsigned big-endian length followed by ≤1310
 | 5 | Receiver | `received` for the batch. Repeat from step 3 until the offered count is reached. |
 | 6 | Image sender → receiver | `commit`; verify exact inventory and closure, publish and optionally load. Reply `published` with image, reachable count, transferred bytes/count and optional restore receipt. |
 
+A sender with delta support adds `"delta":1` to `image` and sends the root as its first one-ID offer. A receiver can use the first `need` reply to announce `"delta":1` and a `base` hash whose complete graph it has verified. After the first `received`, the sender replies with `plan` and the agreed base, or `null` for a full transfer. The remaining offers cover the exact difference between the two closures, excluding the root already offered. A repeated push therefore offers just the root and transfers no objects. The receiver checks the declared full count and exact inventory before publishing. A peer that omits the capability uses ordinary v1 offers. The initiator reports `wire.sentBytes`, `wire.receivedBytes` and `wire.controlBytes` for the framed byte stream. These counters exclude SSH encryption, authentication and packet headers.
+
 Errors may end the exchange with an `error` frame. EOF before an object boundary discards that partial object. A repeat exchange reuses completed objects. A remote `--into` is an absolute path **on the receiver**. For reverse migration the initiator can pull over the same SSH connection, without running an SSH server on its workstation. The target harness can open a transferred ref with its native `/go load`.
 
 ## Portable Agent Go Bundle
@@ -78,6 +82,14 @@ The framing and integer rules match the SSH transport. A full bundle contains ex
 New images record source OS and architecture. Recovery records the target pair and the workspace mapping. When either part changes, the restore engine adds a labelled host-change notice visible in the next native request. Older images with no platform metadata report an unknown source. Pi and DSH resolve executables, permissions and environment from the receiving host. Migration does not copy process environment variables or run historical shell/tool calls.
 
 Files retain their POSIX permission bits (owner/group/other rwx), including executability. New directory nodes carry the same nine bits, applied after their children have been restored. Old trees use receiver directory defaults. Relative links are resolved within their captured tree, and ordinary workspace content retains its line endings. Source user IDs, group IDs and extended ACLs are outside these v1 fields.
+
+## Verified closures in the reference store
+
+The store records typed graph membership, a verified parent and newly introduced IDs in a private SQLite database. The same digest used as a file chunk and as structured JSON is checked in each role. Subtree reuse carries its depth, entry count and relative link targets so that moving a subtree triggers the correct checks at its new location. Session segments that split a native record go through the continuous stream validator.
+
+The database also keeps one hash-verified copy of each admitted object in bounded fragments. This costs additional local disk space roughly proportional to unique admitted bytes. The copy allows later processes to reuse a verified root without inspecting every loose object. A local seal binds the database to its filesystem identity, size and nanosecond change and modification timestamps. Changing or losing that seal causes readmission from the loose store. During transfer, a missing or modified loose replica is reconstructed from the authority and checked against its original digest. An end-to-end recipient also hashes the transferred bytes. The storage owner controls both files, as with the refs themselves.
+
+`store fsck` checks hashes in the loose store and the sealed authority and reports its size in bytes. Collection checks retained refs under an exclusive lock before discarding the rebuildable authority with its stale membership records. Active uploads defer removal. The next transfer or capture can rebuild the index.
 
 ## Retention and public transfers
 

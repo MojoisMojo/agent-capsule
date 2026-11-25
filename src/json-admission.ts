@@ -173,10 +173,10 @@ export function validateViewStream(bytes: Iterable<Uint8Array>) {
   } finally {cursor.close();}
 }
 
-export function validateNativeStream(bytes: Iterable<Uint8Array>, harness: Harness) {
+export function validateNativeStream(bytes: Iterable<Uint8Array>, harness: Harness, continuation = false) {
   if (harness === 'codex') {
     let first=true;
-    for(const row of jsonLines(bytes)){validateCodexRow(row,first);first=false;}
+    for(const row of jsonLines(bytes)){validateCodexRow(row,first && !continuation);first=false;}
     if(first)throw new Error('Missing Codex rollout header');
     return;
   }
@@ -188,7 +188,7 @@ export function validateNativeStream(bytes: Iterable<Uint8Array>, harness: Harne
       const fields: NativeFields = {};
       cursor.object(0,fields);
       if (typeof fields.type !== 'string') throw new Error('Invalid native session record');
-      if (first && (fields.type !== 'session' || fields.version !== (harness === 'pi' ? 3 : 4)
+      if (first && !continuation && (fields.type !== 'session' || fields.version !== (harness === 'pi' ? 3 : 4)
         || typeof fields.id !== 'string' || !fields.id)) throw new Error('Invalid native session header');
       first = false;
       cursor.space();

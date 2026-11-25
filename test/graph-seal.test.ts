@@ -1,0 +1,112 @@
+import {afterEach,expect,test} from 'bun:test';
+import {appendFileSync,existsSync,mkdtempSync,rmSync,statSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {Store,sync} from '../src/store.ts';
+import {hasVerifiedGraph,verifiedGraph} from '../src/distribution.ts';
+import {pushRegistry,pullRegistry,serveRegistry} from '../src/registry.ts';
+import {collectStore} from '../src/gc.ts';
+import {withStoreActivity} from '../src/store-activity.ts';
+
+const clean: string[] = [];
+afterEach(()=>{ for (const dir of clean.splice(0)) rmSync(dir,{recursive:true,force:true}); });
+function fixture() {
+  const root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(),'seal-'));
+  clean.push(root);
+  const source=new Store(join(root,'source')), remote=new Store(join(root,'server')), replica=new Store(join(root,'replica'));
+  const bytes=Buffer.from('verified durable contents'), blob=source.put(bytes);
+  const file=source.putJson({kind:'file',mode:0o644,chunks:[blob]});
+  const tree=source.putJson({kind:'tree',entries:[{kind:'file',name:'code',id:file}]});
+  const header=source.putJson({}),native=source.put(Buffer.from('{"type":"session","id":"s","version":3}\n'));
+  function checkpoint(parent?: string,note='seed') {
+    return source.putJson({kind:'image',version:1,harness:'pi',harnessVersion:'1.5.2',cwd:'/fixture',
+      workspace:tree,native:[native],view:{header,model:header,messages:[source.putJson({role:'user',content:note})]},
+      notes:[],redactions:{count:0,excluded:[]},...(parent?{parent}:{})});
+  }
+  const first=checkpoint();
+  return {root,source,remote,replica,blob,bytes,file,first,checkpoint};
+}
+test('confirmed ancestry offers exact set differences; same loose corruption is repaired before served or copied',async()=>{
+  const f=fixture(), origin=f.source;
+  const server=serveRegistry(f.remote,{readToken:'reader',writeToken:'writer',port:0});
+  try {
+    await server.ready;
+    await pushRegistry(origin,f.first,server.url,'main',{token:'writer'});
+    const firstStats={...server.counters};
+    await pushRegistry(origin,f.first,server.url,'main',{token:'writer'});
+    expect(server.counters.requestControlBytes-firstStats.requestControlBytes+
+      server.counters.responseControlBytes-firstStats.responseControlBytes).toBeLessThan(1024);
+    expect(server.counters.uploadedObjectBytes).toBe(firstStats.uploadedObjectBytes);
+    const second=f.checkpoint(f.first,'changed');
+    const delta=[...verifiedGraph(origin,second).ids(f.first)];
+    expect(delta.length).toBe(2);
+    const snapshot={...server.counters};
+    expect((await pushRegistry(origin,second,server.url,'main',{token:'writer'})).transferredObjects).toBe(2);
+    expect(server.counters.requestControlBytes-snapshot.requestControlBytes+
+      server.counters.responseControlBytes-snapshot.responseControlBytes).toBeLessThan(2048);
+    expect(hasVerifiedGraph(f.remote,second)).toBe(true);
+
+    writeFileSync(f.remote.objectPath(f.blob),Buffer.alloc(f.bytes.length,0x4a));
+    expect(f.remote.fsck().valid).toBe(false);
+    await pullRegistry(f.replica,'main',server.url,'clone',{token:'reader'});
+    expect(f.replica.get(f.blob)).toEqual(f.bytes);
+    expect(f.remote.fsck().valid).toBe(true);
+    rmSync(f.remote.objectPath(f.blob));
+    const fresh=new Store(join(f.root,'local-copy'));
+    expect(sync(f.remote,fresh,second,'copy').transferredBytes).toBeGreaterThan(0);
+    expect(fresh.get(f.blob)).toEqual(f.bytes);
+    expect(f.remote.get(f.blob)).toEqual(f.bytes);
+    expect(sync(f.remote,fresh,second,'copy').transferredBytes).toBe(0);
+  } finally {server.stop();}
+});
+test('changed authority cannot validate a root; failure preserves refs and GC clears inaccessible copies',()=>{
+  const f=fixture(), s=f.source;
+  s.publish('seed',f.first,null);
+  const seal=join(s.root,'.graph-v1.sqlite');
+  const authoritySize=statSync(seal).size;
+  expect(authoritySize).toBeGreaterThan(f.bytes.length);
+  expect(s.verifiedFilesForCapture([f.file])(f.file)).toBe(true);
+  appendFileSync(seal,'external-change');
+  expect(hasVerifiedGraph(s,f.first)).toBe(false);
+  expect(s.verifiedFile(f.file)).toBe(false);
+  expect(s.fsck().seal.status).toBe('changed');
+  writeFileSync(s.objectPath(f.blob),'damaged');
+  expect(()=>verifiedGraph(s,f.first)).toThrow('Corrupt object');
+  expect(s.readRef('seed')).toBe(f.first);
+  writeFileSync(s.objectPath(f.blob),f.bytes);
+  expect(verifiedGraph(s,f.first).has(f.blob)).toBe(true);
+  expect(s.fsck().valid).toBe(true);
+  withStoreActivity(s.root,()=>expect(()=>collectStore(s)).toThrow('active'));
+  expect(collectStore(s,{dryRun:true}).orphanObjects).toBe(0);
+  expect(existsSync(seal)).toBe(true);
+  collectStore(s);
+  expect(existsSync(seal)).toBe(false);
+  expect(s.verifiedFile(f.file)).toBe(false);
+  expect(s.readRef('seed')).toBe(f.first);
+});
+
+test('legacy local v1 images keep their checked full-copy path',()=>{
+  const f=fixture();
+  const original = f.source.image(f.first);
+  // A historical local caller persisted no redaction report.
+  const old = f.source.putJson({...original,redactions:undefined});
+  expect(()=>verifiedGraph(f.source,old)).toThrow('Invalid distribution image');
+  expect(sync(f.source,f.remote,old,'legacy').transferredObjects).toBeGreaterThan(0);
+  expect(f.remote.readRef('legacy')).toBe(old);
+  expect(f.remote.get(f.blob)).toEqual(f.bytes);
+});
+
+test('moving a verified subtree rechecks links at the new position and sibling differences stay exact',()=>{
+  const f=fixture(),s=f.source,base=s.image(f.first);
+  const subtree=s.putJson({kind:'tree',entries:[{kind:'link',name:'peer',target:'../source'}]});
+  const outer=s.putJson({kind:'tree',entries:[{kind:'tree',name:'nested',id:subtree},{kind:'file',name:'source',id:f.file}]});
+  const a=s.putJson({...base,workspace:outer,parent:f.first});
+  verifiedGraph(s,a);
+  const relocated=s.putJson({...base,workspace:subtree,parent:a});
+  expect(()=>verifiedGraph(s,relocated)).toThrow('escapes tree');
+  const other=f.checkpoint(f.first,'another branch');
+  const graph=verifiedGraph(s,other),sibling=verifiedGraph(s,a);
+  const expected=[...s.reachable(other)].filter(id=>!s.reachable(a).has(id)).sort();
+  expect([...graph.ids(a)].sort()).toEqual(expected);
+  expect([...sibling.ids(a)]).toEqual([]);
+});

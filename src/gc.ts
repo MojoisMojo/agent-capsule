@@ -1,6 +1,7 @@
 import {readFileSync,lstatSync,mkdirSync,readdirSync,rmSync,unlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {Store,assertHash} from './store.ts';
+import {discardGraphSeal,graphSealBytes} from './graph-seal.ts';
 import {withExclusiveMaintenance} from './store-activity.ts';
 
 const uploadTTL = 60*60*1000;
@@ -66,12 +67,15 @@ export function collectStore(store:Store,options:{pruneIncoming?:boolean;dryRun?
       if (!stat.isDirectory()) throw new Error('Invalid incoming root');
       if (!activeUploads.has(id) && stat.mtimeMs < now-uploadTTL) incoming.push(path);
     }
+    const sealBytes = activeUploads.size ? 0 : graphSealBytes(store.root);
     if (!options.dryRun) {
+      // Unreferenced blobs can survive only in the authority after manual loose-file deletion.
+      if (!activeUploads.size) discardGraphSeal(store.root);
       for (const path of garbage) unlinkSync(path);
       for (const path of incoming) rmSync(path,{recursive:true});
       for (const path of expired) unlinkSync(path);
     }
     return {dryRun:!!options.dryRun,reachableObjects:reachable.size,orphanObjects:garbage.length,
-      orphanBytes:bytes,expiredIncoming:incoming.length,activeUploads:activeUploads.size,objectSweepDeferred:activeUploads.size>0};
+      orphanBytes:bytes,sealBytes,expiredIncoming:incoming.length,activeUploads:activeUploads.size,objectSweepDeferred:activeUploads.size>0};
   });
 }

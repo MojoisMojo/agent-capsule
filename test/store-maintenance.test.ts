@@ -25,7 +25,7 @@ test('fsck detects corrupt reachable objects and protects active/unknown ref own
 test('SIGKILL leaves an inspectable stale ref lock and the transactional guard recovers',async()=>{
  const f=fixture();const marker=join(f.root,'locked');
  const script=join(f.root,'crash.ts');
- writeFileSync(script,`import {Store} from ${JSON.stringify(resolve(import.meta.dir,'../src/store.ts'))};import{writeFileSync}from'node:fs';const s=new Store(${JSON.stringify(f.store.root)});s.readRef=()=>{writeFileSync(${JSON.stringify(marker)},'locked');Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,60000);return null;};s.publish('main',${JSON.stringify(f.image)},${JSON.stringify(f.image)});`);
+ writeFileSync(script,`import {Store} from ${JSON.stringify(resolve(import.meta.dir,'../src/store.ts'))};import{writeFileSync}from'node:fs';const s=new Store(${JSON.stringify(f.store.root)});const child=s.putJson({...s.image(${JSON.stringify(f.image)}),branch:'test-interrupted-publication'});s.readRef=()=>{writeFileSync(${JSON.stringify(marker)},'locked');Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,60000);return null;};s.publish('main',child,${JSON.stringify(f.image)});`);
  const child=Bun.spawn([process.execPath,'--no-env-file',script],{stdout:'ignore',stderr:'pipe'});
  try {const deadline=Date.now()+10000;while(!existsSync(marker)&&Date.now()<deadline)await Bun.sleep(10);expect(existsSync(marker)).toBe(true);child.kill('SIGKILL');await child.exited;expect(f.store.fsck().locks[0].state).toBe('stale');expect(f.store.unlock('main').removed).toBe(true);f.store.publish('main',f.image,f.image);expect(f.store.resolve('main')).toBe(f.image);expect(f.store.fsck().valid).toBe(true);} finally {child.kill();await child.exited;}
 },15000);

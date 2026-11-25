@@ -1,3 +1,5 @@
+import {hasVerifiedGraph, verifiedGraph} from './distribution.ts';
+import {readSeal,inspectGraphSeal} from './graph-seal.ts';
 import {withStoreActivity} from './store-activity.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, renameSync, openSync, closeSync, readSync, writeSync, fstatSync, statSync, readdirSync } from 'node:fs';
@@ -34,6 +36,7 @@ function processStart(pid: number): string | undefined {
   catch { return undefined; }
 }
 
+let ownProcessStart: string | undefined;
 function lockOwner(path: string) {
   let owner: any;
   try { owner = JSON.parse(readFileSync(path,'utf8')); } catch { return {state:'unknown' as const}; }
@@ -51,6 +54,38 @@ export class Store {
   objectPath(id: string): string {
     assertHash(id);
     return join(this.root, 'objects', id.slice(0, 2), id.slice(2));
+  }
+
+  verifiedFilesForCapture(ids?: Iterable<string>): (id: string) => boolean {
+    const proof = readSeal(this.root);
+    if (!proof) return () => false;
+    if (ids) {
+      const verified = proof.filesVerified(ids);
+      return id => verified.has(id);
+    }
+    return id => proof.fileVerified(id);
+  }
+  verifiedFile(id: string): boolean { return this.verifiedFilesForCapture()(id); }
+
+  /** A graph transport always has a hash-verified, restorable replica behind each ID. */
+  verifiedPath(id: string): string {
+    const loose = this.objectPath(id);
+    const verified = readSeal(this.root)?.path(id,loose);
+    if (verified) return verified;
+    this.verify(id);
+    return loose;
+  }
+
+  /** Local checkout accepts historical image shapes beyond distribution admission. */
+  validateReachable(id: string): void {
+    if (hasVerifiedGraph(this,id)) return;
+    try { verifiedGraph(this,id); }
+    catch (error) {
+      // A local image can include a link or legacy native representation that is
+      // intentionally ineligible for transport. Preserve the local v1 contract.
+      if ((error as NodeJS.ErrnoException).code) throw error;
+      this.reachable(id);
+    }
   }
 
   put(bytes: Uint8Array): string {
@@ -163,7 +198,7 @@ export class Store {
 
   private publishActive(name: string, id: string, expected?: string | null): void {
     assertName(name);
-    this.reachable(id);
+    this.validateReachable(id);
     this.commitGraph(id, name, expected, () => {});
   }
 
@@ -179,8 +214,12 @@ export class Store {
       if (name === undefined) { insert(); return; }
       const directory = join(this.root, 'refs');
       const lock = join(directory, `${name}.lock`);
+      if (expected === id && !existsSync(lock) && this.readRef(name) === id) {
+        insert();
+        return;
+      }
       writeFileSync(lock, JSON.stringify({
-        kind:'agent-go-ref-lock', version:1, pid:process.pid, processStart:processStart(process.pid),
+        kind:'agent-go-ref-lock', version:1, pid:process.pid, processStart:(ownProcessStart ??= processStart(process.pid)),
         createdAt:new Date().toISOString(), owner:randomUUID(),
       }), { flag:'wx', mode:0o600 });
       const temp = join(directory, `${name}.${randomUUID()}.tmp`);
@@ -210,7 +249,9 @@ export class Store {
     });
   }
 
-  fsck() {
+  fsck() { return withStoreActivity(this.root,()=>this.fsckActive()); }
+
+  private fsckActive() {
     const errors: string[]=[];
     const locks: {name:string;state:string;owner?:unknown}[]=[];
     const refs: Record<string,string>={};
@@ -238,7 +279,9 @@ export class Store {
         catch(error){errors.push(String(error));}
       }
     }
-    return {valid:errors.length===0,refs,objects,unreferenced,locks,temporaryRefs,errors};
+    const seal=inspectGraphSeal(this.root);
+    errors.push(...seal.errors);
+    return {valid:errors.length===0,refs,objects,unreferenced,locks,temporaryRefs,seal,errors};
   }
 
   image(id: string): Image {
@@ -303,16 +346,37 @@ export function sync(source: Store, target: Store, imageOrRef: string, ref?: str
 function syncActive(source: Store, target: Store, imageOrRef: string, ref?: string) {
   const expected = ref ? target.readRef(ref) : undefined;
   const id = source.resolve(imageOrRef);
-  const objects = source.reachable(id);
-  let transferredObjects = 0;
-  let transferredBytes = 0;
-  for (const object of objects) {
-    if (existsSync(target.objectPath(object))) { target.verify(object); continue; }
-    target.putFile(source.objectPath(object),object);
-    transferredObjects++;
-    transferredBytes += statSync(source.objectPath(object)).size;
+  let graph;
+  try { graph = verifiedGraph(source,id); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code) throw error;
+    // A legacy local image can predate strict network admission metadata.
+    // Use the original checked full copy for that store-to-store operation.
+    const all = source.reachable(id);
+    let transferredObjects=0, transferredBytes=0;
+    for (const object of all) {
+      if (existsSync(target.objectPath(object))) { target.verify(object); continue; }
+      const path = source.objectPath(object);
+      target.putFile(path,object);
+      transferredObjects++;
+      transferredBytes+=statSync(path).size;
+    }
+    target.reachable(id);
+    if (ref) target.publish(ref,id,expected);
+    return {image:id,transferredObjects,transferredBytes,reachableObjects:all.size};
   }
-  target.reachable(id);
-  if (ref) target.publish(ref, id, expected);
-  return { image: id, transferredObjects, transferredBytes, reachableObjects: objects.size };
+  const base = expected && hasVerifiedGraph(target,expected) && hasVerifiedGraph(source,expected) ? expected : undefined;
+  let transferredObjects = 0, transferredBytes = 0;
+  for (const object of graph.ids(base)) {
+    if (existsSync(target.objectPath(object))) { target.verify(object); continue; }
+    const path = source.verifiedPath(object);
+    target.putFile(path,object);
+    transferredObjects++;
+    transferredBytes += statSync(path).size;
+  }
+  const admitted = verifiedGraph(target,id);
+  if (ref) target.commitGraph(id,ref,expected,()=>{
+    if (!hasVerifiedGraph(target,id)) throw new Error('Verified graph changed before publication');
+  });
+  return { image:id, transferredObjects, transferredBytes, reachableObjects:admitted.size };
 }

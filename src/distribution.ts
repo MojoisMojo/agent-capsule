@@ -1,7 +1,9 @@
 import {withStoreActivity} from './store-activity.ts';
 import {validateExternalServices} from './external-services.ts';
 // Distribution admission is shared by HTTP, SSH and offline packages.
-import {existsSync, linkSync, mkdirSync, statSync} from 'node:fs';
+import {closeSync, existsSync, linkSync, mkdirSync, openSync, readSync, statSync} from 'node:fs';
+import {readSeal, sealDelta, type GraphDelta, type RoleDetails, type SealReader, type VerifiedGraph} from './graph-seal.ts';
+export type {VerifiedGraph} from './graph-seal.ts';
 import {dirname, join} from 'node:path';
 import {Store, assertHash, assertName} from './store.ts';
 import {validatePolicyManifest} from './policy.ts';
@@ -20,9 +22,8 @@ export function incomingStore(target: Store, root: string): Store {
 }
 
 export function hasVerified(store: Store, id: string): boolean {
-  if (!existsSync(store.objectPath(id))) return false;
-  store.verify(id);
-  return true;
+  try { store.verifiedPath(id); return true; }
+  catch (error:any) { if (error.code === 'ENOENT') return false; throw error; }
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -54,73 +55,110 @@ function validateLinks(links: Map<string, string>): void {
   }
 }
 
-export function validateDistributionGraph(store: Store, root: string): Set<string> {
+/** Optional base provides positively admitted typed nodes, including sufficient
+ * subtree context to recheck new link chains, traversal depth and entry limits. */
+function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
   assertHash(root);
+  const parent = seal ? store.image(root).parent : undefined;
+  const base = parent ? seal?.graph(parent) : undefined;
+  const roles: RoleDetails = new Map();
   const objects = new Set<string>();
-  const files = new Set<string>();
-  const planes = new Set<string>();
-  const views = new Set<string>();
+  const checked = new Set<string>();
   const images = new Set<string>();
+  function known(role: string, id: string) {
+    return roles.get(role)?.get(id) ?? seal?.role(base?.root, role, id);
+  }
+  function remember(role: string, id: string, value = '') {
+    let group = roles.get(role);
+    if (!group) roles.set(role, group = new Map());
+    group.set(id, value);
+  }
+  function add(id: string) {
+    if (!base?.has(id)) objects.add(id);
+  }
   const verified = (id: string) => {
     assertHash(id);
-    if (!objects.has(id)) {
-      store.verify(id);
-      objects.add(id);
-    }
+    if (checked.has(id) || base?.has(id)) return;
+    store.verify(id);
+    checked.add(id);
+    objects.add(id);
   };
   const json = <T>(id: string): T => {
     assertHash(id);
     if (statSync(store.objectPath(id)).size > MAX_SESSION_RECORD_BYTES) throw new Error('Distribution JSON object exceeds 64 MiB');
-    objects.add(id);
+    add(id);
     return store.json<T>(id);
   };
   const view = (id: string) => {
-    if (!views.has(id)) {
-      verified(id);
-      validateViewStream(fileBuffers(store.objectPath(id)));
-      views.add(id);
-    }
+    if (known('view', id) !== undefined) return;
+    verified(id);
+    validateViewStream(fileBuffers(store.objectPath(id)));
+    remember('view', id);
   };
   const plane = (tree: string, workspace: boolean) => {
-    const key = (workspace ? 'workspace:' : 'plane:') + tree;
-    if (planes.has(key)) return;
+    const planeRole = workspace ? 'workspace' : 'plane';
+    if (known(planeRole, tree) !== undefined) return;
     const links = new Map<string,string>();
     let entries = 0;
-    const walk = (id: string, parent: string, depth: number) => {
+    interface Summary { count: number; depth: number; git: boolean; links: [string,string][]; overflow?: boolean }
+    const walk = (id: string, parent: string, depth: number): Summary => {
       if (depth > 256) throw new Error('Tree exceeds distribution depth limit');
+      const saved = known('tree', id);
+      if (saved !== undefined) {
+        const summary: Summary = JSON.parse(saved);
+        if (depth + summary.depth > 256) throw new Error('Tree exceeds distribution depth limit');
+        if (!parent && workspace && summary.git) throw new Error('Git metadata belongs in the separate Git plane');
+        entries += summary.count;
+        if (entries > 1_000_000) throw new Error('Tree exceeds distribution entry limit');
+        for (const [path, target] of summary.links) links.set(parent ? parent + '/' + path : path, target);
+        return summary;
+      }
       const node = json<TreeNode>(id);
       if (node?.kind !== 'tree' || !Array.isArray(node.entries)) throw new Error('Invalid tree');
       if (node.mode !== undefined && (!Number.isInteger(node.mode) || node.mode < 0 || node.mode > 0o777)) throw new Error('Invalid directory mode');
       const names = new Set<string>();
+      const summary: Summary = { count:node.entries.length, depth:0, git:false, links:[] };
       for (const entry of node.entries) {
         if (++entries > 1_000_000) throw new Error('Tree exceeds distribution entry limit');
         assertName(entry.name);
         if (names.has(entry.name)) throw new Error('Duplicate tree entry');
-        if (workspace && !parent && entry.name.toLowerCase() === '.git') throw new Error('Git metadata belongs in the separate Git plane');
         names.add(entry.name);
+        if (entry.name.toLowerCase() === '.git') {
+          summary.git = true;
+          if (workspace && !parent) throw new Error('Git metadata belongs in the separate Git plane');
+        }
         const path = parent ? parent + '/' + entry.name : entry.name;
-        if (entry.kind === 'tree') walk(entry.id!, path, depth+1);
-        else if (entry.kind === 'link') {
+        if (entry.kind === 'tree') {
+          const child = walk(entry.id!, path, depth+1);
+          summary.count += child.count;
+          summary.depth = Math.max(summary.depth, child.depth+1);
+          if (child.overflow || summary.links.length + child.links.length > 1024) summary.overflow = true;
+          if (!summary.overflow)
+            for (const [local, target] of child.links) summary.links.push([entry.name+'/'+local, target]);
+        } else if (entry.kind === 'link') {
           if (typeof entry.target !== 'string' || !entry.target || entry.target.startsWith('/')
               || /[\\\0]/.test(entry.target) || /^[a-z]:/i.test(entry.target) || Buffer.byteLength(entry.target)>4096) throw new Error('Invalid symbolic link target');
           links.set(path, entry.target);
+          if (summary.links.length<1024) summary.links.push([entry.name,entry.target]); else summary.overflow=true;
         } else if (entry.kind === 'file') {
           assertHash(entry.id!);
-          if (files.has(entry.id!)) continue;
+          if (known('file', entry.id!) !== undefined) continue;
           const file = json<FileNode>(entry.id!);
           if (file?.kind !== 'file' || !Array.isArray(file.chunks) || !Number.isInteger(file.mode)
               || file.mode < 0 || file.mode > 0o777) throw new Error('Invalid file');
           for (const chunk of file.chunks) verified(chunk);
-          files.add(entry.id!);
+          remember('file', entry.id!);
         } else throw new Error('Unknown tree entry kind');
       }
+      if (!summary.overflow) remember('tree', id, JSON.stringify(summary));
+      return summary;
     };
     walk(tree, '', 0);
     validateLinks(links);
-    planes.add(key);
+    remember(planeRole,tree);
   };
   // Parent links can be very long. Walk history iteratively without using the JS stack.
-  for (let id: string | undefined = root; id !== undefined;) {
+  for (let id: string | undefined = root; id !== undefined && id !== base?.root;) {
     assertHash(id);
     if (images.has(id)) throw new Error('Cyclic image history');
     images.add(id);
@@ -140,28 +178,79 @@ export function validateDistributionGraph(store: Store, root: string): Set<strin
     plane(image.workspace, true);
     if (image.resources !== undefined) plane(image.resources, false);
     if (image.git !== undefined) plane(image.git, false);
-    if (image.policy !== undefined) validatePolicyManifest(json(image.policy));
+    if (image.policy !== undefined && known('policy', image.policy) === undefined) {
+      validatePolicyManifest(json(image.policy)); remember('policy', image.policy);
+    }
     view(image.view.header);
     view(image.view.model);
     for (const message of image.view.messages) view(message);
-    const native = function* () {
-      for (const segment of image.native) {
-        verified(segment);
-        yield* fileBuffers(store.objectPath(segment));
+    // v1 also admits segments split inside a JSON row. Those require the
+    // original continuous decoder; newly emitted segments end on a record.
+    const nativeRoles = image.native.map((_,i) => image.harness + (i ? '-tail' : '-head'));
+    const framed = image.native.every((segment,i) => {
+      if (known(nativeRoles[i],segment) !== undefined) return true;
+      const path = store.objectPath(segment), size = statSync(path).size;
+      if (!size) return false;
+      const fd = openSync(path, 'r'), end = Buffer.alloc(1);
+      try { return readSync(fd,end,0,1,size-1) === 1 && end[0] === 10; } finally { closeSync(fd); }
+    });
+    let individuallyAdmitted = false;
+    if (framed) {
+      try {
+        for (let i=0; i<image.native.length; i++) {
+          const segment = image.native[i], role=nativeRoles[i];
+          if (known(role,segment) !== undefined) continue;
+          verified(segment);
+          validateNativeStream(fileBuffers(store.objectPath(segment)),image.harness,i>0);
+          remember(role,segment);
+        }
+        individuallyAdmitted = true;
+      } catch (error) {
+        if (image.native.length === 1) throw error;
+        // Old writers could cut after whitespace inside a multiline native row.
+        // The original continuous decoder is the compatibility oracle.
       }
-    };
-    validateNativeStream(native(),image.harness);
+    }
+    if (!individuallyAdmitted) {
+      const native = function* () {
+        for (const segment of image.native) { verified(segment); yield* fileBuffers(store.objectPath(segment)); }
+      };
+      validateNativeStream(native(),image.harness);
+    }
     id = image.parent;
   }
-  return objects;
+  return { root, base:base?.root, size: (base?.size ?? 0) + objects.size, added:objects, roles };
+}
+
+/** Full admission for independent audits and existing callers that need a materialized inventory. */
+export function validateDistributionGraph(store: Store, root: string): Set<string> {
+  return examine(store,root).added;
+}
+
+export function hasVerifiedGraph(store: Store, root: string): boolean {
+  assertHash(root);
+  return !!readSeal(store.root)?.graph(root);
+}
+
+export function verifiedGraph(store: Store, root: string): VerifiedGraph {
+  assertHash(root);
+  const seal = readSeal(store.root);
+  const known = seal?.graph(root);
+  if (known) return known;
+  const delta = examine(store,root,seal);
+  sealDelta(store.root,delta,id=>store.objectPath(id));
+  const graph = readSeal(store.root)?.graph(root);
+  if (!graph) throw new Error('Graph proof changed during publication; retry');
+  return graph;
 }
 
 function incomingView(target: Store, root: string): Store {
   const incoming = incomingStore(target, root);
+  const proof = readSeal(target.root);
   return new class extends Store {
     override objectPath(id: string): string {
       const path = target.objectPath(id);
-      return existsSync(path) ? path : incoming.objectPath(id);
+      return proof?.path(id,path) ?? (existsSync(path) ? path : incoming.objectPath(id));
     }
   }(target.root);
 }
@@ -170,24 +259,48 @@ export function incomingGraph(target: Store, root: string): Set<string> {
   return validateDistributionGraph(incomingView(target, root), root);
 }
 
-export function publishIncoming(target: Store, root: string, ref?: string, expected?: string|null) {
-  return withStoreActivity(target.root,()=> publishIncomingActive(target,root,ref,expected));
+export interface OfferedInventory { base?: string; offered: Set<string>; count: number }
+export function publishIncoming(target: Store, root: string, ref?: string, expected?: string|null, inventory?: OfferedInventory) {
+  return withStoreActivity(target.root,()=> publishIncomingActive(target,root,ref,expected,inventory));
 }
 
-function publishIncomingActive(target: Store, root: string, ref?: string, expected?: string|null) {
+function publishIncomingActive(target: Store, root: string, ref?: string, expected?: string|null, inventory?: OfferedInventory) {
   if (expected !== undefined && ref === undefined) throw new Error('Expected version requires a target ref');
   if (ref !== undefined) assertDistributionRef(ref);
   if (expected !== undefined && expected !== null) assertHash(expected);
-  const incoming = incomingStore(target, root);
-  const graph = incomingGraph(target, root);
-  target.commitGraph(root, ref, expected, () => {
-    for (const id of graph) {
-      const path = target.objectPath(id);
-      if (existsSync(path)) continue;
-      mkdirSync(dirname(path), {recursive:true});
-      try { linkSync(incoming.objectPath(id), path); }
-      catch (error: any) { if (error.code !== 'EEXIST') throw error; target.verify(id); }
+  const union = incomingView(target,root);
+  const seal = readSeal(target.root);
+  const known = seal?.graph(root);
+  const delta = known ? undefined : examine(union,root,seal);
+  const size = known?.size ?? delta!.size;
+  if (inventory) {
+    if (inventory.count !== size) throw new Error('Offered graph count differs from admitted graph');
+    const prior = inventory.base ? seal?.graph(inventory.base) : undefined;
+    if (inventory.base && !prior) throw new Error('Offered graph base was not confirmed');
+    const expectedIds = known ? known.ids(inventory.base) : (function* () {
+      for (const id of delta!.added) if (!prior?.has(id)) yield id;
+      if (delta!.base) yield* seal!.graph(delta!.base)!.ids(inventory.base);
+    })();
+    let count = 0;
+    for (const id of expectedIds) {
+      if (!inventory.offered.has(id)) throw new Error('Missing object in offered inventory');
+      count++;
     }
+    if (count !== inventory.offered.size) throw new Error('Unexpected object in offered inventory');
+  }
+  target.commitGraph(root,ref,expected,()=>{
+    if (delta) {
+      const incoming = incomingStore(target,root);
+      for (const id of delta.added) {
+        const path = target.objectPath(id);
+        if (existsSync(path)) continue;
+        mkdirSync(dirname(path), {recursive:true});
+        try { linkSync(incoming.objectPath(id),path); }
+        catch (error:any) { if (error.code!=='EEXIST') throw error; target.verify(id); }
+      }
+      sealDelta(target.root,delta,id=>target.objectPath(id));
+    }
+    if (!hasVerifiedGraph(target,root)) throw new Error('Verified graph changed before publication');
   });
-  return {image:root, reachableObjects:graph.size};
+  return {image:root, reachableObjects:size};
 }
