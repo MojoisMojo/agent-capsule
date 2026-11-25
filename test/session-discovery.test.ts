@@ -1,0 +1,199 @@
+import { afterEach, expect, test } from 'bun:test';
+import {
+  appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync,
+  symlinkSync, utimesSync, writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { zstdCompressSync } from 'node:zlib';
+import { CODEX_VERSION, codexId } from '../src/codex-rollout.ts';
+import { assertSessionUnchanged, discoverSessions, nativeSessionFiles, resolveWorkspace, selectDiscovered } from '../src/session-discovery.ts';
+
+const roots: string[] = [];
+const iso = (ms: number) => new Date(ms).toISOString();
+function fixture() {
+  const root = realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'discovery-')));
+  roots.push(root);
+  const home = join(root, 'empty-home');
+  const project = join(root, 'checkout');
+  mkdirSync(project);
+  const env = { PI_CODING_AGENT_DIR: join(root, 'pi'), DSH_HOME: join(root, 'dsh'), CODEX_HOME: join(root, 'codex') };
+  return { root, project, home, env };
+}
+afterEach(() => {
+  for (const path of roots.splice(0)) rmSync(path, { recursive: true, force: true });
+});
+const piHeader = (cwd: string, id: string) => ({ type: 'session', version: 3, id, cwd, timestamp: iso(1) });
+const piUser = (id: string, parentId: string | null) =>
+  ({ type: 'message', id, parentId, message: { role: 'user', content: 'task', timestamp: 1 } });
+const piAnswer = (id: string, parentId: string, ms: number) =>
+  ({ type: 'message', id, parentId, timestamp: iso(ms), message: {
+    role: 'assistant', stopReason: 'stop', content: [{ type: 'text', text: 'done' }], timestamp: ms,
+  } });
+function put(path: string, rows: any[], compressed = false): string {
+  mkdirSync(dirname(path), { recursive: true });
+  const lines = rows.map(row => JSON.stringify(row) + '\n');
+  // DSH writes consecutive complete Zstandard frames.
+  writeFileSync(path, compressed ? Buffer.concat(lines.map(line => zstdCompressSync(Buffer.from(line)))) : lines.join(''));
+  return path;
+}
+const piBucket = (s: string) => '--' + s.replace(/^[/\\]/, '').replace(/[/\\:]/g, '-') + '--';
+function piPath(f: ReturnType<typeof fixture>, id: string, cwd = f.project) {
+  return join(f.env.PI_CODING_AGENT_DIR, 'sessions', piBucket(cwd), id + '.jsonl');
+}
+function dshRows(cwd: string, id: string, end: number) {
+  return [
+    { type: 'session', version: 4, id, cwd, createdAt: 1, isSeeded: false, delegationDepth: 0 },
+    { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+    { type: 'turn/end', seq: 1, time: end, data: { turn: 1, reason: { kind: 'completed' } } },
+  ];
+}
+function codexRows(cwd: string, id: string, end: number) {
+  return [
+    { type: 'session_meta', timestamp: iso(1), payload: { id: codexId(id), cwd, timestamp: iso(1),
+      originator: 'codex_exec', cli_version: CODEX_VERSION } },
+    { type: 'event_msg', timestamp: iso(2), payload: { type: 'task_started' } },
+    { type: 'event_msg', timestamp: iso(end), payload: { type: 'task_complete' } },
+  ];
+}
+function codexPath(f: ReturnType<typeof fixture>, id: string) {
+  return join(f.env.CODEX_HOME, 'sessions', '2025', '01', '01', 'rollout-' + id + '.jsonl');
+}
+
+test('latest closed native turn wins across all hosts, independent of mtime, with deterministic strict and filtered selection', async () => {
+  const f = fixture();
+  const pi = put(piPath(f, 'pi'), [piHeader(f.project, 'pi'), piUser('u', null), piAnswer('a', 'u', 10)]);
+  const dsh = join(f.env.DSH_HOME, 'sessions', piBucket(f.project), 'dsh', 'session.v4.jsonl.zstd');
+  put(dsh, dshRows(f.project, 'dsh', 20), true);
+  put(codexPath(f, 'codex'), codexRows(f.project, 'codex', 30));
+  utimesSync(pi, new Date(), new Date());
+  const all = await discoverSessions(f.project, f);
+  expect(all.map(s => [s.harness, s.completedAtMs])).toEqual([['codex',30], ['dsh',20], ['pi',10]]);
+  expect(selectDiscovered(all).id).toBe(codexId('codex'));
+  expect(() => selectDiscovered(all, true)).toThrow('Multiple');
+  expect(selectDiscovered(await discoverSessions(f.project, {...f, harness: 'dsh'}), true).session).toBe(dsh);
+  expect(() => selectDiscovered([])).toThrow('No completed');
+  expect(() => assertSessionUnchanged(all[2])).not.toThrow();
+  appendFileSync(pi, JSON.stringify(piUser('u2', 'a')) + '\n');
+  expect(() => assertSessionUnchanged(all[2])).toThrow('changed');
+  expect((await discoverSessions(f.project, f)).map(s => s.harness)).toEqual(['codex','dsh']);
+});
+
+test('Pi follows the physical leaf through branches and metadata and rejects incomplete last turns', async () => {
+  const f = fixture();
+  const path = piPath(f, 'walk');
+  const large = piAnswer('other', 'u2', 200);
+  large.message.content[0].text = '界'.repeat(90000);
+  const head = [piHeader(f.project, 'walk'), piUser('u', null), piAnswer('a','u',42), piUser('u2','a'), large];
+  const leaf = (parentId: string) => ({type: 'label', id: 'label', parentId, timestamp: iso(300)});
+  put(path, [...head, leaf('a')]);
+  expect((await discoverSessions(f.project, f))[0].completedAtMs).toBe(42);
+  for (const parent of ['u2','missing']) {
+    put(path,[...head,leaf(parent)]);
+    expect(await discoverSessions(f.project, f)).toEqual([]);
+  }
+  put(path,[...head,leaf('other')]);
+  appendFileSync(path, '{"partial":');
+  expect(await discoverSessions(f.project, f)).toEqual([]);
+});
+
+test('header cwd controls identity across symlinks and colliding project buckets, remaining records need not be read for a foreign Codex header', async () => {
+  const f = fixture();
+  const alias = join(f.root, 'alias');
+  symlinkSync(f.project, alias, 'dir');
+  const other = join(f.root, 'other');
+  mkdirSync(other);
+  put(piPath(f, 'alias', alias), [piHeader(alias,'alias'),piUser('u',null),piAnswer('a','u',10)]);
+  put(piPath(f, 'collision'), [piHeader(other,'collision'),piUser('u',null),piAnswer('a','u',80)]);
+  const foreign = put(codexPath(f,'unrelated'), codexRows(other, 'unrelated',100));
+  appendFileSync(foreign,'unread garbage');
+  expect((await discoverSessions(alias,f)).map(s => [s.id,s.workspace,s.nativeCwd])).toEqual([['alias', f.project, alias]]);
+  expect((await discoverSessions(f.project,f)).map(s => s.id)).toEqual(['alias']);
+});
+
+test('DSH only considers an unambiguous current generation with a matching completed turn', async () => {
+  const f = fixture();
+  const bucket = join(f.env.DSH_HOME,'sessions',piBucket(f.project));
+  const make = (id:string) => dshRows(f.project,id,100);
+  put(join(bucket,'old','session.v3.jsonl'),make('old'));
+  put(join(bucket,'open','session.v4.jsonl'),make('open').slice(0,-1));
+  const interrupted = make('interrupted');
+  interrupted[2].data!.reason!.kind = 'interrupted';
+  put(join(bucket,'interrupted','session.v4.jsonl'),interrupted);
+  const mismatched = make('mismatch'); mismatched[2].data!.turn = 2;
+  put(join(bucket,'mismatch','session.v4.jsonl'),mismatched);
+  for (const suffix of ['', '.zstd']) put(join(bucket,'mixed','session.v4.jsonl'+suffix),make('mixed'),!!suffix);
+  const truncated = put(join(bucket,'truncated','session.v4.jsonl.zstd'),make('truncated'),true);
+  appendFileSync(truncated, Buffer.from([0x28,0xb5,0x2f,0xfd]));
+  put(join(bucket,'good','session.v4.jsonl'),make('good'));
+  expect((await discoverSessions(f.project,f)).map(s => s.id)).toEqual(['good']);
+});
+
+test('Codex rejects aborted turns, dangling tools, unknown versions, and changed or replaced sources', async () => {
+  const f = fixture();
+  const abort = codexRows(f.project,'aborted',90);
+  abort[2].payload.type = 'turn_aborted';
+  put(codexPath(f,'aborted'),abort);
+  const pending = codexRows(f.project,'pending',100);
+  put(codexPath(f,'pending'),[...pending.slice(0,-1),{type:'response_item',timestamp:iso(5),
+    payload:{type:'function_call',call_id:'tool',name:'exec_command',arguments:'{}'}},pending[2]]);
+  const unsupported = codexRows(f.project,'unsupported',110); unsupported[0].payload.cli_version = '0.0.0';
+  put(codexPath(f,'unsupported'),unsupported);
+  put(codexPath(f,'open'),codexRows(f.project,'open',100).slice(0,-1));
+  for(const id of ['b','a']) put(codexPath(f,id),codexRows(f.project,id,10));
+  const all = await discoverSessions(f.project,f);
+  expect(all.map(s => s.id)).toEqual([codexId('a'),codexId('b')].sort());
+  renameSync(all[0].session,all[0].session + '.old');
+  put(all[0].session,codexRows(f.project,'replacement',10));
+  expect(() => assertSessionUnchanged(all[0])).toThrow();
+});
+
+test('workspace resolution canonicalizes symlinks, discovers Git/worktree root, and honors explicit subdirectories', () => {
+  const f = fixture();
+  const sub = join(f.project,'package','src'); mkdirSync(sub,{recursive:true});
+  writeFileSync(join(f.project,'package','package.json'),'{}');
+  expect(resolveWorkspace(undefined,sub)).toEqual({workspace:dirname(sub),ascended:true});
+  writeFileSync(join(f.project,'.git'),'gitdir: test-worktree\n');
+  const alias = join(f.root,'checkout-link'); symlinkSync(f.project,alias,'dir');
+  expect(resolveWorkspace(undefined,join(alias,'package','src'))).toEqual({workspace:f.project,ascended:true});
+  expect(resolveWorkspace('.',sub)).toEqual({workspace:sub,ascended:false});
+});
+
+test('Claude layout is available to future adapters while transcripts and subagent logs stay out of selection', async () => {
+  const f = fixture();
+  const bucket = join(f.home, '.claude', 'projects', '-project');
+  const transcript = put(join(bucket,'main.jsonl'),[{cwd: f.project, type:'assistant'}]);
+  put(join(bucket,'main','subagents','worker.jsonl'),[{cwd: f.project, type:'assistant'}]);
+  expect([...nativeSessionFiles('claude', f.env, f.home)]).toEqual([transcript]);
+  expect(await discoverSessions(f.project, f)).toEqual([]);
+});
+
+test('save validates the native cwd alias and restores header and tool argument paths under the receiver root', async () => {
+  const {save,load} = await import('../src/image.ts');
+  const {Store} = await import('../src/store.ts');
+  const f = fixture();
+  const alias = join(f.root, 'linked-project');
+  symlinkSync(f.project, alias, 'dir');
+  const log = codexRows(alias, 'alias-paths', 10);
+  const session = put(codexPath(f,'alias-paths'), [
+    ...log.slice(0,-1),
+    {type:'response_item',timestamp:iso(5),payload:{type:'function_call',call_id:'tool',name:'exec_command',
+      arguments:JSON.stringify({cmd:'cat '+join(f.project,'file.txt'),workdir:alias})}},
+    {type:'response_item',timestamp:iso(6),payload:{type:'function_call_output',call_id:'tool',output:'done'}},
+    log[2],
+  ]);
+  const store = new Store(join(f.root,'store'));
+  const [candidate] = await discoverSessions(f.project, f);
+  const image = save(store,{harness:'codex',session,workspace:f.project,workspaceAlias:candidate.nativeCwd}).image;
+  const result = load(store, image, join(f.root, 'restored'), 'codex');
+  const bytes = readFileSync(result.session,'utf8');
+  const rows = bytes.trim().split('\n').map(line=>JSON.parse(line));
+  expect(rows[0].payload.cwd).toBe(result.workspace);
+  expect(JSON.parse(rows.find(row => row.payload?.name === 'exec_command').payload.arguments)).toEqual({
+    cmd:'cat '+join(result.workspace,'file.txt'),workdir:result.workspace,
+  });
+  expect(bytes).not.toContain(alias);
+  expect(bytes).not.toContain(f.project);
+  expect(() => save(store,{harness:'codex',session,workspace:f.project,workspaceAlias:f.root,ref:'wrong'})).toThrow('cwd alias');
+  expect(store.readRef('wrong')).toBeNull();
+});

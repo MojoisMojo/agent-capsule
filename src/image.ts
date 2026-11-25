@@ -5,9 +5,9 @@ import {attachRoot, bootstrapResources, overlay, type ConflictAction,type Attach
 import {workspaceFilter, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
 import {platformTransition, appendPlatformNotice} from './platform.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync,rmdirSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync,realpathSync,rmdirSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { Store, canonical } from './store.ts';
 import { captureSessionSpool } from './adapter.ts';
 import { spoolContextFile } from './context-spool.ts';
@@ -30,6 +30,8 @@ export interface SaveOptions {
   include?: string[];
   session: string;
   workspace: string;
+  /** Absolute cwd spelling from the admitted native session when it used a workspace symlink. */
+  workspaceAlias?: string;
   resources?: string;
   ref?: string;
   parent?: string;
@@ -49,7 +51,7 @@ export interface CaptureRecords {
   verifySource?: () => void;
 }
 
-type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'include'>;
+type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'include'>;
 
 export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[] } {
   if(options.harness==='codex')isolatedCodexDestination(store.root);
@@ -90,6 +92,12 @@ export function saveCaptureRecords(store: Store, capture: CaptureRecords, option
 
 function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options: CaptureOptions, verifySource?: () => void) {
   const cwd = resolve(options.workspace);
+  const alias = options.workspaceAlias;
+  const verifyAlias = () => {
+    if (alias !== undefined && (!isAbsolute(alias) || realpathSync(alias) !== realpathSync(cwd)))
+      throw new Error('Native session cwd alias does not resolve to the captured workspace');
+  };
+  verifyAlias();
   const externalServices = captureExternalServices(cwd);
   const expected = options.ref ? store.readRef(options.ref) : undefined;
   if (inside(cwd, store.root)) throw new Error('Image store must be outside captured workspace');
@@ -127,7 +135,13 @@ function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options
     if (descriptor !== undefined) closeSync(descriptor);
     rmSync(directory, {recursive:true,force:true});
   }
-  const cleanHeader = scrubJson({...capture.header,agentGoEnvironment:capture.header.agentGoEnvironment??{version:1,home:homedir()}});
+  const sourceEnvironment = capture.header.agentGoEnvironment;
+  const environment: RecordValue = sourceEnvironment && typeof sourceEnvironment === 'object' && !Array.isArray(sourceEnvironment)
+    ? {...sourceEnvironment} : {version:1, home:homedir()};
+  // Only a locally verified path may become a relocation root, including with an explicit prompt view.
+  delete environment.workspaceAlias;
+  if (alias !== undefined && alias !== cwd) environment.workspaceAlias = alias;
+  const cleanHeader = scrubJson({...capture.header,agentGoEnvironment:environment});
   report.count += cleanHeader.count;
   const cleanModel = scrubJson(capture.model);
   report.count += cleanModel.count;
@@ -156,6 +170,7 @@ function saveCaptureRecordsActive(store: Store, capture: CaptureRecords, options
   const git = mode==='full' ? snapshotGit(store,cwd,report) : undefined;
   verifySource?.();
   capture.verifySource?.();
+  verifyAlias();
   const policy = report.policyManifest ? store.putJson(report.policyManifest) : undefined;
   const image: Image = {
     ...(externalServices?.length ? {externalServices} : {}),
@@ -254,11 +269,17 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const mappings: [string, string][] = [[image.cwd, cwd]];
   if (image.resourceRoot && image.resourceRoot !== image.cwd) mappings.push([image.resourceRoot, resourceRoot]);
   const sourceHead = store.json<RecordValue>(image.view.header);
+  const environment = sourceHead.agentGoEnvironment as RecordValue|undefined;
+  if (environment?.version === 1 && environment.workspaceAlias !== undefined) {
+    const alias = environment.workspaceAlias;
+    if (typeof alias !== 'string' || !isAbsolute(alias) || dirname(alias) === alias)
+      throw new Error('Invalid workspace alias in captured environment');
+    if (alias !== image.cwd) mappings.push([alias, cwd]);
+  }
   if(image.harness==='codex' && harness==='codex' && typeof sourceHead.agentGoCodexHome==='string') {
     mappings.push([sourceHead.agentGoCodexHome,join(into,'state','codex')]);
   }
   const head = relocate(sourceHead, mappings) as RecordValue;
-  const environment = sourceHead.agentGoEnvironment as RecordValue|undefined;
   const sourceHome = environment?.version===1&&typeof environment.home==='string'?environment.home:undefined;
   const messages = function* (): Generator<RecordValue> {
     for (const message of image.view.messages) yield relocate(store.json<Json>(message), mappings) as RecordValue;
