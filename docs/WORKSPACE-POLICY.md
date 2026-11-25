@@ -2,6 +2,8 @@
 
 Agent Go records path decisions in a versioned policy manifest. The manifest travels with the image and supplies the recovery contract.
 
+The v1 manifest records disk allocation at capture time. A named checkpoint retains that sample while its workspace bytes and recovery contract stay identical. Filesystems can allocate extents after close. Run `agent-go plan` for the current logical and allocated byte counts, including sparse files.
+
 ## Configuration
 
 `.agentgoignore` is a line-based omit list. Blank lines and lines beginning with `#` are ignored. A leading `!` declares keep. `.agentgo-policy.json` adds the four actions and their metadata.

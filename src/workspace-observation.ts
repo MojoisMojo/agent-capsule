@@ -15,7 +15,7 @@ export interface WorkspaceObservation {
 }
 
 /**
- * Includes ignored files and descendants: their allocation is observable in the policy manifest.
+ * Includes ignored descendants whose counts and logical sizes enter the recovery contract.
  * Works for an ordinary workspace and an in-tree Git directory. A caller separately binds the
  * Git selection, capture code/policy, snapshot mode and external resources before reusing a receipt.
  */
@@ -25,7 +25,7 @@ export function observeWorkspace(root: string, layout: ReturnType<typeof workspa
     return;
   if (!layout && existsSync(join(absolute,'.git'))) return;
   const names = createHash('sha256'), stats = createHash('sha256');
-  const packed = new BigUint64Array(8 * 256);
+  const packed = new BigUint64Array(7 * 256);
   const bytes = Buffer.from(packed.buffer);
   let fields = 0, newest = 0n, observedFiles = 0, observedDirectories = 0, logicalBytes = 0;
   const append = (s: BigIntStats) => {
@@ -35,7 +35,6 @@ export function observeWorkspace(root: string, layout: ReturnType<typeof workspa
     packed[fields++] = s.size;
     packed[fields++] = s.mtimeNs;
     packed[fields++] = s.ctimeNs;
-    packed[fields++] = s.blocks;
     packed[fields++] = s.nlink;
     if (s.mtimeNs > newest) newest = s.mtimeNs;
     if (s.ctimeNs > newest) newest = s.ctimeNs;
@@ -67,7 +66,7 @@ export function observeWorkspace(root: string, layout: ReturnType<typeof workspa
   }
   if (!Number.isSafeInteger(logicalBytes)) return;
   if (fields) stats.update(bytes.subarray(0,fields*8));
-  const digest = createHash('sha256').update('workspace-observation-v1/'+endianness()+'/')
+  const digest = createHash('sha256').update('workspace-observation-v2/'+endianness()+'/')
     .update(names.digest()).update(stats.digest()).digest('hex');
   return {digest, observedFiles, observedDirectories, logicalBytes, newestChangeMs:Number((newest+999_999n)/1_000_000n)};
 }

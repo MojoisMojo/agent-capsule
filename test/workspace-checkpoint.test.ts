@@ -86,3 +86,23 @@ test('fresh and changed external-service declarations go through validation even
   writeFileSync(join(f.cwd,'.agentgo-services.json'),JSON.stringify({version:3,services:[]}));
   expect(()=>f.save()).toThrow('Unsupported external service manifest');
 });
+
+test('a previous v1 allocation sample survives a verified full scan until the recovery contract changes', () => {
+  const f = fixture();
+  const original = f.save();
+  const image = f.store.image(original.image);
+  const policy = f.store.json<import('../src/policy.ts').PolicyManifest>(image.policy!);
+  const file = policy.entries.find(entry => entry.path === 'main.txt')!;
+  file.physicalBytes += 4096;
+  const historical = f.store.putJson({...image, policy: f.store.putJson(policy)});
+  f.store.publish('current', historical, original.image);
+  expect(f.save({statCache:false}).image).toBe(historical);
+
+  // Same tree and size, different decision metadata must start a new generation.
+  file.reason += ' (previous rule)';
+  const different = f.store.putJson({...image, policy: f.store.putJson(policy)});
+  f.store.publish('current', different, historical);
+  const result = f.save({statCache:false});
+  expect(result.image).not.toBe(different);
+  expect(f.store.image(result.image).policy).toBe(image.policy);
+});

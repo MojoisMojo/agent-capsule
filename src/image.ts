@@ -126,6 +126,22 @@ function savePrepared(store: Store, options: CaptureOptions, prepare: PrepareSes
     cache => savePreparedActive(store,options,cache,prepare,verify)));
 }
 
+// v1 records the allocation observed at the first capture of a recovery contract.
+// A filesystem can reserve or release extents after close, without changing a file.
+function savePolicy(store: Store, manifest: PolicyManifest, previous?: Image): string {
+  if (previous?.policy) {
+    const old = store.json<PolicyManifest>(previous.policy);
+    if (old.entries.length === manifest.entries.length) {
+      const entries = manifest.entries.map((entry, index) => ({
+        ...entry, physicalBytes: old.entries[index].physicalBytes,
+      }));
+      const digest = createHash('sha256').update(canonical({...manifest, entries})).digest('hex');
+      if (digest === previous.policy) return previous.policy;
+    }
+  }
+  return store.putJson(manifest);
+}
+
 function savePreparedActive(store: Store, options: CaptureOptions, cache: SourceStatCache, prepare: PrepareSession, verify: () => void) {
   const cwd = resolve(options.workspace);
   const alias = options.workspaceAlias;
@@ -177,7 +193,10 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     count:report.count-beforeGitRedactions,excluded:report.excluded.length-beforeGitExcluded};
   verify();
   verifyAlias();
-  const policy = reused ? reused.image.policy : report.policyManifest ? store.putJson(report.policyManifest) : undefined;
+  const previous = expected && mode==='full' ? store.image(expected) : undefined;
+  const policy = reused ? reused.image.policy : report.policyManifest
+    ? savePolicy(store, report.policyManifest, previous?.workspace === workspaceId && previous.cwd === cwd ? previous : undefined)
+    : undefined;
   const image: Image = {
     ...(externalServices?.length ? {externalServices} : {}),
     kind: 'image', version: 1, platform:{os:process.platform, arch:process.arch}, harness:plane.harness, harnessVersion:plane.harnessVersion, cwd,
@@ -192,8 +211,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   // The equivalent checkpoint already owns its history. Publishing a new
   // child before comparing would leave an unreachable root after every warm save.
   let id: string | undefined;
-  if (expected && mode==='full') {
-    const previous = store.image(expected);
+  if (expected && previous) {
     const contentOnly = (value: Image) => canonical({ ...value, parent: undefined, branch: undefined });
     if (contentOnly(previous) === contentOnly(image)) id = expected;
   }
