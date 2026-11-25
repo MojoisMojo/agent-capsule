@@ -5,6 +5,7 @@ export interface CaptureSpool {
   version: 1;
   harness: Harness;
   harnessVersion: string;
+  nativeExtensions?: import('./harness-compatibility.ts').NativeExtension[];
   directory: string;
   nativePath: string;
   messagesPath: string;

@@ -10,7 +10,7 @@ import { agentEvents, assembleContextFor, installModelSelection, type Agent } fr
 import { brandString } from '@deepseek-ai/dsh-brand';
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands';
 import { createSystemMessage, LlmError, type ReasoningEffortId } from '@deepseek-ai/dsh-llm';
-import { canonicalHeader, SessionLogOffset, type SessionEvent, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session';
+import { KNOWN_SESSION_EVENT_TYPES, canonicalHeader, SessionLogOffset, type SessionEvent, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session';
 import {renderPrompt} from '@deepseek-ai/dsh-system-prompt';
 import type {} from '@deepseek-ai/dsh-session-persistence';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
@@ -22,6 +22,8 @@ import { Store, fork, load, planWorkspace, saveCaptureRecords, sync, type Harnes
 import type { CaptureRecords } from '../../src/image.ts';
 import { rowsFromFile } from '../../src/session-io.ts';
 import {boundedJson} from '../../src/session-io.ts';
+import {inspectDshEvent} from '../../src/dsh-admission.ts';
+import type {NativeExtension} from '../../src/harness-compatibility.ts';
 import {foldMigrationState} from '../../src/migration-state.ts';
 
 export const name = 'agent-go';
@@ -100,6 +102,9 @@ async function capture(ctx: Context, agent: Agent, signal: AbortSignal): Promise
   const snapshot = agent.session;
   // The SDK shares frozen event bodies and caches this readonly index until append.
   const events = snapshot.snapshotEvents();
+  if (snapshot.header.version!==4) throw new Error('DSH capture requires native session format v4');
+  const extensions:{nativeExtensions?:NativeExtension[]}={};
+  for (const event of events) inspectDshEvent(event,KNOWN_SESSION_EVENT_TYPES,extensions);
   const sequence = snapshot.seq;
   const generation = snapshot.surface.contentGeneration;
   const verifySource = () => {
@@ -150,7 +155,7 @@ async function capture(ctx: Context, agent: Agent, signal: AbortSignal): Promise
     notes.push(...replayNotes);
   };
   return {
-    harness:'dsh',harnessVersion:'0.2.2-rc.3',
+    harness:'dsh',harnessVersion:'0.2.2-rc.3',...extensions,
     native:(function* () {
       yield {type:'session',...snapshot.header,delegationDepth:snapshot.header.delegationDepth??0} as unknown as Json;
       yield* events as unknown as Json[];

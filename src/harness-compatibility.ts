@@ -17,3 +17,11 @@ export function versionTier(harness:Harness, version:unknown) {
     return 'compatible-candidate';
   return 'unsupported';
 }
+
+export const nativeExtensions=['message-metadata','tool-annotations','telemetry-event','ignorable-event'] as const;
+export type NativeExtension=typeof nativeExtensions[number];
+
+export function recordExtension(target:{nativeExtensions?:NativeExtension[]}, feature:NativeExtension) {
+  const features=target.nativeExtensions ??= [];
+  if (!features.includes(feature)) features.push(feature);
+}

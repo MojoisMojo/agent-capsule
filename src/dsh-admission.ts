@@ -1,3 +1,18 @@
+import {recordExtension,type NativeExtension} from './harness-compatibility.ts';
+
+const settlementFields=new Set(['turn','step','stream','message','usage','interrupted']);
+
+// The v4 codec permits unknown event types only outside the active surface.
+export function inspectDshEvent(event:Record<string,any>, known:ReadonlySet<string>, extensions:{nativeExtensions?:NativeExtension[]}) {
+  if (!known.has(event.type)) {
+    if (event.ignorable!==true) throw new Error('DSH format v4 contains unknown event type '+event.type);
+    if (event.surfaceOp!==undefined || event.sourceEventSeqs!==undefined) throw new Error('Unknown DSH event changes the conversation surface');
+    recordExtension(extensions,'ignorable-event');
+  }
+  if (event.type==='assistant/message' && record(event.data) && Object.keys(event.data).some(key=>!settlementFields.has(key)))
+    recordExtension(extensions,'message-metadata');
+}
+
 // Record-local checks in Session.assertCurrentLlmShape at DSH 39163dd30f703a79079e2d2446545cff3c453738.
 // Message/surface admission uses its public adoptSessionEvent. These remaining
 // seed-only checks are private upstream and are reproduced against that pin.

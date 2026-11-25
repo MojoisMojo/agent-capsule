@@ -1,7 +1,32 @@
 // Both Pi capture paths use the pinned host's projection functions.
 import {writeFileSync} from 'node:fs';
+import {recordExtension, type NativeExtension} from './harness-compatibility.ts';
 import {boundedJson} from './session-io.ts';
 import type {CaptureSpool} from './session-spool.ts';
+
+// The indexed reader also checks off-branch record types: publishing a native
+// plane must not silently retain an unknown context-changing barrier.
+const entryTypes=new Set(['message','thinking_level_change','model_change','usage','compaction','branch_summary',
+  'custom','custom_message','context_edit','label','session_info']);
+const assistantFields=new Set(['role','content','api','provider','model','responseModel','responseId','providerThinkingLevel',
+  'thinkingLevel','diagnostics','usage','stopReason','deferred','errorMessage','rawStopReason','endTurn','timestamp','durationMs']);
+
+const usageFields=new Set(['type','id','parentId','timestamp','kind','provider','model','usage','note']);
+
+export function inspectPiEntry(entry:Record<string,any>, extensions:{nativeExtensions?:NativeExtension[]}) {
+  if (!entryTypes.has(entry.type)) throw new Error('Unsupported Pi session entry type: '+String(entry.type));
+  if (entry.type==='usage' && Object.keys(entry).some(key=>!usageFields.has(key))) recordExtension(extensions,'telemetry-event');
+  if (entry.type!=='message') return;
+  const msg=entry.message;
+  if (msg?.role==='assistant') {
+    if (Object.keys(msg).some(key=>!assistantFields.has(key))) recordExtension(extensions,'message-metadata');
+    if (Array.isArray(msg.content) && msg.content.some((part:any)=>part?.type==='toolCall' &&
+        (typeof part.id!=='string' || !part.id))) throw new Error('Pi tool call lacks a pairing id');
+  }
+  if (msg?.role==='toolResult' && (typeof msg.toolCallId!=='string' || !msg.toolCallId)) {
+    throw new Error('Pi tool result lacks a pairing id');
+  }
+}
 
 export interface PiProjection {
   harnessVersion:string;

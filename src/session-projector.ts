@@ -5,9 +5,9 @@ import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { boundedJson, rowsFromFile, writeAll } from './session-io.ts';
 import type { CaptureSpool } from './session-spool.ts';
-import { assertDshRestorationFields } from './dsh-admission.ts';
+import { assertDshRestorationFields,inspectDshEvent } from './dsh-admission.ts';
 
-import {PiView, type PiProjection} from './pi-view.ts';
+import {PiView, inspectPiEntry, type PiProjection} from './pi-view.ts';
 import { projectionSources } from './projection-sources.ts';
 
 async function projection(harness: 'pi' | 'dsh', runtime?: string): Promise<Record<string, any>> {
@@ -49,7 +49,10 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
         throw new Error('Pi capture requires native session format v3');
       let count = 0;
       db.exec('BEGIN');
-      for (const row of rows) insert.run(count++, row.id ?? null, row.parentId ?? null, row.type, JSON.stringify(row));
+      for (const row of rows) {
+        inspectPiEntry(row,spool);
+        insert.run(count++, row.id ?? null, row.parentId ?? null, row.type, JSON.stringify(row));
+      }
       db.exec(`
         COMMIT;
         CREATE TABLE path(depth INTEGER PRIMARY KEY, seq INTEGER UNIQUE);
@@ -138,6 +141,7 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
       let boundary: string | undefined;
       const append = (event: any): void => {
         if (!isJsonValue(event)) throw new Error('DSH event is not losslessly JSON-serializable');
+        inspectDshEvent(event,KNOWN_SESSION_EVENT_TYPES,spool);
         adoptSessionEvent(event);
         assertDshRestorationFields(event);
         insert.run(count++, null, null, event.type, JSON.stringify(event));

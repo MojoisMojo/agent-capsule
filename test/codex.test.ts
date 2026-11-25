@@ -218,7 +218,7 @@ test('forward Codex rollouts retain native extensions through save, cached save 
   expect(JSON.parse(actual[0]).payload.dynamic_tools).toEqual(payload.dynamic_tools);
   expect(JSON.parse(readFileSync(join(root,'next','recovery.json'),'utf8')).compatibilityWarning).toEqual({
     tier:'compatible-minor-patch',harness:'codex',sourceVersion:'0.136.2',verifiedVersion:CODEX_VERSION,
-    nativeExtensions:'retained',validation:'structural',
+    nativeExtensions:'retained',validation:'structural',features:['tool-annotations','telemetry-event'],
   });
   const breaking=[
     [header,codexRecord('response_item',{type:'function_call',name:'exec_command',arguments:'{}'})],

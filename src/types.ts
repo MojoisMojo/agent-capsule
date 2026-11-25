@@ -5,6 +5,7 @@ export type Harness = 'pi' | 'dsh' | 'codex';
 export interface Capture {
   harness: Harness;
   harnessVersion: string;
+  nativeExtensions?: import('./harness-compatibility.ts').NativeExtension[];
   native: string;
   context: RecordValue;
   model: RecordValue;
@@ -35,6 +36,7 @@ export interface Image {
   version: 1;
   harness: Harness;
   harnessVersion: string;
+  nativeExtensions?: import('./harness-compatibility.ts').NativeExtension[];
   cwd: string;
   resourceRoot?: string;
   workspace: string;

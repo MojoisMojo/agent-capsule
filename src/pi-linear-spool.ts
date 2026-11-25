@@ -1,7 +1,7 @@
 import {closeSync,openSync,unlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import * as projection from '../lib/projection-pi.js';
-import {PiView} from './pi-view.ts';
+import {inspectPiEntry,PiView} from './pi-view.ts';
 import {assertStamp,fileBuffers,jsonLines,MAX_SESSION_RECORD_BYTES,rowsFromFile,stamp,writeAll} from './session-io.ts';
 import type {CaptureSpool} from './session-spool.ts';
 
@@ -59,7 +59,7 @@ export function captureLinearPi(path:string,directory:string):CaptureSpool|undef
     const records=rowsFromFile(nativePath);
     try {
       records.next();
-      for (const row of records) {view.observe(row);view.project(row);}
+      for (const row of records) {inspectPiEntry(row,spool);view.observe(row);view.project(row);}
     } finally {records.return(undefined);}
     view.finish(spool);
   } finally {closeSync(output);}

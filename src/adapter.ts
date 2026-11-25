@@ -59,6 +59,7 @@ export function captureSession(harness: Harness, runtime: string | undefined, se
     return {
       harness,
       harnessVersion: spool.harnessVersion,
+      ...(spool.nativeExtensions ? {nativeExtensions:spool.nativeExtensions} : {}),
       native: readFileSync(spool.nativePath, 'utf8'),
       context: {
         ...JSON.parse(readFileSync(spool.headerPath, 'utf8')),

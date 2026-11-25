@@ -47,6 +47,7 @@ export interface SaveOptions {
 export interface CaptureRecords {
   harness: Harness;
   harnessVersion: string;
+  nativeExtensions?: import('./harness-compatibility.ts').NativeExtension[];
   native: Iterable<Json>;
   header: RecordValue;
   messages: Iterable<Json>;
@@ -219,6 +220,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     kind: 'image', version: 1, platform:{os:process.platform, arch:process.arch}, harness:plane.harness, harnessVersion:plane.harnessVersion, cwd,
     ...(resourcesId ? { resourceRoot: mode!=='full' && (!resourcePath || resourcePath===cwd)?'/agent-go/resources':resourcePath!, resources: resourcesId } : {}),
     ...(mode!=='full'?{workspaceMode:mode}:{}),
+    ...(plane.nativeExtensions ? {nativeExtensions:plane.nativeExtensions} : {}),
     workspace: workspaceId, native:plane.native, ...(git ? { git } : {}), ...(policy ? {policy} : {}),
     view:plane.view,
     ...(mode!=='full'?{}:options.parent ? { parent: store.resolve(options.parent) } : expected ? { parent: expected } : {}),
@@ -313,6 +315,7 @@ function writeSessionPlane(store: Store, capture: CaptureRecords, options: Captu
   const dialect = provenance.finish(header.agentGoToolDialect);
   if (dialect !== undefined) header.agentGoToolDialect = dialect;
   return {harness:capture.harness,harnessVersion:capture.harnessVersion,notes:capture.notes,leafId:capture.leafId,
+    ...(capture.nativeExtensions ? {nativeExtensions:capture.nativeExtensions} : {}),
     native,view:{header:putView(cleanHeader.value),messages:viewMessages,model:putView(cleanModel.value)},redactions};
 }
 
@@ -476,10 +479,16 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     : harness === 'codex' ? codexSessionPath(sessionId,(nativeHeader.payload as RecordValue|undefined)?.timestamp??nativeHeader.timestamp??nativeHeader.createdAt)
     : join('state', projectKey(cwd), encodeId(sessionId), 'session.v4.jsonl');
   const sessionPath = join(into, sessionRelative);
-  const sourceVersion=image.harness==='codex' ? (nativeHeader.payload as RecordValue).cli_version : image.harnessVersion;
-  const compatibilityWarning=image.harness==='codex' && versionTier(image.harness,sourceVersion)==='compatible-candidate'
-    ? {tier:'compatible-minor-patch',harness:image.harness,sourceVersion,verifiedVersion:verifiedVersions[image.harness],
-      nativeExtensions:'retained',validation:'structural'} : undefined;
+  // Pi v3 and DSH v4 record a format version, usually no producer version.
+  // Their projection's package version identifies the reader on these logs.
+  const sourceVersion=image.harness==='codex' ? (nativeHeader.payload as RecordValue).cli_version : undefined;
+  const readerVersion=image.harness==='codex' ? undefined : image.harnessVersion;
+  const newer=versionTier(image.harness,sourceVersion ?? readerVersion)==='compatible-candidate';
+  const extensions=image.nativeExtensions;
+  const compatibilityWarning=newer || extensions?.length ? {
+    tier:'compatible-minor-patch',harness:image.harness,sourceVersion,...(readerVersion ? {readerVersion} : {}),verifiedVersion:verifiedVersions[image.harness],
+    nativeExtensions:'retained',validation:'structural',...(extensions?.length ? {features:extensions} : {}),
+  } : undefined;
   const recovery = { image: id, directory:into, harness, platform, workspace: cwd,
     ...(compatibilityWarning ? {compatibilityWarning} : {}),
     activatedResources:[] as string[], attachReceipt:undefined as AttachReceipt|undefined, resources: image.resources ? resourceRoot : undefined,

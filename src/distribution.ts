@@ -1,3 +1,4 @@
+import {nativeExtensions} from './harness-compatibility.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {validateExternalServices} from './external-services.ts';
 // Distribution admission is shared by HTTP, SSH and offline packages.
@@ -164,6 +165,8 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
     images.add(id);
     const image: Image = json<Image>(id);
     if (image?.kind !== 'image' || image.version !== 1 || !['pi','dsh','codex'].includes(image.harness)
+        || (image.nativeExtensions!==undefined && (!Array.isArray(image.nativeExtensions)
+          || image.nativeExtensions.length>nativeExtensions.length || !image.nativeExtensions.every(x=>nativeExtensions.includes(x))))
         || typeof image.harnessVersion !== 'string' || typeof image.cwd !== 'string' || !image.cwd
         || !Array.isArray(image.native) || !image.native.length || !record(image.view) || !Array.isArray(image.view.messages)
         || !Array.isArray(image.notes) || !image.notes.every(note=>typeof note==='string')

@@ -8,7 +8,7 @@ import {assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeJsonRows
 import type {CaptureSpool} from './session-spool.ts';
 import type {Json, RecordValue} from './types.ts';
 
-import {verifiedVersions,versionTier} from './harness-compatibility.ts';
+import {recordExtension,verifiedVersions,versionTier,type NativeExtension} from './harness-compatibility.ts';
 
 export const CODEX_VERSION:string = verifiedVersions.codex;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -114,6 +114,7 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
   const native=openSync(nativePath,'wx',0o600);
   let messages=openSync(messagesPath,'wx',0o600);
   const pending=new Map<string,string>();
+  const extensions:{nativeExtensions?:NativeExtension[]}={};
   const notes:string[]=[];
   let sourceVersion:string=CODEX_VERSION;
   let header:RecordValue|undefined, model:RecordValue={}, openTurn=false;
@@ -126,6 +127,8 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
       if(row.type==='session_meta') {
         sourceVersion=field(p,'cli_version');
         notes.push('Official Codex '+sourceVersion+' rollout. Receiver supplies executable tools and authorization.');
+        if(Array.isArray(p.dynamic_tools) && p.dynamic_tools.some(tool=>record(tool) && (tool.annotations!==undefined || tool.annotation!==undefined)))
+          recordExtension(extensions,'tool-annotations');
         const dynamic=Array.isArray(p.dynamic_tools)?p.dynamic_tools.filter(record).map(tool=>String(tool.name)):[];
         const base=record(p.base_instructions)?field(p.base_instructions,'text'):'';
         const sessions=dirname(dirname(dirname(dirname(resolve(session)))));
@@ -140,6 +143,7 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
         for(const item of p.replacement_history)if(record(item))project(item,pending,emit);else reject('CODEX_INVALID_COMPACTION','invalid replacement');
       } else {
         const kind=field(p,'type');
+        if(metricEvent(p))recordExtension(extensions,'telemetry-event');
         if(kind==='task_started'||kind==='turn_started')openTurn=true;
         if(['task_complete','turn_complete','turn_aborted'].includes(kind))openTurn=false;
       }
@@ -153,7 +157,7 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
   const grouped=join(directory,'grouped.jsonl');
   writeJsonRows(grouped,groupCodexCalls(rowsFromFile(messagesPath)));
   renameSync(grouped,messagesPath);
-  return {version:1,harness:'codex',harnessVersion:sourceVersion,directory,nativePath,messagesPath,headerPath,modelPath,notes,sourceStamp,
+  return {version:1,harness:'codex',harnessVersion:sourceVersion,...extensions,directory,nativePath,messagesPath,headerPath,modelPath,notes,sourceStamp,
     memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'disk-backed',metadata:'surface positions, validator coordinates and v1 object identifiers'}};
 }
 

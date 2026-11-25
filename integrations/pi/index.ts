@@ -9,6 +9,8 @@ import { convertToLlm, VERSION, type ExtensionAPI, type ExtensionCommandContext 
 import { Store, fork, load, planWorkspace, saveCaptureRecords, sync } from '../../src/index.ts';
 import type { CaptureRecords } from '../../src/image.ts';
 import type { Json, RecordValue } from '../../src/types.ts';
+import {inspectPiEntry} from '../../src/pi-view.ts';
+import type {NativeExtension} from '../../src/harness-compatibility.ts';
 import {assertStamp,stamp} from '../../src/session-io.ts';
 
 const help = [
@@ -87,6 +89,9 @@ async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<
   const sourceStamp = sessionFile && existsSync(sessionFile) ? stamp(sessionFile) : undefined;
   const header = manager.getHeader();
   if (!header) throw new Error('This session has no persistent header. Start a session before saving.');
+  if (header.version!==3) throw new Error('Pi capture requires native session format v3');
+  const extensions:{nativeExtensions?:NativeExtension[]}={};
+  for (const entry of entries) inspectPiEntry(entry,extensions);
   const projection = manager.buildSessionProjection();
   const messages = convertToLlm(projection.messages);
   const last = messages.at(-1);
@@ -100,7 +105,7 @@ async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<
     name: tool.name, description: tool.description, parameters: tool.parameters,
   }));
   return {
-    harness: 'pi', harnessVersion: VERSION,
+    harness: 'pi', harnessVersion: VERSION, ...extensions,
     native: (function* () { yield header as unknown as Json; yield* entries as unknown as Json[]; })(),
     header: { effectiveSystem: ctx.getSystemPrompt(), tools,
       agentGoToolDialect:{version:1,harness:'pi',provenance:'registry-source',
