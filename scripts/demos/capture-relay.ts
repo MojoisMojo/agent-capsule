@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {provider,type Trial} from '../../benchmark/relay/provider.ts';
 import {codingCases,nativeCall,replayPlan} from '../../benchmark/native-coding/cases.ts';
 import {codexPlan} from '../../benchmark/native-coding/codex-runtime.ts';
-import {runSandboxed} from '../../src/sandbox.ts';
+import {runSandboxed,sandboxToolPath} from '../../src/sandbox.ts';
 import {put,json,sha} from './record.ts';
 const [root,pi,dsh,codex]=process.argv.slice(2).map(s=>resolve(s));
 const project=resolve(import.meta.dir,'../..'),task=codingCases.find(c=>c.id==='slug')!;
@@ -17,7 +17,7 @@ const rg=(await import(pathToFileURL(join(dsh,'packages/fs/tool-fs-search/node_m
 const policies:any[]=[];
 async function run(label:string,args:string[],net=false,env:Record<string,string>={}){
   const r=await runSandboxed({cwd:root,argv:[process.execPath,...args],read:[root,project,pi,dsh,codex,...(process.platform==='darwin'?['/etc']:[])],
-    write:[root],localNetwork:net,env:{PATH:[dirname(rg),dirname(process.execPath),'/usr/local/bin','/usr/bin','/bin','/usr/sbin','/sbin'].join(':'),...env},timeoutMs:180000});
+    write:[root],localNetwork:net,env:{PATH: sandboxToolPath([dirname(rg)]),...env},timeoutMs:180000});
   put(join(root,label+'.srt.json'),r);assert.equal(r.exitCode,0,r.stderr);policies.push({stage:label,backend:r.backend.name,policySha256:r.backend.policySha256});return r.stdout;
 }
 const cli=async(label:string,cmd:string,env:Record<string,string>={})=>JSON.parse(await run(label,[join(import.meta.dir,'invoke.ts'),root,join(project,'src/cli.ts'),label,cmd],false,env));

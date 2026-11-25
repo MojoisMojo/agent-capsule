@@ -6,7 +6,7 @@ import { resolve, join, dirname, basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { codingCases, replayPlan, nativeCall } from "../native-coding/cases.ts";
 import { codexPlan } from "../native-coding/codex-runtime.ts";
-import { runSandboxed } from "../../src/sandbox.ts";
+import { runSandboxed, sandboxToolPath } from "../../src/sandbox.ts";
 import { provider, type Trial } from "./provider.ts";
 
 const [mode, out, pi, dsh, binary] = process.argv.slice(2);
@@ -62,15 +62,7 @@ async function run(dir: string, args: string[], localNetwork = false) {
     write: [scope],
     localNetwork,
     env: {
-      PATH: [
-        dirname(rg),
-        dirname(process.execPath),
-        "/usr/local/bin",
-        "/usr/bin",
-        "/bin",
-        "/usr/sbin",
-        "/sbin",
-      ].join(":"),
+      PATH: sandboxToolPath([dirname(rg)]),
     },
     timeoutMs: 300000,
   });

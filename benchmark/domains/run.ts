@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { runSandboxed } from "../../src/sandbox.ts";
+import { runSandboxed, sandboxToolPath } from "../../src/sandbox.ts";
 const [outputArg, piArg, dshArg, pythonArg, formulaArg, ...requested] = process.argv.slice(2);
 if (!formulaArg)
   throw new Error(
@@ -61,15 +61,7 @@ for (const profile of profiles) {
     ],
     write: [dir],
     env: {
-      PATH: [
-        dirname(python),
-        dirname(process.execPath),
-        "/usr/local/bin",
-        "/usr/bin",
-        "/bin",
-        "/usr/sbin",
-        "/sbin",
-      ].join(":"),
+      PATH: sandboxToolPath([dirname(python)]),
       PYTHONDONTWRITEBYTECODE: "1",
     },
     localNetwork: true,

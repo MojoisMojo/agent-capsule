@@ -6,6 +6,16 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
+/** Only explicit tool locations and system directories enter the child PATH.
+ * A search path does not grant extra filesystem access to the sandbox. */
+export function sandboxToolPath(extra:string[]=[], platform:NodeJS.Platform=process.platform,
+    arch:NodeJS.Architecture=process.arch, executable=process.execPath):string {
+  const dirs=[...extra,dirname(executable)];
+  if (platform==='darwin' && arch==='arm64') dirs.push('/opt/homebrew/bin');
+  dirs.push('/usr/local/bin','/usr/bin','/bin','/usr/sbin','/sbin');
+  return [...new Set(dirs)].join(':');
+}
+
 export interface SandboxOptions {
   argv: string[];
   cwd: string;
@@ -57,7 +67,7 @@ export async function runSandboxed(options: SandboxOptions) {
   const backend = { name: 'srt', version: JSON.parse(readFileSync(resolve(cli, '../../package.json'), 'utf8')).version as string,
     platform: process.platform, policySha256: createHash('sha256').update(JSON.stringify(settings)).digest('hex'), settings };
   const env = {
-    PATH: [dirname(process.execPath), '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),
+    PATH: sandboxToolPath(),
     HOME: control, TMPDIR: control, LANG: 'en_US.UTF-8',
     BUN_CONFIG_NO_CLEAR_TERMINAL: '1', ...options.env,
   };
