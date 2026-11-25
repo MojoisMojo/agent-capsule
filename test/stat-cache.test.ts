@@ -9,6 +9,7 @@ import { load, saveCapture } from '../src/image.ts';
 import { planWorkspace } from '../src/plan.ts';
 import { createPolicyManifest, type PolicyManifest } from '../src/policy.ts';
 import { snapshotTree } from '../src/tree.ts';
+import { observeWorkspace } from '../src/workspace-observation.ts';
 import { DatabaseSync } from '../src/sqlite.ts';
 import { Store } from '../src/store.ts';
 import type { Capture } from '../src/types.ts';
@@ -165,4 +166,25 @@ test('a file added during directory capture invalidates the observation before a
   };
   expect(()=>snapshotTree(f.store,f.workspace,{count:0,excluded:[]})).toThrow('Directory changed during capture');
   expect(mutated).toBe(true);
+});
+
+test('the metadata witness covers ignored descendants, names, modes and the full in-tree Git directory',()=>{
+  const f=fixture(),cache=join(f.workspace,'node_modules','component'),git=join(f.workspace,'.git');
+  mkdirSync(cache,{recursive:true});mkdirSync(git);
+  const layout={root:f.workspace,directory:git,common:git};
+  const path=join(cache,'payload');
+  writeFileSync(path,'aa');writeFileSync(join(git,'index'),'index');
+  const initial=observeWorkspace(f.workspace,layout)!;
+  expect(initial).toMatchObject({observedFiles:2,observedDirectories:4,logicalBytes:7});
+  expect(observeWorkspace(f.workspace,layout)).toEqual(initial);
+  writeFileSync(path,'bb');utimesSync(path,30,30);
+  const content=observeWorkspace(f.workspace,layout)!;expect(content.digest).not.toBe(initial.digest);
+  chmodSync(path,0o755);
+  const mode=observeWorkspace(f.workspace,layout)!;expect(mode.digest).not.toBe(content.digest);
+  writeFileSync(join(git,'index'),'state');
+  const index=observeWorkspace(f.workspace,layout)!;expect(index.digest).not.toBe(mode.digest);
+  writeFileSync(join(cache,'added'),'');expect(observeWorkspace(f.workspace,layout)!.digest).not.toBe(index.digest);
+  expect(observeWorkspace(f.workspace,{...layout,common:f.root})).toBeUndefined();
+  expect(observeWorkspace(f.workspace,null)).toBeUndefined();
+  symlinkSync('payload',join(cache,'link'));expect(observeWorkspace(f.workspace,layout)).toBeUndefined();
 });

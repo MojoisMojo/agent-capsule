@@ -1,0 +1,73 @@
+// A metadata-only witness for reusing an already sealed workspace and Git snapshot.
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readdirSync, realpathSync, type BigIntStats } from 'node:fs';
+import { endianness } from 'node:os';
+import { join } from 'node:path';
+import type { workspaceGit } from './tree.ts';
+import { sameFileStat } from './stat-cache.ts';
+
+export interface WorkspaceObservation {
+  digest: string;
+  observedFiles: number;
+  observedDirectories: number;
+  logicalBytes: number;
+  newestChangeMs: number;
+}
+
+/**
+ * Includes ignored files and descendants: their allocation is observable in the policy manifest.
+ * Works for an ordinary workspace and an in-tree Git directory. A caller separately binds the
+ * Git selection, capture code/policy, snapshot mode and external resources before reusing a receipt.
+ */
+export function observeWorkspace(root: string, layout: ReturnType<typeof workspaceGit>): WorkspaceObservation | undefined {
+  const absolute = realpathSync(root);
+  if (layout && (layout.root !== absolute || layout.directory !== join(absolute,'.git') || layout.common !== layout.directory))
+    return;
+  if (!layout && existsSync(join(absolute,'.git'))) return;
+  const names = createHash('sha256'), stats = createHash('sha256');
+  const packed = new BigUint64Array(8 * 256);
+  const bytes = Buffer.from(packed.buffer);
+  let fields = 0, newest = 0n, observedFiles = 0, observedDirectories = 0, logicalBytes = 0;
+  const append = (s: BigIntStats) => {
+    packed[fields++] = s.dev;
+    packed[fields++] = s.ino;
+    packed[fields++] = s.mode;
+    packed[fields++] = s.size;
+    packed[fields++] = s.mtimeNs;
+    packed[fields++] = s.ctimeNs;
+    packed[fields++] = s.blocks;
+    packed[fields++] = s.nlink;
+    if (s.mtimeNs > newest) newest = s.mtimeNs;
+    if (s.ctimeNs > newest) newest = s.ctimeNs;
+    if (fields === packed.length) { stats.update(bytes); fields = 0; }
+  };
+  const walk = (directory: string, relative: string, before: BigIntStats): boolean => {
+    if (!before.isDirectory()) return false;
+    append(before); observedDirectories++;
+    const children = readdirSync(directory).sort();
+    if (children.some(name => name.includes('\uFFFD'))) return false;
+    // Empty names and NUL cannot occur in filesystem path components. Empty
+    // lists, a final child, and the next directory therefore have distinct encodings.
+    names.update(relative+'\0'+children.join('\0')+'\0\0');
+    for (const name of children) {
+      const path = join(directory,name), s = lstatSync(path,{bigint:true});
+      if (s.isDirectory()) {
+        if (!walk(path,relative ? relative+'/'+name : name,s)) return false;
+      } else if (s.isFile()) {
+        append(s); observedFiles++; logicalBytes += Number(s.size);
+      } else return false;
+    }
+    return sameFileStat(before,lstatSync(directory,{bigint:true}));
+  };
+  try {
+    if (!walk(absolute,'',lstatSync(absolute,{bigint:true}))) return;
+  } catch (error) {
+    if (['ENOENT','ENOTDIR','ELOOP','EACCES','EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) return;
+    throw error;
+  }
+  if (!Number.isSafeInteger(logicalBytes)) return;
+  if (fields) stats.update(bytes.subarray(0,fields*8));
+  const digest = createHash('sha256').update('workspace-observation-v1/'+endianness()+'/')
+    .update(names.digest()).update(stats.digest()).digest('hex');
+  return {digest, observedFiles, observedDirectories, logicalBytes, newestChangeMs:Number((newest+999_999n)/1_000_000n)};
+}

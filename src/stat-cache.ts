@@ -23,6 +23,8 @@ export interface StatCacheStats {
   /** Positive payload reads for kept source files, including UTF-8 classification; excludes policy declarations. */
   sourceBytesRead: number;
   sourceBytesReused: number;
+  /** Logical bytes across kept source file occurrences, including misses. */
+  sourceLogicalBytes: number;
   unavailable?: 'index-read' | 'index-write';
 }
 type CacheMode = 'save' | 'estimate' | 'off';
@@ -47,7 +49,7 @@ function sqliteFailure(error: unknown): boolean {
 }
 
 export class SourceStatCache {
-  readonly stats: StatCacheStats = {hits:0, misses:0, racy:0, sourceBytesRead:0, sourceBytesReused:0};
+  readonly stats: StatCacheStats = {hits:0, misses:0, racy:0, sourceBytesRead:0, sourceBytesReused:0, sourceLogicalBytes:0};
   private readonly db?: DatabaseSync;
   private readonly lookup?: ReturnType<DatabaseSync['prepare']>;
   private readonly writes: Array<{root: string; policy: string; path: string; state: BigIntStats; node: string; chunks: string; redactions: number; at: number}> = [];
@@ -101,6 +103,7 @@ export class SourceStatCache {
   }
 
   reuse(key: TreeKey, path: string, state: BigIntStats, transform: number, report: {count: number}): string | undefined {
+    this.stats.sourceLogicalBytes += Number(state.size);
     const row = key.rows.get(path);
     if (row && row.policy_fingerprint === key.policies[transform] && row.dev === String(state.dev) && row.ino === String(state.ino) &&
         row.size === String(state.size) && row.mtime_ns === String(state.mtimeNs) && row.ctime_ns === String(state.ctimeNs) &&
