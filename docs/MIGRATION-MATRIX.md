@@ -1,6 +1,6 @@
 # Agent Go 迁移能力矩阵
 
-证据日期为 2026-11-18。1.0.0 双系统分发实测使用同一发行包，SHA-256 为 `b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
+证据日期为 2026-11-26。1.0.0 双系统分发实测使用同一发行包，SHA-256 为 `b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
 
 每个单元列出实际测过的场景、方向和操作。迁移命令独立统计模型调用；Replay 由脚本生成响应，Live 由外部模型续写。工具续写单元同时检查目标宿主实际执行的调用。
 
@@ -8,14 +8,14 @@
 
 | 场景 / Harness | Pi | DeepSeek Harness | Codex CLI | Claude Code |
 | --- | --- | --- | --- | --- |
-| Coding Agent | 限定profile验证 | 限定profile验证 | 限定profile验证 | 适配器未接入 |
-| 办公 Agent | 限定profile验证 | 限定profile验证 | 未评估 | 适配器未接入 |
-| Personal AI | 限定profile验证 | 限定profile验证 | 未评估 | 适配器未接入 |
-| Physical AI | 未评估 | 未评估 | 未评估 | 适配器未接入 |
+| Coding Agent | 限定profile验证 | 限定profile验证 | 限定profile验证 | 限定profile验证 |
+| 办公 Agent | 限定profile验证 | 限定profile验证 | 未评估 | 未评估 |
+| Personal AI | 限定profile验证 | 限定profile验证 | 未评估 | 未评估 |
+| Physical AI | 未评估 | 未评估 | 未评估 | 未评估 |
 
 | 场景 | 当前评估 | 已定义profile | 关键状态依赖 | 证据 |
 | --- | --- | --- | --- | --- |
-| Coding Agent | 限定profile验证 | 原生工具维护、Git 暂存区与三棒跨 Harness 接力 | 源码/变更、编译依赖、工具、项目指令与缓存策略 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) · [threeHarnessCoding](../benchmark/capabilities/three-harness-coding.json) · [relayReplay](../benchmark/capabilities/relay-replay.json) · [relayLive](../benchmark/capabilities/relay-live.json) · [nativeReplay](../benchmark/capabilities/native-coding-replay.json) · [nativeLive](../benchmark/capabilities/native-coding-live.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) · [gitPack](../benchmark/capabilities/git-pack.json) · [nativeCommands](../benchmark/capabilities/native-commands-long.json) |
+| Coding Agent | 限定profile验证 | 原生工具维护、Git 暂存区与四宿主接力 | 源码/变更、编译依赖、工具、项目指令与缓存策略 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) · [threeHarnessCoding](../benchmark/capabilities/three-harness-coding.json) · [relayReplay](../benchmark/capabilities/relay-replay.json) · [relayLive](../benchmark/capabilities/relay-live.json) · [fourHostCoding](../benchmark/capabilities/four-harness-coding.json) · [candidateReplay](../benchmark/capabilities/candidate-replay.json) · [nativeReplay](../benchmark/capabilities/native-coding-replay.json) · [nativeLive](../benchmark/capabilities/native-coding-live.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) · [gitPack](../benchmark/capabilities/git-pack.json) · [nativeCommands](../benchmark/capabilities/native-commands-long.json) |
 | 办公 Agent | 限定profile验证 | Real DOCX/XLSX with tracked review and recalculated formulas (Pi → DSH) | OOXML 包、接收者稿件、文档技能和独立公式计算引擎 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) · [domainWorkflows](../benchmark/capabilities/domain-workflows.json) |
 | Personal AI | 限定profile验证 | Scoped calendar, preferences and idempotent reminders over loopback HTTP (DSH → Pi) | 接收者授权、时区、作用域和持久幂等键 | [domainWorkflows](../benchmark/capabilities/domain-workflows.json) |
 | Physical AI | 未评估 | 仿真/设备控制与感知任务 | 设备身份、校准、控制器、现场感知和执行中状态 |  |
@@ -24,14 +24,14 @@
 
 ## Harness迁移方向
 
-以下已验证组合固定在macOS x64。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。表格行表示源，列表示目标。
+以下已验证组合固定在macOS x64。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。
 
 | 源 → 目标 | Pi | DeepSeek Harness | Codex CLI | Claude Code |
 | --- | --- | --- | --- | --- |
-| Pi | 下一请求等价＋原生编码续写 | 有效历史保留＋原生编码续写 | 原生编码续写（Replay＋Live） | 适配器未接入 |
-| DeepSeek Harness | 有效历史保留＋原生编码续写 | 下一请求等价＋原生编码续写 | 原生编码续写（Replay＋Live） | 适配器未接入 |
-| Codex CLI | 原生编码续写（Replay＋Live） | 原生编码续写（Replay＋Live） | 原生编码续写（Replay＋Live） | 适配器未接入 |
-| Claude Code | 适配器未接入 | 适配器未接入 | 适配器未接入 | 适配器未接入 |
+| Pi | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 |
+| DeepSeek Harness | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 |
+| Codex CLI | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 |
+| Claude Code | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 |
 
 Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Linux 的 Codex 同构实验同时记录独立接收者模型视图和完整 HTTP 请求，后者包含设备安装标识；两端预置同一合成安装标识时也验证请求体完全相等。Pi/DSH 的 Context-Bench 异构检查验证有效 user/assistant/tool 历史有序保留、工具配对、文件完整性和工具执行。九方向编码任务检验目标宿主的原生工具与任务结果。Pi原始分支树的同构保留与跨Harness有效历史转换分别验证。
 
@@ -42,7 +42,20 @@ Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Li
 | DeepSeek Harness → Pi | 20/20 | 20/20 | 18/20 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) |
 | DeepSeek Harness → DeepSeek Harness | 20/20 | 20/20 | 18/20 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) |
 
-### 三方原生编码与接力
+### 四宿主编码与工作流分享
+
+十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法。付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 [candidateReplay](../benchmark/capabilities/candidate-replay.json) · [fourHostCoding](../benchmark/capabilities/four-harness-coding.json) · [sprintPackage](../benchmark/capabilities/sprint-package.json)
+
+### 1 GiB 冷暖成本
+
+同一包在两个 x64 主机各做一次本机 Registry 试验，按冷发布、无修改重复、小改动追加两轮的顺序取数。总时长包含 save 与 push。 [warmTrials](../benchmark/capabilities/warm-trials.json)
+
+| 平台 | 冷发布（秒） | 无改动（毫秒） | 小改动（毫秒） | 小改大文件重读（B） |
+| --- | --- | --- | --- | --- |
+| darwin | 90.29 | 293.04 | 763.26 | 0 |
+| linux | 87.91 | 211.97 | 498.79 | 0 |
+
+### 历史三方原生编码与接力
 
 三类 Harness 各自执行内置工具。十项维护任务各经九个 Replay 方向恢复，检查单元测试、Git 暂存区、工作区和首批工具参数。Live 使用同一项 slug 维护任务走九个方向。Replay 通过 90/90 条，Live 通过 9/9 条，Live 首批工具名称和参数合法 24/24 次，整个 Live 实验发出 95 次外部推理请求。 两个方向的三棒实验在第二棒后重新保存，由第三款 Harness 修复或验证同一工程。[threeHarnessCoding](../benchmark/capabilities/three-harness-coding.json) · [codexEquivalence](../benchmark/capabilities/codex-equivalence.json) · [relayReplay](../benchmark/capabilities/relay-replay.json) · [relayLive](../benchmark/capabilities/relay-live.json)
 

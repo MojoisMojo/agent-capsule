@@ -1,0 +1,411 @@
+{
+  "revision": "0d5ad51f49de9db425dfd731269cc128edd300e7",
+  "archiveSha256": "cadd3162c7aa5aaa9db8aa5daaa45b5e7e1f72b7f1fbd43bb5a9d8a24fe30b5d",
+  "independentRebuilds": [
+    "cadd3162c7aa5aaa9db8aa5daaa45b5e7e1f72b7f1fbd43bb5a9d8a24fe30b5d",
+    "cadd3162c7aa5aaa9db8aa5daaa45b5e7e1f72b7f1fbd43bb5a9d8a24fe30b5d"
+  ],
+  "files": {
+    "LICENSE": "a520998ad65368dbd0377ced417dc43c7722cf0699822e4888e52c20a96b7182",
+    "lib/workspace-stat-darwin": "48af0e57b9f410c088f98119976f1a8f8b9975d7de7ccb1e4eecc5d399b86ed5",
+    "src/native/workspace-stat-darwin.c": "3e6f408a3b7b0e181f1d3b81a4fa6e48ca430c5b028049079bee646c719e6e75",
+    "lib/capture-worker.js": "a11a1fc0b2280827a70ba1f55ff21bef3b0b09b1b59e3d596f46d88b285b8f2a",
+    "lib/cli.js": "dc70714997624e1487abcbf6baacb6c5879554e4daca17e9d09cab2b787b4f81",
+    "lib/dsh.js": "ba4b0372fc0a7e1527d4c9b004fb3d1efb0e64c2c4b818d8d4f11b3ad1daf1ec",
+    "lib/pi.js": "74ce13eecb3dd481d5836a5b7e4ab32e205c63d55a40315cf2c60ecd296d9957",
+    "lib/projection-dsh.js": "7ce87186919b487b6074112d59727af0608e3fa752e1da906a05de045a5211de",
+    "lib/projection-pi.js": "3bf0752d5bf0badafe8e3c8aee8f14122e979b233f4286d20914f092405b5fef",
+    "package.json": "3006fe8cbc0ae21460c4a441689f75abe8af1e6e4af439e0efda5492fd974cf2",
+    "integrations/dsh/README.md": "3e3a3d7a3d9451715c989af725f3bf9fd9dfbb4b77003d19c77f6434e892318f",
+    "README.md": "e54bad2496e3aac6cef9b4a2b9a6e31ee880699af9e4182937aefff56dd53ba0",
+    "README.zh-CN.md": "d81e9ab71478e847c41bcb3ec8df8b6fd866dfdb375aa411291122c495c6ce34",
+    "src/adapter.ts": "d57a7372d91532c58a43c84a98d21ca09c6b5f0297461f8882a053dd3a814db6",
+    "src/attach.ts": "b0c2ac000ae838875c82c5e43b601514ea14a87247418e59304abb3374c9a530",
+    "src/binary-frames.ts": "bfbd44384e6e388d9213f24e3338641a88437a5a8fdfb3027d82310ee61f4d64",
+    "src/bundle-view.ts": "9900caa7644d41fa6807b22a4ea1d21eafe62e7b3d2132cec4e0b73cbf4a836d",
+    "src/bundle.ts": "438759372cfc8525ce9c53e537313de62da5b5dd11515a87dc164bb9a9e552dc",
+    "src/cdc.ts": "ad5cdd831e3d585782fe6a47bd89df4118c25908625062a6303be1755fedf02d",
+    "src/claude-checkpoint.ts": "10d6ef5123baa77d9b12efd070f01f4e710d919a52fa2e4cd520aae95d52c019",
+    "src/claude-import.ts": "3d87c10433d3e5034779e21f7b32f1d3afdf89cbec37d08334b11a73324ff991",
+    "src/claude-transcript.ts": "83d43c88a55719a9a3e00d6b9ce472d82615a35e0d933b870f3b97e3aa831d3d",
+    "src/cli-paths.ts": "bc4fca7e4a9d01d4ebf4da5be7c9cd71262b2b8d8c3d060cfc9933709f592765",
+    "src/cli.ts": "02006c98326385187a3e82f79a69468e281b91a9ada26e89f64d46dd5e67d3cb",
+    "src/codex-calls.ts": "fd52c6d26914240efc2ba37214d56a69756ff803b7405185d48d706b00089e06",
+    "src/codex-patch.ts": "44f780d347a7e1969dace3ac9430598c08eca493e795e6250c9fdff9dae1be83",
+    "src/codex-rollout.ts": "15916c244d7a4cafb82ff51af2e45322a447743f65e8caf9313465487a7b8bf7",
+    "src/context-spool.ts": "5604d3e13ff06913c3221cccf68be27aefe7682b96a00ee4ccb29d5558e99f60",
+    "src/convert-stream.ts": "9ac82c1a1a32501f905509c8670f403addc27f66109a56eb62e7fa2a1e11cc0e",
+    "src/convert.ts": "6627557556949876150a92098bc24a9613e8a922a74042eeefdcfc452c9ddf8a",
+    "src/dialect-stream.ts": "ef73426f18b1ef6915322b70a78530e2b7577d4eb279217e20445824d607b171",
+    "src/distill.ts": "78877c863d449931721a0aafb7fabe270fe1c1b3bf6b8d1d457008c6e9a6c9dd",
+    "src/distribution.ts": "881c47f892d863473611b4e1724a64d2d069e1d78faf41c0f51ceb710eee8047",
+    "src/doctor.ts": "b042d803103d4c76605f8331c415a8ca94481b0a18100a72a9acf3ae54ade08b",
+    "src/dsh-admission.ts": "d9ed0eeb29fa41d5bb8da11813ea5633bb3911997fe2cac6fa647ef861a5d555",
+    "src/dsh-authored-view.ts": "d803eb7a8ff3d278deca927d86b9f888cc8c1e3e2946276aff3e0f3792b9e402",
+    "src/external-services.ts": "cc41c3400dcc177b221749a10542258c4539bd0cd0d7f748d7fe5454c77d0e55",
+    "src/file-stream.ts": "ad6ecdc7cc85d90663889f8725117ad87ff31e5713f16e396d1e4e980d321738",
+    "src/fold-tool-result.ts": "12d9eeeee1299acb406bec951cc6881b97887a5e2348bf66ed941cff381af32c",
+    "src/gc.ts": "aa1f4aec7e62c3bdded9869f1daeb636ee2652e367843cca890c62f0973a1efa",
+    "src/graph-journal.ts": "7f107e6cd38559d593e21d6364a3f43353e4d38761932fb993e0809f2837e7d0",
+    "src/graph-seal.ts": "92c5ea77cdc05d3fac317cfc9984dd539dfd15561506c56ba98c2ddf3bdc9c2a",
+    "src/graph-tail.ts": "8d704d2db6ff95a785879bf3aaccd8b61268436f912e7568ef16a455df1f15b4",
+    "src/harness-compatibility.ts": "72a3dff51e1122324ee7b18d846e4a1786f7c9b78279f17247083b3bb6bedd82",
+    "src/http-listener.ts": "b80462b130ecd8b41f554c4519d0ef36501495c085c4f8753884e6d9808e4d00",
+    "src/image.ts": "cafc990b1d956e8e4429b89d7cc60702cc114467caf44ac3957ea8ae8719a8b6",
+    "src/index.ts": "87acf72f0272bfdc6f42f9f725f92fcf7015f1182bf40ef843d65ba9cca4f146",
+    "src/inspect.ts": "ca8dca83aee35fda2694e3b38cf582120d74a83a6648479105f6e6035679aa88",
+    "src/json-admission.ts": "519f81d78d5ce0c4c30b1e15869eab2b7b88f2843f38e318900ee367f7c6651a",
+    "src/migration-state.ts": "11dca60afe872d3923abc4798e7432428666f823d3d5981ce59b7468ac5841e5",
+    "src/observation-file.ts": "295f3cce3239a4487a84e3cd7eb25af1b46b39b22ded550f74a6b1946317d459",
+    "src/paths.ts": "3ea9728c45ee2a8a62f18162c7d12109493442361fffe236d68fc5c7c9f79c98",
+    "src/pi-linear-spool.ts": "868275f4e018c7a0b1d7e41ac939ef910f649094ff3414b8de6a3b777a16f18d",
+    "src/pi-view.ts": "8a689311e1a8d96e2746bc615ea9df08797b11b6c4ebd4757c6e03fb71819d1b",
+    "src/plan.ts": "70c0fe0a32c81ef8dd9f2cd41ed101f853ba2be879551526922e470c8ae6adde",
+    "src/platform.ts": "0f6680d8e4e8b33270f65a8b3937d35d1e3bad76aef2e9170b50deefb30ed824",
+    "src/policy.ts": "b4b30eb11c9622f6160eac662e0776cb555c5b75ced2a9682843e1d2fbe657f7",
+    "lib/projection-pi.d.ts": "469610453f7ed8f4ffdbe5de97da6a523c4a6408dd22ee437b79956f91022cf4",
+    "src/projection-sources.ts": "ab7e55de7414fe97a407c930b9c8ed27ce2c0b8cbd669a1d10bab2a9fc0ac7cb",
+    "src/rebuild.ts": "879f6f5a881e15745a877aefb324cdf15e9c398e12cd99ea2d36a206d3c29b16",
+    "src/registry-server.ts": "3ff4369a3a253c520edf13b44e8e81dd92dce6cbfcd286c2abfcbff82bd63aa1",
+    "src/registry-wire.ts": "f6dd5d6d09c9f1949a0cc99df504613064584becb8051f9becc35a4e85a63f8c",
+    "src/registry.ts": "c3f1c7989a37f7a0f7bc80e7ebf6a2b14f6308bc557f11958a5266d559544eac",
+    "src/sandbox.ts": "3b9d84f2c7a5bb2af46b0dbc7fb941527cd036e1559886ba4056aa48e2f4ba25",
+    "src/session-cache.ts": "1ed0f7a945a392c36d5687c3063ae6ba50bde53dced26efddc5b3a9671de8d59",
+    "src/session-discovery.ts": "dbf66cd76c1519ef72469459ce449443b830b59983a335dc5c11870b130abd81",
+    "src/session-io.ts": "d9e40f87b01474e16de20cc7212fc4d4a7a44457d04a36f2a7f9cbd9e973504c",
+    "src/session-projector.ts": "fd3a1ec73f727792b2e11f9ed2c53dc19e7d479eb77c15b823df581543003527",
+    "src/session-spool.ts": "1f8105b86ac8d42199579e1b8946d1334d30053ac52f03b9c39ec95f504b66eb",
+    "examples/quickstart/setup.ts": "64451972dfa5e50fe88ec2f8d535f0131f39d50c40e6297c7122d6ccede55700",
+    "src/share-audit.ts": "99d1c13bd9d36be5f9a00dc99807993834ce047794c483204cf447ba27e455d3",
+    "src/sqlite.ts": "a8181a340967b481ac5cb948cedd1064625200e3b7cf83388096255767ee37b5",
+    "src/ssh.ts": "cb903cce4fd52d3316128936a189ea69ea959504c4fdb6d5c691137baab4640a",
+    "src/stat-cache.ts": "42f2b5a31102ae33bd0670d15b5e8a9401096959ce97a87e1736181f640ed3b4",
+    "src/static-hub.ts": "497239c36292efa7807f4daaf1608c770ed1e3e69e26747a4c864161ad7ba129",
+    "src/store-activity.ts": "376166d9a36027098a3fa1c4ca2e803ea200ee059a5db2466c8c6128dd2d0882",
+    "src/store.ts": "b363a75b7c553219f5d42e4c15feecdb41ce399052b2c537f88def10d23c4feb",
+    "src/stream-sanitizer.ts": "8a46185ae791c722e53ef1581c2cca59e1624b143228538e6a2a223571b0253f",
+    "src/tool-dialects-catalog.ts": "cd8705c4336b0b648f2fbdbdd8a36bf2df4301f0ce8846d9def7dd3154dd4324",
+    "src/tool-dialects-dsh-edit.ts": "0a25fdbc92423ef7df99ca75c2e941cb2d825fe22c9f80ceb44a2d18291fee36",
+    "src/tool-dialects-edit.ts": "23519579c93067ebdad12aabb1ec5ad7262387968b428f14e4cea03933b64b2a",
+    "src/tool-dialects.ts": "20a01437dc3e8762da55c9330554408a5de148b520b6c3423947f7a2c803b750",
+    "src/tool-paths.ts": "5355f290067aacd400bfa30c6020430fce6b6669eec089ee24d10a192fbcd464",
+    "src/tool-provenance.ts": "1dfc442171c089d2ec70b67df428fe29cfec58ccbfe65c2549e26d6b7bdc02ec",
+    "src/tree.ts": "295706cdb93046f357a4e568fc16dfef24243983acc4c4c5e341d5024e35582b",
+    "src/types.ts": "f0b9053f37e2da98b131de6ff8d588ed4a45764256fcf72d7a63d269636006f3",
+    "src/worker.ts": "add7d549e1bdc9ffad65522f84e672a64bc30057c7f77da7819001bd4a7edf21",
+    "src/workspace-checkpoint.ts": "4845b8af6b223d838c3badac4c57490643ecc32e46bff57e7c0e260f79c90eb8",
+    "src/workspace-delta.ts": "a79b9f0d1d66219f9f025d95d78eff64c6932604564625f8b09ae4e496a52eae",
+    "src/workspace-mode.ts": "585fd9b9ce8726dfb4085c28639beb99b1e81d04402328b4ef687d707d5a5b8e",
+    "src/workspace-observation.ts": "6fafd1917ffc18254c54c416e225f1114aec654c95962e595551ada95f1530c0",
+    "src/zstd.ts": "32293c9661848d59da56c34b6656910c28e48529a5ba5b36ac6940325ba533dd",
+    "integrations/dsh/cordis.patch.yml": "f75d33e5840281476957e87e1cf7c6e3e9e943cbb42a756d76b1a96075090d4f"
+  },
+  "buildAndHubFiles": {
+    "bun.lock": "4a117d6a6e0bf708afaa2fc16ce5fa548eed70d8bb33a57aef9d66f0e65de308",
+    "docs/product/hub/bundles/6c2fe2b1d20990dd46e3966052b1315f3e2bf81c7228849ac77ece69fecac114.agb": "6c2fe2b1d20990dd46e3966052b1315f3e2bf81c7228849ac77ece69fecac114",
+    "docs/product/hub/bundles/78518c8abe7da5d2cb6c1629411e01aa7ecc10a0705bb7d0fe05e5a72e754ada.agb": "78518c8abe7da5d2cb6c1629411e01aa7ecc10a0705bb7d0fe05e5a72e754ada",
+    "docs/product/hub/bundles/fd31a0092488ef47b9b5cc992b22d89add8b9e9a4ce04eb9c04cfdcaa4844b92.agb": "fd31a0092488ef47b9b5cc992b22d89add8b9e9a4ce04eb9c04cfdcaa4844b92",
+    "docs/product/hub/index.json": "25c51ce3f874f3f7599412e074baa157184e0e527a5d5efdc1b8480d48b0c55b",
+    "docs/product/hub/refs/safe-refactor-architect.json": "a1b39e8461978fea43d5c64b8f2c8a6929b54f9187f4cefcd0d2809b964fd9db",
+    "docs/product/hub/refs/systems-paper-reviewer.json": "c4d30138ff41943af1f3af31bf15a14414c23fe1e64c90410f45d41c90f9ccc2",
+    "docs/product/hub/refs/tdd-bug-hunter.json": "0c435c78b581239ee64a50ce3bcd6f5c7ef753ca3f948ae1bede637f4c8981e7",
+    "integrations/dsh/README.md": "3e3a3d7a3d9451715c989af725f3bf9fd9dfbb4b77003d19c77f6434e892318f",
+    "integrations/dsh/cordis.patch.yml": "f75d33e5840281476957e87e1cf7c6e3e9e943cbb42a756d76b1a96075090d4f",
+    "integrations/dsh/index.ts": "f6e185a69dc2b81956d6d98cf2a07de7ce22c10686903fd76f5deac991386c28",
+    "integrations/pi/README.md": "e86f9fc3f173efab0461787c3667b73c1c84cbbe10fc177e52cd07ca67194387",
+    "integrations/pi/index.ts": "e0f12bb2078d5ca247d888fec8ffcead00b76082e7e008c2be4c0e7ecc3d9f1c",
+    "integrations/workflow.ts": "5322ab98228944614e874ae92e52f834863f91446a768fa18edfff5a081316e9",
+    "scripts/build-capture.ts": "fe071802a9a38dba1116789fa20674ada2f9ef665ab2f975a3d7c7cac33251ed",
+    "scripts/build.ts": "8487feb20b6d189579b7196c38a8bec8bfaffedf1ef71fed92c998659ee72797"
+  },
+  "attachments": [
+    {
+      "ref": "safe-refactor-architect",
+      "target": "claude",
+      "image": "03ea448c23095d267db2e99e636977a56c5c5df4b05ce519593bd68a0f1f2c98",
+      "bundle": "fd31a0092488ef47b9b5cc992b22d89add8b9e9a4ce04eb9c04cfdcaa4844b92",
+      "downloadBytes": 10891,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".claude/skills/atomic-refactor",
+      "sessionSha256": "a4de6689faa86da08c77ce14067c6c4bc49d4f0fc75dd58325ffe109d26d6cab",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/safe-refactor-architect.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/fd31a0092488ef47b9b5cc992b22d89add8b9e9a4ce04eb9c04cfdcaa4844b92.agb",
+          200
+        ]
+      ]
+    },
+    {
+      "ref": "safe-refactor-architect",
+      "target": "codex",
+      "image": "03ea448c23095d267db2e99e636977a56c5c5df4b05ce519593bd68a0f1f2c98",
+      "bundle": "fd31a0092488ef47b9b5cc992b22d89add8b9e9a4ce04eb9c04cfdcaa4844b92",
+      "downloadBytes": 10891,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".agents/skills/atomic-refactor",
+      "sessionSha256": "96d6e4614608b1a1e54ab9a6dfe64ce6628fec42bf162d9cc22b794a52e9ee11",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/safe-refactor-architect.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/fd31a0092488ef47b9b5cc992b22d89add8b9e9a4ce04eb9c04cfdcaa4844b92.agb",
+          200
+        ]
+      ]
+    },
+    {
+      "ref": "safe-refactor-architect",
+      "target": "pi",
+      "image": "03ea448c23095d267db2e99e636977a56c5c5df4b05ce519593bd68a0f1f2c98",
+      "bundle": "fd31a0092488ef47b9b5cc992b22d89add8b9e9a4ce04eb9c04cfdcaa4844b92",
+      "downloadBytes": 10891,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".agents/skills/atomic-refactor",
+      "sessionSha256": "a2489343c6f380bea4b53ed5ab0be15d866e7c4cb60fc9d9dbc7018690fb7b11",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/safe-refactor-architect.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/fd31a0092488ef47b9b5cc992b22d89add8b9e9a4ce04eb9c04cfdcaa4844b92.agb",
+          200
+        ]
+      ]
+    },
+    {
+      "ref": "safe-refactor-architect",
+      "target": "dsh",
+      "image": "03ea448c23095d267db2e99e636977a56c5c5df4b05ce519593bd68a0f1f2c98",
+      "bundle": "fd31a0092488ef47b9b5cc992b22d89add8b9e9a4ce04eb9c04cfdcaa4844b92",
+      "downloadBytes": 10891,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".agents/skills/atomic-refactor",
+      "sessionSha256": "e4a83596bc03e50bf386d961651b035b7fa99d258441fb2f95d3bc0a768721da",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/safe-refactor-architect.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/fd31a0092488ef47b9b5cc992b22d89add8b9e9a4ce04eb9c04cfdcaa4844b92.agb",
+          200
+        ]
+      ]
+    },
+    {
+      "ref": "systems-paper-reviewer",
+      "target": "claude",
+      "image": "f17e6a8be154a8dec053d36dd3d9ea6dec45a1e79119dae2061eb5468f7dc29e",
+      "bundle": "78518c8abe7da5d2cb6c1629411e01aa7ecc10a0705bb7d0fe05e5a72e754ada",
+      "downloadBytes": 11130,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".claude/skills/evaluation-evidence",
+      "sessionSha256": "9c300633f2ea6ff3363e67c0a8571983a83bf7e0e01408c61e29059123f7f9f4",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/systems-paper-reviewer.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/78518c8abe7da5d2cb6c1629411e01aa7ecc10a0705bb7d0fe05e5a72e754ada.agb",
+          200
+        ]
+      ]
+    },
+    {
+      "ref": "systems-paper-reviewer",
+      "target": "codex",
+      "image": "f17e6a8be154a8dec053d36dd3d9ea6dec45a1e79119dae2061eb5468f7dc29e",
+      "bundle": "78518c8abe7da5d2cb6c1629411e01aa7ecc10a0705bb7d0fe05e5a72e754ada",
+      "downloadBytes": 11130,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".agents/skills/evaluation-evidence",
+      "sessionSha256": "3c471cc56a7c9f618024d1cba68199d3f8e727db9da6f50f250dffa9de6cd323",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/systems-paper-reviewer.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/78518c8abe7da5d2cb6c1629411e01aa7ecc10a0705bb7d0fe05e5a72e754ada.agb",
+          200
+        ]
+      ]
+    },
+    {
+      "ref": "systems-paper-reviewer",
+      "target": "pi",
+      "image": "f17e6a8be154a8dec053d36dd3d9ea6dec45a1e79119dae2061eb5468f7dc29e",
+      "bundle": "78518c8abe7da5d2cb6c1629411e01aa7ecc10a0705bb7d0fe05e5a72e754ada",
+      "downloadBytes": 11130,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".agents/skills/evaluation-evidence",
+      "sessionSha256": "6a10cff15e27d47afbb4c8fd3c5349a0377368163a55169b9823ab389cf8f960",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/systems-paper-reviewer.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/78518c8abe7da5d2cb6c1629411e01aa7ecc10a0705bb7d0fe05e5a72e754ada.agb",
+          200
+        ]
+      ]
+    },
+    {
+      "ref": "systems-paper-reviewer",
+      "target": "dsh",
+      "image": "f17e6a8be154a8dec053d36dd3d9ea6dec45a1e79119dae2061eb5468f7dc29e",
+      "bundle": "78518c8abe7da5d2cb6c1629411e01aa7ecc10a0705bb7d0fe05e5a72e754ada",
+      "downloadBytes": 11130,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".agents/skills/evaluation-evidence",
+      "sessionSha256": "920dd775740ec9deb671fd13f3e1c43407ead667770cf625f574acca215d1be3",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/systems-paper-reviewer.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/78518c8abe7da5d2cb6c1629411e01aa7ecc10a0705bb7d0fe05e5a72e754ada.agb",
+          200
+        ]
+      ]
+    },
+    {
+      "ref": "tdd-bug-hunter",
+      "target": "claude",
+      "image": "d5d7fd54739a5432d30b5ba409a2bf54fffb07820953b5e391bc9c6c74dd34c5",
+      "bundle": "6c2fe2b1d20990dd46e3966052b1315f3e2bf81c7228849ac77ece69fecac114",
+      "downloadBytes": 10724,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".claude/skills/red-green-contract",
+      "sessionSha256": "7f12a1ae8555796683d263688c96e8eb164635c0a66ee56f11551b06232634a1",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/tdd-bug-hunter.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/6c2fe2b1d20990dd46e3966052b1315f3e2bf81c7228849ac77ece69fecac114.agb",
+          200
+        ]
+      ]
+    },
+    {
+      "ref": "tdd-bug-hunter",
+      "target": "codex",
+      "image": "d5d7fd54739a5432d30b5ba409a2bf54fffb07820953b5e391bc9c6c74dd34c5",
+      "bundle": "6c2fe2b1d20990dd46e3966052b1315f3e2bf81c7228849ac77ece69fecac114",
+      "downloadBytes": 10724,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".agents/skills/red-green-contract",
+      "sessionSha256": "ea03a64704da79d72c7158d317a71a7cddc328af7205f89f5f5a11e2023c9e6a",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/tdd-bug-hunter.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/6c2fe2b1d20990dd46e3966052b1315f3e2bf81c7228849ac77ece69fecac114.agb",
+          200
+        ]
+      ]
+    },
+    {
+      "ref": "tdd-bug-hunter",
+      "target": "pi",
+      "image": "d5d7fd54739a5432d30b5ba409a2bf54fffb07820953b5e391bc9c6c74dd34c5",
+      "bundle": "6c2fe2b1d20990dd46e3966052b1315f3e2bf81c7228849ac77ece69fecac114",
+      "downloadBytes": 10724,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".agents/skills/red-green-contract",
+      "sessionSha256": "d260cf5d6436d2428fff7347c584d62fcc62147365b7857ccdebf21f313333b2",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/tdd-bug-hunter.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/6c2fe2b1d20990dd46e3966052b1315f3e2bf81c7228849ac77ece69fecac114.agb",
+          200
+        ]
+      ]
+    },
+    {
+      "ref": "tdd-bug-hunter",
+      "target": "dsh",
+      "image": "d5d7fd54739a5432d30b5ba409a2bf54fffb07820953b5e391bc9c6c74dd34c5",
+      "bundle": "6c2fe2b1d20990dd46e3966052b1315f3e2bf81c7228849ac77ece69fecac114",
+      "downloadBytes": 10724,
+      "auditFindings": 0,
+      "scannedObjects": 23,
+      "sourceFilePreserved": true,
+      "worksheet": ".agents/skills/red-green-contract",
+      "sessionSha256": "803a74b0ccb434d6c2d129a6360216cec568303d226cc3debd7d0afb780c0b31",
+      "requests": [
+        [
+          "GET",
+          "/hub/refs/tdd-bug-hunter.json",
+          200
+        ],
+        [
+          "GET",
+          "/hub/bundles/6c2fe2b1d20990dd46e3966052b1315f3e2bf81c7228849ac77ece69fecac114.agb",
+          200
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+{
+  "product": "259d9f1c39922571e147ece1daea9c5b6caff4c3",
+  "sourceSHA256": "a72dbde6f19fd2789c8e5cc802492fa5fdfbf398a7fc4e56144406129f41efdf",
+  "cliSHA256": "cf4698b99277875d9eeff9d5406fdd7c7c74002bd16949d4df3af2a618fad490",
+  "archiveSHA256": "f877845d8f4a2fc2f66d47f4ee5d69e2fad351c3a93409e00d362400e301a572",
+  "members": 87,
+  "trials": [
+    {
+      "id": "candidate-6v1rsr",
+      "platform": "darwin",
+      "arch": "x64",
+      "runtime": {
+        "name": "bun",
+        "version": "1.4.4"
+      },
+      "reusedStores": false,
+      "assetSHA256": "b4f16dff3bb0af29bd44cc7a31af12200c6df174b7dfccfb0c9c5576c39e9681",
+      "performanceSHA256": "bdb47aa5b83f17265a1481bba63c704c2b861a33a6eda91b7fd49b559a06ccf4",
+      "sandboxSHA256": "304f04f7664e6f0bdfe55e2a5e89f0ce836d1db501116afb4754c01681d70bd3",
+      "observerSHA256": "cb31ff41cb95bdbdf81129a4cf4cbc1dc6b8f3b7105b371e98fc79ce896bb064",
+      "probeSHA256": "d9bdc347d7bd6e93e3c79113cf859af4fd8c5eead837b5e5b30657f33b3fad08",
+      "policySHA256": "97c5520a4e873d077ad022318fdbe296486da702ef61fc8f1896b037ef83e071",
+      "srt": "0.0.83",
+      "gates": {
+        "positiveReadTrace": true,
+        "unchangedObjectBytes": true,
+        "unchangedControlBelow1KB": true,
+        "unchangedUnder300ms": true,
+        "incrementNoSourceAssetReads": true,
+        "incrementUnder1s": true,
+        "incrementControlBelow2KB": true,
+        "racyPreservesBytes": true
+      },
+      "observations": [
+        {
+          "phase": "cold",
+          "totalMs": 90294.807105,
+          "saveMs": 38387.671405,
+          "pushMs": 51903.83321799999,
+          "assetBytesRead": 1073807360,
+          "objectBytes": 1077496773,
+          "controlBytes": 772552,
+          "requests": 11482,
+          "objects": 11457
+        },
+        {
+          "phase": "A-unchanged",
+          "totalMs": 293.03858199999377,
+          "saveMs": 200.85994399999618,
+          "pushMs": 90.59516399999848,
+          "assetBytesRead": 0,
+          "objectBytes": 0,
+          "controlBytes": 115,
+          "requests": 1,
+          "objects": 0
+        },
+        {
+          "phase": "B-increment",
+          "totalMs": 763.2599189999892,
+          "saveMs": 606.9689380000054,
+          "pushMs": 154.86950599998818,
+          "assetBytesRead": 0,
+          "objectBytes": 57802,
+          "controlBytes": 1207,
+          "requests": 14,
+          "objects": 11
+        },
+        {
+          "phase": "racy-same-length",
+          "totalMs": 581.4772169999924,
+          "saveMs": 436.72882600000594,
+          "pushMs": 143.245007000005,
+          "assetBytesRead": 0,
+          "objectBytes": 55351,
+          "controlBytes": 872,
+          "requests": 9,
+          "objects": 6
+        }
+      ]
+    },
+    {
+      "id": "linux-candidate-SQCdku",
+      "platform": "linux",
+      "arch": "x64",
+      "runtime": {
+        "name": "bun",
+        "version": "1.4.4"
+      },
+      "reusedStores": false,
+      "assetSHA256": "b4f16dff3bb0af29bd44cc7a31af12200c6df174b7dfccfb0c9c5576c39e9681",
+      "performanceSHA256": "aa1bf367ec19e1a60ff663c5e137436748bbfc287f563d2c4227a1e4687ae60b",
+      "sandboxSHA256": "51072cdb5cfcb58f5818dc9f3383cec12a8846decc9b3167945f45422667294c",
+      "observerSHA256": "cb31ff41cb95bdbdf81129a4cf4cbc1dc6b8f3b7105b371e98fc79ce896bb064",
+      "probeSHA256": "d9bdc347d7bd6e93e3c79113cf859af4fd8c5eead837b5e5b30657f33b3fad08",
+      "policySHA256": "19455d34b356a224c9928ff4d2bc610aacefabf0ec61839c5b7f6875532fec3c",
+      "srt": "0.0.83",
+      "gates": {
+        "positiveReadTrace": true,
+        "unchangedObjectBytes": true,
+        "unchangedControlBelow1KB": true,
+        "unchangedUnder300ms": true,
+        "incrementNoSourceAssetReads": true,
+        "incrementUnder1s": true,
+        "incrementControlBelow2KB": true,
+        "racyPreservesBytes": true
+      },
+      "observations": [
+        {
+          "phase": "cold",
+          "totalMs": 87914.5967,
+          "saveMs": 56520.90174,
+          "pushMs": 31387.719371999992,
+          "assetBytesRead": 1073807360,
+          "objectBytes": 1077496768,
+          "controlBytes": 772552,
+          "requests": 11482,
+          "objects": 11457
+        },
+        {
+          "phase": "A-unchanged",
+          "totalMs": 211.96951599999738,
+          "saveMs": 139.77767899999162,
+          "pushMs": 71.01076200000534,
+          "assetBytesRead": 0,
+          "objectBytes": 0,
+          "controlBytes": 115,
+          "requests": 1,
+          "objects": 0
+        },
+        {
+          "phase": "B-increment",
+          "totalMs": 498.7948380000016,
+          "saveMs": 285.97164799999155,
+          "pushMs": 211.43932000000495,
+          "assetBytesRead": 0,
+          "objectBytes": 57818,
+          "controlBytes": 1207,
+          "requests": 14,
+          "objects": 11
+        },
+        {
+          "phase": "racy-same-length",
+          "totalMs": 387.4811489999993,
+          "saveMs": 231.67544199999247,
+          "pushMs": 154.49905800000124,
+          "assetBytesRead": 0,
+          "objectBytes": 55367,
+          "controlBytes": 872,
+          "requests": 9,
+          "objects": 6
+        }
+      ],
+      "diskGuard": {
+        "initialOtherMiB": 7128,
+        "reservationMiB": 8192,
+        "peakObservedProjectMiB": 14496,
+        "finalProjectMiB": 14496,
+        "thresholdMiB": 16384,
+        "exitCode": 0,
+        "stoppedForSize": false
+      }
+    }
+  ]
+}

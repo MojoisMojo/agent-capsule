@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "asOf": "2026-11-18",
-  "reviewedImplementation": "6a224f369c2f045537f20eba490d4d072948691c",
+  "asOf": "2026-11-26",
+  "reviewedImplementation": "0d5ad51f49de9db425dfd731269cc128edd300e7",
   "evidence": {
     "replay": {
       "path": "benchmark/results/replay-streaming.json",
@@ -22,7 +22,7 @@
     },
     "integration": {
       "path": "test/integration.test.ts",
-      "sha256": "f750cfa23c3d821e2164c797dbc7a9620643316295ab9263b246905bbea8c1c5"
+      "sha256": "e770f26a248e552770aaa6c9eaf524f82e2c8f758b4f086c927ae969fc3aa422"
     },
     "streaming": {
       "path": "benchmark/capabilities/streaming.json",
@@ -132,6 +132,22 @@
       "path": "benchmark/capabilities/schema-platform.json",
       "sha256": "770488b45ecbc63994a9cdf0b6afc57e8dd6e0ab3846fd87684e2d3392f85628",
       "sourceRevision": "7b4cb8208028fdcab3e299cde72bd75dc707800b"
+    },
+    "fourHostCoding": {
+      "path": "benchmark/capabilities/four-harness-coding.json",
+      "sha256": "23a6c647cc0223f33e0fadcf66d7907c952cd886e3b30849a66172865b336d51"
+    },
+    "warmTrials": {
+      "path": "benchmark/capabilities/warm-trials.json",
+      "sha256": "7c5534d8ec083aeae35cdf1113cc8c3e4b018cea9c0088368aa8a629166d8a17"
+    },
+    "sprintPackage": {
+      "path": "benchmark/capabilities/sprint-package.json",
+      "sha256": "caa47874b8e0c8699da584ace48cdd35c3e52b470eca4755c8e3a923b31679f2"
+    },
+    "candidateReplay": {
+      "path": "benchmark/capabilities/candidate-replay.json",
+      "sha256": "754730ac174d4fff62e5bed524ecd34b48ac0c4b0c1a4ad66eb48f4f61855928"
     }
   },
   "harnesses": [
@@ -159,7 +175,9 @@
     {
       "id": "claude",
       "label": "Claude Code",
-      "adapter": "absent"
+      "adapter": "transcript",
+      "version": "2.1.332",
+      "packageSha256": "8d8ac8379d14f7de86bff9c3a687d70c3f3487f734e7cda66f563da1fd176d36"
     }
   ],
   "operatingSystems": [
@@ -179,15 +197,18 @@
       "evaluatedHarnesses": [
         "pi",
         "dsh",
-        "codex"
+        "codex",
+        "claude"
       ],
-      "profile": "原生工具维护、Git 暂存区与三棒跨 Harness 接力",
+      "profile": "原生工具维护、Git 暂存区与四宿主接力",
       "evidence": [
         "baseline",
         "integration",
         "threeHarnessCoding",
         "relayReplay",
-        "relayLive"
+        "relayLive",
+        "fourHostCoding",
+        "candidateReplay"
       ],
       "dependencies": "源码/变更、编译依赖、工具、项目指令与缓存策略"
     },
@@ -577,8 +598,9 @@
       "liveCases": [
         "slug"
       ],
-      "evidence": "threeHarnessCoding",
-      "from": "pi"
+      "from": "pi",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
     },
     {
       "to": "dsh",
@@ -587,8 +609,9 @@
       "liveCases": [
         "slug"
       ],
-      "evidence": "threeHarnessCoding",
-      "from": "pi"
+      "from": "pi",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
     },
     {
       "to": "codex",
@@ -597,8 +620,18 @@
       "liveCases": [
         "slug"
       ],
-      "evidence": "threeHarnessCoding",
-      "from": "pi"
+      "from": "pi",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
+    },
+    {
+      "to": "claude",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [],
+      "from": "pi",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
     },
     {
       "to": "pi",
@@ -607,8 +640,9 @@
       "liveCases": [
         "slug"
       ],
-      "evidence": "threeHarnessCoding",
-      "from": "dsh"
+      "from": "dsh",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
     },
     {
       "to": "dsh",
@@ -617,8 +651,9 @@
       "liveCases": [
         "slug"
       ],
-      "evidence": "threeHarnessCoding",
-      "from": "dsh"
+      "from": "dsh",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
     },
     {
       "to": "codex",
@@ -627,8 +662,18 @@
       "liveCases": [
         "slug"
       ],
-      "evidence": "threeHarnessCoding",
-      "from": "dsh"
+      "from": "dsh",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
+    },
+    {
+      "to": "claude",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [],
+      "from": "dsh",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
     },
     {
       "to": "pi",
@@ -637,8 +682,9 @@
       "liveCases": [
         "slug"
       ],
-      "evidence": "threeHarnessCoding",
-      "from": "codex"
+      "from": "codex",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
     },
     {
       "to": "dsh",
@@ -647,8 +693,9 @@
       "liveCases": [
         "slug"
       ],
-      "evidence": "threeHarnessCoding",
-      "from": "codex"
+      "from": "codex",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
     },
     {
       "to": "codex",
@@ -657,8 +704,60 @@
       "liveCases": [
         "slug"
       ],
-      "evidence": "threeHarnessCoding",
-      "from": "codex"
+      "from": "codex",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
+    },
+    {
+      "to": "claude",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [],
+      "from": "codex",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
+    },
+    {
+      "to": "pi",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "from": "claude",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
+    },
+    {
+      "to": "dsh",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "from": "claude",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
+    },
+    {
+      "to": "codex",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "from": "claude",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
+    },
+    {
+      "to": "claude",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [],
+      "from": "claude",
+      "replayEvidence": "candidateReplay",
+      "liveEvidence": "fourHostCoding"
     }
   ],
   "crossHarnessDistribution": {
@@ -688,5 +787,97 @@
       "darwin-x64": "physical-host",
       "linux-x64": "physical-host"
     }
-  }
+  },
+  "historicalNativeCodingRoutes": [
+    {
+      "to": "pi",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "pi"
+    },
+    {
+      "to": "dsh",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "pi"
+    },
+    {
+      "to": "codex",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "pi"
+    },
+    {
+      "to": "pi",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "dsh"
+    },
+    {
+      "to": "dsh",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "dsh"
+    },
+    {
+      "to": "codex",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "dsh"
+    },
+    {
+      "to": "pi",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "codex"
+    },
+    {
+      "to": "dsh",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "codex"
+    },
+    {
+      "to": "codex",
+      "platform": "darwin-x64",
+      "replayCases": 10,
+      "liveCases": [
+        "slug"
+      ],
+      "evidence": "threeHarnessCoding",
+      "from": "codex"
+    }
+  ]
 }

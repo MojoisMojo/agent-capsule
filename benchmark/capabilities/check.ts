@@ -1,3 +1,4 @@
+import {validateSprint} from './sprint-check.ts';
 import {validateSchemaPlatform} from './schema-platform-check.ts';
 import {validateRelease,validateMentorRuntime} from './release-check.ts';
 import {validateCrossHarnessOS} from './heterogeneous-os-check.ts';
@@ -54,11 +55,12 @@ export function validateMatrix(matrix: any, root = project) {
   assert.deepEqual(matrix.operatingSystems, ['macos', 'linux', 'windows']);
   assert.deepEqual(matrix.architectures, ['x64', 'arm64']);
   assert.deepEqual(matrix.harnesses.map((item: any) => item.id), ['pi', 'dsh', 'codex', 'claude']);
-  assert.deepEqual(matrix.harnesses.map((item: any) => item.adapter), ['extension', 'plugin', 'rollout', 'absent']);
+  assert.deepEqual(matrix.harnesses.map((item: any) => item.adapter), ['extension', 'plugin', 'rollout', 'transcript']);
   assert.deepEqual(matrix.harnesses.slice(0,2).map((item:any)=>[item.version,item.revision]),[
     ['1.5.2','90ed3e3b14b58c48193a467e4d5af035570ce56d'],['0.2.2-rc.3','39163dd30f703a79079e2d2446545cff3c453738'],
   ],'Harness versions exceed the measured source revisions');
   assert.deepEqual(matrix.harnesses[2],{id:'codex',label:'Codex CLI',adapter:'rollout',version:'0.135.0',revision:'4daceea869704f9f35e0a3949fc34711ef978a4e'});
+  assert.deepEqual(matrix.harnesses[3],{id:'claude',label:'Claude Code',adapter:'transcript',version:'2.1.332',packageSha256:'8d8ac8379d14f7de86bff9c3a687d70c3f3487f734e7cda66f563da1fd176d36'});
   assert.equal(matrix.routes.length, 4, 'The current evidence profile contains four directed routes');
   assert.deepEqual(matrix.scenarios.map((item: any) => item.id), ['coding', 'office', 'personal', 'physical']);
   assert.deepEqual(matrix.dimensions.map((item: any) => item.id), ['history', 'tools', 'skills', 'files', 'environment', 'external-state']);
@@ -79,14 +81,14 @@ export function validateMatrix(matrix: any, root = project) {
     assert(['scoped', 'not-evaluated'].includes(scenario.status));
     if (scenario.status === 'scoped') {
       const profiles: Record<string, {profile: string; evidence: string[]}> = {
-        coding: {profile:'原生工具维护、Git 暂存区与三棒跨 Harness 接力',evidence:['baseline','integration','threeHarnessCoding','relayReplay','relayLive']},
+        coding: {profile:'原生工具维护、Git 暂存区与四宿主接力',evidence:['baseline','integration','threeHarnessCoding','relayReplay','relayLive','fourHostCoding','candidateReplay']},
         office: {profile: officeProfile, evidence: ['replay','live','domainWorkflows']},
         personal: {profile: personalProfile,evidence:['domainWorkflows']},
       };
       assert(profiles[scenario.id], 'Scenario has no evaluated profile');
       assert.equal(scenario.profile, profiles[scenario.id].profile, 'Scenario profile differs from evidence');
       assert.deepEqual(scenario.evidence, profiles[scenario.id].evidence, 'Scenario evidence does not support its stated profile');
-      assert.deepEqual(scenario.evaluatedHarnesses,scenario.id==='coding'?['pi','dsh','codex']:['pi','dsh']);
+      assert.deepEqual(scenario.evaluatedHarnesses,scenario.id==='coding'?['pi','dsh','codex','claude']:['pi','dsh']);
     } else assert.deepEqual(scenario.evaluatedHarnesses, []);
   }
   const ids = new Set<string>();
@@ -168,7 +170,7 @@ export function validateMatrix(matrix: any, root = project) {
       assert.equal(reports.preflight.payloadContentReads, 0); assert.equal(reports.preflight.objectWrites, 0);
     }
   }
-  assert.deepEqual(matrix.nativeCodingRoutes,['pi','dsh','codex'].flatMap(from=>['pi','dsh','codex'].map(to=>({from,to,platform:'darwin-x64',replayCases:10,liveCases:['slug'],evidence:'threeHarnessCoding'}))));
+  assert.deepEqual(matrix.historicalNativeCodingRoutes,['pi','dsh','codex'].flatMap(from=>['pi','dsh','codex'].map(to=>({from,to,platform:'darwin-x64',replayCases:10,liveCases:['slug'],evidence:'threeHarnessCoding'}))));
   assert.deepEqual(matrix.crossHarnessDistribution,{systems:['darwin-x64','linux-x64'],harnesses:['pi','dsh','codex'],transports:['registry','ssh','bundle'],routes:36,evidence:'heterogeneousOS'});
   validateCrossHarnessOS(reports.heterogeneousOS,root);
   validateRelease(reports.releaseV1,reports.heterogeneousOS,root);
@@ -211,6 +213,7 @@ export function validateMatrix(matrix: any, root = project) {
     verifySourceHashes(reports.nativeValidation.sourceHashes,root,nativeRevision);
     verifySourceHashes(reports.nativeValidation.release.fileHashes,root,nativeRevision);
   }
+  reports.sprintValidation = validateSprint(matrix,reports,root);
   validateSchemaPlatform(matrix.schemaPlatform,reports.schemaPlatform,root);
   return reports;
 }
@@ -461,12 +464,9 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
     : '逐次核对实际请求、首个编辑写入的文稿及任务结束后的文件。';
   const range=(rows:any[],key:string)=>[Math.min(...rows.map(r=>r[key])),Math.max(...rows.map(r=>r[key]))].map(n=>n.toLocaleString('en-US')).join('–');
   const harnessGrid = matrix.harnesses.map((source: any) => [source.label, ...matrix.harnesses.map((target: any) => {
-    if (source.adapter === 'absent' || target.adapter === 'absent') return '适配器未接入';
-    const route = matrix.routes.find((item: any) => item.from === source.id && item.to === target.id && item.profile === 'context-bench-text'
-      && item.sourceOS === 'macos' && item.targetOS === 'macos' && item.sourceArch === 'x64' && item.targetArch === 'x64'
-      && item.sourceVersion === source.version && item.targetVersion === target.version);
-    if (!route) return matrix.nativeCodingRoutes?.some((r:any)=>r.from===source.id&&r.to===target.id)?'原生编码续写（Replay＋Live）':'未评估';
-    return route.assertions.includes('next-payload-exact') ? '下一请求等价＋原生编码续写' : '有效历史保留＋原生编码续写';
+    const route = matrix.nativeCodingRoutes.find((r:any)=>r.from===source.id && r.to===target.id);
+    return route.replayCases+'/10 Replay · '+(route.liveCases.length?'1/1 付费续写':'付费续写未测');
+
   })]);
   const routeRows = matrix.routes.map((route: any) => {
     const trials = reports[route.liveEvidence].results.flatMap((item: any) => item.routes).filter((item: any) => item.from === route.from && item.to === route.to);
@@ -596,7 +596,7 @@ ${table(['场景', '当前评估', '已定义profile', '关键状态依赖', '�
 
 ## Harness迁移方向
 
-以下已验证组合固定在macOS x64。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。表格行表示源，列表示目标。
+以下已验证组合固定在macOS x64。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。
 
 ${table(['源 → 目标', ...matrix.harnesses.map((item: any) => item.label)], harnessGrid)}
 
@@ -604,7 +604,17 @@ Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Li
 
 ${table(['历史 Context-Bench 方向', 'Replay迁移检查', 'Live迁移检查', 'Live原题答案', '证据'], routeRows)}
 
-### 三方原生编码与接力
+### 四宿主编码与工作流分享
+
+十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法。付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 ${sources(['candidateReplay','fourHostCoding','sprintPackage'])}
+
+### 1 GiB 冷暖成本
+
+同一包在两个 x64 主机各做一次本机 Registry 试验，按冷发布、无修改重复、小改动追加两轮的顺序取数。总时长包含 save 与 push。 ${sources(['warmTrials'])}
+
+${table(['平台','冷发布（秒）','无改动（毫秒）','小改动（毫秒）','小改大文件重读（B）'], reports.warmTrials.trials.map((t:any)=>[t.platform,(t.observations[0].totalMs/1000).toFixed(2),t.observations[1].totalMs.toFixed(2),t.observations[2].totalMs.toFixed(2),String(t.observations[2].assetBytesRead)]))}
+
+### 历史三方原生编码与接力
 
 三类 Harness 各自执行内置工具。十项维护任务各经九个 Replay 方向恢复，检查单元测试、Git 暂存区、工作区和首批工具参数。Live 使用同一项 slug 维护任务走九个方向。${coding?`Replay 通过 ${coding.replay.summary.passedRoutes}/${coding.replay.summary.routes} 条，Live 通过 ${coding.live.summary.passedRoutes}/${coding.live.summary.routes} 条，Live 首批工具名称和参数合法 ${coding.live.summary.legalFirstToolCalls}/${coding.live.summary.firstToolCalls} 次，整个 Live 实验发出 ${coding.live.summary.externalLlmRequests} 次外部推理请求。`:''} 两个方向的三棒实验在第二棒后重新保存，由第三款 Harness 修复或验证同一工程。${sources(['threeHarnessCoding','codexEquivalence','relayReplay','relayLive'])}
 
@@ -680,5 +690,5 @@ if (import.meta.main) {
   const output = join(project, 'docs/MIGRATION-MATRIX.md');
   if (process.argv.includes('--write')) writeFileSync(output, generated);
   else assert.equal(readFileSync(output, 'utf8'), generated, 'Regenerate docs/MIGRATION-MATRIX.md with --write');
-  console.log(JSON.stringify({valid: true, routes: matrix.routes.length, nativeCodingRoutes:matrix.nativeCodingRoutes.length, crossOSContinuations:reports.heterogeneousOS.routes.length, sourceDrift:reports.releaseV1.sourceDrift, scenarios: matrix.scenarios.length, dimensions: matrix.dimensions.length, evidence: Object.keys(matrix.evidence).length}));
+  console.log(JSON.stringify({valid: true, routes: matrix.routes.length, nativeCodingRoutes:matrix.nativeCodingRoutes.length, crossOSContinuations:reports.heterogeneousOS.routes.length, sourceDrift:reports.sprintValidation.sourceDrift, measuredPackage:reports.sprintPackage.archiveSha256, scenarios: matrix.scenarios.length, dimensions: matrix.dimensions.length, evidence: Object.keys(matrix.evidence).length}));
 }
