@@ -18,3 +18,11 @@ export const sqliteBackend = typeof native?.StatementSync?.prototype.iterate ===
 export type DatabaseSync = StoreDatabase;
 export const DatabaseSync: new (path: string) => StoreDatabase =
   sqliteBackend === 'node:sqlite' ? native!.DatabaseSync : require('libsql');
+
+// node:sqlite exposes a typed view, while libsql's native reader returns the
+// backing ArrayBuffer. Preserve the boundaries of any sliced typed views.
+export function sqliteBlob(value:unknown):Uint8Array {
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  throw new TypeError('Expected a SQLite BLOB');
+}

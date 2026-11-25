@@ -7,7 +7,7 @@ import { chmodSync, closeSync, constants, fstatSync, fsyncSync, linkSync, mkdirS
 import { dirname, join } from 'node:path';
 import {appendJournal,createJournal,flushJournal,journalPath,journalStillEndsAt,readJournal,type Journal} from './graph-journal.ts';
 import {encodeTail, loadTail, tailName, TailReader, writeTail, type Tail} from './graph-tail.ts';
-import { DatabaseSync } from './sqlite.ts';
+import { DatabaseSync, sqliteBlob } from './sqlite.ts';
 
 export interface VerifiedGraph {
   readonly root: string;
@@ -144,7 +144,7 @@ class SqlSealReader {
     let objects = 0;
     for (const obj of this.db.prepare('SELECT id FROM blobs').iterate()) {
       const id = String(obj.id), hash = createHash('sha256');
-      for (const row of this.parts.iterate(id)) hash.update(row.data as Uint8Array);
+      for (const row of this.parts.iterate(id)) hash.update(sqliteBlob(row.data));
       if (hash.digest('hex') !== id) errors.push('Corrupt sealed object ' + id);
       objects++;
     }
@@ -166,7 +166,7 @@ class SqlSealReader {
     try {
       const digest = createHash('sha256');
       for (const row of this.parts.iterate(id)) {
-        const data = row.data as Uint8Array;
+        const data = sqliteBlob(row.data);
         digest.update(data);
         let at = 0;
         while (at < data.length) at += writeSync(fd, data, at, data.length - at);

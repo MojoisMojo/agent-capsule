@@ -1,3 +1,4 @@
+import {sqliteBlob} from '../src/sqlite.ts';
 import {afterEach,expect,test} from 'bun:test';
 import {appendFileSync,closeSync,existsSync,openSync,readdirSync,writeSync,mkdtempSync,readFileSync,renameSync,rmSync,statSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -324,4 +325,11 @@ test('a cached reader observes another journal publisher even with identical fil
       resolve(import.meta.dir,'../src'),s.root,f.first,next],{encoding:'utf8',timeout:15000});
   expect({code:result.status,error:result.status===0?'':result.stderr}).toEqual({code:0,error:''});
   expect(s.readRef('main')).toBe(next);
+});
+
+test('sealed SQLite blobs accept both driver shapes and preserve slice boundaries',()=>{
+  const bytes=new Uint8Array([9,21,34,8]);
+  expect([...sqliteBlob(bytes.buffer)]).toEqual([9,21,34,8]);
+  expect([...sqliteBlob(bytes.subarray(1,3))]).toEqual([21,34]);
+  expect(()=>sqliteBlob('2134')).toThrow('SQLite BLOB');
 });
