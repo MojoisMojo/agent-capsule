@@ -1,3 +1,5 @@
+import {claudePlan,codingTools} from './claude-runtime.ts';
+import {messagesEvents,validateReplayHistory} from './messages-provider.ts';
 import {codexPlan} from './codex-runtime.ts';
 import {chatRequest,checkResponsesCall,codexItems,responsesEvents} from './responses-provider.ts';
 import assert from 'node:assert/strict';
@@ -13,18 +15,21 @@ import {codingCases,replayPlan,type PlannedCall} from './cases.ts';
 import {validateCall} from './schema.ts';
 
 const project=resolve(import.meta.dir,'../..');
-const {values}=parseArgs({options:{'with-codex':{type:'boolean'},mode:{type:'string',default:'replay'},case:{type:'string'},'work-dir':{type:'string'},output:{type:'string'}}});
+const {values}=parseArgs({options:{'with-codex':{type:'boolean'},'with-claude':{type:'boolean'},mode:{type:'string',default:'replay'},case:{type:'string'},'work-dir':{type:'string'},output:{type:'string'}}});
 assert(values.mode==='replay'||values.mode==='live','Select replay or live');
 assert(values['work-dir'],'--work-dir is required');
 const work=resolve(values['work-dir']);
 assert(!inside(project,work),'Scratch belongs outside the public project');
 const runtimes={pi:process.env.AGENT_GO_PI_RUNTIME,dsh:process.env.AGENT_GO_DSH_RUNTIME};
 assert(runtimes.pi&&runtimes.dsh,'Set both pinned runtime paths');
-const all=!!values['with-codex'];
+const four=!!values['with-claude'];
+const all=four||!!values['with-codex'];
+const claude=process.env.AGENT_GO_CLAUDE_BINARY;
+if(four){assert(claude&&existsSync(claude),'Set AGENT_GO_CLAUDE_BINARY');assert.equal(values.mode,'replay','The Messages fixture supports local replay');}
 const codex=process.env.AGENT_GO_CODEX_BINARY;
 if(all)assert(codex&&existsSync(codex),'Set AGENT_GO_CODEX_BINARY to the pinned binary');
-const hosts:Array<'pi'|'dsh'|'codex'>=all?['pi','dsh','codex']:['pi','dsh'];
-const runtimePath=(h:typeof hosts[number])=>resolve(h==='codex'?codex!:runtimes[h]!);
+const hosts:Array<'pi'|'dsh'|'codex'|'claude'>=four?['claude','codex','pi','dsh']:all?['pi','dsh','codex']:['pi','dsh'];
+const runtimePath=(h:typeof hosts[number])=>resolve(h==='claude'?claude!:h==='codex'?codex!:runtimes[h]!);
 const mode=values.mode;
 const key=process.env.AGENT_GO_API_KEY;
 if(mode==='live')assert(key,'Live coordinator requires AGENT_GO_API_KEY in its environment');
@@ -38,13 +43,14 @@ const model=mode==='live'?(process.env.AGENT_GO_MODEL??'deepseek-flash'):'script
 const hash=(file:string)=>createHash('sha256').update(readFileSync(file)).digest('hex');
 const sourceFiles=()=>[...readdirSync(join(project,'src')).filter(file=>file.endsWith('.ts')).map(file=>'src/'+file),
   ...readdirSync(import.meta.dir).filter(file=>file.endsWith('.ts')).map(file=>'benchmark/native-coding/'+file)].sort();
-const hashes=()=>Object.fromEntries([...sourceFiles(),...(all?['benchmark/probes/codex-host.ts']:[])].map(file=>[file,hash(join(project,file))]));
+const hashes=()=>Object.fromEntries([...sourceFiles(),...(all?['benchmark/probes/codex-host.ts']:[]),...(four?['lib/cli.js','lib/pi.js','lib/dsh.js']:[])].map(file=>[file,hash(join(project,file))]));
 const sourceHashes=hashes();
 const harnesses:Record<string,unknown>=Object.fromEntries((['pi','dsh'] as const).map(harness=>{
   const directory=resolve(runtimes[harness]!);
   return [harness,{revision:execFileSync('git',['-C',directory,'rev-parse','HEAD'],{encoding:'utf8'}).trim(),
     trackedChanges:execFileSync('git',['-C',directory,'diff','--name-only','HEAD'],{encoding:'utf8'}).trim().split('\n').filter(Boolean)}];
 }));
+if(four)harnesses.claude={version:'2.1.332',binarySha256:hash(claude!)};
 if(all)harnesses.codex={version:'0.135.0',binarySha256:hash(codex!)};
 const rgModule=await import(pathToFileURL(join(resolve(runtimes.dsh),'packages/fs/tool-fs-search/node_modules/@vscode/ripgrep/lib/index.js')).href);
 const rgPath=rgModule.rgPath as string;
@@ -80,13 +86,27 @@ const server=Bun.serve({hostname:'127.0.0.1',port:0,idleTimeout:120,async fetch(
   const trial=trials.get(id);
   if(!trial||request.method!=='POST')return new Response('Unknown benchmark route',{status:404});
   try{
+    if(new URL(request.url).pathname.endsWith('/messages/count_tokens'))return Response.json({input_tokens:10});
     const body=await request.json();
     trial.requests.push(body);
     writeFileSync(join(trial.directory,'http-requests.json'),JSON.stringify(trial.requests,null,2)+'\n');
     if(trial.requests.length>32)throw new Error('Per-stage request limit exceeded');
     let text:string;
     const isResponses=new URL(request.url).pathname.endsWith('/responses');
-    if(isResponses){
+    if(new URL(request.url).pathname.endsWith('/messages')){
+      try {validateReplayHistory(body.messages);}catch(error){
+        trial.errors.push(String(error));
+        return Response.json({type:'error',error:{type:'invalid_request_error',message:String(error)}},{status:400});
+      }
+      const step=trial.plan[trial.cursor++];
+      if(step===undefined)throw new Error('Messages replay plan exhausted');
+      const blockId=id+'-'+trial.cursor;
+      if(typeof step!=='string'){
+        const catalog={tools:body.tools.map((t:any)=>({name:t.name,parameters:t.input_schema}))};
+        trial.calls.push({request:trial.requests.length,...validateCall(catalog,{id:'toolu_'+blockId,function:{name:step.name,arguments:JSON.stringify(step.args)}})});
+      }
+      text=messagesEvents(step,blockId,body.model);
+    }else if(isResponses){
       let plan:Array<PlannedCall|string>,usage:any={input_tokens:0,output_tokens:0,total_tokens:0};
       if(mode==='live'){
         const payload=chatRequest(body,model);
@@ -129,7 +149,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port:0,idleTimeout:120,async fetch(
 function report(){
   const rows=results.flatMap(result=>result.routes??[]);
   return {version:1,benchmark:'Native built-in coding maintenance',runId,date:new Date().toISOString(),mode,model,platform:`${process.platform}-${process.arch}`,harnesses,sourceHashes,
-    sourceDrift:JSON.stringify(hashes())!==JSON.stringify(sourceHashes),toolProfile:{pi:['read','bash','edit','write','grep'],dsh:['read','write','edit','grep','glob','bash','skill'],customToolsRegistered:0},
+    sourceDrift:JSON.stringify(hashes())!==JSON.stringify(sourceHashes),toolProfile:{pi:['read','bash','edit','write','grep'],dsh:['read','write','edit','grep','glob','bash','skill'],...(four?{claude:codingTools}:{}),customToolsRegistered:0},
     migrationModelCalls:0,previousAttempts:readdirSync(work,{withFileTypes:true}).filter(entry=>entry.isDirectory()&&entry.name.startsWith('native-')&&entry.name!==runId)
       .flatMap(entry=>{const path=join(work,entry.name,'report.json');if(!existsSync(path))return [];try{const previous=JSON.parse(readFileSync(path,'utf8'));return [{runId:previous.runId,mode:previous.mode,sourceHashes:previous.sourceHashes,sourceDrift:previous.sourceDrift,summary:previous.summary,raw:entry.name}];}catch{return [];}}),
     sandbox:{backend:'srt',version:'0.0.83',harnessProcessesIsolated:true,caseEnvironmentContainsCredentials:false,modelProxy:'trusted coordinator only',policies:sandboxProofs},
@@ -146,7 +166,7 @@ async function execute(argv:string[],directory:string,localNetwork=false){
   const [caseId,sourceHost]=relative(root,directory).split(sep);
   assert(selected.some(task=>task.id===caseId)&&hosts.includes(sourceHost as typeof hosts[number]),'Missing isolated case directory');
   const fixture=join(root,caseId,sourceHost);
-  const response=await runSandboxed({argv:[process.execPath,'--no-env-file',...argv],cwd:directory,read:[project,fixture,resolve(runtimes.pi!),resolve(runtimes.dsh!),...(all?[resolve(codex!),...(process.platform==='darwin'?['/etc']:[])]:[])],write:[fixture],localNetwork,timeoutMs:360000});
+  const response=await runSandboxed({argv:[process.execPath,'--no-env-file',...argv],cwd:directory,read:[project,fixture,resolve(runtimes.pi!),resolve(runtimes.dsh!),...(four?[resolve(claude!)]:[]),...(all?[resolve(codex!),...(process.platform==='darwin'?['/etc']:[])]:[])],write:[fixture],localNetwork,timeoutMs:360000});
   sandboxProofs.push({policySha256:response.backend.policySha256,exitCode:response.exitCode,timedOut:response.timedOut});
   const commandDirectory=join(root,'commands');
   mkdirSync(commandDirectory,{recursive:true});
@@ -154,17 +174,17 @@ async function execute(argv:string[],directory:string,localNetwork=false){
   if(response.exitCode!==0)throw new Error(`Sandbox child failed ${response.exitCode}\n${response.stderr.slice(-6000)}\n${response.stdout.slice(-2000)}`);
   return JSON.parse(response.stdout.trim());
 }
-const cli=(directory:string,...args:string[])=>execute([join(project,'src/cli.ts'),...args],directory);
-async function runtime(task:any,harness:'pi'|'dsh'|'codex',stage:'seed'|'continue',directory:string,recovery?:any){
+const cli=(directory:string,...args:string[])=>execute([join(project,four?'lib/cli.js':'src/cli.ts'),...args],directory);
+async function runtime(task:any,harness:typeof hosts[number],stage:'seed'|'continue',directory:string,recovery?:any){
   mkdirSync(directory,{recursive:true});
   const id=randomUUID();
-  const trial:ProxyTrial={directory,plan:harness==='codex'?codexPlan(task,stage):replayPlan(task,harness,stage),cursor:0,requests:[],calls:[],responses:[],errors:[]};
+  const trial:ProxyTrial={directory,plan:harness==='claude'?claudePlan(task,stage,recovery?.workspace??join(directory,'workspace')):harness==='codex'?codexPlan(task,stage):replayPlan(task,harness,stage),cursor:0,requests:[],calls:[],responses:[],errors:[]};
   trials.set(id,trial);
-  const job={caseId:task.id,harness,stage,directory,runtime:runtimePath(harness),providerURL:`http://127.0.0.1:${server.port}/${id}/v1`,modelId:mode==='live'?model:'native-coding-fixture',recovery,rgPath};
+  const job={four,caseId:task.id,harness,stage,directory,runtime:runtimePath(harness),providerURL:`http://127.0.0.1:${server.port}/${id}/v1`,modelId:mode==='live'?model:'native-coding-fixture',recovery,rgPath};
   const jobFile=join(directory,'job.json');
   writeFileSync(jobFile,JSON.stringify(job));
   try{
-    const result=await execute([...(harness==='codex'?[]:['--tsconfig-override',join(runtimePath(harness),'tsconfig.json')]),join(import.meta.dir,'worker.ts'),jobFile],directory,true);
+    const result=await execute([...(['codex','claude'].includes(harness)?[]:['--tsconfig-override',join(runtimePath(harness),'tsconfig.json')]),join(import.meta.dir,'worker.ts'),jobFile],directory,true);
     assert.equal(trial.errors.length,0,JSON.stringify(trial.errors));
     assert(trial.calls.every(call=>call.schemaValid),JSON.stringify(trial.calls.filter(call=>!call.schemaValid)));
     return {result,trial};
@@ -180,11 +200,11 @@ try{
         const seed=await runtime(task,from,'seed',join(directory,'source'));
         const store=join(directory,'images');
         const beforeRequests=[...trials.values()].reduce((sum,trial)=>sum+trial.requests.length,0);
-        const saved=await cli(directory,'save','--harness',from,'--runtime',runtimePath(from),'--session',seed.result.session,'--workspace',seed.result.workspace,'--resources',seed.result.resources,'--store',store);
+        const saved=await cli(directory,'save','--harness',from,...(four?[]:['--runtime',runtimePath(from)]),'--session',seed.result.session,'--workspace',seed.result.workspace,'--resources',seed.result.resources,'--store',store);
         const targets=[];
         for(const to of hosts){
           const into=join(directory,`to-${to}`);
-          const targetTools=to==='codex'?'exec_command,apply_patch':to==='pi'?'read,bash,edit,write,grep':'read,write,edit,grep,glob,bash,skill';
+          const targetTools=to==='claude'?codingTools.join(','):to==='codex'?'exec_command,apply_patch':to==='pi'?'read,bash,edit,write,grep':'read,write,edit,grep,glob,bash,skill';
           const restored=await cli(directory,'load',saved.image,'--store',store,'--into',into,'--target',to,'--target-tools',targetTools);
           targets.push({to,into,restored});
         }
@@ -195,14 +215,21 @@ try{
         for(const {to,into,restored}of targets){
           const continued=await runtime(task,to,'continue',join(directory,`next-${to}`),restored);
           const first=continued.trial.calls.filter(call=>call.request===1);
-          const normalize=(body:any,workspace:string,resources:string,codexHome?:string)=>{
+          const normalize=(body:any,workspace:string,resources:string,codexHome?:string,claudeConfig?:string,hostHome?:string)=>{
             let canonical=body;
             if(to==='codex'){const {client_metadata,...view}=body;canonical=view;}
+            if(to==='claude'){
+              const identity=JSON.parse(body.metadata.user_id);
+              // A new installation allocates its own device identity.
+              canonical={...body,metadata:{...body.metadata,user_id:JSON.stringify({...identity,device_id:'$DEVICE'})}};
+            }
             let output=JSON.stringify(canonical).split(workspace).join('$WORKSPACE').split(resources).join('$RESOURCES');
             if(codexHome)output=output.split(codexHome).join('$CODEX_HOME');
+            if(claudeConfig)output=output.split(claudeConfig).join('$CLAUDE_CONFIG');
+            if(hostHome)output=output.split(hostHome).join('$HOST_HOME');
             return output;
           };
-          const nextPayloadEquivalent=from===to?normalize(baseline.trial.requests[0],seed.result.workspace,seed.result.resources,seed.result.codexHome)===normalize(continued.trial.requests[0],restored.workspace,restored.resources,restored.codexHome):null;
+          const nextPayloadEquivalent=from===to?normalize(baseline.trial.requests[0],seed.result.workspace,seed.result.resources,seed.result.codexHome,seed.result.claudeHome,seed.result.hostHome)===normalize(continued.trial.requests[0],restored.workspace,restored.resources,restored.codexHome,continued.result.claudeHome,continued.result.hostHome):null;
           const operations=Object.fromEntries(Object.keys(seed.result.operations).map(name=>[name,seed.result.operations[name]||continued.result.operations[name]]));
           const route={from,to,passed:false,
             firstToolCalls:first.length,legalFirstToolCalls:first.filter(call=>call.schemaValid).length,allCalls:continued.trial.calls.length,allCallsLegal:continued.trial.calls.every(call=>call.schemaValid),

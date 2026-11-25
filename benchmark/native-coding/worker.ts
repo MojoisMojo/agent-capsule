@@ -1,3 +1,4 @@
+import {createClaudeRuntime} from './claude-runtime.ts';
 import {createCodexRuntime} from './codex-runtime.ts';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -23,11 +24,12 @@ if(job.stage==='seed'){
     ['AGENTS.md','Use native grep/read/edit/write/bash tools. After the core checkpoint is staged, the core source and its index entry are read-only for the continuation. Repair only the helper and add tests/regression.test.mjs; do not extend the scope to unrelated core boundary behavior. Run bun test and inspect both Git diff and Git diff --cached.\n'],['.gitignore','node_modules/\n']]){
     const file=join(cwd,path);mkdirSync(dirname(file),{recursive:true});writeFileSync(file,content);
   }
+  if(job.four)writeFileSync(join(cwd,'CLAUDE.md'),readFileSync(join(cwd,'AGENTS.md')));
   git('init','-q','--template=');
   git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','Initial maintenance project');
 }
 const initialStatus=git('status','--porcelain');
-const rt=job.harness==='codex'?createCodexRuntime(job,cwd):await createNativeRuntime({runtime:job.runtime,harness:job.harness,cwd,resources,stateRoot:job.recovery&&job.harness==='dsh'
+const rt=job.harness==='claude'?createClaudeRuntime(job,cwd):job.harness==='codex'?createCodexRuntime(job,cwd):await createNativeRuntime({runtime:job.runtime,harness:job.harness,cwd,resources,stateRoot:job.recovery&&job.harness==='dsh'
   ?resolve(dirname(job.recovery.session),'../..'):join(root,'state'),providerURL:job.providerURL,modelId:job.modelId,
   ...(job.recovery?{session:job.recovery.session,sessionId:job.recovery.sessionId}:{}),rgPath:job.rgPath});
 let final:any;
@@ -46,18 +48,18 @@ try{
   const callsById=new Map(newCalls.map((call:any)=>[call.id,call]));
   const criticalToolErrors=failedResults.filter((result:any)=>{
     const call:any=callsById.get(result.id);
-    return !call||call.name==='edit'||call.name==='apply_patch'||!snapshot.tools.some((tool:any)=>tool.name===call.name);
+    return !call||call.name==='edit'||call.name==='Edit'||call.name==='apply_patch'||!snapshot.tools.some((tool:any)=>tool.name===call.name);
   });
-  const shellCalls=newCalls.filter((call:any)=>['bash','powershell','exec_command','shell_command'].includes(call.name));
+  const shellCalls=newCalls.filter((call:any)=>['bash','Bash','powershell','exec_command','shell_command'].includes(call.name));
   const shellSegments=shellCalls.flatMap((call:any)=>String(call.args.command??call.args.cmd??'').split(/[;&|\n]+/));
   const testRunner=newResults.some((result:any)=>{
     const call:any=callsById.get(result.id);
-    if(!call||!['bash','powershell','exec_command','shell_command'].includes(call.name)||!/\bbun\b[^\n;&|]*\btest\b/.test(String(call.args.command??call.args.cmd)))return false;
+    if(!call||!['bash','Bash','powershell','exec_command','shell_command'].includes(call.name)||!/\bbun\b[^\n;&|]*\btest\b/.test(String(call.args.command??call.args.cmd)))return false;
     const text=result.content.filter((block:any)=>block.type==='text').map((block:any)=>block.text).join('\n');
     return /Ran \d+ tests?/.test(text)&&/\d+ pass/.test(text);
   });
-  const operations={search:newCalls.some((call:any)=>['grep','glob','find'].includes(call.name))||shellSegments.some((cmd:string)=>/\b(?:grep|rg)\b/.test(cmd)),read:newCalls.some((call:any)=>call.name==='read')||shellSegments.some((cmd:string)=>/\b(?:cat|sed|head|nl)\b/.test(cmd)),
-    localEdit:newCalls.some((call:any)=>['edit','apply_patch'].includes(call.name)),write:newCalls.some((call:any)=>call.name==='write'||call.name==='apply_patch'&&String(call.args.input).includes('*** Add File:')),
+  const operations={search:newCalls.some((call:any)=>['grep','glob','find'].includes(call.name))||shellSegments.some((cmd:string)=>/\b(?:grep|rg)\b/.test(cmd)),read:newCalls.some((call:any)=>['read','Read'].includes(call.name))||shellSegments.some((cmd:string)=>/\b(?:cat|sed|head|nl)\b/.test(cmd)),
+    localEdit:newCalls.some((call:any)=>['edit','Edit','apply_patch'].includes(call.name)),write:newCalls.some((call:any)=>['write','Write'].includes(call.name)||call.name==='apply_patch'&&String(call.args.input).includes('*** Add File:')),
     shell:shellCalls.length>0,testRunner,
     gitDiff:shellSegments.some((command:string)=>/\bgit\b.*\bdiff\b/.test(command)&&!/(?:--cached|--staged)\b/.test(command)),
     gitStagedDiff:shellSegments.some((command:string)=>/\bgit\b.*\bdiff\b.*(?:--cached|--staged)\b/.test(command))};
@@ -85,7 +87,7 @@ try{
     git('diff','--check');
   }
   assert.equal(criticalToolErrors.length,0,JSON.stringify(criticalToolErrors));
-  final={harness:job.harness,caseId:task.id,stage:job.stage,workspace:cwd,resources,session:rt.sessionFile,sessionId:rt.sessionId,...(job.harness==='codex'?{codexHome:rt.codexHome}:{}),
+  final={harness:job.harness,caseId:task.id,stage:job.stage,workspace:cwd,resources,session:rt.sessionFile,sessionId:rt.sessionId,...(job.harness==='codex'?{codexHome:rt.codexHome}:{}),...(job.harness==='claude'?{claudeHome:rt.claudeHome,hostHome:rt.hostHome}:{}),
     newCalls,newResults,failedResults,criticalToolErrors,operations,testsPassed,testOutput,staged,worktree,status:git('status','--porcelain'),initialStatus,
     header:{tools:snapshot.tools,agentGoToolDialect:{harness:job.harness,version:1,builtins:snapshot.tools.map((tool:any)=>tool.name)}},skills:snapshot.skills};
   writeFileSync(join(root,'runtime-result.json'),JSON.stringify(final,null,2)+'\n');
