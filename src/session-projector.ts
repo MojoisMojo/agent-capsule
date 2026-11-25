@@ -86,26 +86,35 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
         if (entry.type === 'compaction') compaction = { ...entry, seq: record.seq };
       }
       const select = db.prepare('INSERT INTO selected VALUES(?,?)');
-      let order = 0;
-      if (compaction) select.run(order++, compaction.seq);
-      let kept = false;
-      let after = false;
-      for (const record of path()) {
-        const entry = JSON.parse(String(record.body));
-        if (!compaction) select.run(order++, record.seq);
-        else if (record.seq === compaction.seq) after = true;
-        else if (after) select.run(order++, record.seq);
-        else {
-          if (entry.id === compaction.firstKeptEntryId) kept = true;
-          if (kept && !(entry.type === 'message' && entry.message.role === 'system')) select.run(order++, record.seq);
+      if (!compaction) {
+        // A rewind can select an interior branch. The materialized ancestry
+        // already contains its exact chronological order, including that leaf.
+        db.prepare('INSERT INTO selected(ord,seq) SELECT ?-depth,seq FROM path').run(depth-1);
+      } else {
+        let order = 0;
+        select.run(order++, compaction.seq);
+        let kept = false;
+        let after = false;
+        for (const record of path()) {
+          const entry = JSON.parse(String(record.body));
+          if (record.seq === compaction.seq) after = true;
+          else if (after) select.run(order++, record.seq);
+          else {
+            if (entry.id === compaction.firstKeptEntryId) kept = true;
+            if (kept && !(entry.type === 'message' && entry.message.role === 'system')) select.run(order++, record.seq);
+          }
         }
       }
       const selected = () =>
         db.prepare('SELECT ord, body FROM selected JOIN records USING(seq) ORDER BY ord').iterate();
       const setEdit = db.prepare('INSERT OR REPLACE INTO edits VALUES(?,?)');
-      for (const record of selected()) {
+      let hasEdits = false;
+      for (const record of db.prepare(
+        "SELECT body FROM selected JOIN records USING(seq) WHERE records.type='context_edit' ORDER BY ord"
+      ).iterate()) {
         const entry = JSON.parse(String(record.body));
-        if (entry.type === 'context_edit') setEdit.run(entry.targetId, String(record.body));
+        setEdit.run(entry.targetId, String(record.body));
+        hasEdits = true;
       }
       db.exec('COMMIT');
       const { projectContextEntry, convertToLlm, getCurrentSystemMessage, getSystemMessageText, harnessVersion } =
@@ -116,7 +125,7 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
       for (const record of selected()) {
         const entry = JSON.parse(String(record.body));
         if (entry.type === 'compaction' && record.ord !== 0) continue;
-        const edit = findEdit.get(entry.id);
+        const edit = hasEdits ? findEdit.get(entry.id) : undefined;
         const projected = projectContextEntry(entry, edit ? JSON.parse(String(edit.body)) : undefined);
         for (const message of projected) {
           if (['user', 'assistant', 'toolResult'].includes(message.role)) lastConversation = message;
