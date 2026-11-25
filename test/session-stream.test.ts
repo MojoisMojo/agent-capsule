@@ -194,7 +194,7 @@ test.skipIf(!runtime)(
           { input: JSON.stringify(entries), encoding: 'utf8' },
         ),
       );
-      const spool = captureSessionSpool('pi', runtime!, session, 'custom');
+      const spool = captureSessionSpool('pi', undefined, session, 'custom');
       try {
         expect([...rowsFromFile(spool.messagesPath)]).toEqual(expected.messages);
         expect(JSON.parse(readFileSync(spool.headerPath, 'utf8')).effectiveSystem).toBe(expected.effectiveSystem);
@@ -410,12 +410,12 @@ test.skipIf(!dshRuntime)(
       }
       const write = () => writeFileSync(path, rows.map((row) => JSON.stringify(row) + '\n').join(''));
       write();
-      const spool = captureSessionSpool('dsh', dshRuntime!, path);
+      const spool = captureSessionSpool('dsh', undefined, path);
       rmSync(spool.directory, { recursive: true, force: true });
       const dispatch = rows.findLast((row) => row.type === 'tool/ptc-dispatch');
       dispatch.data.arguments.large = 'changed';
       write();
-      expect(() => captureSessionSpool('dsh', dshRuntime!, path)).toThrow('PTC dispatch does not match its start');
+      expect(() => captureSessionSpool('dsh', undefined, path)).toThrow('PTC dispatch does not match its start');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -466,7 +466,7 @@ test.skipIf(!dshRuntime)(
       const valid = encode(native);
       expect(original(valid)).toBe('accepted');
       writeFileSync(path, valid);
-      const spool = captureSessionSpool('dsh', dshRuntime!, path);
+      const spool = captureSessionSpool('dsh', undefined, path);
       rmSync(spool.directory, { recursive: true, force: true });
       const mutations: ((rows: any[]) => void)[] = [
         (rows) => delete rows.find((row) => row.type === 'request/header').data.reason,
@@ -486,12 +486,12 @@ test.skipIf(!dshRuntime)(
         const input = encode(rows);
         expect(original(input)).toBe('rejected');
         writeFileSync(path, input);
-        expect(() => captureSessionSpool('dsh', dshRuntime!, path)).toThrow();
+        expect(() => captureSessionSpool('dsh', undefined, path)).toThrow();
       }
       const negativeZero = valid.replace('"time":0', '"time":-0');
       expect(original(negativeZero)).toBe('rejected');
       writeFileSync(path, negativeZero);
-      expect(() => captureSessionSpool('dsh', dshRuntime!, path)).toThrow();
+      expect(() => captureSessionSpool('dsh', undefined, path)).toThrow();
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

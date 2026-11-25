@@ -38,14 +38,19 @@ for (const harness of ['pi', 'dsh'] as const) {
       const root = temporary();
       const seed = run(harness, 'seed', join(root, 'source'), undefined, { AGENTI_FIXTURE_COMPACT: compact ? '1' : '' });
       const store = join(root, 'images');
-      const saved = cli('save', '--harness', harness, '--runtime', runtimes[harness]!, '--session', seed.session,
-        '--workspace', seed.workspace, '--resources', seed.resources, '--store', store, '--ref', 'baseline');
+      const saveArgs = ['--harness', harness, '--session', seed.session, '--workspace', seed.workspace,
+        '--resources', seed.resources, '--store', store];
+      const saved = cli('save', ...saveArgs, '--ref', 'baseline');
+      // Both capture implementations must produce the identical whole image. Continue
+      // from the checkout-free capture through the real host transport below.
+      const diagnostic = cli('save', ...saveArgs, '--runtime', runtimes[harness]!);
+      expect(saved.image).toBe(diagnostic.image);
       if (harness === 'dsh') {
         const bytes = readFileSync(seed.session);
         const boundary = bytes.indexOf(10) + 1;
         const compressed = join(root, 'compressed.jsonl.zstd');
         writeFileSync(compressed, Buffer.concat([Buffer.from(Bun.zstdCompressSync(bytes.subarray(0, boundary))), Buffer.from(Bun.zstdCompressSync(bytes.subarray(boundary)))]));
-        const compressedSave = cli('save', '--harness', harness, '--runtime', runtimes[harness]!, '--session', compressed,
+        const compressedSave = cli('save', '--harness', harness, '--session', compressed,
           '--workspace', seed.workspace, '--resources', seed.resources, '--store', store);
         expect(compressedSave.image).toBe(saved.image);
       }

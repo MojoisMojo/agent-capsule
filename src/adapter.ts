@@ -8,24 +8,25 @@ import type { Capture, Harness } from './types.ts';
 import type { CaptureSpool } from './session-spool.ts';
 import { rowsFromFile } from './session-io.ts';
 
-export function captureSessionSpool(harness: Harness, runtime: string, session: string, leafId?: string): CaptureSpool {
-  const worker = fileURLToPath(new URL('./worker.ts', import.meta.url));
-
+export function captureSessionSpool(harness: Harness, runtime: string | undefined, session: string, leafId?: string): CaptureSpool {
   const directory = mkdtempSync(join(tmpdir(), 'agent-go-capture-'));
   try {
     if (harness === 'codex') {
       if (leafId) throw new Error('Codex rollouts have a linear history and do not accept --leaf');
       return captureCodexSpool(resolve(session), directory);
     }
-    const root = resolve(runtime);
+    // A checkout override uses the upstream TypeScript module resolver for debugging.
+    // Ordinary installs run the release worker with the same runtime as the CLI.
+    const root = runtime && resolve(runtime);
+    const worker = fileURLToPath(new URL('../lib/capture-worker.js', import.meta.url));
+    const debug = root ? ['--no-install', '--tsconfig-override', join(root, 'tsconfig.json')] : [];
+    const executable = root && !process.versions.bun ? 'bun' : process.execPath;
     const output = execFileSync(
-      process.execPath,
+      executable,
       [
-        '--no-install',
-        '--tsconfig-override',
-        join(root, 'tsconfig.json'),
+        ...debug,
         worker,
-        root,
+        root || '',
         harness,
         resolve(session),
         directory,
@@ -47,7 +48,7 @@ export function captureSessionSpool(harness: Harness, runtime: string, session: 
 }
 // Compatibility API for callers that explicitly request an in-memory Capture.
 // CLI save uses captureSessionSpool and never materializes this representation.
-export function captureSession(harness: Harness, runtime: string, session: string, leafId?: string): Capture {
+export function captureSession(harness: Harness, runtime: string | undefined, session: string, leafId?: string): Capture {
   const spool = captureSessionSpool(harness, runtime, session, leafId);
   try {
     return {

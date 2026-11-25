@@ -1,5 +1,5 @@
 // Worker-only disk-backed projection. Harness code owns each record's semantics.
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from './sqlite.ts';
 import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -7,8 +7,24 @@ import { boundedJson, rowsFromFile, writeAll } from './session-io.ts';
 import type { CaptureSpool } from './session-spool.ts';
 import { assertDshRestorationFields } from './dsh-admission.ts';
 
-export async function projectSession(spool: CaptureSpool, runtime: string): Promise<void> {
-  const source = (file: string): Promise<any> => import(pathToFileURL(join(runtime, file)).href);
+import { projectionSources } from './projection-sources.ts';
+
+async function projection(harness: 'pi' | 'dsh', runtime?: string): Promise<Record<string, any>> {
+  if (!runtime) {
+    return import(new URL(`../lib/projection-${harness}.js`, import.meta.url).href);
+  }
+  const spec = projectionSources[harness];
+  const result: Record<string, any> = {
+    harnessVersion: JSON.parse(readFileSync(join(runtime, spec.manifest), 'utf8')).version,
+  };
+  for (const [file, names] of Object.entries(spec.modules)) {
+    const module = await import(pathToFileURL(join(runtime, file)).href);
+    for (const name of names) result[name] = module[name];
+  }
+  return result;
+}
+
+export async function projectSession(spool: CaptureSpool, runtime?: string): Promise<void> {
   const db = new DatabaseSync(join(spool.directory, 'projection.sqlite'));
   db.exec(`
     PRAGMA cache_size=-2048;
@@ -92,10 +108,8 @@ export async function projectSession(spool: CaptureSpool, runtime: string): Prom
         if (entry.type === 'context_edit') setEdit.run(entry.targetId, String(record.body));
       }
       db.exec('COMMIT');
-      const { projectContextEntry } = await source('packages/coding-agent/src/core/session-manager.ts');
-      const { convertToLlm } = await source('packages/coding-agent/src/core/messages.ts');
-      const { getCurrentSystemMessage } = await source('packages/ai/src/utils/transcript.ts');
-      const { getSystemMessageText } = await source('packages/ai/src/utils/text.ts');
+      const { projectContextEntry, convertToLlm, getCurrentSystemMessage, getSystemMessageText, harnessVersion } =
+        await projection('pi', runtime);
       const findEdit = db.prepare('SELECT body FROM edits WHERE id=?');
       let system: any;
       let lastConversation: any;
@@ -131,23 +145,15 @@ export async function projectSession(spool: CaptureSpool, runtime: string): Prom
         flag: 'wx',
         mode: 0o600,
       });
-      spool.harnessVersion = JSON.parse(
-        readFileSync(join(runtime, 'packages/coding-agent/package.json'), 'utf8'),
-      ).version;
+      spool.harnessVersion = harnessVersion;
       spool.notes.push('Captured persisted branch leaf; runtime-only prompt overrides require an explicit view.');
     } else {
       if (spool.leafId) throw new Error('Explicit leaf selection applies to Pi sessions');
       if (header?.type !== 'session' || header.version !== 4)
         throw new Error('DSH capture requires native session format v4');
-      const { releasedV4SessionFormatCodec, restoreReleasedV4Artifact } = await source(
-        'packages/session/session-format-v3-to-v4/src/index.ts',
-      );
-      const { KNOWN_SESSION_EVENT_TYPES, adoptSessionEvent, foldRequestHeader } = await source(
-        'packages/core/session/src/index.ts',
-      );
-      const { isJsonValue } = await source('packages/util/values/src/index.ts');
-      const { SurfaceManager } = await source('packages/core/session/src/surface.ts');
-      const { toPiContext } = await source('packages/llm/llm-pi-ai/src/context.ts');
+      const { releasedV4SessionFormatCodec, restoreReleasedV4Artifact, KNOWN_SESSION_EVENT_TYPES,
+        adoptSessionEvent, foldRequestHeader, isJsonValue, SurfaceManager, toPiContext, harnessVersion } =
+        await projection('dsh', runtime);
       const decoder = releasedV4SessionFormatCodec.createDecoder(header, 'strict');
       if (decoder.header.cwd !== undefined && !isAbsolute(decoder.header.cwd))
         throw new Error('DSH session cwd must be an absolute path');
@@ -289,9 +295,7 @@ export async function projectSession(spool: CaptureSpool, runtime: string): Prom
       spool.notes.push(...replayNotes);
       writeFileSync(spool.headerPath, boundedJson(head, 'View header'), { flag: 'wx', mode: 0o600 });
       writeFileSync(spool.modelPath, boundedJson(request.config, 'Model state'), { flag: 'wx', mode: 0o600 });
-      spool.harnessVersion = JSON.parse(
-        readFileSync(join(runtime, 'packages/core/session/package.json'), 'utf8'),
-      ).version;
+      spool.harnessVersion = harnessVersion;
     }
   } finally {
     closeSync(output);

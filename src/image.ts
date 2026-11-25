@@ -22,8 +22,10 @@ import {foldMigrationState} from './migration-state.ts';
 import {ToolProvenanceCollector} from './tool-provenance.ts';
 
 export interface SaveOptions {
+  /** Verify an auto-selected session still matches the closed generation the caller inspected. */
+  verifySelection?: () => void;
   harness: Harness;
-  runtime: string;
+  runtime?: string;
   workspaceMode?: WorkspaceMode;
   include?: string[];
   session: string;
@@ -67,7 +69,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
     }
     return saveCaptureRecords(store, { ...spool, native: rowsFromFile(spool.nativePath), header, messages,
       model: JSON.parse(readFileSync(spool.modelPath, 'utf8')) }, options,
-      () => assertStamp(options.session, spool.sourceStamp));
+      () => { assertStamp(options.session, spool.sourceStamp); options.verifySelection?.(); });
   } finally { rmSync(spool.directory, { recursive: true, force: true }); }
 }
 
