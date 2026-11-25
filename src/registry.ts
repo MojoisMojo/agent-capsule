@@ -1,9 +1,10 @@
 import {requirePublicShare,type ShareOptions} from './share-audit.ts';
 import {withStoreActivity} from './store-activity.ts';
 import { statSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { assertDistributionRef, hasVerified, incomingStore, publishIncoming, hasVerifiedGraph, verifiedGraph } from './distribution.ts';
 import { Store } from './store.ts';
-import { batchSize, controlJson, defaultObjectBytes, objectBody, objectId, receiveObject, RegistryError } from './registry-wire.ts';
+import { batchSize, controlJson, defaultObjectBytes, readControlBody, objectBody, objectId, receiveObject, RegistryError } from './registry-wire.ts';
 export { serveRegistry, type RegistryServeOptions } from './registry-server.ts';
 
 export interface RegistryClientOptions extends ShareOptions {
@@ -20,7 +21,7 @@ function client(url: string, token?: string) {
     throw new Error('Expected an HTTP(S) registry base URL');
   }
   const prefix = endpoint.href.replace(/\/+$/, '') + '/v1';
-  return async (path: string, init: RequestInit = {}) => {
+  const request = async (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
     if (token) headers.set('authorization','Bearer ' + token);
     const response = await fetch(prefix + path, {...init, headers, redirect: 'error',
@@ -31,14 +32,46 @@ function client(url: string, token?: string) {
     }
     return response;
   };
+  // The local Registry commonly receives a single request per CLI process.
+  // Core HTTP can read the bounded control frame without starting a Fetch stack.
+  async function control(path: string, method = 'GET', data?: unknown) {
+    if (typeof Bun !== 'undefined' || endpoint.protocol !== 'http:' ||
+        !['localhost','127.0.0.1','[::1]'].includes(endpoint.hostname)) {
+      return controlJson(await request(path, data === undefined ? {method} : jsonBody(method, data)));
+    }
+    const body = data === undefined ? undefined : JSON.stringify(data);
+    const headers:Record<string,string> = {};
+    if (token) headers.authorization = 'Bearer ' + token;
+    if (body !== undefined) {
+      headers['content-type'] = 'application/json';
+      headers['content-length'] = String(Buffer.byteLength(body));
+    }
+    return new Promise<Record<string,unknown>>((resolve,reject) => {
+      const outgoing = httpRequest(prefix+path, {method, headers}, async response => {
+        try {
+          const status = response.statusCode ?? 0;
+          if (status < 200 || status >= 300) throw new RegistryError(status, status === 409 ? 'Ref changed concurrently' : 'Registry returned HTTP '+status);
+          resolve(await readControlBody(response, response.headers['content-length'] ?? null));
+        } catch (error) {
+          response.destroy();
+          reject(error);
+        }
+      });
+      outgoing.on('error',reject);
+      outgoing.setTimeout(300_000, () => outgoing.destroy(new Error('Registry control request timed out')));
+      outgoing.end(body);
+    });
+  }
+  return {request, control};
 }
 
 type Requester = ReturnType<typeof client>;
 
-async function remoteState(request: Requester, name: string) {
+async function remoteState(client: Requester, name: string, confirm?: string) {
   assertDistributionRef(name);
-  const data = await controlJson(await request('/refs/' + encodeURIComponent(name)));
-  return {image:data.image === null ? null : objectId(data.image), verified:data.verified === true};
+  const path = '/refs/' + encodeURIComponent(name) + (confirm ? '?confirm=' + confirm : '');
+  const data = await client.control(path);
+  return {image:data.image === null ? null : objectId(data.image), verified:data.verified === true, confirmedCount:data.confirmedCount};
 }
 
 function jsonBody(method: string, data: unknown): RequestInit {
@@ -54,11 +87,17 @@ async function pushRegistryActive(store: Store, imageOrRef: string, url: string,
   const image = objectId(store.resolve(imageOrRef));
   if(options.public)requirePublicShare(store,image,options);
   const objects = verifiedGraph(store, image);
-  const request = client(url, options.token);
-  const remote = await remoteState(request, ref);
+  const registry = client(url, options.token);
+  const {request} = registry;
+  const remote = await remoteState(registry, ref, image);
   const before = remote.image;
   const expected = options.expected === undefined ? before : options.expected;
   if (expected !== before) throw new RegistryError(409, 'Ref changed concurrently');
+  // An upgraded registry can confirm an existing publication in the same
+  // authenticated read. Legacy servers simply return the normal ref response.
+  if (before === image && remote.verified && remote.confirmedCount === objects.size) {
+    return {image, reachableObjects:objects.size, transferredObjects:0, transferredBytes:0};
+  }
   // A committed root implies possession of its complete closure. Other roots,
   // including partial uploads from previous attempts, go through negotiation.
   const known = remote.verified && before && hasVerifiedGraph(store,before) ? before : undefined;
@@ -66,7 +105,7 @@ async function pushRegistryActive(store: Store, imageOrRef: string, url: string,
   const staged: string[] = [];
   async function sendBatch() {
     const offered = staged.splice(0);
-    const response = await controlJson(await request('/missing', jsonBody('POST', { image, objects: offered, format:'bitmap' })));
+    const response = await registry.control('/missing', 'POST', { image, objects: offered, format:'bitmap' });
     let missing: unknown = response.missing;
     if (typeof response.bitmap === 'string') {
       const bits = Buffer.from(response.bitmap,'base64');
@@ -93,7 +132,7 @@ async function pushRegistryActive(store: Store, imageOrRef: string, url: string,
     if (staged.length === batchSize) await sendBatch();
   }
   if (staged.length) await sendBatch();
-  const result = await controlJson(await request('/refs/' + encodeURIComponent(ref), jsonBody('PUT', {image, expected})));
+  const result = await registry.control('/refs/' + encodeURIComponent(ref),'PUT',{image,expected});
   if (result.image !== image || result.reachableObjects !== objects.size) throw new Error('Invalid ref acknowledgement');
   return {image, reachableObjects:objects.size, transferredObjects, transferredBytes};
 }
@@ -126,8 +165,9 @@ async function pullRegistryActive(store: Store, remoteRefOrImage: string, url: s
   const before = store.readRef(localRef);
   const expected = options.expected === undefined ? before : options.expected;
   if (expected !== before) throw new RegistryError(409, 'Ref changed concurrently');
-  const request = client(url, options.token);
-  const image = /^[a-f0-9]{64}$/.test(remoteRefOrImage) ? remoteRefOrImage : (await remoteState(request, remoteRefOrImage)).image;
+  const registry = client(url, options.token);
+  const {request} = registry;
+  const image = /^[a-f0-9]{64}$/.test(remoteRefOrImage) ? remoteRefOrImage : (await remoteState(registry, remoteRefOrImage)).image;
   if (!image) throw new RegistryError(404, 'Remote ref not found');
   const stage = incomingStore(store, image);
   let transferredObjects = 0, transferredBytes = 0;

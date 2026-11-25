@@ -103,6 +103,13 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
           assertDistributionRef(key);
           if (method === 'GET') {
             const image = store.readRef(key);
+            const confirm = searchParams.get('confirm');
+            if (confirm !== null) {
+              authenticate(request, true);
+              if (objectId(confirm) === image && hasVerifiedGraph(store,image)) {
+                return json({image, verified:true, confirmedCount:verifiedGraph(store,image).size});
+              }
+            }
             return json({image, verified: image ? hasVerifiedGraph(store,image) : false});
           }
           if (method === 'PUT') {

@@ -32,11 +32,15 @@ export function contentLength(headers: Headers, maximum: number, download: boole
 
 /** Only control documents are collected in memory. */
 export async function controlJson(message: Request | Response, count?: (bytes: number) => void): Promise<Record<string, unknown>> {
-  if (Number(message.headers.get('content-length')) > maxControlBytes) throw new RegistryError(413, 'Control document too large');
+  return readControlBody(message.body, message.headers.get('content-length'), count);
+}
+
+export async function readControlBody(body: AsyncIterable<Uint8Array> | null, declaredLength: string | null, count?: (bytes:number) => void): Promise<Record<string,unknown>> {
+  if (Number(declaredLength) > maxControlBytes) throw new RegistryError(413, 'Control document too large');
   const parts: Uint8Array[] = [];
   let size = 0;
-  if (message.body) {
-    for await (const part of message.body) {
+  if (body) {
+    for await (const part of body) {
       count?.(part.length);
       size += part.length;
       if (size > maxControlBytes) throw new RegistryError(413, 'Control document too large');

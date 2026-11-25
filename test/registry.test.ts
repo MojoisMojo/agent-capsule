@@ -21,6 +21,7 @@ test('real HTTP registry transfers only missing objects in each direction',async
   expect(result.stages.deltaPush.transfer.transferredObjects).toBeGreaterThan(0);
   expect(result.deltaRequestBodyBytes).toBeLessThan(64*1024);
   expect(result.stages.repeatPush.server.uploadedObjectBytes).toBe(0);
+  expect(result.stages.repeatPush.server.requests).toBe(1);
   expect(result.stages.repeatPull.server.downloadedObjectBytes).toBe(0);
   expect(result.registryFsck.unreferenced).toBe(0);
 },30000);
@@ -47,11 +48,14 @@ test('anonymous registry binds locally and grants read access only',async()=>{
   const server=serveRegistry(store,{port:0});
   try {
     expect((await fetch(server.url+'/v1/refs/work')).status).toBe(200);
+    expect((await fetch(server.url+'/v1/refs/work?confirm='+'0'.repeat(64))).status).toBe(403);
     expect((await fetch(server.url+'/v1/missing',{method:'POST',body:'{}'})).status).toBe(403);
   } finally {await server.stop();}
 });
 
-test('CLI entry points serve, push, pull and clone a native image',async()=>{
+const cliRuntimes = [[process.execPath, '--no-env-file', resolve(import.meta.dir,'../src/cli.ts')]];
+if (process.env.AGENT_GO_NODE24) cliRuntimes.push([process.env.AGENT_GO_NODE24, resolve(import.meta.dir,'../lib/cli.js')]);
+for (const cli of cliRuntimes) test('CLI serve, push, pull and clone via '+(cli.length===2?'installed Node entry':'Bun source entry'),async()=>{
   const root=fixture();
   const workspace=join(root,'source');
   mkdirSync(workspace);
@@ -61,7 +65,6 @@ test('CLI entry points serve, push, pull and clone a native image',async()=>{
     harness:'pi',harnessVersion:'1.5.2',native:[{type:'session',version:3,id:'cli-fixture',cwd:workspace}],
     header:{},messages:[],model:{},notes:[],
   },{workspace,session:join(root,'native.jsonl'),ref:'main'});
-  const cli=[process.execPath,'--no-env-file',resolve(import.meta.dir,'../src/cli.ts')];
   const token=randomUUID();
   const server=Bun.spawn([...cli,'serve','--port','0','--store',join(root,'remote')],{
     env:{...process.env,AGENT_GO_REGISTRY_WRITE_TOKEN:token}, stdout:'pipe', stderr:'pipe',
@@ -78,6 +81,7 @@ test('CLI entry points serve, push, pull and clone a native image',async()=>{
       return JSON.parse(text);
     }
     expect((await run(['push','main','--store',local,'--to',url])).image).toBe(image);
+    expect((await run(['push','main','--store',local,'--to',url])).transferredBytes).toBe(0);
     const replica=join(root,'replica');
     expect((await run(['pull',image,'--store',replica,'--from',url,'--ref','work'])).transferredObjects).toBeGreaterThan(0);
     const into=join(root,'resume');
