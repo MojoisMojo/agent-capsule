@@ -1,10 +1,11 @@
 import {afterEach,expect,test} from 'bun:test';
-import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
-import {randomUUID} from 'node:crypto';
+import {existsSync,mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {createHash,randomUUID} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {registryEfficiency,registryFaults} from '../benchmark/probes/registry-case.ts';
 import {pushRegistry,serveRegistry} from '../src/registry.ts';
+import {receiveObject} from '../src/registry-wire.ts';
 import {Store} from '../src/store.ts';
 import {saveCaptureRecords} from '../src/image.ts';
 
@@ -130,3 +131,23 @@ for (const cli of cliRuntimes) test('CLI serve, push, pull and clone via '+(cli.
     expect(readFileSync(join(into,'workspace/notes.txt'),'utf8')).toBe('review line\r\n');
   } finally {server.kill('SIGTERM'); await server.exited;}
 },30000);
+
+test('quarantine installs only complete, verified bodies on both sides of the buffer limit', async()=>{
+  const stage=new Store(fixture());
+  for (const size of [0,64*1024,64*1024+1,320*1024]) {
+    const data=Buffer.alloc(size,91);
+    const id=createHash('sha256').update(data).digest('hex');
+    const body=(bytes:Buffer,length:number)=>new Response(Uint8Array.from(bytes),{headers:{'content-length':String(length)}});
+    expect(await receiveObject(stage,id,body(data,size),size)).toBe(size);
+    expect(stage.get(id)).toEqual(data);
+    // Duplicate uploads must also validate the bytes that arrived.
+    expect(await receiveObject(stage,id,body(data,size),size)).toBe(size);
+    const wrong=Buffer.concat([data,Buffer.from('x')]);
+    const unknown=createHash('sha256').update(wrong).digest('hex');
+    await expect(receiveObject(stage,unknown,body(data,size),size)).rejects.toThrow('Corrupt object');
+    await expect(receiveObject(stage,unknown,body(wrong,size),size)).rejects.toThrow('length mismatch');
+    await expect(receiveObject(stage,unknown,body(data,size+1),size+1)).rejects.toThrow('Incomplete object');
+    expect(existsSync(stage.objectPath(unknown))).toBe(false);
+    expect(stage.get(id)).toEqual(data);
+  }
+});

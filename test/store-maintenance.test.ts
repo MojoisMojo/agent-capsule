@@ -29,3 +29,20 @@ test('SIGKILL leaves an inspectable stale ref lock and the transactional guard r
  const child=Bun.spawn([process.execPath,'--no-env-file',script],{stdout:'ignore',stderr:'pipe'});
  try {const deadline=Date.now()+10000;while(!existsSync(marker)&&Date.now()<deadline)await Bun.sleep(10);expect(existsSync(marker)).toBe(true);child.kill('SIGKILL');await child.exited;expect(f.store.fsck().locks[0].state).toBe('stale');expect(f.store.unlock('main').removed).toBe(true);f.store.publish('main',f.image,f.image);expect(f.store.resolve('main')).toBe(f.image);expect(f.store.fsck().valid).toBe(true);} finally {child.kill();await child.exited;}
 },15000);
+
+test('unchanged local publication reads the current ref and still honors exclusions and CAS',()=>{
+ const {store,image}=fixture();
+ const read=store.readRef.bind(store), commit=store.commitGraph.bind(store);
+ let transactions=0;
+ store.commitGraph=(...args)=>{transactions++;return commit(...args);};
+ store.publish('main',image,image);
+ expect(transactions).toBe(0);
+ writeFileSync(join(store.root,'refs/main.lock'),'owner unavailable');
+ expect(()=>store.publish('main',image,image)).toThrow();
+ expect(transactions).toBe(1);
+ store.unlock('main',true);
+ const child=store.putJson({...store.image(image),parent:image,branch:'updated'});
+ store.publish('main',child,image);
+ expect(()=>store.publish('main',image,image)).toThrow('Ref changed concurrently');
+ expect(read('main')).toBe(child);
+});

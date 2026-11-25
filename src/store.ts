@@ -199,6 +199,10 @@ export class Store {
   private publishActive(name: string, id: string, expected?: string | null): void {
     assertName(name);
     this.validateReachable(id);
+    // A repeated local save has no insertion callback and no ref mutation.
+    // The atomic ref read is its linearization point; pending or legacy locks
+    // still take the serialized path. Registry insertion always uses commitGraph.
+    if (id===expected && !existsSync(join(this.root,'refs',name+'.lock')) && this.readRef(name)===id) return;
     this.commitGraph(id, name, expected, () => {});
   }
 

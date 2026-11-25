@@ -1,7 +1,8 @@
-import { closeSync, createReadStream, mkdirSync, openSync, rmSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
-import { writeAll } from './session-io.ts';
+import { closeSync, createReadStream, linkSync, mkdirSync, openSync, rmSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { withStoreActivity } from './store-activity.ts';
+import { fileBuffers, writeAll } from './session-io.ts';
 import { assertHash, Store } from './store.ts';
 
 export const batchSize = 512;
@@ -57,29 +58,51 @@ export async function receiveObject(
   stage: Store, id: string, message: Request | Response, maximum: number, count?: (bytes: number) => void,
 ) {
   const length = contentLength(message.headers, maximum, message instanceof Response);
-  const tempDir = join(stage.root, 'tmp');
-  mkdirSync(tempDir, {recursive: true, mode: 0o700});
-  const path = join(tempDir, randomUUID());
-  let fd: number | undefined = openSync(path, 'wx', 0o600);
-  try {
-    let bytes = 0;
-    if (message.body) {
-      for await (const piece of message.body) {
-        count?.(piece.length);
-        bytes += piece.length;
-        if (bytes > length) throw new RegistryError(400, 'Object length mismatch');
-        writeAll(fd, piece);
-      }
+  assertHash(id);
+  const tempDir=join(stage.root,'tmp');
+  mkdirSync(tempDir,{recursive:true,mode:0o700});
+  // A declared length only selects a bounded buffer. Every piece is still
+  // counted, and a short or oversized body never installs an object.
+  async function* pieces() {
+    let received=0;
+    if (message.body) for await (const piece of message.body) {
+      count?.(piece.length);
+      received+=piece.length;
+      if (received>length) throw new RegistryError(400,'Object length mismatch');
+      yield piece;
     }
-    if (bytes !== length) throw new RegistryError(400, 'Incomplete object');
-    closeSync(fd);
-    fd = undefined;
-    stage.putFile(path, id);
-    return bytes;
-  } finally {
-    if (fd !== undefined) closeSync(fd);
-    rmSync(path, {force: true});
+    if (received!==length) throw new RegistryError(400,'Incomplete object');
   }
+  if (length<=64*1024) {
+    const bytes=Buffer.allocUnsafe(length);
+    let at=0;
+    for await (const piece of pieces()) {bytes.set(piece,at);at+=piece.length;}
+    if (createHash('sha256').update(bytes).digest('hex')!==id) throw new RegistryError(400,'Corrupt object');
+    stage.put(bytes);
+    return length;
+  }
+
+  // Stream once into the Store’s private temporary directory. Check
+  // the actual inode's bytes before linking it; a second on-disk copy of the
+  // received payload would double write traffic for every large chunk.
+  return withStoreActivity(stage.root,async()=>{
+    const target=stage.objectPath(id);
+    mkdirSync(dirname(target),{recursive:true,mode:0o700});
+    const path=join(tempDir,randomUUID()+'.tmp');
+    const fd=openSync(path,'wx',0o600);
+    try {
+      for await (const piece of pieces()) writeAll(fd,piece);
+      const digest=createHash('sha256');
+      for (const bytes of fileBuffers(path)) digest.update(bytes);
+      if (digest.digest('hex')!==id) throw new RegistryError(400,'Corrupt object');
+      try {linkSync(path,target);}
+      catch(error) {
+        if ((error as NodeJS.ErrnoException).code!=='EEXIST') throw error;
+        stage.verify(id);
+      }
+      return length;
+    } finally {closeSync(fd);rmSync(path,{force:true});}
+  });
 }
 
 /** Use bounded user-space reads, including in environments that restrict sendfile. */
