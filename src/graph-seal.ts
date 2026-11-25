@@ -2,9 +2,10 @@
 // can change in place without changing its directory timestamp. A root-only
 // "verified" bit would consequently be insufficient for publishing that root.
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync,
+import { chmodSync, closeSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, readSync,
   renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import {loadTail, tailName, TailReader, writeTail, type Tail} from './graph-tail.ts';
 import { DatabaseSync } from './sqlite.ts';
 
 export interface VerifiedGraph {
@@ -17,14 +18,14 @@ export type RoleDetails = Map<string, Map<string, string>>;
 export interface GraphDelta {
   root: string; base?: string; size: number; added: Set<string>; roles: RoleDetails;
 }
-type Stamp = ReturnType<typeof fileStamp>;
+export type SealReader = Pick<SqlSealReader, 'hasCopy'|'graph'|'role'|'inheritedRoleIds'|'fileVerified'|'filesVerified'|'path'|'audit'>;
 function fileStamp(path: string): string {
   const s = statSync(path, { bigint: true });
   return [s.dev, s.ino, s.size, s.ctimeNs, s.mtimeNs, s.mode].join('/');
 }
 const database = (root: string) => join(root, '.graph-v1.sqlite');
 const marker = (root: string) => join(root, '.graph-v1.stamp');
-const connections = new Map<string, { db: DatabaseSync; stamp: Stamp; view: SealReader }>();
+const connections = new Map<string, { stamp:string; sql:SqlSealReader; revision:string; view:SealReader }>();
 const hierarchy = 'WITH RECURSIVE chain(id) AS (SELECT ? UNION ALL SELECT g.base FROM roots g JOIN chain c ON c.id=g.id WHERE g.base IS NOT NULL)';
 function forget(root: string) {
   const existing = connections.get(root);
@@ -32,17 +33,26 @@ function forget(root: string) {
   // SQLite closes the old read-only handle at GC once all live readers finish.
   if (existing) connections.delete(root);
 }
+function tailFiles(root:string):string[] {
+  try { return readdirSync(root).filter(name=>/^\.graph-v1\.tail\.[a-f0-9]{64}(?:\.[a-f0-9-]{36}\.tmp)?$/.test(name)); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code==='ENOENT') return []; throw error; }
+}
 export function graphSealBytes(root: string) {
-  try { return statSync(database(root)).size; }
-  catch (error: any) { if (error.code === 'ENOENT') return 0; throw error; }
+  let size=0;
+  for (const path of [database(root),...tailFiles(root).map(file=>join(root,file))]) {
+    try { size+=statSync(path).size; }
+    catch(error) { if ((error as NodeJS.ErrnoException).code!=='ENOENT') throw error; }
+  }
+  return size;
 }
 export function discardGraphSeal(root: string) {
   forget(root);
   rmSync(marker(root), { force: true });
+  for (const file of tailFiles(root)) rmSync(join(root,file),{force:true});
   for (const suffix of ['', '-journal', '-shm', '-wal']) rmSync(database(root) + suffix, { force: true });
 }
 
-export class SealReader {
+class SqlSealReader {
   private readonly size;
   private readonly member;
   private readonly roleIn;
@@ -64,6 +74,7 @@ export class SealReader {
     this.blob = db.prepare('SELECT stamp FROM blobs WHERE id=?');
     this.parts = db.prepare('SELECT data FROM bytes WHERE id=? ORDER BY n');
   }
+  hasCopy(id: string) { return !!this.blob.get(id); }
   fileVerified(id: string) { return !!this.file.get(id); }
   filesVerified(ids: Iterable<string>): Set<string> {
     const result = new Set<string>(), page: string[] = [];
@@ -176,30 +187,37 @@ function hashFile(path: string) {
 }
 
 export function readSeal(root: string): SealReader | undefined {
-  let stamp: string, signature: string;
-  try { stamp = fileStamp(database(root)); signature = readFileSync(marker(root), 'utf8'); }
-  catch (error: any) { if (error.code === 'ENOENT') return; throw error; }
-  // Deleting an individual loose file or rewriting its bytes cannot invalidate
-  // the independently sealed copy. Any write to the authority itself does.
-  if (stamp !== signature) return;
-  const cached = connections.get(root);
-  if (cached && (cached.stamp === stamp || cached.stamp.split('/',2).join('/') === stamp.split('/',2).join('/'))) {
-    cached.stamp = stamp;
-    return cached.view;
-  }
-  forget(root);
-  if (connections.size >= 16) forget(connections.keys().next().value!);
-  const db = new DatabaseSync(database(root));
   try {
-    db.exec('PRAGMA busy_timeout=30000; PRAGMA query_only=ON');
-    const view = new SealReader(db);
-    connections.set(root, { db, stamp, view });
+    const stamp = fileStamp(database(root));
+    const [expected, digest, extra] = readFileSync(marker(root),'utf8').split('\n');
+    if (stamp!==expected || extra!==undefined || (digest!==undefined && !/^[a-f0-9]{64}$/.test(digest))) return;
+    const file=digest ? join(root,tailName+'.'+digest) : undefined;
+    const revision=file ? stamp+'/'+digest+'/'+fileStamp(file) : stamp;
+    const cached=connections.get(root);
+    if (cached?.revision===revision) return cached.view;
+    const tail=file ? loadTail(file,stamp,digest!) : undefined;
+    if (file && revision!==stamp+'/'+digest+'/'+fileStamp(file)) return;
+    let sql=cached?.stamp===stamp ? cached.sql : undefined;
+    if (!sql) {
+      const db=new DatabaseSync(database(root));
+      try {
+        db.exec('PRAGMA busy_timeout=30000; PRAGMA query_only=ON');
+        sql=new SqlSealReader(db);
+      } catch(error) {db.close();throw error;}
+    }
+    const view=tail ? new TailReader(sql,tail,fileStamp) : sql;
+    if (!cached && connections.size>=16) forget(connections.keys().next().value!);
+    connections.set(root,{stamp,revision,sql,view});
     return view;
-  } catch (error) { db.close(); throw error; }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code==='ENOENT' || (error instanceof Error && /^(Graph tail|Invalid graph tail)/.test(error.message))) return;
+    throw error;
+  }
 }
 export function inspectGraphSeal(root: string) {
   try {
-    const bytes = statSync(database(root)).size;
+    statSync(database(root));
+    const bytes = graphSealBytes(root);
     const proof = readSeal(root);
     if (!proof) return {status:'changed',bytes,objects:0,errors:['Verified graph seal changed; revalidate the store']};
     const result = proof.audit();
@@ -221,6 +239,41 @@ const schema = `
   CREATE TABLE IF NOT EXISTS blobs(id TEXT PRIMARY KEY,stamp TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS bytes(id TEXT,n INTEGER,data BLOB NOT NULL,PRIMARY KEY(id,n));`;
 
+function publishStamp(root:string, value:string, durable:boolean) {
+  const temp=marker(root)+'.'+randomUUID()+'.tmp';
+  try {
+    const fd=openSync(temp,'wx',0o600);
+    try {
+      writeFileSync(fd,value);
+      if (durable) fsyncSync(fd);
+    } finally {closeSync(fd);}
+    renameSync(temp,marker(root));
+    if (durable) {
+      const dir=openSync(root,'r');
+      try {fsyncSync(dir);} finally {closeSync(dir);}
+    }
+  } finally {rmSync(temp,{force:true});}
+}
+
+/** The independent tail packs owned by older readers remain readable in memory.
+ * Consolidate every admitted branch, typed role and backup byte before retiring it. */
+function consolidate(db:DatabaseSync,tail:Tail) {
+  const root=db.prepare('INSERT INTO roots VALUES(?,?,?)'), member=db.prepare('INSERT INTO members VALUES(?,?)');
+  const role=db.prepare('INSERT INTO roles VALUES(?,?,?,?)'), blob=db.prepare('INSERT INTO blobs VALUES(?,?)');
+  const part=db.prepare('INSERT INTO bytes VALUES(?,0,?)');
+  for (const obj of tail.objects) {
+    const bytes=Buffer.from(obj.data,'base64');
+    if (createHash('sha256').update(bytes).digest('hex')!==obj.id) throw new Error('Corrupt sealed object '+obj.id);
+    blob.run(obj.id,obj.stamp);
+    if (bytes.length) part.run(obj.id,bytes);
+  }
+  for (const g of tail.graphs) {
+    root.run(g.root,g.base,g.size);
+    for (const id of g.added) member.run(g.root,id);
+    for (const [kind, entries] of g.roles) for (const [id,value] of entries) role.run(g.root,kind,id,value);
+  }
+}
+
 /** Serialized independently of ref CAS. A crash between SQLite commit and the
  * stamp rename leaves an unusable proof; the next call revalidates loose data. */
 export function sealDelta(root: string, delta: GraphDelta, source: (id: string)=>string) {
@@ -231,11 +284,23 @@ export function sealDelta(root: string, delta: GraphDelta, source: (id: string)=
     const valid = readSeal(root);
     if (valid?.graph(delta.root)) return;
     if (delta.base && !valid?.graph(delta.base)) throw new Error('Verified graph base changed, retry the operation');
+    const tail=valid instanceof TailReader ? valid.tail : undefined;
+    const previous=tail ? readFileSync(marker(root),'utf8').split('\n')[1] : undefined;
+    if (valid && delta.base) {
+      const stamp=fileStamp(database(root));
+      const digest=writeTail(root,stamp,tail,delta,source,fileStamp,id=>valid.hasCopy(id));
+      if (digest) {
+        publishStamp(root,stamp+'\n'+digest,true);
+        if (previous && previous!==digest) rmSync(join(root,tailName+'.'+previous),{force:true});
+        return;
+      }
+    }
     if (!valid) discardGraphSeal(root);
     const db = new DatabaseSync(database(root));
     try {
       if (!valid) chmodSync(database(root), 0o600);
       db.exec('PRAGMA busy_timeout=30000; PRAGMA cache_size=-4096; PRAGMA journal_mode=DELETE; BEGIN IMMEDIATE;' + schema);
+      if (tail) consolidate(db,tail);
       const member = db.prepare('INSERT INTO members VALUES(?,?)');
       const add = db.prepare('INSERT INTO blobs VALUES(?,?)'), exists = db.prepare('SELECT 1 FROM blobs WHERE id=?');
       const part = db.prepare('INSERT INTO bytes VALUES(?,?,?)');
@@ -255,8 +320,7 @@ export function sealDelta(root: string, delta: GraphDelta, source: (id: string)=
       db.prepare('INSERT INTO roots VALUES(?,?,?)').run(delta.root,delta.base??null,delta.size);
       db.exec('COMMIT');
     } finally { db.close(); }
-    const temp = marker(root) + '.' + randomUUID() + '.tmp';
-    try { writeFileSync(temp,fileStamp(database(root)),{flag:'wx', mode:0o600}); renameSync(temp,marker(root)); }
-    finally { rmSync(temp,{force:true}); }
+    publishStamp(root,fileStamp(database(root)),!!tail);
+    if (previous) rmSync(join(root,tailName+'.'+previous),{force:true});
   } finally { guard.close(); }
 }

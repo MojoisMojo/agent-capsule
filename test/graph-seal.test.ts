@@ -1,7 +1,8 @@
 import {afterEach,expect,test} from 'bun:test';
-import {appendFileSync,existsSync,mkdtempSync,rmSync,statSync,writeFileSync} from 'node:fs';
+import {appendFileSync,existsSync,mkdtempSync,readFileSync,rmSync,statSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,resolve} from 'node:path';
+import {spawnSync} from 'node:child_process';
 import {Store,sync} from '../src/store.ts';
 import {hasVerifiedGraph,verifiedGraph} from '../src/distribution.ts';
 import {pushRegistry,pullRegistry,serveRegistry} from '../src/registry.ts';
@@ -131,4 +132,91 @@ test('paged view admission uses only roles in the proposed parent ancestry', () 
   expect(() => verifiedGraph(store, malformed)).toThrow();
   expect(hasVerifiedGraph(store, malformed)).toBe(false);
   expect(verifiedGraph(store, parent).has(siblingMessage)).toBe(false);
+});
+
+test('small sealed checkpoints retain sibling ancestry, repair bytes and consolidate all branches', () => {
+  const f=fixture(), s=f.source;
+  const first=verifiedGraph(s,f.first);
+  const sql=join(s.root,'.graph-v1.sqlite'), baseTime=statSync(sql,{bigint:true}).mtimeNs;
+  const a=f.checkpoint(f.first,'small unique change');
+  const message=s.image(a).view.messages[0], content=s.get(message);
+  const left=verifiedGraph(s,a);
+  const b=f.checkpoint(f.first,'independent right');
+  const right=verifiedGraph(s,b);
+  expect(statSync(sql,{bigint:true}).mtimeNs).toBe(baseTime);
+  expect([...verifiedGraph(s,f.first).ids(a)]).toEqual([]);
+  expect([...right.ids(a)].sort()).toEqual([...s.reachable(b)].filter(id=>!s.reachable(a).has(id)).sort());
+  expect(first.has(message)).toBe(false);
+  rmSync(s.objectPath(message));
+  expect(s.verifiedPath(message)).toBe(s.objectPath(message));
+  expect(s.get(message)).toEqual(content);
+  // Crossing the size cap folds the two unrelated branches into the original
+  // authority, including the only remaining verified copy of this message.
+  rmSync(s.objectPath(message));
+  const large=f.checkpoint(b,'z'.repeat(1024*1024));
+  verifiedGraph(s,large);
+  expect(statSync(sql,{bigint:true}).mtimeNs).not.toBe(baseTime);
+  expect(hasVerifiedGraph(s,a)).toBe(true);
+  expect(hasVerifiedGraph(s,b)).toBe(true);
+  expect(s.verifiedPath(message)).toBe(s.objectPath(message));
+  expect(s.get(message)).toEqual(content);
+  expect(left.has(message)).toBe(true);
+  expect(s.fsck().valid).toBe(true);
+});
+
+test('a changed delta authority cannot vouch for a removed or corrupt loose object', () => {
+  const f=fixture(), s=f.source;
+  const a=f.checkpoint(f.first,'new branch');
+  s.publish('main',a,null);
+  // Initial publication includes both images in one full proof; add a child
+  // of an independently confirmed head to exercise the tail.
+  const next=f.checkpoint(a,'durable update');
+  s.publish('main',next,a);
+  const marker=readFileSync(join(s.root,'.graph-v1.stamp'),'utf8').split('\n');
+  expect(marker[1]).toMatch(/^[a-f0-9]{64}$/);
+  appendFileSync(join(s.root,'.graph-v1.tail.'+marker[1]),'changed');
+  expect(hasVerifiedGraph(s,next)).toBe(false);
+  expect(s.fsck().valid).toBe(false);
+  const id=s.image(next).view.messages[0];
+  writeFileSync(s.objectPath(id),'changed');
+  expect(()=>verifiedGraph(s,next)).toThrow();
+  expect(s.readRef('main')).toBe(next);
+});
+
+test('process death on either side of the tail marker switch preserves the prior ref', () => {
+  for (const point of ['before','after']) {
+    const f=fixture(), s=f.source;
+    s.publish('main',f.first,null);
+    const next=f.checkpoint(f.first,'interrupt this publication');
+    const script=join(f.root,'interrupt.cjs');
+    writeFileSync(script,`
+      const fs=require('node:fs'), rename=fs.renameSync;
+      const marker=process.argv[3], point=process.argv[4];
+      fs.renameSync=function(from,to) {
+        if (to===marker && point==='before') process.kill(process.pid,'SIGKILL');
+        const result=rename(from,to);
+        if (to===marker && point==='after') process.kill(process.pid,'SIGKILL');
+        return result;
+      };
+      require('node:module').syncBuiltinESMExports();
+      (async()=>{
+        const {Store}=await import(process.argv[2]);
+        new Store(process.argv[5]).publish('main',process.argv[6],process.argv[7]);
+      })();
+    `);
+    // Node loads the same TypeScript implementation with the real filesystem
+    // and SQLite bindings. The hook cuts only the named atomic rename.
+    const child=spawnSync(process.env.AGENT_GO_NODE24 ?? process.execPath,
+      [...(process.env.AGENT_GO_NODE24?['--experimental-transform-types']:[]),script,
+        resolve(import.meta.dir,'../src/store.ts'),join(s.root,'.graph-v1.stamp'),point,s.root,next,f.first],
+      {encoding:'utf8',timeout:10000});
+    expect({signal:child.signal,error:child.signal==='SIGKILL'?'':child.stderr}).toEqual({signal:'SIGKILL',error:''});
+    expect(s.readRef('main')).toBe(f.first);
+    expect(hasVerifiedGraph(s,f.first)).toBe(true);
+    expect(hasVerifiedGraph(s,next)).toBe(point==='after');
+    s.publish('main',next,f.first);
+    expect(s.fsck().valid).toBe(true);
+    expect(collectStore(s).orphanObjects).toBe(0);
+    expect(s.readRef('main')).toBe(next);
+  }
 });
