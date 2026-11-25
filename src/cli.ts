@@ -254,6 +254,7 @@ try {
       const target = to.startsWith('ssh://') ? undefined : new Store(to);
       if (target && expected !== undefined) throw new Error('--expected requires a distribution transport');
       let captureOptions = !argument || optional('session') ? await capture() : undefined;
+      if (captureOptions && optional('session') && !optional('ref')) captureOptions.ref = 'latest';
       const imageOrRef = captureOptions ? captureOptions.ref : image();
       const ref = captureOptions?.ref ?? optional('ref');
       let lastCheckpoint: string | undefined;
