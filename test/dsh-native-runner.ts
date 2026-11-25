@@ -157,6 +157,15 @@ try {
   assert.equal(codex.harness,'codex');
   assert(existsSync(codex.session));
   assert(shortcut.text.includes(codex.sessionId));
+  const claudeCommand=(await command('/go migrate --target claude')).text;
+  assert.match(claudeCommand,/CLAUDE_CONFIG_DIR=.* claude --resume [\da-f-]{36}/);
+  const newFolders=readdirSync(join(root,'agent-go-home','restores')).filter(name=>!restoredFolders.includes(name));
+  assert.equal(newFolders.length,1);
+  const claudeRecovery=JSON.parse(readFileSync(join(root,'agent-go-home','restores',newFolders[0],'recovery.json'),'utf8'));
+  assert.equal(claudeRecovery.harness,'claude');
+  assert(existsSync(claudeRecovery.session));
+  assert(claudeCommand.includes(claudeRecovery.sessionId));
+
   agent.inbox.append('next-turn', llm.createUserMessage({ content: [{ type: 'text', text: 'Pending' }], source: { kind: 'user' } }));
   await command('/go save blocked', 'error');
   agent.inbox.clear();

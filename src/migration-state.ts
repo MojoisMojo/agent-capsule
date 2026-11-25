@@ -18,6 +18,26 @@ function todoList(value: Json): MigrationTodo[] {
   });
 }
 
+/** The selected prompt view already excludes abandoned Claude branches. Commit
+ * a legacy TodoWrite snapshot only after its matching successful result. */
+export function claudeTodoState(messages: Iterable<RecordValue>): MigrationState {
+  const state: MigrationState = {version:1,todos:null};
+  const pending = new Map<string,Json>();
+  for (const message of messages) {
+    if (message.role==='assistant' && Array.isArray(message.content)) {
+      for (const block of message.content as RecordValue[]) {
+        if (block.type==='toolCall' && block.name==='TodoWrite' && typeof block.id==='string') {
+          pending.set(block.id,(block.arguments as RecordValue).todos);
+        }
+      }
+    } else if (message.role==='toolResult' && typeof message.toolCallId==='string' && pending.has(message.toolCallId)) {
+      if (!message.isError) state.todos=todoList(pending.get(message.toolCallId)!);
+      pending.delete(message.toolCallId);
+    }
+  }
+  return state;
+}
+
 /** Keep only current state bodies. Branch traversal retains identifier metadata. */
 export function foldMigrationState(rows: () => Iterable<RecordValue>, harness: Harness, leafId?: string): MigrationState {
   const state: MigrationState = {version:1, todos:null};

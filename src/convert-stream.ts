@@ -1,3 +1,4 @@
+import {claudeFromView,unsignedHandoff} from './claude-import.ts';
 import {groupCodexCalls} from './codex-calls.ts';
 import {codexFromView} from './codex-rollout.ts';
 import { createHash } from 'node:crypto';
@@ -43,7 +44,6 @@ function piReplayState(message: RecordValue, source: RecordValue): RecordValue |
 }
 
 export function* convertSessionRows(context: RecordValue, sourceMessages: Iterable<RecordValue>, model: RecordValue, target: Harness, cwd: string, sessionId: string, changes: string[], options: ConversionOptions = {}): Generator<RecordValue> {
-  if (target==='claude' || options.sourceHarness==='claude') throw new Error('Claude cross-harness projection requires a supported target tool dialect');
   const crossHarness = options.sourceHarness !== undefined && options.sourceHarness !== target;
   const handoff: ToolHandoff | undefined = crossHarness ? options.handoff ?? {
     version:1,sourceHarness:options.sourceHarness!,targetHarness:target,workspace:cwd,
@@ -51,7 +51,8 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
     toolMap:[],unavailableMedia:[],...(options.state?{state:options.state}:{}),
   } : undefined;
   const rewriting = crossHarness && options.rewriteBuiltins !== false;
-  const projected = options.sourceHarness==='codex'?groupCodexCalls(sourceMessages):sourceMessages;
+  const unsigned=crossHarness && (target==='claude'||options.sourceHarness==='claude') ? unsignedHandoff(sourceMessages,changes) : sourceMessages;
+  const projected = options.sourceHarness==='codex'?groupCodexCalls(unsigned):unsigned;
   const input = rewriting ? rewriteToolMessages(projected,options.sourceHarness!,target,cwd,changes,{...options,handoff}) : projected;
   // A source-only call in a parallel group can become a readable assistant note.
   // Keep it inside the group until every retained target call has its result.
@@ -71,6 +72,7 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
   changes.push('Effective history imported from source projection.', 'Target harness will assemble its current prompt and executable tool loadout.');
   if (target === 'dsh' && typeof context.effectiveSystem === 'string') changes.push('Source prompt section updates folded into their current effective system text.');
   const stamp = '2000-01-01T00:00:00.000Z';
+  if (target==='claude') {yield* claudeFromView(messages,cwd,sessionId,changes);return;}
   if (target === 'codex') { yield* codexFromView(messages,cwd,sessionId,changes); return; }
   if (target === 'pi') {
     yield { type: 'session', version: 3, id: sessionId, timestamp: stamp, cwd };

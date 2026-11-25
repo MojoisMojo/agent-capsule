@@ -172,3 +172,9 @@ The official macOS x64 CLI registered the following common coding tools in the f
 | ToolSearch | query | max_results | Default profile also advertised deferred tool discovery. |
 
 The same default request listed Agent, ListAgents, ReportFindings, ScheduleWakeup, Workflow and DeferredToolPlaceholder. The controlled Read/Write profile advertised exactly two tools. Parameter declarations and successful executions are recorded independently. [Claude persistence and native request comparison](reports/claude-code-migration.md)
+
+### Claude Code cross-harness projections
+
+Claude Read and Write use `file_path`. Edit uses `old_string`, `new_string` and optional `replace_all`. Bash timeout is in milliseconds. Foreground execution is projected into the receiving shell contract. A historical background or privilege-dependent call is recorded in the handoff. Marked line windows use the observed Claude line-number/tab format. Unrecognized windows retain source text. Pi compound edits and Codex compound patches keep their existing ordered/transactional semantics through a target Bash representation. Historical tool entries do not execute during conversion.
+
+The target tool roster comes from its own installation. On the measured CLI, ToolSearch exposed additional task tools on a later request. A successful legacy TodoWrite snapshot contributes task state only after its matching native result. Project instruction bridging copies a missing CLAUDE.md or AGENTS.md without overwriting receiver instructions. The captured Claude skill root is .claude/skills.

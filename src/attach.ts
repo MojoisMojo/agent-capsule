@@ -22,16 +22,24 @@ function directories(root:string,path:string,create:boolean) {
 }
 
 /** Materialize only portable skill packages. Existing project skills and instructions take precedence. */
-export function bootstrapResources(resources:string|undefined,workspace:string,harness:string,receiver?:string) {
+export function bootstrapResources(resources:string|undefined,workspace:string,harness:string,receiver?:string,sourceHarness?:string) {
   const added:string[]=[];
-  const nativeRoots=harness==='codex'?['.agents/skills']:
+  const nativeRoots=harness==='claude'?['.claude/skills']:harness==='codex'?['.agents/skills']:
     [harness==='dsh'?'.dsh/skills':'.pi/skills','.agents/skills'];
-  const projectSkills='.agents/skills';
+  const projectSkills=harness==='claude'?'.claude/skills':'.agents/skills';
   for(const name of ['AGENTS.md','CLAUDE.md']){
     if(receiver && stat(join(receiver,name)))continue;
     if(resources && stat(join(resources,name))?.isFile()&&!stat(join(workspace,name)))
       copyFileSync(join(resources,name),join(workspace,name),constants.COPYFILE_EXCL);
     if(stat(join(workspace,name))?.isFile())added.push(name);
+  }
+  if (sourceHarness && sourceHarness!==harness && (harness==='claude' || sourceHarness==='claude')) {
+    const [sourceName,destinationName]=harness==='claude'?['AGENTS.md','CLAUDE.md']:['CLAUDE.md','AGENTS.md'];
+    const origin=join(workspace,sourceName), target=join(workspace,destinationName);
+    if (stat(origin)?.isFile() && !stat(target) && !(receiver&&stat(join(receiver,destinationName)))) {
+      copyFileSync(origin,target,constants.COPYFILE_EXCL);
+      added.push(destinationName);
+    }
   }
   const roots=[
     ...skillRoots.slice(1).map(prefix=>({base:workspace,prefix})),

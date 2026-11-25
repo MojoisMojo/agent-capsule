@@ -37,7 +37,7 @@ export const BUILTIN_TOOL_MAP = [
 ] as const;
 
 const defaultTools: Record<Harness, readonly string[]> = {
-  claude: ['Read','Write','Edit','Bash','Glob','Grep','TodoWrite'],
+  claude: ['Read','Write','Edit','Bash','ToolSearch','Skill'],
   codex: ['exec_command','apply_patch','write_stdin','update_plan','view_image'],
   pi: ['read','bash','edit','write'],
   dsh: ['read','read_image','write','edit','bash','grep','glob','todo_write','working_directory'],
@@ -54,6 +54,7 @@ const dshBuiltins = new Set([
   ...DSH_BUILTIN_SIGNATURES.map(signature=>signature.name),
 ]);
 export function builtinSourceNames(harness: Harness): readonly string[] {
+  if(harness==='claude')return [...defaultTools.claude,'Glob','Grep','MultiEdit','LS','TodoWrite','Agent','Task','TaskCreate','TaskUpdate','TaskList','ListAgents','ReportFindings','ScheduleWakeup','Workflow'];
   if(harness==='codex')return [...defaultTools.codex,'shell','shell_command'];
   return [...(harness==='pi'?piBuiltins:dshBuiltins)];
 }
@@ -229,7 +230,7 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
   if (source === target) return {...mapping,calls:[{name,args}]};
   if (!builtin) {
     if (available.includes(name)) return {...mapping,category:'custom',calls:[{name,args}]};
-    if (options.availableTargetTools || /delete|destroy|erase|wipe|sudo|deploy|permission/i.test(name)) {
+    if (target==='claude' || source==='claude' || options.availableTargetTools || /delete|destroy|erase|wipe|sudo|deploy|permission/i.test(name)) {
       return unavailable(mapping,args,'The historical host tool is unavailable in the target registry. Use the current native tools and inspect external state before continuing.');
     }
     return {...mapping,category:'custom',calls:[{name,args}]};
@@ -243,6 +244,84 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
     mapping.audit.push(`Mapped ${source}.${name} to ${target}.${tool}.`);
     return mapping;
   };
+  if(source==='claude' || target==='claude'){
+    const describe='Historical source tool retained in the archive. Inspect the receiver tool declarations before continuing.';
+    if(source==='claude'){
+      if(name==='TodoWrite'){
+        if(!Array.isArray(args.todos)) throw new Error('Invalid Claude todo list');
+        return {...unavailable(mapping,args,'Task progress follows as captured history.'),category:'stateful',
+          visibleText:'Imported Claude task-list snapshot\n'+JSON.stringify(scrubJson(args.todos).value)};
+      }
+      if(!['Read','Write','Edit','Bash','Glob','Grep'].includes(name)) return unavailable(mapping,args,describe);
+      if(name==='Read' && (args.pages || args.allow_large) || name==='Bash' && (args.run_in_background || args.dangerouslyDisableSandbox))
+        return unavailable(mapping,args,'This historical operation used a host-specific resource or execution permission.');
+      const lower=name.toLowerCase();
+      const normalized={...args};
+      if (name==='Read') {
+        keys(args,['file_path','offset','limit','pages','allow_large']);
+        delete normalized.pages;delete normalized.allow_large;
+        if(normalized.offset===0) normalized.offset=1;
+        for (const key of ['offset','limit']) {
+          const n=optionalNumber(normalized,key);
+          if(n!==undefined && !Number.isSafeInteger(n)) throw new Error('Invalid Claude read window');
+        }
+      }
+      if(name==='Bash'){
+        keys(args,['command','description','timeout','run_in_background','dangerouslyDisableSandbox']);
+        delete normalized.run_in_background;delete normalized.dangerouslyDisableSandbox;delete normalized.timeout;
+        if (args.timeout!==undefined) normalized.timeoutMs=optionalNumber(args,'timeout')!;
+      }
+      if(name==='Grep'){
+        if(Object.keys(args).some(k=>!['pattern','path','glob'].includes(k)))return unavailable(mapping,args,'This grep projection uses source-specific output or filtering options.');
+        delete normalized.glob;
+        if(args.glob!==undefined)normalized.include=args.glob;
+      }
+      if(name==='Edit')keys(args,['file_path','old_string','new_string','replace_all']);
+      if(name==='Write')keys(args,['file_path','content']);
+      if(name==='Glob')keys(args,['pattern','path']);
+      if(name==='Read'||name==='Write'||name==='Edit')string(args,'file_path');
+      if(name==='Bash')string(args,'command');
+      if(name==='Edit'){matchingText(args,'old_string');string(args,'new_string',true);optionalBoolean(args,'replace_all');}
+      if(name==='Glob'||name==='Grep'){string(args,'pattern');optionalString(args,'path');}
+      if(name==='Write')string(args,'content',true);
+      if(target==='dsh' && name==='Read' && Number(normalized.limit)>2000) {
+        normalized.limit=2000;
+        mapping.audit.push('Target Read has a 2000-line cap. Source result remains available.');
+      }
+      const translated=target==='dsh' ? emit(lower,normalized,'claude-history') :
+        translateBuiltinCall('dsh',target,lower,normalized,options);
+      return {...translated,source,sourceName:name,
+        result:name==='Read'?{kind:'claude-read',path:String(args.file_path),offset:Number(normalized.offset??1)}:{kind:'claude-history'},
+        audit:[...translated.audit,'Historical result originates in Claude Code.']};
+    }
+    if(source==='dsh' && name==='edit'){
+      const path=string(args,'file_path'),old=matchingText(args,'old_string'),replacement=string(args,'new_string',true);
+      return emit('Edit',{file_path:path,old_string:old,new_string:replacement,...(args.replace_all!==undefined?{replace_all:optionalBoolean(args,'replace_all')!}:{})},'claude-history');
+    }
+    if((source==='pi'||source==='dsh') && (name==='write'||name==='read')) {
+      const file_path=string(args,source==='pi'?'path':'file_path');
+      if(name==='write')return emit('Write',{file_path,content:string(args,'content',true)},'claude-history');
+      const offset=optionalNumber(args,'offset'),limit=optionalNumber(args,'limit');
+      if([offset,limit].some(n=>n!==undefined && !Number.isSafeInteger(n)))return unavailable(mapping,args,'Fractional source window requires a native re-read.');
+      mapping.result={kind:'claude-read',offset:offset??1,path:file_path,...(limit===undefined?{}:{limit})};
+      return emit('Read',{file_path,...(offset===undefined?{}:{offset}),...(limit===undefined?{}:{limit})},'claude-read');
+    }
+    // Reuse the existing POSIX historical command projection for exact Pi
+    // edits, compound Codex patches, searching and directory bindings.
+    const intermediate=source==='dsh'?'pi':'dsh';
+    const bridge=translateBuiltinCall(source,intermediate,name,args,{...options,availableTargetTools:['bash','write']});
+    if(bridge.category!=='semantic')return {...bridge,target};
+    if(bridge.calls.length!==1)return unavailable(mapping,args,describe);
+    const call=bridge.calls[0];
+    mapping.audit.push(...bridge.audit);
+    if(call.name==='write')return emit('Write',{file_path:resolve(options.cwd??'.',string(call.args,intermediate==='pi'?'path':'file_path')),content:string(call.args,'content',true)},'claude-history');
+    if(call.name!=='bash')return unavailable(mapping,args,describe);
+    const shell=call.args;
+    const cmd=string(shell,'command'),dir=optionalString(shell,'workdir');
+    const timeout=intermediate==='pi' && shell.timeout!==undefined?1000*Number(shell.timeout):shell.timeoutMs;
+    return emit('Bash',{command:dir?'cd -- '+quoteToolShellArgument(dir)+' || exit 1\n'+cmd:cmd,...(timeout===undefined?{}:{timeout}),
+      ...(typeof shell.description==='string'?{description:shell.description}:{})},'claude-history');
+  }
   if (source!=='codex' && (args.sandbox_permissions !== undefined || args.justification !== undefined)) {
     optionalString(args,'sandbox_permissions');optionalString(args,'justification');
     mapping.audit.push('Historical escalation fields remain source history and do not grant target authorization.');
@@ -480,6 +559,23 @@ export function translateBuiltinResult(mapping: BuiltinCallMapping, content: Jso
       return textBlock(`[Imported ${mapping.source} foreground shell result]\n${text}`);
     }
     if(isError)return textBlock(`[Imported ${mapping.source} ${mapping.sourceName} failure]\n${text}`);
+    if(mapping.result.kind==='claude-read'){
+      if(mapping.source==='claude'){
+        const lines=text.split('\n').map(line=>/^\s*(\d+)\t(.*)$/.exec(line));
+        if(lines.some((m,i)=>!m || Number(m[1])!==(mapping.result.offset??1)+i)){
+          audit.push('Unrecognized or clipped Claude read window retained with its native line labels.');
+          return textBlock(text);
+        }
+        const body=lines.map(m=>m![2]).join('\n');
+        return textBlock(mapping.target==='dsh'?piReadToDsh(body,mapping):body);
+      }
+      const plain=mapping.source==='dsh'?dshReadToPi(text):{text,parsed:true};
+      if(!plain.parsed||plain.text.includes('[Imported source read window.')||metadata?.details||/\[\d+ more lines in file\./.test(plain.text)){
+        audit.push('Source window metadata retained. A fresh target read supplies authoritative line positions.');
+        return textBlock(text);
+      }
+      return textBlock(plain.text.split('\n').map((line,i)=>String((mapping.result.offset??1)+i)+'\t'+line).join('\n'));
+    }
     if(mapping.result.kind==='read'){
       if(mapping.source==='pi')return textBlock(piReadToDsh(text,mapping,metadata));
       const parsed=dshReadToPi(text);

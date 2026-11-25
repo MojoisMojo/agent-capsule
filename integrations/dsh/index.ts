@@ -35,8 +35,8 @@ const HELP = `Agent Go — carry your working conversation to another workspace.
 /go load <ref-or-image> <new-directory>
 /go fork <new-ref> <new-directory>
 /go sync <ref-or-image> <target-store-or-ssh-uri>
-/go migrate <ref-or-image> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex]
-/go migrate [image-or-name] --target pi|dsh|codex
+/go migrate <ref-or-image> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex|claude]
+/go migrate [image-or-name] --target pi|dsh|codex|claude
 ${workflowHelp}
 /go status
 Every command accepts --store <directory>. Relative paths use this session's workspace.
@@ -283,7 +283,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     const count = counts[command];
     if (!count || args.length < count[0] || args.length > count[1]) throw new Error(HELP);
     if (values.resources && !['save', 'fork', 'plan'].includes(command)) throw new Error('--resources is available with save, fork and plan');
-    if (values.target && !['pi','dsh','codex'].includes(values.target)) throw new Error('--target must be pi, dsh or codex');
+    if (values.target && !['pi','dsh','codex','claude'].includes(values.target)) throw new Error('--target must be pi, dsh, codex or claude');
     if (values.target && command !== 'migrate') throw new Error('--target is available with migrate');
     if (values['estimate-cas'] && command !== 'plan') throw new Error('--estimate-cas is available with plan');
     if ((values['target-tools'] || values['no-tool-rewrite']) && !['load','migrate'].includes(command)) {
@@ -338,7 +338,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     }
     if ((command === 'sync' || command === 'migrate') && args[1]?.includes('://')) {
       const selected = values.target ?? 'dsh';
-      if (selected !== 'pi' && selected !== 'dsh' && selected !== 'codex') throw new Error('Invalid target harness');
+      if (selected !== 'pi' && selected !== 'dsh' && selected !== 'codex' && selected !== 'claude') throw new Error('Invalid target harness');
       const text = await nativeSSHTransfer(store,args[0],args[1],args[2],selected,
         {rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',')});
       return {kind:'success', text};

@@ -51,3 +51,9 @@ One completed source checkpoint was resumed twice with the same next user messag
 | Failure that exposed a format rule | Treating each assistant row as a complete provider message left an unresolved archive hash when one stream contained thinking followed by a tool call. Grouping blocks in API order made the source digest verifiable before relocation. |
 
 The measurements describe the official binary on macOS x64, in the same-host, cross-directory profile above. Each additional target harness, tool dialect, source format revision and live provider has its own verification path.
+
+## Crossing into a different tool catalog
+
+During a cross-harness load, the converter reads the selected message stream from the image. For a Claude receiver it emits native user and assistant rows, assigns fresh linked message identities and pairs tool results by call ID. The receiver creates its own request archive on the next native turn. The source archive remains available in the recovery directory. A foreign thinking block becomes ordinary historical text. Opaque reasoning receives a reference to the source archive. These projections require no inference. The current capture reader expects an actual completed native request before saving a restored Claude session again.
+
+A packaged macOS x64 trial ran Claude Code → Codex CLI → Claude Code with a local scripted provider. The first Claude process read a marker. Codex's next request contained it and its native shell wrote a second marker. A new Claude installation resumed with both markers in its Messages request, executed Write and produced a checkpoint that Agent Go saved again. Neither foreign request contained the source test signature. The three native legs made two loopback requests each, and the two migrations made zero. This measures native persistence and execution with scripted tool selection.

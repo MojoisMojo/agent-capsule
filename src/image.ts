@@ -24,7 +24,7 @@ import { inside, relocate, scrubJson } from './paths.ts';
 import { restoreTree, snapshotGit, snapshotTree, workspaceGit } from './tree.ts';
 import type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
 import {targetBuiltinTools, type ToolHandoff} from './dialect-stream.ts';
-import {foldMigrationState} from './migration-state.ts';
+import {claudeTodoState,foldMigrationState} from './migration-state.ts';
 import {ToolProvenanceCollector} from './tool-provenance.ts';
 
 export interface SaveOptions {
@@ -457,7 +457,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const requestedId = attached ? randomUUID() : image.branch ?? sourceId;
   const sessionId = harness === 'codex' || harness === 'claude' ? codexId(requestedId) : requestedId;
   const crossHarness = harness !== image.harness;
-  const state = crossHarness ? foldMigrationState(nativeRows,image.harness,image.leafId) : undefined;
+  const state = !crossHarness ? undefined : image.harness==='claude' ? claudeTodoState(messages()) : foldMigrationState(nativeRows,image.harness,image.leafId);
   const handoff: ToolHandoff | undefined = crossHarness ? {
     version:1,sourceHarness:image.harness,targetHarness:harness,workspace:cwd,
     rewriteBuiltins:options.rewriteBuiltins!==false,availableTargetTools:targetBuiltinTools(harness,options.availableTargetTools),
@@ -543,7 +543,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       directoryModes, attached && !image.workflow ? importedResource : undefined);
     if (!attached && image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
     if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings, directoryModes);
-    recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached);
+    recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached,image.harness);
     if (crossHarness) {
       const archive = openSync(join(staging,'source-native.jsonl'),'wx',0o600);
       try {

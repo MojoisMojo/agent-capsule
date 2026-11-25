@@ -19,8 +19,8 @@ const help = [
   '/go load <image-or-name> <new-directory>',
   '/go fork <name> <new-directory>',
   '/go sync <image-or-name> <target-store-or-ssh-uri>',
-  '/go migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex]',
-  '/go migrate [image-or-name] --target pi|dsh|codex',
+  '/go migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex|claude]',
+  '/go migrate [image-or-name] --target pi|dsh|codex|claude',
   workflowHelp,
   '/go status',
   'Use --store <directory> with any command. Quote paths containing spaces.',
@@ -69,7 +69,7 @@ function parse(text: string, cwd: string) {
     ...workflowFlags, store:{type:'string'},resources:{type:'string'},target:{type:'string'},'estimate-cas':{type:'boolean'},
     'no-tool-rewrite':{type:'boolean'},'target-tools':{type:'string'},
   }});
-  if(values.target!==undefined && values.target!=='pi' && values.target!=='dsh' && values.target!=='codex')throw new Error('--target must be pi, dsh or codex.');
+  if(values.target!==undefined && values.target!=='pi' && values.target!=='dsh' && values.target!=='codex' && values.target!=='claude')throw new Error('--target must be pi, dsh, codex or claude.');
   return {args,values,store:new Store(storeDirectory(values.store ? directory(cwd,values.store) : undefined,cwd)),
     resources:values.resources?directory(cwd,values.resources):undefined,target:values.target,estimateCAS:!!values['estimate-cas'],
     rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',').map(name=>name.trim())};

@@ -190,6 +190,16 @@ try {
   assert.equal(codex.harness,'codex');
   assert(existsSync(codex.session));
   assert(resume.includes(codex.sessionId));
+  await command('migrate --target claude');
+  const claudeCommand=notifications.at(-1)!.message;
+  assert.match(claudeCommand,/CLAUDE_CONFIG_DIR=.* claude --resume [\da-f-]{36}/);
+  const newFolders=readdirSync(join(root,'agent-go-home','restores')).filter(name=>!restoredFolders.includes(name));
+  assert.equal(newFolders.length,1);
+  const claudeRecovery=JSON.parse(readFileSync(join(root,'agent-go-home','restores',newFolders[0],'recovery.json'),'utf8'));
+  assert.equal(claudeRecovery.harness,'claude');
+  assert(existsSync(claudeRecovery.session));
+  assert(claudeCommand.includes(claudeRecovery.sessionId));
+
   const pendingDestination = join(root, 'pending-load');
   const currentSession = host.session.sessionManager.getSessionId();
   const pendingRequests = payloads.length;

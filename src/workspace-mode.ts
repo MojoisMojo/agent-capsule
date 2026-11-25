@@ -3,7 +3,7 @@ import {Store,assertName} from './store.ts';
 import type {TreeNode} from './types.ts';
 
 export type WorkspaceMode = 'full'|'skeleton'|'none';
-const scaffolding = ['AGENTS.md','CLAUDE.md','.agents/skills','.pi/skills','.dsh/skills'];
+const scaffolding = ['AGENTS.md','CLAUDE.md','.agents/skills','.pi/skills','.dsh/skills','.claude/skills'];
 
 export function workspaceFilter(mode: WorkspaceMode, include: readonly string[] = []) {
   if (!['full','skeleton','none'].includes(mode)) throw new Error('Unknown workspace mode');
@@ -16,7 +16,7 @@ export function workspaceFilter(mode: WorkspaceMode, include: readonly string[] 
   return (path:string) => mode==='full'||(mode==='skeleton' && paths.some(p=>p===path||path.startsWith(p+'/')||p.startsWith(path+'/')));
 }
 
-export const skillRoots=['skills','.agents/skills','.pi/skills','.dsh/skills'];
+export const skillRoots=['skills','.agents/skills','.pi/skills','.dsh/skills','.claude/skills'];
 export function skillsOnly(path:string) { return skillRoots.some(p=>p===path||p.startsWith(path+'/')||path.startsWith(p+'/')); }
 
 export function filterTree(store:Store,id:string,accept:(path:string)=>boolean,mappings:[string,string][]=[],prefix=''):string {
