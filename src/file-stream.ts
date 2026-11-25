@@ -114,7 +114,7 @@ export function* readFileChunks(path: string): Generator<Buffer> {
   } finally { closeSync(descriptor); }
 }
 
-export function snapshotFile(store: Store, path: string, report: Counter, options: FileOptions = {}): FileNode {
+export function snapshotFile(store: Pick<Store, 'put'>, path: string, report: Counter, options: FileOptions = {}): FileNode {
   const descriptor = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
     const before = fstatSync(descriptor, {bigint: true});

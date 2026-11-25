@@ -5,6 +5,8 @@
 #include <fts.h>
 #include <inttypes.h>
 #include <stdint.h>
+#include <limits.h>
+#include <stdlib.h>
 #include <locale.h>
 #include <wchar.h>
 #include <stdio.h>
@@ -23,7 +25,17 @@ static void fields(const struct stat *s, uint64_t out[9]) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2 || !setlocale(LC_CTYPE, "en_US.UTF-8")) return 1;
+    if ((argc != 2 && argc != 3) || !setlocale(LC_CTYPE, "en_US.UTF-8")) return 1;
+    uint64_t cutoff = UINT64_MAX, recent_bytes = 0;
+    char recent[32][PATH_MAX];
+    size_t count = 0;
+    int collect = argc == 3;
+    if (collect) {
+        char *end;
+        errno = 0;
+        cutoff = strtoull(argv[2], &end, 10);
+        if (errno || !argv[2][0] || *end) return 1;
+    }
     char *paths[] = {argv[1], NULL};
     FTS *tree = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR, order);
     if (!tree) return 2;
@@ -41,11 +53,21 @@ int main(int argc, char **argv) {
         const char *name = e->fts_name;
         mbstate_t utf8 = {0};
         if (strstr(name, "\xef\xbf\xbd") || mbsrtowcs(NULL, &name, 0, &utf8) == (size_t)-1) return 4;
+        int in_window = 0;
         for (size_t i = 5; i <= 7; i += 2) {
             if ((int64_t)meta[i] < 0) continue;
             if (meta[i] > UINT64_MAX / 1000 - 1) return 4;
             uint64_t ms = meta[i] * 1000 + (meta[i + 1] + 999999) / 1000000;
+            if (meta[i] * 1000 + meta[i + 1] / 1000000 >= cutoff) in_window = 1;
             if (ms > newest_ms) newest_ms = ms;
+        }
+        if (collect && in_window && e->fts_info != FTS_DP) {
+            if (count == 32 || e->fts_pathlen >= PATH_MAX ||
+                (e->fts_info == FTS_F && meta[3] > 1024 * 1024 - recent_bytes)) collect = 0;
+            else {
+                memcpy(recent[count++], e->fts_path, e->fts_pathlen + 1);
+                if (e->fts_info == FTS_F) recent_bytes += meta[3];
+            }
         }
         if (e->fts_info == FTS_DP) {
             struct stat now;
@@ -67,5 +89,13 @@ int main(int argc, char **argv) {
     CC_SHA256_Final(digest, &ctx);
     for (size_t i = 0; i < sizeof(digest); i++) printf("%02x", digest[i]);
     printf(" %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", files, dirs, logical, newest_ms);
-    return 0;
+    if (collect) {
+        fputs("paths", stdout);
+        putchar(0);
+        for (size_t i = 0; i < count; i++) {
+            fputs(recent[i], stdout);
+            putchar(0);
+        }
+    }
+    return ferror(stdout) ? 7 : 0;
 }

@@ -170,8 +170,9 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const include = workspaceFilter(mode,options.include);
   const layout = workspaceGit(cwd);
   const checkpoint=options.ref && mode==='full' && options.statCache!==false && !cache.stats.unavailable
-    ? WorkspaceCheckpoint.observe(store,cwd,layout,options.ref) : undefined;
-  const reused=checkpoint?.read(expected);
+    ? WorkspaceCheckpoint.observe(store,cwd,layout,options.ref,expected) : undefined;
+  const reused=checkpoint?.read(expected,cache.stats);
+  if (!reused) cache.witness=checkpoint?.witness;
   const startWorkspace=capturedTotals(cache.stats);
   const workspaceId=reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'?undefined:include,cache,layout,checkpoint?.gitInventory);
   if(reused) {
@@ -183,6 +184,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   }
   const workspaceCounts={...totalDifference(startWorkspace,capturedTotals(cache.stats)),
     count:report.count-plane.redactions,excluded:report.excluded.length};
+  cache.witness=undefined;
   const resourcePath = options.resources ? resolve(options.resources) : undefined;
   let resourcesId = resourcePath ? snapshotTree(store,resourcePath,report,'resources',mode==='full'?undefined:skillsOnly,cache) : undefined;
   if (mode==='none') {
@@ -190,6 +192,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     resourcesId = skillResources(store,projectSkills,resourcesId);
   }
   const startGit=capturedTotals(cache.stats), beforeGitRedactions=report.count, beforeGitExcluded=report.excluded.length;
+  if (!reused) cache.witness=checkpoint?.witness;
   const git = reused ? reused.image.git : mode==='full' ? snapshotGit(store,cwd,report,cache,layout) : undefined;
   if(reused) {
     report.count+=reused.git.count;

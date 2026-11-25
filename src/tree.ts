@@ -128,7 +128,9 @@ export function snapshotTree(store: Store, root: string, report: { count: number
       if (allocation.allocationIncomplete) total.allocationIncomplete = true;
     };
     const entries: TreeNode['entries'] = [];
-    for (const name of readdirSync(directory).sort()) {
+    const names = readdirSync(directory).sort();
+    cache?.witness?.directory(directory,directoryStat,names);
+    for (const name of names) {
       const path = join(directory, name);
       const local = (prefix ? prefix + '/' + name : name).replaceAll('\\','/');
       if (include && !include(local)) continue;
@@ -160,16 +162,17 @@ export function snapshotTree(store: Store, root: string, report: { count: number
         const json = /\.(json|jsonl|ndjson)$/i.test(name);
         const gitConfig = scope === 'git' && name.startsWith('config');
         const transform = Number(json) + 2 * Number(gitConfig);
+        const prior = report.count;
         let id = key && cache?.reuse(key,local,before,transform,report);
         // On a hit the atomic lstat above is the snapshot observation. All membership
         // proofs were obtained before the walk; no file contents are consumed here.
         if (!id) {
           const observed = Date.now();
-          const prior = report.count;
           const file = snapshotFile(store, path, report, {json,gitConfig,expected:before,io:cache?.stats});
           id = store.putJson(file);
           if (key) cache?.captured(key,local,before,transform,id,file,report.count-prior,observed);
         }
+        cache?.witness?.file(path,before,id,report.count-prior);
         entries.push({name, kind:'file', id});
       } else throw new Error(`Unsupported file type ${local}`);
     }

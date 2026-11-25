@@ -10,7 +10,7 @@ import type { FileNode } from './types.ts';
 const filename = '.source-stat-cache-v1.sqlite';
 const racyWindowNs = 1_000_000_000n;
 // The regression suite binds this fingerprint to the shipped sanitizer, CDC and policy sources.
-export const fileCaptureRevision = 'dc09b81d8a600a14125efbb8d9bc8e3df8686adf7d751bde60757c84a4680fd0';
+export const fileCaptureRevision = 'adcba91a67e508a27662a9e93242d2e0fbd7e262d0f42eabb42fe11511401d9b';
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const columns = ['dev','ino','size','mtimeNs','ctimeNs','mode'] as const;
 export const sameFileStat = (left: BigIntStats, right: BigIntStats): boolean =>
@@ -48,7 +48,13 @@ function sqliteFailure(error: unknown): boolean {
   return typeof code === 'string' && (code.startsWith('SQLITE_') || code.startsWith('ERR_SQLITE'));
 }
 
+export interface CaptureWitness {
+  directory(path: string, state: BigIntStats, names: string[]): void;
+  file(path: string, state: BigIntStats, id: string, redactions: number): void;
+}
+
 export class SourceStatCache {
+  witness?: CaptureWitness;
   readonly stats: StatCacheStats = {hits:0, misses:0, racy:0, sourceBytesRead:0, sourceBytesReused:0, sourceLogicalBytes:0};
   private readonly db?: DatabaseSync;
   private readonly lookup?: ReturnType<DatabaseSync['prepare']>;

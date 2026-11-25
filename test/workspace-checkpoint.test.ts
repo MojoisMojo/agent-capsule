@@ -128,3 +128,66 @@ test('a short log in the same timestamp tick must match its original bytes befor
   // Supply the same complete tuple to model a coarse timestamp filesystem.
   expect(new SessionCheckpoint(f.store,options,source).read(image)).toBeUndefined();
 });
+
+test('a fresh workspace can reuse a sealed snapshot only after checking its recent payloads and directory listing', async()=>{
+  const f=fixture();
+  const cold=f.save();
+  const warm=f.save();
+  expect(warm.workspaceCache).toBe('hit');
+  expect(warm.image).toBe(cold.image);
+  expect(warm.statCache.sourceBytesRead).toBeGreaterThanOrEqual(6);
+  // The check still uses the original capture tick after the source ages.
+  await age();
+  const later=f.save();
+  expect(later.workspaceCache).toBe('hit');
+  expect(later.statCache.sourceBytesRead).toBeGreaterThanOrEqual(6);
+});
+
+test('an incomplete or mismatched time-window proof falls back to a complete capture',()=>{
+  const f=fixture();
+  f.save();
+  const dir=join(f.store.root,'observations','workspaces'),path=join(dir,readdirSync(dir)[0]);
+  const update=(field:'paths'|'contents')=>{
+    const row=JSON.parse(readFileSync(path,'utf8'));
+    expect(row.entry.window[field]).toHaveLength(64);
+    row.entry.window[field]='0'.repeat(64);
+    row.digest=createHash('sha256').update(JSON.stringify(row.entry)).digest('hex');
+    writeFileSync(path,JSON.stringify(row));
+  };
+  update('paths'); expect(f.save().workspaceCache).toBe('miss');
+  update('contents'); expect(f.save().workspaceCache).toBe('miss');
+  expect(f.save().workspaceCache).toBe('hit');
+  writeFileSync(join(f.cwd,'auth.json'),'private example');
+  f.save(); expect(f.save().workspaceCache).toBe('miss');
+});
+
+test('a recent payload above the bounded proof budget still goes through ordinary capture',()=>{
+  const f=fixture();
+  writeFileSync(f.text,Buffer.alloc(1024*1024+1));
+  const cold=f.save(),next=f.save();
+  expect(next.workspaceCache).toBe('miss');
+  expect(next.image).toBe(cold.image);
+  expect(next.statCache.sourceBytesRead).toBeGreaterThanOrEqual(1024*1024+1);
+});
+
+test('identical metadata cannot validate different captured payloads',()=>{
+  const f=fixture(),original=f.store.putJson.bind(f.store);
+  const other=f.store.put(Buffer.from('UVWXYZ'));
+  let substituted=false;
+  f.store.putJson=(node:unknown)=>{
+    if (!substituted && (node as {kind?:string})?.kind==='file') {
+      substituted=true;
+      return original({...node as object,chunks:[other]});
+    }
+    return original(node);
+  };
+  const first=f.save();
+  f.store.putJson=original;
+  // Two different six-byte payloads with the exact same observed path tuple
+  // model a coarse filesystem tick. The CAS identity must decide the match.
+  expect(substituted).toBe(true);
+  const corrected=f.save();
+  expect(corrected.workspaceCache).toBe('miss');
+  expect(corrected.image).not.toBe(first.image);
+  expect(f.save().workspaceCache).toBe('hit');
+});

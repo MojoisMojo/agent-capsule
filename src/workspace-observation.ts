@@ -14,6 +14,8 @@ export interface WorkspaceObservation {
   observedDirectories: number;
   logicalBytes: number;
   newestChangeMs: number;
+  // Undefined when the bounded proof cannot cover the complete time window.
+  recent?: string[];
 }
 
 /**
@@ -21,7 +23,7 @@ export interface WorkspaceObservation {
  * Works for an ordinary workspace and an in-tree Git directory. A caller separately binds the
  * Git selection, capture code/policy, snapshot mode and external resources before reusing a receipt.
  */
-export function observeWorkspace(root: string, layout: ReturnType<typeof workspaceGit>): WorkspaceObservation | undefined {
+export function observeWorkspace(root: string, layout: ReturnType<typeof workspaceGit>, sinceMs?: number): WorkspaceObservation | undefined {
   const absolute = realpathSync(root);
   if (layout && (layout.root !== absolute || layout.directory !== join(absolute,'.git') || layout.common !== layout.directory))
     return;
@@ -29,19 +31,40 @@ export function observeWorkspace(root: string, layout: ReturnType<typeof workspa
   if (process.platform === 'darwin') {
     const observer = fileURLToPath(new URL('../lib/workspace-stat-darwin',import.meta.url));
     if (existsSync(observer)) {
-      const run = spawnSync(observer,[absolute],{encoding:'utf8',maxBuffer:1024,timeout:30_000});
+      const args = sinceMs === undefined ? [absolute] : [absolute,String(sinceMs)];
+      const run = spawnSync(observer,args,{encoding:'utf8',maxBuffer:64*1024,timeout:30_000});
       if (!run.error && run.status === 0) {
-        const match = /^([0-9a-f]{64}) (\d+) (\d+) (\d+) (\d+)\n$/.exec(run.stdout);
+        const end = run.stdout.indexOf('\n')+1;
+        const match = /^([0-9a-f]{64}) (\d+) (\d+) (\d+) (\d+)\n$/.exec(run.stdout.slice(0,end));
         if (match) {
           const [observedFiles,observedDirectories,logicalBytes,newestChangeMs] = match.slice(2).map(Number);
           if ([observedFiles,observedDirectories,logicalBytes,newestChangeMs].every(Number.isSafeInteger)) {
-            return {digest:'darwin-fts-v1/'+match[1],observedFiles,observedDirectories,logicalBytes,newestChangeMs};
+            const result = {digest:'darwin-fts-v1/'+match[1],observedFiles,observedDirectories,logicalBytes,newestChangeMs};
+            const tail=run.stdout.slice(end);
+            if (!tail) return result;
+            const parts=tail.split('\0');
+            if (sinceMs!==undefined && parts.shift()==='paths' && parts.pop()==='' && parts.length<=32 &&
+              parts.every(path=>path===absolute || path.startsWith(absolute+'/'))) return {...result,recent:parts};
+            return;
           }
         }
       }
       // Unsupported entries or a concurrent directory change require a full capture.
       if (run.status === 4 || run.status === 5 || run.status === 6) return;
     }
+  }
+  return walkWorkspace(absolute,sinceMs);
+}
+
+function walkWorkspace(absolute: string, sinceMs?: number): WorkspaceObservation | undefined {
+  const cutoff = sinceMs === undefined ? undefined : BigInt(sinceMs) * 1_000_000n;
+  let recent: string[] | undefined = cutoff === undefined ? undefined : [];
+  let recentBytes = 0n;
+  function collect(path:string, state:BigIntStats) {
+    if (!recent || cutoff === undefined || (state.mtimeNs < cutoff && state.ctimeNs < cutoff)) return;
+    if (state.isFile()) recentBytes += state.size;
+    if (recent.length >= 32 || recentBytes > 1024n * 1024n) recent = undefined;
+    else recent.push(path);
   }
   const names = createHash('sha256'), stats = createHash('sha256');
   const packed = new BigUint64Array(7 * 256);
@@ -61,7 +84,7 @@ export function observeWorkspace(root: string, layout: ReturnType<typeof workspa
   };
   const walk = (directory: string, relative: string, before: BigIntStats): boolean => {
     if (!before.isDirectory()) return false;
-    append(before); observedDirectories++;
+    append(before); observedDirectories++; collect(directory,before);
     const children = readdirSync(directory).sort();
     if (children.some(name => name.includes('\uFFFD'))) return false;
     // Empty names and NUL cannot occur in filesystem path components. Empty
@@ -72,7 +95,7 @@ export function observeWorkspace(root: string, layout: ReturnType<typeof workspa
       if (s.isDirectory()) {
         if (!walk(path,relative ? relative+'/'+name : name,s)) return false;
       } else if (s.isFile()) {
-        append(s); observedFiles++; logicalBytes += Number(s.size);
+        collect(path,s); append(s); observedFiles++; logicalBytes += Number(s.size);
       } else return false;
     }
     return sameFileStat(before,lstatSync(directory,{bigint:true}));
@@ -87,5 +110,5 @@ export function observeWorkspace(root: string, layout: ReturnType<typeof workspa
   if (fields) stats.update(bytes.subarray(0,fields*8));
   const digest = createHash('sha256').update('workspace-observation-v2/'+endianness()+'/')
     .update(names.digest()).update(stats.digest()).digest('hex');
-  return {digest, observedFiles, observedDirectories, logicalBytes, newestChangeMs:Number((newest+999_999n)/1_000_000n)};
+  return {digest, ...(recent ? {recent} : {}), observedFiles, observedDirectories, logicalBytes, newestChangeMs:Number((newest+999_999n)/1_000_000n)};
 }
