@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {registryEfficiency,registryFaults} from '../benchmark/probes/registry-case.ts';
-import {serveRegistry} from '../src/registry.ts';
+import {pushRegistry,serveRegistry} from '../src/registry.ts';
 import {Store} from '../src/store.ts';
 import {saveCaptureRecords} from '../src/image.ts';
 
@@ -39,6 +39,45 @@ test('negotiation spans multiple batches for a history with over 512 objects', a
   expect(result.stages.firstPush.transfer.reachableObjects).toBeGreaterThan(512);
   expect(result.stages.firstPush.server.requests).toBe(result.stages.firstPush.transfer.transferredObjects + 4);
   expect(result.stages.deltaPush.server.requests).toBe(result.stages.deltaPush.transfer.transferredObjects + 3);
+},30000);
+
+test('parallel upload drains a failed window before returning and retries only missing objects',async()=>{
+  const root=fixture(), workspace=join(root,'source');
+  mkdirSync(workspace);
+  for(let i=0;i<8;i++) writeFileSync(join(workspace,'module-'+i),'export default '+i);
+  const source=new Store(join(root,'local')), remote=new Store(join(root,'remote'));
+  const {image}=saveCaptureRecords(source,{
+    harness:'pi',harnessVersion:'1.5.2',native:[{type:'session',version:3,id:'concurrent',cwd:workspace}],
+    header:{},messages:[],model:{},notes:[],
+  },{workspace,session:join(root,'session'),ref:'main'});
+  const token=randomUUID(), server=serveRegistry(remote,{port:0,writeToken:token});
+  await server.ready;
+  let inflight=0, peak=0, calls=0;
+  const proxy=Bun.serve({port:0,hostname:'127.0.0.1',async fetch(req){
+    const url=new URL(req.url), incoming=url.pathname.startsWith('/v1/incoming/');
+    if(incoming) { inflight++; peak=Math.max(peak,inflight); }
+    try {
+      if(incoming && ++calls===1) {
+        await req.arrayBuffer();
+        return new Response(null,{status:503});
+      }
+      if(incoming) await Bun.sleep(30);
+      return await fetch(server.url+url.pathname+url.search,{
+        method:req.method,headers:{authorization:'Bearer '+token,...(req.headers.has('content-length')?
+          {'content-length':req.headers.get('content-length')!}:{})},body:req.body,
+      });
+    } finally { if(incoming) inflight--; }
+  }});
+  try {
+    await expect(pushRegistry(source,image,proxy.url.href,'work',{token})).rejects.toThrow('503');
+    expect(inflight).toBe(0);
+    expect(calls).toBe(4);
+    expect(peak).toBeGreaterThan(1);
+    expect(remote.readRef('work')).toBeNull();
+    const retry=await pushRegistry(source,image,server.url,'work',{token});
+    expect(retry.transferredObjects).toBe(retry.reachableObjects-3);
+    expect(remote.resolve('work')).toBe(image);
+  } finally { await proxy.stop(true); await server.stop(); }
 },30000);
 
 test('anonymous registry binds locally and grants read access only',async()=>{

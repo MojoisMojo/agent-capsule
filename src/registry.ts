@@ -115,8 +115,11 @@ async function pushRegistryActive(store: Store, imageOrRef: string, url: string,
     }
     if (!Array.isArray(missing) || missing.length > offered.length) throw new Error('Invalid registry missing list');
     const allowed = new Set(offered);
-    for (const id of missing.map(objectId)) {
+    const ids = missing.map(objectId);
+    for (const id of ids) {
       if (!allowed.delete(id)) throw new Error('Registry requested an object outside the offered batch');
+    }
+    async function upload(id: string) {
       const path = store.verifiedPath(id);
       const file = statSync(path);
       const ack = await request('/incoming/' + image + '/' + id + '?ack=empty', {
@@ -125,6 +128,13 @@ async function pushRegistryActive(store: Store, imageOrRef: string, url: string,
       if (ack.status !== 204 && (await controlJson(ack)).stored !== id) throw new Error('Invalid object acknowledgement');
       transferredObjects++;
       transferredBytes += file.size;
+    }
+    // Each object has an independent immutable destination. Drain the complete
+    // window, even on failure, before releasing the source Store activity lock.
+    const window = 4;
+    for (let offset = 0; offset < ids.length; offset += window) {
+      const results = await Promise.allSettled(ids.slice(offset, offset + window).map(upload));
+      for (const result of results) if (result.status === 'rejected') throw result.reason;
     }
   }
   for (const id of objects.ids(known)) {
