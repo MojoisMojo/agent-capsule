@@ -22,6 +22,9 @@ const imageDefaults = ['DEFAULT_REQUEST_IMAGE_PIXEL_BUDGET', 'DEFAULT_REQUEST_IM
   return declaration;
 }).join('\n');
 
+// Native entries embed the generated Pi projector for ordinary linear captures.
+await import('./build-capture.ts');
+
 for (const harness of ['pi', 'dsh']) {
   const result = await Bun.build({
     root,
@@ -53,5 +56,4 @@ for (const harness of ['pi', 'dsh']) {
   console.log(`Built lib/${harness}.js`);
 }
 
-await import('./build-capture.ts');
 await import('./build-cli.ts');

@@ -16,7 +16,7 @@ export interface CaptureSpool {
   memory: {
     payload: 'bounded-records';
     recordLimitBytes: number;
-    index: 'disk-backed';
-    metadata: 'surface positions, validator coordinates and v1 object identifiers';
+    index: 'disk-backed' | 'bounded-linear';
+    metadata: 'surface positions, validator coordinates and v1 object identifiers' | 'bounded Pi ancestry identifiers';
   };
 }

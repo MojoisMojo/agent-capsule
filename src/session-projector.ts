@@ -7,6 +7,7 @@ import { boundedJson, rowsFromFile, writeAll } from './session-io.ts';
 import type { CaptureSpool } from './session-spool.ts';
 import { assertDshRestorationFields } from './dsh-admission.ts';
 
+import {PiView, type PiProjection} from './pi-view.ts';
 import { projectionSources } from './projection-sources.ts';
 
 async function projection(harness: 'pi' | 'dsh', runtime?: string): Promise<Record<string, any>> {
@@ -74,15 +75,11 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
       }
       const path = () =>
         db.prepare('SELECT records.seq, records.body FROM path JOIN records USING(seq) ORDER BY depth DESC').iterate();
-      let thinkingLevel = 'off';
-      let model: any = {};
+      const view=new PiView(await projection('pi',runtime) as PiProjection,emit);
       let compaction: any;
       for (const record of path()) {
         const entry = JSON.parse(String(record.body));
-        if (entry.type === 'thinking_level_change') thinkingLevel = entry.thinkingLevel;
-        else if (entry.type === 'model_change') model = { provider: entry.provider, modelId: entry.modelId };
-        else if (entry.type === 'message' && entry.message.role === 'assistant')
-          model = { provider: entry.message.provider, modelId: entry.message.model };
+        view.observe(entry);
         if (entry.type === 'compaction') compaction = { ...entry, seq: record.seq };
       }
       const select = db.prepare('INSERT INTO selected VALUES(?,?)');
@@ -117,45 +114,14 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
         hasEdits = true;
       }
       db.exec('COMMIT');
-      const { projectContextEntry, convertToLlm, getCurrentSystemMessage, getSystemMessageText, harnessVersion } =
-        await projection('pi', runtime);
       const findEdit = db.prepare('SELECT body FROM edits WHERE id=?');
-      let system: any;
-      let lastConversation: any;
       for (const record of selected()) {
         const entry = JSON.parse(String(record.body));
         if (entry.type === 'compaction' && record.ord !== 0) continue;
         const edit = hasEdits ? findEdit.get(entry.id) : undefined;
-        const projected = projectContextEntry(entry, edit ? JSON.parse(String(edit.body)) : undefined);
-        for (const message of projected) {
-          if (['user', 'assistant', 'toolResult'].includes(message.role)) lastConversation = message;
-        }
-        for (const message of convertToLlm(projected)) {
-          if (message.role === 'system') {
-            system = getCurrentSystemMessage(system ? [system, message] : [message]);
-            if (system) boundedJson(system, 'Current system state');
-          }
-          emit(message);
-        }
+        view.project(entry,edit ? JSON.parse(String(edit.body)) : undefined);
       }
-      if (
-        lastConversation &&
-        (lastConversation.role !== 'assistant' ||
-          lastConversation.content.some((block: any) => block.type === 'toolCall'))
-      ) {
-        throw new Error('Pi session is between turn checkpoints, retry after the turn completes');
-      }
-      writeFileSync(
-        spool.headerPath,
-        boundedJson({ effectiveSystem: system ? getSystemMessageText(system) : '' }, 'View header'),
-        { flag: 'wx', mode: 0o600 },
-      );
-      writeFileSync(spool.modelPath, boundedJson({ ...model, thinkingLevel }, 'Model state'), {
-        flag: 'wx',
-        mode: 0o600,
-      });
-      spool.harnessVersion = harnessVersion;
-      spool.notes.push('Captured persisted branch leaf; runtime-only prompt overrides require an explicit view.');
+      view.finish(spool);
     } else {
       if (spool.leafId) throw new Error('Explicit leaf selection applies to Pi sessions');
       if (header?.type !== 'session' || header.version !== 4)

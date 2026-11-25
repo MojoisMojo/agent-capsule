@@ -40,3 +40,45 @@ for (const harness of ['pi', 'dsh'] as const) {
     }
   });
 }
+
+test('bounded linear Pi capture matches the indexed projector byte for byte and delegates a late rewind', () => {
+  const root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(),'pi-linear-'));
+  const session=join(root,'session.jsonl'), header={type:'session',version:3,id:'one',cwd:root};
+  const user={role:'user',content:'fix it',timestamp:1};
+  const assistant={role:'assistant',provider:'fixture',model:'demo',content:[{type:'text',text:'done'}]};
+  const rows:any[]=[header];
+  function append(type:string, fields:Record<string,unknown>) {
+    rows.push({type,id:String(rows.length),parentId:rows.length===1 ? null : String(rows.length-1),...fields});
+  }
+  append('message',{message:{role:'system',content:'Rules',timestamp:0}});
+  append('thinking_level_change',{thinkingLevel:'high'});
+  append('model_change',{provider:'earlier',modelId:'previous'});
+  append('custom_message',{customType:'note',content:'session rule',timestamp:1});
+  append('message',{message:user});
+  append('message',{message:{...assistant,content:[{type:'toolCall',id:'call',name:'read',arguments:{}}]}});
+  append('message',{message:{role:'toolResult',toolCallId:'call',content:null}});
+  append('message',{message:assistant});
+  const write=()=>writeFileSync(session,rows.map(r=>JSON.stringify(r)).join('\n')+'\n');
+  function snapshot(leaf?:string) {
+    const s=captureSessionSpool('pi',undefined,session,leaf);
+    try {return {index:s.memory.index,bytes:[s.nativePath,s.messagesPath,s.headerPath,s.modelPath].map(p=>readFileSync(p,'utf8')),
+      notes:s.notes,version:s.harnessVersion};}
+    finally {rmSync(s.directory,{recursive:true,force:true});}
+  }
+  try {
+    write();
+    const linear=snapshot(),indexed=snapshot('8');
+    expect(linear.index).toBe('bounded-linear');
+    expect(indexed.index).toBe('disk-backed');
+    expect(linear).toEqual({...indexed,index:'bounded-linear'});
+    append('message',{message:{role:'assistant',content:23}});
+    append('message',{parentId:'8',message:assistant});
+    write();
+    const rewind=snapshot();
+    expect(rewind.index).toBe('disk-backed');
+    expect(rewind.bytes[1]).not.toContain('"content":23');
+    rows.push({...rows.at(-1),parentId:rows.at(-1).id});
+    write();
+    expect(()=>snapshot()).toThrow();
+  } finally {rmSync(root,{recursive:true,force:true});}
+});

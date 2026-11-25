@@ -1,3 +1,4 @@
+import {captureLinearPi} from './pi-linear-spool.ts';
 import {captureCodexSpool} from './codex-rollout.ts';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -14,6 +15,10 @@ export function captureSessionSpool(harness: Harness, runtime: string | undefine
     if (harness === 'codex') {
       if (leafId) throw new Error('Codex rollouts have a linear history and do not accept --leaf');
       return captureCodexSpool(resolve(session), directory);
+    }
+    if (harness==='pi' && !runtime && !leafId && !session.endsWith('.zstd')) {
+      const spool=captureLinearPi(resolve(session),directory);
+      if (spool) return spool;
     }
     // A checkout override uses the upstream TypeScript module resolver for debugging.
     // Ordinary installs run the release worker with the same runtime as the CLI.

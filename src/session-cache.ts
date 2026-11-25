@@ -31,7 +31,7 @@ function readerFingerprint(harness: string): string {
   // A packaged CLI contains all importer and redaction code. Direct library
   // calls run the TS entry instead, so include that implementation explicitly.
   const files = here.endsWith('.js') ? [here] : [
-    'session-cache.ts','image.ts','adapter.ts','paths.ts','codex-rollout.ts','tool-provenance.ts','tool-dialects-catalog.ts',
+    'session-cache.ts','image.ts','adapter.ts','pi-linear-spool.ts','pi-view.ts','paths.ts','codex-rollout.ts','tool-provenance.ts','tool-dialects-catalog.ts',
   ].map(name=>join(dirname(here),name));
   if (harness !== 'codex') {
     files.push(fileURLToPath(new URL('capture-worker.js',dist)),fileURLToPath(new URL('projection-'+harness+'.js',dist)));
