@@ -90,7 +90,7 @@ export function writeTail(root:string, baseStamp:string, prior:Tail|undefined, d
 export class TailReader implements SealReader {
   private graphs = new Map<string,{parent:string; size:number; added:Set<string>; roles:RoleDetails}>();
   private copies = new Map<string,ObjectCopy>();
-  constructor(readonly base:SealReader, readonly tail:Tail, private stamp:(path:string)=>string) {
+  constructor(readonly base:SealReader, readonly tail:Tail, readonly digest:string, private stamp:(path:string)=>string) {
     for (const entry of tail.objects) this.copies.set(entry.id, entry);
     for (const g of tail.graphs) {
       const roles:RoleDetails = new Map(g.roles.map(([kind,rows])=>[kind,new Map(rows)]));

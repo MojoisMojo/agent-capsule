@@ -1,5 +1,5 @@
 import {afterEach,expect,test} from 'bun:test';
-import {appendFileSync,existsSync,mkdtempSync,readFileSync,rmSync,statSync,writeFileSync} from 'node:fs';
+import {appendFileSync,existsSync,mkdtempSync,readFileSync,renameSync,rmSync,statSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -173,8 +173,18 @@ test('a changed delta authority cannot vouch for a removed or corrupt loose obje
   const next=f.checkpoint(a,'durable update');
   s.publish('main',next,a);
   const marker=readFileSync(join(s.root,'.graph-v1.stamp'),'utf8').split('\n');
-  expect(marker[1]).toMatch(/^[a-f0-9]{64}$/);
-  appendFileSync(join(s.root,'.graph-v1.tail.'+marker[1]),'changed');
+  const digest=marker[0];
+  expect(digest).toMatch(/^[a-f0-9]{64}$/);
+  const tailPath=join(s.root,'.graph-v1.tail.'+digest);
+  const markerPath=join(s.root,'.graph-v1.stamp');
+  expect(statSync(markerPath).ino).toBe(statSync(tailPath).ino);
+  // Reopen the previous release's external stamp format, retaining the
+  // same independent tail content. Never modify the live hard link in place.
+  const oldMarker=JSON.parse(marker[1]).baseStamp+'\n'+digest;
+  writeFileSync(markerPath+'.legacy',oldMarker);
+  renameSync(markerPath+'.legacy',markerPath);
+  expect(hasVerifiedGraph(s,next)).toBe(true);
+  appendFileSync(tailPath,'changed');
   expect(hasVerifiedGraph(s,next)).toBe(false);
   expect(s.fsck().valid).toBe(false);
   const id=s.image(next).view.messages[0];

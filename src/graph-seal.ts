@@ -2,7 +2,7 @@
 // can change in place without changing its directory timestamp. A root-only
 // "verified" bit would consequently be insufficient for publishing that root.
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, readSync,
+import { chmodSync, closeSync, constants, fstatSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readSync,
   renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {loadTail, tailName, TailReader, writeTail, type Tail} from './graph-tail.ts';
@@ -189,8 +189,33 @@ function hashFile(path: string) {
 export function readSeal(root: string): SealReader | undefined {
   try {
     const stamp = fileStamp(database(root));
-    const [expected, digest, extra] = readFileSync(marker(root),'utf8').split('\n');
-    if (stamp!==expected || extra!==undefined || (digest!==undefined && !/^[a-f0-9]{64}$/.test(digest))) return;
+    let digest:string|undefined;
+    const fd=openSync(marker(root),constants.O_RDONLY|(constants.O_NOFOLLOW ?? 0));
+    try {
+      const st=fstatSync(fd,{bigint:true});
+      if (!st.isFile()) return;
+      // Legacy markers contain the SQLite stamp (optionally a tail digest).
+      // A new marker is a second hard link to the already-synced proof. Its
+      // independently named inode authenticates the digest in the first line.
+      const linked=st.size>256n;
+      const prefix=Buffer.alloc(linked?65:Number(st.size));
+      let at=0;
+      while (at<prefix.length) {
+        const count=readSync(fd,prefix,at,prefix.length-at,null);
+        if (!count) return;
+        at+=count;
+      }
+      if (linked) {
+        digest=prefix.toString('ascii',0,64);
+        if (prefix[64]!==10 || !/^[a-f0-9]{64}$/.test(digest)) return;
+        const alias=statSync(join(root,tailName+'.'+digest),{bigint:true});
+        if (alias.dev!==st.dev || alias.ino!==st.ino) return;
+      } else {
+        const [expected, legacyDigest, extra]=prefix.toString('utf8').split('\n');
+        if (expected!==stamp || extra!==undefined || (legacyDigest!==undefined && !/^[a-f0-9]{64}$/.test(legacyDigest))) return;
+        digest=legacyDigest;
+      }
+    } finally {closeSync(fd);}
     const file=digest ? join(root,tailName+'.'+digest) : undefined;
     const revision=file ? stamp+'/'+digest+'/'+fileStamp(file) : stamp;
     const cached=connections.get(root);
@@ -205,7 +230,7 @@ export function readSeal(root: string): SealReader | undefined {
         sql=new SqlSealReader(db);
       } catch(error) {db.close();throw error;}
     }
-    const view=tail ? new TailReader(sql,tail,fileStamp) : sql;
+    const view=tail ? new TailReader(sql,tail,digest!,fileStamp) : sql;
     if (!cached && connections.size>=16) forget(connections.keys().next().value!);
     connections.set(root,{stamp,revision,sql,view});
     return view;
@@ -239,14 +264,20 @@ const schema = `
   CREATE TABLE IF NOT EXISTS blobs(id TEXT PRIMARY KEY,stamp TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS bytes(id TEXT,n INTEGER,data BLOB NOT NULL,PRIMARY KEY(id,n));`;
 
-function publishStamp(root:string, value:string, durable:boolean) {
+function publishStamp(root:string, value:string, durable:boolean, tailFile?:string) {
   const temp=marker(root)+'.'+randomUUID()+'.tmp';
   try {
-    const fd=openSync(temp,'wx',0o600);
-    try {
-      writeFileSync(fd,value);
-      if (durable) fsyncSync(fd);
-    } finally {closeSync(fd);}
+    if (tailFile) {
+      // Both names refer to the immutable bytes writeTail already flushed.
+      // One directory flush then persists the alias and the pointer switch.
+      linkSync(tailFile,temp);
+    } else {
+      const fd=openSync(temp,'wx',0o600);
+      try {
+        writeFileSync(fd,value);
+        if (durable) fsyncSync(fd);
+      } finally {closeSync(fd);}
+    }
     renameSync(temp,marker(root));
     if (durable) {
       const dir=openSync(root,'r');
@@ -285,12 +316,12 @@ export function sealDelta(root: string, delta: GraphDelta, source: (id: string)=
     if (valid?.graph(delta.root)) return;
     if (delta.base && !valid?.graph(delta.base)) throw new Error('Verified graph base changed, retry the operation');
     const tail=valid instanceof TailReader ? valid.tail : undefined;
-    const previous=tail ? readFileSync(marker(root),'utf8').split('\n')[1] : undefined;
+    const previous=valid instanceof TailReader ? valid.digest : undefined;
     if (valid && delta.base) {
       const stamp=fileStamp(database(root));
       const digest=writeTail(root,stamp,tail,delta,source,fileStamp,id=>valid.hasCopy(id));
       if (digest) {
-        publishStamp(root,stamp+'\n'+digest,true);
+        publishStamp(root,stamp,true,join(root,tailName+'.'+digest));
         if (previous && previous!==digest) rmSync(join(root,tailName+'.'+previous),{force:true});
         return;
       }
