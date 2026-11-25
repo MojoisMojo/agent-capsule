@@ -1,5 +1,7 @@
 // A metadata-only witness for reusing an already sealed workspace and Git snapshot.
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { existsSync, lstatSync, readdirSync, realpathSync, type BigIntStats } from 'node:fs';
 import { endianness } from 'node:os';
 import { join } from 'node:path';
@@ -24,6 +26,23 @@ export function observeWorkspace(root: string, layout: ReturnType<typeof workspa
   if (layout && (layout.root !== absolute || layout.directory !== join(absolute,'.git') || layout.common !== layout.directory))
     return;
   if (!layout && existsSync(join(absolute,'.git'))) return;
+  if (process.platform === 'darwin') {
+    const observer = fileURLToPath(new URL('../lib/workspace-stat-darwin',import.meta.url));
+    if (existsSync(observer)) {
+      const run = spawnSync(observer,[absolute],{encoding:'utf8',maxBuffer:1024,timeout:30_000});
+      if (!run.error && run.status === 0) {
+        const match = /^([0-9a-f]{64}) (\d+) (\d+) (\d+) (\d+)\n$/.exec(run.stdout);
+        if (match) {
+          const [observedFiles,observedDirectories,logicalBytes,newestChangeMs] = match.slice(2).map(Number);
+          if ([observedFiles,observedDirectories,logicalBytes,newestChangeMs].every(Number.isSafeInteger)) {
+            return {digest:'darwin-fts-v1/'+match[1],observedFiles,observedDirectories,logicalBytes,newestChangeMs};
+          }
+        }
+      }
+      // Unsupported entries or a concurrent directory change require a full capture.
+      if (run.status === 4 || run.status === 5 || run.status === 6) return;
+    }
+  }
   const names = createHash('sha256'), stats = createHash('sha256');
   const packed = new BigUint64Array(7 * 256);
   const bytes = Buffer.from(packed.buffer);

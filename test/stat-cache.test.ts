@@ -176,6 +176,7 @@ test('the metadata witness covers ignored descendants, names, modes and the full
   writeFileSync(path,'aa');writeFileSync(join(git,'index'),'index');
   const initial=observeWorkspace(f.workspace,layout)!;
   expect(initial).toMatchObject({observedFiles:2,observedDirectories:4,logicalBytes:7});
+  if (process.platform === 'darwin') expect(initial.digest).toStartWith('darwin-fts-v1/');
   expect(observeWorkspace(f.workspace,layout)).toEqual(initial);
   writeFileSync(path,'bb');utimesSync(path,30,30);
   const content=observeWorkspace(f.workspace,layout)!;expect(content.digest).not.toBe(initial.digest);
