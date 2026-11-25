@@ -2,7 +2,7 @@
 // OS process exit releases the lock even when a process dies inside an upload.
 import {mkdirSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync} from './sqlite.ts';
 
 const readers = new Map<string,{db:DatabaseSync;users:number}>();
 

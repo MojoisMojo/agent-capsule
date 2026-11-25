@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, renameSync, openSync, closeSync, readSync, writeSync, fstatSync, statSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from './sqlite.ts';
 import type { Image, FileNode, TreeNode } from './types.ts';
 
 export function canonical(value: unknown): string {

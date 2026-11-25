@@ -1,0 +1,20 @@
+import { createRequire } from 'node:module';
+import type { DatabaseSync as NativeDatabase } from 'node:sqlite';
+
+const require = createRequire(import.meta.url);
+type NativeSQLite = typeof import('node:sqlite');
+type StoreDatabase = Pick<NativeDatabase, 'prepare' | 'exec' | 'close'>;
+let native: NativeSQLite | undefined;
+try {
+  native = require('node:sqlite');
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== 'ERR_UNKNOWN_BUILTIN_MODULE') throw error;
+}
+
+// Early Node 22 releases either omit SQLite or lack streaming statement iterators.
+// The fallback ships prebuilt N-API binaries and uses the same on-disk SQLite format.
+export const sqliteBackend = typeof native?.StatementSync?.prototype.iterate === 'function'
+  ? 'node:sqlite' : 'libsql-prebuilt';
+export type DatabaseSync = StoreDatabase;
+export const DatabaseSync: new (path: string) => StoreDatabase =
+  sqliteBackend === 'node:sqlite' ? native!.DatabaseSync : require('libsql');

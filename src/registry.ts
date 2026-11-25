@@ -1,6 +1,6 @@
 import {requirePublicShare,type ShareOptions} from './share-audit.ts';
 import {withStoreActivity} from './store-activity.ts';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { assertDistributionRef, hasVerified, incomingStore, publishIncoming, validateDistributionGraph } from './distribution.ts';
 import { Store } from './store.ts';
 import { batchSize, controlJson, defaultObjectBytes, objectBody, objectId, receiveObject, RegistryError } from './registry-wire.ts';
@@ -23,7 +23,8 @@ function client(url: string, token?: string) {
   return async (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
     if (token) headers.set('authorization','Bearer ' + token);
-    const response = await fetch(prefix + path, {...init, headers, redirect: 'error'});
+    const response = await fetch(prefix + path, {...init, headers, redirect: 'error',
+      ...(init.body instanceof ReadableStream ? {duplex: 'half' as const} : {})});
     if (!response.ok) {
       await response.body?.cancel();
       throw new RegistryError(response.status, response.status === 409 ? 'Ref changed concurrently' : `Registry returned HTTP ${response.status}`);
@@ -70,7 +71,7 @@ async function pushRegistryActive(store: Store, imageOrRef: string, url: string,
     const allowed = new Set(offered);
     for (const id of missing.map(objectId)) {
       if (!allowed.delete(id)) throw new Error('Registry requested an object outside the offered batch');
-      const file = Bun.file(store.objectPath(id));
+      const file = statSync(store.objectPath(id));
       const ack = await controlJson(await request('/incoming/' + image + '/' + id, {
         method:'PUT', body:objectBody(store.objectPath(id)), headers:{'content-type':'application/octet-stream','content-length':String(file.size)},
       }));

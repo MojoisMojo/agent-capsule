@@ -4,8 +4,8 @@
   "description": "Agent Go — deterministic session migration for Pi, DeepSeek Harness and Codex CLI",
   "type": "module",
   "bin": {
-    "agent-go": "src/cli.ts",
-    "agenti": "src/cli.ts"
+    "agent-go": "lib/cli.js",
+    "agenti": "lib/cli.js"
   },
   "exports": {
     ".": "./src/index.ts",
@@ -45,7 +45,8 @@
     "agenti": "bun src/cli.ts"
   },
   "engines": {
-    "bun": ">=1.4.4"
+    "node": ">=22",
+    "bun": ">=1.4"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": ">=1.5.2",
@@ -90,6 +91,8 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "0.0.83"
+    "@anthropic-ai/sandbox-runtime": "0.0.83",
+    "fzstd": "0.1.1",
+    "libsql": "0.5.29"
   }
 }

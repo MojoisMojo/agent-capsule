@@ -3,7 +3,7 @@
 import { closeSync, createReadStream, createWriteStream, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { createZstdDecompress } from 'node:zlib';
+import { createZstdDecompress } from './zstd.ts';
 import { assertStamp, fileBuffers, MAX_SESSION_RECORD_BYTES, stamp, writeAll } from './session-io.ts';
 import { projectSession } from './session-projector.ts';
 import type { Harness } from './types.ts';

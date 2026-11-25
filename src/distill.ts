@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync} from './sqlite.ts';
 import {convertSessionRows} from './convert-stream.ts';
 import {relocate} from './paths.ts';
 import {jsonLines,verifiedObjectBuffers} from './session-io.ts';

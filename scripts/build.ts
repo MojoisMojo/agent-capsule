@@ -52,3 +52,6 @@ for (const harness of ['pi', 'dsh']) {
   writeFileSync(join(out, `${harness}.js`), header + text);
   console.log(`Built lib/${harness}.js`);
 }
+
+await import('./build-capture.ts');
+await import('./build-cli.ts');

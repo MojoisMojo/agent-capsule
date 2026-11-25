@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import type {DatabaseSync} from 'node:sqlite';
+import type {DatabaseSync} from './sqlite.ts';
 import {jsonLines, verifiedObjectBuffers} from './session-io.ts';
 import type {Store} from './store.ts';
 import type {Image, RecordValue} from './types.ts';

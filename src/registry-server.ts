@@ -1,7 +1,8 @@
+import {listenHTTP} from './http-listener.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {markTransfer,finishUpload} from './gc.ts';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { Store } from './store.ts';
 import { assertDistributionRef, hasVerified, incomingStore, publishIncoming, validateDistributionGraph } from './distribution.ts';
@@ -83,9 +84,7 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
     return new Response(body, {status, headers});
   }
 
-  const server = Bun.serve({
-    hostname, port, idleTimeout: 120, maxRequestBodySize: Math.max(maxControlBytes, maxObjectBytes),
-    async fetch(request) {
+  const server = listenHTTP({hostname, port, maximum: Math.max(maxControlBytes, maxObjectBytes)}, async request => {
       return withStoreActivity(store.root,async()=>{
       counters.requests++;
       try {
@@ -158,7 +157,7 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
           }
           objectId(object);
           if (!graph.has(object)) throw new RegistryError(404,'Object outside published graph');
-          const file = Bun.file(store.objectPath(object));
+          const file = statSync(store.objectPath(object));
           counters.downloadedObjects++;
           const body = objectBody(store.objectPath(object), n => counters.downloadedObjectBytes += n);
           return new Response(body, {headers: {'Content-Type':'application/octet-stream','Content-Length':String(file.size),'X-Agent-Go-Object-Size':String(file.size)}});
@@ -171,7 +170,6 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
         return json({error: 'Invalid object, graph or registry request'}, 400);
       }
       });
-    },
   });
-  return {url: server.url.href.replace(/\/$/, ''), counters, stop: () => server.stop(true)};
+  return {get url() { return server.url; }, ready: server.ready, counters, stop: server.stop};
 }

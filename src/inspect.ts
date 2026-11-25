@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync} from './sqlite.ts';
 import {dshAuthoredView} from './dsh-authored-view.ts';
 import {jsonLines, verifiedObjectBuffers} from './session-io.ts';
 import {validateDistributionGraph} from './distribution.ts';

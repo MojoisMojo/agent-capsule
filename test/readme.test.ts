@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {cpSync,existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs';
+import {cpSync,existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {cliContract,examples,quickstart} from '../scripts/readme-commands.ts';
 
@@ -33,7 +33,8 @@ test('both published quickstarts run through the installed CLI and retain the re
     mkdirSync(join(global,'bin'),{recursive:true});
     const source=join(work,'checkout');mkdirSync(source);
     writeFileSync(join(source,'package.json'),readFileSync(join(project,'package.json')));
-    for(const name of ['src','examples'])cpSync(join(project,name),join(source,name),{recursive:true});
+    for(const name of ['lib','src','examples'])cpSync(join(project,name),join(source,name),{recursive:true});
+    symlinkSync(join(project,'node_modules'),join(source,'node_modules'),'dir');
     execFileSync(process.execPath,['link'],{cwd:source,env,stdio:'pipe'});
     expect(existsSync(join(global,'bin','agent-go'))).toBe(true);
     expect(existsSync(join(global,'bin','agenti'))).toBe(true);

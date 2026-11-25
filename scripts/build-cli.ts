@@ -1,0 +1,24 @@
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+
+const root = join(import.meta.dir, '..');
+const lib = join(root, 'lib');
+const result = await Bun.build({
+  root, entrypoints: [join(root, 'src/cli.ts')], target: 'node', format: 'esm',
+  external: ['libsql', '@anthropic-ai/sandbox-runtime'], minify: false,
+});
+if (!result.success) throw new AggregateError(result.logs, 'Could not build the standalone CLI');
+const javascript = (await result.outputs[0].text()).replace(/^#![^\n]*\n/, '')
+  .replace(/^\/\/ (.+\.[cm]?[jt]s)$/gm, (line, label: string) => {
+    const local = relative(root, resolve(process.cwd(), label));
+    if (local.startsWith('..') || isAbsolute(local)) throw new Error('Unexpected module outside package: ' + label);
+    return '// ' + local.split('\\').join('/');
+  });
+// Both package managers install this file as the command. Its first JS string
+// doubles as a POSIX shell trampoline, so a Bun-only machine needs no node shim.
+const entry = '#!/bin/sh\n' +
+  "':' //; for runtime in node bun; do if command -v \"$runtime\" >/dev/null 2>&1; then exec \"$runtime\" \"$0\" \"$@\"; fi; done; echo 'Agent Go requires Node >=22 or Bun >=1.4' >&2; exit 127\n";
+mkdirSync(lib, {recursive: true});
+writeFileSync(join(lib, 'cli.js'), entry + javascript, {mode: 0o755});
+chmodSync(join(lib, 'cli.js'), 0o755);
+console.log('Built lib/cli.js');
