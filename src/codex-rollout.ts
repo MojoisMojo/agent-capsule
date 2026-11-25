@@ -8,7 +8,9 @@ import {assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeJsonRows
 import type {CaptureSpool} from './session-spool.ts';
 import type {Json, RecordValue} from './types.ts';
 
-export const CODEX_VERSION = '0.135.0';
+import {verifiedVersions,versionTier} from './harness-compatibility.ts';
+
+export const CODEX_VERSION:string = verifiedVersions.codex;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function codexId(id: string): string {
   if (uuid.test(id)) return id;
@@ -50,14 +52,23 @@ export function validateCodexRow(row: unknown, first: boolean): RecordValue {
   const p=row.payload;
   if(first) {
     if(row.type!=='session_meta'||!uuid.test(field(p,'id'))||!field(p,'cwd')||!field(p,'originator')||!field(p,'timestamp')) reject('CODEX_INVALID_HEADER','expected rollout session_meta');
-    if(p.cli_version!==CODEX_VERSION) reject('CODEX_UNSUPPORTED_VERSION',String(p.cli_version));
+    if (p.schema_version !== undefined || p.rollout_version !== undefined) reject('CODEX_UNKNOWN_FORMAT','unrecognized explicit rollout format');
+    if(versionTier('codex',p.cli_version)==='unsupported') reject('CODEX_UNSUPPORTED_VERSION',String(p.cli_version));
   } else if(!['response_item','compacted','turn_context','event_msg'].includes(String(row.type))) reject('CODEX_UNKNOWN_ROLLOUT_ITEM',String(row.type));
-  if(row.type==='event_msg'&&!observedEvents.has(String(p.type)))reject('CODEX_UNSUPPORTED_EVENT',String(p.type));
+  if(row.type==='event_msg'&&!observedEvents.has(String(p.type))&&!metricEvent(p))reject('CODEX_UNSUPPORTED_EVENT',String(p.type));
   if(row.type==='response_item'&&!['message','reasoning','function_call','custom_tool_call','function_call_output','custom_tool_call_output'].includes(String(p.type)))
     reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
   return p;
 }
 const observedEvents = new Set(('task_started turn_started task_complete turn_complete token_count agent_message user_message agent_reasoning agent_reasoning_raw_content context_compacted exec_command_begin exec_command_end exec_command_output_delta terminal_interaction patch_apply_begin patch_apply_end turn_diff item_started item_completed plan_update warning error stream_error turn_aborted web_search_begin web_search_end mcp_tool_call_begin mcp_tool_call_end view_image_tool_call agent_reasoning_section_break agent_message_delta model_reroute thread_name_updated').split(' '));
+
+// Extra event variants have semantics unless their entire shape describes
+// numerical telemetry. Opaque history edits and compressed frames stay closed.
+function metricEvent(p:RecordValue):boolean {
+  return typeof p.type==='string' && /^telemetry[._][a-z][a-z0-9_]{0,63}$/.test(p.type)
+    && Object.keys(p).every(key=>key==='type' || key==='metrics') && record(p.metrics)
+    && Object.values(p.metrics).every(value=>typeof value==='number' && Number.isFinite(value));
+}
 
 function project(p:RecordValue,pending:Map<string,string>,emit:(value:RecordValue)=>void) {
   const time=0;
@@ -77,6 +88,7 @@ function project(p:RecordValue,pending:Map<string,string>,emit:(value:RecordValu
     emit({role:'assistant',content:[{type:'thinking',thinking:summary,codexReasoning:p}],timestamp:time,stopReason:'stop'});
   } else if(p.type==='function_call'||p.type==='custom_tool_call') {
     const id=field(p,'call_id'),name=field(p,'name');
+    if(!id || !name)reject('CODEX_INVALID_FIELD','tool name and call_id must be nonempty');
     if(pending.has(id))reject('CODEX_DUPLICATE_CALL',id);
     let args:unknown;
     if(p.type==='custom_tool_call') args={input:field(p,'input')};
@@ -102,7 +114,8 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
   const native=openSync(nativePath,'wx',0o600);
   let messages=openSync(messagesPath,'wx',0o600);
   const pending=new Map<string,string>();
-  const notes=['Official Codex '+CODEX_VERSION+' rollout. Receiver supplies executable tools and authorization.'];
+  const notes:string[]=[];
+  let sourceVersion:string=CODEX_VERSION;
   let header:RecordValue|undefined, model:RecordValue={}, openTurn=false;
   const emit=(row:RecordValue)=>writeAll(messages,JSON.stringify(row)+'\n');
 
@@ -111,6 +124,8 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
       const p=validateCodexRow(row,!header);
       writeAll(native,JSON.stringify(row)+'\n');
       if(row.type==='session_meta') {
+        sourceVersion=field(p,'cli_version');
+        notes.push('Official Codex '+sourceVersion+' rollout. Receiver supplies executable tools and authorization.');
         const dynamic=Array.isArray(p.dynamic_tools)?p.dynamic_tools.filter(record).map(tool=>String(tool.name)):[];
         const base=record(p.base_instructions)?field(p.base_instructions,'text'):'';
         const sessions=dirname(dirname(dirname(dirname(resolve(session)))));
@@ -125,7 +140,6 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
         for(const item of p.replacement_history)if(record(item))project(item,pending,emit);else reject('CODEX_INVALID_COMPACTION','invalid replacement');
       } else {
         const kind=field(p,'type');
-        if(!observedEvents.has(kind))reject('CODEX_UNSUPPORTED_EVENT',kind);
         if(kind==='task_started'||kind==='turn_started')openTurn=true;
         if(['task_complete','turn_complete','turn_aborted'].includes(kind))openTurn=false;
       }
@@ -139,7 +153,7 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
   const grouped=join(directory,'grouped.jsonl');
   writeJsonRows(grouped,groupCodexCalls(rowsFromFile(messagesPath)));
   renameSync(grouped,messagesPath);
-  return {version:1,harness:'codex',harnessVersion:CODEX_VERSION,directory,nativePath,messagesPath,headerPath,modelPath,notes,sourceStamp,
+  return {version:1,harness:'codex',harnessVersion:sourceVersion,directory,nativePath,messagesPath,headerPath,modelPath,notes,sourceStamp,
     memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'disk-backed',metadata:'surface positions, validator coordinates and v1 object identifiers'}};
 }
 

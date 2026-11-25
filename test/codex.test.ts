@@ -192,3 +192,43 @@ test('Codex bootstraps captured Pi skills into its native root and preserves the
   expect(bootstrapResources(undefined,project,'codex',student)).toEqual([]);
   expect(readFileSync(join(existing,'SKILL.md'),'utf8')).toBe('target priority');
 });
+
+test('forward Codex rollouts retain native extensions through save, cached save and restore', async()=>{
+  const {save,load}=await import('../src/image.ts');
+  const {Store}=await import('../src/store.ts');
+  const root=dir(),workspace=join(root,'project'),session=join(root,'rollout.jsonl');
+  mkdirSync(workspace);
+  const store=new Store(join(root,'store'));
+  const header=meta(),payload=header.payload as RecordValue;
+  payload.cwd=workspace;
+  payload.cli_version='0.136.2';
+  payload.dynamic_tools=[{name:'example',input_schema:{type:'object'},annotation:{future:true}}];
+  const response=codexRecord('response_item',{type:'message',role:'assistant',content:[{type:'output_text',text:'done'}],new_stats:{first:123,next:[3,1]}});
+  const metric=codexRecord('event_msg',{type:'telemetry.latency',metrics:{queue:42}});
+  const rows=[header,response,metric];
+  const setRows=(values:RecordValue[])=>writeFileSync(session,values.map(row=>JSON.stringify(row)+'\n').join(''));
+  setRows(rows);
+  const options={harness:'codex' as const,workspace,session,ref:'main'};
+  const current=save(store,options);
+  expect(store.image(current.image).harnessVersion).toBe('0.136.2');
+  expect(save(store,options).image).toBe(current.image);
+  const restored=load(store,'main',join(root,'next'),'codex');
+  const actual=readFileSync(restored.session,'utf8').trimEnd().split('\n');
+  expect(actual.slice(1)).toEqual(rows.slice(1).map(r=>JSON.stringify(r)));
+  expect(JSON.parse(actual[0]).payload.dynamic_tools).toEqual(payload.dynamic_tools);
+  expect(JSON.parse(readFileSync(join(root,'next','recovery.json'),'utf8')).compatibilityWarning).toEqual({
+    tier:'compatible-minor-patch',harness:'codex',sourceVersion:'0.136.2',verifiedVersion:CODEX_VERSION,
+    nativeExtensions:'retained',validation:'structural',
+  });
+  const breaking=[
+    [header,codexRecord('response_item',{type:'function_call',name:'exec_command',arguments:'{}'})],
+    [header,codexRecord('event_msg',{type:'telemetry.latency',metrics:{queue:42},replacement_history:[]})],
+    [header,codexRecord('compacted',{ciphertext:'opaque'})],
+    [{...header,payload:{...payload,schema_version:5}}],
+  ];
+  for (const mutation of breaking) {
+    setRows(mutation);
+    expect(()=>save(store,options)).toThrow();
+    expect(store.readRef('main')).toBe(current.image);
+  }
+});

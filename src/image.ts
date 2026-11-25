@@ -1,3 +1,4 @@
+import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
 import {codexId,codexSessionPath,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
@@ -475,7 +476,12 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     : harness === 'codex' ? codexSessionPath(sessionId,(nativeHeader.payload as RecordValue|undefined)?.timestamp??nativeHeader.timestamp??nativeHeader.createdAt)
     : join('state', projectKey(cwd), encodeId(sessionId), 'session.v4.jsonl');
   const sessionPath = join(into, sessionRelative);
+  const sourceVersion=image.harness==='codex' ? (nativeHeader.payload as RecordValue).cli_version : image.harnessVersion;
+  const compatibilityWarning=image.harness==='codex' && versionTier(image.harness,sourceVersion)==='compatible-candidate'
+    ? {tier:'compatible-minor-patch',harness:image.harness,sourceVersion,verifiedVersion:verifiedVersions[image.harness],
+      nativeExtensions:'retained',validation:'structural'} : undefined;
   const recovery = { image: id, directory:into, harness, platform, workspace: cwd,
+    ...(compatibilityWarning ? {compatibilityWarning} : {}),
     activatedResources:[] as string[], attachReceipt:undefined as AttachReceipt|undefined, resources: image.resources ? resourceRoot : undefined,
     ...(image.externalServices?.length ? {externalServices:image.externalServices} : {}),
     ...(harness==='codex'?{codexHome:join(into,'state','codex'),resumeArgv:['codex','resume',sessionId]}:{}),

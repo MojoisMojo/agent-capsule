@@ -1,0 +1,19 @@
+// The application version identifies a candidate reader. Structural validation
+// of each native record still decides whether a particular log is admissible.
+import type {Harness} from './types.ts';
+
+export const verifiedVersions = {pi:'1.5.2', dsh:'0.2.2-rc.3', codex:'0.135.0'} as const;
+
+export function versionTier(harness:Harness, version:unknown) {
+  const baseline=verifiedVersions[harness];
+  if (version===baseline) return 'verified-exact';
+  if (typeof version!=='string') return 'unsupported';
+  const parts=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version);
+  if (!parts) return 'unsupported';
+  const [major,minor,patch]=parts.slice(1).map(Number);
+  const [baseMajor,baseMinor,basePatch]=baseline.split('-')[0].split('.').map(Number);
+  if (major!==baseMajor || ![minor,patch].every(Number.isSafeInteger)) return 'unsupported';
+  if (minor>baseMinor || (minor===baseMinor && (patch>basePatch || (patch===basePatch && baseline.includes('-')))))
+    return 'compatible-candidate';
+  return 'unsupported';
+}
