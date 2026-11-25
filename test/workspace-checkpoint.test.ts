@@ -1,0 +1,88 @@
+import {afterEach,expect,test} from 'bun:test';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {chmodSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,utimesSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {saveCapture} from '../src/image.ts';
+import {Store} from '../src/store.ts';
+import type {Capture} from '../src/types.ts';
+const clean:string[]=[];
+afterEach(()=>{for(const root of clean.splice(0))rmSync(root,{recursive:true,force:true});});
+function fixture() {
+  const root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(),'workspace-checkpoint-'));
+  clean.push(root);
+  const cwd=join(root,'project'),resources=join(root,'skills'),store=new Store(join(root,'store'));
+  mkdirSync(cwd);mkdirSync(resources);
+  const native=JSON.stringify({type:'session',version:3,id:'checkpoint',cwd})+'\n';
+  const capture:Capture={harness:'pi',harnessVersion:'1.5.2',native,context:{messages:[]},model:{},notes:[]};
+  const session=join(root,'s.jsonl');writeFileSync(session,native);
+  function save(options:{statCache?:boolean;resources?:string}={}) {
+    return saveCapture(store,capture,{workspace:cwd,ref:'current',session,...options});
+  }
+  const text=join(cwd,'main.txt');
+  writeFileSync(text,'abcdef');
+  return {root,cwd,resources,store,save,text};
+}
+const age=()=>Bun.sleep(1100);
+test('workspace reuse preserves exact redactions and resources can change or disappear independently',async()=>{
+  const f=fixture(),stub='Bearer '+'sample-value-'.repeat(5);
+  writeFileSync(f.text,stub);
+  writeFileSync(join(f.resources,'skill.txt'),stub);
+  writeFileSync(join(f.resources,'auth.json'),'not captured');
+  await age();
+  const cold=f.save({resources:f.resources}),warm=f.save({resources:f.resources});
+  expect(warm.workspaceCache).toBe('hit');
+  expect(warm.image).toBe(cold.image);expect(warm.report).toEqual(cold.report);
+  expect(warm.report.count).toBeGreaterThan(1);
+  writeFileSync(join(f.resources,'skill.txt'),'new resource');
+  const added=f.save({resources:f.resources});
+  expect(added.workspaceCache).toBe('hit');
+  expect(f.store.image(added.image).resources).not.toBe(f.store.image(cold.image).resources);
+  expect(added.report.count).toBe(cold.report.count-1);
+  const removed=f.save();
+  expect(removed.workspaceCache).toBe('hit');expect(f.store.image(removed.image).resources).toBeUndefined();
+  expect(removed.report.excluded).not.toContain('auth.json');
+  expect(f.save({statCache:false}).workspaceCache).toBe('off');
+});
+test('same-size rewrite, inode replacement, directory membership and mode invalidate the workspace observation',async()=>{
+  const f=fixture(); await age();
+  const cold=f.save();expect(f.save().workspaceCache).toBe('hit');
+  const fixed=Math.floor(Date.now()/1000);
+  writeFileSync(f.text,'UVWXYZ');utimesSync(f.text,fixed,fixed);
+  const changed=f.save();expect(changed.workspaceCache).toBe('miss');expect(changed.image).not.toBe(cold.image);
+  writeFileSync(f.text,'123456');utimesSync(f.text,fixed,fixed);
+  expect(f.save().image).not.toBe(changed.image);
+  const temp=join(f.root,'replacement');writeFileSync(temp,'mnopqr');renameSync(temp,f.text);
+  expect(f.save().workspaceCache).toBe('miss');
+  const nested=join(f.cwd,'dir');mkdirSync(nested);writeFileSync(join(nested,'extra'),'hello');
+  const added=f.save();expect(added.workspaceCache).toBe('miss');
+  rmSync(nested,{recursive:true});chmodSync(f.text,0o700);
+  const removed=f.save();expect(removed.workspaceCache).toBe('miss');expect(removed.image).not.toBe(added.image);
+});
+test('external Git exclusions are reevaluated before reuse; changed capture revisions and policies cannot reuse a stale receipt',async()=>{
+  const f=fixture(),rules=join(f.root,'global-ignore');
+  writeFileSync(rules,'');writeFileSync(join(f.cwd,'private-note'),'example');
+  const git=(...args:string[])=>execFileSync('git',['-c','core.fsmonitor=false','-C',f.cwd,...args],{stdio:'pipe'});
+  git('init','-q');git('config','core.excludesFile',rules);
+  await age(); const cold=f.save();
+  expect(f.save().workspaceCache).toBe('hit');
+  const observations=join(f.store.root,'observations','workspaces');
+  const file=join(observations,readdirSync(observations)[0]);
+  const rec=JSON.parse(readFileSync(file,'utf8'));
+  rec.entry.key='source-capture-revision-from-a-prior-build';
+  rec.digest=createHash('sha256').update(JSON.stringify(rec.entry)).digest('hex');
+  writeFileSync(file,JSON.stringify(rec));
+  expect(f.save().workspaceCache).toBe('miss');
+  writeFileSync(rules,'private-note\n');
+  const changed=f.save();
+  expect(changed.workspaceCache).toBe('miss');
+  expect(f.store.image(changed.image).workspace).not.toBe(f.store.image(cold.image).workspace);
+  writeFileSync(join(f.cwd,'.agentgoignore'),'main.txt\n');
+  expect(f.save().workspaceCache).toBe('off');
+});
+test('fresh and changed external-service declarations go through validation even after a cache has been established',async()=>{
+  const f=fixture();await age();f.save();expect(f.save().workspaceCache).toBe('hit');
+  writeFileSync(join(f.cwd,'.agentgo-services.json'),JSON.stringify({version:3,services:[]}));
+  expect(()=>f.save()).toThrow('Unsupported external service manifest');
+});

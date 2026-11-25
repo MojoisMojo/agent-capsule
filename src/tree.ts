@@ -33,12 +33,17 @@ export function workspaceGit(workspace: string): GitLayout | null {
   }
 }
 
-export function selectedPaths(absoluteRoot: string, scope: TreeScope, layout?: GitLayout | null): Set<string> | undefined {
+export function readGitSelection(root:string):Buffer {
+  return execFileSync('git',['-c','core.fsmonitor=false','-C',root,
+    'ls-files','-t','--stage','--cached','--others','--exclude-standard','-z'],
+  {stdio:['ignore','pipe','ignore'],maxBuffer:256*1024**2});
+}
+
+export function selectedPaths(absoluteRoot: string, scope: TreeScope, layout?: GitLayout | null, observed?:Buffer): Set<string> | undefined {
   if (scope !== 'workspace') return;
   const git = layout === undefined ? workspaceGit(absoluteRoot) : layout;
   if (!git || git.root !== realpathSync(absoluteRoot)) return;
-  const output = execFileSync('git',['-c','core.fsmonitor=false','-C',absoluteRoot,
-    'ls-files','-t','--stage','--cached','--others','--exclude-standard','-z'],{...gitOptions,maxBuffer:256*1024**2});
+  const output = (observed ?? readGitSelection(absoluteRoot)).toString('utf8');
   const selected = new Set<string>();
   for (const record of output.split('\0')) {
     if (!record) continue;
@@ -106,9 +111,9 @@ export function planTree(root: string, largeFileBytes: number, scope: 'workspace
     largeFiles: files.filter(file => file.bytes >= largeFileBytes)};
 }
 
-export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[]; policyManifest?:PolicyManifest }, scope: TreeScope = 'workspace', include?: (path:string)=>boolean, cache?: SourceStatCache, git?: GitLayout | null): string {
+export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[]; policyManifest?:PolicyManifest }, scope: TreeScope = 'workspace', include?: (path:string)=>boolean, cache?: SourceStatCache, git?: GitLayout | null, selection?:Buffer): string {
   const absoluteRoot = resolve(root);
-  const selected = selectedPaths(absoluteRoot, scope, git);
+  const selected = selectedPaths(absoluteRoot, scope, git, selection);
   const policy=scope==='workspace'?loadPolicy(absoluteRoot):undefined;
   const decisions:PolicyDecision[]=[];
   const key = cache?.tree(absoluteRoot,scope,policy?.sources ?? []);

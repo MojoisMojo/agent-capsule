@@ -1,3 +1,4 @@
+import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
 import {codexId,codexSessionPath,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
@@ -55,8 +56,9 @@ export interface CaptureRecords {
 }
 
 type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'include' | 'statCache'>;
+type CacheResult = 'hit'|'miss'|'off';
 
-export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats; sessionCache: 'hit'|'miss'|'off' } {
+export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats; sessionCache: CacheResult; workspaceCache: CacheResult } {
   if(options.harness==='codex')isolatedCodexDestination(store.root);
   const workspace = resolve(options.workspace);
   if (inside(workspace, store.root)) throw new Error('Image store must be outside captured workspace');
@@ -142,17 +144,40 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const mode = options.workspaceMode ?? 'full';
   const include = workspaceFilter(mode,options.include);
   const layout = workspaceGit(cwd);
-  const workspaceId = snapshotTree(store,cwd,report,'workspace', mode==='full'?undefined:include,cache,layout);
+  const checkpoint=options.ref && mode==='full' && options.statCache!==false && !cache.stats.unavailable
+    ? WorkspaceCheckpoint.observe(store,cwd,layout,options.ref) : undefined;
+  const reused=checkpoint?.read(expected);
+  const startWorkspace=capturedTotals(cache.stats);
+  const workspaceId=reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'?undefined:include,cache,layout,checkpoint?.gitInventory);
+  if(reused) {
+    report.count+=reused.workspace.count;
+    for(const path of reused.workspaceExcluded) report.excluded.push(path);
+    cache.stats.hits+=reused.workspace.files;
+    cache.stats.sourceBytesReused+=reused.workspace.bytes;
+    cache.stats.sourceLogicalBytes+=reused.workspace.bytes;
+  }
+  const workspaceCounts={...totalDifference(startWorkspace,capturedTotals(cache.stats)),
+    count:report.count-plane.redactions,excluded:report.excluded.length};
   const resourcePath = options.resources ? resolve(options.resources) : undefined;
   let resourcesId = resourcePath ? snapshotTree(store,resourcePath,report,'resources',mode==='full'?undefined:skillsOnly,cache) : undefined;
   if (mode==='none') {
     const projectSkills = snapshotTree(store,cwd,report,'workspace',skillsOnly,cache,layout);
     resourcesId = skillResources(store,projectSkills,resourcesId);
   }
-  const git = mode==='full' ? snapshotGit(store,cwd,report,cache,layout) : undefined;
+  const startGit=capturedTotals(cache.stats), beforeGitRedactions=report.count, beforeGitExcluded=report.excluded.length;
+  const git = reused ? reused.image.git : mode==='full' ? snapshotGit(store,cwd,report,cache,layout) : undefined;
+  if(reused) {
+    report.count+=reused.git.count;
+    for(const path of reused.gitExcluded) report.excluded.push(path);
+    cache.stats.hits+=reused.git.files;
+    cache.stats.sourceBytesReused+=reused.git.bytes;
+    cache.stats.sourceLogicalBytes+=reused.git.bytes;
+  }
+  const gitCounts={...totalDifference(startGit,capturedTotals(cache.stats)),
+    count:report.count-beforeGitRedactions,excluded:report.excluded.length-beforeGitExcluded};
   verify();
   verifyAlias();
-  const policy = report.policyManifest ? store.putJson(report.policyManifest) : undefined;
+  const policy = reused ? reused.image.policy : report.policyManifest ? store.putJson(report.policyManifest) : undefined;
   const image: Image = {
     ...(externalServices?.length ? {externalServices} : {}),
     kind: 'image', version: 1, platform:{os:process.platform, arch:process.arch}, harness:plane.harness, harnessVersion:plane.harnessVersion, cwd,
@@ -177,7 +202,12 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   // publish validates the graph, including its parent, before changing the ref.
   if (options.ref) store.publish(options.ref, id, expected);
   else store.validateReachable(id);
-  return { image: id, report: image.redactions, notes: image.notes, statCache:cache.stats };
+  if(checkpoint && !cache.stats.unavailable && (!reused || id!==expected)) {
+    try { checkpoint.remember(id,workspaceCounts,gitCounts); } catch { /* The published image owns its complete state. */ }
+  }
+  const workspaceCache:CacheResult = reused ? 'hit' : checkpoint ? 'miss' : 'off';
+  return { image: id, report: image.redactions, notes: image.notes, statCache:cache.stats,workspaceCache };
+
 }
 
 function writeSessionPlane(store: Store, capture: CaptureRecords, options: CaptureOptions): SessionPlane {
