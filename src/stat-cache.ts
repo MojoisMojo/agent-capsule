@@ -56,10 +56,16 @@ export interface CaptureWitness {
 export class SourceStatCache {
   witness?: CaptureWitness;
   readonly stats: StatCacheStats = {hits:0, misses:0, racy:0, sourceBytesRead:0, sourceBytesReused:0, sourceLogicalBytes:0};
-  private readonly db?: DatabaseSync;
-  private readonly lookup?: ReturnType<DatabaseSync['prepare']>;
+  private opened=false;
+  private db?: DatabaseSync;
+  private lookup?: ReturnType<DatabaseSync['prepare']>;
   private readonly writes: Array<{root: string; policy: string; path: string; state: BigIntStats; node: string; chunks: string; redactions: number; at: number}> = [];
-  constructor(private readonly store: Store, private readonly mode: CacheMode) {
+  constructor(private readonly store: Store, private readonly mode: CacheMode) {}
+
+  private openForTree() {
+    if (this.opened) return;
+    this.opened=true;
+    const {store,mode}=this;
     if (mode === 'off') return;
     const path = join(store.root, filename);
     if (mode === 'estimate' && !existsSync(path)) return;
@@ -85,6 +91,9 @@ export class SourceStatCache {
   }
 
   tree(root: string, scope: string, policySources: readonly {path:string;sha256:string}[]): TreeKey {
+    // A verified whole-workspace checkpoint does not consult the path index.
+    // Only a real tree walk or estimate needs a connection and prepared query.
+    this.openForTree();
     const absolute = realpathSync(root);
     const state = lstatSync(absolute, {bigint:true});
     const rootId = hash(JSON.stringify([absolute,String(state.dev),String(state.ino),scope]));

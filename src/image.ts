@@ -205,7 +205,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     count:report.count-beforeGitRedactions,excluded:report.excluded.length-beforeGitExcluded};
   verify();
   verifyAlias();
-  const previous = expected && mode==='full' ? store.image(expected) : undefined;
+  const previous = expected && mode==='full' ? reused?.image ?? store.image(expected) : undefined;
   const policy = reused ? reused.image.policy : report.policyManifest
     ? savePolicy(store, report.policyManifest, previous?.cwd === cwd ? previous : undefined)
     : undefined;

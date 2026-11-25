@@ -1,7 +1,7 @@
 import {afterEach,expect,test} from 'bun:test';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {chmodSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,utimesSync,writeFileSync} from 'node:fs';
+import {chmodSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,utimesSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {saveCapture} from '../src/image.ts';
@@ -204,4 +204,22 @@ test('recent input is hashed once and the checkpoint retains only the sanitized 
   for (const id of f.store.reachable(first.image)) expect(f.store.get(id).includes(text)).toBe(false);
   const dir=join(f.store.root,'observations','workspaces');
   expect(readFileSync(join(dir,readdirSync(dir)[0]),'utf8')).not.toContain(text);
+});
+
+test('an intact workspace checkpoint bypasses a discarded path index and a changed workspace rebuilds it',async()=>{
+  const f=fixture();
+  await age();
+  const initial=f.save(), index=join(f.store.root,'.source-stat-cache-v1.sqlite');
+  expect(existsSync(index)).toBe(true);
+  rmSync(index);
+  const warm=f.save();
+  expect(warm.workspaceCache).toBe('hit');
+  expect(warm.image).toBe(initial.image);
+  expect(existsSync(index)).toBe(false);
+  writeFileSync(f.text,'changed workspace bytes');
+  const changed=f.save();
+  expect(changed.workspaceCache).toBe('miss');
+  expect(changed.image).not.toBe(initial.image);
+  expect(existsSync(index)).toBe(true);
+  expect(f.save({statCache:false}).image).toBe(changed.image);
 });
