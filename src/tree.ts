@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { Store, assertName } from './store.ts';
+import { Store, assertName, canonical } from './store.ts';
 import { assertContainedLink, inside, relocateText, scrubJson, scrubText } from './paths.ts';
 import type { FileNode, TreeNode } from './types.ts';
 import { snapshotFile, restoreFile } from './file-stream.ts';
@@ -168,11 +169,15 @@ export function snapshotTree(store: Store, root: string, report: { count: number
         // proofs were obtained before the walk; no file contents are consumed here.
         if (!id) {
           const observed = Date.now();
-          const file = snapshotFile(store, path, report, {json,gitConfig,expected:before,io:cache?.stats});
+          const witness=cache?.witness?.source(path,before);
+          const sourceWitness:{sha256?:string}|undefined=witness ? {} : undefined;
+          const file = snapshotFile(store, path, report, {json,gitConfig,expected:before,io:cache?.stats,sourceWitness});
           id = store.putJson(file);
+          if (sourceWitness?.sha256 && id===createHash('sha256').update(canonical(file)).digest('hex')) {
+            witness!(sourceWitness.sha256);
+          }
           if (key) cache?.captured(key,local,before,transform,id,file,report.count-prior,observed);
         }
-        cache?.witness?.file(path,before,id,report.count-prior);
         entries.push({name, kind:'file', id});
       } else throw new Error(`Unsupported file type ${local}`);
     }

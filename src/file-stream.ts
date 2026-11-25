@@ -12,7 +12,7 @@ import { relocateTextChunks, sanitizeText } from './stream-sanitizer.ts';
 const READ_BYTES = 64 * 1024;
 const SMALL_TEXT_BYTES = 64 * 1024;
 interface Counter {count: number}
-interface FileOptions { json?: boolean; gitConfig?: boolean; expected?: BigIntStats; io?: StatCacheStats }
+interface FileOptions { json?: boolean; gitConfig?: boolean; expected?: BigIntStats; io?: StatCacheStats; sourceWitness?:{sha256?:string} }
 
 function* descriptorChunks(descriptor: number, io?: StatCacheStats): Generator<Buffer> {
   const buffer = Buffer.allocUnsafe(READ_BYTES);
@@ -91,13 +91,20 @@ function* gitConfigLines(source: Iterable<string>, report: Counter): Generator<s
 }
 
 /** Hash arbitrary file payloads with a bounded buffer and source revision checks. */
-export function hashFile(path: string): string {
+export function hashFile(path: string, expected?:BigIntStats, io?:StatCacheStats): string {
   const descriptor = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
     const before = fstatSync(descriptor, {bigint: true});
     if (!before.isFile()) throw new Error(`Expected regular file ${path}`);
+    if (expected && !sameFileStat(expected,before)) throw new Error(`File changed during capture ${path}`);
     const digest = createHash('sha256');
-    for (const bytes of descriptorChunks(descriptor)) digest.update(bytes);
+    let observed=0;
+    for (const bytes of descriptorChunks(descriptor,io)) {
+      observed+=bytes.length;
+      if (expected && observed>Number(expected.size)) throw new Error(`File grew during capture ${path}`);
+      digest.update(bytes);
+    }
+    if (expected && observed!==Number(expected.size)) throw new Error(`File changed during capture ${path}`);
     unchanged(path, descriptor, before);
     return digest.digest('hex');
   } finally { closeSync(descriptor); }
@@ -120,13 +127,25 @@ export function snapshotFile(store: Pick<Store, 'put'>, path: string, report: Co
     const before = fstatSync(descriptor, {bigint: true});
     if (!before.isFile()) throw new Error(`Expected regular file ${path}`);
     if (options.expected && !sameFileStat(options.expected,before)) throw new Error(`File changed during capture ${path}`);
-    const text = utf8(descriptorChunks(descriptor,options.io));
-    unchanged(path, descriptor, before);
-    let source: Iterable<Uint8Array> = descriptorChunks(descriptor,options.io);
-    if (text && before.size <= BigInt(SMALL_TEXT_BYTES)) {
+    // For the bounded same-tick proof, classification, sanitization and the raw
+    // digest must refer to exactly the same bytes even on a coarse-clock disk.
+    const readExactly = () => {
       const bytes = Buffer.alloc(Number(before.size));
       let offset = 0;
-      for (const chunk of descriptorChunks(descriptor,options.io)) { bytes.set(chunk, offset); offset += chunk.length; }
+      for (const chunk of descriptorChunks(descriptor,options.io)) {
+        if (offset+chunk.length>bytes.length) throw new Error(`File grew during capture ${path}`);
+        bytes.set(chunk,offset); offset+=chunk.length;
+      }
+      if (offset!==bytes.length) throw new Error(`File changed during capture ${path}`);
+      return bytes;
+    };
+    const captured = options.sourceWitness && before.size<=1024n*1024n ? readExactly() : undefined;
+    const input = () => captured ? [captured] : descriptorChunks(descriptor,options.io);
+    const text = utf8(input());
+    unchanged(path, descriptor, before);
+    let source: Iterable<Uint8Array> = input();
+    if (text && before.size <= BigInt(SMALL_TEXT_BYTES)) {
+      const bytes = captured ?? readExactly();
       const original = bytes.toString('utf8');
       let clean = options.gitConfig ? scrubGitConfigText(original) : scrubText(original);
       if (options.json) try {
@@ -148,6 +167,7 @@ export function snapshotFile(store: Pick<Store, 'put'>, path: string, report: Co
     const chunks: string[] = [];
     for (const chunk of contentDefinedChunks(source)) chunks.push(store.put(chunk));
     unchanged(path, descriptor, before);
+    if (captured && options.sourceWitness) options.sourceWitness.sha256=createHash('sha256').update(captured).digest('hex');
     return {kind: 'file', mode: Number(before.mode & 0o777n), chunks};
   } finally { closeSync(descriptor); }
 }

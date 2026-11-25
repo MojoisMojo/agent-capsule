@@ -191,3 +191,17 @@ test('identical metadata cannot validate different captured payloads',()=>{
   expect(corrected.image).not.toBe(first.image);
   expect(f.save().workspaceCache).toBe('hit');
 });
+
+test('recent input is hashed once and the checkpoint retains only the sanitized CAS payload',()=>{
+  const f=fixture(), text='Bearer '+'synthetic-token-'.repeat(16);
+  writeFileSync(f.text,text);
+  const first=f.save(), second=f.save();
+  expect(first.statCache.sourceBytesRead).toBe(Buffer.byteLength(text));
+  expect(second.statCache.sourceBytesRead).toBe(Buffer.byteLength(text));
+  expect(second.workspaceCache).toBe('hit');
+  expect(second.image).toBe(first.image);
+  expect(second.report.count).toBeGreaterThan(0);
+  for (const id of f.store.reachable(first.image)) expect(f.store.get(id).includes(text)).toBe(false);
+  const dir=join(f.store.root,'observations','workspaces');
+  expect(readFileSync(join(dir,readdirSync(dir)[0]),'utf8')).not.toContain(text);
+});

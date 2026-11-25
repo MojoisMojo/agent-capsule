@@ -2,11 +2,11 @@
 // every tree, policy and Git byte; this receipt contains only verification data.
 import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,mkdirSync,lstatSync,readdirSync,readFileSync,realpathSync,renameSync,rmSync,statSync,writeFileSync,type BigIntStats} from 'node:fs';
-import {basename,dirname,join,relative} from 'node:path';
+import {dirname,join} from 'node:path';
 import {hasVerifiedGraph} from './distribution.ts';
 import {fileCaptureRevision,sameFileStat,type CaptureWitness,type StatCacheStats} from './stat-cache.ts';
-import {canonical,type Store} from './store.ts';
-import {snapshotFile} from './file-stream.ts';
+import {type Store} from './store.ts';
+import {hashFile} from './file-stream.ts';
 import type {Image} from './types.ts';
 import {readGitSelection,type workspaceGit} from './tree.ts';
 import {observeWorkspace,type WorkspaceObservation} from './workspace-observation.ts';
@@ -52,11 +52,12 @@ function stateValue(state:BigIntStats) {
   return [state.dev,state.ino,state.mode,state.size,state.nlink,state.ctimeNs,state.mtimeNs].join('/');
 }
 const directoryValue = (state:BigIntStats,names:string[]) => stateValue(state)+'/dir/'+hash(JSON.stringify(names));
-const fileValue = (state:BigIntStats,id:string,redactions:number) => stateValue(state)+'/file/'+id+'/'+redactions;
+const fileValue = (state:BigIntStats, digest:string) => stateValue(state)+'/source/'+digest;
 
 class CapturedWindow implements CaptureWitness {
   private values=new Map<string,string>();
   private readonly cutoff:bigint;
+  private bytes=0n;
   constructor(sinceMs:number) { this.cutoff=BigInt(sinceMs)*1_000_000n; }
   private needs(state:BigIntStats) {
     return this.values.size<32 && (state.mtimeNs>=this.cutoff || state.ctimeNs>=this.cutoff);
@@ -64,8 +65,10 @@ class CapturedWindow implements CaptureWitness {
   directory(path:string,state:BigIntStats,names:string[]) {
     if (this.needs(state)) this.values.set(path,directoryValue(state,names));
   }
-  file(path:string,state:BigIntStats,id:string,redactions:number) {
-    if (this.needs(state)) this.values.set(path,fileValue(state,id,redactions));
+  source(path:string,state:BigIntStats) {
+    if (!this.needs(state) || this.bytes+state.size>1024n*1024n) return;
+    this.bytes+=state.size;
+    return (digest:string) => {this.values.set(path,fileValue(state,digest));};
   }
   proof(paths:string[]):WindowProof|undefined {
     const values=paths.map(path=>this.values.get(path));
@@ -130,12 +133,7 @@ export class WorkspaceCheckpoint {
         io.racy++;
         sourceBytes+=state.size;
         if (sourceBytes>1024n*1024n) return false;
-        const name=basename(path), local=relative(this.cwd,path);
-        const counter={count:0};
-        const file=snapshotFile({put:bytes=>hash(Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength))},
-          path,counter,{json:/\.(json|jsonl|ndjson)$/i.test(name),
-            gitConfig:local.startsWith('.git/') && name.startsWith('config'),expected:state,io});
-        values.push(fileValue(state,hash(canonical(file)),counter.count));
+        values.push(fileValue(state,hashFile(path,state,io)));
       } else return false;
     }
     return hash(JSON.stringify(values))===entry.window.contents;

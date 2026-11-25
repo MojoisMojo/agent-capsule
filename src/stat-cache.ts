@@ -10,7 +10,7 @@ import type { FileNode } from './types.ts';
 const filename = '.source-stat-cache-v1.sqlite';
 const racyWindowNs = 1_000_000_000n;
 // The regression suite binds this fingerprint to the shipped sanitizer, CDC and policy sources.
-export const fileCaptureRevision = 'adcba91a67e508a27662a9e93242d2e0fbd7e262d0f42eabb42fe11511401d9b';
+export const fileCaptureRevision = 'e58445ecb787c6e1cb1c29132289da8cae045d885e9afde09dd61f9c77d0c859';
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const columns = ['dev','ino','size','mtimeNs','ctimeNs','mode'] as const;
 export const sameFileStat = (left: BigIntStats, right: BigIntStats): boolean =>
@@ -50,7 +50,7 @@ function sqliteFailure(error: unknown): boolean {
 
 export interface CaptureWitness {
   directory(path: string, state: BigIntStats, names: string[]): void;
-  file(path: string, state: BigIntStats, id: string, redactions: number): void;
+  source(path:string, state:BigIntStats): ((digest:string)=>void)|undefined;
 }
 
 export class SourceStatCache {
