@@ -19,11 +19,16 @@ export function validateClaudeRow(row:unknown): asserts row is RecordValue {
   if (!record(row) || typeof row.type !== 'string' || typeof row.sessionId !== 'string' || !uuid.test(row.sessionId))
     fail('session envelope');
   if (auxiliary.has(row.type)) return;
-  if (!['user','assistant','attachment'].includes(row.type)) fail('unrecognized history boundary '+row.type);
+  const compact=row.type==='system' && row.subtype==='compact_boundary';
+  if (compact && (row.parentUuid!==null || typeof row.logicalParentUuid!=='string' || !uuid.test(row.logicalParentUuid) ||
+      !record(row.compactMetadata) || !['manual','auto'].includes(String(row.compactMetadata.trigger)))) {
+    fail('invalid compaction boundary');
+  }
+  if (!compact && !['user','assistant','attachment'].includes(row.type)) fail('unrecognized history boundary '+row.type);
   if (typeof row.uuid !== 'string' || !uuid.test(row.uuid) || (row.parentUuid !== null && (typeof row.parentUuid !== 'string' || !uuid.test(row.parentUuid))) ||
       typeof row.cwd !== 'string' || !isAbsolute(row.cwd) || typeof row.version !== 'string' || versionTier('claude',row.version)==='unsupported')
     fail('message identity, workspace or producer version');
-  if (row.type !== 'attachment' && (!record(row.message) || row.message.role !== row.type)) fail('message role');
+  if (!compact && row.type !== 'attachment' && (!record(row.message) || row.message.role !== row.type)) fail('message role');
 }
 
 // A quota rejection has no assistant completion. Only the pinned native
@@ -113,9 +118,10 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
   const db=new DatabaseSync(join(directory,'branches.sqlite'));
   try {
     db.exec('CREATE TABLE nodes(id TEXT PRIMARY KEY,parent TEXT,side INTEGER,row TEXT NOT NULL); BEGIN');
-    const exists=db.prepare('SELECT 1 AS found FROM nodes WHERE id=?');
+    const exists=db.prepare('SELECT side FROM nodes WHERE id=?');
     const insert=db.prepare('INSERT INTO nodes VALUES(?,?,?,?)');
     const quota=new ClaudeRateLimitBoundary();
+    let compactRoot:string|undefined;
     let sessionId:string|undefined, last:string|undefined, queued=false;
     for (const row of rowsFromFile(session)) {
       validateClaudeRow(row);
@@ -124,6 +130,14 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
       if (sessionId!==row.sessionId) fail('mixed session identities');
       if (row.type==='queue-operation') queued=row.operation==='enqueue';
       if (row.uuid===undefined || auxiliary.has(String(row.type))) continue;
+      if (compactRoot && !row.isSidechain) {
+        if (row.type!=='user' || row.isCompactSummary!==true || row.parentUuid!==compactRoot) fail('compaction summary does not continue the new root');
+        compactRoot=undefined;
+      }
+      if (row.type==='system' && row.subtype==='compact_boundary' && !row.isSidechain) {
+        if (exists.get(String(row.logicalParentUuid))?.side!==0) fail('unresolved compaction logical parent');
+        compactRoot=String(row.uuid);last=undefined;
+      }
       if (row.parentUuid!==null && !exists.get(String(row.parentUuid))) fail('unresolved parent');
       insert.run(String(row.uuid),row.parentUuid as string|null,row.isSidechain===true?1:0,JSON.stringify(row));
       if (!row.isSidechain && (row.type==='assistant' || row.type==='user')) last=String(row.uuid);

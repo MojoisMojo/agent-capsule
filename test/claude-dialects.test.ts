@@ -61,3 +61,22 @@ test('Claude numbered reads preserve embedded tabs and colons in a Pi read resul
     .toEqual([{type:'text',text:'a:b\n\tindented'}]);
   expect(translateBuiltinResult(mapping,[{type:'text',text:'unrecognized output'}]).audit.length).toBe(1);
 });
+
+test('legacy MultiEdit projects an ordered group with one result and leaves bytes intact after a missing match',async()=>{
+  const {execFileSync}=await import('node:child_process');
+  const {mkdtempSync,writeFileSync,readFileSync,rmSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');
+  const {join}=await import('node:path');
+  const dir=mkdtempSync(join(tmpdir(),'agent-go-multiedit-')),file=join(dir,'file.txt');
+  try {
+    const run=(last:string)=>{
+      const mapping=translateBuiltinCall('claude','pi','MultiEdit',{file_path:file,edits:[
+        {old_string:'red',new_string:'blue'},{old_string:last,new_string:'green'}]});
+      expect(mapping.calls).toHaveLength(1);
+      execFileSync('/bin/sh',['-c',String(mapping.calls[0].args.command)],{stdio:'pipe'});
+    };
+    writeFileSync(file,'red');expect(()=>run('absent')).toThrow();
+    expect(readFileSync(file,'utf8')).toBe('red');
+    run('blue');expect(readFileSync(file,'utf8')).toBe('green');
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});

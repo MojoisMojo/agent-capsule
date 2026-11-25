@@ -113,3 +113,25 @@ test('only the verified first unanswered request after a native 429 is portable'
     }
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('a manual compact boundary must link to both the old history and the new summary',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'agent-go-compact-'));
+  try{
+    const cwd=join(dir,'project');mkdirSync(cwd);
+    const rows=checkpoint(cwd),original=rows.at(-1)!;
+    const boundary={...rows[1],type:'system',subtype:'compact_boundary',uuid:randomUUID(),parentUuid:null,
+      logicalParentUuid:original.uuid,compactMetadata:{trigger:'manual'}};
+    const summary={...rows[1],uuid:randomUUID(),parentUuid:boundary.uuid,isCompactSummary:true};
+    const nextRequest={...rows[4],id:randomUUID()};
+    const end={...original,uuid:randomUUID(),parentUuid:summary.uuid,requestRef:nextRequest.id,message:{...(original.message as RecordValue),id:'compacted-response'}};
+    const store=new Store(join(dir,'store')),session=join(dir,'log.jsonl');
+    const put=(tail:RecordValue[])=>writeFileSync(session,[...rows,...tail].map(x=>JSON.stringify(x)+'\n').join(''));
+    const opts={session,workspace:cwd,harness:'claude' as const,statCache:false,ref:'compact'};
+    put([boundary,summary,nextRequest,end]);const saved=save(store,opts);
+    for(const invalid of [
+      [{...boundary,logicalParentUuid:randomUUID()},summary,nextRequest,end],
+      [boundary,{...summary,isCompactSummary:false},nextRequest,end],
+      [{...boundary,subtype:'unknown_barrier'},summary,nextRequest,end],
+    ]){put(invalid);expect(()=>save(store,opts)).toThrow();expect(store.resolve('compact')).toBe(saved.image);}
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});

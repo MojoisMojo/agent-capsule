@@ -247,6 +247,44 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
   if(source==='claude' || target==='claude'){
     const describe='Historical source tool retained in the archive. Inspect the receiver tool declarations before continuing.';
     if(source==='claude'){
+      const historyShell=(command:string,reason:string)=>{
+        mapping.audit.push(reason);
+        return target==='codex'?emit('exec_command',{cmd:command},'claude-history'):
+          emit('bash',{command,...(target==='dsh'?{description:'Imported Claude operation'}:{})},'claude-history');
+      };
+      if(name==='MultiEdit'){
+        keys(args,['file_path','edits']);
+        const path=string(args,'file_path');
+        if(!Array.isArray(args.edits)||!args.edits.length)throw new Error('Invalid historical MultiEdit.edits');
+        const edits=args.edits.map(change=>{
+          if(!object(change))throw new Error('Invalid historical MultiEdit replacement');
+          keys(change,['old_string','new_string','replace_all']);
+          return {old_string:matchingText(change,'old_string'),new_string:string(change,'new_string',true),
+            replace_all:optionalBoolean(change,'replace_all')??false};
+        });
+        return historyShell(argvCommand(['node','-e',DSH_EDIT_PROGRAM,'--',JSON.stringify({path,edits})]),
+          'Ordered literal edits share one historical result. All matches must succeed before publishing a replacement.');
+      }
+      if(name==='LS'){
+        keys(args,['path','ignore']);
+        if(args.ignore!==undefined && (!Array.isArray(args.ignore)||args.ignore.length))
+          return unavailable(mapping,args,'Source-specific directory exclusion patterns require a new target listing.');
+        return historyShell(argvCommand(['ls','-A','--',string(args,'path')]),'Basic directory listing uses native foreground shell. Original output is retained.');
+      }
+      if(name==='Grep'){
+        if(Object.keys(args).some(k=>!['pattern','path','glob','type','output_mode','-n','-i','multiline'].includes(k)))
+          return unavailable(mapping,args,'Source-specific context or output clipping requires a native re-read.');
+        const mode=args.output_mode??'files_with_matches';
+        if(!['content','count','files_with_matches'].includes(String(mode)))throw new Error('Invalid Claude Grep.output_mode');
+        const flags=mode==='count'?['--count']:mode==='files_with_matches'?['--files-with-matches']:[];
+        if(optionalBoolean(args,'-n') || (mode==='content' && args['-n']===undefined))flags.push('--line-number');
+        if(optionalBoolean(args,'-i'))flags.push('--ignore-case');
+        if(optionalBoolean(args,'multiline'))flags.push('--multiline','--multiline-dotall');
+        if(args.glob!==undefined)flags.push('--glob',string(args,'glob'));
+        if(args.type!==undefined)flags.push('--type',string(args,'type'));
+        return historyShell(argvCommand(['rg',...flags,'-e',string(args,'pattern'),'--',optionalString(args,'path')??'.']),
+          'Preserved the Claude Grep output mode in a historical ripgrep invocation. Original clipping and result remain visible.');
+      }
       if(name==='TodoWrite'){
         if(!Array.isArray(args.todos)) throw new Error('Invalid Claude todo list');
         return {...unavailable(mapping,args,'Task progress follows as captured history.'),category:'stateful',
@@ -270,11 +308,6 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
         keys(args,['command','description','timeout','run_in_background','dangerouslyDisableSandbox']);
         delete normalized.run_in_background;delete normalized.dangerouslyDisableSandbox;delete normalized.timeout;
         if (args.timeout!==undefined) normalized.timeoutMs=optionalNumber(args,'timeout')!;
-      }
-      if(name==='Grep'){
-        if(Object.keys(args).some(k=>!['pattern','path','glob'].includes(k)))return unavailable(mapping,args,'This grep projection uses source-specific output or filtering options.');
-        delete normalized.glob;
-        if(args.glob!==undefined)normalized.include=args.glob;
       }
       if(name==='Edit')keys(args,['file_path','old_string','new_string','replace_all']);
       if(name==='Write')keys(args,['file_path','content']);

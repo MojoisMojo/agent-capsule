@@ -57,20 +57,22 @@ try {
     const lfCount = sample.split('\\n').length - 1 - crlfCount;
     const useCrlf = crlfCount > lfCount;
     const normalize = text => text.replaceAll('\\r\\n','\\n');
-    const content = normalize(raw);
-    const oldText = normalize(input.old_string);
-    const newText = normalize(input.new_string);
-    if (!oldText.length) throw new Error('FS_EDIT_NOT_FOUND');
-    let count = 0;
-    for (let cursor=0;;) {
-        const found = content.indexOf(oldText,cursor);
-        if (found<0) break;
-        count++;
-        cursor=found+oldText.length;
+    let edited = normalize(raw);
+    for (const change of input.edits ?? [input]) {
+        const oldText = normalize(change.old_string);
+        const newText = normalize(change.new_string);
+        if (!oldText.length) throw new Error('FS_EDIT_NOT_FOUND');
+        let count = 0;
+        for (let cursor=0;;) {
+            const found = edited.indexOf(oldText,cursor);
+            if (found<0) break;
+            count++;
+            cursor=found+oldText.length;
+        }
+        if (!count) throw new Error('FS_EDIT_NOT_FOUND');
+        if (!change.replace_all && count>1) throw new Error('FS_AMBIGUOUS_EDIT');
+        edited = edited.split(oldText).join(newText);
     }
-    if (!count) throw new Error('FS_EDIT_NOT_FOUND');
-    if (!input.replace_all && count>1) throw new Error('FS_AMBIGUOUS_EDIT');
-    const edited = content.split(oldText).join(newText);
     const output = useCrlf ? normalize(edited).split('\\n').join('\\r\\n') : edited;
     temporary = path.join(path.dirname(file), '.agent-go-edit-' + randomUUID() + '.tmp');
     fs.writeFileSync(temporary,output,{flag:'wx',mode:Number(before.mode & 511n)});

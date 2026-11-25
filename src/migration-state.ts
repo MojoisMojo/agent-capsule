@@ -18,23 +18,55 @@ function todoList(value: Json): MigrationTodo[] {
   });
 }
 
-/** The selected prompt view already excludes abandoned Claude branches. Commit
- * a legacy TodoWrite snapshot only after its matching successful result. */
-export function claudeTodoState(messages: Iterable<RecordValue>): MigrationState {
-  const state: MigrationState = {version:1,todos:null};
-  const pending = new Map<string,Json>();
-  for (const message of messages) {
-    if (message.role==='assistant' && Array.isArray(message.content)) {
-      for (const block of message.content as RecordValue[]) {
-        if (block.type==='toolCall' && block.name==='TodoWrite' && typeof block.id==='string') {
-          pending.set(block.id,(block.arguments as RecordValue).todos);
-        }
+/** Join native task receipts to the effective branch by tool ID. A visible
+ * successful result is required before native task state can change. */
+export function claudeTodoState(messages:Iterable<RecordValue>, native?:()=>Iterable<RecordValue>):MigrationState {
+  const state:MigrationState={version:1,todos:null};
+  const receipts=new Map<string,RecordValue>();
+  if(native)for(const row of native()){
+    const result=row.toolUseResult as RecordValue|undefined;
+    const msg=row.message as RecordValue|undefined;
+    if(row.type!=='user'||row.isSidechain||!result||typeof result!=='object'||(!result.task&&!result.taskId)||!Array.isArray(msg?.content))continue;
+    const blocks=msg.content as RecordValue[];
+    if(blocks.length===1 && blocks[0].type==='tool_result' && typeof blocks[0].tool_use_id==='string' && !blocks[0].is_error)
+      receipts.set(blocks[0].tool_use_id,result);
+  }
+  const tasks=new Map<string,MigrationTodo>();
+  const pending=new Map<string,{name:string;args:RecordValue}>();
+  let taskList=false;
+  for(const message of messages){
+    if(message.role==='assistant' && Array.isArray(message.content)){
+      for(const block of message.content as RecordValue[]) {
+        if(block.type==='toolCall' && typeof block.id==='string' && typeof block.name==='string' &&
+            ['TodoWrite','TaskCreate','TaskUpdate'].includes(block.name))
+          pending.set(block.id,{name:block.name,args:block.arguments as RecordValue});
       }
-    } else if (message.role==='toolResult' && typeof message.toolCallId==='string' && pending.has(message.toolCallId)) {
-      if (!message.isError) state.todos=todoList(pending.get(message.toolCallId)!);
-      pending.delete(message.toolCallId);
+    }else if(message.role==='toolResult' && typeof message.toolCallId==='string'){
+      const id=message.toolCallId, call=pending.get(id);
+      pending.delete(id);
+      if(!call || message.isError)continue;
+      const result=receipts.get(id);
+      if(call.name==='TodoWrite'){
+        state.todos=todoList(call.args.todos);taskList=false;
+      }else if(call.name==='TaskCreate'){
+        const task=result?.task as RecordValue|undefined;
+        if(task && typeof task.id==='string' && typeof task.subject==='string' && task.subject===call.args.subject){
+          tasks.set(task.id,{content:task.subject,status:'pending'});taskList=true;
+        }
+      }else if(result?.success===true && typeof result.taskId==='string' && result.taskId===call.args.taskId){
+        const current=tasks.get(result.taskId);
+        if(!current || !Array.isArray(result.updatedFields))continue;
+        if(result.updatedFields.includes('subject') && typeof call.args.subject==='string')current.content=call.args.subject;
+        const change=result.statusChange as RecordValue|undefined;
+        if(result.updatedFields.includes('status') && change?.to===call.args.status){
+          if(change?.to==='deleted')tasks.delete(result.taskId);
+          else if(change && ['pending','in_progress','completed'].includes(String(change.to)))current.status=change.to as MigrationTodo['status'];
+        }
+        taskList=true;
+      }
     }
   }
+  if(taskList)state.todos=[...tasks].map(([id,task])=>({content:'#'+id+' '+task.content,status:task.status}));
   return state;
 }
 

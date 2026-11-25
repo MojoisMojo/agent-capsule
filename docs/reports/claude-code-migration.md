@@ -73,3 +73,9 @@ agent-go migrate --to dsh --into ../dsh-recovery
 ```
 
 In this profile `ToolSearch` resolved the legacy `TodoWrite` under the CLI's task-tool configuration. The visible successful update had one completed item and one pending item. Each target received both statuses. The migration operations produced no provider requests.
+
+## Manual compaction and the native task list
+
+In the official CLI, an explicit `/compact` ran two loopback Messages requests. The transcript added a system row with subtype `compact_boundary`, a null physical parent and a `logicalParentUuid` pointing to the previous history. The next main-chain user row had `isCompactSummary=true` and referenced the boundary as its parent. A later turn emitted a new request archive. The reader checks the old logical parent and incoming summary link. It projects the effective post-compaction request from its archive. In the paired experiment, the first requests on the in-place and relocated branches each contained three messages. All nine top-level fields apart from installation metadata matched after mapping the declared roots.
+
+Under the native task profile, ToolSearch advertised TaskCreate and TaskUpdate. Tool results carried a structured task ID and subject for creation, and an acknowledged ID, updated fields and status change for an update. The converter joins these receipts to successful calls in the selected prompt view. It carries task numbers as labels and keeps the last confirmed status. A real two-task fixture created task 1, completed it, created task 2, then received HTTP 429. The three receivers recovered `#1` completed and `#2` pending, continued the pending work and passed the combined file test.

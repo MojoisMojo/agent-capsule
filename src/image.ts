@@ -457,7 +457,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const requestedId = attached ? randomUUID() : image.branch ?? sourceId;
   const sessionId = harness === 'codex' || harness === 'claude' ? codexId(requestedId) : requestedId;
   const crossHarness = harness !== image.harness;
-  const state = !crossHarness ? undefined : image.harness==='claude' ? claudeTodoState(messages()) : foldMigrationState(nativeRows,image.harness,image.leafId);
+  const state = !crossHarness ? undefined : image.harness==='claude' ? claudeTodoState(messages(),nativeRows) : foldMigrationState(nativeRows,image.harness,image.leafId);
   const handoff: ToolHandoff | undefined = crossHarness ? {
     version:1,sourceHarness:image.harness,targetHarness:harness,workspace:cwd,
     rewriteBuiltins:options.rewriteBuiltins!==false,availableTargetTools:targetBuiltinTools(harness,options.availableTargetTools),
