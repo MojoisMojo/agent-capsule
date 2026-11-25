@@ -89,8 +89,8 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
     add(id);
     return store.json<T>(id);
   };
-  const view = (id: string) => {
-    if (known('view', id) !== undefined) return;
+  const view = (id: string, inherited?: ReadonlySet<string>) => {
+    if (inherited ? inherited.has(id) || roles.get('view')?.has(id) : known('view', id) !== undefined) return;
     verified(id);
     validateViewStream(fileBuffers(store.objectPath(id)));
     remember('view', id);
@@ -183,7 +183,15 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
     }
     view(image.view.header);
     view(image.view.model);
-    for (const message of image.view.messages) view(message);
+    // An unmodified prefix of a long conversation often consists entirely of
+    // typed view objects inherited from the parent. Resolve each bounded page
+    // against that parent's lineage, then validate new entries individually.
+    for (let i = 0; i < image.view.messages.length; i += 512) {
+      const page = image.view.messages.slice(i, i + 512);
+      for (const id of page) assertHash(id);
+      const inherited = base && seal?.inheritedRoleIds(base.root, 'view', page);
+      for (const id of page) view(id, inherited);
+    }
     // v1 also admits segments split inside a JSON row. Those require the
     // original continuous decoder; newly emitted segments end on a record.
     const nativeRoles = image.native.map((_,i) => image.harness + (i ? '-tail' : '-head'));

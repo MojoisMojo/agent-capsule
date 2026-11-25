@@ -110,3 +110,25 @@ test('moving a verified subtree rechecks links at the new position and sibling d
   expect([...graph.ids(a)].sort()).toEqual(expected);
   expect([...sibling.ids(a)]).toEqual([]);
 });
+
+test('paged view admission uses only roles in the proposed parent ancestry', () => {
+  const f = fixture(), store = f.source;
+  const seed = store.image(f.first);
+  const messages = Array.from({length: 520}, (_, i) => store.putJson({role: 'user', content: 'turn ' + i}));
+  function child(parent: string, ids: string[]) {
+    return store.putJson({...seed, parent, view: {...seed.view, messages: ids}});
+  }
+  const parent = child(f.first, messages);
+  verifiedGraph(store, parent);
+  const siblingMessage = store.putJson({role: 'user', content: 'only on sibling'});
+  verifiedGraph(store, child(f.first, [siblingMessage]));
+  const next = child(parent, [...messages, siblingMessage, messages[0]]);
+  const graph = verifiedGraph(store, next);
+  expect([...graph.ids(parent)].sort()).toEqual([next, siblingMessage].sort());
+  // The base has this valid file chunk, but its bytes have never passed the
+  // JSON view validator. Place it beyond the first page.
+  const malformed = child(parent, [...messages, f.blob]);
+  expect(() => verifiedGraph(store, malformed)).toThrow();
+  expect(hasVerifiedGraph(store, malformed)).toBe(false);
+  expect(verifiedGraph(store, parent).has(siblingMessage)).toBe(false);
+});

@@ -81,6 +81,20 @@ export class SealReader {
   role(base: string | undefined, kind: string, id: string): string | undefined {
     return base ? this.roleIn.get(base, kind, id)?.value as string | undefined : undefined;
   }
+  /** An admitted role belongs to a particular image ancestry. A file or a
+   * message validated on another branch cannot stand in for this lookup. */
+  inheritedRoleIds(base: string, kind: string, ids: readonly string[]): Set<string> {
+    const result = new Set<string>();
+    // The caller bounds each page. Keep the query below SQLite's minimum
+    // supported parameter limit, including base and kind.
+    if (ids.length > 512) throw new Error('Graph role lookup exceeds page size');
+    if (!ids.length) return result;
+    const placeholders = ids.map(() => '?').join(',');
+    const query = this.db.prepare(hierarchy + ' SELECT r.id FROM chain c JOIN roles r ON r.root=c.id' +
+      ' WHERE r.role=? AND r.id IN (' + placeholders + ')');
+    for (const row of query.all(base, kind, ...ids)) result.add(String(row.id));
+    return result;
+  }
   graph(root: string): VerifiedGraph | undefined {
     const result = this.size.get(root);
     if (!result) return;
@@ -195,13 +209,17 @@ export function inspectGraphSeal(root: string) {
     return {status:'invalid',bytes:0,objects:0,errors:[String(error)]};
   }
 }
+// Keep chunk payloads in an append-ordered rowid table. The separate compact
+// (id,n) index supplies lookup order without interleaving new BLOB pages with
+// the payloads of unrelated old objects. Legacy WITHOUT ROWID stores accept
+// the same queries and retain their existing layout.
 const schema = `
   CREATE TABLE IF NOT EXISTS roots(id TEXT PRIMARY KEY,base TEXT,count INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS members(root TEXT,id TEXT,PRIMARY KEY(root,id)) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS roles(root TEXT,role TEXT,id TEXT,value TEXT,PRIMARY KEY(root,role,id)) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS role_id ON roles(role,id);
   CREATE TABLE IF NOT EXISTS blobs(id TEXT PRIMARY KEY,stamp TEXT NOT NULL);
-  CREATE TABLE IF NOT EXISTS bytes(id TEXT,n INTEGER,data BLOB NOT NULL,PRIMARY KEY(id,n)) WITHOUT ROWID;`;
+  CREATE TABLE IF NOT EXISTS bytes(id TEXT,n INTEGER,data BLOB NOT NULL,PRIMARY KEY(id,n));`;
 
 /** Serialized independently of ref CAS. A crash between SQLite commit and the
  * stamp rename leaves an unusable proof; the next call revalidates loose data. */
