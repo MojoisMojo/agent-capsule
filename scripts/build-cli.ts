@@ -5,7 +5,8 @@ const root = join(import.meta.dir, '..');
 const lib = join(root, 'lib');
 const result = await Bun.build({
   root, entrypoints: [join(root, 'src/cli.ts')], target: 'node', format: 'esm',
-  external: ['libsql', '@anthropic-ai/sandbox-runtime'], minify: false,
+  // Resolve shipped dependencies next to the installed package and its licenses.
+  packages: 'external', minify: false,
 });
 if (!result.success) throw new AggregateError(result.logs, 'Could not build the standalone CLI');
 const javascript = (await result.outputs[0].text()).replace(/^#![^\n]*\n/, '')
