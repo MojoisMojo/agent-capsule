@@ -205,6 +205,7 @@ test('darwin-arm64 validator rejects x64 host or binary impersonation, Rosetta t
     expect(() => validateDarwinArm64(p, r, root)).toThrow(expectedMsg);
   };
 
+  reject((_r,p) => { p.sourceRevision='0'.repeat(40); }, 'source revision');
   reject(r => { r.host.processArch = 'x64'; }, 'cannot impersonate arm64');
   reject(r => { r.host.unameMachine = 'x86_64'; }, 'cannot impersonate arm64');
   reject(r => { r.host.rosettaTranslated = true; }, 'Rosetta-translated');

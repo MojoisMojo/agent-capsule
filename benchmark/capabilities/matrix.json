@@ -152,7 +152,8 @@
     },
     "darwinArm64": {
       "path": "benchmark/capabilities/darwin-arm64.json",
-      "sha256": "12eb1d73b909a9f3574e5aea4c4a028659fac9b834b2a49f4db5f23ce8ff2acb"
+      "sha256": "12eb1d73b909a9f3574e5aea4c4a028659fac9b834b2a49f4db5f23ce8ff2acb",
+      "sourceRevision": "4e9cdcf2320f30f84490792156ccd3a50126134a"
     }
   },
   "harnesses": [
@@ -801,7 +802,9 @@
       "x64->arm64",
       "arm64->arm64",
       "arm64->x64"
-    ]
+    ],
+    "status": "historical-source",
+    "sourceRevision": "4e9cdcf2320f30f84490792156ccd3a50126134a"
   },
   "historicalNativeCodingRoutes": [
     {

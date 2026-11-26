@@ -44,7 +44,7 @@ Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Li
 
 ### 四宿主编码与工作流分享
 
-十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法；Apple Silicon (macOS arm64) 实机另行完成十六方向全覆盖原生工具 Replay（16/16）及 12/12 `.capsule` 静态 Hub 挂载。付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 [candidateReplay](../benchmark/capabilities/candidate-replay.json) · [fourHostCoding](../benchmark/capabilities/four-harness-coding.json) · [sprintPackage](../benchmark/capabilities/sprint-package.json) · [darwinArm64](../benchmark/capabilities/darwin-arm64.json)
+十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法；Apple Silicon (macOS arm64) 实机在源码快照 `4e9cdcf` 另行完成十六方向全覆盖原生工具 Replay（16/16）及 12/12 `.capsule` 静态 Hub 挂载。付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 [candidateReplay](../benchmark/capabilities/candidate-replay.json) · [fourHostCoding](../benchmark/capabilities/four-harness-coding.json) · [sprintPackage](../benchmark/capabilities/sprint-package.json) · [darwinArm64](../benchmark/capabilities/darwin-arm64.json)
 
 ### 1 GiB 冷暖成本
 

@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { fileDigests } from './release-check.ts';
+import {darwinArm64Revision,historicalDigests,historicalJson} from './historical-digests.ts';
 
 const hosts = ['pi', 'dsh', 'codex', 'claude'] as const;
 const hex64 = /^[a-f0-9]{64}$/;
@@ -38,8 +36,10 @@ export function validateDarwinArm64(profile: any, report: any, root: string) {
     assertDigest(entry.sha256, `binaries.${binKey}.sha256`);
   }
 
-  // 2. Live source & reproducible agent-capsule-1.0.0.tgz seal (sourceDrift === false)
-  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  // 2. Collection-time source & reproducible agent-capsule-1.0.0.tgz seal (sourceDrift === false)
+  assert.equal(profile.sourceRevision,darwinArm64Revision,'Incorrect physical arm64 source revision');
+  assert.equal(profile.status,'historical-source');
+  const pkg=historicalJson(root,darwinArm64Revision,'package.json');
   assert.equal(pkg.name, 'agent-capsule');
   assert.equal(report.packageName, pkg.name);
   assert.equal(report.packageVersion, pkg.version);
@@ -50,17 +50,11 @@ export function validateDarwinArm64(profile: any, report: any, root: string) {
     'Two independent clean-tree npm pack builds must produce identical SHA-256',
   );
 
-  const liveFiles = fileDigests(root, ['package.json', ...pkg.files, 'integrations/dsh/README.md']);
-  const liveInputs = fileDigests(root, [
-    'integrations',
-    'scripts/build.ts',
-    'scripts/build-cli.ts',
-    'scripts/build-capture.ts',
-    'bun.lock',
-    'docs/product/hub',
-  ]);
-  const sourceDrift = !isDeepStrictEqual(liveFiles, report.files) || !isDeepStrictEqual(liveInputs, report.buildAndHubFiles);
-  assert.equal(sourceDrift, false, 'Live Capsule package files, build inputs, or Hub starters drifted from darwin-arm64 receipt');
+  const archived=historicalDigests(root,darwinArm64Revision,[...Object.keys(report.files),...Object.keys(report.buildAndHubFiles)]);
+  const drift=(files:Record<string,string>)=>Object.entries(files).some(([key,hash])=>archived.get(key)!==hash);
+  const seal=historicalJson(root,darwinArm64Revision,'benchmark/capabilities/darwin-arm64.json');
+  const sourceDrift=drift(report.files)||drift(report.buildAndHubFiles)||!isDeepStrictEqual(report.files,seal.files)||!isDeepStrictEqual(report.buildAndHubFiles,seal.buildAndHubFiles);
+  assert.equal(sourceDrift,false,'Physical arm64 build inputs drifted from the collection snapshot');
 
   // 3. Isolated Node 22, Node 24, and Bun tarball installations (source tree deleted)
   assert.equal(report.standaloneInstalls?.length, 3, 'Expected Node 22, Node 24, and Bun standalone tarball installs');
@@ -112,7 +106,7 @@ export function validateDarwinArm64(profile: any, report: any, root: string) {
   assert.equal(seenPairs.size, 16);
 
   // 5. Capsule Hub 3 starters x 4 harnesses = 12 attachments via cap open
-  const hub = JSON.parse(readFileSync(join(root, 'docs/product/hub/index.json'), 'utf8'));
+  const hub = historicalJson(root,darwinArm64Revision,'docs/product/hub/index.json');
   assert.equal(hub.format, 'capsule/static-hub/1');
   assert.equal(report.hubAttachments?.length, 12);
   const expectedHub = new Set(hub.refs.flatMap((r: any) => hosts.map(t => `${r.name}>${t}`)));

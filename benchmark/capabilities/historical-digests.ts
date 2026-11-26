@@ -39,3 +39,9 @@ export function historicalDigests(root: string, revision: string, files: string[
   }
   return snapshot;
 }
+
+export const darwinArm64Revision='4e9cdcf2320f30f84490792156ccd3a50126134a';
+export function historicalJson(root:string,revision:string,path:string){
+  historicalDigests(root,revision,[path]);
+  return JSON.parse(execFileSync('git',['-C',root,'show',revision+':'+path],{encoding:'utf8'}));
+}

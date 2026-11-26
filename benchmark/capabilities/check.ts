@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve, relative, isAbsolute } from 'node:path';
-import {historicalDigests} from './historical-digests.ts';
+import {darwinArm64Revision,historicalDigests} from './historical-digests.ts';
 import {validateDomainEvidence,officeProfile,personalProfile} from './domain-check.ts';
 import {validatePatchEvidence} from '../codex/patch-check.ts';
 import {validateMentorEvidence} from './mentor-check.ts';
@@ -216,7 +216,10 @@ export function validateMatrix(matrix: any, root = project) {
   }
   reports.sprintValidation = validateSprint(matrix,reports,root);
   validateSchemaPlatform(matrix.schemaPlatform,reports.schemaPlatform,root);
-  if (matrix.darwinArm64) {
+  assert(matrix.darwinArm64 && matrix.evidence.darwinArm64,'Missing physical arm64 snapshot');
+  {
+    assert.equal(matrix.evidence.darwinArm64.sourceRevision,darwinArm64Revision);
+    assert.equal(matrix.evidence.darwinArm64.sha256,historicalDigests(root,darwinArm64Revision,[matrix.evidence.darwinArm64.path]).get(matrix.evidence.darwinArm64.path));
     reports.darwinArm64Validation = validateDarwinArm64(matrix.darwinArm64, reports.darwinArm64, root);
   }
   return reports;
@@ -633,7 +636,7 @@ ${table(['历史 Context-Bench 方向', 'Replay迁移检查', 'Live迁移检查'
 
 ### 四宿主编码与工作流分享
 
-十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法；${arm64 ? 'Apple Silicon (macOS arm64) 实机另行完成十六方向全覆盖原生工具 Replay（16/16）及 12/12 `.capsule` 静态 Hub 挂载。' : ''}付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 ${sources(['candidateReplay','fourHostCoding','sprintPackage',...(arm64?['darwinArm64']:[])])}
+十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法；${arm64 ? 'Apple Silicon (macOS arm64) 实机在源码快照 `4e9cdcf` 另行完成十六方向全覆盖原生工具 Replay（16/16）及 12/12 `.capsule` 静态 Hub 挂载。' : ''}付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 ${sources(['candidateReplay','fourHostCoding','sprintPackage',...(arm64?['darwinArm64']:[])])}
 
 ### 1 GiB 冷暖成本
 
@@ -719,5 +722,5 @@ if (import.meta.main) {
   else assert.equal(readFileSync(output, 'utf8'), generated, 'Regenerate docs/MIGRATION-MATRIX.md with --write');
   const activeDrift = reports.darwinArm64Validation ? reports.darwinArm64Validation.sourceDrift : reports.sprintValidation.sourceDrift;
   const activePkg = reports.darwinArm64?.archiveSha256 ?? reports.sprintPackage.archiveSha256;
-  console.log(JSON.stringify({valid: true, routes: matrix.routes.length, nativeCodingRoutes:matrix.nativeCodingRoutes.length, darwinArm64Routes: reports.darwinArm64?.nativeCoding?.routes?.length ?? 0, crossOSContinuations:reports.heterogeneousOS.routes.length, sourceDrift:activeDrift, measuredPackage:activePkg, scenarios: matrix.scenarios.length, dimensions: matrix.dimensions.length, evidence: Object.keys(matrix.evidence).length}));
+  console.log(JSON.stringify({valid: true, routes: matrix.routes.length, nativeCodingRoutes:matrix.nativeCodingRoutes.length, darwinArm64Routes: reports.darwinArm64?.nativeCoding?.routes?.length ?? 0, crossOSContinuations:reports.heterogeneousOS.routes.length, sourceDrift:activeDrift, measuredPackage:activePkg,measuredSourceRevision:darwinArm64Revision, scenarios: matrix.scenarios.length, dimensions: matrix.dimensions.length, evidence: Object.keys(matrix.evidence).length}));
 }
