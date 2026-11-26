@@ -10,7 +10,7 @@ import type { FileNode } from './types.ts';
 const filename = '.source-stat-cache-v1.sqlite';
 const racyWindowNs = 1_000_000_000n;
 // The regression suite binds this fingerprint to the shipped sanitizer, CDC and policy sources.
-export const fileCaptureRevision = 'e58445ecb787c6e1cb1c29132289da8cae045d885e9afde09dd61f9c77d0c859';
+export const fileCaptureRevision = '2a6c510658b19b75418dbf5349c349f4da63fc8ed03fca04b09f1e6447f2b4a9';
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const columns = ['dev','ino','size','mtimeNs','ctimeNs','mode'] as const;
 export const sameFileStat = (left: BigIntStats, right: BigIntStats): boolean =>

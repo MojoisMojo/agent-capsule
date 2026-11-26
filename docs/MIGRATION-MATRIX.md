@@ -1,6 +1,6 @@
 # Capsule (`agent-capsule`) 迁移能力矩阵
 
-证据日期为 2026-11-26。当前 `agent-capsule-1.0.0.tgz` 双次洁净树构建 SHA-256 为 `1ac40f44e826174122e7dad7436eee7c96c511b72dc743e1e4a653cf466d320e`。1.0.0 双系统 x64 分发实测发行包 SHA-256 为 `b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
+证据日期为 2026-11-26。当前 `agent-capsule-1.0.0.tgz` 双次洁净树构建 SHA-256 为 `a753337c533e766a439ffaa6d260ee34bfa8c2617442a493cad0f870db4b33d4`。1.0.0 双系统 x64 分发实测发行包 SHA-256 为 `b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
 
 每个单元列出实际测过的场景、方向和操作。迁移命令独立统计模型调用；Replay 由脚本生成响应，Live 由外部模型续写。工具续写单元同时检查目标宿主实际执行的调用。
 
@@ -54,7 +54,7 @@ Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Li
 | --- | --- | --- | --- | --- |
 | darwin-x64 | 90.29 | 293.04 | 763.26 | 0 |
 | linux-x64 | 87.91 | 211.97 | 498.79 | 0 |
-| darwin-arm64 | 32.26 | 15.20 | 166.89 | 0 |
+| darwin-arm64 | 30.71 | 12.95 | 159.91 | 0 |
 
 ### 历史三方原生编码与接力
 
@@ -89,7 +89,7 @@ x64与arm64记录源和目标各自的实际架构。原生二进制、解释器
 
 | 平台 | 观察层次 | 实测内容 |
 |---|---|---|
-| macOS arm64 | 物理实机运行 | Apple Silicon 实机双次可复现构建 `agent-capsule-1.0.0.tgz`（`1ac40f44e826…`），隔离安装于 Node 22/24 与 Bun（删除解包源码树），通过四宿主 16/16 原生工具回环 Replay、Pi/DSH `/cap` 插件、12/12 Hub `.capsule` 挂载、`x64 ↔ arm64` 对象图互通与 1 GiB 热缓存门禁。 |
+| macOS arm64 | 物理实机运行 | Apple Silicon 实机双次可复现构建 `agent-capsule-1.0.0.tgz`（`a753337c533e…`），隔离安装于 Node 22/24 与 Bun（删除解包源码树），通过四宿主 16/16 原生工具回环 Replay、Pi/DSH `/cap` 插件、12/12 Hub `.capsule` 挂载、`x64 ↔ arm64` 对象图互通与 1 GiB 热缓存门禁。 |
 | Linux arm64 | 模拟执行 CLI | x64 主机的 QEMU 10.0.13 与 srt 内运行 AArch64 Node 22.3、Node 24.22.3 和 Bun 1.4.4，三套均保存 Codex、恢复三种目标并校验工作文件，通过 fsck 后从 SQLite 副本修复缺失对象。 |
 | macOS / Linux x64 | 物理运行 | 前文的真实宿主与跨机续写归属于各自冻结版本。 |
 

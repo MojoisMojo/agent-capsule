@@ -1,8 +1,8 @@
 import {spawn} from 'node:child_process';
-import {mkdtempSync, readdirSync, realpathSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, readdirSync, realpathSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join, resolve} from 'node:path';
-import {runSandboxed} from '../src/sandbox.ts';
+import {dirname, join, resolve} from 'node:path';
+import {runSandboxed, sandboxToolPath} from '../src/sandbox.ts';
 
 const root=resolve(import.meta.dir,'..');
 // These trusted coordinators establish a separate sandbox for each program.
@@ -16,6 +16,19 @@ for(const name of ['AGENT_GO_PI_RUNTIME','AGENT_GO_DSH_RUNTIME','AGENT_GO_NODE24
   env[name]=resolve(process.env[name]!);
   runtimes.push(env[name]);
 }
+const nodeExecutable=env.AGENT_GO_NODE24??Bun.which('node');
+const toolDirs:string[]=[];
+if(nodeExecutable){
+  const resolvedNode=existsSync(nodeExecutable)?realpathSync(nodeExecutable):resolve(nodeExecutable);
+  toolDirs.push(dirname(resolve(nodeExecutable)));
+  runtimes.push(dirname(resolve(nodeExecutable)),dirname(resolvedNode));
+  if(resolvedNode.startsWith('/opt/homebrew/')||nodeExecutable.startsWith('/opt/homebrew/')){
+    for(const brewDir of ['/opt/homebrew/bin','/opt/homebrew/opt','/opt/homebrew/Cellar','/opt/homebrew/etc/openssl@3']){
+      if(existsSync(brewDir))runtimes.push(brewDir);
+    }
+  }
+}
+env.PATH=sandboxToolPath(toolDirs);
 try{
   const result=await runSandboxed({argv:[process.execPath,'--no-env-file','test',...files.map(name=>join(root,'test',name))],
     cwd:directory,read:[root,directory,...runtimes],write:[directory],localNetwork:true,unixSockets:[directory],env,timeoutMs:600000});

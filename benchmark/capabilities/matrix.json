@@ -152,7 +152,7 @@
     },
     "darwinArm64": {
       "path": "benchmark/capabilities/darwin-arm64.json",
-      "sha256": "862a7b8b7b180ddec44b67f991c0b4957dc4dd528ccd7e97f18704e1845b7a71"
+      "sha256": "12eb1d73b909a9f3574e5aea4c4a028659fac9b834b2a49f4db5f23ce8ff2acb"
     }
   },
   "harnesses": [

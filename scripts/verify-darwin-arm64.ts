@@ -147,12 +147,15 @@ try {
     mkdirSync(outPack, { recursive: true });
     const copyList = new Set<string>([
       'src', 'integrations', 'scripts/build.ts', 'scripts/build-cli.ts', 'scripts/build-capture.ts',
-      'package.json', 'bun.lock', ...pkg.files.filter((f: string) => f !== 'lib'),
+      'package.json', 'bun.lock', ...pkg.files,
     ]);
     for (const item of copyList) {
       const dst = join(tree, item);
       mkdirSync(dirname(dst), { recursive: true });
       cpSync(join(project, item), dst, { recursive: true });
+    }
+    for (const jsEntry of ['cli.js', 'pi.js', 'dsh.js', 'capture-worker.js', 'projection-pi.js', 'projection-dsh.js']) {
+      rmSync(join(tree, 'lib', jsEntry), { force: true });
     }
     symlinkSync(join(project, 'node_modules'), join(tree, 'node_modules'), 'dir');
 
@@ -180,11 +183,14 @@ try {
       canonicalTarball = join(scratch, archiveName);
       cpSync(tgzPath, canonicalTarball);
     }
-    for (const entry of ['cli', 'pi', 'dsh', 'capture-worker', 'projection-pi', 'projection-dsh']) {
+    const builtLibEntries = readdirSync(join(tree, 'lib')).sort();
+    const expectedLibEntries = readdirSync(join(project, 'lib')).sort();
+    assert.deepEqual(builtLibEntries, expectedLibEntries, `${label} lib directory entries differed from working tree`);
+    for (const entry of expectedLibEntries) {
       assert.equal(
-        sha(readFileSync(join(tree, `lib/${entry}.js`))),
-        sha(readFileSync(join(project, `lib/${entry}.js`))),
-        `${label} lib/${entry}.js differed from working tree`,
+        sha(readFileSync(join(tree, 'lib', entry))),
+        sha(readFileSync(join(project, 'lib', entry))),
+        `${label} lib/${entry} differed from working tree`,
       );
     }
     rmSync(buildDir, { recursive: true, force: true });
