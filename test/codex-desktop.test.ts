@@ -1,0 +1,105 @@
+import {expect,test} from 'bun:test';
+import {execFileSync,spawnSync} from 'node:child_process';
+import {appendFileSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {codexId,codexRecord,validateCodexRow} from '../src/codex-rollout.ts';
+import type {RecordValue} from '../src/types.ts';
+import {load} from '../src/image.ts';
+import {Store} from '../src/store.ts';
+import {sessionList} from '../src/session-discovery.ts';
+
+const versions=['0.147.0-alpha.1.2','0.152.1','0.153.4','0.155.0-alpha.2.6','0.163.0-alpha.11.1','0.165.0-alpha.1.2','0.166.0-alpha.5.1','0.166.0-alpha.6','0.0.0','0.2.0-beta.1','0.2.0-rc.1.2'];
+const version='0.166.0-alpha.6';
+const header=(cwd:string,id:string,roots:string[])=>codexRecord('session_meta',{id,session_id:id,timestamp:new Date(0).toISOString(),originator:'Codex Desktop',source:'vscode',cli_version:version,cwd,runtime_workspace_roots:roots,creator_user_id:'fixture-user',creator_account_id:'fixture-account',context_window:{window_id:id},base_instructions:{text:'Follow project conventions'},dynamic_tools:[],multi_agent_version:'v2',git:{branch:'main'},model_provider:'openai',history_mode:'full',parent_thread_id:null,subagent_history_start_ordinal:0,thread_source:'user'});
+const event=(type:string)=>codexRecord('event_msg',{type});
+const text:RecordValue={type:'message',role:'user',content:[{type:'input_text',text:'Find the race in the cache'},{type:'input_image',image_url:'data:image/png;base64,AAAA'}]};
+test('all observed Desktop versions and supported prerelease channels pass structural admission',()=>{
+  for(const v of versions){
+    const h=header('/project',codexId('structural'),[]); (h.payload as any).cli_version=v;
+    expect(()=>validateCodexRow(h,true)).not.toThrow();
+  }
+  for(const v of ['1.166.0','0.166.0-alpha.','0.166.0-nightly.6','junk']){
+    const h=header('/project',codexId('structural'),[]); (h.payload as any).cli_version=v;
+    expect(()=>validateCodexRow(h,true)).toThrow('CODEX_UNSUPPORTED_VERSION');
+  }
+});
+test('packaged CLI lists related Desktop worktrees, explains skips and opens the selected checkout across hosts',()=>{
+  const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'cap-desktop-')));
+  try{
+    const main=join(root,'main'),linked=join(root,'linked checkout'),home=join(root,'home'),codexHome=join(home,'codex');
+    const logs=join(codexHome,'sessions','2026','11','01');
+    mkdirSync(logs,{recursive:true});mkdirSync(main);
+    const git=(...args:string[])=>execFileSync('git',['-C',main,...args],{stdio:'pipe'});
+    git('init');git('-c','user.name=Fixture','-c','user.email=fixture@example.org','commit','--allow-empty','-m','base');
+    git('worktree','add','--detach',linked);
+    writeFileSync(join(linked,'only-linked.txt'),'working tree bytes');
+    const id=codexId('desktop-fixture'),h=header(linked,id,[main]);
+    const response=(obj:any)=>codexRecord('response_item',obj);
+    const rows=[h,event('task_started'),codexRecord('turn_context',{model:'fixture',cwd:linked}),response(text),
+      codexRecord('event_msg',{type:'user_message',message:'Find the race in the cache'}),
+      response({type:'additional_tools',role:'developer',tools:[{name:'search'}]}),
+      response({type:'configuration_update',reasoning:{effort:'low'}}),
+      response({type:'future_desktop_marker',label:'preserve'}),codexRecord('host_diagnostic',{level:'info'}),
+      codexRecord('inter_agent_communication_metadata',{thread_id:id}),codexRecord('world_state',{full:true,state:{}}),
+      codexRecord('token_usage_record',{total_token_usage:{}}),event('thread_goal_updated'),event('thread_settings_applied'),
+      event('item_completed'),event('token_count'),response({type:'compaction',encrypted_content:'opaque-fixture'}),
+      codexRecord('compacted',{replacement_history:[text]}),
+      response({type:'reasoning',content:[{type:'reasoning_text',text:'Check ordering'}],summary:[]}),
+      response({type:'agent_message',author:'worker',recipient:'parent',content:[{type:'encrypted_content',encrypted_content:'opaque-note'},{type:'input_text',text:'Lock order verified'}]}),
+      response({type:'function_call',name:'exec_command',call_id:'a',arguments:'{"cmd":"pwd"}'}),
+      response({type:'function_call_output',call_id:'a',output:'ok'}),
+      response({type:'custom_tool_call',name:'apply_patch',call_id:'b',input:'*** Begin Patch\n*** Add File: x\n+ok\n*** End Patch'}),
+      response({type:'custom_tool_call_output',call_id:'b',output:'Success'}),
+      response({type:'message',role:'assistant',content:[{type:'output_text',text:'Done.'}]}),event('task_complete'),
+      response({type:'additional_tools',role:'developer',tools:[]})];
+    function put(name:string,items:unknown[]){const file=join(logs,'rollout-'+name+'.jsonl');writeFileSync(file,items.map(v=>JSON.stringify(v)+'\n').join(''));return file;}
+    put('ready',rows);
+    put('open',[header(main,codexId('open'),[]),event('task_started')]);
+    put('aborted',[header(main,codexId('abort'),[]),event('task_started'),event('turn_aborted')]);
+    const broken=put('broken',[header(main,codexId('broken'),[])]);appendFileSync(broken,'broken\n');
+    put('declared',[header(join(root,'missing'),codexId('declared'),[main]),event('task_started'),event('task_complete')]);
+    const cli=resolve(import.meta.dir,'../lib/cli.js'),env={TMPDIR:root,HOME:home,CODEX_HOME:codexHome,CAPSULE_HOME:join(home,'capsule'),PATH:process.env.PATH};
+    const run=(cwd:string,...args:string[])=>spawnSync(process.env.AGENT_GO_NODE24??process.execPath,[cli,...args],{cwd,env,encoding:'utf8'});
+    const read=(cwd:string,...args:string[])=>{const r=run(cwd,...args);expect(r.stderr).not.toContain('ExperimentalWarning');expect(r.status,r.stderr).toBe(0);return JSON.parse(r.stdout);};
+    const humanList=run(main,'sessions');
+    expect(humanList.status).toBe(0);
+    expect(humanList.stdout).toContain('1. codex '+version);
+    expect(humanList.stdout).toContain('skipped (last turn was aborted)');
+    expect(humanList.stderr).not.toContain('ExperimentalWarning');
+    const list=read(main,'sessions','--json').sessions;
+    expect(list.length).toBe(5);expect(list.filter((r:any)=>r.status==='skipped').length).toBe(3);
+    expect(sessionList(list)).toContain('skipped (malformed JSON record)');
+    expect(list.find((r:any)=>r.id===id)).toMatchObject({workspace:linked,association:'worktree',version,firstMessage:'Find the race in the cache'});
+    expect(read(linked,'sessions','--json').sessions.map((r:any)=>r.id)).toEqual(list.map((r:any)=>r.id));
+    const index=list.find((r:any)=>r.id===id).index;
+    const saved=read(main,'pack','desktop','--pick',String(index));
+    expect(read(main,'pack','desktop','--pick='+id.slice(0,9)).image).toBe(saved.image);
+    expect(run(main,'pack','--pick',codexId('broken')).status).toBe(1);
+    expect(read(main,'doctor').store.valid).toBe(true);
+    const store=new Store(join(env.CAPSULE_HOME,'store'));
+    const declared=read(main,'pack','declared','--pick',codexId('declared'));
+    expect(declared.source.workspace).toBe(main);
+    const rebound=load(store,declared.image,join(root,'declared-codex'),'codex');
+    const first=JSON.parse(readFileSync(rebound.session,'utf8').split('\n')[0]).payload;
+    expect(first.cwd).toBe(rebound.workspace);
+    expect(first.runtime_workspace_roots).toEqual([rebound.workspace]);
+    for(const target of ['codex','dsh','pi','claude'] as const){
+      const result=load(store,saved.image,join(root,'next-'+target),target);
+      expect(readFileSync(join(result.workspace,'only-linked.txt'),'utf8')).toBe('working tree bytes');
+      const native=readFileSync(result.session,'utf8');
+      expect(native).toContain(target==='codex'?'opaque-note':'Lock order verified');
+      expect(result.compatibilityWarning?.sourceVersion).toBe(version);
+      if(target==='dsh' && process.env.AGENT_GO_DSH_RUNTIME){
+        const oracle=join(import.meta.dir,'dialect-native-oracle.ts');
+        const strict=spawnSync(process.execPath,[oracle,process.env.AGENT_GO_DSH_RUNTIME,result.session],{env,encoding:'utf8'});
+        expect(strict.status,strict.stderr).toBe(0);
+        expect(JSON.parse(strict.stdout).messages).toBeGreaterThan(3);
+      }
+      if(target==='codex'){
+        const restored=native.trim().split('\n').map(v=>JSON.parse(v));
+        expect(restored.slice(1)).toEqual(JSON.parse(JSON.stringify(rows.slice(1)).replaceAll(linked,result.workspace)));
+      }
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
+},45000);

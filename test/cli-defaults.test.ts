@@ -30,10 +30,11 @@ test('a nested project discovers its completed rollout, saves to a private store
     // A newer but open native log must not be selected, even if its mtime is latest.
     const rows = readFileSync(join(root,'rollout.jsonl'),'utf8').trimEnd().split('\n');
     writeFileSync(join(state,'rollout-in-progress.jsonl'),rows.slice(0,-1).join('\n')+'\n');
-    const listed = output('sessions');
-    expect(listed.sessions.length).toBe(1);
+    const listed = output('sessions','--json');
+    expect(listed.sessions.map((row:any)=>row.status)).toEqual(['ready','skipped']);
     expect(listed.workspace).toBe(project);
     expect(existsSync(app)).toBe(false);
+    expect(invoke('pack','--pick','2').stderr).toContain('open turn');
     const saved = output('save','--strict-single');
     expect(saved.ref).toBe('project-latest');
     expect(saved.source.session).toBe(join(state,'rollout-complete.jsonl'));

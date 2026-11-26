@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { resolveWorkspace, discoverSessions, selectDiscovered, assertSessionUnchanged } from './session-discovery.ts';
+import { resolveWorkspace, discoverSessions, sessionList, pickDiscovered, selectDiscovered, assertSessionUnchanged } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
@@ -30,12 +30,12 @@ import { rebuildFromRecovery } from './rebuild.ts';
 const help = `Capsule — deterministic session capsules for stateful AI agents
 
 capsule doctor [--store DIR]
-capsule sessions [--workspace DIR] [--harness pi|dsh|codex|claude]
-capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
+capsule sessions [--json] [--workspace DIR] [--harness pi|dsh|codex|claude]
+capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
 capsule open IMAGE|FILE.capsule|HTTP_HUB_URL [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
-capsule eject [IMAGE] --to pi|dsh|codex|claude [--into DIR] [--harness pi|dsh|codex|claude] [--pick | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
+capsule eject [IMAGE] --to pi|dsh|codex|claude [--into DIR] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
 capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target pi|dsh|codex|claude] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
-capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick | --strict-single] [--verify-all | --no-stat-cache]
+capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache]
 capsule load IMAGE [--to pi|dsh|codex|claude] [--into DIR]
 capsule migrate [IMAGE] --to pi|dsh|codex|claude [--into DIR]
 capsule plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR]
@@ -70,7 +70,7 @@ Primary commands are capsule and cap (with agent-go and agenti kept as backward-
 Portable archives use .capsule (CAPSULE1 magic) and seamlessly read legacy .agb (AGB1) bundles.
 Registry credentials use CAPSULE_REGISTRY_TOKEN on clients and CAPSULE_REGISTRY_READ_TOKEN / CAPSULE_REGISTRY_WRITE_TOKEN on the server (with AGENT_GO_REGISTRY_* honored as fallback).
 Capture, transfer and restore run without model calls.
-By default pack/save selects the most recent completed session for the project. Use --pick to choose in a terminal.
+By default pack/save selects the most recent completed session for the project. Use --pick in a terminal, or --pick NUMBER|ID-PREFIX from cap sessions.
 The default store is under CAPSULE_HOME (usually ~/.capsule/store, falling back to ~/.agent-go/store if present). Named restores use new private directories.
 SOURCE overrides the bundled reader with an upstream source checkout. open/load writes recovery.json with the native resume path.
 `;
@@ -87,7 +87,15 @@ try {
   for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools']) {
     options[key] = { type: 'string' };
   }
-  const { values, positionals } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options });
+  options.json={type:'boolean'};
+  // parseArgs has no optional-value flags. Keep bare --pick for the TTY prompt.
+  const args=process.argv.slice(2);
+  let selector:string|undefined;
+  for(let i=0;i<args.length && args[i]!=='--';i++){
+    if(args[i].startsWith('--pick=')){selector=args[i].slice(7);args[i]='--pick';}
+    else if(args[i]==='--pick' && args[i+1] && !args[i+1].startsWith('-'))selector=args.splice(i+1,1)[0];
+  }
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options });
   const [command, argument] = positionals;
   if (!command || values.help) { console.log(help); process.exit(0); }
   if (command === 'transport-stdio') { await serveSSHStdio(); process.exit(0); }
@@ -113,8 +121,13 @@ try {
   };
   if (command === 'sessions') {
     const workspace = project();
-    const candidates = await discoverSessions(workspace, {harness:harness('harness')});
-    console.log(JSON.stringify({workspace, sessions:candidates.map(({harness,id,session,completedAtMs})=>({harness,id,session,completedAtMs}))}, null, 2));
+    let unattributed=0;
+    const candidates=await discoverSessions(workspace,{harness:harness('harness'),includeSkipped:true,onUnattributed:()=>unattributed++});
+    if(values.json)console.log(JSON.stringify({workspace,unattributed,sessions:candidates.map((row,index)=>({...row,index:index+1,status:row.skipped?'skipped':'ready'}))},null,2));
+    else {
+      console.log(sessionList(candidates));
+      if(unattributed)console.log('Skipped '+unattributed+' unreadable session file(s) with no identifiable workspace.');
+    }
     process.exit(0);
   }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
@@ -167,34 +180,37 @@ try {
     return ref;
   };
   const capture = async (positionalRef?: string): Promise<SaveOptions> => {
-    const workspace = project();
+    const requestedWorkspace=project();
+    let workspace=requestedWorkspace;
     let selectedHarness = harness('harness');
     let session = optional('session');
     let workspaceAlias: string | undefined;
     let verifySelection: (()=>void) | undefined;
     if (!session) {
-      const sessions = await discoverSessions(workspace, {harness:selectedHarness});
-      let candidate = selectDiscovered(sessions, !!values['strict-single']);
-      if (values.pick) {
+      const sessions = await discoverSessions(workspace, {harness:selectedHarness,includeSkipped:true});
+      if(!values.pick && sessions.length && sessions.every(row=>row.skipped))throw new Error(sessionList(sessions));
+      let candidate;
+      if(selector!==undefined)candidate=pickDiscovered(sessions,selector);
+      else if (values.pick) {
         if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error('--pick needs an interactive terminal');
-        sessions.forEach((item,index)=>console.error(`${index + 1}. ${item.harness}  ${new Date(item.completedAtMs).toISOString()}  ${item.id}`));
+        console.error(sessionList(sessions));
         const reader = createInterface({input:process.stdin,output:process.stderr});
         try {
-          const choice = Number(await reader.question('Session number: '));
-          if (!Number.isInteger(choice) || choice < 1 || choice > sessions.length) throw new Error('Invalid session number');
-          candidate = sessions[choice - 1];
+          candidate=pickDiscovered(sessions,(await reader.question('Session number or ID prefix: ')).trim());
         } finally { reader.close(); }
-      }
+      } else candidate=selectDiscovered(sessions,!!values['strict-single']);
+      workspace=candidate.workspace;
       assertSessionUnchanged(candidate);
-      workspaceAlias = candidate.nativeCwd !== workspace ? candidate.nativeCwd : undefined;
-      verifySelection = () => assertSessionUnchanged(candidate);
+      workspaceAlias = candidate.association!=='runtime_workspace_roots' && candidate.nativeCwd !== workspace ? candidate.nativeCwd : undefined;
+      const selected=candidate;
+      verifySelection = () => assertSessionUnchanged(selected);
       selectedHarness = candidate.harness;
       session = candidate.session;
       console.error(`Selected ${selectedHarness} session ${candidate.id} in ${workspace}`);
     }
     if (!selectedHarness) throw new Error('Pass --harness when supplying an explicit --session');
     if (positionalRef && optional('ref') && positionalRef !== optional('ref')) throw new Error('Conflicting save reference names');
-    const ref = positionalRef ?? optional('ref') ?? workspaceReference(workspace);
+    const ref = positionalRef ?? optional('ref') ?? workspaceReference(requestedWorkspace);
     assertDistributionRef(ref);
     return {
       harness:selectedHarness, verifySelection, workspaceAlias, statCache, workspaceMode:mode, include, runtime:optional('runtime'), session:resolve(session),
@@ -261,7 +277,7 @@ try {
     case 'pack':
     case 'save': {
       const output = optional('output');
-      if (command === 'pack' && output && argument && !optional('session') && !optional('harness')) {
+      if (command === 'pack' && output && argument && !values.pick && !values['strict-single'] && !optional('session') && !optional('harness')) {
         const stored = Boolean(hasStoredRef(argument) || (/^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument))));
         let hasLiveSession = false;
         if (stored) {

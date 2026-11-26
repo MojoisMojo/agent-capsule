@@ -14,13 +14,26 @@ The executable is pinned to `@openai/codex@0.135.0`, upstream commit `4daceea869
 | Linux x64 native tarball | `015b01a54ed3495190bba391096791949b68c60e0f147a88c389a042cbaacbbf` |
 | Linux x64 executable | `4f2033dede4ba85eafa504928d1fe089c1da2a21a2bfdad17f6e6c8c6fded6bb` |
 
+## Codex Desktop checkpoints
+
+Capsule admits structurally compatible Codex `0.x.y` rollouts, including dotted alpha, beta and rc versions. The Desktop regression uses synthetic records modelled on the observed `0.166.0-alpha.6` schema. It packs a linked checkout using its own working files, then restores the checkpoint to Codex, Pi, DSH and Claude. The physical Apple Silicon package receipt covers the earlier build at `4e9cdcf`. [Desktop regression](../../test/codex-desktop.test.ts) · [Physical receipt](../../benchmark/capabilities/darwin-arm64.json)
+
+| Desktop record | How Capsule restores it |
+| --- | --- |
+| `additional_tools`, `configuration_update`, thread settings, token usage and world-state snapshots | Preserve the native record. The receiving harness supplies its tool registry and settings. |
+| `agent_message` and `reasoning` | Project readable text. Label inter-agent messages with the author and recipient. Keep encrypted blocks in native history. |
+| Provider `response_item.compaction` | Retain the opaque provider token. A rollout `compacted` record establishes the replacement-history boundary. |
+| `session_meta.cwd` and `runtime_workspace_roots` | Search the Git worktree family and declared project roots. If only the declared project matches, capture that project and bind the restored Codex working directory to it. |
+
+An unsupported prefix dependency, unpaired tool output or incomplete turn produces a diagnostic. The recovery receipt records the source version and the structurally validated compatibility tier. [Upstream Desktop response types](https://github.com/openai/codex/blob/rust-v0.166.0-alpha.6/codex-rs/protocol/src/models.rs)
+
 ## From rollout to next request
 
 A rollout normally lives in `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread-id>.jsonl`. Its first `session_meta` contains the UUID, version, source cwd and base instructions. The file then interleaves three kinds of state.
 
 - `response_item` contains the model-visible messages, reasoning envelopes and paired function or custom tool I/O. Developer instructions and environment context are themselves messages. A custom patch carries raw patch text.
 - `turn_context` records durable settings, including model, cwd and permission context. `event_msg` contains UI and turn-lifecycle events. The capture checks for unmatched calls and open turns at end of input.
-- A `compacted` record with `replacement_history` resets the effective projected conversation. The native stream retains both sides of the boundary. An unrecognized version, critical event or compaction without an explicit replacement raises a named error before ref publication. [Rollout types](https://github.com/openai/codex/blob/4daceea869704f9f35e0a3949fc34711ef978a4e/codex-rs/protocol/src/protocol.rs)
+- A `compacted` record with `replacement_history` resets the effective projected conversation. The native stream retains both sides of the boundary. A legacy readable summary can start the projected context when the replacement list is absent. An opaque replacement barrier or broken tool pair raises a named error before ref publication. [Rollout types](https://github.com/openai/codex/blob/4daceea869704f9f35e0a3949fc34711ef978a4e/codex-rs/protocol/src/protocol.rs)
 
 Each Responses item carries one invocation. For Chat-style targets Agent Go groups overlapping invocations in one assistant message, waits for all corresponding results, and spools early results to disk. A call arriving between two results stays in its open group. The grouping pass also handles source-only tools that become readable notes in the target history.
 

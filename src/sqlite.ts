@@ -5,11 +5,17 @@ const require = createRequire(import.meta.url);
 type NativeSQLite = typeof import('node:sqlite');
 type StoreDatabase = Pick<NativeDatabase, 'prepare' | 'exec' | 'close'>;
 let native: NativeSQLite | undefined;
+// Node schedules its experimental diagnostic during the synchronous builtin load.
+const emitWarning=process.emitWarning;
 try {
+  process.emitWarning=function(message,...args){
+    if(message==='SQLite is an experimental feature and might change at any time' && args[0]==='ExperimentalWarning')return;
+    Reflect.apply(emitWarning,process,[message,...args]);
+  } as typeof process.emitWarning;
   native = require('node:sqlite');
 } catch (error) {
   if ((error as NodeJS.ErrnoException).code !== 'ERR_UNKNOWN_BUILTIN_MODULE') throw error;
-}
+} finally { process.emitWarning=emitWarning; }
 
 // Early Node 22 releases either omit SQLite or lack streaming statement iterators.
 // The fallback ships prebuilt N-API binaries and uses the same on-disk SQLite format.

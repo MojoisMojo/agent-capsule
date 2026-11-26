@@ -24,7 +24,7 @@ test('Codex rejects unknown versions, sensitive state transitions and incomplete
   expect(()=>spool([h])).toThrow('CODEX_UNSUPPORTED_VERSION');
   expect(()=>validateNativeStream([Buffer.from(JSON.stringify(h)+'\n')],'codex')).toThrow('CODEX_UNSUPPORTED_VERSION');
   expect(()=>spool([meta(),codexRecord('event_msg',{type:'thread_rolled_back',num_turns:1})])).toThrow('CODEX_UNSUPPORTED_EVENT');
-  expect(()=>spool([meta(),codexRecord('response_item',{type:'unknown_runtime_item'})])).toThrow('CODEX_UNSUPPORTED_RESPONSE_ITEM');
+  expect(()=>spool([meta(),codexRecord('response_item',{type:'unknown_history_replacement'})])).toThrow('CODEX_UNSUPPORTED_RESPONSE_ITEM');
   expect(()=>spool([meta(),codexRecord('response_item',{type:'function_call',name:'exec_command',call_id:'call',arguments:'{'})])).toThrow('CODEX_MALFORMED_ARGUMENTS');
   expect(()=>spool([meta(),codexRecord('response_item',{type:'function_call',name:'exec_command',call_id:'call',arguments:'{}'})])).toThrow('CODEX_UNFLUSHED_TURN');
 });

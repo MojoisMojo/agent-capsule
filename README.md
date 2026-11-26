@@ -57,6 +57,30 @@ cap pack -o my-work.capsule
 cap open my-work.capsule --to pi
 ```
 
+### From Codex Desktop to DeepSeek Harness Desktop
+
+1. Finish the current turn in Codex Desktop. Open a terminal in the project or one of its Git worktrees. List the sessions, then pack the one you want under a name the receiving app can use.
+
+   ```sh
+   cap sessions
+   cap pack desktop-handoff --pick 1
+   ```
+
+   Check the host, version, checkout path and message previews before choosing a number. An ID prefix also works. A linked checkout contributes its own edits. A session tagged `skipped` includes the reason. Use `cap sessions --json` in scripts.
+2. On first use, launch DSH Desktop once and quit it. Using the **DSH command bundled with Desktop**, install Capsule into the Desktop profile and reopen the app.
+
+   ```sh
+   dsh plugin --profile desktop add agent-capsule
+   ```
+
+3. Select a model in DSH Desktop. In the chat box, open the named capsule into a new directory (replace the example path with an unused absolute path).
+
+   ```text
+   /cap open desktop-handoff /absolute/path/to/continued
+   ```
+
+   Select the returned session ID in the **Sessions** sidebar and continue in `continued/workspace`. Both apps use the same local Capsule store in this example.
+
 ### 10-Second Try from Capsule Hub
 
 Mount a pre-warmed **Starter Capsule**—complete with worked teaching turns, active `SKILL.md`, and zero-clobber conflict protection—onto an existing folder in one command:

@@ -427,6 +427,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const model = store.json<RecordValue>(image.view.model);
   const platform = platformTransition(image.platform);
   const changes: string[] = platform.notice ? [platform.notice] : [];
+  let declaredDesktopCwd:string|undefined;
   const nativeRows = function* (): Generator<RecordValue> {
     const chunks = function* (): Generator<Buffer> {
       for (const chunk of image.native) yield* verifiedObjectBuffers(store.objectPath(chunk), chunk);
@@ -439,7 +440,15 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     }
     let first=true;
     for (const row of jsonLines(chunks(), image.harness==='codex'?undefined:Infinity)) {
-      if(image.harness==='codex')validateCodexRow(row,first);
+      if(image.harness==='codex'){
+        const payload=validateCodexRow(row,first);
+        // Desktop can record a separate controller cwd. When the captured project
+        // is explicitly a runtime root, bind the resumed host's cwd to that root.
+        if(first && payload.cwd!==image.cwd && Array.isArray(payload.runtime_workspace_roots)
+          && payload.runtime_workspace_roots.includes(image.cwd) && typeof payload.cwd==='string')declaredDesktopCwd=payload.cwd;
+        if(harness==='codex' && declaredDesktopCwd && payload.cwd===declaredDesktopCwd && (first||row.type==='turn_context'))
+          payload.cwd=image.cwd;
+      }
       first=false;
       yield relocate(row, mappings) as RecordValue;
     }

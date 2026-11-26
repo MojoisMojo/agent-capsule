@@ -53,15 +53,16 @@ export function validateCodexRow(row: unknown, first: boolean): RecordValue {
   const p=row.payload;
   if(first) {
     if(row.type!=='session_meta'||!uuid.test(field(p,'id'))||!field(p,'cwd')||!field(p,'originator')||!field(p,'timestamp')) reject('CODEX_INVALID_HEADER','expected rollout session_meta');
+    if (p.history_base!=null) reject('CODEX_EXTERNAL_HISTORY_BASE','rollout depends on an inherited prefix in another file; choose a self-contained checkpoint');
     if (p.schema_version !== undefined || p.rollout_version !== undefined) reject('CODEX_UNKNOWN_FORMAT','unrecognized explicit rollout format');
     if(versionTier('codex',p.cli_version)==='unsupported') reject('CODEX_UNSUPPORTED_VERSION',String(p.cli_version));
-  } else if(!['response_item','compacted','turn_context','event_msg'].includes(String(row.type))) reject('CODEX_UNKNOWN_ROLLOUT_ITEM',String(row.type));
-  if(row.type==='event_msg'&&!observedEvents.has(String(p.type))&&!metricEvent(p))reject('CODEX_UNSUPPORTED_EVENT',String(p.type));
-  if(row.type==='response_item'&&!['message','reasoning','function_call','custom_tool_call','function_call_output','custom_tool_call_output'].includes(String(p.type)))
+  } else if(!['response_item','compacted','turn_context','event_msg','world_state','inter_agent_communication_metadata','token_usage_record'].includes(String(row.type)) && !declarativeItem({...p,type:row.type})) reject('CODEX_UNKNOWN_ROLLOUT_ITEM',String(row.type));
+  if(row.type==='event_msg'&&!observedEvents.has(String(p.type))&&!metricEvent(p)&&!declarativeItem(p))reject('CODEX_UNSUPPORTED_EVENT',String(p.type));
+  if(row.type==='response_item'&&!declarativeItem(p)&&!['message','agent_message','compaction','reasoning','function_call','custom_tool_call','function_call_output','custom_tool_call_output'].includes(String(p.type)))
     reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
   return p;
 }
-const observedEvents = new Set(('task_started turn_started task_complete turn_complete token_count agent_message user_message agent_reasoning agent_reasoning_raw_content context_compacted exec_command_begin exec_command_end exec_command_output_delta terminal_interaction patch_apply_begin patch_apply_end turn_diff item_started item_completed plan_update warning error stream_error turn_aborted web_search_begin web_search_end mcp_tool_call_begin mcp_tool_call_end view_image_tool_call agent_reasoning_section_break agent_message_delta model_reroute thread_name_updated').split(' '));
+const observedEvents = new Set(('task_started turn_started task_complete turn_complete token_count agent_message user_message agent_reasoning agent_reasoning_raw_content context_compacted exec_command_begin exec_command_end exec_command_output_delta terminal_interaction patch_apply_begin patch_apply_end turn_diff item_started item_completed plan_update warning error stream_error turn_aborted web_search_begin web_search_end mcp_tool_call_begin mcp_tool_call_end view_image_tool_call agent_reasoning_section_break agent_message_delta model_reroute thread_name_updated thread_goal_updated thread_settings_applied').split(' '));
 
 // Extra event variants have semantics unless their entire shape describes
 // numerical telemetry. Opaque history edits and compressed frames stay closed.
@@ -71,8 +72,38 @@ function metricEvent(p:RecordValue):boolean {
     && Object.values(p.metrics).every(value=>typeof value==='number' && Number.isFinite(value));
 }
 
-function project(p:RecordValue,pending:Map<string,string>,emit:(value:RecordValue)=>void) {
+// Ignore declarations only when they carry no conversation or history operation.
+export function declarativeItem(p:RecordValue):boolean {
+  if (['call_id','replacement_history','num_turns','content','arguments','output'].some(k=>k in p)) return false;
+  if(p.type==='additional_tools' && Array.isArray(p.tools))return true;
+  if('role' in p)return false;
+  const kind=p.type;
+  if(typeof kind!=='string'||!kind)return false;
+  if(['additional_tools','configuration_update'].includes(kind))return true;
+  // New sideband markers have no projected message and no lifecycle to replay.
+  // Reserve semantic operations and their payload fields for explicit readers.
+  if(/(?:call|output|result|message|reasoning|compac|history|rollback|rolled_back|reset|replace|truncate|rewind|delete|session_meta|turn|step|task)/i.test(kind))return false;
+  return !['history','items','messages','message','text','encrypted_content','role','parent_id'].some(key=>key in p);
+
+}
+
+export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(value:RecordValue)=>void) {
   const time=0;
+  if(declarativeItem(p)) return;
+  // A Responses compaction item is an opaque provider input. The rollout's
+  // separate compacted record is the operation which replaces local history.
+  if(p.type==='compaction' && typeof p.encrypted_content==='string' && !('replacement_history' in p))return;
+  if(p.type==='compaction')reject('CODEX_INVALID_COMPACTION','expected provider compaction token; cannot infer replacement history');
+  if(p.type==='agent_message') {
+    if (!Array.isArray(p.content))reject('CODEX_INVALID_MESSAGE','expected agent_message content');
+    const blocks=p.content.map(part=>{
+      if(record(part)&&part.type==='encrypted_content')return {type:'input_text',text:'[Encrypted agent message retained in source history.]'};
+      return part;
+    });
+    const label='[Agent message '+String(p.author??'agent')+' → '+String(p.recipient??'agent')+']';
+    projectCodexItem({...p,type:'message',role:'assistant',content:[{type:'input_text',text:label},...blocks]},pending,emit);
+    return;
+  }
   if(p.type==='message') {
     const role=field(p,'role');
     if(!['user','assistant','developer','system'].includes(role)||!Array.isArray(p.content))reject('CODEX_INVALID_MESSAGE',role);
@@ -84,8 +115,9 @@ function project(p:RecordValue,pending:Map<string,string>,emit:(value:RecordValu
     });
     emit({role:role==='developer'?'system':role,content,timestamp:time,...(role==='assistant'?{stopReason:'stop'}:{})});
   } else if(p.type==='reasoning'){
-    if(!Array.isArray(p.summary))reject('CODEX_INVALID_REASONING','expected summary');
-    const summary=p.summary.map(item=>record(item)?field(item,'text'):reject('CODEX_INVALID_REASONING','summary text')).join('\n');
+    const parts=Array.isArray(p.summary)&&p.summary.length?p.summary:p.content??p.summary??[];
+    if(!Array.isArray(parts))reject('CODEX_INVALID_REASONING','expected text blocks');
+    const summary=parts.map(item=>record(item)?field(item,'text'):reject('CODEX_INVALID_REASONING','summary text')).join('\n');
     emit({role:'assistant',content:[{type:'thinking',thinking:summary,codexReasoning:p}],timestamp:time,stopReason:'stop'});
   } else if(p.type==='function_call'||p.type==='custom_tool_call') {
     const id=field(p,'call_id'),name=field(p,'name');
@@ -107,6 +139,13 @@ function project(p:RecordValue,pending:Map<string,string>,emit:(value:RecordValu
     const isError=typeof result==='string'&&(/(?:Process exited with code |^Exit code: )(?!0\b)-?\d+/m.test(result)||/^apply_patch verification failed/.test(result));
     emit({role:'toolResult',toolName:name,toolCallId:id,content,isError,timestamp:time});
   } else reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
+}
+
+export function replacementItems(p:RecordValue):RecordValue[] {
+  if(Array.isArray(p.replacement_history) && p.replacement_history.every(record))return p.replacement_history;
+  if(p.replacement_history==null && typeof p.message==='string' && p.message.trim())
+    return [{type:'message',role:'user',content:[{type:'input_text',text:p.message}]}];
+  return reject('CODEX_LEGACY_COMPACTION','cannot reconstruct compacted context: missing readable summary or valid replacement history');
 }
 
 export function captureCodexSpool(session: string, directory: string): CaptureSpool {
@@ -136,18 +175,26 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
         header={systemPrompt:base,...(sessions.endsWith('/sessions')?{agentGoCodexHome:dirname(sessions)}:{}),agentGoToolDialect:{version:1,harness:'codex',provenance:'pinned-rollout',builtins:['apply_patch','exec_command','shell_command','shell','write_stdin','update_plan','view_image','get_goal','create_goal','update_goal','request_user_input','tool_search','web_search'],custom:dynamic}};
         model={provider:p.model_provider??'openai',api:'openai-responses'};
       } else if(row.type==='turn_context') {
-        model={...model,modelId:field(p,'model'),...(p.effort?{effort:p.effort}:{})};
-      } else if(row.type==='response_item') project(p,pending,emit);
+        model={...model,...(typeof p.model==='string'?{modelId:p.model}:{}),...(p.effort?{effort:p.effort}:{})};
+      } else if(row.type==='response_item') {
+        if(declarativeItem(p)||p.type==='compaction')recordExtension(extensions,'ignorable-event');
+        projectCodexItem(p,pending,emit);
+      }
       else if(row.type==='compacted') {
-        if(!Array.isArray(p.replacement_history))reject('CODEX_LEGACY_COMPACTION','no explicit replacement history');
+        const replacement=replacementItems(p);
+        if(!Array.isArray(p.replacement_history)){
+          const note='Legacy compaction provided a readable summary without a replacement list. The cross-harness view resumes from that summary.';
+          if(!notes.includes(note))notes.push(note);
+        }
         closeSync(messages);messages=openSync(messagesPath,'w',0o600);pending.clear();
-        for(const item of p.replacement_history)if(record(item))project(item,pending,emit);else reject('CODEX_INVALID_COMPACTION','invalid replacement');
-      } else {
+        for(const item of replacement)projectCodexItem(item,pending,emit);
+      } else if(row.type==='event_msg') {
         const kind=field(p,'type');
         if(metricEvent(p))recordExtension(extensions,'telemetry-event');
+        else if(!observedEvents.has(kind))recordExtension(extensions,'ignorable-event');
         if(kind==='task_started'||kind==='turn_started')openTurn=true;
         if(['task_complete','turn_complete','turn_aborted'].includes(kind))openTurn=false;
-      }
+      } else recordExtension(extensions,'ignorable-event');
     }
     if(!header)reject('CODEX_INVALID_HEADER','empty rollout');
     if(openTurn||pending.size)reject('CODEX_UNFLUSHED_TURN','complete or cancel the active turn before saving');
@@ -180,9 +227,9 @@ export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<Rec
       if(active&&item.type==='turn_aborted')yield {role:'abortedCodexTurn',content:[]};
       active=false;
     }else if(active&&row.type==='response_item'){
-      if(item.type==='reasoning'||item.type==='message'&&item.role!=='assistant')continue;
+      if(item.type==='agent_message'||item.type==='reasoning'||item.type==='message'&&item.role!=='assistant')continue;
       const emitted:RecordValue[]=[];
-      project(item,pending,message=>emitted.push(message));
+      projectCodexItem(item,pending,message=>emitted.push(message));
       yield* emitted;
     }
   }

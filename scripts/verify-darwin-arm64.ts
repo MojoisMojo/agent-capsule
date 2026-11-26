@@ -306,8 +306,8 @@ function run(bin, args) {
 
 const doc = run('cap', ['doctor']);
 assert.equal(doc.store.valid, true);
-const discovered = run('cap', ['sessions']);
-const foundHarnesses = new Set(discovered.sessions.map(s => s.harness));
+const discovered = run('cap', ['sessions','--json']);
+const foundHarnesses = new Set(discovered.sessions.filter(s => s.status==='ready').map(s => s.harness));
 assert.equal(foundHarnesses.size, 4);
 
 const capOut = join(work, 'out.capsule');

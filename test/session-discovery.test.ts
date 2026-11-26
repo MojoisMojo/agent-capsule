@@ -139,7 +139,7 @@ test('Codex rejects aborted turns, dangling tools, unknown versions, and changed
   const pending = codexRows(f.project,'pending',100);
   put(codexPath(f,'pending'),[...pending.slice(0,-1),{type:'response_item',timestamp:iso(5),
     payload:{type:'function_call',call_id:'tool',name:'exec_command',arguments:'{}'}},pending[2]]);
-  const unsupported = codexRows(f.project,'unsupported',110); unsupported[0].payload.cli_version = '0.0.0';
+  const unsupported = codexRows(f.project,'unsupported',110); unsupported[0].payload.cli_version = '1.0.0';
   put(codexPath(f,'unsupported'),unsupported);
   put(codexPath(f,'open'),codexRows(f.project,'open',100).slice(0,-1));
   put(codexPath(f,'new-user'),[...codexRows(f.project,'new-user',100),

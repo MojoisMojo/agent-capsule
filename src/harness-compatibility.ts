@@ -8,6 +8,10 @@ export function versionTier(harness:Harness, version:unknown) {
   const baseline=verifiedVersions[harness];
   if (version===baseline) return 'verified-exact';
   if (typeof version!=='string') return 'unsupported';
+  if (harness==='codex') {
+    return /^0\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta|rc)(?:\.[0-9A-Za-z-]+)+)?$/.test(version)
+      ? 'compatible-candidate' : 'unsupported';
+  }
   const parts=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version);
   if (!parts) return 'unsupported';
   const [major,minor,patch]=parts.slice(1).map(Number);

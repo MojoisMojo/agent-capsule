@@ -57,6 +57,30 @@ cap pack -o my-work.capsule
 cap open my-work.capsule --to pi
 ```
 
+### 把 Codex Desktop 里的会话带到 DSH Desktop
+
+1. 在 Codex Desktop 等当前一轮结束。在项目目录或它的任一 Git worktree 打开终端，列出会话，再按序号给选中的会话打包。
+
+   ```sh
+   cap sessions
+   cap pack desktop-handoff --pick 1
+   ```
+
+   先核对宿主、版本、工作树路径和首末两条用户消息摘要。也可以用会话 ID 前缀代替序号。选中关联工作树时会带走那棵树里的修改。`skipped` 后注明跳过原因。脚本可用 `cap sessions --json`。
+2. 首次使用时，启动一次 DSH Desktop 后完全退出。用 **Desktop 自带的 dsh 命令**给桌面 profile 安装插件，再重新打开应用。
+
+   ```sh
+   dsh plugin --profile desktop add agent-capsule
+   ```
+
+3. 在 DSH Desktop 选择模型，在聊天框输入下面的命令，把示例路径替换为尚未创建的绝对路径。
+
+   ```text
+   /cap open desktop-handoff /absolute/path/to/continued
+   ```
+
+   从左侧 **Sessions** 选中命令返回的会话 ID，就能在 `continued/workspace` 里接着工作。这个例子中的两个应用共用本机的 Capsule Store。
+
 ### 10 秒从 Capsule Hub 挂载预热胶囊
 
 一行命令拉取已沉淀四轮实战审校品味与专属技能的 **Starter Capsule**，无损挂载到你现有的本地项目目录（默认遇到同名文件冲突立即保护停机）：
