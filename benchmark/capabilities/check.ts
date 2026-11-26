@@ -1,4 +1,5 @@
 import {validateSprint} from './sprint-check.ts';
+import {validateDarwinArm64} from './darwin-arm64-check.ts';
 import {validateSchemaPlatform} from './schema-platform-check.ts';
 import {validateRelease,validateMentorRuntime} from './release-check.ts';
 import {validateCrossHarnessOS} from './heterogeneous-os-check.ts';
@@ -215,6 +216,9 @@ export function validateMatrix(matrix: any, root = project) {
   }
   reports.sprintValidation = validateSprint(matrix,reports,root);
   validateSchemaPlatform(matrix.schemaPlatform,reports.schemaPlatform,root);
+  if (matrix.darwinArm64) {
+    reports.darwinArm64Validation = validateDarwinArm64(matrix.darwinArm64, reports.darwinArm64, root);
+  }
   return reports;
 }
 
@@ -472,8 +476,11 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
     const trials = reports[route.liveEvidence].results.flatMap((item: any) => item.routes).filter((item: any) => item.from === route.from && item.to === route.to);
     return [`${names[route.from]} → ${names[route.to]}`, '20/20', '20/20', `${trials.filter((item: any) => item.taskCorrect).length}/20`, sources([route.evidence, route.liveEvidence])];
   });
+  const arm64 = reports.darwinArm64;
   const osGrid = matrix.operatingSystems.map((source: string) => [osName[source], ...matrix.operatingSystems.map((target: string) => {
-    if (source === 'macos' && target === 'macos') return 'x64 固定版本运行期验收';
+    if (source === 'macos' && target === 'macos') {
+      return arm64 ? 'x64 与 Apple Silicon (darwin-arm64) 实机运行期验收' : 'x64 固定版本运行期验收';
+    }
     if (source==='linux' && target==='linux' && reports.codexEquivalence?.latest?.linux) return 'x64 Codex 同构请求对照；历史核心与 CLI 验收';
     if (crossOS && source!==target && [source,target].every(os=>os==='macos'||os==='linux')) return 'x64 三宿主异构续写；历史 Pi/DSH 同构续写';
     if (matrix.platformEvidence.some((item:any)=>item.operation==='distributed-native-resume' && item.sourceOS===source && item.targetOS===target)) {
@@ -523,7 +530,13 @@ HTTP 独立带宽门禁使用 64 MiB 工作文件和 128 轮源历史。首发�
 
 `;
   })() : '';
-  const architectureGrid = matrix.architectures.map((source: string) => [source, ...matrix.architectures.map((target: string) => source === 'x64' && target === 'x64' ? '按上述OS/profile分别验收' : '未评估')]);
+  const architectureGrid = matrix.architectures.map((source: string) => [source, ...matrix.architectures.map((target: string) => {
+    if (source === 'x64' && target === 'x64') return '按上述OS/profile分别验收';
+    if (!arm64) return '未评估';
+    if (source === 'x64' && target === 'arm64') return 'x64 归档在 darwin-arm64 实机导入、Merkle 根一致与四宿主恢复';
+    if (source === 'arm64' && target === 'x64') return 'darwin-arm64 实机生成 CAPSULE1 归档并通过 CAS 全图 fsck 闭环校验';
+    return 'Apple Silicon 实机 Node 22/24/Bun 安装、16 路四宿主原生工具与 1 GiB 热缓存验收';
+  })]);
   const scale=matrix.streamingProfile?reports[matrix.streamingProfile.evidence]:undefined;
   const pressure=matrix.streamingProfile?reports[matrix.streamingProfile.pressureEvidence]:undefined;
   const streamingSection=scale?`## 流式规模与重建验收
@@ -580,9 +593,23 @@ ${readNote}
 
 `;
   })():'';
-  return `# Agent Go 迁移能力矩阵
+  const warmRows = [
+    ...reports.warmTrials.trials.map((t:any)=>[t.platform + '-x64',(t.observations[0].totalMs/1000).toFixed(2),t.observations[1].totalMs.toFixed(2),t.observations[2].totalMs.toFixed(2),String(t.observations[2].assetBytesRead)]),
+    ...(arm64 ? [[
+      'darwin-arm64',
+      (arm64.warmTrial.observations[0].totalMs / 1000).toFixed(2),
+      arm64.warmTrial.observations[1].totalMs.toFixed(2),
+      arm64.warmTrial.observations[2].totalMs.toFixed(2),
+      String(arm64.warmTrial.observations[2].assetBytesRead),
+    ]] : []),
+  ];
+  const arm64Row = arm64
+    ? `| macOS arm64 | 物理实机运行 | Apple Silicon 实机双次可复现构建 \`${arm64.packageName}-${arm64.packageVersion}.tgz\`（\`${arm64.archiveSha256.slice(0,12)}…\`），隔离安装于 Node 22/24 与 Bun（删除解包源码树），通过四宿主 16/16 原生工具回环 Replay、Pi/DSH \`/cap\` 插件、12/12 Hub \`.capsule\` 挂载、\`x64 ↔ arm64\` 对象图互通与 1 GiB 热缓存门禁。 |`
+    : `| macOS arm64 | 制品及路径 | npm 在 x64 上按 ARM64 平台选择包，停用安装脚本。libsql Mach-O ARM64、通用文件枚举器与 Homebrew 路径通过检查。 |`;
+  const arm64Link = arm64 ? ` · [Apple Silicon 实机回执](../${matrix.evidence.darwinArm64.path})` : '';
+  return `# Capsule (\`agent-capsule\`) 迁移能力矩阵
 
-证据日期为 ${matrix.asOf}。${crossOS?`1.0.0 双系统分发实测使用同一发行包，SHA-256 为 \`${crossOS.releaseSha256}\`。`:''} 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
+证据日期为 ${matrix.asOf}。${arm64 ? `当前 \`agent-capsule-${arm64.packageVersion}.tgz\` 双次洁净树构建 SHA-256 为 \`${arm64.archiveSha256}\`。` : ''}${crossOS?`1.0.0 双系统 x64 分发实测发行包 SHA-256 为 \`${crossOS.releaseSha256}\`。`:''} 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
 
 每个单元列出实际测过的场景、方向和操作。迁移命令独立统计模型调用；Replay 由脚本生成响应，Live 由外部模型续写。工具续写单元同时检查目标宿主实际执行的调用。
 
@@ -596,7 +623,7 @@ ${table(['场景', '当前评估', '已定义profile', '关键状态依赖', '�
 
 ## Harness迁移方向
 
-以下已验证组合固定在macOS x64。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。
+以下已验证组合覆盖 macOS x64${arm64 ? ' 与 Apple Silicon (macOS arm64)' : ''}。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。
 
 ${table(['源 → 目标', ...matrix.harnesses.map((item: any) => item.label)], harnessGrid)}
 
@@ -606,13 +633,13 @@ ${table(['历史 Context-Bench 方向', 'Replay迁移检查', 'Live迁移检查'
 
 ### 四宿主编码与工作流分享
 
-十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法。付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 ${sources(['candidateReplay','fourHostCoding','sprintPackage'])}
+十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法；${arm64 ? 'Apple Silicon (macOS arm64) 实机另行完成十六方向全覆盖原生工具 Replay（16/16）及 12/12 `.capsule` 静态 Hub 挂载。' : ''}付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 ${sources(['candidateReplay','fourHostCoding','sprintPackage',...(arm64?['darwinArm64']:[])])}
 
 ### 1 GiB 冷暖成本
 
-同一包在两个 x64 主机各做一次本机 Registry 试验，按冷发布、无修改重复、小改动追加两轮的顺序取数。总时长包含 save 与 push。 ${sources(['warmTrials'])}
+本机 Registry 试验按冷发布、无修改重复、小改动追加两轮的顺序取数。总时长包含 save 与 push。 ${sources(['warmTrials', ...(arm64 ? ['darwinArm64'] : [])])}
 
-${table(['平台','冷发布（秒）','无改动（毫秒）','小改动（毫秒）','小改大文件重读（B）'], reports.warmTrials.trials.map((t:any)=>[t.platform,(t.observations[0].totalMs/1000).toFixed(2),t.observations[1].totalMs.toFixed(2),t.observations[2].totalMs.toFixed(2),String(t.observations[2].assetBytesRead)]))}
+${table(['平台','冷发布（秒）','无改动（毫秒）','小改动（毫秒）','小改大文件重读（B）'], warmRows)}
 
 ### 历史三方原生编码与接力
 
@@ -634,17 +661,17 @@ ${table(['源 → 目标', ...matrix.architectures], architectureGrid)}
 
 x64与arm64记录源和目标各自的实际架构。原生二进制、解释器依赖和工具执行单独验收。
 
-### 2026-11-26 版本兼容及 ARM 制品验收
+### 2026-11-26 版本兼容及 ARM 实机与制品验收
 
 三款固定格式共有 12 份变异记录。6 份兼容扩展在同构恢复时保留原生数据并给出告警，另 6 份触发拒绝后，旧 ref 仍可恢复。官方 Codex 0.135.0 实际读取了带模拟 0.136.2 声明的日志，迁移时 0 次请求，恢复后原生 shell 完成文件写入。
 
 | 平台 | 观察层次 | 实测内容 |
 |---|---|---|
-| macOS arm64 | 制品及路径 | npm 在 x64 上按 ARM64 平台选择包，停用安装脚本。libsql Mach-O ARM64、通用文件枚举器与 Homebrew 路径通过检查。 |
+${arm64Row}
 | Linux arm64 | 模拟执行 CLI | x64 主机的 QEMU 10.0.13 与 srt 内运行 AArch64 Node 22.3、Node 24.22.3 和 Bun 1.4.4，三套均保存 Codex、恢复三种目标并校验工作文件，通过 fsck 后从 SQLite 副本修复缺失对象。 |
-| macOS / Linux x64 | 物理运行 | 前文的真实宿主与跨机续写仍归属于各自冻结版本。ARM 实机跨宿主续写另计。 |
+| macOS / Linux x64 | 物理运行 | 前文的真实宿主与跨机续写归属于各自冻结版本。 |
 
-[逐例回执、平台与制品摘要](../benchmark/capabilities/schema-platform.json) · [宿主兼容与实测条件](reports/schema-compatibility.md)
+[逐例回执、平台与制品摘要](../benchmark/capabilities/schema-platform.json)${arm64Link} · [宿主兼容与实测条件](reports/schema-compatibility.md)
 
 ## Agent复杂度
 
@@ -664,10 +691,10 @@ ${sources(['baseline', 'preflight'])}
 
 预检统计已选工作区和资源文件的逻辑字节。Git对象、原生会话、CAS开销与传输字节各自计量。100 GiB条目对应元数据预检。保存、恢复、传输与下一轮工具续用分别记录实际测过的规模。预检后的RSS记录为采样值，峰值内存另行采集。
 
-在Pi或DSH会话中运行\`/go plan\`，或使用CLI查看完整文件决策。
+在Pi或DSH会话中运行\`/cap plan\`，或使用CLI查看完整文件决策。
 
 \`\`\`sh
-bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
+bun run cap plan --workspace /path/to/project --large-file-bytes 67108864
 \`\`\`
 
 Git根工作区按tracked和非ignored untracked文件选择。子目录与非Git工作区使用内置排除规则。node_modules、__pycache__、凭据文件等按现有规则处理，.git由单独的Git状态捕获处理。默认64 MiB阈值用于复核列表，大文件继续保留其原文件选择结果。当前保存/恢复逐块处理，工作区policy显式记录keep/rebuild/reference/omit。增加--estimate-cas可扫描预计新增CAS对象，显式rebuild --sandbox校验缓存重建。
@@ -679,7 +706,7 @@ bun benchmark/capabilities/check.ts
 bun benchmark/capabilities/check.ts --write
 \`\`\`
 
-新增或重跑评估后，更新对应报告、证据hash、场景/profile、源与目标版本/OS/架构、操作、输入规模和检查项目，再重建本页。检查器核对hash、报告中的方向与断言，拒绝将异构历史保留声明为完整请求等价，拒绝将元数据预检声明为同规模完整迁移。文件选择与新功能通过常规回归和原生安装runner验收。
+新增或重跑评估后，更新对应报告、证据hash、场景/profile、源与目标版本/OS/架构、操作、输入规模和检查项目，再重建本页。检查器核对hash、报告中的方向与断言，拒绝将异构历史保留声明为完整请求等价，拒绝将元数据预检声明为同规模完整迁移，拒绝将x64回执冒充arm64。文件选择与新功能通过常规回归和原生安装runner验收。
 `;
 }
 
@@ -690,5 +717,7 @@ if (import.meta.main) {
   const output = join(project, 'docs/MIGRATION-MATRIX.md');
   if (process.argv.includes('--write')) writeFileSync(output, generated);
   else assert.equal(readFileSync(output, 'utf8'), generated, 'Regenerate docs/MIGRATION-MATRIX.md with --write');
-  console.log(JSON.stringify({valid: true, routes: matrix.routes.length, nativeCodingRoutes:matrix.nativeCodingRoutes.length, crossOSContinuations:reports.heterogeneousOS.routes.length, sourceDrift:reports.sprintValidation.sourceDrift, measuredPackage:reports.sprintPackage.archiveSha256, scenarios: matrix.scenarios.length, dimensions: matrix.dimensions.length, evidence: Object.keys(matrix.evidence).length}));
+  const activeDrift = reports.darwinArm64Validation ? reports.darwinArm64Validation.sourceDrift : reports.sprintValidation.sourceDrift;
+  const activePkg = reports.darwinArm64?.archiveSha256 ?? reports.sprintPackage.archiveSha256;
+  console.log(JSON.stringify({valid: true, routes: matrix.routes.length, nativeCodingRoutes:matrix.nativeCodingRoutes.length, darwinArm64Routes: reports.darwinArm64?.nativeCoding?.routes?.length ?? 0, crossOSContinuations:reports.heterogeneousOS.routes.length, sourceDrift:activeDrift, measuredPackage:activePkg, scenarios: matrix.scenarios.length, dimensions: matrix.dimensions.length, evidence: Object.keys(matrix.evidence).length}));
 }

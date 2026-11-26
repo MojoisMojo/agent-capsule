@@ -39,6 +39,7 @@ export function createClaudeRuntime(job:any,cwd:string) {
         '--tools',list,'--allowedTools',list,'--permission-mode','acceptEdits','--strict-mcp-config','--mcp-config','{"mcpServers":{}}',
         job.recovery?'--resume':'--session-id',id,instruction],{cwd,encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024,
         env:{PATH:process.env.PATH,HOME:home,TMPDIR:job.directory,CLAUDE_CODE_TMPDIR:job.directory,CLAUDE_CONFIG_DIR:config,
+          ...(process.env.DEVELOPER_DIR?{DEVELOPER_DIR:process.env.DEVELOPER_DIR}:{}),
           ANTHROPIC_API_KEY:'loopback-test-only',ANTHROPIC_BASE_URL:job.providerURL.replace(/\/v1$/,''),
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',DISABLE_AUTOUPDATER:'1',TERM:'dumb'}});
       writeFileSync(join(job.directory,'claude-process.json'),JSON.stringify({code:result.status,stdout:result.stdout,stderr:result.stderr}));

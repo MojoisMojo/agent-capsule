@@ -147,7 +147,12 @@
     },
     "candidateReplay": {
       "path": "benchmark/capabilities/candidate-replay.json",
-      "sha256": "754730ac174d4fff62e5bed524ecd34b48ac0c4b0c1a4ad66eb48f4f61855928"
+      "sha256": "754730ac174d4fff62e5bed524ecd34b48ac0c4b0c1a4ad66eb48f4f61855928",
+      "sourceRevision": "0d5ad51f49de9db425dfd731269cc128edd300e7"
+    },
+    "darwinArm64": {
+      "path": "benchmark/capabilities/darwin-arm64.json",
+      "sha256": "862a7b8b7b180ddec44b67f991c0b4957dc4dd528ccd7e97f18704e1845b7a71"
     }
   },
   "harnesses": [
@@ -336,12 +341,13 @@
         "宿主运行时",
         "原生依赖重建"
       ],
-      "observed": "macOS x64 与 Linux x64 各运行 Pi、DSH 及 Codex。三种传输、双向异构目标运行期及原生工具覆盖 36 条路径。",
+      "observed": "macOS x64、Apple Silicon (macOS arm64) 与 Linux x64 实机验证。三种传输、双向异构目标运行期、原生工具与 x64↔arm64 对象图互通。",
       "evidence": [
         "replay",
         "baseline",
         "heterogeneousOS",
-        "codexEquivalence"
+        "codexEquivalence",
+        "darwinArm64"
       ]
     },
     {
@@ -787,6 +793,15 @@
       "darwin-x64": "physical-host",
       "linux-x64": "physical-host"
     }
+  },
+  "darwinArm64": {
+    "platform": "darwin-arm64",
+    "evidence": "darwinArm64",
+    "architectureInterop": [
+      "x64->arm64",
+      "arm64->arm64",
+      "arm64->x64"
+    ]
   },
   "historicalNativeCodingRoutes": [
     {

@@ -1,6 +1,6 @@
-# Agent Go 迁移能力矩阵
+# Capsule (`agent-capsule`) 迁移能力矩阵
 
-证据日期为 2026-11-26。1.0.0 双系统分发实测使用同一发行包，SHA-256 为 `b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
+证据日期为 2026-11-26。当前 `agent-capsule-1.0.0.tgz` 双次洁净树构建 SHA-256 为 `1ac40f44e826174122e7dad7436eee7c96c511b72dc743e1e4a653cf466d320e`。1.0.0 双系统 x64 分发实测发行包 SHA-256 为 `b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
 
 每个单元列出实际测过的场景、方向和操作。迁移命令独立统计模型调用；Replay 由脚本生成响应，Live 由外部模型续写。工具续写单元同时检查目标宿主实际执行的调用。
 
@@ -24,7 +24,7 @@
 
 ## Harness迁移方向
 
-以下已验证组合固定在macOS x64。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。
+以下已验证组合覆盖 macOS x64 与 Apple Silicon (macOS arm64)。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。
 
 | 源 → 目标 | Pi | DeepSeek Harness | Codex CLI | Claude Code |
 | --- | --- | --- | --- | --- |
@@ -44,16 +44,17 @@ Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Li
 
 ### 四宿主编码与工作流分享
 
-十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法。付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 [candidateReplay](../benchmark/capabilities/candidate-replay.json) · [fourHostCoding](../benchmark/capabilities/four-harness-coding.json) · [sprintPackage](../benchmark/capabilities/sprint-package.json)
+十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法；Apple Silicon (macOS arm64) 实机另行完成十六方向全覆盖原生工具 Replay（16/16）及 12/12 `.capsule` 静态 Hub 挂载。付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 [candidateReplay](../benchmark/capabilities/candidate-replay.json) · [fourHostCoding](../benchmark/capabilities/four-harness-coding.json) · [sprintPackage](../benchmark/capabilities/sprint-package.json) · [darwinArm64](../benchmark/capabilities/darwin-arm64.json)
 
 ### 1 GiB 冷暖成本
 
-同一包在两个 x64 主机各做一次本机 Registry 试验，按冷发布、无修改重复、小改动追加两轮的顺序取数。总时长包含 save 与 push。 [warmTrials](../benchmark/capabilities/warm-trials.json)
+本机 Registry 试验按冷发布、无修改重复、小改动追加两轮的顺序取数。总时长包含 save 与 push。 [warmTrials](../benchmark/capabilities/warm-trials.json) · [darwinArm64](../benchmark/capabilities/darwin-arm64.json)
 
 | 平台 | 冷发布（秒） | 无改动（毫秒） | 小改动（毫秒） | 小改大文件重读（B） |
 | --- | --- | --- | --- | --- |
-| darwin | 90.29 | 293.04 | 763.26 | 0 |
-| linux | 87.91 | 211.97 | 498.79 | 0 |
+| darwin-x64 | 90.29 | 293.04 | 763.26 | 0 |
+| linux-x64 | 87.91 | 211.97 | 498.79 | 0 |
+| darwin-arm64 | 32.26 | 15.20 | 166.89 | 0 |
 
 ### 历史三方原生编码与接力
 
@@ -67,7 +68,7 @@ Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Li
 
 | 源 → 目标 | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| macOS | x64 固定版本运行期验收 | x64 三宿主异构续写；历史 Pi/DSH 同构续写 | 未评估 |
+| macOS | x64 与 Apple Silicon (darwin-arm64) 实机运行期验收 | x64 三宿主异构续写；历史 Pi/DSH 同构续写 | 未评估 |
 | Linux | x64 三宿主异构续写；历史 Pi/DSH 同构续写 | x64 Codex 同构请求对照；历史核心与 CLI 验收 | 未评估 |
 | Windows | 未评估 | 未评估 | 未评估 |
 
@@ -77,22 +78,22 @@ macOS x64 与 Linux x64 双向覆盖 Pi、DSH、Codex。每个源宿主和传输
 
 | 源 → 目标 | x64 | arm64 |
 | --- | --- | --- |
-| x64 | 按上述OS/profile分别验收 | 未评估 |
-| arm64 | 未评估 | 未评估 |
+| x64 | 按上述OS/profile分别验收 | x64 归档在 darwin-arm64 实机导入、Merkle 根一致与四宿主恢复 |
+| arm64 | darwin-arm64 实机生成 CAPSULE1 归档并通过 CAS 全图 fsck 闭环校验 | Apple Silicon 实机 Node 22/24/Bun 安装、16 路四宿主原生工具与 1 GiB 热缓存验收 |
 
 x64与arm64记录源和目标各自的实际架构。原生二进制、解释器依赖和工具执行单独验收。
 
-### 2026-11-26 版本兼容及 ARM 制品验收
+### 2026-11-26 版本兼容及 ARM 实机与制品验收
 
 三款固定格式共有 12 份变异记录。6 份兼容扩展在同构恢复时保留原生数据并给出告警，另 6 份触发拒绝后，旧 ref 仍可恢复。官方 Codex 0.135.0 实际读取了带模拟 0.136.2 声明的日志，迁移时 0 次请求，恢复后原生 shell 完成文件写入。
 
 | 平台 | 观察层次 | 实测内容 |
 |---|---|---|
-| macOS arm64 | 制品及路径 | npm 在 x64 上按 ARM64 平台选择包，停用安装脚本。libsql Mach-O ARM64、通用文件枚举器与 Homebrew 路径通过检查。 |
+| macOS arm64 | 物理实机运行 | Apple Silicon 实机双次可复现构建 `agent-capsule-1.0.0.tgz`（`1ac40f44e826…`），隔离安装于 Node 22/24 与 Bun（删除解包源码树），通过四宿主 16/16 原生工具回环 Replay、Pi/DSH `/cap` 插件、12/12 Hub `.capsule` 挂载、`x64 ↔ arm64` 对象图互通与 1 GiB 热缓存门禁。 |
 | Linux arm64 | 模拟执行 CLI | x64 主机的 QEMU 10.0.13 与 srt 内运行 AArch64 Node 22.3、Node 24.22.3 和 Bun 1.4.4，三套均保存 Codex、恢复三种目标并校验工作文件，通过 fsck 后从 SQLite 副本修复缺失对象。 |
-| macOS / Linux x64 | 物理运行 | 前文的真实宿主与跨机续写仍归属于各自冻结版本。ARM 实机跨宿主续写另计。 |
+| macOS / Linux x64 | 物理运行 | 前文的真实宿主与跨机续写归属于各自冻结版本。 |
 
-[逐例回执、平台与制品摘要](../benchmark/capabilities/schema-platform.json) · [宿主兼容与实测条件](reports/schema-compatibility.md)
+[逐例回执、平台与制品摘要](../benchmark/capabilities/schema-platform.json) · [Apple Silicon 实机回执](../benchmark/capabilities/darwin-arm64.json) · [宿主兼容与实测条件](reports/schema-compatibility.md)
 
 ## Agent复杂度
 
@@ -102,7 +103,7 @@ x64与arm64记录源和目标各自的实际架构。原生二进制、解释器
 | tools | 工具身份数、调用次数、最长调用链、方言转换、执行副作用 | Pi、DSH、Codex 原生工具九方向编码维护；工具名、参数、测试和暂存状态逐条核验；双向三棒接力在第二棒后再保存。 | [replay](../benchmark/results/replay-streaming.json) · [live](../benchmark/results/live.json) · [threeHarnessCoding](../benchmark/capabilities/three-harness-coding.json) · [relayReplay](../benchmark/capabilities/relay-replay.json) · [relayLive](../benchmark/capabilities/relay-live.json) · [nativeReplay](../benchmark/capabilities/native-coding-replay.json) · [nativeLive](../benchmark/capabilities/native-coding-live.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) |
 | skills | 技能数量、传递依赖深度、配置覆盖顺序、解释器/二进制依赖、目标激活检查 | 历史 Pi/DSH 组合含5个生效技能、4层传递引用，项目 alpha 覆盖同名资源。1.0.0 双系统 Pi/DSH 原生插件共四次挂载，在接收端下一轮实际请求中发现技能说明。 | [baseline](../benchmark/capabilities/baseline.json) · [integration](../test/integration.test.ts) · [mentorLive](../benchmark/capabilities/mentor-live.json) · [heterogeneousOS](../benchmark/capabilities/heterogeneous-os.json) · [domainWorkflows](../benchmark/capabilities/domain-workflows.json) · [complexReplay](../benchmark/capabilities/complex-replay.json) · [complexLive](../benchmark/capabilities/complex-live.json) |
 | files | 已选逻辑字节、文件数、最大文件、Git对象字节、缓存字节、增量传输字节、保存/恢复耗时、峰值内存 | 历史流式实验中，Pi完整迁移1GiB真实高熵文件，100GiB sparse显式omit，64MiB头插16bytes增量<4MiB，两Harness各32MiB缓存重建后实际工具续用。 历史原生Git profile另验证至少256MiB pack的hash、fsck、HEAD及staged/unstaged状态。 | [baseline](../benchmark/capabilities/baseline.json) · [preflight](../benchmark/capabilities/workspace-plan.json) · [streaming](../benchmark/capabilities/streaming.json) · [pressure](../benchmark/capabilities/streaming-pressure.json) · [gitPack](../benchmark/capabilities/git-pack.json) |
-| environment | 源/目标Harness与版本、源/目标OS、源/目标架构、宿主运行时、原生依赖重建 | macOS x64 与 Linux x64 各运行 Pi、DSH 及 Codex。三种传输、双向异构目标运行期及原生工具覆盖 36 条路径。 | [replay](../benchmark/results/replay-streaming.json) · [baseline](../benchmark/capabilities/baseline.json) · [heterogeneousOS](../benchmark/capabilities/heterogeneous-os.json) · [codexEquivalence](../benchmark/capabilities/codex-equivalence.json) |
+| environment | 源/目标Harness与版本、源/目标OS、源/目标架构、宿主运行时、原生依赖重建 | macOS x64、Apple Silicon (macOS arm64) 与 Linux x64 实机验证。三种传输、双向异构目标运行期、原生工具与 x64↔arm64 对象图互通。 | [replay](../benchmark/results/replay-streaming.json) · [baseline](../benchmark/capabilities/baseline.json) · [heterogeneousOS](../benchmark/capabilities/heterogeneous-os.json) · [codexEquivalence](../benchmark/capabilities/codex-equivalence.json) · [darwinArm64](../benchmark/capabilities/darwin-arm64.json) |
 | external-state | 远程服务/账号数、权限映射、调度器状态、后台进程、设备状态、执行中事务 | 本地日历与提醒服务验证接收者凭据重绑、时区、预检与幂等接续。外部 SaaS 账号和物理设备独立评估。 | [baseline](../benchmark/capabilities/baseline.json) · [domainWorkflows](../benchmark/capabilities/domain-workflows.json) |
 
 用户轮次、LLM工具循环请求、消息条数使用各自计数。技能文件随镜像保存，接收端全局技能、扩展及账户通过其自身配置激活。技能依赖闭包与激活后工具行为按profile验收。
@@ -119,10 +120,10 @@ x64与arm64记录源和目标各自的实际架构。原生二进制、解释器
 
 预检统计已选工作区和资源文件的逻辑字节。Git对象、原生会话、CAS开销与传输字节各自计量。100 GiB条目对应元数据预检。保存、恢复、传输与下一轮工具续用分别记录实际测过的规模。预检后的RSS记录为采样值，峰值内存另行采集。
 
-在Pi或DSH会话中运行`/go plan`，或使用CLI查看完整文件决策。
+在Pi或DSH会话中运行`/cap plan`，或使用CLI查看完整文件决策。
 
 ```sh
-bun run agent-go plan --workspace /path/to/project --large-file-bytes 67108864
+bun run cap plan --workspace /path/to/project --large-file-bytes 67108864
 ```
 
 Git根工作区按tracked和非ignored untracked文件选择。子目录与非Git工作区使用内置排除规则。node_modules、__pycache__、凭据文件等按现有规则处理，.git由单独的Git状态捕获处理。默认64 MiB阈值用于复核列表，大文件继续保留其原文件选择结果。当前保存/恢复逐块处理，工作区policy显式记录keep/rebuild/reference/omit。增加--estimate-cas可扫描预计新增CAS对象，显式rebuild --sandbox校验缓存重建。
@@ -185,4 +186,4 @@ bun benchmark/capabilities/check.ts
 bun benchmark/capabilities/check.ts --write
 ```
 
-新增或重跑评估后，更新对应报告、证据hash、场景/profile、源与目标版本/OS/架构、操作、输入规模和检查项目，再重建本页。检查器核对hash、报告中的方向与断言，拒绝将异构历史保留声明为完整请求等价，拒绝将元数据预检声明为同规模完整迁移。文件选择与新功能通过常规回归和原生安装runner验收。
+新增或重跑评估后，更新对应报告、证据hash、场景/profile、源与目标版本/OS/架构、操作、输入规模和检查项目，再重建本页。检查器核对hash、报告中的方向与断言，拒绝将异构历史保留声明为完整请求等价，拒绝将元数据预检声明为同规模完整迁移，拒绝将x64回执冒充arm64。文件选择与新功能通过常规回归和原生安装runner验收。

@@ -3,6 +3,7 @@ import { readFileSync,readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve,join } from 'node:path';
 import { validateMatrix,validateNativeTools,renderMatrix } from '../benchmark/capabilities/check.ts';
+import { validateDarwinArm64 } from '../benchmark/capabilities/darwin-arm64-check.ts';
 import {codingCases} from '../benchmark/native-coding/cases.ts';
 
 const source = () => JSON.parse(readFileSync(resolve(import.meta.dir,'../benchmark/capabilities/matrix.json'),'utf8'));
@@ -188,4 +189,28 @@ test('complex read recovery is counted and cannot conceal edit or unsupported to
   reject(branch=>{branch.recoverableReadErrors=2;},'Recoverable read count differs');
   reject(branch=>{delete branch.criticalToolErrors;},'Invalid count');
   reject(branch=>{branch.operations.relativeResourceReads=false;},'selected branch operation');
+});
+
+test('darwin-arm64 validator rejects x64 host or binary impersonation, Rosetta translation, and source drift', () => {
+  const matrix = source();
+  if (!matrix.darwinArm64) return;
+  const root = resolve(import.meta.dir, '..');
+  const armReport = JSON.parse(readFileSync(join(root, matrix.evidence.darwinArm64.path), 'utf8'));
+  expect(() => validateDarwinArm64(matrix.darwinArm64, armReport, root)).not.toThrow();
+
+  const reject = (mutate: (r: any, p: any) => void, expectedMsg: string) => {
+    const r = structuredClone(armReport);
+    const p = structuredClone(matrix.darwinArm64);
+    mutate(r, p);
+    expect(() => validateDarwinArm64(p, r, root)).toThrow(expectedMsg);
+  };
+
+  reject(r => { r.host.processArch = 'x64'; }, 'cannot impersonate arm64');
+  reject(r => { r.host.unameMachine = 'x86_64'; }, 'cannot impersonate arm64');
+  reject(r => { r.host.rosettaTranslated = true; }, 'Rosetta-translated');
+  reject(r => { r.binaries.node24.arch = 'x64'; }, 'cannot impersonate arm64');
+  reject(r => { r.binaries.codex.arch = 'x64'; }, 'cannot impersonate arm64');
+  reject(r => { r.warmTrial.arch = 'x64'; }, 'cannot impersonate arm64');
+  reject(r => { r.standaloneInstalls[0].arch = 'x64'; }, 'cannot impersonate arm64');
+  reject(r => { r.files['package.json'] = '0'.repeat(64); }, 'drifted');
 });
