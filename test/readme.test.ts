@@ -2,18 +2,22 @@ import {expect,test} from 'bun:test';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {cpSync,existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
-import {cliContract,examples,quickstart} from '../scripts/readme-commands.ts';
+import {cliContract,examples,htmlExamples,quickstart} from '../scripts/readme-commands.ts';
 
 const project=resolve(import.meta.dir,'..'),cli=join(project,'src/cli.ts');
 const pages=['README.md','README.zh-CN.md'].map(name=>readFileSync(join(project,name),'utf8'));
+const hubHtml=readFileSync(join(project,'docs/product/index.html'),'utf8');
 
-test('every README command parses and each flag belongs to that subcommand',()=>{
+test('every README and Hub HTML command parses and each flag belongs to that subcommand',()=>{
   const verify=cliContract(cli);
   for(const page of pages){
     const commands=examples(page);
     expect(commands.length).toBeGreaterThan(5);
     for(const command of commands) verify(command);
   }
+  const htmlCommands=htmlExamples(hubHtml);
+  expect(htmlCommands.length).toBeGreaterThanOrEqual(5);
+  for(const command of htmlCommands) verify(command);
   const trial=(argv:string[])=>verify({line:1,argv,fenced:true});
   expect(()=>trial(['commit','--ref','ready'])).toThrow('Unknown command');
   expect(()=>trial(['save','--attach','paper'])).toThrow('Flag outside command usage');

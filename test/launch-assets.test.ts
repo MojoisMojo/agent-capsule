@@ -6,8 +6,9 @@ import {dirname, resolve} from 'node:path';
 const project = resolve(import.meta.dir, '..');
 const read = (file: string) => readFileSync(resolve(project, file), 'utf8');
 const recordings = ['demo-hero-relay', 'demo-cross-device-sync', 'demo-mentor-distill'];
-const featured = ['demo-quota-failover','demo-warm-push','demo-mentor-distill'];
-const diagrams = ['architecture-overview', 'benchmark-highlights'];
+const legacySprint = ['demo-quota-failover', 'demo-warm-push'];
+const featured = ['demo-hero-relay', 'demo-hot-sync', 'demo-mentor-capsule'];
+const diagrams = ['capsule-hero-concept', 'skill-vs-capsule', 'architecture-overview', 'benchmark-highlights'];
 
 function localLinks(source: string) {
   const markdown = [...source.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)].map(match => match[1]);
@@ -34,14 +35,14 @@ test('the two README entries and the offline site resolve their local launch ass
       for (const name of [...featured, ...diagrams]) expect(source).toContain(name + '.svg');
     } else {
       const localScript = '<script src="starters.js" defer></script>';
-      if(page==='docs/product/index.html') expect(source).toContain(localScript);
-      expect(page==='docs/product/index.html'?source.replace(localScript,''):source).not.toMatch(/<script\b|(?:src|href)="(?:https?:)?\/\//i);
+      if (page === 'docs/product/index.html') expect(source).toContain(localScript);
+      expect(page === 'docs/product/index.html' ? source.replace(localScript, '') : source).not.toMatch(/<script\b|(?:src|href)="(?:https?:)?\/\//i);
     }
   }
 });
 
-test('all terminal recordings ship as portable dual-theme vector animations under 300 kB', () => {
-  for (const name of [...new Set([...recordings,...featured])].flatMap(stem => [stem, stem + '-compact'])) {
+test('all terminal recordings and vector diagrams ship as portable dual-theme SVGs without raster or script embeds', () => {
+  for (const name of [...new Set([...recordings, ...legacySprint, ...featured])].flatMap(stem => [stem, stem + '-compact'])) {
     const svg = read('docs/assets/demos/' + name + '.svg');
     expect(Buffer.byteLength(svg)).toBeLessThan(300_000);
     expect(svg).toMatch(/<svg\b/);
@@ -55,15 +56,18 @@ test('all terminal recordings ship as portable dual-theme vector animations unde
     expect(svg).toContain('prefers-color-scheme');
     expect(svg).not.toMatch(/<(?:image|foreignObject|script)\b/i);
   }
+  const logo = read('docs/assets/logo-mark.svg');
+  expect(logo).toContain('prefers-color-scheme');
+  expect(logo).not.toMatch(/<(?:image|foreignObject|script)\b/i);
 });
 
-test('the three recording receipts identify their capture sources and the exact byte counters', () => {
+test('the recording receipts identify their capture sources and Capsule launch recordings verify zero-token execution', () => {
   const captures: {file: string; provenance: {sourceSha256: Record<string, string>}; receipts: any}[] =
     JSON.parse(read('docs/assets/demos/recordings.json'));
   expect(captures.map(item => item.file).sort()).toEqual(recordings.map(stem => stem + '.svg').sort());
   for (const {provenance} of captures) {
     expect(Object.keys(provenance.sourceSha256).length).toBeGreaterThan(0);
-    const archived=historicalDigests(project,'10b523a1850c61a9e6b0ec4beb11c051402b63ab',Object.keys(provenance.sourceSha256));
+    const archived = historicalDigests(project, '10b523a1850c61a9e6b0ec4beb11c051402b63ab', Object.keys(provenance.sourceSha256));
     for (const [name, sha] of Object.entries(provenance.sourceSha256)) {
       expect(archived.get(name), name).toBe(sha);
     }
@@ -75,4 +79,14 @@ test('the three recording receipts identify their capture sources and the exact 
   expect(wire.uploadedObjects).toBeGreaterThan(0);
   expect(wire.uploadedObjectBytes).toBeLessThan(2 ** 30);
   expect(wire.requestControlBytes).toBeGreaterThan(0);
+
+  const capsuleCaptures: {file: string; receipts: any}[] = JSON.parse(read('docs/assets/demos/capsule-recordings.json'));
+  expect(capsuleCaptures.map(item => item.file).sort()).toEqual(featured.map(stem => stem + '.svg').sort());
+  const capReceipt = (file: string) => capsuleCaptures.find(c => c.file === file + '.svg')!.receipts;
+  expect(capReceipt('demo-hero-relay').migrationModelCalls).toBe(0);
+  expect(capReceipt('demo-mentor-capsule').migrationModelCalls).toBe(0);
+  expect(capReceipt('demo-mentor-capsule').archiveMagic).toBe('CAPSULE1');
+  expect(capReceipt('demo-hot-sync').unchanged.push.fields.transferredBytes).toBe(0);
+  expect(capReceipt('demo-hot-sync').unchanged.combinedMs).toBeLessThan(500);
+  expect(capReceipt('demo-hot-sync').delta.combinedMs).toBeLessThan(1000);
 });

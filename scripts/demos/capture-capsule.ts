@@ -67,7 +67,7 @@ function writeClaudeQuotaFixture(cwd: string, claudeConfigDir: string): string {
   const shape = { system: [{ type: 'text', text: 'Working directory ' + cwd }], tools: [] };
   const params = { model: 'claude-sonnet-fixture', max_tokens: 1024 };
   const req1 = randomUUID();
-  const assistantContent = [
+  const assistantContent: Json[] = [
     { type: 'thinking', thinking: 'Updated part A; part B test assertion remains.', signature: 'sig-capsule-relay-fixture' },
     { type: 'text', text: 'Updated src/slug.ts (part A). Ready to update part B and run tests.' },
   ];

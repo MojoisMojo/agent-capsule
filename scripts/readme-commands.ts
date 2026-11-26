@@ -63,6 +63,16 @@ export function examples(markdown:string):Example[] {
   return result;
 }
 
+export function htmlExamples(html:string):Example[] {
+  const md = html
+    .split(/\r?\n/)
+    .map(line => [...line.matchAll(/<code\b[^>]*>([\s\S]*?)<\/code>/g)]
+      .map(m => '`' + m[1].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"') + '`')
+      .join(' '))
+    .join('\n');
+  return examples(md);
+}
+
 export function quickstart(markdown:string) {
   const matches=[...markdown.matchAll(/<!-- quickstart:begin -->\s*```(?:sh|bash)\r?\n([\s\S]*?)\r?\n```\s*<!-- quickstart:end -->/g)];
   assert.equal(matches.length,1,'Expected one marked shell quickstart');
