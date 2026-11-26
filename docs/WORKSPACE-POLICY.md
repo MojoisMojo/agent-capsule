@@ -1,14 +1,14 @@
 # Workspace policy and verified rebuilds
 
-Agent Go records path decisions in a versioned policy manifest. The manifest travels with the image and supplies the recovery contract.
+Capsule records path decisions in a versioned policy manifest. The manifest travels with the capsule and supplies the recovery contract.
 
-The v1 manifest records disk allocation at capture time. A named checkpoint retains that sample while its path decisions, logical sizes, and recovery contract stay identical. Filesystems can allocate extents after close. Run `agent-go plan` for the current logical and allocated byte counts, including sparse files.
+The v1 manifest records disk allocation at capture time. A named checkpoint retains that sample while its path decisions, logical sizes, and recovery contract stay identical. Filesystems can allocate extents after close. Run `cap plan` for the current logical and allocated byte counts, including sparse files.
 
 On macOS the package includes a small universal executable that walks directory metadata for repeated checkpoints. It reads names, file identities, timestamps, modes and sizes. Unsupported trees use the ordinary capture path, and installations without the executable retain the TypeScript observer. Maintainers can reproduce the binary on macOS with `sh scripts/build-workspace-stat.sh`.
 
 ## Configuration
 
-`.agentgoignore` is a line-based omit list. Blank lines and lines beginning with `#` are ignored. A leading `!` declares keep. `.agentgo-policy.json` adds the four actions and their metadata.
+`.capsuleignore` (with legacy `.agentgoignore` honored as fallback) is a line-based omit list. Blank lines and lines beginning with `#` are ignored. A leading `!` declares keep. `.capsule-policy.json` (with legacy `.agentgo-policy.json` honored as fallback) adds the four actions and their metadata.
 
 ```json
 {
@@ -68,7 +68,7 @@ Loading writes the recovery contract. Explicit rebuild execution uses srt with t
 The recovery descriptor exposes `policyManifest`, pointing to `policy-manifest.json`. The CLI executor accepts the descriptor and explicit sandbox authorization. Commands are passed as argv. A shell interpreter can appear only as a declared executable and arguments.
 
 ```sh
-agent-go rebuild --recovery /path/to/restored/recovery.json --sandbox
+cap rebuild --recovery /path/to/restored/recovery.json --sandbox
 ```
 
 ## Verification

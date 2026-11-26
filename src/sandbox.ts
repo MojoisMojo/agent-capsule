@@ -49,6 +49,8 @@ export async function runSandboxed(options: SandboxOptions) {
     return existsSync(absolute) ? [absolute, realpathSync(absolute)] : [absolute];
   }))];
   const configFile = join(control, 'policy.json');
+  const darwinClt = process.platform === 'darwin' && existsSync('/Library/Developer/CommandLineTools')
+    ? ['/Library/Developer/CommandLineTools'] : [];
   const settings = {
     network: {
       allowedDomains: options.networkDomains ?? [], deniedDomains: [], strictAllowlist: true,
@@ -57,8 +59,9 @@ export async function runSandboxed(options: SandboxOptions) {
     },
     filesystem: {
       denyRead: ['/'],
-      allowRead: paths(['/System', '/usr', '/bin', '/sbin', '/dev', '/private/etc', '/private/var/db/dyld',
-        process.execPath, '/private/var/select', cwd, control, ...(options.read ?? [])]),
+      allowRead: paths(['/System', '/usr', '/bin', '/sbin', '/dev', '/private/etc',
+        ...(process.platform === 'darwin' ? ['/etc'] : []), '/private/var/db/dyld',
+        process.execPath, '/private/var/select', ...darwinClt, cwd, control, ...(options.read ?? [])]),
       allowWrite: paths([control, ...(options.write ?? [cwd])]),
       denyWrite: [configFile],
     },
@@ -69,6 +72,7 @@ export async function runSandboxed(options: SandboxOptions) {
   const env = {
     PATH: sandboxToolPath(),
     HOME: control, TMPDIR: control, LANG: 'en_US.UTF-8',
+    ...(darwinClt.length ? { DEVELOPER_DIR: '/Library/Developer/CommandLineTools' } : {}),
     BUN_CONFIG_NO_CLEAR_TERMINAL: '1', ...options.env,
   };
   return new Promise<{ stdout: string; stderr: string; exitCode: number; timedOut: boolean; backend: typeof backend; resources:{peakObservedTreeRssBytes:number;rssLimitBytes?:number;rssLimitExceeded:boolean;monitorSamples:number;monitorIntervalMs:number} }>((resolveResult, reject) => {

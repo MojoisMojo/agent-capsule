@@ -78,12 +78,16 @@ export function validateExternalServices(value: unknown): ExternalService[] {
 
 export function captureExternalServices(workspace: string): ExternalService[] | undefined {
   let config;
-  try {
-    config = readConfig(join(workspace, ".agentgo-services.json"));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
+  for (const name of [".capsule-services.json", ".agentgo-services.json"]) {
+    try {
+      config = readConfig(join(workspace, name));
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
   }
+  if (config === undefined) return undefined;
   if (!object(config) || config.version !== 1 || Object.keys(config).sort().join(",") !== "services,version")
     throw new Error("Unsupported external service manifest");
   return validateExternalServices(config.services);
@@ -145,14 +149,21 @@ export async function preflightExternal(store: Store, selector: string, bindings
       throw new Error("Receiver binding requires HTTPS or loopback HTTP");
     const token = process.env[binding.tokenEnv];
     if (!token || /[\r\n]/.test(token)) throw new Error("Missing receiver credential for " + service.id);
-    const endpoint = new URL(".well-known/agent-go-capabilities", url.href.replace(/\/?$/, "/"));
-    const claim = await readCapability(
-      await fetch(endpoint, {
+    const base = url.href.replace(/\/?$/, "/");
+    let response = await fetch(new URL(".well-known/capsule-capabilities", base), {
+      headers: { Authorization: "Bearer " + token },
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (response.status === 404) {
+      await response.body?.cancel();
+      response = await fetch(new URL(".well-known/agent-go-capabilities", base), {
         headers: { Authorization: "Bearer " + token },
         redirect: "error",
         signal: AbortSignal.timeout(5000),
-      }),
-    );
+      });
+    }
+    const claim = await readCapability(response);
     if (
       claim.version !== 1 ||
       claim.id !== service.id ||

@@ -1,4 +1,4 @@
-name: Check Agent Go
+name: Check Capsule
 on: [push, pull_request]
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       - name: Core, documentation and static HTTP fixtures in srt
         run: |
           bun scripts/sandbox-test.ts --local-network -- "$(command -v bun)" test \
-            "$PWD/test/core.test.ts" "$PWD/test/session-discovery.test.ts" \
+            "$PWD/test/core.test.ts" "$PWD/test/capsule-rebrand.test.ts" "$PWD/test/session-discovery.test.ts" \
             "$PWD/test/schema-drift.test.ts" "$PWD/test/four-harness-evidence.test.ts" \
             "$PWD/test/readme.test.ts" "$PWD/test/static-hub.test.ts"
       - run: bun scripts/check-public-paths.ts

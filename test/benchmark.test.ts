@@ -64,8 +64,10 @@ test('Pi native reasoning replay metadata reaches the DSH adapter envelope witho
   expect(assistant.content[0]).toEqual({ type: 'reasoning', text: 'Recorded reasoning' });
 });
 
-test('Agent Go normal and compatibility script entrypoints expose the same CLI', () => {
+test('Capsule primary, short and compatibility script entrypoints expose the same CLI', () => {
   const run = (name: string) => execFileSync(process.execPath, ['run', name, '--help'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  expect(run('agent-go')).toContain('Agent Go — deterministic agent migration');
-  expect(run('agent-go')).toBe(run('agenti'));
+  expect(run('capsule')).toContain('Capsule — deterministic session capsules');
+  expect(run('capsule')).toBe(run('cap'));
+  expect(run('capsule')).toBe(run('agent-go'));
+  expect(run('capsule')).toBe(run('agenti'));
 });

@@ -33,13 +33,13 @@ A reference server can include `"verified":true` in a ref lookup when it holds a
 
 Control bodies are UTF-8 JSON objects limited to 128 KiB. A published root includes its image ancestors. Downloads address only members of a published closure. A reader with a pinned inventory can continue against that immutable root after the ref advances. If a superseded root loses its pin and is no longer reachable, restart lookup from the named ref. The reference service caches up to eight recently used graph inventories for ten minutes of inactivity. A receiver supplies `have` only after validating that base locally. A known base subtracts its closure from the inventory, and an unknown base yields the full inventory. An empty difference has a zero-byte inventory body.
 
-Object uploads require `Content-Length`. On downloads the receiver accepts `Content-Length` or `X-Agent-Go-Object-Size` for a chunked body and checks agreement when both exist. The reference HTTP implementation defaults to a 512 MiB ceiling per opaque object. Controls and object bytes have separate size limits.
+Object uploads require `Content-Length`. On downloads the receiver accepts `Content-Length`, `X-Capsule-Object-Size` or legacy `X-Agent-Go-Object-Size` for a chunked body and checks agreement when multiple headers exist. The reference HTTP implementation defaults to a 512 MiB ceiling per opaque object. Controls and object bytes have separate size limits.
 
 An unchanged push still compares and publishes the expected head. A changed push may subtract the locally known closure of the confirmed remote head before missing-object negotiation. Concurrent writers that read the same expected head can advance the ref only once. HTTP 409 asks the losing caller to re-read the ref and decide which image to publish. The CLI accepts `--expected absent` for create-only publication and `--expected <sha>` for a pinned update. If the final acknowledgment was lost, read the ref to check whether the pinned update already succeeded. An SSH watch advances its expected head after each successful update and stops on a competing change.
 
 ### Authentication and accounting
 
-Clients use `Authorization: Bearer <token>`, supplied to the CLI in `AGENT_GO_REGISTRY_TOKEN`. The server reads `AGENT_GO_REGISTRY_READ_TOKEN` and `AGENT_GO_REGISTRY_WRITE_TOKEN` at startup. A write token may also read. A read token grants GET operations. Configure different values for the two roles. Without tokens, the service accepts anonymous reads on loopback and disables writes. Binding a non-loopback listener requires at least one token. The client rejects credentials embedded in URLs and does not follow redirects carrying authorization.
+Clients use `Authorization: Bearer <token>`, supplied to the CLI in `CAPSULE_REGISTRY_TOKEN` (or legacy `AGENT_GO_REGISTRY_TOKEN`). The server reads `CAPSULE_REGISTRY_READ_TOKEN` and `CAPSULE_REGISTRY_WRITE_TOKEN` (falling back to `AGENT_GO_REGISTRY_*`) at startup. A write token may also read. A read token grants GET operations. Configure different values for the two roles. Without tokens, the service accepts anonymous reads on loopback and disables writes. Binding a non-loopback listener requires at least one token. The client rejects credentials embedded in URLs and does not follow redirects carrying authorization.
 
 Typical errors are 400 for invalid data, 401 for missing/incorrect authentication, 403 for insufficient permission, 404 for an unknown graph, 409 for an expected-head conflict, 411 for a missing object length, and 413 for an oversized body. A client must check HTTP status before accepting a payload and must verify the root before local publication.
 
@@ -47,7 +47,7 @@ The reference service reports counters on shutdown. Upload payload bytes are cou
 
 ## SSH pipe
 
-Both peers need Agent Go and its CLI runtime, plus working SSH access. There is no registry service to start. The initiator runs OpenSSH without a PTY and starts the fixed remote command `agent-go transport-stdio`. For a non-interactive login that requires an absolute path, set `AGENT_GO_SSH_REMOTE_BIN` to the executable. Host, optional login and port are separate SSH arguments. Store and destination paths travel inside frames. Standard SSH config, authentication and host-key checking apply.
+Both peers need Capsule (`agent-capsule`) or legacy `agent-go` and its CLI runtime, plus working SSH access. There is no registry service to start. The initiator runs OpenSSH without a PTY and starts `capsule transport-stdio` with automatic fallback to `agent-go transport-stdio`. For a non-interactive login that requires an absolute path, set `CAPSULE_SSH_REMOTE_BIN` (or `AGENT_GO_SSH_REMOTE_BIN`) to the executable. Host, optional login and port are separate SSH arguments. Store and destination paths travel inside frames. Standard SSH config, authentication and host-key checking apply.
 
 Each control frame is a four-byte unsigned big-endian length followed by ≤131072 bytes of UTF-8 JSON. Binary bodies follow their control frame immediately. Stdout is reserved for frames and stderr carries diagnostics.
 
@@ -64,13 +64,14 @@ A sender with delta support adds `"delta":1` to `image` and sends the root as it
 
 Errors may end the exchange with an `error` frame. EOF before an object boundary discards that partial object. A repeat exchange reuses completed objects. A remote `--into` is an absolute path **on the receiver**. For reverse migration the initiator can pull over the same SSH connection, without running an SSH server on its workstation. The target harness can open a transferred ref with its native `/go load`.
 
-## Portable Agent Go Bundle
+## Portable Capsule Archive (`.capsule` / `.agb`)
 
-An `.agb` is a single binary file. It transmits the same graph without a server or shared filesystem.
+A `.capsule` is a single self-contained binary file. It transmits the exact same verified object graph without a server or shared filesystem. The reader accepts both `CAPSULE1` (`.capsule`) and legacy `AGB1` (`.agb`) signatures.
 
 | Component | Encoding |
 | --- | --- |
-| Magic | Eight bytes, hex `41 47 42 31 0d 0a 1a 0a` |
+| Magic (`.capsule`) | Eight bytes, hex `43 41 50 53 55 4c 45 31` (`CAPSULE1`) |
+| Magic (legacy `.agb`) | Eight bytes, hex `41 47 42 31 0d 0a 1a 0a` (`AGB1\r\n\x1a\n`) |
 | Header | Length-prefixed JSON frame `{"version":1,"image":SHA,"base":null_OR_SHA,"objects":N}` |
 | Records | Ascending distinct SHA order. Each frame `{"op":"object","id":SHA,"size":N}` is followed by exactly N raw bytes. |
 | End | EOF immediately after the announced records |

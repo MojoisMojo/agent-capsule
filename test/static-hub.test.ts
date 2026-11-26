@@ -45,8 +45,10 @@ test('shipped starters reproduce and attach through a read-only static origin on
       const descriptor=catalog.refs.find((r:{name:string})=>r.name===name);
       const proof=auditShare(source,name);
       expect(proof.findings).toEqual([]);
-      const archive='bundles/'+descriptor.sha256+'.agb';
+      const archive='bundles/'+descriptor.sha256+'.capsule';
       expect(readFileSync(join(hub,archive))).toEqual(readFileSync(resolve(import.meta.dir,'../docs/product/hub',archive)));
+      expect(readFileSync(join(hub,name+'.capsule'))).toEqual(readFileSync(resolve(import.meta.dir,'../docs/product/hub',name+'.capsule')));
+      expect(readFileSync(join(hub,name+'.capsule')).subarray(0,8).equals(Buffer.from('CAPSULE1','ascii'))).toBe(true);
       for(const target of ['pi','dsh','codex','claude']){
         const work=join(root,name+'-'+target);
         mkdirSync(work);
@@ -88,7 +90,7 @@ test('a rejected publication, wrong advertised image and damaged transport leave
     await expect(pullHub(receiver,origin.url+name)).rejects.toThrow('advertised image');
     expect(receiver.readRef(name)).toBe(record.image);
     writeFileSync(ref,JSON.stringify(record));
-    const file=join(hub,'bundles',record.sha256+'.agb'),bytes=readFileSync(file);bytes[100]^=1;writeFileSync(file,bytes);
+    const file=join(hub,'bundles',record.sha256+'.capsule'),bytes=readFileSync(file);bytes[100]^=1;writeFileSync(file,bytes);
     await expect(pullHub(receiver,origin.url+name)).rejects.toThrow('digest or length');
     expect(receiver.readRef(name)).toBe(record.image);
     expect(receiver.fsck().valid).toBe(true);

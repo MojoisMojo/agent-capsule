@@ -25,7 +25,7 @@ const launcher = [
   '  if [ "$major" -ge 22 ] 2>/dev/null; then exec node "$0" "$@"; fi;',
   'fi;',
   'if command -v bun >/dev/null 2>&1; then exec bun "$0" "$@"; fi;',
-  "echo 'Agent Go requires Node >=22 or Bun >=1.4' >&2; exit 127",
+  "echo 'Capsule requires Node >=22 or Bun >=1.4' >&2; exit 127",
 ].join(' ');
 const entry = "#!/bin/sh\n':' //; " + launcher + '\n';
 mkdirSync(lib, {recursive: true});

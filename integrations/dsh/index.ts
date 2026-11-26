@@ -26,22 +26,23 @@ import {inspectDshEvent} from '../../src/dsh-admission.ts';
 import type {NativeExtension} from '../../src/harness-compatibility.ts';
 import {foldMigrationState} from '../../src/migration-state.ts';
 
-export const name = 'agent-go';
+export const name = 'agent-capsule';
 export const inject = ['commands', 'sessions', 'sessionPersistence', 'agents', 'tools', 'systemPrompt', 'llm'];
 
-const HELP = `Agent Go — carry your working conversation to another workspace.
-/go plan [--resources directory] [--estimate-cas]
-/go save [ref] [--resources directory]
-/go load <ref-or-image> <new-directory>
-/go fork <new-ref> <new-directory>
-/go sync <ref-or-image> <target-store-or-ssh-uri>
-/go migrate <ref-or-image> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex|claude]
-/go migrate [image-or-name] --target pi|dsh|codex|claude
+const HELP = `Capsule — carry your working conversation to another workspace.
+/cap plan [--resources directory] [--estimate-cas]
+/cap pack [ref] [--resources directory]
+/cap open <ref-or-image> <new-directory>
+/cap fork <new-ref> <new-directory>
+/cap sync <ref-or-image> <target-store-or-ssh-uri>
+/cap eject [image-or-name] --to pi|dsh|codex|claude
+/cap migrate <ref-or-image> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex|claude]
 ${workflowHelp}
-/go status
+/cap status
+Aliases: /capsule, /cap, /go (verbs: pack=save, open=load, eject=migrate).
 Every command accepts --store <directory>. Relative paths use this session's workspace.
 Load/migrate accept --target-tools name,name and --no-tool-rewrite for dialect debugging.
-Save defaults to a reference named after this session. Load and fork create a DSH session in Sessions.
+Pack/save defaults to a reference named after this session. Open/load and fork create a DSH session in Sessions.
 No model request is made by these commands.`;
 
 function words(input: string): string[] {
@@ -271,20 +272,23 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, r
 export async function execute(ctx: Context, invocation: CommandInvocation): Promise<CommandResult> {
   try {
     const { positionals, values } = parseArgs({ args: words(invocation.rawInput), allowPositionals: true,
-      options: { ...workflowFlags, store: { type: 'string' }, resources: { type: 'string' }, target: { type: 'string' }, 'estimate-cas':{type:'boolean'},
+      options: { ...workflowFlags, store: { type: 'string' }, resources: { type: 'string' }, target: { type: 'string' }, to: { type: 'string' }, 'estimate-cas':{type:'boolean'},
         'target-tools':{type:'string'},'no-tool-rewrite':{type:'boolean'} } });
-    const [command = 'help', ...args] = positionals;
+    if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
+    const selectedTargetOption = values.to ?? values.target;
+    const [rawCommand = 'help', ...args] = positionals;
+    const command = rawCommand === 'pack' ? 'save' : rawCommand === 'open' ? 'load' : rawCommand === 'eject' ? 'migrate' : rawCommand;
     const agent = invocation.agent;
     const cwd = workspace(agent);
     const path = (value: string) => value === '~' ? homedir()
       : resolve(cwd, value.startsWith('~/') ? join(homedir(), value.slice(2)) : value);
     const store = new Store(storeDirectory(values.store ? path(values.store) : undefined,cwd));
-    const counts: Record<string, [number, number]> = { help: [0, 0], plan: [0, 0], status: [0, 0], save: [0, 1], load: [values.attach?1:2, values.attach?1:2], distill:[2,2], inspect:[1,1], diff:[2,2], 'audit-share':[1,1], store:[1,1], fork: [2, 2], sync: [2, 2], migrate: values.target && args.length <= 1 ? [0,1] : [3,3] };
+    const counts: Record<string, [number, number]> = { help: [0, 0], plan: [0, 0], status: [0, 0], save: [0, 1], load: [values.attach?1:2, values.attach?1:2], distill:[2,2], inspect:[1,1], diff:[2,2], 'audit-share':[1,1], store:[1,1], fork: [2, 2], sync: [2, 2], migrate: selectedTargetOption && args.length <= 1 ? [0,1] : [3,3] };
     const count = counts[command];
     if (!count || args.length < count[0] || args.length > count[1]) throw new Error(HELP);
     if (values.resources && !['save', 'fork', 'plan'].includes(command)) throw new Error('--resources is available with save, fork and plan');
-    if (values.target && !['pi','dsh','codex','claude'].includes(values.target)) throw new Error('--target must be pi, dsh, codex or claude');
-    if (values.target && command !== 'migrate') throw new Error('--target is available with migrate');
+    if (selectedTargetOption && !['pi','dsh','codex','claude'].includes(selectedTargetOption)) throw new Error('--to/--target must be pi, dsh, codex or claude');
+    if (selectedTargetOption && command !== 'migrate') throw new Error('--to/--target is available with eject and migrate');
     if (values['estimate-cas'] && command !== 'plan') throw new Error('--estimate-cas is available with plan');
     if ((values['target-tools'] || values['no-tool-rewrite']) && !['load','migrate'].includes(command)) {
       throw new Error('--target-tools and --no-tool-rewrite apply to load and migrate');
@@ -309,11 +313,11 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     if (command === 'help') return { kind: 'success', text: HELP };
     if (command === 'plan') {
       const plan = planWorkspace({workspace: cwd, store:store.root,statCache:settings.save.statCache, estimateCAS:!!values['estimate-cas'], ...(values.resources ? {resources: path(values.resources)} : {})});
-      return {kind: 'success', text: `Agent Go file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${JSON.stringify(plan.estimatedAdditionalCAS, null, 2)}\n${plan.captureFileIO}`};
+      return {kind: 'success', text: `Capsule file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${JSON.stringify(plan.estimatedAdditionalCAS, null, 2)}\n${plan.captureFileIO}`};
     }
-    if (command === 'status') return { kind: 'success', text: `Agent Go ready\nSession ${agent.id}\nWorkspace ${cwd}\nStore ${store.root}\nAgent ${agent.status}` };
+    if (command === 'status') return { kind: 'success', text: `Capsule ready\nSession ${agent.id}\nWorkspace ${cwd}\nStore ${store.root}\nAgent ${agent.status}` };
     invocation.signal.throwIfAborted();
-    const captureAndMigrate = command === 'migrate' && values.target && !args.length;
+    const captureAndMigrate = command === 'migrate' && selectedTargetOption && !args.length;
     if (command === 'save' || command === 'fork' || captureAndMigrate) {
       if (command === 'fork' && store.readRef(args[0])) throw new Error('Choose a new reference name for this fork');
       if (command === 'fork' && existsSync(path(args[1]))) throw new Error('Choose a new destination directory for this fork');
@@ -325,7 +329,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
           ...(command === 'save' ? { ref: args[0] ?? String(agent.id) } : {}) });
       });
       if (captureAndMigrate) {
-        const selected = values.target as Harness;
+        const selected = selectedTargetOption as Harness;
         const recovery = load(store,saved.image,restoreDestination(saved.image),selected,await loadOptions(selected));
         const text = selected === 'dsh' ? await activate(ctx,recovery,invocation.signal,agent) : resumeCommand(recovery,recovery.image,store.root);
         return {kind:'success',text};
@@ -337,7 +341,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
       return { kind: 'success', text: await activate(ctx, recovery, invocation.signal,agent) };
     }
     if ((command === 'sync' || command === 'migrate') && args[1]?.includes('://')) {
-      const selected = values.target ?? 'dsh';
+      const selected = selectedTargetOption ?? 'dsh';
       if (selected !== 'pi' && selected !== 'dsh' && selected !== 'codex' && selected !== 'claude') throw new Error('Invalid target harness');
       const text = await nativeSSHTransfer(store,args[0],args[1],args[2],selected,
         {rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',')});
@@ -352,7 +356,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
     let destination = args[1];
     let target: Harness = 'dsh';
     if (command === 'migrate') {
-      target = (values.target as Harness | undefined) ?? 'dsh';
+      target = (selectedTargetOption as Harness | undefined) ?? 'dsh';
       if (args.length === 1) destination = restoreDestination(image);
       else {
         source = new Store(path(args[1]));
@@ -378,7 +382,9 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
 }
 
 export function apply(ctx: Context): void {
-  ctx.commands.register({ name: 'go', description: 'Save, open, fork and carry an Agent Go conversation',
-    input: { hint: 'plan | save | distill | load | fork | sync | migrate | inspect | diff | audit-share | store gc | status | help' },
-    handler: invocation => execute(ctx, invocation) });
+  for (const cmd of ['capsule', 'cap', 'go']) {
+    ctx.commands.register({ name: cmd, description: 'Pack, open, fork and eject a Capsule conversation',
+      input: { hint: 'plan | pack | save | distill | open | load | fork | sync | eject | migrate | inspect | diff | audit-share | store gc | status | help' },
+      handler: invocation => execute(ctx, invocation) });
+  }
 }

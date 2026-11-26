@@ -7,11 +7,11 @@ import type {Store} from '../src/store.ts';
 import {workspaceFilter,type WorkspaceMode} from '../src/workspace-mode.ts';
 
 export const workflowHelp=[
-  '/go save [name] --workspace-mode full|skeleton|none [--include relative/path] [--verify-all | --no-stat-cache]',
-  '/go distill <source> <new-name> [--leaf id] [--turns 1,3-5] [--max-tool-output-bytes 16384] [--include relative/path]',
-  '/go load <name> --attach <existing-project> [--into <new-state-dir>] [--on-conflict fail|backup|skip-workspace]',
-  '/go inspect <name> | /go diff <left> <right> | /go audit-share <name> [--deny-terms file]',
-  '/go store gc [--prune-incoming] [--dry-run]',
+  '/cap pack [name] --workspace-mode full|skeleton|none [--include relative/path] [--verify-all | --no-stat-cache]',
+  '/cap distill <source> <new-name> [--leaf id] [--turns 1,3-5] [--max-tool-output-bytes 16384] [--include relative/path]',
+  '/cap open <name> --attach <existing-project> [--into <new-state-dir>] [--on-conflict fail|backup|skip-workspace]',
+  '/cap inspect <name> | /cap diff <left> <right> | /cap audit-share <name> [--deny-terms file]',
+  '/cap store gc [--prune-incoming] [--dry-run]',
 ].join('\n');
 
 export const workflowFlags={
@@ -38,7 +38,7 @@ export function workflowSettings(command:string,values:Values,path:(text:string)
   const save={workspaceMode,include:values.include,statCache:!(values['verify-all']||values['no-stat-cache'])};
   const onConflict=values['on-conflict'] as ConflictAction|undefined;
   if(onConflict&&!['fail','backup','skip-workspace'].includes(onConflict))throw new Error('Invalid --on-conflict choice');
-  if((values.into!==undefined||onConflict)&&!values.attach)throw new Error('--into and --on-conflict require --attach in /go load');
+  if((values.into!==undefined||onConflict)&&!values.attach)throw new Error('--into and --on-conflict require --attach in /cap open');
   const attach=values.attach?path(values.attach):undefined;
   const destination=attach?(values.into?path(values.into):defaultAttachDestination(attach)):undefined;
   return {save,attach,onConflict,destination};

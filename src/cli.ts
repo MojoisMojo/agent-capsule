@@ -27,53 +27,58 @@ import type {WorkspaceMode} from './workspace-mode.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
 
-const help = `Agent Go — deterministic agent migration
+const help = `Capsule — deterministic session capsules for stateful AI agents
 
-agent-go doctor [--store DIR]
-agent-go sessions [--workspace DIR] [--harness pi|dsh|codex|claude]
-agent-go save [NAME] [--harness pi|dsh|codex|claude] [--pick | --strict-single] [--verify-all | --no-stat-cache]
-agent-go load IMAGE [--to pi|dsh|codex|claude] [--into DIR]
-agent-go migrate [IMAGE] --to pi|dsh|codex|claude [--into DIR]
-agent-go plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR]
-agent-go save --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
-agent-go load IMAGE --store DIR --into DIR [--target pi|dsh|codex|claude] [--target-tools NAMES] [--no-tool-rewrite]
-agent-go fork IMAGE --store DIR [--ref NAME]
-agent-go serve --store DIR [--host 127.0.0.1] [--port 8787]
-agent-go push IMAGE --store DIR --to HTTP_URL [--ref NAME] [--expected SHA|absent] [--public] [--deny-terms FILE]
-agent-go pull IMAGE --from HTTP_URL --store DIR [--ref NAME] [--expected SHA|absent]
-agent-go clone IMAGE --from HTTP_URL --store DIR --into DIR [--target pi|dsh|codex|claude] [--ref NAME]
-agent-go hub build [REF ...] --store DIR --out DIRECTORY [--deny-terms FILE]
-agent-go pull HTTP_HUB_URL/REF [--store DIR] [--ref NAME]
-agent-go clone HTTP_HUB_URL/REF --attach PROJECT [--target pi|dsh|codex|claude] [--on-conflict fail|backup|skip-workspace]
-agent-go bundle create IMAGE --store DIR -o FILE [--base IMAGE] [--public] [--deny-terms FILE]
-agent-go bundle unbundle FILE --store DIR [--ref NAME] [--expected SHA|absent]
-agent-go sync IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) [--ref NAME]
-agent-go migrate IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target pi|dsh|codex|claude]
-agent-go sync --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
-agent-go migrate --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target pi|dsh|codex|claude]
-agent-go distill IMAGE --store DIR [--ref NAME] [--workspace-mode skeleton|none|full] [--include PATH ...] [--leaf ID] [--turns 1,3-5] [--max-tool-output-bytes N]
-agent-go load IMAGE --store DIR --attach PROJECT [--into SIDECAR] [--target pi|dsh|codex|claude] [--on-conflict fail|backup|skip-workspace]
-agent-go inspect IMAGE|FILE.agb [--store DIR]
-agent-go diff LEFT RIGHT --store DIR
-agent-go audit-share IMAGE|FILE.agb [--store DIR] [--deny-terms FILE]
-agent-go preflight-external IMAGE --store DIR --bindings FILE
-agent-go store gc --store DIR [--prune-incoming] [--dry-run]
-agent-go rebuild --recovery FILE --sandbox
-agent-go store fsck --store DIR
-agent-go store unlock NAME --store DIR [--force-unknown]
+capsule doctor [--store DIR]
+capsule sessions [--workspace DIR] [--harness pi|dsh|codex|claude]
+capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
+capsule open IMAGE|FILE.capsule|HTTP_HUB_URL [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
+capsule eject [IMAGE] --to pi|dsh|codex|claude [--into DIR] [--harness pi|dsh|codex|claude] [--pick | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
+capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target pi|dsh|codex|claude] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
+capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick | --strict-single] [--verify-all | --no-stat-cache]
+capsule load IMAGE [--to pi|dsh|codex|claude] [--into DIR]
+capsule migrate [IMAGE] --to pi|dsh|codex|claude [--into DIR]
+capsule plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR]
+capsule save --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
+capsule load IMAGE --store DIR --into DIR [--target pi|dsh|codex|claude] [--target-tools NAMES] [--no-tool-rewrite]
+capsule fork IMAGE [--store DIR] [--ref NAME]
+capsule serve [--store DIR] [--host 127.0.0.1] [--port 8787]
+capsule push IMAGE [--store DIR] --to HTTP_URL [--ref NAME] [--expected SHA|absent] [--public] [--deny-terms FILE]
+capsule pull IMAGE --from HTTP_URL [--store DIR] [--ref NAME] [--expected SHA|absent]
+capsule clone IMAGE --from HTTP_URL [--store DIR] --into DIR [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--ref NAME]
+capsule hub build [REF ...] [--store DIR] --out DIRECTORY [--deny-terms FILE]
+capsule pull HTTP_HUB_URL/REF [--store DIR] [--ref NAME] [--expected SHA|absent]
+capsule clone HTTP_HUB_URL/REF [--store DIR] --attach PROJECT [--into SIDECAR] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--on-conflict fail|backup|skip-workspace]
+capsule bundle create IMAGE [--store DIR] -o FILE.capsule [--base IMAGE] [--public] [--deny-terms FILE]
+capsule bundle unbundle FILE.capsule [--store DIR] [--ref NAME] [--expected SHA|absent]
+capsule sync [IMAGE] [--store DIR] (--to STORE_OR_SSH_URI | --from SSH_URI) [--ref NAME] [--expected SHA|absent] [--verify-all | --no-stat-cache]
+capsule migrate IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target pi|dsh|codex|claude]
+capsule sync --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
+capsule migrate --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target pi|dsh|codex|claude]
+capsule distill IMAGE [--store DIR] [--ref NAME] [--workspace-mode skeleton|none|full] [--include PATH ...] [--leaf ID] [--turns 1,3-5] [--max-tool-output-bytes N] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE]
+capsule load IMAGE [--store DIR] --attach PROJECT [--into SIDECAR] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--on-conflict fail|backup|skip-workspace]
+capsule inspect IMAGE|FILE.capsule|FILE.agb [--store DIR]
+capsule diff LEFT RIGHT [--store DIR]
+capsule audit-share IMAGE|FILE.capsule|FILE.agb [--store DIR] [--deny-terms FILE]
+capsule preflight-external IMAGE [--store DIR] --bindings FILE
+capsule store gc [--store DIR] [--prune-incoming] [--dry-run]
+capsule rebuild --recovery FILE --sandbox
+capsule store fsck [--store DIR]
+capsule store unlock NAME [--store DIR] [--force-unknown]
 
-Registry credentials use AGENT_GO_REGISTRY_TOKEN on clients and AGENT_GO_REGISTRY_READ_TOKEN / AGENT_GO_REGISTRY_WRITE_TOKEN on the server.
+Primary commands are capsule and cap (with agent-go and agenti kept as backward-compatible aliases).
+Portable archives use .capsule (CAPSULE1 magic) and seamlessly read legacy .agb (AGB1) bundles.
+Registry credentials use CAPSULE_REGISTRY_TOKEN on clients and CAPSULE_REGISTRY_READ_TOKEN / CAPSULE_REGISTRY_WRITE_TOKEN on the server (with AGENT_GO_REGISTRY_* honored as fallback).
 Capture, transfer and restore run without model calls.
-By default save selects the most recent completed session for the project. Use --pick to choose in a terminal.
-The default store is under AGENT_GO_HOME (usually ~/.agent-go/store). Named restores use new private directories.
-SOURCE overrides the bundled reader with an upstream source checkout. load writes recovery.json with the native resume path.
-The agenti command remains available as a compatibility alias.
+By default pack/save selects the most recent completed session for the project. Use --pick to choose in a terminal.
+The default store is under CAPSULE_HOME (usually ~/.capsule/store, falling back to ~/.agent-go/store if present). Named restores use new private directories.
+SOURCE overrides the bundled reader with an upstream source checkout. open/load writes recovery.json with the native resume path.
 `;
 
 try {
   if (process.versions.bun) {
     const [major, minor] = process.versions.bun.split('.').map(Number);
-    if (major < 1 || (major === 1 && minor < 4)) throw new Error('Agent Go requires Bun >=1.4');
+    if (major < 1 || (major === 1 && minor < 4)) throw new Error('Capsule requires Bun >=1.4');
   }
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
   for(const key of ['prune-incoming','dry-run','public','pick','strict-single','verify-all','no-stat-cache'])options[key]={type:'boolean'};
@@ -98,7 +103,7 @@ try {
     return value;
   };
   if (values.pick && values['strict-single']) throw new Error('Select either --pick or --strict-single');
-  if ((values.pick || values['strict-single']) && (optional('session') || !['save','migrate','sync'].includes(command))) {
+  if ((values.pick || values['strict-single']) && (optional('session') || !['save','pack','migrate','eject','sync'].includes(command))) {
     throw new Error('--pick and --strict-single apply to session discovery');
   }
   const project = () => {
@@ -113,14 +118,14 @@ try {
     process.exit(0);
   }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
-  if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','migrate','clone'].includes(command)) {
-    throw new Error('--no-tool-rewrite and --target-tools apply to load and migrate');
+  if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','open','migrate','eject','clone'].includes(command)) {
+    throw new Error('--no-tool-rewrite and --target-tools apply to open, load, eject and migrate');
   }
-  if(values.public && command!=='push' && !(command==='bundle' && argument==='create'))throw new Error('--public applies to push or bundle create');
+  if(values.public && !['push','pack','save','distill'].includes(command) && !(command==='bundle' && argument==='create'))throw new Error('--public applies to push, pack, distill or bundle create');
   if(optional('deny-terms')&&!values.public&&command!=='audit-share'&&command!=='hub')throw new Error('--deny-terms requires audit-share or --public');
   const forceScan = values['verify-all'] || values['no-stat-cache'];
-  if (forceScan && !(command === 'save' || command === 'plan' && values['estimate-cas']
-    || ['sync','migrate'].includes(command) && !argument && !values.from)) {
+  if (forceScan && !(['save','pack'].includes(command) || command === 'plan' && values['estimate-cas']
+    || ['sync','migrate','eject'].includes(command) && !argument && !values.from)) {
     throw new Error('--verify-all and --no-stat-cache apply to capture or plan --estimate-cas');
   }
   const statCache = !forceScan;
@@ -130,7 +135,7 @@ try {
   const include=values.include as string[]|undefined;
   const conflict=optional('on-conflict') as ConflictAction|undefined;
   if(conflict&&!['fail','backup','skip-workspace'].includes(conflict))throw new Error('Invalid attach conflict action');
-  if((conflict||values.attach)&&(!['load','clone'].includes(command)||!values.attach))throw new Error('Overlay options require load or clone --attach');
+  if((conflict||values.attach)&&(!['load','open','clone'].includes(command)||!values.attach))throw new Error('Overlay options require open, load or clone --attach');
   const loadOptions = {attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
     ...(optional('target-tools')?{availableTargetTools:optional('target-tools')!.split(',').map(name=>name.trim())}:{})};
   if(command==='rebuild') {
@@ -144,7 +149,7 @@ try {
       ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }), null, 2));
     process.exit(0);
   }
-  if((command==='audit-share'||command==='inspect') && argument?.endsWith('.agb')&&existsSync(argument)){
+  if((command==='audit-share'||command==='inspect') && argument && /\.(?:capsule|agb)$/i.test(argument) && existsSync(argument)){
     const result=await withBundle(argument,optional('store')?new Store(required('store')):undefined,(store,id)=>
       command==='inspect'?inspectImage(store,id):auditShare(store,id,shareOptions));
     console.log(JSON.stringify(result,null,2));
@@ -152,7 +157,7 @@ try {
   }
   const storePath = storeDirectory(optional('store'));
   const store = new Store(storePath);
-  const token = process.env.AGENT_GO_REGISTRY_TOKEN;
+  const token = process.env.CAPSULE_REGISTRY_TOKEN ?? process.env.AGENT_GO_REGISTRY_TOKEN;
   const expectedArg = optional('expected');
   const expected = expectedArg === 'absent' ? null : expectedArg;
   if (typeof expected === 'string') assertHash(expected);
@@ -196,6 +201,7 @@ try {
       workspace, resources:optional('resources'), ref, parent:optional('parent'), view:optional('view'), leaf:optional('leaf'),
     };
   };
+  const hasStoredRef = (value: string) => Boolean(value) && value !== '.' && value !== '..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value) !== null;
   let result: unknown;
   switch (command) {
     case 'doctor': { const report = doctor(store); result = report; if (!report.store.valid) process.exitCode = 1; break; }
@@ -203,7 +209,8 @@ try {
       const port = Number(optional('port') ?? 8787);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid TCP port');
       const server = serveRegistry(store,{hostname:optional('host'),port,
-        readToken:process.env.AGENT_GO_REGISTRY_READ_TOKEN,writeToken:process.env.AGENT_GO_REGISTRY_WRITE_TOKEN});
+        readToken:process.env.CAPSULE_REGISTRY_READ_TOKEN ?? process.env.AGENT_GO_REGISTRY_READ_TOKEN,
+        writeToken:process.env.CAPSULE_REGISTRY_WRITE_TOKEN ?? process.env.AGENT_GO_REGISTRY_WRITE_TOKEN});
       await server.ready;
       console.log(JSON.stringify({protocol:'agent-go/registry/1',url:server.url}));
       await new Promise<void>(done => {
@@ -222,8 +229,9 @@ try {
     }
     case 'pull':
     case 'clone': {
+      if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
       const into = command === 'clone' ? (optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : required('into'))) : undefined;
-      const target = harness('target');
+      const target = harness('to') ?? harness('target');
       if (into && existsSync(into)) throw new Error('Destination already exists');
       const isStatic = /^https?:\/\//.test(image());
       if (isStatic && values.from) throw new Error('A static Hub URL already specifies the origin');
@@ -250,19 +258,73 @@ try {
       else throw new Error('Use store fsck, store gc or store unlock');
       break;
     }
+    case 'pack':
     case 'save': {
+      const output = optional('output');
+      if (command === 'pack' && output && argument && !optional('session') && !optional('harness')) {
+        const stored = Boolean(hasStoredRef(argument) || (/^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument))));
+        let hasLiveSession = false;
+        if (stored) {
+          try { hasLiveSession = (await discoverSessions(project())).length > 0; } catch { hasLiveSession = false; }
+        }
+        if (stored && !hasLiveSession) {
+          const archive = resolve(output);
+          const bundle = await createBundle(store, argument, archive, optional('base'), shareOptions);
+          result = {...bundle, ...(hasStoredRef(argument) ? {ref:argument} : {}), archive,
+            openCommand:'cap open ' + shellWord(output)};
+          break;
+        }
+      }
       const options = await capture(argument);
       const saved = save(store, options);
       const ref = options.ref!;
+      const bundle = output ? await createBundle(store, saved.image, resolve(output), optional('base'), shareOptions) : undefined;
       result = {...saved, ref, source:{harness:options.harness,session:options.session,workspace:options.workspace},
-        loadCommand:'agent-go load ' + shellWord(ref) + (optional('store') ? ' --store ' + shellWord(store.root) : '')};
+        ...(output && bundle ? {archive:resolve(output), bundle} : {}),
+        openCommand:'cap open ' + shellWord(output ?? ref) + (!output && optional('store') ? ' --store ' + shellWord(store.root) : ''),
+        loadCommand:'capsule open ' + shellWord(ref) + (optional('store') ? ' --store ' + shellWord(store.root) : '')};
       break;
     }
-    case 'distill': result=distill(store,image(),{ref:optional('ref'),workspaceMode:mode,include,turns:optional('turns'),leaf:optional('leaf'),maxToolOutputBytes:optional('max-tool-output-bytes')===undefined?undefined:Number(required('max-tool-output-bytes'))});break;
+    case 'distill': {
+      const distilled = distill(store,image(),{ref:optional('ref'),workspaceMode:mode,include,turns:optional('turns'),leaf:optional('leaf'),maxToolOutputBytes:optional('max-tool-output-bytes')===undefined?undefined:Number(required('max-tool-output-bytes'))});
+      const output = optional('output');
+      if (output) {
+        const archive = resolve(output);
+        const bundle = await createBundle(store, distilled.image, archive, optional('base'), shareOptions);
+        result = {...distilled, archive, bundle};
+      } else result = distilled;
+      break;
+    }
+    case 'open':
     case 'load': {
       if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
-      const into = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : restoreDestination(image()));
-      const restored = load(store, image(), into, harness('to') ?? harness('target'), loadOptions);
+      const selectedTarget = harness('to') ?? harness('target');
+      const selector = image();
+      if (/^https?:\/\//.test(selector)) {
+        if (values.from) throw new Error('A static Hub URL already specifies the origin');
+        const explicitInto = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : undefined);
+        if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
+        const received = await pullHub(store, selector, optional('ref'), expected);
+        const destination = explicitInto ?? restoreDestination(received.ref ?? received.image);
+        const restored = load(store, received.image, destination, selectedTarget, loadOptions);
+        const resume = resumeCommand(restored, restored.image, store.root);
+        result = {...received, ...restored, restored, resume};
+        break;
+      }
+      const isArchiveFile = (/\.(?:capsule|agb)$/i.test(selector) && !hasStoredRef(selector))
+        || (command === 'open' && !hasStoredRef(selector) && existsSync(selector) && statSync(selector).isFile());
+      if (isArchiveFile) {
+        const explicitInto = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : undefined);
+        if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
+        const imported = await unbundle(store, resolve(selector), {ref:optional('ref'), expected});
+        const destination = explicitInto ?? restoreDestination(optional('ref') ?? imported.image);
+        const restored = load(store, imported.image, destination, selectedTarget, loadOptions);
+        const resume = resumeCommand(restored, restored.image, store.root);
+        result = {...imported, ...restored, restored, resume};
+        break;
+      }
+      const into = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : restoreDestination(selector));
+      const restored = load(store, selector, into, selectedTarget, loadOptions);
       result = {...restored, resume:resumeCommand(restored,restored.image,store.root)};
       break;
     }
@@ -326,11 +388,15 @@ try {
       }
       process.exit(0);
     }
+    case 'eject':
     case 'migrate': {
-      if (!values.target && !values.from && ['pi','dsh','codex','claude'].includes(optional('to') ?? '')) {
+      const quickTarget = !values.target && !values.from && ['pi','dsh','codex','claude'].includes(optional('to') ?? '')
+        ? harness('to')
+        : (!values.to && !values.into && !values.from && ['pi','dsh','codex','claude'].includes(optional('target') ?? '') ? harness('target') : undefined);
+      if (quickTarget) {
         if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
         const id = argument ?? save(store,await capture()).image;
-        const restored = load(store,id,optional('into') ?? restoreDestination(id),harness('to'),loadOptions);
+        const restored = load(store,id,optional('into') ?? restoreDestination(id),quickTarget,loadOptions);
         result = {image:restored.image, restored, resume:resumeCommand(restored,restored.image,store.root)};
         break;
       }
@@ -344,7 +410,7 @@ try {
         result = await pullSSH(store,from,image(),{...opts,into:resolve(into)});
       } else {
         const to = required('to');
-        if (to.includes('://') && !to.startsWith('ssh://')) throw new Error('Use clone to restore from an HTTP registry');
+        if (to.includes('://') && !to.startsWith('ssh://')) throw new Error('Use clone or open to restore from an HTTP endpoint');
         const id = argument ? image() : save(store,await capture()).image;
         if (to.startsWith('ssh://')) result = await syncSSH(store,to,id,opts);
         else {

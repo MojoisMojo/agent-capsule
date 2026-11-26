@@ -15,7 +15,8 @@ test('installed launcher uses a supported Bun alongside an obsolete system Node'
     symlinkSync(process.execPath, join(bin, 'bun'));
     const supported = run();
     expect(supported.status).toBe(0);
-    expect(supported.stdout).toContain('agent-go save');
+    expect(supported.stdout).toContain('capsule pack');
+    expect(supported.stdout).toContain('capsule save');
   } finally {
     rmSync(bin, {recursive:true, force:true});
   }

@@ -82,7 +82,7 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
     const body = JSON.stringify(data);
     counters.responseControlBytes += Buffer.byteLength(body);
     const headers: Record<string,string> = {'Content-Type': 'application/json', 'Cache-Control': 'no-store'};
-    if (status === 401) headers['WWW-Authenticate'] = 'Bearer realm="agent-go"';
+    if (status === 401) headers['WWW-Authenticate'] = 'Bearer realm="capsule"';
     return new Response(body, {status, headers});
   }
 
@@ -179,7 +179,7 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
           const file = statSync(path);
           counters.downloadedObjects++;
           const body = objectBody(path, n => counters.downloadedObjectBytes += n);
-          return new Response(body, {headers: {'Content-Type':'application/octet-stream','Content-Length':String(file.size),'X-Agent-Go-Object-Size':String(file.size)}});
+          return new Response(body, {headers: {'Content-Type':'application/octet-stream','Content-Length':String(file.size),'X-Capsule-Object-Size':String(file.size),'X-Agent-Go-Object-Size':String(file.size)}});
         }
         throw new RegistryError(404, 'Unknown registry route');
       } catch (error) {

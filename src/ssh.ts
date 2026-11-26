@@ -11,6 +11,7 @@ import {Store} from './store.ts';
 import type {Harness} from './types.ts';
 
 const PROTOCOL = 'agent-go/ssh/1';
+const PROTOCOLS = new Set(['capsule/ssh/1', 'agent-go/ssh/1']);
 const BATCH = 1024;
 
 export interface SSHOptions {
@@ -56,7 +57,7 @@ function validateOptions(raw: unknown): SSHOptions {
     if (options.expected !== null) hashField(options.expected);
   }
   if (options.into !== undefined) pathField(options.into);
-  if (options.target !== undefined && options.target !== 'pi' && options.target !== 'dsh' && options.target !== 'codex') throw new Error('Unknown target harness');
+  if (options.target !== undefined && options.target !== 'pi' && options.target !== 'dsh' && options.target !== 'codex' && options.target !== 'claude') throw new Error('Unknown target harness');
   if (options.loadOptions !== undefined) {
     const arg = options.loadOptions;
     if (!arg || typeof arg !== 'object' || Array.isArray(arg)
@@ -201,7 +202,7 @@ export async function serveSSHStdio(input: Readable = process.stdin, output: Wri
   const write = streamWriter(output);
   try {
     const hello = await reader.frame('hello');
-    if (hello.protocol !== PROTOCOL) throw new Error('Unsupported SSH transport version');
+    if (typeof hello.protocol !== 'string' || !PROTOCOLS.has(hello.protocol)) throw new Error('Unsupported SSH transport version');
     const store = new Store(pathField(hello.store));
     if (hello.direction === 'push') {
       await receiveGraph(store, validateOptions(hello.options), reader, write);
@@ -218,13 +219,15 @@ export async function serveSSHStdio(input: Readable = process.stdin, output: Wri
 async function transferSSH(direction: 'push'|'pull', store: Store, uri: string, selector: string, options: SSHOptions) {
   const endpoint = parseEndpoint(uri);
   validateOptions(options);
-  const override = process.env.AGENT_GO_SSH_REMOTE_BIN;
+  const override = process.env.CAPSULE_SSH_REMOTE_BIN ?? process.env.AGENT_GO_SSH_REMOTE_BIN;
   // OpenSSH sends its remote command through the login shell. Only the trusted
   // binary name appears here. No store, ref, or output path is interpolated.
   if (override) pathField(override);
-  const executable = override ? "'" + override.replaceAll("'", "'\\''") + "'" : 'agent-go';
+  const remoteCommand = override
+    ? "exec '" + override.replaceAll("'", "'\\''") + "' transport-stdio"
+    : 'if command -v capsule >/dev/null 2>&1; then exec capsule transport-stdio; else exec agent-go transport-stdio; fi';
   const args = ['-T', ...(endpoint.port ? ['-p', endpoint.port] : []), ...(endpoint.user ? ['-l', endpoint.user] : []),
-    '--', endpoint.host, 'exec ' + executable + ' transport-stdio'];
+    '--', endpoint.host, remoteCommand];
   const child = spawn('ssh', args, {stdio:['pipe','pipe','pipe']});
   let diagnostic = '';
   child.stderr.setEncoding('utf8').on('data', text => { diagnostic = (diagnostic + text).slice(-4096); });

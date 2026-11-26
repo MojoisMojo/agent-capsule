@@ -8,31 +8,35 @@ import {assertDistributionRef, hasVerified, incomingGraph, incomingStore, publis
 import {writeAll} from './session-io.ts';
 import {Store} from './store.ts';
 
-const MAGIC = Buffer.from('AGB1\r\n\x1a\n', 'ascii');
+export const CAPSULE_MAGIC = Buffer.from('CAPSULE1', 'ascii');
+export const LEGACY_AGB_MAGIC = Buffer.from('AGB1\r\n\x1a\n', 'ascii');
+export type BundleFormat = 'capsule' | 'agb';
 
-export async function createBundle(store: Store, imageOrRef: string, output: string, baseRef?: string, options:ShareOptions & {public?:boolean}={}) {
+export async function createBundle(store: Store, imageOrRef: string, output: string, baseRef?: string, options:ShareOptions & {public?:boolean;format?:BundleFormat}={}) {
   return withStoreActivity(store.root,()=> createBundleActive(store,imageOrRef,output,baseRef,options));
 }
 
-async function createBundleActive(store: Store, imageOrRef: string, output: string, baseRef?: string, options:ShareOptions & {public?:boolean}={}) {
+async function createBundleActive(store: Store, imageOrRef: string, output: string, baseRef?: string, options:ShareOptions & {public?:boolean;format?:BundleFormat}={}) {
   const image = store.resolve(imageOrRef);
   if(options.public)requirePublicShare(store,image,options);
   const graph = validateDistributionGraph(store, image);
   const base = baseRef === undefined ? null : store.resolve(baseRef);
   const baseGraph = base ? validateDistributionGraph(store, base) : new Set<string>();
   const ids = [...graph].filter(id => !baseGraph.has(id)).sort();
-  const temp = join(dirname(output), `.agent-go-${randomUUID()}.agb.tmp`);
+  const format: BundleFormat = options.format ?? (output.toLowerCase().endsWith('.agb') ? 'agb' : 'capsule');
+  const magic = format === 'agb' ? LEGACY_AGB_MAGIC : CAPSULE_MAGIC;
+  const temp = join(dirname(output), `.capsule-${randomUUID()}.bundle.tmp`);
   const fd = openSync(temp, 'wx', 0o600);
   const write = (bytes: Buffer) => writeAll(fd, bytes);
   let transferredBytes = 0;
   try {
-    write(MAGIC);
+    write(magic);
     await writeFrame(write, {version:1, image, base, objects:ids.length});
     for (const id of ids) transferredBytes += await writeObject(write, store, id);
     fsyncSync(fd);
     linkSync(temp, output);
   } finally { closeSync(fd); unlinkSync(temp); }
-  return {image, base, transferredObjects:ids.length, transferredBytes, reachableObjects:graph.size};
+  return {image, base, format, transferredObjects:ids.length, transferredBytes, reachableObjects:graph.size};
 }
 
 export async function unbundle(store: Store, input: string, options: {ref?:string;expected?:string|null;expectedImage?:string} = {}) {
@@ -46,7 +50,10 @@ async function unbundleActive(store: Store, input: string, options: {ref?:string
   const file = createReadStream(input, {highWaterMark:64 * 1024});
   const reader = new FrameReader(file);
   try {
-    if (!(await reader.small(MAGIC.length)).equals(MAGIC)) throw new Error('Unknown bundle format');
+    const signature = await reader.small(CAPSULE_MAGIC.length);
+    const format: BundleFormat | undefined = signature.equals(CAPSULE_MAGIC)
+      ? 'capsule' : signature.equals(LEGACY_AGB_MAGIC) ? 'agb' : undefined;
+    if (!format) throw new Error('Unknown bundle format');
     const header = await reader.frame();
     if (header.version !== 1) throw new Error('Unknown bundle version');
     const image = hashField(header.image);
@@ -74,6 +81,6 @@ async function unbundleActive(store: Store, input: string, options: {ref?:string
     }
     if (inventory.size) throw new Error('Bundle contains objects outside its image');
     const result = publishIncoming(store, image, options.ref, expected);
-    return {...result, base, transferredBytes, transferredObjects:count};
+    return {...result, format, base, transferredBytes, transferredObjects:count};
   } finally { file.destroy(); }
 }

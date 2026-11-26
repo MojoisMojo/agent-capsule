@@ -1,4 +1,4 @@
-// A static origin serves two GETs: a named descriptor, then its immutable AGB.
+// A static origin serves immutable .capsule bundles directly or via two GETs (descriptor + bundle).
 import {createHash} from 'node:crypto';
 import {chmodSync, closeSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -6,11 +6,14 @@ import {basename, dirname, join, resolve} from 'node:path';
 import {createBundle, unbundle} from './bundle.ts';
 import {assertDistributionRef} from './distribution.ts';
 import {hashFile} from './file-stream.ts';
+import {defaultObjectBytes} from './registry-wire.ts';
 import {writeAll} from './session-io.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {assertHash, Store} from './store.ts';
 
-const format = 'agent-go/static-hub/1';
+const format = 'capsule/static-hub/1';
+const legacyFormat = 'agent-go/static-hub/1';
+const acceptedFormats = new Set([format, legacyFormat]);
 interface Entry {
   format: string;
   name: string;
@@ -20,7 +23,7 @@ interface Entry {
 }
 
 function entry(value: Entry, name: string): Entry {
-  if (!value || value.format !== format || value.name !== name) throw new Error('Invalid static Hub ref');
+  if (!value || !acceptedFormats.has(value.format) || value.name !== name) throw new Error('Invalid static Hub ref');
   assertDistributionRef(name);
   assertHash(value.image);
   assertHash(value.sha256);
@@ -45,7 +48,7 @@ export async function buildHub(store: Store, output: string, refs?: string[], de
     for (const name of names) assertDistributionRef(name);
     const dest = resolve(output);
     directory(dirname(dest));
-    const stage = mkdtempSync(join(dirname(dest), '.agent-go-hub-'));
+    const stage = mkdtempSync(join(dirname(dest), '.capsule-hub-'));
     try {
       const entries: Entry[] = [];
       const built = new Map<string, {sha256:string;bytes:number}>();
@@ -53,8 +56,8 @@ export async function buildHub(store: Store, output: string, refs?: string[], de
         const image = store.resolve(name);
         let archive = built.get(image);
         if (!archive) {
-          const file = join(stage, image + '.agb');
-          await createBundle(store, image, file, undefined, {public:true,denyTerms});
+          const file = join(stage, image + '.capsule');
+          await createBundle(store, image, file, undefined, {public:true,format:'capsule',denyTerms});
           archive = {sha256:hashFile(file),bytes:statSync(file).size};
           built.set(image, archive);
         }
@@ -73,32 +76,38 @@ export async function buildHub(store: Store, output: string, refs?: string[], de
         if (existsSync(indexFile)) {
           if (!lstatSync(indexFile).isFile()) throw new Error('Invalid existing Hub index');
           const catalog = JSON.parse(readFileSync(indexFile,'utf8'));
-          if (catalog.format !== format || !Array.isArray(catalog.refs)) throw new Error('Output contains an unrelated index');
+          if (!acceptedFormats.has(catalog.format) || !Array.isArray(catalog.refs)) throw new Error('Output contains an unrelated index');
           old = catalog.refs.map((v: Entry) => entry(v,v.name));
         } else if (readdirSync(dest).some(name => name !== basename(lock))) {
-          throw new Error('Select an empty output directory or an existing Agent Go Hub');
+          throw new Error('Select an empty output directory or an existing Capsule Hub');
         }
         directory(join(dest,'bundles'));
         directory(join(dest,'refs'));
         for (const [image, archive] of built) {
-          const file = join(dest, 'bundles', archive.sha256 + '.agb');
+          const file = join(dest, 'bundles', archive.sha256 + '.capsule');
+          const source = join(stage, image + '.capsule');
+          chmodSync(source,0o644);
           if (existsSync(file)) {
             if (!lstatSync(file).isFile() || hashFile(file) !== archive.sha256) throw new Error('Existing Hub bundle failed verification');
           } else {
-            const source = join(stage, image + '.agb');
-            // createBundle uses private mode for local exports; these have passed the public audit.
-            chmodSync(source,0o644);
             linkSync(source,file);
           }
         }
         for (const ref of entries) {
+          const bundleFile = join(dest, 'bundles', ref.sha256 + '.capsule');
+          const namedCapsule = join(stage, ref.name + '.capsule');
+          linkSync(bundleFile, namedCapsule);
+          renameSync(namedCapsule, join(dest, ref.name + '.capsule'));
           const file = join(stage, 'ref.json');
           writeJson(file, ref);
           renameSync(file,join(dest,'refs',ref.name + '.json'));
         }
         renameSync(join(stage,'index.json'),indexFile);
         const current = new Set(names);
-        for (const ref of old) if (!current.has(ref.name)) rmSync(join(dest,'refs',ref.name + '.json'),{force:true});
+        for (const ref of old) if (!current.has(ref.name)) {
+          rmSync(join(dest,'refs',ref.name + '.json'),{force:true});
+          rmSync(join(dest,ref.name + '.capsule'),{force:true});
+        }
         return catalog;
       } finally {
         closeSync(fd);
@@ -108,20 +117,54 @@ export async function buildHub(store: Store, output: string, refs?: string[], de
   });
 }
 
-async function get(url: URL) {
+async function getResponse(url: URL) {
   const res = await fetch(url, {redirect:'error'});
   if (!res.ok || !res.body) {
     await res.body?.cancel();
     throw new Error('Static Hub GET failed: HTTP ' + res.status);
   }
-  return res.body;
+  return res;
+}
+
+async function get(url: URL) {
+  return (await getResponse(url)).body!;
 }
 
 export async function pullHub(store: Store, address: string, ref?: string, expected?: string|null) {
   const url = new URL(address);
   if (!['https:','http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
-    throw new Error('Expected a public HTTP(S) Hub URL ending in a ref name');
-  const name = url.pathname.split('/').pop()!;
+    throw new Error('Expected a public HTTP(S) Hub URL ending in a ref or .capsule name');
+  const tail = url.pathname.split('/').pop()!;
+  if (/\.(?:capsule|agb)$/i.test(tail)) {
+    const stem = tail.replace(/\.(?:capsule|agb)$/i, '');
+    const target = ref ?? stem;
+    assertDistributionRef(target);
+    const previous = expected === undefined ? store.readRef(target) : expected;
+    const temp = mkdtempSync(join(tmpdir(),'capsule-hub-'));
+    try {
+      const res = await getResponse(url);
+      const declared = res.headers.get('content-length');
+      const limit = declared !== null ? Number(declared) : defaultObjectBytes;
+      if (!Number.isSafeInteger(limit) || limit <= 0 || limit > defaultObjectBytes) throw new Error('Invalid static bundle length');
+      const file = join(temp, tail);
+      const fd = openSync(file, 'wx', 0o600);
+      const hash = createHash('sha256');
+      let bytes = 0;
+      try {
+        for await (const chunk of res.body!) {
+          bytes += chunk.length;
+          if (bytes > limit) throw new Error('Static Hub bundle exceeds declared size');
+          hash.update(chunk);
+          writeAll(fd,chunk);
+        }
+      } finally { closeSync(fd); }
+      if (declared !== null && bytes !== limit) throw new Error('Static Hub bundle digest or length mismatch');
+      const digest = hash.digest('hex');
+      const received = await unbundle(store,file,{ref:target,expected:previous});
+      return {...received,ref:target,archiveSha256:digest,downloadBytes:bytes};
+    } finally { rmSync(temp,{recursive:true,force:true}); }
+  }
+  const name = tail;
   assertDistributionRef(name);
   const target = ref ?? name;
   assertDistributionRef(target);
@@ -135,14 +178,15 @@ export async function pullHub(store: Store, address: string, ref?: string, expec
     chunks.push(chunk);
   }
   const descriptor = entry(JSON.parse(Buffer.concat(chunks).toString('utf8')),name);
-  const temp = mkdtempSync(join(tmpdir(),'agent-go-hub-'));
+  const ext = descriptor.format === legacyFormat ? '.agb' : '.capsule';
+  const temp = mkdtempSync(join(tmpdir(),'capsule-hub-'));
   try {
-    const file = join(temp, 'download.agb');
+    const file = join(temp, 'download' + ext);
     const fd = openSync(file, 'wx', 0o600);
     const hash = createHash('sha256');
     let bytes = 0;
     try {
-      for await (const chunk of await get(new URL('bundles/' + descriptor.sha256 + '.agb', root))) {
+      for await (const chunk of await get(new URL('bundles/' + descriptor.sha256 + ext, root))) {
         bytes += chunk.length;
         if (bytes > descriptor.bytes) throw new Error('Static Hub bundle exceeds declared size');
         hash.update(chunk);

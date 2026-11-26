@@ -63,11 +63,11 @@ const installed = await operations.runPluginCommand({ profile: 'agent-go-test', 
     onOutput: (text: string) => installOutput.push(text) });
 writeFileSync(join(root, 'install.json'), JSON.stringify({ installed, output: installOutput }, null, 2));
 assert.equal(installed.exitCode, 0, JSON.stringify(installed));
-const manifest = boot.readProfileManifest('agent-go', profileDir);
-assert(manifest.dependencies['agent-go']);
-assert(manifest.dsh.profile.bundles.includes('agent-go'));
-assert(existsSync(join(profileDir, 'node_modules/agent-go/lib/dsh.js')));
-const loaded = boot.loadProfileDirectory('agent-go', profileDir, installAnchor);
+const manifest = boot.readProfileManifest('agent-go-test', profileDir);
+assert(manifest.dependencies['agent-capsule']);
+assert(manifest.dsh.profile.bundles.includes('agent-capsule'));
+assert(existsSync(join(profileDir, 'node_modules/agent-capsule/lib/dsh.js')));
+const loaded = boot.loadProfileDirectory('agent-go-test', profileDir, installAnchor);
 const profile = { name: 'agent-go-test', dir: profileDir, patchPath: join(profileDir, 'cordis.patch.yml'),
   installAnchor, cwd: root, home, startedBundles: loaded.layers.map((layer: any) => layer.packageName), overlays: [], telemetryDisabledEnv: '1' };
 const resolution = await boot.createRuntimeResolution({ installAnchor, profile: loaded, home });
@@ -105,6 +105,8 @@ try {
   writeFileSync(join(cwd, 'AGENTS.md'), 'Use ORCHID in reports.\n');
   const original = await ctx.agents.create({ sessionId: 'native-install-source', meta: { cwd }, agentOptions: { provider: 'mock', model: 'fixture-model' } });
   const agent = original.agent;
+  assert(ctx.commands.list(agent).some((command: any) => command.name === 'capsule'));
+  assert(ctx.commands.list(agent).some((command: any) => command.name === 'cap'));
   assert(ctx.commands.list(agent).some((command: any) => command.name === 'go'));
   async function prompt(target: any, text: string) {
     target.followup(llm.createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }));

@@ -100,7 +100,8 @@ export class WorkspaceCheckpoint {
   static observe(store:Store,cwd:string,layout:Layout,ref:string,expected:string|null|undefined):WorkspaceCheckpoint|undefined {
     // Explicit rebuild and reference contracts can point outside normal kept
     // files. Their full policy processing remains authoritative.
-    if (existsSync(join(cwd,'.agentgo-policy.json')) || existsSync(join(cwd,'.agentgoignore'))) return;
+    if (existsSync(join(cwd,'.capsule-policy.json')) || existsSync(join(cwd,'.capsuleignore'))
+      || existsSync(join(cwd,'.agentgo-policy.json')) || existsSync(join(cwd,'.agentgoignore'))) return;
     try {
       const started=Date.now();
       const revision=captureRevision();

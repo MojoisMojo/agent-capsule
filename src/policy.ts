@@ -204,26 +204,28 @@ function readPolicyInput(path: string): Buffer {
 
 export function loadPolicy(root: string): WorkspacePolicy {
   const policy = new WorkspacePolicy(resolve(root));
-  const ignore = join(policy.root, '.agentgoignore');
-  if (existsSync(ignore)) {
+  for (const ignoreName of ['.agentgoignore', '.capsuleignore']) {
+    const ignore = join(policy.root, ignoreName);
+    if (!existsSync(ignore)) continue;
     const bytes = readPolicyInput(ignore);
-    policy.sources.push({path: '.agentgoignore', sha256: createHash('sha256').update(bytes).digest('hex')});
+    policy.sources.push({path: ignoreName, sha256: createHash('sha256').update(bytes).digest('hex')});
     bytes.toString('utf8').split(/\r?\n/).forEach((line, index) => {
       const value = line.trim();
       if (!value || value.startsWith('#')) return;
       const keep = value.startsWith('!');
       const pattern = keep ? value.slice(1) : value;
-      policy.add({pattern, action: keep ? 'keep' : 'omit'}, {file: '.agentgoignore', rule: index + 1, pattern});
+      policy.add({pattern, action: keep ? 'keep' : 'omit'}, {file: ignoreName, rule: index + 1, pattern});
     });
   }
-  const configuration = join(policy.root, '.agentgo-policy.json');
-  if (existsSync(configuration)) {
+  for (const configName of ['.agentgo-policy.json', '.capsule-policy.json']) {
+    const configuration = join(policy.root, configName);
+    if (!existsSync(configuration)) continue;
     const bytes = readPolicyInput(configuration);
     const parsed = JSON.parse(bytes.toString('utf8'));
     if (parsed.version !== 1 || !Array.isArray(parsed.rules)) throw new Error('Expected policy version 1 and rules array');
-    policy.sources.push({path: '.agentgo-policy.json', sha256: createHash('sha256').update(bytes).digest('hex')});
+    policy.sources.push({path: configName, sha256: createHash('sha256').update(bytes).digest('hex')});
     parsed.rules.forEach((rule: unknown, index: number) => policy.add(rule as PolicyRule,
-      {file: '.agentgo-policy.json', rule: index + 1, pattern: (rule as PolicyRule).pattern}));
+      {file: configName, rule: index + 1, pattern: (rule as PolicyRule).pattern}));
   }
   return policy;
 }

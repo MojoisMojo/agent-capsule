@@ -1,9 +1,11 @@
 {
-  "name": "agent-go",
+  "name": "agent-capsule",
   "version": "1.0.0",
-  "description": "Agent Go — deterministic session migration for Claude Code, Codex CLI, DeepSeek Harness and Pi",
+  "description": "Capsule — deterministic session capsules for Claude Code, Codex CLI, DeepSeek Harness and Pi",
   "type": "module",
   "bin": {
+    "capsule": "lib/cli.js",
+    "cap": "lib/cli.js",
     "agent-go": "lib/cli.js",
     "agenti": "lib/cli.js"
   },
@@ -14,6 +16,8 @@
   },
   "keywords": [
     "pi-package",
+    "agent-capsule",
+    "capsule",
     "agent-migration",
     "deepseek-harness"
   ],
@@ -41,6 +45,8 @@
     "test:sandbox": "bun scripts/sandbox-test.ts",
     "test": "bun scripts/test.ts",
     "check": "tsc --noEmit",
+    "capsule": "bun src/cli.ts",
+    "cap": "bun src/cli.ts",
     "agent-go": "bun src/cli.ts",
     "agenti": "bun src/cli.ts"
   },

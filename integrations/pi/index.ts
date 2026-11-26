@@ -14,18 +14,19 @@ import type {NativeExtension} from '../../src/harness-compatibility.ts';
 import {assertStamp,stamp} from '../../src/session-io.ts';
 
 const help = [
-  '/go plan [--resources directory] [--estimate-cas]',
-  '/go save [name] [--resources directory]',
-  '/go load <image-or-name> <new-directory>',
-  '/go fork <name> <new-directory>',
-  '/go sync <image-or-name> <target-store-or-ssh-uri>',
-  '/go migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex|claude]',
-  '/go migrate [image-or-name] --target pi|dsh|codex|claude',
+  '/cap plan [--resources directory] [--estimate-cas]',
+  '/cap pack [name] [--resources directory]',
+  '/cap open <image-or-name> <new-directory>',
+  '/cap fork <name> <new-directory>',
+  '/cap sync <image-or-name> <target-store-or-ssh-uri>',
+  '/cap eject [image-or-name] --to pi|dsh|codex|claude',
+  '/cap migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex|claude]',
   workflowHelp,
-  '/go status',
+  '/cap status',
+  'Aliases: /capsule, /cap, /go (verbs: pack=save, open=load, eject=migrate).',
   'Use --store <directory> with any command. Quote paths containing spaces.',
   'Load/migrate accept --target-tools name,name and --no-tool-rewrite for dialect debugging.',
-  'Save defaults to the current session ID. Load and fork open the restored workspace.',
+  'Pack/save defaults to the current session ID. Open/load and fork open the restored workspace.',
 ].join('\n');
 
 function directory(cwd: string, path: string): string {
@@ -66,12 +67,14 @@ function words(text: string): string[] {
 
 function parse(text: string, cwd: string) {
   const {positionals:args,values}=parseArgs({args:words(text),allowPositionals:true,options:{
-    ...workflowFlags, store:{type:'string'},resources:{type:'string'},target:{type:'string'},'estimate-cas':{type:'boolean'},
+    ...workflowFlags, store:{type:'string'},resources:{type:'string'},target:{type:'string'},to:{type:'string'},'estimate-cas':{type:'boolean'},
     'no-tool-rewrite':{type:'boolean'},'target-tools':{type:'string'},
   }});
-  if(values.target!==undefined && values.target!=='pi' && values.target!=='dsh' && values.target!=='codex' && values.target!=='claude')throw new Error('--target must be pi, dsh, codex or claude.');
+  if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names.');
+  const selectedTarget = values.to ?? values.target;
+  if(selectedTarget!==undefined && selectedTarget!=='pi' && selectedTarget!=='dsh' && selectedTarget!=='codex' && selectedTarget!=='claude')throw new Error('--to/--target must be pi, dsh, codex or claude.');
   return {args,values,store:new Store(storeDirectory(values.store ? directory(cwd,values.store) : undefined,cwd)),
-    resources:values.resources?directory(cwd,values.resources):undefined,target:values.target,estimateCAS:!!values['estimate-cas'],
+    resources:values.resources?directory(cwd,values.resources):undefined,target:selectedTarget as 'pi'|'dsh'|'codex'|'claude'|undefined,estimateCAS:!!values['estimate-cas'],
     rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',').map(name=>name.trim())};
 }
 
@@ -121,22 +124,21 @@ async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<
   };
 }
 
-export default function agentGo(pi: ExtensionAPI): void {
-  pi.registerCommand('go', {
-    description: 'Save, continue, fork and transfer your Agent Go workspace',
-    handler: async (text, ctx) => {
+export default function agentCapsule(pi: ExtensionAPI): void {
+  const handler = async (text: string, ctx: ExtensionCommandContext) => {
       try {
         const { args, values, store, resources, target, estimateCAS, rewriteBuiltins, availableTargetTools } = parse(text, ctx.cwd);
-        const action = args.shift() ?? 'help';
+        const rawAction = args.shift() ?? 'help';
+        const action = rawAction === 'pack' ? 'save' : rawAction === 'open' ? 'load' : rawAction === 'eject' ? 'migrate' : rawAction;
         if (resources && !['save', 'fork', 'plan'].includes(action)) {
           throw new Error('--resources is supported by save, fork and plan.');
         }
-        if (target && action !== 'migrate') throw new Error('--target is supported by migrate.');
+        if (target && action !== 'migrate') throw new Error('--to/--target is supported by eject and migrate.');
         if (estimateCAS && action !== 'plan') throw new Error('--estimate-cas is supported by plan.');
         if ((!rewriteBuiltins || availableTargetTools) && !['load','migrate'].includes(action)) {
           throw new Error('--no-tool-rewrite and --target-tools apply to load and migrate.');
         }
-        const loadOptions = (selected: 'pi'|'dsh'|'codex') => {
+        const loadOptions = (selected: 'pi'|'dsh'|'codex'|'claude') => {
           const active = pi.getActiveTools();
           if (selected==='pi' && availableTargetTools?.some(name=>!active.includes(name))) {
             throw new Error('Target tool names must be active in this Pi host.');
@@ -154,14 +156,14 @@ export default function agentGo(pi: ExtensionAPI): void {
         if (action === 'plan') {
           requireArguments(args, 0);
           const plan = planWorkspace({workspace: ctx.cwd, resources, estimateCAS,statCache:settings.save.statCache, store:store.root});
-          ctx.ui.notify(`Agent Go file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${JSON.stringify(plan.estimatedAdditionalCAS, null, 2)}\n${plan.captureFileIO}`, 'info');
+          ctx.ui.notify(`Capsule file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${JSON.stringify(plan.estimatedAdditionalCAS, null, 2)}\n${plan.captureFileIO}`, 'info');
           return;
         }
         if (action === 'status') {
           requireArguments(args, 0);
           const refs = join(store.root, 'refs');
           const names = existsSync(refs) ? readdirSync(refs).filter(name => !name.endsWith('.lock') && !name.endsWith('.tmp')) : [];
-          ctx.ui.notify(`Session ${ctx.sessionManager.getSessionId()}\nWorkspace ${ctx.cwd}\nAgent Go store ${store.root}\n${names.length ? names.map(name => `${name}  ${store.resolve(name).slice(0, 12)}`).join('\n') : 'No saved agents yet. Use /go save.'}`, 'info');
+          ctx.ui.notify(`Session ${ctx.sessionManager.getSessionId()}\nWorkspace ${ctx.cwd}\nCapsule store ${store.root}\n${names.length ? names.map(name => `${name}  ${store.resolve(name).slice(0, 12)}`).join('\n') : 'No saved capsules yet. Use /cap pack.'}`, 'info');
           return;
         }
         if (action === 'migrate' && target && args.length <= 1) {
@@ -232,10 +234,15 @@ export default function agentGo(pi: ExtensionAPI): void {
           ctx.ui.notify(`Transferred ${copied.image}\nTarget ${restored.harness}\nWorkspace ${restored.workspace}\nSession file ${restored.session}\n${next}`, 'info');
           return;
         }
-        throw new Error(`Unknown Agent Go command ${action}\n${help}`);
+        throw new Error(`Unknown Capsule command ${rawAction}\n${help}`);
       } catch (error) {
-        ctx.ui.notify(`Agent Go ${error instanceof Error ? error.message : String(error)}`, 'error');
+        ctx.ui.notify(`Capsule ${error instanceof Error ? error.message : String(error)}`, 'error');
       }
-    },
-  });
+  };
+  for (const name of ['capsule', 'cap', 'go']) {
+    pi.registerCommand(name, {
+      description: 'Pack, open, fork and eject your Capsule session workspace',
+      handler,
+    });
+  }
 }

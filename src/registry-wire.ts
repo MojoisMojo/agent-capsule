@@ -21,7 +21,10 @@ export function objectId(value: unknown): string {
 
 export function contentLength(headers: Headers, maximum: number, download: boolean): number {
   const httpLength = headers.get('content-length');
-  const declared = download ? headers.get('x-agent-go-object-size') : null;
+  const capsuleLength = download ? headers.get('x-capsule-object-size') : null;
+  const legacyLength = download ? headers.get('x-agent-go-object-size') : null;
+  if (capsuleLength !== null && legacyLength !== null && capsuleLength !== legacyLength) throw new RegistryError(400, 'Object length mismatch');
+  const declared = capsuleLength ?? legacyLength;
   if (httpLength !== null && declared !== null && httpLength !== declared) throw new RegistryError(400, 'Object length mismatch');
   const field = declared ?? httpLength;
   if (field === null) throw new RegistryError(411, 'Object length required');

@@ -37,7 +37,8 @@ test('a nested project discovers its completed rollout, saves to a private store
     const saved = output('save','--strict-single');
     expect(saved.ref).toBe('project-latest');
     expect(saved.source.session).toBe(join(state,'rollout-complete.jsonl'));
-    expect(saved.loadCommand).toBe('agent-go load project-latest');
+    expect(saved.loadCommand).toBe('capsule open project-latest');
+    expect(saved.openCommand).toBe('cap open project-latest');
     const [receiptName] = readdirSync(join(app,'store','.session-checkpoints'));
     const receiptFile = join(app,'store','.session-checkpoints',receiptName);
     const originalReceipt = readFileSync(receiptFile,'utf8');

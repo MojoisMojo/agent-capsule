@@ -1,25 +1,31 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import type { Harness } from './types.ts';
 
-function agentHome(): string {
-  return resolve(process.env.AGENT_GO_HOME || join(homedir(), '.agent-go'));
+export function capsuleHome(): string {
+  const configured = process.env.CAPSULE_HOME || process.env.AGENT_GO_HOME;
+  if (configured) return resolve(configured);
+  const home = process.env.HOME ? resolve(process.env.HOME) : homedir();
+  const primary = join(home, '.capsule');
+  const legacy = join(home, '.agent-go');
+  if (!existsSync(primary) && existsSync(legacy)) return legacy;
+  return primary;
 }
 
 export function storePath(explicit?: string, cwd = process.cwd()): string {
-  const configured = explicit || process.env.AGENT_GO_STORE;
+  const configured = explicit || process.env.CAPSULE_STORE || process.env.AGENT_GO_STORE;
   if (configured) {
     if (configured.includes('://')) throw new Error('--store is a local directory. Set the endpoint with --from or --to');
     return resolve(cwd, configured);
   }
-  return join(agentHome(), 'store');
+  return join(capsuleHome(), 'store');
 }
 
 export function storeDirectory(explicit?: string, cwd = process.cwd()): string {
   const directory = storePath(explicit,cwd);
-  if (!explicit && !process.env.AGENT_GO_STORE) mkdirSync(directory, { recursive:true, mode:0o700 });
+  if (!explicit && !process.env.CAPSULE_STORE && !process.env.AGENT_GO_STORE) mkdirSync(directory, { recursive:true, mode:0o700 });
   return directory;
 }
 
@@ -34,7 +40,7 @@ export function workspaceReference(workspace: string): string {
 }
 
 export function restoreDestination(ref: string): string {
-  const parent = join(agentHome(), 'restores');
+  const parent = join(capsuleHome(), 'restores');
   mkdirSync(parent, { recursive: true, mode: 0o700 });
   return join(parent, portableName(ref) + '-' + randomUUID());
 }
@@ -45,7 +51,7 @@ export function shellWord(value: string): string {
 
 type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string; attachReceipt?:unknown };
 
-// DSH activates imported files through the installed /go command in the receiving host.
+// DSH activates imported files through the installed /cap (/capsule or /go) command in the receiving host.
 export function resumeCommand(result: Restored, image: string, store: string): string {
   if (result.harness==='claude') {
     if (!result.claudeHome) throw new Error('Missing isolated Claude configuration in recovery');
@@ -58,6 +64,6 @@ export function resumeCommand(result: Restored, image: string, store: string): s
   if (result.harness === 'pi') return 'cd ' + shellWord(result.workspace) + ' && pi --session ' + shellWord(result.session);
   // DSH's command parser supports double quotes and backslash escapes, without shell expansion.
   const quote = (value: string) => '"' + value.replace(/["\\]/g, '\\$&') + '"';
-  if (result.attachReceipt) return '/go load ' + image + ' --attach ' + quote(result.workspace) + ' --on-conflict skip-workspace --store ' + quote(store);
-  return '/go load ' + image + ' ' + quote(result.workspace + '-dsh-' + randomUUID().slice(0,8)) + ' --store ' + quote(store);
+  if (result.attachReceipt) return '/cap open ' + image + ' --attach ' + quote(result.workspace) + ' --on-conflict skip-workspace --store ' + quote(store);
+  return '/cap open ' + image + ' ' + quote(result.workspace + '-dsh-' + randomUUID().slice(0,8)) + ' --store ' + quote(store);
 }

@@ -1,4 +1,4 @@
-name: Publish the starter Hub on Pages
+name: Publish Capsule Hub on Pages
 on:
   workflow_dispatch:
   push:
@@ -22,8 +22,8 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/site"
           cp -R docs/. "$RUNNER_TEMP/site/"
-          bun scripts/sandbox-test.ts --write "$RUNNER_TEMP/site" -- "$(command -v bun)" "$PWD/scripts/build-starter-hub.ts" "$RUNNER_TEMP/site/hub"
-          diff -r docs/product/hub "$RUNNER_TEMP/site/hub"
+          bun scripts/sandbox-test.ts --write "$RUNNER_TEMP/site" -- "$(command -v bun)" "$PWD/scripts/build-starter-hub.ts" "$RUNNER_TEMP/site/product/hub"
+          diff -r docs/product/hub "$RUNNER_TEMP/site/product/hub"
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: ${{ runner.temp }}/site
