@@ -1,38 +1,74 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Terminal transcripts · Agent Go</title><style>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Terminal transcripts · Capsule</title><style>
 :root{color-scheme:dark light;--bg:#0A0C10;--fg:#F0F6FC;--panel:#11151C;--rule:#21262D;--muted:#ACB5BF;--accent:#2DD4BF}
 @media(prefers-color-scheme:light){:root{--bg:#F8FAFC;--fg:#11151C;--panel:#EEF2F6;--rule:#CAD1D9;--muted:#404B55;--accent:#065B49}}
 *{box-sizing:border-box}body{max-width:800px;margin:0 auto;padding:36px 20px 80px;font:16px/1.55 Inter,-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--fg)}
 a{color:var(--accent)}h1,h2,h3{line-height:1.18}h1{font-size:clamp(2.1rem,7vw,3.5rem);margin:.5em 0}h2{margin:2em 0 .5em;font-size:1.8rem}h3{font-size:1.13rem;margin:1.6em 0 .6em}p{color:var(--muted)}pre{background:var(--panel);border:1px solid var(--rule);padding:13px 16px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}code{font:14px/1.5 'JetBrains Mono',SFMono-Regular,Menlo,monospace}nav{display:flex;flex-wrap:wrap;gap:1em}a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 </style><main>
-<a href="../../product/">Agent Go</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Loop timings are edited for playback. Process wall times include CLI startup.</p>
-<nav aria-label="Recordings"><a href="#cross-harness-relay">Cross-harness relay</a><a href="#cross-device-sync">Cross-device sync</a><a href="#mentor-distillation">Mentor distillation</a><a href="#claude-quota-failover">Claude quota failover</a><a href="#warm-incremental-push">Warm incremental push</a></nav>
-<section id="cross-harness-relay"><h2>Cross-harness relay</h2><p>One slug fix, three native harnesses. A scripted provider drives the real tools. Both CLI migrations ran with model access closed.</p>
-<h3>Patch the first module</h3>
-<pre><code>git grep -n normalizeTitle -- src
-*** Update File: src/slug/core.mjs
--  return text.trim();
-+  return text.trim().toLowerCase();</code></pre>
-<p>1 hunk · Codex native patch · src/slug/core.mjs</p>
-<h3>Carry the checkpoint into Pi</h3>
-<pre><code>agent-go migrate seed --store cas --to peer --into to-pi --target pi
-&quot;transferredBytes&quot;: 72005
-&quot;transferredObjects&quot;: 92</code></pre>
-<p>356 ms · wall clock · 0 migration LLM tokens</p>
-<h3>Finish the edit and add coverage</h3>
-<pre><code>Successfully replaced 1 block(s) in lib/slug/format.mjs.
-Successfully wrote to tests/regression.test.mjs</code></pre>
-<p>2 files · Pi native edit + regression test</p>
-<h3>Hand the test suite to DSH</h3>
-<pre><code>agent-go migrate next --store cas --to peer --into to-dsh --target dsh
-&quot;transferredBytes&quot;: 4859812
-&quot;transferredObjects&quot;: 47</code></pre>
-<p>393 ms · wall clock · 0 migration LLM tokens</p>
-<h3>Run the tests and check Git</h3>
-<pre><code>bun --no-env-file test &amp;&amp; git diff --check &amp;&amp; git diff --stat &amp;&amp; git diff --cached --stat
- 4 pass
- 0 fail
-Ran 4 tests across 2 files. [13.00ms]</code></pre>
-<p>4 pass · DSH native shell · 0 fail</p>
+<a href="../../product/">Capsule</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Loop timings are edited for playback. Process wall times include CLI startup.</p>
+<nav aria-label="Recordings"><a href="#capsule-hero-relay">4-Harness emergency relay</a><a href="#capsule-hot-sync">1 GiB sub-second hot sync</a><a href="#capsule-mentor-distill">Mentor .capsule distillation</a><a href="#cross-device-sync">Cross-device sync</a><a href="#mentor-distillation">Mentor distillation</a><a href="#claude-quota-failover">Claude quota failover</a><a href="#warm-incremental-push">Warm incremental push</a></nav>
+<section id="capsule-hero-relay"><h2>4-Harness emergency relay</h2><p>A Claude Code session hits HTTP 429 mid-task with dirty Git edits. cap eject hands the unanswered request and worktree to Codex CLI, Pi, and DeepSeek Harness with 0 LLM tokens.</p>
+<h3>Rate limit hits mid-task</h3>
+<pre><code>HTTP 429: Rate limit exceeded
+M src/slug.ts · pending: Update part B &amp; tests</code></pre>
+<p>HTTP 429 · Unanswered turn + dirty Git preserved</p>
+<h3>Eject into Codex CLI</h3>
+<pre><code>cap eject --to codex --into &quot;$CODEX_OUT&quot; --store &quot;$STORE&quot;
+&quot;harness&quot;: &quot;codex&quot;
+&quot;notes&quot;: [&quot;Recovered unanswered 429 request&quot;]</code></pre>
+<p>86 ms · 0 LLM tokens · native rollout ready</p>
+<h3>Relay the Capsule to Pi</h3>
+<pre><code>cap pack relay --store &quot;$STORE&quot;
+cap eject relay --to pi --into &quot;$PI_OUT&quot; --store &quot;$STORE&quot;
+&quot;harness&quot;: &quot;pi&quot;
+src/slug.ts · identical SHA-256</code></pre>
+<p>42 ms · 0 LLM tokens · AST tools rewritten</p>
+<h3>Finish in DeepSeek Harness</h3>
+<pre><code>cap eject relay --to dsh --into &quot;$DSH_OUT&quot; --store &quot;$STORE&quot;
+&quot;harness&quot;: &quot;dsh&quot;
+resume: /cap open relay</code></pre>
+<p>43 ms · 4 harnesses · 0 migration tokens</p>
+</section>
+<section id="capsule-hot-sync"><h2>1 GiB sub-second hot sync</h2><p>Measured on a 1 GiB high-entropy file + 5,000 source files + 256 turns. Warm stat-cache skips unchanged 1 GiB Gear-CDC chunks completely.</p>
+<h3>Initial 1 GiB + 5,000-file push</h3>
+<pre><code>cap save gate --store &quot;$STORE&quot;
+cap push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;
+&quot;transferredBytes&quot;: 1076252375
+&quot;transferredObjects&quot;: 11424</code></pre>
+<p>31.20 s · 1 GiB + 5,000 files · Gear-CDC indexed</p>
+<h3>Repeat save + push without edits</h3>
+<pre><code>cap save gate --store &quot;$STORE&quot;
+cap push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;
+&quot;transferredBytes&quot;: 0
+&quot;transferredObjects&quot;: 0</code></pre>
+<p>127.1 ms · 0 B uploaded · 0 B large-file re-read</p>
+<h3>Edit 1 file and append 2 turns</h3>
+<pre><code>cap save gate --store &quot;$STORE&quot;
+cap push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;
+&quot;transferredBytes&quot;: 43486
+&quot;transferredObjects&quot;: 10</code></pre>
+<p>353.3 ms · 43,486 B delta · 1 GiB untouched</p>
+</section>
+<section id="capsule-mentor-distill"><h2>Mentor .capsule distillation</h2><p>Distill teaching turns 1-2 into a portable review.capsule (excluding private turn 3 and unpublished files), pass audit-share with 0 findings, and open --attach onto a student manuscript in one command.</p>
+<h3>Pack the live review session</h3>
+<pre><code>/cap pack mentor --store ../cas --resources ../captured
+&quot;ref&quot;: &quot;mentor&quot;
+3 turns · 2 teaching rules + 1 private note</code></pre>
+<p>3 turns · 2 teaching turns + 1 private draft</p>
+<h3>Export turns 1-2 to review.capsule</h3>
+<pre><code>cap distill mentor --workspace-mode skeleton --turns 1-2 --store cas -o review.capsule
+&quot;sourceTurns&quot;: 3, &quot;selectedTurns&quot;: [1, 2]
+review.capsule · magic CAPSULE1</code></pre>
+<p>39 ms · skeleton mode · private turn 3 excluded</p>
+<h3>Verify zero secret or draft leaks</h3>
+<pre><code>cap audit-share review.capsule --deny-terms deny.txt
+&quot;passed&quot;: true
+&quot;findings&quot;: []</code></pre>
+<p>0 findings · credential + custom deny-term scan clean</p>
+<h3>Mount onto student manuscript</h3>
+<pre><code>cap open review.capsule --store student-cas --attach ./my-paper --to pi --into receipt
+&quot;harness&quot;: &quot;pi&quot;
+AGENTS.md · .agents/skills/citations</code></pre>
+<p>0 LLM tokens · paper.tex intact · warm taste ready</p>
 </section>
 <section id="cross-device-sync"><h2>Cross-device sync</h2><p>One GiB of deterministic high-entropy data, one edited source line, and 256 → 258 synthetic Pi turns. The macOS push used a loopback registry. Linux pulled its objects over an SSH-forwarded HTTP connection and executed native Pi read. The delta push sent 38,807 object bytes and 93,620 control bytes (132,427 HTTP request-body bytes).</p>
 <h3>Push the first 256 turns</h3>
@@ -113,4 +149,4 @@ agent-go push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;</
 agent-go push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;</code></pre>
 <p>763.26 ms · 57,802 B in object bodies</p>
 </section>
-<p><a href="recordings.json">Original receipts</a> · <a href="sprint-recordings.json">Quota and warm-path receipts</a></p></main></html>
+<p><a href="capsule-recordings.json">Capsule launch receipts</a> · <a href="recordings.json">Original receipts</a> · <a href="sprint-recordings.json">Quota and warm-path receipts</a></p></main></html>

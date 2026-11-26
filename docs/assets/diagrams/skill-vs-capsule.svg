@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="436" viewBox="0 0 1120 436" role="img" aria-labelledby="title desc">
+  <title id="title">SKILL.md (= Dockerfile) vs WORKFLOW.capsule (= docker commit)</title>
+  <desc id="desc">Comparison between a static SKILL.md recipe (analogous to a Dockerfile, cold start, loses 50 turns of interactive debugging and feedback) and a live WORKFLOW.capsule image (analogous to docker commit, warmed-up live state preserving rejected dead ends, style taste, and uncommitted Git state, ready to open or fork in 0 LLM tokens).</desc>
+  <style>
+    :root {
+      --bg: #0B0F17;
+      --panel-left: #111827;
+      --panel-right: #0E1B26;
+      --row-left: #161F30;
+      --row-right: #112530;
+      --edge: #243044;
+      --edge-teal: #2DD4BF;
+      --fg: #F8FAFC;
+      --body: #CBD5E1;
+      --muted: #94A3B8;
+      --brand: #2DD4BF;
+      --brand-soft: #113835;
+      --indigo: #A5B4FC;
+      --indigo-soft: #1E2448;
+      --warn: #F59E0B;
+      --warn-soft: #382810;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #FFFFFF;
+        --panel-left: #F8FAFC;
+        --panel-right: #F0FDFA;
+        --row-left: #FFFFFF;
+        --row-right: #FFFFFF;
+        --edge: #CBD5E1;
+        --edge-teal: #0D9488;
+        --fg: #0F172A;
+        --body: #334155;
+        --muted: #475569;
+        --brand: #0F766E;
+        --brand-soft: #CCFBF1;
+        --indigo: #3730A3;
+        --indigo-soft: #E0E7FF;
+        --warn: #B45309;
+        --warn-soft: #FEF3C7;
+      }
+    }
+    text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--fg); }
+    .mono { font-family: "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace; }
+    .h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
+    .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 1px; fill: var(--muted); }
+    .card-head { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
+    .analogy { font-size: 14px; font-weight: 700; }
+    .subtitle { font-size: 13.5px; fill: var(--body); }
+    .row-title { font-size: 14px; font-weight: 700; }
+    .row-desc { font-size: 12.5px; fill: var(--body); }
+    .rule { stroke: var(--edge); stroke-width: 1; fill: none; }
+  </style>
+  <defs>
+    <marker id="arrow-evolve" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1.5 1.5 8.5 5 1.5 8.5" fill="none" stroke="var(--edge-teal)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <rect x="0.75" y="0.75" width="1118.5" height="434.5" rx="12" fill="var(--bg)" stroke="var(--edge)" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="28" y="40" class="h1">Skills Are Written; Capsules Are Lived</text>
+  <text x="1092" y="38" text-anchor="end" class="mono eyebrow">STATIC RECIPE VS. WARMED-UP CHECKPOINT</text>
+  <path d="M28 58H1092" class="rule"/>
+
+  <!-- ==================== LEFT CARD: SKILL.md ==================== -->
+  <rect x="28" y="78" width="494" height="332" rx="12" fill="var(--panel-left)" stroke="var(--edge)" stroke-width="1.4"/>
+
+  <text x="50" y="114" class="mono card-head">SKILL.md</text>
+  <rect x="178" y="94" width="152" height="26" rx="13" fill="var(--indigo-soft)"/>
+  <text x="254" y="112" text-anchor="middle" class="mono analogy" fill="var(--indigo)">= Dockerfile</text>
+  <text x="50" y="140" class="subtitle">Static authored recipe — boots from a cold prompt every run</text>
+  <path d="M50 156H500" class="rule"/>
+
+  <!-- Left Rows -->
+  <rect x="50" y="170" width="450" height="50" rx="8" fill="var(--row-left)" stroke="var(--edge)"/>
+  <rect x="62" y="183" width="24" height="24" rx="6" fill="var(--warn-soft)"/>
+  <text x="74" y="200" text-anchor="middle" class="mono row-title" fill="var(--warn)">−</text>
+  <text x="98" y="191" class="row-title">Cold Start on Every Session</text>
+  <text x="98" y="210" class="row-desc">Starts with an empty context window and zero codebase memory</text>
+
+  <rect x="50" y="228" width="450" height="50" rx="8" fill="var(--row-left)" stroke="var(--edge)"/>
+  <rect x="62" y="241" width="24" height="24" rx="6" fill="var(--warn-soft)"/>
+  <text x="74" y="258" text-anchor="middle" class="mono row-title" fill="var(--warn)">−</text>
+  <text x="98" y="249" class="row-title">Loses 50 Turns of Debugging &amp; Feedback</text>
+  <text x="98" y="268" class="row-desc">Discards interactive corrections, ruled-out hypotheses &amp; nuances</text>
+
+  <rect x="50" y="286" width="450" height="50" rx="8" fill="var(--row-left)" stroke="var(--edge)"/>
+  <rect x="62" y="299" width="24" height="24" rx="6" fill="var(--warn-soft)"/>
+  <text x="74" y="316" text-anchor="middle" class="mono row-title" fill="var(--warn)">−</text>
+  <text x="98" y="307" class="row-title">No Git Index or Uncommitted Edits</text>
+  <text x="98" y="326" class="row-desc">Markdown text cannot carry staged patches or in-progress files</text>
+
+  <rect x="50" y="344" width="450" height="50" rx="8" fill="var(--row-left)" stroke="var(--edge)"/>
+  <rect x="62" y="357" width="24" height="24" rx="6" fill="var(--warn-soft)"/>
+  <text x="74" y="374" text-anchor="middle" class="mono row-title" fill="var(--warn)">−</text>
+  <text x="98" y="365" class="row-title">Repeated Warm-Up Token Cost</text>
+  <text x="98" y="384" class="row-desc">Every teammate re-runs exploration and re-teaches preferences</text>
+
+  <!-- ==================== CENTER BRIDGE ==================== -->
+  <path d="M524 244H592" stroke="var(--edge-teal)" stroke-width="2.2" fill="none" marker-end="url(#arrow-evolve)"/>
+  <rect x="530" y="206" width="60" height="26" rx="13" fill="var(--brand-soft)" stroke="var(--edge-teal)"/>
+  <text x="560" y="223" text-anchor="middle" class="mono eyebrow" fill="var(--brand)" style="font-size:11px;letter-spacing:0">cap pack</text>
+
+  <!-- ==================== RIGHT CARD: WORKFLOW.capsule ==================== -->
+  <rect x="598" y="78" width="494" height="332" rx="12" fill="var(--panel-right)" stroke="var(--edge-teal)" stroke-width="2"/>
+
+  <text x="620" y="114" class="mono card-head" fill="var(--brand)">WORKFLOW.capsule</text>
+  <rect x="854" y="94" width="178" height="26" rx="13" fill="var(--brand-soft)" stroke="var(--edge-teal)"/>
+  <text x="943" y="112" text-anchor="middle" class="mono analogy" fill="var(--brand)">= docker commit</text>
+  <text x="620" y="140" class="subtitle">Warmed-up live state — ready to open, attach, or fork in 0 tokens</text>
+  <path d="M620 156H1070" class="rule"/>
+
+  <!-- Right Rows -->
+  <rect x="620" y="170" width="450" height="50" rx="8" fill="var(--row-right)" stroke="var(--edge-teal)" stroke-opacity="0.5"/>
+  <rect x="632" y="183" width="24" height="24" rx="6" fill="var(--brand-soft)"/>
+  <text x="644" y="200" text-anchor="middle" class="mono row-title" fill="var(--brand)">✓</text>
+  <text x="668" y="191" class="row-title">Instant Warm Continuation</text>
+  <text x="668" y="210" class="row-desc">Opens directly into Claude Code, Codex CLI, DSH, or Pi</text>
+
+  <rect x="620" y="228" width="450" height="50" rx="8" fill="var(--row-right)" stroke="var(--edge-teal)" stroke-opacity="0.5"/>
+  <rect x="632" y="241" width="24" height="24" rx="6" fill="var(--brand-soft)"/>
+  <text x="644" y="258" text-anchor="middle" class="mono row-title" fill="var(--brand)">✓</text>
+  <text x="668" y="249" class="row-title">Preserves Dead Ends &amp; Style Taste</text>
+  <text x="668" y="268" class="row-desc">Keeps calibrated judgment, AST-rewritten tools &amp; distilled turns</text>
+
+  <rect x="620" y="286" width="450" height="50" rx="8" fill="var(--row-right)" stroke="var(--edge-teal)" stroke-opacity="0.5"/>
+  <rect x="632" y="299" width="24" height="24" rx="6" fill="var(--brand-soft)"/>
+  <text x="644" y="316" text-anchor="middle" class="mono row-title" fill="var(--brand)">✓</text>
+  <text x="668" y="307" class="row-title">Git Index + Dirty Tree (or Safe --attach)</text>
+  <text x="668" y="326" class="row-desc">Restores exact worktree or mounts cleanly onto an existing repo</text>
+
+  <rect x="620" y="344" width="450" height="50" rx="8" fill="var(--row-right)" stroke="var(--edge-teal)" stroke-opacity="0.5"/>
+  <rect x="632" y="357" width="24" height="24" rx="6" fill="var(--brand-soft)"/>
+  <text x="644" y="374" text-anchor="middle" class="mono row-title" fill="var(--brand)">✓</text>
+  <text x="668" y="365" class="row-title">0 LLM Tokens to Open or Fork</text>
+  <text x="668" y="384" class="row-desc">Deterministic SHA-256 Merkle archive audited by cap audit-share</text>
+</svg>

@@ -1,67 +1,150 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="600" viewBox="0 0 1080 600" role="img" aria-labelledby="title desc">
-  <title id="title">Agent Image v1 capture, content-addressed storage and native restoration</title>
-  <desc id="desc">A skill declares instructions like a Dockerfile. Agent Go saves a running session, including feedback and Git state. Four logical groups share a SHA-256 object store. The receiver restores native records on the same harness or rewrites the prompt view, tool calls and results for a different harness. Pi, DeepSeek Harness and Codex CLI can resume the result.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="580" viewBox="0 0 1120 580" role="img" aria-labelledby="title desc">
+  <title id="title">Capsule Architecture: Capture, SHA-256 CAS Graph, and 4-Harness Compiler</title>
+  <desc id="desc">Capsule seals a running session via cap pack into four content-addressed logical planes (L0 System and Skills, L1 Git-aware Workspace with Gear CDC, L2 Memory and Policy, L3 Dual Native/Prompt-View Session Plane), then restores native logs on the same harness or AST-rewrites tool calls and signed thinking across Claude Code, Codex CLI, DeepSeek Harness, and Pi with 0 LLM tokens.</desc>
   <style>
-    :root{--ground:#0A0C10;--panel:#11151C;--edge:#21262D;--wire:#484F58;--fg:#F0F6FC;--body:#A9B4C0;--brand:#2DD4BF;--storage:#8DB7FF;--storage-line:#3B82F6;--rewrite:#F59E0B;--dot:#10B981}
-    @media(prefers-color-scheme:light){:root{--ground:#fff;--panel:#F5F7FA;--edge:#CCD4DB;--wire:#8493A1;--fg:#11151C;--body:#485464;--brand:#005948;--storage:#24489C;--storage-line:#3B82F6;--rewrite:#793C00;--dot:#10B981}}
-    text{font-family:"JetBrains Mono",SFMono-Regular,Menlo,monospace;fill:var(--fg)}
-    .title,.subhead{font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-weight:700}.title{font-size:32px}.subhead{font-size:21px}
-    .label{font-size:14px;letter-spacing:1px;fill:var(--body)}.small{font-size:15px;fill:var(--body)}.name{font-size:17px;font-weight:600}
-    .brand{fill:var(--brand)}.storage{fill:var(--storage)}.rewrite{fill:var(--rewrite)}
-    .box{fill:var(--panel);stroke:var(--edge)}.ground{fill:var(--ground);stroke:var(--edge)}.rule{stroke:var(--edge)}
-    .wire{stroke:var(--wire);fill:none;stroke-width:1.5}.flow{stroke:var(--brand);fill:none;stroke-width:1.5}
+    :root {
+      --bg: #0B0F17;
+      --panel: #111827;
+      --card: #151F32;
+      --edge: #243044;
+      --wire: #475569;
+      --fg: #F8FAFC;
+      --body: #CBD5E1;
+      --muted: #94A3B8;
+      --brand: #2DD4BF;
+      --brand-soft: #113835;
+      --indigo: #A5B4FC;
+      --indigo-soft: #1E2448;
+      --amber: #FBBF24;
+      --amber-soft: #382810;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #FFFFFF;
+        --panel: #F8FAFC;
+        --card: #FFFFFF;
+        --edge: #CBD5E1;
+        --wire: #64748B;
+        --fg: #0F172A;
+        --body: #334155;
+        --muted: #475569;
+        --brand: #0F766E;
+        --brand-soft: #CCFBF1;
+        --indigo: #3730A3;
+        --indigo-soft: #E0E7FF;
+        --amber: #B45309;
+        --amber-soft: #FEF3C7;
+      }
+    }
+    text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--fg); }
+    .mono { font-family: "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace; }
+    .h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
+    .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 1px; fill: var(--muted); }
+    .subhead { font-size: 18px; font-weight: 700; letter-spacing: -0.2px; }
+    .name { font-size: 15px; font-weight: 700; }
+    .sub { font-size: 13px; fill: var(--body); }
+    .tiny { font-size: 12px; fill: var(--muted); }
+    .box { fill: var(--panel); stroke: var(--edge); stroke-width: 1.3; }
+    .inner { fill: var(--card); stroke: var(--edge); stroke-width: 1; }
+    .rule { stroke: var(--edge); stroke-width: 1; fill: none; }
+    .flow { stroke: var(--brand); stroke-width: 2; fill: none; }
   </style>
-  <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1l5 3-5 3" fill="none" stroke="var(--brand)" stroke-width="1.2"/></marker></defs>
-  <rect x=".5" y=".5" width="1079" height="599" rx="6" class="ground"/>
-  <text x="28" y="50" class="title">Inside an Agent Image</text>
-  <text x="1052" y="45" text-anchor="end" class="label">FORMAT v1 / SHA-256 CAS</text>
-  <path d="M28 68h1024" class="rule"/>
-  <text x="28" y="102" class="label">CAPTURE</text><text x="310" y="102" class="label">IMAGE OBJECT GRAPH</text><text x="752" y="102" class="label">RESTORE</text>
-  <rect x="28.5" y="122.5" width="241" height="126" rx="3" class="box"/>
-  <text x="45" y="150" class="small">Static declaration</text>
-  <text x="45" y="181" class="name">SKILL.md / prompt</text>
-  <text x="45" y="212" class="small">Like a Dockerfile</text>
-  <text x="45" y="234" class="small">Authored instructions</text>
-  <rect x="28.5" y="266.5" width="241" height="182" rx="3" class="box"/>
-  <rect x="28" y="267" width="3" height="181" fill="var(--dot)"/>
-  <text x="45" y="295" class="small">Session checkpoint</text>
-  <text x="45" y="326" class="name brand">agent-go save</text>
-  <text x="45" y="357" class="small">Like docker commit</text>
-  <text x="45" y="382" class="small">Feedback, tools, edits</text>
-  <path d="M45 399h204" class="rule"/>
-  <text x="45" y="428" class="small" style="font-size:14px">agent-go push ≈ git push</text>
-  <path d="M270 351h38" class="flow" marker-end="url(#arrow)"/>
-  <rect x="310.5" y="122.5" width="392" height="326" rx="3" class="box"/>
-  <text x="328" y="154" class="subhead">Four logical state groups</text>
-  <path d="M328 169h355M328 225h355M328 281h355M328 337h355" class="rule"/>
-  <text x="328" y="194" class="name storage">L0</text><text x="366" y="195" class="name">System &amp; skills</text>
-  <text x="366" y="216" class="small">Effective prompt and resources</text>
-  <text x="328" y="250" class="name storage">L1</text><text x="366" y="251" class="name">Git-aware workspace</text>
-  <text x="366" y="272" class="small">Index, worktree, Gear CDC chunks</text>
-  <text x="328" y="306" class="name storage">L2</text><text x="366" y="307" class="name">Memory &amp; policy</text>
-  <text x="366" y="328" class="small">Captured files and path decisions</text>
-  <text x="328" y="363" class="name storage">L3</text><text x="366" y="364" class="name">Dual session plane</text>
-  <path d="M369 376v40h11m-11-26h11" class="wire"/>
-  <text x="389" y="395" class="small">Native session log</text>
-  <text x="389" y="422" class="small">Canonical prompt view</text>
-  <path d="M703 351h22V183h24m-24 168h24" class="flow"/>
-  <path d="M733 183h16" class="flow" marker-end="url(#arrow)"/><path d="M733 351h16" class="flow" marker-end="url(#arrow)"/>
-  <rect x="752.5" y="122.5" width="299" height="121" rx="3" class="box"/>
-  <text x="770" y="151" class="small">Same harness</text>
-  <text x="770" y="182" class="name">Replay native records</text>
-  <text x="770" y="213" class="small">Rebind paths and identity.</text>
-  <rect x="752.5" y="265.5" width="299" height="183" rx="3" class="box"/>
-  <rect x="752" y="266" width="3" height="182" fill="var(--rewrite)"/>
-  <text x="770" y="295" class="small">Cross-harness</text>
-  <text x="770" y="325" class="name rewrite">Rewrite tool dialects</text>
-  <text x="770" y="354" class="small">apply_patch → write / bash</text>
-  <text x="770" y="378" class="small">edit / write → exec_command</text>
-  <text x="770" y="412" class="small">Pair calls with results.</text>
-  <text x="770" y="435" class="small">Align replay envelopes.</text>
-  <path d="M1052 183h12v278H905" class="flow"/><path d="M905 449v30" class="flow" marker-end="url(#arrow)"/>
-  <rect x="28.5" y="481.5" width="1023" height="80" rx="3" class="box"/>
-  <text x="48" y="515" class="label brand">0 MODEL TOKENS</text><text x="48" y="539" class="small">During migration</text>
-  <path d="M253 497v49M509 497v49M785 497v49" class="rule"/>
-  <text x="381" y="530" text-anchor="middle" class="subhead">Pi</text><text x="647" y="530" text-anchor="middle" class="subhead">DeepSeek Harness</text><text x="917" y="530" text-anchor="middle" class="subhead">Codex CLI</text>
-  <text x="28" y="584" class="small">Each state group reuses immutable objects. A named ref publishes the complete graph.</text>
+  <defs>
+    <marker id="arch-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1.5 1.5 8.5 5 1.5 8.5" fill="none" stroke="var(--brand)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <rect x="0.75" y="0.75" width="1118.5" height="578.5" rx="12" fill="var(--bg)" stroke="var(--edge)" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="28" y="42" class="h1">Inside a Capsule: CAS Graph &amp; Dual-Plane Compiler</text>
+  <text x="1092" y="40" text-anchor="end" class="mono eyebrow">CAPSULE1 ARCHIVE · SHA-256 CAS</text>
+  <path d="M28 60H1092" class="rule"/>
+
+  <!-- Zone Labels -->
+  <text x="28" y="92" class="mono eyebrow">01 · CAPTURE</text>
+  <text x="320" y="92" class="mono eyebrow">02 · MERKLE CAPSULE GRAPH</text>
+  <text x="772" y="92" class="mono eyebrow">03 · RESTORE &amp; COMPILE</text>
+
+  <!-- Left Top: Static Recipe -->
+  <rect x="28" y="108" width="248" height="122" rx="10" class="box"/>
+  <text x="46" y="136" class="tiny mono">STATIC DECLARATION</text>
+  <text x="46" y="164" class="mono name">SKILL.md / AGENTS.md</text>
+  <text x="46" y="188" class="sub">Authored prompt (= Dockerfile)</text>
+  <text x="46" y="210" class="tiny">Cold recipe without live history</text>
+
+  <!-- Left Bottom: Capsule Checkpoint -->
+  <rect x="28" y="248" width="248" height="196" rx="10" class="box"/>
+  <rect x="28" y="264" width="4" height="164" rx="2" fill="var(--brand)"/>
+  <text x="46" y="278" class="tiny mono" fill="var(--brand)">LIVE CHECKPOINT</text>
+  <text x="46" y="306" class="mono name" fill="var(--brand)">cap pack / /cap pack</text>
+  <text x="46" y="330" class="sub">Live state (= docker commit)</text>
+  <text x="46" y="352" class="sub">Turns, tools, skills &amp; dirty Git</text>
+  <path d="M46 372H256" class="rule"/>
+  <text x="46" y="396" class="mono tiny">cap push ≈ git push (CAS delta)</text>
+  <text x="46" y="418" class="mono tiny">cap pack -o work.capsule</text>
+
+  <!-- Arrow Left -> Center -->
+  <path d="M276 346H314" class="flow" marker-end="url(#arch-arrow)"/>
+
+  <!-- Center: 4 Logical State Groups -->
+  <rect x="320" y="108" width="404" height="336" rx="10" class="box"/>
+  <text x="342" y="140" class="subhead">Four Content-Addressed Planes</text>
+  <path d="M342 156H702" class="rule"/>
+
+  <!-- L0 -->
+  <rect x="342" y="168" width="360" height="58" rx="8" class="inner"/>
+  <text x="358" y="194" class="mono name" fill="var(--indigo)">L0</text>
+  <text x="392" y="194" class="name">System &amp; Skills</text>
+  <text x="392" y="214" class="sub">System prompt, AGENTS.md &amp; SKILL.md closure</text>
+
+  <!-- L1 -->
+  <rect x="342" y="234" width="360" height="58" rx="8" class="inner"/>
+  <text x="358" y="260" class="mono name" fill="var(--brand)">L1</text>
+  <text x="392" y="260" class="name">Git-Aware Workspace</text>
+  <text x="392" y="280" class="sub">HEAD, index, dirty tree &amp; Gear-CDC stat cache</text>
+
+  <!-- L2 -->
+  <rect x="342" y="300" width="360" height="58" rx="8" class="inner"/>
+  <text x="358" y="326" class="mono name" fill="var(--indigo)">L2</text>
+  <text x="392" y="326" class="name">Memory &amp; Workspace Policy</text>
+  <text x="392" y="346" class="sub">.capsuleignore, keep/rebuild/omit &amp; share audit</text>
+
+  <!-- L3 -->
+  <rect x="342" y="366" width="360" height="62" rx="8" class="inner"/>
+  <text x="358" y="392" class="mono name" fill="var(--brand)">L3</text>
+  <text x="392" y="392" class="name">Dual Session Plane</text>
+  <text x="392" y="413" class="sub">Lossless native JSONL + canonical prompt-view IR</text>
+
+  <!-- Arrows Center -> Right -->
+  <path d="M724 276H748V168H766" class="flow" marker-end="url(#arch-arrow)"/>
+  <path d="M748 276V346H766" class="flow" marker-end="url(#arch-arrow)"/>
+
+  <!-- Right Top: Same Harness -->
+  <rect x="772" y="108" width="320" height="122" rx="10" class="box"/>
+  <text x="792" y="136" class="tiny mono" fill="var(--brand)">SAME-HARNESS OPEN</text>
+  <text x="792" y="164" class="name">Lossless Native Replay</text>
+  <text x="792" y="188" class="sub">Rebinds workspace paths &amp; session IDs;</text>
+  <text x="792" y="208" class="sub">preserves native branches &amp; signatures.</text>
+
+  <!-- Right Bottom: Cross Harness -->
+  <rect x="772" y="248" width="320" height="196" rx="10" class="box"/>
+  <rect x="772" y="264" width="4" height="164" rx="2" fill="var(--amber)"/>
+  <text x="792" y="278" class="tiny mono" fill="var(--amber)">CROSS-HARNESS EJECT / OPEN</text>
+  <text x="792" y="306" class="name" fill="var(--amber)">4×4 Dialect &amp; Thinking Compiler</text>
+  <text x="792" y="332" class="mono tiny">apply_patch ↔ Edit / Write / bash</text>
+  <text x="792" y="354" class="mono tiny">exec_command ↔ Bash / tool_result</text>
+  <text x="792" y="382" class="sub">Strips/re-pairs opaque signed thinking</text>
+  <text x="792" y="404" class="sub">&amp; compiles valid target replay envelopes.</text>
+
+  <!-- Bottom Target Dock Strip -->
+  <rect x="28" y="468" width="1064" height="84" rx="10" class="box"/>
+  <text x="48" y="504" class="mono name" fill="var(--brand)">0 MODEL TOKENS</text>
+  <text x="48" y="528" class="tiny">During pack, sync &amp; open</text>
+  <path d="M268 484V536M474 484V536M680 484V536M886 484V536" class="rule"/>
+  <text x="371" y="516" text-anchor="middle" class="subhead">Claude Code</text>
+  <text x="577" y="516" text-anchor="middle" class="subhead">Codex CLI</text>
+  <text x="783" y="516" text-anchor="middle" class="subhead">DeepSeek Harness</text>
+  <text x="989" y="516" text-anchor="middle" class="subhead">Pi</text>
 </svg>

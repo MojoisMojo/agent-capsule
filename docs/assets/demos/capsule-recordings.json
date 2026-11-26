@@ -1,0 +1,381 @@
+[
+  {
+    "immediateFrame": true,
+    "file": "demo-hero-relay.svg",
+    "anchor": "capsule-hero-relay",
+    "name": "4-Harness emergency relay",
+    "os": "macOS arm64 · srt verified",
+    "caption": "A Claude Code session hits HTTP 429 mid-task with dirty Git edits. cap eject hands the unanswered request and worktree to Codex CLI, Pi, and DeepSeek Harness with 0 LLM tokens.",
+    "receipts": {
+      "migrationModelCalls": 0,
+      "pack": {
+        "displayCommand": "cap pack relay --store \"$STORE\"",
+        "elapsedMs": 970.89,
+        "stdoutSha256": "182257756d8e9bb80a0abaf8854ac6716b2a3ab009458ce7d66cf3ff7aa0d3f8",
+        "fields": {
+          "ref": "relay"
+        }
+      },
+      "ejectCodex": {
+        "displayCommand": "cap eject --to codex --into \"$CODEX_OUT\" --store \"$STORE\"",
+        "elapsedMs": 86.18,
+        "stdoutSha256": "97e9d9fa497cadf15684f22e5f385f62f19afe47d2da0bc083e103ee6d74f0b8",
+        "fields": {
+          "image": "1136ae8efb31c4ef2e46aadf774f271a997a493e1a525ca7a4461be9cb3fbcde"
+        }
+      },
+      "ejectPi": {
+        "displayCommand": "cap eject relay --to pi --into \"$PI_OUT\" --store \"$STORE\"",
+        "elapsedMs": 41.59,
+        "stdoutSha256": "cf773935b561967b52322723249c44c4ff01151ce2bab1f1999dffdfcda17314",
+        "fields": {
+          "image": "1136ae8efb31c4ef2e46aadf774f271a997a493e1a525ca7a4461be9cb3fbcde"
+        }
+      },
+      "ejectDsh": {
+        "displayCommand": "cap eject relay --to dsh --into \"$DSH_OUT\" --store \"$STORE\"",
+        "elapsedMs": 43.26,
+        "stdoutSha256": "57822b43bbc483b8bab870f8c53e7a409a95f3bdda61ce7fe2b2c8db4be120ee",
+        "fields": {
+          "image": "1136ae8efb31c4ef2e46aadf774f271a997a493e1a525ca7a4461be9cb3fbcde"
+        }
+      }
+    },
+    "scenes": [
+      {
+        "tag": "CLAUDE CODE · 429",
+        "title": "Rate limit hits mid-task",
+        "actor": "Messages API · dirty worktree",
+        "commands": [],
+        "output": [
+          "HTTP 429: Rate limit exceeded",
+          "M src/slug.ts · pending: Update part B & tests"
+        ],
+        "compact": [
+          "HTTP 429: Rate limit exceeded",
+          "M src/slug.ts · 1 task pending"
+        ],
+        "metric": "HTTP 429",
+        "detail": "Unanswered turn + dirty Git preserved"
+      },
+      {
+        "tag": "CLAUDE → CODEX",
+        "title": "Eject into Codex CLI",
+        "actor": "capsule cli",
+        "commands": [
+          "cap eject --to codex --into \"$CODEX_OUT\" --store \"$STORE\""
+        ],
+        "output": [
+          "\"harness\": \"codex\"",
+          "\"notes\": [\"Recovered unanswered 429 request\"]"
+        ],
+        "compact": [
+          "\"harness\": \"codex\"",
+          "Recovered pending 429 turn"
+        ],
+        "metric": "86 ms",
+        "detail": "0 LLM tokens · native rollout ready"
+      },
+      {
+        "tag": "CODEX → PI",
+        "title": "Relay the Capsule to Pi",
+        "actor": "capsule cli",
+        "commands": [
+          "cap pack relay --store \"$STORE\"",
+          "cap eject relay --to pi --into \"$PI_OUT\" --store \"$STORE\""
+        ],
+        "output": [
+          "\"harness\": \"pi\"",
+          "src/slug.ts · identical SHA-256"
+        ],
+        "compact": [
+          "\"harness\": \"pi\"",
+          "src/slug.ts preserved"
+        ],
+        "metric": "42 ms",
+        "detail": "0 LLM tokens · AST tools rewritten"
+      },
+      {
+        "tag": "PI → DSH",
+        "title": "Finish in DeepSeek Harness",
+        "actor": "capsule cli",
+        "commands": [
+          "cap eject relay --to dsh --into \"$DSH_OUT\" --store \"$STORE\""
+        ],
+        "output": [
+          "\"harness\": \"dsh\"",
+          "resume: /cap open relay"
+        ],
+        "compact": [
+          "\"harness\": \"dsh\"",
+          "resume: /cap open relay"
+        ],
+        "metric": "43 ms",
+        "detail": "4 harnesses · 0 migration tokens"
+      }
+    ]
+  },
+  {
+    "immediateFrame": true,
+    "file": "demo-hot-sync.svg",
+    "anchor": "capsule-hot-sync",
+    "name": "1 GiB sub-second hot sync",
+    "os": "macOS arm64 · loopback registry",
+    "caption": "Measured on a 1 GiB high-entropy file + 5,000 source files + 256 turns. Warm stat-cache skips unchanged 1 GiB Gear-CDC chunks completely.",
+    "receipts": {
+      "largeFileBytes": 1073741824,
+      "smallFiles": 5000,
+      "cold": {
+        "combinedMs": 31196.79,
+        "save": {
+          "displayCommand": "cap save gate --store \"$STORE\"",
+          "elapsedMs": 16245.85,
+          "stdoutSha256": "1e50d00462a59498d78eceb021f3a92c15f775681caecd98300ead6cdb8ac43e",
+          "fields": {
+            "ref": "gate"
+          }
+        },
+        "push": {
+          "displayCommand": "cap push gate --ref gate --store \"$STORE\" --to \"$URL\"",
+          "elapsedMs": 14949.4,
+          "stdoutSha256": "071a5ce9c864e9c58e9baf36d5d0acc523539445fa8a1991693d0b05b14ccdc3",
+          "fields": {
+            "transferredBytes": 1076252375,
+            "transferredObjects": 11424,
+            "reachableObjects": 11424
+          }
+        }
+      },
+      "unchanged": {
+        "combinedMs": 127.13,
+        "save": {
+          "displayCommand": "cap save gate --store \"$STORE\"",
+          "elapsedMs": 93.76,
+          "stdoutSha256": "83168ebc934758e156e4a71a6e95380c06a2355ba8d1d7cba81e4452a149f288",
+          "fields": {
+            "ref": "gate"
+          }
+        },
+        "push": {
+          "displayCommand": "cap push gate --ref gate --store \"$STORE\" --to \"$URL\"",
+          "elapsedMs": 33.32,
+          "stdoutSha256": "2db788267f8e2c51bb6a1404ad97d64b64e500ffb29c96fbf50280b0fedffd70",
+          "fields": {
+            "transferredBytes": 0,
+            "transferredObjects": 0,
+            "reachableObjects": 11424
+          }
+        }
+      },
+      "delta": {
+        "combinedMs": 353.31,
+        "save": {
+          "displayCommand": "cap save gate --store \"$STORE\"",
+          "elapsedMs": 305.33,
+          "stdoutSha256": "a139e6bf25ce33cd1be70590e818843a799fa735b89fa98a6a730c6af6490914",
+          "fields": {
+            "ref": "gate"
+          }
+        },
+        "push": {
+          "displayCommand": "cap push gate --ref gate --store \"$STORE\" --to \"$URL\"",
+          "elapsedMs": 47.94,
+          "stdoutSha256": "f3c0f0d6a239e43b378d0dc4b21f42eb801e4d81be5df36e6852fbc0fc0e5597",
+          "fields": {
+            "transferredBytes": 43486,
+            "transferredObjects": 10,
+            "reachableObjects": 11434
+          }
+        }
+      }
+    },
+    "scenes": [
+      {
+        "tag": "COLD BASELINE · 1 GiB",
+        "title": "Initial 1 GiB + 5,000-file push",
+        "actor": "macOS arm64 · HTTP registry",
+        "commands": [
+          "cap save gate --store \"$STORE\"",
+          "cap push gate --ref gate --store \"$STORE\" --to \"$URL\""
+        ],
+        "output": [
+          "\"transferredBytes\": 1076252375",
+          "\"transferredObjects\": 11424"
+        ],
+        "compact": [
+          "\"transferredBytes\": 1076252375",
+          "\"transferredObjects\": 11424"
+        ],
+        "metric": "31.20 s",
+        "detail": "1 GiB + 5,000 files · Gear-CDC indexed"
+      },
+      {
+        "tag": "WARM / UNCHANGED",
+        "title": "Repeat save + push without edits",
+        "actor": "macOS arm64 · stat-cache hit",
+        "commands": [
+          "cap save gate --store \"$STORE\"",
+          "cap push gate --ref gate --store \"$STORE\" --to \"$URL\""
+        ],
+        "output": [
+          "\"transferredBytes\": 0",
+          "\"transferredObjects\": 0"
+        ],
+        "compact": [
+          "\"transferredBytes\": 0",
+          "\"transferredObjects\": 0"
+        ],
+        "metric": "127.1 ms",
+        "detail": "0 B uploaded · 0 B large-file re-read"
+      },
+      {
+        "tag": "WARM / +2 TURNS",
+        "title": "Edit 1 file and append 2 turns",
+        "actor": "macOS arm64 · delta push",
+        "commands": [
+          "cap save gate --store \"$STORE\"",
+          "cap push gate --ref gate --store \"$STORE\" --to \"$URL\""
+        ],
+        "output": [
+          "\"transferredBytes\": 43486",
+          "\"transferredObjects\": 10"
+        ],
+        "compact": [
+          "\"transferredBytes\": 43486",
+          "\"transferredObjects\": 10"
+        ],
+        "metric": "353.3 ms",
+        "detail": "43,486 B delta · 1 GiB untouched"
+      }
+    ]
+  },
+  {
+    "immediateFrame": true,
+    "file": "demo-mentor-capsule.svg",
+    "anchor": "capsule-mentor-distill",
+    "name": "Mentor .capsule distillation",
+    "os": "macOS arm64 · CAPSULE1 archive",
+    "caption": "Distill teaching turns 1-2 into a portable review.capsule (excluding private turn 3 and unpublished files), pass audit-share with 0 findings, and open --attach onto a student manuscript in one command.",
+    "receipts": {
+      "migrationModelCalls": 0,
+      "archiveMagic": "CAPSULE1",
+      "studentSha256": "63f95b63637b0e8bfcde893bf78b125bf55177fe434e828ccc8d916035fc79b2",
+      "pack": {
+        "displayCommand": "cap pack mentor --store cas --resources ./captured",
+        "elapsedMs": 65.84,
+        "stdoutSha256": "62dbbc428b8a47796529c80afdea51cc91cda326a6b5208cba7938bab361bca4",
+        "fields": {
+          "ref": "mentor"
+        }
+      },
+      "distill": {
+        "displayCommand": "cap distill mentor --workspace-mode skeleton --turns 1-2 --store cas -o review.capsule",
+        "elapsedMs": 38.79,
+        "stdoutSha256": "def72e5680b6678b52a1ddc9021e09d3a555b4716e0e8e2709e4c3b58095c117",
+        "fields": {
+          "sourceTurns": 3,
+          "selectedTurns": [
+            1,
+            2
+          ]
+        }
+      },
+      "audit": {
+        "displayCommand": "cap audit-share review.capsule --deny-terms deny.txt",
+        "elapsedMs": 54.26,
+        "stdoutSha256": "2d3961531121b1690cae802bd8940fb0368d838cbf9657e3bf5b940d748c1c60",
+        "fields": {
+          "passed": true,
+          "scannedObjects": 16,
+          "findings": []
+        }
+      },
+      "open": {
+        "displayCommand": "cap open review.capsule --store student-cas --attach ./my-paper --to pi --into receipt",
+        "elapsedMs": 54.71,
+        "stdoutSha256": "bdb45b5d930bc5ec995d00f9bab0e4f439ec5464cbefc1b23c51c43ea60207f5",
+        "fields": {
+          "harness": "pi",
+          "activatedResources": [
+            "AGENTS.md",
+            ".agents/skills/citations"
+          ]
+        }
+      }
+    },
+    "scenes": [
+      {
+        "tag": "MENTOR / PI",
+        "title": "Pack the live review session",
+        "actor": "Pi slash command",
+        "commands": [
+          "/cap pack mentor --store ../cas --resources ../captured"
+        ],
+        "output": [
+          "\"ref\": \"mentor\"",
+          "3 turns · 2 teaching rules + 1 private note"
+        ],
+        "compact": [
+          "\"ref\": \"mentor\"",
+          "3 turns captured"
+        ],
+        "metric": "3 turns",
+        "detail": "2 teaching turns + 1 private draft"
+      },
+      {
+        "tag": "DISTILL",
+        "title": "Export turns 1-2 to review.capsule",
+        "actor": "capsule cli",
+        "commands": [
+          "cap distill mentor --workspace-mode skeleton --turns 1-2 --store cas -o review.capsule"
+        ],
+        "output": [
+          "\"sourceTurns\": 3, \"selectedTurns\": [1, 2]",
+          "review.capsule · magic CAPSULE1"
+        ],
+        "compact": [
+          "\"selectedTurns\": [1, 2]",
+          "review.capsule (CAPSULE1)"
+        ],
+        "metric": "39 ms",
+        "detail": "skeleton mode · private turn 3 excluded"
+      },
+      {
+        "tag": "AUDIT SHARE",
+        "title": "Verify zero secret or draft leaks",
+        "actor": "capsule cli",
+        "commands": [
+          "cap audit-share review.capsule --deny-terms deny.txt"
+        ],
+        "output": [
+          "\"passed\": true",
+          "\"findings\": []"
+        ],
+        "compact": [
+          "\"passed\": true",
+          "\"findings\": []"
+        ],
+        "metric": "0 findings",
+        "detail": "credential + custom deny-term scan clean"
+      },
+      {
+        "tag": "OPEN & ATTACH",
+        "title": "Mount onto student manuscript",
+        "actor": "capsule cli",
+        "commands": [
+          "cap open review.capsule --store student-cas --attach ./my-paper --to pi --into receipt"
+        ],
+        "output": [
+          "\"harness\": \"pi\"",
+          "AGENTS.md · .agents/skills/citations"
+        ],
+        "compact": [
+          "\"harness\": \"pi\"",
+          "AGENTS.md + citations skill"
+        ],
+        "metric": "0 LLM tokens",
+        "detail": "paper.tex intact · warm taste ready"
+      }
+    ]
+  }
+]

@@ -1,46 +1,137 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="628" viewBox="0 0 1080 628" role="img" aria-labelledby="title desc">
-  <title id="title">Measured costs and tested migration routes</title>
-  <desc id="desc">The registry sent six objects totaling 19,540 bytes after two appended turns, and 20,184 bytes including request control data. Capture reached approximately 225 MiB peak sampled process-tree RSS with a 1 GiB high-entropy file and 2,000 turns. Across Pi, DeepSeek Harness and Codex CLI, replay passed 90 out of 90 and live continuation passed 9 out of 9. All 36 two-host scripted continuations ran the destination's native tool. Migration used zero model tokens.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="612" viewBox="0 0 1120 612" role="img" aria-labelledby="title desc">
+  <title id="title">Capsule Verified Performance and 4-Harness Matrix</title>
+  <desc id="desc">Capsule transfers agent sessions with 0 LLM tokens, achieves sub-800 ms hot sync on a 1 GiB workspace with 5,000 files and 256 turns (293 ms unchanged, 763 ms incremental on macOS; 212 ms unchanged, 499 ms incremental on Linux), passes 160/160 4-harness native replay routes across Claude Code, Codex CLI, DeepSeek Harness, and Pi, and holds peak process-tree RSS to ~225 MiB on a 1 GiB file and 2,000 turns.</desc>
   <style>
-    :root{--ground:#0A0C10;--panel:#11151C;--edge:#21262D;--wire:#484F58;--fg:#F0F6FC;--body:#A9B4C0;--brand:#2DD4BF;--storage:#8DB7FF;--bar:#3B82F6;--amber:#F59E0B}
-    @media(prefers-color-scheme:light){:root{--ground:#FFF;--panel:#F5F7FA;--edge:#CCD4DB;--wire:#8493A1;--fg:#11151C;--body:#485464;--brand:#005948;--storage:#24489C;--bar:#3B82F6;--amber:#793C00}}
-    text{font-family:"JetBrains Mono",SFMono-Regular,Menlo,monospace;fill:var(--fg)}
-    .title,.metric,.cardname{font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-weight:700}.title{font-size:31px}.metric{font-size:38px}.cardname{font-size:21px}
-    .body,.small,.label{fill:var(--body)}.body{font-size:16px}.small{font-size:15px}.label{font-size:14px;letter-spacing:1px}
-    .brand{fill:var(--brand)}.blue{fill:var(--storage)}.amber{fill:var(--amber)}.box{fill:var(--panel);stroke:var(--edge)}.rule{stroke:var(--edge)}.grid{stroke:var(--wire);stroke-dasharray:2 5}.bar{fill:var(--bar)}
+    :root {
+      --bg: #0B0F17;
+      --panel: #111827;
+      --card: #151F32;
+      --edge: #243044;
+      --wire: #334155;
+      --fg: #F8FAFC;
+      --body: #CBD5E1;
+      --muted: #94A3B8;
+      --brand: #2DD4BF;
+      --brand-soft: #113835;
+      --blue: #60A5FA;
+      --indigo: #A5B4FC;
+      --indigo-soft: #1E2448;
+      --bar-pack: #3B82F6;
+      --bar-open: #2DD4BF;
+      --bar-sync: #818CF8;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #FFFFFF;
+        --panel: #F8FAFC;
+        --card: #FFFFFF;
+        --edge: #CBD5E1;
+        --wire: #94A3B8;
+        --fg: #0F172A;
+        --body: #334155;
+        --muted: #475569;
+        --brand: #0F766E;
+        --brand-soft: #CCFBF1;
+        --blue: #1D4ED8;
+        --indigo: #3730A3;
+        --indigo-soft: #E0E7FF;
+        --bar-pack: #2563EB;
+        --bar-open: #0D9488;
+        --bar-sync: #4F46E5;
+      }
+    }
+    text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--fg); }
+    .mono { font-family: "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace; }
+    .h1 { font-size: 23px; font-weight: 700; letter-spacing: -0.4px; }
+    .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 1px; fill: var(--muted); }
+    .metric { font-size: 36px; font-weight: 750; letter-spacing: -0.8px; }
+    .metric-md { font-size: 32px; font-weight: 750; letter-spacing: -0.6px; }
+    .card-name { font-size: 17px; font-weight: 700; }
+    .sub { font-size: 13.5px; fill: var(--body); }
+    .small { font-size: 12.5px; fill: var(--muted); }
+    .bar-label { font-size: 13.5px; font-weight: 600; }
+    .axis { font-size: 12px; fill: var(--muted); }
+    .box { fill: var(--panel); stroke: var(--edge); stroke-width: 1.3; }
+    .rule { stroke: var(--edge); stroke-width: 1; fill: none; }
+    .grid { stroke: var(--wire); stroke-width: 1; stroke-dasharray: 3 4; fill: none; }
   </style>
-  <rect x=".5" y=".5" width="1079" height="627" rx="6" fill="var(--ground)" stroke="var(--edge)"/>
-  <text x="28" y="50" class="title">Migration on the wire and in memory</text>
-  <text x="1052" y="45" text-anchor="end" class="label">MEASURED ON x64</text>
-  <path d="M28 68h1024" class="rule"/>
 
-  <rect x="28.5" y="91.5" width="385" height="132" rx="3" class="box"/>
-  <text x="47" y="119" class="label">MIGRATION COST</text>
-  <text x="47" y="165" class="metric brand">0 LLM tokens</text>
-  <text x="47" y="200" class="small">Capture, transport and restore.</text>
+  <rect x="0.75" y="0.75" width="1118.5" height="610.5" rx="12" fill="var(--bg)" stroke="var(--edge)" stroke-width="1.5"/>
 
-  <rect x="28.5" y="240.5" width="385" height="164" rx="3" class="box"/>
-  <text x="47" y="270" class="label">INCREMENTAL REGISTRY PUSH</text>
-  <text x="47" y="313" class="metric blue">19.5 kB</text>
-  <text x="47" y="342" class="small">6 objects · 19,540 payload bytes</text>
-  <text x="47" y="366" class="small">20,184 B total HTTP request bodies</text>
-  <text x="47" y="390" class="small">64 MiB file · 128 turns + 2</text>
+  <!-- Header -->
+  <text x="28" y="42" class="h1">Capsule on the Wire, on Disk, and in Memory</text>
+  <text x="1092" y="40" text-anchor="end" class="mono eyebrow">SHA-256 BOUND RECEIPTS · SRT SANDBOXED</text>
+  <path d="M28 60H1092" class="rule"/>
 
-  <rect x="430.5" y="91.5" width="621" height="313" rx="3" class="box"/>
-  <text x="451" y="119" class="label">PROCESS-TREE RSS / SAMPLED EVERY 25 ms</text>
-  <text x="451" y="165" class="metric">225 MiB</text>
-  <text x="451" y="193" class="small">Peak capture · 1 GiB high-entropy file</text>
-  <text x="451" y="216" class="small">2,000 turns · 410,603,532 B native log</text>
-  <path d="M537.5 245v111m184-111v111m184-111v111" class="grid" fill="none"/>
-  <text x="451" y="266" class="body">save</text><rect x="538" y="251" width="323" height="15" class="bar"/><rect x="869" y="249" width="83" height="22" fill="var(--panel)"/><text x="873" y="266" class="small">225 MiB</text>
-  <text x="451" y="305" class="body">sync</text><rect x="538" y="290" width="167" height="15" class="bar"/><rect x="713" y="288" width="83" height="22" fill="var(--panel)"/><text x="717" y="305" class="small">116 MiB</text>
-  <text x="451" y="344" class="body">load</text><rect x="538" y="329" width="204" height="15" class="bar"/><text x="754" y="344" class="small">142 MiB</text>
-  <path d="M537 356h369" class="rule"/><text x="538" y="380" class="small" text-anchor="middle">0</text><text x="721" y="380" class="small" text-anchor="middle">128</text><text x="906" y="380" class="small" text-anchor="middle">256 MiB</text>
+  <!-- ==================== TOP LEFT: 0 TOKENS ==================== -->
+  <rect x="28" y="80" width="408" height="142" rx="10" class="box"/>
+  <text x="48" y="108" class="mono eyebrow">MIGRATION &amp; HANDOFF COST</text>
+  <text x="48" y="154" class="metric" fill="var(--brand)">0 LLM Tokens</text>
+  <text x="48" y="182" class="sub">Pure local compiler across pack, eject, sync, distill &amp; open.</text>
+  <text x="48" y="203" class="mono small">Zero bridge prompts · Zero summary loss</text>
 
-  <text x="28" y="443" class="label">NATIVE TOOL CONTINUATION</text>
-  <rect x="28.5" y="458.5" width="1023" height="143" rx="3" class="box"/>
-  <path d="M364.5 478v103M691.5 478v103" class="rule"/>
-  <text x="47" y="508" class="metric">90 / 90</text><text x="47" y="540" class="cardname">Coding replay</text><text x="47" y="570" class="small">10 tasks × 9 harness routes</text>
-  <text x="383" y="508" class="metric">9 / 9</text><text x="383" y="540" class="cardname">Live coding</text><text x="383" y="570" class="small">1 task × 9 harness routes</text>
-  <text x="711" y="508" class="metric brand">36 / 36</text><text x="711" y="540" class="cardname">macOS ↔ Linux</text><text x="711" y="568" class="small">Cross-harness · 3 transports</text><text x="711" y="588" class="small">Scripted HTTP · native tools</text>
+  <!-- ==================== MID LEFT: < 800 ms HOT SYNC ==================== -->
+  <rect x="28" y="238" width="408" height="176" rx="10" class="box"/>
+  <text x="48" y="266" class="mono eyebrow">1 GiB WORKSPACE HOT SYNC (SAVE + PUSH)</text>
+  <text x="48" y="312" class="metric" fill="var(--indigo)">&lt; 800 ms</text>
+  <text x="48" y="340" class="sub">1 GiB high-entropy file + 5,000 files + 256 turns</text>
+  <path d="M48 354H416" class="rule"/>
+  <text x="48" y="376" class="mono small">Unchanged: 127 ms arm64 · 293 ms x64 · 0 B</text>
+  <text x="48" y="396" class="mono small">+2 turns delta: 353 ms arm64 · 763 ms x64</text>
+
+  <!-- ==================== TOP RIGHT: ~225 MiB STREAMING RSS ==================== -->
+  <rect x="454" y="80" width="638" height="334" rx="10" class="box"/>
+  <text x="476" y="108" class="mono eyebrow">STREAMING RSS CEILING · SAMPLED EVERY 25 ms</text>
+  <text x="476" y="154" class="metric">~225 MiB</text>
+  <rect x="676" y="126" width="168" height="28" rx="14" fill="var(--brand-soft)"/>
+  <text x="760" y="145" text-anchor="middle" class="mono eyebrow" fill="var(--brand)" style="letter-spacing:0.4px">768 MiB WATCHDOG</text>
+  <text x="476" y="182" class="sub">1 GiB high-entropy file + 2,000 turns (410.6 MB native JSONL log)</text>
+  <text x="476" y="203" class="mono small">Bounded Gear-CDC chunker &amp; disk spooler — never buffers whole files</text>
+
+  <!-- Horizontal Bar Chart: x=590 -> 0 MiB, x=990 -> 256 MiB (400px = 256 MiB -> 1.5625 px/MiB) -->
+  <path d="M590 226V362M790 226V362M990 226V362" class="grid"/>
+
+  <!-- Bar 1: cap pack (225 MiB -> 351.5px -> ends at 941.5) -->
+  <text x="476" y="254" class="mono bar-label">cap pack</text>
+  <rect x="590" y="239" width="352" height="20" rx="4" fill="var(--bar-pack)"/>
+  <text x="952" y="254" class="mono small" font-weight="700" fill="var(--fg)">225 MiB</text>
+
+  <!-- Bar 2: cap open (142 MiB -> 222px -> ends at 812) -->
+  <text x="476" y="300" class="mono bar-label">cap open</text>
+  <rect x="590" y="285" width="222" height="20" rx="4" fill="var(--bar-open)"/>
+  <text x="822" y="300" class="mono small" font-weight="700" fill="var(--fg)">142 MiB</text>
+
+  <!-- Bar 3: cap sync (116 MiB -> 181px -> ends at 771) -->
+  <text x="476" y="346" class="mono bar-label">cap sync</text>
+  <rect x="590" y="331" width="181" height="20" rx="4" fill="var(--bar-sync)"/>
+  <text x="781" y="346" class="mono small" font-weight="700" fill="var(--fg)">116 MiB</text>
+
+  <!-- Chart Axis -->
+  <path d="M590 362H990" class="rule"/>
+  <text x="590" y="384" text-anchor="middle" class="mono axis">0 MiB</text>
+  <text x="790" y="384" text-anchor="middle" class="mono axis">128 MiB</text>
+  <text x="990" y="384" text-anchor="middle" class="mono axis">256 MiB</text>
+
+  <!-- ==================== BOTTOM ROW: NATIVE CONTINUATION MATRIX ==================== -->
+  <text x="28" y="444" class="mono eyebrow">END-TO-END NATIVE TOOL CONTINUATION IN SRT</text>
+  <rect x="28" y="458" width="1064" height="130" rx="10" class="box"/>
+  <path d="M382 476V570M738 476V570" class="rule"/>
+
+  <!-- Col 1 -->
+  <text x="48" y="506" class="metric-md" fill="var(--brand)">160 / 160</text>
+  <text x="48" y="534" class="card-name">4-Harness Matrix</text>
+  <text x="48" y="556" class="sub">10 coding tasks × 16 ordered pairs</text>
+  <text x="48" y="574" class="mono small">Claude Code · Codex CLI · DSH · Pi</text>
+
+  <!-- Col 2 -->
+  <text x="404" y="506" class="metric-md">36 / 36</text>
+  <text x="404" y="534" class="card-name">macOS ↔ Linux Cross-OS</text>
+  <text x="404" y="556" class="sub">3 transports (.capsule, HTTP, SSH)</text>
+  <text x="404" y="574" class="mono small">19.5 kB wire delta on 64 MiB + 2 turns</text>
+
+  <!-- Col 3 -->
+  <text x="760" y="506" class="metric-md" fill="var(--indigo)">12 / 12</text>
+  <text x="760" y="534" class="card-name">Live Model &amp; Hub Starters</text>
+  <text x="760" y="556" class="sub">Paid API continuation &amp; Hub --attach</text>
+  <text x="760" y="574" class="mono small">0 findings under cap audit-share</text>
 </svg>

@@ -1,74 +1,164 @@
 # Terminal recordings
 
-The 30-second loops use native tool calls and selected CLI JSON fields. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Original recordings](recordings.json) · [Quota and warm-path recordings](sprint-recordings.json)
+The 30-second loops use native tool calls and selected CLI JSON fields. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Capsule launch recordings](capsule-recordings.json) · [Original recordings](recordings.json) · [Quota and warm-path recordings](sprint-recordings.json)
 
-## Cross-harness relay
+## 4-Harness emergency relay
 
-One slug fix, three native harnesses. A scripted provider drives the real tools. Both CLI migrations ran with model access closed.
+A Claude Code session hits HTTP 429 mid-task with dirty Git edits. cap eject hands the unanswered request and worktree to Codex CLI, Pi, and DeepSeek Harness with 0 LLM tokens.
 
 
-**Patch the first module**
+**Rate limit hits mid-task**
+
+```text
+HTTP 429: Rate limit exceeded
+M src/slug.ts · pending: Update part B & tests
+```
+
+HTTP 429 · Unanswered turn + dirty Git preserved.
+
+**Eject into Codex CLI**
 
 ```sh
-git grep -n normalizeTitle -- src
+cap eject --to codex --into "$CODEX_OUT" --store "$STORE"
 ```
 
 ```text
-*** Update File: src/slug/core.mjs
--  return text.trim();
-+  return text.trim().toLowerCase();
+"harness": "codex"
+"notes": ["Recovered unanswered 429 request"]
 ```
 
-1 hunk · Codex native patch · src/slug/core.mjs.
+86 ms · 0 LLM tokens · native rollout ready.
 
-**Carry the checkpoint into Pi**
+**Relay the Capsule to Pi**
 
 ```sh
-agent-go migrate seed --store cas --to peer --into to-pi --target pi
+cap pack relay --store "$STORE"
+cap eject relay --to pi --into "$PI_OUT" --store "$STORE"
 ```
 
 ```text
-"transferredBytes": 72005
-"transferredObjects": 92
+"harness": "pi"
+src/slug.ts · identical SHA-256
 ```
 
-356 ms · wall clock · 0 migration LLM tokens.
+42 ms · 0 LLM tokens · AST tools rewritten.
 
-**Finish the edit and add coverage**
-
-```text
-Successfully replaced 1 block(s) in lib/slug/format.mjs.
-Successfully wrote to tests/regression.test.mjs
-```
-
-2 files · Pi native edit + regression test.
-
-**Hand the test suite to DSH**
+**Finish in DeepSeek Harness**
 
 ```sh
-agent-go migrate next --store cas --to peer --into to-dsh --target dsh
+cap eject relay --to dsh --into "$DSH_OUT" --store "$STORE"
 ```
 
 ```text
-"transferredBytes": 4859812
-"transferredObjects": 47
+"harness": "dsh"
+resume: /cap open relay
 ```
 
-393 ms · wall clock · 0 migration LLM tokens.
+43 ms · 4 harnesses · 0 migration tokens.
 
-**Run the tests and check Git**
+## 1 GiB sub-second hot sync
+
+Measured on a 1 GiB high-entropy file + 5,000 source files + 256 turns. Warm stat-cache skips unchanged 1 GiB Gear-CDC chunks completely.
+
+
+**Initial 1 GiB + 5,000-file push**
 
 ```sh
-bun --no-env-file test && git diff --check && git diff --stat && git diff --cached --stat
+cap save gate --store "$STORE"
+cap push gate --ref gate --store "$STORE" --to "$URL"
 ```
 
 ```text
- 4 pass
- 0 fail
-Ran 4 tests across 2 files. [13.00ms]
+"transferredBytes": 1076252375
+"transferredObjects": 11424
 ```
 
-4 pass · DSH native shell · 0 fail.
+31.20 s · 1 GiB + 5,000 files · Gear-CDC indexed.
+
+**Repeat save + push without edits**
+
+```sh
+cap save gate --store "$STORE"
+cap push gate --ref gate --store "$STORE" --to "$URL"
+```
+
+```text
+"transferredBytes": 0
+"transferredObjects": 0
+```
+
+127.1 ms · 0 B uploaded · 0 B large-file re-read.
+
+**Edit 1 file and append 2 turns**
+
+```sh
+cap save gate --store "$STORE"
+cap push gate --ref gate --store "$STORE" --to "$URL"
+```
+
+```text
+"transferredBytes": 43486
+"transferredObjects": 10
+```
+
+353.3 ms · 43,486 B delta · 1 GiB untouched.
+
+## Mentor .capsule distillation
+
+Distill teaching turns 1-2 into a portable review.capsule (excluding private turn 3 and unpublished files), pass audit-share with 0 findings, and open --attach onto a student manuscript in one command.
+
+
+**Pack the live review session**
+
+```text
+/cap pack mentor --store ../cas --resources ../captured
+```
+
+```text
+"ref": "mentor"
+3 turns · 2 teaching rules + 1 private note
+```
+
+3 turns · 2 teaching turns + 1 private draft.
+
+**Export turns 1-2 to review.capsule**
+
+```sh
+cap distill mentor --workspace-mode skeleton --turns 1-2 --store cas -o review.capsule
+```
+
+```text
+"sourceTurns": 3, "selectedTurns": [1, 2]
+review.capsule · magic CAPSULE1
+```
+
+39 ms · skeleton mode · private turn 3 excluded.
+
+**Verify zero secret or draft leaks**
+
+```sh
+cap audit-share review.capsule --deny-terms deny.txt
+```
+
+```text
+"passed": true
+"findings": []
+```
+
+0 findings · credential + custom deny-term scan clean.
+
+**Mount onto student manuscript**
+
+```sh
+cap open review.capsule --store student-cas --attach ./my-paper --to pi --into receipt
+```
+
+```text
+"harness": "pi"
+AGENTS.md · .agents/skills/citations
+```
+
+0 LLM tokens · paper.tex intact · warm taste ready.
 
 ## Cross-device sync
 
@@ -267,4 +357,4 @@ agent-go push gate --ref gate --store "$STORE" --to "$URL"
 
 ## Reproduce the artwork
 
-From a repository checkout, run `python3 scripts/demos/render.py`. The renderer reads both recording manifests and regenerates the SVGs and both transcripts. It uses no external fonts, packages, network, or model. The [capture sources](../../../scripts/demos/) define the scripted native tools, inputs, and assertions. Relay and teaching sessions ran inside srt against local fixture providers. The device workload records both sender and receiver CLI stdout hashes.
+From a repository checkout, run `python3 scripts/demos/render.py`. The renderer reads the recording manifests and regenerates the SVGs and both transcripts. It uses no external fonts, packages, network, or model. The [capture sources](../../../scripts/demos/) define the scripted native tools, inputs, and assertions.
