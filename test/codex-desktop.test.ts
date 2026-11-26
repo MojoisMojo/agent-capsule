@@ -98,6 +98,7 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
       }
       if(target==='codex'){
         const restored=native.trim().split('\n').map(v=>JSON.parse(v));
+        expect(restored[0].payload.runtime_workspace_roots).toEqual([result.workspace]);
         expect(restored.slice(1)).toEqual(JSON.parse(JSON.stringify(rows.slice(1)).replaceAll(linked,result.workspace)));
       }
     }

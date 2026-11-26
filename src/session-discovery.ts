@@ -3,7 +3,7 @@ import {
   closeSync, createReadStream, existsSync, fstatSync, openSync, opendirSync,
   readSync, realpathSync, statSync, type Dirent,
 } from 'node:fs';
-import {spawnSync} from 'node:child_process';
+import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {basename, sep} from 'node:path';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -260,29 +260,6 @@ function piCompletion(path: string, candidate:DiscoveredSession): number | undef
   }
 }
 
-function canonical(path:unknown):string|undefined {
-  if(typeof path!=='string'||!isAbsolute(path))return;
-  try{return realpathSync(path);}catch{return;}
-}
-
-// NUL-delimited porcelain preserves whitespace and quoted characters in checkout names.
-function worktreeRoots(workspace:string):Set<string> {
-  const roots=new Set([workspace]);
-  if(!existsSync(join(workspace,'.git')))return roots;
-  const list=(args:string[])=>spawnSync('git',['-C',workspace,'worktree','list','--porcelain',...args],{encoding:'utf8'});
-  let result=list(['-z']),delimiter='\0';
-  if(result.status===129){
-    // Older Apple Git only supports newline-delimited porcelain.
-    result=list([]);delimiter='\n';
-  }
-  if(result.status!==0)throw new Error('Cannot enumerate Git worktrees: '+(result.error?.message??result.stderr.trim()));
-  for(const field of result.stdout.split(delimiter)){
-    if(!field.startsWith('worktree '))continue;
-    const path=canonical(field.slice(9));if(path)roots.add(path);
-  }
-  return roots;
-}
-
 function excerpt(value:unknown):string {
   if(typeof value!=='string')return '';
   return Array.from(value.slice(0,400).replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu,' ').trim()).slice(0,40).join('');
@@ -298,7 +275,7 @@ async function discoverSession(harness: Harness, session: string, workspace: str
   const updatedAtMs=Number(BigInt(before.mtimeNs)/1000000n);
   let entry:DiscoveredSession|undefined;
   function match(cwd:unknown,id:unknown,version:unknown,runtimeRoots:unknown=[]) {
-    const native=canonical(cwd);
+    const native=canonicalDirectory(cwd);
     function related(path:string|undefined):boolean {
       if(!path)return false;
       if(roots.has(path))return true;
@@ -308,7 +285,7 @@ async function discoverSession(harness: Harness, session: string, workspace: str
         if(existsSync(join(cursor,'.git')))return false;
       return true;
     }
-    const declared=Array.isArray(runtimeRoots)?runtimeRoots.map(canonical).filter(related):[];
+    const declared=Array.isArray(runtimeRoots)?runtimeRoots.map(canonicalDirectory).filter(related):[];
     const chosen=related(native)?native:declared.includes(workspace)?workspace:declared[0];
     if(!chosen)return;
     entry={harness,session,id:typeof id==='string'?id:basename(session),workspace:chosen,nativeCwd:typeof cwd==='string'?cwd:chosen,
@@ -331,7 +308,7 @@ async function discoverSession(harness: Harness, session: string, workspace: str
         if(entry && row.sessionId!==entry.id)throw new Error('mixed session IDs');
         if(row.type==='queue-operation')queued=row.operation==='enqueue';
         if(row.isSidechain || (row.type!=='user' && row.type!=='assistant'))continue;
-        if(!entry || canonical(row.cwd)!==entry.workspace)return;
+        if(!entry || canonicalDirectory(row.cwd)!==entry.workspace)return;
         const msg=row.message as Record<string,unknown>;
         if(row.type==='user')human(entry,msg.content);
         closed=(row.type==='assistant' && msg.stop_reason==='end_turn' && typeof row.requestRef==='string') || quota.accepted?.leaf===row.uuid;

@@ -1,3 +1,4 @@
+import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
 import {claudeProjectDirectory,rewriteClaudeArchive} from './claude-transcript.ts';
@@ -274,7 +275,15 @@ function writeSessionPlane(store: Store, capture: CaptureRecords, options: Captu
   const sanitizedRows=capture.harness==='claude'
     ? rewriteClaudeArchive(capture.native as Iterable<RecordValue>,r=>scrub(r) as RecordValue)
     : (function*(){for(const row of capture.native) yield scrub(row);})();
+  let relatedDesktopRoots:string[]=[];
   for (const row of sanitizedRows) {
+    if(capture.harness==='codex' && !native.length && !records && row && typeof row==='object' && !Array.isArray(row) && row.type==='session_meta'){
+      const declared=(row.payload as RecordValue).runtime_workspace_roots;
+      if(Array.isArray(declared) && declared.length){
+        const roots=worktreeRoots(cwd);
+        relatedDesktopRoots=declared.filter((path):path is string=>typeof path==='string' && path!==cwd && roots.has(canonicalDirectory(path)??''));
+      }
+    }
     const line = JSON.stringify(row) + '\n';
     const length = Buffer.byteLength(line);
     if (records >= 64 || bytes + length > target) flush();
@@ -307,6 +316,8 @@ function writeSessionPlane(store: Store, capture: CaptureRecords, options: Captu
   const environment: RecordValue = sourceEnvironment && typeof sourceEnvironment === 'object' && !Array.isArray(sourceEnvironment)
     ? {...sourceEnvironment} : {version:1, home:homedir()};
   // Only a locally verified path may become a relocation root, including with an explicit prompt view.
+  delete environment.relatedDesktopRoots;
+  if(relatedDesktopRoots.length)environment.relatedDesktopRoots=relatedDesktopRoots;
   delete environment.workspaceAlias;
   if (alias !== undefined && alias !== cwd) environment.workspaceAlias = alias;
   const cleanHeader = scrubJson({...capture.header,agentGoEnvironment:environment});
@@ -446,6 +457,11 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
         // is explicitly a runtime root, bind the resumed host's cwd to that root.
         if(first && payload.cwd!==image.cwd && Array.isArray(payload.runtime_workspace_roots)
           && payload.runtime_workspace_roots.includes(image.cwd) && typeof payload.cwd==='string')declaredDesktopCwd=payload.cwd;
+        if(harness==='codex' && (first||row.type==='turn_context') && Array.isArray(payload.runtime_workspace_roots)
+          && Array.isArray(environment?.relatedDesktopRoots)){
+          const related=new Set(environment.relatedDesktopRoots);
+          payload.runtime_workspace_roots=[...new Set(payload.runtime_workspace_roots.map(path=>related.has(path)?image.cwd:path))];
+        }
         if(harness==='codex' && declaredDesktopCwd && payload.cwd===declaredDesktopCwd && (first||row.type==='turn_context'))
           payload.cwd=image.cwd;
       }
