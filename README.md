@@ -45,10 +45,28 @@ Install **`agent-capsule`** globally with Node.js 22+ or Bun 1.4+ (exposes both 
 
 ```sh
 npm i -g agent-capsule
-cap sessions
-cap pack
-cap eject --to codex
 ```
+
+### Switch desktop apps in the same project
+
+Install Capsule once in the receiving DSH Desktop profile with its bundled DSH executable, then reopen the app.
+
+```sh
+dsh plugin --profile desktop add agent-capsule
+```
+
+Finish the current turn in Codex Desktop. In a terminal at the project root:
+
+```sh
+cap sessions
+cap eject --to dsh
+```
+
+Open or refresh that folder in DeepSeek Harness Desktop and select the imported session in the left sidebar. The CLI prints the new session ID. If Desktop is closed, its plugin registers the waiting import on startup. The receipt distinguishes a queued import from confirmed sidebar registration.
+
+For a separate checkpoint, run `cap pack` followed by `cap open --to dsh`. Use `cap pack --pick 1` to choose a numbered session or pass an ID prefix. The list includes linked Git worktrees, message previews and reasons for skipped sessions. In-place handoff keeps the current files. Check the displayed checkout when switching from a linked worktree with different edits.
+
+Use `cap switch --to pi`, `cap switch --to codex` or `cap switch --to claude` for other receivers. Use `cap open --to pi --into ../continued` for a fresh directory with project files at its root. Use `cap open --to pi --isolated-state` to keep the session and workspace in a private recovery directory. Pass `--json` for machine-readable results.
 
 Installing from a local release tarball works identically (`npm i -g ./agent-capsule-1.0.0.tgz` or `bun add -g ./agent-capsule-1.0.0.tgz`). Run `cap doctor` at any time to verify your local store (`${CAPSULE_HOME:-~/.capsule}/store`) and runtime health. To export a single-file `.capsule` directly, pass `-o`:
 
@@ -56,30 +74,6 @@ Installing from a local release tarball works identically (`npm i -g ./agent-cap
 cap pack -o my-work.capsule
 cap open my-work.capsule --to pi
 ```
-
-### From Codex Desktop to DeepSeek Harness Desktop
-
-1. Finish the current turn in Codex Desktop. Open a terminal in the project or one of its Git worktrees. List the sessions, then pack the one you want under a name the receiving app can use.
-
-   ```sh
-   cap sessions
-   cap pack desktop-handoff --pick 1
-   ```
-
-   Check the host, version, checkout path and message previews before choosing a number. An ID prefix also works. A linked checkout contributes its own edits. A session tagged `skipped` includes the reason. Use `cap sessions --json` in scripts.
-2. On first use, launch DSH Desktop once and quit it. Using the **DSH command bundled with Desktop**, install Capsule into the Desktop profile and reopen the app.
-
-   ```sh
-   dsh plugin --profile desktop add agent-capsule
-   ```
-
-3. Select a model in DSH Desktop. In the chat box, open the named capsule into a new directory (replace the example path with an unused absolute path).
-
-   ```text
-   /cap open desktop-handoff /absolute/path/to/continued
-   ```
-
-   Select the returned session ID in the **Sessions** sidebar and continue in `continued/workspace`. Both apps use the same local Capsule store in this example.
 
 ### 10-Second Try from Capsule Hub
 

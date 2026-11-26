@@ -1,3 +1,4 @@
+import {codexBuiltinName,codexBuiltinNames} from './codex-builtins.ts';
 import {groupCodexCalls} from './codex-calls.ts';
 import {closeSync, existsSync, realpathSync,renameSync, openSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -128,8 +129,9 @@ export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(
     else try {args=JSON.parse(field(p,'arguments'));} catch {reject('CODEX_MALFORMED_ARGUMENTS',name);}
     if(!record(args))reject('CODEX_MALFORMED_ARGUMENTS',name);
     const qualified=typeof p.namespace==='string'?p.namespace+'.'+name:name;
-    pending.set(id,qualified);
-    emit({role:'assistant',content:[{type:'toolCall',id,name:qualified,arguments:args}],timestamp:time,stopReason:'toolUse'});
+    const toolName=codexBuiltinName(qualified) ?? qualified;
+    pending.set(id,toolName);
+    emit({role:'assistant',content:[{type:'toolCall',id,name:toolName,arguments:args}],timestamp:time,stopReason:'toolUse'});
   } else if(p.type==='function_call_output'||p.type==='custom_tool_call_output') {
     const id=field(p,'call_id'),name=pending.get(id);
     if(!name)reject('CODEX_UNPAIRED_OUTPUT',id);
@@ -172,7 +174,7 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
         const dynamic=Array.isArray(p.dynamic_tools)?p.dynamic_tools.filter(record).map(tool=>String(tool.name)):[];
         const base=record(p.base_instructions)?field(p.base_instructions,'text'):'';
         const sessions=dirname(dirname(dirname(dirname(resolve(session)))));
-        header={systemPrompt:base,...(sessions.endsWith('/sessions')?{agentGoCodexHome:dirname(sessions)}:{}),agentGoToolDialect:{version:1,harness:'codex',provenance:'pinned-rollout',builtins:['apply_patch','exec_command','shell_command','shell','write_stdin','update_plan','view_image','get_goal','create_goal','update_goal','request_user_input','tool_search','web_search'],custom:dynamic}};
+        header={systemPrompt:base,...(sessions.endsWith('/sessions')?{agentGoCodexHome:dirname(sessions)}:{}),agentGoToolDialect:{version:1,harness:'codex',provenance:'pinned-rollout',builtins:[...codexBuiltinNames],custom:dynamic}};
         model={provider:p.model_provider??'openai',api:'openai-responses'};
       } else if(row.type==='turn_context') {
         model={...model,...(typeof p.model==='string'?{modelId:p.model}:{}),...(p.effort?{effort:p.effort}:{})};
@@ -209,20 +211,40 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
     memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'disk-backed',metadata:'surface positions, validator coordinates and v1 object identifiers'}};
 }
 
-// Codex also represents host instructions/environment as role=user response items.
-// Only the UI UserMessageEvent identifies a submitted user turn for distillation.
+// Only host-submitted input identifies a human turn: role=user response
+// items can also carry injected environment and project instructions.
+export function codexSubmittedUser(event:RecordValue):{text:string;media:boolean}|undefined {
+  if(event.type==='user_message')return {text:field(event,'message'),
+    media:[event.images,event.local_images,event.file_ids].some(items=>Array.isArray(items)&&items.length>0)};
+  const item=event.item;
+  if(event.type!=='item_completed'||!record(item)||item.type!=='UserMessage'||!Array.isArray(item.content))return;
+  return {text:item.content.filter(part=>record(part)&&part.type==='text').map(part=>String((part as RecordValue).text??'')).join('\n'),
+    media:item.content.some(part=>!record(part)||part.type!=='text')};
+}
+
 export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<RecordValue> {
   let first=true,active=false;
+  let submitted:{text:string;media:boolean;event:Json}|undefined;
   const pending=new Map<string,string>();
+  function* flushUser():Generator<RecordValue>{
+    if(!submitted)return;
+    yield {role:'user',content:[{type:'text',text:submitted.text}],timestamp:0,...(submitted.media?{teachingMedia:true}:{})};
+    submitted=undefined;
+  }
   for(const row of rows){
     const item=validateCodexRow(row,first);first=false;
-    if(row.type==='event_msg'&&item.type==='user_message'){
+    const user=row.type==='event_msg'?codexSubmittedUser(item):undefined;
+    if(user){
       if(pending.size)reject('CODEX_UNFLUSHED_TURN','new teaching turn with outstanding tools');
-      if([item.images,item.local_images].some(images=>Array.isArray(images)&&images.length))
-        reject('CODEX_TEACHING_MEDIA','choose a text-only teaching checkpoint');
+      // Some releases emit both representations of the same submitted input.
+      if(submitted && submitted.event!==item.type && submitted.text===user.text){
+        submitted.media ||= user.media;
+      }else{
+        yield* flushUser();submitted={...user,event:item.type};
+      }
       active=true;
-      yield {role:'user',content:[{type:'text',text:field(item,'message')}],timestamp:0};
     }else if(row.type==='event_msg'&&['task_complete','turn_complete','task_started','turn_started','turn_aborted'].includes(String(item.type))){
+      yield* flushUser();
       if(pending.size)reject('CODEX_UNFLUSHED_TURN','incomplete teaching tool lifecycle');
       if(active&&item.type==='turn_aborted')yield {role:'abortedCodexTurn',content:[]};
       active=false;
@@ -230,30 +252,38 @@ export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<Rec
       if(item.type==='agent_message'||item.type==='reasoning'||item.type==='message'&&item.role!=='assistant')continue;
       const emitted:RecordValue[]=[];
       projectCodexItem(item,pending,message=>emitted.push(message));
-      yield* emitted;
+      if(emitted.length){yield* flushUser();yield* emitted;}
     }
   }
+  yield* flushUser();
   if(pending.size)reject('CODEX_UNFLUSHED_TURN','incomplete teaching tool lifecycle');
 }
 
 export const codexTimestamp='2000-01-01T00:00:00.000Z';
 export function codexRecord(type:string,payload:RecordValue):RecordValue {return {timestamp:codexTimestamp,type,payload};}
-export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,sessionId:string,changes:string[]):Generator<RecordValue> {
-  yield codexRecord('session_meta',{id:codexId(sessionId),timestamp:codexTimestamp,cwd,originator:'codex_exec',cli_version:CODEX_VERSION,source:'exec'});
+export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,sessionId:string,changes:string[],desktopTime?:string):Generator<RecordValue> {
+  const row=(type:string,payload:RecordValue)=>({timestamp:desktopTime??codexTimestamp,type,payload});
+  yield row('session_meta',{id:codexId(sessionId),timestamp:desktopTime??codexTimestamp,cwd,originator:desktopTime?'agent-capsule':'codex_exec',cli_version:CODEX_VERSION,source:desktopTime?'cli':'exec'});
+  let turn:string|undefined,ordinal=0;
   const pending=new Map<string,string>();
   for(const message of messages) {
     const role=String(message.role);
     const content:Json=typeof message.content==='string'?[{type:'text',text:message.content}]:message.content;
     if(!Array.isArray(content))reject('CODEX_INVALID_MESSAGE',role);
+    if(desktopTime && role==='user'){
+      if(turn)yield row('event_msg',{type:'task_complete',turn_id:turn,last_agent_message:null});
+      turn=codexId(sessionId+'-turn-'+(++ordinal));
+      yield row('event_msg',{type:'task_started',turn_id:turn});
+    }
     if(role==='toolResult') {
       const id=field(message,'toolCallId'), kind=pending.get(id);
       if(!kind)reject('CODEX_UNPAIRED_OUTPUT',id);
       pending.delete(id);
       const output=content.map(block=>record(block)&&block.type==='text'?String(block.text):JSON.stringify(block)).join('\n');
-      yield codexRecord('response_item',{type:kind+'_output',call_id:id,output});continue;
+      yield row('response_item',{type:kind+'_output',call_id:id,output});continue;
     }
     let texts:Json[]=[];
-    function* flush(){if(texts.length){yield codexRecord('response_item',{type:'message',role:role==='system'?'developer':role,content:texts});texts=[];}}
+    function* flush(){if(texts.length){yield row('response_item',{type:'message',role:role==='system'?'developer':role,content:texts});texts=[];}}
     for(const block of content) {
       if(!record(block))reject('CODEX_INVALID_CONTENT','expected object');
       if(block.type==='text')texts.push({type:role==='assistant'?'output_text':'input_text',text:field(block,'text')});
@@ -262,10 +292,10 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
         const name=field(block,'name'),id=field(block,'id'),args=block.arguments;
         const kind=name==='apply_patch'?'custom_tool_call':'function_call';
         pending.set(id,kind);
-        yield codexRecord('response_item',{type:kind,name,call_id:id,...(kind==='custom_tool_call'&&record(args)?{input:field(args,'input')}:{arguments:JSON.stringify(args)})});
+        yield row('response_item',{type:kind,name,call_id:id,...(kind==='custom_tool_call'&&record(args)?{input:field(args,'input')}:{arguments:JSON.stringify(args)})});
       } else if(block.type==='thinking') {
         yield* flush();
-        if(record(block.codexReasoning))yield codexRecord('response_item',block.codexReasoning);
+        if(record(block.codexReasoning))yield row('response_item',block.codexReasoning);
         else {
           const summary=typeof block.thinking==='string'?block.thinking:'';
           if(summary)texts.push({type:'output_text',text:'[Imported reasoning summary]\n'+summary});
@@ -274,7 +304,12 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
       } else reject('CODEX_UNKNOWN_CONTENT',String(block.type));
     }
     yield* flush();
-    if(role==='user')yield codexRecord('event_msg',{type:'user_message',message:content.map(part=>record(part)?String(part.text??''):'').join('\n'),local_images:[],text_elements:[]});
+    if(desktopTime && role==='assistant'){
+      const text=content.filter(part=>record(part)&&part.type==='text').map(part=>(part as RecordValue).text).join('\n');
+      if(text)yield row('event_msg',{type:'agent_message',message:text});
+    }
+    if(role==='user')yield row('event_msg',{type:'user_message',message:content.map(part=>record(part)?String(part.text??''):'').join('\n'),local_images:[],text_elements:[]});
   }
+  if(turn)yield row('event_msg',{type:'task_complete',turn_id:turn,last_agent_message:null});
   if(pending.size)reject('CODEX_UNFLUSHED_TURN','unresolved imported call');
 }

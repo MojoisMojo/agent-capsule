@@ -37,7 +37,7 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
     const id=codexId('desktop-fixture'),h=header(linked,id,[main]);
     const response=(obj:any)=>codexRecord('response_item',obj);
     const rows=[h,event('task_started'),codexRecord('turn_context',{model:'fixture',cwd:linked}),response(text),
-      codexRecord('event_msg',{type:'user_message',message:'Find the race in the cache'}),
+      codexRecord('event_msg',{type:'item_completed',item:{type:'UserMessage',content:[{type:'text',text:'Find the race in the cache'}]}}),
       response({type:'additional_tools',role:'developer',tools:[{name:'search'}]}),
       response({type:'configuration_update',reasoning:{effort:'low'}}),
       response({type:'future_desktop_marker',label:'preserve'}),codexRecord('host_diagnostic',{level:'info'}),
@@ -47,9 +47,9 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
       codexRecord('compacted',{replacement_history:[text]}),
       response({type:'reasoning',content:[{type:'reasoning_text',text:'Check ordering'}],summary:[]}),
       response({type:'agent_message',author:'worker',recipient:'parent',content:[{type:'encrypted_content',encrypted_content:'opaque-note'},{type:'input_text',text:'Lock order verified'}]}),
-      response({type:'function_call',name:'exec_command',call_id:'a',arguments:'{"cmd":"pwd"}'}),
+      response({type:'function_call',namespace:'functions',name:'exec_command',call_id:'a',arguments:'{"cmd":"pwd"}'}),
       response({type:'function_call_output',call_id:'a',output:'ok'}),
-      response({type:'custom_tool_call',name:'apply_patch',call_id:'b',input:'*** Begin Patch\n*** Add File: x\n+ok\n*** End Patch'}),
+      response({type:'custom_tool_call',namespace:'functions',name:'apply_patch',call_id:'b',input:'*** Begin Patch\n*** Add File: x\n+ok\n*** End Patch'}),
       response({type:'custom_tool_call_output',call_id:'b',output:'Success'}),
       response({type:'message',role:'assistant',content:[{type:'output_text',text:'Done.'}]}),event('task_complete'),
       response({type:'additional_tools',role:'developer',tools:[]})];
@@ -64,9 +64,10 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
     const read=(cwd:string,...args:string[])=>{const r=run(cwd,...args);expect(r.stderr).not.toContain('ExperimentalWarning');expect(r.status,r.stderr).toBe(0);return JSON.parse(r.stdout);};
     const humanList=run(main,'sessions');
     expect(humanList.status).toBe(0);
-    expect(humanList.stdout).toContain('1. codex '+version);
+    expect(humanList.stdout).toContain('[1] codex '+version);
     expect(humanList.stdout).toContain('skipped (last turn was aborted)');
-    expect(humanList.stderr).not.toContain('ExperimentalWarning');
+    expect(humanList.stderr).toBe('');
+    for(const args of [['sessions','--json'],['doctor']])expect(run(main,...args).stderr).toBe('');
     const list=read(main,'sessions','--json').sessions;
     expect(list.length).toBe(5);expect(list.filter((r:any)=>r.status==='skipped').length).toBe(3);
     expect(sessionList(list)).toContain('skipped (malformed JSON record)');
@@ -90,6 +91,10 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
       const native=readFileSync(result.session,'utf8');
       expect(native).toContain(target==='codex'?'opaque-note':'Lock order verified');
       expect(result.compatibilityWarning?.sourceVersion).toBe(version);
+      if(target!=='codex'){
+        expect(result.changes.join(' ')).not.toContain('Source registration is unavailable');
+        expect(result.handoff?.toolMap.find(tool=>tool.source==='exec_command')?.target).toEqual([target==='claude'?'Bash':'bash']);
+      }
       if(target==='dsh' && process.env.AGENT_GO_DSH_RUNTIME){
         const oracle=join(import.meta.dir,'dialect-native-oracle.ts');
         const strict=spawnSync(process.execPath,[oracle,process.env.AGENT_GO_DSH_RUNTIME,result.session],{env,encoding:'utf8'});
@@ -104,3 +109,26 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
     }
   }finally{rmSync(root,{recursive:true,force:true});}
 },45000);
+
+test('all observed Desktop tools have a named contract without a source registration',async()=>{
+  const {rewriteToolMessages}=await import('../src/dialect-stream.ts');
+  const args:Record<string,object>={
+    exec_command:{cmd:'pwd'},shell_command:{command:'pwd'},shell:{command:['pwd']},
+    apply_patch:{input:'*** Begin Patch\n*** Add File: note\n+hello\n*** End Patch'},
+    exec:{input:'return 1'},followup_task:{},js:{code:'1'},js_reset:{},list_agents:{},request_user_input:{},
+    request_user_input_async:{},send_message:{},sleep:{},spawn_agent:{},update_goal:{},update_plan:{plan:[{step:'Revise',status:'pending'}]},
+    view_image:{path:'/project/plot.png'},wait:{},write_stdin:{session_id:1,chars:''},
+  };
+  for(const target of ['pi','dsh','claude'] as const){
+    for(const [name,parameters] of Object.entries(args)){
+      const changes:string[]=[];
+      const history=[{role:'assistant',content:[{type:'toolCall',id:'a',name:'functions.'+name,arguments:parameters}]},
+        {role:'toolResult',toolCallId:'a',content:[{type:'text',text:'historical result'}],isError:false}] as RecordValue[];
+      const output=[...rewriteToolMessages(history,'codex',target,'/project',changes,{sourceBuiltinTools:[]})];
+      expect(JSON.stringify(output)).toContain('historical result');
+      expect(changes.join(' ')).not.toContain('Source registration is unavailable');
+      if(target==='dsh'&&['apply_patch','exec_command','view_image','update_plan'].includes(name))
+        expect((output[0].content as RecordValue[])[0].name).toBe(({apply_patch:'write',exec_command:'bash',view_image:'read_image',update_plan:'todo_write'} as Record<string,string>)[name]);
+    }
+  }
+});

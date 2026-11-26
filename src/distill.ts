@@ -115,6 +115,7 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
       if(keep)selectedTurns.push(turn);
     }
     if(!keep)continue;
+    if(image.harness==='codex' && row.teachingMedia)throw new Error('CODEX_TEACHING_MEDIA choose a text-only teaching checkpoint');
     let message=relocate(row,mappings) as RecordValue;
     if(message.role==='assistant'){
       const calls=Array.isArray(message.content)?(message.content as RecordValue[]).filter(block=>block.type==='toolCall'):[];

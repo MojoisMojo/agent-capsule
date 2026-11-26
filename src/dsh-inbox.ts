@@ -1,0 +1,71 @@
+// Only the Desktop process that owns the workspace registry consumes these jobs.
+// Atomically rename a complete request on the same filesystem; a closed app
+// can finish it on its next startup, without a second writer to workspace.json.
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,watch,writeFileSync} from 'node:fs';
+import {basename,dirname,join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+
+export interface DshReceipt {status:'queued'|'registered'|'failed';sessionId:string;workspace:string;session?:string;provider?:string;model?:string;error?:string}
+export const dshJobId=/^session-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const inbox=(home:string)=>join(home,'capsule-imports');
+export function dshReceiptPath(job:string):string{
+  return join(dirname(dirname(job)),'receipts',basename(job)+'.json');
+}
+export function submitDshImport(home:string,id:string,workspace:string,native:string,cross:boolean) {
+  const queue=join(inbox(home),'pending');
+  mkdirSync(queue,{recursive:true,mode:0o700});
+  const stage=mkdtempSync(join(queue,'.stage-')),job=join(queue,id);
+  try{
+    copyFileSync(native,join(stage,'session.jsonl'));
+    writeFileSync(join(stage,'request.json'),JSON.stringify({version:1,workspace,cross}),{mode:0o600});
+    renameSync(stage,job);
+  }finally{rmSync(stage,{recursive:true,force:true});}
+  return job;
+}
+
+export async function importReceipt(job:string,id:string,workspace:string):Promise<DshReceipt>{
+  const receipt=dshReceiptPath(job);
+  for(let i=0;i<20;i++){
+    if(existsSync(receipt))return JSON.parse(readFileSync(receipt,'utf8'));
+    await delay(75);
+  }
+  return {status:'queued',sessionId:id,workspace};
+}
+
+export function watchDshImports(home:string,consume:(job:string,id:string)=>Promise<DshReceipt>,report:(message:string)=>void) {
+  const queue=join(inbox(home),'pending');mkdirSync(queue,{recursive:true,mode:0o700});
+  const receipts=join(inbox(home),'receipts'),failed=join(inbox(home),'failed');
+  mkdirSync(receipts,{recursive:true,mode:0o700});
+  let busy=false,changed=false,closed=false;
+  async function scan(){
+    if(busy){changed=true;return;}
+    busy=true;
+    try{
+      do{
+        changed=false;
+        for(const entry of readdirSync(queue,{withFileTypes:true})){
+          if(closed)return;
+          if(!entry.isDirectory()||!dshJobId.test(entry.name))continue;
+          const job=join(queue,entry.name),receipt=dshReceiptPath(job);
+          if(existsSync(receipt)){rmSync(job,{recursive:true,force:true});continue;}
+          let result:DshReceipt;
+          try{result=await consume(job,entry.name);}
+          catch(error){result={status:'failed',sessionId:entry.name,workspace:'',error:error instanceof Error?error.message:String(error)};}
+          writeFileSync(join(receipts,entry.name+'.tmp'),JSON.stringify(result)+'\n',{mode:0o600});
+          renameSync(join(receipts,entry.name+'.tmp'),receipt);
+          if(result.status==='registered')rmSync(job,{recursive:true,force:true});
+          else{
+            mkdirSync(failed,{recursive:true,mode:0o700});
+            renameSync(job,join(failed,entry.name));
+          }
+        }
+      }while(changed&&!closed);
+    }catch(error){report(String(error));}finally{busy=false;}
+  }
+  const watcher=watch(queue,()=>{void scan();});
+  watcher.on('error',error=>report(String(error)));
+  // FSEvents and network filesystems may coalesce directory renames.
+  const timer=setInterval(()=>void scan(),1000);timer.unref();
+  void scan();
+  return ()=>{closed=true;clearInterval(timer);watcher.close();};
+}

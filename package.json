@@ -60,6 +60,7 @@
     "@deepseek-ai/dsh-agent": "*",
     "@deepseek-ai/dsh-brand": "*",
     "@deepseek-ai/dsh-session": "*",
+    "@deepseek-ai/dsh-session-format-catalog": "*",
     "@deepseek-ai/dsh-system-prompt": "*",
     "@deepseek-ai/dsh-llm": "*",
     "@deepseek-ai/dsh-attachment": "*"
@@ -75,6 +76,9 @@
       "optional": true
     },
     "@deepseek-ai/dsh-brand": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session-format-catalog": {
       "optional": true
     },
     "@deepseek-ai/dsh-session": {

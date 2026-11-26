@@ -1,0 +1,130 @@
+// Run by desktop-pool.test.ts under SRT with the pinned DSH tsconfig.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {join,resolve,dirname} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {dshReceiptPath,submitDshImport} from '../src/dsh-inbox.ts';
+import {createNativeRuntime} from '../benchmark/native-coding/runtime.ts';
+import {codexRecord,codexId} from '../src/codex-rollout.ts';
+const [root,runtime]=process.argv.slice(2);
+const project=join(root,'paper_α-1.0'),home=join(root,'home'),dh=join(home,'.dsh');
+process.env.HOME=home;process.env.DSH_HOME=dh;
+const source=(file:string)=>import(pathToFileURL(join(runtime,file)).href);
+const old='session-11111111-2222-4333-8444-555555555555';
+const logs=join(home,'.codex/sessions/2026/11/26');
+mkdirSync(project,{recursive:true});mkdirSync(logs,{recursive:true});
+writeFileSync(join(project,'paper.tex'),'Original manuscript.\n');
+const rows=[codexRecord('session_meta',{id:codexId('desktop'),cwd:project,timestamp:new Date().toISOString(),originator:'Codex Desktop',source:'vscode',cli_version:'0.166.0-alpha.6',model_provider:'custom'}),
+  codexRecord('turn_context',{cwd:project,model:'gpt-6-astra'}),
+  codexRecord('event_msg',{type:'task_started'}),codexRecord('response_item',{type:'additional_tools',tools:[]}),
+  codexRecord('response_item',{type:'message',role:'user',content:[{type:'input_text',text:'Polish the manuscript'}]}),
+  codexRecord('event_msg',{type:'user_message',message:'Polish the manuscript'}),
+  codexRecord('response_item',{type:'function_call',namespace:'functions',name:'exec_command',arguments:'{"cmd":"pwd"}',call_id:'pwd'}),
+  codexRecord('response_item',{type:'function_call_output',call_id:'pwd',output:'done'}),
+  codexRecord('response_item',{type:'message',role:'assistant',content:[{type:'output_text',text:'The introduction is ready.'}]}),
+  codexRecord('event_msg',{type:'task_complete'})];
+writeFileSync(join(logs,'rollout-paper.jsonl'),rows.map(v=>JSON.stringify(v)+'\n').join(''));
+const requests:any[]=[];
+const server=Bun.serve({hostname:'127.0.0.1',port:0,async fetch(request){
+  const payload=await request.json();requests.push(payload);
+  const first=requests.length===1;
+  const delta=first?{role:'assistant',tool_calls:[{index:0,id:'finish',type:'function',function:{name:'write',arguments:JSON.stringify({file_path:'continued.txt',content:'continued'})}}]}:{role:'assistant',content:'Done.'};
+  const chunk=(delta:object,reason:string|null)=>'data: '+JSON.stringify({id:'reply',object:'chat.completion.chunk',created:1,model:'paper-model',choices:[{index:0,delta,finish_reason:reason}]})+'\n\n';
+  return new Response(chunk(delta,null)+chunk({},first?'tool_calls':'stop')+'data: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+}});
+const stateRoot=join(dh,'sessions');
+const rt=await createNativeRuntime({harness:'dsh',runtime,cwd:project,resources:join(root,'resources'),stateRoot,compression:'zstd',modelId:'paper-model',
+  providerURL:'http://127.0.0.1:'+server.port,configureDsh:async ctx=>{
+    async function plugin(file:string,options?:any){const m=await source(file);await ctx.plugin(m.default??m,options);}
+    await plugin('packages/storage/storage/src/index.ts');
+    await plugin('packages/storage/storage-json/src/index.ts',{root:join(dh,'storages')});
+    await plugin('packages/storage/storage-domain/src/index.ts',{backend:'json'});
+    await plugin('packages/workspace/workspace/src/index.ts');
+    await plugin('packages/typert/registry/src/index.ts');
+    await plugin('packages/api/remote-access/src/index.ts');
+    await plugin('packages/api/workspace-controller/src/index.ts',{documentsDirectory:project});
+    await plugin('packages/interaction/commands/src/index.ts');
+    await plugin('packages/core/agent-default-model/src/index.ts',{provider:'native-benchmark',model:'paper-model'});
+    await ctx.plugin(await import(pathToFileURL(resolve(import.meta.dir,'../lib/dsh.js')).href));
+  }});
+async function cli(...args:string[]){
+  const child=spawn(process.env.AGENT_GO_NODE24??process.execPath,[resolve(import.meta.dir,'../lib/cli.js'),...args,'--json'],{cwd:project,env:{...process.env,HOME:home,CODEX_HOME:join(home,'.codex'),CAPSULE_HOME:join(home,'.capsule'),DSH_HOME:dh},stdio:['ignore','pipe','pipe']});
+  let stdout='',stderr='';child.stdout.on('data',v=>stdout+=v);child.stderr.on('data',v=>stderr+=v);
+  const status=await new Promise(resolve=>child.on('close',resolve));assert.equal(status,0,stderr);return JSON.parse(stdout);
+}
+try{
+  const ctx=rt.ctx;
+  assert(ctx.commands.list(rt.agent).some((command:any)=>command.name==='cap'),'Capsule plugin was not activated');
+  assert(existsSync(join(dh,'capsule-imports')),'Desktop plugin watcher did not start');
+  const original=await ctx.sessionPersistence.create({version:4,id:old,createdAt:1,cwd:project,isSeeded:false});
+  const seed=(seq:number,type:string,data:unknown,surface=false)=>({seq,time:1,type,data,...(surface?{surfaceOp:'append'}:{})});
+  await original.append([seed(0,'turn/start',{turn:1}),seed(1,'step/start',{turn:1,step:1}),
+    seed(2,'user/message',{id:'prior-user',role:'user',source:{kind:'user'},content:[{type:'text',text:'Existing desktop conversation'}]},true),
+    seed(3,'assistant/message',{turn:1,step:1,stream:[],message:{id:'prior-assistant',role:'assistant',source:{kind:'model',provider:'native-benchmark',model:'paper-model'},content:[{type:'text',text:'Ready.'}]}},true),
+    seed(4,'step/end',{turn:1,step:1}),seed(5,'turn/end',{turn:1,reason:{kind:'completed'}})]);
+  await original.flush();await original.close();
+  const work=await ctx.workspaceRegistry.create(project);
+  await work.attachSession(old);
+  const before=await ctx.workspaceController.create({path:project});assert(before.workspace.sessionIds.includes(old));
+  const oldFile=(await ctx.sessionPersistence.stat(old)).location.path;
+  const originalBytes=readFileSync(oldFile);assert.equal(originalBytes.readUInt32LE(0),0xfd2fb528);
+  const result=await cli('eject','--to','dsh');
+  const recovery=result.restored,id=recovery.sessionId;
+  let reg=recovery.registration;
+  for(let i=0;i<100&&reg.status==='queued';i++){
+    await Bun.sleep(50);try{reg=JSON.parse(readFileSync(recovery.registrationReceipt,'utf8'));}catch{}
+  }
+  assert.equal(reg.status,'registered',JSON.stringify(reg));
+  assert.equal(reg.provider,'native-benchmark');assert.equal(reg.model,'paper-model');
+  assert.equal(requests.length,0);
+  assert.equal(readFileSync(join(project,'paper.tex'),'utf8'),'Original manuscript.\n');
+  const items=await ctx.sessionPersistence.list();assert(items.some((x:any)=>x.header.id===old));
+  assert(items.some((x:any)=>x.header.id===id&&x.header.createdAt>0));
+  const ws=(await ctx.workspaceController.create({path:project})).workspace;
+  assert(ws.sessionIds.includes(old)&&ws.sessionIds.includes(id));
+  const format=await source('packages/session/session-persistence-jsonl/src/format.ts');
+  assert.equal(reg.session,format.logPath(stateRoot,project,id,'zstd'));
+  assert.match(id,/^session-[\da-f-]{36}$/);
+  assert.equal(readFileSync(reg.session).readUInt32LE(0),0xfd2fb528);
+  const reader=await ctx.sessionPersistence.open(id,'read');
+  const events=(await reader.read()).events;await reader.close();
+  assert(events.some((e:any)=>e.type==='session/title'&&e.data.title==='Polish the manuscript'));
+  assert(events.some((e:any)=>e.type==='tool/call'&&e.data.name==='bash'));
+  assert(events.some((e:any)=>e.type==='request/header'&&e.data.header.config.model==='paper-model'));
+  assert(!recovery.changes.join('\n').includes('Source registration is unavailable'));
+  const agent=await ctx.agents.resume({resumeSessionId:id});
+  try{
+    const llm=await source('packages/llm/llm/src/index.ts');
+    agent.agent.followup(llm.createUserMessage({content:[{type:'text',text:'Continue editing.'}],source:{kind:'user'}}));
+    await agent.agent.whenIdle();
+    assert.equal(requests.length,2,JSON.stringify(agent.agent.session.snapshotEvents().at(-1)));
+    assert.equal(requests[0].model,'paper-model');
+    assert(JSON.stringify(requests[0].messages).includes('The introduction is ready.'));
+    assert(requests[0].tools.some((t:any)=>t.function.name==='write'));
+    assert.equal(readFileSync(join(project,'continued.txt'),'utf8'),'continued');
+  }finally{await agent.dispose();}
+  const bad='session-33333333-3333-4333-8333-333333333333';
+  const invalid=join(root,'incomplete.jsonl');
+  writeFileSync(invalid,[{type:'session',version:4,id:bad,cwd:project,isSeeded:false,createdAt:1,delegationDepth:0},
+    {seq:0,time:1,type:'request/header',data:{reason:'initial',header:{config:{provider:'native-benchmark',model:'paper-model'}}}}].map(e=>JSON.stringify(e)+'\n').join(''));
+  const rejected=submitDshImport(dh,bad,project,invalid,true);
+  for(let i=0;i<100&&!existsSync(dshReceiptPath(rejected));i++)await Bun.sleep(50);
+  assert.equal(JSON.parse(readFileSync(dshReceiptPath(rejected),'utf8')).status,'failed');
+  assert.equal(await ctx.sessionPersistence.stat(bad),undefined);
+  assert.equal((await ctx.workspaceController.create({path:project})).workspace.sessionIds.length,2);
+  const packed=await cli('pack','--pick',id);
+  assert.equal(packed.source.harness,'dsh');
+  for(const host of ['codex','pi','claude']){
+    const result=await cli('open','--to',host);
+    assert.equal(result.workspace,project);
+    const pool=host==='pi'?join(home,'.pi/agent/sessions'):host==='claude'?join(home,'.claude/projects'):join(home,'.codex/sessions');
+    assert(result.session.startsWith(pool+'/'));
+    assert(readFileSync(result.session,'utf8').includes('introduction is ready'));
+  }
+  const flat=await cli('switch',packed.image,'--to','pi','--into',join(root,'flat'));
+  assert.equal(flat.restored.workspace,join(root,'flat'));assert(!existsSync(join(root,'flat','workspace')));
+  assert.equal(readFileSync(join(root,'flat','continued.txt'),'utf8'),'continued');
+  assert(originalBytes.equals(readFileSync(oldFile)));
+  console.log(JSON.stringify({workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,migrationRequests:0}));
+}finally{await rt.dispose();server.stop(true);}

@@ -358,6 +358,7 @@ function forkActive(store: Store, imageOrRef: string, ref?: string) {
 }
 
 function projectKey(cwd: string): string {
+  if(!cwd)throw new Error('Empty project path');
   let readable = '';
   let separatorRun = false;
   for (let index = 0; index < cwd.length; index++) {
@@ -386,6 +387,8 @@ function encodeId(id: string): string {
 }
 
 export interface LoadOptions {
+  /** The CLI publishes this restore into a receiver-owned session pool. */
+  desktop?: {cwd:string; sessionId:string; keepWorkspace:boolean; home:string; timestamp:string};
   attach?: string;
   onConflict?: ConflictAction;
   onAttachRollback?: (undo:()=>void,commit:()=>void)=>void;
@@ -412,7 +415,8 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   }
   const attached = options.attach ? attachRoot(options.attach,into,store.root) : undefined;
   if (!attached && options.onConflict) throw new Error('--on-conflict requires --attach');
-  const cwd = attached ?? join(into, 'workspace');
+  const desktop = options.desktop;
+  const cwd = attached ?? desktop?.cwd ?? join(into, 'workspace');
   const resourceRoot = image.resourceRoot === image.cwd ? cwd : join(into, 'resources');
   const mappings: [string, string][] = [[image.cwd, cwd]];
   if (image.resourceRoot && image.resourceRoot !== image.cwd) mappings.push([image.resourceRoot, resourceRoot]);
@@ -425,11 +429,11 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     if (alias !== image.cwd) mappings.push([alias, cwd]);
   }
   if(image.harness==='codex' && harness==='codex' && typeof sourceHead.agentGoCodexHome==='string') {
-    mappings.push([sourceHead.agentGoCodexHome,join(into,'state','codex')]);
+    mappings.push([sourceHead.agentGoCodexHome,desktop?.home ?? join(into,'state','codex')]);
   }
   const claude=sourceHead.agentGoClaude as RecordValue|undefined;
   if (image.harness==='claude' && harness==='claude' && typeof claude?.config==='string' && isAbsolute(claude.config) && dirname(claude.config)!==claude.config)
-    mappings.push([claude.config,join(into,'state','claude')]);
+    mappings.push([claude.config,desktop?.home ?? join(into,'state','claude')]);
   const head = relocate(sourceHead, mappings) as RecordValue;
   const sourceHome = environment?.version===1&&typeof environment.home==='string'?environment.home:undefined;
   const messages = function* (): Generator<RecordValue> {
@@ -479,7 +483,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     nativeHeader = first.value;
   } finally { probe.return(undefined); }
   const sourceId = String(image.harness === 'codex' ? (nativeHeader.payload as RecordValue).id : image.harness==='claude' ? nativeHeader.sessionId : nativeHeader.id);
-  const requestedId = attached ? randomUUID() : image.branch ?? sourceId;
+  const requestedId = desktop?.sessionId ?? (attached ? randomUUID() : image.branch ?? sourceId);
   const sessionId = harness === 'codex' || harness === 'claude' ? codexId(requestedId) : requestedId;
   const crossHarness = harness !== image.harness;
   const state = !crossHarness ? undefined : image.harness==='claude' ? claudeTodoState(messages(),nativeRows) : foldMigrationState(nativeRows,image.harness,image.leafId);
@@ -488,6 +492,10 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     rewriteBuiltins:options.rewriteBuiltins!==false,availableTargetTools:targetBuiltinTools(harness,options.availableTargetTools),
     toolMap:[],unavailableMedia:[],state,platformNotice:platform.notice,
   } : undefined;
+  if(desktop && handoff && harness==='dsh'){
+    handoff.sourceModel=String(model.modelId??model.model??'unspecified');
+    changes.push('DSH Desktop selects its configured receiver model during native registration.');
+  }
   const provenance = head.agentGoToolDialect as RecordValue | undefined;
   if (provenance && (provenance.version !== 1 || provenance.harness !== image.harness)) throw new Error('Invalid captured tool dialect provenance');
   const sourceBuiltinTools = Array.isArray(provenance?.builtins) ? provenance.builtins.map(String) : undefined;
@@ -496,7 +504,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const restoredRows = function* (): Generator<RecordValue> {
     if (harness !== image.harness) {
       yield* convertSessionRows(head, messages(), model, harness, cwd, sessionId, changes,
-        {...options,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
+        {...options,desktopImportTime:desktop?.timestamp,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
           sourceToolProvenance:typeof provenance?.provenance==='string'?provenance.provenance:undefined,
           sourceArchive:'source-native.jsonl',sourceCwd:image.cwd,sourceHome,pathMappings:mappings,state,handoff});
       return;
@@ -513,6 +521,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
           const metadata=row.payload as RecordValue;
           if(metadata.id!==sessionId)metadata.forked_from_id=String(metadata.id);
           metadata.id=sessionId;
+          if (metadata.session_id===sourceId)metadata.session_id=sessionId;
         }
         else row.id = sessionId;
         first = false;
@@ -545,8 +554,8 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     ...(compatibilityWarning ? {compatibilityWarning} : {}),
     activatedResources:[] as string[], attachReceipt:undefined as AttachReceipt|undefined, resources: image.resources ? resourceRoot : undefined,
     ...(image.externalServices?.length ? {externalServices:image.externalServices} : {}),
-    ...(harness==='claude'?{claudeHome:join(into,'state','claude'),resumeArgv:['claude','--resume',sessionId]}:{}),
-    ...(harness==='codex'?{codexHome:join(into,'state','codex'),resumeArgv:['codex','resume',sessionId]}:{}),
+    ...(harness==='claude'?{claudeHome:desktop?.home ?? join(into,'state','claude'),resumeArgv:['claude','--resume',sessionId]}:{}),
+    ...(harness==='codex'?{codexHome:desktop?.home ?? join(into,'state','codex'),resumeArgv:['codex','resume',sessionId]}:{}),
     session: sessionPath, sessionId, model, mappings, changes, redactions: image.redactions, notes: image.notes,
     ...(handoff ? {handoff,source:{harness:image.harness,image:id,store:store.root,cwd:image.cwd,
       archive:join(into,'source-native.jsonl'),...(image.leafId?{selectedLeaf:image.leafId}:{})}} : {}),
@@ -564,11 +573,11 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     // harness context must resolve its captured paths in the receiver's project.
     const importedResource = (path: string) => path === 'AGENTS.md' || path === 'CLAUDE.md'
       || (skillsOnly(path) && (!path.startsWith('skills/') || image.resourceRoot === image.cwd));
-    restoreTree(store, image.workspace, join(staging,'workspace'), image.workflow || attached ? mappings : [],
+    if(!desktop?.keepWorkspace)restoreTree(store, image.workspace, join(staging,'workspace'), image.workflow || attached ? mappings : [],
       directoryModes, attached && !image.workflow ? importedResource : undefined);
-    if (!attached && image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
+    if (!desktop?.keepWorkspace && !attached && image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
     if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings, directoryModes);
-    recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached,image.harness);
+    if(!desktop?.keepWorkspace)recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached,image.harness);
     if (crossHarness) {
       const archive = openSync(join(staging,'source-native.jsonl'),'wx',0o600);
       try {
@@ -593,7 +602,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     } finally {closeSync(view);}
     if (image.policy) {
       const manifest = validatePolicyManifest(store.json(image.policy));
-      for (const entry of manifest.entries) if (entry.action === 'reference') verifyReference(join(staging, 'workspace'), entry);
+      for (const entry of manifest.entries) if (entry.action === 'reference') verifyReference(desktop?.keepWorkspace?cwd:join(staging, 'workspace'), entry);
       writeFileSync(join(staging, 'policy-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', {mode:0o600,flag:'wx'});
     }
     if (attached) {

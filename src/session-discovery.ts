@@ -10,7 +10,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createZstdDecompress } from './zstd.ts';
 import {ClaudeRateLimitBoundary,validateClaudeRow} from './claude-checkpoint.ts';
 import {claudeProjectDirectory} from './claude-transcript.ts';
-import { declarativeItem, projectCodexItem, replacementItems, validateCodexRow } from './codex-rollout.ts';
+import { codexSubmittedUser, declarativeItem, projectCodexItem, replacementItems, validateCodexRow } from './codex-rollout.ts';
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp, type SourceStamp } from './session-io.ts';
 import type { Harness } from './types.ts';
 
@@ -262,7 +262,7 @@ function piCompletion(path: string, candidate:DiscoveredSession): number | undef
 
 function excerpt(value:unknown):string {
   if(typeof value!=='string')return '';
-  return Array.from(value.slice(0,400).replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu,' ').trim()).slice(0,40).join('');
+  return Array.from(value.slice(0,400).replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu,' ').trim()).slice(0,45).join('');
 }
 function human(row:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>,value:unknown) {
   if(Array.isArray(value))value=value.find(part=>part&&['text','input_text'].includes(part.type)&&part.text)?.text;
@@ -365,7 +365,8 @@ async function discoverSession(harness: Harness, session: string, workspace: str
             for(const item of replacementItems(p))projectCodexItem(item,pending,()=>{});
           }
           if (row.type !== 'event_msg') continue;
-          if (p.type === 'user_message') {completed = undefined;human(candidate,p.message);}
+          const user=codexSubmittedUser(p);
+          if(user){completed=undefined;human(candidate,user.text);}
           if (p.type === 'task_started' || p.type === 'turn_started') {
             active = true; aborted=false; completed = undefined;
           }
@@ -433,9 +434,13 @@ export function pickDiscovered(rows:DiscoveredSession[],selector:string):Discove
 
 export function sessionList(rows:DiscoveredSession[]):string {
   if(!rows.length)return 'No associated sessions found for this project.';
+  const age = (ms:number) => {
+    const minutes=Math.max(0,Math.floor((Date.now()-ms)/60000));
+    return minutes<1?'now':minutes<60?minutes+'m ago':minutes<1440?Math.floor(minutes/60)+'h ago':Math.floor(minutes/1440)+'d ago';
+  };
   return rows.map((row,i)=>[
-    (i+1)+'. '+row.harness+' '+(row.version??'unknown version')+'  '+new Date(row.updatedAtMs??row.completedAtMs).toISOString()+'  '+row.id,
-    '   '+(row.skipped?'skipped ('+row.skipped+')':'ready')+'  '+row.association+'  '+row.workspace,
+    '['+(i+1)+'] '+row.harness+' '+(row.version??'unknown version')+'  '+age(row.updatedAtMs??row.completedAtMs)+'  '+row.id,
+    '   '+(row.skipped?'skipped ('+row.skipped+')':'ready')+'  '+'['+row.association+': '+row.workspace+']',
     '   '+(row.firstMessage??'—')+(row.lastMessage&&row.lastMessage!==row.firstMessage?' → '+row.lastMessage:''),
   ].map(line=>line.replace(/[\p{Cc}\p{Cf}]/gu,' ')).join('\n')).join('\n');
 }

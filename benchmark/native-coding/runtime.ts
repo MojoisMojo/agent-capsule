@@ -10,6 +10,7 @@ export interface NativeRuntimeOptions {
   stateRoot: string;
   providerURL: string;
   modelId?: string;
+  compression?:'none'|'zstd';
   session?: string;
   sessionId?: string;
   system?: string;
@@ -85,7 +86,7 @@ export async function createNativeRuntime(options: NativeRuntimeOptions): Promis
   await plugin('packages/fs/tool-fs-search/src/index.ts',{sampleOverCapGlobResults:false});
   await plugin('packages/shell/tool-bash/src/index.ts',{enableRunInBackground:false,promoteOnTimeout:false});
   await plugin('packages/core/agent/src/index.ts');
-  await plugin('packages/session/session-persistence-jsonl/src/index.ts',{root:stateRoot,compression:'none'});
+  await plugin('packages/session/session-persistence-jsonl/src/index.ts',{root:stateRoot,compression:options.compression??'none'});
   await plugin('packages/core/agent-loop/src/index.ts',{agents:[]});
   await plugin('packages/skill/skill/src/index.ts');
   await plugin('packages/skill/skill-filesystem/src/index.ts',{includeDefaultRoots:true,customSkillDirs:[join(resources,'skills')],watch:false,dshHome:join(resources,'dsh-home'),agentsHome:join(resources,'agents-home')});

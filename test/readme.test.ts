@@ -33,7 +33,8 @@ test('both published quickstarts run through the installed CLI and retain the re
   if(!temp)throw new Error('Use bun run test or the srt sandbox-test wrapper for the README execution test');
   const work=mkdtempSync(join(temp,'readme-docs-'));
   try{
-    const global=join(work,'bun-global'), env={...process.env,BUN_INSTALL:global,PATH:join(global,'bin')+':'+process.env.PATH,TMPDIR:work};
+    const global=join(work,'bun-global'), env={...process.env,HOME:join(work,'home'),CAPSULE_HOME:join(work,'home','.capsule'),BUN_INSTALL:global,PATH:join(global,'bin')+':'+process.env.PATH,TMPDIR:work};
+    mkdirSync(env.HOME,{recursive:true});
     mkdirSync(join(global,'bin'),{recursive:true});
     const source=join(work,'checkout');mkdirSync(source);
     writeFileSync(join(source,'package.json'),readFileSync(join(project,'package.json')));
@@ -51,7 +52,7 @@ test('both published quickstarts run through the installed CLI and retain the re
       const [dir,...others]=readdirSync(work).filter(f=>!before.has(f));
       expect(others).toEqual([]);expect(dir).toBeTruthy();
       const base=join(work,dir);
-      expect(readFileSync(join(base,'restored/workspace/mentor-private.txt'),'utf8')).toContain('Private working notes');
+      expect(readFileSync(join(base,'restored/mentor-private.txt'),'utf8')).toContain('Private working notes');
       expect(existsSync(join(base,'pi/recovery.json'))).toBe(true);
       const recovered=JSON.parse(readFileSync(join(base,'pi/recovery.json'),'utf8'));
       expect(recovered.harness).toBe('pi');

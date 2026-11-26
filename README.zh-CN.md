@@ -45,10 +45,28 @@
 
 ```sh
 npm i -g agent-capsule
-cap sessions
-cap pack
-cap eject --to codex
 ```
+
+### 桌面端原地换工具
+
+首次使用时，用 DSH Desktop 自带的 `dsh` 给桌面 profile 安装 Capsule，然后重新打开 App。
+
+```sh
+dsh plugin --profile desktop add agent-capsule
+```
+
+在 Codex Desktop 等当前一轮结束，在项目根目录执行：
+
+```sh
+cap sessions
+cap eject --to dsh
+```
+
+在 DeepSeek Harness Desktop 打开或刷新同一个文件夹，按终端显示的新会话 ID 在左侧 Sessions 选中历史对话，即可续写。桌面端关闭时，导入会排队，下次启动插件时登记。回执区分“已排队”和“侧栏已登记”。
+
+需要先留一个检查点，可以分两步执行 `cap pack` 和 `cap open --to dsh`。用 `cap pack --pick 1` 选列表序号，也可以用会话 ID 前缀。列表展示关联 Git worktree、对话预览和跳过原因。原地切换保留当前文件；如果会话来自另一棵有独立修改的 worktree，请核对列表里的目录。
+
+用 `cap switch --to pi`、`cap switch --to codex` 或 `cap switch --to claude` 切到其他宿主。用 `cap open --to pi --into ../continued` 把文件直接恢复到新目录根下。用 `cap open --to pi --isolated-state` 把会话和工作区留在独立恢复目录。脚本可使用 `--json`。
 
 使用离线发行包安装同样只需一行：`npm i -g ./agent-capsule-1.0.0.tgz`（或 `bun add -g ./agent-capsule-1.0.0.tgz`）。随时运行 `cap doctor` 检查本地对象库（`${CAPSULE_HOME:-~/.capsule}/store`）状态。传入 `-o` 可直接导出便携单文件 `.capsule`：
 
@@ -56,30 +74,6 @@ cap eject --to codex
 cap pack -o my-work.capsule
 cap open my-work.capsule --to pi
 ```
-
-### 把 Codex Desktop 里的会话带到 DSH Desktop
-
-1. 在 Codex Desktop 等当前一轮结束。在项目目录或它的任一 Git worktree 打开终端，列出会话，再按序号给选中的会话打包。
-
-   ```sh
-   cap sessions
-   cap pack desktop-handoff --pick 1
-   ```
-
-   先核对宿主、版本、工作树路径和首末两条用户消息摘要。也可以用会话 ID 前缀代替序号。选中关联工作树时会带走那棵树里的修改。`skipped` 后注明跳过原因。脚本可用 `cap sessions --json`。
-2. 首次使用时，启动一次 DSH Desktop 后完全退出。用 **Desktop 自带的 dsh 命令**给桌面 profile 安装插件，再重新打开应用。
-
-   ```sh
-   dsh plugin --profile desktop add agent-capsule
-   ```
-
-3. 在 DSH Desktop 选择模型，在聊天框输入下面的命令，把示例路径替换为尚未创建的绝对路径。
-
-   ```text
-   /cap open desktop-handoff /absolute/path/to/continued
-   ```
-
-   从左侧 **Sessions** 选中命令返回的会话 ID，就能在 `continued/workspace` 里接着工作。这个例子中的两个应用共用本机的 Capsule Store。
 
 ### 10 秒从 Capsule Hub 挂载预热胶囊
 

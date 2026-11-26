@@ -170,7 +170,8 @@ test('capsule pack, open (.capsule, .agb, Hub URL, ref), distill -o and eject --
   expect(ejectedPi.resume).toContain('pi --session ');
   const ejectedDsh = runCli('eject', 'ckpt', '--to', 'dsh');
   expect(ejectedDsh.restored.harness).toBe('dsh');
-  expect(ejectedDsh.resume).toContain('/cap open ');
+  expect(ejectedDsh.restored.registration.status).toBe('queued');
+  expect(ejectedDsh.resume).toContain('Capsule Desktop plugin');
 }, 30_000);
 
 test('home, store, policy, external service and registry headers prioritize Capsule names with legacy fallback', async () => {

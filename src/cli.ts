@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import {desktopRestore} from './desktop-restore.ts';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -32,8 +33,9 @@ const help = `Capsule — deterministic session capsules for stateful AI agents
 capsule doctor [--store DIR]
 capsule sessions [--json] [--workspace DIR] [--harness pi|dsh|codex|claude]
 capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
-capsule open IMAGE|FILE.capsule|HTTP_HUB_URL [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
-capsule eject [IMAGE] --to pi|dsh|codex|claude [--into DIR] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
+capsule open [IMAGE|FILE.capsule|HTTP_HUB_URL] [--here | --in-place | --isolated-state] [--json] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
+capsule switch [IMAGE] --to pi|dsh|codex|claude [--here | --into DIR]
+capsule eject [IMAGE] [--isolated-state] [--json] --to pi|dsh|codex|claude [--into DIR] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
 capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target pi|dsh|codex|claude] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
 capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache]
 capsule load IMAGE [--to pi|dsh|codex|claude] [--into DIR]
@@ -81,7 +83,7 @@ try {
     if (major < 1 || (major === 1 && minor < 4)) throw new Error('Capsule requires Bun >=1.4');
   }
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
-  for(const key of ['prune-incoming','dry-run','public','pick','strict-single','verify-all','no-stat-cache'])options[key]={type:'boolean'};
+  for(const key of ['prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
   for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools']) {
@@ -96,7 +98,8 @@ try {
     else if(args[i]==='--pick' && args[i+1] && !args[i+1].startsWith('-'))selector=args.splice(i+1,1)[0];
   }
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options });
-  const [command, argument] = positionals;
+  const [verb, argument] = positionals;
+  const command = verb==='switch'?'eject':verb;
   if (!command || values.help) { console.log(help); process.exit(0); }
   if (command === 'transport-stdio') { await serveSSHStdio(); process.exit(0); }
   const required = (name: string): string => {
@@ -116,7 +119,7 @@ try {
   }
   const project = () => {
     const found = resolveWorkspace(optional('workspace'));
-    if (found.ascended) console.error('Using project root ' + found.workspace);
+    if (found.ascended && !values.json) console.error('Using project root ' + found.workspace);
     return found.workspace;
   };
   if (command === 'sessions') {
@@ -206,7 +209,7 @@ try {
       verifySelection = () => assertSessionUnchanged(selected);
       selectedHarness = candidate.harness;
       session = candidate.session;
-      console.error(`Selected ${selectedHarness} session ${candidate.id} in ${workspace}`);
+      if (!values.json && !process.stdout.isTTY) console.error(`Selected ${selectedHarness} session ${candidate.id} in ${workspace}`);
     }
     if (!selectedHarness) throw new Error('Pass --harness when supplying an explicit --session');
     if (positionalRef && optional('ref') && positionalRef !== optional('ref')) throw new Error('Conflicting save reference names');
@@ -218,6 +221,13 @@ try {
     };
   };
   const hasStoredRef = (value: string) => Boolean(value) && value !== '.' && value !== '..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value) !== null;
+  const here=!!(values.here||values['in-place']);
+  if(here && (values.into||values.attach||values['isolated-state']))throw new Error('--here needs a live in-place restore');
+  if((here||values['isolated-state'])&&!['open','load','eject'].includes(command))throw new Error('Desktop restore options apply to open, load, eject and switch');
+  const restore=(id:string,target:Harness|undefined,legacyDirectory:string)=>{
+    if(values['isolated-state'] || command==='migrate')return load(store,id,legacyDirectory,target,loadOptions);
+    return desktopRestore(store,id,target,project(),optional('into'),here||command==='eject',loadOptions);
+  };
   let result: unknown;
   switch (command) {
     case 'doctor': { const report = doctor(store); result = report; if (!report.store.valid) process.exitCode = 1; break; }
@@ -295,7 +305,7 @@ try {
       const saved = save(store, options);
       const ref = options.ref!;
       const bundle = output ? await createBundle(store, saved.image, resolve(output), optional('base'), shareOptions) : undefined;
-      result = {...saved, ref, source:{harness:options.harness,session:options.session,workspace:options.workspace},
+      result = {...saved, ref, source:{harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,workspace:options.workspace},
         ...(output && bundle ? {archive:resolve(output), bundle} : {}),
         openCommand:'cap open ' + shellWord(output ?? ref) + (!output && optional('store') ? ' --store ' + shellWord(store.root) : ''),
         loadCommand:'capsule open ' + shellWord(ref) + (optional('store') ? ' --store ' + shellWord(store.root) : '')};
@@ -315,14 +325,14 @@ try {
     case 'load': {
       if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
       const selectedTarget = harness('to') ?? harness('target');
-      const selector = image();
+      const selector = argument ?? workspaceReference(project());
       if (/^https?:\/\//.test(selector)) {
         if (values.from) throw new Error('A static Hub URL already specifies the origin');
         const explicitInto = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : undefined);
         if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
         const received = await pullHub(store, selector, optional('ref'), expected);
         const destination = explicitInto ?? restoreDestination(received.ref ?? received.image);
-        const restored = load(store, received.image, destination, selectedTarget, loadOptions);
+        const restored = await restore(received.image,selectedTarget,destination);
         const resume = resumeCommand(restored, restored.image, store.root);
         result = {...received, ...restored, restored, resume};
         break;
@@ -334,13 +344,13 @@ try {
         if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
         const imported = await unbundle(store, resolve(selector), {ref:optional('ref'), expected});
         const destination = explicitInto ?? restoreDestination(optional('ref') ?? imported.image);
-        const restored = load(store, imported.image, destination, selectedTarget, loadOptions);
+        const restored = await restore(imported.image,selectedTarget,destination);
         const resume = resumeCommand(restored, restored.image, store.root);
         result = {...imported, ...restored, restored, resume};
         break;
       }
       const into = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : restoreDestination(selector));
-      const restored = load(store, selector, into, selectedTarget, loadOptions);
+      const restored = await restore(selector,selectedTarget,into);
       result = {...restored, resume:resumeCommand(restored,restored.image,store.root)};
       break;
     }
@@ -412,7 +422,7 @@ try {
       if (quickTarget) {
         if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
         const id = argument ?? save(store,await capture()).image;
-        const restored = load(store,id,optional('into') ?? restoreDestination(id),quickTarget,loadOptions);
+        const restored = await restore(id,quickTarget,optional('into') ?? restoreDestination(id));
         result = {image:restored.image, restored, resume:resumeCommand(restored,restored.image,store.root)};
         break;
       }
@@ -444,7 +454,22 @@ try {
     case 'preflight-external': result=await preflightExternal(store,image(),required('bindings'));break;
     default: throw new Error(`Unknown command ${command}`);
   }
-  console.log(JSON.stringify(result, null, 2));
+  if(process.stdout.isTTY&&!values.json&&['pack','open','load','eject'].includes(command)){
+    const output=result as {ref?:string;image:string;source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
+    if(command==='pack'){
+      console.log('✓ Packed capsule  '+(output.ref??output.image));
+      if(output.source)console.log('  '+output.source.harness+' '+(output.source.version??'')+' · '+output.source.workspace);
+      if(output.archive)console.log('  '+output.archive);
+      console.log('→ Continue with cap open '+shellWord(output.ref??output.image)+' --to <harness>');
+    }else{
+      const recovery=output.restored??result as ReturnType<typeof load>;
+      const status='registration' in recovery ? (recovery.registration as {status:string}).status : undefined;
+      console.log((status==='queued'?'… Queued for ': '✓ Restored ')+recovery.harness+' session  '+recovery.sessionId);
+      console.log('  Workspace  '+recovery.workspace);
+      console.log('  Recovery   '+recovery.directory+'/recovery.json');
+      console.log('→ '+output.resume);
+    }
+  }else console.log(JSON.stringify(result, null, 2));
 } catch (error) {
   const detail = scrubText(error instanceof Error ? error.message : String(error)).text;
   console.error(JSON.stringify({ error: detail }));

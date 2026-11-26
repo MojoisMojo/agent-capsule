@@ -122,13 +122,14 @@ test('Codex distillation uses submitted user turns, physically prunes native his
   const evt=(type:string,fields={})=>codexRecord('event_msg',{type,...fields});
   const source=meta();(source.payload as Record<string,any>).cwd=workspace;
   const answer=(text:string)=>resp({type:'message',role:'assistant',content:[{type:'output_text',text}]});
-  const rows=[source,evt('task_started'),resp(txt('private-fixture environment')),resp(txt('use a short title')),evt('user_message',{message:'use a short title'}),
+  const rows=[source,evt('task_started'),resp(txt('private-fixture environment')),resp(txt('use a short title')),evt('item_completed',{item:{type:'UserMessage',content:[{type:'text',text:'use a short title'}]}}),evt('user_message',{message:'use a short title'}),
     resp({type:'reasoning',summary:[],encrypted_content:'private-fixture'}),answer('Use four words.'),evt('task_complete'),
-    evt('task_started'),resp(txt('private-fixture scratch')),evt('user_message',{message:'private-fixture scratch'}),answer('private-fixture debug'),evt('task_complete')];
+    evt('task_started'),resp(txt('private-fixture scratch')),evt('item_completed',{item:{type:'UserMessage',content:[{type:'text',text:'private-fixture scratch'},{type:'image',image_url:'private-fixture'}]}}),answer('private-fixture debug'),evt('task_complete')];
   writeFileSync(file,rows.map(row=>JSON.stringify(row)+'\n').join(''));
   const store=new Store(join(root,'store'));
   const original=save(store,{harness:'codex',session:file,runtime:'',workspace}).image;
   const template=distill(store,original,{turns:'1',workspaceMode:'none'});
+  expect(()=>distill(store,original,{turns:'2',workspaceMode:'none'})).toThrow('CODEX_TEACHING_MEDIA');
   expect(template.sourceTurns).toBe(2);expect(template.selectedTurns).toEqual([1]);
   expect(auditShare(store,template.image,{denyTerms:['private-fixture']}).passed).toBe(true);
   const recovery=load(store,template.image,join(root,'recovered'),'codex');

@@ -1,3 +1,4 @@
+import {codexBuiltinNames} from './codex-builtins.ts';
 import {CODEX_PATCH_PROGRAM,parseCodexPatch} from './codex-patch.ts';
 import {isAbsolute, resolve} from 'node:path';
 import {scrubJson} from './paths.ts';
@@ -55,7 +56,7 @@ const dshBuiltins = new Set([
 ]);
 export function builtinSourceNames(harness: Harness): readonly string[] {
   if(harness==='claude')return [...defaultTools.claude,'Glob','Grep','MultiEdit','LS','TodoWrite','Agent','Task','TaskCreate','TaskUpdate','TaskList','ListAgents','ReportFindings','ScheduleWakeup','Workflow'];
-  if(harness==='codex')return [...defaultTools.codex,'shell','shell_command'];
+  if(harness==='codex')return codexBuiltinNames;
   return [...(harness==='pi'?piBuiltins:dshBuiltins)];
 }
 
@@ -244,6 +245,27 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
     mapping.audit.push(`Mapped ${source}.${name} to ${target}.${tool}.`);
     return mapping;
   };
+  if(source==='codex' && name==='view_image'){
+    const path=string(args,'path');
+    return target==='dsh'?emit('read_image',{file_path:path}):
+      target==='claude'?emit('Read',{file_path:resolve(options.cwd??'.',path)}):emit('read',{path});
+  }
+  if(source==='codex' && name==='update_plan' && target==='dsh'){
+    if(!Array.isArray(args.plan))throw new Error('Invalid Codex plan');
+    const todos=args.plan.map(entry=>{
+      if(!object(entry)||!['pending','in_progress','completed'].includes(String(entry.status)))throw new Error('Invalid Codex plan item');
+      return {content:string(entry,'step'),status:entry.status};
+    });
+    return emit('todo_write',{todos});
+  }
+  if(source==='dsh'&&target==='codex'&&name==='read_image')return emit('view_image',{path:string(args,'file_path')});
+  if(source==='dsh'&&target==='codex'&&name==='todo_write'){
+    if(!Array.isArray(args.todos))throw new Error('Invalid historical todo list');
+    return emit('update_plan',{plan:args.todos.map(entry=>{
+      if(!object(entry)||!['pending','in_progress','completed'].includes(String(entry.status)))throw new Error('Invalid historical todo');
+      return {step:string(entry,'content'),status:entry.status};
+    })});
+  }
   if(source==='claude' || target==='claude'){
     const describe='Historical source tool retained in the archive. Inspect the receiver tool declarations before continuing.';
     if(source==='claude'){

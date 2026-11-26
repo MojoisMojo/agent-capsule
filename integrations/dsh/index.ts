@@ -1,3 +1,4 @@
+import {installDesktopImports} from './desktop.ts';
 import {restoreDestination,resumeCommand,storeDirectory} from '../../src/cli-paths.ts';
 import {workflowFlags,workflowHelp,workflowSettings,runWorkflowCommand} from '../workflow.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -382,6 +383,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
 }
 
 export function apply(ctx: Context): void {
+  installDesktopImports(ctx);
   for (const cmd of ['capsule', 'cap', 'go']) {
     ctx.commands.register({ name: cmd, description: 'Pack, open, fork and eject a Capsule conversation',
       input: { hint: 'plan | pack | save | distill | open | load | fork | sync | eject | migrate | inspect | diff | audit-share | store gc | status | help' },

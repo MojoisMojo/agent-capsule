@@ -71,9 +71,9 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
   })();
   changes.push('Effective history imported from source projection.', 'Target harness will assemble its current prompt and executable tool loadout.');
   if (target === 'dsh' && typeof context.effectiveSystem === 'string') changes.push('Source prompt section updates folded into their current effective system text.');
-  const stamp = '2000-01-01T00:00:00.000Z';
+  const stamp = options.desktopImportTime ?? '2000-01-01T00:00:00.000Z';
   if (target==='claude') {yield* claudeFromView(messages,cwd,sessionId,changes);return;}
-  if (target === 'codex') { yield* codexFromView(messages,cwd,sessionId,changes); return; }
+  if (target === 'codex') { yield* codexFromView(messages,cwd,sessionId,changes,options.desktopImportTime); return; }
   if (target === 'pi') {
     yield { type: 'session', version: 3, id: sessionId, timestamp: stamp, cwd };
     let parentId: string | null = null;
@@ -95,10 +95,10 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
     }
     return;
   }
-  yield { type: 'session', version: 4, id: sessionId, createdAt: 0, cwd, isSeeded: false, delegationDepth: 0 };
+  yield { type: 'session', version: 4, id: sessionId, createdAt: options.desktopImportTime ? Date.parse(stamp) : 0, cwd, isSeeded: false, delegationDepth: 0 };
   let seq = 0;
   const event = (type: string, data: RecordValue, surface = false) => {
-    return { type, seq: seq++, time: 0, data, ...(surface ? { surfaceOp: 'append' } : {}) };
+    return { type, seq: seq++, time: options.desktopImportTime ? Date.parse(stamp) : 0, data, ...(surface ? { surfaceOp: 'append' } : {}) };
   };
   yield event('turn/start', { turn: 1 });
   let step = 1;

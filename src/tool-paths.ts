@@ -12,7 +12,7 @@ export interface ToolPathBindings {
 /** Pinned source input syntax, resolved against captured bindings, never target HOME. */
 export function relocateBuiltinPaths(source:Harness,name:string,args:RecordValue,cwd:string,bindings:ToolPathBindings):
   {args:RecordValue;audit:string[];unavailable?:string} {
-  const fields = source==='claude' ? (['Read','Edit','MultiEdit','Write'].includes(name)?['file_path']:['LS','Glob','Grep'].includes(name)?['path']:[]) : source==='pi'
+  const fields = source==='codex' ? (name==='view_image'?['path']:['exec_command','shell_command','shell'].includes(name)?['workdir']:[]) : source==='claude' ? (['Read','Edit','MultiEdit','Write'].includes(name)?['file_path']:['LS','Glob','Grep'].includes(name)?['path']:[]) : source==='pi'
     ? (['read','write','edit','grep','find','ls'].includes(name)?['path']:[])
     : (['read','read_image','write','edit','str_replace_editor'].includes(name)?['file_path',...(name==='str_replace_editor'?['path']:[])]:
       ['grep','glob'].includes(name)?['path']:name==='bash'||name==='pwsh'?['workdir']:name==='working_directory'?['cd']:[]);

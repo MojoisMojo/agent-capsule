@@ -49,10 +49,15 @@ export function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
 }
 
-type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string; attachReceipt?:unknown };
+type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string; registration?:{status:string;error?:string};registrationReceipt?:string;attachReceipt?:unknown };
 
 // DSH activates imported files through the installed /cap (/capsule or /go) command in the receiving host.
 export function resumeCommand(result: Restored, image: string, store: string): string {
+  if(result.registration){
+    if(result.registration.status==='failed')throw new Error('DSH Desktop import failed: '+result.registration.error);
+    const action='Open '+shellWord(result.workspace)+' in DeepSeek Harness Desktop and select '+result.sessionId+' in Sessions.';
+    return result.registration.status==='registered'?action:'Waiting for the Capsule Desktop plugin. '+action+' Registration receipt: '+result.registrationReceipt;
+  }
   if (result.harness==='claude') {
     if (!result.claudeHome) throw new Error('Missing isolated Claude configuration in recovery');
     return 'cd '+shellWord(result.workspace)+' && CLAUDE_CONFIG_DIR='+shellWord(result.claudeHome)+' claude --resume '+shellWord(result.sessionId);
