@@ -1,1 +1,21 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Capsule · Scene source</title><link rel="stylesheet" href="scenes.css"></head><body><main id="art"></main><script src="scenes.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Capsule · Comic artwork</title>
+  <style>
+    *{box-sizing:border-box}html,body{margin:0}body{font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+    #art{width:1280px;display:flow-root;isolation:isolate}
+  </style>
+  <link rel="stylesheet" href="stage.css"><link rel="stylesheet" href="comic.css">
+</head>
+<body><main id="art"></main>
+<script src="stage.js"></script><script src="comic.js"></script>
+<script>
+  const query = new URLSearchParams(location.search);
+  const style = query.get('style') || 'v1', scene = query.get('scene') || 'hero';
+  const lang = query.get('lang') === 'zh' ? 'zh' : 'en';
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.getElementById('art').innerHTML = scene === 'hero' ? renderHero(style, lang) : renderComic(style, scene, lang);
+</script></body></html>

@@ -88,101 +88,76 @@ async function screenshot(path, format, width, height) {
   });
   writeFileSync(path, Buffer.from(shot.data, "base64"));
 }
-const { concepts, scenes } = globalThis.capsuleDesign;
+const {concepts, scenes} = globalThis.capsuleDesign;
+const options = new Set(process.argv.slice(4));
 const results = [];
 try {
-  const { targetId } = await call("Target.createTarget", {
-    url: "about:blank",
-  });
-  session = (await call("Target.attachToTarget", { targetId, flatten: true }))
-    .sessionId;
-  await call("Page.enable");
-  await call("Emulation.setDefaultBackgroundColorOverride", {
-    color: { r: 0, g: 0, b: 0, a: 0 },
-  });
-  mkdirSync(output, { recursive: true });
-  for (const concept of concepts)
-    for (const scene of scenes)
-      for (const lang of ["en", "zh"]) {
-        const url = pathToFileURL(join(root, "scene.html"));
-        url.search = new URLSearchParams({ style: concept.id, scene, lang });
-        await viewport(1120, 610, 2);
-        await navigate(url.href);
-        const issues = await evaluate(`(()=>{
-      const root=document.querySelector('#art'),w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),bad=[];
-      for(let node=w.nextNode();node;node=w.nextNode()){
-        if(!node.textContent.trim())continue;
-        const r=document.createRange();r.selectNodeContents(node);
-        for(const box of r.getClientRects()){
-          if(!box.width||!box.height||box.left<0||box.right>1121||box.top<0||box.bottom>611)bad.push(node.textContent);
+  const {targetId} = await call('Target.createTarget', {url:'about:blank'});
+  session = (await call('Target.attachToTarget', {targetId, flatten:true})).sessionId;
+  await call('Page.enable');
+  mkdirSync(output, {recursive:true});
+  if (!options.has('--gallery-only')) for (const concept of concepts) {
+    for (const scene of scenes) for (const lang of ['zh', 'en']) {
+      if(options.has('--hero-only') && scene!=='hero')continue;
+      const url = pathToFileURL(join(root, 'scene.html'));
+      url.search = new URLSearchParams({style:concept.id, scene, lang});
+      await viewport(1280, 900, 2);
+      await navigate(url.href);
+      const height = await evaluate(`(async()=>{
+        await Promise.all([...document.images].map(i=>i.decode()));
+        return Math.ceil(document.querySelector('#art').getBoundingClientRect().height);
+      })()`);
+      if (height < 400 || height > 4200) throw Error('Unexpected artwork height '+url.search+' '+height);
+      await viewport(1280,height,2);
+      const audit = await evaluate(`(() => {
+        const art = document.querySelector('#art'), w=document.createTreeWalker(art,NodeFilter.SHOW_TEXT), overflow=[];
+        for(let n=w.nextNode();n;n=w.nextNode()){
+          if(!n.textContent.trim())continue;
+          if(n.parentElement.closest('[aria-hidden="true"]'))continue;
+          const range=document.createRange();range.selectNodeContents(n);
+          for(const box of range.getClientRects()) if(box.width && box.height &&
+            (box.left < -2 || box.right > 1282 || box.top < -2 || box.bottom > innerHeight+2))overflow.push(n.textContent);
         }
-      }
-      return bad;
-    })()`);
-        if (issues.length)
-          throw Error(
-            concept.id +
-              " " +
-              scene +
-              " " +
-              lang +
-              " text outside artwork: " +
-              issues.join(", "),
-          );
-        await screenshot(
-          join(root, concept.dir, scene + "-" + lang + ".webp"),
-          "webp",
-          1120,
-          610,
-        );
-        results.push({ style: concept.id, scene, lang, pixels: [2240, 1220] });
-      }
-  for (const width of [1440, 768, 390, 320]) {
-    const height = width >= 768 ? 900 : 844;
-    await viewport(width, height, 1);
-    const url = pathToFileURL(join(root, "gallery.html")).href;
-    await navigate(url);
-    for (const lang of ["zh", "en"])
-      for (const concept of concepts) {
-        await evaluate(
-          `document.querySelector('[data-lang="${lang}"]').click();document.querySelector('[data-concept="${concept.id}"]').click();true`,
-        );
-        for (const scene of scenes) {
-          await evaluate(
-            `document.querySelector('[data-scene="${scene}"]').click();Promise.all([...document.images].map(i=>{i.loading='eager';return i.decode()})).then(()=>true)`,
-          );
-          const valid = await evaluate(
-            `document.documentElement.scrollWidth<=innerWidth && document.querySelectorAll('.compare figure').length===3 && document.querySelectorAll('.story img').length===4 && [...document.querySelectorAll('.compare img,.story img')].every(i=>i.naturalWidth===2240 && i.naturalHeight===1220)`,
-          );
-          if (!valid)
-            throw Error(
-              "Gallery overflow or bad image at " +
-                [width, lang, concept.id, scene].join("/"),
-            );
-        }
-      }
-    await evaluate(
-      "document.querySelector('[data-lang=zh]').click();document.querySelector('[data-scene=hero]').click();document.querySelector('[data-concept=a]').click();scrollTo(0,0);true",
-    );
-    await wait(100);
-    await screenshot(
-      join(output, "gallery-" + width + ".png"),
-      "png",
-      width,
-      height,
-    );
+        return {overflow, images:[...art.querySelectorAll('img')].map(i=>i.naturalWidth),text:art.innerText};
+      })()`);
+      if(audit.overflow.length)throw Error(url.search+' overflow: '+audit.overflow.join(', '));
+      if(scene!=='hero' && !audit.text.trim())throw Error('Missing typeset dialogue');
+      if(scene==='rop' && (!audit.text.includes('GPT 6.2') || !audit.text.includes('ROP')))throw Error('Missing Codex conversation');
+      await screenshot(join(root,concept.dir,scene+'-'+lang+'.webp'),'webp',1280,height);
+      results.push({style:concept.id,scene,lang,pixels:[2560,height*2],castImages:audit.images.length});
+    }
   }
-  console.log(
-    JSON.stringify(
-      {
-        artwork: results,
-        widths: [1440, 768, 390, 320],
-        galleryStatesChecked: 96,
-      },
-      null,
-      2,
-    ),
-  );
+  let combinations=0, zooms=0;
+  if(!options.has('--art-only')) for (const width of [1440,768,390,320]) {
+    const height=width>=768?900:844;
+    await viewport(width,height,1);
+    await navigate(pathToFileURL(join(root,'gallery.html')).href);
+    for(const lang of ['zh','en']) for(const concept of concepts) {
+      await evaluate(`document.querySelector('[data-lang="${lang}"]').click();document.querySelector('[data-concept="${concept.id}"]').click();true`);
+      for(const scene of scenes){
+        await evaluate(`document.querySelector('[data-scene="${scene}"]').click();Promise.all([...document.querySelectorAll('#compare img,#article .story img')].map(i=>{i.loading='eager';return i.decode()})).then(()=>true)`);
+        if(!await evaluate(`document.documentElement.scrollWidth<=innerWidth && document.querySelectorAll('#compare figure').length===3 && document.querySelectorAll('#article .story img').length===4 && [...document.querySelectorAll('#compare img,#article .story img')].every(i=>i.naturalWidth===2560)`))
+          throw Error('Gallery layout or asset failed '+[width,lang,concept.id,scene].join('/'));
+        combinations++;
+        if(width===1440){
+          const opened=await evaluate(`(async()=>{
+            const button=[...document.querySelectorAll('#compare [data-zoom]')][${concepts.indexOf(concept)}];
+            button.click();
+            const dialog=document.querySelector('#lightbox'),img=dialog.querySelector('img');
+            await img.decode();
+            const ok=dialog.open && img.naturalWidth===2560 && img.currentSrc.includes('${concept.dir}/${scene}-${lang}.webp');
+            dialog.close();return ok;
+          })()`);
+          if(!opened)throw Error('Full-resolution preview failed '+[lang,concept.id,scene].join('/'));
+          zooms++;
+        }
+      }
+    }
+    await evaluate("document.querySelector('[data-lang=zh]').click();document.querySelector('[data-scene=bbq]').click();document.querySelector('[data-concept=v1]').click();scrollTo(0,0);true");
+    await wait(250);
+    await screenshot(join(output,'gallery-'+width+'.png'),'png',width,height);
+  }
+  console.log(JSON.stringify({artwork:results,combinations,zooms},null,2));
 } finally {
   socket.close();
 }

@@ -1,8 +1,36 @@
 <!doctype html>
-<html lang="zh-CN" data-type="software">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="page-type" content="software"><meta name="site-kind" content="software"><title>Capsule · Design Lab</title><link rel="icon" href="../assets/logo-mark.svg"><link rel="stylesheet" href="gallery.css"></head>
-<body><header><div class="shell nav"><a class="wordmark" href="gallery.html"><img src="../assets/logo-mark.svg" width="32" height="32" alt="">Capsule <span>Design Lab</span></a><div class="languages" role="group" aria-label="Language"><button data-lang="zh">简中</button><button data-lang="en" lang="en">EN</button></div></div></header>
-<main class="shell"><section class="selection" aria-labelledby="gallery-title"><h1 id="gallery-title"></h1><p id="intro"></p><div class="scene-tabs" role="group" id="scenes"></div><div class="compare" id="compare"></div></section>
-<section class="reading" id="readme"><div class="preview-nav"><h2 id="preview-label"></h2><div role="group" id="concepts"></div></div><article id="article"></article></section></main>
-<footer class="shell"><p id="note"></p></footer>
-<script src="page-copy.js"></script><script src="gallery.js"></script></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light"><title>Capsule · Story gallery</title>
+  <link rel="icon" href="../assets/logo-mark.svg"><link rel="stylesheet" href="gallery.css">
+</head>
+<body>
+  <header><nav class="frame masthead" aria-label="Capsule">
+    <a class="brand" href="gallery.html"><img width="32" height="32" src="../assets/logo-mark.svg" alt="">Capsule <span id="lab-name">漫画工作室</span></a>
+    <div class="language" role="group" aria-label="Language"><button data-lang="zh" lang="zh-CN">简体中文</button><button data-lang="en" lang="en">English</button></div>
+  </nav></header>
+  <main class="frame">
+    <section aria-labelledby="gallery-title">
+      <div class="intro"><h1 id="gallery-title"></h1><p id="intro"></p></div>
+      <div class="comparison-head"><h2 id="compare-label"></h2><div id="scenes" class="tabs" role="group"></div></div>
+      <div id="compare"></div>
+    </section>
+    <section id="readme" aria-labelledby="preview-label">
+      <div class="reader-head"><h2 id="preview-label"></h2><div id="concepts" class="tabs" role="group"></div></div>
+      <article id="article"></article>
+    </section>
+  </main>
+  <footer><div class="frame foot"><span id="note"></span><a id="markdown"></a></div></footer>
+  <dialog id="lightbox" aria-labelledby="light-title">
+    <div class="light-tools"><strong id="light-title"></strong><div>
+      <button id="zoom-scale" type="button" aria-pressed="false"></button>
+      <button id="light-close" type="button"></button>
+    </div></div>
+    <div class="light-canvas" tabindex="0"><img id="large-image" alt=""></div>
+    <div class="light-pager"><button id="light-prev"></button><span id="scene-count"></span><button id="light-next"></button></div>
+  </dialog>
+  <noscript>请启用 JavaScript 以切换方案。 / Enable JavaScript to compare the drafts.</noscript>
+  <script src="page-copy.js"></script><script src="gallery.js"></script>
+</body>
+</html>
