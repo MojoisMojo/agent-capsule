@@ -128,12 +128,20 @@ function normalized(payload: unknown, cwd: string) {
   return JSON.parse(JSON.stringify(payload).split(cwd).join('$WORKSPACE'));
 }
 
-try {
+async function runInstalledCases() {
   const initial = await createRuntime({ cwd: workspace, sessionManager: SessionManager.create(workspace, join(root, 'sessions')) });
   host = new AgentSessionRuntime(initial.session, initial.services, createRuntime);
   host.setRebindSession(bind);
   await bind(host.session);
   assert(host.session.extensionRunner.getRegisteredCommands().some((command: any) => command.name === 'go'));
+  if (process.argv[5] === 'chat-pull') {
+    const { chatPiCases } = await import('./chat-pi-cases.ts');
+    await chatPiCases(root, host, notifications, payloads, items => {
+      plan = items;
+      responseIndex = 0;
+    });
+    return;
+  }
   await command('help');
   await command('status');
   await command('plan');
@@ -231,6 +239,10 @@ try {
     commandInferenceRequests: 0, scriptedInferenceRequests: payloads.length, notifications };
   writeFileSync(join(root, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report));
+}
+
+try {
+  await runInstalledCases();
 } finally {
   host?.session.dispose();
   server.closeAllConnections();
