@@ -35,6 +35,7 @@
     "lib",
     "src",
     "examples/quickstart",
+    "skills/capsule/SKILL.md",
     "integrations/dsh/cordis.patch.yml",
     "README.md",
     "README.zh-CN.md",
