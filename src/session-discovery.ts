@@ -10,7 +10,8 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createZstdDecompress } from './zstd.ts';
 import {ClaudeRateLimitBoundary,validateClaudeRow} from './claude-checkpoint.ts';
 import {claudeProjectDirectory} from './claude-transcript.ts';
-import { codexSubmittedUser, declarativeItem, projectCodexItem, replacementItems, validateCodexRow } from './codex-rollout.ts';
+import {humanPreview} from './desktop-text.ts';
+import { codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow } from './codex-rollout.ts';
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp, type SourceStamp } from './session-io.ts';
 import type { Harness } from './types.ts';
 
@@ -265,8 +266,7 @@ function excerpt(value:unknown):string {
   return Array.from(value.slice(0,400).replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu,' ').trim()).slice(0,45).join('');
 }
 function human(row:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>,value:unknown) {
-  if(Array.isArray(value))value=value.find(part=>part&&['text','input_text'].includes(part.type)&&part.text)?.text;
-  const text=excerpt(value);
+  const text=excerpt(humanPreview(value));
   if(text){row.firstMessage??=text;row.lastMessage=text;}
 }
 
@@ -310,7 +310,7 @@ async function discoverSession(harness: Harness, session: string, workspace: str
         if(row.isSidechain || (row.type!=='user' && row.type!=='assistant'))continue;
         if(!entry || canonicalDirectory(row.cwd)!==entry.workspace)return;
         const msg=row.message as Record<string,unknown>;
-        if(row.type==='user')human(entry,msg.content);
+        if(row.type==='user' && !row.isMeta)human(entry,msg.content);
         closed=(row.type==='assistant' && msg.stop_reason==='end_turn' && typeof row.requestRef==='string') || quota.accepted?.leaf===row.uuid;
         time=milliseconds(row.timestamp);
       }
@@ -356,8 +356,7 @@ async function discoverSession(harness: Harness, session: string, workspace: str
         for await (const row of rows) {
           const p = validateCodexRow(row, false);
           if (row.type === 'response_item') {
-            if(!declarativeItem(p)&&p.type!=='compaction')completed=undefined;
-            projectCodexItem(p,pending,()=>{});
+            projectCodexItem(p,pending,()=>{completed=undefined;});
             if(p.type==='message'&&p.role==='user')human(fallback,p.content);
           }
           if(row.type==='compacted'){
@@ -366,7 +365,7 @@ async function discoverSession(harness: Harness, session: string, workspace: str
           }
           if (row.type !== 'event_msg') continue;
           const user=codexSubmittedUser(p);
-          if(user){completed=undefined;human(candidate,user.text);}
+          if(user && (user.media || humanPreview(user.text))){completed=undefined;human(candidate,user.text);}
           if (p.type === 'task_started' || p.type === 'turn_started') {
             active = true; aborted=false; completed = undefined;
           }

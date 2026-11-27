@@ -33,7 +33,7 @@ export interface SandboxOptions {
 }
 
 export async function runSandboxed(options: SandboxOptions) {
-  if (!['darwin', 'linux'].includes(process.platform)) throw new Error('Agent Go tests require an available srt backend on macOS or Linux');
+  if (!['darwin', 'linux'].includes(process.platform)) throw new Error('Capsule tests require an available srt backend on macOS or Linux');
   let cli: string;
   try { cli = fileURLToPath(new URL('./cli.js', import.meta.resolve('@anthropic-ai/sandbox-runtime'))); }
   catch { throw new Error('srt is required. Install project dependencies before executing test programs.'); }

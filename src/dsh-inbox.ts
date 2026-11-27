@@ -5,7 +5,7 @@ import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,r
 import {basename,dirname,join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 
-export interface DshReceipt {status:'queued'|'registered'|'failed';sessionId:string;workspace:string;session?:string;provider?:string;model?:string;error?:string}
+export interface DshReceipt {status:'queued'|'registered'|'failed';sessionId:string;workspace:string;submittedAt?:number;registeredAt?:number;session?:string;provider?:string;model?:string;error?:string}
 export const dshJobId=/^session-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const inbox=(home:string)=>join(home,'capsule-imports');
 export function dshReceiptPath(job:string):string{
@@ -17,7 +17,7 @@ export function submitDshImport(home:string,id:string,workspace:string,native:st
   const stage=mkdtempSync(join(queue,'.stage-')),job=join(queue,id);
   try{
     copyFileSync(native,join(stage,'session.jsonl'));
-    writeFileSync(join(stage,'request.json'),JSON.stringify({version:1,workspace,cross}),{mode:0o600});
+    writeFileSync(join(stage,'request.json'),JSON.stringify({version:1,workspace,cross,submittedAt:Date.now()}),{mode:0o600});
     renameSync(stage,job);
   }finally{rmSync(stage,{recursive:true,force:true});}
   return job;
@@ -62,10 +62,20 @@ export function watchDshImports(home:string,consume:(job:string,id:string)=>Prom
       }while(changed&&!closed);
     }catch(error){report(String(error));}finally{busy=false;}
   }
-  const watcher=watch(queue,()=>{void scan();});
-  watcher.on('error',error=>report(String(error)));
-  // FSEvents and network filesystems may coalesce directory renames.
-  const timer=setInterval(()=>void scan(),1000);timer.unref();
+  let debounce:ReturnType<typeof setTimeout>|undefined;
+  function schedule(){
+    if(closed || debounce)return;
+    debounce=setTimeout(()=>{debounce=undefined;void scan();},15);
+    debounce.unref();
+  }
+  // Native watchers can miss a directory rename or lose their watched inode.
+  // Poll only the inbox. Keep delivering even if the OS refuses a watch.
+  let watcher:ReturnType<typeof watch>|undefined;
+  try{
+    watcher=watch(queue,{persistent:false},schedule);
+    watcher.on('error',error=>report(String(error)));
+  }catch(error){report(String(error));}
+  const timer=setInterval(schedule,200);timer.unref();
   void scan();
-  return ()=>{closed=true;clearInterval(timer);watcher.close();};
+  return ()=>{closed=true;clearInterval(timer);clearTimeout(debounce);watcher?.close();};
 }

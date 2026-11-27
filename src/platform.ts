@@ -4,7 +4,7 @@ export function platformTransition(source?: HostPlatform) {
   const target: HostPlatform = {os:process.platform, arch:process.arch};
   const changed = !!source && (target.os !== source.os || target.arch !== source.arch);
   const notice = changed
-    ? `[Agent Go host change] This workspace moved from ${source.os}/${source.arch} to ${target.os}/${target.arch}. Commands run with the receiving host's executables, environment and permissions.`
+    ? `[Capsule host change] This workspace moved from ${source.os}/${source.arch} to ${target.os}/${target.arch}. Commands run with the receiving host's executables, environment and permissions.`
     : undefined;
   return {source:source??null, target, changed, ...(notice?{notice}:{})};
 }

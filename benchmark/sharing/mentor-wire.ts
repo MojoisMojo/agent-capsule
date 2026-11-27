@@ -68,7 +68,7 @@ function classify(m:any,teaching:any[],task:string):string{
   const match=teaching.findIndex(t=>t.role===m.role&&t.text===value);
   if(match>=0)return (match%2?'acknowledgement-':'rule-')+(Math.floor(match/2)+1);
   if(m.role==='user'&&value===task)return 'student-task';
-  if(value.startsWith('[Agent Go environment handoff'))return 'handoff';
+  if(value.startsWith('[Capsule environment handoff]') || value.startsWith('[Agent Go environment handoff'))return 'handoff';
   if(value.includes('Assist the author by editing'))return 'host-instructions';
   if(value.includes('Current working directory'))return 'working-directory';
   return m.role;

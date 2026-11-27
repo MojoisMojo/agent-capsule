@@ -61,7 +61,7 @@ if(job.stage==='install'){
       const receipt=JSON.parse(readFileSync(join(destination,'recovery.json'),'utf8'));
       assert.deepEqual(receipt.platform.source,{os:job.sourceOS,arch:'x64'});assert.deepEqual(receipt.platform.target,{os:process.platform,arch:'x64'});
       assert.equal(receipt.platform.changed,true);assert.equal(typeof receipt.platform.notice,'string');notice=receipt.platform.notice;
-      assert(notice?.includes('[Agent Go host change]'));assert(notice?.includes(job.sourceOS+'/x64'));assert(notice?.includes(process.platform+'/x64'));
+      assert(notice?.includes('[Capsule host change]'));assert(notice?.includes(job.sourceOS+'/x64'));assert(notice?.includes(process.platform+'/x64'));
       assert(!existsSync(join(host.cwd(),'.env')));
     }
     const active=host.cwd();assert.equal(lstatSync(join(active,'lines.txt')).mode&0o777,0o751);

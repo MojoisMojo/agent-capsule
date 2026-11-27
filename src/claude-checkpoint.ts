@@ -8,7 +8,7 @@ import type {CaptureSpool} from './session-spool.ts';
 import type {RecordValue,Json} from './types.ts';
 
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
-const auxiliary = new Set(['queue-operation','atis-latch','cost-state','mode','tools-used','last-prompt',
+const auxiliary = new Set(['queue-operation','atis-latch','cost-state','mode','tools-used','last-prompt','custom-title',
   'api-request-blob','api-request-shape','api-request']);
 function record(value:unknown): value is RecordValue {
   return !!value && typeof value==='object' && !Array.isArray(value);

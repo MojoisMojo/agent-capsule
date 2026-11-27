@@ -3,6 +3,7 @@ import {isAbsolute,join} from 'node:path';
 import {homedir} from 'node:os';
 import {sessionFormatCatalog} from '@deepseek-ai/dsh-session-format-catalog';
 import {SessionLogOffset,type SessionEvent,type SessionHeader} from '@deepseek-ai/dsh-session';
+import {sessionTitle} from '../../src/desktop-text.ts';
 import {rowsFromFile} from '../../src/session-io.ts';
 import {watchDshImports,type DshReceipt} from '../../src/dsh-inbox.ts';
 import type {Context} from '@deepseek-ai/cordis';
@@ -38,9 +39,12 @@ export async function registerDesktopSession(ctx:Context,job:string,id:string):P
     append('turn/start',{turn});append('step/start',{turn,step:1});
     append('request/header',{reason:'initial',header:{config:selection}});
     append('step/end',{turn,step:1});append('turn/end',{turn,reason:{kind:'completed'}});
-    const user=events.find(event=>event.type==='user/message');
-    const title=user?.type==='user/message'?user.data.content.filter(part=>part.type==='text').map(part=>part.text).join(' '):'';
-    append('session/title',{title:Array.from(title.trim()||'Imported conversation').slice(0,80).join(''),messageSeqs:[],source:{kind:'user'}});
+    let title='';
+    for(const event of events){
+      if(event.type==='user/message' && event.data.source.kind==='user')title=sessionTitle(event.data.content);
+      if(title)break;
+    }
+    append('session/title',{title:title||'Imported conversation',messageSeqs:[],source:{kind:'user'}});
   }
   // Re-run the physical codec before create(), which can make a session visible.
   // Session.create alone omits some cross-event lifecycle checks.
@@ -63,13 +67,19 @@ export async function registerDesktopSession(ctx:Context,job:string,id:string):P
   ctx.get('sessionProjectionCache')?.coldSnapshot(header,cut,events);
   await workspace.attachSession(header.id);
   if(!workspace.sessionIds.includes(header.id))throw new Error('Workspace did not acknowledge the imported session');
+  // The sidebar intersects workspace membership with its own session list.
+  // A cold persistence write never emits the live agent's session/created.
+  const {items}=await ctx.sessionController.list({},new AbortController().signal);
+  const summary=items.find(item=>item.sessionId===header.id);
+  if(!summary)throw new Error('Desktop session list did not acknowledge the import');
+  ctx.emit('api-session/added',summary);
   const location=(await ctx.sessionPersistence.stat(header.id))?.location;
-  return {status:'registered',sessionId:id,workspace:cwd,...selection,
+  return {status:'registered',sessionId:id,workspace:cwd,...selection,submittedAt:request.submittedAt,registeredAt:Date.now(),
     session:location?.kind==='jsonl'?location.path:undefined};
 }
 
 export function installDesktopImports(ctx:Context){
-  ctx.inject(['workspaceRegistry'],child=>{
+  ctx.inject(['workspaceRegistry','sessionController'],child=>{
     const profile=child.get('profileContext');
     if(profile && profile.name!=='desktop')return;
     const home=profile?.home || process.env.DSH_HOME || join(homedir(),'.dsh');

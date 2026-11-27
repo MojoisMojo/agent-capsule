@@ -18,7 +18,10 @@ writeFileSync(join(project,'paper.tex'),'Original manuscript.\n');
 const rows=[codexRecord('session_meta',{id:codexId('desktop'),cwd:project,timestamp:new Date().toISOString(),originator:'Codex Desktop',source:'vscode',cli_version:'0.166.0-alpha.6',model_provider:'custom'}),
   codexRecord('turn_context',{cwd:project,model:'gpt-6-astra'}),
   codexRecord('event_msg',{type:'task_started'}),codexRecord('response_item',{type:'additional_tools',tools:[]}),
-  codexRecord('response_item',{type:'message',role:'user',content:[{type:'input_text',text:'Polish the manuscript'}]}),
+  ...['# AGENTS.md instructions for /example\n<INSTRUCTIONS>Use LaTeX.</INSTRUCTIONS>',
+    '<environment_context>desktop</environment_context>', '<permissions instructions>local</permissions instructions>',
+    '<external_codex_apps_open_page>{"page_id":null}</external_codex_apps_open_page>', 'Polish the manuscript'
+  ].map(text=>codexRecord('response_item',{type:'message',role:'user',content:[{type:'input_text',text}]})),
   codexRecord('event_msg',{type:'user_message',message:'Polish the manuscript'}),
   codexRecord('response_item',{type:'function_call',namespace:'functions',name:'exec_command',arguments:'{"cmd":"pwd"}',call_id:'pwd'}),
   codexRecord('response_item',{type:'function_call_output',call_id:'pwd',output:'done'}),
@@ -46,6 +49,14 @@ const rt=await createNativeRuntime({harness:'dsh',runtime,cwd:project,resources:
     await plugin('packages/api/workspace-controller/src/index.ts',{documentsDirectory:project});
     await plugin('packages/interaction/commands/src/index.ts');
     await plugin('packages/core/agent-default-model/src/index.ts',{provider:'native-benchmark',model:'paper-model'});
+    await plugin('packages/client/connection/src/index.ts');
+    await plugin('packages/attachment/attachment-local/src/index.ts');
+    await plugin('packages/client/file-upload/src/index.ts');
+    await plugin('packages/api/gateway/src/index.ts');
+    await plugin('packages/session-query/session-query/src/index.ts');
+    await plugin('packages/session/session-title/src/index.ts',{fallbackMaxWords:5,fallbackMaxBytes:40,maxTitleBytes:80});
+    await plugin('packages/session/session-projection-cache/src/index.ts',{writeEveryEvents:200,writeIntervalMs:5000});
+    await plugin('packages/api/session-controller/src/index.ts',{nativeOpen:false});
     await ctx.plugin(await import(pathToFileURL(resolve(import.meta.dir,'../lib/dsh.js')).href));
   }});
 async function cli(...args:string[]){
@@ -69,13 +80,26 @@ try{
   const before=await ctx.workspaceController.create({path:project});assert(before.workspace.sessionIds.includes(old));
   const oldFile=(await ctx.sessionPersistence.stat(old)).location.path;
   const originalBytes=readFileSync(oldFile);assert.equal(originalBytes.readUInt32LE(0),0xfd2fb528);
+  const signal=new AbortController();
+  const feed=ctx.workspaceController.follow(signal.signal)[Symbol.asyncIterator]();
+  assert.equal((await feed.next()).value.type,'baseline');
+  const update=feed.next();
+  const {SessionManager}=await source('packages/api/session-controller/src/client/sessions/manager.ts');
+  const client=new SessionManager({});
+  const added:any[]=[];
+  ctx.on('api-session/added',(row:any)=>{client.handleSessionAdded(row);added.push(row);});
   const result=await cli('eject','--to','dsh');
   const recovery=result.restored,id=recovery.sessionId;
-  let reg=recovery.registration;
-  for(let i=0;i<100&&reg.status==='queued';i++){
-    await Bun.sleep(50);try{reg=JSON.parse(readFileSync(recovery.registrationReceipt,'utf8'));}catch{}
-  }
+  const reg=recovery.registration;
   assert.equal(reg.status,'registered',JSON.stringify(reg));
+  const latency=Date.now()-reg.submittedAt;
+  assert(latency>=0 && latency<1000,JSON.stringify(reg));
+  const frame=(await Promise.race([update,Bun.sleep(1000).then(()=>{throw new Error('Missing live workspace update');})])).value;
+  assert(frame.type==='upsert' && frame.workspace.sessionIds.includes(id));
+  signal.abort();await feed.return();
+  assert.equal(client.resolveTarget(id),id);
+  const sidebar=added.find(row=>row.sessionId===id);
+  assert(sidebar && !sidebar.blank && JSON.stringify(sidebar.projections).includes('Polish the manuscript'),JSON.stringify(sidebar));
   assert.equal(reg.provider,'native-benchmark');assert.equal(reg.model,'paper-model');
   assert.equal(requests.length,0);
   assert.equal(readFileSync(join(project,'paper.tex'),'utf8'),'Original manuscript.\n');
@@ -90,6 +114,7 @@ try{
   const reader=await ctx.sessionPersistence.open(id,'read');
   const events=(await reader.read()).events;await reader.close();
   assert(events.some((e:any)=>e.type==='session/title'&&e.data.title==='Polish the manuscript'));
+  assert(!JSON.stringify(events).includes('<external_codex_apps_open_page>'));
   assert(events.some((e:any)=>e.type==='tool/call'&&e.data.name==='bash'));
   assert(events.some((e:any)=>e.type==='request/header'&&e.data.header.config.model==='paper-model'));
   assert(!recovery.changes.join('\n').includes('Source registration is unavailable'));
@@ -120,11 +145,16 @@ try{
     assert.equal(result.workspace,project);
     const pool=host==='pi'?join(home,'.pi/agent/sessions'):host==='claude'?join(home,'.claude/projects'):join(home,'.codex/sessions');
     assert(result.session.startsWith(pool+'/'));
-    assert(readFileSync(result.session,'utf8').includes('introduction is ready'));
+    const saved=readFileSync(result.session,'utf8');
+    assert(saved.includes('introduction is ready'));
+    const lines=saved.trimEnd().split('\n').map(line=>JSON.parse(line));
+    if(host==='pi')assert(lines.some(row=>row.type==='session_info' && row.name==='Polish the manuscript'));
+    if(host==='claude')assert(lines.some(row=>row.type==='custom-title' && row.customTitle==='Polish the manuscript'));
+    if(host==='codex')assert.equal(lines.find(row=>row.type==='event_msg' && row.payload.type==='user_message')?.payload.message,'Polish the manuscript');
   }
   const flat=await cli('switch',packed.image,'--to','pi','--into',join(root,'flat'));
   assert.equal(flat.restored.workspace,join(root,'flat'));assert(!existsSync(join(root,'flat','workspace')));
   assert.equal(readFileSync(join(root,'flat','continued.txt'),'utf8'),'continued');
   assert(originalBytes.equals(readFileSync(oldFile)));
-  console.log(JSON.stringify({workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,migrationRequests:0}));
+  console.log(JSON.stringify({liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,migrationRequests:0}));
 }finally{await rt.dispose();server.stop(true);}

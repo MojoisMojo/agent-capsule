@@ -52,7 +52,9 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
       response({type:'custom_tool_call',namespace:'functions',name:'apply_patch',call_id:'b',input:'*** Begin Patch\n*** Add File: x\n+ok\n*** End Patch'}),
       response({type:'custom_tool_call_output',call_id:'b',output:'Success'}),
       response({type:'message',role:'assistant',content:[{type:'output_text',text:'Done.'}]}),event('task_complete'),
-      response({type:'additional_tools',role:'developer',tools:[]})];
+      response({type:'additional_tools',role:'developer',tools:[]}),
+      response({type:'message',role:'user',content:[{type:'input_text',text:'<external_codex_apps_open_page>{"page_id":null}</external_codex_apps_open_page>'}]}),
+      codexRecord('event_msg',{type:'user_message',message:'<external_codex_apps_open_page>{"page_id":null}</external_codex_apps_open_page>'})];
     function put(name:string,items:unknown[]){const file=join(logs,'rollout-'+name+'.jsonl');writeFileSync(file,items.map(v=>JSON.stringify(v)+'\n').join(''));return file;}
     put('ready',rows);
     put('open',[header(main,codexId('open'),[]),event('task_started')]);
@@ -92,6 +94,8 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
       expect(native).toContain(target==='codex'?'opaque-note':'Lock order verified');
       expect(result.compatibilityWarning?.sourceVersion).toBe(version);
       if(target!=='codex'){
+        expect(native).not.toContain('external_codex_apps_open_page');
+        expect(readFileSync(join(root,'next-'+target,'source-native.jsonl'),'utf8')).toContain('external_codex_apps_open_page');
         expect(result.changes.join(' ')).not.toContain('Source registration is unavailable');
         expect(result.handoff?.toolMap.find(tool=>tool.source==='exec_command')?.target).toEqual([target==='claude'?'Bash':'bash']);
       }
@@ -131,4 +135,29 @@ test('all observed Desktop tools have a named contract without a source registra
         expect((output[0].content as RecordValue[])[0].name).toBe(({apply_patch:'write',exec_command:'bash',view_image:'read_image',update_plan:'todo_write'} as Record<string,string>)[name]);
     }
   }
+});
+
+test('Desktop human preview skips host blocks and keeps quoted UI examples and mixed human input',async()=>{
+  const {humanPreview,desktopMessages}=await import('../src/desktop-text.ts');
+  const {projectCodexItem}=await import('../src/codex-rollout.ts');
+  const ui='<external_codex_apps_open_page>{"page_id":null}</external_codex_apps_open_page>';
+  const env='<environment_context>Darwin</environment_context>';
+  const agent='# AGENTS.md instructions for /paper\n<INSTRUCTIONS>Use LaTeX.</INSTRUCTIONS>';
+  const permissions='<permissions instructions>read only</permissions instructions>';
+  const human='帮我润色我的这篇 cvm dune 论文。';
+  const block=(text:string)=>({type:'input_text',text});
+  for(const metadata of [agent,env,permissions,ui,ui+'\n'+ui])expect(humanPreview(metadata)).toBe('');
+  expect(humanPreview([agent,env,permissions,ui,human].map(block))).toBe(human);
+  expect(humanPreview(agent+'\n'+env+'\n'+ui+'\n'+human)).toBe(human);
+  const quoted='What does '+ui+' mean?';
+  expect(humanPreview(quoted)).toBe(quoted);
+  const native={type:'message',role:'user',content:[agent,ui,human,quoted].map(block)};
+  const bytes=JSON.stringify(native),view:RecordValue[]=[];
+  projectCodexItem(native,new Map(),row=>view.push(row));
+  expect(JSON.stringify(native)).toBe(bytes);
+  expect(view.map(row=>row.role)).toEqual(['user']);
+  expect(view[0]!.content).toEqual([agent,human,quoted].map(text=>({type:'text',text})));
+  expect([...desktopMessages([{role:'assistant',content:ui}])]).toEqual([]);
+  const tool={role:'toolResult',content:ui};
+  expect([...desktopMessages([tool])]).toEqual([tool]);
 });

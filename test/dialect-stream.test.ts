@@ -184,7 +184,7 @@ for(const [from,to] of [['pi','dsh'],['dsh','pi']] as const){
     const checkpoint=save(f.store,{harness:to,runtime:runtime!,session:recovery.session,workspace:recovery.workspace});
     expect(f.store.image(checkpoint.image).harness).toBe(to);
     const image=f.store.image(checkpoint.image);
-    expect(image.view.messages.some(id=>f.store.get(id).toString('utf8').includes('Agent Go environment handoff'))).toBe(true);
+    expect(image.view.messages.some(id=>f.store.get(id).toString('utf8').includes('Capsule environment handoff'))).toBe(true);
   },60000);
 }
 

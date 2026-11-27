@@ -121,5 +121,5 @@ export function foldResult(harness:Harness,call:RecordValue,message:RecordValue,
   // Preserve the recipient's native rendering/error convention when known.
   const suffix=status?.state==='exited'&&status.exitCode!==0?
     harness==='pi'?'\n\nCommand exited with code '+status.exitCode:harness==='dsh'?'\n[exit code: '+status.exitCode+']':'\nProcess exited with code '+status.exitCode:'';
-  return {...fields,content:[{type:'text',text:'[Agent Go folded '+bytes+' bytes of historical tool output]\n'+JSON.stringify(summary)+suffix}],details};
+  return {...fields,content:[{type:'text',text:'[Capsule folded '+bytes+' bytes of historical tool output]\n'+JSON.stringify(summary)+suffix}],details};
 }

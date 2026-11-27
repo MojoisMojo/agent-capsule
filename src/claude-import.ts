@@ -1,3 +1,4 @@
+import {sessionTitle} from './desktop-text.ts';
 import {createHash} from 'node:crypto';
 import type {Json,RecordValue} from './types.ts';
 import {verifiedVersions} from './harness-compatibility.ts';
@@ -8,7 +9,7 @@ function object(value:Json):value is RecordValue {return !!value && typeof value
 // first real Claude continuation creates its own native request and billing metadata.
 export function* claudeFromView(messages:Iterable<RecordValue>,cwd:string,sessionId:string,changes:string[]):Generator<RecordValue> {
   let parentUuid:string|null=null;
-  let index=0;
+  let index=0,title='';
   const pending=new Set<string>();
   for (const input of messages) {
     const id=createHash('sha256').update(sessionId+'/import/'+index++).digest('hex');
@@ -33,9 +34,11 @@ export function* claudeFromView(messages:Iterable<RecordValue>,cwd:string,sessio
     } else if (pending.size && role==='user') throw new Error('Incoming Claude history interrupted an open tool call');
     if (input.role==='system') content.unshift({type:'text',text:'[Project instructions captured from the source harness]'});
     if (!content.length) continue;
-    const message:RecordValue=role==='assistant' ? {id:'msg_import_'+id.slice(0,28),type:'message',role,content,model:'agent-go-import',
+    const message:RecordValue=role==='assistant' ? {id:'msg_import_'+id.slice(0,28),type:'message',role,content,model:'capsule-import',
       stop_reason:content.some(b=>b.type==='tool_use')?'tool_use':'end_turn',stop_sequence:null,usage:{input_tokens:0,output_tokens:0}} : {role,content};
-    yield {type:role,uuid,parentUuid,sessionId,cwd,version:verifiedVersions.claude,isSidechain:false,userType:'external',
+    if(!title && input.role==='user' && (title=sessionTitle(input.content)))
+      yield {type:'custom-title',customTitle:title,sessionId};
+    yield {type:role,...(input.role==='system'?{isMeta:true}:{}),uuid,parentUuid,sessionId,cwd,version:verifiedVersions.claude,isSidechain:false,userType:'external',
       timestamp:'2000-01-01T00:00:00.000Z',agentGoImport:1,message};
     parentUuid=uuid;
   }

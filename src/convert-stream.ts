@@ -1,3 +1,4 @@
+import {desktopMessages,sessionTitle} from './desktop-text.ts';
 import {claudeFromView,unsignedHandoff} from './claude-import.ts';
 import {groupCodexCalls} from './codex-calls.ts';
 import {codexFromView} from './codex-rollout.ts';
@@ -52,7 +53,8 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
   } : undefined;
   const rewriting = crossHarness && options.rewriteBuiltins !== false;
   const unsigned=crossHarness && (target==='claude'||options.sourceHarness==='claude') ? unsignedHandoff(sourceMessages,changes) : sourceMessages;
-  const projected = options.sourceHarness==='codex'?groupCodexCalls(unsigned):unsigned;
+  const visible=crossHarness?desktopMessages(unsigned):unsigned;
+  const projected = options.sourceHarness==='codex'?groupCodexCalls(visible):visible;
   const input = rewriting ? rewriteToolMessages(projected,options.sourceHarness!,target,cwd,changes,{...options,handoff}) : projected;
   // A source-only call in a parallel group can become a readable assistant note.
   // Keep it inside the group until every retained target call has its result.
@@ -77,7 +79,7 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
   if (target === 'pi') {
     yield { type: 'session', version: 3, id: sessionId, timestamp: stamp, cwd };
     let parentId: string | null = null;
-    let index = 0;
+    let index = 0, name='';
     for (const message of messages) {
       const content = blocks(message.content);
       const next: RecordValue = { ...message, content, timestamp: message.timestamp ?? 0 };
@@ -87,6 +89,11 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
       const id = identity([sessionId, index++]);
       yield { type: 'message', id, parentId, timestamp: stamp, message: next };
       parentId = id;
+      if(!name && message.role==='user' && (name=sessionTitle(message.content))){
+        const infoId=identity([sessionId,'name']);
+        yield {type:'session_info',id:infoId,parentId,timestamp:stamp,name};
+        parentId=infoId;
+      }
     }
     if (options.state?.todos !== null && options.state?.todos !== undefined) {
       yield {type:'custom',id:identity([sessionId,MIGRATION_STATE_TYPE]),parentId,timestamp:stamp,

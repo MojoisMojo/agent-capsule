@@ -1,3 +1,4 @@
+import {desktopMessages,humanPreview} from './desktop-text.ts';
 import {codexBuiltinName,codexBuiltinNames} from './codex-builtins.ts';
 import {groupCodexCalls} from './codex-calls.ts';
 import {closeSync, existsSync, realpathSync,renameSync, openSync, writeFileSync} from 'node:fs';
@@ -114,7 +115,7 @@ export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(
       if(item.type==='input_image')return item;
       return reject('CODEX_UNKNOWN_CONTENT',String(item.type));
     });
-    emit({role:role==='developer'?'system':role,content,timestamp:time,...(role==='assistant'?{stopReason:'stop'}:{})});
+    for(const message of desktopMessages([{role:role==='developer'?'system':role,content,timestamp:time,...(role==='assistant'?{stopReason:'stop'}:{})}]))emit(message);
   } else if(p.type==='reasoning'){
     const parts=Array.isArray(p.summary)&&p.summary.length?p.summary:p.content??p.summary??[];
     if(!Array.isArray(parts))reject('CODEX_INVALID_REASONING','expected text blocks');
@@ -234,6 +235,7 @@ export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<Rec
   for(const row of rows){
     const item=validateCodexRow(row,first);first=false;
     const user=row.type==='event_msg'?codexSubmittedUser(item):undefined;
+    if(user && !user.media && !humanPreview(user.text))continue;
     if(user){
       if(pending.size)reject('CODEX_UNFLUSHED_TURN','new teaching turn with outstanding tools');
       // Some releases emit both representations of the same submitted input.
@@ -270,7 +272,8 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
     const role=String(message.role);
     const content:Json=typeof message.content==='string'?[{type:'text',text:message.content}]:message.content;
     if(!Array.isArray(content))reject('CODEX_INVALID_MESSAGE',role);
-    if(desktopTime && role==='user'){
+    const submitted=role==='user'?humanPreview(content):'';
+    if(desktopTime && submitted){
       if(turn)yield row('event_msg',{type:'task_complete',turn_id:turn,last_agent_message:null});
       turn=codexId(sessionId+'-turn-'+(++ordinal));
       yield row('event_msg',{type:'task_started',turn_id:turn});
@@ -308,7 +311,7 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
       const text=content.filter(part=>record(part)&&part.type==='text').map(part=>(part as RecordValue).text).join('\n');
       if(text)yield row('event_msg',{type:'agent_message',message:text});
     }
-    if(role==='user')yield row('event_msg',{type:'user_message',message:content.map(part=>record(part)?String(part.text??''):'').join('\n'),local_images:[],text_elements:[]});
+    if(submitted)yield row('event_msg',{type:'user_message',message:content.flatMap(part=>record(part) && part.type==='text' ? [humanPreview(part.text)].filter(Boolean):[]).join('\n'),local_images:[],text_elements:[]});
   }
   if(turn)yield row('event_msg',{type:'task_complete',turn_id:turn,last_agent_message:null});
   if(pending.size)reject('CODEX_UNFLUSHED_TURN','unresolved imported call');

@@ -62,7 +62,7 @@ cap sessions
 cap eject --to dsh
 ```
 
-在 DeepSeek Harness Desktop 打开或刷新同一个文件夹，按终端显示的新会话 ID 在左侧 Sessions 选中历史对话，即可续写。桌面端关闭时，导入会排队，下次启动插件时登记。回执区分“已排队”和“侧栏已登记”。
+如果 DeepSeek Harness Desktop 正打开这个文件夹，新会话会自动出现在左侧 Sessions，标题取自你的第一句提问。点击即可续聊。插件发布侧栏更新后，终端显示会话 ID 和 `registered`。如果 App 已关闭，终端显示 `queued`，插件会在下次启动时登记。
 
 需要先留一个检查点，可以分两步执行 `cap pack` 和 `cap open --to dsh`。用 `cap pack --pick 1` 选列表序号，也可以用会话 ID 前缀。列表展示关联 Git worktree、对话预览和跳过原因。原地切换保留当前文件；如果会话来自另一棵有独立修改的 worktree，请核对列表里的目录。
 

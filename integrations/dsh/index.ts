@@ -214,7 +214,7 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, r
   signal.throwIfAborted();
   const rows = rowsFromFile(recovery.session)[Symbol.iterator]();
   const { type, ...sourceHeader } = rows.next().value as RecordValue;
-  if (type !== 'session' || sourceHeader.version !== 4) throw new Error('Agent Go needs a DSH v4 session image');
+  if (type !== 'session' || sourceHeader.version !== 4) throw new Error('Capsule needs a DSH v4 session image');
   // Agent creation takes the runtime's native event array. Parse one row at a time.
   const events = Array.from({[Symbol.iterator]:()=>rows}) as unknown as SessionEvent[];
   assertEmptyInbox(events);

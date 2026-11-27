@@ -62,7 +62,7 @@ cap sessions
 cap eject --to dsh
 ```
 
-Open or refresh that folder in DeepSeek Harness Desktop and select the imported session in the left sidebar. The CLI prints the new session ID. If Desktop is closed, its plugin registers the waiting import on startup. The receipt distinguishes a queued import from confirmed sidebar registration.
+With that folder open in DeepSeek Harness Desktop, the session appears in the left sidebar under the first human prompt. Select it to continue. The CLI prints the session ID and `registered` after the plugin publishes the update. If Desktop is closed, the receipt reads `queued` until the plugin handles the import on startup.
 
 For a separate checkpoint, run `cap pack` followed by `cap open --to dsh`. Use `cap pack --pick 1` to choose a numbered session or pass an ID prefix. The list includes linked Git worktrees, message previews and reasons for skipped sessions. In-place handoff keeps the current files. Check the displayed checkout when switching from a linked worktree with different edits.
 

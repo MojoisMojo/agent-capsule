@@ -120,7 +120,7 @@ function checkPayload(snapshot:any){
   }
   let handoffVisible:boolean|null=null;
   if(job.recovery.handoff){
-    const handoff=messages.find((text:string)=>text.includes('[Agent Go environment handoff'));
+    const handoff=messages.find((text:string)=>text.includes('[Capsule environment handoff'));
     assert(handoff?.includes(JSON.stringify(todos(job.branchIndex))),'Persistent handoff Todo missing from the real first payload');
     handoffVisible=true;
   }
