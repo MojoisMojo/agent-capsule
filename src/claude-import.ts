@@ -34,7 +34,9 @@ export function* claudeFromView(messages:Iterable<RecordValue>,cwd:string,sessio
     } else if (pending.size && role==='user') throw new Error('Incoming Claude history interrupted an open tool call');
     if (input.role==='system') content.unshift({type:'text',text:'[Project instructions captured from the source harness]'});
     if (!content.length) continue;
-    const message:RecordValue=role==='assistant' ? {id:'msg_import_'+id.slice(0,28),type:'message',role,content,model:'capsule-import',
+    // A locally synthesized assistant message has one transcript row. Reuse its
+    // deterministic UUID as the local message identity.
+    const message:RecordValue=role==='assistant' ? {id:uuid,type:'message',role,content,model:'capsule-import',
       stop_reason:content.some(b=>b.type==='tool_use')?'tool_use':'end_turn',stop_sequence:null,usage:{input_tokens:0,output_tokens:0}} : {role,content};
     if(!title && input.role==='user' && (title=sessionTitle(input.content)))
       yield {type:'custom-title',customTitle:title,sessionId};

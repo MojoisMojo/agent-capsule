@@ -153,6 +153,8 @@ test('a Claude teaching capsule drops provider context, signed reasoning and pri
     expect(template.selectedTurns).toEqual([1]);
     const restored=load(store,template.image,join(dir,'target'),'claude');
     const text=readFileSync(restored.session,'utf8');
+    const assistant=text.trim().split('\n').map(line=>JSON.parse(line)).find(row=>row.type==='assistant');
+    expect(assistant.message.id).toBe(assistant.uuid);
     expect(text).toContain('Done.');expect(text).not.toContain('opaque-test-only');
     expect(text).not.toContain('api-request');expect(text).not.toContain('Private discarded branch');
     expect(auditShare(store,template.image,{denyTerms:['Private discarded branch']}).findings).toEqual([]);
