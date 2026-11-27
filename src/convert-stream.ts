@@ -89,7 +89,7 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
       const id = identity([sessionId, index++]);
       yield { type: 'message', id, parentId, timestamp: stamp, message: next };
       parentId = id;
-      if(!name && message.role==='user' && (name=sessionTitle(message.content))){
+      if(crossHarness && !name && message.role==='user' && (name=sessionTitle(message.content))){
         const infoId=identity([sessionId,'name']);
         yield {type:'session_info',id:infoId,parentId,timestamp:stamp,name};
         parentId=infoId;
