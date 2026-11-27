@@ -1,4 +1,8 @@
 #!/usr/bin/env bun
+import {grab,grabText,recentText} from './chat-pull.ts';
+import {setupCapsuleSkills} from './skill-setup.ts';
+import {recentSessions} from './session-discovery.ts';
+import {selectCaller} from './caller-checkpoint.ts';
 import {desktopRestore} from './desktop-restore.ts';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
@@ -32,6 +36,9 @@ const help = `Capsule — deterministic session capsules for stateful AI agents
 
 capsule doctor [--store DIR]
 capsule sessions [--json] [--workspace DIR] [--harness pi|dsh|codex|claude]
+capsule recent [--json]
+capsule grab PROJECT|FILE.capsule|URL --to HARNESS [--pick ID]
+capsule setup
 capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
 capsule open [IMAGE|FILE.capsule|HTTP_HUB_URL] [--here | --in-place | --isolated-state] [--json] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
 capsule switch [IMAGE] --to pi|dsh|codex|claude [--here | --into DIR]
@@ -73,6 +80,8 @@ Portable archives use .capsule (CAPSULE1 magic) and seamlessly read legacy .agb 
 Registry credentials use CAPSULE_REGISTRY_TOKEN on clients and CAPSULE_REGISTRY_READ_TOKEN / CAPSULE_REGISTRY_WRITE_TOKEN on the server (with AGENT_GO_REGISTRY_* honored as fallback).
 Capture, transfer and restore run without model calls.
 By default pack/save selects the most recent completed session for the project. Use --pick in a terminal, or --pick NUMBER|ID-PREFIX from cap sessions.
+For a pack or eject from inside Codex or Claude, --allow-active-caller-turn seals the previous completed turn.
+Use --harness codex with CODEX_THREAD_ID, or --harness claude --caller-id SESSION_UUID.
 The default store is under CAPSULE_HOME (usually ~/.capsule/store, falling back to ~/.agent-go/store if present). Named restores use new private directories.
 SOURCE overrides the bundled reader with an upstream source checkout. open/load writes recovery.json with the native resume path.
 `;
@@ -83,10 +92,10 @@ try {
     if (major < 1 || (major === 1 && minor < 4)) throw new Error('Capsule requires Bun >=1.4');
   }
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
-  for(const key of ['prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache'])options[key]={type:'boolean'};
+  for(const key of ['prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
-  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools']) {
+  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id']) {
     options[key] = { type: 'string' };
   }
   options.json={type:'boolean'};
@@ -114,14 +123,31 @@ try {
     return value;
   };
   if (values.pick && values['strict-single']) throw new Error('Select either --pick or --strict-single');
-  if ((values.pick || values['strict-single']) && (optional('session') || !['save','pack','migrate','eject','sync'].includes(command))) {
+  if ((values.pick || values['strict-single']) && (optional('session') || !['save','pack','migrate','eject','sync','grab'].includes(command))) {
     throw new Error('--pick and --strict-single apply to session discovery');
   }
+  const selfCapture=!!values['allow-active-caller-turn'];
+  if(optional('caller-id')&&!selfCapture)throw new Error('--caller-id requires --allow-active-caller-turn');
+  if(selfCapture && (!['save','pack','eject'].includes(command)||command==='eject'&&argument ||
+      values.pick||values['strict-single']||values.session||values.view||values.leaf||values.from))
+    throw new Error('--allow-active-caller-turn requires capture of the current caller with pack, save or eject');
   const project = () => {
     const found = resolveWorkspace(optional('workspace'));
     if (found.ascended && !values.json) console.error('Using project root ' + found.workspace);
     return found.workspace;
   };
+  if(command==='setup'){
+    if(argument)throw new Error('Usage: cap setup');
+    const setup=setupCapsuleSkills();
+    console.log(values.json?JSON.stringify(setup):'Capsule skills ready. Use $cap in Codex or /cap in Claude Code.');
+    process.exit(0);
+  }
+  if(command==='recent'){
+    if(argument)throw new Error('Usage: cap recent [--json]');
+    const rows=await recentSessions();
+    console.log(values.json?JSON.stringify({sessions:rows}):recentText(rows).split('\n').slice(0,rows.length? -1:undefined).join('\n'));
+    process.exit(0);
+  }
   if (command === 'sessions') {
     const workspace = project();
     let unattributed=0;
@@ -173,6 +199,13 @@ try {
   }
   const storePath = storeDirectory(optional('store'));
   const store = new Store(storePath);
+  if(command==='grab'){
+    const target=harness('to');
+    if(!argument || !target || positionals.length!==2 || (values.pick && !selector) || values['strict-single'])throw new Error('Usage: cap grab PROJECT|FILE.capsule|URL --to HARNESS [--pick ID]');
+    const received=await grab(store,argument,target,project(),{pick:selector});
+    console.log(values.json?JSON.stringify(received):grabText(received));
+    process.exit(0);
+  }
   const token = process.env.CAPSULE_REGISTRY_TOKEN ?? process.env.AGENT_GO_REGISTRY_TOKEN;
   const expectedArg = optional('expected');
   const expected = expectedArg === 'absent' ? null : expectedArg;
@@ -189,7 +222,12 @@ try {
     let session = optional('session');
     let workspaceAlias: string | undefined;
     let verifySelection: (()=>void) | undefined;
-    if (!session) {
+    let activeCaller;
+    if(selfCapture){
+      const candidate=selectCaller(selectedHarness,optional('caller-id'),workspace);
+      workspace=candidate.workspace;session=candidate.session;selectedHarness=candidate.harness;
+      workspaceAlias=candidate.workspaceAlias;activeCaller={id:candidate.id,nativeCwd:candidate.nativeCwd,args:process.argv.slice(2)};
+    } else if (!session) {
       const sessions = await discoverSessions(workspace, {harness:selectedHarness,includeSkipped:true});
       if(!values.pick && sessions.length && sessions.every(row=>row.skipped))throw new Error(sessionList(sessions));
       let candidate;
@@ -216,7 +254,7 @@ try {
     const ref = positionalRef ?? optional('ref') ?? workspaceReference(requestedWorkspace);
     assertDistributionRef(ref);
     return {
-      harness:selectedHarness, verifySelection, workspaceAlias, statCache, workspaceMode:mode, include, runtime:optional('runtime'), session:resolve(session),
+      harness:selectedHarness, verifySelection, workspaceAlias, activeCaller, statCache, workspaceMode:mode, include, runtime:optional('runtime'), session:resolve(session),
       workspace, resources:optional('resources'), ref, parent:optional('parent'), view:optional('view'), leaf:optional('leaf'),
     };
   };
@@ -287,7 +325,7 @@ try {
     case 'pack':
     case 'save': {
       const output = optional('output');
-      if (command === 'pack' && output && argument && !values.pick && !values['strict-single'] && !optional('session') && !optional('harness')) {
+      if (command === 'pack' && !selfCapture && output && argument && !values.pick && !values['strict-single'] && !optional('session') && !optional('harness')) {
         const stored = Boolean(hasStoredRef(argument) || (/^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument))));
         let hasLiveSession = false;
         if (stored) {

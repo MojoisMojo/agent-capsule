@@ -151,7 +151,7 @@ export function replacementItems(p:RecordValue):RecordValue[] {
   return reject('CODEX_LEGACY_COMPACTION','cannot reconstruct compacted context: missing readable summary or valid replacement history');
 }
 
-export function captureCodexSpool(session: string, directory: string): CaptureSpool {
+export function captureCodexSpool(session: string, directory: string, originalSession=session): CaptureSpool {
   const sourceStamp=stamp(session), nativePath=join(directory,'native.jsonl'),messagesPath=join(directory,'messages.jsonl');
   const headerPath=join(directory,'header.json'),modelPath=join(directory,'model.json');
   const native=openSync(nativePath,'wx',0o600);
@@ -174,7 +174,7 @@ export function captureCodexSpool(session: string, directory: string): CaptureSp
           recordExtension(extensions,'tool-annotations');
         const dynamic=Array.isArray(p.dynamic_tools)?p.dynamic_tools.filter(record).map(tool=>String(tool.name)):[];
         const base=record(p.base_instructions)?field(p.base_instructions,'text'):'';
-        const sessions=dirname(dirname(dirname(dirname(resolve(session)))));
+        const sessions=dirname(dirname(dirname(dirname(resolve(originalSession)))));
         header={systemPrompt:base,...(sessions.endsWith('/sessions')?{agentGoCodexHome:dirname(sessions)}:{}),agentGoToolDialect:{version:1,harness:'codex',provenance:'pinned-rollout',builtins:[...codexBuiltinNames],custom:dynamic}};
         model={provider:p.model_provider??'openai',api:'openai-responses'};
       } else if(row.type==='turn_context') {

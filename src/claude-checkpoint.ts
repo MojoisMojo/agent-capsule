@@ -75,7 +75,7 @@ export class ClaudeRateLimitBoundary {
   }
 }
 
-function project(wire:RecordValue, pending:Map<string,string>, emit:(r:RecordValue)=>void) {
+export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string>, emit:(r:RecordValue)=>void) {
   const role=wire.role;
   if (role!=='user' && role!=='assistant') fail('wire role');
   const parts=typeof wire.content==='string' ? [{type:'text',text:wire.content}] : wire.content;
@@ -111,7 +111,7 @@ function project(wire:RecordValue, pending:Map<string,string>, emit:(r:RecordVal
   flush();
 }
 
-export function captureClaudeSpool(session:string,directory:string,leafId?:string):CaptureSpool {
+export function captureClaudeSpool(session:string,directory:string,leafId?:string,originalSession=session):CaptureSpool {
   const sourceStamp=stamp(session);
   const nativePath=join(directory,'native.jsonl'), messagesPath=join(directory,'messages.jsonl');
   const headerPath=join(directory,'header.json'), modelPath=join(directory,'model.json');
@@ -166,7 +166,7 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
           const emit=(r:RecordValue)=>writeAll(fd,JSON.stringify(r)+'\n');
           if (observed || !Array.isArray(shape.system) || !Array.isArray(shape.tools)) fail('request shape');
           let tail:RecordValue|undefined, previous:RecordValue|undefined;
-          for (const item of messages) {project(item,pending,emit);previous=tail;tail=item;}
+          for (const item of messages) {projectClaudeMessage(item,pending,emit);previous=tail;tail=item;}
           if (denied && (previous?.role!=='assistant' || !Array.isArray(previous.content) ||
               !previous.content.some(block=>record(block)&&block.type==='text'&&block.text===denied.previousText) ||
               tail?.role!=='user' || !Array.isArray(tail.content) ||
@@ -180,10 +180,10 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
             SELECT row FROM a WHERE json_extract(row,'$.requestRef')=?
             AND json_extract(row,'$.message.id')=? ORDER BY depth DESC`);
           if (!denied) for (const part of response.iterate(leaf!,String(finalRow.requestRef),String(final.id)))
-            project(JSON.parse(String(part.row)).message,pending,emit);
+            projectClaudeMessage(JSON.parse(String(part.row)).message,pending,emit);
           if (pending.size) fail('unclosed tool use');
           const system=shape.system.map(b=>record(b)&&typeof b.text==='string'?b.text:fail('system block'));
-          const bucket=dirname(session), projects=dirname(bucket);
+          const bucket=dirname(originalSession), projects=dirname(bucket);
           const config=basename(projects)==='projects' && basename(bucket)===claudeProjectDirectory(String(finalRow.cwd)) ? dirname(projects) : undefined;
           const header={systemPrompt:system.join('\n'),tools:shape.tools,agentGoClaude:{sessionId,sourceLeaf:leaf,
             cwd:finalRow.cwd,config},agentGoToolDialect:{version:1,harness:'claude',provenance:'native-request',

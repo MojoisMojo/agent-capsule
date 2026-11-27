@@ -135,3 +135,26 @@ test('a manual compact boundary must link to both the old history and the new su
     ]){put(invalid);expect(()=>save(store,opts)).toThrow();expect(store.resolve('compact')).toBe(saved.image);}
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('a Claude teaching capsule drops provider context, signed reasoning and private siblings',async()=>{
+  const {distill}=await import('../src/distill.ts');
+  const {auditShare}=await import('../src/share-audit.ts');
+  const dir=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'claude-share-'));
+  try{
+    const cwd=join(dir,'project'),pool=join(dir,'cfg','projects',claudeProjectDirectory(cwd));
+    mkdirSync(cwd);mkdirSync(pool,{recursive:true});
+    const rows=checkpoint(cwd),session=join(pool,uid+'.jsonl');
+    const sibling={...rows[1],uuid:randomUUID(),message:{role:'user',content:'Private discarded branch'}};
+    rows.splice(2,0,sibling);
+    writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
+    const store=new Store(join(dir,'store'));
+    const source=save(store,{workspace:cwd,session,harness:'claude'});
+    const template=distill(store,source.image,{workspaceMode:'none',turns:'1'});
+    expect(template.selectedTurns).toEqual([1]);
+    const restored=load(store,template.image,join(dir,'target'),'claude');
+    const text=readFileSync(restored.session,'utf8');
+    expect(text).toContain('Done.');expect(text).not.toContain('opaque-test-only');
+    expect(text).not.toContain('api-request');expect(text).not.toContain('Private discarded branch');
+    expect(auditShare(store,template.image,{denyTerms:['Private discarded branch']}).findings).toEqual([]);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});

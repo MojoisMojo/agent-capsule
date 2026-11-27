@@ -1,3 +1,4 @@
+import type {CallerCapture} from './caller-checkpoint.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
@@ -29,6 +30,7 @@ import {claudeTodoState,foldMigrationState} from './migration-state.ts';
 import {ToolProvenanceCollector} from './tool-provenance.ts';
 
 export interface SaveOptions {
+  activeCaller?:CallerCapture;
   /** Verify an auto-selected session still matches the closed generation the caller inspected. */
   verifySelection?: () => void;
   statCache?: boolean;
@@ -70,7 +72,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
   const observedMs = Date.now();
   const initial = stamp(options.session);
-  const receipt = options.ref && options.statCache !== false && !options.runtime && !options.view
+  const receipt = options.ref && !options.activeCaller && options.statCache !== false && !options.runtime && !options.view
     ? new SessionCheckpoint(store,options,initial) : undefined;
   let count: number | undefined;
   let reused: string | undefined;
@@ -83,7 +85,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
       return cached;
     }
     contentDigest = receipt?.racyDigest(observedMs);
-    const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf);
+    const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf,options.activeCaller);
     try {
       let header: RecordValue = JSON.parse(readFileSync(spool.headerPath, 'utf8'));
       const claudeMetadata=header.agentGoClaude as RecordValue|undefined;
@@ -98,14 +100,16 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
         messages = rowsFromFile(messagesPath);
         if (claudeMetadata) header.agentGoClaude=claudeMetadata;
       }
-      assertStamp(options.session,spool.sourceStamp);
+      // Self-capture adapted an immutable staged prefix. The host can append
+      // telemetry to the original transcript while its workspace is saved.
+      if(!options.activeCaller)assertStamp(options.session,spool.sourceStamp);
       const plane = writeSessionPlane(store,{...spool,native:rowsFromFile(spool.nativePath),header,messages,
         model:JSON.parse(readFileSync(spool.modelPath,'utf8'))},options);
       count = plane.redactions;
       return plane;
     } finally { rmSync(spool.directory, { recursive: true, force: true }); }
   }, () => {
-    assertStamp(options.session,initial);
+    if(!options.activeCaller)assertStamp(options.session,initial);
     if (contentDigest && receipt?.racyDigest(observedMs) !== contentDigest) throw new Error('Session changed during capture');
     options.verifySelection?.();
   });

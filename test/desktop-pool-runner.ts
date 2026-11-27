@@ -9,7 +9,9 @@ import {createNativeRuntime} from '../benchmark/native-coding/runtime.ts';
 import {codexRecord,codexId} from '../src/codex-rollout.ts';
 const [root,runtime]=process.argv.slice(2);
 const project=join(root,'paper_α-1.0'),home=join(root,'home'),dh=join(home,'.dsh');
-process.env.HOME=home;process.env.DSH_HOME=dh;
+process.env.HOME=home;process.env.DSH_HOME=dh;process.env.CODEX_HOME=join(home,'.codex');
+process.env.CLAUDE_CONFIG_DIR=join(home,'.claude');process.env.CAPSULE_HOME=join(home,'.capsule');
+process.env.PI_CODING_AGENT_DIR=join(home,'.pi','agent');
 const source=(file:string)=>import(pathToFileURL(join(runtime,file)).href);
 const old='session-11111111-2222-4333-8444-555555555555';
 const logs=join(home,'.codex/sessions/2026/11/26');
@@ -156,5 +158,39 @@ try{
   assert.equal(flat.restored.workspace,join(root,'flat'));assert(!existsSync(join(root,'flat','workspace')));
   assert.equal(readFileSync(join(root,'flat','continued.txt'),'utf8'),'continued');
   assert(originalBytes.equals(readFileSync(oldFile)));
+  // The receiving chat stays in its existing workspace. No source-side pack.
+  const external=join(root,'external paper');
+  mkdirSync(external);writeFileSync(join(external,'main.tex'),'draft');
+  const log=join(logs,'rollout-external.jsonl'),sourceId=codexId('external');
+  const externalRows=JSON.stringify(rows).replaceAll(project,external).replaceAll(String(codexId('desktop')),sourceId)
+    .replaceAll('Polish the manuscript','Revise the external abstract');
+  writeFileSync(log,JSON.parse(externalRows).map((row:unknown)=>JSON.stringify(row)+'\n').join(''));
+  const chat=async(text:string)=>{
+    const r=await ctx.commands.execute(rt.agent,text+' --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
+    assert.equal(r.result.kind,'success',JSON.stringify(r.result));
+    return r.result.text as string;
+  };
+  const recent=await chat('/cap');
+  const number=/^\[(\d+)\].*Revise the external abstract/m.exec(recent)?.[1];
+  assert(number,recent);
+  assert(!recent.includes('# AGENTS.md'),recent);
+  const count=added.length;
+  assert((await chat('/capsule grab '+number)).includes('external paper'));
+  const imported=added.slice(count).find(item=>item.cwd===external);
+  assert(imported && client.resolveTarget(imported.sessionId)===imported.sessionId);
+  const member=await ctx.workspaceController.create({path:external});
+  assert(member.workspace.sessionIds.includes(imported.sessionId));
+  const other=await chat('/cap pull-workspace '+JSON.stringify(external));
+  assert(other.includes('external paper'));
+  await chat('/cap setup');
+  assert(existsSync(join(home,'.codex/skills/capsule/SKILL.md')));
+  assert(existsSync(join(home,'.claude/commands/cap.md')));
+  const shareAgent=await ctx.agents.resume({resumeSessionId:imported.sessionId});
+  try{
+    const share=await ctx.commands.execute(shareAgent.agent,'/cap export reviewer --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
+    assert.equal(share.result.kind,'success',JSON.stringify(share.result));
+    assert(existsSync(join(home,'Desktop','reviewer.capsule')));
+  }finally{await shareAgent.dispose();}
+  assert.equal(requests.length,2);
   console.log(JSON.stringify({liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,migrationRequests:0}));
 }finally{await rt.dispose();server.stop(true);}

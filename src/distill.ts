@@ -1,3 +1,6 @@
+import {hostEnvelopeOnly} from './desktop-text.ts';
+import {projectClaudeMessage} from './claude-checkpoint.ts';
+import {claudeFromView} from './claude-import.ts';
 import {codexExitIndex,foldResult,resultOutputBytes} from './fold-tool-result.ts';
 import {dshAuthoredView} from './dsh-authored-view.ts';
 import {groupCodexCalls} from './codex-calls.ts';
@@ -81,6 +84,37 @@ function* piBranch(store:Store,image:Image,db:DatabaseSync,requestedLeaf?:string
   }
 }
 
+// Claude request archives contain provider-expanded context and omitted siblings.
+// Only ordinary user/assistant records on the selected ancestry can teach a turn.
+function* claudeTeaching(rows:Iterable<RecordValue>,db:DatabaseSync):Generator<RecordValue>{
+  db.exec('CREATE TABLE transcript(seq INTEGER PRIMARY KEY,id TEXT UNIQUE,parent TEXT,body TEXT); CREATE TABLE path(seq INTEGER PRIMARY KEY)');
+  const add=db.prepare('INSERT INTO transcript(id,parent,body) VALUES(?,?,?)');
+  let leaf='';
+  for(const row of rows){
+    if(row.isSidechain || typeof row.uuid!=='string' || !(row.parentUuid===null || typeof row.parentUuid==='string'))continue;
+    add.run(row.uuid,row.parentUuid,JSON.stringify(row));
+    if(row.type==='assistant'||row.type==='user')leaf=row.uuid;
+  }
+  const get=db.prepare('SELECT seq,parent FROM transcript WHERE id=?'),keep=db.prepare('INSERT INTO path VALUES(?)');
+  let before=Infinity;
+  while(leaf){
+    const record=get.get(leaf);
+    if(!record || Number(record.seq)>=before)throw new Error('Incomplete Claude teaching ancestry');
+    before=Number(record.seq);keep.run(before);leaf=String(record.parent??'');
+  }
+  const pending=new Map<string,string>();
+  for(const record of db.prepare('SELECT body FROM transcript JOIN path USING(seq) ORDER BY seq').iterate()){
+    const row=JSON.parse(String(record.body));
+    if(row.type!=='user' && row.type!=='assistant' || row.isMeta || row.isCompactSummary || row.isApiErrorMessage)continue;
+    const message=row.message;
+    const content=Array.isArray(message.content)?message.content.filter((b:RecordValue)=>!['thinking','redacted_thinking'].includes(String(b.type))):message.content;
+    const projected:RecordValue[]=[];
+    projectClaudeMessage({...message,content},pending,m=>projected.push(m));
+    yield* projected;
+  }
+  if(pending.size)throw new Error('Incomplete Claude teaching tool history');
+}
+
 function fields(source:RecordValue,names:string[]):RecordValue {
   return Object.fromEntries(names.filter(name=>source[name]!==undefined).map(name=>[name,source[name]]));
 }
@@ -91,7 +125,6 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
   const mode=options.workspaceMode??'skeleton',included=workspaceFilter(mode,options.include);
   const limit=options.maxToolOutputBytes??16384, ranges=turnSelection(options.turns);
   if(!Number.isSafeInteger(limit)||limit<0)throw new Error('Invalid tool output byte limit');
-  if(image.harness==='claude')throw new Error('Claude teaching export requires explicit authored-turn selection');
   if(image.harness!=='pi'&&options.leaf)throw new Error('--leaf requires a Pi source');
   const mappings:[string,string][]=[[image.cwd,workspace]];
   if(image.resourceRoot && image.resourceRoot!==image.cwd)mappings.push([image.resourceRoot,resourceRoot]);
@@ -100,6 +133,7 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
   const codexRows=function*(){for(const segment of image.native)yield* verifiedObjectBuffers(store.objectPath(segment),segment);};
   const nativeExit=image.harness==='codex'?codexExitIndex(db,jsonLines(codexRows())):undefined;
   const input=image.harness==='codex'?groupCodexCalls(codexTeachingMessages(jsonLines(codexRows()))):
+    image.harness==='claude'?claudeTeaching(jsonLines(codexRows()),db):
     image.harness==='pi'?piBranch(store,image,db,options.leaf):(function*(){ for (const {message} of dshAuthoredView(store,image,db)) yield message; })();
   const selectedTurns:number[]=[],messages:string[]=[];
   db.exec('CREATE TABLE teaching(seq INTEGER PRIMARY KEY,turn INTEGER NOT NULL,body TEXT NOT NULL); CREATE INDEX teaching_turn ON teaching(turn,seq)');
@@ -108,7 +142,7 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
   const pending=new Map<string,RecordValue>();
   const complete=()=>{if(keep&&(!terminal||pending.size))throw new Error('Selected turn is not a closed user/assistant/tool checkpoint');};
   for(const row of input) {
-    if(row.role==='system')continue;
+    if(row.role==='system' || row.role==='user' && hostEnvelopeOnly(row.content))continue;
     if(row.role==='user'){
       complete();turn++;terminal=false;
       keep=!ranges.length||ranges.some(({first,last})=>turn>=first&&turn<=last);
@@ -149,6 +183,7 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
   const seed=createHash('sha256').update(JSON.stringify([source,selectedTurns,options.leaf??image.leafId??null,limit])).digest('hex');
   const session=uuid(seed);
   function* nativeRows() {
+    if(image.harness==='claude'){yield* claudeFromView(messagesFor(),workspace,session,[]);return;}
     if(image.harness==='codex'){
       yield* codexFromView(messagesFor(),workspace,session,[]);
       return;

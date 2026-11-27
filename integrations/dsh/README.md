@@ -8,6 +8,21 @@ dsh plugin --profile tui add ./agent-capsule-1.0.0.tgz
 
 Use the profile you normally launch. The package includes prebuilt JavaScript and the Capsule engine. For Desktop, quit the application before running the profile package command, then reopen it.
 
+## Continue a conversation from another app
+
+Type `/cap` in this chat to see recent completed conversations across Codex, Claude Code, DeepSeek Harness and Pi. Choose a number from the list, or enter a project path directly. Open the imported session in the project’s sidebar. The running Desktop plugin registers it as soon as the transfer finishes.
+
+```text
+/cap recent
+/cap grab 1
+```
+
+Use `/cap grab "~/work/paper draft"` for a project, or `/cap grab "~/Desktop/reviewer.capsule"` to attach an archive to your current project. Capsule also accepts HTTP(S) links to a published capsule or Hub ref. A conflicting workspace file stops the attachment.
+
+To share this conversation, enter `/cap export reviewer`. Capsule omits private workspace drafts by default and audits the selected conversation and skeleton before writing `~/Desktop/reviewer.capsule`. Review the conversation itself for private prose you did not intend to share.
+
+Enter `/cap setup` once to install the companion skills in Codex and Claude Code. Use `$cap` in Codex or `/cap` in Claude Code to ask for a transfer. A standalone installation provides the same setup through `cap setup`.
+
 ## Pack tonight, open tomorrow
 
 Run `/cap plan` before packing a large workspace. It reports selected logical bytes, exclusion counts and files at or above 64 MiB for review. It reads filesystem metadata and Git selection rules and creates zero image objects. `--resources DIRECTORY` also inspects the selected resource directory.

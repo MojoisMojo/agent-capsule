@@ -1,3 +1,5 @@
+import {ChatSelections,exportChat,grab,grabText} from '../../src/chat-pull.ts';
+import {setupCapsuleSkills} from '../../src/skill-setup.ts';
 import {restoreDestination,resumeCommand,storeDirectory} from '../../src/cli-paths.ts';
 import {parseArgs} from 'node:util';
 import {workflowFlags,workflowHelp,workflowSettings,runWorkflowCommand} from '../workflow.ts';
@@ -22,6 +24,7 @@ const help = [
   '/cap eject [image-or-name] --to pi|dsh|codex|claude',
   '/cap migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex|claude]',
   workflowHelp,
+  '/cap recent · /cap grab <number | project | .capsule | URL> · /cap export [filename] · /cap setup',
   '/cap status',
   'Aliases: /capsule, /cap, /go (verbs: pack=save, open=load, eject=migrate).',
   'Use --store <directory> with any command. Quote paths containing spaces.',
@@ -125,11 +128,37 @@ async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<
 }
 
 export default function agentCapsule(pi: ExtensionAPI): void {
+  const selections=new ChatSelections();
   const handler = async (text: string, ctx: ExtensionCommandContext) => {
       try {
         const { args, values, store, resources, target, estimateCAS, rewriteBuiltins, availableTargetTools } = parse(text, ctx.cwd);
-        const rawAction = args.shift() ?? 'help';
+        const rawAction = args.shift() ?? 'recent';
         const action = rawAction === 'pack' ? 'save' : rawAction === 'open' ? 'load' : rawAction === 'eject' ? 'migrate' : rawAction;
+        const id=ctx.sessionManager.getSessionId();
+        if(action==='recent'){
+          requireArguments(args,0);
+          const list=await selections.recent('pi',id);
+          ctx.ui.notify(list,'info');return;
+        }
+        if(action==='setup'){
+          requireArguments(args,0);setupCapsuleSkills();
+          ctx.ui.notify('Capsule skills ready. Use $cap in Codex or /cap in Claude Code.','info');return;
+        }
+        if(['grab','pull-workspace','import'].includes(action)){
+          requireArguments(args,1);
+          await ctx.waitForIdle();
+          if(ctx.hasPendingMessages())throw new Error('Wait for queued messages before switching sessions.');
+          const result=await grab(store,args[0],'pi',ctx.cwd,{selected:selections.select(id,args[0]),currentId:id,availableTargetTools:pi.getActiveTools()});
+          const continued=await ctx.switchSession(result.restored.session,{withSession:async fresh=>{fresh.ui.notify(grabText(result),'info');}});
+          if(continued.cancelled)ctx.ui.notify('Switch cancelled. The imported session is available in /resume.','warning');
+          return;
+        }
+        if(action==='export'){
+          if(args.length>1)throw new Error('Usage: /cap export [filename]');
+          const saved=saveCaptureRecords(store,await capture(pi,ctx),{
+            session:ctx.sessionManager.getSessionFile()??'',workspace:ctx.cwd,workspaceMode:'skeleton'});
+          ctx.ui.notify(await exportChat(store,saved.image,ctx.cwd,args[0]),'info');return;
+        }
         if (resources && !['save', 'fork', 'plan'].includes(action)) {
           throw new Error('--resources is supported by save, fork and plan.');
         }

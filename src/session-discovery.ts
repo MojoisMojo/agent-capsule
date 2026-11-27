@@ -270,7 +270,7 @@ function human(row:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>,value:un
   if(text){row.firstMessage??=text;row.lastMessage=text;}
 }
 
-async function discoverSession(harness: Harness, session: string, workspace: string, roots:Set<string>, includeSkipped:boolean): Promise<DiscoveredSession | undefined> {
+async function discoverSession(harness: Harness, session: string, workspace: string|undefined, roots:Set<string>, includeSkipped:boolean): Promise<DiscoveredSession | undefined> {
   const before = stamp(session);
   const updatedAtMs=Number(BigInt(before.mtimeNs)/1000000n);
   let entry:DiscoveredSession|undefined;
@@ -278,6 +278,7 @@ async function discoverSession(harness: Harness, session: string, workspace: str
     const native=canonicalDirectory(cwd);
     function related(path:string|undefined):boolean {
       if(!path)return false;
+      if(workspace===undefined)return statSync(path).isDirectory();
       if(roots.has(path))return true;
       if(harness!=='codex'||![...roots].some(root=>path.startsWith(root+sep)))return false;
       // A nested independent checkout belongs to a different project.
@@ -286,7 +287,7 @@ async function discoverSession(harness: Harness, session: string, workspace: str
       return true;
     }
     const declared=Array.isArray(runtimeRoots)?runtimeRoots.map(canonicalDirectory).filter(related):[];
-    const chosen=related(native)?native:declared.includes(workspace)?workspace:declared[0];
+    const chosen=related(native)?native:workspace && declared.includes(workspace)?workspace:declared[0];
     if(!chosen)return;
     entry={harness,session,id:typeof id==='string'?id:basename(session),workspace:chosen,nativeCwd:typeof cwd==='string'?cwd:chosen,
       completedAtMs:0,updatedAtMs,version:typeof version==='string'||typeof version==='number'?String(version):undefined,
@@ -414,6 +415,37 @@ export async function discoverSessions(workspace: string, options: DiscoveryOpti
   const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
   return result.sort((a, b) => Number(!!a.skipped)-Number(!!b.skipped) || b.completedAtMs - a.completedAtMs || compare(a.harness, b.harness) ||
     compare(a.id, b.id) || compare(a.session, b.session));
+}
+
+/** Read newest candidates first and stop decoding histories when the chat list is full. */
+export async function recentSessions(exclude?:{harness:Harness;id:string},limit=12):Promise<DiscoveredSession[]> {
+  const files:{harness:Harness;file:string;modified:number}[]=[];
+  for(const harness of ['codex','claude','dsh','pi'] as const){
+    try {
+      for (const file of nativeSessionFiles(harness, process.env, process.env.HOME ?? homedir())) {
+        const info = statSync(file, {throwIfNoEntry: false});
+        if (info?.isFile()) files.push({harness, file, modified: info.mtimeMs});
+      }
+    } catch (error) {
+      // Desktop access controls can hide one application's library. Keep the
+      // conversations already found and continue to the other applications.
+      if (!['EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+    }
+  }
+  files.sort((a,b)=>b.modified-a.modified || a.file.localeCompare(b.file));
+  const result:DiscoveredSession[]=[];
+  for(const {harness,file} of files){
+    let session;
+    try{ session=await discoverSession(harness,file,undefined,new Set(),true); }
+    catch(error){
+      if(['EIO','EMFILE','ENFILE'].includes((error as NodeJS.ErrnoException).code??''))throw error;
+      continue; // A missing, malformed or unreadable file cannot be selected.
+    }
+    if(!session || session.skipped || harness===exclude?.harness && session.id===exclude.id)continue;
+    result.push(session);
+    if(result.length>=limit)break;
+  }
+  return result;
 }
 
 export function selectDiscovered(sessions: DiscoveredSession[], strictSingle = false): DiscoveredSession {

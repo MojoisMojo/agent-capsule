@@ -1,3 +1,4 @@
+import {writeCallerPrefix,type CallerCapture} from './caller-checkpoint.ts';
 import {captureClaudeSpool} from './claude-checkpoint.ts';
 import {captureLinearPi} from './pi-linear-spool.ts';
 import {captureCodexSpool} from './codex-rollout.ts';
@@ -10,13 +11,16 @@ import type { Capture, Harness } from './types.ts';
 import type { CaptureSpool } from './session-spool.ts';
 import { rowsFromFile } from './session-io.ts';
 
-export function captureSessionSpool(harness: Harness, runtime: string | undefined, session: string, leafId?: string): CaptureSpool {
+export function captureSessionSpool(harness: Harness, runtime: string | undefined, session: string, leafId?: string,caller?:CallerCapture): CaptureSpool {
   const directory = mkdtempSync(join(tmpdir(), 'agent-go-capture-'));
   try {
-    if (harness === 'claude') return captureClaudeSpool(resolve(session), directory, leafId);
+    const original=resolve(session);
+    if(caller && harness!=='codex' && harness!=='claude')throw new Error('Unsupported active caller');
+    const input=caller?writeCallerPrefix(harness as 'codex'|'claude',original,directory,caller):original;
+    if (harness === 'claude') return captureClaudeSpool(input, directory, leafId,original);
     if (harness === 'codex') {
       if (leafId) throw new Error('Codex rollouts have a linear history and do not accept --leaf');
-      return captureCodexSpool(resolve(session), directory);
+      return captureCodexSpool(input, directory,original);
     }
     if (harness==='pi' && !runtime && !leafId && !session.endsWith('.zstd')) {
       const spool=captureLinearPi(resolve(session),directory);

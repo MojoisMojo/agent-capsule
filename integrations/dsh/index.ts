@@ -1,3 +1,5 @@
+import {ChatSelections,exportChat,grab,grabText} from '../../src/chat-pull.ts';
+import {setupCapsuleSkills} from '../../src/skill-setup.ts';
 import {installDesktopImports} from './desktop.ts';
 import {restoreDestination,resumeCommand,storeDirectory} from '../../src/cli-paths.ts';
 import {workflowFlags,workflowHelp,workflowSettings,runWorkflowCommand} from '../workflow.ts';
@@ -31,6 +33,7 @@ export const name = 'agent-capsule';
 export const inject = ['commands', 'sessions', 'sessionPersistence', 'agents', 'tools', 'systemPrompt', 'llm'];
 
 const HELP = `Capsule — carry your working conversation to another workspace.
+/cap recent · /cap grab <number | project | .capsule | URL> · /cap export [filename] · /cap setup
 /cap plan [--resources directory] [--estimate-cas]
 /cap pack [ref] [--resources directory]
 /cap open <ref-or-image> <new-directory>
@@ -270,20 +273,34 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, r
   return `Open session ${sessionId} from DSH Sessions to continue.\nWorkspace ${recovery.workspace}\nRecovery ${recovery.session}${recovery.platform.notice ? '\n'+recovery.platform.notice : ''}`;
 }
 
-export async function execute(ctx: Context, invocation: CommandInvocation): Promise<CommandResult> {
+export async function execute(ctx: Context, invocation: CommandInvocation,selections=new ChatSelections()): Promise<CommandResult> {
   try {
     const { positionals, values } = parseArgs({ args: words(invocation.rawInput), allowPositionals: true,
       options: { ...workflowFlags, store: { type: 'string' }, resources: { type: 'string' }, target: { type: 'string' }, to: { type: 'string' }, 'estimate-cas':{type:'boolean'},
         'target-tools':{type:'string'},'no-tool-rewrite':{type:'boolean'} } });
     if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
     const selectedTargetOption = values.to ?? values.target;
-    const [rawCommand = 'help', ...args] = positionals;
+    const [rawCommand = 'recent', ...args] = positionals;
     const command = rawCommand === 'pack' ? 'save' : rawCommand === 'open' ? 'load' : rawCommand === 'eject' ? 'migrate' : rawCommand;
     const agent = invocation.agent;
     const cwd = workspace(agent);
     const path = (value: string) => value === '~' ? homedir()
       : resolve(cwd, value.startsWith('~/') ? join(homedir(), value.slice(2)) : value);
     const store = new Store(storeDirectory(values.store ? path(values.store) : undefined,cwd));
+    const id=String(agent.id);
+    if(command==='recent' && !args.length)return {kind:'success',text:await selections.recent('dsh',id)};
+    if(command==='setup' && !args.length){
+      setupCapsuleSkills();return {kind:'success',text:'Capsule skills ready. Use $cap in Codex or /cap in Claude Code.'};
+    }
+    if(['grab','pull-workspace','import'].includes(command) && args.length===1){
+      const received=await grab(store,args[0],'dsh',cwd,{selected:selections.select(id,args[0]),currentId:id});
+      return {kind:'success',text:grabText(received)};
+    }
+    if(command==='export' && args.length<=1){
+      const saved=await agent.runMaintenance(async()=>saveCaptureRecords(store,await capture(ctx,agent,invocation.signal),
+        {session:'dsh:'+id,workspace:cwd,workspaceMode:'skeleton'}));
+      return {kind:'success',text:await exportChat(store,saved.image,cwd,args[0])};
+    }
     const counts: Record<string, [number, number]> = { help: [0, 0], plan: [0, 0], status: [0, 0], save: [0, 1], load: [values.attach?1:2, values.attach?1:2], distill:[2,2], inspect:[1,1], diff:[2,2], 'audit-share':[1,1], store:[1,1], fork: [2, 2], sync: [2, 2], migrate: selectedTargetOption && args.length <= 1 ? [0,1] : [3,3] };
     const count = counts[command];
     if (!count || args.length < count[0] || args.length > count[1]) throw new Error(HELP);
@@ -384,9 +401,10 @@ export async function execute(ctx: Context, invocation: CommandInvocation): Prom
 
 export function apply(ctx: Context): void {
   installDesktopImports(ctx);
+  const selections=new ChatSelections();
   for (const cmd of ['capsule', 'cap', 'go']) {
     ctx.commands.register({ name: cmd, description: 'Pack, open, fork and eject a Capsule conversation',
       input: { hint: 'plan | pack | save | distill | open | load | fork | sync | eject | migrate | inspect | diff | audit-share | store gc | status | help' },
-      handler: invocation => execute(ctx, invocation) });
+      handler: invocation => execute(ctx, invocation,selections) });
   }
 }

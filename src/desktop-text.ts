@@ -22,6 +22,14 @@ function* segments(text:string):Generator<{kind:'ui'|'instruction'|'text';text:s
     rest=tail.trimStart();
   }
 }
+export function hostEnvelopeOnly(value:Json):boolean {
+  const parts=Array.isArray(value)?value:[value];
+  return parts.length>0 && parts.every(part=>{
+    const text=typeof part==='string'?part:part && typeof part==='object' && !Array.isArray(part) &&
+      part.type==='text'?part.text:undefined;
+    return typeof text==='string' && !!text.trim() && Array.from(segments(text)).every(piece=>piece.kind!=='text');
+  });
+}
 export function humanPreview(value:unknown):string {
   for(const part of Array.isArray(value)?value:[value]){
     const text=typeof part==='string'?part:
