@@ -75,7 +75,11 @@ With Node.js 22 or later and npm, install the same archive from its directory. T
 
 ```sh
 npm install -g ./agent-capsule-1.0.0.tgz
+cap setup --json
+cap doctor --json
 ```
+
+Once the npm release is available, ask your agent to run `npm i -g agent-capsule && cap setup --json && cap doctor --json`. Setup installs chat skills and registers detected DSH Desktop and Pi profiles, even when their commands are outside PATH. Quit DSH and retry if its profile is locked. Select specific integrations with `--skills`, `--dsh-desktop` or `--pi`. The optional `cap rebuild --sandbox` command requires `@anthropic-ai/sandbox-runtime` installed alongside Capsule.
 
 From your project directory, list its sessions, including those from linked Git worktrees, then hand the most recent completed session to DSH. Open the project in DSH Desktop to find the imported conversation.
 
@@ -112,7 +116,7 @@ bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
 npm pack --ignore-scripts
 ```
 
-This produces `agent-capsule-1.0.0.tgz` without a host source checkout. Maintainers who change the bundled host integrations also rebuild `lib/` with `bun run build`. Set `AGENT_GO_PI_RUNTIME` and `AGENT_GO_DSH_RUNTIME` to clean Pi and DSH source checkouts at the pinned revisions. The release workflow shows the checkout, sandboxed build, and byte comparison. [Pinned revisions](src/projection-sources.ts) · [Release workflow](.github/workflows/release.yml)
+This produces `agent-capsule-1.0.0.tgz` without a host source checkout. Maintainers who change the bundled host integrations also rebuild `lib/` with `bun run build`. Set `CAPSULE_PI_RUNTIME` and `CAPSULE_DSH_RUNTIME` to clean Pi and DSH source checkouts at the pinned revisions. The release workflow shows the checkout, sandboxed build, and byte comparison. [Pinned revisions](src/projection-sources.ts) · [Release workflow](.github/workflows/release.yml)
 
 ## Repository Structure
 

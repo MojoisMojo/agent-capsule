@@ -75,7 +75,11 @@
 
 ```sh
 npm install -g ./agent-capsule-1.0.0.tgz
+cap setup --json
+cap doctor --json
 ```
+
+npm 版发布后，可直接让 Agent 执行 `npm i -g agent-capsule && cap setup --json && cap doctor --json`。安装程序会配置聊天 Skill，并为检测到的 DSH 桌面端和 Pi 注册插件，即使终端里没有这两个命令也能使用。如果桌面配置已锁定，请退出 DSH 后重试。可用 `--skills`、`--dsh-desktop` 或 `--pi` 单独选择集成。使用 `cap rebuild --sandbox` 时，需要在 Capsule 旁安装 `@anthropic-ai/sandbox-runtime`。
 
 在正在工作的项目目录，先查看本项目及关联 Git worktree 的会话，再把最近完成的会话交给 DSH。打开 DSH Desktop 的同一项目，就能在侧栏找到它。
 
@@ -112,7 +116,7 @@ bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
 npm pack --ignore-scripts
 ```
 
-产物为 `agent-capsule-1.0.0.tgz`。维护者修改内置宿主集成后，需要把 `AGENT_GO_PI_RUNTIME`、`AGENT_GO_DSH_RUNTIME` 分别指向固定提交的干净 Pi、DSH 源码检出，再用 `bun run build` 重编 `lib/`。发行工作流列出了检出、沙箱构建和逐字节比对的步骤。[上游版本](src/projection-sources.ts) · [发行工作流](.github/workflows/release.yml)
+产物为 `agent-capsule-1.0.0.tgz`。维护者修改内置宿主集成后，需要把 `CAPSULE_PI_RUNTIME`、`CAPSULE_DSH_RUNTIME` 分别指向固定提交的干净 Pi、DSH 源码检出，再用 `bun run build` 重编 `lib/`。发行工作流列出了检出、沙箱构建和逐字节比对的步骤。[上游版本](src/projection-sources.ts) · [发行工作流](.github/workflows/release.yml)
 
 ## 代码目录
 

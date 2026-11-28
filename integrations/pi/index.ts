@@ -1,5 +1,6 @@
+import {desktopRestore} from '../../src/desktop-restore.ts';
 import {ChatSelections,exportChat,grab,grabText} from '../../src/chat-pull.ts';
-import {setupCapsuleSkills} from '../../src/skill-setup.ts';
+import {setupCapsule,setupText} from '../../src/host-setup.ts';
 import {restoreDestination,resumeCommand,storeDirectory} from '../../src/cli-paths.ts';
 import {parseArgs} from 'node:util';
 import {workflowFlags,workflowHelp,workflowSettings,runWorkflowCommand} from '../workflow.ts';
@@ -16,6 +17,7 @@ import type {NativeExtension} from '../../src/harness-compatibility.ts';
 import {assertStamp,stamp} from '../../src/session-io.ts';
 
 const help = [
+  '/cap recent · /cap grab <number | project | .capsule | URL> · /cap export [filename] · /cap eject --to <harness> · /cap setup',
   '/cap plan [--resources directory] [--estimate-cas]',
   '/cap pack [name] [--resources directory]',
   '/cap open <image-or-name> <new-directory>',
@@ -24,7 +26,6 @@ const help = [
   '/cap eject [image-or-name] --to pi|dsh|codex|claude',
   '/cap migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex|claude]',
   workflowHelp,
-  '/cap recent · /cap grab <number | project | .capsule | URL> · /cap export [filename] · /cap setup',
   '/cap status',
   'Aliases: /capsule, /cap, /go (verbs: pack=save, open=load, eject=migrate).',
   'Use --store <directory> with any command. Quote paths containing spaces.',
@@ -141,8 +142,8 @@ export default function agentCapsule(pi: ExtensionAPI): void {
           ctx.ui.notify(list,'info');return;
         }
         if(action==='setup'){
-          requireArguments(args,0);setupCapsuleSkills();
-          ctx.ui.notify('Capsule skills ready. Use $cap in Codex or /cap in Claude Code.','info');return;
+          requireArguments(args,0);
+          ctx.ui.notify(setupText(setupCapsule()),'info');return;
         }
         if(['grab','pull-workspace','import'].includes(action)){
           requireArguments(args,1);
@@ -199,7 +200,9 @@ export default function agentCapsule(pi: ExtensionAPI): void {
           const image = args[0] ?? saveCaptureRecords(store,await capture(pi,ctx),{
             session:ctx.sessionManager.getSessionFile() ?? '', workspace:ctx.cwd,statCache:settings.save.statCache,
           }).image;
-          const restored = load(store,image,restoreDestination(image),target,loadOptions(target));
+          const restored = rawAction==='eject'
+            ? await desktopRestore(store,image,target,ctx.cwd,undefined,true,loadOptions(target))
+            : load(store,image,restoreDestination(image),target,loadOptions(target));
           ctx.ui.notify(`Ready for ${target}\n${resumeCommand(restored,restored.image,store.root)}`, 'info');
           return;
         }
@@ -270,7 +273,11 @@ export default function agentCapsule(pi: ExtensionAPI): void {
   };
   for (const name of ['capsule', 'cap', 'go']) {
     pi.registerCommand(name, {
-      description: 'Pack, open, fork and eject your Capsule session workspace',
+      description: 'Capsule sessions: recent | grab | export | eject | setup',
+      getArgumentCompletions: prefix => {
+        const matches=['recent','grab','export','eject','setup','plan','pack','open','fork','sync','migrate','distill','inspect','diff','audit-share','store','status','help'].filter(name=>name.startsWith(prefix));
+        return matches.length?matches.map(name=>({value:name,label:name})):null;
+      },
       handler,
     });
   }

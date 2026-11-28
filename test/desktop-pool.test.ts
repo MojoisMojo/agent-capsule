@@ -41,3 +41,42 @@ test('queue polling survives a replaced watched directory and disposing stops fu
     expect(seen).toEqual([id]);expect(existsSync(dshReceiptPath(next))).toBe(false);
   }finally{dispose();rmSync(home,{recursive:true,force:true});}
 });
+
+test('closed Desktop queues without waiting and failed imports replace their previous diagnostics',async()=>{
+  const {mkdirSync,writeFileSync,existsSync}=await import('node:fs');
+  const {watchDshImports,submitDshImport,dshReceiptPath,importReceipt}=await import('../src/dsh-inbox.ts');
+  const temp=process.env.AGENT_GO_TEST_TMP;
+  if(!temp)throw new Error('Run this gate under SRT');
+  const home=mkdtempSync(join(temp,'closed-queue-')),id='session-11111111-2222-4333-8444-555555555555';
+  let dispose:undefined|(()=>void);
+  try{
+    const input=join(home,'input');writeFileSync(input,'{}');
+    const job=submitDshImport(home,id,home,input,true);
+    const start=performance.now();
+    expect((await importReceipt(job,id,home)).status).toBe('queued');
+    expect(performance.now()-start).toBeLessThan(300);
+    const failed=join(home,'capsule-imports','failed',id);
+    mkdirSync(failed,{recursive:true});writeFileSync(join(failed,'old'),'old');
+    const errors:string[]=[];
+    dispose=watchDshImports(home,async()=>{throw new Error('Invalid request');},message=>errors.push(message));
+    for(let i=0;i<80&&!existsSync(dshReceiptPath(job));i++)await Bun.sleep(10);
+    expect((await importReceipt(job,id,home)).status).toBe('failed');
+    expect(existsSync(job)).toBe(false);expect(existsSync(join(failed,'old'))).toBe(false);
+    expect(existsSync(join(failed,'request.json'))).toBe(true);expect(errors).toEqual([]);
+  }finally{dispose?.();rmSync(home,{recursive:true,force:true});}
+});
+
+test('a live Desktop PID permits receipts beyond the old 1.5 second window',async()=>{
+  const {mkdirSync,writeFileSync}=await import('node:fs');
+  const {dshReceiptPath,importReceipt}=await import('../src/dsh-inbox.ts');
+  const temp=process.env.AGENT_GO_TEST_TMP;
+  if(!temp)throw new Error('Run this gate under SRT');
+  const home=mkdtempSync(join(temp,'busy-desktop-')),id='session-11111111-2222-4333-8444-555555555555';
+  const job=join(home,'capsule-imports','pending',id),receipt=dshReceiptPath(job);
+  const profile=join(home,'profiles','desktop');
+  mkdirSync(profile,{recursive:true});writeFileSync(join(profile,'lock'),String(process.pid));
+  mkdirSync(join(home,'capsule-imports','receipts'),{recursive:true});
+  const timer=setTimeout(()=>writeFileSync(receipt,JSON.stringify({status:'registered',sessionId:id,workspace:home})),1700);
+  try{expect((await importReceipt(job,id,home)).status).toBe('registered');}
+  finally{clearTimeout(timer);rmSync(home,{recursive:true,force:true});}
+});

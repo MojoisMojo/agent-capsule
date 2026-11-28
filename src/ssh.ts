@@ -10,8 +10,9 @@ import {load, type LoadOptions} from './image.ts';
 import {Store} from './store.ts';
 import type {Harness} from './types.ts';
 
-const PROTOCOL = 'agent-go/ssh/1';
-const PROTOCOLS = new Set(['capsule/ssh/1', 'agent-go/ssh/1']);
+const PROTOCOL = 'capsule/ssh/1';
+const LEGACY_PROTOCOL = 'agent-go/ssh/1';
+const PROTOCOLS = new Set([PROTOCOL, LEGACY_PROTOCOL]);
 const BATCH = 1024;
 
 export interface SSHOptions {
@@ -23,6 +24,7 @@ export interface SSHOptions {
 }
 interface TransferResult {
   image: string;
+  protocol: string;
   transferredBytes: number;
   transferredObjects: number;
   reachableObjects: number;
@@ -81,7 +83,7 @@ async function sendGraph(source: Store, imageOrRef: string, reader: FrameReader,
 async function sendGraphActive(source: Store, imageOrRef: string, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
   const image = source.resolve(imageOrRef);
   const graph = verifiedGraph(source,image);
-  await writeFrame(write, {op:'image', image, count:graph.size, delta:1});
+  await writeFrame(write, {op:'image', image, count:graph.size, delta:1, protocol:PROTOCOL});
   let transferredObjects = 0, transferredBytes = 0;
 
   const offer = async (batch: string[]) => {
@@ -118,7 +120,7 @@ async function sendGraphActive(source: Store, imageOrRef: string, reader: FrameR
   if (done.image !== image || done.reachableObjects !== graph.size || done.transferredBytes !== transferredBytes || done.transferredObjects !== transferredObjects) {
     throw new Error('Remote publication receipt does not match the transfer');
   }
-  return {image, reachableObjects:graph.size, transferredObjects, transferredBytes, ...(done.restored ? {restored:done.restored as TransferResult['restored']} : {})};
+  return {image, protocol:done.protocol === PROTOCOL ? PROTOCOL : LEGACY_PROTOCOL, reachableObjects:graph.size, transferredObjects, transferredBytes, ...(done.restored ? {restored:done.restored as TransferResult['restored']} : {})};
 }
 
 async function receiveGraph(target: Store, options: SSHOptions, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
@@ -178,7 +180,7 @@ async function receiveGraphActive(target: Store, options: SSHOptions, reader: Fr
   // The root probe is not part of the delta if the confirmed base already owns it.
   if (base && verifiedGraph(target,base).has(image)) offered.delete(image);
   const published = publishIncoming(target, image, options.ref, expected, {base,offered,count});
-  const result: TransferResult = {...published, transferredObjects, transferredBytes};
+  const result: TransferResult = {...published, protocol:imageFrame.protocol === PROTOCOL ? PROTOCOL : LEGACY_PROTOCOL, transferredObjects, transferredBytes};
   if (options.into) {
     const recovery = load(target, image, options.into, options.target, options.loadOptions);
     const {workspace, session, sessionId, harness, resources} = recovery;
@@ -240,7 +242,9 @@ async function transferSSH(direction: 'push'|'pull', store: Store, uri: string, 
   let written = 0;
   const write: WriteBytes = async bytes => { await send(bytes); written += bytes.length; };
   try {
-    const hello = {op:'hello', protocol:PROTOCOL, direction, store:endpoint.store};
+    // A v1-only peer validates hello before sending any frames. Negotiate the
+    // preferred spelling on image/published without another SSH round trip.
+    const hello = {op:'hello', protocol:LEGACY_PROTOCOL, direction, store:endpoint.store};
     await writeFrame(write, direction === 'push' ? {...hello, options} : {...hello, selector});
     const result = direction === 'push' ? await sendGraph(store, selector, reader, write) : await receiveGraph(store, options, reader, write);
     child.stdin.end();

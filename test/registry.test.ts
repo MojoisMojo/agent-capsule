@@ -113,7 +113,8 @@ for (const cli of cliRuntimes) test('CLI serve, push, pull and clone via '+(cli.
     const stdout=server.stdout.getReader();
     const first=await stdout.read();
     stdout.releaseLock();
-    const {url}=JSON.parse(new TextDecoder().decode(first.value));
+    const {url,protocol}=JSON.parse(new TextDecoder().decode(first.value));
+    expect(protocol).toBe('capsule/registry/1');
     async function run(args:string[]) {
       const child=Bun.spawn([...cli,...args],{env:{...process.env,AGENT_GO_REGISTRY_TOKEN:token},stdout:'pipe',stderr:'pipe'});
       const [text,error,code]=await Promise.all([new Response(child.stdout).text(),new Response(child.stderr).text(),child.exited]);

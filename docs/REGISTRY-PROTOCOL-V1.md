@@ -101,3 +101,5 @@ Run `agent-go store gc --store DIR --dry-run --prune-incoming` on the machine ho
 ### Confirming an unchanged push
 
 A writer may append `?confirm=<root>` to a ref GET. When the current ref equals that root and the registry has verified its closure, the response includes `verified: true` and `confirmedCount`, the reachable object count. The registry checks write permission and leaves the ref unchanged. The client checks its expected ref and verified object count before accepting the receipt. Clients continue normal negotiation and compare-and-swap publication when the optional field is absent.
+
+The SSH v1 hello keeps the legacy protocol spelling for older receivers. Current senders advertise `capsule/ssh/1` on the image frame. Current receivers confirm it on the publication receipt. A peer that omits the field uses `agent-go/ssh/1`. Both spellings identify the same framing. Set `CAPSULE_SSH_REMOTE_BIN` to select the remote executable. `AGENT_GO_SSH_REMOTE_BIN` remains a fallback.

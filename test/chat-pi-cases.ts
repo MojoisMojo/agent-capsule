@@ -72,6 +72,14 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   assert.match(readFileSync(join(source, 'continued.txt'), 'utf8'), /MARKER-ORCHID/);
   assert(!existsSync(join(student, 'continued.txt')));
 
+  const notice=await command('/cap eject --to dsh');
+  assert.match(notice,/Waiting for the Capsule Desktop plugin/);
+  const id=/session-[a-f0-9-]{36}/.exec(notice)?.[0];assert(id,notice);
+  const pending=join(process.env.DSH_HOME!,'capsule-imports','pending',id);
+  const job=JSON.parse(readFileSync(join(pending,'request.json'),'utf8'));
+  assert.equal(job.workspace,source);assert.equal(job.cross,true);
+  assert.match(readFileSync(join(pending,'session.jsonl'),'utf8'),/Start with the strongest claim/);
+
   const archive = join(desktop, 'paper-reviewer.capsule');
   await command('/cap export paper-reviewer');
   await withBundle(archive, undefined, (store, id) => {

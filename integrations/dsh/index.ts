@@ -1,5 +1,6 @@
+import {desktopRestore} from '../../src/desktop-restore.ts';
 import {ChatSelections,exportChat,grab,grabText} from '../../src/chat-pull.ts';
-import {setupCapsuleSkills} from '../../src/skill-setup.ts';
+import {setupCapsule,setupText} from '../../src/host-setup.ts';
 import {installDesktopImports} from './desktop.ts';
 import {restoreDestination,resumeCommand,storeDirectory} from '../../src/cli-paths.ts';
 import {workflowFlags,workflowHelp,workflowSettings,runWorkflowCommand} from '../workflow.ts';
@@ -33,7 +34,7 @@ export const name = 'agent-capsule';
 export const inject = ['commands', 'sessions', 'sessionPersistence', 'agents', 'tools', 'systemPrompt', 'llm'];
 
 const HELP = `Capsule — carry your working conversation to another workspace.
-/cap recent · /cap grab <number | project | .capsule | URL> · /cap export [filename] · /cap setup
+/cap recent · /cap grab <number | project | .capsule | URL> · /cap export [filename] · /cap eject --to <harness> · /cap setup
 /cap plan [--resources directory] [--estimate-cas]
 /cap pack [ref] [--resources directory]
 /cap open <ref-or-image> <new-directory>
@@ -290,7 +291,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
     const id=String(agent.id);
     if(command==='recent' && !args.length)return {kind:'success',text:await selections.recent('dsh',id)};
     if(command==='setup' && !args.length){
-      setupCapsuleSkills();return {kind:'success',text:'Capsule skills ready. Use $cap in Codex or /cap in Claude Code.'};
+      return {kind:'success',text:setupText(setupCapsule())};
     }
     if(['grab','pull-workspace','import'].includes(command) && args.length===1){
       const received=await grab(store,args[0],'dsh',cwd,{selected:selections.select(id,args[0]),currentId:id});
@@ -336,6 +337,11 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
     if (command === 'status') return { kind: 'success', text: `Capsule ready\nSession ${agent.id}\nWorkspace ${cwd}\nStore ${store.root}\nAgent ${agent.status}` };
     invocation.signal.throwIfAborted();
     const captureAndMigrate = command === 'migrate' && selectedTargetOption && !args.length;
+    const ejectHere = async (image:string, target:Harness):Promise<CommandResult> => {
+      const recovery=await desktopRestore(store,image,target,cwd,undefined,true,await loadOptions(target));
+      return {kind:'success',text:resumeCommand(recovery,recovery.image,store.root)};
+    };
+    if(rawCommand==='eject' && selectedTargetOption && args.length===1)return await ejectHere(args[0],selectedTargetOption as Harness);
     if (command === 'save' || command === 'fork' || captureAndMigrate) {
       if (command === 'fork' && store.readRef(args[0])) throw new Error('Choose a new reference name for this fork');
       if (command === 'fork' && existsSync(path(args[1]))) throw new Error('Choose a new destination directory for this fork');
@@ -348,6 +354,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
       });
       if (captureAndMigrate) {
         const selected = selectedTargetOption as Harness;
+        if(rawCommand==='eject')return await ejectHere(saved.image,selected);
         const recovery = load(store,saved.image,restoreDestination(saved.image),selected,await loadOptions(selected));
         const text = selected === 'dsh' ? await activate(ctx,recovery,invocation.signal,agent) : resumeCommand(recovery,recovery.image,store.root);
         return {kind:'success',text};
@@ -403,8 +410,8 @@ export function apply(ctx: Context): void {
   installDesktopImports(ctx);
   const selections=new ChatSelections();
   for (const cmd of ['capsule', 'cap', 'go']) {
-    ctx.commands.register({ name: cmd, description: 'Pack, open, fork and eject a Capsule conversation',
-      input: { hint: 'plan | pack | save | distill | open | load | fork | sync | eject | migrate | inspect | diff | audit-share | store gc | status | help' },
+    ctx.commands.register({ name: cmd, description: 'Capsule sessions: recent | grab | export | eject | setup',
+      input: { hint: 'recent | grab | export | eject | setup | plan | pack | save | distill | open | load | fork | sync | migrate | inspect | diff | audit-share | store gc | status | help' },
       handler: invocation => execute(ctx, invocation,selections) });
   }
 }

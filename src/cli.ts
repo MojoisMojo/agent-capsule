@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import {grab,grabText,recentText} from './chat-pull.ts';
-import {setupCapsuleSkills} from './skill-setup.ts';
+import {setupCapsule, setupText} from './host-setup.ts';
 import {recentSessions} from './session-discovery.ts';
 import {selectCaller} from './caller-checkpoint.ts';
 import {desktopRestore} from './desktop-restore.ts';
@@ -38,7 +38,7 @@ capsule doctor [--store DIR]
 capsule sessions [--json] [--workspace DIR] [--harness pi|dsh|codex|claude]
 capsule recent [--json]
 capsule grab PROJECT|FILE.capsule|URL --to HARNESS [--pick ID]
-capsule setup
+capsule setup [--skills] [--dsh-desktop] [--pi] [--json]
 capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
 capsule open [IMAGE|FILE.capsule|HTTP_HUB_URL] [--here | --in-place | --isolated-state] [--json] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
 capsule switch [IMAGE] --to pi|dsh|codex|claude [--here | --into DIR]
@@ -86,13 +86,14 @@ The default store is under CAPSULE_HOME (usually ~/.capsule/store, falling back 
 SOURCE overrides the bundled reader with an upstream source checkout. open/load writes recovery.json with the native resume path.
 `;
 
+let jsonErrors = process.argv.slice(2).includes('--json');
 try {
   if (process.versions.bun) {
     const [major, minor] = process.versions.bun.split('.').map(Number);
     if (major < 1 || (major === 1 && minor < 4)) throw new Error('Capsule requires Bun >=1.4');
   }
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
-  for(const key of ['prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
+  for(const key of ['skills','dsh-desktop','pi','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
   for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id']) {
@@ -107,6 +108,7 @@ try {
     else if(args[i]==='--pick' && args[i+1] && !args[i+1].startsWith('-'))selector=args.splice(i+1,1)[0];
   }
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options });
+  jsonErrors = Boolean(values.json);
   const [verb, argument] = positionals;
   const command = verb==='switch'?'eject':verb;
   if (!command || values.help) { console.log(help); process.exit(0); }
@@ -138,8 +140,8 @@ try {
   };
   if(command==='setup'){
     if(argument)throw new Error('Usage: cap setup');
-    const setup=setupCapsuleSkills();
-    console.log(values.json?JSON.stringify(setup):'Capsule skills ready. Use $cap in Codex or /cap in Claude Code.');
+    const setup=setupCapsule({skills:!!values.skills,dshDesktop:!!values['dsh-desktop'],pi:!!values.pi});
+    console.log(values.json?JSON.stringify(setup):setupText(setup));
     process.exit(0);
   }
   if(command==='recent'){
@@ -226,7 +228,7 @@ try {
     if(selfCapture){
       const candidate=selectCaller(selectedHarness,optional('caller-id'),workspace);
       workspace=candidate.workspace;session=candidate.session;selectedHarness=candidate.harness;
-      workspaceAlias=candidate.workspaceAlias;activeCaller={id:candidate.id,nativeCwd:candidate.nativeCwd,args:process.argv.slice(2)};
+      workspaceAlias=candidate.workspaceAlias;activeCaller={id:candidate.id,nativeCwd:candidate.nativeCwd,workspace,args:process.argv.slice(2)};
     } else if (!session) {
       const sessions = await discoverSessions(workspace, {harness:selectedHarness,includeSkipped:true});
       if(!values.pick && sessions.length && sessions.every(row=>row.skipped))throw new Error(sessionList(sessions));
@@ -276,7 +278,7 @@ try {
         readToken:process.env.CAPSULE_REGISTRY_READ_TOKEN ?? process.env.AGENT_GO_REGISTRY_READ_TOKEN,
         writeToken:process.env.CAPSULE_REGISTRY_WRITE_TOKEN ?? process.env.AGENT_GO_REGISTRY_WRITE_TOKEN});
       await server.ready;
-      console.log(JSON.stringify({protocol:'agent-go/registry/1',url:server.url}));
+      console.log(JSON.stringify({protocol:'capsule/registry/1',url:server.url}));
       await new Promise<void>(done => {
         const stop = () => { server.stop(); done(); };
         process.once('SIGINT',stop);
@@ -510,6 +512,15 @@ try {
   }else console.log(JSON.stringify(result, null, 2));
 } catch (error) {
   const detail = scrubText(error instanceof Error ? error.message : String(error)).text;
-  console.error(JSON.stringify({ error: detail }));
+  if (process.stderr.isTTY && !jsonErrors) {
+    let message = detail;
+    if (detail.includes('preceding completed business turn'))
+      message = 'Finish your first conversation turn, then ask Capsule to pack it.';
+    else if (detail.includes('not a single active Capsule caller'))
+      message = 'This turn has other work in progress. Let it finish, then run Capsule again.';
+    else if (/^Attach (?:file\/directory )?conflict: /.test(detail))
+      message = 'A file already exists at ' + detail.slice(detail.indexOf(': ') + 2) + '. Choose another folder or resolve the conflict and retry.';
+    console.error('✗ ' + message);
+  } else console.error(JSON.stringify({ error: detail }));
   process.exitCode = 1;
 }

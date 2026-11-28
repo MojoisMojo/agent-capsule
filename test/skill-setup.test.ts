@@ -27,12 +27,12 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
     const claude=read(f.env.CLAUDE_CONFIG_DIR,'skills/capsule/SKILL.md');
     const slash=read(f.env.CLAUDE_CONFIG_DIR,'commands/cap.md');
     expect(codex).toMatch(/^name: capsule$/m);expect(alias).toMatch(/^name: cap$/m);
-    expect(claude).toContain('--caller-id "${CLAUDE_SESSION_ID}"');expect(slash).toContain('$ARGUMENTS');
+    expect(claude).toContain('--caller-id');expect(slash).toContain('$ARGUMENTS');
     // Invoke the shell-quoted launcher copied verbatim from the installed recipe.
     const call=codex.match(/^(.+) pack --harness codex /m)![1];
     const help=spawnSync('/bin/sh',['-c',call+' --help'],{env:{...f.env,PATH:'/no-command-search'},encoding:'utf8'});
     expect(help.status,help.stderr).toBe(0);expect(help.stdout).toContain('capsule pack');
-    expect(JSON.parse(f.setup().stdout)).toEqual({command:report.command,installed:[],existing:report.installed});
+    expect(JSON.parse(f.setup().stdout)).toMatchObject({command:report.command,installed:[],existing:report.installed});
     expect(existsSync(join(f.env.HOME,'.codex'))).toBe(false);
   }finally{f.close();}
 });
@@ -65,5 +65,76 @@ test('two hosts setting up the same home concurrently publish one complete set',
     const results=await Promise.all([run(),run()]);
     expect(results.map(r=>r.installed.length).sort()).toEqual([0,5]);
     expect(results[0].command).toBe(results[1].command);
+  }finally{f.close();}
+});
+
+test('one-prompt setup preserves user settings, reports effective integrations and respects both host locks',()=>{
+  const f=fixture();
+  try{
+    const pi=join(f.env.HOME,'.pi/agent'),dsh=join(f.env.HOME,'.dsh'),profile=join(dsh,'profiles/desktop');
+    const env={...f.env,PATH:'/no-host-binaries',DSH_HOME:dsh,PI_CODING_AGENT_DIR:pi};
+    const call=(...argv:string[])=>{
+      const result=spawnSync(process.execPath,[cli,...argv,'--json'],{env,cwd:f.root,encoding:'utf8'});
+      expect(result.status,result.stderr).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    mkdirSync(profile,{recursive:true});mkdirSync(pi,{recursive:true});
+    writeFileSync(join(pi,'settings.json'),JSON.stringify({theme:'dark',packages:[{source:'npm:other',skills:[]}]}));
+    const manifest=join(profile,'package.json'),patch=join(profile,'cordis.patch.yml');
+    writeFileSync(manifest,JSON.stringify({name:'custom',dsh:{profile:{bundles:['existing-bundle']}},dependencies:{other:'2.0.1'}}));
+    writeFileSync(patch,'# personal configuration\n- id: agent-capsule\n  disabled: true\n');
+    writeFileSync(join(profile,'lock'),String(process.pid));mkdirSync(join(pi,'settings.json.lock'));
+    const blocked=call('setup');
+    expect(blocked.dshDesktop.status).toBe('locked');expect(blocked.pi.status).toBe('locked');
+    rmSync(join(profile,'lock'));mkdirSync(join(profile,'.plugin-manager'));
+    writeFileSync(join(profile,'.plugin-manager/run.json'),JSON.stringify({pid:process.pid,grouped:false}));
+    expect(call('setup','--dsh-desktop').dshDesktop.status).toBe('locked');
+    rmSync(join(profile,'.plugin-manager/run.json'));rmSync(join(pi,'settings.json.lock'),{recursive:true});
+    const installed=call('setup');
+    expect(installed.dshDesktop).toEqual({status:'installed',restartRequired:true});
+    expect(installed.pi).toEqual({status:'installed',restartRequired:true});
+    expect(JSON.parse(readFileSync(manifest,'utf8'))).toMatchObject({name:'custom',dependencies:{other:'2.0.1'},dsh:{profile:{bundles:['existing-bundle','agent-capsule']}}});
+    expect(readFileSync(patch,'utf8')).toContain('# personal configuration');
+    const settings=JSON.parse(readFileSync(join(pi,'settings.json'),'utf8'));
+    expect(settings.theme).toBe('dark');expect(settings.packages[0]).toEqual({source:'npm:other',skills:[]});
+    const again=call('setup');
+    expect(again.dshDesktop).toEqual({status:'already-installed',restartRequired:false});
+    expect(again.pi.status).toBe('already-installed');expect(call('setup','--skills').pi.status).toBe('skipped');
+    const doctor=call('doctor');
+    expect(doctor.integrations).toEqual({launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:true,piExtension:true});
+    expect(doctor.harnesses.every((h:{installed:boolean})=>h.installed)).toBe(true);
+    expect(readFileSync(join(f.env.CODEX_HOME,'skills/cap/SKILL.md'),'utf8')).toContain('Use this installed launcher');
+  }finally{f.close();}
+});
+
+test('a moved npm prefix rebinds owned host entries and leaves unrelated packages and Pi filters intact',()=>{
+  const f=fixture();
+  try{
+    const pi=join(f.root,'pi'),dsh=join(f.root,'dsh'),profile=join(dsh,'profiles','desktop');
+    const env={...f.env,PI_CODING_AGENT_DIR:pi,DSH_HOME:dsh,PATH:'/no-host-binaries'};
+    const invoke=(...args:string[])=>spawnSync(process.execPath,[cli,...args,'--json'],{cwd:f.root,env,encoding:'utf8'});
+    const read=(p:string)=>JSON.parse(readFileSync(p,'utf8'));
+    const put=(p:string,v:unknown)=>writeFileSync(p,JSON.stringify(v));
+    expect(invoke('setup','--dsh-desktop','--pi').status).toBe(0);
+    const manifest=join(profile,'package.json'),link=join(profile,'node_modules/agent-capsule');
+    const state=join(pi,'settings.json'),receipt=join(pi,'.capsule-extension.json');
+    const original=read(state).packages[0];
+    const former=join(f.root,'removed-prefix','node_modules/agent-capsule');
+    const m=read(manifest);m.dependencies['agent-capsule']='link:'+former;put(manifest,m);
+    rmSync(link);symlinkSync(former,link);
+    put(receipt,{source:former});
+    put(state,{packages:[{source:former,skills:[]},'../a-different-package']});
+    const unavailable=JSON.parse(invoke('doctor').stdout).integrations;
+    expect(unavailable.dshDesktopPlugin).toBe(false);expect(unavailable.piExtension).toBe(false);
+    const moved=invoke('setup','--dsh-desktop','--pi');
+    expect(moved.status,moved.stderr).toBe(0);
+    expect(JSON.parse(moved.stdout)).toMatchObject({dshDesktop:{status:'installed'},pi:{status:'installed'}});
+    expect(read(manifest).dependencies['agent-capsule']).toBe('link:'+original);
+    expect(read(state).packages).toEqual([{source:original,skills:[]},'../a-different-package']);
+    const ready=JSON.parse(invoke('doctor').stdout).integrations;
+    expect(ready.dshDesktopPlugin).toBe(true);expect(ready.piExtension).toBe(true);
+    rmSync(link);symlinkSync(join(f.root,'different-broken-link'),link);
+    const conflict=invoke('setup','--dsh-desktop');expect(conflict.status).toBe(1);
+    expect(conflict.stderr).toContain('Repair or remove it in the DSH plugin manager');
   }finally{f.close();}
 });

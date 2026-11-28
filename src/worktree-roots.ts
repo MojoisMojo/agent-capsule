@@ -21,7 +21,7 @@ export function worktreeRoots(workspace:string):Set<string> {
     // Older Apple Git only supports newline-delimited porcelain.
     result=list([]);delimiter='\n';
   }
-  if(result.status!==0)throw new Error('Cannot enumerate Git worktrees: '+(result.error?.message??result.stderr.trim()));
+  if (result.status !== 0) return roots;
   const common=delimiter==='\n'?commonDirectory(workspace):undefined;
   for(const field of result.stdout.split(delimiter)){
     if(!field.startsWith('worktree '))continue;

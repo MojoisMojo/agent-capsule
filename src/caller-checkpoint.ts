@@ -12,15 +12,17 @@ import {validateCodexRow} from './codex-rollout.ts';
 import {ClaudeRateLimitBoundary,validateClaudeRow} from './claude-checkpoint.ts';
 import type {Harness} from './types.ts';
 
-export interface CallerCapture {id:string;nativeCwd:string;args:string[]}
+export interface CallerCapture {id:string;nativeCwd:string;workspace?:string;args:string[]}
 type Host='codex'|'claude';
 const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 
 export function selectCaller(harness:Harness|undefined,suppliedId:string|undefined,workspace:string){
-  const host=harness??(process.env.CODEX_THREAD_ID?'codex':process.env.CLAUDE_CODE_SESSION_ID?'claude':undefined);
+  const codexId=process.env.CODEX_THREAD_ID?.trim();
+  const claudeId=process.env.CLAUDE_CODE_SESSION_ID?.trim() || process.env.CLAUDE_SESSION_ID?.trim();
+  const host=harness??(codexId?'codex':claudeId?'claude':undefined);
   if(host!=='codex'&&host!=='claude')throw new Error('Self-capture needs --harness codex or claude');
-  const nativeId=host==='codex'?process.env.CODEX_THREAD_ID:process.env.CLAUDE_CODE_SESSION_ID;
-  const id=suppliedId??nativeId;
+  const nativeId=host==='codex'?codexId:claudeId;
+  const id=suppliedId?.trim() || nativeId;
   if(!id||!uuid.test(id)||nativeId&&id!==nativeId)throw new Error('Self-capture needs the current host session UUID');
   const matches=[...nativeSessionFiles(host,process.env,homedir())].filter(file=>host==='claude'?
     basename(file)===id+'.jsonl':basename(file).endsWith('-'+id+'.jsonl'));
@@ -51,6 +53,7 @@ function shellWords(command:unknown):string[] {
     const c=command[i];
     if(c==='\n'||c==='\r')return [];
     if(c==='\\' && quote!=="'"){if(++i>=command.length)return [];token+=command[i];started=true;continue;}
+    if(quote!=="'" && (c==='`'||c==='$'&&command[i+1]==='('))return [];
     if(quote){if(c===quote)quote='';else token+=c;continue;}
     if(c==="'"||c==='"'){quote=c;started=true;continue;}
     if(/[;&|<>`]/.test(c))return [];
@@ -98,6 +101,20 @@ function codeModeShell(name:unknown,input:unknown):unknown {
   try{return JSON.parse(match[1]).cmd;}catch{return;}
 }
 
+// Recognize one literal directory change. Never evaluate shell substitutions.
+function callerWords(command:unknown,workspace:string):string[]{
+  if(typeof command!=='string')return [];
+  const cd=/^[ \t]*cd[ \t]+(?:'([^'\r\n]+)'|"([^"\\$`\r\n]+)"|([^\s'"\\;&|<>`$*?\[\](){}#]+))[ \t]+&&[ \t]+(.+)$/.exec(command);
+  if(!cd)return shellWords(command);
+  const directory=cd[1]??cd[2]??expandHome(cd[3]);
+  // Resolve relative paths with respect to the caller's project. The CLI has
+  // independently verified its current working directory and native identity.
+  const expected=canonicalDirectory(workspace);
+  if(!expected || canonicalDirectory(resolve(workspace,directory))!==expected)return [];
+  const words=shellWords(cd[4]);
+  return ['cap','capsule'].includes(basename(words[0]??''))?words:[];
+}
+
 class CallerTurn {
   closedAt=0;
   open=false;
@@ -105,20 +122,26 @@ class CallerTurn {
   private otherTool=false;
   private human=false;
   private readonly skillReads=new Map<string,boolean>();
-  constructor(private readonly host:Host,private readonly args:string[]){}
+  constructor(private readonly host:Host,private readonly args:string[],private readonly workspace:string){}
   next(){this.open=true;this.callerId=undefined;this.otherTool=false;this.human=false;this.skillReads.clear();}
   completed(end:number){this.closedAt=end;this.open=false;}
   user(){this.human=true;}
   call(id:unknown,command:unknown,skillLoad=false){
     if(!this.open)return;
-    const [program,...args]=shellWords(command);
+    const [program,...args]=callerWords(command,this.workspace);
     const cat=(program==='cat'||program==='/bin/cat') && args.length===1 && skillFile(this.host,args[0]);
     if(typeof id==='string' && (cat||skillLoad) && !this.callerId){
       if(!this.skillReads.has(id))this.skillReads.set(id,false);
       return;
     }
     if(typeof id==='string' && ['cap','capsule'].includes(basename(program??'')) &&
-      args.length===this.args.length && args.every((w,i)=>w===this.args[i]||expandHome(w)===this.args[i]) &&
+      args.length===this.args.length && args.every((w,i)=>{
+        if(w===this.args[i]||expandHome(w)===this.args[i])return true;
+        // The native Bash transcript can retain the unexpanded Skill argument.
+        const variable=/^\$\{(CLAUDE_SESSION_ID|CLAUDE_CODE_SESSION_ID)\}$/.exec(w);
+        return this.host==='claude' && args[i-1]==='--caller-id' && !!variable &&
+          (process.env[variable[1]]??'')===this.args[i];
+      }) &&
       (!this.callerId || this.callerId===id))this.callerId=id;
     else this.otherTool=true;
   }
@@ -172,7 +195,7 @@ function* liveExtent(path:string):Generator<Buffer>{
 // native adapter can ever hash it, publish a ref, or include it in an archive.
 export function writeCallerPrefix(host:Host,session:string,directory:string,caller:CallerCapture):string {
   const path=join(directory,'closed-prefix.jsonl');
-  const fd=openSync(path,'wx',0o600),turn=new CallerTurn(host,caller.args);
+  const fd=openSync(path,'wx',0o600),turn=new CallerTurn(host,caller.args,caller.workspace??caller.nativeCwd);
   const quota=new ClaudeRateLimitBoundary();
   let size=0,first=true,claudeParent:string|undefined;
   try{

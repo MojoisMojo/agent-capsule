@@ -3,6 +3,7 @@
 import { closeSync, createReadStream, createWriteStream, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import {completeFrames} from './zstd-frames.ts';
 import { createZstdDecompress } from './zstd.ts';
 import { assertStamp, fileBuffers, MAX_SESSION_RECORD_BYTES, stamp, writeAll } from './session-io.ts';
 import { projectSession } from './session-projector.ts';
@@ -20,6 +21,7 @@ if (harness !== 'pi' && harness !== 'dsh') throw new Error('Unknown harness');
 const before = stamp(path);
 const nativePath = join(directory, 'native.jsonl');
 if (path.endsWith('.zstd')) {
+  if (!completeFrames(path)) throw new Error('incomplete compressed frame');
   await pipeline(
     createReadStream(path),
     createZstdDecompress(),

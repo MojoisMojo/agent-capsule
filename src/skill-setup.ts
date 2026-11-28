@@ -50,7 +50,11 @@ export function setupCapsuleSkills(){
   accessSync(cli,constants.X_OK);
   const bound=shellWord(command);
   const template=readFileSync(new URL('../skills/capsule/SKILL.md',import.meta.url),'utf8');
-  const skill=template.replace(/^cap /gm,()=>bound+' ').replace('`cap recent --json`',()=>'`'+bound+' recent --json`');
+  const launcherNote='Use this installed launcher for every invocation, even when the GUI shell has no Capsule on PATH: `'+bound+'`.';
+  const skill=template
+    .replace(/^(---\n[\s\S]*?\n---\n)/,front=>front+'\n'+launcherNote+'\n')
+    .replace(/^cap /gm,()=>bound+' ')
+    .replace('`cap recent --json`',()=>'`'+bound+' recent --json`');
   const alias=skill.replace(/^name: capsule$/m,'name: cap');
   // DSH Desktop launches its host as Electron in Node mode. Its installed
   // engine also works from Codex/Claude shells with a minimal PATH.

@@ -180,6 +180,7 @@ test('SSH retry negotiates completed objects from quarantine after an interrupte
   const receipt = await retry.read.frame('published');
   retry.input.end();
   expect(await retry.done).toBeNull();
+  expect(receipt.protocol).toBe('agent-go/ssh/1');
   expect(receipt.transferredBytes).toBe(bytes);
   expect(target.resolve('main')).toBe(first);
   expect(target.fsck().unreferenced).toBe(0);
@@ -193,6 +194,7 @@ test('the upgraded SSH sender can stream a complete inventory to a legacy v1 rec
   const write = (bytes:Buffer) => {input.write(bytes);};
   await writeFrame(write,{op:'hello',protocol:'agent-go/ssh/1',direction:'pull',store:store.root,selector:'first'});
   const image = await read.frame('image');
+  expect(image.protocol).toBe('capsule/ssh/1');
   const ids = new Set<string>();
   // An existing v1 receiver answers a plain need frame and has no base negotiation.
   for (;;) {

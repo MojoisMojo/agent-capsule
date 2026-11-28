@@ -17,7 +17,7 @@ In Codex, the shell inherits `CODEX_THREAD_ID`. With a standalone shell tool, pa
 cap pack --harness codex --allow-active-caller-turn -o "$HOME/Desktop/my-work.capsule" --json
 ```
 
-In Claude Code, use the session ID substituted by the host into this command:
+In Claude Code, the shell can supply the caller identity through `CLAUDE_CODE_SESSION_ID` or `CLAUDE_SESSION_ID`. Use the host’s session ID substitution when available. An empty substitution falls back to the ID inherited by the shell.
 
 ```sh
 cap pack --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" -o "$HOME/Desktop/my-work.capsule" --json

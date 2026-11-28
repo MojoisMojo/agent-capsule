@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import {spawnSync} from 'node:child_process';
 import { Store } from '../src/store.ts';
 
 const [runtimePath, packagePath, temporaryPath] = process.argv.slice(2);
@@ -33,12 +34,21 @@ const { createAgentSessionServices, createAgentSessionFromServices } = await sou
 const { AgentSessionRuntime } = await source('packages/coding-agent/src/core/agent-session-runtime.ts');
 const { streamSimple } = await source('packages/ai/src/api/openai-completions.ts');
 
+// Boot the in-chat suite from the package registered by the published CLI.
+const promptInstalled=process.argv[5]==='chat-pull';
+if(promptInstalled){
+  const install=spawnSync(process.execPath,[join(packagePath,'lib/cli.js'),'setup','--pi','--json'],{
+    cwd:workspace,env:{...process.env,PATH:join(root,'empty-PATH')},encoding:'utf8',
+  });
+  assert.equal(install.status,0,install.stderr);
+  assert.deepEqual(JSON.parse(install.stdout).pi,{status:'installed',restartRequired:true});
+}
 const settings = SettingsManager.create(workspace, agentDir);
 settings.setCompactionEnabled(false);
 settings.setEnableInstallTelemetry(false);
 // Exercise the package manager's persisted installation path used by `pi install`.
 const packages = new DefaultPackageManager({ cwd: workspace, agentDir, settingsManager: settings });
-await packages.installAndPersist(resolve(packagePath));
+if(!promptInstalled)await packages.installAndPersist(resolve(packagePath));
 await settings.flush();
 const installed = JSON.parse(readFileSync(join(agentDir, 'settings.json'), 'utf8'));
 assert(installed.packages.some((entry: string | { source: string }) =>

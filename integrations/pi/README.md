@@ -43,7 +43,7 @@ This packs the current workspace, the native conversation tree and the selected 
 /cap eject --to codex
 ```
 
-`/cap open` creates `trip/workspace` and opens the restored Pi session. `/cap eject --to codex` (or `claude` / `dsh`) prepares an isolated target workspace and prints the exact resume command.
+`/cap open` creates `trip/workspace` and opens the restored Pi session. `/cap eject --to codex` (or `claude` / `dsh`) registers a new session with the selected local host and keeps the current project in place. The reply tells you how to resume it.
 
 ## Try another direction
 

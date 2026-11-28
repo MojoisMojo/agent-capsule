@@ -16,7 +16,7 @@ const cli=resolve(import.meta.dir,'../src/cli.ts');
 for(const host of ['codex','claude'] as const)test(host+' skill captures only the verified previous native turn',()=>{
   const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'caller-')));
   try{
-    const project=join(root,'paper'),home=join(root,'home'),capsule=join(home,'.capsule');
+    const project=join(root,'research paper'),home=join(root,'home'),capsule=join(home,'.capsule');
     const id=randomUUID(),sibling=randomUUID(),time=new Date().toISOString();
     const pool=host==='codex'?join(home,'.codex/sessions/2026/11/27'):join(home,'.claude/projects',claudeProjectDirectory(project));
     mkdirSync(pool,{recursive:true});mkdirSync(project);writeFileSync(join(project,'paper.tex'),'stable business file');
@@ -26,7 +26,8 @@ for(const host of ['codex','claude'] as const)test(host+' skill captures only th
     const response=(p:RecordValue)=>codexRecord('response_item',p);
     const event=(type:string)=>codexRecord('event_msg',{type});
     const message=(role:string,text:string)=>({type:'message',role,content:[{type:role==='user'?'input_text':'output_text',text}]});
-    const auth={CODEX_THREAD_ID:host==='codex'?id:undefined};
+    const auth={CODEX_THREAD_ID:host==='codex'?id:undefined,
+      CLAUDE_CODE_SESSION_ID:host==='claude'?id:undefined,CLAUDE_SESSION_ID:undefined};
     const env={...process.env,HOME:home,CODEX_HOME:join(home,'.codex'),CLAUDE_CONFIG_DIR:join(home,'.claude'),CAPSULE_HOME:capsule,...auth};
     const run=(a:string[]=args)=>spawnSync(process.execPath,[cli,...a],{cwd:project,encoding:'utf8',env});
     function rows(sid:string,line:string,includePriorTool=false):RecordValue[]{
@@ -83,8 +84,29 @@ for(const host of ['codex','claude'] as const)test(host+' skill captures only th
     }
     writeFileSync(pathFor(id),loading.map(r=>JSON.stringify(r)+'\n').join(''));
     const afterSkill=run();expect(afterSkill.status,afterSkill.stderr).toBe(0);
+    for(const directory of [JSON.stringify(project),"'"+project+"'",'.']){
+      put(id,'cd '+directory+' && '+cmd);
+      const result=run();expect(result.status,result.stderr).toBe(0);
+    }
+    if(host==='claude'){
+      for(const [envName,provided,literal] of [
+        ['CLAUDE_CODE_SESSION_ID','','""'],
+        ['CLAUDE_CODE_SESSION_ID','','"${CLAUDE_SESSION_ID}"'],
+        ['CLAUDE_SESSION_ID','  ','"  "'],
+      ] as const){
+        const cliArgs=args.map(arg=>arg===id?provided:arg);
+        put(id,cmd.replace(id,literal));
+        const single={...env,CLAUDE_CODE_SESSION_ID:undefined,CLAUDE_SESSION_ID:undefined,[envName]:id};
+        const fallback=spawnSync(process.execPath,[cli,...cliArgs],{cwd:project,encoding:'utf8',env:single});
+        expect(fallback.status,fallback.stderr).toBe(0);
+      }
+    }
     const beforeRejection=store.readRef('current');
-    for(const [shell,prior] of [['echo '+JSON.stringify(cmd),false],[cmd,true],[cmd+' && pwd',false]] as const){
+    for(const [shell,prior] of [['echo '+JSON.stringify(cmd),false],[cmd,true],[cmd+' && pwd',false],
+      ['cd '+JSON.stringify(root)+' && '+cmd,false],
+      ['cd '+JSON.stringify(project)+' && pwd && '+cmd,false],
+      ['cd "$(pwd)" && '+cmd,false],
+      ['cd . && '+cmd.replace('/skill binding/cap','$(pwd)/cap'),false]] as const){
       put(id,shell,prior);const bad=run();expect(bad.status,bad.stderr).toBe(1);
       expect(bad.stderr).toContain('not a single active Capsule caller');expect(store.readRef('current')).toBe(beforeRejection);
     }

@@ -1,6 +1,7 @@
 // Run by desktop-pool.test.ts under SRT with the pinned DSH tsconfig.
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
+import {createRequire} from 'node:module';
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {join,resolve,dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -30,6 +31,21 @@ const rows=[codexRecord('session_meta',{id:codexId('desktop'),cwd:project,timest
   codexRecord('response_item',{type:'message',role:'assistant',content:[{type:'output_text',text:'The introduction is ready.'}]}),
   codexRecord('event_msg',{type:'task_complete'})];
 writeFileSync(join(logs,'rollout-paper.jsonl'),rows.map(v=>JSON.stringify(v)+'\n').join(''));
+// Install through the same user entry point as an Electron-only system.
+mkdirSync(dh,{recursive:true});mkdirSync(process.env.PI_CODING_AGENT_DIR,{recursive:true});
+const desktopSetup=spawnSync(process.execPath,[resolve(import.meta.dir,'../src/cli.ts'),'setup','--json'],{
+  env:{...process.env,PATH:join(root,'empty-PATH')},encoding:'utf8',
+});
+assert.equal(desktopSetup.status,0,desktopSetup.stderr);
+const installation=JSON.parse(desktopSetup.stdout);
+assert.equal(installation.dshDesktop.status,'installed');assert.equal(installation.pi.status,'installed');
+const boot=await source('packages/boot/app-boot/src/profile.ts');
+const loadedProfile=boot.loadProfile('dsh','desktop',join(runtime,'apps/cli/package.json'),dh);
+assert.deepEqual(loadedProfile.skippedBundles,[]);
+const configuredEntry=boot.composeEntries([...loadedProfile.layers.map((layer:any)=>layer.patches),loadedProfile.patches])
+  .find((entry:any)=>entry.id==='agent-capsule');
+assert(configuredEntry && !configuredEntry.disabled,'DSH profile did not enable the installed Capsule entry');
+const pluginFile=createRequire(loadedProfile.patchPath).resolve(configuredEntry.name);
 const requests:any[]=[];
 const server=Bun.serve({hostname:'127.0.0.1',port:0,async fetch(request){
   const payload=await request.json();requests.push(payload);
@@ -59,7 +75,7 @@ const rt=await createNativeRuntime({harness:'dsh',runtime,cwd:project,resources:
     await plugin('packages/session/session-title/src/index.ts',{fallbackMaxWords:5,fallbackMaxBytes:40,maxTitleBytes:80});
     await plugin('packages/session/session-projection-cache/src/index.ts',{writeEveryEvents:200,writeIntervalMs:5000});
     await plugin('packages/api/session-controller/src/index.ts',{nativeOpen:false});
-    await ctx.plugin(await import(pathToFileURL(resolve(import.meta.dir,'../lib/dsh.js')).href));
+    await ctx.plugin(await import(pathToFileURL(pluginFile).href));
   }});
 async function cli(...args:string[]){
   const child=spawn(process.env.AGENT_GO_NODE24??process.execPath,[resolve(import.meta.dir,'../lib/cli.js'),...args,'--json'],{cwd:project,env:{...process.env,HOME:home,CODEX_HOME:join(home,'.codex'),CAPSULE_HOME:join(home,'.capsule'),DSH_HOME:dh},stdio:['ignore','pipe','pipe']});
@@ -190,6 +206,17 @@ try{
     const share=await ctx.commands.execute(shareAgent.agent,'/cap export reviewer --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
     assert.equal(share.result.kind,'success',JSON.stringify(share.result));
     assert(existsSync(join(home,'Desktop','reviewer.capsule')));
+    const ejected=await ctx.commands.execute(shareAgent.agent,'/cap eject --to codex --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
+    assert.equal(ejected.result.kind,'success',JSON.stringify(ejected.result));
+    const id=/codex resume ([a-f0-9-]{36})/.exec(ejected.result.text)?.[1];assert(id);
+    const pool=join(home,'.codex','sessions');
+    const {readdirSync}=await import('node:fs');
+    const newFile=readdirSync(pool,{recursive:true,encoding:'utf8'}).find(file=>file.endsWith('-'+id+'.jsonl'));
+    assert(newFile,'The ejected session must be in the target Codex pool');
+    const [header,...history]=readFileSync(join(pool,newFile),'utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
+    assert.equal(header.payload.cwd,external);
+    assert(history.some(row=>JSON.stringify(row).includes('Revise the external abstract')));
+
   }finally{await shareAgent.dispose();}
   assert.equal(requests.length,2);
   console.log(JSON.stringify({liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,migrationRequests:0}));

@@ -1,3 +1,4 @@
+import {completeFrames} from './zstd-frames.ts';
 // Discover persisted, completed checkpoints without loading a host or executing its configuration.
 import {
   closeSync, createReadStream, existsSync, fstatSync, openSync, opendirSync,
@@ -136,43 +137,6 @@ export function nativeSessionFiles(harness: Harness, env: NodeJS.ProcessEnv, hom
     return bucketSessions(join(homePath(env.DSH_HOME, home, '.dsh'), 'sessions'), 'dsh',includeSkipped);
   }
   return codexSessions(join(homePath(env.CODEX_HOME, home, '.codex'), 'sessions'));
-}
-
-// Some native decoders finish at the last complete frame and accept a torn next frame.
-// Walk RFC 8878 frame and block headers independently, without reading compressed payloads.
-function completeFrames(path: string): boolean {
-  const fd = openSync(path, 'r');
-  try {
-    const size = fstatSync(fd).size;
-    const header = Buffer.alloc(5);
-    let at = 0;
-    const read = (count: number): boolean => {
-      if (at + count > size || readSync(fd, header, 0, count, at) !== count) return false;
-      at += count;
-      return true;
-    };
-    while (at < size) {
-      if (!read(5) || header.readUInt32LE() !== 0xfd2fb528) return false;
-      const descriptor = header[4];
-      if (descriptor & 0x08) return false;
-      const single = (descriptor & 0x20) !== 0;
-      const contentSize = [single ? 1 : 0, 2, 4, 8][descriptor >>> 6];
-      at += (single ? 0 : 1) + [0, 1, 2, 4][descriptor & 3] + contentSize;
-      let last: boolean;
-      do {
-        if (!read(3)) return false;
-        const block = header.readUIntLE(0, 3);
-        const type = (block >>> 1) & 3;
-        const length = block >>> 3;
-        if (type === 3 || length > 128 * 1024) return false;
-        at += type === 1 ? 1 : length;
-        last = (block & 1) !== 0;
-      } while (!last);
-      if (descriptor & 0x04) at += 4;
-      if (at > size) return false;
-    }
-    return size > 0;
-  } finally { closeSync(fd); }
 }
 
 async function* compressedRows(path: string): AsyncGenerator<any> {

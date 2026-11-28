@@ -3,6 +3,7 @@
 // can finish it on its next startup, without a second writer to workspace.json.
 import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,watch,writeFileSync} from 'node:fs';
 import {basename,dirname,join} from 'node:path';
+import {dshDesktopRunning} from './host-setup.ts';
 import {setTimeout as delay} from 'node:timers/promises';
 
 export interface DshReceipt {status:'queued'|'registered'|'failed';sessionId:string;workspace:string;submittedAt?:number;registeredAt?:number;session?:string;provider?:string;model?:string;error?:string}
@@ -23,11 +24,32 @@ export function submitDshImport(home:string,id:string,workspace:string,native:st
   return job;
 }
 
+// Desktop's native profile lock is transient. Advertise the long-lived
+// consumer separately so external CLI processes can wait even between writes.
+function hasLiveListener(home:string):boolean {
+  const listeners=join(inbox(home),'listeners');
+  if(!existsSync(listeners))return false;
+  for(const entry of readdirSync(listeners,{withFileTypes:true})){
+    const match=/^([1-9]\d*)-[A-Za-z0-9]+$/.exec(entry.name);
+    if(!entry.isDirectory()||!match)continue;
+    const pid=Number(match[1]);
+    if(!Number.isSafeInteger(pid) || pid>0x7fffffff)continue;
+    try{process.kill(pid,0);return true;}catch(error){
+      if((error as NodeJS.ErrnoException).code==='EPERM')return true;
+      if((error as NodeJS.ErrnoException).code==='ESRCH')rmSync(join(listeners,entry.name),{recursive:true,force:true});
+    }
+  }
+  return false;
+}
+
 export async function importReceipt(job:string,id:string,workspace:string):Promise<DshReceipt>{
-  const receipt=dshReceiptPath(job);
-  for(let i=0;i<20;i++){
+  const receipt=dshReceiptPath(job), home=dirname(dirname(dirname(job)));
+  const deadline=performance.now()+((hasLiveListener(home)||dshDesktopRunning(home))?3000:0);
+  for(;;){
     if(existsSync(receipt))return JSON.parse(readFileSync(receipt,'utf8'));
-    await delay(75);
+    const remaining=deadline-performance.now();
+    if(remaining<=0)break;
+    await delay(Math.min(75,remaining));
   }
   return {status:'queued',sessionId:id,workspace};
 }
@@ -36,6 +58,9 @@ export function watchDshImports(home:string,consume:(job:string,id:string)=>Prom
   const queue=join(inbox(home),'pending');mkdirSync(queue,{recursive:true,mode:0o700});
   const receipts=join(inbox(home),'receipts'),failed=join(inbox(home),'failed');
   mkdirSync(receipts,{recursive:true,mode:0o700});
+  const listeners=join(inbox(home),'listeners');
+  mkdirSync(listeners,{recursive:true,mode:0o700});
+  const listener=mkdtempSync(join(listeners,process.pid+'-'));
   let busy=false,changed=false,closed=false;
   async function scan(){
     if(busy){changed=true;return;}
@@ -56,7 +81,9 @@ export function watchDshImports(home:string,consume:(job:string,id:string)=>Prom
           if(result.status==='registered')rmSync(job,{recursive:true,force:true});
           else{
             mkdirSync(failed,{recursive:true,mode:0o700});
-            renameSync(job,join(failed,entry.name));
+            const previous=join(failed,entry.name);
+            rmSync(previous,{recursive:true,force:true});
+            renameSync(job,previous);
           }
         }
       }while(changed&&!closed);
@@ -77,5 +104,5 @@ export function watchDshImports(home:string,consume:(job:string,id:string)=>Prom
   }catch(error){report(String(error));}
   const timer=setInterval(schedule,200);timer.unref();
   void scan();
-  return ()=>{closed=true;clearInterval(timer);clearTimeout(debounce);watcher?.close();};
+  return ()=>{closed=true;clearInterval(timer);clearTimeout(debounce);watcher?.close();rmSync(listener,{recursive:true,force:true});};
 }

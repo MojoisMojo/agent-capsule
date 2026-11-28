@@ -1,3 +1,6 @@
+import {worktreeRoots} from '../src/worktree-roots.ts';
+import {completeFrames} from '../src/zstd-frames.ts';
+import {captureSessionSpool} from '../src/adapter.ts';
 import { afterEach, expect, test } from 'bun:test';
 import {
   appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync,
@@ -200,4 +203,41 @@ test('save validates the native cwd alias and restores header and tool argument 
   expect(bytes).not.toContain(f.project);
   expect(() => save(store,{harness:'codex',session,workspace:f.project,workspaceAlias:f.root,ref:'wrong'})).toThrow('cwd alias');
   expect(store.readRef('wrong')).toBeNull();
+});
+
+test('Git unavailable or unable to read the worktree still allows discovery in the checkout', async () => {
+  const f = fixture();
+  writeFileSync(join(f.project, '.git'), 'gitdir: /absent-capsule-test-directory');
+  put(codexPath(f,'local'),codexRows(f.project,'local',30));
+  expect([...worktreeRoots(f.project)]).toEqual([f.project]);
+  const path = process.env.PATH;
+  try {
+    process.env.PATH = f.home;
+    expect([...worktreeRoots(f.project)]).toEqual([f.project]);
+    expect((await discoverSessions(f.project,f)).map(row=>row.id)).toContain(codexId('local'));
+  } finally {
+    if (path === undefined) delete process.env.PATH;
+    else process.env.PATH = path;
+  }
+});
+
+test('DSH discovery reads RFC 8878 skippable frames and explicit capture rejects torn frames', async () => {
+  const f = fixture();
+  const file = join(f.env.DSH_HOME,'sessions',piBucket(f.project),'interop','session.v4.jsonl.zstd');
+  put(file,dshRows(f.project,'interop',30), true);
+  const skip = (magic: number, payload: Buffer) => {
+    const header = Buffer.alloc(8);
+    header.writeUInt32LE(magic);
+    header.writeUInt32LE(payload.length,4);
+    return Buffer.concat([header,payload]);
+  };
+  const mixed = Buffer.concat([skip(0x184d2a50,Buffer.from('metadata')),readFileSync(file),skip(0x184d2a5f,Buffer.alloc(0))]);
+  writeFileSync(file,mixed);
+  expect(completeFrames(file)).toBe(true);
+  expect((await discoverSessions(f.project,f)).map(row=>row.id)).toContain('interop');
+  for (const tail of [Buffer.from([0x28,0xb5,0x2f,0xfd]), skip(0x184d2a51,Buffer.from('abc')).subarray(0,10)]) {
+    writeFileSync(file,Buffer.concat([mixed,tail]));
+    expect(completeFrames(file)).toBe(false);
+    expect(() => captureSessionSpool('dsh',undefined,file)).toThrow('incomplete compressed frame');
+  }
 });
