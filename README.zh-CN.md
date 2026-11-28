@@ -4,7 +4,7 @@
   <h1>让你的 Agent，在不同 Harness 之间自由流转！</h1>
   <p>不必重讲上下文，不必丢掉做了一半的工作，在 DeepSeek Harness、Codex、Pi 和不同设备之间接着聊。</p>
   <p>
-    <a href="package.json"><img src="docs/assets/readme/package.svg" alt="agent-capsule 安装包"></a>
+    <a href="https://www.npmjs.com/package/agent-capsule"><img src="docs/assets/readme/package.svg" alt="agent-capsule 安装包"></a>
     <a href="LICENSE"><img src="docs/assets/readme/license.svg" alt="MIT 许可证"></a>
     <a href="docs/MIGRATION-MATRIX.md"><img src="docs/assets/readme/harnesses.svg" alt="主要支持 Codex、DSH 和 Pi"></a>
   </p>
@@ -45,7 +45,7 @@
 - **换 Harness，接着聊。** 遇到限流，或想换个模型润色论文，就带上历史对话、未提交的改动和讨论过的约定，在目标 Harness 继续。迁移本身消耗 **0 个模型 Token**。
 - **像传文件一样分享 Agent。** 把磨合好的一套审稿或调试方法提炼成一个文件，发给朋友、队友或学生。对方挂到自己的项目里，就能用自己的材料接着做。
 
-**平台支持现状：** 目前主要支持 **Codex、DeepSeek Harness（DSH）和 Pi**，即将全面支持 **Claude Code**。各宿主已验证的版本、路线和场景见[迁移能力矩阵](docs/MIGRATION-MATRIX.md)。
+**平台支持现状：** 目前主要支持 **Codex、DeepSeek Harness（DSH）和 Pi**，即将全面支持 **Claude Code** *(上方主视觉图中已展示预览界面)*。各宿主已验证的版本、路线和场景见[迁移能力矩阵](docs/MIGRATION-MATRIX.md)。
 
 ## 为什么要做 Agent Capsule？
 
@@ -61,25 +61,33 @@
 
 ## 安装与快速上手
 
+### 一句话让你的 Agent 自动安装（推荐）
+
+把下面这句话直接发给你正在使用的 **Codex**、**DeepSeek Harness**、**Pi** 或 **Claude Code**：
+
+> 请帮我运行 `npm install -g agent-capsule` 全局安装 Capsule，接着执行 `cap setup --json` 和 `cap doctor --json` 自动配置本机已安装的 Harness（Codex、DeepSeek Harness 桌面版、Pi、Claude Code），确认 `store.valid` 通过后，告诉我是否需要重启已打开的桌面端或 Pi 窗口。
+
+完整的非交互回退规范（Node.js 22+ / Bun 1.4+ 环境检测、`EACCES` 用户目录前缀安装及 `npmmirror` 镜像回退）见 [INSTALL.md](INSTALL.md)。
+
 ### 先在聊天框里试一次
 
-准备好 `agent-capsule-1.0.0.tgz` 安装包。手头有源码时，可以按[从源码构建](#从源码构建)的步骤生成同一个包。
+也可以直接在宿主界面中启用插件：
 
-1. **装到接收端。** 在 DSH Desktop 左侧打开「插件 → 添加插件」，填入安装包的绝对路径，在 **desktop** 配置中启用。使用 Pi 时，在安装包所在目录运行 `pi install ./agent-capsule-1.0.0.tgz`，然后重启 Pi。
+1. **装到接收端。** 在 DSH Desktop 左侧打开「插件 → 添加插件」，输入 `agent-capsule` 并在 **desktop** 配置中启用。使用 Pi 时，运行 `pi install npm:agent-capsule` 后重启 Pi。
 2. **接过一段对话。** 在接收端聊天框输入 `/cap`，查看本机最近已完成的会话。再输入 `/cap grab 1` 接过第一条。DSH 会把它放进项目侧栏，Pi 会切换到导入的会话。
 3. **从 Codex 发起接力。** 输入一次 `/cap setup` 安装配套 Skill。之后直接在 Codex 里说 **“$cap 把当前对话和工作区转去 DeepSeek Harness”**。要从 DSH 或 Pi 分享工作流，输入 `/cap export my-agent`，审计通过后可在桌面找到 `my-agent.capsule`。
 
 ### 在终端使用
 
-安装 CLI 可使用 Node.js 22+ 和 npm。在安装包所在目录运行下列命令，即可使用 `cap` 和 `capsule`。只安装 CLI 的用户也可以用 `cap setup` 安装聊天 Skill。
+具备 Node.js 22+（或 Bun 1.4+）与 `npm` 时，可直接全局安装 `cap` / `capsule` 并一键注册本机宿主：
 
 ```sh
-npm install -g ./agent-capsule-1.0.0.tgz
-cap setup --json
-cap doctor --json
+npm install -g agent-capsule
+cap setup
+cap doctor
 ```
 
-npm 版发布后，可直接让 Agent 执行 `npm i -g agent-capsule && cap setup --json && cap doctor --json`。安装程序会配置聊天 Skill，并为检测到的 DSH 桌面端和 Pi 注册插件，即使终端里没有这两个命令也能使用。如果桌面配置已锁定，请退出 DSH 后重试。可用 `--skills`、`--dsh-desktop` 或 `--pi` 单独选择集成。使用 `cap rebuild --sandbox` 时，需要在 Capsule 旁安装 `@anthropic-ai/sandbox-runtime`。
+`cap setup` 会配置聊天 Skill，并为检测到的 DSH 桌面端和 Pi 注册插件，即使终端 `PATH` 里没有 `dsh` 或 `pi` 命令也能完成配置。如果桌面配置处于锁定状态，请先退出 DSH Desktop 再运行 `cap setup --dsh-desktop`。可用 `--skills`、`--dsh-desktop` 或 `--pi` 单独选择集成（脚本调用可加 `--json`）。使用 `cap rebuild --sandbox` 时，需在 Capsule 旁安装 `@anthropic-ai/sandbox-runtime`。
 
 在正在工作的项目目录，先查看本项目及关联 Git worktree 的会话，再把最近完成的会话交给 DSH。打开 DSH Desktop 的同一项目，就能在侧栏找到它。
 

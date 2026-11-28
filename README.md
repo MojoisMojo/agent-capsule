@@ -4,7 +4,7 @@
   <h1>Let Your Agent Flow Freely Across Any Harness!</h1>
   <p>Carry your conversation and half-finished work across DeepSeek Harness, Codex, Pi, and devices.</p>
   <p>
-    <a href="package.json"><img src="docs/assets/readme/package.svg" alt="agent-capsule package"></a>
+    <a href="https://www.npmjs.com/package/agent-capsule"><img src="docs/assets/readme/package.svg" alt="agent-capsule package"></a>
     <a href="LICENSE"><img src="docs/assets/readme/license.svg" alt="MIT license"></a>
     <a href="docs/MIGRATION-MATRIX.md"><img src="docs/assets/readme/harnesses.svg" alt="Supported harnesses: Codex, DSH and Pi"></a>
   </p>
@@ -45,7 +45,7 @@ Agent Capsule packages a working session and its project state into a portable i
 - **Switch harnesses mid-task.** When you hit a rate limit or want another model’s take, carry over the conversation, uncommitted edits, and decisions you’ve already made. The migration itself uses **zero model tokens**.
 - **Share an agent like a file.** Send a teammate or student the turns and skills that taught your agent how you work. They can attach the capsule to their own project and build on it.
 
-**Current support.** The primary harnesses are **Codex, DeepSeek Harness (DSH), and Pi**. Full **Claude Code** support is coming soon. The capability matrix records the versions and routes tested. [Capability matrix](docs/MIGRATION-MATRIX.md)
+**Current support.** The primary harnesses are **Codex, DeepSeek Harness (DSH), and Pi**. Full **Claude Code** support *(previewed in the hero illustration above)* is coming soon. The capability matrix records the versions and routes tested. [Capability matrix](docs/MIGRATION-MATRIX.md)
 
 ## Why Agent Capsule?
 
@@ -61,25 +61,33 @@ If `SKILL.md` is a `Dockerfile`, then a **`.capsule` is the session’s containe
 
 ## Installation & Quickstart
 
-### Start in your chat
+### Install by Asking Your Agent (Recommended)
 
-Use the `agent-capsule-1.0.0.tgz` archive. You can create it from a checkout using the steps under [Building from Source](#building-from-source).
+Paste this prompt into **Codex**, **DeepSeek Harness**, **Pi**, or **Claude Code**:
 
-1. **DSH Desktop:** open **Plugins → Add Plugin**, enter the absolute path to the archive, and enable Capsule in the **desktop** profile. **Pi:** from the directory containing the archive, run `pi install ./agent-capsule-1.0.0.tgz` and restart Pi.
+> Install `agent-capsule` globally with `npm install -g agent-capsule`, run `cap setup --json` and `cap doctor --json` to configure Capsule across my installed harnesses (Codex, DeepSeek Harness Desktop, Pi, and Claude Code), verify `store.valid`, and tell me if an open DeepSeek Harness or Pi window needs a one-time restart.
+
+Full non-interactive fallback rules (Node.js 22+ / Bun 1.4+ detection, user-owned `npm` prefix on `EACCES`, and `npmmirror` registry fallback) live in [INSTALL.md](INSTALL.md).
+
+### Start in Your Chat
+
+You can also add Capsule directly inside your harness:
+
+1. **DSH Desktop:** open **Plugins → Add Plugin**, enter `agent-capsule`, and enable Capsule in the **desktop** profile. **Pi:** run `pi install npm:agent-capsule` and restart Pi.
 2. In the receiving chat, type `/cap` to list recent completed conversations. Then type `/cap grab 1` to continue the first one. DSH adds it to the project’s sidebar. Pi switches to the imported session.
 3. Type `/cap setup` once to enable the companion Skill in Codex. In a Codex chat, ask **“$cap, move this conversation and workspace to DeepSeek Harness.”** In DSH or Pi, `/cap export my-agent` writes an audited share copy to `~/Desktop/my-agent.capsule`.
 
 ### Use the CLI
 
-With Node.js 22 or later and npm, install the same archive from its directory. This installs both `cap` and `capsule`. For a CLI-only setup, `cap setup` installs the chat Skill.
+With Node.js 22+ (or Bun 1.4+) and `npm`, install `cap` and `capsule` globally and register your local harnesses:
 
 ```sh
-npm install -g ./agent-capsule-1.0.0.tgz
-cap setup --json
-cap doctor --json
+npm install -g agent-capsule
+cap setup
+cap doctor
 ```
 
-Once the npm release is available, ask your agent to run `npm i -g agent-capsule && cap setup --json && cap doctor --json`. Setup installs chat skills and registers detected DSH Desktop and Pi profiles, even when their commands are outside PATH. Quit DSH and retry if its profile is locked. Select specific integrations with `--skills`, `--dsh-desktop` or `--pi`. The optional `cap rebuild --sandbox` command requires `@anthropic-ai/sandbox-runtime` installed alongside Capsule.
+`cap setup` installs chat skills and registers detected DSH Desktop and Pi profiles, even when their commands are outside `PATH`. Quit DSH Desktop and rerun `cap setup --dsh-desktop` if its profile is locked. Select specific integrations with `--skills`, `--dsh-desktop`, or `--pi` (pass `--json` for scripts). The optional `cap rebuild --sandbox` command requires `@anthropic-ai/sandbox-runtime` installed alongside Capsule.
 
 From your project directory, list its sessions, including those from linked Git worktrees, then hand the most recent completed session to DSH. Open the project in DSH Desktop to find the imported conversation.
 

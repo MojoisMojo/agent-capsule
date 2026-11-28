@@ -3,10 +3,10 @@
 Install `agent-capsule` through Pi's package manager, then use `/capsule` or `/cap` (with `/go` kept as a backward-compatible alias) in a conversation. The package includes the Capsule engine and extension.
 
 ```sh
-pi install ./agent-capsule-1.0.0.tgz
+pi install npm:agent-capsule
 ```
 
-Restart Pi after installing. The integration uses Pi's extension API available in version 1.5.2.
+Restart Pi after installing (or run `cap setup --pi` if you installed `agent-capsule` globally via `npm`). The integration uses Pi's extension API available in version 1.5.2.
 
 ## Continue a conversation from another app
 

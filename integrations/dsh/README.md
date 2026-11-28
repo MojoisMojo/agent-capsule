@@ -4,10 +4,10 @@ Bring a conversation from another app into your current project, or share the wo
 
 ## Get started
 
-Enable the installed Capsule bundle in the Desktop plugin manager. With the standalone package installed, `cap setup --dsh-desktop` can register it for you. If setup reports a locked profile, quit Desktop, run setup again, then reopen the app. For the TUI, install the archive into the profile you use.
+In **DeepSeek Harness Desktop**, open **Plugins → Add Plugin**, enter `agent-capsule`, and enable Capsule in the **desktop** profile. If you already installed the standalone CLI (`npm install -g agent-capsule`), `cap setup --dsh-desktop` can register it for you—if setup reports a locked profile, quit Desktop, run `cap setup --dsh-desktop` again, then reopen the app. For the TUI, add `agent-capsule` to the profile you launch:
 
 ```sh
-dsh plugin --profile tui add ./agent-capsule-1.0.0.tgz
+dsh plugin --profile tui add agent-capsule
 ```
 
 ## Continue or share a session

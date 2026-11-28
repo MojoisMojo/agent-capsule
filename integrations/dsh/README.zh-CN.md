@@ -4,10 +4,10 @@
 
 ## 启用插件
 
-在桌面端的插件管理页启用已安装的 Capsule。已安装独立命令行包时，也可用 `cap setup --dsh-desktop` 注册插件。如果提示配置被锁定，退出桌面应用，重新运行安装命令，再打开应用。使用 TUI 时，将安装包装入平时使用的配置。
+在 **DeepSeek Harness 桌面端**左侧打开「插件 → 添加插件」，输入 `agent-capsule` 并在 **desktop** 配置中启用。若已全局安装命令行包（`npm install -g agent-capsule`），也可以运行 `cap setup --dsh-desktop` 自动注册；若提示配置被锁定，请先退出桌面应用，重新运行 `cap setup --dsh-desktop` 后再打开应用。使用 TUI 时，将包安装到平时启动的配置中：
 
 ```sh
-dsh plugin --profile tui add ./agent-capsule-1.0.0.tgz
+dsh plugin --profile tui add agent-capsule
 ```
 
 ## 接着聊，或分享给队友
