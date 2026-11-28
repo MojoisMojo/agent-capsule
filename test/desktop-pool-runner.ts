@@ -14,6 +14,16 @@ process.env.HOME=home;process.env.DSH_HOME=dh;process.env.CODEX_HOME=join(home,'
 process.env.CLAUDE_CONFIG_DIR=join(home,'.claude');process.env.CAPSULE_HOME=join(home,'.capsule');
 process.env.PI_CODING_AGENT_DIR=join(home,'.pi','agent');
 const source=(file:string)=>import(pathToFileURL(join(runtime,file)).href);
+// DSH lowercases BCP 47 tags and falls back through zh before en. Exercise
+// its actual document selection instead of relying on the host filesystem case.
+const detail = await source('packages/util/plugin-detail/src/index.ts');
+const detailFiles = detail.localFiles(resolve(import.meta.dir,'..'),'test');
+for (const [language,page] of [['en-US','README.md'],['zh-CN','README.zh-CN.md'],['zh','README.zh-CN.md']]) {
+  const selected = await detail.readPackageDocument(detailFiles,'',detail.languageChain(language),65536,new AbortController().signal);
+  assert.equal(selected?.origin,'locale');
+  assert.equal(selected?.path,'integrations/dsh/'+page);
+  assert.doesNotMatch(selected.markdown,/!\[|<img/i);
+}
 const old='session-11111111-2222-4333-8444-555555555555';
 const logs=join(home,'.codex/sessions/2026/11/26');
 mkdirSync(project,{recursive:true});mkdirSync(logs,{recursive:true});
