@@ -34,7 +34,7 @@ import { rebuildFromRecovery } from './rebuild.ts';
 
 const help = `Capsule — deterministic session capsules for stateful AI agents
 
-capsule doctor [--store DIR]
+capsule doctor [--store DIR] [--json]
 capsule sessions [--json] [--workspace DIR] [--harness pi|dsh|codex|claude]
 capsule recent [--json]
 capsule grab PROJECT|FILE.capsule|URL --to HARNESS [--pick ID]

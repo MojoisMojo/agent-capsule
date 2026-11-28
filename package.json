@@ -42,7 +42,7 @@
     "integrations/dsh/cordis.patch.yml",
     "integrations/dsh/README.md",
     "integrations/dsh/README.zh-CN.md",
-    "locale/",
+    "locale",
     "docs/assets/logo-mark.svg",
     "docs/assets/readme/package.svg",
     "docs/assets/readme/license.svg",
