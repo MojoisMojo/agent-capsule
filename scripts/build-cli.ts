@@ -1,15 +1,15 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 
 const root = join(import.meta.dir, '..');
 const lib = join(root, 'lib');
 const result = await Bun.build({
-  root, entrypoints: [join(root, 'src/cli.ts')], target: 'node', format: 'esm',
+  root, entrypoints: ['cli', 'index'].map(name => join(root, 'src', name + '.ts')), target: 'node', format: 'esm',
   // Resolve shipped dependencies next to the installed package and its licenses.
   packages: 'external', minify: false,
 });
 if (!result.success) throw new AggregateError(result.logs, 'Could not build the standalone CLI');
-const javascript = (await result.outputs[0].text()).replace(/^#![^\n]*\n/, '')
+const clean = (source: string) => source.replace(/^#![^\n]*\n/, '')
   .replace(/^\/\/ (.+\.[cm]?[jt]s)$/gm, (line, label: string) => {
     const local = relative(root, resolve(process.cwd(), label));
     if (local.startsWith('..') || isAbsolute(local)) throw new Error('Unexpected module outside package: ' + label);
@@ -29,6 +29,12 @@ const launcher = [
 ].join(' ');
 const entry = "#!/bin/sh\n':' //; " + launcher + '\n';
 mkdirSync(lib, {recursive: true});
-writeFileSync(join(lib, 'cli.js'), entry + javascript, {mode: 0o755});
+const expected = new Set(['cli.js', 'index.js']);
+for (const artifact of result.outputs) {
+  const name = basename(artifact.path);
+  if (!expected.delete(name)) throw new Error('Unexpected build artifact: ' + name);
+  writeFileSync(join(lib, name), (name === 'cli.js' ? entry : '') + clean(await artifact.text()));
+}
+if (expected.size) throw new Error('Missing build artifacts: ' + [...expected].join(', '));
 chmodSync(join(lib, 'cli.js'), 0o755);
-console.log('Built lib/cli.js');
+console.log('Built lib/cli.js and lib/index.js');

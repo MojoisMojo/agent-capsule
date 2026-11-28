@@ -27,7 +27,7 @@ jobs:
       - name: Build independent archives, compare payload and verify checksum
         run: |
           test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
-          export AGENT_GO_PI_RUNTIME="$RUNNER_TEMP/pi" AGENT_GO_DSH_RUNTIME="$RUNNER_TEMP/dsh"
+          export CAPSULE_PI_RUNTIME="$RUNNER_TEMP/pi" CAPSULE_DSH_RUNTIME="$RUNNER_TEMP/dsh"
           for phase in first second; do
             root="$RUNNER_TEMP/$phase"
             mkdir -p "$root/checkout" "$root/output"
@@ -35,7 +35,8 @@ jobs:
             (
               cd "$root/checkout"
               bun install --frozen-lockfile
-              bun scripts/sandbox-test.ts --read "$AGENT_GO_PI_RUNTIME" --read "$AGENT_GO_DSH_RUNTIME" --write "$PWD/lib" -- "$(command -v bun)" "$PWD/scripts/build.ts"
+              rm lib/*.js
+              bun scripts/sandbox-test.ts --read "$CAPSULE_PI_RUNTIME" --read "$CAPSULE_DSH_RUNTIME" --write "$PWD/lib" -- "$(command -v bun)" "$PWD/scripts/build.ts"
               diff -r "$GITHUB_WORKSPACE/lib" lib
               npm pack --ignore-scripts --pack-destination "$root/output"
             )

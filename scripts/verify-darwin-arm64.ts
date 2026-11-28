@@ -154,7 +154,7 @@ try {
       mkdirSync(dirname(dst), { recursive: true });
       cpSync(join(project, item), dst, { recursive: true });
     }
-    for (const jsEntry of ['cli.js', 'pi.js', 'dsh.js', 'capture-worker.js', 'projection-pi.js', 'projection-dsh.js']) {
+    for (const jsEntry of ['cli.js', 'index.js', 'pi.js', 'dsh.js', 'capture-worker.js', 'projection-pi.js', 'projection-dsh.js']) {
       rmSync(join(tree, 'lib', jsEntry), { force: true });
     }
     symlinkSync(join(project, 'node_modules'), join(tree, 'node_modules'), 'dir');

@@ -74,9 +74,10 @@ function labels(text: string, input: string, prefix: string): string {
 
 for (const harness of ['pi', 'dsh'] as const) {
   const spec = projectionSources[harness];
-  const envName = `AGENT_GO_${harness.toUpperCase()}_RUNTIME`;
-  if (!process.env[envName]) throw new Error(`Maintainer projection builds require ${envName} at ${spec.revision}`);
-  const upstream = resolve(process.env[envName]!);
+  const envName = `CAPSULE_${harness.toUpperCase()}_RUNTIME`;
+  const runtime = process.env[envName] ?? process.env[`AGENT_GO_${harness.toUpperCase()}_RUNTIME`];
+  if (!runtime) throw new Error(`Maintainer projection builds require ${envName} at ${spec.revision}`);
+  const upstream = resolve(runtime);
   const git = (args: string[]) => execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', upstream, ...args], { encoding: 'utf8' });
   if (git(['rev-parse', 'HEAD']).trim() !== spec.revision) throw new Error(`Wrong ${harness} source revision`);
   git(['diff', '--exit-code', 'HEAD', '--', 'packages', 'LICENSE', 'tsconfig.base.json']);

@@ -10,7 +10,10 @@
     "agenti": "lib/cli.js"
   },
   "exports": {
-    ".": "./src/index.ts",
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./lib/index.js"
+    },
     "./pi": "./lib/pi.js",
     "./dsh": "./lib/dsh.js"
   },
@@ -37,6 +40,13 @@
     "examples/quickstart",
     "skills/capsule/SKILL.md",
     "integrations/dsh/cordis.patch.yml",
+    "integrations/dsh/README.md",
+    "integrations/dsh/README.zh-CN.md",
+    "locale/",
+    "docs/assets/logo-mark.svg",
+    "docs/assets/readme/package.svg",
+    "docs/assets/readme/license.svg",
+    "docs/assets/readme/harnesses.svg",
     "README.md",
     "README.zh-CN.md",
     "LICENSE"
@@ -96,14 +106,15 @@
     }
   },
   "devDependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.83",
     "@types/bun": "latest",
     "quickjs-emscripten": "^0.32.0",
     "typescript": "^5.9.3"
   },
   "license": "MIT",
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "0.0.83",
     "fzstd": "0.1.1",
-    "libsql": "0.5.29"
+    "libsql": "0.5.29",
+    "yaml": "2.9.0"
   }
 }

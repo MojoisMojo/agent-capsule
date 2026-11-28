@@ -35,9 +35,12 @@ export interface SandboxOptions {
 export async function runSandboxed(options: SandboxOptions) {
   if (!['darwin', 'linux'].includes(process.platform)) throw new Error('Capsule tests require an available srt backend on macOS or Linux');
   let cli: string;
-  try { cli = fileURLToPath(new URL('./cli.js', import.meta.resolve('@anthropic-ai/sandbox-runtime'))); }
-  catch { throw new Error('srt is required. Install project dependencies before executing test programs.'); }
-  if (!existsSync(cli)) throw new Error('srt is required. Install project development dependencies before executing test programs.');
+  try {
+    await import('@anthropic-ai/sandbox-runtime');
+    cli = fileURLToPath(new URL('./cli.js', import.meta.resolve('@anthropic-ai/sandbox-runtime')));
+  }
+  catch { throw new Error('Install @anthropic-ai/sandbox-runtime to run --sandbox'); }
+  if (!existsSync(cli)) throw new Error('Install @anthropic-ai/sandbox-runtime to run --sandbox');
   if (!options.argv.length) throw new Error('A sandbox command is required');
   for (const name of Object.keys(options.env ?? {})) {
     if (/KEY|TOKEN|SECRET|PASSWORD|AUTH|COOKIE|CREDENTIAL/i.test(name)) throw new Error(`Credentials belong outside the sandbox environment (${name})`);
