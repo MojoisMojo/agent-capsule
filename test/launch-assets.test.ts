@@ -30,9 +30,20 @@ test('the two README entries and the offline site resolve their local launch ass
       }
     }
     if (page.startsWith('README')) {
-      expect(source.split('\n')[0]).toBe('[English](README.md) | [简体中文](README.zh-CN.md)');
-      expect(source).not.toMatch(/docs\/archive\/|(?:src="|\]\()[^"\n)]*\.(?:webp|jpe?g|png)/i);
-      for (const name of [...featured, ...diagrams]) expect(source).toContain(name + '.svg');
+      const lang=page==='README.md'?'en':'zh';
+      const images=['hero-v3','scene-1-mobility','scene-2-escape','scene-3-mentor'];
+      const cards=[...source.matchAll(/<div align="center">([\s\S]*?)<\/div>/g)].map(match=>match[1]);
+      expect(cards).toHaveLength(images.length);
+      const otherLanguage=page==='README.md'?'README.zh-CN.md':'README.md';
+      expect(cards[0]).toContain(otherLanguage);
+      expect(cards[0]).toContain('docs/assets/logo-mark.svg');
+      for(const [index,stem] of images.entries()){
+        const image=cards[index].match(new RegExp('<img\\b[^>]*src="docs/assets/readme/'+lang+'/'+stem+'\\.webp"[^>]*>'))?.[0];
+        expect(image).toBeDefined();
+        expect(image).toMatch(/width="920"/);
+        expect(image).toMatch(/alt="[^"]+"/);
+      }
+      expect(source).not.toContain('docs/design-lab/');
     } else {
       const localScript = '<script src="starters.js" defer></script>';
       if (page === 'docs/product/index.html') expect(source).toContain(localScript);

@@ -1,198 +1,146 @@
-[English](README.md) | [简体中文](README.zh-CN.md)
-
 <div align="center">
-  <img src="docs/assets/logo-mark.svg" width="72" height="72" alt="Capsule emblem">
-  <h1>Capsule</h1>
-  <p><strong><code>docker commit</code> for Stateful AI Agents — Skills are written; Capsules are lived.</strong></p>
-  <p>Seal any live <strong>Claude Code</strong>, <strong>Codex CLI</strong>, <strong>DeepSeek Harness</strong>, or <strong>Pi</strong> session—including conversation history, tool trajectories, active skills, and uncommitted Git work—into a content-addressed <strong><code>.capsule</code></strong>. Open it on another machine, eject into another harness when rate-limited, or attach it to a teammate's repository with <strong>0 LLM tokens</strong>. Every archive is SHA-256 Merkle-verified and audited locally before sharing.</p>
-  <p><code>npm i -g agent-capsule</code> · <code>0 LLM Tokens</code> · <code>4 Harnesses · 16 Routes</code> · <code>CAPSULE1 / Gear-CDC</code> · <a href="LICENSE">MIT</a></p>
-  <p><a href="docs/product/index.html">Capsule Hub</a> · <a href="docs/MIGRATION-MATRIX.md">Capability Matrix</a> · <a href="docs/REGISTRY-PROTOCOL-V1.md">Registry &amp; Bundle Spec</a> · <a href="docs/BUILTIN-TOOL-DIALECTS.md">Tool-Dialect Compiler</a></p>
+  <p><a href="README.zh-CN.md">简体中文</a> · English</p>
+  <img src="docs/assets/logo-mark.svg" width="64" height="64" alt="Agent Capsule">
+  <h1>Let Your Agent Flow Freely Across Any Harness!</h1>
+  <p>Carry your conversation and half-finished work across DeepSeek Harness, Codex, Pi, and devices.</p>
+  <p>
+    <a href="package.json"><img src="docs/assets/readme/package.svg" alt="agent-capsule package"></a>
+    <a href="LICENSE"><img src="docs/assets/readme/license.svg" alt="MIT license"></a>
+    <a href="docs/MIGRATION-MATRIX.md"><img src="docs/assets/readme/harnesses.svg" alt="Supported harnesses: Codex, DSH and Pi"></a>
+  </p>
+  <img src="docs/assets/readme/en/hero-v3.webp" width="920" alt="The same dataset conversation open across desktop tools and a mobile client">
 </div>
 
-<p align="center">
-  <img src="docs/assets/diagrams/capsule-hero-concept.svg" width="1080" alt="An Agent Inside a Capsule — Go Anywhere across Claude Code, Codex CLI, DeepSeek Harness, and Pi">
-</p>
+<br>
 
-<p align="center"><picture>
-  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-hero-relay-compact.svg">
-  <img src="docs/assets/demos/demo-hero-relay.svg" width="840" alt="Claude Code HTTP 429 rate-limit emergency relay into Codex CLI, Pi, and DeepSeek Harness via cap eject">
-</picture></p>
+<div align="center">
+  <h2>With Capsule, You’re Never Tied to One Machine</h2>
+  <p>Your agent goes where you go. Close your laptop, join your friends, and pick up the pipeline from its last checkpoint.</p>
+  <img src="docs/assets/readme/en/scene-1-mobility.webp" width="920" alt="Yao leaves for barbecue as her dataset pipeline resumes on the server and she checks it from her phone">
+</div>
 
----
+<br>
 
-## From `SKILL.md` to `.capsule`
+<div align="center">
+  <h2>Escape a Stubborn Model</h2>
+  <p>When a model gets stuck, take the conversation and everything you’ve taught it to a harness that works better for you.</p>
+  <img src="docs/assets/readme/en/scene-2-escape.webp" width="920" alt="Yao helps Du move a systems-security discussion from Codex to DeepSeek Harness, where it picks up at his last question">
+</div>
 
-A `SKILL.md` file is like a `Dockerfile`: it authors static instructions for a cold session. A **`.capsule`** is like `docker commit`: it seals a **warmed-up agent** after 50 turns of real debugging, human steering, ruled-out dead ends, active skills, and dirty Git state—ready to `open`, `eject`, or `fork` in milliseconds with zero model calls.
+<br>
 
-<p align="center">
-  <img src="docs/assets/diagrams/skill-vs-capsule.svg" width="1080" alt="SKILL.md (= Dockerfile) vs WORKFLOW.capsule (= docker commit)">
-</p>
-
-| Dimension | Static Skill (`SKILL.md`) | Raw Chat Dump | Capsule (`.capsule`) |
-|---|---|---|---|
-| **Analogy** | `Dockerfile` (cold recipe) | Terminal scrollback log | `docker commit` + `git push` |
-| **Lived context & feedback** | Must be hand-encoded into prompts | Unstructured text; loses tool pairing | Ordered turns, paired tool calls/results & active skills |
-| **Cross-harness continuation** | Manual setup per agent CLI | Manual copy-paste & re-prompting | Deterministic AST compiler across 16 harness routes |
-| **Git index & dirty worktree** | Not included | Not included | Exact `HEAD`, staged index & uncommitted files (or `--attach`) |
-| **Migration LLM cost** | 0 to copy; burns warm-up tokens | Summarization burns tokens & drops detail | **0 LLM calls, 0 tokens** |
-| **Secret & draft protection** | Manual file selection | Manual redaction | Turn slicing (`distill`), `.capsuleignore` & `audit-share` |
+<div align="center">
+  <h2>Pass On Your Craft!</h2>
+  <p>“Could I borrow your agent?” Give a teammate a Skill that grows with every correction, example, and conversation.</p>
+  <img src="docs/assets/readme/en/scene-3-mentor.webp" width="920" alt="Du shares his original pipeline skill and the conversations that refined it with Zou">
+</div>
 
 ---
 
-## 30-Second Quickstart
+## What is Agent Capsule?
 
-Install **`agent-capsule`** globally with Node.js 22+ or Bun 1.4+ (exposes both **`capsule`** and the 3-letter **`cap`** alias, plus backward-compatible `agent-go` / `agenti`):
+Agent Capsule packages a working session and its project state into a portable image, a **`.capsule`**. It captures the saved conversation, tool history, selected workspace files, and skills behind the next turn.
+
+- **Continue on another machine.** Pack the session on your laptop and open it on a workstation or server. A pipeline with saved checkpoints can resume there, and you can follow the work from a mobile client.
+- **Switch harnesses mid-task.** When you hit a rate limit or want another model’s take, carry over the conversation, uncommitted edits, and decisions you’ve already made. The migration itself uses **zero model tokens**.
+- **Share an agent like a file.** Send a teammate or student the turns and skills that taught your agent how you work. They can attach the capsule to their own project and build on it.
+
+**Current support.** The primary harnesses are **Codex, DeepSeek Harness (DSH), and Pi**. Full **Claude Code** support is coming soon. The capability matrix records the versions and routes tested. [Capability matrix](docs/MIGRATION-MATRIX.md)
+
+## Why Agent Capsule?
+
+After `SKILL.md`, what form should an agent take if it is going to accumulate experience and keep evolving?
+
+Writing a good static Skill from scratch is hard. Adapting someone else’s Skill to your own work can be harder. Think about how you actually teach an agent. You open a session, perhaps with an existing Skill, and give it a real task. You supply missing context, correct a bad assumption, show it what a good result looks like, and try again. Fifty turns later, it knows why you rejected the first design and which details you care about in the next one.
+
+**We believe that a session inside a harness, shaped over time around a specific task through conversation and human feedback, is the real Agent.** Like a Skill, that session embodies your judgment, constraints, and taste. Its history also holds the examples and corrections that give a rule its meaning. Those are difficult to capture in a hand-written instruction or an automatic summary. They keep changing as the work progresses.
+
+If `SKILL.md` is a `Dockerfile`, then a **`.capsule` is the session’s container image**. Think of `docker commit` at the moment the agent has learned how you work. Its conversation, tools, skills, and workspace can now travel together. The same agent can move across harnesses, be distributed across devices, and be cultivated by one person for many others to use. Each recipient can keep talking to it, correct it, and take it in a new direction.
+
+**Perhaps Agent Capsule is what a Skill was meant to become.**
+
+## Installation & Quickstart
+
+### Start in your chat
+
+Use the `agent-capsule-1.0.0.tgz` archive. You can create it from a checkout using the steps under [Building from Source](#building-from-source).
+
+1. **DSH Desktop:** open **Plugins → Add Plugin**, enter the absolute path to the archive, and enable Capsule in the **desktop** profile. **Pi:** from the directory containing the archive, run `pi install ./agent-capsule-1.0.0.tgz` and restart Pi.
+2. In the receiving chat, type `/cap` to list recent completed conversations. Then type `/cap grab 1` to continue the first one. DSH adds it to the project’s sidebar. Pi switches to the imported session.
+3. Type `/cap setup` once to enable the companion Skill in Codex. In a Codex chat, ask **“$cap, move this conversation and workspace to DeepSeek Harness.”** In DSH or Pi, `/cap export my-agent` writes an audited share copy to `~/Desktop/my-agent.capsule`.
+
+### Use the CLI
+
+With Node.js 22 or later and npm, install the same archive from its directory. This installs both `cap` and `capsule`. For a CLI-only setup, `cap setup` installs the chat Skill.
 
 ```sh
-npm i -g agent-capsule
+npm install -g ./agent-capsule-1.0.0.tgz
 ```
 
-### Switch desktop apps in the same project
+From your project directory, list its sessions, including those from linked Git worktrees, then hand the most recent completed session to DSH. Open the project in DSH Desktop to find the imported conversation.
 
-Install Capsule once in the receiving DSH Desktop profile with its bundled DSH executable, then reopen the app.
-
-```sh
-dsh plugin --profile desktop add agent-capsule
-```
-
-Finish the current turn in Codex Desktop. In a terminal at the project root:
-
+<!-- quickstart:begin -->
 ```sh
 cap sessions
 cap eject --to dsh
 ```
-
-With that folder open in DeepSeek Harness Desktop, the session appears in the left sidebar under the first human prompt. Select it to continue. The CLI prints the session ID and `registered` after the plugin publishes the update. If Desktop is closed, the receipt reads `queued` until the plugin handles the import on startup.
-
-For a separate checkpoint, run `cap pack` followed by `cap open --to dsh`. Use `cap pack --pick 1` to choose a numbered session or pass an ID prefix. The list includes linked Git worktrees, message previews and reasons for skipped sessions. In-place handoff keeps the current files. Check the displayed checkout when switching from a linked worktree with different edits.
-
-Use `cap switch --to pi`, `cap switch --to codex` or `cap switch --to claude` for other receivers. Use `cap open --to pi --into ../continued` for a fresh directory with project files at its root. Use `cap open --to pi --isolated-state` to keep the session and workspace in a private recovery directory. Pass `--json` for machine-readable results.
-
-Installing from a local release tarball works identically (`npm i -g ./agent-capsule-1.0.0.tgz` or `bun add -g ./agent-capsule-1.0.0.tgz`). Run `cap doctor` at any time to verify your local store (`${CAPSULE_HOME:-~/.capsule}/store`) and runtime health. To export a single-file `.capsule` directly, pass `-o`:
-
-```sh
-cap pack -o my-work.capsule
-cap open my-work.capsule --to pi
-```
-
-### 10-Second Try from Capsule Hub
-
-Mount a pre-warmed **Starter Capsule**—complete with worked teaching turns, active `SKILL.md`, and zero-clobber conflict protection—onto an existing folder in one command:
-
-```sh
-python3 -m http.server 8000 --bind 127.0.0.1 --directory docs/product
-cap open http://127.0.0.1:8000/hub/systems-paper-reviewer.capsule --attach ./my-paper --to claude
-```
-
-Starter Capsules included in [Capsule Hub](docs/product/index.html#starters): `systems-paper-reviewer.capsule`, `tdd-bug-hunter.capsule`, and `safe-refactor-architect.capsule`. [Static Hub specification](docs/STATIC-HUB.md)
-
-### Native `/capsule` & `/cap` Slash Commands
-
-Install the native plugin inside **Pi** or **DeepSeek Harness** to checkpoint, inspect, or eject without leaving the agent TUI (`/go` remains supported as a silent alias):
-
-```sh
-pi install "$PWD"
-dsh plugin --profile tui add "$PWD"
-```
-
-```text
-/cap plan
-/cap pack checkpoint
-/cap eject --to codex
-/cap status
-```
-
-### Run Offline Without a Model Account
-
-Execute this self-contained block from a checkout or extracted package root. It synthesizes a completed Codex 0.135.0 rollout, packs it, forks an experiment, ejects into Pi, distills a clean `.capsule` excluding private notes, and attaches it onto a separate manuscript for DeepSeek Harness:
-
-<!-- quickstart:begin -->
-```sh
-DEMO="$(mktemp -d "${TMPDIR:-/tmp}/capsule.XXXXXX")"
-bun examples/quickstart/setup.ts "$DEMO"
-cap pack checkpoint --harness codex --session "$DEMO/rollout.jsonl" --workspace "$DEMO/project" --store "$DEMO/store"
-cap open checkpoint --store "$DEMO/store" --into "$DEMO/restored" --to codex
-cap fork checkpoint --store "$DEMO/store" --ref experiment
-cap eject experiment --store "$DEMO/store" --to "$DEMO/peer" --into "$DEMO/pi" --target pi
-cap distill checkpoint --store "$DEMO/store" --ref review --turns 1 --workspace-mode skeleton -o "$DEMO/review.capsule"
-cap open "$DEMO/review.capsule" --store "$DEMO/peer" --attach "$DEMO/paper" --to dsh --on-conflict fail
-```
 <!-- quickstart:end -->
 
----
+To carry a private snapshot to another machine, run `cap pack -o ../reviewer.capsule`, copy the archive, then run `cap open ../reviewer.capsule --attach . --to pi` from the receiving project, with the archive in its parent directory. To try the full flow without a model account, use the [offline walkthrough](examples/quickstart/README.md).
 
-## Three Killer Workflows
+## Risk Notice & Disclaimer
 
-### 1. Rate-Limit Failover Across 4 Harnesses
-
-When **Claude Code** hits `HTTP 429` mid-patch with dirty files in your Git tree, `cap eject --to codex` captures the verified unanswered request, uncommitted edits, and active instructions, compiling them into a native **Codex CLI**, **Pi**, or **DeepSeek Harness** session with **0 migration tokens**. Each receiving harness executes its own native tools (`apply_patch`, `edit`/`write`, `bash`) on the next turn. [Terminal transcript](docs/assets/demos/README.md#capsule-hero-relay) · [Tri-harness relay report](docs/reports/tri-harness-relay.md)
-
-### 2. Sub-Second Cross-Device Sync
-
-Close your laptop and push only missing SHA-256 chunks over HTTP or SSH (`ssh://user@host/abs/store`). On a **1 GiB** workspace with **5,000 files** and **256 turns**, the SQLite stat-cache + Gear-CDC engine completes an unchanged `cap save` + `cap push` in **127 ms** on Apple Silicon (`293 ms` macOS x64, `212 ms` Linux x64) and a 1-file + 2-turn delta in **353 ms** (`0 B` of the 1 GiB file re-read).
+- **Independent project.** Agent Capsule is a community project independent of OpenAI, DeepSeek, Anthropic, and Pi. Those teams do not endorse it. A host update can change its on-disk session format.
+- **Check what you share.** Conversation turns, tool output, and workspace snapshots can include private drafts, source code, paths, or credentials. Keep the full capsule private. To share a lesson, select the teaching turns with `distill`, omit private files, and review the resulting archive and audit report. For example, if the first turn contains the lesson you intend to share:
 
 ```sh
-cap push checkpoint --store "$DEMO/store" --to "$REGISTRY" --ref checkpoint
-cap pull checkpoint --from "$REGISTRY" --store "$DEMO/received" --ref checkpoint
-cap open checkpoint --store "$DEMO/received" --into "$DEMO/desk" --to pi
+cap pack mentor
+cap distill mentor --turns 1 --workspace-mode none --public -o ../lesson.capsule
+cap audit-share ../lesson.capsule
 ```
 
-<p align="center"><picture>
-  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-hot-sync-compact.svg">
-  <img src="docs/assets/demos/demo-hot-sync.svg" width="840" alt="1 GiB workspace sub-second cap save and cap push with warm stat-cache">
-</picture></p>
+- **Protect the receiving workspace.** Attaching a capsule stops on file conflicts by default. Before importing into an important repository, check `git status` and commit or back up your work, including untracked files. The software is provided “as is” under the MIT license. [Sharing and conflict handling](docs/WORKFLOW-SHARING.md)
 
-[Terminal transcript](docs/assets/demos/README.md#capsule-hot-sync) · [Registry, SSH & `.capsule` framing](docs/REGISTRY-PROTOCOL-V1.md)
+## Building from Source
 
-### 3. Mentor-to-Student `.capsule` Distillation
-
-Slice out only the turns where you calibrated an agent's engineering or writing taste (`--turns 1-2`), strip private manuscripts via `--workspace-mode skeleton`, verify zero leaks with `cap audit-share`, and ship a single `teaching.capsule` file (8-byte magic `CAPSULE1`; legacy `.agb` remains readable). Your student or teammate mounts it onto their own repo with `cap open teaching.capsule --attach ./my-paper`:
+From the root of a checkout, use Bun 1.4 or later. The repository ships its compiled CLI and native plugin entry points. To type-check the project, run core tests inside the OS sandbox, and build a local installable archive:
 
 ```sh
-cap distill checkpoint --store "$DEMO/store" --ref teaching --turns 1 --workspace-mode skeleton -o "$DEMO/teaching.capsule"
-cap audit-share "$DEMO/teaching.capsule"
-cap open "$DEMO/teaching.capsule" --store "$DEMO/peer" --attach "$DEMO/paper" --to pi --on-conflict fail
+bun install --frozen-lockfile
+bun run check
+bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
+npm pack --ignore-scripts
 ```
 
-<p align="center"><picture>
-  <source media="(max-width:552px)" srcset="docs/assets/demos/demo-mentor-capsule-compact.svg">
-  <img src="docs/assets/demos/demo-mentor-capsule.svg" width="840" alt="Distilling turns into review.capsule, auditing with 0 findings, and opening with --attach">
-</picture></p>
+This produces `agent-capsule-1.0.0.tgz` without a host source checkout. Maintainers who change the bundled host integrations also rebuild `lib/` with `bun run build`. Set `AGENT_GO_PI_RUNTIME` and `AGENT_GO_DSH_RUNTIME` to clean Pi and DSH source checkouts at the pinned revisions. The release workflow shows the checkout, sandboxed build, and byte comparison. [Pinned revisions](src/projection-sources.ts) · [Release workflow](.github/workflows/release.yml)
 
-[Terminal transcript](docs/assets/demos/README.md#capsule-mentor-distill) · [Distillation, audit & safe attach](docs/WORKFLOW-SHARING.md)
+## Repository Structure
 
----
+| Directory | Contents |
+| --- | --- |
+| `.github/` | Continuous integration, Pages, and release workflows |
+| `benchmark/` | Context-Bench tasks, migration scenarios, and capability evidence |
+| `docs/` | Technical reports, protocol specifications, Capsule Hub, and illustrations |
+| `examples/` | An offline quickstart and starter agent workflows |
+| `integrations/` | Native DSH and Pi chat integrations |
+| `lib/` | Prebuilt CLI, workers, projectors, and native extension entry points |
+| `scripts/` | Build, sandbox, verification, and release tools |
+| `skills/` | The Capsule chat Skill and its self-capture instructions |
+| `src/` | Image storage, session discovery, host translation, sharing, and recovery |
+| `test/` | Engine, CLI, native integration, and documentation regression tests |
 
-## Systems Architecture
+## Contributing
 
-<p align="center">
-  <img src="docs/assets/diagrams/architecture-overview.svg" width="1080" alt="Inside a Capsule: SHA-256 Merkle CAS graph and 4x4 tool-dialect compiler">
-</p>
+Issues, harness adapters, bug fixes, and documentation improvements are welcome. For a bug report, include the host version, your OS, and the steps that reproduced the problem. Run `cap doctor` to check the local environment, and redact personal paths and private conversations before sharing diagnostics.
 
-1. **Prompt-View Equivalence & Dual Session Plane.** Every Capsule stores both the lossless native session log (preserving host-specific branches, compactions, and metadata for same-harness open) and a canonical Prompt-View IR. Equivalence is verified at the exact outbound HTTP provider payload after workspace path rebinding. [Pi](docs/reports/pi-migration.md) · [DSH](docs/reports/dsh-migration.md) · [Codex CLI](docs/reports/codex-migration.md)
-2. **Gear-CDC Streaming & Source Stat Cache.** Files stream through a content-defined Gear rolling-hash chunker into a zstd-compressed SHA-256 CAS, bounding peak process-tree RSS to **~225 MiB** even on a 1 GiB high-entropy file and 2,000-turn (`410.6 MB`) session log. Racy-safe `(ino, size, mtimeNs, ctimeNs)` indexing skips unchanged payloads completely. [Streaming engine](docs/STREAMING-ENGINE.md)
-3. **4×4 Tool-Dialect & Signed-Thinking Compiler.** Translates historical tool calls and paired outputs deterministically across **Claude Code**, **Codex CLI**, **DeepSeek Harness**, and **Pi** (`apply_patch` ↔ `Edit`/`Write`/`bash`, `exec_command` ↔ `Bash`), while preserving opaque cryptographic thinking signatures on native replay and cleanly stripping/adapting them across foreign providers. [Tool-dialect specification](docs/BUILTIN-TOOL-DIALECTS.md)
-4. **Explicit Workspace Policy & Rebuild Contracts.** `.capsuleignore` and `.capsule-policy.json` (plus `.agentgo*` fallbacks) classify paths as `keep`, `rebuild`, `reference`, or `omit`, with chunk-boundary credential scrubbing and explicit hash-verified `cap rebuild --sandbox`. [Workspace policy](docs/WORKSPACE-POLICY.md)
-5. **`srt` OS Sandbox & Share Audit.** Untrusted rebuilds and verification suites execute inside OS-enforced Seatbelt / bubblewrap (`@anthropic-ai/sandbox-runtime`) with default-deny network and host-write policies. `cap audit-share` scans the full reachable Merkle closure before public export.
+Before opening a pull request, run the type check and the sandboxed tests relevant to your change. If you have taught an agent a reusable workflow, such as paper reviewing or test-driven debugging, you can propose an audited example for Capsule Hub. [Starter agents](examples/starter-agents) · [Capsule Hub](docs/product/index.html)
 
----
+## License & Scope
 
-## Verified Numbers & Capability Matrix
+The core engine, plugins, and original documentation and illustrations are distributed under the [MIT License](LICENSE). Selected Letta Context-Bench questions and synthetic data retain their upstream Apache-2.0 license. [Benchmark attribution](benchmark/NOTICE.md) · [Benchmark license](benchmark/context-bench/LICENSE)
 
-<p align="center">
-  <img src="docs/assets/diagrams/benchmark-highlights.svg" width="1080" alt="Capsule verified performance, memory ceiling, and 4-harness matrix">
-</p>
+Third-party product names belong to their respective owners and identify compatible software.
 
-| Benchmark / Dimension | Verified Result & Hardware Scope |
-|---|---|
-| **4-Harness Coding Matrix** | **160 / 160 Replay** (10 tasks × 16 ordered pairs across Claude Code, Codex CLI, DSH, Pi) + **12 / 12 Live** paid API continuations (28/28 schema-valid first-batch tool calls). [Receipts](benchmark/capabilities/four-harness-coding.json) |
-| **1 GiB Hot Sync (`save + push`)** | 1 GiB high-entropy file + 5,000 files + 256 turns: **127 ms** unchanged / **353 ms** (+2 turns) on `macOS arm64`; **293 ms** / **763 ms** on `macOS x64`; **212 ms** / **499 ms** on `Linux x64`; **0 B** large-file re-read. [Receipts](benchmark/capabilities/warm-trials.json) |
-| **Migration Token Cost** | **0 LLM calls, 0 tokens** across `pack`/`save`, `open`/`load`, `fork`, `eject`/`migrate`, `sync`, `distill`, `push`, `pull`, and `clone`. |
-| **Incremental Wire Delta** | **19,540 B** (6 CAS objects; **20,184 B** total HTTP bodies) after appending 2 turns to a 64 MiB + 128-turn checkpoint; **0 B** on idempotent repeat. [Receipts](benchmark/capabilities/distribution-registry.json) |
-| **Streaming RSS Ceiling** | **224.95 MiB** peak sampled process-tree RSS (25 ms interval, 768 MiB watchdog) on 1 GiB high-entropy data + 2,000 turns (`410.6 MB` JSONL). [Receipts](benchmark/capabilities/streaming-pressure.json) |
-| **Cross-OS & Cross-Arch** | **36 / 36** `macOS ↔ Linux` native tool continuations over `.capsule`/`.agb`, HTTP Registry, and SSH, plus physical `darwin-arm64` & `x64 ↔ arm64` CAS interoperability. [Cross-OS report](docs/reports/cross-os-heterogeneous.md) |
-| **Mentor Taste Preservation** | **4 / 4** receiver requests retained all 3 taught rules; **3 / 4** migrated runs followed every rule on the first edit. [Adherence study](docs/reports/mentor-adherence.md) |
+## Acknowledgments
 
-See the complete, SHA-256-bound evidence table in **[`docs/MIGRATION-MATRIX.md`](docs/MIGRATION-MATRIX.md)** ([Context-Bench suite](benchmark/README.md) · [Office & Personal AI workflows](docs/reports/office-and-personal.md)).
-
-Capsule (`agent-capsule`) is [MIT licensed](LICENSE). Vendored Context-Bench evaluation tasks retain their [Apache-2.0 attribution](benchmark/NOTICE.md).
+Thank you to the DeepSeek Harness, Pi, Codex, and Claude Code teams for building the tools these sessions live in, and to the colleagues and students who tested handoffs against their everyday work.
