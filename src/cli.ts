@@ -39,16 +39,16 @@ capsule sessions [--json] [--workspace DIR] [--harness pi|dsh|codex|claude]
 capsule recent [--json]
 capsule grab PROJECT|FILE.capsule|URL --to HARNESS [--pick ID]
 capsule setup [--skills] [--dsh-desktop] [--pi] [--json]
-capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
+capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
 capsule open [IMAGE|FILE.capsule|HTTP_HUB_URL] [--here | --in-place | --isolated-state] [--json] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
 capsule switch [IMAGE] --to pi|dsh|codex|claude [--here | --into DIR]
 capsule eject [IMAGE] [--isolated-state] [--json] --to pi|dsh|codex|claude [--into DIR] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
 capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target pi|dsh|codex|claude] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
-capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache]
+capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--include-ephemeral] [--strict-symlinks]
 capsule load IMAGE [--to pi|dsh|codex|claude] [--into DIR]
 capsule migrate [IMAGE] --to pi|dsh|codex|claude [--into DIR]
-capsule plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR]
-capsule save --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...]
+capsule plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR] [--include-ephemeral] [--strict-symlinks]
+capsule save --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
 capsule load IMAGE --store DIR --into DIR [--target pi|dsh|codex|claude] [--target-tools NAMES] [--no-tool-rewrite]
 capsule fork IMAGE [--store DIR] [--ref NAME]
 capsule serve [--store DIR] [--host 127.0.0.1] [--port 8787]
@@ -93,7 +93,7 @@ try {
     if (major < 1 || (major === 1 && minor < 4)) throw new Error('Capsule requires Bun >=1.4');
   }
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
-  for(const key of ['skills','dsh-desktop','pi','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
+  for(const key of ['skills','dsh-desktop','pi','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
   for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id']) {
@@ -173,6 +173,7 @@ try {
     throw new Error('--verify-all and --no-stat-cache apply to capture or plan --estimate-cas');
   }
   const statCache = !forceScan;
+  const capturePolicy = {includeEphemeral: Boolean(values['include-ephemeral']), strictSymlinks: Boolean(values['strict-symlinks'])};
   const shareOptions={public:!!values.public,denyTerms:optional('deny-terms')?readDenyTerms(required('deny-terms')):undefined};
   const mode=optional('workspace-mode') as WorkspaceMode|undefined;
   if(mode&&!['full','skeleton','none'].includes(mode))throw new Error('Invalid workspace mode');
@@ -188,7 +189,7 @@ try {
     process.exit(0);
   }
   if (command === 'plan') {
-    console.log(JSON.stringify(planWorkspace({ workspace: project(), resources: optional('resources'),
+    console.log(JSON.stringify(planWorkspace({ ...capturePolicy, workspace: project(), resources: optional('resources'),
       estimateCAS:!!values['estimate-cas'],store:resolveStorePath(optional('store')),statCache,
       ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }), null, 2));
     process.exit(0);
@@ -256,7 +257,7 @@ try {
     const ref = positionalRef ?? optional('ref') ?? workspaceReference(requestedWorkspace);
     assertDistributionRef(ref);
     return {
-      harness:selectedHarness, verifySelection, workspaceAlias, activeCaller, statCache, workspaceMode:mode, include, runtime:optional('runtime'), session:resolve(session),
+      ...capturePolicy, harness:selectedHarness, verifySelection, workspaceAlias, activeCaller, statCache, workspaceMode:mode, include, runtime:optional('runtime'), session:resolve(session),
       workspace, resources:optional('resources'), ref, parent:optional('parent'), view:optional('view'), leaf:optional('leaf'),
     };
   };
@@ -264,9 +265,9 @@ try {
   const here=!!(values.here||values['in-place']);
   if(here && (values.into||values.attach||values['isolated-state']))throw new Error('--here needs a live in-place restore');
   if((here||values['isolated-state'])&&!['open','load','eject'].includes(command))throw new Error('Desktop restore options apply to open, load, eject and switch');
-  const restore=(id:string,target:Harness|undefined,legacyDirectory:string)=>{
+  const restore=(id:string,target:Harness|undefined,legacyDirectory:string,boundWorkspace?:string)=>{
     if(values['isolated-state'] || command==='migrate')return load(store,id,legacyDirectory,target,loadOptions);
-    return desktopRestore(store,id,target,project(),optional('into'),here||command==='eject',loadOptions);
+    return desktopRestore(store,id,target,boundWorkspace ?? project(),optional('into'),here||command==='eject',loadOptions);
   };
   let result: unknown;
   switch (command) {
@@ -461,8 +462,19 @@ try {
         : (!values.to && !values.into && !values.from && ['pi','dsh','codex','claude'].includes(optional('target') ?? '') ? harness('target') : undefined);
       if (quickTarget) {
         if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
-        const id = argument ?? save(store,await capture()).image;
-        const restored = await restore(id,quickTarget,optional('into') ?? restoreDestination(id));
+        let id=argument, boundWorkspace:string|undefined;
+        if (!id) {
+          const options=await capture();
+          if (command==='eject' && !values.into && !values['isolated-state']) {
+            boundWorkspace=options.workspace;
+            options.localHandoff=true;
+            options.statCache=false;
+            options.workspaceMode='none';
+            options.ref=optional('ref');
+          }
+          id=save(store,options).image;
+        }
+        const restored = await restore(id,quickTarget,optional('into') ?? restoreDestination(id),boundWorkspace);
         result = {image:restored.image, restored, resume:resumeCommand(restored,restored.image,store.root)};
         break;
       }
@@ -495,11 +507,13 @@ try {
     default: throw new Error(`Unknown command ${command}`);
   }
   if(process.stdout.isTTY&&!values.json&&['pack','open','load','eject'].includes(command)){
-    const output=result as {ref?:string;image:string;source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
+    const output=result as {ref?:string;image:string;report?:{skippedExternalSymlinks?:string[]};source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
     if(command==='pack'){
       console.log('✓ Packed capsule  '+(output.ref??output.image));
       if(output.source)console.log('  '+output.source.harness+' '+(output.source.version??'')+' · '+output.source.workspace);
       if(output.archive)console.log('  '+output.archive);
+      const skipped=output.report?.skippedExternalSymlinks;
+      if(skipped?.length)console.log('  Skipped '+skipped.length+' external symlink(s), e.g. '+JSON.stringify(skipped[0]));
       console.log('→ Continue with cap open '+shellWord(output.ref??output.image)+' --to <harness>');
     }else{
       const recovery=output.restored??result as ReturnType<typeof load>;

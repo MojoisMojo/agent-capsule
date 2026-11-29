@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync, symlinkSync, truncateSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { withBundle } from '../src/bundle-view.ts';
@@ -82,6 +82,38 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
 
   const archive = join(desktop, 'paper-reviewer.capsule');
   await command('/cap export paper-reviewer');
+  const cache=join(source,'fc-deltabox-probe','.venv'),bin=join(cache,'bin');
+  mkdirSync(bin,{recursive:true});
+  symlinkSync('/usr/bin/true',join(bin,'python'));
+  for(let n=0;n<2000;n++)writeFileSync(join(cache,'cached-'+n),'unused');
+  const large=join(cache,'cache.bin');
+  writeFileSync(large,'');truncateSync(large,256*1024*1024);
+  const fixture=join(source,'.agents','skills','review-fixture');
+  mkdirSync(fixture,{recursive:true});
+  writeFileSync(join(fixture,'SKILL.md'),'# Reviewer resources\nReview the public reference notes.\n');
+  const external='.agents/skills/review-fixture/interpreter';
+  symlinkSync('/usr/bin/true',join(source,external));
+  // A kept resource exercises real CAS, audit and archive I/O after the venv
+  // is pruned. Timers in the installed Pi host must run throughout that work.
+  writeFileSync(join(fixture,'examples.txt'),'Public review example.\n'.repeat(512*1024));
+  const noticeStart=notifications.length;
+  const started=performance.now(),ticks=[started];
+  const ticker=setInterval(()=>ticks.push(performance.now()),10);
+  let exported:string;
+  try{exported=await command('/cap export paper-bulk');}finally{clearInterval(ticker);}
+  ticks.push(performance.now());
+  const elapsed=ticks.at(-1)!-started;
+  const maxGap=Math.max(...ticks.slice(1).map((value,i)=>value-ticks[i]));
+  assert.match(notifications[noticeStart].message,/Exporting capsule/);
+  assert.match(exported,/Skipped \d+ external symlink/);
+  assert(exported.includes(external),exported);
+  assert(ticks.length>4 && maxGap<Math.max(150,elapsed/2),JSON.stringify({elapsed,maxGap,ticks:ticks.length}));
+  console.log(JSON.stringify({exportMs:Math.round(elapsed),maxTimerGapMs:Math.round(maxGap),ticks:ticks.length}));
+  assert(existsSync(join(desktop,'paper-bulk.capsule')));
+  const strict=await command('/cap export strict --strict-symlinks',false);
+  assert.match(strict,/Remove --strict-symlinks/);
+  assert(!existsSync(join(desktop,'strict.capsule')));
+  rmSync(cache,{recursive:true});rmSync(fixture,{recursive:true});
   await withBundle(archive, undefined, (store, id) => {
     const report = auditShare(store, id);
     assert(report.passed, JSON.stringify(report.findings));

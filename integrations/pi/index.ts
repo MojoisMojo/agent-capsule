@@ -1,15 +1,13 @@
-import {desktopRestore} from '../../src/desktop-restore.ts';
-import {ChatSelections,exportChat,grab,grabText} from '../../src/chat-pull.ts';
-import {setupCapsule,setupText} from '../../src/host-setup.ts';
+import {retainHostIO,hostIO,hostRequest,saveInHostWorker,skippedLinks,hostCommandError} from '../host-io.ts';
+import {ChatSelections,grabText} from '../../src/chat-pull.ts';
 import {restoreDestination,resumeCommand,storeDirectory} from '../../src/cli-paths.ts';
 import {parseArgs} from 'node:util';
-import {workflowFlags,workflowHelp,workflowSettings,runWorkflowCommand} from '../workflow.ts';
-import {nativeSSHTransfer} from '../../src/ssh.ts';
+import {workflowFlags,workflowHelp,workflowSettings} from '../workflow.ts';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { convertToLlm, VERSION, type ExtensionAPI, type ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
-import { Store, fork, load, planWorkspace, saveCaptureRecords, sync } from '../../src/index.ts';
+import { Store } from '../../src/index.ts';
 import type { CaptureRecords } from '../../src/image.ts';
 import type { Json, RecordValue } from '../../src/types.ts';
 import {inspectPiEntry} from '../../src/pi-view.ts';
@@ -130,35 +128,42 @@ async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<
 
 export default function agentCapsule(pi: ExtensionAPI): void {
   const selections=new ChatSelections();
+  let release:(()=>void)|undefined;
+  pi.on('session_start',()=>{release??=retainHostIO();});
+  pi.on('session_shutdown',()=>{release?.();release=undefined;});
   const handler = async (text: string, ctx: ExtensionCommandContext) => {
+      release??=retainHostIO();
+      let operation='command';
       try {
         const { args, values, store, resources, target, estimateCAS, rewriteBuiltins, availableTargetTools } = parse(text, ctx.cwd);
         const rawAction = args.shift() ?? 'recent';
+        operation=rawAction;
         const action = rawAction === 'pack' ? 'save' : rawAction === 'open' ? 'load' : rawAction === 'eject' ? 'migrate' : rawAction;
         const id=ctx.sessionManager.getSessionId();
         if(action==='recent'){
           requireArguments(args,0);
-          const list=await selections.recent('pi',id);
+          const list=await selections.recent('pi',id,hostIO.recent);
           ctx.ui.notify(list,'info');return;
         }
         if(action==='setup'){
           requireArguments(args,0);
-          ctx.ui.notify(setupText(setupCapsule()),'info');return;
+          ctx.ui.notify(await hostRequest('setup',[]),'info');return;
         }
         if(['grab','pull-workspace','import'].includes(action)){
           requireArguments(args,1);
           await ctx.waitForIdle();
           if(ctx.hasPendingMessages())throw new Error('Wait for queued messages before switching sessions.');
-          const result=await grab(store,args[0],'pi',ctx.cwd,{selected:selections.select(id,args[0]),currentId:id,availableTargetTools:pi.getActiveTools()});
+          const result=await hostIO.grab(store.root,args[0],'pi',ctx.cwd,{selected:selections.select(id,args[0]),currentId:id,availableTargetTools:pi.getActiveTools()});
           const continued=await ctx.switchSession(result.restored.session,{withSession:async fresh=>{fresh.ui.notify(grabText(result),'info');}});
           if(continued.cancelled)ctx.ui.notify('Switch cancelled. The imported session is available in /resume.','warning');
           return;
         }
         if(action==='export'){
           if(args.length>1)throw new Error('Usage: /cap export [filename]');
-          const saved=saveCaptureRecords(store,await capture(pi,ctx),{
-            session:ctx.sessionManager.getSessionFile()??'',workspace:ctx.cwd,workspaceMode:'skeleton'});
-          ctx.ui.notify(await exportChat(store,saved.image,ctx.cwd,args[0]),'info');return;
+          ctx.ui.notify('⏳ Exporting capsule…','info');
+          const saved=await saveInHostWorker(store,await capture(pi,ctx),{
+            session:ctx.sessionManager.getSessionFile()??'',workspace:ctx.cwd,workspaceMode:'skeleton',includeEphemeral:!!values['include-ephemeral'],strictSymlinks:!!values['strict-symlinks']});
+          ctx.ui.notify(await hostRequest('export',[store.root,saved.image,ctx.cwd,args[0]])+skippedLinks(saved.report.skippedExternalSymlinks),'info');return;
         }
         if (resources && !['save', 'fork', 'plan'].includes(action)) {
           throw new Error('--resources is supported by save, fork and plan.');
@@ -176,7 +181,8 @@ export default function agentCapsule(pi: ExtensionAPI): void {
           return {rewriteBuiltins,availableTargetTools:availableTargetTools??(selected==='pi'?active:undefined)};
         };
         const settings=workflowSettings(action,values,value=>directory(ctx.cwd,value));
-        const workflow=runWorkflowCommand(store,action,args,values,settings.save,value=>directory(ctx.cwd,value));
+        const workflow=['inspect','diff','audit-share','distill','store'].includes(action)
+          ? await hostRequest('workflow',[store.root,action,args,values,settings.save,ctx.cwd]) : undefined;
         if(workflow!==undefined){ctx.ui.notify(workflow,'info');return;}
         if (action === 'help') {
           requireArguments(args, 0);
@@ -185,24 +191,24 @@ export default function agentCapsule(pi: ExtensionAPI): void {
         }
         if (action === 'plan') {
           requireArguments(args, 0);
-          const plan = planWorkspace({workspace: ctx.cwd, resources, estimateCAS,statCache:settings.save.statCache, store:store.root});
+          const plan = await hostRequest('plan',[{includeEphemeral:settings.save.includeEphemeral,strictSymlinks:settings.save.strictSymlinks,workspace: ctx.cwd, resources, estimateCAS,statCache:settings.save.statCache, store:store.root}]);
           ctx.ui.notify(`Capsule file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${JSON.stringify(plan.estimatedAdditionalCAS, null, 2)}\n${plan.captureFileIO}`, 'info');
           return;
         }
         if (action === 'status') {
           requireArguments(args, 0);
-          const refs = join(store.root, 'refs');
-          const names = existsSync(refs) ? readdirSync(refs).filter(name => !name.endsWith('.lock') && !name.endsWith('.tmp')) : [];
-          ctx.ui.notify(`Session ${ctx.sessionManager.getSessionId()}\nWorkspace ${ctx.cwd}\nCapsule store ${store.root}\n${names.length ? names.map(name => `${name}  ${store.resolve(name).slice(0, 12)}`).join('\n') : 'No saved capsules yet. Use /cap pack.'}`, 'info');
+          const names = await hostRequest('status',[store.root]);
+          ctx.ui.notify(`Session ${ctx.sessionManager.getSessionId()}\nWorkspace ${ctx.cwd}\nCapsule store ${store.root}\n${names.length ? names.join('\n') : 'No saved capsules yet. Use /cap pack.'}`, 'info');
           return;
         }
         if (action === 'migrate' && target && args.length <= 1) {
-          const image = args[0] ?? saveCaptureRecords(store,await capture(pi,ctx),{
+          const image = args[0] ?? (await saveInHostWorker(store,await capture(pi,ctx),{
             session:ctx.sessionManager.getSessionFile() ?? '', workspace:ctx.cwd,statCache:settings.save.statCache,
-          }).image;
+            ...(rawAction==='eject'?{workspaceMode:'none' as const,localHandoff:true,statCache:false}:{}),
+          })).image;
           const restored = rawAction==='eject'
-            ? await desktopRestore(store,image,target,ctx.cwd,undefined,true,loadOptions(target))
-            : load(store,image,restoreDestination(image),target,loadOptions(target));
+            ? await hostRequest('eject',[store.root,image,target,ctx.cwd,loadOptions(target)])
+            : await hostRequest('load',[store.root,image,restoreDestination(image),target,loadOptions(target)]);
           ctx.ui.notify(`Ready for ${target}\n${resumeCommand(restored,restored.image,store.root)}`, 'info');
           return;
         }
@@ -212,17 +218,16 @@ export default function agentCapsule(pi: ExtensionAPI): void {
           if (action === 'fork' && store.readRef(args[0])) throw new Error('This saved name already exists. Choose a new fork name.');
           if (action === 'fork' && existsSync(directory(ctx.cwd, args[1]))) throw new Error('Choose a new destination directory.');
           const state = await capture(pi, ctx);
-          const saved = saveCaptureRecords(store, state, {
+          const saved = await saveInHostWorker(store, state, {
             session: ctx.sessionManager.getSessionFile() ?? '', workspace: ctx.cwd, resources,...settings.save,
             ...(action === 'save' ? { ref: args[0], parent: store.readRef(args[0]) ?? undefined } : {}),
           });
           if (action === 'save') {
-            ctx.ui.notify(`Saved ${args[0]}\n${saved.image}\n${saved.report.count} sensitive values removed.`, 'info');
+            ctx.ui.notify(`Saved ${args[0]}\n${saved.image}\n${saved.report.count} sensitive values removed.${skippedLinks(saved.report.skippedExternalSymlinks)}`, 'info');
             return;
           }
-          const image = fork(store, saved.image);
-          store.publish(args[0], image.image, null);
-          const restored = load(store, image.image, directory(ctx.cwd, args[1]), 'pi',loadOptions('pi'));
+          const image = await hostRequest('fork',[store.root,saved.image,args[0]]);
+          const restored = await hostRequest('load',[store.root,image.image,directory(ctx.cwd,args[1]),'pi',loadOptions('pi')]);
           const result = await ctx.switchSession(restored.session, {
             withSession: async fresh => { fresh.ui.notify(`Opened ${args[0]} in ${restored.workspace}`, 'info'); },
           });
@@ -233,42 +238,39 @@ export default function agentCapsule(pi: ExtensionAPI): void {
           requireArguments(args, settings.attach?1:2);
           await ctx.waitForIdle();
           if (ctx.hasPendingMessages()) throw new Error('Wait for queued messages to finish before loading.');
-          let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
-          const restored = load(store,args[0],settings.destination??directory(ctx.cwd,args[1]),'pi',{
-            ...loadOptions('pi'),attach:settings.attach,onConflict:settings.onConflict,onAttachRollback:(rollback,accept)=>{undo=rollback;commit=accept;},
+          await hostRequest('load',[store.root,args[0],settings.destination??directory(ctx.cwd,args[1]),'pi',{
+            ...loadOptions('pi'),attach:settings.attach,onConflict:settings.onConflict},true],{
+            activate:async restored=>{
+              const result=await ctx.switchSession(restored.session,{
+                withSession:async fresh=>{fresh.ui.notify(`Continued ${args[0]} in ${restored.workspace}${restored.platform.notice ? '\n'+restored.platform.notice : ''}`,'info');},
+              });
+              if(result.cancelled)ctx.ui.notify(settings.attach?'Session switch cancelled. Attach rolled back.':`Restored at ${restored.session}. Session switch was cancelled.`,'warning');
+              return !result.cancelled;
+            },
           });
-          try {
-            const result=await ctx.switchSession(restored.session,{
-              withSession:async fresh=>{fresh.ui.notify(`Continued ${args[0]} in ${restored.workspace}${restored.platform.notice ? '\n'+restored.platform.notice : ''}`,'info');},
-            });
-            if(result.cancelled){
-              undo?.();
-              ctx.ui.notify(undo?'Session switch cancelled. Attach rolled back.':`Restored at ${restored.session}. Session switch was cancelled.`,'warning');
-            }else commit?.();
-          }catch(error){undo?.();throw error;}
           return;
         }
         if (action === 'sync' || action === 'migrate') {
           requireArguments(args, action === 'sync' ? 2 : 3);
           if (args[1].includes('://')) {
-            const result = await nativeSSHTransfer(store,args[0],args[1],args[2],target??'pi',{rewriteBuiltins,availableTargetTools});
+            const result = await hostRequest('ssh',[store.root,args[0],args[1],args[2],target??'pi',{rewriteBuiltins,availableTargetTools}]);
             ctx.ui.notify(result,'info');
             return;
           }
           const targetStore = new Store(directory(ctx.cwd, args[1]));
-          const copied = sync(store, targetStore, args[0], /^[a-f0-9]{64}$/.test(args[0]) ? undefined : args[0]);
+          const copied = await hostRequest('sync',[store.root,targetStore.root,args[0],/^[a-f0-9]{64}$/.test(args[0])?undefined:args[0]]);
           if (action === 'sync') {
             ctx.ui.notify(`Synced ${copied.image}\n${copied.transferredObjects} objects, ${copied.transferredBytes} bytes\nTarget store ${targetStore.root}`, 'info');
             return;
           }
-          const restored = load(targetStore, copied.image, directory(ctx.cwd, args[2]), target ?? 'pi',loadOptions(target??'pi'));
+          const restored = await hostRequest('load',[targetStore.root,copied.image,directory(ctx.cwd,args[2]),target??'pi',loadOptions(target??'pi')]);
           const next = resumeCommand(restored,restored.image,targetStore.root);
           ctx.ui.notify(`Transferred ${copied.image}\nTarget ${restored.harness}\nWorkspace ${restored.workspace}\nSession file ${restored.session}\n${next}`, 'info');
           return;
         }
         throw new Error(`Unknown Capsule command ${rawAction}\n${help}`);
       } catch (error) {
-        ctx.ui.notify(`Capsule ${error instanceof Error ? error.message : String(error)}`, 'error');
+        ctx.ui.notify(hostCommandError(operation,error),'error');
       }
   };
   for (const name of ['capsule', 'cap', 'go']) {

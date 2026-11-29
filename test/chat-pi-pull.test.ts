@@ -18,6 +18,9 @@ test('installed Pi picks the displayed conversation, switches project, and share
       encoding: 'utf8', timeout: 65000,
     });
     expect(result.status, result.stderr + ' ' + result.stdout).toBe(0);
+    const timing=result.stdout.split('\n').find(line=>line.startsWith('{"exportMs":'));
+    expect(timing).toBeDefined();
+    console.log('Installed Pi export heartbeat',timing);
     expect(JSON.parse(result.stdout.trim().split('\n').at(-1)!)).toEqual({ stableRecentSelection: true,
       nativeToolContinuation: true, archiveAudit: true, localAndHttpAttach: true, rejectedRiskyExport: true, migrationRequests: 0 });
   } finally {

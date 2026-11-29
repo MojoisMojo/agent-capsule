@@ -81,6 +81,15 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
     expect(run(main,'pack','--pick',codexId('broken')).status).toBe(1);
     expect(read(main,'doctor').store.valid).toBe(true);
     const store=new Store(join(env.CAPSULE_HOME,'store'));
+    const prior=store.readRef('main-latest');
+    const relay=read(main,'eject','--to','pi','--pick',id,'--json');
+    const local=store.image(relay.image);
+    expect(relay.restored.workspace).toBe(linked);
+    expect(local.workspaceMode).toBe('none');
+    expect(store.json(local.workspace)).toEqual({kind:'tree',entries:[]});
+    expect(local.git).toBeUndefined();
+    expect(store.readRef('main-latest')).toBe(prior);
+    expect(readFileSync(join(linked,'only-linked.txt'),'utf8')).toBe('working tree bytes');
     const declared=read(main,'pack','declared','--pick',codexId('declared'));
     expect(declared.source.workspace).toBe(main);
     const rebound=load(store,declared.image,join(root,'declared-codex'),'codex');

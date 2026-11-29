@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 const root = join(import.meta.dir, '..');
 const lib = join(root, 'lib');
 const result = await Bun.build({
-  root, entrypoints: ['cli', 'index'].map(name => join(root, 'src', name + '.ts')), target: 'node', format: 'esm',
+  root, entrypoints: ['cli', 'index', 'native-io'].map(name => join(root, 'src', name + '.ts')), target: 'node', format: 'esm',
   // Resolve shipped dependencies next to the installed package and its licenses.
   packages: 'external', minify: false,
 });
@@ -29,7 +29,7 @@ const launcher = [
 ].join(' ');
 const entry = "#!/bin/sh\n':' //; " + launcher + '\n';
 mkdirSync(lib, {recursive: true});
-const expected = new Set(['cli.js', 'index.js']);
+const expected = new Set(['cli.js', 'index.js', 'native-io.js']);
 for (const artifact of result.outputs) {
   const name = basename(artifact.path);
   if (!expected.delete(name)) throw new Error('Unexpected build artifact: ' + name);
@@ -37,4 +37,4 @@ for (const artifact of result.outputs) {
 }
 if (expected.size) throw new Error('Missing build artifacts: ' + [...expected].join(', '));
 chmodSync(join(lib, 'cli.js'), 0o755);
-console.log('Built lib/cli.js and lib/index.js');
+console.log('Built lib/cli.js, lib/index.js and lib/native-io.js');

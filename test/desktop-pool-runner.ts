@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
-import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {chmodSync,closeSync,existsSync,mkdirSync,openSync,readFileSync,readdirSync,symlinkSync,writeFileSync,writeSync} from 'node:fs';
 import {join,resolve,dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {Store} from '../src/store.ts';
+import type {TreeNode} from '../src/types.ts';
 import {dshReceiptPath,submitDshImport} from '../src/dsh-inbox.ts';
 import {createNativeRuntime} from '../benchmark/native-coding/runtime.ts';
 import {codexRecord,codexId} from '../src/codex-rollout.ts';
@@ -191,22 +193,64 @@ try{
   const externalRows=JSON.stringify(rows).replaceAll(project,external).replaceAll(String(codexId('desktop')),sourceId)
     .replaceAll('Polish the manuscript','Revise the external abstract');
   writeFileSync(log,JSON.parse(externalRows).map((row:unknown)=>JSON.stringify(row)+'\n').join(''));
-  const chat=async(text:string)=>{
-    const r=await ctx.commands.execute(rt.agent,text+' --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
+  const chat=async(text:string,storeName='chat-store')=>{
+    const r=await ctx.commands.execute(rt.agent,text+' --store '+JSON.stringify(join(home,storeName)),[],new AbortController().signal);
     assert.equal(r.result.kind,'success',JSON.stringify(r.result));
     return r.result.text as string;
   };
+  const envDir=join(external,'fc-deltabox-probe/.venv'),bin=join(envDir,'bin');
+  mkdirSync(bin,{recursive:true});
+  symlinkSync('/usr/bin/true',join(bin,'python'));
+  for(let i=0;i<2048;i++)writeFileSync(join(envDir,'module-'+i),'module');
+  const block=Buffer.alloc(1024*1024,0x61),payload=openSync(join(external,'checkpoint.bin'),'wx');
+  try{for(let i=0;i<256;i++)writeSync(payload,block);}finally{closeSync(payload);}
+  writeFileSync(join(external,'AGENTS.md'),'Preserve references and citations.\n');
+  const skill=join(external,'.agents/skills/paper');
+  mkdirSync(skill,{recursive:true});writeFileSync(join(skill,'SKILL.md'),'# House style\n');
+  symlinkSync('/usr/bin/true',join(skill,'external-tool'));
+  // First slash command, empty store and no cached discovery or source images.
+  const coldStart=performance.now();
+  const cold=await chat('/cap grab '+JSON.stringify(external),'cold-chat-store');
+  const coldPathMs=performance.now()-coldStart;
+  assert(cold.includes('Revise the external abstract'),cold);
   const recent=await chat('/cap');
-  const number=/^\[(\d+)\].*Revise the external abstract/m.exec(recent)?.[1];
+  const number=/^\[(\d+)\] Codex .*Revise the external abstract/m.exec(recent)?.[1];
   assert(number,recent);
   assert(!recent.includes('# AGENTS.md'),recent);
   const count=added.length;
-  assert((await chat('/capsule grab '+number)).includes('external paper'));
+  // An unrelated, inaccessible business directory catches accidental traversal
+  // even if default Python environment exclusions would hide the large fixture.
+  const sealedBusiness=join(external,'private-business-data');
+  mkdirSync(sealedBusiness);chmodSync(sealedBusiness,0o000);
+  let grabMs:number;
+  try {
+    const start=performance.now();
+    const importedText=await chat('/capsule grab '+number);
+    grabMs=performance.now()-start;
+    assert(importedText.includes('Revise the external abstract') && importedText.includes('external paper'),importedText);
+  }finally{chmodSync(sealedBusiness,0o700);}
   const imported=added.slice(count).find(item=>item.cwd===external);
   assert(imported && client.resolveTarget(imported.sessionId)===imported.sessionId);
+  const importedReceipt=join(dh,'capsule-imports/receipts',imported.sessionId+'.json');
+  assert(!existsSync(importedReceipt),'in-process registration must bypass the external queue');
+  const recoveryDir=join(home,'.capsule/restores');
+  const receipt=readdirSync(recoveryDir).map(name=>JSON.parse(readFileSync(join(recoveryDir,name,'recovery.json'),'utf8')))
+    .find(record=>record.sessionId===imported.sessionId);
+  assert(receipt && receipt.workspace===external);
+  const store=new Store(join(home,'chat-store')),image=store.image(receipt.image);
+  assert.equal(image.workspaceMode,'none');
+  assert.equal(image.git,undefined);
+  assert.deepEqual(store.json<TreeNode>(image.workspace).entries,[]);
+  const resources=store.json<TreeNode>(image.resources!);
+  assert(resources.entries.some(entry=>entry.name==='AGENTS.md'));
+  const skills=resources.entries.find(entry=>entry.name==='skills');
+  assert(skills && store.json<TreeNode>(skills.id!).entries.some(entry=>entry.name==='paper'));
+  assert(!existsSync(join(receipt.directory,'workspace')));
   const member=await ctx.workspaceController.create({path:external});
   assert(member.workspace.sessionIds.includes(imported.sessionId));
+  const warmStart=performance.now();
   const other=await chat('/cap pull-workspace '+JSON.stringify(external));
+  const pathGrabMs=performance.now()-warmStart;
   assert(other.includes('external paper'));
   await chat('/cap setup');
   assert(existsSync(join(home,'.codex/skills/capsule/SKILL.md')));
@@ -215,12 +259,13 @@ try{
   try{
     const share=await ctx.commands.execute(shareAgent.agent,'/cap export reviewer --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
     assert.equal(share.result.kind,'success',JSON.stringify(share.result));
+    assert(share.result.text.includes('Skipped 1 external symlink(s), e.g. .agents/skills/paper/external-tool'),share.result.text);
     assert(existsSync(join(home,'Desktop','reviewer.capsule')));
     const ejected=await ctx.commands.execute(shareAgent.agent,'/cap eject --to codex --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
     assert.equal(ejected.result.kind,'success',JSON.stringify(ejected.result));
     const id=/codex resume ([a-f0-9-]{36})/.exec(ejected.result.text)?.[1];assert(id);
     const pool=join(home,'.codex','sessions');
-    const {readdirSync}=await import('node:fs');
+
     const newFile=readdirSync(pool,{recursive:true,encoding:'utf8'}).find(file=>file.endsWith('-'+id+'.jsonl'));
     assert(newFile,'The ejected session must be in the target Codex pool');
     const [header,...history]=readFileSync(join(pool,newFile),'utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
@@ -229,5 +274,5 @@ try{
 
   }finally{await shareAgent.dispose();}
   assert.equal(requests.length,2);
-  console.log(JSON.stringify({liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,migrationRequests:0}));
+  console.log(JSON.stringify({coldPathMs,grabMs,pathGrabMs,liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,migrationRequests:0}));
 }finally{await rt.dispose();server.stop(true);}

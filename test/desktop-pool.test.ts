@@ -11,6 +11,8 @@ test('an initialized DSH Desktop workspace lists both sessions and resumes a Cod
     expect(result.status,result.stderr+' '+result.stdout).toBe(0);
     const report=JSON.parse(result.stdout.trim().split('\n').at(-1)!);
     console.info('Live queue to CLI receipt:',report.liveRegistrationMs,'ms');
+    console.info('DSH sidebar grab on 256 MiB project:',{coldPathMs:report.coldPathMs,indexMs:report.grabMs,warmPathMs:report.pathGrabMs});
+    expect(report.grabMs).toBeLessThan(200);
     expect(report.liveRegistrationMs).toBeLessThan(1000);
     expect(result.stdout).toContain('"continuationRequests":2');
   }finally{rmSync(dir,{recursive:true,force:true});}

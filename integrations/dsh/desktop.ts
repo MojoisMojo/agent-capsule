@@ -3,22 +3,42 @@ import {isAbsolute,join} from 'node:path';
 import {homedir} from 'node:os';
 import {sessionFormatCatalog} from '@deepseek-ai/dsh-session-format-catalog';
 import {SessionLogOffset,type SessionEvent,type SessionHeader} from '@deepseek-ai/dsh-session';
+import type {DshDirectRequest,RegisterDsh} from '../../src/desktop-restore.ts';
 import {sessionTitle} from '../../src/desktop-text.ts';
-import {rowsFromFile} from '../../src/session-io.ts';
+import {setImmediate as yieldToDesktop} from 'node:timers/promises';
+import {recoveredRows} from './recovered-rows.ts';
 import {watchDshImports,type DshReceipt} from '../../src/dsh-inbox.ts';
 import type {Context} from '@deepseek-ai/cordis';
+
+// Large histories still use the native strict validator. Yield between bounded
+// batches so persistence and chat can share the Desktop event loop.
+async function* eventBatches(events:SessionEvent[]){
+  let deadline=performance.now()+6;
+  for(let start=0;start<events.length;start+=64){
+    yield events.slice(start,start+64);
+    if(performance.now()>=deadline){await yieldToDesktop();deadline=performance.now()+6;}
+  }
+}
 
 // Use the same cold-import sequence as upstream deepseek-chat-import. Native
 // Persistence owns the codec, frame boundaries, lease and projection cache.
 export async function registerDesktopSession(ctx:Context,job:string,id:string):Promise<DshReceipt>{
   const request=JSON.parse(readFileSync(join(job,'request.json'),'utf8'));
   if(request.version!==1||typeof request.cross!=='boolean'||!isAbsolute(request.workspace))throw new Error('Invalid Capsule import request');
-  const cwd=realpathSync(request.workspace);
-  const rows=rowsFromFile(join(job,'session.jsonl'));
-  const first=rows.next().value;
-  if(first?.type!=='session'||first.id!==id||first.version!==4||first.cwd!==cwd)throw new Error('Imported header does not match this workspace and session');
+  return registerDesktopTranscript(ctx,{...request,sessionId:id,session:join(job,'session.jsonl')});
+}
+
+// Share one registration path between the inbox consumer and its live chat command.
+async function registerDesktopTranscript(ctx:Context,request:DshDirectRequest):Promise<DshReceipt>{
+  const id=request.sessionId, cwd=realpathSync(request.workspace);
+  const rows=recoveredRows(request.session);
+  const first=(await rows.next()).value;
+  if(first?.type!=='session'||first.id!==id||first.version!==4||first.cwd!==cwd){
+    await rows.return(undefined);
+    throw new Error('Imported header does not match this workspace and session');
+  }
   const reader=sessionFormatCatalog.createRestore(first,{recovery:'strict',validation:'current'});
-  for(const row of rows)reader.decodeRow(row);
+  for await(const row of rows)reader.decodeRow(row);
   const artifact=reader.finish();
   const header=artifact.header as unknown as SessionHeader;
   const events=[...artifact.events] as unknown as SessionEvent[];
@@ -30,26 +50,24 @@ export async function registerDesktopSession(ctx:Context,job:string,id:string):P
     if(!selection.provider||!selection.model)throw new Error('Select a valid Desktop provider and model');
     // Source replay envelopes carry provider-specific signatures. The receiver
     // cannot use them to resume a request on its own model route.
-    for(const event of events){
+    let title='',lastTurn=0;
+    for await(const batch of eventBatches(events))for(const event of batch){
+      if(!title && event.type==='user/message' && event.data.source.kind==='user')title=sessionTitle(event.data.content);
+      if(event.type==='turn/start')lastTurn=event.data.turn;
       if(event.type==='assistant/message')events[event.seq]={...event,data:{...event.data,message:{...event.data.message,source:{kind:'model',...selection}}}};
     }
     const time=header.createdAt;
     const append=(type:string,data:unknown)=>events.push({type,seq:events.length,time,data} as SessionEvent);
-    const turn=Number(events.findLast(event=>event.type==='turn/start')?.data.turn??0)+1;
+    const turn=lastTurn+1;
     append('turn/start',{turn});append('step/start',{turn,step:1});
     append('request/header',{reason:'initial',header:{config:selection}});
     append('step/end',{turn,step:1});append('turn/end',{turn,reason:{kind:'completed'}});
-    let title='';
-    for(const event of events){
-      if(event.type==='user/message' && event.data.source.kind==='user')title=sessionTitle(event.data.content);
-      if(title)break;
-    }
     append('session/title',{title:title||'Imported conversation',messageSeqs:[],source:{kind:'user'}});
   }
   // Re-run the physical codec before create(), which can make a session visible.
   // Session.create alone omits some cross-event lifecycle checks.
   const verifier=sessionFormatCatalog.createRestore(first,{recovery:'strict',validation:'current'});
-  for(const event of events)verifier.decodeRow(sessionFormatCatalog.encodeCurrentEvent(event));
+  for await(const batch of eventBatches(events))for(const event of batch)verifier.decodeRow(sessionFormatCatalog.encodeCurrentEvent(event));
   verifier.finish();
   const workspace=await ctx.workspaceRegistry.create(cwd);
   const existing=await ctx.sessionPersistence.stat(header.id);
@@ -58,7 +76,11 @@ export async function registerDesktopSession(ctx:Context,job:string,id:string):P
     const reader=await ctx.sessionPersistence.open(header.id,'read');
     try{
       const saved=await reader.read();
-      if(saved.events.length<events.length||events.some((e,i)=>JSON.stringify(saved.events[i])!==JSON.stringify(e)))throw new Error('Incomplete previous import; its session was not registered');
+      const incomplete='Incomplete previous import; its session was not registered';
+      if(saved.events.length<events.length)throw new Error(incomplete);
+      for await(const batch of eventBatches(events))for(const event of batch){
+        if(JSON.stringify(saved.events[event.seq])!==JSON.stringify(event))throw new Error(incomplete);
+      }
     }finally{await reader.close();}
   }else{
     const writer=await ctx.sessionPersistence.create(header,{inheritedEventCount:cut});
@@ -79,10 +101,17 @@ export async function registerDesktopSession(ctx:Context,job:string,id:string):P
 }
 
 export function installDesktopImports(ctx:Context){
+  let register:RegisterDsh|undefined;
   ctx.inject(['workspaceRegistry','sessionController'],child=>{
     const profile=child.get('profileContext');
     if(profile && profile.name!=='desktop')return;
     const home=profile?.home || process.env.DSH_HOME || join(homedir(),'.dsh');
-    child.effect(()=>watchDshImports(home,(job,id)=>registerDesktopSession(child,job,id),message=>child.logger.warn(message)));
+    child.effect(()=>{
+      const stop=watchDshImports(home,(job,id)=>registerDesktopSession(child,job,id),message=>child.logger.warn(message));
+      const direct:RegisterDsh=request=>registerDesktopTranscript(child,request);
+      register=direct;
+      return ()=>{if(register===direct)register=undefined;stop();};
+    });
   });
+  return ()=>register;
 }

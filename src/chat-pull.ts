@@ -1,15 +1,16 @@
-import {humanPreview} from './desktop-text.ts';
+import {humanPreview,sessionTitle} from './desktop-text.ts';
 import {existsSync,mkdirSync,realpathSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,join,resolve} from 'node:path';
 import {createBundle,unbundle} from './bundle.ts';
 import {restoreDestination} from './cli-paths.ts';
-import {desktopRestore} from './desktop-restore.ts';
+import {desktopRestore,type RegisterDsh} from './desktop-restore.ts';
 import {distill} from './distill.ts';
 import {save} from './image.ts';
 import {pullHub} from './static-hub.ts';
 import {assertSessionUnchanged,discoverSessions,pickDiscovered,recentSessions,type DiscoveredSession} from './session-discovery.ts';
 import type {Store} from './store.ts';
+import {withStoreActivity} from './store-activity.ts';
 import type {Harness} from './types.ts';
 
 const names={pi:'Pi',dsh:'DeepSeek Harness',codex:'Codex',claude:'Claude Code'};
@@ -34,8 +35,8 @@ export function recentText(rows:DiscoveredSession[]):string{
 // session arrives before the user selects it. Never resolve it by rescanning.
 export class ChatSelections {
   private lists=new Map<string,DiscoveredSession[]>();
-  async recent(harness:Harness,id:string){
-    const rows=await recentSessions({harness,id});
+  async recent(harness:Harness,id:string,read=recentSessions){
+    const rows=await read({harness,id});
     this.lists.delete(id);
     if(this.lists.size>=128)this.lists.delete(this.lists.keys().next().value!);
     this.lists.set(id,rows);return recentText(rows);
@@ -48,8 +49,21 @@ export class ChatSelections {
   }
 }
 
-export async function grab(store:Store,input:string,target:Harness,current:string,
-  options:{selected?:DiscoveredSession;pick?:string;availableTargetTools?:string[];currentId?:string}={}){
+interface GrabOptions {
+  selected?:DiscoveredSession;
+  pick?:string;
+  availableTargetTools?:string[];
+  currentId?:string;
+  registerDsh?:RegisterDsh;
+}
+
+export function grab(store:Store,input:string,target:Harness,current:string,options:GrabOptions={}){
+  // An unreferenced local image must stay reachable until the receiver has
+  // verified it and acknowledged its session, even if another process runs GC.
+  return withStoreActivity(store.root,()=>grabActive(store,input,target,current,options));
+}
+
+async function grabActive(store:Store,input:string,target:Harness,current:string,options:GrabOptions){
   const path=resolve(current,input==='~'?userHome():input.startsWith('~/')?join(userHome(),input.slice(2)):input);
   const url=/^https?:\/\//i.test(input);
   let workspace=current,image:string,attach=false;
@@ -60,34 +74,43 @@ export async function grab(store:Store,input:string,target:Harness,current:strin
   }else{
     const row=options.selected??await (async()=>{
       if(!existsSync(path)||!statSync(path).isDirectory())throw new Error('Choose a project folder, a .capsule file or a Hub URL.');
-      const candidates=(await discoverSessions(realpathSync(path))).filter(r=>r.harness!==target || (options.pick && r.id!==options.currentId));
-      const chosen=options.pick?pickDiscovered(candidates,options.pick):candidates.sort((a,b)=>(b.updatedAtMs??0)-(a.updatedAtMs??0))[0];
+      const root=realpathSync(path);
+      const chosen=options.pick
+        ? pickDiscovered((await discoverSessions(root)).filter(r=>r.harness!==target || r.id!==options.currentId),options.pick)
+        : (await recentSessions(undefined,1,{workspace:root,excludeHarness:target}))[0];
       if(!chosen)throw new Error('No completed conversation from another harness in this project. Use /cap recent to choose a session.');
       return chosen;
     })();
     assertSessionUnchanged(row);workspace=row.workspace;
-    image=save(store,{harness:row.harness,workspace,session:row.session,
+    image=save(store,{harness:row.harness,workspace,session:row.session,workspaceMode:'none',localHandoff:true,statCache:false,
       workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==workspace?row.nativeCwd:undefined,
       verifySelection:()=>assertSessionUnchanged(row)}).image;
   }
+  let turns=0,title='';
   const restored=await desktopRestore(store,image,target,workspace,attach?restoreDestination(image):undefined,true,{
-    ...(attach?{attach:workspace,onConflict:'fail' as const}:{}),availableTargetTools:options.availableTargetTools});
+    ...(attach?{attach:workspace,onConflict:'fail' as const}:{}),
+    availableTargetTools:options.availableTargetTools,registerDsh:options.registerDsh,
+    onViewMessage:msg=>{
+      if(msg.role!=='user')return;
+      if(!title)title=sessionTitle(msg.content);
+      const image=Array.isArray(msg.content) && msg.content.some(part=>part && typeof part==='object' && 'type' in part && (part.type==='image'||part.type==='input_image'));
+      if(humanPreview(msg.content) || image)turns++;
+    },
+  });
   if('registration' in restored && restored.registration?.status==='failed')throw new Error(restored.registration.error??'Desktop import failed');
-  const root=store.image(image);
-  let turns=0;
-  for(const key of root.view.messages){
-    const msg=store.json<{role?:string;content?:unknown}>(key);
-    if(msg.role==='user' && (humanPreview(msg.content) || Array.isArray(msg.content) && msg.content.some(part=>part?.type==='image' || part?.type==='input_image')))turns++;
-  }
-  return {image,restored,turns};
+  return {image,restored,turns,title:title||basename(workspace)};
 }
 
 export function grabText(result:Awaited<ReturnType<typeof grab>>){
   const {restored,turns}=result,project=basename(restored.workspace);
   if('registration' in restored && restored.registration?.status==='queued')
     return zh()?'已排队，DSH 桌面插件启动后会登记 '+project:'Queued for '+project+'. The DSH Desktop plugin will register it when available.';
-  return zh()?project+' 已接入 '+names[restored.harness]+'，含 '+turns+' 条用户消息。'+(restored.harness==='dsh'?'在左侧边栏点击会话即可继续。':''):
-    project+' is ready in '+names[restored.harness]+' · '+turns+' user messages.'+(restored.harness==='dsh'?' Select it in the sidebar.':'');
+  if(restored.harness==='dsh'){
+    return zh()?'✅ 已将「'+result.title+'」导入侧边栏工作区 '+readablePath(restored.workspace)+'（'+turns+' 轮）':
+      '✅ Imported "'+result.title+'" into sidebar workspace '+readablePath(restored.workspace)+' ('+turns+' '+(turns===1?'turn':'turns')+')';
+  }
+  return zh()?project+' 已接入 '+names[restored.harness]+'，含 '+turns+' 条用户消息。':
+    project+' is ready in '+names[restored.harness]+' · '+turns+' user messages.';
 }
 
 export async function exportChat(store:Store,image:string,project:string,filename?:string){

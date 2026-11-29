@@ -285,6 +285,7 @@ test('Pi extension and DSH plugin register /capsule, /cap and legacy /go slash c
   const piEntry: any = await import(pathToFileURL(join(project, 'lib/pi.js')).href);
   const piRegistered: string[] = [];
   piEntry.default({
+    on() {},
     registerCommand(name: string) { piRegistered.push(name); },
   });
   expect(piRegistered).toEqual(['capsule', 'cap', 'go']);

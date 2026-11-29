@@ -9,7 +9,7 @@ import {withStoreActivity} from './store-activity.ts';
 import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
 import {captureExternalServices} from './external-services.ts';
 import {attachRoot, bootstrapResources, overlay, type ConflictAction,type AttachReceipt} from './attach.ts';
-import {workspaceFilter, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
+import {workspaceFilter, metadataChildren, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
 import {platformTransition, appendPlatformNotice} from './platform.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync,realpathSync,rmdirSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -30,6 +30,8 @@ import {claudeTodoState,foldMigrationState} from './migration-state.ts';
 import {ToolProvenanceCollector} from './tool-provenance.ts';
 
 export interface SaveOptions {
+  includeEphemeral?:boolean;
+  strictSymlinks?:boolean;
   activeCaller?:CallerCapture;
   /** Verify an auto-selected session still matches the closed generation the caller inspected. */
   verifySelection?: () => void;
@@ -37,6 +39,8 @@ export interface SaveOptions {
   harness: Harness;
   runtime?: string;
   workspaceMode?: WorkspaceMode;
+  /** Bind the current local project, probing only known instruction and skill paths. */
+  localHandoff?: boolean;
   include?: string[];
   session: string;
   workspace: string;
@@ -62,7 +66,7 @@ export interface CaptureRecords {
   verifySource?: () => void;
 }
 
-type CaptureOptions = Pick<SaveOptions, 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'include' | 'statCache'>;
+type CaptureOptions = Pick<SaveOptions, 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'include' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
 type CacheResult = 'hit'|'miss'|'off';
 
 export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats; sessionCache: CacheResult; workspaceCache: CacheResult } {
@@ -176,18 +180,22 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const expected = options.ref ? store.readRef(options.ref) : undefined;
   if (inside(cwd, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
-  const report: Image['redactions'] & {policyManifest?:PolicyManifest} = { count: 0, excluded: [] };
+  const report: Image['redactions'] & {policyManifest?:PolicyManifest;includeEphemeral?:boolean;strictSymlinks?:boolean} = {
+    count:0, excluded:[], includeEphemeral:options.includeEphemeral, strictSymlinks:options.strictSymlinks,
+  };
   const plane = prepare(expected);
   report.count += plane.redactions;
   const mode = options.workspaceMode ?? 'full';
   const include = workspaceFilter(mode,options.include);
-  const layout = workspaceGit(cwd);
-  const checkpoint=options.ref && mode==='full' && options.statCache!==false && !cache.stats.unavailable
+  if (options.localHandoff && mode !== 'none')
+    throw new Error('An in-place handoff requires workspace mode none');
+  const layout = options.localHandoff ? null : workspaceGit(cwd);
+  const checkpoint=options.ref && mode==='full' && !options.strictSymlinks && !options.includeEphemeral && options.statCache!==false && !cache.stats.unavailable
     ? WorkspaceCheckpoint.observe(store,cwd,layout,options.ref,expected) : undefined;
   const reused=checkpoint?.read(expected,cache);
   if (!reused) cache.witness=checkpoint?.witness;
   const startWorkspace=capturedTotals(cache.stats);
-  const workspaceId=reused?.patch?.id ?? reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'?undefined:include,cache,layout,checkpoint?.gitInventory);
+  const workspaceId=options.localHandoff ? store.putJson({kind:'tree',entries:[]}) : reused?.patch?.id ?? reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'?undefined:include,cache,layout,checkpoint?.gitInventory);
   if(reused) {
     report.count+=reused.workspace.count+(reused.patch?.redactions ?? 0);
     for(const path of reused.workspaceExcluded) report.excluded.push(path);
@@ -203,10 +211,20 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     count:report.count-plane.redactions,excluded:report.excluded.length};
   cache.witness=undefined;
   const resourcePath = options.resources ? resolve(options.resources) : undefined;
-  let resourcesId = resourcePath ? snapshotTree(store,resourcePath,report,'resources',mode==='full'?undefined:skillsOnly,cache) : undefined;
-  if (mode==='none') {
-    const projectSkills = snapshotTree(store,cwd,report,'workspace',skillsOnly,cache,layout);
-    resourcesId = skillResources(store,projectSkills,resourcesId);
+  let resourcesId:string|undefined;
+  if (options.localHandoff) {
+    const admitted=(path:string)=>skillsOnly(path)||path==='AGENTS.md'||path==='CLAUDE.md';
+    const metadata=snapshotTree(store,cwd,report,'workspace',admitted,cache,null,undefined,prefix=>metadataChildren(prefix,resourcePath===cwd));
+    const extra=resourcePath && resourcePath!==cwd
+      ? snapshotTree(store,resourcePath,report,'resources',admitted,cache,null,undefined,prefix=>metadataChildren(prefix,true))
+      : resourcePath===cwd ? metadata : undefined;
+    resourcesId=skillResources(store,metadata,extra,true);
+  } else {
+    resourcesId=resourcePath?snapshotTree(store,resourcePath,report,'resources',mode==='full'?undefined:skillsOnly,cache):undefined;
+    if (mode==='none') {
+      const projectSkills=snapshotTree(store,cwd,report,'workspace',skillsOnly,cache,layout);
+      resourcesId=skillResources(store,projectSkills,resourcesId);
+    }
   }
   const startGit=capturedTotals(cache.stats), beforeGitRedactions=report.count, beforeGitExcluded=report.excluded.length;
   if (!reused) cache.witness=checkpoint?.witness;
@@ -226,6 +244,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const policy = reused ? reused.image.policy : report.policyManifest
     ? savePolicy(store, report.policyManifest, previous?.cwd === cwd ? previous : undefined)
     : undefined;
+  const parent=options.parent && (mode==='full' || options.localHandoff) ? store.resolve(options.parent) : mode==='full' ? expected : undefined;
   const image: Image = {
     ...(externalServices?.length ? {externalServices} : {}),
     kind: 'image', version: 1, platform:{os:process.platform, arch:process.arch}, harness:plane.harness, harnessVersion:plane.harnessVersion, cwd,
@@ -234,8 +253,8 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     ...(plane.nativeExtensions ? {nativeExtensions:plane.nativeExtensions} : {}),
     workspace: workspaceId, native:plane.native, ...(git ? { git } : {}), ...(policy ? {policy} : {}),
     view:plane.view,
-    ...(mode!=='full'?{}:options.parent ? { parent: store.resolve(options.parent) } : expected ? { parent: expected } : {}),
-    redactions: {count:report.count,excluded:report.excluded}, notes:plane.notes,
+    ...(parent ? {parent} : {}),
+    redactions: {count:report.count,excluded:report.excluded,...(report.skippedExternalSymlinks?.length?{skippedExternalSymlinks:report.skippedExternalSymlinks}:{})}, notes:plane.notes,
     ...(plane.leafId ? { leafId:plane.leafId } : {}),
   };
   // The equivalent checkpoint already owns its history. Publishing a new
@@ -249,6 +268,8 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   id ??= store.putJson(image);
   // publish validates the graph, including its parent, before changing the ref.
   if (options.ref) store.publish(options.ref, id, expected);
+  // In-place imports use loose, verified objects. Build transport seals only when distributing.
+  else if(options.localHandoff) store.reachable(id);
   else store.validateReachable(id);
   if(checkpoint && !cache.stats.unavailable && (!reused || id!==expected)) {
     try { checkpoint.remember(id,workspaceCounts,gitCounts); } catch { /* The published image owns its complete state. */ }
@@ -391,6 +412,7 @@ function encodeId(id: string): string {
 }
 
 export interface LoadOptions {
+  onViewMessage?: (message:RecordValue)=>void;
   /** The CLI publishes this restore into a receiver-owned session pool. */
   desktop?: {cwd:string; sessionId:string; keepWorkspace:boolean; home:string; timestamp:string};
   attach?: string;
@@ -598,6 +620,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       writeAll(view, prefix.slice(0, -1) + (Object.keys(head).length ? ',' : '') + '"messages":[');
       let first = true;
       for (const message of messages()) {
+        options.onViewMessage?.(message);
         if (!first) writeAll(view, ',');
         writeAll(view, JSON.stringify(message));
         first = false;

@@ -382,9 +382,12 @@ export async function discoverSessions(workspace: string, options: DiscoveryOpti
 }
 
 /** Read newest candidates first and stop decoding histories when the chat list is full. */
-export async function recentSessions(exclude?:{harness:Harness;id:string},limit=12):Promise<DiscoveredSession[]> {
+export async function recentSessions(exclude?:{harness:Harness;id:string},limit=12,
+  scope?:{workspace:string;excludeHarness:Harness}):Promise<DiscoveredSession[]> {
+  const related=scope?worktreeRoots(scope.workspace):new Set<string>();
   const files:{harness:Harness;file:string;modified:number}[]=[];
   for(const harness of ['codex','claude','dsh','pi'] as const){
+    if(harness===scope?.excludeHarness)continue;
     try {
       for (const file of nativeSessionFiles(harness, process.env, process.env.HOME ?? homedir())) {
         const info = statSync(file, {throwIfNoEntry: false});
@@ -400,7 +403,7 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
   const result:DiscoveredSession[]=[];
   for(const {harness,file} of files){
     let session;
-    try{ session=await discoverSession(harness,file,undefined,new Set(),true); }
+    try{ session=await discoverSession(harness,file,scope?.workspace,related,true); }
     catch(error){
       if(['EIO','EMFILE','ENFILE'].includes((error as NodeJS.ErrnoException).code??''))throw error;
       continue; // A missing, malformed or unreadable file cannot be selected.

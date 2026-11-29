@@ -117,6 +117,7 @@ try {
   const rosettaTranslated = procTranslated === '1';
   assert.equal(rosettaTranslated, false, 'Must run natively on Apple Silicon, not under Rosetta');
 
+  const pkg = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8'));
   const libsqlNode = join(project, 'node_modules/@libsql/darwin-arm64/index.node');
   const workspaceStatBin = join(project, 'lib/workspace-stat-darwin');
   const binaries = {
@@ -126,14 +127,13 @@ try {
     codex: { version: '0.135.0', arch: detectBinaryArch(codexBin), sha256: sha(readFileSync(codexBin)) },
     claude: { version: '2.1.332', arch: detectBinaryArch(claudeBin), sha256: sha(readFileSync(claudeBin)) },
     libsqlDarwinArm64: { version: '0.5.29', arch: detectBinaryArch(libsqlNode), sha256: sha(readFileSync(libsqlNode)) },
-    workspaceStatDarwin: { version: '1.0.0', arch: detectBinaryArch(workspaceStatBin), sha256: sha(readFileSync(workspaceStatBin)) },
+    workspaceStatDarwin: { version: pkg.version, arch: detectBinaryArch(workspaceStatBin), sha256: sha(readFileSync(workspaceStatBin)) },
   };
   console.log('1/7 Verified physical darwin-arm64 host and native arm64 binaries');
 
   // =========================================================================
   // 2. Two Independent Clean-Tree Builds + Reproducible npm pack inside srt
   // =========================================================================
-  const pkg = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8'));
   const archiveName = `${pkg.name}-${pkg.version}.tgz`;
   const npmCli = join(dirname(node24), '../lib/node_modules/npm/bin/npm-cli.js');
   const rebuildHashes: string[] = [];
@@ -154,7 +154,7 @@ try {
       mkdirSync(dirname(dst), { recursive: true });
       cpSync(join(project, item), dst, { recursive: true });
     }
-    for (const jsEntry of ['cli.js', 'index.js', 'pi.js', 'dsh.js', 'capture-worker.js', 'projection-pi.js', 'projection-dsh.js']) {
+    for (const jsEntry of ['cli.js', 'index.js', 'native-io.js', 'pi.js', 'dsh.js', 'capture-worker.js', 'projection-pi.js', 'projection-dsh.js']) {
       rmSync(join(tree, 'lib', jsEntry), { force: true });
     }
     symlinkSync(join(project, 'node_modules'), join(tree, 'node_modules'), 'dir');

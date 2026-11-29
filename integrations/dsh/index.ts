@@ -1,11 +1,11 @@
-import {desktopRestore} from '../../src/desktop-restore.ts';
-import {ChatSelections,exportChat,grab,grabText} from '../../src/chat-pull.ts';
-import {setupCapsule,setupText} from '../../src/host-setup.ts';
+import {retainHostIO,hostIO,hostRequest,saveInHostWorker,skippedLinks,hostCommandError} from '../host-io.ts';
+import {ChatSelections,grabText} from '../../src/chat-pull.ts';
+import type {RegisterDsh} from '../../src/desktop-restore.ts';
 import {installDesktopImports} from './desktop.ts';
 import {restoreDestination,resumeCommand,storeDirectory} from '../../src/cli-paths.ts';
-import {workflowFlags,workflowHelp,workflowSettings,runWorkflowCommand} from '../workflow.ts';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import {nativeSSHTransfer} from '../../src/ssh.ts';
+import {workflowFlags,workflowHelp,workflowSettings} from '../workflow.ts';
+import { existsSync } from 'node:fs';
+import {writeFile} from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -22,9 +22,9 @@ import type {} from '@deepseek-ai/dsh-tools';
 // The build embeds this published MIT source entry and its relative dependencies.
 // Projection follows DeepSeek Harness 39163dd, version 0.2.2-rc.3.
 import { toPiContext } from '@deepseek-ai/dsh-llm-pi-ai/src/context.ts';
-import { Store, fork, load, planWorkspace, saveCaptureRecords, sync, type Harness, type RecordValue, type Json } from '../../src/index.ts';
+import { Store, type load, type Harness, type RecordValue, type Json } from '../../src/index.ts';
 import type { CaptureRecords } from '../../src/image.ts';
-import { rowsFromFile } from '../../src/session-io.ts';
+import {recoveredRows} from './recovered-rows.ts';
 import {boundedJson} from '../../src/session-io.ts';
 import {inspectDshEvent} from '../../src/dsh-admission.ts';
 import type {NativeExtension} from '../../src/harness-compatibility.ts';
@@ -114,6 +114,7 @@ async function capture(ctx: Context, agent: Agent, signal: AbortSignal): Promise
   const sequence = snapshot.seq;
   const generation = snapshot.surface.contentGeneration;
   const verifySource = () => {
+    signal.throwIfAborted();
     if (snapshot.seq!==sequence || snapshot.surface.contentGeneration!==generation) throw new Error('DSH session changed during capture');
   };
   assertEmptyInbox(events);
@@ -210,17 +211,18 @@ async function prepareImportedCheckpoint(ctx:Context,agent:Agent,recovery:Recove
     if(todos!==null)agent.session.append('todo/write',{todos});
     agent.session.append('turn/end',{turn,reason:{kind:'completed'}});
     recovery.changes.push('Target DSH envelope initialized through public model preparation and prompt/tool assembly in a closed local checkpoint turn; no model dispatch occurred.');
-    writeFileSync(join(recovery.directory,'recovery.json'),JSON.stringify(recovery,null,2)+'\n',{mode:0o600});
+    await writeFile(join(recovery.directory,'recovery.json'),JSON.stringify(recovery,null,2)+'\n',{mode:0o600});
   }finally{toolSet.dispose();}
 }
 
 async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, receivingAgent?:Agent): Promise<string> {
   signal.throwIfAborted();
-  const rows = rowsFromFile(recovery.session)[Symbol.iterator]();
-  const { type, ...sourceHeader } = rows.next().value as RecordValue;
+  const rows = recoveredRows(recovery.session);
+  const { type, ...sourceHeader } = (await rows.next()).value as RecordValue;
   if (type !== 'session' || sourceHeader.version !== 4) throw new Error('Capsule needs a DSH v4 session image');
   // Agent creation takes the runtime's native event array. Parse one row at a time.
-  const events = Array.from({[Symbol.iterator]:()=>rows}) as unknown as SessionEvent[];
+  const events:SessionEvent[]=[];
+  for await(const event of rows)events.push(event);
   assertEmptyInbox(events);
   const boundary = events.findLast(event => event.type === 'turn/start' || event.type === 'turn/end');
   if (boundary?.type === 'turn/start') throw new Error('The image has an unfinished turn');
@@ -269,12 +271,13 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, r
     await handle.dispose();
     throw error;
   }
-  writeFileSync(join(recovery.directory, 'agent-go-session.json'),
+  await writeFile(join(recovery.directory, 'agent-go-session.json'),
     `${JSON.stringify({ sessionId, workspace: recovery.workspace }, null, 2)}\n`, { mode: 0o600 });
   return `Open session ${sessionId} from DSH Sessions to continue.\nWorkspace ${recovery.workspace}\nRecovery ${recovery.session}${recovery.platform.notice ? '\n'+recovery.platform.notice : ''}`;
 }
 
-export async function execute(ctx: Context, invocation: CommandInvocation,selections=new ChatSelections()): Promise<CommandResult> {
+export async function execute(ctx: Context, invocation: CommandInvocation,selections=new ChatSelections(),registerDsh?:RegisterDsh): Promise<CommandResult> {
+  let operation='command';
   try {
     const { positionals, values } = parseArgs({ args: words(invocation.rawInput), allowPositionals: true,
       options: { ...workflowFlags, store: { type: 'string' }, resources: { type: 'string' }, target: { type: 'string' }, to: { type: 'string' }, 'estimate-cas':{type:'boolean'},
@@ -282,6 +285,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
     if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
     const selectedTargetOption = values.to ?? values.target;
     const [rawCommand = 'recent', ...args] = positionals;
+    operation=rawCommand;
     const command = rawCommand === 'pack' ? 'save' : rawCommand === 'open' ? 'load' : rawCommand === 'eject' ? 'migrate' : rawCommand;
     const agent = invocation.agent;
     const cwd = workspace(agent);
@@ -289,18 +293,18 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
       : resolve(cwd, value.startsWith('~/') ? join(homedir(), value.slice(2)) : value);
     const store = new Store(storeDirectory(values.store ? path(values.store) : undefined,cwd));
     const id=String(agent.id);
-    if(command==='recent' && !args.length)return {kind:'success',text:await selections.recent('dsh',id)};
+    if(command==='recent' && !args.length)return {kind:'success',text:await selections.recent('dsh',id,hostIO.recent)};
     if(command==='setup' && !args.length){
-      return {kind:'success',text:setupText(setupCapsule())};
+      return {kind:'success',text:await hostRequest('setup',[])};
     }
     if(['grab','pull-workspace','import'].includes(command) && args.length===1){
-      const received=await grab(store,args[0],'dsh',cwd,{selected:selections.select(id,args[0]),currentId:id});
+      const received=await hostIO.grab(store.root,args[0],'dsh',cwd,{selected:selections.select(id,args[0]),currentId:id,registerDsh});
       return {kind:'success',text:grabText(received)};
     }
     if(command==='export' && args.length<=1){
-      const saved=await agent.runMaintenance(async()=>saveCaptureRecords(store,await capture(ctx,agent,invocation.signal),
-        {session:'dsh:'+id,workspace:cwd,workspaceMode:'skeleton'}));
-      return {kind:'success',text:await exportChat(store,saved.image,cwd,args[0])};
+      const saved=await agent.runMaintenance(async()=>saveInHostWorker(store,await capture(ctx,agent,invocation.signal),
+        {session:'dsh:'+id,workspace:cwd,workspaceMode:'skeleton',includeEphemeral:!!values['include-ephemeral'],strictSymlinks:!!values['strict-symlinks']}));
+      return {kind:'success',text:await hostRequest('export',[store.root,saved.image,cwd,args[0]])+skippedLinks(saved.report.skippedExternalSymlinks)};
     }
     const counts: Record<string, [number, number]> = { help: [0, 0], plan: [0, 0], status: [0, 0], save: [0, 1], load: [values.attach?1:2, values.attach?1:2], distill:[2,2], inspect:[1,1], diff:[2,2], 'audit-share':[1,1], store:[1,1], fork: [2, 2], sync: [2, 2], migrate: selectedTargetOption && args.length <= 1 ? [0,1] : [3,3] };
     const count = counts[command];
@@ -327,18 +331,20 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
       return {rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:requested??available};
     };
     const settings=workflowSettings(command,values,path);
-    const workflow=runWorkflowCommand(store,command,args,values,settings.save,path);
+    const workflow=['inspect','diff','audit-share','distill','store'].includes(command)
+      ? await hostRequest('workflow',[store.root,command,args,values,settings.save,cwd]) : undefined;
     if(workflow!==undefined)return {kind:'success',text:workflow};
     if (command === 'help') return { kind: 'success', text: HELP };
     if (command === 'plan') {
-      const plan = planWorkspace({workspace: cwd, store:store.root,statCache:settings.save.statCache, estimateCAS:!!values['estimate-cas'], ...(values.resources ? {resources: path(values.resources)} : {})});
+      const plan = await hostRequest('plan',[{includeEphemeral:settings.save.includeEphemeral,strictSymlinks:settings.save.strictSymlinks,workspace: cwd, store:store.root,statCache:settings.save.statCache, estimateCAS:!!values['estimate-cas'], ...(values.resources ? {resources: path(values.resources)} : {})}]);
       return {kind: 'success', text: `Capsule file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${JSON.stringify(plan.estimatedAdditionalCAS, null, 2)}\n${plan.captureFileIO}`};
     }
     if (command === 'status') return { kind: 'success', text: `Capsule ready\nSession ${agent.id}\nWorkspace ${cwd}\nStore ${store.root}\nAgent ${agent.status}` };
     invocation.signal.throwIfAborted();
     const captureAndMigrate = command === 'migrate' && selectedTargetOption && !args.length;
     const ejectHere = async (image:string, target:Harness):Promise<CommandResult> => {
-      const recovery=await desktopRestore(store,image,target,cwd,undefined,true,await loadOptions(target));
+      const direct=target==='dsh'?registerDsh:undefined;
+      const recovery=await hostRequest('eject',[store.root,image,target,cwd,await loadOptions(target),!!direct],{registerDsh:direct});
       return {kind:'success',text:resumeCommand(recovery,recovery.image,store.root)};
     };
     if(rawCommand==='eject' && selectedTargetOption && args.length===1)return await ejectHere(args[0],selectedTargetOption as Harness);
@@ -348,32 +354,32 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
       const saved = await agent.runMaintenance(async () => {
         const captured = await capture(ctx, agent, invocation.signal);
         invocation.signal.throwIfAborted();
-        return saveCaptureRecords(store, captured, { session: `dsh:${agent.id}`, workspace: cwd,...settings.save,
+        return saveInHostWorker(store, captured, { session: `dsh:${agent.id}`, workspace: cwd,...settings.save,
+          ...(rawCommand==='eject'?{workspaceMode:'none' as const,localHandoff:true,statCache:false}:{}),
           ...(values.resources ? { resources: path(values.resources) } : {}),
           ...(command === 'save' ? { ref: args[0] ?? String(agent.id) } : {}) });
       });
       if (captureAndMigrate) {
         const selected = selectedTargetOption as Harness;
         if(rawCommand==='eject')return await ejectHere(saved.image,selected);
-        const recovery = load(store,saved.image,restoreDestination(saved.image),selected,await loadOptions(selected));
+        const recovery = await hostRequest('load',[store.root,saved.image,restoreDestination(saved.image),selected,await loadOptions(selected)]);
         const text = selected === 'dsh' ? await activate(ctx,recovery,invocation.signal,agent) : resumeCommand(recovery,recovery.image,store.root);
         return {kind:'success',text};
       }
-      if (command === 'save') return { kind: 'success', text: `Saved ${saved.image}\nReference ${args[0] ?? agent.id}\nStore ${store.root}\nRedacted ${saved.report.count} values` };
-      const branch = fork(store, saved.image);
-      store.publish(args[0], branch.image, null);
-      const recovery = load(store, branch.image, path(args[1]), 'dsh',await loadOptions('dsh'));
+      if (command === 'save') return { kind: 'success', text: `Saved ${saved.image}\nReference ${args[0] ?? agent.id}\nStore ${store.root}\nRedacted ${saved.report.count} values${skippedLinks(saved.report.skippedExternalSymlinks)}` };
+      const branch = await hostRequest('fork',[store.root,saved.image,args[0]]);
+      const recovery = await hostRequest('load',[store.root,branch.image,path(args[1]),'dsh',await loadOptions('dsh')]);
       return { kind: 'success', text: await activate(ctx, recovery, invocation.signal,agent) };
     }
     if ((command === 'sync' || command === 'migrate') && args[1]?.includes('://')) {
       const selected = selectedTargetOption ?? 'dsh';
       if (selected !== 'pi' && selected !== 'dsh' && selected !== 'codex' && selected !== 'claude') throw new Error('Invalid target harness');
-      const text = await nativeSSHTransfer(store,args[0],args[1],args[2],selected,
-        {rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',')});
+      const text = await hostRequest('ssh',[store.root,args[0],args[1],args[2],selected,
+        {rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',')}]);
       return {kind:'success', text};
     }
     if (command === 'sync') {
-      const result = sync(store, new Store(path(args[1])), args[0], args[0].length === 64 ? undefined : args[0]);
+      const result = await hostRequest('sync',[store.root,path(args[1]),args[0],args[0].length===64?undefined:args[0]]);
       return { kind: 'success', text: `Synced ${result.image}\nTransferred ${result.transferredObjects} objects (${result.transferredBytes} bytes)` };
     }
     let source = store;
@@ -385,33 +391,34 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
       if (args.length === 1) destination = restoreDestination(image);
       else {
         source = new Store(path(args[1]));
-        image = sync(store, source, image).image;
+        image = (await hostRequest('sync',[store.root,source.root,image])).image;
         destination = args[2];
       }
     }
     // Every activation owns a new branch and cannot collide with its live source.
-    if(!settings.attach)image = fork(source, image).image;
-    let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
-    const recovery = load(source,image,settings.destination??path(destination),target,{
-      ...await loadOptions(target),attach:settings.attach,onConflict:settings.onConflict,onAttachRollback:(rollback,accept)=>{undo=rollback;commit=accept;},
+    if(!settings.attach)image = (await hostRequest('fork',[source.root,image])).image;
+    let text='';
+    await hostRequest('load',[source.root,image,settings.destination??path(destination),target,{
+      ...await loadOptions(target),attach:settings.attach,onConflict:settings.onConflict},true],{
+      activate:async recovery=>{
+        text = target==='dsh' ? await activate(ctx,recovery,invocation.signal,agent) : resumeCommand(recovery,recovery.image,source.root);
+        return true;
+      },
     });
-    try{
-      const text = target === 'dsh' ? await activate(ctx, recovery, invocation.signal,agent)
-         : resumeCommand(recovery,recovery.image,source.root);
-      commit?.();return {kind:'success',text};
-    }catch(error){undo?.();throw error;}
+    return {kind:'success',text};
 
   } catch (error) {
-    return { kind: 'error', text: error instanceof Error ? error.message : String(error) };
+    return { kind: 'error', text:hostCommandError(operation,error) };
   }
 }
 
 export function apply(ctx: Context): void {
-  installDesktopImports(ctx);
+  ctx.effect(retainHostIO);
+  const registrar=installDesktopImports(ctx);
   const selections=new ChatSelections();
   for (const cmd of ['capsule', 'cap', 'go']) {
     ctx.commands.register({ name: cmd, description: 'Capsule sessions: recent | grab | export | eject | setup',
       input: { hint: 'recent | grab | export | eject | setup | plan | pack | save | distill | open | load | fork | sync | migrate | inspect | diff | audit-share | store gc | status | help' },
-      handler: invocation => execute(ctx, invocation,selections) });
+      handler: invocation => execute(ctx, invocation,selections,registrar()) });
   }
 }
