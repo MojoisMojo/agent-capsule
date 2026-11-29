@@ -161,3 +161,21 @@ test('Desktop human preview skips host blocks and keeps quoted UI examples and m
   const tool={role:'toolResult',content:ui};
   expect([...desktopMessages([tool])]).toEqual([tool]);
 });
+
+test('Codex file mentions yield a human title without rewriting the supplied input',async()=>{
+  const {humanPreview,humanInput,sessionTitle}=await import('../src/desktop-text.ts');
+  const file='## 罗马广场-杜冬冬-v2 (/project/论文 (v2)/draft.tex)';
+  const header='# Files mentioned by the user:';
+  for(const separator of [' ', '\n', '\r\n']){
+    const input=header+separator+file+separator+'帮我修改摘要';
+    expect(humanPreview(input)).toBe('帮我修改摘要');
+    expect(sessionTitle(input)).toBe('帮我修改摘要');
+    expect(humanInput(input)).toBe(input);
+  }
+  const listed=header+'\n'+file+'\n## appendix.tex (/project/appendix.tex)';
+  expect(humanPreview(listed)).toBe('@罗马广场-杜冬冬-v2');
+  expect(humanPreview(listed+'\n# My request for Codex:\nReview the table.')).toBe('Review the table.');
+  expect(humanPreview([{type:'input_text',text:listed},{type:'input_text',text:'Review the table.'}])).toBe('Review the table.');
+  expect(humanPreview(header+'\n## draft.tex: /papers/draft.tex\n## My request for Codex:\nEdit my abstract.')).toBe('Edit my abstract.');
+  expect(humanPreview('Please explain '+header)).toBe('Please explain '+header);
+});

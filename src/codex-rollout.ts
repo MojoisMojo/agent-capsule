@@ -1,4 +1,4 @@
-import {desktopMessages,humanPreview} from './desktop-text.ts';
+import {desktopMessages,humanInput} from './desktop-text.ts';
 import {codexBuiltinName,codexBuiltinNames} from './codex-builtins.ts';
 import {groupCodexCalls} from './codex-calls.ts';
 import {closeSync, existsSync, realpathSync,renameSync, openSync, writeFileSync} from 'node:fs';
@@ -235,7 +235,7 @@ export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<Rec
   for(const row of rows){
     const item=validateCodexRow(row,first);first=false;
     const user=row.type==='event_msg'?codexSubmittedUser(item):undefined;
-    if(user && !user.media && !humanPreview(user.text))continue;
+    if(user && !user.media && !humanInput(user.text))continue;
     if(user){
       if(pending.size)reject('CODEX_UNFLUSHED_TURN','new teaching turn with outstanding tools');
       // Some releases emit both representations of the same submitted input.
@@ -272,7 +272,7 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
     const role=String(message.role);
     const content:Json=typeof message.content==='string'?[{type:'text',text:message.content}]:message.content;
     if(!Array.isArray(content))reject('CODEX_INVALID_MESSAGE',role);
-    const submitted=role==='user'?humanPreview(content):'';
+    const submitted=role==='user'?humanInput(content):'';
     if(desktopTime && submitted){
       if(turn)yield row('event_msg',{type:'task_complete',turn_id:turn,last_agent_message:null});
       turn=codexId(sessionId+'-turn-'+(++ordinal));
@@ -311,7 +311,7 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
       const text=content.filter(part=>record(part)&&part.type==='text').map(part=>(part as RecordValue).text).join('\n');
       if(text)yield row('event_msg',{type:'agent_message',message:text});
     }
-    if(submitted)yield row('event_msg',{type:'user_message',message:content.flatMap(part=>record(part) && part.type==='text' ? [humanPreview(part.text)].filter(Boolean):[]).join('\n'),local_images:[],text_elements:[]});
+    if(submitted)yield row('event_msg',{type:'user_message',message:content.flatMap(part=>record(part) && part.type==='text' ? [humanInput(part.text)].filter(Boolean):[]).join('\n'),local_images:[],text_elements:[]});
   }
   if(turn)yield row('event_msg',{type:'task_complete',turn_id:turn,last_agent_message:null});
   if(pending.size)reject('CODEX_UNFLUSHED_TURN','unresolved imported call');

@@ -30,12 +30,61 @@ export function hostEnvelopeOnly(value:Json):boolean {
     return typeof text==='string' && !!text.trim() && Array.from(segments(text)).every(piece=>piece.kind!=='text');
   });
 }
-export function humanPreview(value:unknown):string {
+function* humanTextParts(value:unknown):Generator<string> {
   for(const part of Array.isArray(value)?value:[value]){
     const text=typeof part==='string'?part:
       part && ['text','input_text'].includes(part.type)?part.text:undefined;
-    if(typeof text==='string')for(const segment of segments(text))if(segment.kind==='text' && segment.text.trim())return segment.text;
+    if(typeof text==='string')for(const segment of segments(text)){
+      if(segment.kind==='text' && segment.text.trim())yield segment.text;
+    }
   }
+}
+
+// A Codex Desktop file mention is a Markdown heading followed by one or more
+// file entries. Only the display title changes; the transcript keeps the paths.
+function mentionPreview(text:string):{body:string;file?:string} {
+  const header=/^\s*# Files mentioned by the user:[ \t]*/i.exec(text);
+  if(!header)return {body:text};
+  let rest=text.slice(header[0].length).trimStart();
+  let file:string|undefined;
+  while(rest.startsWith('## ')){
+    const entry=/^##[ \t]+([^\r\n]+?)[ \t]+\(/.exec(rest);
+    if(!entry){
+      // Some Desktop versions separate the display name and path with a colon.
+      const line=/^##[ \t]+([^\r\n]+?):[ \t]+(?:\/|~\/|[A-Za-z]:[\\/])[^\r\n]*(?:\r?\n|$)/.exec(rest);
+      if(!line)break;
+      file??=line[1].trim().split(/[\\/]/).pop();
+      rest=rest.slice(line[0].length).trimStart();
+      continue;
+    }
+    let end=entry[0].length,depth=1;
+    while(end<rest.length && depth){
+      const c=rest[end++];
+      if(c==='\n'||c==='\r')return {body:text};
+      if(c==='(')depth++;
+      if(c===')')depth--;
+    }
+    if(depth)return {body:text};
+    file??=entry[1].trim().split(/[\\/]/).pop();
+    rest=rest.slice(end).trimStart();
+  }
+  if(!file)return {body:text};
+  return {body:rest.replace(/^#{1,2} My request for Codex:[ \t]*/i,'').trimStart(),file};
+}
+
+export function humanPreview(value:unknown):string {
+  let attachment:string|undefined;
+  for(const text of humanTextParts(value)){
+    const {body,file}=mentionPreview(text);
+    if(body.trim())return body;
+    attachment??=file;
+  }
+  return attachment?'@'+attachment:'';
+}
+
+// Use original human input when writing native transcript events.
+export function humanInput(value:unknown):string {
+  for(const text of humanTextParts(value))return text;
   return '';
 }
 
