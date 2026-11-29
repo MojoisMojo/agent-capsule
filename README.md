@@ -98,6 +98,8 @@ cap eject --to dsh
 ```
 <!-- quickstart:end -->
 
+A local grab or in-place eject continues in the original folder without copying its files. Portable packs skip untracked virtual environments and build caches. Use `cap pack --include-ephemeral` to include them or `cap pack --strict-symlinks` to stop on an external symlink. By default, the pack report lists skipped external links.
+
 To carry a private snapshot to another machine, run `cap pack -o ../reviewer.capsule`, copy the archive, then run `cap open ../reviewer.capsule --attach . --to pi` from the receiving project, with the archive in its parent directory. To try the full flow without a model account, use the [offline walkthrough](examples/quickstart/README.md).
 
 ## Risk Notice & Disclaimer
@@ -124,7 +126,7 @@ bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
 npm pack --ignore-scripts
 ```
 
-This produces `agent-capsule-1.0.0.tgz` without a host source checkout. Maintainers who change the bundled host integrations also rebuild `lib/` with `bun run build`. Set `CAPSULE_PI_RUNTIME` and `CAPSULE_DSH_RUNTIME` to clean Pi and DSH source checkouts at the pinned revisions. The release workflow shows the checkout, sandboxed build, and byte comparison. [Pinned revisions](src/projection-sources.ts) · [Release workflow](.github/workflows/release.yml)
+This produces `agent-capsule-1.0.1.tgz` without a host source checkout. Maintainers who change the bundled host integrations also rebuild `lib/` with `bun run build`. Set `CAPSULE_PI_RUNTIME` and `CAPSULE_DSH_RUNTIME` to clean Pi and DSH source checkouts at the pinned revisions. The release workflow shows the checkout, sandboxed build, and byte comparison. [Pinned revisions](src/projection-sources.ts) · [Release workflow](.github/workflows/release.yml)
 
 ## Repository Structure
 

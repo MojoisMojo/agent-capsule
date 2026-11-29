@@ -22,4 +22,6 @@ dsh plugin --profile tui add agent-capsule
 | `/cap setup` | Install the companion chat skills. In Codex, invoke `$cap`. |
 | `/cap help` | Show commands for planning, packing, restoring and transferring a session. |
 
+A numbered or local-folder grab binds the new session to the source project on this machine. You can keep editing the same files as soon as the session appears in the sidebar. Portable captures skip untracked environments and build caches. A capture lists any external symlinks it skipped. Add `--strict-symlinks` to stop on the first such link.
+
 Finish the current turn before packing. Capsule waits for DSH to flush the session log. Migration itself uses zero model tokens.

@@ -1,6 +1,6 @@
 {
   "name": "agent-capsule",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Capsule — deterministic session capsules for Claude Code, Codex CLI, DeepSeek Harness and Pi",
   "type": "module",
   "bin": {

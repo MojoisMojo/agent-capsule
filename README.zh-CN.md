@@ -98,6 +98,8 @@ cap eject --to dsh
 ```
 <!-- quickstart:end -->
 
+本机接力会直接在原目录续聊，工作区文件无需复制。打包带走时，Capsule 默认跳过未跟踪的虚拟环境和构建缓存，可用 `cap pack --include-ephemeral` 纳入。指向项目外的软链接会列在打包摘要中。需要遇到这类链接就中止时，使用 `cap pack --strict-symlinks`。
+
 要给自己留一份完整快照，可以运行 `cap pack -o ../reviewer.capsule`。复制到另一台机器后，把文件放在接收项目的上一级目录，在项目里运行 `cap open ../reviewer.capsule --attach . --to pi`。也可以用合成项目完整体验打包、派生和挂载流程。[免模型账号的离线示例](examples/quickstart/README.md)
 
 ## 风险提示与免责声明
@@ -124,7 +126,7 @@ bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
 npm pack --ignore-scripts
 ```
 
-产物为 `agent-capsule-1.0.0.tgz`。维护者修改内置宿主集成后，需要把 `CAPSULE_PI_RUNTIME`、`CAPSULE_DSH_RUNTIME` 分别指向固定提交的干净 Pi、DSH 源码检出，再用 `bun run build` 重编 `lib/`。发行工作流列出了检出、沙箱构建和逐字节比对的步骤。[上游版本](src/projection-sources.ts) · [发行工作流](.github/workflows/release.yml)
+产物为 `agent-capsule-1.0.1.tgz`。维护者修改内置宿主集成后，需要把 `CAPSULE_PI_RUNTIME`、`CAPSULE_DSH_RUNTIME` 分别指向固定提交的干净 Pi、DSH 源码检出，再用 `bun run build` 重编 `lib/`。发行工作流列出了检出、沙箱构建和逐字节比对的步骤。[上游版本](src/projection-sources.ts) · [发行工作流](.github/workflows/release.yml)
 
 ## 代码目录
 

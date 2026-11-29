@@ -19,6 +19,8 @@ Type `/cap` in this chat to see recent completed conversations across Codex, Cla
 
 Use `/cap grab "~/work/paper draft"` for a project, or `/cap grab "~/Desktop/reviewer.capsule"` to attach an archive to your current project. Capsule also accepts HTTP(S) links to a published capsule or Hub ref. A conflicting workspace file stops the attachment.
 
+Grabbing a local folder or list entry opens the original project in place. Portable captures skip untracked virtual environments and build caches, and report external symlinks they skipped.
+
 To share this conversation, enter `/cap export reviewer`. Capsule omits private workspace drafts by default and audits the selected conversation and skeleton before writing `~/Desktop/reviewer.capsule`. Review the conversation itself for private prose you did not intend to share.
 
 Enter `/cap setup` once to install the companion skills in Codex and Claude Code. Use `$cap` in Codex or `/cap` in Claude Code to ask for a transfer. A standalone installation provides the same setup through `cap setup`.
