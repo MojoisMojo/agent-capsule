@@ -116,7 +116,7 @@ export class WorkspaceCheckpoint {
             numeric(entry.recordedAt) && entry.recordedAt<=started && validCounts(entry.workspace) && validCounts(entry.git)) prior=entry;
         }
       } catch { /* A missing or damaged hint falls back to capture. */ }
-      const first=observeWorkspace(cwd,layout,prior?.window ? prior.recordedAt-1000 : undefined);
+      const first=observeWorkspace(cwd,layout,prior?.window ? prior.recordedAt-1000 : undefined,true);
       if (!first) return;
       // Feed the same selection into the actual snapshot. A temporary change in
       // global excludes must never authorize an unrelated captured workspace.
@@ -189,7 +189,7 @@ export class WorkspaceCheckpoint {
       if (!patch) return;
       // The payload reader protects each changed file. Recheck the complete
       // directory membership and Git selection before admitting their siblings.
-      this.checked=observeWorkspace(this.cwd,this.layout,this.witness ? this.recordedAt-1000 : undefined);
+      this.checked=observeWorkspace(this.cwd,this.layout,this.witness ? this.recordedAt-1000 : undefined,true);
       if (this.checked?.digest!==this.first.digest ||
         (this.layout && hash(readGitSelection(this.cwd))!==this.selection))
         throw new Error('Workspace changed during incremental capture');
@@ -202,7 +202,7 @@ export class WorkspaceCheckpoint {
   remember(image:string,workspace:PlaneCounts,git:PlaneCounts) {
     const racy=this.first.newestChangeMs>=this.recordedAt-1000;
     if ((racy && !this.witness) || !hasVerifiedGraph(this.store,image)) return;
-    const final=this.checked ?? observeWorkspace(this.cwd,this.layout,racy ? this.recordedAt-1000 : undefined);
+    const final=this.checked ?? observeWorkspace(this.cwd,this.layout,racy ? this.recordedAt-1000 : undefined,true);
     if (!final || final.digest!==this.first.digest ||
       (!this.checked && this.layout && hash(readGitSelection(this.cwd))!==this.selection)) return;
     const window=racy && final.recent ? this.witness?.proof(final.recent,this.cwd) : undefined;

@@ -27,7 +27,7 @@ function fixture() {
     context:{messages:[{role:'assistant',content:[{type:'text',text:'Ready'}],timestamp:1}]},model:{},notes:[]};
   writeFileSync(session,native);
   const store = new Store(join(root,'store'));
-  return {root,workspace,session,store,save:(settings:{ref?:string;statCache?:boolean}={ref:'latest'}) =>
+  return {root,workspace,session,store,save:(settings:{ref?:string;statCache?:boolean;strictSymlinks?:boolean}={ref:'latest'}) =>
     saveCapture(store,capture,{workspace, session, ...settings})};
 }
 const age = () => new Promise(r => setTimeout(r,1150));
@@ -130,7 +130,7 @@ test('rejected captures leave no committed path observation or named ref',()=>{
   const f=fixture();
   writeFileSync(join(f.workspace,'a.txt'),'captured before the failing link');
   symlinkSync(f.root,join(f.workspace,'z-link'));
-  expect(()=>f.save()).toThrow('External symbolic link');
+  expect(()=>f.save({ref:'latest',strictSymlinks:true})).toThrow('External symbolic link');
   expect(f.store.readRef('latest')).toBeNull();
   const db=new DatabaseSync(join(f.store.root,'.source-stat-cache-v1.sqlite'));
   try {expect(db.prepare('SELECT COUNT(*) AS n FROM stat_cache').get()?.n).toBe(0);}

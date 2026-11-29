@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, fstatSync, lstatSync, openSync, readSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
+import { constants, closeSync, existsSync, fstatSync, lstatSync, openSync, readSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, posix, resolve } from 'node:path';
-import { assertContainedLink, inside } from './paths.ts';
+import { assertContainedLink, inside, isExternalConfigLink } from './paths.ts';
 
 export type PolicyAction = 'keep' | 'rebuild' | 'reference' | 'omit';
 export type PolicyKind = 'file' | 'directory' | 'link' | 'special';
@@ -59,6 +59,7 @@ export interface PolicyManifest {
   sources: { path: string; sha256: string }[];
   entries: PolicyManifestEntry[];
   rebuilds: RebuildContract[];
+  skippedExternalSymlinks?: string[];
 }
 
 const actions = new Set(['keep', 'rebuild', 'reference', 'omit']);
@@ -186,7 +187,7 @@ export class WorkspacePolicy {
 }
 
 function readPolicyInput(path: string): Buffer {
-  const descriptor = openSync(path, 'r');
+  const descriptor = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const before = fstatSync(descriptor, {bigint: true});
     if (!before.isFile() || before.size > 1024n * 1024n) throw new Error('Policy input exceeds 1MiB or is not a regular file');
@@ -206,7 +207,7 @@ export function loadPolicy(root: string): WorkspacePolicy {
   const policy = new WorkspacePolicy(resolve(root));
   for (const ignoreName of ['.agentgoignore', '.capsuleignore']) {
     const ignore = join(policy.root, ignoreName);
-    if (!existsSync(ignore)) continue;
+    if (isExternalConfigLink(policy.root,ignore) || !existsSync(ignore)) continue;
     const bytes = readPolicyInput(ignore);
     policy.sources.push({path: ignoreName, sha256: createHash('sha256').update(bytes).digest('hex')});
     bytes.toString('utf8').split(/\r?\n/).forEach((line, index) => {
@@ -219,7 +220,7 @@ export function loadPolicy(root: string): WorkspacePolicy {
   }
   for (const configName of ['.agentgo-policy.json', '.capsule-policy.json']) {
     const configuration = join(policy.root, configName);
-    if (!existsSync(configuration)) continue;
+    if (isExternalConfigLink(policy.root,configuration) || !existsSync(configuration)) continue;
     const bytes = readPolicyInput(configuration);
     const parsed = JSON.parse(bytes.toString('utf8'));
     if (parsed.version !== 1 || !Array.isArray(parsed.rules)) throw new Error('Expected policy version 1 and rules array');
@@ -231,7 +232,7 @@ export function loadPolicy(root: string): WorkspacePolicy {
 }
 
 export function fingerprintFile(path: string): {sha256: string; bytes: number} {
-  const descriptor = openSync(path, 'r');
+  const descriptor = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const before = fstatSync(descriptor, {bigint: true});
     if (!before.isFile()) throw new Error('Policy fingerprints require regular files');
@@ -249,7 +250,7 @@ export function fingerprintFile(path: string): {sha256: string; bytes: number} {
 
 export interface PathAllocation { logicalBytes: number; physicalBytes: number; files: number; allocationIncomplete?: boolean }
 
-export function pathAllocation(root: string, path: string, validateLinks = true, known?: ReadonlyMap<string, PathAllocation>): PathAllocation {
+export function pathAllocation(root: string, path: string, validateLinks = true, known?: ReadonlyMap<string, PathAllocation>, prune?: (path:string)=>boolean): PathAllocation {
   const local = policyPath(path);
   const allocation = known?.get(local);
   if (allocation) return allocation;
@@ -261,9 +262,10 @@ export function pathAllocation(root: string, path: string, validateLinks = true,
     return {logicalBytes: 0, physicalBytes: 0, files: 0};
   }
   if (state.isDirectory()) {
+    if(prune?.(local))return {logicalBytes:0,physicalBytes:0,files:0,allocationIncomplete:true};
     try {
       return readdirSync(absolute).reduce<PathAllocation>((total, name) => {
-        const child = pathAllocation(root, posix.join(path, name), validateLinks, known);
+        const child = pathAllocation(root, posix.join(path, name), validateLinks, known,prune);
         return {logicalBytes: total.logicalBytes + child.logicalBytes, physicalBytes: total.physicalBytes + child.physicalBytes,
           files: total.files + child.files, ...(total.allocationIncomplete || child.allocationIncomplete ? {allocationIncomplete:true} : {})};
       }, {logicalBytes: 0, physicalBytes: 0, files: 0});
@@ -306,6 +308,7 @@ export function createPolicyManifest(root: string, decisions: Iterable<PolicyDec
       if (declared.sha256 && declared.sha256 !== actual.sha256 || declared.bytes !== undefined && declared.bytes !== actual.bytes) throw new Error(`Reference fingerprint differs for ${decision.path}`);
       entry.reference = {...declared, expectedPath: decision.path, ...actual};
     }
+    if(decision.reason==='external-symlink' && !decision.explicit)(manifest.skippedExternalSymlinks ??= []).push(entry.path);
     manifest.entries.push(entry);
   }
   manifest.rebuilds = [...contracts.values()];
@@ -328,6 +331,10 @@ export function validatePolicyManifest(value: unknown): PolicyManifest {
   const manifest = value as PolicyManifest;
   if (!manifest || manifest.kind !== 'policy-manifest' || manifest.version !== 1 || !Array.isArray(manifest.sources)
     || !Array.isArray(manifest.entries) || !Array.isArray(manifest.rebuilds)) throw new Error('Unsupported policy manifest');
+  if(manifest.skippedExternalSymlinks!==undefined){
+    if(!Array.isArray(manifest.skippedExternalSymlinks))throw new Error('Invalid skipped external symlink list');
+    for(const path of manifest.skippedExternalSymlinks)policyPath(path);
+  }
   for (const source of manifest.sources) {
     policyPath(source.path);
     if (!/^[a-f0-9]{64}$/.test(source.sha256)) throw new Error('Invalid policy source hash');

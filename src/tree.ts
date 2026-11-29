@@ -3,13 +3,21 @@ import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:c
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { Store, assertName, canonical } from './store.ts';
-import { assertContainedLink, inside, relocateText, scrubJson, scrubText } from './paths.ts';
+import { assertContainedLink, containedLink, portableLinkTarget, inside, relocateText, scrubJson, scrubText } from './paths.ts';
 import type { FileNode, TreeNode } from './types.ts';
 import { snapshotFile, restoreFile } from './file-stream.ts';
 import { sameFileStat, type SourceStatCache } from './stat-cache.ts';
 import { loadPolicy, createPolicyManifest, pathAllocation, type PolicyDecision, type PolicyManifest, type PolicyKind, type PathAllocation } from './policy.ts';
 
-const excludedDirectories = new Set(['.git', 'node_modules', '.agenti', '__pycache__']);
+export const ephemeralDirectories = new Set([
+  '.venv', 'venv', 'node_modules', '__pycache__', '.pytest_cache', '.mypy_cache',
+  '.ruff_cache', '.tox', '.next', '.nuxt', 'dist', 'build', 'target',
+]);
+const excludedDirectories = new Set(['.git', '.agenti']);
+export interface TreeOptions {includeEphemeral?: boolean; strictSymlinks?: boolean}
+interface TreeReport extends TreeOptions {
+  count:number; excluded:string[]; skippedExternalSymlinks?:string[]; policyManifest?:PolicyManifest;
+}
 const excludedFiles = new Set(['auth.json', 'credentials.json', '.DS_Store', 'session.lock']);
 
 export type TreeScope = 'workspace' | 'resources' | 'git';
@@ -34,17 +42,18 @@ export function workspaceGit(workspace: string): GitLayout | null {
   }
 }
 
-export function readGitSelection(root:string):Buffer {
+export function readGitSelection(root:string, includeEphemeral = false):Buffer {
   return execFileSync('git',['-c','core.fsmonitor=false','-C',root,
-    'ls-files','-t','--stage','--cached','--others','--exclude-standard','-z'],
+    'ls-files','-t','--stage','--cached','--others','--exclude-standard',
+    ...(includeEphemeral ? [] : [...ephemeralDirectories].map(name=>'--exclude='+name+'/')), '-z'],
   {stdio:['ignore','pipe','ignore'],maxBuffer:256*1024**2});
 }
 
-export function selectedPaths(absoluteRoot: string, scope: TreeScope, layout?: GitLayout | null, observed?:Buffer): Set<string> | undefined {
+export function selectedPaths(absoluteRoot: string, scope: TreeScope, layout?: GitLayout | null, observed?:Buffer, includeEphemeral = false): Set<string> | undefined {
   if (scope !== 'workspace') return;
   const git = layout === undefined ? workspaceGit(absoluteRoot) : layout;
   if (!git || git.root !== realpathSync(absoluteRoot)) return;
-  const output = (observed ?? readGitSelection(absoluteRoot)).toString('utf8');
+  const output = (observed ?? readGitSelection(absoluteRoot,includeEphemeral)).toString('utf8');
   const selected = new Set<string>();
   for (const record of output.split('\0')) {
     if (!record) continue;
@@ -70,51 +79,95 @@ export function exclusionReason(name: string, scope: TreeScope): string | undefi
   if (scope === 'git' && (['worktrees', 'gitdir', 'commondir'].includes(name) || name.endsWith('.lock') || name.endsWith('.sample'))) return 'git-runtime-file';
 }
 
-export function planTree(root: string, largeFileBytes: number, scope: 'workspace' | 'resources') {
+function treeReason(local:string, kind:PolicyKind, scope:TreeScope, selected:Set<string>|undefined, options:TreeOptions) {
+  const name=basename(local);
+  const protectedReason=exclusionReason(name,scope);
+  if(protectedReason)return protectedReason;
+  if(scope!=='git' && !options.includeEphemeral && !selected?.has(local)){
+    const parts=local.split('/');
+    if(kind!=='directory')parts.pop();
+    if(parts.some(part=>ephemeralDirectories.has(part)))return 'ephemeral-directory';
+  }
+  if(selected && !selected.has(local))return 'git-selection';
+}
+
+// Only inspect the link text and components inside the workspace. Keep cycle
+// and filesystem errors visible; the opt-out is specifically for external links.
+function selectedLink(root:string, path:string, local:string, options:TreeOptions){
+  const target=readlinkSync(path);
+  if(containedLink(root,path,target))return portableLinkTarget(root,path,target);
+  if(options.strictSymlinks)throw new Error('External symbolic link '+local+' (Symbolic link escapes destination)');
+  return undefined;
+}
+
+const omittedLink = (local:string):PolicyDecision => ({path:local,kind:'link',action:'omit',explicit:false,
+  source:{file:'built-in',rule:0,pattern:'*'},reason:'external-symlink'});
+
+function omittedAllocation(root:string,decision:PolicyDecision,options:TreeOptions){
+  if(decision.reason==='ephemeral-directory' && decision.kind==='directory')
+    return {logicalBytes:0,physicalBytes:0,files:0,allocationIncomplete:true};
+  return pathAllocation(root,decision.path,false,undefined,decision.action==='omit' ?
+    path=>basename(path)==='.git' || !options.includeEphemeral && ephemeralDirectories.has(basename(path)) : undefined);
+}
+
+export function planTree(root: string, largeFileBytes: number, scope: 'workspace' | 'resources', options: TreeOptions = {}) {
   const absoluteRoot = resolve(root);
-  const selected = selectedPaths(absoluteRoot, scope);
+  const selected = selectedPaths(absoluteRoot, scope, undefined, undefined, options.includeEphemeral);
   const files: {path: string; bytes: number}[] = [];
   const excluded: {path: string; reason: string}[] = [];
   const policy = scope === 'workspace' ? loadPolicy(absoluteRoot) : undefined;
   const decisions: (PolicyDecision & {logicalBytes:number;physicalBytes:number;files:number})[] = [];
+  const skippedExternalSymlinks:string[]=[];
   let directories = 0;
   let links = 0;
-  const visit = (directory: string) => {
+  const visit = (directory: string): PathAllocation => {
+    const total: PathAllocation = {logicalBytes:0,physicalBytes:0,files:0};
     for (const name of readdirSync(directory).sort()) {
       const path = join(directory, name);
       const local = relative(absoluteRoot, path).split('\\').join('/');
       const state = lstatSync(path);
       const kind: PolicyKind = state.isSymbolicLink()?'link':state.isDirectory()?'directory':state.isFile()?'file':'special';
-      const reason = exclusionReason(name, scope) ?? (selected && !selected.has(local) ? 'git-selection' : undefined);
-      const decision: PolicyDecision = policy?.decide(local,kind,reason) ?? {
+      const reason = treeReason(local,kind,scope,selected,options);
+      let decision: PolicyDecision = policy?.decide(local,kind,reason) ?? {
         path:local, kind, action:reason?'omit':'keep', explicit:false,
         source:{file:'built-in',rule:0,pattern:name}, reason:reason??'default-keep',
       };
-      const allocation=pathAllocation(absoluteRoot,local,decision.action!=='omit');
-      decisions.push({...decision,...allocation});
-      if(decision.action!=='keep'){excluded.push({path:local,reason:decision.reason});continue;}
-      assertName(name);
-      if (state.isSymbolicLink()) {
-        const target = readlinkSync(path);
-        assertContainedLink(absoluteRoot, path, target);
-        links++;
-      } else if (state.isDirectory()) {
-        directories++;
-        visit(path);
-      } else if (state.isFile()) {
-        files.push({path: local, bytes: state.size});
-      } else throw new Error(`Unsupported file type ${local}`);
+      if(decision.action==='keep' && kind==='link' && selectedLink(absoluteRoot,path,local,options)===undefined){
+        decision=omittedLink(local); skippedExternalSymlinks.push(local);
+      }
+      const row={...decision,logicalBytes:0,physicalBytes:0,files:0};
+      decisions.push(row);
+      let allocation:PathAllocation;
+      if(decision.action!=='keep'){
+        excluded.push({path:local,reason:decision.reason});
+        allocation=omittedAllocation(absoluteRoot,decision,options);
+      }else{
+        assertName(name);
+        if (kind==='directory') {
+          directories++; allocation=visit(path);
+        } else if (kind==='file') {
+          files.push({path:local,bytes:state.size});
+          allocation={logicalBytes:state.size,physicalBytes:state.blocks*512,files:1};
+        } else if (kind==='link') {
+          links++; allocation={logicalBytes:0,physicalBytes:0,files:0};
+        } else throw new Error(`Unsupported file type ${local}`);
+      }
+      Object.assign(row,allocation);
+      total.logicalBytes+=allocation.logicalBytes; total.physicalBytes+=allocation.physicalBytes;
+      total.files+=allocation.files;
+      if(allocation.allocationIncomplete)total.allocationIncomplete=true;
     }
+    return total;
   };
   visit(absoluteRoot);
   return {root: absoluteRoot, scope, selectedBytes: files.reduce((sum, file) => sum + file.bytes, 0), files,
-    directories, links, excluded, decisions, selectedPhysicalBytes:decisions.filter(entry=>entry.action==='keep'&&entry.kind==='file').reduce((sum,entry)=>sum+entry.physicalBytes,0),
+    directories, links, excluded, decisions, skippedExternalSymlinks, selectedPhysicalBytes:decisions.filter(entry=>entry.action==='keep'&&entry.kind==='file').reduce((sum,entry)=>sum+entry.physicalBytes,0),
     largeFiles: files.filter(file => file.bytes >= largeFileBytes)};
 }
 
-export function snapshotTree(store: Store, root: string, report: { count: number; excluded: string[]; policyManifest?:PolicyManifest }, scope: TreeScope = 'workspace', include?: (path:string)=>boolean, cache?: SourceStatCache, git?: GitLayout | null, selection?:Buffer): string {
+export function snapshotTree(store: Store, root: string, report: TreeReport, scope: TreeScope = 'workspace', include?: (path:string)=>boolean, cache?: SourceStatCache, git?: GitLayout | null, selection?:Buffer, children?:(prefix:string)=>string[]|undefined): string {
   const absoluteRoot = resolve(root);
-  const selected = selectedPaths(absoluteRoot, scope, git, selection);
+  const selected = selectedPaths(absoluteRoot, scope, git, selection,report.includeEphemeral);
   const policy=scope==='workspace'?loadPolicy(absoluteRoot):undefined;
   const decisions:PolicyDecision[]=[];
   const key = cache?.tree(absoluteRoot,scope,policy?.sources ?? []);
@@ -129,7 +182,8 @@ export function snapshotTree(store: Store, root: string, report: { count: number
       if (allocation.allocationIncomplete) total.allocationIncomplete = true;
     };
     const entries: TreeNode['entries'] = [];
-    const names = readdirSync(directory).sort();
+    const known = children?.(prefix);
+    const names = (known ? known.filter(name=>lstatSync(join(directory,name),{throwIfNoEntry:false})) : readdirSync(directory)).sort();
     cache?.witness?.directory(directory,directoryStat,names);
     for (const name of names) {
       const path = join(directory, name);
@@ -139,23 +193,29 @@ export function snapshotTree(store: Store, root: string, report: { count: number
       if (allocations && before.isFile()) {
         account(local,{logicalBytes:Number(before.size),physicalBytes:Number(before.blocks)*512,files:1});
       }
-      const reason=exclusionReason(name,scope)??(selected&&!selected.has(local)?'git-selection':undefined);
+      const kind:PolicyKind=before.isSymbolicLink()?'link':before.isDirectory()?'directory':before.isFile()?'file':'special';
+      const reason=treeReason(local,kind,scope,selected,report);
       if(policy){
-        const kind:PolicyKind=before.isSymbolicLink()?'link':before.isDirectory()?'directory':before.isFile()?'file':'special';
         const decision=policy.decide(local,kind,reason);
         decisions.push(decision);
         if(decision.action!=='keep'){
-          if (allocations && !before.isFile()) account(local,pathAllocation(absoluteRoot,local,decision.action!=='omit'));
+          if (allocations && !before.isFile()) account(local,omittedAllocation(absoluteRoot,decision,report));
           report.excluded.push(local);continue;
         }
-      } else if(reason){if(exclusionReason(name,scope))report.excluded.push(local);continue;}
+      } else if(reason){report.excluded.push(local);continue;}
       assertName(name);
       if (before.isSymbolicLink()) {
-        const target = readlinkSync(path);
-        if (!inside(absoluteRoot, resolve(dirname(path), target))) throw new Error(`External symbolic link ${local}`);
-        assertContainedLink(absoluteRoot, path, target);
+        const target=selectedLink(absoluteRoot,path,local,report);
+        if(target===undefined){
+          const label=scope==='workspace'?local:scope==='git'?'.git/'+local:'resources/'+local;
+          (report.skippedExternalSymlinks ??= []).push(label);
+          report.excluded.push(local);
+          if(policy)decisions[decisions.length-1]=omittedLink(local);
+          if(allocations)account(local,{logicalBytes:0,physicalBytes:0,files:0});
+          continue;
+        }
         if (allocations) account(local,{logicalBytes:0,physicalBytes:0,files:0});
-        entries.push({ name, kind: 'link', target: target.startsWith('/') ? relative(dirname(path), target) : target });
+        entries.push({ name, kind: 'link', target });
       } else if (before.isDirectory()) {
         entries.push({ name, kind: 'tree', id: visit(path,local,before) });
         if (allocations) account(local,allocations.get(local)!);
@@ -198,7 +258,7 @@ export function snapshotTree(store: Store, root: string, report: { count: number
   return tree;
 }
 
-export function snapshotGit(store: Store, workspace: string, report: { count: number; excluded: string[] }, cache?:SourceStatCache, layout?:GitLayout|null): string | undefined {
+export function snapshotGit(store: Store, workspace: string, report: TreeReport, cache?:SourceStatCache, layout?:GitLayout|null): string | undefined {
   if (!existsSync(join(workspace, '.git'))) return undefined;
   const decision=loadPolicy(workspace).decide('.git','directory','git-metadata-separate');
   if(decision.explicit&&decision.action==='omit')return undefined;

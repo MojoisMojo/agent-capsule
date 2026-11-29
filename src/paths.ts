@@ -7,14 +7,31 @@ export function inside(root: string, path: string): boolean {
   return tail === '' || (!tail.startsWith(`..${sep}`) && tail !== '..' && !isAbsolute(tail));
 }
 
-export function assertContainedLink(root: string, path: string, target: string): void {
+// Preserve the component order: a symlink before ".." can change its meaning.
+function absoluteLinkTail(boundary:string,root:string,target:string):string|undefined {
+  for(const spelling of [boundary,resolve(root)]){
+    if(target===spelling)return '';
+    const prefix=spelling.endsWith(sep)?spelling:spelling+sep;
+    if(target.startsWith(prefix))return target.slice(prefix.length);
+  }
+}
+
+export function portableLinkTarget(root:string,path:string,target:string):string|undefined {
+  if(!isAbsolute(target))return target;
+  const tail=absoluteLinkTail(realpathSync(root),root,target);
+  if(tail===undefined)return;
+  return [relative(dirname(path),root),tail].filter(Boolean).join(sep) || '.';
+}
+
+export function containedLink(root: string, path: string, target: string): boolean {
   const boundary = realpathSync(root);
   let current = join(boundary, relative(resolve(root), dirname(path)));
   let pending = target.split(sep);
   if (isAbsolute(target)) {
-    if (!inside(boundary, target)) throw new Error('Symbolic link escapes destination');
+    const tail=absoluteLinkTail(boundary,root,target);
+    if(tail===undefined)return false;
     current = boundary;
-    pending = relative(boundary, target).split(sep);
+    pending = tail.split(sep);
   }
   let expansions = 0;
   while (pending.length) {
@@ -31,14 +48,27 @@ export function assertContainedLink(root: string, path: string, target: string):
         if (++expansions > 40) throw new Error('Cyclic symbolic link');
         const nested = readlinkSync(next);
         if (isAbsolute(nested)) {
-          if (!inside(boundary, nested)) throw new Error('Symbolic link escapes destination');
+          const tail=absoluteLinkTail(boundary,root,nested);
+          if(tail===undefined)return false;
           current = boundary;
-          pending = [...relative(boundary, nested).split(sep), ...pending];
+          pending = [...tail.split(sep), ...pending];
         } else pending = [...nested.split(sep), ...pending];
       } else current = next;
     }
-    if (!inside(boundary, current)) throw new Error('Symbolic link escapes destination');
+    if (!inside(boundary, current)) return false;
   }
+  return true;
+}
+
+// Control files are read before the tree walk. Never open an external link
+// here merely to discover the policy that will be applied to the snapshot.
+export function isExternalConfigLink(root:string,path:string):boolean {
+  return lstatSync(path,{throwIfNoEntry:false})?.isSymbolicLink()===true &&
+    !containedLink(root,path,readlinkSync(path));
+}
+
+export function assertContainedLink(root: string, path: string, target: string): void {
+  if (!containedLink(root,path,target)) throw new Error('Symbolic link escapes destination');
 }
 
 export function relocateText(text: string, mappings: [string, string][]): string {

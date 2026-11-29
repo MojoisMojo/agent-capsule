@@ -6,6 +6,12 @@ The v1 manifest records disk allocation at capture time. A named checkpoint reta
 
 On macOS the package includes a small universal executable that walks directory metadata for repeated checkpoints. It reads names, file identities, timestamps, modes and sizes. Unsupported trees use the ordinary capture path, and installations without the executable retain the TypeScript observer. Maintainers can reproduce the binary on macOS with `sh scripts/build-workspace-stat.sh`.
 
+## Local environments and symbolic links
+
+A full pack skips untracked environment and build directories at any depth: `.venv`, `venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.next`, `.nuxt`, `dist`, `build` and `target`. This also works outside Git. Tracked files under those directories remain eligible for capture, along with their parents. Pass `--include-ephemeral` to disable the built-in cache exclusion. Git ignore rules, credentials and explicit workspace policy still apply. The workspace tree excludes `.git`; full repository capture stores its Git state separately.
+
+An external symbolic link is omitted by default, including links that escape through another link. Capture records its relative path in `report.skippedExternalSymlinks`; the workspace policy manifest records the same decision. A pruned cache directory is never opened just to list its contents or links. Its allocation is marked incomplete. Use `--strict-symlinks` to stop if a selected link points outside. Restore continues to reject an archive that contains an escaping link.
+
 ## Configuration
 
 `.capsuleignore` (with legacy `.agentgoignore` honored as fallback) is a line-based omit list. Blank lines and lines beginning with `#` are ignored. A leading `!` declares keep. `.capsule-policy.json` (with legacy `.agentgo-policy.json` honored as fallback) adds the four actions and their metadata.

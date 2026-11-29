@@ -11,6 +11,8 @@ function treeSummary(tree: ReturnType<typeof planTree>) {
 }
 
 export interface PlanOptions {
+  strictSymlinks?:boolean;
+  includeEphemeral?:boolean;
   workspace: string;
   resources?: string;
   largeFileBytes?: number;
@@ -23,8 +25,8 @@ export interface PlanOptions {
 export function planWorkspace(options: PlanOptions) {
   const largeFileBytes = options.largeFileBytes ?? 64 * 1024 * 1024;
   if (!Number.isSafeInteger(largeFileBytes) || largeFileBytes < 1) throw new Error('largeFileBytes must be a positive safe integer');
-  const workspace = planTree(options.workspace, largeFileBytes, 'workspace');
-  const resources = options.resources ? planTree(options.resources, largeFileBytes, 'resources') : undefined;
+  const workspace = planTree(options.workspace, largeFileBytes, 'workspace', options);
+  const resources = options.resources ? planTree(options.resources, largeFileBytes, 'resources', options) : undefined;
   let cas: {method:string;bytes:number|null;objects?:number;scope:string}={method:'metadata-only',bytes:null,scope:'Run --estimate-cas for a sanitized CDC scan against --store; workspace/resource objects only'};
   let statCache: StatCacheStats | undefined;
   if(options.estimateCAS){
@@ -41,8 +43,8 @@ export function planWorkspace(options: PlanOptions) {
     };
     store.putJson=value=>store.put(Buffer.from(canonical(value)));
     statCache = withSourceStatCache(store,options.statCache === false || !options.store ? 'off' : 'estimate', cache => {
-      snapshotTree(store,options.workspace,{count:0,excluded:[]},'workspace',undefined,cache);
-      if(options.resources)snapshotTree(store,options.resources,{count:0,excluded:[]},'resources',undefined,cache);
+      snapshotTree(store,options.workspace,{count:0,excluded:[],includeEphemeral:options.includeEphemeral,strictSymlinks:options.strictSymlinks},'workspace',undefined,cache);
+      if(options.resources)snapshotTree(store,options.resources,{count:0,excluded:[],includeEphemeral:options.includeEphemeral,strictSymlinks:options.strictSymlinks},'resources',undefined,cache);
       return cache.stats;
     });
     cas={method:'sanitized-cdc-scan',bytes,objects,scope:'Additional unique workspace/resource tree and file objects; native/Git/policy image overhead separate'};

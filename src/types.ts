@@ -48,6 +48,6 @@ export interface Image {
   parent?: string;
   branch?: string;
   leafId?: string;
-  redactions: { count: number; excluded: string[] };
+  redactions: { count: number; excluded: string[]; skippedExternalSymlinks?:string[] };
   notes: string[];
 }

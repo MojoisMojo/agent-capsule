@@ -25,11 +25,11 @@ static void fields(const struct stat *s, uint64_t out[9]) {
 }
 
 int main(int argc, char **argv) {
-    if ((argc != 2 && argc != 3) || !setlocale(LC_CTYPE, "en_US.UTF-8")) return 1;
+    if (argc < 2 || !setlocale(LC_CTYPE, "en_US.UTF-8")) return 1;
     uint64_t cutoff = UINT64_MAX, recent_bytes = 0;
     char recent[32][PATH_MAX];
     size_t count = 0;
-    int collect = argc == 3;
+    int collect = argc >= 3 && argv[2][0];
     if (collect) {
         char *end;
         errno = 0;
@@ -48,6 +48,12 @@ int main(int argc, char **argv) {
         e = fts_read(tree);
         if (!e) { if (errno) return 3; break; }
         if (e->fts_info != FTS_F && e->fts_info != FTS_D && e->fts_info != FTS_DP) return 4;
+        // Let the policy-aware snapshot handle this directory. Do not enumerate
+        // thousands of files just to decide whether a cache receipt can be used.
+        if (e->fts_info == FTS_D && e->fts_level > 0) {
+            for (int arg = 3; arg < argc; arg++)
+                if (!strcmp(e->fts_name, argv[arg])) return 4;
+        }
         uint64_t meta[9];
         fields(e->fts_statp, meta);
         const char *name = e->fts_name;

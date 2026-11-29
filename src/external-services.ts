@@ -1,6 +1,6 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
-import { scrubText } from "./paths.ts";
+import { scrubText,isExternalConfigLink } from "./paths.ts";
 import type { Store } from "./store.ts";
 
 /** A portable dependency description. Addresses and credentials belong to the receiver. */
@@ -80,7 +80,9 @@ export function captureExternalServices(workspace: string): ExternalService[] | 
   let config;
   for (const name of [".capsule-services.json", ".agentgo-services.json"]) {
     try {
-      config = readConfig(join(workspace, name));
+      const path=join(workspace,name);
+      if(isExternalConfigLink(workspace,path))continue;
+      config = readConfig(path);
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;

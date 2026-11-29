@@ -123,14 +123,15 @@ describe('content-addressed images', () => {
     const malicious = f.store.putJson({ ...f.store.image(saved), workspace: tree });
     expect(() => load(f.store, malicious, join(f.root, 'bad'))).toThrow('Invalid path component');
   });
-  test('rejects escaping symlinks and preserves safe links', () => {
+  test('omits escaping links, rejects them in strict mode and restores safe links', () => {
     const f = fixture();
     symlinkSync('data.txt', join(f.workspace, 'safe'));
     const saved = saveCapture(f.store, f.capture, f.options).image;
     const restored = load(f.store, saved, join(f.root, 'safe-copy'));
     expect(readFileSync(join(restored.workspace, 'safe'), 'utf8')).toBe('one\n');
     symlinkSync('../../external', join(f.workspace, 'bad'));
-    expect(() => saveCapture(f.store, f.capture, f.options)).toThrow('External symbolic link');
+    expect(saveCapture(f.store,f.capture,f.options).report.skippedExternalSymlinks).toEqual(['bad']);
+    expect(() => saveCapture(f.store,f.capture,{...f.options,strictSymlinks:true})).toThrow('External symbolic link');
     const evilTree = f.store.putJson({ kind: 'tree', entries: [{ name: 'bad', kind: 'link', target: '/tmp' }] });
     const malicious = f.store.putJson({ ...f.store.image(saved), workspace: evilTree });
     expect(() => load(f.store, malicious, join(f.root, 'malicious'))).toThrow('Symbolic link escapes');
@@ -187,7 +188,9 @@ describe('content-addressed images', () => {
     expect(readdirSync(f.root)).not.toContain('escaped');
     symlinkSync('.', join(f.workspace, 'x'));
     symlinkSync('x/../outside', join(f.workspace, 'escape'));
-    expect(() => saveCapture(f.store, f.capture, f.options)).toThrow('Symbolic link escapes destination');
+    symlinkSync(f.workspace+'/x/../outside',join(f.workspace,'absolute-escape'));
+    expect(saveCapture(f.store,f.capture,f.options).report.skippedExternalSymlinks).toEqual(['absolute-escape','escape']);
+    expect(() => saveCapture(f.store,f.capture,{...f.options,strictSymlinks:true})).toThrow('Symbolic link escapes destination');
   });
   test('restores Git HEAD, index, staged changes and untracked working files', () => {
     const f = fixture();

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { existsSync, lstatSync, readdirSync, realpathSync, type BigIntStats } from 'node:fs';
 import { endianness } from 'node:os';
 import { join } from 'node:path';
-import type { workspaceGit } from './tree.ts';
+import { ephemeralDirectories, type workspaceGit } from './tree.ts';
 import {WorkspaceFileStamps} from './workspace-delta.ts';
 import { sameFileStat } from './stat-cache.ts';
 
@@ -25,7 +25,7 @@ export interface WorkspaceObservation {
  * Works for an ordinary workspace and an in-tree Git directory. A caller separately binds the
  * Git selection, capture code/policy, snapshot mode and external resources before reusing a receipt.
  */
-export function observeWorkspace(root: string, layout: ReturnType<typeof workspaceGit>, sinceMs?: number): WorkspaceObservation | undefined {
+export function observeWorkspace(root: string, layout: ReturnType<typeof workspaceGit>, sinceMs?: number, stopAtEphemeral = false): WorkspaceObservation | undefined {
   const absolute = realpathSync(root);
   if (layout && (layout.root !== absolute || layout.directory !== join(absolute,'.git') || layout.common !== layout.directory))
     return;
@@ -34,6 +34,7 @@ export function observeWorkspace(root: string, layout: ReturnType<typeof workspa
     const observer = fileURLToPath(new URL('../lib/workspace-stat-darwin',import.meta.url));
     if (existsSync(observer)) {
       const args = sinceMs === undefined ? [absolute] : [absolute,String(sinceMs)];
+      if(stopAtEphemeral){if(sinceMs===undefined)args.push('');args.push(...ephemeralDirectories);}
       const run = spawnSync(observer,args,{encoding:'utf8',maxBuffer:64*1024,timeout:30_000});
       if (!run.error && run.status === 0) {
         const end = run.stdout.indexOf('\n')+1;
@@ -55,10 +56,10 @@ export function observeWorkspace(root: string, layout: ReturnType<typeof workspa
       if (run.status === 4 || run.status === 5 || run.status === 6) return;
     }
   }
-  return walkWorkspace(absolute,sinceMs);
+  return walkWorkspace(absolute,sinceMs,stopAtEphemeral);
 }
 
-function walkWorkspace(absolute: string, sinceMs?: number): WorkspaceObservation | undefined {
+function walkWorkspace(absolute: string, sinceMs:number|undefined, stopAtEphemeral:boolean): WorkspaceObservation | undefined {
   const cutoff = sinceMs === undefined ? undefined : BigInt(sinceMs) * 1_000_000n;
   let recent: string[] | undefined = cutoff === undefined ? undefined : [];
   let recentBytes = 0n;
@@ -99,6 +100,7 @@ function walkWorkspace(absolute: string, sinceMs?: number): WorkspaceObservation
     for (const name of children) {
       const path = join(directory,name), s = lstatSync(path,{bigint:true});
       if (s.isDirectory()) {
+        if (stopAtEphemeral && ephemeralDirectories.has(name)) return false;
         if (!walk(path,relative ? relative+'/'+name : name,s)) return false;
       } else if (s.isFile()) {
         remember(relative ? relative+'/'+name : name,s); collect(path,s); append(s); observedFiles++; logicalBytes += Number(s.size);
