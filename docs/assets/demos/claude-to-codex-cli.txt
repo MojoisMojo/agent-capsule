@@ -1,0 +1,43 @@
+Claude Code → Codex CLI · Native output excerpts
+Synthetic project, scripted loopback providers, continuous real-time recording.
+The displayed commands omit sandbox transport flags. Times are measured from the first recorded action.
+
+[0.00s] Claude Code
+$ claude -p "Trim spaces before lowercasing. Leave the regression test for later."
+
+[0.61s] Claude Code
+slug.mjs now trims whitespace. The regression test is still open.
+
+[0.63s] Claude Code
+$ git diff -- slug.mjs
+
+[0.65s] Claude Code
+-export const slug = s => s.toLowerCase();
++export const slug = s => s.trim().toLowerCase();
+
+[4.05s] Claude Code
+$ claude -p --resume "$SESSION" "Use Capsule to move this chat to Codex."
+
+[5.52s] Claude Code
+Imported into Codex. The working directory is unchanged.
+
+[8.04s] Codex CLI
+$ codex exec resume "$THREAD" "Add the regression test we discussed, then run it."
+
+[8.41s] Codex CLI
+add slug.test.mjs
+
+[8.49s] Codex CLI
+(pass) trim before lowercase [0.21ms]
+ 1 pass
+ 0 fail
+
+[8.50s] Codex CLI
+The whitespace regression test passes.
+
+[10.34s] Codex CLI
+$ git status --short
+
+[10.37s] Codex CLI
+M slug.mjs
+?? slug.test.mjs
