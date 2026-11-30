@@ -1,21 +1,61 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Agent Capsule · Terminal recordings</title>
-<style>
-:root{color-scheme:light dark}body{max-width:52rem;margin:auto;padding:2.5rem 1rem;color:#16202c;background:#fafbfe;font:1rem/1.6 system-ui,sans-serif}h1,h2{line-height:1.2}h2{margin-top:2.5rem}img{display:block;width:100%;height:auto}a{color:#075548}@media(prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}a{color:#8cddc9}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Resume a coding conversation across tools and machines. Try Agent Capsule with an audited four-turn workflow in your own project.">
+  <meta property="og:title" content="Agent Capsule · Take the conversation with you">
+  <meta property="og:description" content="Carry the conversation, unfinished edits and working habits into another coding agent.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Agent Capsule carries the same dataset session between a desktop, terminal and phone.">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>Agent Capsule · Take the conversation with you</title>
+  <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/launch.css">
+  <script src="assets/copy-install.js" defer></script>
 </head>
-<body><main>
-<h1>Agent Capsule</h1>
-<p>Continue a working conversation in Codex, DeepSeek Harness or Pi. These recordings follow real checkpoints from capture through the next native tool call.</p>
-<p><a href="https://www.npmjs.com/package/agent-capsule">Installation and usage</a> · <a href="assets/demos/transcript.html">Read the terminal transcripts</a></p>
-<h2>Continue in another harness</h2>
-<img src="assets/demos/demo-hero-relay.svg" width="840" height="400" alt="A recorded relay carries an interrupted coding session to another harness.">
-<h2>Sync the changes</h2>
-<img src="assets/demos/demo-hot-sync.svg" width="840" height="400" loading="lazy" alt="A second push transfers the new checkpoint objects.">
-<h2>Hand a workflow to a colleague</h2>
-<img src="assets/demos/demo-mentor-capsule.svg" width="840" height="400" loading="lazy" alt="A mentor distills a session and a student attaches the audited capsule.">
-</main></body></html>
+<body>
+  <header class="bar"><a class="brand" href="#top"><img src="assets/logo-mark.svg" width="32" height="32" alt="">Agent Capsule</a>
+    <nav aria-label="Main"><a href="#recordings">Demos</a><a href="#starters">Downloads</a><a href="https://www.npmjs.com/package/agent-capsule">npm ↗</a></nav>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div><h1>Take the <br>conversation <br>with you.</h1>
+        <p>Keep the edits, tool history and decisions behind your work. Open the session in another coding agent and pick up at the last checkpoint.</p>
+        <a class="action" href="#install">Install Capsule <span aria-hidden="true">↓</span></a>
+      </div>
+      <img src="assets/readme/en/hero-v3.webp" width="2560" height="1480" alt="The same dataset project open in Codex, DeepSeek Harness and terminal clients">
+    </section>
+    <section id="install" aria-labelledby="install-heading">
+      <h2 id="install-heading">Ask your agent to install it.</h2>
+      <div class="prompt"><p id="install-prompt">Install agent-capsule globally with npm install -g agent-capsule. Run cap setup --json and cap doctor --json. Tell me which clients are ready and whether I need to restart one.</p>
+        <button id="copy-install" type="button" hidden>Copy prompt</button></div>
+      <p id="copy-status" role="status"></p>
+    </section>
+    <section id="recordings" aria-labelledby="recordings-heading">
+      <h2 id="recordings-heading">See a handoff.</h2>
+      <p>These terminal recordings use measured CLI output with compressed playback. <a href="assets/demos/transcript.html">Read the transcripts</a></p>
+      <details open><summary>Recover a rate-limited session</summary><picture><source media="(max-width: 640px)" srcset="assets/demos/demo-hero-relay-compact.svg"><img src="assets/demos/demo-hero-relay.svg" width="880" height="390" loading="lazy" alt="Claude Code hits a rate limit. A checkpoint preserves the unanswered request and the uncommitted edit during handoff."></picture></details>
+      <details><summary>Sync the changes between machines</summary><picture><source media="(max-width: 640px)" srcset="assets/demos/demo-hot-sync-compact.svg"><img src="assets/demos/demo-hot-sync.svg" width="880" height="390" loading="lazy" alt="After editing one file and adding two turns the second push transfers ten new objects."></picture></details>
+      <details><summary>Pass a review workflow to a colleague</summary><picture><source media="(max-width: 640px)" srcset="assets/demos/demo-mentor-capsule-compact.svg"><img src="assets/demos/demo-mentor-capsule.svg" width="880" height="390" loading="lazy" alt="A mentor shares two teaching turns and a student attaches the audited file to a manuscript."></picture></details>
+    </section>
+    <section id="starters" aria-labelledby="starters-heading">
+      <h2 id="starters-heading">Borrow a workflow.</h2>
+      <p>One installed client is enough. Each download contains four authored teaching turns, a project skill and a worksheet. All three pass the Capsule share audit.</p>
+      <div class="downloads">
+        <article><h3>Systems paper review</h3><p>Trace a claim back to its figure, check the baseline and revise wording to match the measurement.</p><a download href="samples/systems-paper-reviewer.capsule">Download reviewer ↓</a></article>
+        <article><h3>Bug reproduction</h3><p>Turn a parser defect into a failing public API test, then preserve the contract while fixing it.</p><a download href="samples/tdd-bug-hunter.capsule">Download bug hunter ↓</a></article>
+        <article><h3>Incremental refactoring</h3><p>Move one dependency boundary and prove your teammate’s staged changes survived.</p><a download href="samples/safe-refactor-architect.capsule">Download refactorer ↓</a></article>
+      </div>
+      <p>Download the reviewer, open a terminal in your project and run the commands below. Use <code>pi</code> or <code>dsh</code> in place of <code>codex</code> to open it there.</p>
+      <pre><code>cap audit-share ~/Downloads/systems-paper-reviewer.capsule
+cap open ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex</code></pre>
+      <p>In the imported chat, ask “What would you check before claiming this runtime always halves latency?” <a href="samples/SHA256SUMS">Download SHA-256 checksums</a></p>
+    </section>
+  </main>
+  <footer><span>Agent Capsule</span><a href="https://www.npmjs.com/package/agent-capsule">Installation and usage ↗</a></footer>
+</body>
+</html>

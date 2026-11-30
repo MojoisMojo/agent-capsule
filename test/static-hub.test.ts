@@ -49,6 +49,21 @@ test('shipped starters reproduce and attach through a read-only static origin on
       expect(readFileSync(join(hub,archive))).toEqual(readFileSync(resolve(import.meta.dir,'./fixtures/hub',archive)));
       expect(readFileSync(join(hub,name+'.capsule'))).toEqual(readFileSync(resolve(import.meta.dir,'./fixtures/hub',name+'.capsule')));
       expect(readFileSync(join(hub,name+'.capsule')).subarray(0,8).equals(Buffer.from('CAPSULE1','ascii'))).toBe(true);
+      // The files linked from the landing page are also GitHub Release assets.
+      // Check the exact public bytes and run the documented local-file path.
+      const download=resolve(import.meta.dir,'../docs/samples',name+'.capsule');
+      expect(readFileSync(download)).toEqual(readFileSync(join(hub,archive)));
+      const sums=readFileSync(resolve(import.meta.dir,'../docs/samples/SHA256SUMS'),'utf8').split('\n');
+      expect(sums).toContain(descriptor.sha256+'  '+name+'.capsule');
+      const review=JSON.parse((await command('audit-share',download,'--json')).stdout);
+      expect(review.passed).toBe(true);
+      expect(review.findings).toEqual([]);
+      const project=join(root,'download-'+name);
+      mkdirSync(project);
+      writeFileSync(join(project,'draft.txt'),'First draft\n');
+      await command('open',download,'--attach',project,'--to','codex','--json');
+      expect(readFileSync(join(project,'draft.txt'),'utf8')).toBe('First draft\n');
+      expect(existsSync(join(project,'.agents','skills',skill,'worksheet.md'))).toBe(true);
       for(const target of ['pi','dsh','codex','claude']){
         const work=join(root,name+'-'+target);
         mkdirSync(work);

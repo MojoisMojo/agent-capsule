@@ -44,7 +44,10 @@ test('the two README entries and the offline site resolve their local launch ass
       }
       expect(source).not.toContain('docs/design-lab/');
     } else {
-      expect(source).not.toMatch(/<script\b/i);
+      const scripts = [...source.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)].map(match => match[0]);
+      expect(scripts).toEqual(['<script src="assets/copy-install.js" defer></script>']);
+      const card = readFileSync(resolve(project, 'docs/assets/social-preview.png'));
+      expect([card.readUInt32BE(16), card.readUInt32BE(20)]).toEqual([1280, 640]);
     }
   }
 });
