@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { runSandboxed } from '../benchmark/sandbox.ts';
@@ -8,6 +8,28 @@ import { rebuildFromRecovery } from '../src/rebuild.ts';
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root,{recursive:true,force:true}); });
+
+test('partial sandbox grants write only to the declared output and keep external links private',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-partial-'));
+  roots.push(root);
+  const workspace=join(root,'project'),output=join(workspace,'nested','out');
+  mkdirSync(output,{recursive:true});
+  writeFileSync(join(workspace,'input.txt'),'retained input');
+  writeFileSync(join(root,'private.txt'),'private fixture');
+  symlinkSync('../private.txt',join(workspace,'linked-input'));
+  writeFileSync(join(workspace,'allowed.mjs'),`
+    import assert from 'node:assert/strict';
+    import {readFileSync,writeFileSync} from 'node:fs';
+    assert.equal(readFileSync('input.txt','utf8'),'retained input');
+    assert.throws(()=>readFileSync('linked-input'));
+    assert.throws(()=>writeFileSync('input.txt','changed'));
+    writeFileSync('nested/out/result','rebuilt');
+  `);
+  const result=await runSandboxed({argv:[process.execPath,'--no-env-file','allowed.mjs'],cwd:workspace,write:[output]});
+  expect(result.exitCode,result.stderr).toBe(0);
+  expect(readFileSync(join(workspace,'input.txt'),'utf8')).toBe('retained input');
+  expect(readFileSync(join(output,'result'),'utf8')).toBe('rebuilt');
+});
 
 async function fixture() {
   const root = mkdtempSync(join(tmpdir(),'agent-go-rebuild-'));
@@ -19,7 +41,7 @@ async function fixture() {
   writeFileSync(join(source,'build.mjs'), `import {readFileSync,mkdirSync,openSync,writeSync,closeSync} from 'node:fs';\nconst {seed}=JSON.parse(readFileSync('project.lock','utf8'));\nmkdirSync('cache',{recursive:true});\nconst fd=openSync('cache/generated.bin','w');\nconst block=Buffer.alloc(65536,seed);\nfor(let i=0;i<512;i++)writeSync(fd,block);\ncloseSync(fd);\n`);
   const argv=[process.execPath,'--no-env-file','build.mjs'];
   const prepared = await runSandboxed({argv,cwd:source,write:[join(source,'cache')],timeoutMs:20_000});
-  expect(prepared.exitCode).toBe(0);
+  expect(prepared.exitCode,prepared.stderr).toBe(0);
   writeFileSync(join(source,'.agentgo-policy.json'),JSON.stringify({version:1,rules:[{pattern:'cache/',action:'rebuild',rebuild:{id:'cache',argv,locks:[{path:'project.lock'}],outputs:[{path:'cache/generated.bin'}]}}]}));
   const policy=loadPolicy(source);
   const manifest=createPolicyManifest(source,[policy.decide('cache','directory')],policy);

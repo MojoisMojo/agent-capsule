@@ -1,10 +1,32 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { inside } from './paths.ts';
+
+// SRT 0.0.83 restores writable mounts before read-only mounts over a denied
+// Linux subtree. A read mount on a workspace would hide its writable cache.
+// Only split ancestors of declared outputs, leaving other subtrees intact.
+function linuxReadMounts(read: string[], write: string[]): string[] {
+  function cover(path: string): string[] {
+    if (write.includes(path) || !write.some(output => inside(path, output))) return [path];
+    return readdirSync(path, {withFileTypes: true}).flatMap(entry => {
+      const child = join(path, entry.name);
+      if (entry.isSymbolicLink()) {
+        // A read-only parent used to expose the symlink itself. Never turn a
+        // link to a hidden target into a new read permission during expansion.
+        let target: string;
+        try { target = realpathSync(child); } catch { return []; }
+        if (!read.some(root => inside(root, target))) return [];
+      }
+      return cover(child);
+    });
+  }
+  return [...new Set(read.flatMap(cover))];
+}
 
 /** Only explicit tool locations and system directories enter the child PATH.
  * A search path does not grant extra filesystem access to the sandbox. */
@@ -46,7 +68,11 @@ export async function runSandboxed(options: SandboxOptions) {
     if (/KEY|TOKEN|SECRET|PASSWORD|AUTH|COOKIE|CREDENTIAL/i.test(name)) throw new Error(`Credentials belong outside the sandbox environment (${name})`);
   }
   const cwd = realpathSync(resolve(options.cwd));
-  const control = realpathSync(mkdtempSync(join(tmpdir(), '.agent-go-srt-')));
+  // SRT places UNIX-LISTEN proxy sockets in TMPDIR. Linux sockaddr_un
+  // provides 107 pathname bytes plus the terminating NUL.
+  const prefix = join(tmpdir(), '.agent-go-srt-');
+  const shortControl = process.platform === 'linux' && Buffer.byteLength(prefix + 'XXXXXX/claude-socks-0000000000000000.sock') > 107;
+  const control = realpathSync(mkdtempSync(shortControl ? '/tmp/capsule-srt-' : prefix));
   const paths = (values: string[]) => [...new Set(values.flatMap(value => {
     const absolute = resolve(value);
     return existsSync(absolute) ? [absolute, realpathSync(absolute)] : [absolute];
@@ -54,7 +80,15 @@ export async function runSandboxed(options: SandboxOptions) {
   const configFile = join(control, 'policy.json');
   const darwinClt = process.platform === 'darwin' && existsSync('/Library/Developer/CommandLineTools')
     ? ['/Library/Developer/CommandLineTools'] : [];
+  // On Linux bwrap launches the SRT package's filter *inside* the restricted
+  // filesystem. Grant that executable alone, including its canonical path.
+  const seccomp = process.platform === 'linux' ? resolve(cli, '../../vendor/seccomp', process.arch, 'apply-seccomp') : undefined;
+  const allowRead = paths(['/System', '/usr', '/bin', '/sbin', '/dev', '/private/etc',
+    ...(process.platform === 'darwin' ? ['/etc'] : []), '/private/var/db/dyld',
+    process.execPath, '/private/var/select', ...darwinClt, ...(seccomp ? [seccomp] : []), cwd, control, ...(options.read ?? [])]);
+  const allowWrite = paths([control, ...(options.write ?? [cwd])]);
   const settings = {
+    ...(seccomp ? { seccomp: {applyPath: seccomp} } : {}),
     network: {
       allowedDomains: options.networkDomains ?? [], deniedDomains: [], strictAllowlist: true,
       allowLocalBinding: options.localNetwork ?? false, allowUnixSockets: options.unixSockets ?? [],
@@ -62,10 +96,8 @@ export async function runSandboxed(options: SandboxOptions) {
     },
     filesystem: {
       denyRead: ['/'],
-      allowRead: paths(['/System', '/usr', '/bin', '/sbin', '/dev', '/private/etc',
-        ...(process.platform === 'darwin' ? ['/etc'] : []), '/private/var/db/dyld',
-        process.execPath, '/private/var/select', ...darwinClt, cwd, control, ...(options.read ?? [])]),
-      allowWrite: paths([control, ...(options.write ?? [cwd])]),
+      allowRead: process.platform === 'linux' ? linuxReadMounts(allowRead, allowWrite) : allowRead,
+      allowWrite,
       denyWrite: [configFile],
     },
   };
@@ -75,6 +107,9 @@ export async function runSandboxed(options: SandboxOptions) {
   const env = {
     PATH: sandboxToolPath(),
     HOME: control, TMPDIR: control, LANG: 'en_US.UTF-8',
+    // SRT masks startup files even in a synthetic HOME. Git treats an
+    // inaccessible global config as fatal. Read repository config normally.
+    ...(process.platform === 'linux' ? {GIT_CONFIG_GLOBAL:'/dev/null', GIT_CONFIG_NOSYSTEM:'1'} : {}),
     ...(darwinClt.length ? { DEVELOPER_DIR: '/Library/Developer/CommandLineTools' } : {}),
     BUN_CONFIG_NO_CLEAR_TERMINAL: '1', ...options.env,
   };

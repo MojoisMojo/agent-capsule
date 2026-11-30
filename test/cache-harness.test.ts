@@ -53,7 +53,7 @@ for (const harness of ['pi', 'dsh'] as const) {
       const build = [process.execPath, '--no-env-file', 'build.mjs'];
       const prepared = await runSandboxed({argv: build, cwd: seed.workspace, read: [seed.workspace],
         write: [join(seed.workspace, 'cache')], timeoutMs: 20_000});
-      expect(prepared.exitCode).toBe(0);
+      expect(prepared.exitCode,prepared.stderr).toBe(0);
       sandboxHashes.push(prepared.backend.policySha256);
       writeFileSync(join(seed.workspace, '.agentgo-policy.json'), JSON.stringify({version: 1, rules: [{
         pattern: 'cache/', action: 'rebuild', rebuild: {id: 'generated-cache', argv: build,

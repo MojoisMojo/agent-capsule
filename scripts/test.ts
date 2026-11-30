@@ -41,7 +41,7 @@ try{
   for(const file of coordinators){
     const code=await new Promise<number>((complete,reject)=>{
       const child=spawn(process.execPath,['--no-env-file','test',join(root,'test',file)],{
-        cwd:root,env:{PATH:process.env.PATH,...env},stdio:'inherit',
+        cwd:root,env:{PATH:process.env.PATH,...env,TMPDIR:directory},stdio:'inherit',
       });
       child.on('error',reject);
       child.on('close',code=>complete(code??1));
