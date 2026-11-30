@@ -47,6 +47,8 @@
 
 **Claude Code 碰到限流了？** 在项目里运行 `cap eject --to codex`，就能把上一段已完成的对话交给 Codex，也可以交给 DSH 或 Pi。这四种客户端的双向原生工具回放均已通过；接收端使用付费模型续写的实测覆盖 Pi、DSH 和 Codex。[按方向查看实测结果](docs/MIGRATION-MATRIX.md)
 
+旧版 Claude Code 的记录也能救回。例如，官方 2.0.9 会保存对话和工具结果，但不保存完整 API 请求。实测这类会话可以接到 Codex，恢复回执会标明 `transcript-only`。[如何解读兼容性回执](docs/reports/schema-compatibility.md)
+
 **用 Antigravity 的人**可以用本仓库版本读取桌面端的完整会话日志，把对话交给另外四种客户端。[Antigravity 格式与验证范围](docs/reports/antigravity-migration.md)
 
 ## 为什么要做 Agent Capsule？

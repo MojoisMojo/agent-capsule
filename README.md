@@ -47,6 +47,8 @@
 
 **Hit a rate limit in Claude Code?** In your project, run `cap eject --to codex` to pick up the last completed conversation in Codex. Pi and DeepSeek Harness can take over too. All four hosts have passed native-tool replay in both directions. Paid continuations cover Pi, DSH and Codex as receivers. [Results by route](docs/MIGRATION-MATRIX.md)
 
+Older Claude Code sessions can travel too. For example, the official 2.0.9 client saved the conversation and tool results without saving the API request. Capsule restored that transcript into Codex and marked it `transcript-only` in the receipt. [What the receipt certifies](docs/reports/schema-compatibility.md)
+
 **Using Antigravity?** This source release can export a conversation from its full desktop transcript to the other four hosts. [Antigravity formats and coverage](docs/reports/antigravity-migration.md)
 
 ## Why Agent Capsule?
