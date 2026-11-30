@@ -78,6 +78,9 @@ export function selectCaller(harness:Harness|undefined, suppliedId:string|undefi
       if (!candidate) continue;
       if (!id) {
         const tail = inspectCallerTail(host,file,candidate.caller);
+        // Two active matches in this file are also two candidates globally.
+        // Skipping the whole file would misattribute the capture to a sibling.
+        if (tail.ambiguous) throw new Error(noMatch);
         if (!tail.open || !tail.pendingCallId) continue;
         // The capture pass rechecks this same call before sealing its prefix.
         candidate.caller.expectedCallId = tail.pendingCallId;

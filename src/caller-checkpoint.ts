@@ -61,20 +61,19 @@ class CallerTurn {
     const record=this.record(id);
     if(record){record.done=true;record.failed ||= failed;}
   }
-  get pendingCallId():string|undefined{
-    if(!this.open)return;
+  pendingInvocation():{pendingCallId?:string;ambiguous:boolean}{
     let pending:string|undefined;
-    for(const [id,call] of this.calls){
+    if(this.open)for(const [id,call] of this.calls){
       if(!call.done && (call.effects.has('caller')||call.effects.has('caller-output'))){
-        if(pending)return;
+        if(pending)return {ambiguous:true};
         pending=id;
       }
     }
-    return pending;
+    return {pendingCallId:pending,ambiguous:false};
   }
   boundary(){
     if(!this.closedAt)throw new Error('Self-capture needs a preceding completed business turn. 请先完成至少一轮业务对话。');
-    const pending=this.pendingCallId;
+    const {pendingCallId:pending}=this.pendingInvocation();
     if(this.caller.expectedCallId && this.caller.expectedCallId!==pending)throw new Error('The active Capsule invocation changed. 当前调用已变化，请重新发起。');
     if(!this.open)return this.closedAt;
     for(const call of this.calls.values())if(call.effects.has('write'))
@@ -202,7 +201,7 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number):CallerTu
 
 export function inspectCallerTail(host:Host,session:string,caller:CallerCapture){
   const turn=scan(host,session,caller);
-  return {closedAt:turn.closedAt,open:turn.open,pendingCallId:turn.pendingCallId};
+  return {closedAt:turn.closedAt,open:turn.open,...turn.pendingInvocation()};
 }
 
 export function writeCallerPrefix(host:Host,session:string,directory:string,caller:CallerCapture):string{

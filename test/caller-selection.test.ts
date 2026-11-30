@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
 import {randomUUID} from 'node:crypto';
-import {mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {appendFileSync,mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {selectCaller} from '../src/caller-selection.ts';
@@ -45,6 +45,11 @@ test('without a host UUID only one pending invocation in this project can select
     expect(prefix).toContain('Business reply.');expect(prefix).not.toContain('--allow-active-caller-turn');
     expect(readFileSync(file,'utf8')).toBe(input);
     write(sibling,project,command);
+    expect(select).toThrow('locate the caller');
+    const another=codexRecord('response_item',{type:'function_call',name:'exec_command',call_id:'second-active-call',arguments:JSON.stringify({cmd:command})});
+    appendFileSync(file,JSON.stringify(another)+'\n');
+    // One session has two pending callers; its sibling has one. Neither can
+    // be attributed to the current process without an ID.
     expect(select).toThrow('locate the caller');
     // The first pass must never authorize a different active turn on re-read.
     write(id,project,command,'replacement-call');
