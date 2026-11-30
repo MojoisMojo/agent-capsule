@@ -9,6 +9,7 @@
     <a href="docs/MIGRATION-MATRIX.md"><img src="docs/assets/readme/harnesses.svg" alt="Client coverage: Codex, Claude Code, DSH, Pi, Antigravity (see route matrix)"></a>
   </p>
   <img src="docs/assets/readme/en/hero-v3.webp" width="920" alt="The same dataset conversation open across desktop tools and a mobile client">
+  <p><a href="docs/assets/demos/claude-to-codex-cli.mp4">Watch Claude Code hand a half-finished edit to Codex (20 seconds)</a><br>Native CLI output excerpts at original speed, with deterministic local model responses.</p>
 </div>
 
 <br>

@@ -9,6 +9,7 @@
     <a href="docs/MIGRATION-MATRIX.md"><img src="docs/assets/readme/harnesses.svg" alt="客户端覆盖 Codex、Claude Code、DSH、Pi 和 Antigravity，按迁移方向查看实测结果"></a>
   </p>
   <img src="docs/assets/readme/zh/hero-v3.webp" width="920" alt="同一次数据集构建任务，在桌面和手机上的不同聊天窗口中接力">
+  <p><a href="docs/assets/demos/claude-to-codex-cli.mp4">看 Claude Code 把改了一半的代码交给 Codex（20 秒）</a><br>原速节选两端 CLI 的真实输出，模型响应由本地服务按固定脚本返回。</p>
 </div>
 
 <br>
