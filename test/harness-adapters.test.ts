@@ -79,6 +79,6 @@ test('full transcript remains portable through validated CAS bundles, with early
       expect(readFileSync(recovery.session,'utf8')).toContain('The title changed.');
     }
     for(const source of registeredHarnesses)expect(()=>translateBuiltinCall(source,'antigravity','read',{})).toThrow('CAPSULE_RECEIVER_UNVERIFIED');
-    expect(()=>validateNativeStream([Buffer.from('{"type":"session","version":4,"id":"wrong"}\n')],'antigravity')).toThrow('invalid step index');
+    expect(()=>validateNativeStream([Buffer.from('{"type":"session","version":4,"id":"wrong"}\n')],'antigravity')).toThrow('Invalid Antigravity step index');
   }finally{rmSync(root,{recursive:true,force:true});}
 });
