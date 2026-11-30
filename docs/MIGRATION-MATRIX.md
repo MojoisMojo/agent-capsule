@@ -26,13 +26,15 @@
 
 以下已验证组合覆盖 macOS x64 与 Apple Silicon (macOS arm64)。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。Antigravity 读取桌面端生成的完整 JSONL。聊天技能安装和日志转换分别验收；原生接收必须经该宿主重新打开并续聊。[Antigravity 数据与验证范围](reports/antigravity-migration.md)
 
+Antigravity 源方向使用 Google SDK 的两轮完整轨迹及测试工作区索引。四个接收端均从原生列表读取、发起两次本地回环模型请求并写入测试文件，迁移操作本身模型请求数为 0。DSH 目录冷导入 182.268 ms；已列出会话后按序号导入 99.044 ms，另计列表 78.825 ms。SDK 自捕获实测剔除了发起交接的当前轮，Pi 保留上一轮业务对话。全表保留实际验证层级。[四端原生收据与历次尝试](../benchmark/capabilities/antigravity-outbound.json) · [自捕获证据](../benchmark/capabilities/antigravity-active-caller.json)
+
 | 源 → 目标 | Pi | DeepSeek Harness | Codex CLI | Claude Code | Antigravity |
 | --- | --- | --- | --- | --- | --- |
 | Pi | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 | 原生接收未验证 |
 | DeepSeek Harness | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 | 原生接收未验证 |
 | Codex CLI | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 | 原生接收未验证 |
 | Claude Code | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 | 原生接收未验证 |
-| Antigravity | 桌面日志转换 · 原生续聊未评测 | 桌面日志转换 · 原生续聊未评测 | 桌面日志转换 · 原生续聊未评测 | 桌面日志转换 · 原生续聊未评测 | 原生接收未验证 |
+| Antigravity | SDK 日志 · 原生列出、续聊、工具写入 | SDK 日志 · 原生列出、续聊、工具写入 | SDK 日志 · 原生列出、续聊、工具写入 | SDK 日志 · 原生列出、续聊、工具写入 | 原生接收未验证 |
 
 Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Linux 的 Codex 同构实验同时记录独立接收者模型视图和完整 HTTP 请求，后者包含设备安装标识；两端预置同一合成安装标识时也验证请求体完全相等。Pi/DSH 的 Context-Bench 异构检查验证有效 user/assistant/tool 历史有序保留、工具配对、文件完整性和工具执行。九方向编码任务检验目标宿主的原生工具与任务结果。Pi原始分支树的同构保留与跨Harness有效历史转换分别验证。
 

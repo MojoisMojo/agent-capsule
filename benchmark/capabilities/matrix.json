@@ -154,6 +154,14 @@
       "path": "benchmark/capabilities/darwin-arm64.json",
       "sha256": "12eb1d73b909a9f3574e5aea4c4a028659fac9b834b2a49f4db5f23ce8ff2acb",
       "sourceRevision": "4e9cdcf2320f30f84490792156ccd3a50126134a"
+    },
+    "antigravityOutbound": {
+      "path": "benchmark/capabilities/antigravity-outbound.json",
+      "sha256": "89b2b294969b27e3a5e0cbb771735fafd51510c62c2e4fd85be2699c3783c835"
+    },
+    "antigravityCaller": {
+      "path": "benchmark/capabilities/antigravity-active-caller.json",
+      "sha256": "d03175638888350448291271970220c73e7edc3c0e483e59e934a46e2caa1663"
     }
   },
   "harnesses": [
@@ -191,7 +199,7 @@
       "adapter": "desktop-mirror",
       "source": "full-jsonl",
       "receiver": "unverified",
-      "activeCaller": "unverified"
+      "activeCaller": "native-sdk-fixture-index"
     }
   ],
   "operatingSystems": [

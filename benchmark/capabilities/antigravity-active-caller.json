@@ -1,0 +1,40 @@
+{
+  "profile": "google-sdk-active-caller-to-pi",
+  "sdk": "0.1.24",
+  "os": "darwin",
+  "arch": "x64",
+  "host": "google-antigravity",
+  "target": "pi",
+  "index": "fixture",
+  "providerRequests": [
+    2,
+    4,
+    6
+  ],
+  "migrationRequests": 0,
+  "targetSessions": 1,
+  "businessTurnRestored": true,
+  "controlTurnOmitted": true,
+  "workspaceBound": true,
+  "sourceHashes": {
+    "benchmark/probes/antigravity-caller.py": "fab5e303e40bcd50c31a3384ddef04592e9b8a500735e608176689c3f9317e26",
+    "src/harnesses/antigravity/caller.ts": "f063d6a9242df40cc91c8b35534bb940a977fd7b0c15bf74f9f7910a22893e1b",
+    "src/caller-selection.ts": "6e3fd3a8ea73163a24c384f4cc7054d7647be2613e7e5ebbd73efc62c60a7827",
+    "src/caller-tools.ts": "650027ac46c056c33ec950b3e7d81c8108671be5009051b4f0972f230bec39f9",
+    "test/regression-corpus/RC-006-active-caller-multi-step-probe-and-retry/antigravity.ts": "da043f5e3e401d1ca24c4afc9409b8742e1f6075aa0c7cdfeb6a51dc723648aa"
+  },
+  "attempts": [
+    {
+      "attempt": 5,
+      "passed": false,
+      "logSha256": "19fd8a2dfdd8cd4727d119e662c328b1a2e5a1c3980b6055e7d9a10135124dea",
+      "detail": "Fixture workspace resolved to an enclosing developer checkout. Capture stopped before writing a Pi session."
+    },
+    {
+      "attempt": 6,
+      "passed": true,
+      "logSha256": "991870d5192ce1d1112b16da57498b2092d85dbee5ad0247d249afb7a39d63be",
+      "detail": "Independent Git fixture. Native shell supplied the ID and invoked Capsule."
+    }
+  ]
+}

@@ -64,7 +64,7 @@ export function validateMatrix(matrix: any, root = project) {
   assert.deepEqual(matrix.harnesses[2],{id:'codex',label:'Codex CLI',adapter:'rollout',version:'0.135.0',revision:'4daceea869704f9f35e0a3949fc34711ef978a4e'});
   assert.deepEqual(matrix.harnesses[3],{id:'claude',label:'Claude Code',adapter:'transcript',version:'2.1.332',packageSha256:'8d8ac8379d14f7de86bff9c3a687d70c3f3487f734e7cda66f563da1fd176d36'});
   const mirror = matrix.harnesses.find((entry:any)=>entry.id==='antigravity');
-  assert.deepEqual(mirror,{id:'antigravity',label:'Antigravity',adapter:'desktop-mirror',source:'full-jsonl',receiver:'unverified',activeCaller:'unverified'});
+  assert.deepEqual(mirror,{id:'antigravity',label:'Antigravity',adapter:'desktop-mirror',source:'full-jsonl',receiver:'unverified',activeCaller:'native-sdk-fixture-index'});
   assert.equal(harnessCatalog.antigravity.canReceive,false,'Update native evidence before enabling Antigravity as a receiver');
   assert(matrix.nativeCodingRoutes.every((route:any)=>route.from!==mirror.id && route.to!==mirror.id),'A mirror fixture cannot promote an Antigravity native coding route');
   assert.equal(matrix.routes.length, 4, 'The current evidence profile contains four directed routes');
@@ -79,6 +79,32 @@ export function validateMatrix(matrix: any, root = project) {
     assert.equal(createHash('sha256').update(bytes).digest('hex'), reference.sha256, `Changed evidence ${id}`);
     if (reference.path.endsWith('.json')) reports[id] = JSON.parse(bytes.toString('utf8'));
   }
+  const outbound=reports.antigravityOutbound, caller=reports.antigravityCaller;
+  assert.equal(outbound.profile,'antigravity-sdk-outbound-native-receiver-replay-v1');
+  assert.deepEqual([outbound.os,outbound.arch,outbound.provider,outbound.source.kind,outbound.source.index],
+    ['darwin','x64','loopback-replay','official-sdk-0.1.24-full-transcript','synthetic-desktop-summary-sqlite']);
+  const targets=['claude','codex','dsh','pi'];
+  assert.deepEqual(outbound.successfulTargetsWithNativeListResumeAndTool,targets);
+  assert.equal(new Set(outbound.allAttempts.map((a:any)=>a.attempt)).size,outbound.attemptCount);
+  assert.equal(outbound.allAttempts.length,outbound.attemptCount);
+  assert.equal(outbound.allAttempts.filter((a:any)=>!a.passed).length,outbound.failedAttemptCount);
+  for(const target of targets){
+    const last=outbound.allAttempts.filter((a:any)=>a.target===target).at(-1);
+    checks(last,['passed','nativeList','nativeResume','nativeTool'],target);
+    assert.equal(last.probeSha256,outbound.sourceHashes['benchmark/probes/antigravity-receiver.ts']);
+    assert.equal(last.migrationRequests,0);
+    assert.equal(last.requests,2);
+    assert.deepEqual(last.bodySha256,[last.rawFiles['request-1.json'],last.rawFiles['request-2.json']]);
+    for(const hash of [...last.bodySha256,last.outputSha256])digest(hash,target);
+  }
+  verifySourceHashes(outbound.sourceHashes,root,'dc8939bf2a0e47941f35aae2fda309e691f34fc6');
+  assert.deepEqual([caller.profile,caller.host,caller.target,caller.index,caller.sdk,caller.os,caller.arch],
+    ['google-sdk-active-caller-to-pi','google-antigravity','pi','fixture','0.1.24','darwin','x64']);
+  checks(caller,['businessTurnRestored','controlTurnOmitted','workspaceBound'],'Antigravity caller');
+  assert.deepEqual(caller.providerRequests,[2,4,6]);
+  assert.equal(caller.targetSessions,1);
+  assert.equal(caller.migrationRequests,0);
+  verifySourceHashes(caller.sourceHashes,root);
   for (const section of [...matrix.scenarios, ...matrix.dimensions]) {
     for (const id of section.evidence) assert(matrix.evidence[id], `Unknown evidence ${id}`);
     if (section.status === 'scoped') assert(section.evidence.length, 'Scoped scenario needs evidence');
@@ -477,7 +503,9 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
   const range=(rows:any[],key:string)=>[Math.min(...rows.map(r=>r[key])),Math.max(...rows.map(r=>r[key]))].map(n=>n.toLocaleString('en-US')).join('–');
   const harnessGrid = matrix.harnesses.map((source: any) => [source.label, ...matrix.harnesses.map((target: any) => {
     const route = matrix.nativeCodingRoutes.find((r:any)=>r.from===source.id && r.to===target.id);
-    if (!route) return target.receiver==='unverified'?'原生接收未验证':'桌面日志转换 · 原生续聊未评测';
+    if (!route && source.id==='antigravity' && reports.antigravityOutbound.successfulTargetsWithNativeListResumeAndTool.includes(target.id))
+      return 'SDK 日志 · 原生列出、续聊、工具写入';
+    if (!route) return '原生接收未验证';
     return route.replayCases+'/10 Replay · '+(route.liveCases.length?'1/1 付费续写':'付费续写未测');
 
   })]);
@@ -633,6 +661,8 @@ ${table(['场景', '当前评估', '已定义profile', '关键状态依赖', '�
 ## Harness迁移方向
 
 以下已验证组合覆盖 macOS x64${arm64 ? ' 与 Apple Silicon (macOS arm64)' : ''}。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。Antigravity 读取桌面端生成的完整 JSONL。聊天技能安装和日志转换分别验收；原生接收必须经该宿主重新打开并续聊。[Antigravity 数据与验证范围](reports/antigravity-migration.md)
+
+Antigravity 源方向使用 Google SDK 的两轮完整轨迹及测试工作区索引。四个接收端均从原生列表读取、发起两次本地回环模型请求并写入测试文件，迁移操作本身模型请求数为 0。DSH 目录冷导入 182.268 ms；已列出会话后按序号导入 99.044 ms，另计列表 78.825 ms。SDK 自捕获实测剔除了发起交接的当前轮，Pi 保留上一轮业务对话。全表保留实际验证层级。[四端原生收据与历次尝试](../benchmark/capabilities/antigravity-outbound.json) · [自捕获证据](../benchmark/capabilities/antigravity-active-caller.json)
 
 ${table(['源 → 目标', ...matrix.harnesses.map((item: any) => item.label)], harnessGrid)}
 
