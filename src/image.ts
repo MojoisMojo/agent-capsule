@@ -1,11 +1,13 @@
+import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
+import {requireReceiver} from './harnesses/catalog.ts';
 import {desktopMessages} from './desktop-text.ts';
 import type {CallerCapture} from './caller-checkpoint.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
-import {claudeProjectDirectory,rewriteClaudeArchive} from './claude-transcript.ts';
-import {claudeVisibility,validateClaudeRow} from './claude-checkpoint.ts';
-import {codexId,codexSessionPath,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
+import {rewriteClaudeArchive} from './claude-transcript.ts';
+import {claudeVisibility} from './claude-checkpoint.ts';
+import {isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
 import {codexReceiverRows} from './codex-receiver.ts';
@@ -79,7 +81,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
   const observedMs = Date.now();
   const initial = stamp(options.session);
-  const receipt = options.ref && !options.activeCaller && options.statCache !== false && !options.runtime && !options.view
+  const receipt = options.harness!=='antigravity' && options.ref && !options.activeCaller && options.statCache !== false && !options.runtime && !options.view
     ? new SessionCheckpoint(store,options,initial) : undefined;
   let count: number | undefined;
   let reused: string | undefined;
@@ -95,6 +97,9 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
     const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf,options.activeCaller);
     try {
       let header: RecordValue = JSON.parse(readFileSync(spool.headerPath, 'utf8'));
+      const antigravity=header.capsuleAntigravity as RecordValue|undefined;
+      if(options.harness==='antigravity' && (typeof antigravity?.workspace!=='string'||realpathSync(antigravity.workspace)!==realpathSync(workspace)))
+        throw new Error('Antigravity transcript workspace must match the captured workspace');
       const claudeMetadata=header.agentGoClaude as RecordValue|undefined;
       if (options.harness==='claude' && (typeof claudeMetadata?.cwd!=='string' || realpathSync(claudeMetadata.cwd)!==realpathSync(workspace)))
         throw new Error('Claude transcript cwd must match the captured workspace');
@@ -106,6 +111,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
         spoolContextFile(options.view, headerPath, messagesPath);
         header = JSON.parse(readFileSync(headerPath, 'utf8'));
         messages = rowsFromFile(messagesPath);
+        if (antigravity)header.capsuleAntigravity=antigravity;
         if (claudeMetadata) {
           const {hiddenTextBlocks,summaryTextBlocks,...metadata}=claudeMetadata;
           header.agentGoClaude=metadata;
@@ -197,13 +203,23 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const include = workspaceFilter(mode,options.include);
   if (options.localHandoff && mode !== 'none')
     throw new Error('An in-place handoff requires workspace mode none');
-  const layout = options.localHandoff ? null : workspaceGit(cwd);
+  let layout = null;
+  let canSelectProjectSkills = true;
+  if (!options.localHandoff) {
+    try { layout = workspaceGit(cwd); }
+    catch (error) {
+      if (mode !== 'none') throw error;
+      // Without Git's exclude rules even a file inside a skill folder might be private.
+      canSelectProjectSkills = false;
+      plane.notes.push('Session captured without project skills because Git could not verify workspace exclusions.');
+    }
+  }
   const checkpoint=options.ref && mode==='full' && !options.strictSymlinks && !options.includeEphemeral && options.statCache!==false && !cache.stats.unavailable
     ? WorkspaceCheckpoint.observe(store,cwd,layout,options.ref,expected) : undefined;
   const reused=checkpoint?.read(expected,cache);
   if (!reused) cache.witness=checkpoint?.witness;
   const startWorkspace=capturedTotals(cache.stats);
-  const workspaceId=options.localHandoff ? store.putJson({kind:'tree',entries:[]}) : reused?.patch?.id ?? reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'?undefined:include,cache,layout,checkpoint?.gitInventory);
+  const workspaceId=mode==='none' ? store.putJson({kind:'tree',entries:[]}) : reused?.patch?.id ?? reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'?undefined:include,cache,layout,checkpoint?.gitInventory);
   if(reused) {
     report.count+=reused.workspace.count+(reused.patch?.redactions ?? 0);
     for(const path of reused.workspaceExcluded) report.excluded.push(path);
@@ -229,7 +245,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     resourcesId=skillResources(store,metadata,extra,true);
   } else {
     resourcesId=resourcePath?snapshotTree(store,resourcePath,report,'resources',mode==='full'?undefined:skillsOnly,cache):undefined;
-    if (mode==='none') {
+    if (mode==='none' && canSelectProjectSkills) {
       const projectSkills=snapshotTree(store,cwd,report,'workspace',skillsOnly,cache,layout);
       resourcesId=skillResources(store,projectSkills,resourcesId);
     }
@@ -400,35 +416,6 @@ function forkActive(store: Store, imageOrRef: string, ref?: string) {
   return { image: id, branch, parent };
 }
 
-function projectKey(cwd: string): string {
-  if(!cwd)throw new Error('Empty project path');
-  let readable = '';
-  let separatorRun = false;
-  for (let index = 0; index < cwd.length; index++) {
-    const char = cwd[index];
-    if (char === '/' || char === '\\' || char === ':') {
-      if (!separatorRun) readable += '-';
-      separatorRun = true;
-    } else {
-      readable += char !== '~' && /^[A-Za-z0-9._-]$/.test(char) ? char : `~${cwd.charCodeAt(index).toString(16).toUpperCase().padStart(4, '0')}`;
-      separatorRun = false;
-    }
-  }
-  return `--${(readable.replace(/^-+/, '') || 'root').slice(0, 251)}--`;
-}
-
-function encodeId(id: string): string {
-  if (!id) throw new Error('Empty native session identity');
-  if (id === '.' || id === '..') return id.split('').map(() => '~002E').join('');
-  let encoded = '';
-  for (let index = 0; index < id.length; index++) {
-    const char = id[index];
-    encoded += char !== '~' && /^[A-Za-z0-9._-]$/.test(char)
-      ? char : `~${id.charCodeAt(index).toString(16).toUpperCase().padStart(4, '0')}`;
-  }
-  return encoded;
-}
-
 export interface LoadOptions {
   onViewMessage?: (message:RecordValue)=>void;
   /** The CLI publishes this restore into a receiver-owned session pool. */
@@ -441,6 +428,7 @@ export interface LoadOptions {
 }
 
 export function load(store: Store, imageOrRef: string, destination: string, target?: Harness, options: LoadOptions = {}) {
+  requireReceiver(target ?? store.image(store.resolve(imageOrRef)).harness);
   return withStoreActivity(store.root,()=> loadActive(store,imageOrRef,destination,target,options));
 }
 
@@ -451,7 +439,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const into = resolve(destination);
   if (existsSync(into)) throw new Error('Destination already exists');
   const harness = target ?? image.harness;
-  if (!['pi', 'dsh', 'codex', 'claude'].includes(harness)) throw new Error('Unknown target harness');
+  const receiver=getReceiver(harness);
   if(harness==='codex'||harness==='claude') {
     const host=harness==='codex'?'Codex':'Claude';
     isolatedCodexDestination(into,host);
@@ -543,13 +531,11 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   try {
     const first = probe.next();
     if (first.done) throw new Error('Image has no native session header');
-    if (image.harness==='claude') validateClaudeRow(first.value);
-    else if (!(image.harness==='codex'?validateCodexRow(first.value,true).id:first.value.id)) throw new Error('Image has no native session header');
     nativeHeader = first.value;
   } finally { probe.return(undefined); }
-  const sourceId = String(image.harness === 'codex' ? (nativeHeader.payload as RecordValue).id : image.harness==='claude' ? nativeHeader.sessionId : nativeHeader.id);
+  const sourceId = getHarnessAdapter(image.harness).sourceId(nativeHeader,sourceHead);
   const requestedId = desktop?.sessionId ?? (attached ? randomUUID() : image.branch ?? sourceId);
-  const sessionId = harness === 'codex' || harness === 'claude' ? codexId(requestedId) : requestedId;
+  const sessionId = receiver.useId(requestedId);
   const state = !crossHarness ? undefined : image.harness==='claude' ? claudeTodoState(messages(),nativeRows) : foldMigrationState(nativeRows,image.harness,image.leafId);
   const handoff: ToolHandoff | undefined = crossHarness ? {
     version:1,sourceHarness:image.harness,targetHarness:harness,workspace:cwd,
@@ -599,10 +585,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
         timestamp: '2000-01-01T00:00:00.000Z', customType: 'agenti/selected-leaf', data: { leafId: image.leafId } };
     }
   };
-  const sessionRelative = harness === 'pi' ? join('state', `${encodeId(sessionId)}.jsonl`)
-    : harness === 'claude' ? join('state','claude','projects',claudeProjectDirectory(cwd),sessionId+'.jsonl')
-    : harness === 'codex' ? codexSessionPath(sessionId,(nativeHeader.payload as RecordValue|undefined)?.timestamp??nativeHeader.timestamp??nativeHeader.createdAt)
-    : join('state', projectKey(cwd), encodeId(sessionId), 'session.v4.jsonl');
+  const sessionRelative=receiver.sessionPath({cwd,sessionId,timestamp:(nativeHeader.payload as RecordValue|undefined)?.timestamp??nativeHeader.timestamp??nativeHeader.createdAt});
   const sessionPath = join(into, sessionRelative);
   // Pi v3 and DSH v4 record a format version, usually no producer version.
   // Their projection's package version identifies the reader on these logs.
@@ -611,7 +594,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const newer=versionTier(image.harness,sourceVersion ?? readerVersion)==='compatible-candidate';
   const extensions=image.nativeExtensions;
   const compatibilityWarning=newer || extensions?.length ? {
-    tier:'compatible-minor-patch',harness:image.harness,sourceVersion,...(readerVersion ? {readerVersion} : {}),verifiedVersion:verifiedVersions[image.harness],
+    tier:'compatible-minor-patch',harness:image.harness,sourceVersion,...(readerVersion ? {readerVersion} : {}),verifiedVersion:Object.hasOwn(verifiedVersions,image.harness)?verifiedVersions[image.harness as keyof typeof verifiedVersions]:undefined,
     nativeExtensions:'retained',validation:'structural',...(extensions?.length ? {features:extensions} : {}),
   } : undefined;
   const recovery = { image: id, directory:into, harness, platform, workspace: cwd,

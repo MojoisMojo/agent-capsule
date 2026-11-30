@@ -1,0 +1,33 @@
+import {desktopMessages} from '../../desktop-text.ts';
+import {harnessDialects} from '../tool-catalog.ts';
+import {validateVersionedLog} from '../native-json.ts';
+import {randomUUID} from 'node:crypto';
+import {join} from 'node:path';
+import {captureLinearPi} from '../../pi-linear-spool.ts';
+import {bucketSessions} from '../session-files.ts';
+import {inspectNativeLog} from '../native-discovery.ts';
+import {captureWorkerSpool} from '../worker-spool.ts';
+import {projectPi} from './project.ts';
+import {encodeId} from '../layout.ts';
+import type {HarnessAdapter} from '../types.ts';
+
+export const piAdapter:HarnessAdapter<'pi'>={
+  id:'pi', dialect:harnessDialects.pi, visibleMessages:desktopMessages,
+  files:home=>bucketSessions(join(home,'sessions'),'pi'),
+  discover:(...args)=>inspectNativeLog('pi',...args),
+  parse({session,directory,leafId,runtime}){
+    if(!runtime && !leafId && !session.endsWith('.zstd')){
+      const spool=captureLinearPi(session,directory);
+      if(spool)return spool;
+    }
+    return captureWorkerSpool('pi',session,directory,leafId,runtime);
+  },
+  validateSegment:(bytes,continuation)=>validateVersionedLog(bytes,3,continuation),
+  sourceId(first){if(!first.id)throw new Error('Image has no native session header');return String(first.id);},
+  caller:null,
+  receiver:{
+    newId:randomUUID,useId:id=>id,project:projectPi,
+    sessionPath:({sessionId})=>join('state',encodeId(sessionId)+'.jsonl'),
+    desktop:{kind:'file',path:({cwd,sessionId,timestamp})=>join('sessions','--'+cwd.replace(/^[/\\]/,'').replace(/[/\\:]/g,'-')+'--',timestamp.replace(/[:.]/g,'-')+'_'+sessionId+'.jsonl')},
+  },
+};

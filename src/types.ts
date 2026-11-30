@@ -1,6 +1,7 @@
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type RecordValue = { [key: string]: Json };
-export type Harness = 'pi' | 'dsh' | 'codex' | 'claude';
+import type {Harness} from './harnesses/catalog.ts';
+export type {Harness} from './harnesses/catalog.ts';
 
 export type MessagePosition = [row:number, disposition:'hidden'|'summary'];
 

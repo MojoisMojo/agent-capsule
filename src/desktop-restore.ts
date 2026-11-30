@@ -1,25 +1,14 @@
+import {harnessHome} from './harnesses/catalog.ts';
+import {getReceiver} from './harnesses/registry.ts';
 import {submitDshImport,importReceipt,dshReceiptPath,type DshReceipt} from './dsh-inbox.ts';
-import {randomUUID} from 'node:crypto';
 import {constants,copyFileSync,cpSync,linkSync,lstatSync,mkdirSync,mkdtempSync,realpathSync,renameSync,rmSync,writeFileSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {basename,dirname,join,resolve} from 'node:path';
 import {restoreDestination} from './cli-paths.ts';
-import {claudeProjectDirectory} from './claude-transcript.ts';
-import {codexSessionPath} from './codex-rollout.ts';
 import {load,type LoadOptions} from './image.ts';
 import {inside} from './paths.ts';
 import type {Store} from './store.ts';
 import type {Harness} from './types.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
-
-function receiverHome(host:Harness):string {
-  const paths={
-    codex:[process.env.CODEX_HOME,'.codex'],claude:[process.env.CLAUDE_CONFIG_DIR,'.claude'],
-    pi:[process.env.PI_CODING_AGENT_DIR,'.pi/agent'],dsh:[process.env.DSH_HOME,'.dsh'],
-  };
-  const [configured,defaultPath]=paths[host];
-  return resolve(configured || join(homedir(),defaultPath!));
-}
 
 // Copy on the receiver filesystem, then link without replacing any existing file.
 // A failed or interrupted copy never appears in the receiver's session listing.
@@ -46,8 +35,9 @@ export type RegisterDsh = (request:DshDirectRequest)=>Promise<DshReceipt>;
 export async function desktopRestore(store:Store,selector:string,harness:Harness|undefined,project:string,
   into:string|undefined,here:boolean,options:LoadOptions & {registerDsh?:RegisterDsh}={}) {
   const image=store.image(store.resolve(selector)),host=harness??image.harness;
-  const directory=options.attach && into ? resolve(into) : restoreDestination(selector),home=receiverHome(host);
-  const sessionId=(host==='dsh'?'session-':'')+randomUUID(),timestamp=new Date().toISOString();
+  const receiver=getReceiver(host);
+  const directory=options.attach && into ? resolve(into) : restoreDestination(selector),home=harnessHome(host);
+  const sessionId=receiver.newId(),timestamp=new Date().toISOString();
   const attached=options.attach;
   const newProject=!!into&&!attached;
   if(newProject && lstatSync(resolve(into!),{throwIfNoEntry:false}))throw new Error('Destination already exists');
@@ -74,8 +64,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
         rmSync(source,{recursive:true,force:true});
       }finally{rmSync(staging,{recursive:true,force:true});}
     }
-    const root=join(home,'sessions');
-    if(host==='dsh'){
+    if(receiver.desktop.kind==='plugin'){
       const cross=!!restored.handoff;
       let registration:DshReceipt, registrationReceipt:string|undefined;
       if(options.registerDsh){
@@ -94,9 +83,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
       writeFileSync(join(directory,'recovery.json'),JSON.stringify(result,null,2)+'\n',{mode:0o600});
       return result;
     }
-    const destination=host==='codex'?join(home,codexSessionPath(sessionId,timestamp).slice('state/codex/'.length)):
-      host==='claude'?join(home,'projects',claudeProjectDirectory(cwd),sessionId+'.jsonl'):
-      join(root,'--'+cwd.replace(/^[/\\]/,'').replace(/[/\\:]/g,'-')+'--',timestamp.replace(/[:.]/g,'-')+'_'+sessionId+'.jsonl');
+    const destination=join(home,receiver.desktop.path({cwd,sessionId,timestamp}));
     publishTranscript(restored.session,destination,home);published=destination;
     restored.session=destination;
     writeFileSync(join(directory,'recovery.json'),JSON.stringify(restored,null,2)+'\n',{mode:0o600});

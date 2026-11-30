@@ -73,7 +73,7 @@ export function claudeTodoState(messages:Iterable<RecordValue>, native?:()=>Iter
 /** Keep only current state bodies. Branch traversal retains identifier metadata. */
 export function foldMigrationState(rows: () => Iterable<RecordValue>, harness: Harness, leafId?: string): MigrationState {
   const state: MigrationState = {version:1, todos:null};
-  if (harness === 'codex') return state;
+  if (harness !== 'pi' && harness !== 'dsh') return state;
   if (harness === 'dsh') {
     for (const row of rows()) {
       if (row.type === 'turn/start') state.todos = null;

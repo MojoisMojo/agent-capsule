@@ -123,7 +123,7 @@ export function* rewriteToolMessages(messages: Iterable<RecordValue>, source: Ha
           if (((sourceNames && !builtin && !sourceNames.has(name)) || customNames.has(name))
             && !/delete|destroy|erase|wipe|sudo|deploy|permission/i.test(name)) {
             if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be a JSON object');
-            if ((source==='codex'||target==='codex'||source==='claude'||target==='claude')&&!targetNames.includes(name)) {
+            if (source==='antigravity'||(source==='codex'||target==='codex'||source==='claude'||target==='claude')&&!targetNames.includes(name)) {
               mapping={source,target,sourceName:name,operation:'source-only',category:'unmappable',calls:[],
                 audit:['Source registration is unavailable on this receiver.'],result:{kind:'passthrough'}};
             } else mapping = {source,target,sourceName:name,operation:'custom',category:'custom',

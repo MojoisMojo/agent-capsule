@@ -11,3 +11,6 @@ export {collectStore} from './gc.ts';
 export {preflightExternal} from './external-services.ts';
 export {createBundle,unbundle} from './bundle.ts';
 export {pushRegistry,pullRegistry} from './registry.ts';
+
+export {harnessCatalog,registeredHarnesses,restorableHarnesses} from './harnesses/catalog.ts';
+export {getHarnessAdapter,type HarnessAdapter} from './harnesses/registry.ts';

@@ -1,3 +1,4 @@
+import {isHarness} from './harnesses/catalog.ts';
 import {nativeExtensions} from './harness-compatibility.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {validateExternalServices} from './external-services.ts';
@@ -165,7 +166,7 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
     if (images.has(id)) throw new Error('Cyclic image history');
     images.add(id);
     const image: Image = json<Image>(id);
-    if (image?.kind !== 'image' || image.version !== 1 || !['pi','dsh','codex','claude'].includes(image.harness)
+    if (image?.kind !== 'image' || image.version !== 1 || !isHarness(image.harness)
         || (image.nativeExtensions!==undefined && (!Array.isArray(image.nativeExtensions)
           || image.nativeExtensions.length>nativeExtensions.length || !image.nativeExtensions.every(x=>nativeExtensions.includes(x))))
         || typeof image.harnessVersion !== 'string' || typeof image.cwd !== 'string' || !image.cwd

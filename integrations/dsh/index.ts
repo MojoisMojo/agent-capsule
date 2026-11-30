@@ -1,3 +1,4 @@
+import {requireReceiver} from '../../src/harnesses/catalog.ts';
 import {retainHostIO,hostIO,hostRequest,saveInHostWorker,skippedLinks,hostCommandError} from '../host-io.ts';
 import {ChatSelections,grabText} from '../../src/chat-pull.ts';
 import type {RegisterDsh} from '../../src/desktop-restore.ts';
@@ -286,6 +287,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
         'target-tools':{type:'string'},'no-tool-rewrite':{type:'boolean'} } });
     if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
     const selectedTargetOption = values.to ?? values.target;
+    if(selectedTargetOption!==undefined)requireReceiver(selectedTargetOption);
     const [rawCommand = 'recent', ...args] = positionals;
     operation=rawCommand;
     const command = rawCommand === 'pack' ? 'save' : rawCommand === 'open' ? 'load' : rawCommand === 'eject' ? 'migrate' : rawCommand;
@@ -312,7 +314,6 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
     const count = counts[command];
     if (!count || args.length < count[0] || args.length > count[1]) throw new Error(HELP);
     if (values.resources && !['save', 'fork', 'plan'].includes(command)) throw new Error('--resources is available with save, fork and plan');
-    if (selectedTargetOption && !['pi','dsh','codex','claude'].includes(selectedTargetOption)) throw new Error('--to/--target must be pi, dsh, codex or claude');
     if (selectedTargetOption && command !== 'migrate') throw new Error('--to/--target is available with eject and migrate');
     if (values['estimate-cas'] && command !== 'plan') throw new Error('--estimate-cas is available with plan');
     if ((values['target-tools'] || values['no-tool-rewrite']) && !['load','migrate'].includes(command)) {
@@ -375,7 +376,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
     }
     if ((command === 'sync' || command === 'migrate') && args[1]?.includes('://')) {
       const selected = selectedTargetOption ?? 'dsh';
-      if (selected !== 'pi' && selected !== 'dsh' && selected !== 'codex' && selected !== 'claude') throw new Error('Invalid target harness');
+      requireReceiver(selected);
       const text = await hostRequest('ssh',[store.root,args[0],args[1],args[2],selected,
         {rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',')}]);
       return {kind:'success', text};

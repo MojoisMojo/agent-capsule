@@ -1,3 +1,4 @@
+import {harnessCatalog,requireReceiver} from './harnesses/catalog.ts';
 import {humanPreview,sessionTitle} from './desktop-text.ts';
 import {existsSync,mkdirSync,realpathSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -13,7 +14,6 @@ import type {Store} from './store.ts';
 import {withStoreActivity} from './store-activity.ts';
 import type {Harness} from './types.ts';
 
-const names={pi:'Pi',dsh:'DeepSeek Harness',codex:'Codex',claude:'Claude Code'};
 const userHome=()=>process.env.HOME || homedir();
 const zh=()=>Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh');
 function readablePath(path:string){
@@ -26,7 +26,7 @@ export function recentText(rows:DiscoveredSession[]):string{
   const lines=rows.map((r,i)=>{
     const minutes=Math.max(0,Math.floor((Date.now()-(r.updatedAtMs??r.completedAtMs))/60000));
     const age=minutes<60?time.format(-minutes,'minute'):minutes<1440?time.format(-Math.floor(minutes/60),'hour'):time.format(-Math.floor(minutes/1440),'day');
-    return '['+(i+1)+'] '+names[r.harness]+' · '+age+' · '+(r.firstMessage??basename(r.workspace))+' ('+readablePath(r.workspace)+')';
+    return '['+(i+1)+'] '+harnessCatalog[r.harness].displayName+' · '+age+' · '+(r.firstMessage??basename(r.workspace))+' ('+readablePath(r.workspace)+')';
   });
   return [zh()?'最近可接力的会话':'Recent conversations',...lines,zh()?'输入 /cap grab 1 或 /cap grab "项目路径" 接着聊。':'Continue with /cap grab 1 or /cap grab "project path".'].join('\n');
 }
@@ -58,6 +58,7 @@ interface GrabOptions {
 }
 
 export function grab(store:Store,input:string,target:Harness,current:string,options:GrabOptions={}){
+  requireReceiver(target);
   // An unreferenced local image must stay reachable until the receiver has
   // verified it and acknowledged its session, even if another process runs GC.
   return withStoreActivity(store.root,()=>grabActive(store,input,target,current,options));
@@ -109,8 +110,8 @@ export function grabText(result:Awaited<ReturnType<typeof grab>>){
     return zh()?'✅ 已将「'+result.title+'」导入侧边栏工作区 '+readablePath(restored.workspace)+'（'+turns+' 轮）':
       '✅ Imported "'+result.title+'" into sidebar workspace '+readablePath(restored.workspace)+' ('+turns+' '+(turns===1?'turn':'turns')+')';
   }
-  return zh()?project+' 已接入 '+names[restored.harness]+'，含 '+turns+' 条用户消息。':
-    project+' is ready in '+names[restored.harness]+' · '+turns+' user messages.';
+  return zh()?project+' 已接入 '+harnessCatalog[restored.harness].displayName+'，含 '+turns+' 条用户消息。':
+    project+' is ready in '+harnessCatalog[restored.harness].displayName+' · '+turns+' user messages.';
 }
 
 export async function exportChat(store:Store,image:string,project:string,filename?:string){

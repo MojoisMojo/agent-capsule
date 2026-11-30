@@ -1,3 +1,4 @@
+import {requireReceiver,type ReceiverHarness} from '../../src/harnesses/catalog.ts';
 import {retainHostIO,hostIO,hostRequest,saveInHostWorker,skippedLinks,hostCommandError} from '../host-io.ts';
 import {ChatSelections,grabText} from '../../src/chat-pull.ts';
 import {restoreDestination,resumeCommand,storeDirectory} from '../../src/cli-paths.ts';
@@ -74,9 +75,9 @@ function parse(text: string, cwd: string) {
   }});
   if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names.');
   const selectedTarget = values.to ?? values.target;
-  if(selectedTarget!==undefined && selectedTarget!=='pi' && selectedTarget!=='dsh' && selectedTarget!=='codex' && selectedTarget!=='claude')throw new Error('--to/--target must be pi, dsh, codex or claude.');
+  if(selectedTarget!==undefined)requireReceiver(selectedTarget);
   return {args,values,store:new Store(storeDirectory(values.store ? directory(cwd,values.store) : undefined,cwd)),
-    resources:values.resources?directory(cwd,values.resources):undefined,target:selectedTarget as 'pi'|'dsh'|'codex'|'claude'|undefined,estimateCAS:!!values['estimate-cas'],
+    resources:values.resources?directory(cwd,values.resources):undefined,target:selectedTarget,estimateCAS:!!values['estimate-cas'],
     rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:values['target-tools']?.split(',').map(name=>name.trim())};
 }
 
@@ -174,7 +175,7 @@ export default function agentCapsule(pi: ExtensionAPI): void {
         if ((!rewriteBuiltins || availableTargetTools) && !['load','migrate'].includes(action)) {
           throw new Error('--no-tool-rewrite and --target-tools apply to load and migrate.');
         }
-        const loadOptions = (selected: 'pi'|'dsh'|'codex'|'claude') => {
+        const loadOptions = (selected: ReceiverHarness) => {
           const active = pi.getActiveTools();
           if (selected==='pi' && availableTargetTools?.some(name=>!active.includes(name))) {
             throw new Error('Target tool names must be active in this Pi host.');

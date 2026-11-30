@@ -1,0 +1,60 @@
+import type {ToolDialect} from './tool-catalog.ts';
+import type {CallerCapture} from '../caller-checkpoint.ts';
+import type {ConversionOptions} from '../dialect-stream.ts';
+import type {CaptureSpool} from '../session-spool.ts';
+import type {DiscoveredSession} from '../session-discovery.ts';
+import type {RecordValue} from '../types.ts';
+import type {Harness,ReceiverHarness} from './catalog.ts';
+
+export interface ProjectionInput {
+  messages:Iterable<RecordValue>;
+  model:RecordValue;
+  cwd:string;
+  sessionId:string;
+  changes:string[];
+  options:ConversionOptions;
+  crossHarness:boolean;
+}
+
+export interface ReceiverLocation {
+  cwd:string;
+  sessionId:string;
+  timestamp:unknown;
+}
+
+export interface NativeReceiver {
+  project(input:ProjectionInput):Iterable<RecordValue>;
+  sessionPath(location:ReceiverLocation):string;
+  desktop:{kind:'plugin'}|{kind:'file';path(location:ReceiverLocation & {timestamp:string}):string};
+  newId():string;
+  useId(source:string):string;
+}
+
+export interface ParseInput {
+  session:string;
+  directory:string;
+  original:string;
+  leafId?:string;
+  runtime?:string;
+}
+
+export interface NativeCaller {
+  nativeId(env:NodeJS.ProcessEnv):string|undefined;
+  fileId(path:string):string|undefined;
+  header(row:RecordValue):{id:unknown;cwd:string;roots?:unknown}|undefined;
+  inspect(path:string,caller:CallerCapture):{open:boolean;pendingCallId?:string;ambiguous:boolean};
+  checkpoint(source:string,directory:string,caller:CallerCapture):string;
+}
+
+export interface HarnessAdapter<H extends Harness=Harness> {
+  id:H;
+  dialect:ToolDialect;
+  visibleMessages(rows:Iterable<RecordValue>):Iterable<RecordValue>;
+  files(home:string,includeSkipped:boolean):Iterable<string>;
+  discover(session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean):Promise<DiscoveredSession|undefined>;
+  parse(input:ParseInput):CaptureSpool;
+  validateSegment(bytes:Iterable<Uint8Array>,continuation:boolean):void;
+  sourceId(first:RecordValue,header:RecordValue):string;
+  caller:NativeCaller|null;
+  receiver:H extends ReceiverHarness?NativeReceiver:null;
+}

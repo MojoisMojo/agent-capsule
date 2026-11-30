@@ -1,3 +1,4 @@
+import {requireReceiver} from './harnesses/catalog.ts';
 import {resumeCommand} from './cli-paths.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {spawn} from 'node:child_process';
@@ -59,7 +60,7 @@ function validateOptions(raw: unknown): SSHOptions {
     if (options.expected !== null) hashField(options.expected);
   }
   if (options.into !== undefined) pathField(options.into);
-  if (options.target !== undefined && options.target !== 'pi' && options.target !== 'dsh' && options.target !== 'codex' && options.target !== 'claude') throw new Error('Unknown target harness');
+  if (options.target !== undefined)requireReceiver(options.target);
   if (options.loadOptions !== undefined) {
     const arg = options.loadOptions;
     if (!arg || typeof arg !== 'object' || Array.isArray(arg)

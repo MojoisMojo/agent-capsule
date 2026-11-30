@@ -1,6 +1,7 @@
+import {harnessDialects} from './harnesses/tool-catalog.ts';
+import {requireReceiver} from './harnesses/catalog.ts';
 import {codexShellScript} from './codex-shell-trace.ts';
 import {relocateBuiltinPaths,type ToolPathBindings} from './tool-paths.ts';
-import {codexBuiltinNames} from './codex-builtins.ts';
 import {CODEX_PATCH_PROGRAM,parseCodexPatch} from './codex-patch.ts';
 import {isAbsolute, resolve} from 'node:path';
 import {scrubJson} from './paths.ts';
@@ -39,28 +40,8 @@ export const BUILTIN_TOOL_MAP = [
   {pi: 'bash', dsh: 'todo_write', contract: 'task state folds into target-visible context'},
 ] as const;
 
-const defaultTools: Record<Harness, readonly string[]> = {
-  claude: ['Read','Write','Edit','Bash','ToolSearch','Skill'],
-  codex: ['exec_command','apply_patch','write_stdin','update_plan','view_image'],
-  pi: ['read','bash','edit','write'],
-  dsh: ['read','read_image','write','edit','bash','grep','glob','todo_write','working_directory'],
-};
-export function defaultBuiltinTools(harness: Harness): readonly string[] {return defaultTools[harness];}
-const piBuiltins = new Set(['read','write','edit','bash','powershell','grep','find','ls']);
-const dshBuiltins = new Set([
-  'read','read_image','write','edit','apply_patch','str_replace_editor','bash','pwsh','grep','glob',
-  'todo_write','working_directory','skill','job_output','job_list','job_kill',
-  'schedule_create','schedule_list','schedule_view','schedule_edit',
-  'get_goal','create_goal','update_goal','ask_user_question','exit_plan_mode','subagent','subagent_fork',
-  'list_subagent_models','send_message','interrupt_agent','list_agents','wait_agent','workflow',
-  'web_search','web_fetch','present','office_render','office_convert','office_recalculate','plugin_manager',
-  ...DSH_BUILTIN_SIGNATURES.map(signature=>signature.name),
-]);
-export function builtinSourceNames(harness: Harness): readonly string[] {
-  if(harness==='claude')return [...defaultTools.claude,'Glob','Grep','MultiEdit','LS','TodoWrite','Agent','Task','TaskCreate','TaskUpdate','TaskList','ListAgents','ReportFindings','ScheduleWakeup','Workflow'];
-  if(harness==='codex')return codexBuiltinNames;
-  return [...(harness==='pi'?piBuiltins:dshBuiltins)];
-}
+export function defaultBuiltinTools(harness:Harness):readonly string[]{return harnessDialects[harness].defaults;}
+export function builtinSourceNames(harness:Harness):readonly string[]{return harnessDialects[harness].names;}
 
 /** Schema structure, excluding descriptions and value-specific display constraints. */
 function builtinFieldShape(input:unknown):unknown {
@@ -224,12 +205,14 @@ function unavailable(mapping: BuiltinCallMapping, reason: string): BuiltinCallMa
 
 /** Translate one invocation without reading or executing workspace content. */
 export function translateBuiltinCall(source: Harness, target: Harness, name: string, input: unknown, options: BuiltinOptions = {}): BuiltinCallMapping {
+  requireReceiver(target);
   const args = argumentsObject(input);
   const mapping: BuiltinCallMapping = {source,target,sourceName:name,operation:name,category:'semantic',calls:[],audit:[],result:{kind:'passthrough'}};
-  const available = options.availableTargetTools ?? defaultTools[target];
+  const available = options.availableTargetTools ?? defaultBuiltinTools(target);
   const builtin = builtinSourceNames(source).includes(name);
   if (source === target) return {...mapping,calls:[{name,args}]};
   if (!builtin) {
+    if(harnessDialects[source].normalize)return unavailable(mapping,'Unverified source tools remain in the historical tool lane.');
     if (available.includes(name)) return {...mapping,category:'custom',calls:[{name,args}]};
     if (target==='claude' || source==='claude' || options.availableTargetTools || /delete|destroy|erase|wipe|sudo|deploy|permission/i.test(name)) {
       return unavailable(mapping,'The historical host tool is unavailable in the target registry. Use the current native tools and inspect external state before continuing.');
@@ -245,6 +228,22 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
     mapping.audit.push(`Mapped ${source}.${name} to ${target}.${tool}.`);
     return mapping;
   };
+  const normalize=harnessDialects[source].normalize;
+  if(normalize){
+    const normalized=normalize(name,args);
+    if('reason' in normalized)return unavailable(mapping,normalized.reason);
+    let operation=normalized.name;
+    let fields=normalized.args;
+    if(operation==='listing'){
+      operation='bash';
+      fields={command:argvCommand(['ls','-a','--',String(fields.path)]),description:'List imported directory'};
+    }
+    // Lower through the existing native dispatch. Even an identity bridge must
+    // honor the actual target roster (e.g. a chat with grep disabled).
+    const lowered=target==='dsh' ? emit(operation,fields) : translateBuiltinCall('dsh',target,operation,fields,options);
+    return {...lowered,source,sourceName:name,operation,result:{kind:'source-history'},
+      audit:[...lowered.audit,normalized.audit]};
+  }
   if(source==='codex' && ['exec','js','js_repl'].includes(name)){
     const archive=()=>unavailable(mapping,'Desktop script retained as a completed source-host operation.');
     const commands=codexShellScript(args.input??args.code);

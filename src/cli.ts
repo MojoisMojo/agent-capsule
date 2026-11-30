@@ -36,20 +36,20 @@ import { rebuildFromRecovery } from './rebuild.ts';
 const help = `Capsule — deterministic session capsules for stateful AI agents
 
 capsule doctor [--store DIR] [--json]
-capsule sessions [--json] [--workspace DIR] [--harness pi|dsh|codex|claude]
+capsule sessions [--json] [--workspace DIR] [--harness pi|dsh|codex|claude|antigravity]
 capsule recent [--json]
 capsule grab PROJECT|FILE.capsule --to HARNESS [--pick ID]
 capsule setup [--skills] [--dsh-desktop] [--pi] [--antigravity] [--json]
-capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
+capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude|antigravity] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
 capsule open [IMAGE|FILE.capsule] [--here | --in-place | --isolated-state] [--json] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
 capsule switch [IMAGE] --to pi|dsh|codex|claude [--here | --into DIR]
-capsule eject [IMAGE] [--isolated-state] [--json] --to pi|dsh|codex|claude [--into DIR] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
+capsule eject [IMAGE] [--isolated-state] [--json] --to pi|dsh|codex|claude [--into DIR] [--harness pi|dsh|codex|claude|antigravity] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
 capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target pi|dsh|codex|claude] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
-capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--include-ephemeral] [--strict-symlinks]
+capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude|antigravity] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--include-ephemeral] [--strict-symlinks]
 capsule load IMAGE [--to pi|dsh|codex|claude] [--into DIR]
 capsule migrate [IMAGE] --to pi|dsh|codex|claude [--into DIR]
 capsule plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR] [--include-ephemeral] [--strict-symlinks]
-capsule save --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
+capsule save --harness pi|dsh|codex|claude|antigravity [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
 capsule load IMAGE --store DIR --into DIR [--target pi|dsh|codex|claude] [--target-tools NAMES] [--no-tool-rewrite]
 capsule fork IMAGE [--store DIR] [--ref NAME]
 capsule serve [--store DIR] [--host 127.0.0.1] [--port 8787]
@@ -60,8 +60,8 @@ capsule bundle create IMAGE [--store DIR] -o FILE.capsule [--base IMAGE] [--publ
 capsule bundle unbundle FILE.capsule [--store DIR] [--ref NAME] [--expected SHA|absent]
 capsule sync [IMAGE] [--store DIR] (--to STORE_OR_SSH_URI | --from SSH_URI) [--ref NAME] [--expected SHA|absent] [--verify-all | --no-stat-cache]
 capsule migrate IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target pi|dsh|codex|claude]
-capsule sync --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
-capsule migrate --harness pi|dsh|codex|claude [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target pi|dsh|codex|claude]
+capsule sync --harness pi|dsh|codex|claude|antigravity [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
+capsule migrate --harness pi|dsh|codex|claude|antigravity [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target pi|dsh|codex|claude]
 capsule distill IMAGE [--store DIR] [--ref NAME] [--workspace-mode skeleton|none|full] [--include PATH ...] [--leaf ID] [--turns 1,3-5] [--max-tool-output-bytes N] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE]
 capsule load IMAGE [--store DIR] --attach PROJECT [--into SIDECAR] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--on-conflict fail|backup|skip-workspace]
 capsule inspect IMAGE|FILE.capsule|FILE.agb [--store DIR]
@@ -125,10 +125,11 @@ try {
   // Reject a gated native target before creating a store, fetching a bundle,
   // saving a new ref, touching a workspace or submitting a desktop job.
   if(['open','load','grab','clone','eject','migrate'].includes(command)){
-    for(const key of ['target','to']){
-      const value=optional(key);
-      if(value && isHarness(value))requireReceiver(value);
-    }
+    const target=optional('target');
+    if(target)requireReceiver(target);
+    const to=optional('to');
+    const isStoreTransfer=command==='eject'||command==='migrate';
+    if(to && (!isStoreTransfer || !target && !values.from && isHarness(to)))requireReceiver(to);
   }
   if (values.pick && values['strict-single']) throw new Error('Select either --pick or --strict-single');
   if ((values.pick || values['strict-single']) && (optional('session') || !['save','pack','migrate','eject','sync','grab'].includes(command))) {

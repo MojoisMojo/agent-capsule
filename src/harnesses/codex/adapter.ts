@@ -1,0 +1,43 @@
+import {desktopMessages} from '../../desktop-text.ts';
+import {harnessDialects} from '../tool-catalog.ts';
+import {jsonLines} from '../../session-io.ts';
+import {randomUUID} from 'node:crypto';
+import {basename,join} from 'node:path';
+import {captureCodexSpool,codexFromView,codexId,codexSessionPath,validateCodexRow} from '../../codex-rollout.ts';
+import {inspectCallerTail,writeCallerPrefix} from '../../caller-checkpoint.ts';
+import {codexSessions} from '../session-files.ts';
+import {inspectNativeLog} from '../native-discovery.ts';
+import type {HarnessAdapter} from '../types.ts';
+
+export const codexAdapter:HarnessAdapter<'codex'>={
+  id:'codex', dialect:harnessDialects.codex, visibleMessages:desktopMessages,
+  files:home=>codexSessions(join(home,'sessions')),
+  discover:(...args)=>inspectNativeLog('codex',...args),
+  parse({session,directory,leafId,original}){
+    if(leafId)throw new Error('Codex rollouts have a linear history and do not accept --leaf');
+    return captureCodexSpool(session,directory,original);
+  },
+  validateSegment(bytes,continuation){
+    let first=true;
+    for(const row of jsonLines(bytes)){validateCodexRow(row,first && !continuation);first=false;}
+    if(first)throw new Error('Missing Codex rollout header');
+  },
+  sourceId:first=>String(validateCodexRow(first,true).id),
+  caller:{
+    nativeId:env=>env.CODEX_THREAD_ID?.trim(),
+    fileId:path=>/-([0-9a-f-]{36})\.jsonl$/i.exec(basename(path))?.[1],
+    header(row){
+      const head=row.payload;
+      if(row.type!=='session_meta'||!head||Array.isArray(head)||typeof head!=='object'||typeof head.cwd!=='string')throw new Error('Caller session identity changed');
+      return {id:head.id,cwd:head.cwd,roots:head.runtime_workspace_roots};
+    },
+    inspect:(...args)=>inspectCallerTail('codex',...args),
+    checkpoint:(...args)=>writeCallerPrefix('codex',...args),
+  },
+  receiver:{
+    newId:randomUUID,useId:codexId,
+    project:({messages,cwd,sessionId,changes,options})=>codexFromView(messages,cwd,sessionId,changes,options.desktopImportTime),
+    sessionPath:({sessionId,timestamp})=>codexSessionPath(sessionId,timestamp),
+    desktop:{kind:'file',path:({sessionId,timestamp})=>codexSessionPath(sessionId,timestamp).slice('state/codex/'.length)},
+  },
+};

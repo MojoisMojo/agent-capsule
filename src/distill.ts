@@ -1,3 +1,4 @@
+import {requireReceiver} from './harnesses/catalog.ts';
 import {desktopMessages} from './desktop-text.ts';
 import {projectClaudeMessage} from './claude-checkpoint.ts';
 import {claudeFromView} from './claude-import.ts';
@@ -230,6 +231,7 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
 }
 
 export function distill(store:Store,selector:string,options:DistillOptions={}) {
+  requireReceiver(store.image(store.resolve(selector)).harness);
   return withStoreActivity(store.root,()=>{
     const temp=mkdtempSync(join(tmpdir(),'agent-go-distill-'));
     try{

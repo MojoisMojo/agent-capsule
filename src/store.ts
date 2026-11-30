@@ -1,3 +1,4 @@
+import {isHarness} from './harnesses/catalog.ts';
 import {hasVerifiedGraph, verifiedGraph} from './distribution.ts';
 import {confirmJournalRef,readSeal,inspectGraphSeal} from './graph-seal.ts';
 import {withStoreActivity} from './store-activity.ts';
@@ -292,7 +293,7 @@ export class Store {
 
   image(id: string): Image {
     const image = this.json<Image>(id);
-    if (image.kind !== 'image' || image.version !== 1 || !['pi', 'dsh', 'codex', 'claude'].includes(image.harness)
+    if (image.kind !== 'image' || image.version !== 1 || !isHarness(image.harness)
       || typeof image.cwd !== 'string' || !Array.isArray(image.native) || !image.view
       || !Array.isArray(image.view.messages)) throw new Error('Unsupported image format');
     validateHiddenUserRows(image.view);
