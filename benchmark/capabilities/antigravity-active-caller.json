@@ -25,9 +25,9 @@
     "src/harnesses/antigravity/caller-effects.ts": "c9c5905852987f5e9c5c8677237ff30f38fa738c5df9856a40d89d5f40ec839d",
     "src/caller-checkpoint.ts": "c194d40a860aef22de922d37e19ca5aff0ee435176fd753007fa1b4a19372abf",
     "src/harnesses/antigravity/adapter.ts": "41a8209b972f170adb6a86bc6b04b7134d89a083a3468d9d3d50cfb5024b57a7",
-    "src/harnesses/antigravity/index-db.ts": "50e87addc3ffb6aabcbbf15a82e5a5157ea1288a51bb6f2ecb0aa68e2a97028d",
+    "src/harnesses/antigravity/index-db.ts": "92c6c1ccb805df9d79efece86cb3afbc0c6725c940becd1be7d53bb94bc57407",
     "src/harnesses/antigravity/source.ts": "32c0f310f1d0b80abb17b041e7ba74474aca81b5bc753bf0482c3acbea3c764d",
-    "test/antigravity-lifecycle.test.ts": "3383db0e6a8d45255810286aa85e2872e2ee4cf24bba6ca13dd6eaecbd6dfccb",
+    "test/antigravity-lifecycle.test.ts": "e916683f399c002f0a6a23c9034696d6a40d3e338a3df8dbfe0a03dccf6f0f53",
     "test/antigravity-trajectory.test.ts": "4f2696a616b4de27a012f4752e7419a3b35e98f55a8bcbfabd65929a9d8f2466"
   },
   "attempts": [
@@ -90,7 +90,35 @@
       "passed": true,
       "logSha256": "c9f085e8681cf1d32abb1a0ac479a7be7b7f09395ae1fc473886ae10c5469c45",
       "cliBundleSha256": "ec448d5bb5c7511439f4ceebacf04ff170acf43f3490376843db18b9bba4d887",
-      "detail": "Google SDK 0.1.24 produced a single root in trajectory_meta with equal trajectory and cascade IDs. Its foreground run_command invoked the rebuilt Capsule under a busy synthetic App index; Pi contained only the completed business turn."
+      "detail": "Google SDK 0.1.24 produced a single root in trajectory_meta with equal trajectory and cascade IDs. Its foreground run_command invoked the rebuilt Capsule under a busy synthetic App index; Pi contained only the completed business turn.",
+      "sourceHashes": {
+        "benchmark/probes/antigravity-caller.py": "15cbe14c978919dfd977e5c0bfa78926459e71bb23456fadd87a753c6aa2efd9",
+        "src/harnesses/antigravity/caller.ts": "ab14dc9670f9657e3221e75015b2223b91a5acd2aa033b7daec3ab20995d1ff3",
+        "src/caller-selection.ts": "6e3fd3a8ea73163a24c384f4cc7054d7647be2613e7e5ebbd73efc62c60a7827",
+        "src/caller-tools.ts": "a3b1070bb6010cd26453ff4d0984508b8165b1a34b9c9ae045bdc4e7cf901783",
+        "test/regression-corpus/RC-006-active-caller-multi-step-probe-and-retry/antigravity.ts": "da043f5e3e401d1ca24c4afc9409b8742e1f6075aa0c7cdfeb6a51dc723648aa",
+        "src/harnesses/antigravity/caller-effects.ts": "c9c5905852987f5e9c5c8677237ff30f38fa738c5df9856a40d89d5f40ec839d",
+        "src/caller-checkpoint.ts": "c194d40a860aef22de922d37e19ca5aff0ee435176fd753007fa1b4a19372abf",
+        "src/harnesses/antigravity/adapter.ts": "41a8209b972f170adb6a86bc6b04b7134d89a083a3468d9d3d50cfb5024b57a7",
+        "src/harnesses/antigravity/index-db.ts": "50e87addc3ffb6aabcbbf15a82e5a5157ea1288a51bb6f2ecb0aa68e2a97028d",
+        "src/harnesses/antigravity/source.ts": "32c0f310f1d0b80abb17b041e7ba74474aca81b5bc753bf0482c3acbea3c764d",
+        "test/antigravity-lifecycle.test.ts": "3383db0e6a8d45255810286aa85e2872e2ee4cf24bba6ca13dd6eaecbd6dfccb",
+        "test/antigravity-trajectory.test.ts": "4f2696a616b4de27a012f4752e7419a3b35e98f55a8bcbfabd65929a9d8f2466"
+      }
+    },
+    {
+      "attempt": 10,
+      "passed": false,
+      "logSha256": "8cc68111df6440e21ce0891ad31e5a571fe7dce61de4915525f992d7a58949e4",
+      "cliBundleSha256": "7db2f5cc2d67eed01abf34fc8562336d4ae5e775f3665125a66622548f4ca97c",
+      "detail": "The sandbox grant for the fresh workspace allowed writes only. SQLite setup stopped before a Google session was started."
+    },
+    {
+      "attempt": 11,
+      "passed": true,
+      "logSha256": "c9f085e8681cf1d32abb1a0ac479a7be7b7f09395ae1fc473886ae10c5469c45",
+      "cliBundleSha256": "7db2f5cc2d67eed01abf34fc8562336d4ae5e775f3665125a66622548f4ca97c",
+      "detail": "With read and write access to the same fresh test directory, the final CLI build retained the SDK root identity and restored the closed business turn in Pi."
     }
   ],
   "sdkRootIdsEqual": true

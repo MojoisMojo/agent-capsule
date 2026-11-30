@@ -161,11 +161,11 @@
     },
     "antigravityCaller": {
       "path": "benchmark/capabilities/antigravity-active-caller.json",
-      "sha256": "15ebc6b366bfa0ee52c2785d04ebe4fe213866554403e77e0d1d6e3c4dc92080"
+      "sha256": "1cb0b1580c1fc77851dc4068746a1e7a4749806a0a5b09bc325699c08d0ec899"
     },
     "antigravityCliCaller": {
       "path": "benchmark/capabilities/antigravity-cli-caller.json",
-      "sha256": "b583e4a65e10fe532af50312da697814ee96e960dd966fbbce1c8df6a70e485c"
+      "sha256": "da3b9340ea98ff3f5f2e618234aa6451dd0c687d728293f24f030c18100d929c"
     }
   },
   "harnesses": [

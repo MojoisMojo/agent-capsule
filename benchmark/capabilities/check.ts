@@ -117,6 +117,15 @@ export function validateMatrix(matrix: any, root = project) {
   const lastCliCase=(name:string)=>cli.experiments.filter((a:any)=>a.case===name).at(-1);
   checks(lastCliCase('read'),['readFixture','nativeReopenReceivedBusinessTurn'],'native CLI file read');
   checks(lastCliCase('caller').caller,['cwdIsWorkspace','idsDiffer','nativePairMatches','root'],'native CLI caller identity');
+  digest(cli.finalCliBundleSha256,'native CLI build');
+  assert.equal(cli.finalAttempts.length,3);
+  assert.equal(new Set(cli.finalAttempts).size,3);
+  for(const id of cli.finalAttempts){
+    const attempt=cli.experiments.find((a:any)=>a.attempt===id);
+    assert.equal(attempt?.case,'eject');
+    checks(attempt,['commandExitZero','businessTurnInPi','controlTurnExcluded'],id);
+    assert.equal(attempt.registeredPiSessions,1);
+  }
   const cliEject=lastCliCase('eject');
   checks(cliEject,['commandExitZero','nativeReopenReceivedBusinessTurn','businessTurnInPi','controlTurnExcluded'],'native CLI handoff');
   assert.equal(cliEject.nativeTool,'run_command');
