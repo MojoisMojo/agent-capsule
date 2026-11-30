@@ -29,7 +29,7 @@ ARGS = {
     'run_command':'CommandLine Cwd WaitMsBeforeAsync RunPersistent RequestedTerminalID toolSummary IsDaemon NotificationTimeoutSeconds',
 }
 COLUMNS = {
-    'conversation_summaries':'conversation_id title preview step_count workspace_uris status source project_id agent_name parent_conversation_id nesting_depth last_modified_time last_user_input_time last_user_input_step_index group_id raw_summary',
+    'conversation_summaries':'conversation_id title preview step_count workspace_uris status source project_id agent_name parent_conversation_id nesting_depth last_modified_time last_user_input_time last_user_input_step_index group_id raw_summary not_fully_idle killed',
     'conversation_parents':'conversation_id parent_id',
     'trajectory_meta':'trajectory_id cascade_id trajectory_type source',
     'trajectory_metadata_blob':'id data',
@@ -76,7 +76,7 @@ def sample_db(path, tables, report):
                     report['stepFormats'][str(fmt) if type(fmt) is int and 0<=fmt<32 else 'other']+=1
     finally:conn.close()
 
-def selected_ids(root,index,workspace):
+def selected_ids(root,index,workspace,report):
     if not safe(root,index):return set()
     desired=workspace.resolve()
     # Copy a stable committed main+WAL generation. SQLite can create SHM only
@@ -94,6 +94,9 @@ def selected_ids(root,index,workspace):
         try:
             conn.execute('PRAGMA trusted_schema=OFF')
             conn.execute('PRAGMA query_only=ON')
+            report['immutableBaseOnly']=False
+            columns={row[1] for row in conn.execute('PRAGMA table_info(conversation_summaries)')}
+            report['tables']['conversation_summaries']=sorted(columns.intersection(COLUMNS['conversation_summaries'].split()))
             ids=set()
             for ident,raw in conn.execute("SELECT conversation_id,CASE WHEN typeof(workspace_uris)='text' AND length(workspace_uris)<=65536 THEN workspace_uris END FROM conversation_summaries"):
                 if not isinstance(ident,str) or not UUID.fullmatch(ident) or not isinstance(raw,str):continue
@@ -105,7 +108,11 @@ def selected_ids(root,index,workspace):
                     if not isinstance(uri,str) or not uri.startswith('file://'):continue
                     u=urlsplit(uri)
                     if u.netloc not in ('','localhost') or u.query or u.fragment:continue
-                    if Path(unquote(u.path)).resolve()==desired:ids.add(ident);break
+                    if Path(unquote(u.path)).resolve()==desired:
+                        ids.add(ident)
+                        encoding='single-file-uri' if raw.startswith('file://') else 'one-file-uri-in-json-array' if len(uris)==1 else 'other-file-uri-array'
+                        report['workspaceUriShapes'][encoding]+=1
+                        break
             return ids
         finally:conn.close()
 
@@ -119,7 +126,7 @@ def probe(root,workspace=None,conversation=None):
     ix=root/'conversation_summaries.db';report['indexWalPresent']=safe(root,root/'conversation_summaries.db-wal')
     if workspace is not None and conversation is not None:raise ValueError()
     if conversation is not None and not UUID.fullmatch(conversation):raise ValueError()
-    selected=({conversation} if conversation else selected_ids(root,ix,workspace) if workspace is not None else None)
+    selected=({conversation} if conversation else selected_ids(root,ix,workspace,report) if workspace is not None else None)
     report['selection']='conversation' if conversation else 'workspace' if workspace is not None else 'bounded-sample'
     # A scoped probe never samples arbitrary workspace rows from the index.
     if selected is None and safe(root,ix):sample_db(ix,('conversation_summaries','conversation_parents'),report)
