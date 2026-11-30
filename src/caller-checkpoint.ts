@@ -1,258 +1,212 @@
-// Self-capture always addresses one native session UUID. A running tool may
-// seal the preceding completed turn, but may never seal its own open turn.
+// Only the verified prefix can enter the store. Never execute a recorded tool
+// to work out what it did, or modify the host's open session.
 import {createHash} from 'node:crypto';
 import {closeSync,fstatSync,ftruncateSync,openSync,readSync,statSync} from 'node:fs';
-import {homedir} from 'node:os';
-import {basename,join,resolve} from 'node:path';
-import {nativeSessionFiles} from './session-discovery.ts';
-import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
-import {jsonLines,rowsFromFile,writeAll} from './session-io.ts';
+import {join} from 'node:path';
+import {jsonLines,writeAll} from './session-io.ts';
 import {humanPreview} from './desktop-text.ts';
 import {validateCodexRow} from './codex-rollout.ts';
 import {ClaudeRateLimitBoundary,validateClaudeRow} from './claude-checkpoint.ts';
-import type {Harness} from './types.ts';
+import {callerEffects,type CallerEffect} from './caller-tools.ts';
 
-export interface CallerCapture {id:string;nativeCwd:string;workspace?:string;args:string[]}
+export interface CallerCapture {id:string;nativeCwd:string;workspace?:string;args:string[];expectedCallId?:string}
 type Host='codex'|'claude';
-const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+interface Call {effects:Set<CallerEffect>;done:boolean;failed:boolean}
 
-export function selectCaller(harness:Harness|undefined,suppliedId:string|undefined,workspace:string){
-  const codexId=process.env.CODEX_THREAD_ID?.trim();
-  const claudeId=process.env.CLAUDE_CODE_SESSION_ID?.trim() || process.env.CLAUDE_SESSION_ID?.trim();
-  const host=harness??(codexId?'codex':claudeId?'claude':undefined);
-  if(host!=='codex'&&host!=='claude')throw new Error('Self-capture needs --harness codex or claude');
-  const nativeId=host==='codex'?codexId:claudeId;
-  const id=suppliedId?.trim() || nativeId;
-  if(!id||!uuid.test(id)||nativeId&&id!==nativeId)throw new Error('Self-capture needs the current host session UUID');
-  const matches=[...nativeSessionFiles(host,process.env,homedir())].filter(file=>host==='claude'?
-    basename(file)===id+'.jsonl':basename(file).endsWith('-'+id+'.jsonl'));
-  if(matches.length!==1)throw new Error('Cannot uniquely locate the caller in its native session pool');
-  const roots=worktreeRoots(workspace);
-  for(const row of rowsFromFile(matches[0])){
-    if(host==='claude' && !row.cwd)continue;
-    const meta=host==='claude'?row:validateCodexRow(row,true);
-    if((host==='claude'?meta.sessionId:meta.id)!==id)break;
-    const native=canonicalDirectory(meta.cwd);
-    if(native && roots.has(native))return {harness:host,session:matches[0],id,nativeCwd:String(meta.cwd),workspace:native,
-      workspaceAlias:meta.cwd!==native?meta.cwd as string:undefined};
-    if(host==='codex' && Array.isArray(meta.runtime_workspace_roots) &&
-      meta.runtime_workspace_roots.some((root:unknown)=>canonicalDirectory(root)===workspace))
-      return {harness:host,session:matches[0],id,nativeCwd:String(meta.cwd),workspace};
-    break;
+function failedResult(output:unknown):boolean{
+  if(!output)return false;
+  if(Array.isArray(output))return output.some(v=>failedResult(v?.text));
+  if(typeof output==='object'){
+    const code=(output as {exit_code?:unknown}).exit_code;
+    return Number.isInteger(code) && code!==0;
   }
-  throw new Error('Caller session does not belong to the current workspace');
-}
-
-// A single direct command. No shell evaluation, redirections, pipelines or
-// matching against quoted references to a command inside another program.
-function shellWords(command:unknown):string[] {
-  if(typeof command!=='string')return [];
-  const words:string[]=[];
-  let token='',quote='',started=false;
-  for(let i=0;i<command.length;i++){
-    const c=command[i];
-    if(c==='\n'||c==='\r')return [];
-    if(c==='\\' && quote!=="'"){if(++i>=command.length)return [];token+=command[i];started=true;continue;}
-    if(quote!=="'" && (c==='`'||c==='$'&&command[i+1]==='('))return [];
-    if(quote){if(c===quote)quote='';else token+=c;continue;}
-    if(c==="'"||c==='"'){quote=c;started=true;continue;}
-    if(/[;&|<>`]/.test(c))return [];
-    if(/\s/.test(c)){if(started)words.push(token);token='';started=false;continue;}
-    started=true;token+=c;
-  }
-  if(quote)return [];
-  if(started)words.push(token);
-  if(words[0]==='exec')words.shift();
-  return words;
-}
-
-function expandHome(word:string):string {
-  const home=/^(?:~|\$HOME|\$\{HOME\})\/(.*)$/.exec(word);
-  return home?join(homedir(),home[1]):word;
-}
-
-function skillFile(host:Host,path:unknown):boolean{
-  if(typeof path!=='string')return false;
-  const root=host==='codex' ? resolve(process.env.CODEX_HOME || join(homedir(),'.codex')):
-    resolve(process.env.CLAUDE_CONFIG_DIR || join(homedir(),'.claude'));
-  return (host==='codex'?['capsule','cap']:['capsule']).some(name=>expandHome(path)===join(root,'skills',name,'SKILL.md'));
-}
-
-function codexShell(name:unknown,args:unknown):unknown {
-  if(!args||typeof args!=='object')return;
-  const data=args as {cmd?:unknown;command?:unknown};
-  switch(name){
-    case 'functions.exec_command': case 'exec_command': return data.cmd;
-    case 'functions.shell_command': case 'shell_command': return data.command;
-    case 'functions.shell': case 'shell': {
-      const a=data.command;
-      if(Array.isArray(a)&&a.length===3&&['sh','bash','zsh'].includes(basename(String(a[0])))&&['-lc','-c'].includes(a[1]))return a[2];
-      return;
-    }
-  }
-}
-
-// Codex code mode can wrap one shell call in a custom exec tool. Admit
-// only a literal JSON argument object and one invocation; never execute JS.
-function codeModeShell(name:unknown,input:unknown):unknown {
-  if(name!=='exec'&&name!=='functions.exec'||typeof input!=='string')return;
-  const match=/^\s*text\(\s*await\s+tools\.exec_command\((\{[\s\S]*\})\)\s*\);?\s*$/.exec(input);
-  if(!match)return;
-  try{return JSON.parse(match[1]).cmd;}catch{return;}
-}
-
-// Recognize one literal directory change. Never evaluate shell substitutions.
-function callerWords(command:unknown,workspace:string):string[]{
-  if(typeof command!=='string')return [];
-  const cd=/^[ \t]*cd[ \t]+(?:'([^'\r\n]+)'|"([^"\\$`\r\n]+)"|([^\s'"\\;&|<>`$*?\[\](){}#]+))[ \t]+&&[ \t]+(.+)$/.exec(command);
-  if(!cd)return shellWords(command);
-  const directory=cd[1]??cd[2]??expandHome(cd[3]);
-  // Resolve relative paths with respect to the caller's project. The CLI has
-  // independently verified its current working directory and native identity.
-  const expected=canonicalDirectory(workspace);
-  if(!expected || canonicalDirectory(resolve(workspace,directory))!==expected)return [];
-  const words=shellWords(cd[4]);
-  return ['cap','capsule'].includes(basename(words[0]??''))?words:[];
+  if(typeof output!=='string')return false;
+  // Only use the status of the shell/CLI envelope. Arbitrary stdout from a
+  // successful command can quote error diagnostics from a different process.
+  const header=output.split(/\r?\n(?:Final [Oo]utput|Output):/i,1)[0];
+  const status=/^(?:(?:Chunk ID:|Wall time:|Original token count:)[^\n]*\n)*(?:Process exited with code|Exit code:)\s+(-?\d+)\b/.exec(header.trim());
+  if(status)return Number(status[1])!==0;
+  const frame=output.trim().replace(/^Script completed\s+(?:Wall time:?\s+[\d.]+\s+seconds?\s+)?Output:\s*/i,'');
+  try{
+    const value=JSON.parse(frame);
+    return !!value && typeof value==='object' && !Array.isArray(value) && failedResult(value);
+  }catch{return false;}
 }
 
 class CallerTurn {
   closedAt=0;
   open=false;
-  private callerId?:string;
-  private otherTool=false;
-  private human=false;
-  private readonly skillReads=new Map<string,boolean>();
-  constructor(private readonly host:Host,private readonly args:string[],private readonly workspace:string){}
-  next(){this.open=true;this.callerId=undefined;this.otherTool=false;this.human=false;this.skillReads.clear();}
-  completed(end:number){this.closedAt=end;this.open=false;}
-  user(){this.human=true;}
-  call(id:unknown,command:unknown,skillLoad=false){
-    if(!this.open)return;
-    const [program,...args]=callerWords(command,this.workspace);
-    const cat=(program==='cat'||program==='/bin/cat') && args.length===1 && skillFile(this.host,args[0]);
-    if(typeof id==='string' && (cat||skillLoad) && !this.callerId){
-      if(!this.skillReads.has(id))this.skillReads.set(id,false);
-      return;
-    }
-    if(typeof id==='string' && ['cap','capsule'].includes(basename(program??'')) &&
-      args.length===this.args.length && args.every((w,i)=>{
-        if(w===this.args[i]||expandHome(w)===this.args[i])return true;
-        // The native Bash transcript can retain the unexpanded Skill argument.
-        const variable=/^\$\{(CLAUDE_SESSION_ID|CLAUDE_CODE_SESSION_ID)\}$/.exec(w);
-        return this.host==='claude' && args[i-1]==='--caller-id' && !!variable &&
-          (process.env[variable[1]]??'')===this.args[i];
-      }) &&
-      (!this.callerId || this.callerId===id))this.callerId=id;
-    else this.otherTool=true;
+  human=false;
+  private readonly calls=new Map<string,Call>();
+  private unattributed=false;
+  constructor(private readonly host:Host,private readonly caller:CallerCapture){}
+  next(){this.open=true;this.human=false;this.calls.clear();this.unattributed=false;}
+  completed(end:number){this.closedAt=end;this.open=false;this.calls.clear();}
+  private record(id:unknown){
+    if(typeof id!=='string'||!id){this.unattributed=true;return;}
+    const existing=this.calls.get(id);
+    if(existing)return existing;
+    const entry:Call={effects:new Set(),done:false,failed:false};
+    this.calls.set(id,entry);return entry;
   }
-  result(id:unknown){
-    if(typeof id==='string' && this.skillReads.has(id))this.skillReads.set(id,true);
-    else this.otherTool=true;
+  call(id:unknown,tool:unknown,input:unknown){
+    if(!this.open)return;
+    const record=this.record(id);
+    if(!record)return;
+    const effects=callerEffects(this.host,tool,input,{args:this.caller.args,workspace:this.caller.workspace??this.caller.nativeCwd});
+    for(const effect of effects)record.effects.add(effect);
+  }
+  result(id:unknown,failed:boolean){
+    if(!this.open)return;
+    const record=this.record(id);
+    if(record){record.done=true;record.failed ||= failed;}
+  }
+  get pendingCallId():string|undefined{
+    if(!this.open)return;
+    let pending:string|undefined;
+    for(const [id,call] of this.calls){
+      if(!call.done && (call.effects.has('caller')||call.effects.has('caller-output'))){
+        if(pending)return;
+        pending=id;
+      }
+    }
+    return pending;
   }
   boundary(){
-    if(!this.closedAt)throw new Error('Self-capture needs a preceding completed business turn');
-    if(this.open && (!this.human || !this.callerId || this.otherTool || [...this.skillReads.values()].includes(false)))
-      throw new Error('Open turn is not a single active Capsule caller; finish the turn before capturing');
+    if(!this.closedAt)throw new Error('Self-capture needs a preceding completed business turn. 请先完成至少一轮业务对话。');
+    const pending=this.pendingCallId;
+    if(this.caller.expectedCallId && this.caller.expectedCallId!==pending)throw new Error('The active Capsule invocation changed. 当前调用已变化，请重新发起。');
+    if(!this.open)return this.closedAt;
+    for(const call of this.calls.values())if(call.effects.has('write'))
+      throw new Error('This turn includes a file-changing operation. Finish this turn, then ask Capsule to capture it. 本轮有文件修改操作，请先结束本轮，再让 Capsule 保存。');
+    if(!this.human || !pending)
+      throw new Error('Could not identify the running Capsule command in this conversation. 无法确认当前会话正在执行这条 Capsule 命令，请待本轮完成后重试。');
+    for(const [id,call] of this.calls){
+      // Duplicate sideband/Responses observations share one native call ID.
+      // A previous failed Capsule invocation is ordinary setup for a retry.
+      if(!call.effects.size || call.effects.has('unknown') || (id!==pending && call.effects.has('caller-output')) ||
+         (id!==pending && (call.effects.has('attempt')||call.effects.has('caller')) && !call.failed))
+        this.unattributed=true;
+    }
+    if(this.unattributed)throw new Error('Capsule could not verify the other work in this turn was read-only. Finish the turn to keep it. 无法确认本轮其他操作均为只读，请先结束本轮，保留完整对话。');
     return this.closedAt;
   }
 }
 
-// Hosts can append telemetry while their own shell tool is running. Read a
-// fixed extent; if it grew, verify the entire admitted prefix a second time.
-// Replacement, truncation and edits to an observed prefix fail closed.
-function* liveExtent(path:string):Generator<Buffer>{
+// If the host appends while we read, verify the previously seen prefix, then
+// feed the newly appended bytes through the same state machine. The last stable
+// stat is the checkpoint time. A busy or rewritten transcript can be retried.
+export function* callerTranscriptBytes(path:string):Generator<Buffer>{
   const source=openSync(path,'r');
   try{
-    const initial=fstatSync(source,{bigint:true}),size=Number(initial.size);
+    let observed=fstatSync(source,{bigint:true}),offset=0;
     const bytes=Buffer.allocUnsafe(64*1024),digest=createHash('sha256');
-    const changed=()=>new Error('Caller transcript changed during self-capture');
-    function* chunks(){
-      for(let offset=0;offset<size;){
-        const n=readSync(source,bytes,0,Math.min(bytes.length,size-offset),offset);
+    const changed=()=>new Error('Caller transcript changed during self-capture. 请在会话写入完成后重试。');
+    for(let pass=0;pass<3;pass++){
+      while(offset<observed.size){
+        const n=readSync(source,bytes,0,Math.min(bytes.length,Number(observed.size)-offset),offset);
         if(!n)throw changed();
-        offset+=n;yield bytes.subarray(0,n);
+        offset+=n;const chunk=bytes.subarray(0,n);digest.update(chunk);yield chunk;
       }
-    }
-    for(const chunk of chunks()){digest.update(chunk);yield chunk;}
-    function current(){
-      const state=statSync(path,{bigint:true});
-      if(state.dev!==initial.dev||state.ino!==initial.ino||state.size<initial.size)throw changed();
-      return state;
-    }
-    const state=current();
-    if(state.size===initial.size){
-      if(initial.mtimeNs!==state.mtimeNs||initial.ctimeNs!==state.ctimeNs)throw changed();
-    }else{
+      const current=statSync(path,{bigint:true});
+      if(current.dev!==observed.dev||current.ino!==observed.ino||current.size<observed.size)throw changed();
+      if(current.size===observed.size){
+        if(current.mtimeNs!==observed.mtimeNs||current.ctimeNs!==observed.ctimeNs)throw changed();
+        return;
+      }
       const check=createHash('sha256');
-      for(const chunk of chunks())check.update(chunk);
-      if(!check.digest().equals(digest.digest()))throw changed();
-      current();
+      for(let position=0;position<offset;){
+        const n=readSync(source,bytes,0,Math.min(bytes.length,offset-position),position);
+        if(!n)throw changed();
+        position+=n;check.update(bytes.subarray(0,n));
+      }
+      if(!check.digest().equals(digest.copy().digest()))throw changed();
+      observed=current;
     }
+    throw changed();
   }finally{closeSync(source);}
 }
 
-// Stage a bounded-record private copy and discard the caller tail before the
-// native adapter can ever hash it, publish a ref, or include it in an archive.
-export function writeCallerPrefix(host:Host,session:string,directory:string,caller:CallerCapture):string {
-  const path=join(directory,'closed-prefix.jsonl');
-  const fd=openSync(path,'wx',0o600),turn=new CallerTurn(host,caller.args,caller.workspace??caller.nativeCwd);
-  const quota=new ClaudeRateLimitBoundary();
+function scan(host:Host,session:string,caller:CallerCapture,fd?:number):CallerTurn {
+  const turn=new CallerTurn(host,caller),quota=new ClaudeRateLimitBoundary();
   let size=0,first=true,claudeParent:string|undefined;
-  try{
-    for(const row of jsonLines(liveExtent(session))){
-      const line=JSON.stringify(row)+'\n';writeAll(fd,line);size+=Buffer.byteLength(line);
-      if(host==='codex'){
-        const p=validateCodexRow(row,first);
-        if(first && (p.id!==caller.id || p.cwd!==caller.nativeCwd))throw new Error('Caller session identity changed');
-        first=false;
-        if(row.type==='event_msg'){
-          if(p.type==='task_started'||p.type==='turn_started'){
-            if(turn.open)throw new Error('Nested Codex caller turn');
-            turn.next();
-          }else if(p.type==='task_complete'||p.type==='turn_complete')turn.completed(size);
-          else if(p.type==='turn_aborted'){turn.open=false;turn.closedAt=0;}
-          else if(p.type==='user_message' && humanPreview(p.message) || p.type==='item_completed' && (p.item as any)?.type==='UserMessage'){
-            if(!turn.open)turn.next();
-            turn.user();
-          }else if(p.type==='exec_command_begin')turn.call(p.call_id,codexShell('shell',p));
-          else if(p.type==='exec_command_end')turn.result(p.call_id);
-        }else if(row.type==='response_item'){
-          if(p.role==='user' && p.type==='message' && humanPreview(p.content)){
-            if(!turn.open)turn.next();
-            turn.user();
-          }
-          if((p.type==='function_call'||p.type==='custom_tool_call') && !turn.open)turn.next();
-          if(p.type==='function_call'){
-            const args=JSON.parse(String(p.arguments));
-            turn.call(p.call_id,codexShell(p.name,args));
-          }else if(p.type==='custom_tool_call')turn.call(p.call_id,codeModeShell(p.name,p.input));
-          else if(p.type==='function_call_output'||p.type==='custom_tool_call_output')turn.result(p.call_id);
-        }
-      }else {
-        validateClaudeRow(row);
-        if(row.sessionId!==caller.id || row.cwd && !row.isSidechain && row.cwd!==caller.nativeCwd)throw new Error('Caller session identity changed');
-        quota.observe(row);
-        if(row.isSidechain)continue;
-        const msg=row.message as any;
-        if(row.type==='assistant' && (msg.stop_reason==='end_turn' && typeof row.requestRef==='string'||quota.accepted?.leaf===row.uuid)){
-          turn.completed(size);claudeParent=String(row.uuid);
-        }else if(row.type==='assistant'||row.type==='user'){
-          if(turn.closedAt && row.parentUuid!==claudeParent)throw new Error('Caller does not continue the last completed Claude branch');
-          claudeParent=String(row.uuid);
+  for(const row of jsonLines(callerTranscriptBytes(session))){
+    const line=JSON.stringify(row)+'\n';size+=Buffer.byteLength(line);
+    if(fd!==undefined)writeAll(fd,line);
+    if(host==='codex'){
+      const p=validateCodexRow(row,first);
+      if(first && (p.id!==caller.id || p.cwd!==caller.nativeCwd))throw new Error('Caller session identity changed');
+      first=false;
+      if(row.type==='event_msg'){
+        if(p.type==='task_started'||p.type==='turn_started'){
+          if(turn.open)throw new Error('Nested Codex caller turn');
+          turn.next();
+        }else if(p.type==='task_complete'||p.type==='turn_complete'){
+          if(turn.open && turn.human)turn.completed(size);else turn.open=false;
+        }else if(p.type==='turn_aborted'){turn.open=false;turn.closedAt=0;}
+        else if(p.type==='user_message' && humanPreview(p.message) || p.type==='item_completed' && (p.item as any)?.type==='UserMessage'){
           if(!turn.open)turn.next();
-          if(row.type==='user' && !row.isMeta)turn.user();
-          for(const part of Array.isArray(msg.content)?msg.content:[]){
-            if(part.type==='tool_use'){
-              const load=part.name==='Read' && skillFile(host,part.input?.file_path) ||
-                part.name==='Skill' && ['cap','capsule'].includes(part.input?.skill);
-              turn.call(part.id,part.name==='Bash'?part.input?.command:undefined,load);
-            }
-            if(part.type==='tool_result')turn.result(part.tool_use_id);
+          turn.human=true;
+        }else if(p.type==='exec_command_begin')turn.call(p.call_id,'shell',p);
+        else if(p.type==='exec_command_end')turn.result(p.call_id,failedResult(p));
+        else if(p.type==='patch_apply_begin'||p.type==='patch_apply_end')turn.call(p.call_id??'native-file-change','apply_patch',p);
+        else if(p.type==='turn_diff' && p.unified_diff)turn.call('native-turn-diff','apply_patch',p);
+        else if(p.type==='mcp_tool_call_begin'||p.type==='mcp_tool_call_end'){
+          const invocation=p.invocation as {server?:string;tool?:string;arguments?:unknown}|undefined;
+          turn.call(p.call_id,invocation?.server+'.'+invocation?.tool,invocation?.arguments);
+          if(p.type==='mcp_tool_call_end')turn.result(p.call_id,!!p.error);
+        }else if(p.type==='item_started'||p.type==='item_completed'){
+          const item=p.item as {type?:string;id?:string;command?:unknown;cwd?:unknown;exit_code?:number}|undefined;
+          if(item?.type==='FileChange')turn.call(item.id??'native-file-change','apply_patch',item);
+          if(item?.type==='CommandExecution'){
+            const input={command:item.command,cwd:item.cwd};
+            turn.call(item.id,Array.isArray(item.command)?'shell':'shell_command',input);
+            if(p.type==='item_completed')turn.result(item.id,failedResult(item));
           }
-        }else if(row.type==='attachment' && !row.isSidechain)claudeParent=String(row.uuid);
+        }
+      }else if(row.type==='response_item'){
+        if(p.role==='user' && p.type==='message' && humanPreview(p.content)){
+          if(!turn.open)turn.next();
+          turn.human=true;
+        }
+        if((p.type==='function_call'||p.type==='custom_tool_call') && !turn.open)turn.next();
+        if(p.type==='function_call'||p.type==='custom_tool_call'){
+          const name=typeof p.namespace==='string'?p.namespace+'.'+p.name:p.name;
+          let input=p.input;
+          if(p.type==='function_call')try{input=JSON.parse(String(p.arguments));}catch{input=null;}
+          turn.call(p.call_id,name,input);
+        }else if(p.type==='function_call_output'||p.type==='custom_tool_call_output')turn.result(p.call_id,failedResult(p.output));
       }
+    }else {
+      validateClaudeRow(row);
+      if(row.sessionId!==caller.id || row.cwd && !row.isSidechain && row.cwd!==caller.nativeCwd)throw new Error('Caller session identity changed');
+      quota.observe(row);
+      if(row.isSidechain)continue;
+      const msg=row.message as any;
+      if(row.type==='assistant' && (msg.stop_reason==='end_turn' && typeof row.requestRef==='string'||quota.accepted?.leaf===row.uuid)){
+        turn.completed(size);claudeParent=String(row.uuid);
+      }else if(row.type==='assistant'||row.type==='user'){
+        if(turn.closedAt && row.parentUuid!==claudeParent)throw new Error('Caller does not continue the last completed Claude branch');
+        claudeParent=String(row.uuid);
+        if(!turn.open)turn.next();
+        if(row.type==='user' && !row.isMeta && humanPreview(msg.content))turn.human=true;
+        for(const part of Array.isArray(msg.content)?msg.content:[]){
+          if(part.type==='tool_use')turn.call(part.id,part.name,part.input);
+          if(part.type==='tool_result')turn.result(part.tool_use_id,part.is_error===true || failedResult(part.content));
+        }
+      }else if(row.type==='attachment' && !row.isSidechain)claudeParent=String(row.uuid);
     }
-    ftruncateSync(fd,turn.boundary());
-  }finally{closeSync(fd);}
+  }
+  return turn;
+}
+
+export function inspectCallerTail(host:Host,session:string,caller:CallerCapture){
+  const turn=scan(host,session,caller);
+  return {closedAt:turn.closedAt,open:turn.open,pendingCallId:turn.pendingCallId};
+}
+
+export function writeCallerPrefix(host:Host,session:string,directory:string,caller:CallerCapture):string{
+  const path=join(directory,'closed-prefix.jsonl'),fd=openSync(path,'wx',0o600);
+  try{ftruncateSync(fd,scan(host,session,caller,fd).boundary());}finally{closeSync(fd);}
   return path;
 }

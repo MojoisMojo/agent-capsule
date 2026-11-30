@@ -1,7 +1,7 @@
 import {expect,test} from 'bun:test';
 import {createHash,randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {appendFileSync,linkSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {Store,canonical} from '../src/store.ts';
@@ -9,6 +9,8 @@ import {claudeProjectDirectory} from '../src/claude-transcript.ts';
 import {codexRecord} from '../src/codex-rollout.ts';
 import type {Json,RecordValue} from '../src/types.ts';
 import {load} from '../src/image.ts';
+import {callerEffects} from '../src/caller-tools.ts';
+import {callerTranscriptBytes,inspectCallerTail,writeCallerPrefix} from '../src/caller-checkpoint.ts';
 const end='Completed business reply';
 const meta='Capture this session with Capsule';
 const cli=resolve(import.meta.dir,'../src/cli.ts');
@@ -22,7 +24,7 @@ for(const host of ['codex','claude'] as const)test(host+' skill captures only th
     mkdirSync(pool,{recursive:true});mkdirSync(project);writeFileSync(join(project,'paper.tex'),'stable business file');
     const pathFor=(sid:string)=>join(pool,host==='codex'?'rollout-2026-11-27T08-00-00-'+sid+'.jsonl':sid+'.jsonl');
     const args=['pack','current','--harness',host,'--allow-active-caller-turn',...(host==='claude'?['--caller-id',id]:[]),'--json'];
-    const cmd='"/skill binding/cap" '+args.join(' ');
+    const launcher=join(capsule,'bin/cap'),cmd=JSON.stringify(launcher)+' '+args.join(' ');
     const response=(p:RecordValue)=>codexRecord('response_item',p);
     const event=(type:string)=>codexRecord('event_msg',{type});
     const message=(role:string,text:string)=>({type:'message',role,content:[{type:role==='user'?'input_text':'output_text',text}]});
@@ -101,15 +103,42 @@ for(const host of ['codex','claude'] as const)test(host+' skill captures only th
         expect(fallback.status,fallback.stderr).toBe(0);
       }
     }
-    const beforeRejection=store.readRef('current');
-    for(const [shell,prior] of [['echo '+JSON.stringify(cmd),false],[cmd,true],[cmd+' && pwd',false],
-      ['cd '+JSON.stringify(root)+' && '+cmd,false],
-      ['cd '+JSON.stringify(project)+' && pwd && '+cmd,false],
-      ['cd "$(pwd)" && '+cmd,false],
-      ['cd . && '+cmd.replace('/skill binding/cap','$(pwd)/cap'),false]] as const){
-      put(id,shell,prior);const bad=run();expect(bad.status,bad.stderr).toBe(1);
-      expect(bad.stderr).toContain('not a single active Capsule caller');expect(store.readRef('current')).toBe(beforeRejection);
+    // Pure observers (including a simultaneous read) and shell pipelines do
+    // not make a meta turn part of the captured business conversation.
+    const ctx={id,nativeCwd:project,workspace:project,args};
+    const direct='cap '+args.join(' ');
+    function checkpoint():string{
+      const directory=mkdtempSync(join(root,'prefix-'));
+      return readFileSync(writeCallerPrefix(host,pathFor(id),directory,ctx),'utf8');
     }
+    for(const line of [cmd+' && pwd','cd '+JSON.stringify(project)+' && pwd && '+cmd,
+      'NO_COLOR=1 '+cmd+' 2>&1 | head -n 8', 'pwd; ls; '+cmd]){
+      put(id,line.replace(JSON.stringify(launcher),'cap'),true);
+      expect(checkpoint()).toContain(end);
+      expect(inspectCallerTail(host,pathFor(id),ctx).pendingCallId).toBe('pkg');
+    }
+    const beforeRejection=store.readRef('current');
+    for(const shell of ['echo '+JSON.stringify(cmd),'cd '+JSON.stringify(root)+' && '+cmd,
+      'cd "$(pwd)" && '+cmd,cmd+' > paper.tex','touch paper.tex; '+cmd,
+      'cd . && '+cmd.replace(launcher,'$(pwd)/cap')]){
+      put(id,shell.replace(JSON.stringify(launcher),'cap'));expect(checkpoint).toThrow();
+      expect(store.readRef('current')).toBe(beforeRejection);
+    }
+    const calls=rows(id,direct);
+    if(host==='codex'){
+      calls.splice(-1,0,response({type:'custom_tool_call',name:'apply_patch',call_id:'patch',input:'recorded only'}));
+    }else{
+      const last=calls[calls.length-1].message as RecordValue;
+      (last.content as RecordValue[]).unshift({type:'tool_use',id:'change-file',name:'Edit',input:{file_path:'paper.tex'}});
+    }
+    writeFileSync(pathFor(id),calls.map(r=>JSON.stringify(r)+'\n').join(''));
+    // Fallback identity discovery must not silently ignore a matching sibling
+    // just because the sibling's current turn also contains a file edit.
+    expect(inspectCallerTail(host,pathFor(id),ctx).pendingCallId).toBe('pkg');
+    const mixed=run();expect(mixed.status).toBe(1);
+    expect(mixed.stderr).toContain('本轮有文件修改');expect(store.readRef('current')).toBe(beforeRejection);
+    put(id,direct);
+    expect(()=>writeCallerPrefix(host,pathFor(id),mkdtempSync(join(root,'stale-')),{...ctx,expectedCallId:'old'})).toThrow('invocation changed');
     if(host==='codex'){
       const first=rows(id,cmd);
       writeFileSync(pathFor(id),[first[0],...first.slice(5)].map(r=>JSON.stringify(r)+'\n').join(''));
@@ -119,3 +148,55 @@ for(const host of ['codex','claude'] as const)test(host+' skill captures only th
     const noFallback=run();expect(noFallback.status).toBe(1);expect(noFallback.stderr).toContain('locate the caller');
   }finally{rmSync(root,{recursive:true,force:true});}
 },50000);
+
+test('classifies the effects of an observed JS and shell call without executing it',()=>{
+  const ctx={args:['eject','--to','dsh','--allow-active-caller-turn'],workspace:realpathSync(tmpdir())};
+  const cmd='cap '+ctx.args.join(' ');
+  const effects=(code:string)=>callerEffects('codex','js_repl',{code},ctx);
+  expect(effects('await tools.exec_command({cmd:'+JSON.stringify(cmd+' 2>&1')+'})')).toEqual(['caller']);
+  expect(effects('const r=await tools.exec_command({cmd:"pwd"}); nodeRepl.write(r.output);')).toEqual(['read']);
+  expect(effects('await tools.exec_command({cmd:"ls"}); await tools.exec_command({cmd:'+JSON.stringify(cmd)+'})')).toEqual(['read','caller']);
+  expect(effects('text(await tools.exec_command({cmd:"printf x > paper.tex; '+cmd+'"}));')).toEqual(['write','read','caller']);
+  expect(effects('text(await tools.exec_command({cmd:"'+cmd+'"})); extraWork()')).toEqual(['unknown']);
+  expect(callerEffects('codex','shell_command',{command:"echo '"+cmd+"'"},ctx)).toEqual(['read']);
+  expect(callerEffects('claude','Bash',{command:'rm target; '+cmd},ctx)).toEqual(['write','caller']);
+  expect(callerEffects('codex','exec_command',{cmd:"awk 'BEGIN{exit}' && "+cmd},ctx)).toEqual(['unknown','caller']);
+});
+
+test('a growing rollout yields appended operations and detects a rewritten prefix',()=>{
+  const root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'capsule-active-extent-'));
+  try{
+    const path=join(root,'session.jsonl');
+    writeFileSync(path,'earlier');
+    const growing=callerTranscriptBytes(path);
+    expect(growing.next().value!.toString()).toBe('earlier');
+    appendFileSync(path,'new file operation');
+    expect(growing.next().value!.toString()).toBe('new file operation');
+    expect(growing.next().done).toBe(true);
+    const changed=callerTranscriptBytes(path);
+    changed.next();
+    writeFileSync(path,'different, much longer transcript entirely');
+    expect(()=>changed.next()).toThrow('transcript changed');
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('file redirects and tee permit private temporary logs outside the project only',()=>{
+  const base=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'caller-redirect-')));
+  const project=join(base,'project'),log=join(base,'capture.log');
+  try{
+    mkdirSync(project);writeFileSync(log,'');writeFileSync(join(project,'existing'),'');
+    const ctx={workspace:project,args:['pack','--allow-active-caller-turn']};
+    const run=(command:string)=>callerEffects('claude','Bash',{command},ctx);
+    const pack='cap '+ctx.args.join(' ');
+    expect(run(pack+' 2>&1 | tee '+log)).toEqual(['caller','read']);
+    expect(run(pack+' >> '+log)).toEqual(['caller']);
+    expect(run(pack+' 2> missing.log')).toContain('write');
+    expect(run(pack+' | tee '+join(project,'existing'))).toContain('write');
+    const link=join(base,'linked.log');symlinkSync(log,link);
+    expect(run(pack+' > '+link)).toContain('write');
+    linkSync(log,join(project,'second-name'));
+    expect(run(pack+' > '+log)).toContain('write');
+    expect(run(pack+' -o existing')).toEqual(['unknown']);
+    expect(callerEffects('claude','Bash',{command:pack+' -o existing'},{...ctx,args:[...ctx.args,'-o','existing']})).toEqual(['caller-output']);
+  }finally{rmSync(base,{recursive:true,force:true});}
+});

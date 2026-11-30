@@ -52,7 +52,7 @@ function awaited(node:Expression):RecordValue[]|undefined {
   return calls.length?calls:undefined;
 }
 
-export function codexShellScript(input:unknown):RecordValue[]|undefined {
+export function codexShellScript(input:unknown, includeUnprinted=false):RecordValue[]|undefined {
   if(typeof input!=='string'||input.length>128*1024)return;
   try {
     const program=parse(input,{ecmaVersion:2022,sourceType:'module'});
@@ -65,6 +65,14 @@ export function codexShellScript(input:unknown):RecordValue[]|undefined {
         const found=init && awaited(init);
         if(id.type!=='Identifier'||['tools','Promise','console','nodeRepl','text'].includes(id.name)||!found)return;
         binding={name:id.name,calls:found};continue;
+      }
+      // The caller check needs the effect even if JS did not print the result.
+      if(includeUnprinted && stmt.type==='ExpressionStatement' && stmt.expression.type==='AwaitExpression'){
+        const found=awaited(stmt.expression);
+        if(!found || binding)return;
+        calls.push(...found);
+        if(calls.length>64)return;
+        continue;
       }
       if(stmt.type!=='ExpressionStatement'||stmt.expression.type!=='CallExpression')return;
       const call=stmt.expression, out=call.callee as Expression;
@@ -80,7 +88,9 @@ export function codexShellScript(input:unknown):RecordValue[]|undefined {
       }
       if(calls.length>64)return;
     }
-    return !binding&&calls.length?calls:undefined;
+    if(includeUnprinted && binding)calls.push(...binding.calls);
+    else if(binding)return;
+    return calls.length && calls.length<=64?calls:undefined;
   }catch{return;}
 }
 
