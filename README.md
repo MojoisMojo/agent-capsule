@@ -2,11 +2,11 @@
   <p><a href="README.zh-CN.md">简体中文</a> · English</p>
   <img src="docs/assets/logo-mark.svg" width="64" height="64" alt="Agent Capsule">
   <h1>Move Your Agent Freely Across Any Harness!</h1>
-  <p>Pick up mid-task across DeepSeek Harness, Codex, Pi, and every machine you work on—without re-explaining context or losing uncommitted work.</p>
+  <p>Pick up mid-task across Claude Code, Codex, DeepSeek Harness, and Pi—without re-explaining context or losing uncommitted work.</p>
   <p>
     <a href="https://www.npmjs.com/package/agent-capsule"><img src="docs/assets/readme/package.svg" alt="agent-capsule package"></a>
     <a href="LICENSE"><img src="docs/assets/readme/license.svg" alt="MIT license"></a>
-    <a href="docs/MIGRATION-MATRIX.md"><img src="docs/assets/readme/harnesses.svg" alt="Supported harnesses: Codex, DSH and Pi"></a>
+    <a href="docs/MIGRATION-MATRIX.md"><img src="docs/assets/readme/harnesses.svg" alt="Client coverage: Codex, Claude Code, DSH, Pi, Antigravity (see route matrix)"></a>
   </p>
   <img src="docs/assets/readme/en/hero-v3.webp" width="920" alt="The same dataset conversation open across desktop tools and a mobile client">
 </div>
@@ -45,9 +45,9 @@
 - **Switch harnesses mid-task.** When you hit a rate limit or want another model’s take on a bug or manuscript, carry your history, uncommitted changes, and earlier decisions into another client. The handoff runs locally and uses **zero model tokens**.
 - **Share an agent like a file.** Distill the turns and skills that taught your agent how you review code or structure a paper into one `.capsule`. Teammates or students can attach it to their own project and keep building on it.
 
-**Supported clients.** **Codex, DeepSeek Harness (DSH), and Pi** are supported today, with full **Claude Code** support *(previewed in the hero illustration above)* coming soon. Tested client versions and cross-harness routes are tracked in the [capability matrix](docs/MIGRATION-MATRIX.md).
+**Hit a rate limit in Claude Code?** In your project, run `cap eject --to codex` to pick up the last completed conversation in Codex. Pi and DeepSeek Harness can take over too. All four hosts have passed native-tool replay in both directions. Paid continuations cover Pi, DSH and Codex as receivers. [Results by route](docs/MIGRATION-MATRIX.md)
 
-**Antigravity Desktop:** This checkout can read completed conversations from the full desktop transcript. See the [tested import and export paths](docs/reports/antigravity-migration.md).
+**Using Antigravity?** This source release can export a conversation from its full desktop transcript to the other four hosts. [Antigravity formats and coverage](docs/reports/antigravity-migration.md)
 
 ## Why Agent Capsule?
 
@@ -62,6 +62,8 @@ That is why we built **Agent Capsule**. If `SKILL.md` is a `Dockerfile`, a **`.c
 **Maybe `.capsule` is what a Skill looks like once it comes alive.**
 
 ## Installation
+
+Use macOS or Linux. On Windows, install Capsule and your CLI harnesses inside the same WSL2 distribution. Desktop profiles on the Windows side require a separate handoff. WSL2 has no dedicated test receipt yet.
 
 ### Install by Asking Your Agent (Recommended)
 
@@ -78,11 +80,15 @@ Non-interactive fallback rules (finding Node.js 22+ or Bun 1.4+, installing into
 | DeepSeek Harness Desktop | Open **Plugins → Add Plugin**, enter `agent-capsule`, and enable it in the **desktop** profile. |
 | Pi | Run `pi install npm:agent-capsule`, then restart Pi. |
 | Codex | Run `/cap setup` inside DSH or Pi, or run `cap setup --skills` from the CLI. Open a new Codex chat to use `$cap`. |
+| Claude Code | Run `cap setup --skills`, open a new chat and type `/cap`. |
+| Antigravity | From this checkout, run `cap setup --antigravity` and open a new chat to load the skill. |
 | Terminal (CLI) | With Node.js 22+ and npm installed, run `npm install -g agent-capsule`, then `cap setup` and `cap doctor`. |
 
 `cap setup` detects installed client profiles on disk even when `dsh` or `pi` isn’t on your shell `PATH`. If DSH Desktop reports a locked profile, quit the app once, run `cap setup --dsh-desktop`, and reopen it.
 
 ## Usage Guide
+
+**Trying Capsule with one client?** Download the four-turn [systems paper reviewer](docs/samples/systems-paper-reviewer.capsule). It carries an example review, a correction and a worksheet. From the project you want to review, run `cap open ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`. Choose `pi` or `dsh` for those clients. [Browse all three starter capsules](docs/index.html#starters)
 
 ### In DeepSeek Harness Desktop
 
@@ -125,7 +131,7 @@ Run `/cap export my-reviewer` to write a share-audited capsule to `~/Desktop/my-
 
 Use this repository build and run `cap setup --antigravity` once. In a new Antigravity chat, type `/cap` and ask it to find a completed conversation from your project. Select the title you recognize, then ask to save it to your Desktop or continue it in DeepSeek Harness. Capsule reads the full transcript that Antigravity wrote locally. To hand off the current chat, ask “Move this chat to DSH.” The Skill uses the most recent completed turn. Google’s CLI 1.5.20 handed a chat to Pi using its own workspace index. The local SDK was tested separately with a fixture index. The session list explains when the available records are incomplete.
 
-For transfers **into** Antigravity, native sidebar registration and continuation are still under investigation. The [adapter report](docs/reports/antigravity-migration.md) records the file formats and the checks run so far.
+To use a shared workflow **inside** Antigravity, run `cap open team.capsule --to antigravity --attach .` in your project. Open a new chat there to use its project skills, rules and a bounded excerpt of up to six recent messages. The original sidebar history stays in its source client. The [adapter report](docs/reports/antigravity-migration.md) records the file formats and the checks run so far.
 
 ### CLI quick reference
 

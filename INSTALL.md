@@ -1,5 +1,7 @@
 # Agent-Driven Installation Guide (`agent-capsule`)
 
+Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule and the target CLI installed in that distribution. Native Windows Desktop session pools are outside this installation.
+
 Deterministic, non-interactive instructions for an AI coding agent (**Codex**, **DeepSeek Harness**, **Pi**, or **Claude Code**) asked to install and wire up **Agent Capsule** (`agent-capsule`)—and a quick reference if you prefer running the steps yourself.
 
 ## 1. Ground Rules for Agents

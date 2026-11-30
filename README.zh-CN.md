@@ -2,11 +2,11 @@
   <p>简体中文 · <a href="README.md">English</a></p>
   <img src="docs/assets/logo-mark.svg" width="64" height="64" alt="Agent Capsule">
   <h1>让你的 Agent，在不同 Harness 之间自由流转！</h1>
-  <p>不用重头交代背景，也不会丢掉改了一半的代码——带着完整上下文，在 DeepSeek Harness、Codex、Pi 和不同设备之间随时接着聊。</p>
+  <p>不用重头交代背景，也不会丢掉改了一半的代码——带着完整上下文，在 Claude Code、Codex、DeepSeek Harness、Pi 和不同设备之间随时接着聊。</p>
   <p>
     <a href="https://www.npmjs.com/package/agent-capsule"><img src="docs/assets/readme/package.svg" alt="agent-capsule 安装包"></a>
     <a href="LICENSE"><img src="docs/assets/readme/license.svg" alt="MIT 许可证"></a>
-    <a href="docs/MIGRATION-MATRIX.md"><img src="docs/assets/readme/harnesses.svg" alt="主要支持 Codex、DSH 和 Pi"></a>
+    <a href="docs/MIGRATION-MATRIX.md"><img src="docs/assets/readme/harnesses.svg" alt="客户端覆盖 Codex、Claude Code、DSH、Pi 和 Antigravity，按迁移方向查看实测结果"></a>
   </p>
   <img src="docs/assets/readme/zh/hero-v3.webp" width="920" alt="同一次数据集构建任务，在桌面和手机上的不同聊天窗口中接力">
 </div>
@@ -45,9 +45,9 @@
 - **换个工具接着聊**：遇到限流，或者觉得当前模型改不动某段代码、润色不好某章论文，直接带着历史对话、本地还没提交的改动和之前敲定的约定切去别的客户端。整个迁移过程纯本地完成，**消耗 0 个模型 Token**。
 - **像发文件一样分享 Agent**：把你花几十轮对话才调顺的审稿套路或排错方法提炼成一枚 `.capsule`，发给同事、朋友或师弟师妹。对方挂到自己的项目目录里，就能直接拿去处理手头的活。
 
-**当前支持的客户端**：主力支持 **Codex、DeepSeek Harness（DSH）和 Pi**，**Claude Code** 的完整支持也即将上线 *(上方主视觉图中已展示预览界面)*。各客户端实测通过的版本与互转路线详见[迁移能力矩阵](docs/MIGRATION-MATRIX.md)。
+**Claude Code 碰到限流了？** 在项目里运行 `cap eject --to codex`，就能把上一段已完成的对话交给 Codex，也可以交给 DSH 或 Pi。这四种客户端的双向原生工具回放均已通过；接收端使用付费模型续写的实测覆盖 Pi、DSH 和 Codex。[按方向查看实测结果](docs/MIGRATION-MATRIX.md)
 
-**Antigravity Desktop**：本仓库版本也能从桌面端的完整日志读取已结束的对话。[查看已验证的迁移方向和格式](docs/reports/antigravity-migration.md)。
+**用 Antigravity 的人**可以用本仓库版本读取桌面端的完整会话日志，把对话交给另外四种客户端。[Antigravity 格式与验证范围](docs/reports/antigravity-migration.md)
 
 ## 为什么要做 Agent Capsule？
 
@@ -62,6 +62,8 @@
 **也许，这才是 Skill 真正活起来之后该有的样子。**
 
 ## 安装
+
+支持 macOS 与 Linux。Windows 用户请在同一个 WSL2 发行版中安装 Capsule 和命令行客户端；Windows 桌面应用里的会话需要单独交接。WSL2 尚无专项实测记录。
 
 ### 一句话让你的 Agent 自动装好（推荐）
 
@@ -78,11 +80,15 @@
 | DeepSeek Harness 桌面版 | 在左侧栏打开「插件 → 添加插件」，输入 `agent-capsule`，在 **desktop** 配置里启用即可。 |
 | Pi | 运行 `pi install npm:agent-capsule`，装完重启一次 Pi。 |
 | Codex | 在 DSH 或 Pi 里输入 `/cap setup`，或者装好 CLI 后运行 `cap setup --skills`，新开一个 Codex 对话就能直接调用 Skill。 |
+| Claude Code | 运行 `cap setup --skills`，新开聊天后输入 `/cap`。 |
+| Antigravity | 在源码版本中运行 `cap setup --antigravity`，新开聊天后即可使用 Skill。 |
 | 终端（CLI） | 准备好 Node.js 22+ 和 npm，运行 `npm install -g agent-capsule`，再跑一遍 `cap setup` 和 `cap doctor`。 |
 
 哪怕终端 `PATH` 里没配 `dsh` 或 `pi` 命令，`cap setup` 也会自动扫描本机的客户端配置完成接入。如果提示 DSH 桌面端配置正被占用，先退出 DSH，执行 `cap setup --dsh-desktop`，再重新打开就行。
 
 ## 使用指南
+
+**只装了一个客户端也能试。** 下载四轮对话的[系统论文审稿胶囊](docs/samples/systems-paper-reviewer.capsule)，里面有审稿示范、纠偏过程和工作表。在自己的论文目录运行 `cap open ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`；用 Pi 或 DSH 时，把目标换成 `pi` 或 `dsh`。[另有调试与重构样板](docs/index.html#starters)
 
 ### 在 DeepSeek Harness 中使用
 
@@ -125,7 +131,7 @@
 
 使用本仓库版本，先运行一次 `cap setup --antigravity`。在 Antigravity 的新聊天里输入 `/cap`，让它找出这个项目已聊完的会话。认准标题后，可以让它把对话存到桌面，也可以说“把这段对话转去 DeepSeek Harness”。Capsule 会读取桌面端保存的完整日志；也可以说“把当前对话转去 DSH”，Skill 会保留到上一轮已完成的业务对话。官方 agy 1.5.20 已用自己的工作区索引把上一轮对话交给 Pi；Google 本地 SDK 另用测试索引做了验证。遇到记录不全的会话，列表里会说明原因。
 
-要把其他工具的历史**接回 Antigravity**，还需验证原生侧栏登记和续聊。[适配报告](docs/reports/antigravity-migration.md)列出了目前可读取的文件和实际验收范围。
+想在 **Antigravity** 里使用团队胶囊？在自己的项目中运行 `cap open team.capsule --to antigravity --attach .`，然后新开聊天，就能使用随包迁入的技能、项目规则和最近最多六条消息的节选。完整历史仍在原客户端的侧栏。[适配报告](docs/reports/antigravity-migration.md)列出了目前可读取的文件和实际验收范围。
 
 ### CLI 核心命令速查
 

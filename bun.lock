@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "agent-go",
+      "name": "agent-capsule",
       "dependencies": {
         "acorn": "8.17.0",
         "fzstd": "0.1.1",

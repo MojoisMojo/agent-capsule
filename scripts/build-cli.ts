@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 
 const root = join(import.meta.dir, '..');
@@ -27,7 +27,8 @@ const launcher = [
   'if command -v bun >/dev/null 2>&1; then exec bun "$0" "$@"; fi;',
   "echo 'Capsule requires Node >=22 or Bun >=1.4' >&2; exit 127",
 ].join(' ');
-const entry = "#!/bin/sh\n':' //; " + launcher + '\n';
+const windowsGuard = readFileSync(join(root, 'scripts/check-platform.cjs'), 'utf8');
+const entry = "#!/bin/sh\n':' //; " + launcher + '\n' + windowsGuard + '\n';
 mkdirSync(lib, {recursive: true});
 const expected = new Set(['cli.js', 'index.js', 'native-io.js']);
 for (const artifact of result.outputs) {

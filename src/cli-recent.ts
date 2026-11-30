@@ -1,0 +1,52 @@
+import {createHash,randomUUID} from 'node:crypto';
+import {mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {capsuleHome} from './cli-paths.ts';
+import {assertSessionUnchanged,discoverSessions,type DiscoveredSession} from './session-discovery.ts';
+import {assertStamp,stamp,type SourceStamp} from './session-io.ts';
+
+interface Selection {
+  id:string;
+  harness:DiscoveredSession['harness'];
+  workspace:string;
+  session:string;
+  fingerprint:SourceStamp;
+}
+
+function listPath(cwd:string) {
+  const directory = join(capsuleHome(),'recent');
+  const terminal = process.env.TERM_SESSION_ID ?? process.env.WT_SESSION ?? process.env.TMUX_PANE ?? process.env.SSH_TTY ?? '';
+  const key = createHash('sha256').update(JSON.stringify([cwd,terminal])).digest('hex');
+  return {directory, file:join(directory,key + '.json')};
+}
+
+// Persist only identifiers needed to resolve the exact list printed by this
+// terminal. The sealed session content and title stay in the host's profile.
+export function rememberCliRecent(rows:DiscoveredSession[],cwd=process.cwd()) {
+  const selections:Selection[]=rows.map(row=>{
+    const {id,harness,workspace,session}=row;
+    const fingerprint=stamp(session);
+    assertSessionUnchanged(row);
+    return {id,harness,workspace,session,fingerprint};
+  });
+  const {file,directory}=listPath(cwd);
+  mkdirSync(directory,{recursive:true,mode:0o700});
+  const tmp=join(directory,randomUUID()+'.tmp');
+  try {
+    writeFileSync(tmp,JSON.stringify(selections),{mode:0o600,flag:'wx'});
+    renameSync(tmp,file);
+  } finally { rmSync(tmp,{force:true}); }
+}
+
+export async function cliRecentSelection(number:number,cwd=process.cwd()){
+  let selections:Selection[];
+  try {selections=JSON.parse(readFileSync(listPath(cwd).file,'utf8'));}
+  catch {throw new Error('Run cap recent in this directory first.');}
+  const row=selections[number-1];
+  if(!row)throw new Error('Choose a number shown by cap recent.');
+  const ready=(await discoverSessions(row.workspace,{harness:row.harness})).find(
+    candidate=>candidate.session===row.session && candidate.id===row.id);
+  if(!ready)throw new Error('This conversation is no longer available. Run cap recent again.');
+  assertStamp(ready.session,row.fingerprint);
+  return ready;
+}

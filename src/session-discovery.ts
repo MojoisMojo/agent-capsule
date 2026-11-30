@@ -29,10 +29,13 @@ interface DiscoveryOptions {
   includeSkipped?: boolean;
   onUnattributed?: (harness:Harness)=>void;
 }
-const fingerprints = new WeakMap<DiscoveredSession, SourceStamp>();
+// Selected rows can cross separately bundled copies of the discovery module.
+// A non-enumerable symbol travels with the row and never enters JSON output.
+const fingerprint = Symbol.for('agent-capsule/discovered-session-stamp/v1');
+type Selected = DiscoveredSession & {[fingerprint]?: SourceStamp};
 
 export function assertSessionUnchanged(candidate: DiscoveredSession): void {
-  const before = fingerprints.get(candidate);
+  const before = (candidate as Selected)[fingerprint];
   if (!before) throw new Error('Session was not selected by discovery');
   assertStamp(candidate.session, before);
 }
@@ -61,7 +64,7 @@ async function discoverSession(harness:Harness,session:string,workspace:string|u
   const row=await getHarnessAdapter(harness).discover(session,workspace,roots,includeSkipped);
   if(row && !row.skipped){
     assertStamp(session,before);
-    fingerprints.set(row,before);
+    Object.defineProperty(row,fingerprint,{value:Object.freeze(before)});
   }
   return row;
 }

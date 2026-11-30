@@ -1,7 +1,7 @@
 {
   "name": "agent-capsule",
-  "version": "1.0.2",
-  "description": "Agent Capsule — resume coding sessions across Codex, DeepSeek Harness and Pi",
+  "version": "1.1.0",
+  "description": "Move coding sessions between Codex, Claude Code, DeepSeek Harness and Pi, or export a conversation from Antigravity.",
   "type": "module",
   "bin": {
     "capsule": "lib/cli.js",
@@ -22,7 +22,14 @@
     "agent-capsule",
     "capsule",
     "agent-migration",
-    "deepseek-harness"
+    "deepseek-harness",
+    "codex",
+    "claude-code",
+    "antigravity",
+    "coding-agent",
+    "ai-agent",
+    "context-migration",
+    "agent-skills"
   ],
   "pi": {
     "extensions": [
@@ -51,7 +58,8 @@
     "INSTALL.md",
     "README.md",
     "README.zh-CN.md",
-    "LICENSE"
+    "LICENSE",
+    "scripts/check-platform.cjs"
   ],
   "scripts": {
     "build": "bun scripts/build.ts",
@@ -63,7 +71,10 @@
     "capsule": "bun src/cli.ts",
     "cap": "bun src/cli.ts",
     "agent-go": "bun src/cli.ts",
-    "agenti": "bun src/cli.ts"
+    "agenti": "bun src/cli.ts",
+    "preinstall": "node scripts/check-platform.cjs",
+    "version": "node scripts/package-badge.mjs && git add docs/assets/readme/package.svg",
+    "release:pack": "node scripts/pack-public.mjs"
   },
   "engines": {
     "node": ">=22",
@@ -122,5 +133,6 @@
     "libsql": "0.5.29",
     "smol-toml": "1.9.0",
     "yaml": "2.9.0"
-  }
+  },
+  "author": "Agent Capsule contributors"
 }

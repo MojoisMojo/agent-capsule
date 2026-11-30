@@ -4,12 +4,15 @@ import {grab,grabText,recentText} from './chat-pull.ts';
 import {setupCapsule, setupText} from './host-setup.ts';
 import {recentSessions} from './session-discovery.ts';
 import {selectCaller} from './caller-selection.ts';
+import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {desktopRestore} from './desktop-restore.ts';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { resolveWorkspace, discoverSessions, sessionList, pickDiscovered, selectDiscovered, assertSessionUnchanged } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
+import {rememberCliRecent,cliRecentSelection} from './cli-recent.ts';
+import {welcome,welcomeText} from './cli-welcome.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
 import { existsSync, statSync } from 'node:fs';
@@ -38,10 +41,11 @@ const help = `Capsule — deterministic session capsules for stateful AI agents
 capsule doctor [--store DIR] [--json]
 capsule sessions [--json] [--workspace DIR] [--harness ${registeredHarnesses.join('|')}]
 capsule recent [--json]
-capsule grab PROJECT|FILE.capsule --to HARNESS [--pick ID]
+capsule grab NUMBER|PROJECT|FILE.capsule --to HARNESS [--pick ID]
 capsule setup [--skills] [--dsh-desktop] [--pi] [--antigravity] [--json]
 capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
 capsule open [IMAGE|FILE.capsule] [--here | --in-place | --isolated-state] [--json] [--to ${restorableHarnesses.join('|')}] [--target ${restorableHarnesses.join('|')}] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
+capsule open IMAGE|FILE.capsule --to antigravity --attach PROJECT [--into SIDECAR] [--on-conflict fail|backup]
 capsule switch [IMAGE] --to ${restorableHarnesses.join('|')} [--here | --into DIR]
 capsule eject [IMAGE] [--isolated-state] [--json] --to ${restorableHarnesses.join('|')} [--into DIR] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
 capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target ${restorableHarnesses.join('|')}] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
@@ -109,7 +113,12 @@ try {
   jsonErrors = Boolean(values.json);
   const [verb, argument] = positionals;
   const command = verb==='switch'?'eject':verb;
-  if (!command || values.help) { console.log(help); process.exit(0); }
+  if (values.help) { console.log(help); process.exit(0); }
+  if (!command) {
+    const card = welcome();
+    console.log(values.json ? JSON.stringify(card) : welcomeText(card));
+    process.exit(0);
+  }
   if (command === 'transport-stdio') { await serveSSHStdio(); process.exit(0); }
   const required = (name: string): string => {
     const value = values[name];
@@ -124,7 +133,11 @@ try {
   };
   // Reject a gated native target before creating a store, fetching a bundle,
   // saving a new ref, touching a workspace or submitting a desktop job.
-  if(['open','load','grab','clone','eject','migrate'].includes(command)){
+  const workspaceHandoff=['open','load'].includes(command) && !!optional('attach') &&
+    (optional('to') ?? optional('target'))==='antigravity';
+  if(workspaceHandoff && (values['isolated-state'] || values['no-tool-rewrite'] || values['target-tools'] || optional('on-conflict')==='skip-workspace'))
+    throw new Error('Antigravity workspace handoff installs skills and rules. Use --on-conflict fail or backup.');
+  if(!workspaceHandoff && ['open','load','grab','clone','eject','migrate'].includes(command)){
     const target=optional('target');
     if(target)requireReceiver(target);
     const to=optional('to');
@@ -154,6 +167,7 @@ try {
   if(command==='recent'){
     if(argument)throw new Error('Usage: cap recent [--json]');
     const rows=await recentSessions();
+    rememberCliRecent(rows);
     console.log(values.json?JSON.stringify({sessions:rows}):recentText(rows).split('\n').slice(0,rows.length? -1:undefined).join('\n'));
     process.exit(0);
   }
@@ -212,7 +226,11 @@ try {
   if(command==='grab'){
     const target=harness('to');
     if(!argument || !target || positionals.length!==2 || (values.pick && !selector) || values['strict-single'])throw new Error('Usage: cap grab PROJECT|FILE.capsule --to HARNESS [--pick ID]');
-    const received=await grab(store,argument,target,project(),{pick:selector});
+    // An explicit ./1 still addresses a directory whose name is numeric.
+    const numeric = /^[1-9]\d*$/.test(argument);
+    if(numeric && selector)throw new Error('Choose a recent number or a project with --pick.');
+    const selected=numeric ? await cliRecentSelection(Number(argument)) : undefined;
+    const received=await grab(store,argument,target,project(),{pick:selector,selected});
     console.log(values.json?JSON.stringify(received):grabText(received));
     process.exit(0);
   }
@@ -373,6 +391,11 @@ try {
     case 'load': {
       if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
       const selectedTarget = harness('to') ?? harness('target');
+      const openImage=async(id:string,destination:string)=>{
+        if(workspaceHandoff)return attachAntigravityWorkspace(store,id,required('attach'),destination,conflict);
+        const restored=await restore(id,selectedTarget,destination);
+        return {...restored,resume:resumeCommand(restored,restored.image,store.root)};
+      };
       const selector = argument ?? workspaceReference(project());
       if (/^https?:\/\//.test(selector)) {
         if (values.from) throw new Error('The archive URL already specifies the origin');
@@ -380,9 +403,8 @@ try {
         if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
         const received = await pullHub(store, selector, optional('ref'), expected);
         const destination = explicitInto ?? restoreDestination(received.ref ?? received.image);
-        const restored = await restore(received.image,selectedTarget,destination);
-        const resume = resumeCommand(restored, restored.image, store.root);
-        result = {...received, ...restored, restored, resume};
+        const opened = await openImage(received.image,destination);
+        result = {...received, ...opened, restored:opened};
         break;
       }
       const isArchiveFile = (/\.(?:capsule|agb)$/i.test(selector) && !hasStoredRef(selector))
@@ -392,14 +414,12 @@ try {
         if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
         const imported = await unbundle(store, resolve(selector), {ref:optional('ref'), expected});
         const destination = explicitInto ?? restoreDestination(optional('ref') ?? imported.image);
-        const restored = await restore(imported.image,selectedTarget,destination);
-        const resume = resumeCommand(restored, restored.image, store.root);
-        result = {...imported, ...restored, restored, resume};
+        const opened = await openImage(imported.image,destination);
+        result = {...imported, ...opened, restored:opened};
         break;
       }
       const into = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : restoreDestination(selector));
-      const restored = await restore(selector,selectedTarget,into);
-      result = {...restored, resume:resumeCommand(restored,restored.image,store.root)};
+      result = await openImage(selector,into);
       break;
     }
     case 'fork': result = fork(store, image(), optional('ref')); break;
@@ -515,7 +535,12 @@ try {
   }
   if(process.stdout.isTTY&&!values.json&&['pack','open','load','eject'].includes(command)){
     const output=result as {ref?:string;image:string;report?:{skippedExternalSymlinks?:string[]};source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
-    if(command==='pack'){
+    if(workspaceHandoff){
+      const workspace=result as ReturnType<typeof attachAntigravityWorkspace>;
+      console.log('✓ Attached Antigravity workspace resources in '+workspace.workspace);
+      console.log('  Receipt  '+workspace.directory+'/recovery.json');
+      console.log('→ '+workspace.resume);
+    }else if(command==='pack'){
       console.log('✓ Packed capsule  '+(output.ref??output.image));
       if(output.source)console.log('  '+output.source.harness+' '+(output.source.version??'')+' · '+output.source.workspace);
       if(output.archive)console.log('  '+output.archive);
