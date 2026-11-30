@@ -59,3 +59,19 @@ bun benchmark/native-coding/run.ts --with-claude --mode replay --work-dir ../scr
 This runs ten maintenance projects in all sixteen directions using the built CLI. Claude 2.1.332 uses its Messages endpoint, native Bash, Read, Edit and Write. Call parameters are checked against the exact tools advertised on that request. Each restored continuation has an independent in-place control, staged-index and worktree assertions, real tool side effects and unit tests. The coding fixture supplies the same instructions in both native instruction filenames. The separate project-instruction probe covers a receiver missing its native file.
 
 With an authorized DeepSeek credential in the coordinator environment, `--mode live --case slug` runs the three available paid target harnesses. The Claude source checkpoint and its in-place Claude control use scripted Messages responses. Anthropic target-side paid inference requires its own credentials and evidence.
+
+### Paid continuations into Claude Code
+
+For the four missing receiver-side runs, use the pinned binaries and runtime directories described above. Set `CAPSULE_ANTHROPIC_API_KEY` **only in the coordinator environment** from your secret manager. This profile calls the Anthropic Messages API and incurs inference charges. The default model is `claude-sonnet-4-6`. Set `CAPSULE_ANTHROPIC_MODEL` to select another available Claude model and record its identity in the results.
+
+```sh
+bun --no-env-file benchmark/native-coding/run.ts --with-claude --mode live --paid-claude-target --case slug --work-dir /tmp/capsule-claude-inbound
+```
+
+Pi, DSH, Codex and Claude each produce one native source checkpoint. Source and in-place controls use scripted responses. Only the four restored Claude Code continuations use paid inference. The coordinator accepts up to 12 Messages requests per target (maximum 4,096 output tokens per request) and forwards through a fixed HTTPS endpoint; each srt case receives its own loopback URL and dummy credential. Each target must fix the helper, execute tests, preserve staged and unstaged Git state and issue schema-valid native tool calls. The report includes upstream message/model IDs for successful requests and records route failures. Raw API receipts are private to the scratch directory. A fresh run creates a new directory. Successful offline fixture tests cover request framing and tool-call auditing. Paid results require the upstream receipts and successful task assertions from the run above. [Anthropic Messages streaming protocol](https://platform.claude.com/docs/en/build-with-claude/streaming)
+
+To exercise the same four native receivers and request restrictions without credentials before a paid run, use:
+
+```sh
+bun --no-env-file benchmark/native-coding/run.ts --with-claude --mode replay --rehearse-claude-target --case slug --work-dir /tmp/capsule-claude-inbound
+```
