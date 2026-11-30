@@ -10,7 +10,7 @@ import type {RecordValue} from '../../types.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
 import {antigravityHumanBody,isResultType,orderedAntigravitySteps,resultMatches} from './steps.ts';
 import {conversationArtifacts} from './artifacts.ts';
-import {conversationIdPattern,readSummary} from './index-db.ts';
+import {assertAntigravityCaptureState,conversationIdPattern,readSummary,recheckAntigravitySummary} from './index-db.ts';
 
 const mirror=['.system_generated','logs','transcript_full.jsonl'];
 export const antigravityMirrorVersion='desktop-transcript-full/1';
@@ -167,10 +167,12 @@ export async function discoverAntigravity(session:string,workspace:string|undefi
     association:workspace && workspace!==project?'worktree':'cwd'};
   try{
     if(compact)throw new Error('Only the compact Antigravity transcript exists; a full transcript is required');
+    assertAntigravityCaptureState(indexed,false);
     const artifacts=conversationArtifacts(conversation);
     const state=scan(session,indexed.count,artifacts,conversation);
     artifacts.verify();
     assertStamp(session,before);
+    recheckAntigravitySummary(root,id,indexed);
     return {...candidate,firstMessage:state.firstMessage,lastMessage:state.lastMessage,completedAtMs:state.completedAtMs};
   }catch(error){if(includeSkipped)return {...candidate,skipped:(error as Error).message};}
 }
@@ -178,6 +180,7 @@ export async function discoverAntigravity(session:string,workspace:string|undefi
 export function captureAntigravity(session:string,directory:string,leafId?:string,checkpoint?:{path:string;count:number}):CaptureSpool{
   if(leafId)throw new Error('Antigravity text mirror does not declare an alternate leaf');
   const {id,root,conversation}=nativePath(session), indexed=readSummary(root,id);
+  assertAntigravityCaptureState(indexed,!!checkpoint);
   const input=checkpoint?.path??session;
   if(checkpoint && (!Number.isSafeInteger(checkpoint.count) || checkpoint.count<1 || checkpoint.count>indexed.count ||
     !lstatSync(input).isFile() || dirname(realpathSync(input))!==realpathSync(directory)))
@@ -192,10 +195,9 @@ export function captureAntigravity(session:string,directory:string,leafId?:strin
   const sink=openMessageOutput(spool),fd=openSync(spool.nativePath,'wx',0o600);
   try{
     const state=scan(input,checkpoint?.count??indexed.count,artifacts,staged,row=>sink.emit(row),fd);
-    const current=readSummary(root,id);
-    if(current.workspace!==indexed.workspace || (checkpoint?current.count<checkpoint.count:current.count!==indexed.count))throw new Error('Antigravity index changed during capture');
     artifacts.verify();
     assertStamp(input,sourceStamp);
+    recheckAntigravitySummary(root,id,indexed,checkpoint?.count);
     writeFileSync(spool.headerPath,JSON.stringify({systemPrompt:'',capsuleAntigravity:{id,workspace:indexed.workspace}}),{mode:0o600,flag:'wx'});
     writeFileSync(spool.modelPath,JSON.stringify(state.model?{modelId:state.model}:{}),{mode:0o600,flag:'wx'});
   }finally{closeSync(fd);sink.close();}

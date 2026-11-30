@@ -12,6 +12,9 @@ export const conversationIdPattern = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f
 interface Summary {
   workspace: string;
   count: number;
+  status?:unknown;
+  not_fully_idle?:unknown;
+  killed?:unknown;
 }
 interface Index {
   root:string;
@@ -48,6 +51,19 @@ function workspaceUri(input:unknown):string{
   return fileURLToPath(url);
 }
 
+// Older summary schemas lack these columns. When the host does publish them,
+// both an ordinary capture and an active caller must respect its lifecycle.
+export function assertAntigravityCaptureState(summary:Summary,activePrefix:boolean){
+  if(summary.killed!==undefined && summary.killed!==0)
+    throw new Error('Antigravity reports a killed session or an unknown termination flag');
+  if(summary.not_fully_idle!==undefined && summary.not_fully_idle!==0 &&
+    !(activePrefix && summary.not_fully_idle===1))
+    throw new Error('Antigravity is not fully idle; finish the session before capturing it');
+  if(summary.status!==undefined && summary.status!=='CASCADE_RUN_STATUS_IDLE' &&
+    !(activePrefix && summary.status==='CASCADE_RUN_STATUS_BUSY'))
+    throw new Error('Antigravity has an unfinished or unrecognized run status');
+}
+
 let last:Index|undefined;
 export function readSummary(root:string,id:string):Summary{
   root=realpathSync(root);
@@ -65,15 +81,19 @@ export function readSummary(root:string,id:string):Summary{
         if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_summaries'").get())
           throw new Error('Missing Antigravity conversation index table');
         const rows=new Map<string, Summary|Error>();
+        const columns=new Set(db.prepare('PRAGMA table_info(conversation_summaries)').all().map(r=>r.name));
+        const lifecycle=['status','not_fully_idle','killed'].filter(name=>columns.has(name));
         for(const record of db.prepare(`SELECT conversation_id, step_count,
           CASE WHEN typeof(workspace_uris)='text' AND length(workspace_uris)<=65536 THEN workspace_uris END AS uris
+          ${lifecycle.map(name=>', '+name).join('')}
           FROM conversation_summaries`).iterate()){
           const id=record.conversation_id;
           if(typeof id!=='string'||!conversationIdPattern.test(id))continue;
           try{
             if(!Number.isSafeInteger(record.step_count)||Number(record.step_count)<0)
               throw new Error('Invalid Antigravity index step count');
-            rows.set(id,{workspace:workspaceUri(record.uris),count:Number(record.step_count)});
+            rows.set(id,{workspace:workspaceUri(record.uris),count:Number(record.step_count),
+              status:record.status,not_fully_idle:record.not_fully_idle,killed:record.killed});
           }catch(error){rows.set(id,error as Error);}
         }
         last={root,signature:before,rows};
@@ -84,4 +104,12 @@ export function readSummary(root:string,id:string):Summary{
   if(row instanceof Error)throw row;
   if(!row)throw new Error('Antigravity transcript has no corresponding workspace index row');
   return row;
+}
+
+export function recheckAntigravitySummary(root:string,id:string,previous:Summary,prefixCount?:number){
+  const current=readSummary(root,id);
+  assertAntigravityCaptureState(current,prefixCount!==undefined);
+  if(current.workspace!==previous.workspace ||
+    (prefixCount===undefined?current.count!==previous.count:current.count<prefixCount))
+    throw new Error('Antigravity index changed during capture, retry after flush');
 }
