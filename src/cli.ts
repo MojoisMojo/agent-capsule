@@ -2,7 +2,7 @@
 import {grab,grabText,recentText} from './chat-pull.ts';
 import {setupCapsule, setupText} from './host-setup.ts';
 import {recentSessions} from './session-discovery.ts';
-import {selectCaller} from './caller-checkpoint.ts';
+import {selectCaller} from './caller-selection.ts';
 import {desktopRestore} from './desktop-restore.ts';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
@@ -224,9 +224,9 @@ try {
     let verifySelection: (()=>void) | undefined;
     let activeCaller;
     if(selfCapture){
-      const candidate=selectCaller(selectedHarness,optional('caller-id'),workspace);
+      const candidate=selectCaller(selectedHarness,optional('caller-id'),workspace,process.argv.slice(2));
       workspace=candidate.workspace;session=candidate.session;selectedHarness=candidate.harness;
-      workspaceAlias=candidate.workspaceAlias;activeCaller={id:candidate.id,nativeCwd:candidate.nativeCwd,workspace,args:process.argv.slice(2)};
+      workspaceAlias=candidate.workspaceAlias;activeCaller=candidate.caller;
     } else if (!session) {
       const sessions = await discoverSessions(workspace, {harness:selectedHarness,includeSkipped:true});
       if(!values.pick && sessions.length && sessions.every(row=>row.skipped))throw new Error(sessionList(sessions));
@@ -525,11 +525,7 @@ try {
   const detail = scrubText(error instanceof Error ? error.message : String(error)).text;
   if (process.stderr.isTTY && !jsonErrors) {
     let message = detail;
-    if (detail.includes('preceding completed business turn'))
-      message = 'Finish your first conversation turn, then ask Capsule to pack it.';
-    else if (detail.includes('not a single active Capsule caller'))
-      message = 'This turn has other work in progress. Let it finish, then run Capsule again.';
-    else if (/^Attach (?:file\/directory )?conflict: /.test(detail))
+    if (/^Attach (?:file\/directory )?conflict: /.test(detail))
       message = 'A file already exists at ' + detail.slice(detail.indexOf(': ') + 2) + '. Choose another folder or resolve the conflict and retry.';
     console.error('✗ ' + message);
   } else console.error(JSON.stringify({ error: detail }));
