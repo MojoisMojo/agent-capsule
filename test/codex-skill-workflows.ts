@@ -77,4 +77,14 @@ export async function verifyCodexSkillWorkflows(home:string,project:string,
   assert.deepEqual(rows.filter(r=>r.payload.type==='agent_message').map(r=>r.payload.message),['Checked against the spreadsheet.']);
   assert(rows.every(r=>r.payload.thread_id===undefined || r.payload.thread_id===result.restored.sessionId));
   assert(history.includes(input));assert(!history.includes('保存到桌面'));
+  // A receiver can pack the resulting file-backed thread and attach it again.
+  const secondWorkspace=join(project,'second recipient');mkdirSync(secondWorkspace);
+  const recapture=save.replace('--allow-active-caller-turn','--pick '+result.restored.sessionId)
+    .replace('my-work.capsule','second.capsule');
+  await shell(recapture,recipient);
+  const second=await shell(attach.replace('my-work.capsule','second.capsule'),secondWorkspace);
+  const twice=readFileSync(second.restored.session,'utf8').trimEnd().split('\n').map(line=>JSON.parse(line).payload);
+  assert.deepEqual(twice.filter(p=>p.type==='user_message').map(p=>p.message),[input]);
+  assert.deepEqual(twice.filter(p=>p.type==='agent_message').map(p=>p.message),['Checked against the spreadsheet.']);
+  assert(twice.every(p=>p.thread_id===undefined || p.thread_id===second.restored.sessionId));
 }
