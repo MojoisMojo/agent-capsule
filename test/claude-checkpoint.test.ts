@@ -211,4 +211,4 @@ test('Claude isMeta user blocks flattened into a request stay in native history 
       expect(text).toContain('input.md');
     }
   }finally{rmSync(dir,{recursive:true,force:true});}
-});
+},30000); // Six native restores also run on fsync-backed Linux storage.
