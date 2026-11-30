@@ -7,14 +7,14 @@ import {assertStamp,fileBuffers,jsonLines,stamp,writeAll} from '../../session-io
 import {humanPreview} from '../../desktop-text.ts';
 import type {NativeCaller} from '../types.ts';
 import type {RecordValue} from '../../types.ts';
-import {conversationIdPattern,readSummary} from './index-db.ts';
+import {conversationIdPattern,verifyAntigravityCaller} from './index-db.ts';
 import {antigravityCallerEffects} from './caller-effects.ts';
 import {antigravitySessionId} from './source.ts';
 import {antigravityHumanBody,isResultType,orderedAntigravitySteps,resultMatches} from './steps.ts';
 
 function identity(file:string){
   const id=antigravitySessionId(file);
-  return {id,cwd:readSummary(resolve(dirname(file),'../../../..'),id).workspace};
+  return {id,cwd:verifyAntigravityCaller(resolve(dirname(file),'../../../..'),id,process.env.ANTIGRAVITY_TRAJECTORY_ID?.trim()).workspace};
 }
 
 function scan(session:string,caller:CallerCapture,fd?:number){
@@ -65,7 +65,7 @@ export const antigravityCaller:NativeCaller={
   nativeId(env){
     const id=env.ANTIGRAVITY_CONVERSATION_ID?.trim();
     const trajectory=env.ANTIGRAVITY_TRAJECTORY_ID?.trim();
-    if(trajectory && id && trajectory!==id)throw new Error('Capture the root Antigravity conversation after its subagent finishes');
+    if(trajectory && !id)throw new Error('Antigravity did not supply the conversation ID for this trajectory');
     return id;
   },
   validId:id=>conversationIdPattern.test(id),

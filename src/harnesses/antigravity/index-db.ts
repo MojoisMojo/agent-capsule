@@ -15,6 +15,8 @@ interface Summary {
   status?:unknown;
   not_fully_idle?:unknown;
   killed?:unknown;
+  parent_conversation_id?:unknown;
+  nesting_depth?:unknown;
 }
 interface Index {
   root:string;
@@ -64,41 +66,53 @@ export function assertAntigravityCaptureState(summary:Summary,activePrefix:boole
     throw new Error('Antigravity has an unfinished or unrecognized run status');
 }
 
+// SQLite may create shared-memory sidecars when opening a live WAL. Give it
+// private, generation-checked copies of the main file and committed WAL.
+function withSnapshot<T>(path:string,read:(db:InstanceType<typeof DatabaseSync>)=>T):T{
+  const files=[path,path+'-wal'],before=signature(files);
+  const stage=mkdtempSync(join(tmpdir(),'capsule-agy-db-')),copy=join(stage,'snapshot.db');
+  try{
+    copyFileSync(path,copy,constants.COPYFILE_FICLONE);
+    if(existsSync(files[1]))copyFileSync(files[1],copy+'-wal',constants.COPYFILE_FICLONE);
+    if(signature(files)!==before)throw new Error('Antigravity database changed during capture, retry after flush');
+    const db=new DatabaseSync(copy);
+    try{
+      db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
+      return read(db);
+    }finally{db.close();}
+  }finally{rmSync(stage,{recursive:true,force:true});}
+}
+
 let last:Index|undefined;
 export function readSummary(root:string,id:string):Summary{
   root=realpathSync(root);
   const dbPath=join(root,'conversation_summaries.db'),files=[dbPath,dbPath+'-wal'];
   const before=signature(files);
   if(!last || last.root!==root || before!==last.signature){
-    const stage=mkdtempSync(join(tmpdir(),'capsule-agy-index-')),copy=join(stage,'index.db');
-    try{
-      copyFileSync(dbPath,copy,constants.COPYFILE_FICLONE);
-      if(existsSync(files[1]))copyFileSync(files[1],copy+'-wal',constants.COPYFILE_FICLONE);
-      if(signature(files)!==before)throw new Error('Antigravity index changed during capture, retry after flush');
-      const db=new DatabaseSync(copy);
-      try{
-        db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
-        if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_summaries'").get())
-          throw new Error('Missing Antigravity conversation index table');
-        const rows=new Map<string, Summary|Error>();
-        const columns=new Set(db.prepare('PRAGMA table_info(conversation_summaries)').all().map(r=>r.name));
-        const lifecycle=['status','not_fully_idle','killed'].filter(name=>columns.has(name));
-        for(const record of db.prepare(`SELECT conversation_id, step_count,
-          CASE WHEN typeof(workspace_uris)='text' AND length(workspace_uris)<=65536 THEN workspace_uris END AS uris
-          ${lifecycle.map(name=>', '+name).join('')}
-          FROM conversation_summaries`).iterate()){
-          const id=record.conversation_id;
-          if(typeof id!=='string'||!conversationIdPattern.test(id))continue;
-          try{
-            if(!Number.isSafeInteger(record.step_count)||Number(record.step_count)<0)
-              throw new Error('Invalid Antigravity index step count');
-            rows.set(id,{workspace:workspaceUri(record.uris),count:Number(record.step_count),
-              status:record.status,not_fully_idle:record.not_fully_idle,killed:record.killed});
-          }catch(error){rows.set(id,error as Error);}
-        }
-        last={root,signature:before,rows};
-      }finally{db.close();}
-    }finally{rmSync(stage,{recursive:true,force:true});}
+    const rows=withSnapshot(dbPath,db=>{
+      if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_summaries'").get())
+        throw new Error('Missing Antigravity conversation index table');
+      const rows=new Map<string, Summary|Error>();
+      const columns=new Set(db.prepare('PRAGMA table_info(conversation_summaries)').all().map(r=>r.name));
+      const lifecycle=['status','not_fully_idle','killed','parent_conversation_id','nesting_depth'].filter(name=>columns.has(name));
+      for(const record of db.prepare(`SELECT conversation_id, step_count,
+        CASE WHEN typeof(workspace_uris)='text' AND length(workspace_uris)<=65536 THEN workspace_uris END AS uris
+        ${lifecycle.map(name=>', '+name).join('')}
+        FROM conversation_summaries`).iterate()){
+        const id=record.conversation_id;
+        if(typeof id!=='string'||!conversationIdPattern.test(id))continue;
+        try{
+          if(!Number.isSafeInteger(record.step_count)||Number(record.step_count)<0)
+            throw new Error('Invalid Antigravity index step count');
+          rows.set(id,{workspace:workspaceUri(record.uris),count:Number(record.step_count),
+            status:record.status,not_fully_idle:record.not_fully_idle,killed:record.killed,
+            parent_conversation_id:record.parent_conversation_id,nesting_depth:record.nesting_depth});
+        }catch(error){rows.set(id,error as Error);}
+      }
+      return rows;
+    });
+    if(signature(files)!==before)throw new Error('Antigravity index changed during capture, retry after flush');
+    last={root,signature:before,rows};
   }
   const row=last.rows.get(id);
   if(row instanceof Error)throw row;
@@ -112,4 +126,26 @@ export function recheckAntigravitySummary(root:string,id:string,previous:Summary
   if(current.workspace!==previous.workspace ||
     (prefixCount===undefined?current.count!==previous.count:current.count<prefixCount))
     throw new Error('Antigravity index changed during capture, retry after flush');
+}
+
+
+// SDK tools share one conversation/trajectory ID. CLI 1.5.20 exports a
+// separate native trajectory ID even for an ordinary, unbranched root chat.
+export function verifyAntigravityCaller(root:string,id:string,trajectory:string|undefined){
+  const summary=readSummary(root,id);
+  const nested=()=>new Error('Capture the root Antigravity conversation after its subagent finishes');
+  if(summary.nesting_depth!==undefined && summary.nesting_depth!==0 ||
+    summary.parent_conversation_id!=null && summary.parent_conversation_id!=='')throw nested();
+  if(!trajectory || trajectory===id)return summary;
+  if(!conversationIdPattern.test(trajectory) || summary.nesting_depth!==0 ||
+    summary.parent_conversation_id===undefined)throw nested();
+  const dir=join(realpathSync(root),'conversations');
+  if(!lstatSync(dir).isDirectory())throw nested();
+  const matched=withSnapshot(join(dir,id+'.db'),db=>{
+    if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trajectory_meta'").get())return false;
+    const rows=db.prepare('SELECT trajectory_id,cascade_id,trajectory_type FROM trajectory_meta LIMIT 2').all();
+    return rows.length===1 && rows[0].cascade_id===id && rows[0].trajectory_id===trajectory && rows[0].trajectory_type===4;
+  });
+  if(!matched)throw nested();
+  return summary;
 }
