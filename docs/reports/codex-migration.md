@@ -18,6 +18,8 @@ The executable is pinned to `@openai/codex@0.135.0`, upstream commit `4daceea869
 
 Capsule admits structurally compatible Codex `0.x.y` rollouts, including dotted alpha, beta and rc versions. The Desktop regression uses synthetic records modelled on the observed `0.166.0-alpha.6` schema. It packs a linked checkout using its own working files, then restores the checkpoint to Codex, Pi, DSH and Claude. The physical Apple Silicon package receipt covers the earlier build at `4e9cdcf`. [Desktop regression](../../test/codex-desktop.test.ts) · [Physical receipt](../../benchmark/capabilities/darwin-arm64.json)
 
+When registering a new conversation with the local Codex app, Capsule binds it to the receiving installation’s model provider. Paginated Desktop sessions keep part of their display history in the source app’s database. Capsule materializes the completed human and assistant messages as file-backed events for the new thread. The provider-facing rollout retains the saved tool calls and results. On the tested Desktop app-server, the file-backed conversation shows the original dialogue even when its history viewer omits an earlier shell card. The imported conversation gets its own ID, which can also be opened with `codex resume` from the receiving project. [Receiving adapter](../../src/codex-receiver.ts) · [Installed Skill workflow tests](../../test/codex-skill-workflows.ts)
+
 | Desktop record | How Capsule restores it |
 | --- | --- |
 | `additional_tools`, `configuration_update`, thread settings, token usage and world-state snapshots | Preserve the native record. The receiving harness supplies its tool registry and settings. |
