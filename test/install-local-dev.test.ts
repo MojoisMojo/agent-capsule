@@ -24,6 +24,7 @@ test('local dev install replaces published Capsule, preserves other entries and 
   for(const name of ['cap','capsule'])symlinkSync(join(global,'lib/cli.js'),join(prefix,'bin',name));
   write(manifest,JSON.stringify({dependencies:{'agent-capsule':'1.0.0',other:'1.0.0'},dsh:{profile:{bundles:['other','agent-capsule']}}}));
   write(settings,JSON.stringify({packages:['./other',{source:'npm:agent-capsule@1.0.0',skills:[]}]}));
+  mkdirSync(join(home,'.gemini','antigravity'),{recursive:true});
   const lock=join(profile,'lock');
   const started=performance.now(),installed=invoke();
   expect(installed.status,installed.stderr).toBe(0);
@@ -34,7 +35,7 @@ test('local dev install replaces published Capsule, preserves other entries and 
   expect(realpathSync(join(prefix,'bin/cap'))).toBe(join(root,'lib/cli.js'));
   expect(read(manifest)).toMatchObject({dependencies:{other:'1.0.0','agent-capsule':'link:'+root},dsh:{profile:{bundles:['other','agent-capsule']}}});
   expect(read(settings).packages).toEqual(['./other',{source:root,skills:[]}]);
-  for(const rel of ['.capsule/bin/cap','.codex/skills/cap/SKILL.md','.claude/commands/cap.md'])expect(existsSync(join(home,rel))).toBe(true);
+  for(const rel of ['.capsule/bin/cap','.codex/skills/cap/SKILL.md','.claude/commands/cap.md','.gemini/config/skills/cap/SKILL.md'])expect(existsSync(join(home,rel))).toBe(true);
   write(lock,String(process.pid));
   const again=invoke();expect(again.status,again.stderr).toBe(0);expect(again.stdout).toContain('Cmd+Q');
   const current=read(manifest);

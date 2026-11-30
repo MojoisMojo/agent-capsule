@@ -5,7 +5,8 @@ import type {Harness} from './types.ts';
 export const verifiedVersions = {pi:'1.5.2', dsh:'0.2.2-rc.3', codex:'0.135.0', claude:'2.1.332'} as const;
 
 export function versionTier(harness:Harness, version:unknown) {
-  const baseline=verifiedVersions[harness];
+  if(!Object.hasOwn(verifiedVersions,harness))return 'unsupported';
+  const baseline=verifiedVersions[harness as keyof typeof verifiedVersions];
   if (version===baseline) return 'verified-exact';
   if (typeof version!=='string') return 'unsupported';
   if (harness==='codex') {

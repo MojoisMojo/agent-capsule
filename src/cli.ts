@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import {isHarness,requireReceiver} from './harnesses/catalog.ts';
 import {grab,grabText,recentText} from './chat-pull.ts';
 import {setupCapsule, setupText} from './host-setup.ts';
 import {recentSessions} from './session-discovery.ts';
@@ -38,7 +39,7 @@ capsule doctor [--store DIR] [--json]
 capsule sessions [--json] [--workspace DIR] [--harness pi|dsh|codex|claude]
 capsule recent [--json]
 capsule grab PROJECT|FILE.capsule --to HARNESS [--pick ID]
-capsule setup [--skills] [--dsh-desktop] [--pi] [--json]
+capsule setup [--skills] [--dsh-desktop] [--pi] [--antigravity] [--json]
 capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
 capsule open [IMAGE|FILE.capsule] [--here | --in-place | --isolated-state] [--json] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
 capsule switch [IMAGE] --to pi|dsh|codex|claude [--here | --into DIR]
@@ -90,7 +91,7 @@ try {
     if (major < 1 || (major === 1 && minor < 4)) throw new Error('Capsule requires Bun >=1.4');
   }
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
-  for(const key of ['skills','dsh-desktop','pi','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
+  for(const key of ['skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
   for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id']) {
@@ -118,9 +119,17 @@ try {
   const optional = (name: string) => typeof values[name] === 'string' ? values[name] as string : undefined;
   const harness = (name: string): Harness | undefined => {
     const value = optional(name);
-    if (value !== undefined && value !== 'pi' && value !== 'dsh' && value !== 'codex' && value !== 'claude') throw new Error(`Invalid --${name}`);
+    if (value !== undefined && !isHarness(value)) throw new Error(`Invalid --${name}`);
     return value;
   };
+  // Reject a gated native target before creating a store, fetching a bundle,
+  // saving a new ref, touching a workspace or submitting a desktop job.
+  if(['open','load','grab','clone','eject','migrate'].includes(command)){
+    for(const key of ['target','to']){
+      const value=optional(key);
+      if(value && isHarness(value))requireReceiver(value);
+    }
+  }
   if (values.pick && values['strict-single']) throw new Error('Select either --pick or --strict-single');
   if ((values.pick || values['strict-single']) && (optional('session') || !['save','pack','migrate','eject','sync','grab'].includes(command))) {
     throw new Error('--pick and --strict-single apply to session discovery');
@@ -137,7 +146,7 @@ try {
   };
   if(command==='setup'){
     if(argument)throw new Error('Usage: cap setup');
-    const setup=setupCapsule({skills:!!values.skills,dshDesktop:!!values['dsh-desktop'],pi:!!values.pi});
+    const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,dshDesktop:!!values['dsh-desktop'],pi:!!values.pi});
     console.log(values.json?JSON.stringify(setup):setupText(setup));
     process.exit(0);
   }
@@ -454,9 +463,9 @@ try {
     }
     case 'eject':
     case 'migrate': {
-      const quickTarget = !values.target && !values.from && ['pi','dsh','codex','claude'].includes(optional('to') ?? '')
+      const quickTarget = !values.target && !values.from && isHarness(optional('to'))
         ? harness('to')
-        : (!values.to && !values.into && !values.from && ['pi','dsh','codex','claude'].includes(optional('target') ?? '') ? harness('target') : undefined);
+        : (!values.to && !values.into && !values.from && isHarness(optional('target')) ? harness('target') : undefined);
       if (quickTarget) {
         if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
         let id=argument, boundWorkspace:string|undefined;

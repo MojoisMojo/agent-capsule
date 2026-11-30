@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {isSeq, parseDocument} from 'yaml';
 import {capsuleHome} from './cli-paths.ts';
 import {executable, hostLocation} from './host-locations.ts';
-import {setupCapsuleSkills} from './skill-setup.ts';
+import {antigravitySkillInstalled,antigravitySkillPath,setupCapsuleSkills} from './skill-setup.ts';
 
 const name='agent-capsule';
 const packageRoot=realpathSync(fileURLToPath(new URL('..',import.meta.url)));
@@ -236,19 +236,24 @@ function registerPi(state:string,development:boolean):Registration{
     return registration('installed');
   }finally{rmdirSync(lock);}
 }
-export function setupCapsule(options:{skills?:boolean;pi?:boolean;dshDesktop?:boolean;developmentCheckout?:boolean}={}){
-  const defaults=!options.skills && !options.pi && !options.dshDesktop;
+export function setupCapsule(options:{skills?:boolean;antigravity?:boolean;pi?:boolean;dshDesktop?:boolean;developmentCheckout?:boolean}={}){
+  const defaults=!options.skills && !options.pi && !options.dshDesktop && !options.antigravity;
   // Detect before installing skills, which can create previously absent host dirs.
   const dsh=hostLocation('dsh'),pi=hostLocation('pi');
-  const skills=defaults || options.skills?setupCapsuleSkills():{command:join(capsuleHome(),'bin','cap'),installed:[],existing:[]};
+  const antigravity=options.antigravity ?? false;
+  const installAntigravity=antigravity || defaults && hostLocation('antigravity').detected;
+  const installOtherSkills=defaults || !!options.skills;
+  const skills=installOtherSkills || installAntigravity?setupCapsuleSkills({codexClaude:installOtherSkills,antigravity:installAntigravity}):{command:join(capsuleHome(),'bin','cap'),installed:[],existing:[]};
   return {...skills,
+    antigravity:registration(!installAntigravity?'skipped':skills.installed.includes(antigravitySkillPath())?'installed':'already-installed'),
     dshDesktop:options.dshDesktop || defaults && dsh.detected?registerDsh(dsh.state,!!options.developmentCheckout):registration('skipped'),
     pi:options.pi || defaults && pi.detected?registerPi(pi.state,!!options.developmentCheckout):registration('skipped')};
 }
 
 export function setupText(result:ReturnType<typeof setupCapsule>){
   const lines:string[]=[];
-  if(result.installed.length || result.existing.length)lines.push('Capsule skills ready. Use $cap in Codex or /cap in Claude Code.');
+  if([...result.installed,...result.existing].some(file=>file.endsWith('/skills/capsule/SKILL.md')))lines.push('Capsule skills ready. Use $cap in Codex or /cap in Claude Code.');
+  if(result.antigravity.status!=='skipped')lines.push('Antigravity /cap skill '+result.antigravity.status+'. Open a new chat, or run /skills reload in the CLI.');
   for(const [host,item] of [['DSH Desktop',result.dshDesktop],['Pi',result.pi]] as const)
     if(item.status!=='skipped' || item.reason)lines.push(host+' — '+item.status+'. '+(item.reason ?? (item.restartRequired?'Restart the host to load /cap.':'')));
   return lines.join('\n').trim();
@@ -261,6 +266,7 @@ export function integrationStatus(){
   const safe=(check:()=>boolean)=>{try{return check();}catch{return false;}};
   return {
     launcherPath:safe(()=>{accessSync(path,constants.X_OK);return file(path);}),
+    antigravitySkill:safe(()=>antigravitySkillInstalled(path)),
     codexSkill:['cap','capsule'].every(n=>file(join(codex,'skills',n,'SKILL.md'))),
     claudeSkill:file(join(claude,'skills','capsule','SKILL.md')) && file(join(claude,'commands','cap.md')),
     dshDesktopPlugin:safe(()=>{const m=dshManifest(profile),p=read(join(profile,'cordis.patch.yml')) ?? '[]\n';return m.bundles.includes(name) && installedPackage(join(profile,'node_modules',name)) && p===ensureEnabled(p);}),

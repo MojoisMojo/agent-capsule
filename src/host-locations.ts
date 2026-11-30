@@ -1,6 +1,7 @@
 import {accessSync, constants, statSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {delimiter, join, resolve} from 'node:path';
+import {delimiter, join} from 'node:path';
+import {harnessCatalog,harnessHome} from './harnesses/catalog.ts';
 import type {Harness} from './types.ts';
 
 export function executable(name:string):string|undefined {
@@ -12,17 +13,14 @@ export function executable(name:string):string|undefined {
 
 export function hostLocation(name:Harness){
   const home=process.env.HOME || homedir();
-  const state=resolve({
-    codex:process.env.CODEX_HOME || join(home,'.codex'),
-    claude:process.env.CLAUDE_CONFIG_DIR || join(home,'.claude'),
-    dsh:process.env.DSH_HOME || join(home,'.dsh'),
-    pi:process.env.PI_CODING_AGENT_DIR || join(home,'.pi','agent'),
-  }[name]);
-  const appName=name==='dsh'?'DeepSeek Harness.app':name==='codex'?'Codex.app':undefined;
-  const app=process.platform==='darwin' && appName
-    ? [join(home,'Applications',appName),join('/Applications',appName)].find(path=>statSync(path,{throwIfNoEntry:false})?.isDirectory())
+  const state=harnessHome(name,process.env,home);
+  const metadata=harnessCatalog[name];
+  const app=process.platform==='darwin'
+    ? metadata.appNames.flatMap(appName=>[join(home,'Applications',appName),join('/Applications',appName)])
+        .find(path=>statSync(path,{throwIfNoEntry:false})?.isDirectory())
     : undefined;
-  const binary=executable(name);
+  const binary=metadata.binaryNames.map(executable).find(Boolean);
   const stateDetected=statSync(state,{throwIfNoEntry:false})?.isDirectory() ?? false;
-  return {state,stateDetected,app,binary,detected:!!(binary || app || stateDetected)};
+  const cliState=name==='antigravity' && statSync(join(home,'.gemini','antigravity-cli'),{throwIfNoEntry:false})?.isDirectory();
+  return {state,stateDetected,app,binary,detected:!!(binary || app || stateDetected || cliState)};
 }

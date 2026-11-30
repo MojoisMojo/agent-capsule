@@ -41,7 +41,20 @@ function publish(entry:Entry,replace:boolean):void {
   }finally{rmSync(temp,{force:true});}
 }
 
-export function setupCapsuleSkills(){
+export function antigravitySkillPath(home=process.env.HOME || homedir()){
+  return join(home,'.gemini','config','skills','cap','SKILL.md');
+}
+
+function antigravityRecipe(command:string){
+  const template=readFileSync(new URL('../skills/antigravity-cap/SKILL.md',import.meta.url),'utf8');
+  return template.replace(/^cap /gm,()=>shellWord(command)+' ');
+}
+
+export function antigravitySkillInstalled(command:string){
+  return previous(antigravitySkillPath())?.text===antigravityRecipe(command);
+}
+
+export function setupCapsuleSkills({codexClaude=true,antigravity=false}={}){
   const root=capsuleHome(), userHome=process.env.HOME || homedir();
   const codex=resolve(process.env.CODEX_HOME || join(userHome,'.codex'));
   const claude=resolve(process.env.CLAUDE_CONFIG_DIR || join(userHome,'.claude'));
@@ -65,11 +78,17 @@ export function setupCapsuleSkills(){
   const launcher='#!/bin/sh\n'+nodeMode+'exec '+shellWord(process.execPath)+' '+shellWord(cli)+' "$@"\n';
   const entries:Entry[]=[
     {path:command,text:launcher,mode:0o700},
+  ];
+  if(codexClaude)entries.push(
     {path:target(codex,['skills','capsule'],'SKILL.md'),text:skill,mode:0o600},
     {path:target(codex,['skills','cap'],'SKILL.md'),text:codexAlias,mode:0o600},
     {path:target(claude,['skills','capsule'],'SKILL.md'),text:skill,mode:0o600},
     {path:target(claude,['commands'],'cap.md'),text:alias+'\nRequest from this chat:\n\n$ARGUMENTS\n',mode:0o600},
-  ];
+  );
+  if(antigravity){
+    const text=antigravityRecipe(command);
+    entries.push({path:target(userHome,['.gemini','config','skills','cap'],'SKILL.md'),text,mode:0o600});
+  }
   const index=join(root,'skill-install.sqlite');
   const stat=lstatSync(index,{throwIfNoEntry:false});
   if(stat && !stat.isFile())throw new Error('Unexpected Capsule setup index: '+index);

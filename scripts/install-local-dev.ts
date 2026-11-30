@@ -72,10 +72,11 @@ async function install(){
     throw error;
   }finally{rmSync(staged,{force:true});}
   if(backup)console.log('Previous global package directory '+backup);
-  const hosts=setupCapsule({dshDesktop:true,pi:true,skills:true,developmentCheckout:true});
+  const hosts=setupCapsule({dshDesktop:true,pi:true,skills:true,antigravity:hostLocation('antigravity').detected,developmentCheckout:true});
   if(!command(hosts.command,['--help']).includes('capsule pack'))throw new Error('Installed skill launcher did not start Capsule');
   console.log('Capsule checkout '+revision+(modified?' (local build changes)':'')+'\nGlobal CLI '+join(prefix,'bin','cap')+'\nSkill launcher '+hosts.command);
   console.log('Codex and Claude skills ready.');
+  if(hosts.antigravity.status!=='skipped')console.log('Antigravity /cap skill '+hosts.antigravity.status+'. Open a new chat, or run /skills reload in the CLI.');
   const dsh=hostLocation('dsh').state;
   const running=dshDesktopRunning(dsh);
   if(hosts.dshDesktop.status==='locked')console.error('DSH Desktop locked. '+hosts.dshDesktop.reason+' Rerun bun run dev:install.');

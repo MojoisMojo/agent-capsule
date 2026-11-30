@@ -106,8 +106,9 @@ test('one-prompt setup preserves user settings, reports effective integrations a
     expect(again.dshDesktop).toEqual({status:'already-installed',restartRequired:false});
     expect(again.pi.status).toBe('already-installed');expect(call('setup','--skills').pi.status).toBe('skipped');
     const doctor=call('doctor');
-    expect(doctor.integrations).toEqual({launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:true,piExtension:true});
-    expect(doctor.harnesses.every((h:{installed:boolean})=>h.installed)).toBe(true);
+    expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:true,piExtension:true});
+    expect(doctor.harnesses.filter((h:{name:string})=>h.name!=='antigravity').every((h:{installed:boolean})=>h.installed)).toBe(true);
+    expect(doctor.harnesses.find((h:{name:string})=>h.name==='antigravity').installed).toBe(false);
     expect(readFileSync(join(f.env.CODEX_HOME,'skills/cap/SKILL.md'),'utf8')).toContain('Use this installed launcher');
   }finally{f.close();}
 });
@@ -141,5 +142,34 @@ test('a moved npm prefix rebinds owned host entries and leaves unrelated package
     rmSync(link);symlinkSync(join(f.root,'different-broken-link'),link);
     const conflict=invoke('setup','--dsh-desktop');expect(conflict.status).toBe(1);
     expect(conflict.stderr).toContain('Repair or remove it in the DSH plugin manager');
+  }finally{f.close();}
+});
+
+test('Antigravity App and CLI share an owned /cap Skill with the correct launcher',()=>{
+  const f=fixture();
+  try{
+    const env={...f.env,PATH:'/no-host-binaries'};
+    const run=(...args:string[])=>spawnSync(process.execPath,[cli,...args,'--json'],{env,cwd:f.root,encoding:'utf8'});
+    const read=(...args:string[])=>{
+      const reply=run(...args);
+      expect(reply.status,reply.stderr).toBe(0);
+      return JSON.parse(reply.stdout);
+    };
+    const state=join(env.HOME,'.gemini','antigravity');
+    const skill=join(env.HOME,'.gemini','config','skills','cap','SKILL.md');
+    expect(read('setup','--antigravity').antigravity.status).toBe('installed');
+    expect(existsSync(env.CODEX_HOME)).toBe(false);
+    expect(existsSync(state)).toBe(false);
+    const installed=readFileSync(skill,'utf8');
+    expect(installed).toMatch(/^name: cap$/m);
+    expect(installed).not.toMatch(/^cap /m);
+    expect(read('doctor').integrations.antigravitySkill).toBe(true);
+    mkdirSync(state,{recursive:true});
+    expect(read('setup').antigravity.status).toBe('already-installed');
+    expect(read('doctor').harnesses.find((h:{name:string})=>h.name==='antigravity')).toMatchObject({installed:true,state,canReceive:false});
+    writeFileSync(skill,installed+'Local instructions\n');
+    expect(read('doctor').integrations.antigravitySkill).toBe(false);
+    expect(run('setup','--antigravity').status).toBe(1);
+    expect(readFileSync(skill,'utf8')).toBe(installed+'Local instructions\n');
   }finally{f.close();}
 });
