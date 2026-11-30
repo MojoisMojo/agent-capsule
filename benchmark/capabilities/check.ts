@@ -131,6 +131,21 @@ export function validateMatrix(matrix: any, root = project) {
   assert.equal(cliEject.nativeTool,'run_command');
   assert.equal(cliEject.registeredPiSessions,1);
   assert.equal(cliEject.providerContentsCounts.length,3);
+  const linuxCli=cli.linux;
+  assert.deepEqual([linuxCli.profile,linuxCli.os,linuxCli.arch],['official-agy-cli-linux-amd64','linux','x64']);
+  assert(/^[a-f0-9]{128}$/.test(linuxCli.archiveSha512));
+  digest(linuxCli.binarySha256,'Linux agy binary');
+  assert.equal(linuxCli.runtimeCliSha256,cli.finalCliBundleSha256);
+  for(const kind of ['read','caller','eject']){
+    const item=linuxCli.cases[kind];
+    assert.deepEqual([item.case,item.version,item.provider,item.nativeReopenReceivedBusinessTurn],[kind,cli.agyVersion,'loopback',true]);
+    digest(item.receiptSha256,kind);
+    digest(item.fullTranscriptSha256,kind);
+  }
+  assert.equal(linuxCli.cases.read.readFixture,true);
+  checks(linuxCli.cases.caller.caller,['cwdIsWorkspace','idsDiffer','nativePairMatches','root'],'Linux CLI caller scope');
+  checks(linuxCli.cases.eject,['commandExitZero','businessTurnInPi','controlTurnExcluded'],'Linux CLI handoff');
+  assert.equal(linuxCli.cases.eject.registeredPiSessions,1);
   verifySourceHashes(cli.sourceHashes,root);
   for (const section of [...matrix.scenarios, ...matrix.dimensions]) {
     for (const id of section.evidence) assert(matrix.evidence[id], `Unknown evidence ${id}`);
@@ -691,7 +706,7 @@ ${table(['场景', '当前评估', '已定义profile', '关键状态依赖', '�
 
 Antigravity 源方向使用 Google SDK 的两轮完整轨迹及测试工作区索引。四个接收端均从原生列表读取、发起两次本地回环模型请求并写入测试文件，迁移操作本身模型请求数为 0。DSH 目录冷导入 182.268 ms；已列出会话后按序号导入 99.044 ms，另计列表 78.825 ms。SDK 自捕获实测剔除了发起交接的当前轮，Pi 保留上一轮业务对话。全表保留实际验证层级。[四端原生收据与历次尝试](../benchmark/capabilities/antigravity-outbound.json) · [自捕获证据](../benchmark/capabilities/antigravity-active-caller.json)
 
-另用官方 agy 1.5.20 建立项目和摘要索引。原生前台命令把上一个已闭合的业务轮交给 Pi。CLI 根会话的轨迹 ID 与会话 ID 不同，实测身份对和每次接力回执均单独保存。[CLI 实验记录](../benchmark/capabilities/antigravity-cli-caller.json)
+另在 macOS x64 和 Linux x64 上分别用官方 agy 1.5.20 建立项目和摘要索引。两端的原生前台命令都把上一个已闭合的业务轮交给 Pi。CLI 根会话的轨迹 ID 与会话 ID 不同，实测身份对和每次接力回执均单独保存。[CLI 实验记录](../benchmark/capabilities/antigravity-cli-caller.json)
 
 ${table(['源 → 目标', ...matrix.harnesses.map((item: any) => item.label)], harnessGrid)}
 

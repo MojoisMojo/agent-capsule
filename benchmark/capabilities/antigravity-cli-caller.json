@@ -160,5 +160,72 @@
     "source-oracle-eject-03",
     "source-oracle-eject-04",
     "source-oracle-eject-05"
-  ]
+  ],
+  "linux": {
+    "profile": "official-agy-cli-linux-amd64",
+    "os": "linux",
+    "arch": "x64",
+    "sourceRevision": "aa4dfc0fd1bd8b7c8924b20d4eaf4ee0ceaf7b12",
+    "archiveSha512": "18f3e9fde2aa605762b1b0950915fa6675ec19c2fbc207119ef20b1e8ff02ff6a85e5c7b90e3db44004127dc32bd0b5da717284624d339b7c559a143a30f2f4c",
+    "binarySha256": "f4fd2a6b777d25a19f08a48c6959908fd1fbb3bd63d918d4937ae8f925e59b48",
+    "runtimeCliSha256": "7db2f5cc2d67eed01abf34fc8562336d4ae5e775f3665125a66622548f4ca97c",
+    "cases": {
+      "read": {
+        "receiptSha256": "2c2e9b9fdd39af9e4361434d7fddd63470a80c832ef16fdd2e99db04950433d2",
+        "version": "1.5.20",
+        "case": "read",
+        "provider": "loopback",
+        "nativeTool": "read_file",
+        "toolStatus": "DONE",
+        "nativeReopenReceivedBusinessTurn": true,
+        "providerContentsCounts": [
+          1,
+          4,
+          6
+        ],
+        "fullTranscriptSha256": "4778cf7a5aa1f24c39d0cedd006f1efd72845bf94d0835f3a6ea8b214b217abf",
+        "readFixture": true
+      },
+      "caller": {
+        "receiptSha256": "50cd4019f66890d4471c94273763ca614e5575b332d0a370e862774aabb57a13",
+        "version": "1.5.20",
+        "case": "caller",
+        "provider": "loopback",
+        "nativeTool": "run_command",
+        "toolStatus": "DONE",
+        "nativeReopenReceivedBusinessTurn": true,
+        "providerContentsCounts": [
+          1,
+          4,
+          6
+        ],
+        "fullTranscriptSha256": "6d9fffb33d77accd1981c474f124b826a9f1d20dc4f898a750dc7fa07934a636",
+        "caller": {
+          "cwdIsWorkspace": true,
+          "idsDiffer": true,
+          "nativePairMatches": true,
+          "root": true
+        }
+      },
+      "eject": {
+        "receiptSha256": "1f40c548bdaf87c4a693781ae3f8fa96012d7826a08b54e2dada12527da3d671",
+        "version": "1.5.20",
+        "case": "eject",
+        "provider": "loopback",
+        "nativeTool": "run_command",
+        "toolStatus": "DONE",
+        "nativeReopenReceivedBusinessTurn": true,
+        "providerContentsCounts": [
+          1,
+          4,
+          6
+        ],
+        "fullTranscriptSha256": "837c9efd5c7d52a1b73fe9cdc83dfbe7b074b59c9c5491208e72cdfdbc39e02b",
+        "commandExitZero": true,
+        "registeredPiSessions": 1,
+        "businessTurnInPi": true,
+        "controlTurnExcluded": true
+      }
+    }
+  }
 }
