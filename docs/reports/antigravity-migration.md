@@ -55,3 +55,29 @@ python3 scripts/probe-antigravity.py --workspace /path/to/disposable-project
 Use `--conversation <conversation-id>` to select just one known brain directory if the index format is unfamiliar. The probe reads at most three mirrors, 32 bounded records per mirror, and has a four-second deadline. It reports known field names, value types, enumerated step/tool shapes, and wrapper presence. It emits no conversation IDs, full paths, titles, message text, argument values or unknown tool names. Its default unscoped database inventory reads the immutable base. A workspace-scoped probe uses a private local copy of the current main database and WAL to find matching IDs. `boundedOrIncomplete` identifies sampling limits; a newly flushed session may require a second run.
 
 For receiver verification use a fresh account-owned native test conversation with a harmless unique phrase, one file edit and an ordinary follow-up. Record the app version and three booleans for sidebar visibility, provider-request marker preservation and successful post-resume native tool execution. The fixture and those checks distinguish host-level restore from a transcript displayed by an external viewer. [Probe source](../../scripts/probe-antigravity.py) · [Capability matrix](../MIGRATION-MATRIX.md)
+
+## Native receiver continuation on macOS x64
+
+The seven-row fixture came from the official Antigravity SDK 0.1.24. It contains two human turns and parallel file read/write calls whose receipts arrived out of index order. The probe supplies a synthetic Desktop summary row for discovery. Each receiver loaded that history, sent the next request to a loopback provider, executed a native file write and included its result in a second request. Capture and import made zero provider requests.
+
+| Receiver | Native listing and reopen path | Continuation | In-place grab, final run |
+| --- | --- | --- | ---: |
+| Pi 1.5.2 | `SessionManager.list` and coding-agent session resume | `write` | 57.5 ms |
+| DeepSeek Harness 0.2.2-rc.3 | Live Capsule plugin, workspace sidebar index, session persistence and agent resume | DeepSeek Messages and `write` | 99.0 ms after `/cap recent` |
+| Codex CLI 0.135.0 | App server `thread/list`, `thread/read` and CLI `exec resume` | `apply_patch` | 61.1 ms |
+| Claude Code 2.1.332 | SDK 0.3.332 `listSessions` with the IDE filter, `getSessionMessages` and CLI `--resume` | `Write` | 56.4 ms |
+
+DSH took an additional 78.8 ms to display the numbered list. Its cold chat command with a project path took 182.3 ms. These are individual local observations. The real receiver processes used a deterministic loopback reply and a synthetic project. Actual Electron interactions and incoming migration into Antigravity require separate experiments. Twelve attempts are recorded, including a stale plugin build, a misconfigured isolated Codex helper and a missing source module during development. [All attempts, hashes and scope](../../benchmark/capabilities/antigravity-outbound.json)
+
+### Rerun a receiver
+
+Run from the repository root with the pinned runtime checked out or installed. Create a writable receipts parent and use a fresh subdirectory name for each attempt. DSH reads its own TypeScript configuration and the checked-in Capsule bundle. Set `CAPSULE_NODE24` to the supported Node binary if the default runtime is older.
+
+```bash
+mkdir -p "$RECEIPTS"
+bun scripts/sandbox-test.ts --local-network --read "$CAPSULE_DSH_RUNTIME" --write "$RECEIPTS" -- \
+  "$(command -v bun)" --tsconfig-override "$CAPSULE_DSH_RUNTIME/tsconfig.json" \
+  "$PWD/benchmark/probes/antigravity-receiver.ts" dsh "$CAPSULE_DSH_RUNTIME" "$RECEIPTS/dsh-01" recent
+```
+
+Omit `recent` for the cold path. For the other hosts use the same sandbox runner, omit the DSH TypeScript override and pass `pi <runtime-checkout> <attempt-dir>`, `codex <codex-binary> <attempt-dir>` or `claude <claude-binary> <attempt-dir> <sdk.mjs>`. Grant `--read` for the chosen runtime and, for Claude, its SDK directory. Each attempt writes the request bodies and its result under the specified output directory. Run with synthetic data: raw request bodies contain sandbox paths and the receiver's own instructions.

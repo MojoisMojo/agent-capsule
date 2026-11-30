@@ -1,0 +1,333 @@
+{
+  "schemaVersion": 1,
+  "profile": "antigravity-sdk-outbound-native-receiver-replay-v1",
+  "collected": "2026-11-30",
+  "os": "darwin",
+  "arch": "x64",
+  "source": {
+    "harness": "antigravity",
+    "kind": "official-sdk-0.1.24-full-transcript",
+    "index": "synthetic-desktop-summary-sqlite",
+    "steps": 7,
+    "humanTurns": 2,
+    "historyTools": [
+      "view_file",
+      "write_to_file"
+    ],
+    "sha256": "6da6ddad68b50aef75ccac8bec3b72229c2f85df4fd5de393cbd7c07631af27d"
+  },
+  "receivers": {
+    "pi": "1.5.2",
+    "dsh": "0.2.2-rc.3",
+    "codex": "0.135.0",
+    "claude": "2.1.332",
+    "claudePickerSdk": "0.3.332",
+    "claudePickerSdkTarballSha256": "622bbf059f41467d249f3d5b49ebbb5b79d8e655f0a148f1b26e1a9860865aa0"
+  },
+  "provider": "loopback-replay",
+  "workspace": "In-place handoff. The test workspace contains an unreadable directory with a 256 MiB sparse file.",
+  "checks": [
+    "Native list and read or resume of the generated identity",
+    "Source user turns, answer and historical tool result in the first provider request",
+    "New native file write, second provider request carrying a tool result, and exact output bytes"
+  ],
+  "boundaries": [
+    "Receiver-side host runtime and native index tested. The probe does not drive an Electron window.",
+    "No hosted model or Google account is involved. The synthetic App index is not a Google import receipt.",
+    "Two synthetic turns. Cold DSH grab by path exceeded 100 ms. The numbered DSH selection has a separate recent-list cost.",
+    "Source-only experiment. No native import into Antigravity or inbound receiver route is asserted."
+  ],
+  "successfulTargetsWithNativeListResumeAndTool": [
+    "claude",
+    "codex",
+    "dsh",
+    "pi"
+  ],
+  "attemptCount": 12,
+  "failedAttemptCount": 3,
+  "allAttempts": [
+    {
+      "attempt": "claude-01",
+      "target": "claude",
+      "passed": true,
+      "nativeList": false,
+      "nativeResume": true,
+      "nativeTool": true,
+      "migrationRequests": 0,
+      "tool": "Write",
+      "requests": 2,
+      "bodySha256": [
+        "b5daf503db0182e749c0bed95522e5a53d91cbce2603f01afee84be14f9e3b81",
+        "93a25296b5b2c7d00b7d6dec04ed1221c9c15ec04c5344e1baea2ce3e2bea5ab"
+      ],
+      "outputSha256": "0dec6069d55174d6223c08b49a7cfc291aefc5cd366d7c8f7b0606325e92e6ea",
+      "inPlaceGrabMs": 61.457,
+      "scope": "Resume and tool write only; the native picker had not yet been exercised.",
+      "rawFiles": {
+        "claude-01.log": "b77a208ca455eaecbb34cb97de75ae6b3344625bce39cf4b82c880332ef484c0",
+        "claude-process.json": "5cd812828a54fe4027ad95091b076d72dae98cc71e7fa80f84aec4920bc54897",
+        "request-1.json": "b5daf503db0182e749c0bed95522e5a53d91cbce2603f01afee84be14f9e3b81",
+        "request-2.json": "93a25296b5b2c7d00b7d6dec04ed1221c9c15ec04c5344e1baea2ce3e2bea5ab",
+        "summary.json": "2a887d1ea3c4d2d761efeabb288eab6a89d8c86dd59192e15de58e756e9a471b"
+      }
+    },
+    {
+      "attempt": "claude-02",
+      "target": "claude",
+      "passed": false,
+      "diagnosis": "The source adapter imported its new caller module before that module was available in the working tree. The runtime did not launch.",
+      "rawFiles": {
+        "claude-02.log": "9159a97d69c337cf8e08105f91a9000bdb69708eab3b7293629fce2db15be52d"
+      }
+    },
+    {
+      "attempt": "claude-03",
+      "target": "claude",
+      "passed": true,
+      "nativeList": true,
+      "nativeResume": true,
+      "nativeTool": true,
+      "migrationRequests": 0,
+      "tool": "Write",
+      "requests": 2,
+      "bodySha256": [
+        "35e63e2a9b3c93a1e7b0c6adacbcadafc6d654fab372d75c3e5be8ac5fe263c7",
+        "210556c21850530977468b188d4b97d69f396012d9ca141f2826a1ae3d1e23bf"
+      ],
+      "outputSha256": "0dec6069d55174d6223c08b49a7cfc291aefc5cd366d7c8f7b0606325e92e6ea",
+      "inPlaceGrabMs": 65.246,
+      "rawFiles": {
+        "claude-03.log": "04e46922645b9cf3c5fa9a2af3679846f0b04b39e8e93376bc5cbb671ab37f02",
+        "claude-process.json": "b42f5e015503fe226a44e2b6896cee5cc0013e342f674886f11bfe6ea94e2eff",
+        "request-1.json": "35e63e2a9b3c93a1e7b0c6adacbcadafc6d654fab372d75c3e5be8ac5fe263c7",
+        "request-2.json": "210556c21850530977468b188d4b97d69f396012d9ca141f2826a1ae3d1e23bf",
+        "summary.json": "b872c369dd1fdd326504288e0896d5c267a0a95a8a0a1b73c7d0fe9d73aabff9"
+      }
+    },
+    {
+      "attempt": "claude-04",
+      "target": "claude",
+      "passed": true,
+      "grab": "grab path",
+      "probeSha256": "ace96b7346fb850789c31f04dae7e36474012abdcbbb5f5535fe02a52a78c4e1",
+      "receiverVersion": "2.1.332 (Claude Code)",
+      "nativeList": true,
+      "nativeResume": true,
+      "nativeTool": true,
+      "migrationRequests": 0,
+      "tool": "Write",
+      "requests": 2,
+      "bodySha256": [
+        "9e2fca86b7d9cdcf1056ccf7734714f90f376feeb6ffcbdf21e84b4a9def05e9",
+        "f357547f73956b14c0d0e066e345389d304987a4c9625d056b9fc54c4c754ee4"
+      ],
+      "outputSha256": "0dec6069d55174d6223c08b49a7cfc291aefc5cd366d7c8f7b0606325e92e6ea",
+      "pickerSdk": "0.3.332",
+      "inPlaceGrabMs": 56.438,
+      "rawFiles": {
+        "claude-04.log": "55b755c0ecb010ffcd90b2c4b751e2ae9cc339b57d9dd7190abd4a2d1605e6c7",
+        "claude-process.json": "69909c229d22d4ea8e611294a7fbcbbd1691e4973c73ceb479a6cf5da6c91135",
+        "request-1.json": "9e2fca86b7d9cdcf1056ccf7734714f90f376feeb6ffcbdf21e84b4a9def05e9",
+        "request-2.json": "f357547f73956b14c0d0e066e345389d304987a4c9625d056b9fc54c4c754ee4",
+        "summary.json": "8ffd7c27c2fd1d933168a5370b15f079b7c04fdbc19bfc533ff2cd9128c2b037"
+      }
+    },
+    {
+      "attempt": "codex-01",
+      "target": "codex",
+      "passed": false,
+      "nativeList": true,
+      "nativeResume": false,
+      "nativeTool": false,
+      "migrationRequests": 0,
+      "inPlaceGrabMs": 80.587,
+      "diagnosis": "App-server listed and read the imported thread. The benchmark resume helper refused to rewrite the isolated active Codex home; the corrected probe resumed it directly.",
+      "rawFiles": {
+        "codex-01.log": "d1370f0774366255db5f2779594f347746fe91b548aedc3f78ba947c377662cb",
+        "app-server.stderr": "a29c3c63cb319b30e250dc29102da84ad2c20dcbaf9596b9510a9c140b7a0b7b",
+        "summary.json": "c3aca6d28982d99e2caa37d5df4563191d608c6a6227cfd80971cdf5d795ba09"
+      }
+    },
+    {
+      "attempt": "codex-02",
+      "target": "codex",
+      "passed": true,
+      "nativeList": true,
+      "nativeResume": true,
+      "nativeTool": true,
+      "migrationRequests": 0,
+      "tool": "apply_patch",
+      "requests": 2,
+      "bodySha256": [
+        "5328cc72c2a48a5cc5e7bcdd15d829697c4043cdf22a38cc3b731180f891bedb",
+        "3b674b3a512269fafcb0487b979f69413b95a65d170fc64c30a7908eed916f37"
+      ],
+      "outputSha256": "81f9bc9e20dd4d1c755440a54c476cffedf5217cf5a14e2737a0eb431366e998",
+      "inPlaceGrabMs": 57.03,
+      "rawFiles": {
+        "codex-02.log": "958436b23aed2d8ccf0bead535c19796236bb7ef8a4301a60a9e920fa562dedc",
+        "app-server.stderr": "0b10dde976f11604ab0a0708565ac790d637d33f77689d1f3a010a0135480e58",
+        "codex.events.jsonl": "944f22559b94318a8985323f09355968fb430b09b812d9784cc3e09610b2d5b5",
+        "codex.stderr": "3726f4def8c1d679a5fb1690a7190909bc56eb9cf1cc3e10efb63ffeb27b818a",
+        "request-1.json": "5328cc72c2a48a5cc5e7bcdd15d829697c4043cdf22a38cc3b731180f891bedb",
+        "request-2.json": "3b674b3a512269fafcb0487b979f69413b95a65d170fc64c30a7908eed916f37",
+        "summary.json": "46eccb59676f313229286ec2496c926e6149747607b17ea5d13b8aedadd2d4b1"
+      }
+    },
+    {
+      "attempt": "codex-03",
+      "target": "codex",
+      "passed": true,
+      "grab": "grab path",
+      "probeSha256": "ace96b7346fb850789c31f04dae7e36474012abdcbbb5f5535fe02a52a78c4e1",
+      "receiverVersion": "codex-cli 0.135.0",
+      "nativeList": true,
+      "nativeResume": true,
+      "nativeTool": true,
+      "migrationRequests": 0,
+      "tool": "apply_patch",
+      "requests": 2,
+      "bodySha256": [
+        "598051f6df1e281786c6946f621c799a83da8ab58fa74718f50cd4e6bcec3706",
+        "481106ae56ab762218de4ef82204b8ca6a7067b29a97d6eb715ab190a3e8419a"
+      ],
+      "outputSha256": "81f9bc9e20dd4d1c755440a54c476cffedf5217cf5a14e2737a0eb431366e998",
+      "inPlaceGrabMs": 61.099,
+      "rawFiles": {
+        "codex-03.log": "be0be717f24f81d6306fd28665eb9db5658cd3209bbe2d2e2005d6df6d405aa4",
+        "app-server.stderr": "f6079e6c463803f1849e19fc3e32079228a7eb53a8bf8308259e8f20b0ff1551",
+        "codex.events.jsonl": "6613af286340187e3affffbfddbbf4f07c7c778bea4629c4c3f289279b440543",
+        "codex.stderr": "69e9bc8d592feee57ecb97851a9aa95d769d1a552c40f52037696cf56916aa28",
+        "request-1.json": "598051f6df1e281786c6946f621c799a83da8ab58fa74718f50cd4e6bcec3706",
+        "request-2.json": "481106ae56ab762218de4ef82204b8ca6a7067b29a97d6eb715ab190a3e8419a",
+        "summary.json": "16fb80c58cee2d86913ae545135b2e9d0fd49a3eed7ec8c36d26af05f98f376b"
+      }
+    },
+    {
+      "attempt": "dsh-01",
+      "target": "dsh",
+      "passed": false,
+      "nativeList": false,
+      "nativeResume": false,
+      "nativeTool": false,
+      "inPlaceGrabMs": 48.212,
+      "diagnosis": "The prebuilt plugin predated support for the observed receipt types and did not find a closed source conversation. Rebuilding from the corrected source resolved this.",
+      "rawFiles": {
+        "dsh-01.log": "e0a6c181e89694530e0702848ec72829cab644695538857b144a8729840ae4c6",
+        "summary.json": "120f045d947080df7f929a2535f7c8d7e571478d2b6f25b3df73bfa3e0ef27ae"
+      }
+    },
+    {
+      "attempt": "dsh-02",
+      "target": "dsh",
+      "passed": true,
+      "nativeList": true,
+      "nativeResume": true,
+      "nativeTool": true,
+      "migrationRequests": 0,
+      "tool": "write",
+      "requests": 2,
+      "bodySha256": [
+        "cc361d7c80075f560e3e2e375c4d2c08230568dc4fc4b375a8291e491a5b930e",
+        "f3c00a334c5000b5ba24226843e4e5c4201c767a12c6d9f55ab807b9e21f9ce2"
+      ],
+      "outputSha256": "0dec6069d55174d6223c08b49a7cfc291aefc5cd366d7c8f7b0606325e92e6ea",
+      "inPlaceGrabMs": 182.268,
+      "rawFiles": {
+        "dsh-02.log": "9aa619190f0b50910a05827f64a8df5c55518f510b766ddd6ca445eb3457419b",
+        "request-1.json": "cc361d7c80075f560e3e2e375c4d2c08230568dc4fc4b375a8291e491a5b930e",
+        "request-2.json": "f3c00a334c5000b5ba24226843e4e5c4201c767a12c6d9f55ab807b9e21f9ce2",
+        "summary.json": "4c7a14b3d45ded3f3218e58b2630e32463ed98de672d4b1642f9e0d5e8c43a89"
+      }
+    },
+    {
+      "attempt": "dsh-03",
+      "target": "dsh",
+      "passed": true,
+      "grab": "chat /cap recent + /cap grab 1",
+      "probeSha256": "ace96b7346fb850789c31f04dae7e36474012abdcbbb5f5535fe02a52a78c4e1",
+      "receiverVersion": "39163dd30f703a79079e2d2446545cff3c453738",
+      "nativeList": true,
+      "nativeResume": true,
+      "nativeTool": true,
+      "migrationRequests": 0,
+      "tool": "write",
+      "requests": 2,
+      "bodySha256": [
+        "d5cf984f115ce785a4face5403c51794703668dcd53319550ed575f1446196a3",
+        "0942b1dc2df14467c6a09e8b3f45fa4890a1ccaa94e61940e59f725cb0e6400d"
+      ],
+      "outputSha256": "0dec6069d55174d6223c08b49a7cfc291aefc5cd366d7c8f7b0606325e92e6ea",
+      "inPlaceGrabMs": 99.044,
+      "recentMs": 78.825,
+      "rawFiles": {
+        "dsh-03.log": "96066db30796e904f251b70b17bd40b79f7351567997bf5c0ac1d0d1bb832344",
+        "request-1.json": "d5cf984f115ce785a4face5403c51794703668dcd53319550ed575f1446196a3",
+        "request-2.json": "0942b1dc2df14467c6a09e8b3f45fa4890a1ccaa94e61940e59f725cb0e6400d",
+        "summary.json": "84e8e3a148373c6405c46a36d810ebe4da46b1c6dd6d0f837fb88ef35f7b5603"
+      }
+    },
+    {
+      "attempt": "pi-01",
+      "target": "pi",
+      "passed": true,
+      "nativeList": true,
+      "nativeResume": true,
+      "nativeTool": true,
+      "migrationRequests": 0,
+      "tool": "write",
+      "requests": 2,
+      "bodySha256": [
+        "89934d109a15369589a5df562ca4ee1e8c5786ac7e4792e0d0fcaddfad51a9eb",
+        "07148f53704064b2e986eb408847ae12ff085fe865bffe934a16118931281765"
+      ],
+      "outputSha256": "0dec6069d55174d6223c08b49a7cfc291aefc5cd366d7c8f7b0606325e92e6ea",
+      "inPlaceGrabMs": 55.073,
+      "rawFiles": {
+        "pi-01.log": "36c062912c419584d06cbfc1f1f65db097d9d3c706dfbea70d6c09893bc3a29a",
+        "request-1.json": "89934d109a15369589a5df562ca4ee1e8c5786ac7e4792e0d0fcaddfad51a9eb",
+        "request-2.json": "07148f53704064b2e986eb408847ae12ff085fe865bffe934a16118931281765",
+        "summary.json": "196c8b23db4becda2b9e08b5e6a1dc08694c46ea44429e39de0d124092a66552"
+      }
+    },
+    {
+      "attempt": "pi-02",
+      "target": "pi",
+      "passed": true,
+      "grab": "grab path",
+      "probeSha256": "ace96b7346fb850789c31f04dae7e36474012abdcbbb5f5535fe02a52a78c4e1",
+      "receiverVersion": "90ed3e3b14b58c48193a467e4d5af035570ce56d",
+      "nativeList": true,
+      "nativeResume": true,
+      "nativeTool": true,
+      "migrationRequests": 0,
+      "tool": "write",
+      "requests": 2,
+      "bodySha256": [
+        "a741243a55152e17473fb6733a3189666387d47d3dbbc7eda06bfadc6e0502e6",
+        "7bf85d0f938f7ccf0e32837be91c92d16b5e2af2232f1d437dcd099059eb1016"
+      ],
+      "outputSha256": "0dec6069d55174d6223c08b49a7cfc291aefc5cd366d7c8f7b0606325e92e6ea",
+      "inPlaceGrabMs": 57.478,
+      "rawFiles": {
+        "pi-02.log": "77eb1f595199d4107e7586ac3a9aac2c97fe50c28b6d2e77a6c2bc6bd99df234",
+        "request-1.json": "a741243a55152e17473fb6733a3189666387d47d3dbbc7eda06bfadc6e0502e6",
+        "request-2.json": "7bf85d0f938f7ccf0e32837be91c92d16b5e2af2232f1d437dcd099059eb1016",
+        "summary.json": "2f2ac95ef13ed65ed4b2c0d532b04a1d1d6d9d18880a5d25a5779d421278e232"
+      }
+    }
+  ],
+  "sourceHashes": {
+    "benchmark/probes/antigravity-receiver.ts": "ace96b7346fb850789c31f04dae7e36474012abdcbbb5f5535fe02a52a78c4e1",
+    "benchmark/probes/codex-host.ts": "7a42245c1e8c5c58955825e296c2247b0bb8ae08bc9c93c02dc27c514ef3772e",
+    "benchmark/native-coding/runtime.ts": "7550e747c7f48e254bdd2211c8df645a0100c5befee93748e734bad4f82968e3",
+    "benchmark/native-coding/messages-provider.ts": "679e714ab9b7fc4c722711aa18e53133fcb172d5d9985919333f761adf02cc77",
+    "test/deepseek-messages-host.ts": "26afc9117c4282d4825a67f70f3aee1cb7f3711e26b32fecb472c5124821b4e7",
+    "test/antigravity-fixture.ts": "74087f96d2e71db9acab6c7371cee149ff54c8b09d8d398411bc5af50694042f",
+    "test/fixtures/antigravity/sdk-0.1.24-parallel.jsonl": "6da6ddad68b50aef75ccac8bec3b72229c2f85df4fd5de393cbd7c07631af27d",
+    "src/harnesses/antigravity/source.ts": "f45d4c75fb3cc4f55f65a73c63aa12bcdff1d37f15d5462f0e130a320d6a3280",
+    "src/harnesses/antigravity/index-db.ts": "26131be5042b97ed359af31cd436fbf1cdb7b1af7882663feb06ae261599f8ad",
+    "src/harnesses/antigravity/steps.ts": "ba818d5ce9ba55860d98e5f4cd149b96535657add3fcff4b6671d2feb11a4614",
+    "src/harnesses/antigravity/dialect.ts": "6cc4dde1d2c637da07b4d90fceb2f5faef513a023a0924f3ae561351db829071"
+  }
+}
