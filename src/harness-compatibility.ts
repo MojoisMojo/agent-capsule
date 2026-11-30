@@ -32,19 +32,26 @@ const semanticFields = new Set((
   'replacement_history history history_base items item num_turns operations delta ops patch ' +
   'parent_id parent_uuid logical_parent_uuid request_ref api_block_index is_compact_summary compact_metadata ' +
   'schema_version rollout_version command commands prompt tool tool_name tools calls args invocation ' +
-  'payload_bytes ciphertext frame surface_op body user_body agent_body blob binary encoded bytes'
+  'payload_bytes ciphertext frame surface_op body user_body agent_body blob binary encoded bytes ' +
+  'cmd argv shell script executable code stdin stdout stderr instruction instructions turns conversation'
 ).split(' '));
 
 function normalized(value:string):string {
-  return value.replace(/([a-z0-9])([A-Z])/g,'$1_$2').toLowerCase();
+  return value.replace(/([a-z0-9])([A-Z])/g,'$1_$2').replace(/[-.]/g,'_').toLowerCase();
 }
 function semanticKind(value:string):boolean {
   return /(?:^|[^a-z0-9])(?:user|assistant|developer|invocation|mutation|surface|prompt|message|messages|reasoning|history|compaction|compact|compacted|checkpoint|barrier|rollback|rolled_back|rewind|truncate|replace|replacement|delete|reset|call|result|output|turn|step|task|tool_use|tool_call|session_meta)(?:[^a-z0-9]|$)/.test(normalized(value));
 }
 
+// Accept categorical fields and counters. Unlabelled strings can be chat
+// text, opaque encoded content or a positional tool command.
+const labels=new Set(('type kind subtype event operation action op status state level theme label peer server source effort ' +
+  'created_at updated_at timestamp unit category color channel mode version').split(' '));
+
 export function peripheralMetadata(kind:unknown,fields:Record<string,unknown>):boolean {
   if(typeof kind!=='string' || !/^[a-zA-Z][a-zA-Z0-9_.:-]{0,127}$/.test(kind) || semanticKind(kind))return false;
-  function inspect(value:unknown,depth:number):boolean {
+  function inspect(value:unknown,depth:number,key?:string):boolean {
+    if(typeof value==='string')return !!key && labels.has(key) && /^[a-zA-Z0-9_.:+-]{1,128}$/.test(value);
     if(!value || typeof value!=='object')return true;
     if(depth>32)return false;
     if(Array.isArray(value))return value.every(v=>inspect(v,depth+1));
@@ -52,7 +59,7 @@ export function peripheralMetadata(kind:unknown,fields:Record<string,unknown>):b
       const field=normalized(key);
       if(semanticFields.has(field))return false;
       if(['type','kind','subtype','event','operation','action','op'].includes(field) && typeof child==='string' && semanticKind(child))return false;
-      return inspect(child,depth+1);
+      return inspect(child,depth+1,field);
     });
   }
   return inspect(fields,0);

@@ -76,10 +76,25 @@ function metricEvent(p:RecordValue):boolean {
 }
 
 // Ignore declarations only when they carry no conversation or history operation.
+function toolDeclaration(value:unknown):boolean {
+  if(typeof value==='string')return /^[a-zA-Z_][a-zA-Z0-9_.-]{0,127}$/.test(value);
+  if(!record(value))return false;
+  // Codex accepts flat or nested function declarations. Schema keys (including
+  // arbitrary user-supplied property names) live only under parameters.
+  const {name,type,description,parameters,input_schema,strict,defer_loading,namespace,...rest}=value;
+  if(type==='function' && name===undefined && record(rest.function) && Object.keys(value).every(k=>k==='type'||k==='function'))
+    return toolDeclaration(rest.function);
+  return typeof name==='string' && !!name && (type===undefined || ['function','custom'].includes(String(type))) &&
+    (description===undefined || typeof description==='string') &&
+    (parameters===undefined || record(parameters)) && (input_schema===undefined || record(input_schema)) &&
+    (strict===undefined || typeof strict==='boolean') && (defer_loading===undefined || typeof defer_loading==='boolean') &&
+    (namespace===undefined || typeof namespace==='string') && peripheralMetadata('declaration',rest);
+}
+
 export function declarativeItem(p:RecordValue):boolean {
   if (['call_id','replacement_history','num_turns','content','arguments','output'].some(k=>k in p)) return false;
   const {type,tools,role,reasoning,...fields}=p;
-  if(type==='additional_tools' && (role===undefined||role==='developer') && (tools===undefined||Array.isArray(tools)))
+  if(type==='additional_tools' && (role===undefined||role==='developer') && (tools===undefined || Array.isArray(tools) && tools.every(toolDeclaration)))
     return peripheralMetadata(type,fields);
   if(type==='configuration_update' && role===undefined && (reasoning===undefined || record(reasoning)))
     return peripheralMetadata(type,{...fields,settings:reasoning});

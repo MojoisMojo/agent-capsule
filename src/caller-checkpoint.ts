@@ -183,7 +183,7 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number):CallerTu
       quota.observe(row);
       if(row.isSidechain)continue;
       const msg=row.message as any;
-      if(row.type==='assistant' && (msg.stop_reason==='end_turn' && typeof row.requestRef==='string'||quota.accepted?.leaf===row.uuid)){
+      if(quota.closed(row)){
         turn.completed(size);claudeParent=String(row.uuid);
       }else if(row.type==='assistant'||row.type==='user'){
         if(turn.closedAt && row.parentUuid!==claudeParent)throw new Error('Caller does not continue the last completed Claude branch');

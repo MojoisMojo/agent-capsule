@@ -144,7 +144,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
   try{
     if (harness==='claude') {
       const quota=new ClaudeRateLimitBoundary();
-      let closed=false,queued=false,time:number|undefined;
+      let last:Record<string,any>|undefined,queued=false,time:number|undefined;
       for (const row of rowsFromFile(session)) {
         if(!entry && row.cwd && !match(row.cwd,row.sessionId,row.version))return;
         validateClaudeRow(row);quota.observe(row);
@@ -154,12 +154,12 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
         if(!entry || canonicalDirectory(row.cwd)!==entry.workspace)return;
         const msg=row.message as Record<string,unknown>;
         if(row.type==='user' && !row.isMeta)human(entry,msg.content);
-        closed=(row.type==='assistant' && msg.stop_reason==='end_turn' && typeof row.requestRef==='string') || quota.accepted?.leaf===row.uuid;
+        last=row;
         time=milliseconds(row.timestamp);
       }
       if(!entry)return;
       if(!session.endsWith('/'+claudeProjectDirectory(entry.nativeCwd)+'/'+entry.id+'.jsonl'))throw new Error('transcript path and session identity disagree');
-      return finish(closed&&!queued?time:undefined);
+      return finish(last && quota.closed(last) && !queued?time:undefined);
     }
     const rows = session.endsWith('.zstd') ? compressedRows(session) : rowsFromFile(session);
     let completed: number | undefined;

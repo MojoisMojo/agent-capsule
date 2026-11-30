@@ -3,10 +3,12 @@ import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {claudeFromView} from '../src/claude-import.ts';
 import {claudeVisibility} from '../src/claude-checkpoint.ts';
 import {claudeProjectDirectory,rewriteClaudeArchive} from '../src/claude-transcript.ts';
 import {Store,canonical} from '../src/store.ts';
 import {load,save} from '../src/image.ts';
+import {discoverSessions} from '../src/session-discovery.ts';
 import {rowsFromFile} from '../src/session-io.ts';
 import type {Json,RecordValue} from '../src/types.ts';
 
@@ -107,6 +109,60 @@ test('a mixed-version Claude transcript keeps peripheral ancestry and audits it 
       expect(()=>save(store,options)).toThrow('unrecognized history boundary');
       expect(store.readRef('current')).toBe(saved.image);
     }
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('closed transcript-only Claude sessions survive discovery, pack, foreign restore and failed archive validation',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-claude-transcript-'));
+  try{
+    const workspace=join(root,'work'),home=join(root,'home'),store=new Store(join(root,'store'));
+    const pool=join(home,'.claude','projects',claudeProjectDirectory(workspace)),session=join(pool,uid+'.jsonl');
+    mkdirSync(workspace);mkdirSync(pool,{recursive:true});
+    const logged=checkpoint(workspace),first:RecordValue={...logged[1],version:'2.0.9'};
+    const assistant:RecordValue={...logged.at(-1)!,version:'2.0.9'};
+    delete assistant.requestRef;delete assistant.apiBlockIndex;
+    const tool={...assistant,parentUuid:first.uuid,uuid:randomUUID(),message:{role:'assistant',id:'tool-call',stop_reason:'tool_use',
+      content:[{type:'tool_use',id:'tool-1',name:'Read',input:{file_path:join(workspace,'input.md')}}]}};
+    const reply={...first,uuid:randomUUID(),parentUuid:tool.uuid,message:{role:'user',content:[{type:'tool_result',tool_use_id:'tool-1',content:'synthetic result'}]}};
+    assistant.parentUuid=reply.uuid;
+    const sibling={...first,uuid:randomUUID(),parentUuid:first.uuid,message:{role:'user',content:'unused branch'}};
+    const rows:RecordValue[]=[first,sibling,tool,reply,assistant];
+    const put=(entries:RecordValue[])=>writeFileSync(session,entries.map(r=>JSON.stringify(r)+'\n').join(''));
+    put(rows);
+    expect((await discoverSessions(workspace,{home,env:{},harness:'claude'})).map(s=>s.id)).toEqual([uid]);
+    const opts={session,workspace,ref:'closed',harness:'claude' as const};
+    const source=save(store,opts),restored=load(store,'closed',join(root,'receiver'),'codex');
+    expect(restored.compatibilityWarning).toMatchObject({viewSource:'transcript-only',tier:'compatible-structural'});
+    expect(restored.notes.join(' ')).toContain('HTTP request archive');
+    const archive=[...rowsFromFile(join(restored.directory,'source-native.jsonl'))];
+    expect(archive).toEqual(rows);
+    const target=readFileSync(restored.session,'utf8');
+    expect(target).toContain('Done.');expect(target).toContain('synthetic result');expect(target).not.toContain('unused branch');
+    for(const corrupt of [
+      [...rows,logged[2]], [...rows.slice(0,-1),{...assistant,requestRef:'missing'}],
+      [...rows.slice(0,-1),{...assistant,parentUuid:tool.uuid}],
+      [...rows.slice(0,-1),{...assistant,isApiErrorMessage:true}], rows.slice(0,-1),
+    ]){
+      put(corrupt);expect(()=>save(store,opts)).toThrow();
+      expect(store.readRef('closed')).toBe(source.image);
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('a freshly imported Claude transcript can hand back its conversation before its first provider request',()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-claude-relay-'));
+  try{
+    const workspace=join(root,'work'),session=join(root,'native.jsonl'),store=new Store(join(root,'store'));
+    mkdirSync(workspace);
+    const messages=[{role:'user',content:'Review the fixture'}, {role:'assistant',content:'One item remains'}];
+    const generated=[...claudeFromView(messages,workspace,uid,[])];
+    writeFileSync(session,generated.map(r=>JSON.stringify(r)+'\n').join(''));
+    const packed=save(store,{harness:'claude',workspace,session});
+    const restored=load(store,packed.image,join(root,'resumed'),'pi');
+    expect(restored.compatibilityWarning).toMatchObject({tier:'compatible-structural',viewSource:'transcript-only'});
+    const texts=JSON.parse(readFileSync(join(restored.directory,'view.json'),'utf8')).messages
+      .map((row:RecordValue)=>(row.content as RecordValue[])[0].text);
+    expect(texts).toEqual(messages.map(row=>row.content));
   }finally{rmSync(root,{recursive:true,force:true});}
 });
 

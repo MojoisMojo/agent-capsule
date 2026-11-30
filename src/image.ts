@@ -595,8 +595,10 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const structuralProducer=image.harness==='claude' ? claude?.structuralProducer : undefined;
   const version=versionTier(image.harness,structuralProducer ?? sourceVersion ?? readerVersion);
   const extensions=image.nativeExtensions;
+  const transcriptOnly=image.harness==='claude' && claude?.viewSource==='transcript-only';
   const compatibility={
-    tier:extensions?.length ? 'compatible-structural' : version,
+    ...(transcriptOnly?{viewSource:'transcript-only'}:{}),
+    tier:extensions?.length || transcriptOnly ? 'compatible-structural' : version,
     harness:image.harness,sourceVersion,...(readerVersion ? {readerVersion} : {}),
     ...(structuralProducer ? {structuralProducer} : {}),
     verifiedVersion:verifiedVersions[image.harness as keyof typeof verifiedVersions],

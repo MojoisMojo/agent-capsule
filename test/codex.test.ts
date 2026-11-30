@@ -36,11 +36,13 @@ test('Codex retains new peripheral records but refuses nested history or tool op
   expect([...rowsFromFile(captured.nativePath)]).toEqual(rows);
   expect([...rowsFromFile(captured.messagesPath)].map(m=>m.content[0].text)).toEqual(['Still here']);
   expect(captured.notes.join(' ')).toContain('mcp_heartbeat, status_bar_update');
-  for(const fields of [{future:{replacement_history:[]}}, {descriptor:[{type:'tool_result'}]}, {value:{encrypted_content:'opaque'}}] as RecordValue[]){
+  for(const fields of [{future:{replacement_history:[]}}, {descriptor:[{type:'tool_result'}]}, {value:{encrypted_content:'opaque'}},
+    {metadata:['user','Please revise the abstract']},{metadata:{argv:['echo','fixture']}},{metadata:{question:'Please revise the abstract'}}] as RecordValue[]){
     for(const [outer,inner] of [['event_msg','mcp_heartbeat'],['response_item','new_badge'],['status_bar_update','ui_status']]){
       expect(()=>spool([meta(),codexRecord(outer,{type:inner,...fields})])).toThrow();
     }
   }
+  expect(()=>spool([meta(),codexRecord('response_item',{type:'additional_tools',tools:[{name:'demo',cmd:'echo fixture'}]})])).toThrow();
   expect(()=>spool([meta(),meta()])).toThrow('duplicate session metadata');
 });
 test('Codex effective projection resets at replacement_history, native retains source bytes and reasoning envelope',()=>{
