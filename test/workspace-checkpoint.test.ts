@@ -116,7 +116,9 @@ test('a previous v1 allocation sample survives a verified full scan until the re
 test('a short log in the same timestamp tick must match its original bytes before projection reuse', () => {
   const f = fixture(), session = join(f.root,'s.jsonl');
   const {image} = f.save();
-  const observed = Date.now(), source = stamp(session);
+  const source = stamp(session);
+  // Model a capture in the file's timestamp tick even on a slow storage device.
+  const observed = Number(BigInt(source.mtimeNs) / 1_000_000n);
   const options = {harness:'pi' as const, session, workspace:f.cwd, ref:'current'};
   const receipt = new SessionCheckpoint(f.store,options,source);
   const digest = receipt.racyDigest(observed);
