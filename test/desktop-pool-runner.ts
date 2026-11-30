@@ -1,10 +1,11 @@
 // Run by desktop-pool.test.ts under SRT with the pinned DSH tsconfig.
+import {createHeavyProject} from './regression-corpus/RC-001-venv-external-symlink-and-heavy-dir/fixture.ts';
 import {installMessages,messagesReply,model,provider,verifyComplexResume,writeComplexRollout} from './deepseek-messages-host.ts';
 import assert from 'node:assert/strict';
 import {verifyCodexSkillWorkflows} from './codex-skill-workflows.ts';
 import {spawn,spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
-import {chmodSync,closeSync,existsSync,mkdirSync,openSync,readFileSync,readdirSync,symlinkSync,writeFileSync,writeSync} from 'node:fs';
+import {chmodSync,existsSync,mkdirSync,readFileSync,readdirSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join,resolve,dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {Store} from '../src/store.ts';
@@ -199,12 +200,7 @@ try{
     assert.equal(r.result.kind,'success',JSON.stringify(r.result));
     return r.result.text as string;
   };
-  const envDir=join(external,'fc-deltabox-probe/.venv'),bin=join(envDir,'bin');
-  mkdirSync(bin,{recursive:true});
-  symlinkSync('/usr/bin/true',join(bin,'python'));
-  for(let i=0;i<2048;i++)writeFileSync(join(envDir,'module-'+i),'module');
-  const block=Buffer.alloc(1024*1024,0x61),payload=openSync(join(external,'checkpoint.bin'),'wx');
-  try{for(let i=0;i<256;i++)writeSync(payload,block);}finally{closeSync(payload);}
+  createHeavyProject(external);
   writeFileSync(join(external,'AGENTS.md'),'Preserve references and citations.\n');
   const skill=join(external,'.agents/skills/paper');
   mkdirSync(skill,{recursive:true});writeFileSync(join(skill,'SKILL.md'),'# House style\n');
@@ -256,13 +252,16 @@ try{
   await chat('/cap setup');
   assert(existsSync(join(home,'.codex/skills/capsule/SKILL.md')));
   assert(existsSync(join(home,'.claude/commands/cap.md')));
+  let ejectMs:number;
   const shareAgent=await ctx.agents.resume({resumeSessionId:imported.sessionId});
   try{
     const share=await ctx.commands.execute(shareAgent.agent,'/cap export reviewer --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
     assert.equal(share.result.kind,'success',JSON.stringify(share.result));
     assert(share.result.text.includes('Skipped 1 external symlink(s), e.g. .agents/skills/paper/external-tool'),share.result.text);
     assert(existsSync(join(home,'Desktop','reviewer.capsule')));
+    const ejectStart=performance.now();
     const ejected=await ctx.commands.execute(shareAgent.agent,'/cap eject --to codex --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
+    ejectMs=performance.now()-ejectStart;
     assert.equal(ejected.result.kind,'success',JSON.stringify(ejected.result));
     const id=/codex resume ([a-f0-9-]{36})/.exec(ejected.result.text)?.[1];assert(id);
     const pool=join(home,'.codex','sessions');
@@ -291,5 +290,5 @@ try{
     try{return JSON.stringify((await reader.read()).events);}finally{await reader.close();}
   });
   assert.equal(requests.length,priorRequests,'Self-capture and live sidebar registration must stay offline');
-  console.log(JSON.stringify({codexSkillScenarios:4,activeCallers,coldPathMs,grabMs,pathGrabMs,liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,deepSeekMessages:true,migrationRequests:0}));
+  console.log(JSON.stringify({codexSkillScenarios:4,activeCallers,coldPathMs,grabMs,ejectMs,pathGrabMs,liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,deepSeekMessages:true,migrationRequests:0}));
 }finally{await rt.dispose();server.stop(true);}

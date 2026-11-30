@@ -36,8 +36,8 @@ export function workspaceGit(workspace: string): GitLayout | null {
     const [root,directory,common] = paths;
     return {root:realpathSync(root),directory:realpathSync(directory),common:realpathSync(resolve(workspace,common))};
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('Git executable or repository path is unavailable');
-    if (existsSync(join(workspace,'.git'))) throw new Error('Unable to read workspace Git metadata');
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('Git executable or repository path is unavailable. Fix Git access or use cap pack --workspace-mode none to keep the session.');
+    if (existsSync(join(workspace,'.git'))) throw new Error('Unable to read workspace Git metadata. Fix Git access or use cap pack --workspace-mode none to keep the session.');
     return null;
   }
 }

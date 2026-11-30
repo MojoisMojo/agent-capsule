@@ -11,11 +11,14 @@ import type {Json,RecordValue} from '../src/types.ts';
 import {load} from '../src/image.ts';
 import {callerEffects} from '../src/caller-tools.ts';
 import {callerTranscriptBytes,inspectCallerTail,writeCallerPrefix} from '../src/caller-checkpoint.ts';
+import {registeredHarnesses,getHarnessAdapter} from '../src/harnesses/registry.ts';
 const end='Completed business reply';
 const meta='Capture this session with Capsule';
 const cli=resolve(import.meta.dir,'../src/cli.ts');
 
-for(const host of ['codex','claude'] as const)test(host+' skill captures only the verified previous native turn',()=>{
+for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller))test('RC-006 '+source+' skill captures only the verified previous native turn',()=>{
+  if(source!=='codex' && source!=='claude')throw new Error('Add a native RC-006 active-turn fixture for '+source);
+  const host=source;
   const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'caller-')));
   try{
     const project=join(root,'research paper'),home=join(root,'home'),capsule=join(home,'.capsule');

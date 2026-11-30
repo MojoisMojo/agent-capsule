@@ -23,7 +23,7 @@ function fixture(){
   return {root,workspace,store,pack,success};
 }
 
-test('pack prunes nested virtualenv without Git and records residual external symlinks without following them',()=>{
+test('RC-001 pack prunes nested virtualenv without Git and records residual external symlinks without following them',()=>{
   const {root,workspace,store,pack,success}=fixture();
   const env=join(workspace,'fc-deltabox-probe','.venv'),bin=join(env,'bin');
   mkdirSync(bin,{recursive:true});

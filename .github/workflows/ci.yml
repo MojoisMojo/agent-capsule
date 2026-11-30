@@ -24,5 +24,22 @@ jobs:
             "$PWD/test/schema-drift.test.ts" "$PWD/test/four-harness-evidence.test.ts" \
             "$PWD/test/readme.test.ts" "$PWD/test/static-hub.test.ts" \
             "$PWD/test/caller-selection.test.ts" "$PWD/test/caller-checkpoint.test.ts"
+      - name: Check out the pinned DeepSeek Harness runtime
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: deepseek-ai/deepseek-harness
+          ref: 39163dd30f703a79079e2d2446545cff3c453738
+          path: .ci-hosts/dsh
+          persist-credentials: false
+      - name: Build native host oracles and run the complete regression vault in srt
+        run: |
+          npm install --prefix "$RUNNER_TEMP/corpus-tools" --ignore-scripts pnpm@11.28.5 @openai/codex@0.135.0
+          export PATH="$RUNNER_TEMP/corpus-tools/node_modules/.bin:$PATH"
+          export CAPSULE_DSH_RUNTIME="$PWD/.ci-hosts/dsh"
+          pnpm --dir "$CAPSULE_DSH_RUNTIME" install --frozen-lockfile
+          pnpm --dir "$CAPSULE_DSH_RUNTIME" run build:native-system
+          export CAPSULE_CODEX_BIN="$(find "$RUNNER_TEMP/corpus-tools/node_modules/@openai" -type f -path '*/bin/codex' -perm -100 -print -quit)"
+          test -x "$CAPSULE_CODEX_BIN"
+          bun run test:corpus
       - run: bun scripts/check-public-docs.ts
       - run: bun scripts/check-public-paths.ts

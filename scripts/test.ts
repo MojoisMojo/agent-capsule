@@ -7,8 +7,12 @@ import {runSandboxed, sandboxToolPath} from '../src/sandbox.ts';
 const root=resolve(import.meta.dir,'..');
 // These trusted coordinators establish a separate sandbox for each program.
 // macOS prevents establishing a new Seatbelt policy inside an existing one.
-const coordinators=['benchmark.test.ts','rebuild.test.ts','cache-harness.test.ts'];
-const files=readdirSync(join(root,'test')).filter(name=>name.endsWith('.test.ts')&&!coordinators.includes(name));
+const mode=process.argv[2]??'--all';
+if(!['--all','--corpus','--corpus-portable'].includes(mode))throw new Error('Use --all, --corpus or --corpus-portable');
+const coordinators=mode==='--all'?['benchmark.test.ts','rebuild.test.ts','cache-harness.test.ts']:[];
+const portableCases=['regression-corpus.test.ts','chat-surface-matrix.test.ts','ephemeral-workspace.test.ts','caller-checkpoint.test.ts'];
+const files=mode==='--all'?readdirSync(join(root,'test')).filter(name=>name.endsWith('.test.ts')&&!coordinators.includes(name)):
+  mode==='--corpus'?[...portableCases,'desktop-pool.test.ts']:portableCases;
 const directory=realpathSync(mkdtempSync(join(tmpdir(),'agent-go-suite-')));
 const env:Record<string,string>={AGENT_GO_TEST_TMP:directory};
 const runtimes:string[]=[];
@@ -18,6 +22,14 @@ for (const key of ['PI_RUNTIME','DSH_RUNTIME','NODE24']) {
   const resolved = resolve(path);
   env['CAPSULE_'+key] = env['AGENT_GO_'+key] = resolved;
   runtimes.push(resolved);
+}
+if(mode!=='--corpus-portable'){
+  const selected=process.env.CAPSULE_CODEX_BIN??process.env.CAPSULE_CODEX_BINARY??Bun.which('codex');
+  if(!selected)throw new Error('Set CAPSULE_CODEX_BIN to the official native Codex executable for the RC-005 app-server gate.');
+  const binary=realpathSync(selected);
+  runtimes.push(binary);
+  env.CAPSULE_CODEX_BIN=binary;
+  env.CAPSULE_CORPUS_NATIVE='1';
 }
 const nodeExecutable=env.AGENT_GO_NODE24??Bun.which('node');
 const toolDirs:string[]=[];

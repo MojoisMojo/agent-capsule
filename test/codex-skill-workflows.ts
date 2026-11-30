@@ -1,3 +1,4 @@
+import {currentCaller,js} from './regression-corpus/RC-006-active-caller-multi-step-probe-and-retry/fixture.ts';
 // Called from the desktop-pool gate with a running, isolated DSH plugin.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -63,9 +64,7 @@ export async function verifyCodexSkillWorkflows(home:string,project:string,
   const read='cat '+shellWord(chip);
   const probe=recipe('capsule','sessions').replace('--harness dsh','--harness codex');
   const bad=outgoing+' --fixture-typo';
-  const cmd=outgoing+' 2>&1';
-  const js=(key:string,command:string)=>response({type:'function_call',name:'js_repl',call_id:key,
-    arguments:JSON.stringify({code:'text(await tools.exec_command({cmd:'+JSON.stringify(command)+'}));'})});
+  const cmd=currentCaller(project,outgoing);
   const toolResult=(key:string,result:Awaited<ReturnType<typeof run>>)=>response({type:'function_call_output',call_id:key,
     output:JSON.stringify({exit_code:result.status,output:result.stdout+result.stderr})});
   const log=(...events:RecordValue[])=>appendFileSync(path,events.map(r=>JSON.stringify(r)+'\n').join(''));

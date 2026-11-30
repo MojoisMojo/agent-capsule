@@ -1,8 +1,8 @@
 // The provider is the pinned DSH implementation. Only HTTP responses are scripted.
 import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {codexId,codexRecord} from '../src/codex-rollout.ts';
+export {writeComplexRollout} from './regression-corpus/RC-004-dsh-deepseek-system-update-resume/fixture.ts';
 
 type Source=(file:string)=>Promise<any>;
 export const provider='deepseek-official', model='deepseek-flash';
@@ -42,33 +42,6 @@ export function messagesReply(request:any) {
   }
   events.push({type:'content_block_stop',index:0},{type:'message_delta',delta:{stop_reason:writeFile?'tool_use':'end_turn'},usage:{output_tokens:4}},{type:'message_stop'});
   return new Response(events.map(e=>'event: '+e.type+'\ndata: '+JSON.stringify(e)+'\n\n').join(''),{headers:{'content-type':'text/event-stream'}});
-}
-
-export function writeComplexRollout(logs:string,cwd:string){
-  mkdirSync(cwd);
-  const row=codexRecord;
-  const msg=(role:string,text:string)=>row('response_item',{type:'message',role,content:[{type:role==='assistant'?'output_text':'input_text',text}]});
-  const task=(type:string)=>row('event_msg',{type});
-  const answer='已启动并打开原版控制台，本地页面正常。未启动测试任务。';
-  const label='# Files mentioned by the user:\n## console.ts (/project/console.ts)\n\n启动控制台。';
-  const rows=[row('session_meta',{id:codexId('desktop-messages'),cwd,timestamp:new Date().toISOString(),cli_version:'0.166.0-alpha.6',originator:'Codex Desktop',source:'vscode'}),
-    row('turn_context',{cwd,model:'desktop-model'}), task('task_started'),
-    msg('user','<environment_context><timezone>UTC</timezone><filesystem><workspace_roots><root>/project</root><root>/docs</root></workspace_roots></filesystem><subagents><agent name="editor"/></subagents></environment_context>'),
-    msg('user',label),
-    msg('user','<external_browser_tabs><in-app-browser-context source="ambient-ui-state">This block is automatically supplied ambient UI state.</in-app-browser-context></external_browser_tabs>'),
-    msg('assistant','我先查看控制台状态。'),msg('developer','Changed source runtime policy.'),
-    row('response_item',{type:'custom_tool_call',name:'exec',call_id:'shell-probe',input:'text(await tools.exec_command({cmd:"pwd",max_output_tokens:300}));'}),
-    row('response_item',{type:'custom_tool_call_output',call_id:'shell-probe',output:'Script completed\nOutput:\n'+
-      JSON.stringify({chunk_id:'f1',wall_time_seconds:0.01,original_token_count:2,output:'console-online\n'})+'\n'+
-      JSON.stringify({chunk_id:'f2',exit_code:0,output:'local-status-ok\n'})}),
-    row('response_item',{type:'function_call',name:'js_repl',call_id:'follow-shell',
-      arguments:JSON.stringify({code:'const shell = await tools.exec_command({cmd:"pwd"}); nodeRepl.write(shell.output);'})}),
-    row('response_item',{type:'function_call_output',call_id:'follow-shell',output:JSON.stringify({chunk_id:'f3',exit_code:0,output:'verified-path'})}),
-    row('response_item',{type:'function_call',name:'spawn_agent',call_id:'source-agent',arguments:'{"message":"source-private investigation"}'}),
-    row('response_item',{type:'function_call_output',call_id:'source-agent',output:JSON.stringify({state:'source-private worker metadata',agent_id:'source-worker'})}),
-    msg('assistant',answer),task('task_complete'),task('task_started'),msg('user','测试运行了吗？'),msg('assistant','没有运行测试。'),task('task_complete')];
-  writeFileSync(join(logs,'rollout-deepseek-fixture.jsonl'),rows.map(v=>JSON.stringify(v)+'\n').join(''));
-  return answer;
 }
 
 export async function verifyComplexResume(ctx:any,id:string,source:Source,cwd:string,requests:any[],answer:string){

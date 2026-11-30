@@ -2,7 +2,7 @@ import {expect,test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
 import {mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
-test('an initialized DSH Desktop workspace lists both sessions and resumes a Codex import with its native write tool',()=>{
+test('RC-001/004/006 an initialized DSH Desktop workspace lists both sessions and resumes a Codex import with its native write tool',()=>{
   const runtime=process.env.AGENT_GO_DSH_RUNTIME,temp=process.env.AGENT_GO_TEST_TMP;
   if(!runtime||!temp)throw new Error('Run this gate under SRT with the pinned DSH runtime');
   const dir=realpathSync(mkdtempSync(join(temp,'desktop-pool-')));
@@ -11,8 +11,9 @@ test('an initialized DSH Desktop workspace lists both sessions and resumes a Cod
     expect(result.status,result.stderr+' '+result.stdout).toBe(0);
     const report=JSON.parse(result.stdout.trim().split('\n').at(-1)!);
     console.info('Live queue to CLI receipt:',report.liveRegistrationMs,'ms');
-    console.info('DSH sidebar grab on 256 MiB project:',{coldPathMs:report.coldPathMs,indexMs:report.grabMs,warmPathMs:report.pathGrabMs});
-    expect(report.grabMs).toBeLessThan(200);
+    console.info('DSH sidebar grab on 256 MiB project:',{coldPathMs:report.coldPathMs,indexMs:report.grabMs,warmPathMs:report.pathGrabMs,ejectMs:report.ejectMs});
+    expect(report.grabMs).toBeLessThan(150);
+    expect(report.ejectMs).toBeLessThan(150);
     expect(report.liveRegistrationMs).toBeLessThan(1000);
     expect(report.continuationRequests).toBe(6);
     expect(report.deepSeekMessages).toBe(true);
