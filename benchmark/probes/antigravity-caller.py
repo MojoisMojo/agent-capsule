@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import version
 from pathlib import Path
 
 from google.antigravity import Agent, LocalOpenAIAgentConfig
@@ -20,6 +21,8 @@ from google.antigravity.hooks import policy
 
 if not os.environ.get('AGENT_GO_TEST_TMP'):
     raise SystemExit('Run this native-shell probe under scripts/sandbox-test.ts --pty --local-network')
+sdk_version = version('google-antigravity')
+assert sdk_version == '0.1.24'
 
 root, bun, cli = [Path(arg).resolve() for arg in sys.argv[1:]]
 for name in ('home', 'app', 'save', 'project'):
@@ -86,6 +89,10 @@ async def run():
                 pass
             session = sender.conversation_id
         assert session
+        native_db = root/'save'/(session+'.db')
+        with sqlite3.connect(native_db.as_uri()+'?mode=ro',uri=True) as db:
+            ids = db.execute('SELECT trajectory_id, cascade_id FROM trajectory_meta').fetchall()
+        assert ids == [(session, session)], 'Expected one native SDK root trajectory for its conversation ID'
         with sqlite3.connect(root/'app/conversation_summaries.db') as db:
             db.execute('CREATE TABLE conversation_summaries(conversation_id TEXT PRIMARY KEY, workspace_uris TEXT, step_count INTEGER, status TEXT, not_fully_idle INTEGER, killed INTEGER)')
             db.execute('INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?)',
@@ -102,7 +109,7 @@ async def run():
         # Each request belongs to a native user turn or its completed tool receipt.
         assert roles == ['user', 'user', 'tool']
         assert requests == [2, 4, 6]
-        print(json.dumps({'host':'google-antigravity','target':'pi','index':'fixture',
+        print(json.dumps({'host':'google-antigravity','sdk':sdk_version,'target':'pi','index':'fixture','sdkRootIdsEqual':True,
                           'providerRequests':requests,'migrationRequests':len(roles)-3,'targetSessions':len(files),
                           'businessTurnRestored':True,'controlTurnOmitted':True,'workspaceBound':True}))
     finally:
