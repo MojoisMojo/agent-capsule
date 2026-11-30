@@ -227,5 +227,224 @@
         "controlTurnExcluded": true
       }
     }
+  },
+  "cleanSurface": {
+    "runtimeSha256": "2e9269f0a4064985f8c01839069dce7d61f1f7664d6f9bdcdb744464446099b6",
+    "sourceHashes": {
+      "benchmark/probes/antigravity-cli.py": "3a20a238bdc3691be7cdb381a86575dd90db31378518c4d0b78eb7da47602c73",
+      "src/caller-selection.ts": "6e3fd3a8ea73163a24c384f4cc7054d7647be2613e7e5ebbd73efc62c60a7827",
+      "src/harnesses/antigravity/caller-effects.ts": "c9c5905852987f5e9c5c8677237ff30f38fa738c5df9856a40d89d5f40ec839d",
+      "src/harnesses/antigravity/caller.ts": "ab14dc9670f9657e3221e75015b2223b91a5acd2aa033b7daec3ab20995d1ff3",
+      "src/harnesses/antigravity/index-db.ts": "92c6c1ccb805df9d79efece86cb3afbc0c6725c940becd1be7d53bb94bc57407",
+      "src/harnesses/antigravity/source.ts": "cb251d89d81bc6b3cd28f5da3e20db85a1cfdee1c115ea81ba18944c8f99325f",
+      "src/harnesses/antigravity/steps.ts": "27f0abb5b7a825144e546f5f14bcc518bca012f6467fceba679398c12375329d",
+      "test/antigravity-source.test.ts": "ecf52f88ebbc6101445c4f4db0b03aa4dfee42b83fba8a3af07993ad614651ac",
+      "test/chat-surface-matrix.test.ts": "a296da929b7a93beb4edee40ee4d901954e5cdff655cdfe9eab5bd11364440d2",
+      "test/regression-corpus/RC-002-codex-ambient-xml-and-file-mentions/native/antigravity.jsonl": "a37085968be35287143e56f5c2a336278c2056451787df31d4096024a9035ebf"
+    },
+    "platforms": {
+      "darwin": {
+        "read": {
+          "receiptSha256": "60c22550bc294cc79be1531839e8aecef6f1c15a8bca748a21ffce3fd9a4bd66",
+          "version": "1.5.20",
+          "case": "read",
+          "provider": "loopback",
+          "nativeTool": "read_file",
+          "toolStatus": "DONE",
+          "closedTurnTitles": [
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            },
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            }
+          ],
+          "nativeReopenReceivedBusinessTurn": true,
+          "providerContentsCounts": [
+            1,
+            4,
+            6
+          ],
+          "fullTranscriptSha256": "386dc73d064f34f3cd50f58fbbdac5d2b40c3b6fc7ee6d3a60eb56234ae40edb",
+          "readFixture": true
+        },
+        "caller": {
+          "receiptSha256": "77975613fde4bb62d29638eea83c04683aa30cb9daa82c3b2689bcb926abcb4a",
+          "version": "1.5.20",
+          "case": "caller",
+          "provider": "loopback",
+          "nativeTool": "run_command",
+          "toolStatus": "DONE",
+          "closedTurnTitles": [
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            },
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            }
+          ],
+          "nativeReopenReceivedBusinessTurn": true,
+          "providerContentsCounts": [
+            1,
+            4,
+            6
+          ],
+          "fullTranscriptSha256": "e5e179b2e6bd702c9d99679988872740e31e391989538b2858384840e2759e7c",
+          "caller": {
+            "cwdIsWorkspace": true,
+            "idsDiffer": true,
+            "nativePairMatches": true,
+            "root": true
+          }
+        },
+        "eject": {
+          "receiptSha256": "92e90f1d952f79dd9792cdcffc95bb41e2bac25a6a37956bb1df8107a803add4",
+          "version": "1.5.20",
+          "case": "eject",
+          "provider": "loopback",
+          "nativeTool": "run_command",
+          "toolStatus": "DONE",
+          "closedTurnTitles": [
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            },
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            }
+          ],
+          "nativeReopenReceivedBusinessTurn": true,
+          "providerContentsCounts": [
+            1,
+            4,
+            6
+          ],
+          "fullTranscriptSha256": "93fe917a6c7be7bdf7fa82f7d7fc77cce5e99a1c9596d6eb59d3a9f967f1eec4",
+          "exactVisiblePiConversation": true,
+          "commandExitZero": true,
+          "registeredPiSessions": 1,
+          "businessTurnInPi": true,
+          "controlTurnExcluded": true
+        }
+      },
+      "linux": {
+        "read": {
+          "receiptSha256": "5e3f03296743a7fad4164f01bdd8e37e1185b601bb8e2866eafdff5f2c3fb85d",
+          "version": "1.5.20",
+          "case": "read",
+          "provider": "loopback",
+          "nativeTool": "read_file",
+          "toolStatus": "DONE",
+          "closedTurnTitles": [
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            },
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            }
+          ],
+          "nativeReopenReceivedBusinessTurn": true,
+          "providerContentsCounts": [
+            1,
+            4,
+            6
+          ],
+          "fullTranscriptSha256": "2f530b7953812172fd342826eecc946094621c875be1cb592148c1a298a409cc",
+          "readFixture": true
+        },
+        "caller": {
+          "receiptSha256": "3974eabba00e20dbe3c68048a3fb3a88f92acc799b868d188233b73d83a84c69",
+          "version": "1.5.20",
+          "case": "caller",
+          "provider": "loopback",
+          "nativeTool": "run_command",
+          "toolStatus": "DONE",
+          "closedTurnTitles": [
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            },
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            }
+          ],
+          "nativeReopenReceivedBusinessTurn": true,
+          "providerContentsCounts": [
+            1,
+            4,
+            6
+          ],
+          "fullTranscriptSha256": "aebd5d167036d2b092552a77f21b69b25ce428730ce1b37d751c254fbe0a1b8f",
+          "caller": {
+            "cwdIsWorkspace": true,
+            "idsDiffer": true,
+            "nativePairMatches": true,
+            "root": true
+          }
+        },
+        "eject": {
+          "receiptSha256": "ff7d9d1303ce734e017a1fdb29ca58592dc4c67b3a65ca7c64466ec94de1a707",
+          "version": "1.5.20",
+          "case": "eject",
+          "provider": "loopback",
+          "nativeTool": "run_command",
+          "toolStatus": "DONE",
+          "closedTurnTitles": [
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            },
+            {
+              "uniqueMatch": true,
+              "ready": true,
+              "exactFirstMessage": true,
+              "exactLastMessage": true
+            }
+          ],
+          "nativeReopenReceivedBusinessTurn": true,
+          "providerContentsCounts": [
+            1,
+            4,
+            6
+          ],
+          "fullTranscriptSha256": "3f6299ec01d15d0fabbe75b0d383bf1096e7262fc7f1170df5432c3dc40e7ae4",
+          "exactVisiblePiConversation": true,
+          "commandExitZero": true,
+          "registeredPiSessions": 1,
+          "businessTurnInPi": true,
+          "controlTurnExcluded": true
+        }
+      }
+    }
   }
 }

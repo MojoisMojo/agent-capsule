@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "asOf": "2026-11-30",
+  "asOf": "2026-12-01",
   "reviewedImplementation": "0d5ad51f49de9db425dfd731269cc128edd300e7",
   "evidence": {
     "replay": {
@@ -161,11 +161,11 @@
     },
     "antigravityCaller": {
       "path": "benchmark/capabilities/antigravity-active-caller.json",
-      "sha256": "1cb0b1580c1fc77851dc4068746a1e7a4749806a0a5b09bc325699c08d0ec899"
+      "sha256": "a2917d224a8f0019ed47a5da33d55360ddce5a9e63efe801391991ce657fb741"
     },
     "antigravityCliCaller": {
       "path": "benchmark/capabilities/antigravity-cli-caller.json",
-      "sha256": "b3f1eb34582034cf9b057dbc732f6ce6fa41e75170820cf83463d852312d0035"
+      "sha256": "d5680d8f1ee355d22d172195a4af7740cf48ce1dc4c66e9d4f7f3ce575a8282f"
     }
   },
   "harnesses": [

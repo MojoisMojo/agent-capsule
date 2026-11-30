@@ -1,6 +1,6 @@
 # Capsule (`agent-capsule`) 迁移能力矩阵
 
-证据日期为 2026-11-30。当前 `agent-capsule-1.0.0.tgz` 双次洁净树构建 SHA-256 为 `a753337c533e766a439ffaa6d260ee34bfa8c2617442a493cad0f870db4b33d4`。1.0.0 双系统 x64 分发实测发行包 SHA-256 为 `b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
+证据日期为 2026-12-01。当前 `agent-capsule-1.0.0.tgz` 双次洁净树构建 SHA-256 为 `a753337c533e766a439ffaa6d260ee34bfa8c2617442a493cad0f870db4b33d4`。1.0.0 双系统 x64 分发实测发行包 SHA-256 为 `b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
 
 每个单元列出实际测过的场景、方向和操作。迁移命令独立统计模型调用；Replay 由脚本生成响应，Live 由外部模型续写。工具续写单元同时检查目标宿主实际执行的调用。
 

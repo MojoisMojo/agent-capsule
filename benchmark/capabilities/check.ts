@@ -146,7 +146,25 @@ export function validateMatrix(matrix: any, root = project) {
   checks(linuxCli.cases.caller.caller,['cwdIsWorkspace','idsDiffer','nativePairMatches','root'],'Linux CLI caller scope');
   checks(linuxCli.cases.eject,['commandExitZero','businessTurnInPi','controlTurnExcluded'],'Linux CLI handoff');
   assert.equal(linuxCli.cases.eject.registeredPiSessions,1);
-  verifySourceHashes(cli.sourceHashes,root);
+  verifySourceHashes(cli.sourceHashes,root,'aa4dfc0fd1bd8b7c8924b20d4eaf4ee0ceaf7b12');
+  const clean=cli.cleanSurface;
+  for(const os of ['darwin','linux']){
+    const results=clean.platforms[os];
+    for(const mode of ['read','caller','eject']){
+      const item=results[mode];
+      assert.deepEqual([item.case,item.version,item.provider],[mode,cli.agyVersion,'loopback']);
+      digest(item.receiptSha256,os+' '+mode);
+      assert.equal(item.closedTurnTitles.length,2);
+      for(const turn of item.closedTurnTitles){
+        checks(turn,['uniqueMatch','ready','exactFirstMessage','exactLastMessage'],'native CLI titles');
+      }
+    }
+    assert.equal(results.read.readFixture,true);
+    checks(results.caller.caller,['cwdIsWorkspace','idsDiffer','nativePairMatches','root'],os+' foreground scope');
+    checks(results.eject,['exactVisiblePiConversation','commandExitZero','controlTurnExcluded'],os+' native Pi dialogue');
+    assert.equal(results.eject.registeredPiSessions,1);
+  }
+  verifySourceHashes(clean.sourceHashes,root);
   for (const section of [...matrix.scenarios, ...matrix.dimensions]) {
     for (const id of section.evidence) assert(matrix.evidence[id], `Unknown evidence ${id}`);
     if (section.status === 'scoped') assert(section.evidence.length, 'Scoped scenario needs evidence');
