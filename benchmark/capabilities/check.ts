@@ -104,7 +104,7 @@ export function validateMatrix(matrix: any, root = project) {
   assert.deepEqual(caller.providerRequests,[2,4,6]);
   assert.equal(caller.targetSessions,1);
   assert.equal(caller.migrationRequests,0);
-  verifySourceHashes(caller.sourceHashes,root);
+  verifySourceHashes(caller.sourceHashes,root,'c2eef2008b97904b94d67d05282e02613da6f03c');
   const cli=reports.antigravityCliCaller;
   assert.deepEqual([cli.profile,cli.agyVersion,cli.os,cli.arch,cli.provider,cli.index],
     ['agy-native-cli-foreground-to-pi-v1','1.5.20','darwin','x64','loopback','official-agy-cli']);
@@ -164,7 +164,7 @@ export function validateMatrix(matrix: any, root = project) {
     checks(results.eject,['exactVisiblePiConversation','commandExitZero','controlTurnExcluded'],os+' native Pi dialogue');
     assert.equal(results.eject.registeredPiSessions,1);
   }
-  verifySourceHashes(clean.sourceHashes,root);
+  verifySourceHashes(clean.sourceHashes,root,'c2eef2008b97904b94d67d05282e02613da6f03c');
   for (const section of [...matrix.scenarios, ...matrix.dimensions]) {
     for (const id of section.evidence) assert(matrix.evidence[id], `Unknown evidence ${id}`);
     if (section.status === 'scoped') assert(section.evidence.length, 'Scoped scenario needs evidence');
