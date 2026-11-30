@@ -15,7 +15,7 @@
 
 <div align="center">
   <h2>With Capsule, You’re Never Tied to One Machine</h2>
-  <p>Your agent goes where you go. Close your laptop, join your friends, and pick up the pipeline from its last checkpoint.</p>
+  <p>Take your agent with you. Close your laptop, join your friends, and pick up the pipeline from its last checkpoint.</p>
   <img src="docs/assets/readme/en/scene-1-mobility.webp" width="920" alt="Yao leaves for barbecue as her dataset pipeline resumes on the server and she checks it from her phone">
 </div>
 
