@@ -39,15 +39,15 @@ test('shipped starters reproduce and attach through a read-only static origin on
     const {stdout}=await command('hub','build','--store',source.root,'--out',hub);
     const catalog=JSON.parse(stdout);
     expect(catalog.refs).toHaveLength(3);
-    expect(readFileSync(join(hub,'index.json'))).toEqual(readFileSync(resolve(import.meta.dir,'../docs/product/hub/index.json')));
+    expect(readFileSync(join(hub,'index.json'))).toEqual(readFileSync(resolve(import.meta.dir,'./fixtures/hub/index.json')));
     origin=await serve(root);
     for(const {name,skill,turns} of workflows) {
       const descriptor=catalog.refs.find((r:{name:string})=>r.name===name);
       const proof=auditShare(source,name);
       expect(proof.findings).toEqual([]);
       const archive='bundles/'+descriptor.sha256+'.capsule';
-      expect(readFileSync(join(hub,archive))).toEqual(readFileSync(resolve(import.meta.dir,'../docs/product/hub',archive)));
-      expect(readFileSync(join(hub,name+'.capsule'))).toEqual(readFileSync(resolve(import.meta.dir,'../docs/product/hub',name+'.capsule')));
+      expect(readFileSync(join(hub,archive))).toEqual(readFileSync(resolve(import.meta.dir,'./fixtures/hub',archive)));
+      expect(readFileSync(join(hub,name+'.capsule'))).toEqual(readFileSync(resolve(import.meta.dir,'./fixtures/hub',name+'.capsule')));
       expect(readFileSync(join(hub,name+'.capsule')).subarray(0,8).equals(Buffer.from('CAPSULE1','ascii'))).toBe(true);
       for(const target of ['pi','dsh','codex','claude']){
         const work=join(root,name+'-'+target);

@@ -1,3 +1,4 @@
+import {benchmarkOption} from '../environment.ts';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -14,7 +15,7 @@ assert(values['work-dir'],'Set --work-dir outside the public repository');
 const root=join(resolve(values['work-dir']),`native-commands-long-${Date.now()}`);
 assert(!inside(project,root));
 mkdirSync(root,{recursive:true});
-const runtimes={pi:process.env.AGENT_GO_PI_RUNTIME,dsh:process.env.AGENT_GO_DSH_RUNTIME};
+const runtimes={pi:benchmarkOption('PI_RUNTIME'),dsh:benchmarkOption('DSH_RUNTIME')};
 assert(runtimes.pi&&runtimes.dsh,'Set both pinned runtime paths');
 const runtimeRevisions=Object.fromEntries(Object.entries(runtimes).map(([harness,path])=>[harness,
   execFileSync('git',['-c','core.fsmonitor=false','-C',path!,'rev-parse','HEAD'],{encoding:'utf8'}).trim()]));

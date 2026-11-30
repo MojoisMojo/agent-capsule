@@ -1,6 +1,6 @@
 # Native log compatibility
 
-Agent Go captures a closed checkpoint. Pi v3, DeepSeek Harness v4 and Codex rollouts each assign different meanings to history updates. The reader keeps recognized extensions in native storage and records the compatibility decision in the receiver's `recovery.json`.
+Agent Capsule captures a closed checkpoint. Pi v3, DeepSeek Harness v4 and Codex rollouts each assign different meanings to history updates. The reader keeps recognized extensions in native storage and records the compatibility decision in the receiver's `recovery.json`.
 
 | Host | Accepted extension tested | Changes that stop publication |
 |---|---|---|
@@ -16,6 +16,6 @@ Codex records its producer version. Pi and DSH logs normally record their format
 
 Two fresh npm installations on x64 selected ARM64 packages for Darwin and Linux with lifecycle scripts disabled. The selected libsql binaries matched the locked prebuilt archives. The Darwin workspace helper contains both x64 and ARM64 machine code. The Linux AArch64 installation ran under QEMU 10.0.13 on a physical x64 host in an srt sandbox. Node 22.3 used the libsql prebuild. Node 24.22.3 and Bun 1.4.4 exposed the node:sqlite interface. All three saved a Codex session, restored its workspace and view for Codex, Pi and DSH, verified the Store, and repaired a deliberately removed loose object from its checked SQLite copy. These are CLI and storage results. Physical ARM host continuation has a separate matrix cell.
 
-The Node 22.3 package installation emits an engine warning from sandbox-runtime 0.0.83, which declares Node 22.12 or newer. The experiments used a separate supported sandbox coordinator. During development Node 22 exposed a difference in the type returned for a SQLite BLOB. The corrected reader accepts both a typed byte view and an ArrayBuffer, hashes each part, and verifies the complete object before replacing a loose copy. An older QEMU 6.2 run of Bun exited with a segmentation fault. The complete Bun result above uses QEMU 10.0.13.
+In this earlier release, the Node 22.3 package installation emitted an engine warning from sandbox-runtime 0.0.83, which declares Node 22.12 or newer. The experiments used a separate supported sandbox coordinator. During development Node 22 exposed a difference in the type returned for a SQLite BLOB. The corrected reader accepts both a typed byte view and an ArrayBuffer, hashes each part, and verifies the complete object before replacing a loose copy. An older QEMU 6.2 run of Bun exited with a segmentation fault. The complete Bun result above uses QEMU 10.0.13.
 
 [Capability matrix](../MIGRATION-MATRIX.md) · [Checks, source hashes, archive and runtime identities](../../benchmark/capabilities/schema-platform.json)

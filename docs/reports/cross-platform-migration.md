@@ -2,21 +2,21 @@
 
 ## 产品、迁移机制和验收对象
 
-Agent Go 是会话态 agent 的保存、恢复、派生和同步工具。底层 agent migration 捕获原生会话、当前模型视图、工作区和选定资源，目标 runtime 继续对话并执行工具。`agent-go` 提供 `save`、`load`、`fork`、`sync`、`migrate`，既有 `agenti` 入口和镜像 v1 保持兼容。本文把设备路径变化和 Harness 数据模型变化放进同一个恢复过程讨论。[公开实现](../../src/index.ts) · [CLI](../../src/cli.ts)
+Agent Capsule 是会话态 agent 的保存、恢复、派生和同步工具。底层 agent migration 捕获原生会话、当前模型视图、工作区和选定资源，目标 runtime 继续对话并执行工具。`cap` 提供 `save`、`load`、`fork`、`sync`、`migrate`，支持镜像 v1。本文把设备路径变化和 Harness 数据模型变化放进同一个恢复过程讨论。[公开实现](../../src/index.ts) · [CLI](../../src/cli.ts)
 
-![Agent Go 的内容寻址镜像、原生恢复与跨 Harness 导入](assets/cross-platform.png)
+![Agent Capsule 的内容寻址镜像、原生恢复与跨 Harness 导入](assets/cross-platform.png)
 
 迁移成功的检查点是目标发起下一轮请求并执行工具。同构测试比较完整 HTTP payload，在 workspace/resources 根路径映射后要求相等。异构测试验证有效历史的确定性转换、目标正常组装请求、工具调用配对和任务继续执行。推理发生在恢复后的业务运行阶段，迁移命令本身执行本地文件和对象操作。[同构与异构测试](../../test/integration.test.ts) · [运行时 fixture](../../test/runtime-runner.ts)
 
 ## 安装与用户交接入口
 
-Pi扩展和DSH bundle都随包提供预构建迁移引擎，用户从各自原生包管理入口安装，在会话里使用`/go save`、`load`、`fork`、`sync`与`migrate`。接收端的`/go load`按自身harness导入镜像，`migrate --target`可准备指定harness的原生文件。对象库通过共享目录或文件传输工具传递，接收端使用自己的模型账户和全局扩展配置。Pi直接切换恢复的会话，DSH在Sessions提供新会话供用户选择。[原生安装说明](../../README.zh-CN.md) · [Pi扩展](../../integrations/pi/README.md) · [DSH插件](../../integrations/dsh/README.md)
+Pi扩展和DSH bundle都随包提供预构建迁移引擎，用户从各自原生包管理入口安装，在会话里使用`/cap save`、`load`、`fork`、`sync`与`migrate`。接收端的`/cap load`按自身harness导入镜像，`migrate --target`可准备指定harness的原生文件。对象库通过共享目录或文件传输工具传递，接收端使用自己的模型账户和全局扩展配置。Pi直接切换恢复的会话，DSH在Sessions提供新会话供用户选择。[原生安装说明](../../README.zh-CN.md) · [Pi扩展](../../integrations/pi/README.md) · [DSH插件](../../integrations/dsh/README.md)
 
 ## 从真实状态选择镜像格式
 
-Pi 的 v3 JSONL 用 `parentId` 建立会话树，DSH 的 v4 JSONL 用 surface 表达当前有效历史。两者都有追加日志、压缩后仍保留的原始记录、少量改变的工作文件，以及目标继续读取的项目资源。Agent Go 选择 SHA-256 内容寻址对象库，分别表示 native segments、view messages、文件 chunks 和目录 trees。[Pi SessionManager](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/session-manager.ts) · [DSH Session](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/core/session/src/index.ts)
+Pi 的 v3 JSONL 用 `parentId` 建立会话树，DSH 的 v4 JSONL 用 surface 表达当前有效历史。两者都有追加日志、压缩后仍保留的原始记录、少量改变的工作文件，以及目标继续读取的项目资源。Agent Capsule 选择 SHA-256 内容寻址对象库，分别表示 native segments、view messages、文件 chunks 和目录 trees。[Pi SessionManager](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/session-manager.ts) · [DSH Session](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/core/session/src/index.ts)
 
-| 方案 | 对 agent 状态的作用 | Agent Go 的取舍 |
+| 方案 | 对 agent 状态的作用 | Agent Capsule 的取舍 |
 | --- | --- | --- |
 | Tar 分层 | 一次封装和单文件传递方便 | 高频追加历史按独立对象复用 |
 | Git 对象模型 | 内容寻址、目录树和 parent 关系成熟 | 复用 CAS 思路，以 agent image 定义对象关系 |
@@ -104,15 +104,15 @@ DSH 的 backend 路径按目标 cwd 重新计算 `projectKey` 和编码后的 se
 
 ### Pi → DSH
 
-Pi 投影提供有效历史与 `effectiveSystem`。Agent Go 将系统更新折叠为当前文本，把 Pi `toolCall.arguments` 对象编码为 DSH JSON 字符串，将 thinking 文本映射为 reasoning，并构造 turn/step/tool 生命周期。每个 tool result 必须匹配 pending call，全部完成后关闭 step，最后关闭 turn。[转换代码](../../src/convert-stream.ts)
+Pi 投影提供有效历史与 `effectiveSystem`。Agent Capsule 将系统更新折叠为当前文本，把 Pi `toolCall.arguments` 对象编码为 DSH JSON 字符串，将 thinking 文本映射为 reasoning，并构造 turn/step/tool 生命周期。每个 tool result 必须匹配 pending call，全部完成后关闭 step，最后关闭 turn。[转换代码](../../src/convert-stream.ts)
 
-`piReplayState()` 同时将源 assistant 的 provider-native metadata 投影到 DSH `source.replayState`，使用官方 `pi-ai` v2 envelope。response 层携带已有 API、provider/model、stop reason、response identity 和 thinking effort，blocks 层与正文索引对齐，保留已有 text/thinking/thought signature、namespace 和 redacted 标记。DSH adapter 验证 envelope 后重组 Pi assistant。[Agent Go 投影](../../src/convert-stream.ts) · [DSH envelope 契约](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
+`piReplayState()` 同时将源 assistant 的 provider-native metadata 投影到 DSH `source.replayState`，使用官方 `pi-ai` v2 envelope。response 层携带已有 API、provider/model、stop reason、response identity 和 thinking effort，blocks 层与正文索引对齐，保留已有 text/thinking/thought signature、namespace 和 redacted 标记。DSH adapter 验证 envelope 后重组 Pi assistant。[Agent Capsule 投影](../../src/convert-stream.ts) · [DSH envelope 契约](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
 
 这一层关系直接影响请求等价性。DSH 在没有可用 replay state 时，将历史 API 标记为 `dsh-foreign`，因此正文中保留的 reasoning 会经过 provider-neutral 序列化。严格检查最终 HTTP 中的 `reasoning_content` 能发现这种变化，并推动 content 与 native metadata 一起迁移。源签名沿用已有值，目标 adapter/provider 校验 replay 适用性，prefix-bound 协议还要执行自己的上下文散列规则。[DSH 历史重建](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts#L165) · [Prefix binding](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/prefix-binding.ts)
 
 ### DSH → Pi
 
-DSH 通过 upstream `deriveMessages()`、`toolHistory()` 和 `toPiContext()` 提供 Pi 风格消息。Agent Go 创建 v3 header，再按顺序生成带 `id/parentId` 的 message entries，补齐 assistant 的 usage、stopReason、api/provider/model 等元数据。目标 Pi 使用自己的 SessionManager 和 AgentSession 继续组装请求。[Worker](../../src/worker.ts) · [Pi 导入](../../src/convert-stream.ts)
+DSH 通过 upstream `deriveMessages()`、`toolHistory()` 和 `toPiContext()` 提供 Pi 风格消息。Agent Capsule 创建 v3 header，再按顺序生成带 `id/parentId` 的 message entries，补齐 assistant 的 usage、stopReason、api/provider/model 等元数据。目标 Pi 使用自己的 SessionManager 和 AgentSession 继续组装请求。[Worker](../../src/worker.ts) · [Pi 导入](../../src/convert-stream.ts)
 
 ### 历史与目标执行环境的衔接
 
@@ -142,7 +142,7 @@ DSH 通过 upstream `deriveMessages()`、`toolHistory()` 和 `toPiContext()` 提
 
 ## Context-Bench 的业务轨迹验证
 
-Agent Go 的二十题基准从固定 Letta Context-Bench 题库选出难度两端，在 Pi → Pi、DSH → DSH、Pi → DSH、DSH → Pi 四条路径复用同一任务。每个源会话先执行调查 turn，实际读取数据并写 `notes.txt`，在答案文件产生前建立 checkpoint。随后分别继续源会话和迁移后的目标会话，独立记录任务答案。[基准入口](../../benchmark/README.md) · [运行器](../../benchmark/run.ts)
+Agent Capsule 的二十题基准从固定 Letta Context-Bench 题库选出难度两端，在 Pi → Pi、DSH → DSH、Pi → DSH、DSH → Pi 四条路径复用同一任务。每个源会话先执行调查 turn，实际读取数据并写 `notes.txt`，在答案文件产生前建立 checkpoint。随后分别继续源会话和迁移后的目标会话，独立记录任务答案。[基准入口](../../benchmark/README.md) · [运行器](../../benchmark/run.ts)
 
 同构路径比较迁移后第一轮完整 HTTP payload，deterministic replay 模式还比较完整续写请求序列。异构路径对全部 user/assistant/tool 消息提取 role、content、`reasoning_content`、tool result ID，以及解析后的 tool call 参数，在目标请求中检查源业务轨迹按原顺序保留。同时校验原始数据文件散列和目标工具写入，确保历史、环境和可执行能力都进入验证。[严格轨迹比较](../../benchmark/run.ts)
 
@@ -150,12 +150,12 @@ Live 模式由真实模型在源和目标继续任务，任务准确率使用答
 
 2026-11-15 的严格 replay 与 live 矩阵各有 80/80 条迁移检查通过。原地续写答案精确匹配为 34/40，恢复后为 71/80。题048达到最初24次请求预算后，以128次预算完整重跑一次，原尝试及新实现 revision 一并保留。最终实现还通过36项回归、130个断言及TypeScript检查。[Replay结果](../../benchmark/results/replay.json) · [Live结果](../../benchmark/results/live.json) · [选择、评分与重跑规则](../../benchmark/README.md)
 
-## 运行 Agent Go
+## 运行 Agent Capsule
 
 一个命令完成捕获、缺失对象传输和目标原生导入。目标存储及恢复目录可以位于另一设备提供的挂载目录中。
 
 ```sh
-bun run agent-go migrate \
+bun run cap migrate \
   --harness pi --runtime /path/to/pi \
   --session /path/to/session.jsonl \
   --workspace /path/to/project --resources /path/to/resources \
@@ -166,7 +166,7 @@ bun run agent-go migrate \
 持续同步按已落盘 checkpoint 建立版本，命名 ref 供目标选择最新镜像。
 
 ```sh
-bun run agent-go sync \
+bun run cap sync \
   --harness pi --runtime /path/to/pi \
   --session /path/to/session.jsonl --workspace /path/to/project \
   --resources /path/to/resources \

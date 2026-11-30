@@ -12,9 +12,12 @@ const files=readdirSync(join(root,'test')).filter(name=>name.endsWith('.test.ts'
 const directory=realpathSync(mkdtempSync(join(tmpdir(),'agent-go-suite-')));
 const env:Record<string,string>={AGENT_GO_TEST_TMP:directory};
 const runtimes:string[]=[];
-for(const name of ['AGENT_GO_PI_RUNTIME','AGENT_GO_DSH_RUNTIME','AGENT_GO_NODE24'])if(process.env[name]){
-  env[name]=resolve(process.env[name]!);
-  runtimes.push(env[name]);
+for (const key of ['PI_RUNTIME','DSH_RUNTIME','NODE24']) {
+  const path = process.env['CAPSULE_'+key] ?? process.env['AGENT_GO_'+key];
+  if (!path) continue;
+  const resolved = resolve(path);
+  env['CAPSULE_'+key] = env['AGENT_GO_'+key] = resolved;
+  runtimes.push(resolved);
 }
 const nodeExecutable=env.AGENT_GO_NODE24??Bun.which('node');
 const toolDirs:string[]=[];

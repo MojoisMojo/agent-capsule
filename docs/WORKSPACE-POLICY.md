@@ -14,7 +14,7 @@ An external symbolic link is omitted by default, including links that escape thr
 
 ## Configuration
 
-`.capsuleignore` (with legacy `.agentgoignore` honored as fallback) is a line-based omit list. Blank lines and lines beginning with `#` are ignored. A leading `!` declares keep. `.capsule-policy.json` (with legacy `.agentgo-policy.json` honored as fallback) adds the four actions and their metadata.
+`.capsuleignore` is a line-based omit list. Blank lines and lines beginning with `#` are ignored. A leading `!` declares keep. `.capsule-policy.json` adds the four actions and their metadata.
 
 ```json
 {

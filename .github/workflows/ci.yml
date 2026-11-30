@@ -23,4 +23,5 @@ jobs:
             "$PWD/test/core.test.ts" "$PWD/test/capsule-rebrand.test.ts" "$PWD/test/session-discovery.test.ts" \
             "$PWD/test/schema-drift.test.ts" "$PWD/test/four-harness-evidence.test.ts" \
             "$PWD/test/readme.test.ts" "$PWD/test/static-hub.test.ts"
+      - run: bun scripts/check-public-docs.ts
       - run: bun scripts/check-public-paths.ts

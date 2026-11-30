@@ -1,3 +1,4 @@
+import {benchmarkOption} from '../environment.ts';
 import {claudePlan,codingTools} from './claude-runtime.ts';
 import {messagesEvents,validateReplayHistory} from './messages-provider.ts';
 import {codexPlan} from './codex-runtime.ts';
@@ -20,14 +21,14 @@ assert(values.mode==='replay'||values.mode==='live','Select replay or live');
 assert(values['work-dir'],'--work-dir is required');
 const work=resolve(values['work-dir']);
 assert(!inside(project,work),'Scratch belongs outside the public project');
-const runtimes={pi:process.env.AGENT_GO_PI_RUNTIME,dsh:process.env.AGENT_GO_DSH_RUNTIME};
+const runtimes={pi:benchmarkOption('PI_RUNTIME'),dsh:benchmarkOption('DSH_RUNTIME')};
 assert(runtimes.pi&&runtimes.dsh,'Set both pinned runtime paths');
 const four=!!values['with-claude'];
 const all=four||!!values['with-codex'];
-const claude=process.env.AGENT_GO_CLAUDE_BINARY;
-if(four){assert(claude&&existsSync(claude),'Set AGENT_GO_CLAUDE_BINARY');}
-const codex=process.env.AGENT_GO_CODEX_BINARY;
-if(all)assert(codex&&existsSync(codex),'Set AGENT_GO_CODEX_BINARY to the pinned binary');
+const claude=benchmarkOption('CLAUDE_BINARY');
+if(four){assert(claude&&existsSync(claude),'Set CAPSULE_CLAUDE_BINARY');}
+const codex=benchmarkOption('CODEX_BINARY');
+if(all)assert(codex&&existsSync(codex),'Set CAPSULE_CODEX_BINARY to the pinned binary');
 const hosts:Array<'pi'|'dsh'|'codex'|'claude'>=four?['claude','codex','pi','dsh']:all?['pi','dsh','codex']:['pi','dsh'];
 const runtimePath=(h:typeof hosts[number])=>resolve(h==='claude'?claude!:h==='codex'?codex!:runtimes[h]!);
 const mode=values.mode;
@@ -35,15 +36,15 @@ const mode=values.mode;
 // real native source checkpoint for a paid continuation on another host.
 const targetsAvailable=hosts.filter(h=>mode==='replay'||h!=='claude');
 let externalRequests=0;
-const key=process.env.AGENT_GO_API_KEY;
-if(mode==='live')assert(key,'Live coordinator requires AGENT_GO_API_KEY in its environment');
+const key=benchmarkOption('API_KEY');
+if(mode==='live')assert(key,'Live coordinator requires CAPSULE_API_KEY in its environment');
 const selected=values.case?codingCases.filter(item=>item.id===values.case):codingCases;
 assert(selected.length,'Unknown case');
 const runId=`native-${mode}-${Date.now()}-${randomUUID().slice(0,8)}`;
 const root=join(work,runId);
 mkdirSync(root,{recursive:true});
 const output=resolve(values.output??join(root,'report.json'));
-const model=mode==='live'?(process.env.AGENT_GO_MODEL??'deepseek-flash'):'scripted-native-provider';
+const model=mode==='live'?(benchmarkOption('MODEL')??'deepseek-flash'):'scripted-native-provider';
 const hash=(file:string)=>createHash('sha256').update(readFileSync(file)).digest('hex');
 const sourceFiles=()=>[...readdirSync(join(project,'src')).filter(file=>file.endsWith('.ts')).map(file=>'src/'+file),
   ...readdirSync(import.meta.dir).filter(file=>file.endsWith('.ts')).map(file=>'benchmark/native-coding/'+file)].sort();

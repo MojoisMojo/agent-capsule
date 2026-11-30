@@ -490,9 +490,9 @@ console.log(JSON.stringify({ registeredCommands: ['/capsule', '/cap', '/go'], co
   console.log('5/7 Verified 16/16 physical darwin-arm64 4-harness native coding routes inside srt');
 
   // =========================================================================
-  // 6. Capsule Hub 12/12 Attachments + x64 <-> arm64 Interoperability Proof
+  // 6. archive fixture 12/12 Attachments + x64 <-> arm64 Interoperability Proof
   // =========================================================================
-  const hubDir = join(project, 'docs/product');
+  const hubDir = join(project, 'test/fixtures');
   const hubIndex = JSON.parse(readFileSync(join(hubDir, 'hub/index.json'), 'utf8'));
   const x64HubIndex = JSON.parse(execFileSync('git', ['-C', project, 'show', `${sprintRevision}:docs/product/hub/index.json`], { encoding: 'utf8' }));
   const hubWork = join(scratch, 'hub-interop');
@@ -610,7 +610,7 @@ console.log(JSON.stringify({ registeredCommands: ['/capsule', '/cap', '/go'], co
     staticServer.close();
     rmSync(hubWork, { recursive: true, force: true });
   }
-  console.log('6/7 Verified 12/12 Capsule Hub opens and x64 <-> arm64 Merkle interoperability');
+  console.log('6/7 Verified 12/12 archive fixture opens and x64 <-> arm64 Merkle interoperability');
 
   // =========================================================================
   // 7. Apple Silicon 1 GiB Hot Stat-Cache Benchmark inside srt (Immediate Cleanup!)
@@ -793,7 +793,7 @@ try {
       'scripts/build-cli.ts',
       'scripts/build-capture.ts',
       'bun.lock',
-      'docs/product/hub',
+      'test/fixtures/hub',
     ]),
     standaloneInstalls,
     nativePlugins,

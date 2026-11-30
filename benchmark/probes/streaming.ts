@@ -1,3 +1,4 @@
+import {benchmarkOption} from '../environment.ts';
 import assert from 'node:assert/strict';
 import {mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -8,8 +9,9 @@ import {inside} from '../../src/paths.ts';
 
 const project=resolve(import.meta.dir,'../..');
 const {values}=parseArgs({options:{'work-dir':{type:'string'},output:{type:'string'}}});
-if(!values['work-dir']||!process.env.AGENT_GO_PI_RUNTIME)throw new Error('Set --work-dir outside the project and AGENT_GO_PI_RUNTIME');
-const runtime=resolve(process.env.AGENT_GO_PI_RUNTIME);
+const piSource = benchmarkOption('PI_RUNTIME');
+if(!values['work-dir']||!piSource)throw new Error('Set --work-dir outside the project and CAPSULE_PI_RUNTIME');
+const runtime=resolve(piSource);
 const root=join(resolve(values['work-dir']),`agent-go-pressure-${Date.now()}`);
 if(inside(project,root))throw new Error('Pressure fixtures belong outside the project Git directory');
 mkdirSync(root,{recursive:true});

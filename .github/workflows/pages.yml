@@ -1,9 +1,9 @@
-name: Publish Capsule Hub on Pages
+name: Publish Agent Capsule recordings
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['docs/**', 'examples/starter-agents/**', 'scripts/build-starter-hub.ts', '.github/workflows/pages.yml']
+    paths: ['docs/index.html', 'docs/assets/demos/**', '.github/workflows/pages.yml']
 permissions:
   contents: read
 concurrency:
@@ -14,16 +14,11 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - name: Rebuild and compare every audited static file
+      - name: Stage the public recordings
         run: |
-          mkdir "$RUNNER_TEMP/site"
-          cp -R docs/. "$RUNNER_TEMP/site/"
-          bun scripts/sandbox-test.ts --write "$RUNNER_TEMP/site" -- "$(command -v bun)" "$PWD/scripts/build-starter-hub.ts" "$RUNNER_TEMP/site/product/hub"
-          diff -r docs/product/hub "$RUNNER_TEMP/site/product/hub"
+          mkdir -p "$RUNNER_TEMP/site/assets/demos"
+          cp docs/.nojekyll docs/index.html "$RUNNER_TEMP/site/"
+          cp docs/assets/demos/*.svg docs/assets/demos/transcript.html docs/assets/demos/capsule-recordings.json "$RUNNER_TEMP/site/assets/demos/"
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: ${{ runner.temp }}/site

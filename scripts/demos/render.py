@@ -162,7 +162,7 @@ def transcript(data):
     s = [
         '# Terminal recordings',
         '',
-        'The 30-second loops use native tool calls and selected CLI JSON fields. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Capsule launch recordings](capsule-recordings.json) · [Original recordings](recordings.json) · [Quota and warm-path recordings](sprint-recordings.json)',
+        'The 30-second loops use native tool calls and selected CLI JSON fields. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Capsule launch recordings](capsule-recordings.json)',
     ]
     for d in data:
         s += ['', f"## {d['name']}", '', d['caption'], '']
@@ -191,7 +191,7 @@ a{color:var(--accent)}h1,h2,h3{line-height:1.18}h1{font-size:clamp(2.1rem,7vw,3.
 """
     out = [
         '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Terminal transcripts · Capsule</title><style>' + style + '</style><main>',
-        '<a href="../../product/">Capsule</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Loop timings are edited for playback. Process wall times include CLI startup.</p>',
+        '<a href="../../index.html">Agent Capsule</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Loop timings are edited for playback. Process wall times include CLI startup.</p>',
         '<nav aria-label="Recordings">' + ''.join(f'<a href="#{esc(d["anchor"])}">{esc(d["name"])}</a>' for d in data) + '</nav>',
     ]
     for d in data:
@@ -204,23 +204,15 @@ a{color:var(--accent)}h1,h2,h3{line-height:1.18}h1{font-size:clamp(2.1rem,7vw,3.
                 '<p>' + esc(s['metric'] + ' · ' + s['detail']) + '</p>',
             ]
         out += ['</section>']
-    return '\n'.join(out + ['<p><a href="capsule-recordings.json">Capsule launch receipts</a> · <a href="recordings.json">Original receipts</a> · <a href="sprint-recordings.json">Quota and warm-path receipts</a></p></main></html>']) + '\n'
+    return '\n'.join(out + ['<p><a href="capsule-recordings.json">Capsule launch receipts</a></p></main></html>']) + '\n'
 
 
 if __name__ == '__main__':
-    legacy = json.loads((ASSETS / 'recordings.json').read_text()) + json.loads((ASSETS / 'sprint-recordings.json').read_text())
-    capsule_file = ASSETS / 'capsule-recordings.json'
-    capsule = json.loads(capsule_file.read_text()) if capsule_file.exists() else []
-    for demo in legacy + capsule:
+    recordings = json.loads((ASSETS / 'capsule-recordings.json').read_text())
+    for demo in recordings:
         image = svg(demo)
         assert len(image.encode()) < 300_000
         (ASSETS / demo['file']).write_text(image)
         (ASSETS / demo['file'].replace('.svg', '-compact.svg')).write_text(svg(demo, True))
-    seen = set()
-    ordered = []
-    for demo in capsule + legacy:
-        if demo['file'] not in seen:
-            seen.add(demo['file'])
-            ordered.append(demo)
-    (ASSETS / 'README.md').write_text(transcript(ordered))
-    (ASSETS / 'transcript.html').write_text(html_transcript(ordered))
+    (ASSETS / 'README.md').write_text(transcript(recordings))
+    (ASSETS / 'transcript.html').write_text(html_transcript(recordings))

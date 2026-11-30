@@ -4,8 +4,8 @@
 *{box-sizing:border-box}body{max-width:800px;margin:0 auto;padding:36px 20px 80px;font:16px/1.55 Inter,-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--fg)}
 a{color:var(--accent)}h1,h2,h3{line-height:1.18}h1{font-size:clamp(2.1rem,7vw,3.5rem);margin:.5em 0}h2{margin:2em 0 .5em;font-size:1.8rem}h3{font-size:1.13rem;margin:1.6em 0 .6em}p{color:var(--muted)}pre{background:var(--panel);border:1px solid var(--rule);padding:13px 16px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}code{font:14px/1.5 'JetBrains Mono',SFMono-Regular,Menlo,monospace}nav{display:flex;flex-wrap:wrap;gap:1em}a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 </style><main>
-<a href="../../product/">Capsule</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Loop timings are edited for playback. Process wall times include CLI startup.</p>
-<nav aria-label="Recordings"><a href="#capsule-hero-relay">4-Harness emergency relay</a><a href="#capsule-hot-sync">1 GiB sub-second hot sync</a><a href="#capsule-mentor-distill">Mentor .capsule distillation</a><a href="#cross-device-sync">Cross-device sync</a><a href="#mentor-distillation">Mentor distillation</a><a href="#claude-quota-failover">Claude quota failover</a><a href="#warm-incremental-push">Warm incremental push</a></nav>
+<a href="../../index.html">Agent Capsule</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Loop timings are edited for playback. Process wall times include CLI startup.</p>
+<nav aria-label="Recordings"><a href="#capsule-hero-relay">4-Harness emergency relay</a><a href="#capsule-hot-sync">1 GiB sub-second hot sync</a><a href="#capsule-mentor-distill">Mentor .capsule distillation</a></nav>
 <section id="capsule-hero-relay"><h2>4-Harness emergency relay</h2><p>A Claude Code session hits HTTP 429 mid-task with dirty Git edits. cap eject hands the unanswered request and worktree to Codex CLI, Pi, and DeepSeek Harness with 0 LLM tokens.</p>
 <h3>Rate limit hits mid-task</h3>
 <pre><code>HTTP 429: Rate limit exceeded
@@ -70,83 +70,4 @@ review.capsule · magic CAPSULE1</code></pre>
 AGENTS.md · .agents/skills/citations</code></pre>
 <p>0 LLM tokens · paper.tex intact · warm taste ready</p>
 </section>
-<section id="cross-device-sync"><h2>Cross-device sync</h2><p>One GiB of deterministic high-entropy data, one edited source line, and 256 → 258 synthetic Pi turns. The macOS push used a loopback registry. Linux pulled its objects over an SSH-forwarded HTTP connection and executed native Pi read. The delta push sent 38,807 object bytes and 93,620 control bytes (132,427 HTTP request-body bytes).</p>
-<h3>Push the first 256 turns</h3>
-<pre><code>agent-go push base --store cas --to &quot;$REGISTRY&quot;
-&quot;transferredBytes&quot;: 1074093737
-&quot;transferredObjects&quot;: 1383</code></pre>
-<p>1 GiB dataset · macOS loopback HTTP registry · initial push</p>
-<h3>Change one line and add two turns</h3>
-<pre><code>agent-go push head --store cas --to &quot;$REGISTRY&quot;
-&quot;transferredBytes&quot;: 38807
-&quot;transferredObjects&quot;: 9</code></pre>
-<p>13,851 ms · macOS push · 854/854 large-file chunks reused</p>
-<h3>Push the same head again</h3>
-<pre><code>agent-go push head --store cas --to &quot;$REGISTRY&quot;
-&quot;transferredBytes&quot;: 0
-&quot;transferredObjects&quot;: 0</code></pre>
-<p>0 object bytes · idempotent repeat · HTTP control traffic remains</p>
-<h3>Pull the two-turn update</h3>
-<pre><code>agent-go pull head --from &quot;$REGISTRY&quot; --store cas
-&quot;transferredBytes&quot;: 38807
-&quot;transferredObjects&quot;: 9</code></pre>
-<p>38,807 B · CAS object bodies · SSH-forwarded HTTP</p>
-<h3>Resume in the restored worktree</h3>
-<pre><code>agent-go load head --store cas --into desk --target pi
-&quot;path&quot;: &quot;retry.ts&quot;
-export const retryLimit = 3;</code></pre>
-<p>258 turns · Pi native read · restored source file</p>
-</section>
-<section id="mentor-distillation"><h2>Mentor distillation</h2><p>Two teaching turns survive. The private draft and the third turn are excluded. A second native Pi attach verifies the skill and both rules in its next request.</p>
-<h3>Save the writing session</h3>
-<pre><code>/go save mentor --store ../cas --resources ../captured</code></pre>
-<p>3 turns · two teaching turns + one private note</p>
-<h3>Keep the two teaching turns</h3>
-<pre><code>agent-go distill mentor --workspace-mode skeleton --turns 1-2 --store cas --ref style
-&quot;sourceTurns&quot;: 3
-&quot;selectedTurns&quot;: [1, 2]</code></pre>
-<p>2 of 3 turns · skeleton workspace · private draft excluded</p>
-<h3>Scan the template before sharing</h3>
-<pre><code>agent-go audit-share style --store cas --deny-terms deny.txt
-&quot;passed&quot;: true
-&quot;scannedObjects&quot;: 18
-&quot;findings&quot;: []</code></pre>
-<p>0 findings · built-in checks + private-draft deny term</p>
-<h3>Attach to an existing manuscript</h3>
-<pre><code>agent-go load style --store cas --attach ./my-paper --target pi --into receipt
-&quot;harness&quot;: &quot;pi&quot;
-AGENTS.md
-.agents/skills/citations</code></pre>
-<p>22 B preserved · student_paper.tex · identical SHA-256</p>
-</section>
-<section id="claude-quota-failover"><h2>Claude quota failover</h2><p>A native Claude Code session is interrupted by a scripted 429. Codex and DSH each resume independently from the same pending request. Paths are shown as shell variables.</p>
-<h3>One change still pending</h3>
-<pre><code>Update part A
-Update part B and test the combined result</code></pre>
-<p>1 complete / 1 pending · Official CLI · scripted Messages</p>
-<h3>The next turn hits quota</h3>
-<pre><code>HTTP 429
-Fixture quota exhausted</code></pre>
-<p>Exit status 1 · Unanswered request persisted</p>
-<h3>Resume the pending fix</h3>
-<pre><code>agent-go migrate --to codex --into &quot;$OUT&quot; --store &quot;$STORE&quot;</code></pre>
-<p>0 migration requests · Native shell · fixture tests pass</p>
-<h3>Resume the pending fix</h3>
-<pre><code>agent-go migrate --to dsh --into &quot;$OUT&quot; --store &quot;$STORE&quot;</code></pre>
-<p>0 migration requests · Native shell · fixture tests pass</p>
-</section>
-<section id="warm-incremental-push"><h2>Warm incremental push</h2><p>One macOS x64 loopback measurement per condition. A 1 GiB random file, 5,000 small files and 256 turns. Wall time includes save and push. Variables replace local paths and the ephemeral loopback port.</p>
-<h3>Capture the first checkpoint</h3>
-<pre><code>agent-go save gate --store &quot;$STORE&quot;
-agent-go push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;</code></pre>
-<p>90.29 s · 1,077,496,773 B in object bodies</p>
-<h3>Repeat without edits</h3>
-<pre><code>agent-go save gate --store &quot;$STORE&quot;
-agent-go push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;</code></pre>
-<p>293.04 ms · 0 B in object bodies</p>
-<h3>Change one small file</h3>
-<pre><code>agent-go save gate --store &quot;$STORE&quot;
-agent-go push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;</code></pre>
-<p>763.26 ms · 57,802 B in object bodies</p>
-</section>
-<p><a href="capsule-recordings.json">Capsule launch receipts</a> · <a href="recordings.json">Original receipts</a> · <a href="sprint-recordings.json">Quota and warm-path receipts</a></p></main></html>
+<p><a href="capsule-recordings.json">Capsule launch receipts</a></p></main></html>

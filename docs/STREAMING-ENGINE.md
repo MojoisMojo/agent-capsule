@@ -1,6 +1,6 @@
 # Streaming images and workspace recovery
 
-Agent Go captures file payloads through 64KiB descriptor reads and deterministic content-defined chunks. Session workers write private disk spools and return a small descriptor. Image format v1 keeps its ordered chunk and message object IDs.
+Agent Capsule captures file payloads through 64KiB descriptor reads and deterministic content-defined chunks. Session workers write private disk spools and return a small descriptor. Image format v1 keeps its ordered chunk and message object IDs.
 
 ## File pipeline
 
@@ -33,23 +33,23 @@ New disk captures admit individual records and accumulated header/model state up
 
 Cross-harness built-in tool rewriting runs in that same spool pipeline. It retains unresolved call correspondence, rewrites each argument/result pair, folds the selected branch's Todo state and emits closed target lifecycles. The sanitized original native log remains in `source-native.jsonl`; `recovery.json` carries per-action changes and the handoff. Existing JSON property order is retained. [Dialect contracts](BUILTIN-TOOL-DIALECTS.md)
 
-The native `/go` boundary includes SDK-owned memory: Pi retains SessionManager entries and materialized effective-context arrays; DSH retains immutable events and surface indexes and accepts an event array when creating an Agent. Agent Go reuses those snapshots and streams record bodies into CAS rather than serializing or cloning another complete history. On a newly imported DSH session without a request header, public model preparation and prompt/tool assembly establish a closed local checkpoint without inference. The imported conversation can be saved immediately. [Installed-command and combined coding probes](../benchmark/native-coding/README.md)
+The native `/cap` boundary includes SDK-owned memory: Pi retains SessionManager entries and materialized effective-context arrays; DSH retains immutable events and surface indexes and accepts an event array when creating an Agent. Agent Capsule reuses those snapshots and streams record bodies into CAS rather than serializing or cloning another complete history. On a newly imported DSH session without a request header, public model preparation and prompt/tool assembly establish a closed local checkpoint without inference. The imported conversation can be saved immediately. [Installed-command and combined coding probes](../benchmark/native-coding/README.md)
 
 Git metadata and object files use the separate Git snapshot plane. Large `.git/objects/pack/*.pack` files pass through the same 64KiB descriptor reads and Gear CDC as workspace file payloads. The pack probe separately checks Git HEAD, staged/worktree differences and `git fsck` after recovery.
 
 ## Workspace decisions
 
-Workspace `.agentgoignore` and `.agentgo-policy.json` define `keep`, `rebuild`, `reference` and `omit`. Each manifest entry records rule provenance, reason and allocation. Resources retain their own selection rules. Inaccessible omitted subtrees carry `allocationIncomplete`, and their byte totals cover the measured portion. Git state uses a separate snapshot plane, with explicit `.git` omission available. [Policy configuration](WORKSPACE-POLICY.md)
+Workspace `.capsuleignore` and `.capsule-policy.json` define `keep`, `rebuild`, `reference` and `omit`. Each manifest entry records rule provenance, reason and allocation. Resources retain their own selection rules. Inaccessible omitted subtrees carry `allocationIncomplete`, and their byte totals cover the measured portion. Git state uses a separate snapshot plane, with explicit `.git` omission available. [Policy configuration](WORKSPACE-POLICY.md)
 
 ```sh
-agent-go plan --workspace /path/to/project
-agent-go plan --workspace /path/to/project --estimate-cas --store /path/to/images
-agent-go rebuild --recovery /path/to/restored/recovery.json --sandbox
-agent-go store fsck --store /path/to/images
-agent-go store unlock saved-name --store /path/to/images
+cap plan --workspace /path/to/project
+cap plan --workspace /path/to/project --estimate-cas --store /path/to/images
+cap rebuild --recovery /path/to/restored/recovery.json --sandbox
+cap store fsck --store /path/to/images
+cap store unlock saved-name --store /path/to/images
 ```
 
-Both native integrations expose `/go plan --estimate-cas`. Default preflight reads metadata and reports logical versus physical bytes. The optional scan uses the capture sanitation/CDC path against the target store and writes zero objects. Its estimate covers new workspace/resource file and tree objects. Session, Git and image/policy metadata have separately stated scope.
+Both native integrations expose `/cap plan --estimate-cas`. Default preflight reads metadata and reports logical versus physical bytes. The optional scan uses the capture sanitation/CDC path against the target store and writes zero objects. Its estimate covers new workspace/resource file and tree objects. Session, Git and image/policy metadata have separately stated scope.
 
 Rebuild contracts retain input fingerprints, argv and expected outputs. Load writes the contract. Explicit rebuild establishes srt with declared write paths, denied network and a credential-free environment, verifies inputs before and after execution, then checks output hashes and sizes.
 
@@ -63,8 +63,8 @@ Reference publication and unlock share a SQLite transaction guard. Owner records
 
 ```sh
 bun run check
-AGENT_GO_PI_RUNTIME=/path/to/pi \
-AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
+CAPSULE_PI_RUNTIME=/path/to/pi \
+CAPSULE_DSH_RUNTIME=/path/to/deepseek-harness \
 bun run test
 bun benchmark/capabilities/check.ts
 ```

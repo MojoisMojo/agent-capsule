@@ -1,6 +1,6 @@
-# Agent Go migration benchmark
+# Agent Capsule migration benchmark
 
-The maintained suite contains 20 original questions from Letta Context-Bench, with their original synthetic filesystem data. Every question is exercised through Pi → Pi, Pi → DSH, DSH → Pi and DSH → DSH. The coordinator captures and restores real harness sessions through the Agent Go CLI.
+The maintained suite contains 20 original questions from Letta Context-Bench, with their original synthetic filesystem data. Every question is exercised through Pi → Pi, Pi → DSH, DSH → Pi and DSH → DSH. The coordinator captures and restores real harness sessions through the Agent Capsule CLI.
 
 ## Source and difficulty
 
@@ -21,7 +21,7 @@ The original question text and answers are in `context-bench/source/filesystem_c
 
 The runtime fixture uses the actual Pi SDK and DSH Agent loop, session persistence, tool registry, and HTTP provider chain. DSH uses its official llm-pi-ai adapter. Each trial copies all ten original files into an isolated workspace and supplies the original question as a user turn.
 
-`project_io` is a shared file-analysis tool implemented through each harness's normal registration API. It can inspect the first five records in a file, search text within parsed records, evaluate JavaScript joins over records parsed from the local files, and write `notes.txt` or `answer.txt`. Every model-generated computation starts in a fresh **srt OS sandbox**, with JSON-only input and a credential-free environment. The process can access only its disposable input directory, copied QuickJS runtime dependencies and system runtime files. Network access is denied. QuickJS WebAssembly inside that process adds a 64 MiB guest heap limit and a two-second guest deadline, with a ten-second process deadline. Missing or unavailable srt causes execution to fail. Host objects, filesystem APIs, network APIs and credentials are outside the guest interpreter. Numeric fields remain strings, matching the original text. The tool reads files from the current restored workspace each time. This shared tool defines the Agent Go adaptation of the filesystem tasks.
+`project_io` is a shared file-analysis tool implemented through each harness's normal registration API. It can inspect the first five records in a file, search text within parsed records, evaluate JavaScript joins over records parsed from the local files, and write `notes.txt` or `answer.txt`. Every model-generated computation starts in a fresh **srt OS sandbox**, with JSON-only input and a credential-free environment. The process can access only its disposable input directory, copied QuickJS runtime dependencies and system runtime files. Network access is denied. QuickJS WebAssembly inside that process adds a 64 MiB guest heap limit and a two-second guest deadline, with a ten-second process deadline. Missing or unavailable srt causes execution to fail. Host objects, filesystem APIs, network APIs and credentials are outside the guest interpreter. Numeric fields remain strings, matching the original text. The tool reads files from the current restored workspace each time. This shared tool defines the Agent Capsule adaptation of the filesystem tasks.
 
 The initial investigation permits the first file read and a write to `notes.txt`. Computation and `answer.txt` are deferred to the continuation turn. The coordinator requires a successful read, a written checkpoint note and an absent answer file before capture. The harness is disposed and flushed at the completed turn. The image contains the original question, investigation messages, tool history, workspace, resource instructions, and native harness state. A runtime job receives only the case ID, original input, and initial filename. Gold answers stay in the coordinator.
 
@@ -46,8 +46,8 @@ The committed replay/live results below were collected before the srt addition a
 For coding workflows using only Pi/DSH native tools, see the separate [native coding benchmark](native-coding/README.md). It covers ten maintenance projects in four directions, Replay and Live, plus combined history/branch/skill and installed-command profiles. The Context-Bench profile below retains its original shared `project_io` tool and answer-scoring contract.
 
 ```sh
-AGENT_GO_PI_RUNTIME=/path/to/pi \
-AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
+CAPSULE_PI_RUNTIME=/path/to/pi \
+CAPSULE_DSH_RUNTIME=/path/to/deepseek-harness \
 bun benchmark/run.ts --mode replay \
   --work-dir /path/to/local-scratch \
   --output benchmark/results/replay.json
@@ -68,7 +68,7 @@ Replay writes a checkpoint continuation artifact. Original-question answer scori
 The storage pressure probe is a separate deterministic profile. It creates 1GiB of real high-entropy bytes, a 100GiB sparse file with explicit omission, boundary-sensitive UTF-8 credentials and 2,000 native Pi rounds above the previous 256MiB IPC ceiling. Every stage executes in srt under an external process-tree RSS watchdog. The report records configured sampling, kernel RSS for the stage process, wall time, filesystem allocation, CAS transfer and integrity checks. Start with sufficient scratch space for source, two stores and recovery.
 
 ```sh
-AGENT_GO_PI_RUNTIME=/path/to/pi \
+CAPSULE_PI_RUNTIME=/path/to/pi \
 bun benchmark/probes/streaming.ts \
   --work-dir /path/to/local-scratch \
   --output /path/to/local-scratch/streaming-pressure.json
@@ -78,13 +78,13 @@ Separate regressions cover 64MiB prefix-insertion CDC, 10,000-round Pi/DSH proje
 
 ## Live model trials
 
-Set `AGENT_GO_API_KEY` in your local environment. `AGENT_GO_MODEL` defaults to `deepseek-flash`. The key is passed to the inference runtime through its child-process environment.
+Set `CAPSULE_API_KEY` in your local environment. `CAPSULE_MODEL` defaults to `deepseek-flash`. The key is passed to the inference runtime through its child-process environment.
 
-Each runtime invocation permits up to 128 provider requests and has a four-minute coordinator deadline. Set `AGENT_GO_REQUEST_LIMIT` to choose a different request budget. A failed attempt remains part of the experiment record when a case is repeated.
+Each runtime invocation permits up to 128 provider requests and has a four-minute coordinator deadline. Set `CAPSULE_REQUEST_LIMIT` to choose a different request budget. A failed attempt remains part of the experiment record when a case is repeated.
 
 ```sh
-AGENT_GO_PI_RUNTIME=/path/to/pi \
-AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
+CAPSULE_PI_RUNTIME=/path/to/pi \
+CAPSULE_DSH_RUNTIME=/path/to/deepseek-harness \
 bun benchmark/run.ts --mode live \
   --work-dir /path/to/local-scratch \
   --output benchmark/results/live.json \
@@ -97,7 +97,7 @@ Question-level annotations are maintained alongside the original inputs. Case `l
 
 Migration checks and task-answer scores are separate fields. For homogeneous migration, the first next-turn HTTP body is compared exactly after explicit root mapping. Later requests can vary as live inference generates fresh tool calls. For heterogeneous migration, the target uses its own prompt and tool declaration, while the checks observe original-question retention, data integrity and actual target tool execution.
 
-Model requests occur during investigation and task continuation. Agent Go save/load operations use local deterministic workers and make zero model calls.
+Model requests occur during investigation and task continuation. Agent Capsule save/load operations use local deterministic workers and make zero model calls.
 
 ## Results and reproduction
 

@@ -27,8 +27,10 @@ for (let index = 0; index < split; index++) {
 }
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'agent-go-tests-')));
 const env: Record<string, string> = { AGENT_GO_TEST_TMP: directory };
-for (const name of ['AGENT_GO_NODE24','CAPSULE_PI_RUNTIME','CAPSULE_DSH_RUNTIME','AGENT_GO_PI_RUNTIME', 'AGENT_GO_DSH_RUNTIME', 'PI_CODING_AGENT_DIR', 'AGENT_GO_PACKAGE', 'AGENT_GO_INSTALL_TEST_ROOT']) {
-  if (process.env[name]) env[name] = resolve(process.env[name]!);
+if (process.env.PI_CODING_AGENT_DIR) env.PI_CODING_AGENT_DIR = resolve(process.env.PI_CODING_AGENT_DIR);
+for (const key of ['NODE24','PI_RUNTIME','DSH_RUNTIME','PACKAGE','INSTALL_TEST_ROOT']) {
+  const path = process.env['CAPSULE_'+key] ?? process.env['AGENT_GO_'+key];
+  if (path) env['CAPSULE_'+key] = env['AGENT_GO_'+key] = resolve(path);
 }
 const nodeExecutable = env.AGENT_GO_NODE24 ?? Bun.which('node');
 const toolDirs: string[] = [];

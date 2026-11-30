@@ -1,3 +1,4 @@
+import {benchmarkOption} from '../environment.ts';
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -12,8 +13,8 @@ const out = resolve(outArg),
   pi = resolve(piArg),
   dsh = resolve(dshArg),
   project = resolve(import.meta.dir, "../..");
-const key = process.env.AGENT_GO_API_KEY,
-  model = process.env.AGENT_GO_MODEL;
+const key = benchmarkOption('API_KEY'),
+  model = benchmarkOption('MODEL');
 assert(key && model, "The coordinator requires a live provider credential and model ID");
 const run = join(out, new Date().toISOString().replace(/[:.]/g, "-"));
 mkdirSync(run, { recursive: true, mode: 0o700 });

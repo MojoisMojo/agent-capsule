@@ -1,6 +1,6 @@
 # Capsule for DeepSeek Harness
 
-Bring a conversation from another app into your current project, or share the workflow you have developed with a teammate. Capsule registers `/cap` and `/capsule` in DeepSeek Harness. Existing `/go` commands still work.
+Bring a conversation from another app into your current project, or share the workflow you have developed with a teammate. Capsule registers `/cap` and `/capsule` in DeepSeek Harness.
 
 ## Get started
 

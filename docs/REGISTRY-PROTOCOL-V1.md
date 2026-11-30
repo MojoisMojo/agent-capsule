@@ -33,13 +33,13 @@ A reference server can include `"verified":true` in a ref lookup when it holds a
 
 Control bodies are UTF-8 JSON objects limited to 128 KiB. A published root includes its image ancestors. Downloads address only members of a published closure. A reader with a pinned inventory can continue against that immutable root after the ref advances. If a superseded root loses its pin and is no longer reachable, restart lookup from the named ref. The reference service caches up to eight recently used graph inventories for ten minutes of inactivity. A receiver supplies `have` only after validating that base locally. A known base subtracts its closure from the inventory, and an unknown base yields the full inventory. An empty difference has a zero-byte inventory body.
 
-Object uploads require `Content-Length`. On downloads the receiver accepts `Content-Length`, `X-Capsule-Object-Size` or legacy `X-Agent-Go-Object-Size` for a chunked body and checks agreement when multiple headers exist. The reference HTTP implementation defaults to a 512 MiB ceiling per opaque object. Controls and object bytes have separate size limits.
+Object uploads require `Content-Length`. On downloads the receiver accepts `Content-Length` or `X-Capsule-Object-Size` for a chunked body and checks agreement when multiple headers exist. The reference HTTP implementation defaults to a 512 MiB ceiling per opaque object. Controls and object bytes have separate size limits.
 
 An unchanged push still compares and publishes the expected head. A changed push may subtract the locally known closure of the confirmed remote head before missing-object negotiation. Concurrent writers that read the same expected head can advance the ref only once. HTTP 409 asks the losing caller to re-read the ref and decide which image to publish. The CLI accepts `--expected absent` for create-only publication and `--expected <sha>` for a pinned update. If the final acknowledgment was lost, read the ref to check whether the pinned update already succeeded. An SSH watch advances its expected head after each successful update and stops on a competing change.
 
 ### Authentication and accounting
 
-Clients use `Authorization: Bearer <token>`, supplied to the CLI in `CAPSULE_REGISTRY_TOKEN` (or legacy `AGENT_GO_REGISTRY_TOKEN`). The server reads `CAPSULE_REGISTRY_READ_TOKEN` and `CAPSULE_REGISTRY_WRITE_TOKEN` (falling back to `AGENT_GO_REGISTRY_*`) at startup. A write token may also read. A read token grants GET operations. Configure different values for the two roles. Without tokens, the service accepts anonymous reads on loopback and disables writes. Binding a non-loopback listener requires at least one token. The client rejects credentials embedded in URLs and does not follow redirects carrying authorization.
+Clients use `Authorization: Bearer <token>`, supplied to the CLI in `CAPSULE_REGISTRY_TOKEN`. The server reads `CAPSULE_REGISTRY_READ_TOKEN` and `CAPSULE_REGISTRY_WRITE_TOKEN` at startup. A write token may also read. A read token grants GET operations. Configure different values for the two roles. Without tokens, the service accepts anonymous reads on loopback and disables writes. Binding a non-loopback listener requires at least one token. The client rejects credentials embedded in URLs and does not follow redirects carrying authorization.
 
 Typical errors are 400 for invalid data, 401 for missing/incorrect authentication, 403 for insufficient permission, 404 for an unknown graph, 409 for an expected-head conflict, 411 for a missing object length, and 413 for an oversized body. A client must check HTTP status before accepting a payload and must verify the root before local publication.
 
@@ -47,13 +47,13 @@ The reference service reports counters on shutdown. Upload payload bytes are cou
 
 ## SSH pipe
 
-Both peers need Capsule (`agent-capsule`) or legacy `agent-go` and its CLI runtime, plus working SSH access. There is no registry service to start. The initiator runs OpenSSH without a PTY and starts `capsule transport-stdio` with automatic fallback to `agent-go transport-stdio`. For a non-interactive login that requires an absolute path, set `CAPSULE_SSH_REMOTE_BIN` (or `AGENT_GO_SSH_REMOTE_BIN`) to the executable. Host, optional login and port are separate SSH arguments. Store and destination paths travel inside frames. Standard SSH config, authentication and host-key checking apply.
+Install `agent-capsule` and its CLI runtime on both peers and configure SSH access. There is no registry service to start. The initiator runs OpenSSH without a PTY and starts `capsule transport-stdio`. For a non-interactive login that requires an absolute path, set `CAPSULE_SSH_REMOTE_BIN` to the executable. Host, optional login and port are separate SSH arguments. Store and destination paths travel inside frames. Standard SSH config, authentication and host-key checking apply.
 
 Each control frame is a four-byte unsigned big-endian length followed by ≤131072 bytes of UTF-8 JSON. Binary bodies follow their control frame immediately. Stdout is reserved for frames and stderr carries diagnostics.
 
 | Order | Sender | Frame |
 | --- | --- | --- |
-| 1 | Initiator | `hello` with `protocol:"agent-go/ssh/1"`, `direction:"push"\|"pull"`, absolute remote `store`, and push `options` or pull `selector` |
+| 1 | Initiator | `hello` with the v1 protocol identifier (see [handshake constants](../src/ssh.ts)), `direction:"push"\|"pull"`, absolute remote `store`, and push `options` or pull `selector` |
 | 2 | Image sender | `image` with root `image` and distinct object `count` |
 | 3 | Image sender → receiver | `offer` with up to 1024 `ids`; peer responds with `need` and its missing `ids` |
 | 4 | Image sender | One `object` frame with `id` and integer `size`, followed by that many raw bytes, per requested ID |
@@ -62,7 +62,7 @@ Each control frame is a four-byte unsigned big-endian length followed by ≤1310
 
 A sender with delta support adds `"delta":1` to `image` and sends the root as its first one-ID offer. A receiver can use the first `need` reply to announce `"delta":1` and a `base` hash whose complete graph it has verified. After the first `received`, the sender replies with `plan` and the agreed base, or `null` for a full transfer. The remaining offers cover the exact difference between the two closures, excluding the root already offered. A repeated push therefore offers just the root and transfers no objects. The receiver checks the declared full count and exact inventory before publishing. A peer that omits the capability uses ordinary v1 offers. The initiator reports `wire.sentBytes`, `wire.receivedBytes` and `wire.controlBytes` for the framed byte stream. These counters exclude SSH encryption, authentication and packet headers.
 
-Errors may end the exchange with an `error` frame. EOF before an object boundary discards that partial object. A repeat exchange reuses completed objects. A remote `--into` is an absolute path **on the receiver**. For reverse migration the initiator can pull over the same SSH connection, without running an SSH server on its workstation. The target harness can open a transferred ref with its native `/go load`.
+Errors may end the exchange with an `error` frame. EOF before an object boundary discards that partial object. A repeat exchange reuses completed objects. A remote `--into` is an absolute path **on the receiver**. For reverse migration the initiator can pull over the same SSH connection, without running an SSH server on its workstation. The target harness can open a transferred ref with its native `/cap load`.
 
 ## Portable Capsule Archive (`.capsule` / `.agb`)
 
@@ -94,7 +94,7 @@ The database also keeps one hash-verified copy of each admitted object in bounde
 
 ## Retention and public transfers
 
-Run `agent-go store gc --store DIR --dry-run --prune-incoming` on the machine holding the registry Store. Omit `--dry-run` to apply the reported collection. Named refs retain their entire parent and object graphs. An OS-backed store lock excludes collection during writes. The registry renews an upload lease during negotiation and transfer. For one hour after an interrupted upload, collection preserves staged and reusable immutable objects. Download inventories pin their root for ten minutes between requests. Clients can retry negotiation after a lease expires. Unnamed digests and old incoming directories can be collected. Use a named ref for checkpoints that must survive collection.
+Run `cap store gc --store DIR --dry-run --prune-incoming` on the machine holding the registry Store. Omit `--dry-run` to apply the reported collection. Named refs retain their entire parent and object graphs. An OS-backed store lock excludes collection during writes. The registry renews an upload lease during negotiation and transfer. For one hour after an interrupted upload, collection preserves staged and reusable immutable objects. Download inventories pin their root for ten minutes between requests. Clients can retry negotiation after a lease expires. Unnamed digests and old incoming directories can be collected. Use a named ref for checkpoints that must survive collection.
 
 `push --public` and `bundle create --public` audit the exact selected digest before the first network request or output file. An incremental bundle exports the objects required beyond its declared base. The same public gate inspects the full reachable image. A recipient can audit a complete bundle directly, or supply a trusted local base Store for an incremental bundle.
 
@@ -102,4 +102,4 @@ Run `agent-go store gc --store DIR --dry-run --prune-incoming` on the machine ho
 
 A writer may append `?confirm=<root>` to a ref GET. When the current ref equals that root and the registry has verified its closure, the response includes `verified: true` and `confirmedCount`, the reachable object count. The registry checks write permission and leaves the ref unchanged. The client checks its expected ref and verified object count before accepting the receipt. Clients continue normal negotiation and compare-and-swap publication when the optional field is absent.
 
-The SSH v1 hello keeps the legacy protocol spelling for older receivers. Current senders advertise `capsule/ssh/1` on the image frame. Current receivers confirm it on the publication receipt. A peer that omits the field uses `agent-go/ssh/1`. Both spellings identify the same framing. Set `CAPSULE_SSH_REMOTE_BIN` to select the remote executable. `AGENT_GO_SSH_REMOTE_BIN` remains a fallback.
+The SSH v1 hello keeps the legacy protocol spelling for older receivers. Current senders advertise `capsule/ssh/1` on the image frame. Current receivers confirm it on the publication receipt. A peer that omits the field uses the original v1 framing. Set `CAPSULE_SSH_REMOTE_BIN` to select the remote executable.

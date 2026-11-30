@@ -1,6 +1,6 @@
 # Continuing document review and personal reminders
 
-Agent Go carries the current work and its conversation to the receiving harness. In a document review, the object that changes hands is an editable Word or Excel package. For a scheduled reminder, the authoritative transaction stays at the service. The image carries the conversation, account scope and capabilities the recipient needs to continue it.
+Agent Capsule carries the current work and its conversation to the receiving harness. In a document review, the object that changes hands is an editable Word or Excel package. For a scheduled reminder, the authoritative transaction stays at the service. The image carries the conversation, account scope and capabilities the recipient needs to continue it.
 
 ## Word review and Excel budget
 
@@ -17,7 +17,7 @@ The document editors use python-docx 1.2.0 and openpyxl 3.1.5. Word and workbook
 
 ## Receiver-authorized external services
 
-A project can declare the dependencies for its workflow in a workspace file called `.agentgo-services.json`.
+A project can declare the dependencies for its workflow in a workspace file called `.capsule-services.json`.
 
 ```json
 {
@@ -45,10 +45,10 @@ Save captures these declarations. Load includes them in `recovery.json`. The use
 With `AGENDA_ACCESS` set through the recipient's credential manager, run the following command.
 
 ```sh
-agent-go preflight-external agenda --store ./received-images --bindings ./receiver-bindings.json
+cap preflight-external agenda --store ./received-images --bindings ./receiver-bindings.json
 ```
 
-Preflight makes an authenticated GET to `.well-known/agent-go-capabilities` under the receiver's chosen base URL. HTTPS is required for remote services and loopback addresses also accept HTTP. Redirects are rejected. A service returns a JSON document such as the one below after authorizing the receiver.
+Preflight makes an authenticated GET to `.well-known/capsule-capabilities` under the receiver's chosen base URL. HTTPS is required for remote services and loopback addresses also accept HTTP. Redirects are rejected. A service returns a JSON document such as the one below after authorizing the receiver.
 
 ```json
 {

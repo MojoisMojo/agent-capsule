@@ -1,3 +1,4 @@
+import {benchmarkOption} from '../environment.ts';
 // A prospective paired comparison loads the same verified template into both variants.
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
@@ -26,7 +27,7 @@ if(op==='worker'){
     writeFileSync(join(spec.dir,'result.json'),JSON.stringify({image:rec.image,text:paper.slice(prefix.length,-suffix.length).trim(),nativeResults:results.length,studentOriginalPreserved:true}));
   }finally{await rt.dispose();}
 }else{
-  assert.equal(op,'run');const key=process.env.AGENT_GO_API_KEY;assert(key);
+  assert.equal(op,'run');const key=benchmarkOption('API_KEY');assert(key);
   for(const [index,donor] of spec.donors.entries()){
     const source=join(spec.raw,donor),e=read(join(source,'evidence.json'));
     const original=read(join(source,'request-'+e.requests.findIndex((r:any)=>r.phase==='target')+'.json'));

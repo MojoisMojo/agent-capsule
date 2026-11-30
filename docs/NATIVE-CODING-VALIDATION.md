@@ -36,7 +36,7 @@ Each of the four routes restores all five branches. On the selected branch, cont
 
 All 46 calls in the four selected Live continuations are legal, with zero tool errors. Each continuation satisfies the skill/resource, fresh-read-before-edit, test and Git assertions. Those continuations make 44 external model requests; migration makes zero. Evidence: [complex-replay.json](../benchmark/capabilities/complex-replay.json) and [complex-live.json](../benchmark/capabilities/complex-live.json).
 
-## Large Git objects and installed `/go` commands
+## Large Git objects and installed `/cap` commands
 
 The Git probe captures a real high-entropy pack of 268,517,679 bytes through the Git snapshot plane. Save/sync/load preserve its SHA-256, HEAD, index and worktree; `git fsck` and store `fsck` pass. The pack occupies 221 CDC chunks, with a maximum chunk of 4,029,403 bytes. Initial sync transfers 268,541,763 bytes across 265 reachable objects, and the resulting store has zero unreferenced objects.
 
@@ -48,9 +48,9 @@ The Git probe captures a real high-entropy pack of 268,517,679 bytes through the
 
 Git fixture creation and `git fsck` are measured separately; their process-tree peaks are 619,335,680 and 617,115,648 bytes. Each stage has a 768 MiB watchdog and 25 ms RSS sampling. [Git pack evidence](../benchmark/capabilities/git-pack.json)
 
-The installed extension/plugin probe invokes actual `/go save` and `/go load` on 1,000-turn native sessions in all four directions. It also saves immediately after import, inspects the restored target catalog and validates 1,001 historical/continuation calls per route. All command stages make zero inference requests, DSH strict scanning passes, and the selected continuation reaches the restored workspace. The largest sampled process-tree peak is 326,225,920 bytes under the same 768 MiB watchdog. [Native command evidence](../benchmark/capabilities/native-commands-long.json)
+The installed extension/plugin probe invokes actual `/cap save` and `/cap load` on 1,000-turn native sessions in all four directions. It also saves immediately after import, inspects the restored target catalog and validates 1,001 historical/continuation calls per route. All command stages make zero inference requests, DSH strict scanning passes, and the selected continuation reaches the restored workspace. The largest sampled process-tree peak is 326,225,920 bytes under the same 768 MiB watchdog. [Native command evidence](../benchmark/capabilities/native-commands-long.json)
 
-Pi's SDK keeps `SessionManager` entries and materialized prompt arrays in memory. DSH keeps event/surface arrays and requires an event array at agent creation. These source-host interfaces grow with history. Agent Go's CAS capture, disk Spool and heterogeneous conversion stream records after those host boundaries. The reported SDK measurements include that distinction.
+Pi's SDK keeps `SessionManager` entries and materialized prompt arrays in memory. DSH keeps event/surface arrays and requires an event array at agent creation. These source-host interfaces grow with history. Agent Capsule's CAS capture, disk Spool and heterogeneous conversion stream records after those host boundaries. The reported SDK measurements include that distinction.
 
 ## Isolation, provenance and publication
 

@@ -1,7 +1,7 @@
 {
   "name": "agent-capsule",
   "version": "1.0.1",
-  "description": "Capsule — deterministic session capsules for Claude Code, Codex CLI, DeepSeek Harness and Pi",
+  "description": "Agent Capsule — resume coding sessions across Codex, DeepSeek Harness and Pi",
   "type": "module",
   "bin": {
     "capsule": "lib/cli.js",

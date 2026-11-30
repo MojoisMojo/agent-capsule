@@ -1,6 +1,6 @@
 # Capsule for Pi
 
-Install `agent-capsule` through Pi's package manager, then use `/capsule` or `/cap` (with `/go` kept as a backward-compatible alias) in a conversation. The package includes the Capsule engine and extension.
+Install `agent-capsule` through Pi's package manager, then use `/capsule` or `/cap` in a conversation. The package includes the Capsule engine and extension.
 
 ```sh
 pi install npm:agent-capsule
@@ -17,7 +17,7 @@ Type `/cap` in this chat to see recent completed conversations across Codex, Cla
 /cap grab 1
 ```
 
-Use `/cap grab "~/work/paper draft"` for a project, or `/cap grab "~/Desktop/reviewer.capsule"` to attach an archive to your current project. Capsule also accepts HTTP(S) links to a published capsule or Hub ref. A conflicting workspace file stops the attachment.
+Use `/cap grab "~/work/paper draft"` for a project, or `/cap grab "~/Desktop/reviewer.capsule"` to attach an archive to your current project. A conflicting workspace file stops the attachment.
 
 Grabbing a local folder or list entry opens the original project in place. Portable captures skip untracked virtual environments and build caches, and report external symlinks they skipped.
 
@@ -45,7 +45,7 @@ This packs the current workspace, the native conversation tree and the selected 
 /cap eject --to codex
 ```
 
-`/cap open` creates `trip/workspace` and opens the restored Pi session. `/cap eject --to codex` (or `claude` / `dsh`) registers a new session with the selected local host and keeps the current project in place. The reply tells you how to resume it.
+`/cap open` creates `trip/workspace` and opens the restored Pi session. `/cap eject --to codex` (or `dsh`) registers a new session with the selected local host and keeps the current project in place. The reply tells you how to resume it.
 
 ## Try another direction
 
@@ -68,11 +68,11 @@ Sync copies missing objects and publishes the saved name in the target store.
 /cap migrate travel /shared/capsule-store /shared/prepared-agent
 ```
 
-Migrate transfers the capsule and prepares a workspace and session file. Use `--target dsh`, `--target codex`, or `--target claude` to prepare a cross-harness session.
+Migrate transfers the capsule and prepares a workspace and session file. Use `--target dsh` or `--target codex` to prepare a cross-harness session.
 
 ## Storage and resources
 
-The default store is `~/.capsule/store` (falling back to `~/.agent-go/store` if present). Every command accepts `--store DIRECTORY`. Quote paths containing spaces. `CAPSULE_STORE` (or legacy `AGENT_GO_STORE`) also selects the default store.
+The default store is `~/.capsule/store`. Every command accepts `--store DIRECTORY`. Quote paths containing spaces. `CAPSULE_STORE` also selects the default store.
 
 ```text
 /cap pack travel --resources /absolute/path/to/project-resources

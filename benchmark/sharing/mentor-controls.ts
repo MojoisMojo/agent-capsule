@@ -1,3 +1,4 @@
+import {benchmarkOption} from '../environment.ts';
 // Two native, in-place DSH controls use the exact teacher messages and the same student prompt observed on the transfer wire.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -51,7 +52,7 @@ if (mode === "worker") {
   }
 } else {
   assert.equal(mode, "run");
-  assert(process.env.AGENT_GO_API_KEY);
+  assert(benchmarkOption('API_KEY'));
   const model = "deepseek-flash",
     source = resolve(sourceArg);
   const receipt = JSON.parse(readFileSync(join(source, "evidence.json"), "utf8"));
@@ -103,7 +104,7 @@ if (mode === "worker") {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          Authorization: "Bearer " + process.env.AGENT_GO_API_KEY,
+          Authorization: "Bearer " + benchmarkOption('API_KEY'),
         },
         body: text,
         redirect: "error",

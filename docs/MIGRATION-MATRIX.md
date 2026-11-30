@@ -44,7 +44,7 @@ Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Li
 
 ### 四宿主编码与工作流分享
 
-十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法；Apple Silicon (macOS arm64) 实机在源码快照 `4e9cdcf` 另行完成十六方向全覆盖原生工具 Replay（16/16）及 12/12 `.capsule` 静态 Hub 挂载。付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 [candidateReplay](../benchmark/capabilities/candidate-replay.json) · [fourHostCoding](../benchmark/capabilities/four-harness-coding.json) · [sprintPackage](../benchmark/capabilities/sprint-package.json) · [darwinArm64](../benchmark/capabilities/darwin-arm64.json)
+十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法；Apple Silicon (macOS arm64) 实机在源码快照 `4e9cdcf` 另行完成十六方向全覆盖原生工具 Replay（16/16）及 12/12 `.capsule` 静态文件挂载。付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 [candidateReplay](../benchmark/capabilities/candidate-replay.json) · [fourHostCoding](../benchmark/capabilities/four-harness-coding.json) · [sprintPackage](../benchmark/capabilities/sprint-package.json) · [darwinArm64](../benchmark/capabilities/darwin-arm64.json)
 
 ### 1 GiB 冷暖成本
 
@@ -89,7 +89,7 @@ x64与arm64记录源和目标各自的实际架构。原生二进制、解释器
 
 | 平台 | 观察层次 | 实测内容 |
 |---|---|---|
-| macOS arm64 | 物理实机运行 | Apple Silicon 实机双次可复现构建 `agent-capsule-1.0.0.tgz`（`a753337c533e…`），隔离安装于 Node 22/24 与 Bun（删除解包源码树），通过四宿主 16/16 原生工具回环 Replay、Pi/DSH `/cap` 插件、12/12 Hub `.capsule` 挂载、`x64 ↔ arm64` 对象图互通与 1 GiB 热缓存门禁。 |
+| macOS arm64 | 物理实机运行 | Apple Silicon 实机双次可复现构建 `agent-capsule-1.0.0.tgz`（`a753337c533e…`），隔离安装于 Node 22/24 与 Bun（删除解包源码树），通过四宿主 16/16 原生工具回环 Replay、Pi/DSH `/cap` 插件、12/12 `.capsule` 挂载、`x64 ↔ arm64` 对象图互通与 1 GiB 热缓存门禁。 |
 | Linux arm64 | 模拟执行 CLI | x64 主机的 QEMU 10.0.13 与 srt 内运行 AArch64 Node 22.3、Node 24.22.3 和 Bun 1.4.4，三套均保存 Codex、恢复三种目标并校验工作文件，通过 fsck 后从 SQLite 副本修复缺失对象。 |
 | macOS / Linux x64 | 物理运行 | 前文的真实宿主与跨机续写归属于各自冻结版本。 |
 

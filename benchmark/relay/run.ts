@@ -1,3 +1,4 @@
+import {benchmarkOption} from '../environment.ts';
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID, createHash } from "node:crypto";
@@ -14,8 +15,8 @@ assert(
   (mode === "live" || mode === "replay") && binary,
   "Usage: bun benchmark/relay/run.ts replay|live PRIVATE_OUTPUT PI_CHECKOUT DSH_CHECKOUT CODEX_BINARY",
 );
-const key = process.env.AGENT_GO_API_KEY;
-if (mode === "live") assert(key, "Live coordinator requires AGENT_GO_API_KEY");
+const key = benchmarkOption('API_KEY');
+if (mode === "live") assert(key, "Live coordinator requires CAPSULE_API_KEY");
 const model = mode === "live" ? "deepseek-flash" : "scripted-native-provider";
 const project = resolve(import.meta.dir, "../.."),
   harnesses = { pi: resolve(pi), dsh: resolve(dsh), codex: resolve(binary) };
@@ -284,12 +285,12 @@ const report = {
       binarySha256: hash(readFileSync(harnesses.codex)),
       launcherSha256: hash(
         readFileSync(
-          process.env.AGENT_GO_CODEX_LAUNCHER_TARBALL ?? join(dirname(harnesses.codex), "launcher.tgz"),
+          benchmarkOption('CODEX_LAUNCHER_TARBALL') ?? join(dirname(harnesses.codex), "launcher.tgz"),
         ),
       ),
       platformArchiveSha256: hash(
         readFileSync(
-          process.env.AGENT_GO_CODEX_PLATFORM_TARBALL ?? join(dirname(harnesses.codex), "darwin.tgz"),
+          benchmarkOption('CODEX_PLATFORM_TARBALL') ?? join(dirname(harnesses.codex), "darwin.tgz"),
         ),
       ),
     },

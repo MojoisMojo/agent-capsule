@@ -137,7 +137,7 @@ test('capsule pack, open (.capsule, .agb, Hub URL, ref), distill -o and eject --
   expect(openedFile.resume).toContain('claude --resume');
 
   // 4. capsule open <https://.../hub/systems-paper-reviewer.capsule> over HTTP static server
-  const hubDir = resolve(project, 'docs/product/hub');
+  const hubDir = resolve(project, 'test/fixtures/hub');
   const server = createServer((req, res) => {
     const file = join(hubDir, (req.url ?? '').replace(/^\/hub\//, ''));
     if (req.method !== 'GET' || !existsSync(file)) { res.writeHead(404).end(); return; }

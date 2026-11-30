@@ -1,3 +1,4 @@
+import {benchmarkOption} from './environment.ts';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, isDeepStrictEqual } from 'node:util';
@@ -51,8 +52,8 @@ if (import.meta.main) {
   if (values.verify) { console.log(JSON.stringify(verified, null, 2)); process.exit(0); }
   const mode = values.mode;
   if (mode !== 'replay' && mode !== 'live') throw new Error('--mode selects replay or live');
-  const key = process.env.AGENT_GO_API_KEY;
-  if (mode === 'live' && !key) throw new Error('Set AGENT_GO_API_KEY for live model trials');
+  const key = benchmarkOption('API_KEY');
+  if (mode === 'live' && !key) throw new Error('Set CAPSULE_API_KEY for live model trials');
   if (!values['work-dir']) throw new Error('Set --work-dir to a local scratch directory outside the project Git repository');
   const work = resolve(values['work-dir']);
   if (work === root || work.startsWith(root + '/')) throw new Error('Benchmark scratch belongs outside the project Git repository');
@@ -61,10 +62,10 @@ if (import.meta.main) {
   const output = resolve(values.output ?? join(import.meta.dir, 'results', `${mode}.json`));
   mkdirSync(resolve(output, '..'), { recursive: true });
   const runtimes = {
-    pi: process.env.AGENT_GO_PI_RUNTIME ?? process.env.AGENTI_PI_RUNTIME,
-    dsh: process.env.AGENT_GO_DSH_RUNTIME ?? process.env.AGENTI_DSH_RUNTIME,
+    pi: benchmarkOption('PI_RUNTIME') ?? process.env.AGENTI_PI_RUNTIME,
+    dsh: benchmarkOption('DSH_RUNTIME') ?? process.env.AGENTI_DSH_RUNTIME,
   };
-  for (const harness of ['pi', 'dsh'] as const) if (!runtimes[harness]) throw new Error(`Set AGENT_GO_${harness.toUpperCase()}_RUNTIME`);
+  for (const harness of ['pi', 'dsh'] as const) if (!runtimes[harness]) throw new Error(`Set CAPSULE_${harness.toUpperCase()}_RUNTIME`);
   const concurrency = Number(values.concurrency);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4) throw new Error('--concurrency selects 1 through 4');
   const selected = values.case ? cases.filter(item => item.id === values.case) : cases;
@@ -85,8 +86,8 @@ if (import.meta.main) {
     revision, source: verified, runtime: `Bun ${Bun.version}`, harnesses: runtimeVersions,
     codeHashes,
     platform: `${process.platform}-${process.arch}`,
-    model: mode === 'live' ? process.env.AGENT_GO_MODEL ?? 'deepseek-flash' : 'deterministic scripted provider',
-    requestLimitPerRuntime: Number(process.env.AGENT_GO_REQUEST_LIMIT ?? 128),
+    model: mode === 'live' ? benchmarkOption('MODEL') ?? 'deepseek-flash' : 'deterministic scripted provider',
+    requestLimitPerRuntime: Number(benchmarkOption('REQUEST_LIMIT') ?? 128),
     checkpoint: 'Completed investigation turn through native runtime, before original-question continuation',
     taskScoring: 'Normalized exact match of answer.txt against original ground_truth; gold is available to coordinator only',
     migrationModelCalls: 0,
@@ -126,7 +127,7 @@ if (import.meta.main) {
     return execute(['--no-install', '--tsconfig-override', join(resolve(runtimes[harness]!), 'tsconfig.json'), join(root, 'test/runtime-runner.ts'),
       resolve(runtimes[harness]!), harness, action, directory, ...recovery ? [recovery] : []], {
       AGENT_GO_BENCHMARK_JOB: job,
-      AGENTI_LIVE_MODEL: mode === 'live' ? process.env.AGENT_GO_MODEL ?? 'deepseek-flash' : undefined,
+      AGENTI_LIVE_MODEL: mode === 'live' ? benchmarkOption('MODEL') ?? 'deepseek-flash' : undefined,
       AGENTI_LIVE_KEY: mode === 'live' ? key : undefined,
       AGENTI_FIXTURE_COMPACT: undefined,
     }, join(directory, 'runtime.log'));

@@ -56,8 +56,8 @@ For a conversation previously imported by an older build, install the updated pl
 The paths below assume a completed session in `$ROLLOUT`, its original Git working directory in `$PROJECT` and an installed Codex CLI 0.135.0.
 
 ```sh
-agent-go save --harness codex --session "$ROLLOUT" --workspace "$PROJECT" --store ./image-store --ref review
-agent-go load review --store ./image-store --into ./restored --target codex
+cap save --harness codex --session "$ROLLOUT" --workspace "$PROJECT" --store ./image-store --ref review
+cap load review --isolated-state --store ./image-store --into ./restored --target codex
 state=$(cd ./restored && pwd)
 thread=$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1])).sessionId)' "$state/recovery.json")
 (cd "$state/workspace" && CODEX_HOME="$state/state/codex" codex resume "$thread")
@@ -105,7 +105,7 @@ The command targets macOS and Linux x64 and uses the platform binary selected by
 
 ## What happens to a multi-file patch?
 
-A Codex patch can add a file, edit two ranges, move the edited file and delete another file in one invocation. Codex emits one tool result for this group. A write failure can leave earlier changes on disk. On Pi and DSH, Agent Go represents the entire group with one native `bash` call carrying the original ID and its paired group result. A single Add File uses native `write`. The migration records historical invocations without executing them. The receiver executes a command only if a new turn requests it. [Codex parser](https://github.com/openai/codex/blob/4daceea869704f9f35e0a3949fc34711ef978a4e/codex-rs/apply-patch/src/parser.rs) · [Codex file operations](https://github.com/openai/codex/blob/4daceea869704f9f35e0a3949fc34711ef978a4e/codex-rs/apply-patch/src/lib.rs)
+A Codex patch can add a file, edit two ranges, move the edited file and delete another file in one invocation. Codex emits one tool result for this group. A write failure can leave earlier changes on disk. On Pi and DSH, Agent Capsule represents the entire group with one native `bash` call carrying the original ID and its paired group result. A single Add File uses native `write`. The migration records historical invocations without executing them. The receiver executes a command only if a new turn requests it. [Codex parser](https://github.com/openai/codex/blob/4daceea869704f9f35e0a3949fc34711ef978a4e/codex-rs/apply-patch/src/parser.rs) · [Codex file operations](https://github.com/openai/codex/blob/4daceea869704f9f35e0a3949fc34711ef978a4e/codex-rs/apply-patch/src/lib.rs)
 
 The native replay below starts each host from identical file bytes. A loopback provider supplies the call. Codex executes its official `apply_patch` tool, and the Pi SDK and DSH execute the exact tool arguments from their restored sessions. The probe compares all file names and SHA-256 digests against an independently declared result. It also checks the original result text, after normalizing the relocated workspace root, together with its ID and error flag. [Replay source](../../benchmark/codex/patch-host.ts) · [File expectations](../../benchmark/codex/patch-fixture.ts)
 

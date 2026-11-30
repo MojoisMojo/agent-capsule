@@ -40,7 +40,7 @@ capsule recent [--json]
 capsule grab PROJECT|FILE.capsule|URL --to HARNESS [--pick ID]
 capsule setup [--skills] [--dsh-desktop] [--pi] [--json]
 capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
-capsule open [IMAGE|FILE.capsule|HTTP_HUB_URL] [--here | --in-place | --isolated-state] [--json] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
+capsule open [IMAGE|FILE.capsule|STATIC_HTTP_URL] [--here | --in-place | --isolated-state] [--json] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
 capsule switch [IMAGE] --to pi|dsh|codex|claude [--here | --into DIR]
 capsule eject [IMAGE] [--isolated-state] [--json] --to pi|dsh|codex|claude [--into DIR] [--harness pi|dsh|codex|claude] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
 capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target pi|dsh|codex|claude] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
@@ -56,8 +56,8 @@ capsule push IMAGE [--store DIR] --to HTTP_URL [--ref NAME] [--expected SHA|abse
 capsule pull IMAGE --from HTTP_URL [--store DIR] [--ref NAME] [--expected SHA|absent]
 capsule clone IMAGE --from HTTP_URL [--store DIR] --into DIR [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--ref NAME]
 capsule hub build [REF ...] [--store DIR] --out DIRECTORY [--deny-terms FILE]
-capsule pull HTTP_HUB_URL/REF [--store DIR] [--ref NAME] [--expected SHA|absent]
-capsule clone HTTP_HUB_URL/REF [--store DIR] --attach PROJECT [--into SIDECAR] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--on-conflict fail|backup|skip-workspace]
+capsule pull STATIC_HTTP_URL/REF [--store DIR] [--ref NAME] [--expected SHA|absent]
+capsule clone STATIC_HTTP_URL/REF [--store DIR] --attach PROJECT [--into SIDECAR] [--to pi|dsh|codex|claude] [--target pi|dsh|codex|claude] [--on-conflict fail|backup|skip-workspace]
 capsule bundle create IMAGE [--store DIR] -o FILE.capsule [--base IMAGE] [--public] [--deny-terms FILE]
 capsule bundle unbundle FILE.capsule [--store DIR] [--ref NAME] [--expected SHA|absent]
 capsule sync [IMAGE] [--store DIR] (--to STORE_OR_SSH_URI | --from SSH_URI) [--ref NAME] [--expected SHA|absent] [--verify-all | --no-stat-cache]
@@ -75,14 +75,14 @@ capsule rebuild --recovery FILE --sandbox
 capsule store fsck [--store DIR]
 capsule store unlock NAME [--store DIR] [--force-unknown]
 
-Primary commands are capsule and cap (with agent-go and agenti kept as backward-compatible aliases).
+Run cap or capsule to start.
 Portable archives use .capsule (CAPSULE1 magic) and seamlessly read legacy .agb (AGB1) bundles.
-Registry credentials use CAPSULE_REGISTRY_TOKEN on clients and CAPSULE_REGISTRY_READ_TOKEN / CAPSULE_REGISTRY_WRITE_TOKEN on the server (with AGENT_GO_REGISTRY_* honored as fallback).
+Registry credentials use CAPSULE_REGISTRY_TOKEN on clients and CAPSULE_REGISTRY_READ_TOKEN / CAPSULE_REGISTRY_WRITE_TOKEN on the server.
 Capture, transfer and restore run without model calls.
 By default pack/save selects the most recent completed session for the project. Use --pick in a terminal, or --pick NUMBER|ID-PREFIX from cap sessions.
 For a pack or eject from inside Codex or Claude, --allow-active-caller-turn seals the previous completed turn.
 Use --harness codex with CODEX_THREAD_ID, or --harness claude --caller-id SESSION_UUID.
-The default store is under CAPSULE_HOME (usually ~/.capsule/store, falling back to ~/.agent-go/store if present). Named restores use new private directories.
+The default store is under CAPSULE_HOME (usually ~/.capsule/store). Named restores use new private directories.
 SOURCE overrides the bundled reader with an upstream source checkout. open/load writes recovery.json with the native resume path.
 `;
 
@@ -301,7 +301,7 @@ try {
       const target = harness('to') ?? harness('target');
       if (into && existsSync(into)) throw new Error('Destination already exists');
       const isStatic = /^https?:\/\//.test(image());
-      if (isStatic && values.from) throw new Error('A static Hub URL already specifies the origin');
+      if (isStatic && values.from) throw new Error('The archive URL already specifies the origin');
       const received = isStatic ? await pullHub(store,image(),optional('ref'),expected)
         : await pullRegistry(store,image(),required('from'),distributionRef(),{token,expected});
       if (into) {
@@ -368,7 +368,7 @@ try {
       const selectedTarget = harness('to') ?? harness('target');
       const selector = argument ?? workspaceReference(project());
       if (/^https?:\/\//.test(selector)) {
-        if (values.from) throw new Error('A static Hub URL already specifies the origin');
+        if (values.from) throw new Error('The archive URL already specifies the origin');
         const explicitInto = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : undefined);
         if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
         const received = await pullHub(store, selector, optional('ref'), expected);

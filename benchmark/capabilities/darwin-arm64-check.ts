@@ -105,7 +105,7 @@ export function validateDarwinArm64(profile: any, report: any, root: string) {
   }
   assert.equal(seenPairs.size, 16);
 
-  // 5. Capsule Hub 3 starters x 4 harnesses = 12 attachments via cap open
+  // 5. Static archive fixtures, 3 starters x 4 harnesses = 12 attachments via cap open
   const hub = historicalJson(root,darwinArm64Revision,'docs/product/hub/index.json');
   assert.equal(hub.format, 'capsule/static-hub/1');
   assert.equal(report.hubAttachments?.length, 12);

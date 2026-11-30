@@ -7,14 +7,14 @@ The source agent investigates with real native tools and checkpoints an initial 
 Replay uses a scripted loopback provider with the actual tool executors, persistence, loaders and serializers. Live lets the real model choose calls. Each call is checked against the target request's actual JSON Schema; an unknown tool, invalid arguments, critical edit failure, missing workflow operation, failed test, changed Git status, or unequal homogeneous first request fails its route. Cross-harness requests intentionally carry the target's own system and catalog. Migration stages must leave the provider request counter unchanged.
 
 ```sh
-AGENT_GO_PI_RUNTIME=/path/to/pi \
-AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
+CAPSULE_PI_RUNTIME=/path/to/pi \
+CAPSULE_DSH_RUNTIME=/path/to/deepseek-harness \
 bun benchmark/native-coding/run.ts --mode replay \
   --work-dir /path/to/private-scratch/native-coding \
   --output /path/to/private-scratch/native-coding-replay.json
 ```
 
-Use `--mode live` with `AGENT_GO_API_KEY` supplied to the trusted coordinator environment and optionally `AGENT_GO_MODEL` (default `deepseek-flash`). The coordinator proxies requests; the harness/tool process receives a loopback endpoint and no provider credential. Every program runs inside srt with writes confined to its fixture and network confined to the local proxy. Run the coordinator outside another sandbox on macOS, so it can establish each srt boundary.
+Use `--mode live` with `CAPSULE_API_KEY` supplied to the trusted coordinator environment and optionally `CAPSULE_MODEL` (default `deepseek-flash`). The coordinator proxies requests; the harness/tool process receives a loopback endpoint and no provider credential. Every program runs inside srt with writes confined to its fixture and network confined to the local proxy. Run the coordinator outside another sandbox on macOS, so it can establish each srt boundary.
 
 Every run gets a unique directory containing `report.json`, command output, actual HTTP requests/responses and call audits. `previousAttempts` retains prior reports in the same work directory. Keep that directory between attempts. A failed cohort is never replaced by selecting only its successful tasks. Model calls and tokens belong to investigation/continuation; migration itself is deterministic.
 
@@ -23,8 +23,8 @@ Every run gets a unique directory containing `report.json`, command output, actu
 [complex-coding.ts](../probes/complex-coding.ts) creates 120 native investigation turns, two native compactions/surface replacements, five actual exploration branches and a selected non-tail branch. Pi also exercises two `context_edit` entries. Five project/resource skills form a four-edge dependency chain with a relative template and verifier script; a shadowed resource skill checks project precedence. Three distinct Todo states, file hashes, the active catalog and actual first HTTP payload are checked on all 20 restored branches. Replay finishes all four selected branches with native tools. Live uses the real model on those four branches and native reader replay on the other 16 branches.
 
 ```sh
-AGENT_GO_PI_RUNTIME=/path/to/pi \
-AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
+CAPSULE_PI_RUNTIME=/path/to/pi \
+CAPSULE_DSH_RUNTIME=/path/to/deepseek-harness \
 bun benchmark/probes/complex-coding.ts --mode replay \
   --work-dir /path/to/private-scratch/complex-coding \
   --output /path/to/private-scratch/complex-replay.json
@@ -34,14 +34,14 @@ For Live, change `--mode` and provide the same coordinator-only environment cred
 
 ## Storage and installed commands
 
-[git-pack.ts](../probes/git-pack.ts) builds a real high-entropy 256 MiB Git pack, saves/syncs/restores it, and verifies SHA-256, HEAD, index/worktree and `git fsck`. [native-commands-long.ts](../probes/native-commands-long.ts) invokes the distributed native `/go` extension/plugin on 1,000-turn sessions in all four directions, including immediate save after import without an inference call. Both use a 768 MiB process-tree RSS watchdog with 25 ms sampling. SDK-owned session arrays and Agent Go's streaming spool boundary are reported separately.
+[git-pack.ts](../probes/git-pack.ts) builds a real high-entropy 256 MiB Git pack, saves/syncs/restores it, and verifies SHA-256, HEAD, index/worktree and `git fsck`. [native-commands-long.ts](../probes/native-commands-long.ts) invokes the distributed native `/cap` extension/plugin on 1,000-turn sessions in all four directions, including immediate save after import without an inference call. Both use a 768 MiB process-tree RSS watchdog with 25 ms sampling. SDK-owned session arrays and Agent Capsule's streaming spool boundary are reported separately.
 
 ```sh
-AGENT_GO_PI_RUNTIME=/path/to/pi \
+CAPSULE_PI_RUNTIME=/path/to/pi \
 bun benchmark/probes/git-pack.ts --work-dir /path/to/private-scratch/git-pack
 
-AGENT_GO_PI_RUNTIME=/path/to/pi \
-AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
+CAPSULE_PI_RUNTIME=/path/to/pi \
+CAPSULE_DSH_RUNTIME=/path/to/deepseek-harness \
 bun benchmark/probes/native-commands-long.ts \
   --rounds 1000 --work-dir /path/to/private-scratch/native-commands
 ```
@@ -50,7 +50,7 @@ The [capability matrix](../../docs/MIGRATION-MATRIX.md) binds measured results t
 
 ## Four-harness coding
 
-Set the two pinned runtime directories, `AGENT_GO_CODEX_BINARY` and `AGENT_GO_CLAUDE_BINARY` to the actual executables, then run the existing srt coordinator with an external scratch directory:
+Set the two pinned runtime directories, `CAPSULE_CODEX_BINARY` and `CAPSULE_CLAUDE_BINARY` to the actual executables, then run the existing srt coordinator with an external scratch directory:
 
 ```sh
 bun benchmark/native-coding/run.ts --with-claude --mode replay --work-dir ../scratch/four-hosts

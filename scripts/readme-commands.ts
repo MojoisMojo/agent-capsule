@@ -1,4 +1,4 @@
-// Inspect Markdown and HTML commands as data. Only the explicitly marked quickstart is
+// Inspect Markdown commands as data. Only the explicitly marked quickstart is
 // executed by the sandboxed test, in a separate temporary installation.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -61,16 +61,6 @@ export function examples(markdown:string):Example[] {
     }
   }
   return result;
-}
-
-export function htmlExamples(html:string):Example[] {
-  const md = html
-    .split(/\r?\n/)
-    .map(line => [...line.matchAll(/<code\b[^>]*>([\s\S]*?)<\/code>/g)]
-      .map(m => '`' + m[1].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"') + '`')
-      .join(' '))
-    .join('\n');
-  return examples(md);
 }
 
 export function quickstart(markdown:string) {

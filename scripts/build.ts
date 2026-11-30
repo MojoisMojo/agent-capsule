@@ -6,7 +6,7 @@ const root = resolve(import.meta.dir, '..');
 const out = join(root, 'lib');
 mkdirSync(out, { recursive: true });
 const sourceRoot = process.env.CAPSULE_DSH_RUNTIME ?? process.env.AGENT_GO_DSH_RUNTIME;
-if (!sourceRoot) throw new Error('Maintainer builds require CAPSULE_DSH_RUNTIME (or AGENT_GO_DSH_RUNTIME) pointing to the pinned DSH source. Installed packages ship built entries.');
+if (!sourceRoot) throw new Error('Maintainer builds require CAPSULE_DSH_RUNTIME pointing to the pinned DSH source. Installed packages ship built entries.');
 const sourceRevision = execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', sourceRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 if (sourceRevision !== '39163dd30f703a79079e2d2446545cff3c453738') throw new Error('Use the pinned DSH source revision for reproducible native entries');
 execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', sourceRoot, 'diff', '--exit-code', 'HEAD', '--', 'packages/llm/llm-pi-ai/src'], { stdio: ['ignore', 'pipe', 'pipe'] });

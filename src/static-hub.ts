@@ -79,7 +79,7 @@ export async function buildHub(store: Store, output: string, refs?: string[], de
           if (!acceptedFormats.has(catalog.format) || !Array.isArray(catalog.refs)) throw new Error('Output contains an unrelated index');
           old = catalog.refs.map((v: Entry) => entry(v,v.name));
         } else if (readdirSync(dest).some(name => name !== basename(lock))) {
-          throw new Error('Select an empty output directory or an existing Capsule Hub');
+          throw new Error('Select an empty output directory or an existing archive catalog');
         }
         directory(join(dest,'bundles'));
         directory(join(dest,'refs'));

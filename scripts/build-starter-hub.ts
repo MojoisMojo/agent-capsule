@@ -40,10 +40,10 @@ export function buildStarterImages(store: Store) {
 }
 
 if (import.meta.main) {
-  const temp = mkdtempSync(join(tmpdir(),'agent-go-starters-'));
+  const temp = mkdtempSync(join(tmpdir(),'capsule-starters-'));
   try {
     const store = new Store(temp);
     buildStarterImages(store);
-    console.log(JSON.stringify(await buildHub(store,resolve(process.argv[2] ?? 'docs/product/hub')),null,2));
+    console.log(JSON.stringify(await buildHub(store,resolve(process.argv[2] ?? 'test/fixtures/hub')),null,2));
   } finally { rmSync(temp,{recursive:true,force:true}); }
 }

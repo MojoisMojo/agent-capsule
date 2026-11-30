@@ -1,15 +1,15 @@
 # Claude Code checkpoints and the next Messages request
 
-Agent Go can capture a completed Claude Code 2.1.332 session and restore it into a fresh project and Claude configuration directory. The receiver can open the returned session UUID with the official CLI. The measured case started with a native Read, terminated the process, and continued with a native Write. Capture and restore made zero provider requests.
+This compatibility study used a pinned Claude build. Full Claude Code support is planned. Agent Capsule can capture a completed Claude Code 2.1.332 session and restore it into a fresh project and Claude configuration directory. The receiver can open the returned session UUID with the official CLI. The measured case started with a native Read, terminated the process, and continued with a native Write. Capture and restore made zero provider requests.
 
 ## Reopening a checkpoint
 
 From the project containing a completed Claude session, run:
 
 ```sh
-agent-go sessions --harness claude
-agent-go save checkpoint --harness claude
-agent-go load checkpoint --to claude --into ../continued
+cap sessions --harness claude
+cap save checkpoint --harness claude
+cap load checkpoint --to claude --into ../continued
 ```
 
 The load receipt contains the workspace, transcript, Claude configuration directory, session UUID and a shell-quoted resume command. Run it in the receiving environment to continue. The configuration directory is private to the recovery. The pinned CLI resolved the transcript without copying the source installation identity or account settings.
@@ -18,7 +18,7 @@ The load receipt contains the workspace, transcript, Claude configuration direct
 
 The launcher archive SHA-256 was `8d8ac8379d14f7de86bff9c3a687d70c3f3487f734e7cda66f563da1fd176d36`. The macOS x64 platform archive was `c4ca1282b0d7bf9cc550268e37fa5d4c2bd19e39c61715cc7466eb5c41d5015a`. The actual executable was `3ceb285194091d45b150561ac5d58ab5a58cddcdc6d086f883039a652c037cfa`. The binary reported version 2.1.332. The benchmark used a fresh configuration, a synthetic repository, an OS sandbox, and a loopback Messages SSE endpoint.
 
-The lookup path was `projects/<project-key>/<session-uuid>.jsonl` inside the Claude configuration directory. The project key replaces non-ASCII-alphanumeric UTF-16 code units with hyphens. For keys longer than 200 characters the program appends a base-36 checksum of the original path to the first 200 characters. Agent Go also checks the transcript's own cwd when discovering sessions. The official receiver resumed from a long-key bucket in the cross-directory experiment.
+The lookup path was `projects/<project-key>/<session-uuid>.jsonl` inside the Claude configuration directory. The project key replaces non-ASCII-alphanumeric UTF-16 code units with hyphens. For keys longer than 200 characters the program appends a base-36 checksum of the original path to the first 200 characters. Agent Capsule also checks the transcript's own cwd when discovering sessions. The official receiver resumed from a long-key bucket in the cross-directory experiment.
 
 A two-turn native control contained 44 rows. Some rows carry the message chain, others describe what went over the network.
 
@@ -40,7 +40,7 @@ With the default tools option and the tested permission profile, the initial wir
 
 ## Paired native continuation
 
-One completed source checkpoint was resumed twice with the same next user message. One process continued in place. The other ran in the workspace and configuration produced by Agent Go. Both issued real HTTP requests to a scripted provider. Both executed the native Write and sent its result back. The restored file SHA-256 was `687f0dd10bd0e6a50773b3a5d5e2015eb27780b9fd5a1996b795a97b8d7cb54b`.
+One completed source checkpoint was resumed twice with the same next user message. One process continued in place. The other ran in the workspace and configuration produced by Agent Capsule. Both issued real HTTP requests to a scripted provider. Both executed the native Write and sent its result back. The restored file SHA-256 was `687f0dd10bd0e6a50773b3a5d5e2015eb27780b9fd5a1996b795a97b8d7cb54b`.
 
 | Observation | Result |
 |---|---|
@@ -56,20 +56,20 @@ The measurements describe the official binary on macOS x64, in the same-host, cr
 
 During a cross-harness load, the converter reads the selected message stream from the image. For a Claude receiver it emits native user and assistant rows, assigns fresh linked message identities and pairs tool results by call ID. The receiver creates its own request archive on the next native turn. The source archive remains available in the recovery directory. A foreign thinking block becomes ordinary historical text. Opaque reasoning receives a reference to the source archive. These projections require no inference. The current capture reader expects an actual completed native request before saving a restored Claude session again.
 
-A packaged macOS x64 trial ran Claude Code → Codex CLI → Claude Code with a local scripted provider. The first Claude process read a marker. Codex's next request contained it and its native shell wrote a second marker. A new Claude installation resumed with both markers in its Messages request, executed Write and produced a checkpoint that Agent Go saved again. Neither foreign request contained the source test signature. The three native legs made two loopback requests each, and the two migrations made zero. This measures native persistence and execution with scripted tool selection.
+A packaged macOS x64 trial ran Claude Code → Codex CLI → Claude Code with a local scripted provider. The first Claude process read a marker. Codex's next request contained it and its native shell wrote a second marker. A new Claude installation resumed with both markers in its Messages request, executed Write and produced a checkpoint that Agent Capsule saved again. Neither foreign request contained the source test signature. The three native legs made two loopback requests each, and the two migrations made zero. This measures native persistence and execution with scripted tool selection.
 
 ## A rejected request at a native turn boundary
 
 The pinned CLI completed a real Edit in a two-file project and updated its task list. The loopback server returned HTTP 429 on the next user turn. The CLI exited with status 1, appended the serialized request and wrote an assistant error row. That row had `isApiErrorMessage=true`, `error=rate_limit`, `apiErrorStatus=429`, and `failedResponseHadNoToolCall=true`. It had no `requestRef`. The file still contained a verifiable request with the previous completed answer and the unanswered user message.
 
-Agent Go recognizes this terminal form after an earlier completed turn and a directly linked, tool-free new request. It verifies the archived request digest, matches both messages at the end of the request and surfaces the rejection in the recovery notes. The original transcript retains the native error, while the cross-harness view carries the unanswered user instruction. Ambiguous, unpaired and partial tool interactions remain ineligible. Each of Codex, Pi and DSH resumed this fixture, executed a native shell repair, verified the combined result and produced another saved checkpoint.
+Agent Capsule recognizes this terminal form after an earlier completed turn and a directly linked, tool-free new request. It verifies the archived request digest, matches both messages at the end of the request and surfaces the rejection in the recovery notes. The original transcript retains the native error, while the cross-harness view carries the unanswered user instruction. Ambiguous, unpaired and partial tool interactions remain ineligible. Each of Codex, Pi and DSH resumed this fixture, executed a native shell repair, verified the combined result and produced another saved checkpoint.
 
 From the Claude project with a matching terminal transcript the corresponding commands are:
 
 ```sh
-agent-go migrate --to codex --into ../codex-recovery
-agent-go migrate --to pi --into ../pi-recovery
-agent-go migrate --to dsh --into ../dsh-recovery
+cap migrate --to codex --into ../codex-recovery
+cap migrate --to pi --into ../pi-recovery
+cap migrate --to dsh --into ../dsh-recovery
 ```
 
 In this profile `ToolSearch` resolved the legacy `TodoWrite` under the CLI's task-tool configuration. The visible successful update had one completed item and one pending item. Each target received both statuses. The migration operations produced no provider requests.

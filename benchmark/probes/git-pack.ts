@@ -1,3 +1,4 @@
+import {benchmarkOption} from '../environment.ts';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
@@ -8,11 +9,12 @@ import {runSandboxed} from '../../src/sandbox.ts';
 
 const project=resolve(import.meta.dir,'../..');
 const {values}=parseArgs({options:{'work-dir':{type:'string'},output:{type:'string'}}});
-if(!values['work-dir']||!process.env.AGENT_GO_PI_RUNTIME)throw new Error('Set --work-dir and AGENT_GO_PI_RUNTIME');
+const piSource = benchmarkOption('PI_RUNTIME');
+if(!values['work-dir']||!piSource)throw new Error('Set --work-dir and CAPSULE_PI_RUNTIME');
 const root=join(resolve(values['work-dir']),`git-pack-${Date.now()}`);
 if(inside(project,root))throw new Error('Fixture belongs outside the project repository');
 mkdirSync(root,{recursive:true});
-const runtime=resolve(process.env.AGENT_GO_PI_RUNTIME);
+const runtime=resolve(piSource);
 const hashes=()=>Object.fromEntries(['src/tree.ts','src/file-stream.ts','src/store.ts','src/cdc.ts',
   'benchmark/probes/git-pack.ts','benchmark/probes/git-pack-case.ts'].map(file=>[file,createHash('sha256').update(readFileSync(join(project,file))).digest('hex')]));
 const sourceHashes=hashes();

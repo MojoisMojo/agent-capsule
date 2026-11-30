@@ -607,7 +607,7 @@ ${readNote}
     ]] : []),
   ];
   const arm64Row = arm64
-    ? `| macOS arm64 | 物理实机运行 | Apple Silicon 实机双次可复现构建 \`${arm64.packageName}-${arm64.packageVersion}.tgz\`（\`${arm64.archiveSha256.slice(0,12)}…\`），隔离安装于 Node 22/24 与 Bun（删除解包源码树），通过四宿主 16/16 原生工具回环 Replay、Pi/DSH \`/cap\` 插件、12/12 Hub \`.capsule\` 挂载、\`x64 ↔ arm64\` 对象图互通与 1 GiB 热缓存门禁。 |`
+    ? `| macOS arm64 | 物理实机运行 | Apple Silicon 实机双次可复现构建 \`${arm64.packageName}-${arm64.packageVersion}.tgz\`（\`${arm64.archiveSha256.slice(0,12)}…\`），隔离安装于 Node 22/24 与 Bun（删除解包源码树），通过四宿主 16/16 原生工具回环 Replay、Pi/DSH \`/cap\` 插件、12/12 \`.capsule\` 挂载、\`x64 ↔ arm64\` 对象图互通与 1 GiB 热缓存门禁。 |`
     : `| macOS arm64 | 制品及路径 | npm 在 x64 上按 ARM64 平台选择包，停用安装脚本。libsql Mach-O ARM64、通用文件枚举器与 Homebrew 路径通过检查。 |`;
   const arm64Link = arm64 ? ` · [Apple Silicon 实机回执](../${matrix.evidence.darwinArm64.path})` : '';
   return `# Capsule (\`agent-capsule\`) 迁移能力矩阵
@@ -636,7 +636,7 @@ ${table(['历史 Context-Bench 方向', 'Replay迁移检查', 'Live迁移检查'
 
 ### 四宿主编码与工作流分享
 
-十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法；${arm64 ? 'Apple Silicon (macOS arm64) 实机在源码快照 `4e9cdcf` 另行完成十六方向全覆盖原生工具 Replay（16/16）及 12/12 `.capsule` 静态 Hub 挂载。' : ''}付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 ${sources(['candidateReplay','fourHostCoding','sprintPackage',...(arm64?['darwinArm64']:[])])}
+十题 × 十六方向在 macOS x64 完成 160/160 次原生工具 Replay，接收端首批工具 160/160 合法；${arm64 ? 'Apple Silicon (macOS arm64) 实机在源码快照 `4e9cdcf` 另行完成十六方向全覆盖原生工具 Replay（16/16）及 12/12 `.capsule` 静态文件挂载。' : ''}付费测试为一道 slug 题 × 四源三目标，12/12 完成，28/28 个首批调用合法。Claude 源为官方程序加回环 Messages 服务；付费目标为 Pi、DSH、Codex。两组的迁移请求均为 0。四棒顺序为 Claude → Codex → Pi → DSH。三份公开模板在只读 HTTP 上分别挂入四种宿主的已有项目，共 12/12。 ${sources(['candidateReplay','fourHostCoding','sprintPackage',...(arm64?['darwinArm64']:[])])}
 
 ### 1 GiB 冷暖成本
 

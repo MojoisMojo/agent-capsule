@@ -2,7 +2,7 @@
 
 ## 从下一轮请求定义迁移
 
-Agent Go 将 Pi 会话捕获成 agent image，在新工作区恢复，并通过 Pi 自己的会话管理器继续执行。迁移的判断点位于下一轮 HTTP 请求边界，比较系统指令、当前工具声明、有效消息历史和资源注入，同时验证工具在新目录执行。本文分析 Pi `1.5.2`，固定提交 `90ed3e3b14b58c48193a467e4d5af035570ce56d`。Agent Go 的捕获与恢复路径由本地解析、文件操作和散列构成。[Pi 源码基线](https://github.com/earendil-works/pi/tree/90ed3e3b14b58c48193a467e4d5af035570ce56d) · [捕获 worker](../../src/worker.ts) · [镜像生命周期](../../src/image.ts)
+Agent Capsule 将 Pi 会话捕获成 agent image，在新工作区恢复，并通过 Pi 自己的会话管理器继续执行。迁移的判断点位于下一轮 HTTP 请求边界，比较系统指令、当前工具声明、有效消息历史和资源注入，同时验证工具在新目录执行。本文分析 Pi `1.5.2`，固定提交 `90ed3e3b14b58c48193a467e4d5af035570ce56d`。Agent Capsule 的捕获与恢复路径由本地解析、文件操作和散列构成。[Pi 源码基线](https://github.com/earendil-works/pi/tree/90ed3e3b14b58c48193a467e4d5af035570ce56d) · [捕获 worker](../../src/worker.ts) · [镜像生命周期](../../src/image.ts)
 
 ![Pi 会话树、有效视图和恢复后的请求管线](assets/pi-pipeline.png)
 
@@ -25,11 +25,11 @@ Pi 的 v3 JSONL 首行是 session header，包含 `id`、`cwd` 和版本。后�
 {"type":"message","id":"a2","parentId":"u1","message":{"role":"assistant"}}
 ```
 
-会话里还包含 `compaction`、`branch_summary`、`model_change`、`thinking_level_change`、扩展的 `custom` 和影响上下文的 `context_edit`。这些 entry 各有投影语义。`custom` 可保存扩展状态，`custom_message` 可以贡献模型消息，`context_edit` 可以修改或隐藏目标 contribution。Agent Go 保存全部原生记录，派生视图交给上游 `buildSessionContext()` 和 `convertToLlm()` 解释。[Pi 投影实现](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/session-manager.ts#L544) · [消息转换](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/messages.ts)
+会话里还包含 `compaction`、`branch_summary`、`model_change`、`thinking_level_change`、扩展的 `custom` 和影响上下文的 `context_edit`。这些 entry 各有投影语义。`custom` 可保存扩展状态，`custom_message` 可以贡献模型消息，`context_edit` 可以修改或隐藏目标 contribution。Agent Capsule 保存全部原生记录，派生视图交给上游 `buildSessionContext()` 和 `convertToLlm()` 解释。[Pi 投影实现](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/session-manager.ts#L544) · [消息转换](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/messages.ts)
 
 ### 当前有效的模型视图
 
-`buildSessionContext(entries, leafId)` 选择分支并应用 compaction。压缩记录中的摘要和 `firstKeptEntryId` 决定下一轮使用的历史，完整旧树仍可用于恢复、分支与溯源。Agent Go 通过 `getCurrentSystemMessage()` 和 `getSystemMessageText()` 折叠系统更新，额外保存 `effectiveSystem`。跨 Harness 导入可直接使用已经生效的系统文本。[Pi compaction 写入](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/session-manager.ts#L1279) · [Agent Go worker](../../src/worker.ts)
+`buildSessionContext(entries, leafId)` 选择分支并应用 compaction。压缩记录中的摘要和 `firstKeptEntryId` 决定下一轮使用的历史，完整旧树仍可用于恢复、分支与溯源。Agent Capsule 通过 `getCurrentSystemMessage()` 和 `getSystemMessageText()` 折叠系统更新，额外保存 `effectiveSystem`。跨 Harness 导入可直接使用已经生效的系统文本。[Pi compaction 写入](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/session-manager.ts#L1279) · [Agent Capsule worker](../../src/worker.ts)
 
 有效 view 在镜像中按 header、逐条 message 和 model 分别存储。结构元数据使用 canonical JSON，view 保留 JSON 原始插入顺序。Pi 的系统 section 会按顺序组装，工具参数 schema 也有可观察的属性顺序，保存时排序会改变最终请求。专门的回归用 `zeta` 在 `alpha` 前的 section 序列验证这一点。[保存逻辑](../../src/image.ts) · [顺序回归](../../test/view.test.ts)
 
@@ -37,7 +37,7 @@ Pi 的 v3 JSONL 首行是 session header，包含 `id`、`cwd` 和版本。后�
 
 `createAgentSession()` 连接 `SessionManager`、resource loader、model runtime 和 `AgentSession`。`_rebuildSystemPrompt()` 加载基础系统指令、AGENTS 文件、skills、工具说明和追加片段。`_preparePromptAndToolLoadout()` 比较当前声明与历史声明，形成需要写入的 system/tool update。扩展的 `before_agent_start` 和 `context` 也能影响本轮。[Pi AgentSession](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/agent-session.ts#L1796)
 
-Agent loop 继续执行 context transform、消息转换和 provider normalization。OpenAI completions provider 的 `buildParams()` 形成 HTTP body，`onPayload` 位于发送前。Agent Go 的集成验证使用本地 HTTP SSE 接收端，观察真实 provider 发送的完整 body，接着让原生 loop 处理工具调用和结果。[Pi agent loop](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/agent/src/agent-loop.ts) · [Provider HTTP 边界](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/ai/src/api/openai-completions.ts#L367)
+Agent loop 继续执行 context transform、消息转换和 provider normalization。OpenAI completions provider 的 `buildParams()` 形成 HTTP body，`onPayload` 位于发送前。Agent Capsule 的集成验证使用本地 HTTP SSE 接收端，观察真实 provider 发送的完整 body，接着让原生 loop 处理工具调用和结果。[Pi agent loop](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/agent/src/agent-loop.ts) · [Provider HTTP 边界](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/ai/src/api/openai-completions.ts#L367)
 
 ## 捕获事务与资源闭包
 
@@ -76,7 +76,7 @@ restored/
 
 ### 选定 leaf 的持久表示
 
-Pi 的 `branch()` 可以先改变内存 leaf，尚未追加时需要调用者显式提供选择。`save --leaf ENTRY_ID` 把选定 leaf 写进镜像。恢复时在全树末尾增加一个 `custom` marker，其 `parentId` 指向该 leaf，`customType` 为兼容格式标识 `agenti/selected-leaf`。Pi 重新打开文件后选中该路径，marker 本身按原生 custom 规则处理。全树和其他分支仍保存在文件里。[Pi branch](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/session-manager.ts#L1597) · [leaf 恢复](../../src/image.ts)
+Pi 的 `branch()` 可以先改变内存 leaf，尚未追加时需要调用者显式提供选择。`save --leaf ENTRY_ID` 把选定 leaf 写进镜像。恢复时在全树末尾增加一个 `custom` marker，其 `parentId` 指向该 leaf。Pi 重新打开文件后选中该路径，marker 本身按原生 custom 规则处理。全树和其他分支仍保存在文件里。[Pi branch](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/session-manager.ts#L1597) · [leaf 恢复](../../src/image.ts)
 
 可选 `--view FILE` 接收运行时导出的 `{ messages, ... }`，用于补充当前有效投影。该文件随镜像进入 `view.json`，由运行时集成消费。捕获者需要将 view、leaf 和持久日志对应到同一个 checkpoint。[捕获选项](../../src/image.ts)
 
@@ -86,11 +86,11 @@ Pi 的 `branch()` 可以先改变内存 leaf，尚未追加时需要调用者显
 
 ## 工具轨迹与跨 Harness 投影
 
-Pi assistant 的 `toolCall.arguments` 是对象，工具结果用 `role: toolResult`、`toolCallId`、`toolName` 和 `isError` 表示。导入 DSH 时，Agent Go 把参数编码为 DSH 的 JSON 字符串，保持调用 ID 与结果配对，thinking 文本转换为 reasoning block。源镜像保留完整 Pi 原生记录，导入动作写进 `recovery.json.changes`。[转换代码](../../src/convert-stream.ts)
+Pi assistant 的 `toolCall.arguments` 是对象，工具结果用 `role: toolResult`、`toolCallId`、`toolName` 和 `isError` 表示。导入 DSH 时，Agent Capsule 把参数编码为 DSH 的 JSON 字符串，保持调用 ID 与结果配对，thinking 文本转换为 reasoning block。源镜像保留完整 Pi 原生记录，导入动作写进 `recovery.json.changes`。[转换代码](../../src/convert-stream.ts)
 
 ### Native replay metadata 的双层投影
 
-Pi 的 assistant 还携带 `api`、provider/model、response identity 和 block 级 replay metadata。DSH 的 `llm-pi-ai` adapter 使用这些字段恢复 provider-native 历史。Agent Go 将源消息已经提供的元数据投影到 `source.replayState`，采用上游 `pi-ai` v2 envelope，并使 metadata blocks 与转换后的 content blocks 按索引对齐。[Agent Go piReplayState](../../src/convert-stream.ts) · [DSH replay.ts](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
+Pi 的 assistant 还携带 `api`、provider/model、response identity 和 block 级 replay metadata。DSH 的 `llm-pi-ai` adapter 使用这些字段恢复 provider-native 历史。Agent Capsule 将源消息已经提供的元数据投影到 `source.replayState`，采用上游 `pi-ai` v2 envelope，并使 metadata blocks 与转换后的 content blocks 按索引对齐。[Agent Capsule piReplayState](../../src/convert-stream.ts) · [DSH replay.ts](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
 
 | 层级 | 从 Pi 保留的字段 | 目标 DSH 表达 |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ Pi 的 assistant 还携带 `api`、provider/model、response identity 和 block 
 
 DSH 的 `toPiAssistant()` 验证 envelope 版本、source identity、block 数量和类型，然后重组 Pi assistant。缺少可用 replay state 时，上游采用 `api: dsh-foreign` 的 provider-neutral 历史，后续 provider 对 reasoning 的序列化随之变化。因此，下一轮验证同时检查实际 HTTP 中的 `reasoning_content`、工具调用参数与结果，追踪 native metadata 对业务历史的影响。[DSH 历史重建](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts#L165) · [业务轨迹比较](../../benchmark/run.ts)
 
-签名字段沿用源值，目标 adapter 和 provider 决定其适用性。DSH 的 Anthropic prefix binding 还使用请求上下文散列验证 signed thinking，Agent Go 的 Pi 导入仅投影源消息的已有 metadata，前缀判断由该 adapter 执行。[DSH prefix binding](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/prefix-binding.ts)
+签名字段沿用源值，目标 adapter 和 provider 决定其适用性。DSH 的 Anthropic prefix binding 还使用请求上下文散列验证 signed thinking，Agent Capsule 的 Pi 导入仅投影源消息的已有 metadata，前缀判断由该 adapter 执行。[DSH prefix binding](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/prefix-binding.ts)
 
 目标 Harness 在下一轮提供当前可执行工具及其 schema。测试用同一个 `project_io` 语义分别通过 Pi custom tool 和 DSH tool registry 注册，迁移后真正修改目标工作区文件。保持历史轨迹的同时，工具实现与目标 cwd 一起重建。[工具注册与执行](../../test/runtime-runner.ts)
 
@@ -125,25 +125,25 @@ DSH 的 `toPiAssistant()` 验证 envelope 版本、source identity、block 数�
 
 2026-11-15 的二十题 Letta Context-Bench 验证中，Pi → Pi 与 Pi → DSH 各 20 条迁移路径通过。检查覆盖完整下一轮请求或业务轨迹、数据文件 hash 与目标工具写入。相应原题答案精确匹配分别为 17/20 和 18/20，逐题结果包含原地 baseline 和原始答案。[基准方法](../../benchmark/README.md) · [真实模型结果](../../benchmark/results/live.json)
 
-准备固定 Pi 源码及其依赖、模型目录数据后，从 Agent Go checkout 运行。与本报告对应的测试为 `pi real runtime`、`Pi branches and continuous sync` 和 `cross-harness deterministic imports`。`AGENT_GO_PI_RUNTIME` 与 `AGENT_GO_DSH_RUNTIME` 指定受测源码目录。
+准备固定 Pi 源码及其依赖、模型目录数据后，从 Agent Capsule checkout 运行。与本报告对应的测试为 `pi real runtime`、`Pi branches and continuous sync` 和 `cross-harness deterministic imports`。`CAPSULE_PI_RUNTIME` 与 `CAPSULE_DSH_RUNTIME` 指定受测源码目录。
 
 ```sh
 bun install
 bun run check
-AGENT_GO_PI_RUNTIME=/path/to/pi \
-AGENT_GO_DSH_RUNTIME=/path/to/deepseek-harness \
+CAPSULE_PI_RUNTIME=/path/to/pi \
+CAPSULE_DSH_RUNTIME=/path/to/deepseek-harness \
 bun run test
 ```
 
 日常捕获与恢复使用产品主入口。
 
 ```sh
-bun run agent-go save \
+bun run cap save \
   --harness pi --runtime /path/to/pi \
   --session /path/to/session.jsonl \
   --workspace /path/to/project --resources /path/to/resources \
   --store /path/to/images --ref paper-agent
 
-bun run agent-go load paper-agent \
+bun run cap load paper-agent \
   --store /path/to/images --into /path/to/restored
 ```

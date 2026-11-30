@@ -73,7 +73,7 @@ async function grabActive(store:Store,input:string,target:Harness,current:string
     attach=true;
   }else{
     const row=options.selected??await (async()=>{
-      if(!existsSync(path)||!statSync(path).isDirectory())throw new Error('Choose a project folder, a .capsule file or a Hub URL.');
+      if(!existsSync(path)||!statSync(path).isDirectory())throw new Error('Choose a project folder or a .capsule file.');
       const root=realpathSync(path);
       const chosen=options.pick
         ? pickDiscovered((await discoverSessions(root)).filter(r=>r.harness!==target || r.id!==options.currentId),options.pick)
