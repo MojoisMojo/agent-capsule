@@ -9,7 +9,7 @@ import {openMessageOutput,type CaptureSpool} from '../../session-spool.ts';
 import type {RecordValue} from '../../types.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
 import {antigravityHumanBody,isResultType,orderedAntigravitySteps,resultMatches} from './steps.ts';
-import {conversationArtifacts} from './artifacts.ts';
+import {conversationArtifacts,matchesInlineShellOutput} from './artifacts.ts';
 import {assertAntigravityCaptureState,conversationIdPattern,readSummary,recheckAntigravitySummary} from './index-db.ts';
 
 const mirror=['.system_generated','logs','transcript_full.jsonl'];
@@ -129,9 +129,11 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
       if(external){
         // The recorded step and its named file must agree before replacing a
         // preview. A sibling file alone does not identify a promised result.
-        if(!output.includes(external))throw new Error('Antigravity result does not identify its external output file');
-        if(emit){
-          const full=join(sidecarRoot,external);
+        const full=join(sidecarRoot,external);
+        if(!output.includes(external)){
+          if(call.name!=='run_command' || row.type!=='GENERIC' || !matchesInlineShellOutput(full,output))
+            throw new Error('Antigravity result does not identify its external output file');
+        }else if(emit){
           if(statSync(full).size>MAX_SESSION_RECORD_BYTES/2)throw new Error('Antigravity output exceeds the projected message record bound');
           output=new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(full));
           if(Buffer.byteLength(JSON.stringify(output))>MAX_SESSION_RECORD_BYTES-1024)throw new Error('Antigravity output exceeds the projected message record bound');

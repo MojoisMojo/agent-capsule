@@ -101,6 +101,27 @@ test('schema probe emits whitelisted structures without echoing private field na
   expect(report.workspaceUriShapes['one-file-uri-in-json-array']).toBe(1);
 });
 
+test('CLI run_command may embed the complete shell sidecar after a repeated timestamp header',async()=>{
+  const header='Created At: 2026-11-30T12:00:00Z\nCompleted At: 2026-11-30T12:00:01Z\n';
+  const bytes=header+'Command exited with code 0.\n\nCommand output:\nfixture ✨\r\n';
+  const rows=log.map((row,index)=>index===2?step(2,'MODEL','PLANNER_RESPONSE',{
+    tool_calls:[{name:'run_command',args:{CommandLine:'pwd',toolSummary:'Show directory',WaitMsBeforeAsync:500}}]
+  }):index===3?step(3,'MODEL','GENERIC',{content:header+bytes}):row);
+  const f=setup(rows),dir=join(f.root,'brain',f.id,'.system_generated','steps','3');
+  mkdirSync(dir,{recursive:true});
+  const file=join(dir,'output.txt');
+  writeFileSync(file,bytes);
+  const discover=()=>discoverAntigravity(f.session,f.workspace,new Set([f.workspace]),true);
+  expect((await discover())?.skipped).toBeUndefined();
+  const spool=captureAntigravity(f.session,f.directory);
+  expect([...rowsFromFile(spool.messagesPath)].find(m=>m.role==='toolResult')?.content[0].text).toBe(header+bytes);
+  for(const different of [bytes.trimEnd(),bytes.replace('fixture','outside'),bytes.slice(6)]){
+    writeFileSync(file,different);
+    expect((await discover())?.skipped).toContain('does not identify');
+    expect(()=>captureAntigravity(f.session,mkdtempSync(join(f.directory,'attempt-')))).toThrow('does not identify');
+  }
+});
+
 test('native artifact plane survives offline distribution, stays outside the receiver workspace and participates in audit',async()=>{
   const relative='.system_generated/steps/3/output.txt';
   const rows=log.map((row,index)=>index===3?{...row,content:'Read '+relative+' for the complete output.'}:row);
