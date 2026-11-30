@@ -21,7 +21,9 @@ async function topLeftAlpha(path: string): Promise<number> {
 }
 
 for (const lang of ['en', 'zh']) {
-  for (const scene of ['hero-v3', 'scene-1-mobility', 'scene-2-escape', 'scene-3-mentor']) {
+  const illustrations = ['hero-v3', 'scene-1-mobility', 'scene-2-escape', 'scene-3-mentor'];
+  const guides = ['usage-dsh-grab', 'usage-dsh-share', 'usage-codex'];
+  for (const scene of [...illustrations, ...guides]) {
     test(`README artwork ${lang}/${scene} has a transparent outer corner`, async () => {
       const path = join(import.meta.dir, '../docs/assets/readme', lang, scene + '.webp');
       expect(await topLeftAlpha(path)).toBe(0);

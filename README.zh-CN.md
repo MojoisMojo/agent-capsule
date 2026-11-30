@@ -59,7 +59,7 @@
 
 **Agent Capsule 也许才是 Skill 真正该有的动态形态。**
 
-## 安装与快速上手
+## 安装
 
 ### 一句话让你的 Agent 自动安装（推荐）
 
@@ -69,27 +69,59 @@
 
 完整的非交互回退规范（Node.js 22+ / Bun 1.4+ 环境检测、`EACCES` 用户目录前缀安装及 `npmmirror` 镜像回退）见 [INSTALL.md](INSTALL.md)。
 
-### 先在聊天框里试一次
+下方使用指南以当前仓库版本实测。下一版 npm 发布前，要使用更新后的 Codex Skill 和桌面续聊修复，请在本仓库根目录运行 `bun run dev:install`。[本机安装说明](INSTALL.md)
 
-也可以直接在宿主界面中启用插件：
+### 单独为一个工具安装
 
-1. **装到接收端。** 在 DSH Desktop 左侧打开「插件 → 添加插件」，输入 `agent-capsule` 并在 **desktop** 配置中启用。使用 Pi 时，运行 `pi install npm:agent-capsule` 后重启 Pi。
-2. **接过一段对话。** 在接收端聊天框输入 `/cap`，查看本机最近已完成的会话。再输入 `/cap grab 1` 接过第一条。DSH 会把它放进项目侧栏，Pi 会切换到导入的会话。
-3. **从 Codex 发起接力。** 输入一次 `/cap setup` 安装配套 Skill。之后直接在 Codex 里说 **“$cap 把当前对话和工作区转去 DeepSeek Harness”**。要从 DSH 或 Pi 分享工作流，输入 `/cap export my-agent`，审计通过后可在桌面找到 `my-agent.capsule`。
+| 常用工具 | 启用方法 |
+| --- | --- |
+| DeepSeek Harness 桌面版 | 打开「插件 → 添加插件」，输入 `agent-capsule`，在 **desktop** 配置中启用。 |
+| Pi | 运行 `pi install npm:agent-capsule`，然后重启 Pi。 |
+| Codex | 在 DSH 或 Pi 中输入 `/cap setup`，也可以安装 CLI 后运行 `cap setup --skills`。新开一个 Codex 对话即可使用 Skill。 |
+| 终端 | 准备好 Node.js 22+ 和 npm，运行 `npm install -g agent-capsule`，再依次运行 `cap setup`、`cap doctor`。 |
 
-### 在终端使用
+即使终端里找不到宿主的可执行命令，安装程序也会检查本机配置。如果提示 DSH 桌面配置被锁定，请先退出 DSH，运行 `cap setup --dsh-desktop`，再重新打开。
 
-具备 Node.js 22+（或 Bun 1.4+）与 `npm` 时，可直接全局安装 `cap` / `capsule` 并一键注册本机宿主：
+## 使用指南
 
-```sh
-npm install -g agent-capsule
-cap setup
-cap doctor
-```
+### 在 DeepSeek Harness 中使用
 
-`cap setup` 会配置聊天 Skill，并为检测到的 DSH 桌面端和 Pi 注册插件，即使终端 `PATH` 里没有 `dsh` 或 `pi` 命令也能完成配置。如果桌面配置处于锁定状态，请先退出 DSH Desktop 再运行 `cap setup --dsh-desktop`。可用 `--skills`、`--dsh-desktop` 或 `--pi` 单独选择集成（脚本调用可加 `--json`）。使用 `cap rebuild --sandbox` 时，需在 Capsule 旁安装 `@anthropic-ai/sandbox-runtime`。
+**接过在 Codex 或 Pi 做到一半的项目。** 在 DSH 聊天框输入 `/cap` 或 `/cap recent`，按标题和目录找到刚才的对话。要接第一条就输入 `/cap grab 1`。知道目录时，也可以用 `/cap grab "~/work/paper draft"` 接过其他宿主在该目录最近完成的会话。看到导入成功的回复后，在左侧展开对应工作区，点开新会话即可续聊。侧栏会实时刷新，下一次编辑直接作用于原项目文件。
 
-在正在工作的项目目录，先查看本项目及关联 Git worktree 的会话，再把最近完成的会话交给 DSH。打开 DSH Desktop 的同一项目，就能在侧栏找到它。
+<p align="center"><img src="docs/assets/readme/zh/usage-dsh-grab.webp" width="920" alt="DSH 显示最近的 Codex 论文会话及项目目录，输入框中已填入 /cap grab 1"></p>
+
+**把磨合好的会话存成文件。** 等当前轮次结束，输入 `/cap export my-reviewer`。Capsule 提取选定的对话和工作区骨架，分享审计通过后写入 `~/Desktop/my-reviewer.capsule`。发给队友前，再读一遍保留的对话，确认其中的私密内容也适合分享。要为自己连同项目文件一起备份，可以用下方的 CLI 打包命令。
+
+**把队友的胶囊挂到自己的项目。** 在 DSH 中打开**接收方的项目**，在这个项目的聊天框输入 `/cap grab ~/Downloads/team-agent.capsule`。导入的历史会成为该项目下的新会话，随包的模板文件也会挂载在这里。如果已有文件发生冲突，挂载会中止，方便先检查差异。
+
+**把当前 DSH 会话交给另一个工具。** 输入 `/cap eject --to codex` 或 `/cap eject --to pi`。项目目录保持原位；按聊天框返回的指引，在接收端打开新登记的会话即可。
+
+<p align="center"><img src="docs/assets/readme/zh/usage-dsh-share.webp" width="920" alt="在 DSH 聊天框导出工作流，查看分享审计和桌面文件回执"></p>
+
+### 在 Codex Desktop 和 CLI 中使用 Capsule Skill
+
+在要继续工作的项目里打开 Codex。可以直接写 `$cap` 或 `$capsule`，也可以在自然语言中点名 Capsule。四种常见说法对应不同的结果：
+
+| 在 Codex 里这样说 | 接下来去哪儿找 |
+| --- | --- |
+| **“$cap 把当前对话和工作区转去 DeepSeek Harness。”** | Capsule 保存到上一轮已完成的工作，自动略过这句转交请求。DSH 桌面端和插件运行时，在同一项目的左侧栏点开导入会话即可。如果回复显示 **queued**，打开 DSH 并启用插件，待会话登记后再点开。 |
+| **“$capsule 把刚才在 Pi 聊的这个项目接到 Codex。”** | Skill 会去指定宿主查找该项目最近的会话；也可以把来源换成 DSH。接回来的历史会成为这个项目下的一条新 Codex 对话。 |
+| **“请用 Capsule 把当前会话保存到桌面。”** | 得到包含对话和选定工作区文件的私有快照。回复会给出文件位置，默认是 `~/Desktop/my-work.capsule`。要发给别人，先选出要传授的轮次，再做分享审计。 |
+| **“$cap 把 ~/Desktop/team-agent.capsule 挂载到当前项目。”** | 当前目录就是接收项目。归档中的会话会出现在一条新的 Codex 对话里；如有文件冲突，Capsule 会指出路径并中止挂载。 |
+
+**导入后在哪儿续聊？** 在 Codex Desktop 里选中对应项目，再从会话列表打开刚导入的对话。若仍看到旧列表，重新打开项目即可刷新。在 CLI 里，进入同一项目，用回复中的新会话 ID 运行 `codex resume SESSION_ID`。原来的聊天窗口会保留。要保存或转出**眼前这段对话**，请先完成至少一轮实际工作，再发起 Capsule 请求。
+
+<p align="center"><img src="docs/assets/readme/zh/usage-codex.webp" width="920" alt="左侧 Codex CLI 输入转交请求，右侧 DSH 工作区已选中导入的论文会话"></p>
+
+### 在 Pi 中使用
+
+装好扩展后，在 Pi 里输入 `/cap`，按编号、标题和目录选中会话，再用 `/cap grab 1` 接过第一条。Pi 会切换到导入的会话，工具也会在对应项目中工作。如果取消切换，可以从 Pi 的 `/resume` 重新打开。
+
+分享当前会话时用 `/cap export my-reviewer`，通过审计的文件位于 `~/Desktop/my-reviewer.capsule`。要在当前 Pi 项目使用队友发来的归档，输入 `/cap grab ~/Downloads/team-agent.capsule`。
+
+### CLI 核心命令速查
+
+在项目目录运行下面两行，先查看本项目及关联 Git worktree 的会话，再把最近完成的一条交给 DSH。
 
 <!-- quickstart:begin -->
 ```sh
@@ -98,9 +130,17 @@ cap eject --to dsh
 ```
 <!-- quickstart:end -->
 
-本机接力会直接在原目录续聊，工作区文件无需复制。打包带走时，Capsule 默认跳过未跟踪的虚拟环境和构建缓存，可用 `cap pack --include-ephemeral` 纳入。指向项目外的软链接会列在打包摘要中。需要遇到这类链接就中止时，使用 `cap pack --strict-symlinks`。
+| 想做什么 | 命令 |
+| --- | --- |
+| 换机器前保存一份私有工作快照 | `cap pack paper -o ../paper.capsule` |
+| 把文件复制到接收方项目上一级目录，再挂载到当前项目 | `cap open ../paper.capsule --attach . --to pi` |
+| 通过 SSH 传输名为 `paper` 的快照，只发送接收端缺少的对象 | `cap sync paper --to ssh://workstation/srv/capsules --ref paper` |
+| 登录工作站后，在接收项目中打开刚传好的快照 | `cap open paper --store /srv/capsules --attach . --to pi` |
+| 只分享第一轮教学对话，去掉工作区文件 | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
+| 发送前扫描生成的归档 | `cap audit-share ../lesson.capsule` |
+| 检查本机集成状态和存储健康状况 | `cap doctor --json` |
 
-要给自己留一份完整快照，可以运行 `cap pack -o ../reviewer.capsule`。复制到另一台机器后，把文件放在接收项目的上一级目录，在项目里运行 `cap open ../reviewer.capsule --attach . --to pi`。也可以用合成项目完整体验打包、派生和挂载流程。[免模型账号的离线示例](examples/quickstart/README.md)
+SSH 两端都要安装 Capsule，示例中的 `workstation` 和 `/srv/capsules` 换成自己的 SSH 主机和可写的绝对存储路径。本机接力直接复用原项目目录。跨机打包则会带走选定的文件，默认跳过未跟踪的虚拟环境和构建缓存。[免账号离线示例](examples/quickstart/README.md) · [工作区策略](docs/WORKSPACE-POLICY.md)
 
 ## 风险提示与免责声明
 
@@ -136,7 +176,7 @@ npm pack --ignore-scripts
 | --- | --- |
 | `.github/` | 持续集成、Pages 与发行工作流 |
 | `benchmark/` | Context-Bench 题目、迁移场景与能力矩阵证据 |
-| `docs/` | 协议、技术报告、Capsule Hub 与正式插画 |
+| `docs/` | 协议、技术报告与 README 插画 |
 | `examples/` | 离线快速体验和可复用的工作流示例 |
 | `integrations/` | DSH 与 Pi 的原生聊天插件 |
 | `lib/` | 随包发布的 CLI、工作进程、上下文投影与插件入口 |
@@ -149,7 +189,7 @@ npm pack --ignore-scripts
 
 欢迎提交 Issue、适配新的 Harness、修复 Bug 或改进文档。报告问题时请注明操作系统、宿主版本及复现步骤。可以先运行 `cap doctor` 检查环境，分享诊断信息前请移除个人路径和私密对话。
 
-提交 Pull Request 前，请运行类型检查及对应的沙箱回归。若你培养出一套论文审稿、测试驱动调试等可复用的工作流，也欢迎将经过审计的示例提交给 Capsule Hub。[工作流示例](examples/starter-agents) · [Capsule Hub](docs/product/index.html)
+提交 Pull Request 前，请运行类型检查及对应的沙箱回归。通过 Pull Request 提交工作流示例时，请使用合成或已获授权分享的对话，并先通过分享审计。
 
 ## 许可证与授权范围
 
