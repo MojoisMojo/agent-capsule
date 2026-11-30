@@ -81,6 +81,35 @@ test('Claude checkpoint restores its rewritten archive, refuses broken history, 
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
+test('a mixed-version Claude transcript keeps peripheral ancestry and audits it on foreign restore',()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-claude-version-'));
+  try{
+    const workspace=join(root,'work'),session=join(root,'source.jsonl'),store=new Store(join(root,'store'));
+    mkdirSync(workspace);
+    const rows=checkpoint(workspace),first=rows[1],last=rows.at(-1)!;
+    first.version='2.0.9';
+    const marker={type:'mcp-heartbeat',sessionId:uid,stats:{pending:2}};
+    const node={type:'system',subtype:'status_bar_update',sessionId:uid,cwd:workspace,version:'2.1.331',
+      timestamp:first.timestamp,parentUuid:first.uuid,uuid:randomUUID(),metadata:{connected:true}};
+    last.parentUuid=node.uuid;
+    rows.splice(2,0,marker,node);
+    const put=()=>writeFileSync(session,rows.map(r=>JSON.stringify(r)+'\n').join(''));
+    put();
+    const options={workspace,session,harness:'claude' as const,ref:'current'};
+    const saved=save(store,options),result=load(store,'current',join(root,'resume'),'codex');
+    expect(result.compatibilityWarning).toMatchObject({tier:'compatible-structural',sourceVersion:last.version,
+      structuralProducer:'2.0.9',features:['ignorable-event']});
+    expect(result.notes.join(' ')).toContain('mcp-heartbeat, status_bar_update');
+    expect([...rowsFromFile(join(result.directory,'source-native.jsonl'))]).toContainEqual(node);
+    expect(readFileSync(result.session,'utf8')).not.toMatch(/mcp-heartbeat|status_bar_update/);
+    for(const unsafe of [{nested:{role:'assistant'}},{nested:[{type:'compact_boundary'}]},{nested:{tool_use_id:'call'}}]){
+      Object.assign(marker,{stats:unsafe});put();
+      expect(()=>save(store,options)).toThrow('unrecognized history boundary');
+      expect(store.readRef('current')).toBe(saved.image);
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
 test('only the verified first unanswered request after a native 429 is portable',()=>{
   const dir=mkdtempSync(join(tmpdir(),'ag-claude-quota-'));
   try{

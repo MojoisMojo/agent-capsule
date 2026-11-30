@@ -6,8 +6,9 @@ import {convertSessionRows} from '../src/convert-stream.ts';
 import {codexRecord} from '../src/codex-rollout.ts';
 import {load,save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
+import {doctor} from '../src/doctor.ts';
 import type {Harness} from '../src/types.ts';
-import type {NativeExtension} from '../src/harness-compatibility.ts';
+import {versionTier,type NativeExtension} from '../src/harness-compatibility.ts';
 
 interface Mutation {
   harness:Harness;
@@ -48,6 +49,33 @@ const cases:Mutation[]=[
   {harness:'codex',name:'opaque compaction without replacement history',error:/CODEX_LEGACY_COMPACTION/,
     change(rows){rows.push(codexRecord('compacted',{frame:'opaque-format'}));}},
 ];
+
+test('producer releases choose a reader while the native shape governs admission',()=>{
+  for(const [host,version] of [
+    ['claude','2.0.8'],['claude','2.1.0'],['claude','2.1.331'],['dsh','0.2.3-rc.1'],
+    ['pi','1.5.1'],['codex','1.0.0'],['codex','1.0.0-beta.2+build.4'],
+  ] as const)expect(versionTier(host,version)).toBe('compatible-structural');
+  expect(versionTier('claude','2.1.332')).toBe('verified-exact');
+  for(const v of ['','v2','02.1.0','1.0.0-','1.2.3+','1.2.3 suffix',null])
+    expect(versionTier('claude',v)).toBe('unsupported');
+});
+
+test('doctor distinguishes the measured binary version from candidates requiring record validation',()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-doctor-tier-')),path=process.env.PATH;
+  try{
+    const store=new Store(join(root,'store'));
+    for(const [name,version] of [['claude','2.0.9'],['dsh','0.2.3-rc.1'],['codex','0.135.0']])
+      writeFileSync(join(root,name),'#!/bin/sh\necho '+version+'\n',{mode:0o700});
+    process.env.PATH=root;
+    const list=doctor(store).harnesses;
+    expect(list.find(h=>h.name==='claude')).toMatchObject({version:'2.0.9',compatibility:'compatible-structural',recordValidation:'checked-on-capture'});
+    expect(list.find(h=>h.name==='dsh')).toMatchObject({version:'0.2.3-rc.1',compatibility:'compatible-structural'});
+    expect(list.find(h=>h.name==='codex')).toMatchObject({compatibility:'verified-exact'});
+  }finally{
+    if(path===undefined)delete process.env.PATH;else process.env.PATH=path;
+    rmSync(root,{recursive:true,force:true});
+  }
+});
 
 for (const mutation of cases) {
   test('schema drift / '+mutation.harness+' / '+mutation.name,()=>{

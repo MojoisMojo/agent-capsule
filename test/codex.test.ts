@@ -19,14 +19,29 @@ function spool(rows:unknown[]){
   writeFileSync(file,rows.map(v=>JSON.stringify(v)+'\n').join(''));
   return captureCodexSpool(file,out);
 }
-test('Codex rejects unknown versions, sensitive state transitions and incomplete call lifecycles',()=>{
-  const h=meta();(h.payload as any).cli_version='999.9.9';
+test('Codex rejects malformed versions, sensitive state transitions and incomplete call lifecycles',()=>{
+  const h=meta();(h.payload as any).cli_version='not-a-version';
   expect(()=>spool([h])).toThrow('CODEX_UNSUPPORTED_VERSION');
   expect(()=>validateNativeStream([Buffer.from(JSON.stringify(h)+'\n')],'codex')).toThrow('CODEX_UNSUPPORTED_VERSION');
   expect(()=>spool([meta(),codexRecord('event_msg',{type:'thread_rolled_back',num_turns:1})])).toThrow('CODEX_UNSUPPORTED_EVENT');
   expect(()=>spool([meta(),codexRecord('response_item',{type:'unknown_history_replacement'})])).toThrow('CODEX_UNSUPPORTED_RESPONSE_ITEM');
   expect(()=>spool([meta(),codexRecord('response_item',{type:'function_call',name:'exec_command',call_id:'call',arguments:'{'})])).toThrow('CODEX_MALFORMED_ARGUMENTS');
   expect(()=>spool([meta(),codexRecord('response_item',{type:'function_call',name:'exec_command',call_id:'call',arguments:'{}'})])).toThrow('CODEX_UNFLUSHED_TURN');
+});
+test('Codex retains new peripheral records but refuses nested history or tool operations',()=>{
+  const sideband=codexRecord('event_msg',{type:'mcp_heartbeat',metadata:{peer:'connected',quota:{remaining:3}}});
+  const notification=codexRecord('status_bar_update',{theme:'light',payload:{count:2}});
+  const rows=[meta(),sideband,notification,codexRecord('response_item',txt('Still here'))];
+  const captured=spool(rows);
+  expect([...rowsFromFile(captured.nativePath)]).toEqual(rows);
+  expect([...rowsFromFile(captured.messagesPath)].map(m=>m.content[0].text)).toEqual(['Still here']);
+  expect(captured.notes.join(' ')).toContain('mcp_heartbeat, status_bar_update');
+  for(const fields of [{future:{replacement_history:[]}}, {descriptor:[{type:'tool_result'}]}, {value:{encrypted_content:'opaque'}}] as RecordValue[]){
+    for(const [outer,inner] of [['event_msg','mcp_heartbeat'],['response_item','new_badge'],['status_bar_update','ui_status']]){
+      expect(()=>spool([meta(),codexRecord(outer,{type:inner,...fields})])).toThrow();
+    }
+  }
+  expect(()=>spool([meta(),meta()])).toThrow('duplicate session metadata');
 });
 test('Codex effective projection resets at replacement_history, native retains source bytes and reasoning envelope',()=>{
   const reason={type:'reasoning',summary:[{type:'summary_text',text:'Brief summary'}],encrypted_content:'fixture-ciphertext'};
@@ -217,7 +232,7 @@ test('forward Codex rollouts retain native extensions through save, cached save 
   expect(actual.slice(1)).toEqual(rows.slice(1).map(r=>JSON.stringify(r)));
   expect(JSON.parse(actual[0]).payload.dynamic_tools).toEqual(payload.dynamic_tools);
   expect(JSON.parse(readFileSync(join(root,'next','recovery.json'),'utf8')).compatibilityWarning).toEqual({
-    tier:'compatible-minor-patch',harness:'codex',sourceVersion:'0.136.2',verifiedVersion:CODEX_VERSION,
+    tier:'compatible-structural',harness:'codex',sourceVersion:'0.136.2',verifiedVersion:CODEX_VERSION,
     nativeExtensions:'retained',validation:'structural',features:['tool-annotations','telemetry-event'],
   });
   const breaking=[

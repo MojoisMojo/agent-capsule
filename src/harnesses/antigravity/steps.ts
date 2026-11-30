@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from '../../sqlite.ts';
+import {peripheralMetadata} from '../../harness-compatibility.ts';
 import type {RecordValue} from '../../types.ts';
 
 export function* orderedAntigravitySteps(rows:Iterable<RecordValue>):Generator<RecordValue & {step_index:number}>{
@@ -63,4 +64,8 @@ export function antigravityHumanBody(text:string){
     metadata=metadata.slice(position+closing.length).trimStart();
   }
   return metadata?text:envelope.slice(requestTag.length,end).trim();
+}
+
+export function peripheralSystemStep(row:RecordValue):boolean {
+  return row.source==='SYSTEM' && row.status==='DONE' && peripheralMetadata(row.type,row);
 }

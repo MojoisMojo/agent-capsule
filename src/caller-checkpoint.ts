@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {jsonLines,writeAll} from './session-io.ts';
 import {humanPreview} from './desktop-text.ts';
 import {validateCodexRow} from './codex-rollout.ts';
-import {ClaudeRateLimitBoundary,validateClaudeRow} from './claude-checkpoint.ts';
+import {ClaudeRateLimitBoundary,claudePeripheralKind,validateClaudeRow} from './claude-checkpoint.ts';
 import {callerEffects,type CallerEffect,type CallerCommandContext} from './caller-tools.ts';
 
 export interface CallerCapture {id:string;nativeCwd:string;workspace?:string;args:string[];expectedCallId?:string}
@@ -194,7 +194,7 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number):CallerTu
           if(part.type==='tool_use')turn.call(part.id,part.name,part.input);
           if(part.type==='tool_result')turn.result(part.tool_use_id,part.is_error===true || failedResult(part.content));
         }
-      }else if(row.type==='attachment' && !row.isSidechain)claudeParent=String(row.uuid);
+      }else if((row.type==='attachment' || (claudePeripheralKind(row) && row.uuid && row.parentUuid===claudeParent)) && !row.isSidechain)claudeParent=String(row.uuid);
     }
   }
   return turn;

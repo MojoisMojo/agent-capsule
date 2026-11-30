@@ -10,7 +10,7 @@ import type {RecordValue} from '../../types.ts';
 import {conversationIdPattern,verifyAntigravityCaller} from './index-db.ts';
 import {antigravityCallerEffects} from './caller-effects.ts';
 import {antigravitySessionId} from './source.ts';
-import {antigravityHumanBody,isResultType,orderedAntigravitySteps,resultMatches} from './steps.ts';
+import {antigravityHumanBody,isResultType,peripheralSystemStep,orderedAntigravitySteps,resultMatches} from './steps.ts';
 
 function identity(file:string){
   const id=antigravitySessionId(file);
@@ -54,7 +54,7 @@ function scan(session:string,caller:CallerCapture,fd?:number){
       const id=matches[0][0];
       turn.result(id,row.status==='ERROR');
       pending.delete(id);
-    }else if(row.source!=='SYSTEM' || row.type!=='SYSTEM_MESSAGE'){
+    }else if(row.source!=='SYSTEM' || row.type!=='SYSTEM_MESSAGE' && !peripheralSystemStep(row)){
       throw new Error('Antigravity caller history has an unsupported boundary. Finish this turn before capture.');
     }
   }

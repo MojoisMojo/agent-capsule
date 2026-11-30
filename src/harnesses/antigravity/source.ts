@@ -1,3 +1,4 @@
+import {PeripheralEventLog} from '../../harness-compatibility.ts';
 // Reader for the full Desktop text mirror reported by the project owner.
 // The binary trajectory is host-owned; the mirror is not an import format.
 import {closeSync,existsSync,lstatSync,openSync,opendirSync,readFileSync,realpathSync,statSync,writeFileSync} from 'node:fs';
@@ -8,7 +9,7 @@ import {assertStamp,fileBuffers,jsonLines,MAX_SESSION_RECORD_BYTES,stamp,writeAl
 import {openMessageOutput,type CaptureSpool} from '../../session-spool.ts';
 import type {RecordValue} from '../../types.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
-import {antigravityHumanBody,isResultType,orderedAntigravitySteps,resultMatches} from './steps.ts';
+import {antigravityHumanBody,isResultType,peripheralSystemStep,orderedAntigravitySteps,resultMatches} from './steps.ts';
 import {conversationArtifacts,matchesInlineShellOutput} from './artifacts.ts';
 import {assertAntigravityCaptureState,conversationIdPattern,readSummary,recheckAntigravitySummary} from './index-db.ts';
 
@@ -64,7 +65,7 @@ interface MirrorState {
   firstMessage?:string;
   lastMessage?:string;
 }
-function scan(path:string,count:number,artifacts:ReturnType<typeof conversationArtifacts>,sidecarRoot:string,emit?:(row:RecordValue)=>void,copyTo?:number){
+function scan(path:string,count:number,artifacts:ReturnType<typeof conversationArtifacts>,sidecarRoot:string,emit?:(row:RecordValue)=>void,copyTo?:number,peripheral?:PeripheralEventLog){
   const state:MirrorState={count:0,lastIndex:-1,completedAtMs:0,human:false,final:false,pending:[]};
   function* bytes(){
     for(const b of fileBuffers(path)){if(copyTo!==undefined)writeAll(copyTo,b);yield b;}
@@ -83,7 +84,10 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
     const timestamp=Date.parse(row.created_at);
     if(row.source==='SYSTEM'){
       if(row.type==='CHECKPOINT')throw new Error('Antigravity checkpoint needs a native compaction boundary');
-      if(row.type!=='SYSTEM_MESSAGE' && row.type!=='ERROR_MESSAGE')throw new Error('Unrecognized Antigravity system step');
+      if(row.type!=='SYSTEM_MESSAGE' && row.type!=='ERROR_MESSAGE'){
+        if(!peripheralSystemStep(row))throw new Error('Unrecognized Antigravity system step');
+        peripheral?.record(String(row.type));
+      }
       continue;
     }
     if(row.type==='USER_INPUT' && row.source==='USER_EXPLICIT'){
@@ -196,7 +200,9 @@ export function captureAntigravity(session:string,directory:string,leafId?:strin
     memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'bounded-linear',metadata:'surface positions, validator coordinates and v1 object identifiers'}};
   const sink=openMessageOutput(spool),fd=openSync(spool.nativePath,'wx',0o600);
   try{
-    const state=scan(input,checkpoint?.count??indexed.count,artifacts,staged,row=>sink.emit(row),fd);
+    const peripheral=new PeripheralEventLog();
+    const state=scan(input,checkpoint?.count??indexed.count,artifacts,staged,row=>sink.emit(row),fd,peripheral);
+    if(peripheral.present){spool.nativeExtensions=['ignorable-event'];spool.notes.push(...peripheral.notes());}
     artifacts.verify();
     assertStamp(input,sourceStamp);
     recheckAntigravitySummary(root,id,indexed,checkpoint?.count);

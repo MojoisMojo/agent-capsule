@@ -9,7 +9,7 @@ import {load} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {sessionList} from '../src/session-discovery.ts';
 
-const versions=['0.147.0-alpha.1.2','0.152.1','0.153.4','0.155.0-alpha.2.6','0.163.0-alpha.11.1','0.165.0-alpha.1.2','0.166.0-alpha.5.1','0.166.0-alpha.6','0.0.0','0.2.0-beta.1','0.2.0-rc.1.2'];
+const versions=['0.147.0-alpha.1.2','0.152.1','0.153.4','0.155.0-alpha.2.6','0.163.0-alpha.11.1','0.165.0-alpha.1.2','0.166.0-alpha.5.1','0.166.0-alpha.6','0.0.0','0.2.0-beta.1','0.2.0-rc.1.2','1.166.0','0.166.0-nightly.6','1.0.0+build.4'];
 const version='0.166.0-alpha.6';
 const header=(cwd:string,id:string,roots:string[])=>codexRecord('session_meta',{id,session_id:id,timestamp:new Date(0).toISOString(),originator:'Codex Desktop',source:'vscode',cli_version:version,cwd,runtime_workspace_roots:roots,creator_user_id:'fixture-user',creator_account_id:'fixture-account',context_window:{window_id:id},base_instructions:{text:'Follow project conventions'},dynamic_tools:[],multi_agent_version:'v2',git:{branch:'main'},model_provider:'openai',history_mode:'full',parent_thread_id:null,subagent_history_start_ordinal:0,thread_source:'user'});
 const event=(type:string)=>codexRecord('event_msg',{type});
@@ -19,7 +19,7 @@ test('all observed Desktop versions and supported prerelease channels pass struc
     const h=header('/project',codexId('structural'),[]); (h.payload as any).cli_version=v;
     expect(()=>validateCodexRow(h,true)).not.toThrow();
   }
-  for(const v of ['1.166.0','0.166.0-alpha.','0.166.0-nightly.6','junk']){
+  for(const v of ['0.166.0-alpha.','1..0','junk']){
     const h=header('/project',codexId('structural'),[]); (h.payload as any).cli_version=v;
     expect(()=>validateCodexRow(h,true)).toThrow('CODEX_UNSUPPORTED_VERSION');
   }

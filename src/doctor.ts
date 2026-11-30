@@ -14,9 +14,9 @@ export function doctor(store: Store) {
     const canReceive=harnessCatalog[name].canReceive;
     if (!path) return { name, expected, canReceive, installed:detected, app, state:stateDetected?state:undefined, compatibility:detected?'unverified':'unavailable' };
     const result = spawnSync(path, ['--version'], { encoding: 'utf8', timeout: 2500, maxBuffer: 32768 });
-    const version = result.status === 0 ? (result.stdout + result.stderr).match(/\b\d+\.\d+\.\d+(?:-[\w.-]+)?\b/)?.[0] : undefined;
-    return { name, canReceive, path, app, state:stateDetected?state:undefined, expected, version, installed: true, compatibility: expected && version === expected ? 'verified-baseline' :
-      versionTier(name,version)==='compatible-candidate' ? 'requires-format-check' : 'unverified' };
+    const version = result.status === 0 ? (result.stdout + result.stderr).match(/\b\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?\b/)?.[0] : undefined;
+    const tier=versionTier(name,version);
+    return { name, canReceive, path, app, state:stateDetected?state:undefined, expected, version, installed: true, compatibility: tier==='unsupported' ? 'unverified' : tier, recordValidation:'checked-on-capture' };
   });
   const dependencies = process.platform === 'darwin' ? ['sandbox-exec'] : process.platform === 'linux' ? ['bwrap', 'socat'] : [];
   let sandboxRuntime = false;

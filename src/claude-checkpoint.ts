@@ -5,7 +5,7 @@ import {basename,dirname,isAbsolute,join} from 'node:path';
 import {DatabaseSync} from './sqlite.ts';
 import {assertStamp,MAX_SESSION_RECORD_BYTES,rowsFromFile,stamp,writeAll,writeJsonRows} from './session-io.ts';
 import {claudeProjectDirectory,rewriteClaudeArchive} from './claude-transcript.ts';
-import {versionTier} from './harness-compatibility.ts';
+import {PeripheralEventLog,peripheralMetadata,versionTier} from './harness-compatibility.ts';
 import type {CaptureSpool} from './session-spool.ts';
 import type {RecordValue,Json} from './types.ts';
 
@@ -17,20 +17,31 @@ function record(value:unknown): value is RecordValue {
 }
 function fail(reason:string): never {throw new Error('Invalid or unsupported Claude checkpoint: '+reason);}
 
+export function claudePeripheralKind(row:RecordValue):string|undefined {
+  if(auxiliary.has(String(row.type)) || ['user','assistant','attachment'].includes(String(row.type)))return;
+  const kind=row.type==='system'?row.subtype:row.type;
+  // Unknown rows can be independent notifications or transparent ancestry
+  // nodes. Parent/UUID pairs of the latter are validated just like messages.
+  const {type,subtype,uuid,parentUuid,...fields}=row;
+  if(typeof kind==='string' && peripheralMetadata(kind,{...fields,subtype}))return kind;
+}
+
 export function validateClaudeRow(row:unknown): asserts row is RecordValue {
   if (!record(row) || typeof row.type !== 'string' || typeof row.sessionId !== 'string' || !uuid.test(row.sessionId))
     fail('session envelope');
   if (auxiliary.has(row.type)) return;
+  const peripheral=claudePeripheralKind(row);
+  if(peripheral && row.uuid===undefined && row.parentUuid===undefined)return;
   const compact=row.type==='system' && row.subtype==='compact_boundary';
   if (compact && (row.parentUuid!==null || typeof row.logicalParentUuid!=='string' || !uuid.test(row.logicalParentUuid) ||
       !record(row.compactMetadata) || !['manual','auto'].includes(String(row.compactMetadata.trigger)))) {
     fail('invalid compaction boundary');
   }
-  if (!compact && !['user','assistant','attachment'].includes(row.type)) fail('unrecognized history boundary '+row.type);
+  if (!compact && !peripheral && !['user','assistant','attachment'].includes(row.type)) fail('unrecognized history boundary '+row.type);
   if (typeof row.uuid !== 'string' || !uuid.test(row.uuid) || (row.parentUuid !== null && (typeof row.parentUuid !== 'string' || !uuid.test(row.parentUuid))) ||
       typeof row.cwd !== 'string' || !isAbsolute(row.cwd) || typeof row.version !== 'string' || versionTier('claude',row.version)==='unsupported')
     fail('message identity, workspace or producer version');
-  if (!compact && row.type !== 'attachment' && (!record(row.message) || row.message.role !== row.type)) fail('message role');
+  if (!compact && !peripheral && row.type !== 'attachment' && (!record(row.message) || row.message.role !== row.type)) fail('message role');
 }
 
 // A quota rejection has no assistant completion. Only the pinned native
@@ -256,9 +267,14 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     const insert=db.prepare('INSERT INTO nodes VALUES(?,?,?,?)');
     const quota=new ClaudeRateLimitBoundary();
     let compactRoot:string|undefined,hasMeta=false;
+    let structuralProducer:string|undefined;
+    const peripheral=new PeripheralEventLog();
     let sessionId:string|undefined, last:string|undefined, queued=false;
     for (const row of rowsFromFile(session)) {
       validateClaudeRow(row);
+      const sideband=claudePeripheralKind(row);
+      if(sideband)peripheral.record(sideband);
+      if(typeof row.version==='string' && versionTier('claude',row.version)==='compatible-structural')structuralProducer??=row.version;
       quota.observe(row);
       sessionId ??= String(row.sessionId);
       if (sessionId!==row.sessionId) fail('mixed session identities');
@@ -322,7 +338,7 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
           const config=basename(projects)==='projects' && basename(bucket)===claudeProjectDirectory(String(finalRow.cwd)) ? dirname(projects) : undefined;
           const coordinates=hasMeta?textCoordinates(claudePath(db,leaf!),()=>rowsFromFile(messagesPath)):emptyCoordinates();
           const header={systemPrompt:system.join('\n'),tools:shape.tools,agentGoClaude:{sessionId,sourceLeaf:leaf,
-            cwd:finalRow.cwd,config,...coordinates},agentGoToolDialect:{version:1,harness:'claude',provenance:'native-request',
+            cwd:finalRow.cwd,config,...(structuralProducer && structuralProducer!==finalRow.version?{structuralProducer}:{}),...coordinates},agentGoToolDialect:{version:1,harness:'claude',provenance:'native-request',
             builtins:shape.tools.filter(record).map(t=>t.name).filter(n=>typeof n==='string' && !n.startsWith('mcp__')),
             custom:shape.tools.filter(record).map(t=>t.name).filter(n=>typeof n==='string' && n.startsWith('mcp__'))}};
           writeFileSync(headerPath,JSON.stringify(header),{mode:0o600});
@@ -334,7 +350,8 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     if (!observed) fail('selected assistant request unavailable');
     assertStamp(session,sourceStamp);
     return {version:1,harness:'claude',harnessVersion:String(finalRow.version),directory,nativePath,messagesPath,
-      headerPath,modelPath,notes:denied?['Claude Code received HTTP 429 before running a tool in the new turn. The last verified request retains the unanswered user message.']:[],sourceStamp,...(leafId?{leafId}:{}),
+      ...(peripheral.present?{nativeExtensions:['ignorable-event']}:{}),
+      headerPath,modelPath,notes:[...peripheral.notes(),...(denied?['Claude Code received HTTP 429 before running a tool in the new turn. The last verified request retains the unanswered user message.']:[])],sourceStamp,...(leafId?{leafId}:{}),
       memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'disk-backed',
         metadata:'surface positions, validator coordinates and v1 object identifiers'}};
   } finally {db.close();}

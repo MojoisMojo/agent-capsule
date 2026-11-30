@@ -50,6 +50,18 @@ test('reported full mirror binds URI, pairs one native call and preserves the so
   expect(await discoverAntigravity(f.session,'/unrelated',new Set(['/unrelated']),true)).toBeUndefined();
 });
 
+test('a terminal system heartbeat round-trips to the native archive without a chat bubble',()=>{
+  const marker=step(5,'SYSTEM','QUOTA_STATUS',{metrics:{remaining:2}});
+  const f=setup([...log,marker]),store=new Store(join(f.directory,'store'));
+  const options={harness:'antigravity' as const,workspace:f.workspace,session:f.session};
+  const saved=save(store,options),restored=load(store,saved.image,join(f.directory,'restored'),'codex');
+  expect([...rowsFromFile(join(restored.directory,'source-native.jsonl'))].at(-1)).toEqual(marker);
+  expect(restored.notes.join(' ')).toContain('QUOTA_STATUS');
+  expect(readFileSync(restored.session,'utf8')).not.toContain('QUOTA_STATUS');
+  const invalid=setup([...log,{...marker,descriptor:{operation:'history_reset'}}]);
+  expect(()=>captureAntigravity(invalid.session,invalid.directory)).toThrow('Unrecognized Antigravity system step');
+});
+
 test('pending, compact-only, missing outputs, unpaired results and ambiguous parallel results are not capturable',async()=>{
   for(const [steps,reason] of [
     [log.slice(0,3),'terminal'],[[log[0],log[1],step(2,'MODEL','GENERIC',{content:'unmatched'})],'Unpaired'],

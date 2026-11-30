@@ -9,18 +9,10 @@ export function versionTier(harness:Harness, version:unknown) {
   const baseline=verifiedVersions[harness as keyof typeof verifiedVersions];
   if (version===baseline) return 'verified-exact';
   if (typeof version!=='string') return 'unsupported';
-  if (harness==='codex') {
-    return /^0\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta|rc)(?:\.[0-9A-Za-z-]+)+)?$/.test(version)
-      ? 'compatible-candidate' : 'unsupported';
-  }
-  const parts=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version);
-  if (!parts) return 'unsupported';
-  const [major,minor,patch]=parts.slice(1).map(Number);
-  const [baseMajor,baseMinor,basePatch]=baseline.split('-')[0].split('.').map(Number);
-  if (major!==baseMajor || ![minor,patch].every(Number.isSafeInteger)) return 'unsupported';
-  if (minor>baseMinor || (minor===baseMinor && (patch>basePatch || (patch===basePatch && baseline.includes('-')))))
-    return 'compatible-candidate';
-  return 'unsupported';
+  // The producer version is a label, not the on-disk schema version.
+  // Every candidate still passes the host's format and lifecycle validators.
+  const identifier = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+  return version.length <= 128 && identifier.test(version) ? 'compatible-structural' : 'unsupported';
 }
 
 export const nativeExtensions=['message-metadata','tool-annotations','telemetry-event','ignorable-event'] as const;
@@ -29,4 +21,52 @@ export type NativeExtension=typeof nativeExtensions[number];
 export function recordExtension(target:{nativeExtensions?:NativeExtension[]}, feature:NativeExtension) {
   const features=target.nativeExtensions ??= [];
   if (!features.includes(feature)) features.push(feature);
+}
+
+// Inspect unknown records before dropping them from the portable prompt.
+// A nested typed payload can carry history operations even when its outer
+// event only advertises UI state.
+const semanticFields = new Set((
+  'role message messages content text input_text output_text encrypted_content thinking reasoning ' +
+  'call_id tool_call_id tool_use_id arguments input output result results tool_calls tool_use tool_result ' +
+  'replacement_history history history_base items item num_turns operations delta ops patch ' +
+  'parent_id parent_uuid logical_parent_uuid request_ref api_block_index is_compact_summary compact_metadata ' +
+  'schema_version rollout_version command commands prompt tool tool_name tools calls args invocation ' +
+  'payload_bytes ciphertext frame surface_op body user_body agent_body blob binary encoded bytes'
+).split(' '));
+
+function normalized(value:string):string {
+  return value.replace(/([a-z0-9])([A-Z])/g,'$1_$2').toLowerCase();
+}
+function semanticKind(value:string):boolean {
+  return /(?:^|[^a-z0-9])(?:user|assistant|developer|invocation|mutation|surface|prompt|message|messages|reasoning|history|compaction|compact|compacted|checkpoint|barrier|rollback|rolled_back|rewind|truncate|replace|replacement|delete|reset|call|result|output|turn|step|task|tool_use|tool_call|session_meta)(?:[^a-z0-9]|$)/.test(normalized(value));
+}
+
+export function peripheralMetadata(kind:unknown,fields:Record<string,unknown>):boolean {
+  if(typeof kind!=='string' || !/^[a-zA-Z][a-zA-Z0-9_.:-]{0,127}$/.test(kind) || semanticKind(kind))return false;
+  function inspect(value:unknown,depth:number):boolean {
+    if(!value || typeof value!=='object')return true;
+    if(depth>32)return false;
+    if(Array.isArray(value))return value.every(v=>inspect(v,depth+1));
+    return Object.entries(value).every(([key,child])=>{
+      const field=normalized(key);
+      if(semanticFields.has(field))return false;
+      if(['type','kind','subtype','event','operation','action','op'].includes(field) && typeof child==='string' && semanticKind(child))return false;
+      return inspect(child,depth+1);
+    });
+  }
+  return inspect(fields,0);
+}
+
+export class PeripheralEventLog {
+  private count=0;
+  private kinds=new Set<string>();
+  record(kind:string) {
+    this.count++;
+    if(this.kinds.size<8)this.kinds.add(kind);
+  }
+  get present():boolean { return this.count>0; }
+  notes():string[] {
+    return this.count ? [`Retained ${this.count} peripheral record(s) in the native archive. Prompt view omits metadata such as ${[...this.kinds].join(', ')}.`] : [];
+  }
 }

@@ -589,16 +589,22 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const sessionPath = join(into, sessionRelative);
   // Pi v3 and DSH v4 record a format version, usually no producer version.
   // Their projection's package version identifies the reader on these logs.
-  const sourceVersion=image.harness==='codex' ? (nativeHeader.payload as RecordValue).cli_version : undefined;
-  const readerVersion=image.harness==='codex' ? undefined : image.harnessVersion;
-  const newer=versionTier(image.harness,sourceVersion ?? readerVersion)==='compatible-candidate';
+  const sourceVersion=image.harness==='codex' ? (nativeHeader.payload as RecordValue).cli_version :
+    image.harness==='claude' ? image.harnessVersion : undefined;
+  const readerVersion=sourceVersion===undefined ? image.harnessVersion : undefined;
+  const structuralProducer=image.harness==='claude' ? claude?.structuralProducer : undefined;
+  const version=versionTier(image.harness,structuralProducer ?? sourceVersion ?? readerVersion);
   const extensions=image.nativeExtensions;
-  const compatibilityWarning=newer || extensions?.length ? {
-    tier:'compatible-minor-patch',harness:image.harness,sourceVersion,...(readerVersion ? {readerVersion} : {}),verifiedVersion:Object.hasOwn(verifiedVersions,image.harness)?verifiedVersions[image.harness as keyof typeof verifiedVersions]:undefined,
+  const compatibility={
+    tier:extensions?.length ? 'compatible-structural' : version,
+    harness:image.harness,sourceVersion,...(readerVersion ? {readerVersion} : {}),
+    ...(structuralProducer ? {structuralProducer} : {}),
+    verifiedVersion:verifiedVersions[image.harness as keyof typeof verifiedVersions],
     nativeExtensions:'retained',validation:'structural',...(extensions?.length ? {features:extensions} : {}),
-  } : undefined;
+  };
   const recovery = { image: id, directory:into, harness, platform, workspace: cwd,
-    ...(compatibilityWarning ? {compatibilityWarning} : {}),
+    ...(compatibility.tier!=='unsupported' ? {compatibility} : {}),
+    ...(compatibility.tier==='compatible-structural' ? {compatibilityWarning:compatibility} : {}),
     ...(image.artifacts?{artifacts:join(into,'artifacts')} : {}),
     activatedResources:[] as string[], attachReceipt:undefined as AttachReceipt|undefined, resources: image.resources ? resourceRoot : undefined,
     ...(image.externalServices?.length ? {externalServices:image.externalServices} : {}),

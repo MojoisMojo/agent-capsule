@@ -10,7 +10,7 @@ import {assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeAll} fro
 import {openMessageOutput,type CaptureSpool} from './session-spool.ts';
 import type {Json, RecordValue} from './types.ts';
 
-import {recordExtension,verifiedVersions,versionTier,type NativeExtension} from './harness-compatibility.ts';
+import {PeripheralEventLog,peripheralMetadata,recordExtension,verifiedVersions,versionTier,type NativeExtension} from './harness-compatibility.ts';
 
 export const CODEX_VERSION:string = verifiedVersions.codex;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,7 +58,8 @@ export function validateCodexRow(row: unknown, first: boolean): RecordValue {
     if (p.history_base!=null) reject('CODEX_EXTERNAL_HISTORY_BASE','rollout depends on an inherited prefix in another file; choose a self-contained checkpoint');
     if (p.schema_version !== undefined || p.rollout_version !== undefined) reject('CODEX_UNKNOWN_FORMAT','unrecognized explicit rollout format');
     if(versionTier('codex',p.cli_version)==='unsupported') reject('CODEX_UNSUPPORTED_VERSION',String(p.cli_version));
-  } else if(!['response_item','compacted','turn_context','event_msg','world_state','inter_agent_communication_metadata','token_usage_record'].includes(String(row.type)) && !declarativeItem({...p,type:row.type})) reject('CODEX_UNKNOWN_ROLLOUT_ITEM',String(row.type));
+  } else if(row.type==='session_meta')reject('CODEX_INVALID_HEADER','duplicate session metadata');
+  else if(!['response_item','compacted','turn_context','event_msg','world_state','inter_agent_communication_metadata','token_usage_record'].includes(String(row.type)) && !peripheralMetadata(row.type,p)) reject('CODEX_UNKNOWN_ROLLOUT_ITEM',String(row.type));
   if(row.type==='event_msg'&&!observedEvents.has(String(p.type))&&!metricEvent(p)&&!declarativeItem(p))reject('CODEX_UNSUPPORTED_EVENT',String(p.type));
   if(row.type==='response_item'&&!declarativeItem(p)&&!['message','agent_message','compaction','reasoning','function_call','custom_tool_call','function_call_output','custom_tool_call_output'].includes(String(p.type)))
     reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
@@ -77,16 +78,12 @@ function metricEvent(p:RecordValue):boolean {
 // Ignore declarations only when they carry no conversation or history operation.
 export function declarativeItem(p:RecordValue):boolean {
   if (['call_id','replacement_history','num_turns','content','arguments','output'].some(k=>k in p)) return false;
-  if(p.type==='additional_tools' && Array.isArray(p.tools))return true;
-  if('role' in p)return false;
-  const kind=p.type;
-  if(typeof kind!=='string'||!kind)return false;
-  if(['additional_tools','configuration_update'].includes(kind))return true;
-  // New sideband markers have no projected message and no lifecycle to replay.
-  // Reserve semantic operations and their payload fields for explicit readers.
-  if(/(?:call|output|result|message|reasoning|compac|history|rollback|rolled_back|reset|replace|truncate|rewind|delete|session_meta|turn|step|task)/i.test(kind))return false;
-  return !['history','items','messages','message','text','encrypted_content','role','parent_id'].some(key=>key in p);
-
+  const {type,tools,role,reasoning,...fields}=p;
+  if(type==='additional_tools' && (role===undefined||role==='developer') && (tools===undefined||Array.isArray(tools)))
+    return peripheralMetadata(type,fields);
+  if(type==='configuration_update' && role===undefined && (reasoning===undefined || record(reasoning)))
+    return peripheralMetadata(type,{...fields,settings:reasoning});
+  return peripheralMetadata(type,p);
 }
 
 export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(value:RecordValue)=>void) {
@@ -156,6 +153,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
   const pending=new Map<string,string>();
   const extensions:{nativeExtensions?:NativeExtension[]}={};
   const notes:string[]=[];
+  const peripheral=new PeripheralEventLog();
   let sourceVersion:string=CODEX_VERSION;
   let header:RecordValue|undefined, model:RecordValue={}, openTurn=false;
   const emit=(row:RecordValue)=>writeAll(messages,JSON.stringify(row)+'\n');
@@ -177,7 +175,10 @@ export function captureCodexSpool(session: string, directory: string, originalSe
       } else if(row.type==='turn_context') {
         model={...model,...(typeof p.model==='string'?{modelId:p.model}:{}),...(p.effort?{effort:p.effort}:{})};
       } else if(row.type==='response_item') {
-        if(declarativeItem(p)||p.type==='compaction')recordExtension(extensions,'ignorable-event');
+        if(declarativeItem(p)||p.type==='compaction'){
+          recordExtension(extensions,'ignorable-event');
+          if(!['additional_tools','configuration_update','compaction'].includes(String(p.type)))peripheral.record(String(p.type));
+        }
         projectCodexItem(p,pending,emit);
       }
       else if(row.type==='compacted') {
@@ -191,11 +192,15 @@ export function captureCodexSpool(session: string, directory: string, originalSe
       } else if(row.type==='event_msg') {
         const kind=field(p,'type');
         if(metricEvent(p))recordExtension(extensions,'telemetry-event');
-        else if(!observedEvents.has(kind))recordExtension(extensions,'ignorable-event');
+        else if(!observedEvents.has(kind)){recordExtension(extensions,'ignorable-event');peripheral.record(kind);}
         if(kind==='task_started'||kind==='turn_started')openTurn=true;
         if(['task_complete','turn_complete','turn_aborted'].includes(kind))openTurn=false;
-      } else recordExtension(extensions,'ignorable-event');
+      } else {
+        recordExtension(extensions,'ignorable-event');
+        if(!['world_state','inter_agent_communication_metadata','token_usage_record'].includes(String(row.type)))peripheral.record(String(row.type));
+      }
     }
+    notes.push(...peripheral.notes());
     if(!header)reject('CODEX_INVALID_HEADER','empty rollout');
     if(openTurn||pending.size)reject('CODEX_UNFLUSHED_TURN','complete or cancel the active turn before saving');
     assertStamp(session,sourceStamp);

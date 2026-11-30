@@ -3,7 +3,7 @@ import {antigravityCaller} from './caller.ts';
 import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import {conversationIdPattern} from './index-db.ts';
-import {isResultType,orderedAntigravitySteps} from './steps.ts';
+import {isResultType,peripheralSystemStep,orderedAntigravitySteps} from './steps.ts';
 import {jsonLines} from '../../session-io.ts';
 import {antigravitySessionFiles,discoverAntigravity,captureAntigravity} from './source.ts';
 import type {HarnessAdapter} from '../types.ts';
@@ -29,7 +29,7 @@ export const antigravityAdapter:HarnessAdapter<'antigravity'>={
         (row.status!=='DONE' && row.status!=='ERROR') || !(
           row.source==='USER_EXPLICIT' && row.type==='USER_INPUT' ||
           row.source==='MODEL' && (row.type==='PLANNER_RESPONSE'||isResultType(row.type)) ||
-          row.source==='SYSTEM' && (row.type==='SYSTEM_MESSAGE'||row.type==='ERROR_MESSAGE')
+          row.source==='SYSTEM' && (row.type==='SYSTEM_MESSAGE'||row.type==='ERROR_MESSAGE'||peripheralSystemStep(row))
         ))throw new Error('Invalid Antigravity native transcript record');
       previous=row.step_index;
     }
