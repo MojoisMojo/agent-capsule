@@ -17,14 +17,17 @@
   "controlTurnOmitted": true,
   "workspaceBound": true,
   "sourceHashes": {
-    "benchmark/probes/antigravity-caller.py": "d96bd4c75deaf866d3bd25280ad3ca5ad9d0f4d83a4536d45df79ccda945fa77",
+    "benchmark/probes/antigravity-caller.py": "abb38ad31eddc16597a24fb6eff69e5d972c50ee84b99b616616abd5499fdd15",
     "src/harnesses/antigravity/caller.ts": "045b9eb690e8cb8c3391f82d1c7a3cecdb7635e9870a094c2f1b294d92bd6aa6",
     "src/caller-selection.ts": "6e3fd3a8ea73163a24c384f4cc7054d7647be2613e7e5ebbd73efc62c60a7827",
     "src/caller-tools.ts": "a3b1070bb6010cd26453ff4d0984508b8165b1a34b9c9ae045bdc4e7cf901783",
     "test/regression-corpus/RC-006-active-caller-multi-step-probe-and-retry/antigravity.ts": "da043f5e3e401d1ca24c4afc9409b8742e1f6075aa0c7cdfeb6a51dc723648aa",
     "src/harnesses/antigravity/caller-effects.ts": "c9c5905852987f5e9c5c8677237ff30f38fa738c5df9856a40d89d5f40ec839d",
     "src/caller-checkpoint.ts": "c194d40a860aef22de922d37e19ca5aff0ee435176fd753007fa1b4a19372abf",
-    "src/harnesses/antigravity/adapter.ts": "41a8209b972f170adb6a86bc6b04b7134d89a083a3468d9d3d50cfb5024b57a7"
+    "src/harnesses/antigravity/adapter.ts": "41a8209b972f170adb6a86bc6b04b7134d89a083a3468d9d3d50cfb5024b57a7",
+    "src/harnesses/antigravity/index-db.ts": "cc0efbb5fde264d5cc575003206f5666cfc4d730f064e47ed672bf8545231972",
+    "src/harnesses/antigravity/source.ts": "32c0f310f1d0b80abb17b041e7ba74474aca81b5bc753bf0482c3acbea3c764d",
+    "test/antigravity-lifecycle.test.ts": "3383db0e6a8d45255810286aa85e2872e2ee4cf24bba6ca13dd6eaecbd6dfccb"
   },
   "attempts": [
     {
@@ -50,7 +53,23 @@
       "attempt": 7,
       "passed": true,
       "logSha256": "991870d5192ce1d1112b16da57498b2092d85dbee5ad0247d249afb7a39d63be",
-      "detail": "SDK foreground command exercised the updated SDK/CLI effect classifier. The loopback oracle checked native user, user and tool request roles."
+      "detail": "SDK foreground command exercised the updated SDK/CLI effect classifier. The loopback oracle checked native user, user and tool request roles.",
+      "sourceHashes": {
+        "benchmark/probes/antigravity-caller.py": "d96bd4c75deaf866d3bd25280ad3ca5ad9d0f4d83a4536d45df79ccda945fa77",
+        "src/harnesses/antigravity/caller.ts": "045b9eb690e8cb8c3391f82d1c7a3cecdb7635e9870a094c2f1b294d92bd6aa6",
+        "src/caller-selection.ts": "6e3fd3a8ea73163a24c384f4cc7054d7647be2613e7e5ebbd73efc62c60a7827",
+        "src/caller-tools.ts": "a3b1070bb6010cd26453ff4d0984508b8165b1a34b9c9ae045bdc4e7cf901783",
+        "test/regression-corpus/RC-006-active-caller-multi-step-probe-and-retry/antigravity.ts": "da043f5e3e401d1ca24c4afc9409b8742e1f6075aa0c7cdfeb6a51dc723648aa",
+        "src/harnesses/antigravity/caller-effects.ts": "c9c5905852987f5e9c5c8677237ff30f38fa738c5df9856a40d89d5f40ec839d",
+        "src/caller-checkpoint.ts": "c194d40a860aef22de922d37e19ca5aff0ee435176fd753007fa1b4a19372abf",
+        "src/harnesses/antigravity/adapter.ts": "41a8209b972f170adb6a86bc6b04b7134d89a083a3468d9d3d50cfb5024b57a7"
+      }
+    },
+    {
+      "attempt": 8,
+      "passed": true,
+      "logSha256": "991870d5192ce1d1112b16da57498b2092d85dbee5ad0247d249afb7a39d63be",
+      "detail": "Verified native SDK foreground capture against a deliberately busy fixture index. Only the closed business prefix reached Pi."
     }
   ]
 }

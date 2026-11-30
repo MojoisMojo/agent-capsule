@@ -87,9 +87,9 @@ async def run():
             session = sender.conversation_id
         assert session
         with sqlite3.connect(root/'app/conversation_summaries.db') as db:
-            db.execute('CREATE TABLE conversation_summaries(conversation_id TEXT PRIMARY KEY, workspace_uris TEXT, step_count INTEGER)')
-            db.execute('INSERT INTO conversation_summaries VALUES (?,?,?)',
-                       (session,json.dumps([project.as_uri()]),2))
+            db.execute('CREATE TABLE conversation_summaries(conversation_id TEXT PRIMARY KEY, workspace_uris TEXT, step_count INTEGER, status TEXT, not_fully_idle INTEGER, killed INTEGER)')
+            db.execute('INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?)',
+                       (session,json.dumps([project.as_uri()]),2,'CASCADE_RUN_STATUS_BUSY',1,0))
         async with Agent(config(conversation_id=session)) as resumed:
             async for _ in await resumed.chat(control):
                 pass
