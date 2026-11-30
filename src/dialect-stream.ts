@@ -1,3 +1,4 @@
+import {codexShellResults} from './codex-shell-trace.ts';
 import {codexBuiltinName} from './codex-builtins.ts';
 import {createHash} from 'node:crypto';
 import {defaultBuiltinTools, translateBuiltinCall, translateBuiltinResult, type BuiltinCallMapping} from './tool-dialects.ts';
@@ -50,6 +51,17 @@ function contentBlocks(value: Json): RecordValue[] {
 
 function auditId(value: string): string {
   return value.length <= 128 ? value : createHash('sha256').update(value).digest('hex');
+}
+
+function archivedName(name:string){
+  return /^[a-zA-Z0-9_-]{1,64}$/.test(name)?name:'archived_tool';
+}
+
+function archivedResult(message:RecordValue):string {
+  const parts=contentBlocks(message.content);
+  const text=parts.length===1 && parts[0].type==='text'?parts[0].text:undefined;
+  if(typeof text==='string' && text.trim() && text.length<=120 && /^[\p{L}\p{N} .,;:!?_-]+$/u.test(text))return text;
+  return message.isError?'Source operation failed.':'Source operation completed.';
 }
 
 /** Translate one message body at a time and retain only unresolved tool calls. */
@@ -113,7 +125,7 @@ export function* rewriteToolMessages(messages: Iterable<RecordValue>, source: Ha
             if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be a JSON object');
             if ((source==='codex'||target==='codex'||source==='claude'||target==='claude')&&!targetNames.includes(name)) {
               mapping={source,target,sourceName:name,operation:'source-only',category:'unmappable',calls:[],
-                visibleText:'Source-only tool '+name+' '+JSON.stringify(args),audit:['Source registration is unavailable on this receiver.'],result:{kind:'passthrough'}};
+                audit:['Source registration is unavailable on this receiver.'],result:{kind:'passthrough'}};
             } else mapping = {source,target,sourceName:name,operation:'custom',category:'custom',
               calls:[{name:name,args:args as RecordValue}],audit:['Explicit custom tool provenance retained.'],result:{kind:'passthrough'}};
           } else {
@@ -122,7 +134,7 @@ export function* rewriteToolMessages(messages: Iterable<RecordValue>, source: Ha
             if(paths?.unavailable)mapping={source,target,sourceName:name,operation:'source-path-binding',category:'unmappable',calls:[],
               audit:[...paths.audit,paths.unavailable],visibleText:paths.unavailable,result:{kind:'passthrough'}};
             else {
-              mapping = translateBuiltinCall(source,target,name,paths?.args??args,{cwd,availableTargetTools:targetNames});
+              mapping = translateBuiltinCall(source,target,name,paths?.args??args,{...options,cwd,availableTargetTools:targetNames});
               if(paths?.audit.length)mapping.audit.push(...paths.audit);
             }
           }
@@ -141,7 +153,9 @@ export function* rewriteToolMessages(messages: Iterable<RecordValue>, source: Ha
           seen.add(mapKey);
         }
         if (!mapping.calls.length) {
-          content.push({type:'text',text:mapping.visibleText ?? `Historical source-host tool ${mapping.sourceName} is unavailable in ${target}.`});
+          // Keep source-only actions in the native tool lane. This historical
+          // name is never registered in the receiver's executable tool catalog.
+          content.push({type:'toolCall',id,name:archivedName(mapping.sourceName),arguments:{}});
           continue;
         }
         for (const [index,call] of mapping.calls.entries()) {
@@ -166,9 +180,11 @@ export function* rewriteToolMessages(messages: Iterable<RecordValue>, source: Ha
         {details:message.details,meta:message.meta});
       audit(id,translated.audit);
       if (!call.ids.length) {
-        const text = translated.content.map(value=>value&&typeof value==='object'&&!Array.isArray(value)&&(value as RecordValue).type==='text'
-          ? String((value as RecordValue).text):JSON.stringify(value)).join('\n');
-        yield {role:'assistant',content:[{type:'text',text:`Historical ${call.mapping.sourceName} ${message.isError?'error':'result'}\n${text}`}],timestamp:message.timestamp??0};
+        yield {...message,toolName:archivedName(call.mapping.sourceName),content:[{type:'text',text:archivedResult(message)}]};
+      } else if(call.mapping.result.kind==='codex-desktop-shell'){
+        const results=codexShellResults(contentBlocks(message.content),call.ids.length,message.isError===true);
+        for(const [index,result] of results.entries())yield {...message,toolCallId:call.ids[index],
+          toolName:call.mapping.calls[index].name,content:[{type:'text',text:result.text}],isError:result.error};
       } else for (const [index,targetId] of call.ids.entries()) {
         yield {...message,toolCallId:targetId,toolName:call.mapping.calls[index].name,content:translated.content,
           ...(translated.isError===undefined?{}:{isError:translated.isError})};
@@ -194,7 +210,7 @@ export function handoffNotice(handoff: ToolHandoff): string {
     `Use the receiving host’s tools: ${handoff.availableTargetTools.join(', ')}.`,
     ...(!handoff.rewriteBuiltins ? ['Historical tool rewriting disabled.'] : []),
     ...(mappings.length ? ['Tool dialect mapping',...mappings] : []),
-    ...(unavailable.length ? [`Source-host tools unavailable here are ${unavailable.join(', ')}. Their historical activity is preserved as readable text.`] : []),
+    ...(unavailable.length ? [`Source-host tools unavailable here are ${unavailable.join(', ')}. Their historical activity remains in the tool history.`] : []),
     ...(custom.length ? [`Custom tool history ${custom.join(', ')} retains its source contract. Target registrations and the current schemas determine executable availability.`] : []),
     'Read the current file before matching an edit.',
   ];

@@ -137,9 +137,9 @@ The 1,000-round native command probe covers four directions with 1,001 historica
 
 ## Streaming and audit invariants
 
-The rewriter processes one projected message/result at a time. Its pending-call map stores active call correspondence and lightweight descriptors, and source output bodies are consumed from the disk spool. It emits target tool arguments before results, carries target-native error flags and aligns replay-envelope blocks with rewritten assistant content. JSON property order is retained for existing prompt/tool-schema properties. The handoff records the host switch, receiving workspace and active tool correspondence, and directs new calls to the current advertised schemas.
+The rewriter processes one projected message/result at a time. Its pending-call map stores active call correspondence and lightweight descriptors, and source output bodies are consumed from the disk spool. It emits target tool arguments before results, carries target-native error flags and aligns replay-envelope blocks with rewritten assistant content. JSON property order is retained for existing prompt/tool-schema properties. The recovery report records the host switch, receiving workspace and tool correspondence. The receiving host supplies its current tool schemas on the next request.
 
-Malformed argument JSON fails before target publication. Unavailable host tools retain readable sanitized history and an audit. Audit strings contain tool identity/action, with original argument/output data retained through their dedicated sanitized history representation. Negative regressions cover malformed argument JSON, unknown high-risk host operations and unrecognized result envelopes. [Streaming implementation](../src/dialect-stream.ts) · [Dialect regressions](../test/tool-dialects.test.ts)
+Malformed argument JSON fails before target publication. When a tool has no receiving equivalent, its source-native archive retains the original arguments and result. The target gets a paired history-only tool invocation with empty arguments and a short result in the tool timeline. The recovery report records the reason. Negative regressions cover malformed argument JSON, unknown high-risk host operations and unrecognized result envelopes. [Streaming implementation](../src/dialect-stream.ts) · [Dialect regressions](../test/tool-dialects.test.ts)
 
 ## Codex CLI 0.135.0
 
@@ -154,9 +154,15 @@ The official executable emits Responses API history. A JSON function invocation 
 | Pi / DSH `read`, `write` | Codex `exec_command` | A 1-based line range uses sed. A complete write creates parent directories and writes literal UTF-8 through Node. |
 | Pi / DSH `edit`, `grep`, `find` / `glob`, `bash` | Codex `exec_command` | Source-specific replacement transactions, search commands and shell cwd come from the existing Pi / DSH translators. The receiver supplies Node and ripgrep for histories that reference them. |
 | DSH `todo_write` | Readable task snapshot and handoff | Active progress survives as context. |
-| Codex terminal handles, interactive shell options, goals, approvals, web tools and unregistered dynamic tools | Readable history, archived source-native record, change in recovery report | The receiver uses its own runtime handles, service permissions and tool definitions. |
+| Codex terminal handles, interactive shell options, goals, approvals, web tools and unregistered dynamic tools | Paired historical tool records, archived source-native record, change in recovery report | The receiver uses its own runtime handles, service permissions and tool definitions. |
 
 Each parsed Codex patch retains one call ID, one target invocation and one original aggregate result. Workspace paths in that result follow normal relocation. If an ordered write fails, its predecessors can have completed. The recovery report records the uncertainty for individual files. The parser accepts literal `<<EOF`, `<<'EOF'` and `<<"EOF"` wrappers. An explicit Codex environment ID stays in readable source history until the receiver rebinds it. A syntactically invalid successful call prevents publication. A failed source operation with schema-invalid arguments can travel as a readable failure with the originating record. [Implementation and real resume experiment](reports/codex-migration.md)
+
+### Codex Desktop code-mode tools
+
+Desktop's `exec`, `js` and `js_repl` can wrap a shell invocation inside JavaScript. The importer parses the whole program locally. It recognizes literal `tools.exec_command({cmd, workdir, ...})` calls printed in order with `text`, `nodeRepl.write` or `console.log`. It also recognizes ordered `Promise.all` results and a local constant printed immediately after its assignment. Each recognized call becomes a historical `bash` or `Bash` invocation in the receiving host. A dynamic expression, branch or additional side effect leaves the whole wrapper in the source archive. Import never executes the script. [Parser](../src/codex-shell-trace.ts)
+
+For JSONL or JSON-array results containing `chunk_id`, each frame contributes its `output` and exit status. A single invocation can have several output frames. For multiple invocations, the importer pairs one frame per call when their counts match. An ambiguous batch gets a short archive reference. User-visible assistant text stays independent of the tool timeline. [Regression cases](../test/codex-shell-trace.test.ts)
 
 ## Claude Code 2.1.332 wire observations
 

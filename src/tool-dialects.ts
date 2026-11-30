@@ -1,3 +1,5 @@
+import {codexShellScript} from './codex-shell-trace.ts';
+import {relocateBuiltinPaths,type ToolPathBindings} from './tool-paths.ts';
 import {codexBuiltinNames} from './codex-builtins.ts';
 import {CODEX_PATCH_PROGRAM,parseCodexPatch} from './codex-patch.ts';
 import {isAbsolute, resolve} from 'node:path';
@@ -19,7 +21,7 @@ export interface BuiltinCallMapping {
   visibleText?: string;
   result: {kind: string; path?: string; offset?: number; limit?: number};
 }
-export interface BuiltinOptions {
+export interface BuiltinOptions extends ToolPathBindings {
   cwd?: string;
   availableTargetTools?: readonly string[];
 }
@@ -216,10 +218,8 @@ function piEdits(args: RecordValue): RecordValue[] {
   });
 }
 
-function unavailable(mapping: BuiltinCallMapping, args: RecordValue, reason: string): BuiltinCallMapping {
-  const clean = scrubJson(args).value;
-  return {...mapping,category:'unmappable',calls:[],audit:[...mapping.audit,reason],
-    visibleText:`Historical ${mapping.source} tool ${mapping.sourceName} ${JSON.stringify(clean)}\n${reason}`};
+function unavailable(mapping: BuiltinCallMapping, reason: string): BuiltinCallMapping {
+  return {...mapping,category:'unmappable',calls:[],audit:[...mapping.audit,reason]};
 }
 
 /** Translate one invocation without reading or executing workspace content. */
@@ -232,12 +232,12 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
   if (!builtin) {
     if (available.includes(name)) return {...mapping,category:'custom',calls:[{name,args}]};
     if (target==='claude' || source==='claude' || options.availableTargetTools || /delete|destroy|erase|wipe|sudo|deploy|permission/i.test(name)) {
-      return unavailable(mapping,args,'The historical host tool is unavailable in the target registry. Use the current native tools and inspect external state before continuing.');
+      return unavailable(mapping,'The historical host tool is unavailable in the target registry. Use the current native tools and inspect external state before continuing.');
     }
     return {...mapping,category:'custom',calls:[{name,args}]};
   }
   const emit = (tool: string, parameters: RecordValue, kind = name): BuiltinCallMapping => {
-    if (!available.includes(tool)) return unavailable(mapping,args,`Target tool ${tool} is inactive. Inspect the current tool catalog before continuing.`);
+    if (!available.includes(tool)) return unavailable(mapping,`Target tool ${tool} is inactive. Inspect the current tool catalog before continuing.`);
     const accepted=tool==='bash'&&target==='dsh'&&parameters.description===undefined
       ? {description:'Continue imported native operation',...parameters}:parameters;
     mapping.calls = [{name:tool,args:accepted}];
@@ -245,6 +245,26 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
     mapping.audit.push(`Mapped ${source}.${name} to ${target}.${tool}.`);
     return mapping;
   };
+  if(source==='codex' && ['exec','js','js_repl'].includes(name)){
+    const archive=()=>unavailable(mapping,'Desktop script retained as a completed source-host operation.');
+    const commands=codexShellScript(args.input??args.code);
+    if(!commands)return archive();
+    for(const command of commands){
+      const paths=relocateBuiltinPaths(source,'exec_command',command,options.cwd??'.',options);
+      if(paths.unavailable)return archive();
+      // An opaque JS bridge may legally call a newer exec_command schema. Its
+      // outer call was successful even when the child returned a schema error.
+      let inner:BuiltinCallMapping;
+      try{inner=translateBuiltinCall(source,target,'exec_command',paths.args,options);}
+      catch{return archive();}
+      if(inner.category!=='semantic')return archive();
+      mapping.calls.push(...inner.calls);
+      mapping.audit.push(...paths.audit,...inner.audit);
+    }
+    mapping.result.kind='codex-desktop-shell';
+    mapping.audit.push('Projected literal Desktop shell calls in recorded output order.');
+    return mapping;
+  }
   if(source==='codex' && name==='view_image'){
     const path=string(args,'path');
     return target==='dsh'?emit('read_image',{file_path:path}):
@@ -290,12 +310,12 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
       if(name==='LS'){
         keys(args,['path','ignore']);
         if(args.ignore!==undefined && (!Array.isArray(args.ignore)||args.ignore.length))
-          return unavailable(mapping,args,'Source-specific directory exclusion patterns require a new target listing.');
+          return unavailable(mapping,'Source-specific directory exclusion patterns require a new target listing.');
         return historyShell(argvCommand(['ls','-A','--',string(args,'path')]),'Basic directory listing uses native foreground shell. Original output is retained.');
       }
       if(name==='Grep'){
         if(Object.keys(args).some(k=>!['pattern','path','glob','type','output_mode','-n','-i','multiline'].includes(k)))
-          return unavailable(mapping,args,'Source-specific context or output clipping requires a native re-read.');
+          return unavailable(mapping,'Source-specific context or output clipping requires a native re-read.');
         const mode=args.output_mode??'files_with_matches';
         if(!['content','count','files_with_matches'].includes(String(mode)))throw new Error('Invalid Claude Grep.output_mode');
         const flags=mode==='count'?['--count']:mode==='files_with_matches'?['--files-with-matches']:[];
@@ -309,12 +329,12 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
       }
       if(name==='TodoWrite'){
         if(!Array.isArray(args.todos)) throw new Error('Invalid Claude todo list');
-        return {...unavailable(mapping,args,'Task progress follows as captured history.'),category:'stateful',
+        return {...unavailable(mapping,'Task progress follows as captured history.'),category:'stateful',
           visibleText:'Imported Claude task-list snapshot\n'+JSON.stringify(scrubJson(args.todos).value)};
       }
-      if(!['Read','Write','Edit','Bash','Glob','Grep'].includes(name)) return unavailable(mapping,args,describe);
+      if(!['Read','Write','Edit','Bash','Glob','Grep'].includes(name)) return unavailable(mapping,describe);
       if(name==='Read' && (args.pages || args.allow_large) || name==='Bash' && (args.run_in_background || args.dangerouslyDisableSandbox))
-        return unavailable(mapping,args,'This historical operation used a host-specific resource or execution permission.');
+        return unavailable(mapping,'This historical operation used a host-specific resource or execution permission.');
       const lower=name.toLowerCase();
       const normalized={...args};
       if (name==='Read') {
@@ -329,6 +349,9 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
       if(name==='Bash'){
         keys(args,['command','description','timeout','run_in_background','dangerouslyDisableSandbox']);
         delete normalized.run_in_background;delete normalized.dangerouslyDisableSandbox;delete normalized.timeout;
+        // Claude permits a foreground command without a label. The DSH
+        // intermediate dialect uses a description to distinguish foreground bash.
+        normalized.description ??= 'Imported Claude shell command';
         if (args.timeout!==undefined) normalized.timeoutMs=optionalNumber(args,'timeout')!;
       }
       if(name==='Edit')keys(args,['file_path','old_string','new_string','replace_all']);
@@ -357,7 +380,7 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
       const file_path=string(args,source==='pi'?'path':'file_path');
       if(name==='write')return emit('Write',{file_path,content:string(args,'content',true)},'claude-history');
       const offset=optionalNumber(args,'offset'),limit=optionalNumber(args,'limit');
-      if([offset,limit].some(n=>n!==undefined && !Number.isSafeInteger(n)))return unavailable(mapping,args,'Fractional source window requires a native re-read.');
+      if([offset,limit].some(n=>n!==undefined && !Number.isSafeInteger(n)))return unavailable(mapping,'Fractional source window requires a native re-read.');
       mapping.result={kind:'claude-read',offset:offset??1,path:file_path,...(limit===undefined?{}:{limit})};
       return emit('Read',{file_path,...(offset===undefined?{}:{offset}),...(limit===undefined?{}:{limit})},'claude-read');
     }
@@ -366,11 +389,11 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
     const intermediate=source==='dsh'?'pi':'dsh';
     const bridge=translateBuiltinCall(source,intermediate,name,args,{...options,availableTargetTools:['bash','write']});
     if(bridge.category!=='semantic')return {...bridge,target};
-    if(bridge.calls.length!==1)return unavailable(mapping,args,describe);
+    if(bridge.calls.length!==1)return unavailable(mapping,describe);
     const call=bridge.calls[0];
     mapping.audit.push(...bridge.audit);
     if(call.name==='write')return emit('Write',{file_path:resolve(options.cwd??'.',string(call.args,intermediate==='pi'?'path':'file_path')),content:string(call.args,'content',true)},'claude-history');
-    if(call.name!=='bash')return unavailable(mapping,args,describe);
+    if(call.name!=='bash')return unavailable(mapping,describe);
     const shell=call.args;
     const cmd=string(shell,'command'),dir=optionalString(shell,'workdir');
     const timeout=intermediate==='pi' && shell.timeout!==undefined?1000*Number(shell.timeout):shell.timeoutMs;
@@ -391,13 +414,13 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
       const workdir=present.workdir===undefined?undefined:string(present,'workdir',true)||undefined;
       const shell=present.shell===undefined?undefined:string(present,'shell',true)||undefined;
       const login=optionalBoolean(present,'login');
-      if(optionalBoolean(present,'tty'))return unavailable(mapping,args,'Interactive terminal handles remain on the source host.');
+      if(optionalBoolean(present,'tty'))return unavailable(mapping,'Interactive terminal handles remain on the source host.');
       for(const field of ['justification','sandbox_permissions'])if(present[field]!==undefined)string(present,field,true);
       if(present.prefix_rule!==undefined&&(!Array.isArray(present.prefix_rule)||!present.prefix_rule.every(arg=>typeof arg==='string')))throw new Error('Invalid Codex prefix_rule');
       for(const field of ['max_output_tokens','yield_time_ms'])if(present[field]!==undefined&&
         (typeof present[field]!=='number'||!Number.isSafeInteger(present[field])||Number(present[field])<0))throw new Error('Invalid Codex '+field);
       if(shell&&!/^(?:(?:\/usr)?\/bin\/)?(?:sh|bash|zsh|dash|ksh)$/.test(shell))
-        return unavailable(mapping,args,'The explicitly selected source shell requires its own target-native installation.');
+        return unavailable(mapping,'The explicitly selected source shell requires its own target-native installation.');
       let script=command;
       if(shell)script=argvCommand([shell,login===false?'-c':'-lc',command]);
       else if(login!==undefined)mapping.audit.push('Codex selected the source user shell. Target-native bash supplies its own initialization environment.');
@@ -408,14 +431,14 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
     }
     if(name==='apply_patch') {
       const {files,environmentId}=parseCodexPatch(string(args,'input'));
-      if(environmentId)return unavailable(mapping,args,'This patch binds a Codex host environment ID. Its result stays historical until that workspace is explicitly rebound.');
+      if(environmentId)return unavailable(mapping,'This patch binds a Codex host environment ID. Its result stays historical until that workspace is explicitly rebound.');
       const only=files.length===1?files[0]:undefined;
       if(only?.kind==='Add')return emit('write',{[target==='pi'?'path':'file_path']:only.path,content:only.content},'codex-patch');
       const command=argvCommand(['node','-e',CODEX_PATCH_PROGRAM,'--',JSON.stringify(files)]);
       mapping.audit.push('Codex patch kept one call ID and one original group result. Apply file operations in source order. A group failure may follow writes; per-file completion is unknown.');
       return emit('bash',{command,...(target==='dsh'?{description:'Apply imported Codex patch'}:{})},'codex-patch');
     }
-    return unavailable(mapping,args,'This Codex tool relies on its source host state. Use the receiving tool catalog.');
+    return unavailable(mapping,'This Codex tool relies on its source host state. Use the receiving tool catalog.');
   }
   if(target==='codex'){
     const native=(command:string)=>emit('exec_command',{cmd:command},'codex-exec');
@@ -433,7 +456,7 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
     // including simultaneous Pi edits and DSH replace_all semantics.
     const bridge=translateBuiltinCall(source,source==='pi'?'dsh':'pi',name,args,{...options,availableTargetTools:['bash']});
     if(bridge.category!=='semantic')return {...bridge,target};
-    if(bridge.calls.length!==1||bridge.calls[0].name!=='bash')return unavailable(mapping,args,'No Codex equivalent for this operation.');
+    if(bridge.calls.length!==1||bridge.calls[0].name!=='bash')return unavailable(mapping,'No Codex equivalent for this operation.');
     const shell=bridge.calls[0].args,workdir=optionalString(shell,'workdir');
     mapping.audit.push(...bridge.audit,'Codex exec_command retains the original command and the source result.');
     return emit('exec_command',{cmd:string(shell,'command'),...(workdir?{workdir}:{})},'codex-exec');
@@ -444,7 +467,7 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
     const path = string(args,source === 'pi' ? 'path':'file_path');
     const offset = optionalNumber(args,'offset'), limit = optionalNumber(args,'limit');
     if (offset !== undefined && !Number.isInteger(offset) || limit !== undefined && !Number.isInteger(limit)) {
-      return unavailable(mapping,args,'Historical fractional read windows require a fresh target-native read.');
+      return unavailable(mapping,'Historical fractional read windows require a fresh target-native read.');
     }
     if (source === 'dsh' && limit !== undefined && limit > 2000) throw new Error('Historical DSH read limit exceeds the pinned default cap');
     mapping.result = {kind:'read',path,offset:offset??1,...limit===undefined?{}:{limit}};
@@ -483,12 +506,12 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
       return emit('bash',{description:'Continue imported shell command',command,...timeout===undefined?{}:{timeoutMs:timeout*1000}});
     }
     if(args.description===undefined&&Object.keys(args).every(key=>key==='command')){
-      return unavailable(mapping,args,'Persistent source-shell state belongs to its host. Its historical command is readable; start a fresh foreground command through the target native shell.');
+      return unavailable(mapping,'Persistent source-shell state belongs to its host. Its historical command is readable; start a fresh foreground command through the target native shell.');
     }
     string(args,'description');
     const timeout=optionalNumber(args,'timeoutMs');
     const workdir=optionalString(args,'workdir');
-    if (optionalBoolean(args,'run_in_background')) return unavailable(mapping,args,'Background job ownership belongs to the source host. Inspect the process or rerun a foreground command through target bash.');
+    if (optionalBoolean(args,'run_in_background')) return unavailable(mapping,'Background job ownership belongs to the source host. Inspect the process or rerun a foreground command through target bash.');
     const directory=workdir===undefined?undefined:isAbsolute(workdir)||!options.cwd?workdir:resolve(options.cwd,workdir);
     mapping.audit.push('DSH shell stdout/stderr and job-timeout policy remain historical facts. Pi foreground calls use their own cancellation policy.');
     return emit('bash',{command:directory===undefined?command:`cd -- ${quoteToolShellArgument(directory)} || exit "$?"\n${command}`,...timeout===undefined?{}:{timeout:timeout/1000}});
@@ -548,7 +571,7 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
     }
     return {...mapping,category:'stateful',calls:[],audit:['DSH todo/write snapshots fold into target-visible task state. A subsequent source turn/start clears the active projection.'],visibleText:`Imported task-list snapshot\n${JSON.stringify(scrubJson(args.todos).value)}`};
   }
-  return unavailable(mapping,args,'This source-host capability has no target-native equivalent. Its completed history is retained as readable context. Continue with the target tool catalog and inspect external state before using a replacement.');
+  return unavailable(mapping,'This source-host capability has no target-native equivalent. Its completed history is retained as readable context. Continue with the target tool catalog and inspect external state before using a replacement.');
 }
 
 function textBlock(text: string): Json {return {type:'text',text};}
