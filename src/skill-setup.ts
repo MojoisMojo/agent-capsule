@@ -56,6 +56,9 @@ export function setupCapsuleSkills(){
     .replace(/^cap /gm,()=>bound+' ')
     .replace('`cap recent --json`',()=>'`'+bound+' recent --json`');
   const alias=skill.replace(/^name: capsule$/m,'name: cap');
+  // Show one recipe in the Codex catalog for a natural-language request.
+  // Explicit $cap still loads the complete bound Skill directly.
+  const codexAlias=alias.replace(/^description:.*$/m,'description: Explicit $cap shortcut for Capsule. This file contains the same commands as the capsule Skill. Load only the named Skill.');
   // DSH Desktop launches its host as Electron in Node mode. Its installed
   // engine also works from Codex/Claude shells with a minimal PATH.
   const nodeMode=process.versions.electron?'export ELECTRON_RUN_AS_NODE=1\n':'';
@@ -63,7 +66,7 @@ export function setupCapsuleSkills(){
   const entries:Entry[]=[
     {path:command,text:launcher,mode:0o700},
     {path:target(codex,['skills','capsule'],'SKILL.md'),text:skill,mode:0o600},
-    {path:target(codex,['skills','cap'],'SKILL.md'),text:alias,mode:0o600},
+    {path:target(codex,['skills','cap'],'SKILL.md'),text:codexAlias,mode:0o600},
     {path:target(claude,['skills','capsule'],'SKILL.md'),text:skill,mode:0o600},
     {path:target(claude,['commands'],'cap.md'),text:alias+'\nRequest from this chat:\n\n$ARGUMENTS\n',mode:0o600},
   ];

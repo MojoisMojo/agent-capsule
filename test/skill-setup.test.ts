@@ -27,6 +27,8 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
     const claude=read(f.env.CLAUDE_CONFIG_DIR,'skills/capsule/SKILL.md');
     const slash=read(f.env.CLAUDE_CONFIG_DIR,'commands/cap.md');
     expect(codex).toMatch(/^name: capsule$/m);expect(alias).toMatch(/^name: cap$/m);
+    expect(alias).toMatch(/^description: Explicit \$cap shortcut/m);
+    expect(alias.slice(alias.indexOf('\n# Capsule'))).toBe(codex.slice(codex.indexOf('\n# Capsule')));
     expect(claude).toContain('--caller-id');expect(slash).toContain('$ARGUMENTS');
     // Invoke the shell-quoted launcher copied verbatim from the installed recipe.
     const call=codex.match(/^(.+) pack --harness codex /m)![1];
