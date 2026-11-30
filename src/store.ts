@@ -312,6 +312,7 @@ export class Store {
       if (type === 'image') {
         const image = this.image(id);
         visit(image.workspace, 'tree', next);
+        if (image.artifacts) visit(image.artifacts, 'tree', next);
         if (image.resources) visit(image.resources, 'tree', next);
         if (image.git) visit(image.git, 'tree', next);
         if (image.policy) visit(image.policy, 'blob', next);

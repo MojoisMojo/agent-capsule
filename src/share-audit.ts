@@ -90,7 +90,7 @@ export function auditShare(store:Store,selector:string,options:ShareOptions={}) 
         function* bytes(){for(const segment of segments)yield* fileBuffers(store.objectPath(segment));}
         for(const row of jsonLines(bytes()))inspectValue(row,{object:id,plane:'native'});
       }
-      for(const [plane,tree] of [['workspace',image.workspace],['resources',image.resources],['git',image.git]] as const){
+      for(const [plane,tree] of [['workspace',image.workspace],['resources',image.resources],['artifacts',image.artifacts],['git',image.git]] as const){
         if(!tree)continue;
         const nodes=[tree];
         while(nodes.length){

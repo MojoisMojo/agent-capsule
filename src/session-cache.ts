@@ -19,6 +19,8 @@ export interface SessionPlane {
   leafId?: string;
   view: Image['view'];
   native: string[];
+  artifacts?: string;
+  artifactExclusions?:string[];
   redactions: number;
 }
 

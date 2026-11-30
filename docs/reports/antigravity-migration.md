@@ -1,0 +1,51 @@
+# Antigravity migration
+
+Capsule can discover a closed Antigravity App conversation that has a full text mirror, bind it to its indexed workspace, and project the supported steps into another harness. The native Antigravity backend also maintains a binary trajectory. Full Desktop restore, foreign-history import into Antigravity, and preservation of provider-side reasoning state require separate host evidence.
+
+## What identifies a conversation
+
+| Source | Layout and evidence | How Capsule uses it |
+| --- | --- | --- |
+| Antigravity App | The project owner's macOS inventory identified `~/.gemini/antigravity/conversation_summaries.db`, `conversations/<uuid>.db`, and `brain/<uuid>/`. | Match the UUID in the brain directory to the workspace URI and step count in the summary index. |
+| Antigravity CLI and IDE | Google documents separate `~/.gemini/antigravity-cli` and `~/.gemini/antigravity-ide` transcript roots. | A CLI resume command selects an existing host conversation. The source reader documented here targets the App profile. |
+| Python SDK | The macOS x64 experiment with `google-antigravity==0.1.24` created a 32-hex conversation ID, a trajectory SQLite database in `save_dir`, and two log mirrors under `app_data_dir/brain/<id>/.system_generated/logs/`. | Provides a real writer and a request-level test oracle. The SDK experiment did not create the Desktop workspace summary index. |
+
+The App's Electron support directory holds UI state. Reading a title there would give no evidence that the historical messages can be resumed. The summary database supplies discovery metadata, and each conversation database carries ordered steps plus opaque metadata, generation and executor records. The plaintext mirror exposes a narrower, independently inspectable surface. [Google hook fields and transcript locations](https://antigravity.google/docs/hooks) · [Native CLI resume](https://antigravity.google/docs/cli/commands/resume/) · [SDK session lifecycle](https://antigravity.google/docs/sdk/lifecycle/)
+
+## Capture and projection
+
+1. Discovery reads a stable private copy of the summary database and its committed WAL. The adapter accepts one explicit local file URI, either directly in a text cell or in a one-element JSON array. The caller's canonical workspace or one of its linked worktrees must match. Unsupported encodings and ambiguous multi-root sessions require further evidence.
+2. Native capture reads `transcript_full.jsonl` in 64 KiB blocks. It checks the source generation and the indexed step count. The compact mirror can contain clipped data. A compact-only conversation is reported as skipped.
+3. The native stream retains the source records in append order under Capsule's normal credential sanitation. The projected prompt uses `step_index` order. These orders can differ even when the host is fully idle. An out-of-order row spills to a temporary SQLite index until its predecessor arrives. A missing or duplicate coordinate fails capture.
+4. In a real SDK transcript, human prompts were wrapped in `<USER_REQUEST>` followed by `<ADDITIONAL_METADATA>`. The surface projector unwraps that complete envelope before applying the existing desktop title and message cleaner. System notifications and internal thinking remain in the captured native records. Visible assistant messages retain their original text.
+5. A planner row declares native calls and their argument objects. A single anonymous `GENERIC` result can pair with one outstanding call. The observed typed `VIEW_FILE` and `CODE_ACTION` results identify a read and a write when each has exactly one matching call. Multiple indistinguishable pending calls need a native identifier. Capsule refuses that case instead of guessing which file a result describes.
+6. Regular conversation artifacts, generated files under `.system_generated/steps/`, and files under `.system_generated/logs/media/` are captured as a dedicated image tree. Existing credential filters and share auditing cover this tree. Bundles carry its reachable objects. Restore writes the files under the recovery directory's `artifacts/`, separate from the receiver's workspace and Skill loaders. Source symlinks and special files are rejected. When a tool result names the corresponding step's external `output.txt`, the projected result uses its verified UTF-8 contents within the message size limit.
+
+An ordinary save requires a terminal assistant response. Active self-capture can use a verified closed prefix; files that cannot be assigned to a closed step block that operation. It fails closed on ambiguous tool pairs, a missing external result, unknown compression boundaries, explicitly truncated fields and unsupported multimedia or child-trajectory references. A separate native experiment opened a one-pixel PNG using the actual SDK tool. The mirror emitted a media object with an image MIME type and an absolute path under the conversation’s own `.tempmediaStorage/`. This differs from the owner-observed Desktop `logs/media/` location. An unreferenced screenshot can be kept as an artifact without claiming the receiver's model saw it. A checksum of a binary payload does not describe its prompt-level meaning.
+
+## Native experiment and a negative control
+
+A loopback HTTP endpoint returned deterministic Chat Completions stream frames. The installed Google SDK and its native harness selected the tools, wrote the trajectory, closed the first connection and resumed through a second `Agent` instance. No account or hosted model was involved.
+
+| Experiment | Observation |
+| --- | --- |
+| Two-turn native continuation | The provider received 2 messages in the first request and 4 after resume with the same native conversation ID. |
+| Real file read | The SDK executed `view_file` on a generated text file. Its schema declared 1-based inclusive line numbers, up to 800 lines and 46,080 bytes per view. The full mirror recorded a `VIEW_FILE` result. The resumed request contained earlier tool history. |
+| Parallel read and write | A single planner response called `view_file` and `write_to_file`. The mirror appended logical steps in order `0,2,1,3,4,5,6`. The read and write produced different result types. Request sizes were 2, 5, and 7 messages. |
+| Seeding foreign typed steps | An independently created `Conversation(connection, history=[userStep, assistantStep])` exposed both steps through its Python history property. The foreign sentinel appeared in **zero of two actual provider requests**, including a fresh connection after native resume. |
+
+The parallel-tool fixture preserves the on-disk order and native result shapes. Its project path and timestamps are replaced with deterministic test values. Capsule's tests pair it with a synthetic Desktop summary row based on the owner's App schema. This tests the adapter independently of any Desktop account. [Captured SDK mirror](../../test/fixtures/antigravity/sdk-0.1.24-parallel.jsonl) · [Restore, audit, ordering and WAL regressions](../../test/antigravity-source.test.ts) · [Official local endpoint configuration](https://antigravity.google/docs/sdk/local-models)
+
+The tested macOS x64 `agy` binary was version 1.5.20. ACP initialization advertised native resume support. Native session creation and listing in the isolated unsigned profile returned an authentication-required response. Google's public lifecycle API documents selecting an existing host ID. Hook inputs expose the current ID, transcript path, workspace and native step number to the hook process. In the isolated native SDK experiment, the actual `run_command` process also carried `ANTIGRAVITY_CONVERSATION_ID` and `ANTIGRAVITY_TRAJECTORY_ID`, and the pending shell call already appeared in the mirror. The published hook contract and its documented injectable step types cover user, system and error notices. The release gate for an incoming route is an imported conversation that the App can list, reopen, send to its model and use for a native tool call. The negative control demonstrates why an in-memory history list cannot satisfy that gate. [Google hook contracts](https://antigravity.google/docs/hooks) · [CLI resume behavior](https://antigravity.google/docs/cli/commands/resume/)
+
+## Run a schema-only probe on a disposable project
+
+Create and close a short conversation in a disposable project, then run the following from the Capsule repository, substituting the path to that project.
+
+```sh
+python3 scripts/probe-antigravity.py --workspace /path/to/disposable-project
+```
+
+Use `--conversation <conversation-id>` to select just one known brain directory if the index format is unfamiliar. The probe reads at most three mirrors, 32 bounded records per mirror, and has a four-second deadline. It reports known field names, value types, enumerated step/tool shapes, and wrapper presence. It emits no conversation IDs, full paths, titles, message text, argument values or unknown tool names. Its default unscoped database inventory reads the immutable base. A workspace-scoped probe uses a private local copy of the current main database and WAL to find matching IDs. `boundedOrIncomplete` identifies sampling limits; a newly flushed session may require a second run.
+
+For receiver verification use a fresh account-owned native test conversation with a harmless unique phrase, one file edit and an ordinary follow-up. Record the app version and three booleans for sidebar visibility, provider-request marker preservation and successful post-resume native tool execution. The fixture and those checks distinguish host-level restore from a transcript displayed by an external viewer. [Probe source](../../scripts/probe-antigravity.py) · [Capability matrix](../MIGRATION-MATRIX.md)

@@ -45,6 +45,7 @@ export interface Image {
   resourceRoot?: string;
   workspace: string;
   resources?: string;
+  artifacts?: string;
   git?: string;
   policy?: string;
   native: string[];

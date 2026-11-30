@@ -11,6 +11,8 @@ export interface CaptureSpool {
   nativeExtensions?: import('./harness-compatibility.ts').NativeExtension[];
   directory: string;
   nativePath: string;
+  /** Private staged regular files supplied by the host, separate from the workspace. */
+  artifactsPath?: string;
   messagesPath: string;
   messagePositionsPath?: string;
   headerPath: string;

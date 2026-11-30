@@ -182,6 +182,7 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
     if (image.resources !== undefined && typeof image.resourceRoot !== 'string') throw new Error('Invalid resource root');
     if (image.branch !== undefined && (typeof image.branch !== 'string' || !image.branch)) throw new Error('Invalid image branch');
     plane(image.workspace, true);
+    if (image.artifacts !== undefined) plane(image.artifacts, false);
     if (image.resources !== undefined) plane(image.resources, false);
     if (image.git !== undefined) plane(image.git, false);
     if (image.policy !== undefined && known('policy', image.policy) === undefined) {
@@ -209,7 +210,9 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
       try { return readSync(fd,end,0,1,size-1) === 1 && end[0] === 10; } finally { closeSync(fd); }
     });
     let individuallyAdmitted = false;
-    if (framed) {
+    // One Antigravity planner and its results may be appended out of order
+    // across segment boundaries. Verify their logical coordinates together.
+    if (framed && image.harness!=='antigravity') {
       try {
         for (let i=0; i<image.native.length; i++) {
           const segment = image.native[i], role=nativeRoles[i];

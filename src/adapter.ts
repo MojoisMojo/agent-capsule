@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Capture, Harness } from './types.ts';
 import type { CaptureSpool } from './session-spool.ts';
-import { rowsFromFile } from './session-io.ts';
+import { assertStamp, rowsFromFile } from './session-io.ts';
 
 export function captureSessionSpool(harness: Harness, runtime: string | undefined, session: string, leafId?: string,caller?:CallerCapture): CaptureSpool {
   const adapter=getHarnessAdapter(harness);
@@ -14,7 +14,12 @@ export function captureSessionSpool(harness: Harness, runtime: string | undefine
   try {
     const original=resolve(session);
     const input=caller ? adapter.caller!.checkpoint(original,directory,caller) : original;
-    return adapter.parse({session:input,directory,original,leafId,runtime});
+    const checkpoint=typeof input==='string'?undefined:input;
+    const session=typeof input==='string'?input:input.path;
+    if(checkpoint)assertStamp(original,checkpoint.sourceStamp);
+    const spool=adapter.parse({session,directory,original,leafId,runtime,checkpoint});
+    if(checkpoint)assertStamp(original,checkpoint.sourceStamp);
+    return spool;
   } catch (error) {
     rmSync(directory, { recursive: true, force: true });
     throw error;
@@ -25,6 +30,7 @@ export function captureSessionSpool(harness: Harness, runtime: string | undefine
 export function captureSession(harness: Harness, runtime: string | undefined, session: string, leafId?: string): Capture {
   const spool = captureSessionSpool(harness, runtime, session, leafId);
   try {
+    if(spool.artifactsPath)throw new Error('Use the streaming save API to capture session artifact files');
     return {
       harness,
       harnessVersion: spool.harnessVersion,

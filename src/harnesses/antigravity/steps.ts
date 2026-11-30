@@ -1,0 +1,53 @@
+// The full mirror can append the result before the planner row that owns it.
+// step_index is the logical sequence. Only spill when a row arrives early.
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from '../../sqlite.ts';
+import type {RecordValue} from '../../types.ts';
+
+export function* orderedAntigravitySteps(rows:Iterable<RecordValue>):Generator<RecordValue & {step_index:number}>{
+  let next=0,pending=0,dir:string|undefined,db:InstanceType<typeof DatabaseSync>|undefined;
+  try{
+    for(const row of rows){
+      if(!row||!Number.isSafeInteger(row.step_index)||Number(row.step_index)<next)
+        throw new Error('Antigravity transcript contains a duplicate or invalid step index');
+      const idx=Number(row.step_index);
+      if(idx>next){
+        if(!db){
+          dir=mkdtempSync(join(tmpdir(),'capsule-agy-order-'));
+          db=new DatabaseSync(join(dir,'steps.db'));
+          db.exec('PRAGMA journal_mode=OFF; PRAGMA cache_size=-1024; CREATE TABLE pending(idx INTEGER PRIMARY KEY,body TEXT NOT NULL)');
+        }
+        if(!db.prepare('INSERT OR IGNORE INTO pending VALUES(?,?)').run(idx,JSON.stringify(row)).changes)
+          throw new Error('Antigravity transcript contains a duplicate step');
+        pending++;
+        continue;
+      }
+      yield row as RecordValue & {step_index:number};next++;
+      while(db && pending){
+        const item=db.prepare('SELECT body FROM pending WHERE idx=?').get(next);
+        if(!item)break;
+        db.prepare('DELETE FROM pending WHERE idx=?').run(next);pending--;
+        yield JSON.parse(String(item.body));next++;
+      }
+    }
+    if(pending)throw new Error('Antigravity transcript has a gap between indexed steps');
+  }finally{try{db?.close();}finally{if(dir)rmSync(dir,{recursive:true,force:true});}}
+}
+
+// Seen in an SDK 0.1.24 native mirror. Other result kinds need an observed
+// discriminator. A generic receipt is usable only with exactly one candidate.
+export function resultMatches(type:unknown,tool:string) {
+  return type==='GENERIC' || type==='VIEW_FILE' && tool==='view_file'
+    || type==='CODE_ACTION' && tool==='write_to_file'
+    || type==='RUN_COMMAND' && tool==='run_command';
+}
+export const isResultType=(type:unknown)=>type==='GENERIC'||type==='VIEW_FILE'||type==='CODE_ACTION'||type==='RUN_COMMAND';
+
+// Only unwrap the complete native envelope. User-authored inline or quoted
+// examples of these tags remain literal text in the projected conversation.
+export function antigravityHumanBody(text:string){
+  const match=/^\s*<USER_REQUEST>\s*\n?([\s\S]*?)\s*<\/USER_REQUEST>\s*<ADDITIONAL_METADATA>[\s\S]*<\/ADDITIONAL_METADATA>\s*$/.exec(text);
+  return match?match[1]:text;
+}

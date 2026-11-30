@@ -1,0 +1,166 @@
+import {afterEach,expect,test} from 'bun:test';
+import {existsSync,mkdtempSync,mkdirSync,readFileSync,renameSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {antigravitySessionFiles,captureAntigravity,discoverAntigravity} from '../src/harnesses/antigravity/source.ts';
+import {Store} from '../src/store.ts';
+import {save,load} from '../src/image.ts';
+import {createBundle,unbundle} from '../src/bundle.ts';
+import {auditShare} from '../src/share-audit.ts';
+import {DatabaseSync} from '../src/sqlite.ts';
+import {rowsFromFile} from '../src/session-io.ts';
+import {writeAntigravityFixture} from './antigravity-fixture.ts';
+
+const clean:string[]=[];
+afterEach(()=>{for(const p of clean.splice(0))rmSync(p,{force:true,recursive:true});});
+const at='2026-11-30T00:00:00Z';
+const step=(step_index:number,source:string,type:string,body:Record<string,unknown>)=>({step_index,source,type,status:'DONE',created_at:at,...body});
+const log=[
+  step(0,'SYSTEM','SYSTEM_MESSAGE',{content:'Do not render fixture metadata'}),
+  step(1,'USER_EXPLICIT','USER_INPUT',{content:'# Files mentioned by the user:\n## report.tex (/fixture/report.tex)\nReview the abstract.'}),
+  step(2,'MODEL','PLANNER_RESPONSE',{model:'test-model',thinking:'private synthetic trace',tool_calls:[{name:'view_file',args:{AbsolutePath:'/fixture/report.tex',StartLine:1,EndLine:2}}]}),
+  step(3,'MODEL','GENERIC',{content:'Contents of the abstract'}),
+  step(4,'MODEL','PLANNER_RESPONSE',{model:'test-model',content:'The abstract is ready.'}),
+];
+function setup(steps:unknown[]=log){
+  const r=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'capsule-agy-source-'));clean.push(r);
+  const root=join(r,'antigravity'),workspace=join(r,'project'),directory=join(r,'spool');
+  mkdirSync(workspace);mkdirSync(directory);
+  return {...writeAntigravityFixture(root,workspace,steps),workspace,directory};
+}
+
+test('reported full mirror binds URI, pairs one native call and preserves the source records',async()=>{
+  const f=setup();
+  expect([...antigravitySessionFiles(f.root,true)]).toEqual([f.session]);
+  const candidate=await discoverAntigravity(f.session,undefined,new Set(),true);
+  expect(candidate?.firstMessage).toBe('Review the abstract.');
+  expect(candidate?.skipped).toBeUndefined();
+  const sp=captureAntigravity(f.session,f.directory);
+  expect(readFileSync(sp.nativePath)).toEqual(readFileSync(f.session));
+  const msgs=[...rowsFromFile(sp.messagesPath)];
+  expect(msgs.map(m=>m.role)).toEqual(['user','assistant','toolResult','assistant']);
+  expect(msgs[0].content[0].text).toBe('Review the abstract.');
+  expect(msgs[1].content[0].id).toBe(msgs[2].toolCallId);
+  expect(msgs[2].content[0].text).toBe('Contents of the abstract');
+  expect(JSON.stringify(msgs)).not.toMatch(/private synthetic trace|fixture metadata/);
+  expect(JSON.parse(readFileSync(sp.headerPath,'utf8')).capsuleAntigravity).toEqual({id:f.id,workspace:f.workspace});
+  expect(JSON.parse(readFileSync(sp.modelPath,'utf8'))).toEqual({modelId:'test-model'});
+  expect(await discoverAntigravity(f.session,'/unrelated',new Set(['/unrelated']),true)).toBeUndefined();
+});
+
+test('pending, compact-only, missing outputs, unpaired results and ambiguous parallel results are not capturable',async()=>{
+  for(const [steps,reason] of [
+    [log.slice(0,3),'terminal'],[[log[0],log[1],step(2,'MODEL','GENERIC',{content:'unmatched'})],'Unpaired'],
+    [[...log.slice(0,2),step(2,'MODEL','PLANNER_RESPONSE',{tool_calls:[{name:'view_file',args:{}},{name:'run_command',args:{}}]}),step(3,'MODEL','GENERIC',{content:'no origin ID'})],'Parallel'],
+    [[...log,step(5,'SYSTEM','CHECKPOINT',{content:'Summary'})],'compaction'],
+    [[...log,step(5,'MODEL','PLANNER_RESPONSE',{status:'RUNNING',content:'Partial'})],'terminal'],
+  ] as [unknown[],string][]){
+    const f=setup(steps);
+    expect(()=>captureAntigravity(f.session,f.directory)).toThrow(reason);
+    expect((await discoverAntigravity(f.session,undefined,new Set(),true))?.skipped).toContain(reason);
+  }
+  const f=setup();
+  const compact=f.session.replace('transcript_full','transcript');
+  renameSync(f.session,compact);
+  expect([...antigravitySessionFiles(f.root,false)]).toEqual([]);
+  expect([...antigravitySessionFiles(f.root,true)]).toEqual([compact]);
+  expect((await discoverAntigravity(compact,undefined,new Set(),true))?.skipped).toContain('compact');
+  expect(()=>captureAntigravity(compact,f.directory)).toThrow('transcript_full');
+  renameSync(compact,f.session);
+  symlinkSync(join(f.workspace,'private'),join(f.root,'brain',f.id,'private.md'));
+  expect(()=>captureAntigravity(f.session,f.directory)).toThrow();
+});
+
+test('read a committed WAL-only index update without replacing the original DB or following external mirrors',async()=>{
+  const f=setup(),path=join(f.root,'conversation_summaries.db');
+  const db=new DatabaseSync(path);
+  try{
+    db.exec('PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0');
+    db.prepare('UPDATE conversation_summaries SET step_count=step_count+1 WHERE conversation_id=?').run(f.id);
+    expect(existsSync(path+'-wal')).toBe(true);
+    const main=readFileSync(path),wal=readFileSync(path+'-wal');
+    expect(()=>captureAntigravity(f.session,f.directory)).toThrow('step count');
+    expect(readFileSync(path)).toEqual(main);expect(readFileSync(path+'-wal')).toEqual(wal);
+    const external=join(f.workspace,'other.jsonl');renameSync(f.session,external);symlinkSync(external,f.session);
+    expect(()=>captureAntigravity(f.session,f.directory)).toThrow('regular file');
+  }finally{db.close();}
+});
+
+test('schema probe emits whitelisted structures without echoing private field names, IDs, paths or values',()=>{
+  const secret='private-SENTINEL-4782';
+  const steps=[step(0,'USER_EXPLICIT','USER_INPUT',{content:secret,[secret]:secret}),step(1,'MODEL','PLANNER_RESPONSE',{
+    content:secret,tool_calls:[{name:secret,args:{[secret]:secret}},{name:'view_file',args:{AbsolutePath:secret,[secret]:secret}}]})];
+  const f=setup(steps);
+  const run=spawnSync('python3',[resolve(import.meta.dir,'../scripts/probe-antigravity.py'),'--root',f.root],{encoding:'utf8'});
+  expect(run.status).toBe(0);expect(run.stderr).toBe('');
+  expect(run.stdout).not.toContain(secret);expect(run.stdout).not.toContain(f.id);expect(run.stdout).not.toContain(f.workspace);
+  const report=JSON.parse(run.stdout);
+  expect(report.rows).toBe(2);expect(report.toolShapes.view_file.AbsolutePath).toBe('string');
+  expect(report.workspaceUriShapes['one-file-uri-in-json-array']).toBe(1);
+});
+
+test('native artifact plane survives offline distribution, stays outside the receiver workspace and participates in audit',async()=>{
+  const relative='.system_generated/steps/3/output.txt';
+  const rows=log.map((row,index)=>index===3?{...row,content:'Read '+relative+' for the complete output.'}:row);
+  const f=setup(rows),brain=join(f.root,'brain',f.id);
+  mkdirSync(join(brain,'.system_generated/steps/3'),{recursive:true});
+  writeFileSync(join(brain,relative),'Complete deterministic output.');
+  writeFileSync(join(brain,'research-notes.md'),'Synthetic private artifact: orchard-283.');
+  const store=new Store(join(f.directory,'store')),receiver=new Store(join(f.directory,'receiver'));
+  const {image}=save(store,{harness:'antigravity',session:f.session,workspace:f.workspace,workspaceMode:'none'});
+  expect(store.image(image).artifacts).toBeDefined();
+  expect(auditShare(store,image,{denyTerms:['orchard-283']}).findings.some(f=>f.plane==='artifacts')).toBe(true);
+  const file=join(f.directory,'example.capsule');await createBundle(store,image,file);await unbundle(receiver,file);
+  const result=load(receiver,image,join(f.directory,'loaded'),'pi');
+  expect(readFileSync(join(f.directory,'loaded/artifacts',relative),'utf8')).toBe('Complete deterministic output.');
+  expect(readFileSync(join(f.directory,'loaded/artifacts/research-notes.md'),'utf8')).toContain('orchard-283');
+  expect(existsSync(join(f.directory,'loaded/workspace/research-notes.md'))).toBe(false);
+  expect(JSON.stringify(result)).toContain('artifacts');
+  const human=store.image(image).view.messages.map(id=>store.json<any>(id));
+  expect(human.find(m=>m.role==='toolResult').content[0].text).toBe('Complete deterministic output.');
+});
+
+test('publisher SDK mirror orders a real parallel read/write, unwraps the human input and preserves source order in native',()=>{
+  const fixture=resolve(import.meta.dir,'fixtures/antigravity/sdk-0.1.24-parallel.jsonl');
+  const rows=[...rowsFromFile(fixture)];
+  expect(rows.map(r=>r.step_index)).toEqual([0,2,1,3,4,5,6]);
+  const f=setup(rows),sp=captureAntigravity(f.session,f.directory);
+  expect([...rowsFromFile(sp.nativePath)].map(r=>r.step_index)).toEqual([0,2,1,3,4,5,6]);
+  const messages=[...rowsFromFile(sp.messagesPath)];
+  expect(messages.filter(m=>m.role==='user').map(m=>m.content[0].text)).toEqual(['Answer one synthetic test.','Continue the synthetic test.']);
+  const calls=messages.find(m=>m.role==='assistant').content;
+  const results=messages.filter(m=>m.role==='toolResult');
+  expect(calls.map((c:any)=>c.name)).toEqual(['view_file','write_to_file']);
+  expect(results.map(m=>m.toolCallId)).toEqual(calls.map((c:any)=>c.id));
+  expect(results[0].content[0].text).toContain('Observable synthetic file content.');
+  expect(results[1].content[0].text).toContain('second.txt');
+  expect(JSON.stringify(messages)).not.toContain('ADDITIONAL_METADATA');
+});
+
+test('scoped probe reads only the requested project or explicit conversation and never emits identities',()=>{
+  const f=setup(),otherWorkspace=join(f.directory,'other');mkdirSync(otherWorkspace);
+  const other=writeAntigravityFixture(f.root,otherWorkspace,[step(0,'SYSTEM','CHECKPOINT',{content:'private'})]);
+  for(const selector of [['--workspace',f.workspace],['--conversation',f.id],['--workspace',join(f.workspace,'missing')]]){
+    const run=spawnSync('python3',[resolve(import.meta.dir,'../scripts/probe-antigravity.py'),'--root',f.root,...selector],{encoding:'utf8'});
+    expect(run.status).toBe(0);
+    const result=JSON.parse(run.stdout);
+    expect(result.rows).toBe(selector[1].endsWith('missing')?0:log.length);
+    expect(result.stepShapes['SYSTEM/CHECKPOINT/DONE']).toBeUndefined();
+    for(const privateValue of [other.id,f.workspace,f.id])expect(run.stdout).not.toContain(privateValue);
+  }
+});
+
+test('active prefix capture excludes the current turn and rejects unowned conversation sidecars',()=>{
+  const active=[...log,step(5,'USER_EXPLICIT','USER_INPUT',{content:'Hand off this conversation.'})];
+  const f=setup(active),src=join(f.root,'brain',f.id),owned=join(src,'.system_generated/steps/5');
+  mkdirSync(owned,{recursive:true});writeFileSync(join(owned,'output.txt'),'private active tool output');
+  const prefix=join(f.directory,'caller-prefix.jsonl');
+  writeFileSync(prefix,log.map(row=>JSON.stringify(row)).join('\n')+'\n');
+  const sp=captureAntigravity(f.session,f.directory,undefined,{path:prefix,count:5});
+  expect(sp.artifactsPath).toBeUndefined();expect([...rowsFromFile(sp.nativePath)].length).toBe(5);
+  writeFileSync(join(src,'plan.md'),'unowned');
+  const other=join(f.directory,'second');mkdirSync(other);
+  const next=join(other,'prefix');writeFileSync(next,readFileSync(prefix));
+  expect(()=>captureAntigravity(f.session,other,undefined,{path:next,count:5})).toThrow('no verified step owner');
+});

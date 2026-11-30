@@ -122,6 +122,12 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
       if(!options.activeCaller)assertStamp(options.session,spool.sourceStamp);
       const plane = writeSessionPlane(store,{...spool,native:rowsFromFile(spool.nativePath),header,messages,
         model:JSON.parse(readFileSync(spool.modelPath,'utf8'))},options);
+      if(spool.artifactsPath){
+        const report={count:0,excluded:[] as string[]};
+        plane.artifacts=snapshotTree(store,spool.artifactsPath,report,'resources');
+        plane.artifactExclusions=report.excluded.map(path=>'artifacts/'+path);
+        plane.redactions+=report.count;
+      }
       count = plane.redactions;
       return plane;
     } finally { rmSync(spool.directory, { recursive: true, force: true }); }
@@ -199,6 +205,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   };
   const plane = prepare(expected);
   report.count += plane.redactions;
+  if(plane.artifactExclusions)report.excluded.push(...plane.artifactExclusions);
   const mode = options.workspaceMode ?? 'full';
   const include = workspaceFilter(mode,options.include);
   if (options.localHandoff && mode !== 'none')
@@ -275,6 +282,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     ...(resourcesId ? { resourceRoot: mode!=='full' && (!resourcePath || resourcePath===cwd)?'/agent-go/resources':resourcePath!, resources: resourcesId } : {}),
     ...(mode!=='full'?{workspaceMode:mode}:{}),
     ...(plane.nativeExtensions ? {nativeExtensions:plane.nativeExtensions} : {}),
+    ...(plane.artifacts?{artifacts:plane.artifacts}:{}),
     workspace: workspaceId, native:plane.native, ...(git ? { git } : {}), ...(policy ? {policy} : {}),
     view:plane.view,
     ...(parent ? {parent} : {}),
@@ -599,6 +607,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   } : undefined;
   const recovery = { image: id, directory:into, harness, platform, workspace: cwd,
     ...(compatibilityWarning ? {compatibilityWarning} : {}),
+    ...(image.artifacts?{artifacts:join(into,'artifacts')} : {}),
     activatedResources:[] as string[], attachReceipt:undefined as AttachReceipt|undefined, resources: image.resources ? resourceRoot : undefined,
     ...(image.externalServices?.length ? {externalServices:image.externalServices} : {}),
     ...(harness==='claude'?{claudeHome:desktop?.home ?? join(into,'state','claude'),resumeArgv:['claude','--resume',sessionId]}:{}),
@@ -623,6 +632,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     if(!desktop?.keepWorkspace)restoreTree(store, image.workspace, join(staging,'workspace'), image.workflow || attached ? mappings : [],
       directoryModes, attached && !image.workflow ? importedResource : undefined);
     if (!desktop?.keepWorkspace && !attached && image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
+    if(image.artifacts)restoreTree(store,image.artifacts,join(staging,'artifacts'),[],directoryModes);
     if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings, directoryModes);
     if(!desktop?.keepWorkspace)recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached,image.harness);
     if (crossHarness) {
