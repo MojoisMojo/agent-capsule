@@ -1,6 +1,6 @@
 # Adding a harness to Capsule
 
-A source reader can ship before a native receiver. The four existing native receivers are Pi, DeepSeek Harness, Codex and Claude Code. Antigravity currently contributes a reader for a documented subset of Desktop transcript mirrors. Its workspaces and sessions can appear in discovery even while native restore and active-turn capture are unavailable.
+A source reader can ship before a native receiver. The four existing native receivers are Pi, DeepSeek Harness, Codex and Claude Code. Antigravity contributes discovery, capture, historical tool translation and a chat Skill. Active capture has its own SDK shell and checkpoint tests. Native Desktop receive remains gated on workspace registration and request-level continuation.
 
 ## Register the host
 

@@ -7,6 +7,20 @@ Pinned reference versions in this specification:
 - **DeepSeek Harness `0.2.2-rc.3`** (`39163dd30f703a79079e2d2446545cff3c453738`)
 - **Codex CLI `0.135.0`** (`4daceea869704f9f35e0a3949fc34711ef978a4e`) & **Claude Code `2.1.332`**
 
+### Antigravity source dialects
+
+The Google SDK 0.1.24 and the official `agy` CLI 1.5.20 advertise different tools. Capsule checks the recorded fields before translating a call. A transfer preserves the original result in history. Continuing the conversation uses the target’s current tool catalog.
+
+| Task | SDK or App-style record | Official CLI record | Receiver behavior |
+| --- | --- | --- | --- |
+| Read | `view_file(AbsolutePath)` | `read_file(Path)` | An unqualified read maps to a native file read. Line windows, byte offsets and Skill-specific reads retain their original result. |
+| Write | `write_to_file(TargetFile, CodeContent, Overwrite)` | `write_file(Path, Content, Overwrite)` | Explicit full overwrites carry the requested text. The captured workspace records the actual bytes, including a final newline added by the source. Create-only, append and artifact operations retain their source constraints. |
+| Edit | `replace_file_content` and `multi_replace_file_content` | `edit_file(Path, Target, Replacement)` | An ordinary CLI edit replaces all literal occurrences. The translator checks whether the receiver supports this operation. Line-bounded and compound SDK edits stay in the historical tool record. |
+| Shell | `run_command(CommandLine, Cwd, …)` | `run_command(CommandLine, toolSummary, WaitMsBeforeAsync, …)` | The recorded foreground command and result stay paired. A CLI invocation can omit an explicit working directory. Private terminal handles and persistent jobs stay with the source. |
+| Search | `grep_search`, `find_by_name`, `list_dir` | Determined by the recorded argument shape | Explicit literal or regex, basic glob, and simple directory listings map when the destination supports them. Unmatched filters and host-specific options stay in the archived call. |
+
+The native source profile has been exercised against four receiving runtimes. Each row of the regression matrix states which host actually reopened the conversation. [Tool definitions](../src/harnesses/antigravity/dialect.ts) · [Antigravity migration experiments](reports/antigravity-migration.md)
+
 ## 1. Native Tool Rosters & Schema Identification
 
 - **Pi** registers `read`, `bash`, `edit`, and `write` by default via `createCodingTools()`, plus optional `grep` (ripgrep), `find` (`fd`), `ls`, and `powershell` via `createAllTools()` ([Pi tool factories](https://github.com/earendil-works/pi/blob/90ed3e3b14b58c48193a467e4d5af035570ce56d/packages/coding-agent/src/core/tools/index.ts)).

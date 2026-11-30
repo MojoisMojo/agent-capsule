@@ -121,7 +121,7 @@ Once the extension is installed, type `/cap` in Pi to browse recent sessions by 
 
 Run `/cap export my-reviewer` to write a share-audited capsule to `~/Desktop/my-reviewer.capsule`, or `/cap grab ~/Downloads/team-agent.capsule` to attach a teammate’s capsule to the project you currently have open.
 
-### From Antigravity Desktop
+### From Antigravity Desktop or CLI
 
 Use this repository build and run `cap setup --antigravity` once. In a new Antigravity chat, type `/cap` and ask it to find a completed conversation from your project. Select the title you recognize, then ask to save it to your Desktop or continue it in DeepSeek Harness. Capsule reads the full transcript that Antigravity wrote locally. To hand off the current chat, ask “Move this chat to DSH.” The Skill uses the most recent completed turn. Active capture was exercised with Google’s local SDK and a fixture workspace index. The session list explains when the available records are incomplete.
 
