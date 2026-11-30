@@ -9,6 +9,7 @@ interface HostMetadata {
   defaultHome:string;
   binaryNames:readonly string[];
   appNames:readonly string[];
+  alternateStateDirs?:readonly string[];
   setup:'plugin'|'skill'|'workflow';
   canReceive:boolean;
 }
@@ -18,7 +19,7 @@ export const harnessCatalog = {
   dsh:{displayName:'DeepSeek Harness',homeVariable:'DSH_HOME',defaultHome:'.dsh',binaryNames:['dsh'],appNames:['DeepSeek Harness.app'],setup:'plugin',canReceive:true},
   codex:{displayName:'Codex',homeVariable:'CODEX_HOME',defaultHome:'.codex',binaryNames:['codex'],appNames:['Codex.app'],setup:'skill',canReceive:true},
   claude:{displayName:'Claude Code',homeVariable:'CLAUDE_CONFIG_DIR',defaultHome:'.claude',binaryNames:['claude'],appNames:[],setup:'skill',canReceive:true},
-  antigravity:{displayName:'Antigravity',homeVariable:'CAPSULE_ANTIGRAVITY_HOME',defaultHome:'.gemini/antigravity',binaryNames:['agy','antigravity'],appNames:['Antigravity.app','Antigravity IDE.app'],setup:'skill',canReceive:false},
+  antigravity:{displayName:'Antigravity',homeVariable:'CAPSULE_ANTIGRAVITY_HOME',defaultHome:'.gemini/antigravity',binaryNames:['agy','antigravity'],appNames:['Antigravity.app','Antigravity IDE.app'],alternateStateDirs:['.gemini/antigravity-cli'],setup:'skill',canReceive:false},
 } as const satisfies Record<string,HostMetadata>;
 
 export type Harness = keyof typeof harnessCatalog;

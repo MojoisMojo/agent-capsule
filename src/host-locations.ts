@@ -21,6 +21,6 @@ export function hostLocation(name:Harness){
     : undefined;
   const binary=metadata.binaryNames.map(executable).find(Boolean);
   const stateDetected=statSync(state,{throwIfNoEntry:false})?.isDirectory() ?? false;
-  const cliState=name==='antigravity' && statSync(join(home,'.gemini','antigravity-cli'),{throwIfNoEntry:false})?.isDirectory();
+  const cliState='alternateStateDirs' in metadata && metadata.alternateStateDirs.some(dir=>statSync(join(home,dir),{throwIfNoEntry:false})?.isDirectory());
   return {state,stateDetected,app,binary,detected:!!(binary || app || stateDetected || cliState)};
 }

@@ -2,10 +2,10 @@
 // the invoking plugin, including installs under a desktop profile's package tree.
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, constants, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { capsuleHome, shellWord } from './cli-paths.ts';
+import type {SkillFile} from './harnesses/integration-types.ts';
 import { DatabaseSync } from './sqlite.ts';
 
 type Entry = {path:string; text:string; mode:number};
@@ -41,37 +41,11 @@ function publish(entry:Entry,replace:boolean):void {
   }finally{rmSync(temp,{force:true});}
 }
 
-export function antigravitySkillPath(home=process.env.HOME || homedir()){
-  return join(home,'.gemini','config','skills','cap','SKILL.md');
-}
-
-function antigravityRecipe(command:string){
-  const template=readFileSync(new URL('../skills/antigravity-cap/SKILL.md',import.meta.url),'utf8');
-  return template.replace(/^cap /gm,()=>shellWord(command)+' ');
-}
-
-export function antigravitySkillInstalled(command:string){
-  return previous(antigravitySkillPath())?.text===antigravityRecipe(command);
-}
-
-export function setupCapsuleSkills({codexClaude=true,antigravity=false}={}){
-  const root=capsuleHome(), userHome=process.env.HOME || homedir();
-  const codex=resolve(process.env.CODEX_HOME || join(userHome,'.codex'));
-  const claude=resolve(process.env.CLAUDE_CONFIG_DIR || join(userHome,'.claude'));
+export function setupCapsuleSkills(files:readonly SkillFile[]){
+  const root=capsuleHome();
   const command=target(root,['bin'],'cap');
   const cli=fileURLToPath(new URL('../lib/cli.js',import.meta.url));
   accessSync(cli,constants.X_OK);
-  const bound=shellWord(command);
-  const template=readFileSync(new URL('../skills/capsule/SKILL.md',import.meta.url),'utf8');
-  const launcherNote='Use this installed launcher for every invocation, even when the GUI shell has no Capsule on PATH: `'+bound+'`.';
-  const skill=template
-    .replace('\n## Save or switch this conversation',()=>'\n'+launcherNote+'\n\n## Save or switch this conversation')
-    .replace(/^cap /gm,()=>bound+' ')
-    .replace('`cap recent --json`',()=>'`'+bound+' recent --json`');
-  const alias=skill.replace(/^name: capsule$/m,'name: cap');
-  // Show one recipe in the Codex catalog for a natural-language request.
-  // Explicit $cap still loads the complete bound Skill directly.
-  const codexAlias=alias.replace(/^description:.*$/m,'description: Explicit $cap shortcut for Capsule. This file contains the same commands as the capsule Skill. Load only the named Skill.');
   // DSH Desktop launches its host as Electron in Node mode. Its installed
   // engine also works from Codex/Claude shells with a minimal PATH.
   const nodeMode=process.versions.electron?'export ELECTRON_RUN_AS_NODE=1\n':'';
@@ -79,15 +53,10 @@ export function setupCapsuleSkills({codexClaude=true,antigravity=false}={}){
   const entries:Entry[]=[
     {path:command,text:launcher,mode:0o700},
   ];
-  if(codexClaude)entries.push(
-    {path:target(codex,['skills','capsule'],'SKILL.md'),text:skill,mode:0o600},
-    {path:target(codex,['skills','cap'],'SKILL.md'),text:codexAlias,mode:0o600},
-    {path:target(claude,['skills','capsule'],'SKILL.md'),text:skill,mode:0o600},
-    {path:target(claude,['commands'],'cap.md'),text:alias+'\nRequest from this chat:\n\n$ARGUMENTS\n',mode:0o600},
-  );
-  if(antigravity){
-    const text=antigravityRecipe(command);
-    entries.push({path:target(userHome,['.gemini','config','skills','cap'],'SKILL.md'),text,mode:0o600});
+  for(const {root,parts,text} of files){
+    const name=parts.at(-1);
+    if(!name)throw new Error('Missing skill file name');
+    entries.push({path:target(root,parts.slice(0,-1),name),text,mode:0o600});
   }
   const index=join(root,'skill-install.sqlite');
   const stat=lstatSync(index,{throwIfNoEntry:false});

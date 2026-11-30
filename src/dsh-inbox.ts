@@ -3,7 +3,7 @@
 // can finish it on its next startup, without a second writer to workspace.json.
 import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,watch,writeFileSync} from 'node:fs';
 import {basename,dirname,join} from 'node:path';
-import {dshDesktopRunning} from './host-setup.ts';
+import {dshDesktopRunning} from './harnesses/dsh/profile-lock.ts';
 import {setTimeout as delay} from 'node:timers/promises';
 
 export interface DshReceipt {status:'queued'|'registered'|'failed';sessionId:string;workspace:string;submittedAt?:number;registeredAt?:number;session?:string;provider?:string;model?:string;error?:string}

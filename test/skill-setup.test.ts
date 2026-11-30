@@ -1,4 +1,6 @@
 import {expect,test} from 'bun:test';
+import {harnessCatalog,registeredHarnesses} from '../src/harnesses/catalog.ts';
+import {hostIntegrations} from '../src/harnesses/install-registry.ts';
 import {spawn,spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -172,4 +174,38 @@ test('Antigravity App and CLI share an owned /cap Skill with the correct launche
     expect(run('setup','--antigravity').status).toBe(1);
     expect(readFileSync(skill,'utf8')).toBe(installed+'Local instructions\n');
   }finally{f.close();}
+});
+
+test('selecting multiple Skill hosts preflights all files before publishing the shared launcher',()=>{
+  const f=fixture();
+  try{
+    const userHome=f.env.HOME, profile=join(userHome,'.gemini','config','skills','cap');
+    mkdirSync(profile,{recursive:true});
+    writeFileSync(join(profile,'SKILL.md'),'Independent override');
+    const run=()=>spawnSync(process.execPath,[cli,'setup','--skills','--antigravity','--json'],{cwd:f.root,env:f.env,encoding:'utf8'});
+    expect(run().status).toBe(1);
+    for(const path of [join(f.env.CODEX_HOME,'skills/cap/SKILL.md'),join(f.env.CLAUDE_CONFIG_DIR,'commands/cap.md'),
+      join(f.env.CAPSULE_HOME,'bin/cap')])expect(existsSync(path)).toBe(false);
+    expect(readFileSync(join(profile,'SKILL.md'),'utf8')).toBe('Independent override');
+    rmSync(join(profile,'SKILL.md'));
+    const installs=JSON.parse(run().stdout);
+    for(const host of ['claude','codex','antigravity'])expect(installs.hosts[host].status).toBe('installed');
+    expect(installs.hosts.dsh).toEqual(installs.dshDesktop);
+    expect(installs.hosts.pi).toEqual(installs.pi);
+    expect(installs.hosts.antigravity).toEqual(installs.antigravity);
+    const again=JSON.parse(run().stdout);
+    expect(again.installed).toEqual([]);
+    expect(again.existing).toHaveLength(6);
+  }finally{f.close();}
+});
+
+test('every host declares a distinct doctor receipt and an installer matching its catalog',()=>{
+  const healthFields=new Set<string>();
+  for(const id of registeredHarnesses){
+    const integration=hostIntegrations[id];
+    expect(healthFields.has(integration.healthField)).toBe(false);
+    healthFields.add(integration.healthField);
+    expect(integration.kind).toBe(harnessCatalog[id].setup);
+    expect(integration.option).toBeTruthy();
+  }
 });
