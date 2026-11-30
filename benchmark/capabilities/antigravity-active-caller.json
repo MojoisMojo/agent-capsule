@@ -17,11 +17,14 @@
   "controlTurnOmitted": true,
   "workspaceBound": true,
   "sourceHashes": {
-    "benchmark/probes/antigravity-caller.py": "fab5e303e40bcd50c31a3384ddef04592e9b8a500735e608176689c3f9317e26",
-    "src/harnesses/antigravity/caller.ts": "f063d6a9242df40cc91c8b35534bb940a977fd7b0c15bf74f9f7910a22893e1b",
+    "benchmark/probes/antigravity-caller.py": "d96bd4c75deaf866d3bd25280ad3ca5ad9d0f4d83a4536d45df79ccda945fa77",
+    "src/harnesses/antigravity/caller.ts": "045b9eb690e8cb8c3391f82d1c7a3cecdb7635e9870a094c2f1b294d92bd6aa6",
     "src/caller-selection.ts": "6e3fd3a8ea73163a24c384f4cc7054d7647be2613e7e5ebbd73efc62c60a7827",
-    "src/caller-tools.ts": "650027ac46c056c33ec950b3e7d81c8108671be5009051b4f0972f230bec39f9",
-    "test/regression-corpus/RC-006-active-caller-multi-step-probe-and-retry/antigravity.ts": "da043f5e3e401d1ca24c4afc9409b8742e1f6075aa0c7cdfeb6a51dc723648aa"
+    "src/caller-tools.ts": "a3b1070bb6010cd26453ff4d0984508b8165b1a34b9c9ae045bdc4e7cf901783",
+    "test/regression-corpus/RC-006-active-caller-multi-step-probe-and-retry/antigravity.ts": "da043f5e3e401d1ca24c4afc9409b8742e1f6075aa0c7cdfeb6a51dc723648aa",
+    "src/harnesses/antigravity/caller-effects.ts": "c9c5905852987f5e9c5c8677237ff30f38fa738c5df9856a40d89d5f40ec839d",
+    "src/caller-checkpoint.ts": "c194d40a860aef22de922d37e19ca5aff0ee435176fd753007fa1b4a19372abf",
+    "src/harnesses/antigravity/adapter.ts": "41a8209b972f170adb6a86bc6b04b7134d89a083a3468d9d3d50cfb5024b57a7"
   },
   "attempts": [
     {
@@ -34,7 +37,20 @@
       "attempt": 6,
       "passed": true,
       "logSha256": "991870d5192ce1d1112b16da57498b2092d85dbee5ad0247d249afb7a39d63be",
-      "detail": "Independent Git fixture. Native shell supplied the ID and invoked Capsule."
+      "detail": "Independent Git fixture. Native shell supplied the ID and invoked Capsule.",
+      "sourceHashes": {
+        "benchmark/probes/antigravity-caller.py": "fab5e303e40bcd50c31a3384ddef04592e9b8a500735e608176689c3f9317e26",
+        "src/harnesses/antigravity/caller.ts": "f063d6a9242df40cc91c8b35534bb940a977fd7b0c15bf74f9f7910a22893e1b",
+        "src/caller-selection.ts": "6e3fd3a8ea73163a24c384f4cc7054d7647be2613e7e5ebbd73efc62c60a7827",
+        "src/caller-tools.ts": "650027ac46c056c33ec950b3e7d81c8108671be5009051b4f0972f230bec39f9",
+        "test/regression-corpus/RC-006-active-caller-multi-step-probe-and-retry/antigravity.ts": "da043f5e3e401d1ca24c4afc9409b8742e1f6075aa0c7cdfeb6a51dc723648aa"
+      }
+    },
+    {
+      "attempt": 7,
+      "passed": true,
+      "logSha256": "991870d5192ce1d1112b16da57498b2092d85dbee5ad0247d249afb7a39d63be",
+      "detail": "SDK foreground command exercised the updated SDK/CLI effect classifier. The loopback oracle checked native user, user and tool request roles."
     }
   ]
 }

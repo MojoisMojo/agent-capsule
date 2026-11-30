@@ -18,6 +18,9 @@ from pathlib import Path
 from google.antigravity import Agent, LocalOpenAIAgentConfig
 from google.antigravity.hooks import policy
 
+if not os.environ.get('AGENT_GO_TEST_TMP'):
+    raise SystemExit('Run this native-shell probe under scripts/sandbox-test.ts --pty --local-network')
+
 root, bun, cli = [Path(arg).resolve() for arg in sys.argv[1:]]
 for name in ('home', 'app', 'save', 'project'):
     (root / name).mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -33,7 +36,7 @@ launcher = root / 'capsule/bin/cap'
 command = shlex.join([str(launcher), 'eject', '--harness', 'antigravity', '--to', 'pi',
                       '--allow-active-caller-turn', '--json'])
 business, control = 'Remember synthetic project APRICOT-47.', 'Move this synthetic conversation to Pi.'
-requests = []
+requests, roles = [], []
 
 
 class Endpoint(BaseHTTPRequestHandler):
@@ -44,6 +47,7 @@ class Endpoint(BaseHTTPRequestHandler):
         req = json.loads(self.rfile.read(int(self.headers['content-length'])))
         assert self.path == '/v1/chat/completions' and req['stream']
         requests.append(len(req['messages']))
+        roles.append(req['messages'][-1]['role'])
         if len(requests) == 2:
             assert 'run_command' in [t['function']['name'] for t in req['tools']]
             args = {'CommandLine': command, 'Cwd': str(project), 'WaitMsBeforeAsync': 4000}
@@ -95,9 +99,11 @@ async def run():
         assert records[0]['cwd'] == str(project)
         payload = json.dumps(records,ensure_ascii=False)
         assert business in payload and control not in payload and command not in payload
-        assert len(requests) == 3
+        # Each request belongs to a native user turn or its completed tool receipt.
+        assert roles == ['user', 'user', 'tool']
+        assert requests == [2, 4, 6]
         print(json.dumps({'host':'google-antigravity','target':'pi','index':'fixture',
-                          'providerRequests':requests,'migrationRequests':0,'targetSessions':len(files),
+                          'providerRequests':requests,'migrationRequests':len(roles)-3,'targetSessions':len(files),
                           'businessTurnRestored':True,'controlTurnOmitted':True,'workspaceBound':True}))
     finally:
         server.shutdown()

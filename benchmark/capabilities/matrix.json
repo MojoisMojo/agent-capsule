@@ -161,7 +161,7 @@
     },
     "antigravityCaller": {
       "path": "benchmark/capabilities/antigravity-active-caller.json",
-      "sha256": "d03175638888350448291271970220c73e7edc3c0e483e59e934a46e2caa1663"
+      "sha256": "485592f2ce9c6d8915749a2097c00a99bc91d5b4a27398cdbbb5868a175e29a8"
     }
   },
   "harnesses": [
