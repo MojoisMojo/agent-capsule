@@ -20,6 +20,7 @@ from pathlib import Path
 
 BUSINESS = 'Remember the synthetic project apricot-47.'
 CONTROL = 'Handoff this synthetic conversation to Pi.'
+ANSWER = 'Saved the synthetic answer.'
 FILE_CONTENT = 'Fictional fixture bytes for Antigravity.'
 CHECK_CALLER = """from pathlib import Path
 import json, os, sqlite3
@@ -55,7 +56,7 @@ class Endpoint(BaseHTTPRequestHandler):
         self.server.counts.append(len(contents))
         self.server.markers.append(BUSINESS in json.dumps(contents))
         self.server.roles.append([item['role'] for item in contents])
-        parts = [{'text': 'Saved the synthetic answer.'}]
+        parts = [{'text': ANSWER}]
         if len(self.server.counts) == 2:
             tools = {f['name']: f for t in request['tools'] for f in t.get('functionDeclarations', [])}
             for name in ('read_file', 'write_file', 'edit_file', 'run_command'):
@@ -116,10 +117,23 @@ def main():
         subprocess.run([args.agy, *opts, '--output-format', 'json'], check=True,
                        env=env, cwd=project, stdout=subprocess.DEVNULL, timeout=35)
 
+    def check_listing(trajectory, expected_last):
+        command = [args.bun, args.cli, 'sessions', '--harness', 'antigravity', '--json']
+        response = subprocess.run(command, env=env, cwd=project, capture_output=True,
+                                  text=True, check=True, timeout=20)
+        listed = json.loads(response.stdout)
+        candidates = [row for row in listed['sessions'] if row['id'] == trajectory.stem]
+        row = candidates[0] if len(candidates) == 1 else {}
+        return {'uniqueMatch': len(candidates) == 1, 'ready': row.get('status') == 'ready',
+                'exactFirstMessage': row.get('firstMessage') == BUSINESS,
+                'exactLastMessage': row.get('lastMessage') == expected_last}
+
     try:
         invoke('-p', BUSINESS)
         trajectory, = list((profile/'conversations').glob('*.db'))
+        titles = [check_listing(trajectory, BUSINESS)]
         invoke('--conversation', trajectory.stem, '-p', CONTROL)
+        titles.append(check_listing(trajectory, CONTROL))
     finally:
         server.shutdown()
         server.server_close()
@@ -129,6 +143,7 @@ def main():
     output = result['content']
     receipt = {'version': '1.5.20', 'case': args.mode, 'provider': 'loopback',
                'nativeTool': call['name'], 'toolStatus': result['status'],
+               'closedTurnTitles': titles,
                'nativeReopenReceivedBusinessTurn': all(server.markers),
                'providerContentsCounts': server.counts, 'providerRoles': server.roles,
                'fullTranscriptSha256': hashlib.sha256(mirror.read_bytes()).hexdigest(),
@@ -143,13 +158,23 @@ def main():
     else:
         sessions = list((root/'pi'/'sessions').rglob('*.jsonl'))
         restored = sessions[0].read_text() if len(sessions) == 1 else ''
-        receipt.update(commandExitZero='Command exited with code 0.' in output,
+        messages = [row['message'] for row in map(json.loads, restored.splitlines())
+                    if row.get('type') == 'message']
+        def exact_text(message, role, text):
+            content = message.get('content')
+            if isinstance(content, list):
+                if any(part.get('type') != 'text' for part in content):
+                    return False
+                content = ''.join(part['text'] for part in content)
+            return message.get('role') == role and content == text
+        exact = len(messages) == 2 and exact_text(messages[0], 'user', BUSINESS) and exact_text(messages[1], 'assistant', ANSWER)
+        receipt.update(exactVisiblePiConversation=exact, commandExitZero='Command exited with code 0.' in output,
                        registeredPiSessions=len(sessions), businessTurnInPi=BUSINESS in restored,
                        controlTurnExcluded=CONTROL not in restored)
-        passed = receipt['commandExitZero'] and receipt['businessTurnInPi'] and receipt['controlTurnExcluded']
+        passed = receipt['commandExitZero'] and exact and receipt['controlTurnExcluded']
     (root/'receipt.json').write_text(json.dumps(receipt, indent=2)+'\n')
     print(json.dumps(receipt))
-    return 0 if passed and len(server.counts) == 3 and all(server.markers) else 1
+    return 0 if passed and len(server.counts) == 3 and all(server.markers) and all(all(turn.values()) for turn in titles) else 1
 
 
 if __name__ == '__main__':
