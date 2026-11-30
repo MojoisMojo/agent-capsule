@@ -1,6 +1,8 @@
-# Try Capsule offline
+# Try Capsule Offline (No Accounts Required)
 
-From the repository or extracted package root, use an installed `cap` and Bun 1.4+ to run this example. It creates a completed Codex conversation, a mentor project, and a separate student manuscript in a temporary directory. The store and host state for the example stay inside that directory.
+Want to see `cap` pack, fork, translate across harnesses, and distill a mentor workflow without touching your real `~/.codex`, `~/.dsh`, or `~/.pi` directories—or spending a single API token?
+
+With `cap` installed and Bun 1.4+ available, run this self-contained walkthrough from the repository (or extracted package) root. Everything stays inside a disposable `$DEMO` directory:
 
 <!-- quickstart:begin -->
 ```sh
@@ -16,4 +18,4 @@ cap open "$DEMO/review.capsule" --store "$DEMO/peer" --attach "$DEMO/paper" --to
 ```
 <!-- quickstart:end -->
 
-Inspect `$DEMO/restored` for the original project and `$DEMO/paper` for the student's own manuscript and its newly attached instructions. The distilled template excludes the mentor's private working notes.
+Once it finishes, compare `$DEMO/restored` (the mentor’s full restored workspace, private notes and all) against `$DEMO/paper` (the student’s untouched manuscript, now equipped with the mentor’s distilled review turn and instructions—with `mentor-private.txt` cleanly left behind).

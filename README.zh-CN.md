@@ -2,7 +2,7 @@
   <p>简体中文 · <a href="README.md">English</a></p>
   <img src="docs/assets/logo-mark.svg" width="64" height="64" alt="Agent Capsule">
   <h1>让你的 Agent，在不同 Harness 之间自由流转！</h1>
-  <p>不必重讲上下文，不必丢掉做了一半的工作，在 DeepSeek Harness、Codex、Pi 和不同设备之间接着聊。</p>
+  <p>不用重头交代背景，也不会丢掉改了一半的代码——带着完整上下文，在 DeepSeek Harness、Codex、Pi 和不同设备之间随时接着聊。</p>
   <p>
     <a href="https://www.npmjs.com/package/agent-capsule"><img src="docs/assets/readme/package.svg" alt="agent-capsule 安装包"></a>
     <a href="LICENSE"><img src="docs/assets/readme/license.svg" alt="MIT 许可证"></a>
@@ -14,8 +14,8 @@
 <br>
 
 <div align="center">
-  <h2>有 Capsule，不再被机器困住了</h2>
-  <p>你去哪，Agent 去哪，不用再守着机器等结果。</p>
+  <h2>有 Capsule，不必再守着一台机器</h2>
+  <p>合上笔记本去吃顿烧烤，跑了一半的任务推上服务器从断点接着跑，路上掏出手机就能看进展。</p>
   <img src="docs/assets/readme/zh/scene-1-mobility.webp" width="920" alt="小伙伴来喊小姚吃烧烤。她把数据集管线交给服务器，从手机上看下一批分片的进度。">
 </div>
 
@@ -23,7 +23,7 @@
 
 <div align="center">
   <h2>逃离 GPT 大作战</h2>
-  <p>模型和 Harness 变笨了？带着历史对话和好不容易磨合出来的默契，换个窗口接着聊。</p>
+  <p>模型突然卡壳、降智或者撞上限流？带着聊出来的上下文和好不容易磨合好的默契，换个顺手的窗口接着干。</p>
   <img src="docs/assets/readme/zh/scene-2-escape.webp" width="920" alt="小姚帮小杜把 Codex 里的系统安全讨论带到 DeepSeek Harness，从刚才的问题继续。">
 </div>
 
@@ -31,7 +31,7 @@
 
 <div align="center">
   <h2>技能的传授！</h2>
-  <p>“可以用一下你的 Agent 吗？”把亲手教会它的经验传给队友，Skill 也能接着长。</p>
+  <p>“能借你的 Agent 用一下吗？”把你在实战里一点点教会它的经验打包发给队友，挂进新项目还能接着往下养。</p>
   <img src="docs/assets/readme/zh/scene-3-mentor.webp" width="920" alt="小杜把旧 Skill 和后来调试新管线的经验一起装进胶囊，交给实习生小邹。">
 </div>
 
@@ -39,91 +39,89 @@
 
 ## Agent Capsule 是什么？
 
-**Agent Capsule** 能把你在一个 Agent Harness 中的会话和工作状态打包成可携带、可分享的**胶囊镜像（`.capsule`）**。刚聊到哪一句、调用过哪些工具、代码改到了哪一版、项目用到了哪些 Skill，都可以一起带走。
+**Agent Capsule** 可以把你正在使用的 Agent 会话连同项目现场一起打包成一枚可随身携带、可直接发给别人的**胶囊镜像（`.capsule`）**——刚才聊到哪句话、调过哪些工具、代码改到哪一步、挂了哪些 Skill，全都原样装进去带走。
 
-- **换机器，继续干。** 在笔记本上打包，去工作站或云服务器打开。像小姚的数据集管线一样，只要任务保存了检查点，就能在那儿从上一个分片继续，也可以通过手机端跟进。
-- **换 Harness，接着聊。** 遇到限流，或想换个模型润色论文，就带上历史对话、未提交的改动和讨论过的约定，在目标 Harness 继续。迁移本身消耗 **0 个模型 Token**。
-- **像传文件一样分享 Agent。** 把磨合好的一套审稿或调试方法提炼成一个文件，发给朋友、队友或学生。对方挂到自己的项目里，就能用自己的材料接着做。
+- **换台机器接着跑**：在笔记本合盖前打个包，去实验室工作站或云服务器上直接打开。像上面小姚跑的数据集管线，只要任务存下了检查点，到了新机器就能顺着上一批分片往下跑，出门在外也能从手机端随时跟进。
+- **换个工具接着聊**：遇到限流，或者觉得当前模型改不动某段代码、润色不好某章论文，直接带着历史对话、本地还没提交的改动和之前敲定的约定切去别的客户端。整个迁移过程纯本地完成，**消耗 0 个模型 Token**。
+- **像发文件一样分享 Agent**：把你花几十轮对话才调顺的审稿套路或排错方法提炼成一枚 `.capsule`，发给同事、朋友或师弟师妹。对方挂到自己的项目目录里，就能直接拿去处理手头的活。
 
-**平台支持现状：** 目前主要支持 **Codex、DeepSeek Harness（DSH）和 Pi**，即将全面支持 **Claude Code** *(上方主视觉图中已展示预览界面)*。各宿主已验证的版本、路线和场景见[迁移能力矩阵](docs/MIGRATION-MATRIX.md)。
+**当前支持的客户端**：主力支持 **Codex、DeepSeek Harness（DSH）和 Pi**，**Claude Code** 的完整支持也即将上线 *(上方主视觉图中已展示预览界面)*。各客户端实测通过的版本与互转路线详见[迁移能力矩阵](docs/MIGRATION-MATRIX.md)。
 
 ## 为什么要做 Agent Capsule？
 
-在 `SKILL.md` 之后，什么才是真正可积累、可演进的 Agent 形态？
+有了 `SKILL.md` 之后，什么才是真正能攒下经验、能跟着人一起进化的 Agent？
 
-从零手写一份好 Skill 很难，在别人写好的静态 Skill 上改出自己的工作方式，往往更难。回想一次配合得最好的工作：你打开一个 Session，也许从零开始，也许带着一份初始 Skill。在解决具体问题的几十轮对话里，你补充背景，纠正一次误解，拿出一个反例，再告诉它哪种结果才算好。到后来，它知道你为什么放弃第一个方案，也记得你最在意哪一处细节。
+写过 Skill 的人大多有同感：从零手写一份好用的静态规则很难，拿别人写好的 Skill 改造成贴合自己习惯的工作流往往更难。不妨回想一下你和 Agent 配合得最默契的那次经历——你开了一个新会话，也许空手起步，也许挂了一份现成的 Skill。在解决真实问题的几十轮来回里，你给它补齐背景、扳回跑偏的思路、甩出反例，再一点点告诉它什么样的结果才算过关。聊到后来，它不仅记住了规则，更明白你当初为什么推翻了第一套方案，也清楚你最较真哪几处细节。
 
-**我们认为，Harness 中一个围绕特定任务、经过长期对话与反馈微调的 Session，才是真正的 Agent。** 它和 Skill 一样，凝聚了一个人的经验、约束与审美。会话还留下了这些判断是怎样形成的：哪句反馈改变了做法，哪次试错给一条规则划出了边界。这些细节很难靠手写规则或自动摘要完整描摹，而且还会随下一次实战继续生长。
+**我们越来越确信：围绕具体任务、经过几十轮真实对话与反馈打磨出来的那个 Session，才是真正的 Agent。** 静态文档只能写下结论，而一段鲜活的会话留住了判断长出来的全过程——哪句追问让它改了主意，哪次踩坑给规则划出了边界。这些火候很难靠手写规则穷举，一旦压成一段自动摘要又会瞬间失真；而且只要工作还在继续，这些经验就会在下一次实战里接着生长。
 
-因此，我们提出了 **Agent Capsule**。如果把静态的 `SKILL.md` 比作 `Dockerfile`，那么一枚 **`.capsule` 就像围绕 Session 状态做的一次 `docker commit`**：挑在 Agent 已经学会你怎样工作的那一刻，把会话、工具轨迹、Skill 和工作区一起封存。这个 Agent 可以跨 Harness 流转，也可以像镜像一样跨设备分发。更重要的是，**一人培养，多人使用，每个人还能接着培养**。学生接过导师的 Agent 后，可以沿用已有的审稿习惯，也可以用自己的论文和反馈，把它培养出新的判断。
+这就是我们做 **Agent Capsule** 的初衷。如果把静态的 `SKILL.md` 看作 `Dockerfile`，那么一枚 **`.capsule` 就是给鲜活的 Session 做了一次 `docker commit`**——赶在 Agent 最懂你怎么干活的那一刻，把对话脉络、工具轨迹、Skill 和项目现场一起定格成可流转的镜像。它可以跨客户端接力，可以跨设备分发，更重要的是：**一个人带出来的 Agent，一群人都能直接拿来用，而且每个人还能接着往下带**。学生接过导师打磨好的审稿胶囊，第一轮就能沿用那套老练的审稿标准，第二轮又能喂进自己的论文和反馈，让它长出新的判断力。
 
-**Agent Capsule 也许才是 Skill 真正该有的动态形态。**
+**也许，这才是 Skill 真正活起来之后该有的样子。**
 
 ## 安装
 
-### 一句话让你的 Agent 自动安装（推荐）
+### 一句话让你的 Agent 自动装好（推荐）
 
-把下面这句话直接发给你正在使用的 **Codex**、**DeepSeek Harness**、**Pi** 或 **Claude Code**：
+把下面这段话直接复制给你正在用的 **Codex**、**DeepSeek Harness**、**Pi** 或 **Claude Code**，让它自己装好并配通本机环境：
 
-> 请帮我运行 `npm install -g agent-capsule` 全局安装 Capsule，接着执行 `cap setup --json` 和 `cap doctor --json` 自动配置本机已安装的 Harness（Codex、DeepSeek Harness 桌面版、Pi、Claude Code），确认 `store.valid` 通过后，告诉我是否需要重启已打开的桌面端或 Pi 窗口。
+> 请帮我运行 `npm install -g agent-capsule` 全局安装 Capsule，接着执行 `cap setup --json` 和 `cap doctor --json` 自动接入本机已安装的客户端（Codex、DeepSeek Harness 桌面版、Pi、Claude Code），确认 `store.valid` 通过后，告诉我是否需要重启一下已打开的桌面端或 Pi 窗口。
 
-完整的非交互回退规范（Node.js 22+ / Bun 1.4+ 环境检测、`EACCES` 用户目录前缀安装及 `npmmirror` 镜像回退）见 [INSTALL.md](INSTALL.md)。
+遇到全局目录没写权限（`EACCES`）、找不到高版本 Node，或国内网络连不上官方 npm 源时，Agent 可直接按 [INSTALL.md](INSTALL.md) 里的免交互兜底方案自动处理。如果你直接 clone 了本仓库源码想尝鲜最新提交，也可以在仓库根目录执行 `bun run dev:install` 把本地代码挂进各个客户端（详见[本机安装说明](INSTALL.md)）。
 
-下方使用指南以当前仓库版本实测。下一版 npm 发布前，要使用更新后的 Codex Skill 和桌面续聊修复，请在本仓库根目录运行 `bun run dev:install`。[本机安装说明](INSTALL.md)
+### 只在单个工具里手动开启
 
-### 单独为一个工具安装
-
-| 常用工具 | 启用方法 |
+| 常用工具 | 开启方式 |
 | --- | --- |
-| DeepSeek Harness 桌面版 | 打开「插件 → 添加插件」，输入 `agent-capsule`，在 **desktop** 配置中启用。 |
-| Pi | 运行 `pi install npm:agent-capsule`，然后重启 Pi。 |
-| Codex | 在 DSH 或 Pi 中输入 `/cap setup`，也可以安装 CLI 后运行 `cap setup --skills`。新开一个 Codex 对话即可使用 Skill。 |
-| 终端 | 准备好 Node.js 22+ 和 npm，运行 `npm install -g agent-capsule`，再依次运行 `cap setup`、`cap doctor`。 |
+| DeepSeek Harness 桌面版 | 在左侧栏打开「插件 → 添加插件」，输入 `agent-capsule`，在 **desktop** 配置里启用即可。 |
+| Pi | 运行 `pi install npm:agent-capsule`，装完重启一次 Pi。 |
+| Codex | 在 DSH 或 Pi 里输入 `/cap setup`，或者装好 CLI 后运行 `cap setup --skills`，新开一个 Codex 对话就能直接调用 Skill。 |
+| 终端（CLI） | 准备好 Node.js 22+ 和 npm，运行 `npm install -g agent-capsule`，再跑一遍 `cap setup` 和 `cap doctor`。 |
 
-即使终端里找不到宿主的可执行命令，安装程序也会检查本机配置。如果提示 DSH 桌面配置被锁定，请先退出 DSH，运行 `cap setup --dsh-desktop`，再重新打开。
+哪怕终端 `PATH` 里没配 `dsh` 或 `pi` 命令，`cap setup` 也会自动扫描本机的客户端配置完成接入。如果提示 DSH 桌面端配置正被占用，先退出 DSH，执行 `cap setup --dsh-desktop`，再重新打开就行。
 
 ## 使用指南
 
 ### 在 DeepSeek Harness 中使用
 
-**接过在 Codex 或 Pi 做到一半的项目。** 在 DSH 聊天框输入 `/cap` 或 `/cap recent`，按标题和目录找到刚才的对话。要接第一条就输入 `/cap grab 1`。知道目录时，也可以用 `/cap grab "~/work/paper draft"` 接过其他宿主在该目录最近完成的会话。看到导入成功的回复后，在左侧展开对应工作区，点开新会话即可续聊。侧栏会实时刷新，下一次编辑直接作用于原项目文件。
+**把在 Codex 或 Pi 聊到一半的活接过来。** 在 DSH 聊天框输入 `/cap`（或 `/cap recent`），就能按顺序列出你最近在其他工具里聊过的对话和对应目录。想接第一条直接输入 `/cap grab 1`；如果你清楚项目路径，也可以敲 `/cap grab "~/work/paper draft"` 把那个目录下刚聊完的记录直接捞过来。看到导入成功的提示后，在左侧栏展开对应项目，点开刚出现的对话就能接着聊——它直接连着原来的项目目录，后续修改的也是同一份文件。
 
 <p align="center"><img src="docs/assets/readme/zh/usage-dsh-grab.webp" width="920" alt="DSH 显示最近的 Codex 论文会话及项目目录，输入框中已填入 /cap grab 1"></p>
 
-**把磨合好的会话存成文件。** 等当前轮次结束，输入 `/cap export my-reviewer`。Capsule 提取选定的对话和工作区骨架，分享审计通过后写入 `~/Desktop/my-reviewer.capsule`。发给队友前，再读一遍保留的对话，确认其中的私密内容也适合分享。要为自己连同项目文件一起备份，可以用下方的 CLI 打包命令。
+**把磨合好的工作流打包发给队友。** 等当前这一轮回复跑完，输入 `/cap export my-reviewer`。它会自动剔除项目里的无关杂物、只带上必要的项目指令和 Skill，顺手检查一遍有没有漏掉密钥等敏感信息，没问题就会在桌面上生成 `~/Desktop/my-reviewer.capsule`。发出去之前，建议自己再扫一眼留下的对话内容，确认没有不想公开的细节。如果是给自己做连带完整代码的跨机备份，用下面的 CLI `pack` 命令即可。
 
-**把队友的胶囊挂到自己的项目。** 在 DSH 中打开**接收方的项目**，在这个项目的聊天框输入 `/cap grab ~/Downloads/team-agent.capsule`。导入的历史会成为该项目下的新会话，随包的模板文件也会挂载在这里。如果已有文件发生冲突，挂载会中止，方便先检查差异。
+**把队友发来的胶囊挂进自己的项目。** 先在 DSH 里打开**你自己的项目目录**，在聊天框输入 `/cap grab ~/Downloads/team-agent.capsule`。里面的历史对话会变成该项目下的一条新会话，附带的模板和 Skill 也会就地挂好。万一碰到本地已有同名文件，导入会立刻停下，方便你先核对差异，绝不会悄悄覆盖你的文件。
 
-**把当前 DSH 会话交给另一个工具。** 输入 `/cap eject --to codex` 或 `/cap eject --to pi`。项目目录保持原位；按聊天框返回的指引，在接收端打开新登记的会话即可。
+**把当前 DSH 对话转去别的工具接着聊。** 输入 `/cap eject --to codex` 或 `/cap eject --to pi`。项目代码留在原处不用动；切去目标工具，在侧边栏（或按聊天框返回的恢复命令）点开刚转过去的对话就能继续。
 
 <p align="center"><img src="docs/assets/readme/zh/usage-dsh-share.webp" width="920" alt="在 DSH 聊天框导出工作流，查看分享审计和桌面文件回执"></p>
 
-### 在 Codex Desktop 和 CLI 中使用 Capsule Skill
+### 在 Codex 桌面端与 CLI 中使用
 
-在要继续工作的项目里打开 Codex。可以直接写 `$cap` 或 `$capsule`，也可以在自然语言中点名 Capsule。四种常见说法对应不同的结果：
+在你的项目目录里打开 Codex，聊天时直接带上 `$cap`、`$capsule`，或者用自然语言点名让 Capsule 帮忙。最常用的四种场景可以直接这么说：
 
-| 在 Codex 里这样说 | 接下来去哪儿找 |
+| 在 Codex 里这么说 | 接下来会发生什么 |
 | --- | --- |
-| **“$cap 把当前对话和工作区转去 DeepSeek Harness。”** | Capsule 保存到上一轮已完成的工作，自动略过这句转交请求。DSH 桌面端和插件运行时，在同一项目的左侧栏点开导入会话即可。如果回复显示 **queued**，打开 DSH 并启用插件，待会话登记后再点开。 |
-| **“$capsule 把刚才在 Pi 聊的这个项目接到 Codex。”** | Skill 会去指定宿主查找该项目最近的会话；也可以把来源换成 DSH。接回来的历史会成为这个项目下的一条新 Codex 对话。 |
-| **“请用 Capsule 把当前会话保存到桌面。”** | 得到包含对话和选定工作区文件的私有快照。回复会给出文件位置，默认是 `~/Desktop/my-work.capsule`。要发给别人，先选出要传授的轮次，再做分享审计。 |
-| **“$cap 把 ~/Desktop/team-agent.capsule 挂载到当前项目。”** | 当前目录就是接收项目。归档中的会话会出现在一条新的 Codex 对话里；如有文件冲突，Capsule 会指出路径并中止挂载。 |
+| **“$cap 把当前对话和工作区转去 DeepSeek Harness。”** | Capsule 会打包到上一轮结束时的工作进度，自动略过你刚发的这句转交请求。只要 DSH 桌面端开着且启用了插件，切过去在同一项目的左侧栏就能点开接着聊；如果回复显示 **queued**，打开 DSH 并启用插件就会自动刷出来。 |
+| **“$capsule 把刚才在 Pi 聊的这个项目接到 Codex。”** | Skill 会去 Pi（也可以换成 DeepSeek Harness）里找到这个项目最近聊完的记录，原样转成当前项目下的一条新 Codex 对话。 |
+| **“请用 Capsule 把当前会话保存到桌面。”** | 在桌面上生成一份包含对话和项目文件的完整私有快照（默认路径为 `~/Desktop/my-work.capsule`）。如果打算发给别人，可以让它先挑出示范轮次并做一次隐私检查。 |
+| **“$cap 把 ~/Desktop/team-agent.capsule 挂载到当前项目。”** | 把胶囊里的经验挂进你当前所在的项目目录，生成一条新的 Codex 对话；要是遇到同名文件冲突，它会报出冲突路径并停下，不会覆盖你本地的文件。 |
 
-**导入后在哪儿续聊？** 在 Codex Desktop 里选中对应项目，再从会话列表打开刚导入的对话。若仍看到旧列表，重新打开项目即可刷新。在 CLI 里，进入同一项目，用回复中的新会话 ID 运行 `codex resume SESSION_ID`。原来的聊天窗口会保留。
+**转进 Codex 后去哪儿接着聊？** 在 Codex Desktop 里选中对应项目，从会话列表点开刚转进来的那条就行（要是列表还没刷新，重新打开一下该项目即可）。用 CLI 的话，进入同一项目目录，照着回复里给出的新会话 ID 运行 `codex resume SESSION_ID` 就能接上，原来的聊天窗口也会保留。
 
-**什么时候发起交接？** 完成至少一轮实际工作后，再请 Capsule 接力。读取 Skill、查看会话、改正输错的 Capsule 参数都可以在交接这一轮完成。如果 Agent 在这一轮还修改了项目文件，请等它回复完，再单独发一条交接请求，这样改动和解释能一起带走。
+**什么时候发起交接最稳妥？** 至少先聊完一轮正事再让 Capsule 接力。读取 Skill、查看会话列表或者改正敲错的参数，都可以在交接这一轮里顺手完成；但如果 Agent 在当前这一轮还顺带修改了项目文件，请等它彻底回复完，再单独发一条消息让它交接，这样刚改的代码和上下文说明才能一块儿带走。
 
 <p align="center"><img src="docs/assets/readme/zh/usage-codex.webp" width="920" alt="左侧 Codex CLI 输入转交请求，右侧 DSH 工作区已选中导入的论文会话"></p>
 
 ### 在 Pi 中使用
 
-装好扩展后，在 Pi 里输入 `/cap`，按编号、标题和目录选中会话，再用 `/cap grab 1` 接过第一条。Pi 会切换到导入的会话，工具也会在对应项目中工作。如果取消切换，可以从 Pi 的 `/resume` 重新打开。
+装好扩展后，在 Pi 里输入 `/cap` 就能看到最近各处的对话标题和所在目录，敲 `/cap grab 1` 即可直接切进第一条会话，工具读写也会自动对准那个项目。如果弹窗时跳过了立即切换，随时可以用 Pi 自带的 `/resume` 再打开。
 
-分享当前会话时用 `/cap export my-reviewer`，通过审计的文件位于 `~/Desktop/my-reviewer.capsule`。要在当前 Pi 项目使用队友发来的归档，输入 `/cap grab ~/Downloads/team-agent.capsule`。
+想把当前工作流发给队友就输入 `/cap export my-reviewer`，检查通过后文件会生成在 `~/Desktop/my-reviewer.capsule`；想把别人发来的胶囊挂进当前打开的 Pi 项目，输入 `/cap grab ~/Downloads/team-agent.capsule` 即可。
 
 ### CLI 核心命令速查
 
-在项目目录运行下面两行，先查看本项目及关联 Git worktree 的会话，再把最近完成的一条交给 DSH。
+在项目目录下执行下面两行，就能列出当前项目（及关联 Git worktree）下的所有会话，并把刚聊完的最新一条直接转交给 DSH：
 
 <!-- quickstart:begin -->
 ```sh
@@ -134,20 +132,20 @@ cap eject --to dsh
 
 | 想做什么 | 命令 |
 | --- | --- |
-| 换机器前保存一份私有工作快照 | `cap pack paper -o ../paper.capsule` |
-| 把文件复制到接收方项目上一级目录，再挂载到当前项目 | `cap open ../paper.capsule --attach . --to pi` |
-| 通过 SSH 传输名为 `paper` 的快照，只发送接收端缺少的对象 | `cap sync paper --to ssh://workstation/srv/capsules --ref paper` |
-| 登录工作站后，在接收项目中打开刚传好的快照 | `cap open paper --store /srv/capsules --attach . --to pi` |
-| 只分享第一轮教学对话，去掉工作区文件 | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
-| 发送前扫描生成的归档 | `cap audit-share ../lesson.capsule` |
-| 检查本机集成状态和存储健康状况 | `cap doctor --json` |
+| 换机器前存一份完整的私有快照 | `cap pack paper -o ../paper.capsule` |
+| 把快照拷到目标项目的上一级目录后，挂进当前项目并用 Pi 打开 | `cap open ../paper.capsule --attach . --to pi` |
+| 通过 SSH 增量同步 `paper` 快照（只传远端缺少的数据块） | `cap sync paper --to ssh://workstation/srv/capsules --ref paper` |
+| 登录工作站后，在目标项目目录里打开刚同步过来的快照 | `cap open paper --store /srv/capsules --attach . --to pi` |
+| 只挑出第一轮示范对话打包分享，不带任何项目文件 | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
+| 发给别人前单独扫一遍胶囊包里有没有敏感内容 | `cap audit-share ../lesson.capsule` |
+| 检查本机各客户端接入状态与本地存储健康度 | `cap doctor --json` |
 
-SSH 两端都要安装 Capsule，示例中的 `workstation` 和 `/srv/capsules` 换成自己的 SSH 主机和可写的绝对存储路径。本机接力直接复用原项目目录。跨机打包则会带走选定的文件，默认跳过未跟踪的虚拟环境和构建缓存。[免账号离线示例](examples/quickstart/README.md) · [工作区策略](docs/WORKSPACE-POLICY.md)
+走 SSH 同步时，两边机器都要装好 Capsule，把示例里的 `workstation` 和 `/srv/capsules` 换成你自己的 SSH 主机和可写绝对路径即可。本机不同工具间互转会原地复用项目目录；打包带去别的机器时，默认会自动跳过 `node_modules`、`.venv`、构建缓存等未纳入 Git 跟踪的临时目录。详见[免账号离线体验](examples/quickstart/README.md) · [工作区文件策略](docs/WORKSPACE-POLICY.md)。
 
-## 风险提示与免责声明
+## 注意事项与免责声明
 
-- **独立项目。** Agent Capsule 是社区开源项目，与 OpenAI、DeepSeek、Anthropic 及 Pi 官方没有隶属或背书关系。宿主更新可能改变本地会话格式。
-- **分享前检查内容。** 对话、工具输出和工作区快照可能含有私有源码、草稿、路径或凭据。完整快照留给自己；分享时用 `distill` 选出教学轮次和文件，再用 `audit-share` 扫描实际交付的归档，并人工读一遍要分享的正文。例如，若希望分享的经验都在第一轮，且无需附带工作区文件：
+- **社区独立项目**：Agent Capsule 是独立的社区开源项目，与 OpenAI、DeepSeek、Anthropic 及 Pi 官方没有任何隶属或背书关系。各家客户端后续升级时，本地会话的落盘格式可能会有所调整。
+- **分享前先脱敏**：对话记录、工具输出和代码快照里很可能夹着未公开源码、初稿、本机路径甚至密钥。完整快照只留给自己备份；发给别人前，请用 `distill` 挑出要示范的轮次、剔除私有文件，再用 `audit-share` 扫一遍打出来的包，最后人工过一眼对话正文。比如你想分享的经验都在第一轮，且不需要附带任何项目文件：
 
 ```sh
 cap pack mentor
@@ -155,11 +153,11 @@ cap distill mentor --turns 1 --workspace-mode none --public -o ../lesson.capsule
 cap audit-share ../lesson.capsule
 ```
 
-- **保护接收方文件。** 挂载默认在文件冲突时中止。导入重要代码库或论文目录前，先查看 `git status`，提交或备份已有改动，包括尚未被 Git 跟踪的文件。软件按 MIT 许可证“原样”提供。[工作流分享与冲突处理](docs/WORKFLOW-SHARING.md)
+- **留心本地未提交的改动**：往现有目录挂载胶囊时，一旦遇到同名文件冲突默认会直接中止，防止误覆盖你的代码。在往重要仓库或论文目录导入前，建议先跑一下 `git status`，把还没提交的改动（包括未跟踪的新文件）提交或备份好。本软件基于 MIT 许可证按现状提供，不附带额外担保。详见[工作流分享与冲突处理](docs/WORKFLOW-SHARING.md)。
 
 ## 从源码构建
 
-从仓库页面取得源码，进入含 `package.json` 的仓库根目录。日常开发使用 Bun 1.4+。仓库已包含编译好的 CLI 和插件入口，无需准备宿主源码，就能进行类型检查、在操作系统沙箱中跑核心测试，并生成本地安装包：
+拉取仓库代码后进入根目录（日常开发需安装 Bun 1.4+）。仓库内已经附带了预编译好的 CLI 和插件入口，无需额外拉取上游客户端源码，就能直接跑通类型检查、操作系统沙箱核心测试，并打出本地安装包：
 
 ```sh
 bun install --frozen-lockfile
@@ -168,37 +166,37 @@ bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
 npm pack --ignore-scripts
 ```
 
-产物为 `agent-capsule-1.0.1.tgz`。维护者修改内置宿主集成后，需要把 `CAPSULE_PI_RUNTIME`、`CAPSULE_DSH_RUNTIME` 分别指向固定提交的干净 Pi、DSH 源码检出，再用 `bun run build` 重编 `lib/`。发行工作流列出了检出、沙箱构建和逐字节比对的步骤。[上游版本](src/projection-sources.ts) · [发行工作流](.github/workflows/release.yml)
+打包完成后会生成 `agent-capsule-1.0.2.tgz`。如果维护者修改了内置的客户端适配层，需要先把环境变量 `CAPSULE_PI_RUNTIME` 和 `CAPSULE_DSH_RUNTIME` 指向固定 commit 的干净 Pi 与 DSH 源码目录，再执行 `bun run build` 重新生成 `lib/`。完整的源码检出、沙箱构建与逐字节一致性校验流程见[上游固定版本](src/projection-sources.ts)与[发行工作流](.github/workflows/release.yml)。
 
-在仓库根目录执行 `bun run dev:install`，即可让本机 CLI、DSH、Pi 和对话内 Skill 使用这份检出。首次从 npm 插件切换时，先退出 DSH Desktop。安装后重新打开 Desktop，在 Pi 中输入 `/reload` 即可载入新代码。[本地安装说明](INSTALL.md)
+想把当前源码目录直接挂进本机的 CLI、DSH、Pi 和对话内 Skill 试用，在仓库根目录运行 `bun run dev:install` 即可。第一次从 npm 正式版切到本地源码版时，请先退出 DSH Desktop，装完重开一次桌面端，并在 Pi 里输入 `/reload` 重新加载扩展（详见[本地安装说明](INSTALL.md)）。
 
 ## 代码目录
 
-| 目录 | 内容 |
+| 目录 | 说明 |
 | --- | --- |
-| `.github/` | 持续集成、Pages 与发行工作流 |
-| `benchmark/` | Context-Bench 题目、迁移场景与能力矩阵证据 |
-| `docs/` | 协议、技术报告与 README 插画 |
-| `examples/` | 离线快速体验和可复用的工作流示例 |
-| `integrations/` | DSH 与 Pi 的原生聊天插件 |
-| `lib/` | 随包发布的 CLI、工作进程、上下文投影与插件入口 |
-| `scripts/` | 构建、沙箱、验证与发行工具 |
-| `skills/` | Capsule 聊天 Skill 与会话内自捕获说明 |
-| `src/` | 镜像存储、会话发现、宿主转换、分享与恢复引擎 |
-| `test/` | 引擎、CLI、原生集成和文档回归测试 |
+| `.github/` | CI、GitHub Pages 与发版工作流 |
+| `benchmark/` | Context-Bench 评测题、迁移场景与能力矩阵实测证据 |
+| `docs/` | 底层协议规范、实测报告与 README 插画资源 |
+| `examples/` | 免账号离线快速体验脚本与工作流示例 |
+| `integrations/` | DSH 与 Pi 的原生聊天插件入口 |
+| `lib/` | 随 npm 包发布的预编译 CLI、Worker、上下文投影与插件产物 |
+| `scripts/` | 构建、沙箱测试、隐私检查与发版脚本 |
+| `skills/` | Codex 与 Claude Code 使用的会话内 Capsule Skill |
+| `src/` | 内容寻址存储、会话发现、跨端工具方言转换、分享与恢复核心引擎 |
+| `test/` | 核心引擎、CLI、原生插件与文档契约回归测试 |
 
 ## 参与贡献
 
-欢迎提交 Issue、适配新的 Harness、修复 Bug 或改进文档。报告问题时请注明操作系统、宿主版本及复现步骤。可以先运行 `cap doctor` 检查环境，分享诊断信息前请移除个人路径和私密对话。
+欢迎提 Issue、适配新的客户端、修 Bug 或顺手改进文档。反馈问题时请附上你的操作系统、对应客户端版本和复现步骤；可以先跑一下 `cap doctor` 自查环境，贴出诊断日志前记得删掉个人目录路径和私密对话内容。
 
-提交 Pull Request 前，请运行类型检查及对应的沙箱回归。通过 Pull Request 提交工作流示例时，请使用合成或已获授权分享的对话，并先通过分享审计。
+提交 Pull Request 前，请确保通过 `bun run check` 类型检查以及改动涉及的沙箱测试。如果随 PR 提交示例工作流，请使用合成数据或确认可公开的对话记录，并提前跑通 `audit-share` 检查。
 
 ## 许可证与授权范围
 
-核心代码、插件以及原创文档与插画采用 [MIT 许可证](LICENSE)，允许依照条款使用、修改与分发。随附的部分 Letta Context-Bench 题目与合成数据保留上游 Apache-2.0 授权。[评测集来源声明](benchmark/NOTICE.md) · [评测集许可证](benchmark/context-bench/LICENSE)
+本项目的核心引擎、插件、原创文档与插画均基于 [MIT 许可证](LICENSE) 开源。仓库内随附的部分 Letta Context-Bench 评测题与合成数据保留上游 Apache-2.0 授权（见[评测集来源声明](benchmark/NOTICE.md) · [评测集许可证](benchmark/context-bench/LICENSE)）。
 
-第三方产品名称归各自权利人所有，在本项目中用于标识兼容性。
+文档中提及的第三方产品名称归各自权利人所有，仅用于说明兼容范围。
 
 ## 致谢
 
-感谢 DeepSeek Harness、Pi、Codex 和 Claude Code 团队构建这些 Agent 日常工作的环境，也感谢用自己的论文、代码库和工作流参与试用、反馈问题的同学与同事。
+感谢 DeepSeek Harness、Pi、Codex 与 Claude Code 团队打造了这些趁手的日常工作环境，也衷心感谢拿着自己的真实论文、代码库和科研管线陪我们反复内测、一路挑刺和打磨体验的同学们与同事们。

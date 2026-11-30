@@ -1,20 +1,24 @@
-# Workspace policy and verified rebuilds
+# Workspace Policy & Verified Rebuilds
 
-Capsule records path decisions in a versioned policy manifest. The manifest travels with the capsule and supplies the recovery contract.
+Every capsule carries a versioned policy manifest (`policy-manifest.json`) that records how each path in your workspace was classified—kept, omitted, referenced externally, or marked for deterministic sandbox rebuild—along with the recovery contract needed on the receiving machine.
 
-The v1 manifest records disk allocation at capture time. A named checkpoint retains that sample while its path decisions, logical sizes, and recovery contract stay identical. Filesystems can allocate extents after close. Run `cap plan` for the current logical and allocated byte counts, including sparse files.
+Capture records physical disk allocation at snapshot time and reuses that sample on later named checkpoints as long as path rules, logical sizes, and the recovery contract haven’t changed. Because filesystems can flush delayed extents after `close()`, run `cap plan` whenever you want a live readout of logical vs. allocated bytes (including sparse files).
 
-On macOS the package includes a small universal executable that walks directory metadata for repeated checkpoints. It reads names, file identities, timestamps, modes and sizes. Unsupported trees use the ordinary capture path, and installations without the executable retain the TypeScript observer. Maintainers can reproduce the binary on macOS with `sh scripts/build-workspace-stat.sh`.
+On macOS, Capsule ships a compact universal helper binary (`sh scripts/build-workspace-stat.sh` reproduces it from source) that scans directory metadata—names, device/inode pairs, timestamps, modes, and sizes—for fast incremental checkpoints, falling back automatically to the TypeScript walker on other platforms or unsupported filesystem trees.
 
-## Local environments and symbolic links
+## Default Exclusions & Symlinks
 
-A full pack skips untracked environment and build directories at any depth: `.venv`, `venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.next`, `.nuxt`, `dist`, `build` and `target`. This also works outside Git. Tracked files under those directories remain eligible for capture, along with their parents. Pass `--include-ephemeral` to disable the built-in cache exclusion. Git ignore rules, credentials and explicit workspace policy still apply. The workspace tree excludes `.git`; full repository capture stores its Git state separately.
+Out of the box, `pack` / `save` skips untracked local environments and build outputs at any directory depth—even outside a Git repository:
 
-An external symbolic link is omitted by default, including links that escape through another link. Capture records its relative path in `report.skippedExternalSymlinks`; the workspace policy manifest records the same decision. A pruned cache directory is never opened just to list its contents or links. Its allocation is marked incomplete. Use `--strict-symlinks` to stop if a selected link points outside. Restore continues to reject an archive that contains an escaping link.
+`.venv`, `venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.next`, `.nuxt`, `dist`, `build`, `target`
 
-## Configuration
+Files inside those directories that *are* tracked by Git are still captured along with their parent folders. Pass `--include-ephemeral` if you explicitly want untracked build or environment folders included (`.capsuleignore`, credential redaction, and `.capsule-policy.json` rules still apply). `.git` is always omitted from the workspace file tree because full repository captures snapshot Git state in a dedicated plane.
 
-`.capsuleignore` is a line-based omit list. Blank lines and lines beginning with `#` are ignored. A leading `!` declares keep. `.capsule-policy.json` adds the four actions and their metadata.
+Symbolic links pointing outside the workspace root—including chains that escape through an intermediate link—are skipped by default and listed under `report.skippedExternalSymlinks` as well as in the policy manifest. Pruned cache directories aren’t traversed just to inventory internal symlinks (their entries carry `allocationIncomplete`). Pass `--strict-symlinks` during capture to abort on the first escaping symlink; on restore, Capsule always rejects any archive containing an escaping link.
+
+## Configuring `.capsuleignore` and `.capsule-policy.json`
+
+Use `.capsuleignore` for quick `.gitignore`-style rules (blank lines and `#` comments are ignored; prefix a pattern with `!` to force `keep`), or add `.capsule-policy.json` when you need `rebuild` and `reference` contracts alongside `keep` and `omit`:
 
 ```json
 {
@@ -46,37 +50,38 @@ An external symbolic link is omitted by default, including links that escape thr
 }
 ```
 
-Paths use relative POSIX syntax. `*` matches within one path segment, `?` matches one character, and `**` matches across segments. A pattern containing `/` starts at the workspace root. A basename pattern matches a segment at any depth. A trailing `/` selects that directory and its descendants. Matching is case-sensitive. Ignore rules are loaded first, JSON rules afterward, and the last matching rule decides a path.
+### Pattern Matching & Precedence
 
-Explicit keep can select files excluded by Git selection or cache defaults. A keep/rebuild/reference descendant causes traversal into a default-excluded parent. An explicit omitted/rebuild/reference directory followed by a nested keep rule is rejected, and the configuration can keep the parent while classifying its children. Credential files and `.git` retain their protected handling.
+- Patterns use case-sensitive relative POSIX paths: `*` matches within a path segment, `?` matches a single character, and `**` spans across directories.
+- A pattern containing `/` anchors at the workspace root; a bare name matches at any depth; a trailing `/` targets a directory and everything beneath it.
+- `.capsuleignore` loads first and `.capsule-policy.json` loads second—the **last matching rule wins**.
+- An explicit `keep`, `rebuild`, or `reference` rule on a nested path will traverse into a parent folder that would otherwise have been skipped by default cache exclusions. However, declaring an ancestor directory `omit`, `rebuild`, or `reference` and then trying to `keep` a child inside it is rejected—keep the parent directory instead and classify its children individually. Protected credential files and `.git` cannot be overridden.
 
-## Actions
+## Policy Actions
 
-| Action | Capture | Recovery |
+| Action | At Capture Time | On Restore |
 | --- | --- | --- |
-| `keep` | Content enters the image CAS | The selected state is restored |
-| `rebuild` | The physical cache is omitted, lock and expected-output hashes are recorded | An explicit sandbox rebuild verifies the declared outputs |
-| `reference` | Expected path, size, SHA-256 and missing behavior are recorded | Available content can be verified against the fingerprint |
-| `omit` | The decision and allocation are recorded | The transient path stays omitted |
+| `keep` | File chunks are stored in the content-addressed store (CAS). | Restored into the target workspace. |
+| `rebuild` | Cache bytes are omitted; lockfile and expected-output SHA-256 digests are recorded. | Re-created on demand inside `srt` and verified against the recorded digests. |
+| `reference` | Expected path, byte size, SHA-256, and `missing` policy are recorded without bundling bytes. | Verified against the recorded fingerprint when present on the target machine. |
+| `omit` | Decision and disk allocation are logged; file bytes are skipped. | Left out of the restored workspace. |
 
-Capture records rule file, rule number, matching pattern and reason. Logical bytes and allocated bytes are separate. Sparse holes contribute logical size while physical allocation comes from filesystem block counts. Directory entries describe their subtree allocation, and totals use non-overlapping paths.
+Each manifest entry records which rule file, rule index, pattern, and reason matched, tracking logical bytes (including sparse holes) separately from physical filesystem block allocation without double-counting overlapping directory subtrees. Policy rules govern the workspace root, whereas `--resources` directories follow resource selection rules.
 
-Policy applies to the workspace root. Resources follow resource-specific selection. Inaccessible omitted directory allocation is marked `allocationIncomplete`, with byte totals covering the measured portion.
+`reference` rules apply to regular files and hash their source bytes via bounded descriptor reads: `"missing": "error"` requires the file to exist when verified, whereas `"missing": "defer"` records a deferred check if the external asset hasn’t been downloaded yet.
 
-Reference fingerprints are computed through bounded reads and source descriptor checks. A declared size or SHA-256 is checked against source content. `missing: "error"` requires the asset at verification time. `missing: "defer"` records a deferred reference when it is absent. Reference rules apply to regular-file leaves.
+## Sandboxed Rebuild Contract
 
-## Rebuild contract
+A `rebuild` rule specifies an `argv` array (never a raw shell string—if you need a shell, declare the interpreter binary and arguments explicitly), a workspace-relative `cwd`, kept `locks` outside the omitted cache, and expected `outputs` inside the cache. At capture time, Capsule records the byte length and SHA-256 of every lockfile and expected output.
 
-Rebuild declarations contain an argument vector, a workspace-relative working directory, kept lock files, expected outputs and the omitted paths owned by the contract. Capture fills each lock and output with its source SHA-256 and byte count. Locks sit outside the omitted cache. Outputs belong to the declared rebuild paths.
-
-Loading writes the recovery contract. Explicit rebuild execution uses srt with the workspace read scope, a write allowlist for the declared cache paths, a credential-free environment and denied network. The executor checks locks before and after the command, then checks output sizes and hashes. An atomic `rebuild-verification.json` records verified or failed status.
-
-The recovery descriptor exposes `policyManifest`, pointing to `policy-manifest.json`. The CLI executor accepts the descriptor and explicit sandbox authorization. Commands are passed as argv. A shell interpreter can appear only as a declared executable and arguments.
+Restoring a capsule writes the contract into `recovery.json` (`policyManifest` points to `policy-manifest.json`) without running any build code automatically. When you explicitly authorize a rebuild:
 
 ```sh
 cap rebuild --recovery /path/to/restored/recovery.json --sandbox
 ```
 
-## Verification
+Capsule runs `argv` inside `srt` with read access scoped to the workspace, writes restricted to the declared cache paths, an empty credential environment, and network access disabled. It verifies lockfile digests both before and after execution, checks every output’s byte count and SHA-256, and writes the pass/fail verdict atomically to `rebuild-verification.json`.
 
-Policy regression checks cover explicit overrides, protected paths, sparse allocation, path containment, reference offline behavior and manifest validation. The rebuild fixture generates a 32 MiB cache inside srt, omits it from the receiving workspace, rebuilds it under the captured contract, and verifies its SHA-256. Changed-lock and incorrect-output fixtures fail their contract.
+## Regression Coverage
+
+Automated policy tests cover override precedence, protected credential paths, sparse file accounting, symlink containment, offline `reference` verification, and manifest tampering. In the sandboxed rebuild test suite, a 32 MiB generated cache is omitted from capture, rebuilt inside `srt` on restore, and verified byte-for-byte by SHA-256—while mutated lockfiles or mismatched outputs fail verification as expected.

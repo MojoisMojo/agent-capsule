@@ -1,10 +1,10 @@
-# Share a working conversation
+# Sharing Workflows & Handling File Conflicts
 
-A mentor can share the turns that taught an assistant how to review a paper. A student can open those turns in their own paper directory, keep their draft and continue with the same review checklist.
+Suppose you spent forty turns teaching an agent how to review a systems paper—what claims need numbers, how figures should be checked, and which phrasing habits to flag—while working on an unpublished draft. `distill` lets you pull out just the turns and skills that shaped the agent’s judgment, leave your private manuscript behind, and hand a clean `.capsule` to a student or teammate so they can attach it to their own folder without overwriting a single file.
 
-## Prepare the teaching session
+## 1. Distill the Teaching Turns
 
-In Pi or DeepSeek Harness, save a completed conversation, then select the turns that demonstrate the workflow.
+Save a finished conversation in Pi, DeepSeek Harness, or via the CLI, then select the specific turns worth passing on:
 
 ```text
 /cap save mentor
@@ -14,25 +14,25 @@ In Pi or DeepSeek Harness, save a completed conversation, then select the turns 
 /cap audit-share paper-review
 ```
 
-Turn numbers start at one and ranges include both ends. Pi uses the branch selected at capture time. Pass `--leaf ENTRY_ID` to choose a different branch present in the source image. Pi context edits contribute their final replacement content. DSH uses the saved effective message surface. Each selected turn needs a closed sequence of historical tool calls and results and a final assistant response.
+- **Turn selection (`--turns`).** Turn numbers are 1-based and ranges are inclusive on both ends (`1,3-5` keeps turns 1, 3, 4, and 5). Every selected turn must be complete—all historical tool calls paired with their results, ending in an assistant reply.
+- **Branch & surface handling.** Pi snapshots default to the branch active at capture time (pass `--leaf ENTRY_ID` to pick another branch in the image; Pi context edits resolve to their final replacement text). DSH snapshots read from the saved effective message surface.
+- **Clean provenance without summary leaks.** Because automatic conversation summaries can reference turns you chose to drop, Capsule rebuilds both the native transcript and the portable view strictly from the turns you kept—forming a fresh parent chain in Pi and closed step/tool lifecycles in DSH. `workflow.source` records the source image digest for provenance, while publishing or bundling `paper-review` transfers only the objects reachable from the distilled image itself.
+- **Folded tool output.** Tool results over `16,384` bytes are folded down to a byte-count summary by default (`--max-tool-output-bytes 4096` adjusts the threshold), while keeping the original call arguments and file paths intact. When the native event or provider frame supplies a verified shell exit code, Capsule records it; if a harness prints an ambiguous terminal footer line that normal stdout could also produce, Capsule keeps the line as an annotation and marks the exit status `unknown` rather than guessing.
+- **Inspecting before you send.** `inspect` counts human turns on the selected DSH surface and authored input turns in Codex (including turns that preceded a context compaction). `diff` compares two capsules side by side—including Pi’s effective system prompt and any changed skill files—and `audit-share` scans the resulting graph for credentials, private keys, or leaked host paths.
 
-Agent Capsule writes a new native transcript and a new portable view for the selected turns. Pi entries form a new parent chain. DSH turns contain closed native steps and tool events. Summaries can refer to a discarded discussion, so Agent Capsule builds the teaching transcript from the selected conversational entries. The source image digest in `workflow.source` records provenance. Publishing the template transfers only its own reachable graph.
+## 2. Choose Which Files Travel
 
-By default, a tool result larger than 16,384 bytes is replaced with a byte count. Its historical call retains the arguments and file paths. The folded result records a verified shell exit code when the native event or provider frame identifies it. DSH can emit the same terminal line for an actual failure and for a successful process printing that line. Agent Capsule retains the line as an annotation and reports the exit status as unknown in that case. Set `--max-tool-output-bytes 4096` to change the threshold.
-
-`inspect` counts DSH human turns on the selected native surface and Codex turns from its authored input events. In Codex this includes turns before a context compaction. `diff` also compares the effective Pi system prompt and reports changed skill files.
-
-## Choose what travels
-
-| Workspace mode | Captured files |
+| `--workspace-mode` | What gets bundled |
 | --- | --- |
-| `full` | Files accepted by the workspace policy. A regular save also preserves the supported Git state. |
-| `skeleton` | Root `AGENTS.md` and `CLAUDE.md`, project skills under `.agents/skills`, `.pi/skills` and `.dsh/skills`, and paths explicitly added with `--include`. |
-| `none` | An empty workspace tree. Project and captured resource skill packages travel in the resources plane. |
+| `full` | Every file accepted by your workspace policy (plus Git state on a standard `save` / `pack`). Default for `save` and `pack`. |
+| `skeleton` | Root `AGENTS.md` and `CLAUDE.md`, project skills under `.agents/skills`, `.pi/skills`, and `.dsh/skills`, plus any relative files or folders added with `--include` (repeatable). Default for `distill`. |
+| `none` | An empty workspace tree—only project and resource skill packages travel in the `resources` plane. |
 
-Save defaults to `full`. Distill defaults to `skeleton`. Each `--include` takes a relative file or subtree. Repeat the option for more than one path. Selected UTF-8 resource files in a distilled template use portable workspace and resource roots. Binary assets retain their bytes.
+Inside a distilled template, UTF-8 instruction and resource files rewrite source workspace and resource paths into portable roots automatically, while binary assets keep their exact bytes.
 
-## Open the workflow in a student's project
+## 3. Attach a Capsule to an Existing Project
+
+Export an audited `.capsule` archive (the `--public` gate runs the share audit before writing any output bytes), then unpack and attach it on the receiving machine:
 
 ```sh
 cap bundle create paper-review --store ./mentor-store --public -o paper-review.capsule
@@ -40,14 +40,14 @@ cap bundle unbundle paper-review.capsule --store ./student-store --ref paper-rev
 cap load paper-review --store ./student-store --attach ./student-paper --target pi
 ```
 
-In the receiving harness, the last command can also be run as `/cap load paper-review --store ./student-store --attach ./student-paper`. Agent Capsule creates a new session identity for each attachment and writes the recovery receipt into a separate state directory. By default this directory is a sibling of the project. Use `--into ../review-state` to name it. Keep the state directory on the project filesystem for atomic backups and installation.
+Inside Pi or DSH you can also run `/cap grab paper-review.capsule` (or `/cap load paper-review --store ./student-store --attach ./student-paper`). Each attachment mints a fresh session ID and writes its recovery receipt into a separate sidecar state directory—placed beside the project by default, or wherever `--into ../review-state` points (keep `--into` on the same filesystem as the project so staging and backups stay atomic).
 
-| Conflict policy | Meaning |
+| `--on-conflict` | How existing local files are handled |
 | --- | --- |
-| `fail` | Default. Preflight all files and stop if any destination file exists. |
-| `backup` | Move each conflicting file into the sidecar's `backups/` under its original relative name. Install the image file and record both operations in `recovery.json`. A file/directory type conflict stops the attachment. |
-| `skip-workspace` | Keep the recipient's files and install missing skill packages and project instructions. |
+| `fail` | **Default.** Preflights every incoming path first and aborts before touching disk if any destination file already exists. |
+| `backup` | Moves colliding files into `backups/` inside the sidecar state directory under their relative paths, installs the capsule’s files, and logs both paths in `recovery.json` (file-vs-directory type mismatches still abort safely). |
+| `skip-workspace` | Leaves all existing project files untouched and installs only missing skill packages and root instruction files. |
 
-When attaching a full image, Agent Capsule relocates source paths in project instructions and captured skill files to the receiving directory. Other workspace files retain their captured bytes.
+When attaching a `full` image, Capsule rewrites hardcoded source paths inside project instructions and skill files to match the receiving folder while leaving source code and binary files byte-identical.
 
-The receipt lists installed, skipped and backed-up paths. The receiving project keeps its Git history and index. Captured skill packages and relative resources are available through the host's project skill roots. Existing recipient skills have precedence during resource activation. Pi uses its normal project trust setting. A failed attachment or a cancelled native session switch rolls back the overlay.
+The recovery receipt lists every installed, skipped, and backed-up path. Your project’s `.git` history and index remain untouched, bundled skills register under the client’s standard project skill roots (with your own pre-existing skills taking precedence on name collisions), and any failed attachment—or cancelled session switch—rolls its file changes back cleanly.

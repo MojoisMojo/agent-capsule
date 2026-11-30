@@ -1,8 +1,8 @@
-# Streaming images and workspace recovery
+# Streaming Capture Engine & Store Recovery
 
-Agent Capsule captures file payloads through 64KiB descriptor reads and deterministic content-defined chunks. Session workers write private disk spools and return a small descriptor. Image format v1 keeps its ordered chunk and message object IDs.
+Agent Capsule is built so multi-gigabyte workspaces and thousand-turn transcripts don’t blow up process memory: files stream through 64 KiB descriptor reads into deterministic content-defined chunks (CDC), and session workers stream native records through private disk spools rather than materializing giant JSON strings in RAM.
 
-## File pipeline
+## File Capture & Sanitization Pipeline
 
 ```mermaid
 flowchart LR
@@ -15,31 +15,24 @@ flowchart LR
   T --> R[Atomic publication]
 ```
 
-Capture compares descriptor and pathname device, inode, size, mtime and ctime across passes. Concurrent writes and pathname replacement prevent publication of the image reference. Binary files retain their bytes. Text classification uses a fatal incremental UTF-8 decoder and preserves multibyte sequences and BOMs.
+- **Concurrent-modification guard.** Capture checks device, inode, byte length, `mtime`, and `ctime` on both the open file descriptor and pathname across passes—if a file is modified mid-read or swapped on disk, reference publication aborts cleanly.
+- **UTF-8 & binary fidelity.** Binary files pass through untouched. Text detection uses a fatal incremental UTF-8 decoder that preserves multibyte sequences and BOMs across buffer boundaries.
+- **Streaming credential redaction.** Text streams pass through a 512-byte sliding lookahead window so split tokens never slip across chunk edges. Once an API key, Bearer token, PEM block, or sensitive JSON field is matched (decoding JSON escapes for matching while leaving non-sensitive escapes untouched), its body is discarded incrementally regardless of length. Unterminated private-key blocks—even split across JSONL lines—abort capture outright, as do credential prefixes exceeding the lookahead budget or Git config lines over 64 KiB.
+- **Bounded-memory Gear CDC.** Chunk boundaries use a fixed Gear table (`256 KiB` min, `1 MiB` target, `4 MiB` max) backed by a single reusable `4 MiB` buffer. Legacy fixed-size v1 chunk arrays share the exact same restore path: every chunk’s SHA-256 is verified via bounded reads into a staging file before an atomic rename, and `sync` streams missing objects without loading whole files into memory.
 
-The sanitizer retains a 512-unit overlap for incomplete credential prefixes. Once recognized, credential bodies are discarded incrementally. API keys, Bearer tokens and PEM bodies can exceed the overlap. JSON escapes are decoded for matching, unchanged escapes retain their representation, and sensitive field values are removed lexically. Unterminated private keys fail capture, including markers split across JSON fields or JSONL records. Credential prefixes exceeding the lookahead budget and Git configuration lines exceeding 64KiB produce explicit errors.
+## Session Spool & Cross-Harness Pipeline
 
-Gear CDC uses a fixed table, 256KiB minimum, 1MiB target and 4MiB maximum. One reusable 4MiB buffer supplies borrowed chunks, which the store consumes before advancing. Existing fixed-size v1 chunk arrays use the same restore path. Restore verifies each SHA-256 with bounded reads and writes a staging file before rename. Sync copies missing objects through bounded reads, including legacy large objects.
+Session workers communicate with the CLI over a bounded `1 MiB` stdout descriptor while streaming native log segments and projected messages through private JSONL spool files on disk; the parent process writes CAS objects incrementally and cleans up the spool as soon as it finishes.
 
-## Session pipeline
+- **Adapter fidelity.** Pi sessions index branches, context edits, and compactions in SQLite and project active context through the pinned upstream projector. DSH sessions run through the released v4 codec and `SurfaceManager`. Regression tests verify these projections directly against live runtimes and run real follow-up tool calls after restore.
+- **Memory bounds.** Disk captures accept individual records and accumulated header/model state up to `64 MiB`, keeping peak payload memory proportional to the single largest record rather than total transcript length (legacy v1 restores still accept older oversized records). The CLI always streams via disk spools, and in-process native plugins iterate over SDK record views directly without cloning a second serialized copy of the history. In-memory convenience exports (`captureSession`, `saveCapture`, `convertSession`) remain available for programmatic callers.
+- **Streaming dialect translation.** `view.json` restores, explicit `--view` imports, and cross-harness conversions (`Pi ↔ DSH`, Codex, Claude Code) process one message or event at a time. Built-in tool translation runs inside the same streaming pass—tracking call IDs, translating argument/result pairs, folding active `Todo` state, and emitting closed native lifecycles while archiving the sanitized original log in `source-native.jsonl` and recording every adaptation in `recovery.json`. JSON key ordering is preserved throughout ([built-in tool dialects](BUILTIN-TOOL-DIALECTS.md)).
+- **Host SDK boundaries.** Inside `/cap` plugin commands, Pi’s `SessionManager` and DSH’s event/surface arrays already live in host memory (and DSH’s `Agent` constructor expects an event array). Capsule streams directly from and into those boundaries without duplicating history. When a newly imported DSH session has no prior request header yet, Capsule resolves target tools, system prompt, and model route via public SDK APIs to write a closed local checkpoint with zero LLM calls—so `/cap save` works immediately after import ([native coding probes](../benchmark/native-coding/README.md)).
+- **Git snapshot plane.** Repository metadata and `.git/objects/pack/*.pack` files stream through the same 64 KiB descriptor reads and Gear CDC pipeline in a separate Git plane, verified after restore against `HEAD`, staged/worktree diffs, and `git fsck`.
 
-The worker returns spool paths, harness metadata and a source stamp. Standard output is limited to a 1MiB descriptor response. Native records and derived messages travel through private JSONL files. The parent writes CAS segments and message objects incrementally, then removes the spool.
+## Workspace Preflight & Store Operations
 
-Pi uses a SQLite record index for branches, context edits and compaction contributions, with the pinned upstream entry projector and message conversion. DSH uses its released v4 codec and SurfaceManager. Historical validator data uses disk-backed lookups. Regression checks compare these projections with installed runtimes and exercise actual tools after recovery.
-
-New disk captures admit individual records and accumulated header/model state up to 64MiB. Payload memory scales with the largest admitted record, current effective prompt/tool state and fixed buffers. V1 object-ID arrays and native relationship coordinates scale with record count. Legacy v1 recovery accepts older larger records and allocates their current parsed record. Compatibility APIs `captureSession`, `saveCapture` and `convertSession` retain their in-memory representations. CLI capture uses spools, and native plugins pass record iterables without creating one serialized history string.
-
-`view.json` recovery and Pi ↔ DSH conversion write one message/event at a time. Explicit `--view` files use a per-value parser and message spool. DSH native activation supplies the event array required by the installed harness API.
-
-Cross-harness built-in tool rewriting runs in that same spool pipeline. It retains unresolved call correspondence, rewrites each argument/result pair, folds the selected branch's Todo state and emits closed target lifecycles. The sanitized original native log remains in `source-native.jsonl`; `recovery.json` carries per-action changes and the handoff. Existing JSON property order is retained. [Dialect contracts](BUILTIN-TOOL-DIALECTS.md)
-
-The native `/cap` boundary includes SDK-owned memory: Pi retains SessionManager entries and materialized effective-context arrays; DSH retains immutable events and surface indexes and accepts an event array when creating an Agent. Agent Capsule reuses those snapshots and streams record bodies into CAS rather than serializing or cloning another complete history. On a newly imported DSH session without a request header, public model preparation and prompt/tool assembly establish a closed local checkpoint without inference. The imported conversation can be saved immediately. [Installed-command and combined coding probes](../benchmark/native-coding/README.md)
-
-Git metadata and object files use the separate Git snapshot plane. Large `.git/objects/pack/*.pack` files pass through the same 64KiB descriptor reads and Gear CDC as workspace file payloads. The pack probe separately checks Git HEAD, staged/worktree differences and `git fsck` after recovery.
-
-## Workspace decisions
-
-Workspace `.capsuleignore` and `.capsule-policy.json` define `keep`, `rebuild`, `reference` and `omit`. Each manifest entry records rule provenance, reason and allocation. Resources retain their own selection rules. Inaccessible omitted subtrees carry `allocationIncomplete`, and their byte totals cover the measured portion. Git state uses a separate snapshot plane, with explicit `.git` omission available. [Policy configuration](WORKSPACE-POLICY.md)
+Workspace rules in `.capsuleignore` and `.capsule-policy.json` (`keep`, `rebuild`, `reference`, `omit`) record rule provenance and logical/physical byte counts per entry; see [workspace policy](WORKSPACE-POLICY.md).
 
 ```sh
 cap plan --workspace /path/to/project
@@ -49,17 +42,16 @@ cap store fsck --store /path/to/images
 cap store unlock saved-name --store /path/to/images
 ```
 
-Both native integrations expose `/cap plan --estimate-cas`. Default preflight reads metadata and reports logical versus physical bytes. The optional scan uses the capture sanitation/CDC path against the target store and writes zero objects. Its estimate covers new workspace/resource file and tree objects. Session, Git and image/policy metadata have separately stated scope.
+`/cap plan` (available in both the CLI and native chat plugins) scans filesystem metadata in milliseconds; adding `--estimate-cas` runs files through sanitization and Gear CDC against a target store to estimate net-new workspace and resource object bytes without writing anything to disk.
 
-Rebuild contracts retain input fingerprints, argv and expected outputs. Load writes the contract. Explicit rebuild establishes srt with declared write paths, denied network and a credential-free environment, verifies inputs before and after execution, then checks output hashes and sizes.
+## Lock Recovery & `store fsck`
 
-## Store recovery
+Ref updates and `store unlock` coordinate through a SQLite transaction guard paired with an inspectable lock record containing the writer’s PID, process start identity, and timestamp:
+- Live writers are never evicted.
+- Stale locks left behind by crashed processes (`SIGKILL` releases the SQLite guard while leaving the diagnostic lock record) are flagged as stale and can be cleared with `cap store unlock`. Legacy locks without process identity require `--force-unknown`.
+- `cap store fsck` walks every named ref’s reachable graph, verifies stored SHA-256 digests, and reports unreachable objects, active/stale locks, or interrupted ref tempfiles.
 
-Reference publication and unlock share a SQLite transaction guard. Owner records contain PID, process start identity and creation time. Active owners remain protected. Dead owners are reported as stale and can be removed explicitly. Unknown legacy owners require `--force-unknown`. SIGKILL releases the SQLite guard while retaining the inspectable lock record.
-
-`store fsck` verifies referenced graphs and stored hashes, and reports unreachable immutable objects, lock owners and interrupted reference temporary files. The fresh pressure stores require valid graphs, zero locks and zero unreachable objects.
-
-## Reproduction
+## Running the Verification Suite
 
 ```sh
 bun run check
@@ -69,4 +61,4 @@ bun run test
 bun benchmark/capabilities/check.ts
 ```
 
-The test entrypoint runs ordinary regressions in srt and launches trusted computation/rebuild coordinators separately. Each generated computation and rebuild establishes its own srt process. Native package runners also execute inside srt. Measured scale profiles and source hashes are maintained in capability evidence. [Capability matrix](MIGRATION-MATRIX.md)
+`bun run test` executes unit and integration suites inside `srt`, launching trusted benchmark/rebuild coordinators outside the inner sandbox so each generated test case or rebuild still runs inside its own isolated `srt` boundary. Measured scale profiles and source hashes are tracked in the [capability matrix](MIGRATION-MATRIX.md).
