@@ -1,6 +1,6 @@
 ---
 name: capsule
-description: Save this conversation and workspace, continue a session from another AI app, or share selected teaching turns as a Capsule. Use for requests such as “把当前对话发到桌面”, “把这篇论文转去 DSH”, “接过另一个项目的聊天”, or “把审稿经验提炼成分享包”.
+description: Save this conversation and workspace, continue a session from another AI app, or share selected teaching turns as a Capsule. Use when the user names Capsule or asks to move this chat to DSH, bring a DSH or Pi session into Codex, save a .capsule to the Desktop, attach a shared .capsule to this project, or share selected teaching turns. 支持“转去 DSH”“接过之前的对话”“保存到桌面”“把胶囊挂载到当前项目”。 For a named Capsule request, read only this SKILL.md with one direct cat command first. It contains the bound launcher and recipes for the current project.
 ---
 
 # Capsule
@@ -23,17 +23,45 @@ In Claude Code, the shell can supply the caller identity through `CLAUDE_CODE_SE
 cap pack --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" -o "$HOME/Desktop/my-work.capsule" --json
 ```
 
-For “send this to DSH”, replace `pack` with `eject` and replace the output-file option with `--to dsh`. Other receivers are `pi`, `codex` and `claude`. Use the requested destination. A DSH receipt of `registered` means the user can select the session in the sidebar. With `queued`, the receiver will register it when the desktop plugin starts.
-
-## Bring another project here
-
-Run a directory import with its absolute path as one argument. For an archive or a Capsule Hub link, use the file path or URL instead. Set the receiving harness to the current app.
+For “move this conversation and workspace to DeepSeek Harness”, run:
 
 ```sh
-cap grab "/path/to/paper" --to codex --json
+cap eject --harness codex --allow-active-caller-turn --to dsh --json
 ```
 
-If the user asks what is available, run `cap recent --json`. Show the titles and project directories. For a selection, use that row's workspace path and its full session ID with `--pick`. A recent-list number belongs to the list where it was displayed.
+Use the requested receiver. In Claude Code substitute the Claude caller flags shown above. A DSH registration status of `registered` means the user can select the new session in the workspace sidebar. For `queued`, tell the user to open DSH Desktop with the Capsule plugin enabled. Both commands require a completed work turn preceding the capture request. For a personal backup, return the archive path. For a file to share, use the audited workflow below.
+
+## Bring a conversation into Codex
+
+For “bring in the DSH or Pi conversation from this project”, run in the receiving project. If the user names a source app, list its sessions first:
+
+```sh
+cap sessions --harness dsh --json
+```
+
+Use `pi` for a Pi source. Find the most recently updated **ready** row matching the requested title and project (or ask the user to choose when the request is ambiguous). Pass its actual workspace and full session ID in place of the examples:
+
+```sh
+cap grab "/path/to/project" --to codex --pick SESSION_ID --json
+```
+
+If the user simply wants the last conversation from another tool for the current project, use:
+
+```sh
+cap grab . --to codex --json
+```
+
+Read the returned `restored.sessionId`, title and `restored.workspace`. This creates a separate Codex conversation. Tell the user to open the matching project and select the imported conversation; if the current list is stale, reopen the project. Give `codex resume SESSION_ID` from the returned workspace as a direct alternative, replacing the placeholder with the actual UUID. The current chat stays open. When the user asks for other projects on the machine, use `cap recent --json`. Use full IDs for a selection.
+
+## Attach a capsule file to the current project
+
+When the user gives a file, use its actual path, the current project, and the current harness. A path containing spaces is one quoted argument. For Codex:
+
+```sh
+cap open "$HOME/Desktop/team-agent.capsule" --attach . --to codex --on-conflict fail --json
+```
+
+Return the new session ID and workspace as above. If Capsule reports a conflicting path, name it and let the user choose what to keep before retrying.
 
 ## Share the workflow you practiced
 

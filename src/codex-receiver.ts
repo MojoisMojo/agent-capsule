@@ -1,0 +1,98 @@
+// Register the restored conversation as an interactive thread of the receiving
+// Codex installation. Preserve the original metadata in its source capsule.
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {parse} from 'smol-toml';
+import type {Json,RecordValue} from './types.ts';
+
+function configuredProvider(home:string):string {
+  let text:string;
+  try {text=readFileSync(join(home,'config.toml'),'utf8');}
+  catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return 'openai';throw error;}
+  // Only the provider identifier enters the rollout. A parser error can contain
+  // an excerpt of the user's configuration, so do not relay its text.
+  let config;
+  try {config=parse(text);} catch {throw new Error('Cannot read Codex config.toml. Repair its TOML syntax and retry the import.');}
+  const profile=typeof config.profile==='string'?config.profile:undefined;
+  const named=profile && typeof config.profiles==='object' && config.profiles!==null && Object.hasOwn(config.profiles,profile)
+    ? (config.profiles as Record<string,unknown>)[profile]:undefined;
+  const provider=(named && typeof named==='object' && 'model_provider' in named ? named.model_provider:undefined) ?? config.model_provider ?? 'openai';
+  if(typeof provider!=='string' || !provider.trim())throw new Error('Codex config.toml needs a nonempty model_provider identifier.');
+  return provider;
+}
+
+function object(value:Json|undefined):value is RecordValue{
+  return !!value && typeof value==='object' && !Array.isArray(value);
+}
+
+// Paginated histories store the interactive item index in the source app's
+// database. Codex's file-backed (legacy) Chat view hydrates these event types.
+// The provider-facing response_item and the original completed item both stay.
+function chatEvent(item:RecordValue):RecordValue|undefined{
+  if(!Array.isArray(item.content))return;
+  const parts=item.content.filter(object);
+  if(item.type==='AgentMessage'){
+    const message=parts.filter(p=>p.type==='Text' && typeof p.text==='string').map(p=>p.text).join('');
+    return message?{type:'agent_message',message,...(item.phase?{phase:item.phase}:{})}:undefined;
+  }
+  if(item.type!=='UserMessage')return;
+  let offset=0;
+  const elements:Json[]=[];
+  const texts:string[]=[];
+  for(const part of parts){
+    if(part.type!=='text' || typeof part.text!=='string')continue;
+    for(const el of Array.isArray(part.text_elements)?part.text_elements:[]){
+      if(object(el) && object(el.byte_range) && typeof el.byte_range.start==='number' && typeof el.byte_range.end==='number')
+        elements.push({...el,byte_range:{start:offset+el.byte_range.start,end:offset+el.byte_range.end}});
+    }
+    texts.push(part.text);offset+=Buffer.byteLength(part.text);
+  }
+  const images=parts.filter(p=>p.type==='image' && typeof p.image_url==='string').map(p=>p.image_url);
+  const local_images=parts.filter(p=>p.type==='local_image' && typeof p.path==='string').map(p=>p.path);
+  if(!texts.join('') && !images.length && !local_images.length)return;
+  return {type:'user_message',message:texts.join(''),text_elements:elements,images,local_images};
+}
+
+export function* codexReceiverRows(rows:Iterable<RecordValue>,home:string,changes:string[]){
+  const provider=configuredProvider(home);
+  let header:RecordValue|undefined;
+  let paginated=false;
+  // Some releases interleave both kinds of display event. Pair occurrences
+  // within the same turn in either order without retaining the chat text.
+  const counts=new Map<string,number>();
+  function shouldEmit(event:RecordValue,derived:boolean){
+    if(!['user_message','agent_message'].includes(String(event.type)))return true;
+    const value=[event.message,event.phase??'',event.images??[],event.local_images??[]];
+    const key=String(event.type)+createHash('sha256').update(JSON.stringify(value)).digest('hex');
+    const difference=counts.get(key)??0;
+    const next=difference+(derived?1:-1);
+    if(next===0)counts.delete(key);else counts.set(key,next);
+    return derived?difference>=0:difference<=0;
+  }
+  for(const row of rows){
+    const payload=row.payload;
+    if(!header){
+      if(row.type!=='session_meta' || !object(payload))throw new Error('Codex Desktop import needs a rollout header.');
+      header=payload;
+      paginated=header.history_mode==='paginated';
+      if(paginated)changes.push('Materialized the Codex conversation as file-backed chat history for the new session.');
+      if(header.model_provider!==provider || header.source!=='cli')
+        changes.push('Registered the imported conversation with the receiving Codex provider '+provider+' as an interactive thread.');
+      yield {...row,payload:{...header,model_provider:provider,source:'cli',...(paginated?{history_mode:'legacy'}:{})}};
+      continue;
+    }
+    if(row.type==='event_msg' && object(payload)){
+      if(paginated && (payload.type==='task_started'||payload.type==='turn_started'))counts.clear();
+      if(paginated && !shouldEmit(payload,false))continue;
+      const rebind=typeof header.forked_from_id==='string' && payload.thread_id===header.forked_from_id;
+      const settings=payload.type==='thread_settings_applied' && object(payload.thread_settings)?payload.thread_settings:undefined;
+      yield rebind || settings ? {...row,payload:{...payload,...(rebind?{thread_id:header.id}:{}),
+        ...(settings?{thread_settings:{...settings,model_provider_id:provider}}:{})}} : row;
+      if(paginated && payload.type==='item_completed' && object(payload.item)){
+        const event=chatEvent(payload.item);
+        if(event && shouldEmit(event,true))yield {...row,payload:event};
+      }
+    }else yield row;
+  }
+}

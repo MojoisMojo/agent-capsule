@@ -1,6 +1,7 @@
 // Run by desktop-pool.test.ts under SRT with the pinned DSH tsconfig.
 import {installMessages,messagesReply,model,provider,verifyComplexResume,writeComplexRollout} from './deepseek-messages-host.ts';
 import assert from 'node:assert/strict';
+import {verifyCodexSkillWorkflows} from './codex-skill-workflows.ts';
 import {spawn,spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {chmodSync,closeSync,existsSync,mkdirSync,openSync,readFileSync,readdirSync,symlinkSync,writeFileSync,writeSync} from 'node:fs';
@@ -281,5 +282,10 @@ try{
   const item=added.slice(offset).find(s=>s.cwd===complex);assert(item);
   assert.equal(requests.length,2,'migration must be offline');
   await verifyComplexResume(ctx,item.sessionId,source,complex,requests,answer);
-  console.log(JSON.stringify({coldPathMs,grabMs,pathGrabMs,liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,deepSeekMessages:true,migrationRequests:0}));
+  const skillProject=join(root,'codex-skill-project');
+  await verifyCodexSkillWorkflows(home,skillProject,async id=>{
+    const {workspace}=await ctx.workspaceController.create({path:skillProject});
+    return workspace.sessionIds.includes(id) && client.resolveTarget(id)===id;
+  });
+  console.log(JSON.stringify({codexSkillScenarios:4,coldPathMs,grabMs,pathGrabMs,liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,deepSeekMessages:true,migrationRequests:0}));
 }finally{await rt.dispose();server.stop(true);}

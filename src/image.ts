@@ -8,6 +8,7 @@ import {claudeVisibility,validateClaudeRow} from './claude-checkpoint.ts';
 import {codexId,codexSessionPath,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
+import {codexReceiverRows} from './codex-receiver.ts';
 import {captureExternalServices} from './external-services.ts';
 import {attachRoot, bootstrapResources, overlay, type ConflictAction,type AttachReceipt} from './attach.ts';
 import {workspaceFilter, metadataChildren, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
@@ -649,7 +650,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     }
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
-    const rows = restoredRows();
+    const rows = harness==='codex' && desktop ? codexReceiverRows(restoredRows(),desktop.home,changes) : restoredRows();
     const receiverContext=(platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness);
     writeJsonRows(stagedSession,receiverContext ? appendPlatformNotice(rows,platform.notice,harness,id,state?.todos) : rows);
     const view = openSync(join(staging, 'view.json'), 'wx', 0o600);
