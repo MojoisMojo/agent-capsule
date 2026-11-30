@@ -9,8 +9,19 @@ import type {RecordValue} from '../src/types.ts';
 
 import {harnessCatalog,registeredHarnesses as hosts,requireReceiver} from '../src/harnesses/catalog.ts';
 import {getHarnessAdapter} from '../src/harnesses/registry.ts';
+import {antigravityHumanBody} from '../src/harnesses/antigravity/steps.ts';
 import {nativeSurface} from './regression-corpus/native-surface.ts';
 import {writeNativeFixture,ambient,question,answer,followup,finalAnswer,toolId,resultText,shellName} from './regression-corpus/RC-002-codex-ambient-xml-and-file-mentions/fixture.ts';
+
+test('RC-002 Antigravity CLI preserves quoted tags and trailing user prose',()=>{
+  const body='Please keep the literal example <USER_SETTINGS_CHANGE>sample</USER_SETTINGS_CHANGE>.';
+  const envelope='<USER_REQUEST>\n'+body+'\n</USER_REQUEST>\n<ADDITIONAL_METADATA>time</ADDITIONAL_METADATA>';
+  const wrapped=envelope+'\n<USER_SETTINGS_CHANGE>fixture model</USER_SETTINGS_CHANGE>';
+  expect(antigravityHumanBody(wrapped)).toBe(body);
+  for(const literal of [body,'Example: '+wrapped,wrapped+'\nA real user note.',envelope+'\n<UNKNOWN>keep</UNKNOWN>']){
+    expect(antigravityHumanBody(literal)).toBe(literal);
+  }
+});
 
 for (const source of hosts) for (const target of hosts) {
   test(`RC-002 ${source} → ${target} ${harnessCatalog[target].canReceive ? (source===target ? "native round trip" : "clean chat projection") : "unverified receiver rejection"}`,async()=>{
@@ -48,7 +59,7 @@ for (const source of hosts) for (const target of hosts) {
       expect([...rowsFromFile(join(restored.directory,'source-native.jsonl'))]).toEqual([...rowsFromFile(session)]);
       const view=JSON.parse(readFileSync(join(restored.directory,'view.json'),'utf8')).messages as RecordValue[];
       const projectedText=JSON.stringify(view.filter(row=>row.role==='user'||row.role==='assistant'));
-      for(const wrapper of ['<environment_context>','<external_browser_tabs>','<system-reminder>','<ide_opened_file>','# AGENTS.md instructions','# Files mentioned by the user:']){
+      for(const wrapper of ['<environment_context>','<external_browser_tabs>','<system-reminder>','<ide_opened_file>','# AGENTS.md instructions','# Files mentioned by the user:','<USER_REQUEST>','<ADDITIONAL_METADATA>','<USER_SETTINGS_CHANGE>']){
         expect(projectedText).not.toContain(wrapper);
       }
       expect(projectedText).toContain(followup);

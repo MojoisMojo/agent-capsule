@@ -45,9 +45,22 @@ export function resultMatches(type:unknown,tool:string) {
 }
 export const isResultType=(type:unknown)=>type==='GENERIC'||type==='VIEW_FILE'||type==='CODE_ACTION'||type==='RUN_COMMAND';
 
-// Only unwrap the complete native envelope. User-authored inline or quoted
-// examples of these tags remain literal text in the projected conversation.
+// SDK and CLI mirrors wrap the human request and additional metadata. CLI
+// 1.5.20 can append a settings-change block on the first turn. Require the
+// entire envelope so user-authored inline examples and trailing prose survive.
 export function antigravityHumanBody(text:string){
-  const match=/^\s*<USER_REQUEST>\s*\n?([\s\S]*?)\s*<\/USER_REQUEST>\s*<ADDITIONAL_METADATA>[\s\S]*<\/ADDITIONAL_METADATA>\s*$/.exec(text);
-  return match?match[1]:text;
+  const requestTag='<USER_REQUEST>', endRequest='</USER_REQUEST>';
+  const envelope=text.trim();
+  if(!envelope.startsWith(requestTag))return text;
+  const end=envelope.lastIndexOf(endRequest);
+  if(end<requestTag.length)return text;
+  let metadata=envelope.slice(end+endRequest.length).trimStart();
+  for(const tag of ['ADDITIONAL_METADATA','USER_SETTINGS_CHANGE']){
+    if(tag==='USER_SETTINGS_CHANGE' && !metadata)break;
+    if(!metadata.startsWith('<'+tag+'>'))return text;
+    const closing='</'+tag+'>',position=metadata.indexOf(closing);
+    if(position<0)return text;
+    metadata=metadata.slice(position+closing.length).trimStart();
+  }
+  return metadata?text:envelope.slice(requestTag.length,end).trim();
 }
