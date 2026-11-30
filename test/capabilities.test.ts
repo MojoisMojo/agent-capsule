@@ -44,6 +44,17 @@ test('capability checker rejects evidence changes and expanded route/platform cl
   expect(()=>validateMatrix(version)).toThrow('measured source revisions');
 });
 
+test('Antigravity Desktop mirror evidence cannot promote native import or an active caller',()=>{
+  for(const field of ['receiver','activeCaller']){
+    const matrix=source();
+    matrix.harnesses.find((row:any)=>row.id==='antigravity')[field]='verified';
+    expect(()=>validateMatrix(matrix)).toThrow();
+  }
+  const matrix=source();
+  matrix.nativeCodingRoutes.push({...matrix.nativeCodingRoutes[0],from:'antigravity'});
+  expect(()=>validateMatrix(matrix)).toThrow('native coding route');
+});
+
 test('streaming scale declarations remain bound to their measured harness and size',()=>{
   const dsh=source();
   dsh.streamingProfile.workspaceHarness='dsh';

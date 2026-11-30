@@ -15,6 +15,7 @@ import {validateDomainEvidence,officeProfile,personalProfile} from './domain-che
 import {validatePatchEvidence} from '../codex/patch-check.ts';
 import {validateMentorEvidence} from './mentor-check.ts';
 import {distributionRevision,validateDistribution} from './distribution-check.ts';
+import {harnessCatalog, registeredHarnesses} from '../../src/harnesses/catalog.ts';
 import {codingCases} from '../native-coding/cases.ts';
 
 const project = resolve(import.meta.dir, '../..');
@@ -55,13 +56,17 @@ export function validateMatrix(matrix: any, root = project) {
   }
   assert.deepEqual(matrix.operatingSystems, ['macos', 'linux', 'windows']);
   assert.deepEqual(matrix.architectures, ['x64', 'arm64']);
-  assert.deepEqual(matrix.harnesses.map((item: any) => item.id), ['pi', 'dsh', 'codex', 'claude']);
-  assert.deepEqual(matrix.harnesses.map((item: any) => item.adapter), ['extension', 'plugin', 'rollout', 'transcript']);
+  assert.deepEqual(matrix.harnesses.map((item: any) => item.id), registeredHarnesses);
+  assert.deepEqual(matrix.harnesses.map((item: any) => item.adapter), ['extension', 'plugin', 'rollout', 'transcript', 'desktop-mirror']);
   assert.deepEqual(matrix.harnesses.slice(0,2).map((item:any)=>[item.version,item.revision]),[
     ['1.5.2','90ed3e3b14b58c48193a467e4d5af035570ce56d'],['0.2.2-rc.3','39163dd30f703a79079e2d2446545cff3c453738'],
   ],'Harness versions exceed the measured source revisions');
   assert.deepEqual(matrix.harnesses[2],{id:'codex',label:'Codex CLI',adapter:'rollout',version:'0.135.0',revision:'4daceea869704f9f35e0a3949fc34711ef978a4e'});
   assert.deepEqual(matrix.harnesses[3],{id:'claude',label:'Claude Code',adapter:'transcript',version:'2.1.332',packageSha256:'8d8ac8379d14f7de86bff9c3a687d70c3f3487f734e7cda66f563da1fd176d36'});
+  const mirror = matrix.harnesses.find((entry:any)=>entry.id==='antigravity');
+  assert.deepEqual(mirror,{id:'antigravity',label:'Antigravity',adapter:'desktop-mirror',source:'full-jsonl',receiver:'unverified',activeCaller:'unverified'});
+  assert.equal(harnessCatalog.antigravity.canReceive,false,'Update native evidence before enabling Antigravity as a receiver');
+  assert(matrix.nativeCodingRoutes.every((route:any)=>route.from!==mirror.id && route.to!==mirror.id),'A mirror fixture cannot promote an Antigravity native coding route');
   assert.equal(matrix.routes.length, 4, 'The current evidence profile contains four directed routes');
   assert.deepEqual(matrix.scenarios.map((item: any) => item.id), ['coding', 'office', 'personal', 'physical']);
   assert.deepEqual(matrix.dimensions.map((item: any) => item.id), ['history', 'tools', 'skills', 'files', 'environment', 'external-state']);
@@ -472,6 +477,7 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
   const range=(rows:any[],key:string)=>[Math.min(...rows.map(r=>r[key])),Math.max(...rows.map(r=>r[key]))].map(n=>n.toLocaleString('en-US')).join('–');
   const harnessGrid = matrix.harnesses.map((source: any) => [source.label, ...matrix.harnesses.map((target: any) => {
     const route = matrix.nativeCodingRoutes.find((r:any)=>r.from===source.id && r.to===target.id);
+    if (!route) return target.receiver==='unverified'?'原生接收未验证':'桌面日志转换 · 原生续聊未评测';
     return route.replayCases+'/10 Replay · '+(route.liveCases.length?'1/1 付费续写':'付费续写未测');
 
   })]);
@@ -626,7 +632,7 @@ ${table(['场景', '当前评估', '已定义profile', '关键状态依赖', '�
 
 ## Harness迁移方向
 
-以下已验证组合覆盖 macOS x64${arm64 ? ' 与 Apple Silicon (macOS arm64)' : ''}。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。
+以下已验证组合覆盖 macOS x64${arm64 ? ' 与 Apple Silicon (macOS arm64)' : ''}。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。Antigravity 读取桌面端生成的完整 JSONL。聊天技能安装和日志转换分别验收；原生接收必须经该宿主重新打开并续聊。[Antigravity 数据与验证范围](reports/antigravity-migration.md)
 
 ${table(['源 → 目标', ...matrix.harnesses.map((item: any) => item.label)], harnessGrid)}
 

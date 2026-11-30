@@ -47,6 +47,8 @@
 
 **当前支持的客户端**：主力支持 **Codex、DeepSeek Harness（DSH）和 Pi**，**Claude Code** 的完整支持也即将上线 *(上方主视觉图中已展示预览界面)*。各客户端实测通过的版本与互转路线详见[迁移能力矩阵](docs/MIGRATION-MATRIX.md)。
 
+**Antigravity Desktop**：本仓库版本也能从桌面端的完整日志读取已结束的对话。[查看已验证的迁移方向和格式](docs/reports/antigravity-migration.md)。
+
 ## 为什么要做 Agent Capsule？
 
 有了 `SKILL.md` 之后，什么才是真正能攒下经验、能跟着人一起进化的 Agent？
@@ -118,6 +120,12 @@
 装好扩展后，在 Pi 里输入 `/cap` 就能看到最近各处的对话标题和所在目录，敲 `/cap grab 1` 即可直接切进第一条会话，工具读写也会自动对准那个项目。如果弹窗时跳过了立即切换，随时可以用 Pi 自带的 `/resume` 再打开。
 
 想把当前工作流发给队友就输入 `/cap export my-reviewer`，检查通过后文件会生成在 `~/Desktop/my-reviewer.capsule`；想把别人发来的胶囊挂进当前打开的 Pi 项目，输入 `/cap grab ~/Downloads/team-agent.capsule` 即可。
+
+### 从 Antigravity Desktop 接出对话
+
+使用本仓库版本，先运行一次 `cap setup --antigravity`。在 Antigravity 的新聊天里输入 `/cap`，让它找出这个项目已聊完的会话。认准标题后，可以让它把对话存到桌面，也可以说“把这段对话转去 DeepSeek Harness”。Capsule 会读取桌面端保存的完整日志；遇到记录不全的会话，列表里会说明原因。
+
+要把其他工具的历史**接回 Antigravity**，还需验证原生侧栏登记和续聊。[适配报告](docs/reports/antigravity-migration.md)列出了目前可读取的文件和实际验收范围。
 
 ### CLI 核心命令速查
 

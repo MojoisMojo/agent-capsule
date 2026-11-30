@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "asOf": "2026-11-26",
+  "asOf": "2026-11-30",
   "reviewedImplementation": "0d5ad51f49de9db425dfd731269cc128edd300e7",
   "evidence": {
     "replay": {
@@ -184,6 +184,14 @@
       "adapter": "transcript",
       "version": "2.1.332",
       "packageSha256": "8d8ac8379d14f7de86bff9c3a687d70c3f3487f734e7cda66f563da1fd176d36"
+    },
+    {
+      "id": "antigravity",
+      "label": "Antigravity",
+      "adapter": "desktop-mirror",
+      "source": "full-jsonl",
+      "receiver": "unverified",
+      "activeCaller": "unverified"
     }
   ],
   "operatingSystems": [

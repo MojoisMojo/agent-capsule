@@ -47,6 +47,8 @@
 
 **Supported clients.** **Codex, DeepSeek Harness (DSH), and Pi** are supported today, with full **Claude Code** support *(previewed in the hero illustration above)* coming soon. Tested client versions and cross-harness routes are tracked in the [capability matrix](docs/MIGRATION-MATRIX.md).
 
+**Antigravity Desktop:** This checkout can read completed conversations from the full desktop transcript. See the [tested import and export paths](docs/reports/antigravity-migration.md).
+
 ## Why Agent Capsule?
 
 After `SKILL.md`, what does an agent look like when it can actually accumulate experience and keep evolving?
@@ -118,6 +120,12 @@ Open Codex inside your project directory and mention `$cap`, `$capsule`, or Caps
 Once the extension is installed, type `/cap` in Pi to browse recent sessions by number, title, and folder, then run `/cap grab 1` to switch straight into the imported conversation with tools bound to that project. If you dismiss the immediate switch prompt, you can open the session anytime via Pi’s `/resume`.
 
 Run `/cap export my-reviewer` to write a share-audited capsule to `~/Desktop/my-reviewer.capsule`, or `/cap grab ~/Downloads/team-agent.capsule` to attach a teammate’s capsule to the project you currently have open.
+
+### From Antigravity Desktop
+
+Use this repository build and run `cap setup --antigravity` once. In a new Antigravity chat, type `/cap` and ask it to find a completed conversation from your project. Select the title you recognize, then ask to save it to your Desktop or continue it in DeepSeek Harness. Capsule reads the full transcript that Antigravity wrote locally. The session list explains when the available records are incomplete.
+
+For transfers **into** Antigravity, native sidebar registration and continuation are still under investigation. The [adapter report](docs/reports/antigravity-migration.md) records the file formats and the checks run so far.
 
 ### CLI quick reference
 

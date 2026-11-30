@@ -47,16 +47,18 @@ npm install -g agent-capsule --registry=https://registry.npmmirror.com --no-fund
 cap setup --json
 ```
 
-`cap setup --json` takes care of four things automatically:
+`cap setup --json` performs the following setup:
 - Writes a self-contained launcher at `~/.capsule/bin/cap`.
 - Installs in-chat skills for **Codex** (`~/.codex/skills/{capsule,cap}/SKILL.md`, triggered with `$cap`) and **Claude Code** (`~/.claude/skills/capsule/SKILL.md` and `~/.claude/commands/cap.md`, triggered with `/cap`).
 - Registers and enables `agent-capsule` in **DeepSeek Harness Desktop** (`~/.dsh/profiles/desktop`) whenever DSH is present on disk—even if `dsh` isn’t on `PATH`.
 - Registers `agent-capsule` in **Pi** (`~/.pi/agent/settings.json`) whenever Pi is present on disk—even if `pi` isn’t on `PATH`.
 
+- In this source build, installs `~/.gemini/config/skills/cap/SKILL.md` when Antigravity is detected. App and CLI share this directory. Start a new chat to pick up `/cap`.
+
 **If a profile reports `"status": "locked"`:**
 - `dshDesktop.status === "locked"` means DeepSeek Harness Desktop is open or installing a plugin. Leave it alone and let the user know they can either quit DSH Desktop once and run `cap setup --dsh-desktop`, or add `agent-capsule` directly via **Plugins → Add Plugin**.
 - `pi.status === "locked"` means Pi’s settings file is busy; wait a second and rerun `cap setup --pi --json`.
-- Need to configure just one surface? Pass `--skills`, `--dsh-desktop`, or `--pi`. Only install `@anthropic-ai/sandbox-runtime` if the user explicitly asks to run `cap rebuild --sandbox`.
+- Need to configure just one surface? Pass `--skills`, `--dsh-desktop`, `--pi`, or `--antigravity`. Only install `@anthropic-ai/sandbox-runtime` if the user explicitly asks to run `cap rebuild --sandbox`.
 
 ## 4. Verify with `cap doctor --json`
 
@@ -69,6 +71,7 @@ Check that the JSON output shows:
 - `integrations.launcherPath`, `integrations.codexSkill`, and `integrations.claudeSkill` set to `true`
 - `integrations.dshDesktopPlugin: true` (when DSH Desktop was detected and unlocked)
 - `integrations.piExtension: true` (when Pi was detected)
+- `integrations.antigravitySkill: true` (when Antigravity was configured). This checks the installed skill and its launcher binding. Native history import has a separate receiver capability.
 
 ## 5. Report Back in Three Short Bullets
 
@@ -85,6 +88,6 @@ Working from a git clone of this repository (with Bun, npm, and Git installed)? 
 bun run dev:install
 ```
 
-If a recent `git pull` added dependencies, `dev:install` installs the locked packages first (requiring a warm Bun cache or registry access on the first run), links the prebuilt `lib/` entry points globally, wires DSH Desktop, Pi, Codex, and Claude Code to this checkout, and prints the active commit plus bundle digests. Keep the repository at that path while it’s linked; if you edit TypeScript sources under `src/` or `integrations/`, rebuild `lib/` against the pinned upstream runtimes before rerunning `dev:install`.
+If a recent `git pull` added dependencies, `dev:install` installs the locked packages first (requiring a warm Bun cache or registry access on the first run), links the prebuilt `lib/` entry points globally, wires DSH Desktop, Pi, Codex, Claude Code and detected Antigravity installations to this checkout, and prints the active commit plus bundle digests. Keep the repository at that path while it’s linked; if you edit TypeScript sources under `src/` or `integrations/`, rebuild `lib/` against the pinned upstream runtimes before rerunning `dev:install`.
 
 When switching DSH Desktop over from an npm-installed plugin for the first time, quit Desktop with **Cmd+Q** beforehand (locked profiles exit with code `2` so you can safely retry). After switching, reopen DSH Desktop to reload its JavaScript, and run `/reload` inside Pi.

@@ -1,17 +1,17 @@
 # Capsule (`agent-capsule`) 迁移能力矩阵
 
-证据日期为 2026-11-26。当前 `agent-capsule-1.0.0.tgz` 双次洁净树构建 SHA-256 为 `a753337c533e766a439ffaa6d260ee34bfa8c2617442a493cad0f870db4b33d4`。1.0.0 双系统 x64 分发实测发行包 SHA-256 为 `b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
+证据日期为 2026-11-30。当前 `agent-capsule-1.0.0.tgz` 双次洁净树构建 SHA-256 为 `a753337c533e766a439ffaa6d260ee34bfa8c2617442a493cad0f870db4b33d4`。1.0.0 双系统 x64 分发实测发行包 SHA-256 为 `b43b437d746b54717d2f5c3a945ead4fdec93c5f256d27aad3857c73ebcad850`。 较早的规模、原生工具和分发实验按各自采集时的源码版本保存。[结构化矩阵](../benchmark/capabilities/matrix.json)
 
 每个单元列出实际测过的场景、方向和操作。迁移命令独立统计模型调用；Replay 由脚本生成响应，Live 由外部模型续写。工具续写单元同时检查目标宿主实际执行的调用。
 
 ## 场景总览
 
-| 场景 / Harness | Pi | DeepSeek Harness | Codex CLI | Claude Code |
-| --- | --- | --- | --- | --- |
-| Coding Agent | 限定profile验证 | 限定profile验证 | 限定profile验证 | 限定profile验证 |
-| 办公 Agent | 限定profile验证 | 限定profile验证 | 未评估 | 未评估 |
-| Personal AI | 限定profile验证 | 限定profile验证 | 未评估 | 未评估 |
-| Physical AI | 未评估 | 未评估 | 未评估 | 未评估 |
+| 场景 / Harness | Pi | DeepSeek Harness | Codex CLI | Claude Code | Antigravity |
+| --- | --- | --- | --- | --- | --- |
+| Coding Agent | 限定profile验证 | 限定profile验证 | 限定profile验证 | 限定profile验证 | 未评估 |
+| 办公 Agent | 限定profile验证 | 限定profile验证 | 未评估 | 未评估 | 未评估 |
+| Personal AI | 限定profile验证 | 限定profile验证 | 未评估 | 未评估 | 未评估 |
+| Physical AI | 未评估 | 未评估 | 未评估 | 未评估 | 未评估 |
 
 | 场景 | 当前评估 | 已定义profile | 关键状态依赖 | 证据 |
 | --- | --- | --- | --- | --- |
@@ -24,14 +24,15 @@
 
 ## Harness迁移方向
 
-以下已验证组合覆盖 macOS x64 与 Apple Silicon (macOS arm64)。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。
+以下已验证组合覆盖 macOS x64 与 Apple Silicon (macOS arm64)。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。Antigravity 读取桌面端生成的完整 JSONL。聊天技能安装和日志转换分别验收；原生接收必须经该宿主重新打开并续聊。[Antigravity 数据与验证范围](reports/antigravity-migration.md)
 
-| 源 → 目标 | Pi | DeepSeek Harness | Codex CLI | Claude Code |
-| --- | --- | --- | --- | --- |
-| Pi | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 |
-| DeepSeek Harness | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 |
-| Codex CLI | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 |
-| Claude Code | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 |
+| 源 → 目标 | Pi | DeepSeek Harness | Codex CLI | Claude Code | Antigravity |
+| --- | --- | --- | --- | --- | --- |
+| Pi | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 | 原生接收未验证 |
+| DeepSeek Harness | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 | 原生接收未验证 |
+| Codex CLI | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 | 原生接收未验证 |
+| Claude Code | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 | 原生接收未验证 |
+| Antigravity | 桌面日志转换 · 原生续聊未评测 | 桌面日志转换 · 原生续聊未评测 | 桌面日志转换 · 原生续聊未评测 | 桌面日志转换 · 原生续聊未评测 | 原生接收未验证 |
 
 Pi 和 DSH 同构请求按工作区和资源根路径映射比较。macOS 与 Linux 的 Codex 同构实验同时记录独立接收者模型视图和完整 HTTP 请求，后者包含设备安装标识；两端预置同一合成安装标识时也验证请求体完全相等。Pi/DSH 的 Context-Bench 异构检查验证有效 user/assistant/tool 历史有序保留、工具配对、文件完整性和工具执行。九方向编码任务检验目标宿主的原生工具与任务结果。Pi原始分支树的同构保留与跨Harness有效历史转换分别验证。
 
