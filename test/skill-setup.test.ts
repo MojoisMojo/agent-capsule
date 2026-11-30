@@ -32,6 +32,9 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
     expect(claude).toContain('--caller-id');expect(slash).toContain('$ARGUMENTS');
     // Invoke the shell-quoted launcher copied verbatim from the installed recipe.
     const call=codex.match(/^(.+) pack --harness codex /m)![1];
+    expect(codex.indexOf('无需额外探路')).toBeGreaterThan(codex.indexOf('# Capsule'));
+    expect(codex.indexOf('无需额外探路')).toBeLessThan(codex.indexOf('Use this installed launcher'));
+    expect(codex).toContain('Use this installed launcher for every invocation');
     const help=spawnSync('/bin/sh',['-c',call+' --help'],{env:{...f.env,PATH:'/no-command-search'},encoding:'utf8'});
     expect(help.status,help.stderr).toBe(0);expect(help.stdout).toContain('capsule pack');
     expect(JSON.parse(f.setup().stdout)).toMatchObject({command:report.command,installed:[],existing:report.installed});

@@ -109,7 +109,9 @@ Start in the project you want to work on. Type `$cap` or `$capsule`, or name Cap
 | **“Use Capsule to save this conversation to my Desktop.”** | You get a private snapshot, including the selected workspace files. The Skill reports the file path, normally `~/Desktop/my-work.capsule`. For an archive to send someone else, select the teaching turns and audit the export. |
 | **“$cap attach ~/Desktop/team-agent.capsule to this project.”** | The current directory is the receiver. Capsule adds the archived session as a separate Codex conversation. If a file conflicts, it reports the path and stops before replacing it. |
 
-**Where to continue.** For an import, stay in the same project and select the new conversation from its session list. If Desktop is still showing the old list, reopen the project. In the CLI, run `codex resume SESSION_ID` from that project, using the new ID in the reply. Your original Codex chat remains open. To save or hand off *this* chat, let at least one work turn finish before asking Capsule.
+**Where to continue.** For an import, stay in the same project and select the new conversation from its session list. If Desktop is still showing the old list, reopen the project. In the CLI, run `codex resume SESSION_ID` from that project, using the new ID in the reply. Your original Codex chat remains open.
+
+**When to ask.** Finish at least one work turn, then ask Capsule to hand off the chat. Reading the Skill, checking sessions, or correcting a mistyped Capsule command can all happen within the handoff turn. If the agent also edited project files in that turn, let it finish and ask again in a new message so the edits and their explanation travel together.
 
 <p align="center"><img src="docs/assets/readme/en/usage-codex.webp" width="920" alt="A Codex CLI handoff request beside the imported paper review in the DSH workspace sidebar"></p>
 

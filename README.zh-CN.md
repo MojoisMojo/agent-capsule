@@ -109,7 +109,9 @@
 | **“请用 Capsule 把当前会话保存到桌面。”** | 得到包含对话和选定工作区文件的私有快照。回复会给出文件位置，默认是 `~/Desktop/my-work.capsule`。要发给别人，先选出要传授的轮次，再做分享审计。 |
 | **“$cap 把 ~/Desktop/team-agent.capsule 挂载到当前项目。”** | 当前目录就是接收项目。归档中的会话会出现在一条新的 Codex 对话里；如有文件冲突，Capsule 会指出路径并中止挂载。 |
 
-**导入后在哪儿续聊？** 在 Codex Desktop 里选中对应项目，再从会话列表打开刚导入的对话。若仍看到旧列表，重新打开项目即可刷新。在 CLI 里，进入同一项目，用回复中的新会话 ID 运行 `codex resume SESSION_ID`。原来的聊天窗口会保留。要保存或转出**眼前这段对话**，请先完成至少一轮实际工作，再发起 Capsule 请求。
+**导入后在哪儿续聊？** 在 Codex Desktop 里选中对应项目，再从会话列表打开刚导入的对话。若仍看到旧列表，重新打开项目即可刷新。在 CLI 里，进入同一项目，用回复中的新会话 ID 运行 `codex resume SESSION_ID`。原来的聊天窗口会保留。
+
+**什么时候发起交接？** 完成至少一轮实际工作后，再请 Capsule 接力。读取 Skill、查看会话、改正输错的 Capsule 参数都可以在交接这一轮完成。如果 Agent 在这一轮还修改了项目文件，请等它回复完，再单独发一条交接请求，这样改动和解释能一起带走。
 
 <p align="center"><img src="docs/assets/readme/zh/usage-codex.webp" width="920" alt="左侧 Codex CLI 输入转交请求，右侧 DSH 工作区已选中导入的论文会话"></p>
 

@@ -52,7 +52,7 @@ export function setupCapsuleSkills(){
   const template=readFileSync(new URL('../skills/capsule/SKILL.md',import.meta.url),'utf8');
   const launcherNote='Use this installed launcher for every invocation, even when the GUI shell has no Capsule on PATH: `'+bound+'`.';
   const skill=template
-    .replace(/^(---\n[\s\S]*?\n---\n)/,front=>front+'\n'+launcherNote+'\n')
+    .replace('\n## Save or switch this conversation',()=>'\n'+launcherNote+'\n\n## Save or switch this conversation')
     .replace(/^cap /gm,()=>bound+' ')
     .replace('`cap recent --json`',()=>'`'+bound+' recent --json`');
   const alias=skill.replace(/^name: capsule$/m,'name: cap');

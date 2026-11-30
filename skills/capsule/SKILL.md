@@ -1,17 +1,17 @@
 ---
 name: capsule
-description: Save this conversation and workspace, continue a session from another AI app, or share selected teaching turns as a Capsule. Use when the user names Capsule or asks to move this chat to DSH, bring a DSH or Pi session into Codex, save a .capsule to the Desktop, attach a shared .capsule to this project, or share selected teaching turns. 支持“转去 DSH”“接过之前的对话”“保存到桌面”“把胶囊挂载到当前项目”。 For a named Capsule request, read only this SKILL.md with one direct cat command first. It contains the bound launcher and recipes for the current project.
+description: Save this conversation, move it to another AI app, attach a shared .capsule, or share selected teaching turns. 支持“转去 DSH”“接过之前的对话”“保存到桌面”“把胶囊挂载到当前项目”。 Use the recipe immediately when this Skill is in context. If only the catalog description is visible, read this file once for the bound launcher.
 ---
 
 # Capsule
 
-Use the shell tool in the current conversation. Tell the user which project and session the receiver can open, or where to find the exported file.
+**To save or hand off this chat, run the matching command below now in the current project.** 无需额外探路，直接执行对应命令。 The installed recipes contain the launcher path. You can skip `pwd`, `ls`, help, session discovery, and a second Skill read. Report the receiving project and session, or the exported file.
 
 ## Save or switch this conversation
 
-Capture the completed work through the last finished turn. The active-caller option drops the trailing request to run Capsule after checking that it belongs to this session. Run **one direct command** in the current workspace. Keep its executable, caller identity and arguments in that same tool call. If the identity check fails, report the reason and preserve the user's choice of session.
+Capture through the last finished turn. Capsule checks the active caller and leaves the handoff request out of the snapshot. If this turn also changed project files, finish the work and make the handoff a separate request on the next turn. If the command reports an invalid argument, correct it and retry in the same chat.
 
-In Codex, the shell inherits `CODEX_THREAD_ID`. With a standalone shell tool, pass the command as its `cmd`. In Desktop JavaScript tool mode, use one invocation shaped like `text(await tools.exec_command({"cmd":"COMMAND"}))` with the actual command encoded as a JSON string. To save a local copy:
+In Codex, the shell inherits `CODEX_THREAD_ID`. Use the shell tool the host provides. Desktop code mode can pass the same command as the `cmd` argument to `tools.exec_command`. To save a local copy:
 
 ```sh
 cap pack --harness codex --allow-active-caller-turn -o "$HOME/Desktop/my-work.capsule" --json
