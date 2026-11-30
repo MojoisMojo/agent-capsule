@@ -129,7 +129,7 @@ async function command(text: string) {
   const previous = notifications.length;
   const requests = payloads.length;
   await host.session.prompt(`/go ${text}`);
-  assert.equal(payloads.length, requests, 'Agent Go commands must issue zero model requests');
+  assert.equal(payloads.length, requests, 'Agent Capsule commands must issue zero model requests');
   assert.equal(notifications.slice(previous).some(item => item.type === 'error'), false,
     JSON.stringify(notifications.slice(previous)));
 }

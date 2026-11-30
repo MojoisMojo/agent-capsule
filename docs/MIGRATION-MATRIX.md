@@ -137,7 +137,7 @@ Git根工作区按tracked和非ignored untracked文件选择。子目录与非Gi
 | Linux → macOS | Pi | bundle / registry / ssh | 3/3 |
 | Linux → macOS | DeepSeek Harness | bundle / registry / ssh | 3/3 |
 
-两端安装同一发布包。每条路径保存基础检查点，再传输两轮追加内容，在接收端用原生 /go load 继续。脚本化回环 HTTP 提供工具调用，目标 Harness 执行 write 并回传结果。这组历史测试覆盖同构 Harness，外部模型请求为零。检查包括目录及文件权限、相对链接、CRLF、接收端环境和工作区内容。[distributionNative](../benchmark/capabilities/distribution-cross-os.json)
+两端安装同一发布包。每条路径保存基础检查点，再传输两轮追加内容，在接收端用宿主的原生加载命令继续。脚本化回环 HTTP 提供工具调用，目标 Harness 执行 write 并回传结果。这组历史测试覆盖同构 Harness，外部模型请求为零。检查包括目录及文件权限、相对链接、CRLF、接收端环境和工作区内容。[distributionNative](../benchmark/capabilities/distribution-cross-os.json)
 
 HTTP 独立带宽门禁使用 64 MiB 工作文件和 128 轮源历史。首发对象 67,188,974 字节，追加两轮传输 6 个对象、19,540 字节，含控制数据的请求体合计 20,184 字节。重复 push/pull 的对象字节及重复 pull 的 inventory 字节均为 0。中断、重启与 CAS 竞争证据见报告。[distributionRegistry](../benchmark/capabilities/distribution-registry.json)
 

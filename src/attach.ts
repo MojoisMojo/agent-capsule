@@ -5,7 +5,7 @@ import {assertContainedLink,inside} from './paths.ts';
 import {skillRoots} from './workspace-mode.ts';
 
 export type ConflictAction='fail'|'backup'|'skip-workspace';
-export const defaultAttachDestination=(path:string) => join(dirname(resolve(path)),'.agent-go-'+basename(resolve(path))+'-'+randomUUID());
+export const defaultAttachDestination=(path:string) => join(dirname(resolve(path)),'.capsule-'+basename(resolve(path))+'-'+randomUUID());
 const stat=(path:string)=>lstatSync(path,{throwIfNoEntry:false});
 
 function realDirectory(path:string) {

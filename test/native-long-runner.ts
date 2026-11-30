@@ -211,8 +211,8 @@ try{
     scriptedLoopbackRequests:modelRequests,externalLLMCalls:0,targetRequestHeaderReady,strictScannerPassed,
     maximumObservedRSSBytes:Math.max(maximumObservedRSS,process.memoryUsage().rss),
     primaryProcessMaximumRSSBytes:process.resourceUsage().maxRSS*1024,
-    memoryContract:harness==='pi'?'Pi SDK retains SessionManager entries and materialized projection/convertToLlm arrays, O(n) in history. Agent Go streams CAS/Spool after this host capture boundary.'
-      :'DSH SDK retains immutable events/surface arrays and requires an event array at Agent.create, O(n) in history. Agent Go uses generators between this host boundary and CAS/Spool.'};
+    memoryContract:harness==='pi'?'Pi SDK retains SessionManager entries and materialized projection/convertToLlm arrays, O(n) in history. Agent Capsule streams CAS/Spool after this host capture boundary.'
+      :'DSH SDK retains immutable events/surface arrays and requires an event array at Agent.create, O(n) in history. Agent Capsule uses generators between this host boundary and CAS/Spool.'};
   writeFileSync(join(root,'result.json'),JSON.stringify(result,null,2)+'\n');
   console.log(JSON.stringify(result));
 }finally{

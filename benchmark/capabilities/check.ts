@@ -527,7 +527,7 @@ export function renderMatrix(matrix: any, reports: Record<string, any>): string 
 
 ${table(['方向（x64）','原生 Harness','传输','实际请求、宿主提示及 write'],rows)}
 
-两端安装同一发布包。每条路径保存基础检查点，再传输两轮追加内容，在接收端用原生 /go load 继续。脚本化回环 HTTP 提供工具调用，目标 Harness 执行 write 并回传结果。这组历史测试覆盖同构 Harness，外部模型请求为零。检查包括目录及文件权限、相对链接、CRLF、接收端环境和工作区内容。${sources([distribution.nativeEvidence])}
+两端安装同一发布包。每条路径保存基础检查点，再传输两轮追加内容，在接收端用宿主的原生加载命令继续。脚本化回环 HTTP 提供工具调用，目标 Harness 执行 write 并回传结果。这组历史测试覆盖同构 Harness，外部模型请求为零。检查包括目录及文件权限、相对链接、CRLF、接收端环境和工作区内容。${sources([distribution.nativeEvidence])}
 
 HTTP 独立带宽门禁使用 64 MiB 工作文件和 128 轮源历史。首发对象 ${steps.firstPush.transfer.transferredBytes.toLocaleString('en-US')} 字节，追加两轮传输 ${steps.deltaPush.transfer.transferredObjects} 个对象、${steps.deltaPush.transfer.transferredBytes.toLocaleString('en-US')} 字节，含控制数据的请求体合计 ${http.efficiency.deltaRequestBodyBytes.toLocaleString('en-US')} 字节。重复 push/pull 的对象字节及重复 pull 的 inventory 字节均为 0。中断、重启与 CAS 竞争证据见报告。${sources([distribution.registryEvidence])}
 

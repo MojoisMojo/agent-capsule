@@ -82,7 +82,7 @@ if (import.meta.main) {
     .map(file => [file, sha256(readFileSync(join(root, file)))]));
   const results: any[] = [];
   const report = () => ({
-    version: 1, validationVersion: 2, benchmark: 'Agent Go / Letta Context-Bench 20', date: new Date().toISOString(), mode,
+    version: 1, validationVersion: 2, benchmark: 'Agent Capsule / Letta Context-Bench 20', date: new Date().toISOString(), mode,
     revision, source: verified, runtime: `Bun ${Bun.version}`, harnesses: runtimeVersions,
     codeHashes,
     platform: `${process.platform}-${process.arch}`,
