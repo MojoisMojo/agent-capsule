@@ -78,3 +78,15 @@ Report back to the user in three short bullets:
 1. **CLI & Store:** Confirm `agent-capsule` (`cap` / `capsule`) is installed and `store.valid` passed (if you used `NPM_CONFIG_PREFIX="$HOME/.local"`, show the one-line `export PATH="$HOME/.local/bin:$PATH"` to add to their shell profile, noting chat skills already use `~/.capsule/bin/cap` directly).
 2. **Active Integrations:** List which chat integrations are ready (`$cap` in Codex, `/cap` in DeepSeek Harness and Pi, `/cap` in Claude Code).
 3. **Restart / Lock Notice:** If `dshDesktop.restartRequired` or `pi.restartRequired` was `true`, tell the user to **restart any already-open DeepSeek Harness Desktop or Pi app once** so `/cap` appears in the chat bar (or, if `dshDesktop.status` was `"locked"`, to quit DSH Desktop once and run `cap setup --dsh-desktop`).
+
+## Test a local checkout
+
+After pulling this repository, run the following from its root on macOS with Bun, npm and Git installed. If a pull added a runtime dependency, the script installs the locked dependencies before switching any launcher. The first installation needs a populated Bun cache or registry access.
+
+```sh
+bun run dev:install
+```
+
+This uses the committed `lib/` artifacts, links the global CLI, registers the same checkout in DSH Desktop and Pi, and binds the Codex and Claude skills to its launcher. It prints the checkout commit and local bundle digests. Keep the checkout at that path. If you edit the sources, rebuild `lib/` with the pinned runtimes before installing.
+
+Quit DSH Desktop with **Cmd+Q** before switching its profile from an npm installation. Once it points to the checkout, subsequent installs can run while Desktop is open. Quit and reopen Desktop to reload its JavaScript. Use `/reload` in Pi. A locked profile returns exit code 2 and can be retried with the same command.

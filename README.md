@@ -128,6 +128,8 @@ npm pack --ignore-scripts
 
 This produces `agent-capsule-1.0.1.tgz` without a host source checkout. Maintainers who change the bundled host integrations also rebuild `lib/` with `bun run build`. Set `CAPSULE_PI_RUNTIME` and `CAPSULE_DSH_RUNTIME` to clean Pi and DSH source checkouts at the pinned revisions. The release workflow shows the checkout, sandboxed build, and byte comparison. [Pinned revisions](src/projection-sources.ts) · [Release workflow](.github/workflows/release.yml)
 
+To try this checkout in your installed hosts, run `bun run dev:install` from the repository. Quit DSH Desktop before replacing an npm-installed plugin for the first time. Reopen Desktop and use `/reload` in Pi to pick up the new code. [Local installation](INSTALL.md)
+
 ## Repository Structure
 
 | Directory | Contents |

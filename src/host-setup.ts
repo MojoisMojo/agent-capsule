@@ -94,7 +94,7 @@ function replaceDirectoryLink(path:string,target:string){
     renameSync(staged,path);
   }finally{rmSync(staged,{force:true});}
 }
-function registerDsh(home:string):Registration{
+function registerDsh(home:string,development:boolean):Registration{
   const profile=join(home,'profiles','desktop'),lock=join(profile,'lock');
   mkdirSync(profile,{recursive:true,mode:0o700});
   let fd:number;
@@ -105,6 +105,13 @@ function registerDsh(home:string):Registration{
     // Only DSH owns stale profile-lock recovery. Two independent unlink/wx
     // takeovers can otherwise remove each other's freshly acquired PID lock.
     const active=dshDesktopRunning(home);
+    if(development && active && !livePackageRun(profile)){
+      const {bundles,deps}=dshManifest(profile),link=join(profile,'node_modules',name);
+      const patch=read(join(profile,'cordis.patch.yml')) ?? '[]\n';
+      if(deps[name]==='link:'+packageRoot && bundles.includes(name) && existsSync(link)
+        && realpathSync(link)===packageRoot && patch===ensureEnabled(patch))
+        return {status:'already-installed',restartRequired:true};
+    }
     return registration('locked',active?'DSH Desktop is using this profile. Close it and rerun setup.':
       'DSH profile lock needs recovery. Open and close DSH Desktop once, then rerun setup.');
   }
@@ -119,28 +126,41 @@ function registerDsh(home:string):Registration{
     const declared=deps[name];
     const managed=previousLink!==undefined && typeof declared==='string' && declared.startsWith('link:')
       && resolve(modules,previousLink)===resolve(profile,declared.slice(5));
-    const rebind=managed && resolve(modules,previousLink!)!==packageRoot;
+    const npmInstall=development && !!linked && installedPackage(link) && (previousLink===undefined || resolve(modules,previousLink)!==packageRoot);
+    const rebind=(managed && resolve(modules,previousLink!)!==packageRoot) || npmInstall;
+    const pin=development && declared!=='link:'+packageRoot;
     if(linked && !installedPackage(link) && !(rebind && !existsSync(link)))
       throw new Error('DSH profile contains an unrelated or incomplete package at '+link+'. Repair or remove it in the DSH plugin manager, then retry.');
     const selected=bundles.includes(name);
-    if(linked && !rebind && selected && declared && patch===enabled)return registration('already-installed');
-    manifest.dependencies={...deps,[name]:linked && !rebind && declared?declared:'link:'+packageRoot};
+    if(linked && !rebind && !pin && selected && declared && patch===enabled)return registration('already-installed');
+    manifest.dependencies={...deps,[name]:linked && !rebind && !pin && declared?declared:'link:'+packageRoot};
     manifest.dsh={...dsh,profile:{...cfg,bundles:selected?bundles:[...bundles,name]}};
     mkdirSync(modules,{recursive:true});
     if(!lstatSync(modules).isDirectory())throw new Error('Expected a real DSH node_modules directory: '+modules);
-    let newLink=false,rebound=false,patchWritten=false;
+    let newLink=false,rebound=false,patchWritten=false,backup:string|undefined;
     try{
       if(!linked){symlinkSync(packageRoot,link,'dir');newLink=true;}
-      if(rebind){replaceDirectoryLink(link,packageRoot);rebound=true;}
+      if(rebind){
+        // pnpm usually leaves a symlink. Preserve an unpacked npm installation
+        // next to the profile so a failed switch can restore the directory.
+        if(linked?.isDirectory()){
+          backup=join(profile,'.capsule-previous-'+randomUUID());
+          renameSync(link,backup);
+        }
+        replaceDirectoryLink(link,packageRoot);rebound=true;
+      }
       if(patch!==enabled){writeAtomic(patchPath,enabled);patchWritten=true;}
       writeAtomic(path,json(manifest));
     }catch(error){
       if(patchWritten){if(patch===undefined)rmSync(patchPath);else writeAtomic(patchPath,patch);}
-      if(rebound)replaceDirectoryLink(link,previousLink!);
+      if(backup){
+        if(rebound)rmSync(link);
+        renameSync(backup,link);
+      }else if(rebound)replaceDirectoryLink(link,previousLink!);
       if(newLink)rmSync(link);
       throw error;
     }
-    return registration('installed');
+    return registration('installed',backup?'Previous package directory: '+backup:undefined);
   }finally{closeSync(fd);rmSync(lock);}
 }
 
@@ -178,7 +198,7 @@ function hasPiPackage(items:unknown[],state:string){
     return isPiExtension(isAbsolute(source)?source:resolve(state,source));
   });
 }
-function registerPi(state:string):Registration{
+function registerPi(state:string,development:boolean):Registration{
   mkdirSync(state,{recursive:true,mode:0o700});
   const path=join(state,'settings.json'),lock=path+'.lock';
   // Pi's proper-lockfile uses a sibling directory with realpath:false.
@@ -191,7 +211,14 @@ function registerPi(state:string):Registration{
     const receipt=join(state,'.capsule-extension.json'),previous=read(receipt);
     const record=previous===undefined?{}:object(JSON.parse(previous),receipt);
     const ownedSources=[record.source,record.previousSource].filter(source=>typeof source==='string');
-    const oldIndex=items.findIndex(item=>ownedSources.some(source=>source===piSource(item)));
+    const matches=items.map((item,index)=>{
+      const source=piSource(item);
+      const local=development && typeof source==='string' && !source.startsWith('npm:') && isPiExtension(resolve(state,source));
+      if(typeof source!=='string')return -1;
+      return ownedSources.includes(source) || development && (isCapsuleNpm(source) || local) ? index : -1;
+    }).filter(i=>i!==-1);
+    if(development && matches.length>1)throw new Error('Multiple Capsule entries in Pi settings. Keep one set of package filters and retry.');
+    const oldIndex=matches[0] ?? -1;
     const oldSource=oldIndex>=0?piSource(items[oldIndex]):undefined;
     if((oldIndex===-1 && hasPiPackage(items,state)) || (oldIndex>=0 && oldSource===packageRoot))return registration('already-installed');
     if(oldIndex===-1 && items.some(item=>isCapsuleNpm(piSource(item))))
@@ -209,14 +236,14 @@ function registerPi(state:string):Registration{
     return registration('installed');
   }finally{rmdirSync(lock);}
 }
-export function setupCapsule(options:{skills?:boolean;pi?:boolean;dshDesktop?:boolean}={}){
+export function setupCapsule(options:{skills?:boolean;pi?:boolean;dshDesktop?:boolean;developmentCheckout?:boolean}={}){
   const defaults=!options.skills && !options.pi && !options.dshDesktop;
   // Detect before installing skills, which can create previously absent host dirs.
   const dsh=hostLocation('dsh'),pi=hostLocation('pi');
   const skills=defaults || options.skills?setupCapsuleSkills():{command:join(capsuleHome(),'bin','cap'),installed:[],existing:[]};
   return {...skills,
-    dshDesktop:options.dshDesktop || defaults && dsh.detected?registerDsh(dsh.state):registration('skipped'),
-    pi:options.pi || defaults && pi.detected?registerPi(pi.state):registration('skipped')};
+    dshDesktop:options.dshDesktop || defaults && dsh.detected?registerDsh(dsh.state,!!options.developmentCheckout):registration('skipped'),
+    pi:options.pi || defaults && pi.detected?registerPi(pi.state,!!options.developmentCheckout):registration('skipped')};
 }
 
 export function setupText(result:ReturnType<typeof setupCapsule>){

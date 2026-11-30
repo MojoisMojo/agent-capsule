@@ -9,5 +9,5 @@
     "types": ["bun"],
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "benchmark/**/*.ts", "examples/**/*.ts", "scripts/readme-commands.ts", "scripts/check-public-paths.ts", "scripts/demos/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "benchmark/**/*.ts", "examples/**/*.ts", "scripts/install-local-dev.ts", "scripts/readme-commands.ts", "scripts/check-public-paths.ts", "scripts/demos/**/*.ts"]
 }

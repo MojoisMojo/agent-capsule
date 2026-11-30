@@ -128,6 +128,8 @@ npm pack --ignore-scripts
 
 产物为 `agent-capsule-1.0.1.tgz`。维护者修改内置宿主集成后，需要把 `CAPSULE_PI_RUNTIME`、`CAPSULE_DSH_RUNTIME` 分别指向固定提交的干净 Pi、DSH 源码检出，再用 `bun run build` 重编 `lib/`。发行工作流列出了检出、沙箱构建和逐字节比对的步骤。[上游版本](src/projection-sources.ts) · [发行工作流](.github/workflows/release.yml)
 
+在仓库根目录执行 `bun run dev:install`，即可让本机 CLI、DSH、Pi 和对话内 Skill 使用这份检出。首次从 npm 插件切换时，先退出 DSH Desktop。安装后重新打开 Desktop，在 Pi 中输入 `/reload` 即可载入新代码。[本地安装说明](INSTALL.md)
+
 ## 代码目录
 
 | 目录 | 内容 |
