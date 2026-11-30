@@ -98,12 +98,8 @@ export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(
   if(p.type==='compaction')reject('CODEX_INVALID_COMPACTION','expected provider compaction token; cannot infer replacement history');
   if(p.type==='agent_message') {
     if (!Array.isArray(p.content))reject('CODEX_INVALID_MESSAGE','expected agent_message content');
-    const blocks=p.content.map(part=>{
-      if(record(part)&&part.type==='encrypted_content')return {type:'input_text',text:'[Encrypted agent message retained in source history.]'};
-      return part;
-    });
-    const label='[Agent message '+String(p.author??'agent')+' → '+String(p.recipient??'agent')+']';
-    projectCodexItem({...p,type:'message',role:'assistant',content:[{type:'input_text',text:label},...blocks]},pending,emit);
+    // Inter-agent deliveries are transport records, including encrypted text.
+    // The source rollout retains them; Codex Desktop does not show an AI reply.
     return;
   }
   if(p.type==='message') {
@@ -115,7 +111,7 @@ export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(
       if(item.type==='input_image')return item;
       return reject('CODEX_UNKNOWN_CONTENT',String(item.type));
     });
-    for(const message of desktopMessages([{role:role==='developer'?'system':role,content,timestamp:time,...(role==='assistant'?{stopReason:'stop'}:{})}]))emit(message);
+    for(const message of desktopMessages([{role:role==='developer'?'system':role,content,timestamp:time,...(role==='user' && p.capsuleCompactionContext===true ? {capsuleCompactionContext:true} : {}),...(role==='assistant'?{stopReason:'stop'}:{})}]))emit(message);
   } else if(p.type==='reasoning'){
     const parts=Array.isArray(p.summary)&&p.summary.length?p.summary:p.content??p.summary??[];
     if(!Array.isArray(parts))reject('CODEX_INVALID_REASONING','expected text blocks');
@@ -147,7 +143,7 @@ export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(
 export function replacementItems(p:RecordValue):RecordValue[] {
   if(Array.isArray(p.replacement_history) && p.replacement_history.every(record))return p.replacement_history;
   if(p.replacement_history==null && typeof p.message==='string' && p.message.trim())
-    return [{type:'message',role:'user',content:[{type:'input_text',text:p.message}]}];
+    return [{type:'message',role:'user',capsuleCompactionContext:true,content:[{type:'input_text',text:p.message}]}];
   return reject('CODEX_LEGACY_COMPACTION','cannot reconstruct compacted context: missing readable summary or valid replacement history');
 }
 
@@ -272,7 +268,8 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
     const role=String(message.role);
     const content:Json=typeof message.content==='string'?[{type:'text',text:message.content}]:message.content;
     if(!Array.isArray(content))reject('CODEX_INVALID_MESSAGE',role);
-    const submitted=role==='user'?humanInput(content):'';
+    const summary=role==='user' && message.capsuleCompactionContext===true;
+    const submitted=role==='user' && !summary?humanInput(content):'';
     if(desktopTime && submitted){
       if(turn)yield row('event_msg',{type:'task_complete',turn_id:turn,last_agent_message:null});
       turn=codexId(sessionId+'-turn-'+(++ordinal));
@@ -286,7 +283,7 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
       yield row('response_item',{type:kind+'_output',call_id:id,output});continue;
     }
     let texts:Json[]=[];
-    function* flush(){if(texts.length){yield row('response_item',{type:'message',role:role==='system'?'developer':role,content:texts});texts=[];}}
+    function* flush(){if(texts.length){yield row('response_item',{type:'message',role:role==='system'?'developer':role,content:texts,...(summary?{capsuleCompactionContext:true}:{})});texts=[];}}
     for(const block of content) {
       if(!record(block))reject('CODEX_INVALID_CONTENT','expected object');
       if(block.type==='text')texts.push({type:role==='assistant'?'output_text':'input_text',text:field(block,'text')});
@@ -301,7 +298,7 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
         if(record(block.codexReasoning))yield row('response_item',block.codexReasoning);
         else {
           const summary=typeof block.thinking==='string'?block.thinking:'';
-          if(summary)texts.push({type:'output_text',text:'[Imported reasoning summary]\n'+summary});
+          if(summary)yield row('response_item',{type:'reasoning',summary:[{type:'summary_text',text:summary}]});
           changes.push('Original provider reasoning metadata stays in source-native.jsonl. Readable summary retained.');
         }
       } else reject('CODEX_UNKNOWN_CONTENT',String(block.type));

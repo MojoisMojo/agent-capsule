@@ -11,6 +11,7 @@ import {validatePolicyManifest} from './policy.ts';
 import {validateViewStream,validateNativeStream} from './json-admission.ts';
 import {fileBuffers, MAX_SESSION_RECORD_BYTES} from './session-io.ts';
 import type {TreeNode, FileNode, Image} from './types.ts';
+import {validateHiddenUserRows} from './types.ts';
 
 export function assertDistributionRef(name: string): void {
   if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)
@@ -172,6 +173,7 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
         || !Array.isArray(image.notes) || !image.notes.every(note=>typeof note==='string')
         || !image.redactions || !Number.isSafeInteger(image.redactions.count) || image.redactions.count<0 || !Array.isArray(image.redactions.excluded))
       throw new Error('Invalid distribution image');
+    validateHiddenUserRows(image.view);
     if (image.externalServices !== undefined) validateExternalServices(image.externalServices);
     if (image.platform !== undefined && (!record(image.platform)
         || ![image.platform.os,image.platform.arch].every(value=>typeof value==='string' && /^[a-z0-9_]{1,24}$/.test(value)))) throw new Error('Invalid source platform');

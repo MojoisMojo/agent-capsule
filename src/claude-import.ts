@@ -38,9 +38,10 @@ export function* claudeFromView(messages:Iterable<RecordValue>,cwd:string,sessio
     // deterministic UUID as the local message identity.
     const message:RecordValue=role==='assistant' ? {id:uuid,type:'message',role,content,model:'capsule-import',
       stop_reason:content.some(b=>b.type==='tool_use')?'tool_use':'end_turn',stop_sequence:null,usage:{input_tokens:0,output_tokens:0}} : {role,content};
-    if(!title && input.role==='user' && (title=sessionTitle(input.content)))
+    const summary=input.role==='user' && input.capsuleCompactionContext===true;
+    if(!summary && !title && input.role==='user' && (title=sessionTitle(input.content)))
       yield {type:'custom-title',customTitle:title,sessionId};
-    yield {type:role,...(input.role==='system'?{isMeta:true}:{}),uuid,parentUuid,sessionId,cwd,version:verifiedVersions.claude,isSidechain:false,userType:'external',
+    yield {type:role,...(summary ? {isMeta:true,capsuleCompactionContext:true} : input.role==='system' ? {isMeta:true} : {}),uuid,parentUuid,sessionId,cwd,version:verifiedVersions.claude,isSidechain:false,userType:'external',
       timestamp:'2000-01-01T00:00:00.000Z',agentGoImport:1,message};
     parentUuid=uuid;
   }
@@ -49,23 +50,23 @@ export function* claudeFromView(messages:Iterable<RecordValue>,cwd:string,sessio
 }
 
 // A provider signature attests to a particular context. An edited prefix cannot
-// reuse it. Keep readable reasoning in ordinary text, and opaque bytes only in
+// reuse it. Keep reasoning in a supported reasoning block and opaque bytes only in
 // the source archive, including when tool rewriting was explicitly disabled.
-export function* unsignedHandoff(messages:Iterable<RecordValue>,changes:string[]):Generator<RecordValue> {
+export function* unsignedHandoff(messages:Iterable<RecordValue>,changes:string[],targetSupportsReasoning=false):Generator<RecordValue> {
   for (const row of messages) {
     if (row.role!=='assistant' || !Array.isArray(row.content)) {yield row;continue;}
     const copy={...row};
     delete copy.replayState;
-    const content=row.content.map((part:Json)=>{
-      if(!object(part)) return part;
+    const content:Json[]=row.content.flatMap((part:Json):Json[]=>{
+      if(!object(part)) return [part];
       if(part.type==='thinking'){
         changes.push('Removed provider-bound thinking metadata on a cross-harness prefix. The original block remains in the source archive.');
-        return {type:'text',text:part.redacted?'[Opaque provider reasoning retained in the source archive.]':'[Imported reasoning] '+String(part.thinking??'')};
+        return targetSupportsReasoning && !part.redacted ? [{type:'thinking',thinking:String(part.thinking??'')}] : [];
       }
       const value={...part};
       for(const key of ['thinkingSignature','thoughtSignature','textSignature','signature']) delete value[key];
-      return value;
+      return [value];
     });
-    yield {...copy,content};
+    if(content.length)yield {...copy,content};
   }
 }

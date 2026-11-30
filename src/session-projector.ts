@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { boundedJson, rowsFromFile, writeAll } from './session-io.ts';
 import type { CaptureSpool } from './session-spool.ts';
-import { assertDshRestorationFields,inspectDshEvent } from './dsh-admission.ts';
+import { assertDshRestorationFields,dshUserDisposition,inspectDshEvent } from './dsh-admission.ts';
 
 import {PiView, inspectPiEntry, type PiProjection} from './pi-view.ts';
 import { projectionSources } from './projection-sources.ts';
@@ -264,7 +264,9 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
           (reason: string) => replayNotes.add(reason),
           requestContext?.systemPromptUpdate === 'in-history',
         );
-        for (const item of converted.messages.slice(prefix.length)) emit(item);
+        for (const item of converted.messages.slice(prefix.length)) {
+          emit(item.role==='user' ? {...item,...dshUserDisposition(message)} : item);
+        }
         if (message.role === 'assistant') {
           for (const block of message.content)
             if (block.type === 'tool-call') setCall.run(block.id, JSON.stringify(message));

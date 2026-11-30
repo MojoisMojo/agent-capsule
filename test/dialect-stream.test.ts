@@ -34,7 +34,7 @@ function oracle(runtime:string,path:string){
     resolve(import.meta.dir,'dialect-native-oracle.ts'),runtime,path],{encoding:'utf8',maxBuffer:1024*1024}));
 }
 
-test('cross load rewrites native arguments, preserves the source archive and injects a current handoff',()=>{
+test('cross load rewrites native arguments, preserves the source archive and records the handoff outside chat',()=>{
   const f=fixture();
   const messages=[{role:'user',content:'Inspect and continue',timestamp:0},
     call('read',{path:join(f.workspace,'sample.txt'),offset:2,limit:2}),result('two\nthree'),assistant([{type:'text',text:'Checkpoint'}])];
@@ -184,7 +184,7 @@ for(const [from,to] of [['pi','dsh'],['dsh','pi']] as const){
     const checkpoint=save(f.store,{harness:to,runtime:runtime!,session:recovery.session,workspace:recovery.workspace});
     expect(f.store.image(checkpoint.image).harness).toBe(to);
     const image=f.store.image(checkpoint.image);
-    expect(image.view.messages.some(id=>f.store.get(id).toString('utf8').includes('Capsule environment handoff'))).toBe(true);
+    expect(image.view.messages.some(id=>f.store.get(id).toString('utf8').includes('Capsule environment handoff'))).toBe(false);
   },60000);
 }
 

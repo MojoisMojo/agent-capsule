@@ -14,7 +14,8 @@ test('an initialized DSH Desktop workspace lists both sessions and resumes a Cod
     console.info('DSH sidebar grab on 256 MiB project:',{coldPathMs:report.coldPathMs,indexMs:report.grabMs,warmPathMs:report.pathGrabMs});
     expect(report.grabMs).toBeLessThan(200);
     expect(report.liveRegistrationMs).toBeLessThan(1000);
-    expect(result.stdout).toContain('"continuationRequests":2');
+    expect(report.continuationRequests).toBe(6);
+    expect(report.deepSeekMessages).toBe(true);
   }finally{rmSync(dir,{recursive:true,force:true});}
 },65000);
 

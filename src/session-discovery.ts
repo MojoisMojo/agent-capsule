@@ -322,7 +322,7 @@ async function discoverSession(harness: Harness, session: string, workspace: str
           const p = validateCodexRow(row, false);
           if (row.type === 'response_item') {
             projectCodexItem(p,pending,()=>{completed=undefined;});
-            if(p.type==='message'&&p.role==='user')human(fallback,p.content);
+            if(p.type==='message' && p.role==='user' && p.capsuleCompactionContext!==true)human(fallback,p.content);
           }
           if(row.type==='compacted'){
             pending.clear();

@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from './sqlite.ts';
 import type { Image, FileNode, TreeNode } from './types.ts';
+import {validateHiddenUserRows} from './types.ts';
 
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${Array.from(value, canonical).join(',')}]`;
@@ -294,6 +295,7 @@ export class Store {
     if (image.kind !== 'image' || image.version !== 1 || !['pi', 'dsh', 'codex', 'claude'].includes(image.harness)
       || typeof image.cwd !== 'string' || !Array.isArray(image.native) || !image.view
       || !Array.isArray(image.view.messages)) throw new Error('Unsupported image format');
+    validateHiddenUserRows(image.view);
     return image;
   }
 

@@ -17,7 +17,7 @@ test('native Claude call history relocates to each receiving dialect without ret
   expect(translateBuiltinCall('dsh','claude','edit',{file_path:'/project/a',old_string:'old',new_string:'new'}).calls[0].name).toBe('Edit');
 });
 
-test('foreign thinking stays readable without a signature and Claude native tool results require paired call IDs',()=>{
+test('foreign thinking stays out of assistant prose and Claude native tool results require paired call IDs',()=>{
   const changes:string[]=[];
   const incoming:RecordValue[]=[
     {role:'assistant',content:[{type:'thinking',thinking:'fixture reasoning',thinkingSignature:'foreign-signature'},
@@ -28,7 +28,7 @@ test('foreign thinking stays readable without a signature and Claude native tool
   const run=(messages:RecordValue[])=>[...claudeFromView(unsignedHandoff(messages,changes),'/project','8b0207f7-2c97-4092-9a7f-b8b8f64b6c62',changes)];
   const rows=run(incoming);
   expect(rows[1].parentUuid).toBe(rows[0].uuid);
-  expect(JSON.stringify(rows)).toContain('fixture reasoning');
+  expect(JSON.stringify(rows)).not.toContain('fixture reasoning');
   expect(JSON.stringify(rows)).not.toContain('foreign-signature');
   expect(JSON.stringify(rows)).toContain('"type":"tool_result","tool_use_id":"t1"');
   expect(changes.some(line=>line.includes('provider-bound'))).toBe(true);

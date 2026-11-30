@@ -100,7 +100,8 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
       const result=load(store,saved.image,join(root,'next-'+target),target);
       expect(readFileSync(join(result.workspace,'only-linked.txt'),'utf8')).toBe('working tree bytes');
       const native=readFileSync(result.session,'utf8');
-      expect(native).toContain(target==='codex'?'opaque-note':'Lock order verified');
+      if(target==='codex')expect(native).toContain('opaque-note');
+      else expect(native).not.toContain('Lock order verified');
       expect(result.compatibilityWarning?.sourceVersion).toBe(version);
       if(target!=='codex'){
         expect(native).not.toContain('external_codex_apps_open_page');
@@ -165,7 +166,7 @@ test('Desktop human preview skips host blocks and keeps quoted UI examples and m
   projectCodexItem(native,new Map(),row=>view.push(row));
   expect(JSON.stringify(native)).toBe(bytes);
   expect(view.map(row=>row.role)).toEqual(['user']);
-  expect(view[0]!.content).toEqual([agent,human,quoted].map(text=>({type:'text',text})));
+  expect(view[0]!.content).toEqual([human,quoted].map(text=>({type:'text',text})));
   expect([...desktopMessages([{role:'assistant',content:ui}])]).toEqual([]);
   const tool={role:'toolResult',content:ui};
   expect([...desktopMessages([tool])]).toEqual([tool]);
@@ -187,4 +188,27 @@ test('Codex file mentions yield a human title without rewriting the supplied inp
   expect(humanPreview([{type:'input_text',text:listed},{type:'input_text',text:'Review the table.'}])).toBe('Review the table.');
   expect(humanPreview(header+'\n## draft.tex: /papers/draft.tex\n## My request for Codex:\nEdit my abstract.')).toBe('Edit my abstract.');
   expect(humanPreview('Please explain '+header)).toBe('Please explain '+header);
+});
+
+test('outer host packets are removed without swallowing code, project XML, or user answers',async()=>{
+  const {desktopMessages,humanPreview}=await import('../src/desktop-text.ts');
+  const browser='<external_browser_tabs><in-app-browser-context source="ambient-ui-state">tabs</in-app-browser-context></external_browser_tabs>';
+  const reminder='<system-reminder>working directory changed</system-reminder>';
+  const answer='<send_user_message_question_reply>[{"questionItemId":"local","answer":"Use the offline copy."}]</send_user_message_question_reply>';
+  const heading='# AGENTS.md instructions for /paper';
+  expect([...desktopMessages([{role:'user',content:[]}])]).toEqual([]);
+  for(const packet of [browser,reminder,heading,'<ide_selection>lines 1–4</ide_selection>',
+    '<external_codex_apps_open_page>{}</external_codex_apps_open_page>'+browser]){
+    expect([...desktopMessages([{role:'user',content:packet}])]).toEqual([]);
+  }
+  for(const value of ['Use <API_TOKEN> and <repo-root> literally.',
+    'What does '+reminder+' mean?', '<environment_context>Unterminated example',
+    ['```xml',reminder,'```'].join('\n')]){
+    expect(humanPreview(value)).toBe(value);
+  }
+  expect(humanPreview([browser,reminder,answer].join('\n'))).toBe('Use the offline copy.');
+  const reply='The dates agree.';
+  const citation='<oai-mem-citation><citation_entries>notes:1</citation_entries></oai-mem-citation>';
+  expect([...desktopMessages([{role:'assistant',content:reply+'\n'+citation}])]).toEqual([{role:'assistant',content:reply}]);
+  expect([...desktopMessages([{role:'user',content:browser+'\nKeep this.\n'+reminder}])]).toEqual([{role:'user',content:'Keep this.'}]);
 });

@@ -1,4 +1,4 @@
-import {hostEnvelopeOnly} from './desktop-text.ts';
+import {desktopMessages} from './desktop-text.ts';
 import {projectClaudeMessage} from './claude-checkpoint.ts';
 import {claudeFromView} from './claude-import.ts';
 import {codexExitIndex,foldResult,resultOutputBytes} from './fold-tool-result.ts';
@@ -141,8 +141,8 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
   let turn=0,keep=false,terminal=false,folded=0;
   const pending=new Map<string,RecordValue>();
   const complete=()=>{if(keep&&(!terminal||pending.size))throw new Error('Selected turn is not a closed user/assistant/tool checkpoint');};
-  for(const row of input) {
-    if(row.role==='system' || row.role==='user' && hostEnvelopeOnly(row.content))continue;
+  for(const row of desktopMessages(input)) {
+    if(row.role==='system')continue;
     if(row.role==='user'){
       complete();turn++;terminal=false;
       keep=!ranges.length||ranges.some(({first,last})=>turn>=first&&turn<=last);

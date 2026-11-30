@@ -26,7 +26,7 @@ import { Store, type load, type Harness, type RecordValue, type Json } from '../
 import type { CaptureRecords } from '../../src/image.ts';
 import {recoveredRows} from './recovered-rows.ts';
 import {boundedJson} from '../../src/session-io.ts';
-import {inspectDshEvent} from '../../src/dsh-admission.ts';
+import {dshUserDisposition,inspectDshEvent} from '../../src/dsh-admission.ts';
 import type {NativeExtension} from '../../src/harness-compatibility.ts';
 import {foldMigrationState} from '../../src/migration-state.ts';
 
@@ -153,7 +153,9 @@ async function capture(ctx: Context, agent: Agent, signal: AbortSignal): Promise
       } else if (message.role==='system') prefix=[dummy];
       const context=toPiContext({...options,messages:[...prefix,message]},undefined,
         reason=>replayNotes.add(reason),supportsUpdates);
-      for (const item of context.messages.slice(prefix.length)) yield item as unknown as Json;
+      for (const item of context.messages.slice(prefix.length)){
+        yield (item.role==='user' ? {...item,...dshUserDisposition(message)} : item) as unknown as Json;
+      }
       if (message.role==='assistant') for (const block of message.content) {
         if (block.type==='tool-call') pending.set(block.id,message);
       }

@@ -44,10 +44,26 @@ export interface Image {
   git?: string;
   policy?: string;
   native: string[];
-  view: { header: string; messages: string[]; model: string };
+  view: { header: string; messages: string[]; model: string; hiddenUserRows?: number[]; summaryRows?: number[] };
   parent?: string;
   branch?: string;
   leafId?: string;
   redactions: { count: number; excluded: string[]; skippedExternalSymlinks?:string[] };
   notes: string[];
+}
+
+// Positions address the ordered prompt view. Older v1 images omit this field.
+export function validateHiddenUserRows(view:Image['view']):void {
+  const assigned=new Set<number>();
+  for(const rows of [view.hiddenUserRows,view.summaryRows]){
+    if(rows===undefined)continue;
+    if(!Array.isArray(rows))throw new Error('Invalid view positions');
+    let previous=-1;
+    for(const index of rows){
+      if(!Number.isSafeInteger(index) || index<=previous || index>=view.messages.length || assigned.has(index))
+        throw new Error('Invalid view positions');
+      previous=index;
+      assigned.add(index);
+    }
+  }
 }

@@ -52,7 +52,7 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
     toolMap:[],unavailableMedia:[],...(options.state?{state:options.state}:{}),
   } : undefined;
   const rewriting = crossHarness && options.rewriteBuiltins !== false;
-  const unsigned=crossHarness && (target==='claude'||options.sourceHarness==='claude') ? unsignedHandoff(sourceMessages,changes) : sourceMessages;
+  const unsigned=crossHarness && (target==='claude'||options.sourceHarness==='claude') ? unsignedHandoff(sourceMessages,changes,target!=='claude') : sourceMessages;
   const visible=crossHarness?desktopMessages(unsigned):unsigned;
   const projected = options.sourceHarness==='codex'?groupCodexCalls(visible):visible;
   const input = rewriting ? rewriteToolMessages(projected,options.sourceHarness!,target,cwd,changes,{...options,handoff}) : projected;
@@ -63,10 +63,9 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
   const messages = (function* (): Generator<RecordValue> {
     yield* messagesOf(header,sequenced,target);
     if (handoff) {
-      const notice = handoffNotice(handoff);
-      // Host prompt assembly can replace system-owned nodes. A labelled durable
-      // assistant context entry survives that rebuild and remains a save checkpoint.
-      yield {role:'assistant',content:[{type:'text',text:notice}],timestamp:0,stopReason:'stop'};
+      // Keep deployment and dialect diagnostics in recovery.json. The target
+      // host advertises its current tools when it builds the next request.
+      handoffNotice(handoff);
       changes.push(`Environment handoff recorded ${handoff.sourceHarness}->${handoff.targetHarness} in ${cwd}.`);
       if (!handoff.rewriteBuiltins) changes.push('Built-in tool dialect rewriting explicitly disabled for debugging.');
     }
@@ -87,9 +86,11 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
         Object.assign(next, { usage: message.usage ?? emptyUsage, stopReason: message.stopReason ?? 'stop', api: message.api ?? 'openai-completions', provider: message.provider ?? model.provider ?? 'import', model: message.model ?? model.modelId ?? model.model ?? 'import' });
       }
       const id = identity([sessionId, index++]);
-      yield { type: 'message', id, parentId, timestamp: stamp, message: next };
+      const summary=message.role==='user' && message.capsuleCompactionContext===true;
+      if(summary) yield {type:'custom_message',id,parentId,timestamp:stamp,customType:'capsule.compaction-summary',display:false,content};
+      else yield { type: 'message', id, parentId, timestamp: stamp, message: next };
       parentId = id;
-      if(crossHarness && !name && message.role==='user' && (name=sessionTitle(message.content))){
+      if(crossHarness && !summary && !name && message.role==='user' && (name=sessionTitle(message.content))){
         const infoId=identity([sessionId,'name']);
         yield {type:'session_info',id:infoId,parentId,timestamp:stamp,name};
         parentId=infoId;
@@ -107,25 +108,45 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
   const event = (type: string, data: RecordValue, surface = false) => {
     return { type, seq: seq++, time: options.desktopImportTime ? Date.parse(stamp) : 0, data, ...(surface ? { surfaceOp: 'append' } : {}) };
   };
-  yield event('turn/start', { turn: 1 });
+  let turn = 1;
+  let sawAssistant = false;
+  yield event('turn/start', { turn });
   let step = 1;
   let stepOpen = false;
   const pendingCalls = new Set<Json>();
   function* closeStep(): Generator<RecordValue> {
-    yield event('step/end', { turn: 1, step });
+    yield event('step/end', { turn, step });
     step++;
     stepOpen = false;
   };
   let index = 0;
+  let foreignUpdates = 0;
   for (const message of messages) {
+    // A system/message is a DSH-owned full prompt snapshot. Mid-dialogue
+    // developer instructions from another harness are not revisions of that
+    // prompt. Keep them in the source archive and reserve one head slot for
+    // DSH to reconcile when its own model, tools or environment change.
+    if (crossHarness && index > 0 && message.role === 'system') {
+      foreignUpdates++;
+      continue;
+    }
+    if (message.role === 'user' && message.capsuleCompactionContext!==true && sawAssistant) {
+      if (pendingCalls.size) throw new Error('User input interrupted an unresolved historical tool call');
+      if (stepOpen) yield* closeStep();
+      yield event('turn/end', {turn, reason:{kind:'completed'}});
+      turn++;
+      step=1;
+      sawAssistant=false;
+      yield event('turn/start', {turn});
+    }
     if (!stepOpen) {
-      yield event('step/start', { turn: 1, step });
+      yield event('step/start', { turn, step });
       stepOpen = true;
     }
     if (index === 0 && crossHarness && message.role !== 'system') {
       // DSH installs its current prompt by replacing the first system surface
       // node. Without an initial slot it appends after the imported dialogue.
-      yield event('system/message', {turn: 1, step, message: {
+      yield event('system/message', {turn, step, message: {
         id: identity([sessionId, 'target-system']), role: 'system', source: {kind: 'system-prompt'}, content: [],
       }}, true);
     }
@@ -135,10 +156,11 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
       const sections = message.sections as RecordValue | undefined;
       if (sections) content = [...content, ...Object.values(sections).filter((value): value is string => typeof value === 'string').map(text => ({ type: 'text', text }))];
       // Tool declarations are kept in the image; the target registry supplies executable tools.
-      if (content.length || index===1) yield event('system/message', { turn: 1, step, message: { id, role: 'system', source: { kind: 'system-prompt' }, content } }, true);
+      if (content.length || index===1) yield event('system/message', { turn, step, message: { id, role: 'system', source: { kind: 'system-prompt' }, content } }, true);
     } else if (message.role === 'user') {
-      yield event('user/message', { id, role: 'user', source: { kind: 'user' }, content }, true);
+      yield event('user/message', { id, role: 'user', source: { kind: message.capsuleCompactionContext===true?'capsule.compaction-summary':'user' }, content }, true);
     } else if (message.role === 'assistant') {
+      sawAssistant=true;
       const source: RecordValue = {
         kind: 'model', provider: message.provider ?? model.provider ?? 'import',
         model: message.model ?? model.modelId ?? model.model ?? 'import',
@@ -151,25 +173,26 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
         if (block.type === 'toolCall') return { type: 'tool-call', id: block.id, name: block.name, arguments: JSON.stringify(block.arguments) };
         throw new Error(`Unsupported assistant block ${block.type}`);
       });
-      yield event('assistant/message', { turn: 1, step, stream: [], message: { id, role: 'assistant', source, content } }, true);
+      yield event('assistant/message', { turn, step, stream: [], message: { id, role: 'assistant', source, content } }, true);
       for (const block of content.filter(block => block.type === 'tool-call')) {
         pendingCalls.add(block.id);
-        yield event('tool/call', { turn: 1, step, callId: block.id, name: block.name, arguments: block.arguments });
+        yield event('tool/call', { turn, step, callId: block.id, name: block.name, arguments: block.arguments });
       }
       if (pendingCalls.size === 0) yield* closeStep();
     } else if (message.role === 'toolResult') {
       if (!pendingCalls.delete(message.toolCallId)) throw new Error('Tool result has no matching historical call');
-      yield event('tool/result', { turn: 1, step, message: { id, role: 'tool', source: { kind: 'tool', callId: message.toolCallId }, toolCallId: message.toolCallId, isError: message.isError, content } }, true);
+      yield event('tool/result', { turn, step, message: { id, role: 'tool', source: { kind: 'tool', callId: message.toolCallId }, toolCallId: message.toolCallId, isError: message.isError, content } }, true);
       if (pendingCalls.size === 0) yield* closeStep();
     } else throw new Error(`Unsupported message role ${message.role}`);
   }
+  if (foreignUpdates) changes.push(`Retained ${foreignUpdates} source prompt updates in the source archive. DSH owns the receiving prompt history.`);
   if (pendingCalls.size) throw new Error('Historical tool calls remain unresolved');
   if (stepOpen) yield* closeStep();
   if (options.state?.todos !== null && options.state?.todos !== undefined) {
     yield event('todo/write',{todos:options.state.todos as unknown as Json});
     changes.push('Current checkpoint todo state restored as a native DSH todo/write event.');
   }
-  yield event('turn/end', { turn: 1, reason: { kind: 'completed' } });
+  yield event('turn/end', { turn, reason: { kind: 'completed' } });
   changes.push('Pi tool-call argument objects encoded as DSH JSON strings.',
     'Thinking text retained as reasoning blocks; available Pi native metadata projected into the DSH pi-ai v2 replay envelope for target-adapter validation.');
   return;

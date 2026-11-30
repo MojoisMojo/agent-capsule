@@ -75,7 +75,7 @@ test('Codex literal heredoc envelopes honor native grammar, source-specific envi
     const scoped=translateBuiltinCall('codex',target,'apply_patch',{input:body.replace('*** Add File:', '*** Environment ID: fixture-remote\n*** Add File:')});
     expect(scoped.category).toBe('unmappable');expect(scoped.calls).toEqual([]);
     expect(scoped.audit.join(' ')).toContain('environment ID');
-    expect(scoped.visibleText).toContain('fixture-remote');
+    expect(scoped.visibleText).toBeUndefined();
   }
 });
 
@@ -163,8 +163,7 @@ test('overlapping Codex call batches reach Pi and DSH as one assistant followed 
       rows.filter(row=>row.type==='assistant/message'||row.type==='tool/result').map(row=>(row.data as any).message);
     const [assistant,...following]=messages;
     expect(assistant.content.map((b:any)=>b.id)).toEqual(['a','b','c']);
-    expect(following.slice(0,3).map(row=>row.toolCallId)).toEqual(['b','a','c']);
-    expect(following[3].role).toBe('assistant');
+    expect(following.map(row=>row.toolCallId)).toEqual(['b','a','c']);
   }
 });
 
@@ -177,8 +176,8 @@ test('a source-only result inside a mixed parallel group never interrupts target
   const rows=[...convertSessionRows({},[assistant,result('host'),result('keep')],{},'pi','/tmp/work','demo',[],{sourceHarness:'codex'})];
   const messages=rows.filter(row=>row.type==='message').map(row=>row.message as any);
   expect(messages.slice(0,2).map(row=>row.role)).toEqual(['assistant','toolResult']);
-  expect(messages[1].toolCallId).toBe('keep');
-  expect(JSON.stringify(messages[0])).toContain('Historical write_stdin result');
+  expect(messages.slice(1,3).map(row=>row.toolCallId)).toEqual(['host','keep']);
+  expect(messages[0].content.map((b:RecordValue)=>[b.type,b.name])).toEqual([['toolCall','bash'],['toolCall','write_stdin']]);
 });
 
 test('Codex bootstraps captured Pi skills into its native root and preserves the receiver override',async()=>{

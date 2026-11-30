@@ -1,9 +1,10 @@
+import {desktopMessages} from './desktop-text.ts';
 import type {CallerCapture} from './caller-checkpoint.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
 import {claudeProjectDirectory,rewriteClaudeArchive} from './claude-transcript.ts';
-import {validateClaudeRow} from './claude-checkpoint.ts';
+import {claudeVisibility,validateClaudeRow} from './claude-checkpoint.ts';
 import {codexId,codexSessionPath,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
@@ -102,7 +103,10 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
         spoolContextFile(options.view, headerPath, messagesPath);
         header = JSON.parse(readFileSync(headerPath, 'utf8'));
         messages = rowsFromFile(messagesPath);
-        if (claudeMetadata) header.agentGoClaude=claudeMetadata;
+        if (claudeMetadata) {
+          const {hiddenTextBlocks,summaryTextBlocks,...metadata}=claudeMetadata;
+          header.agentGoClaude=metadata;
+        }
       }
       // Self-capture adapted an immutable staged prefix. The host can append
       // telemetry to the original transcript while its workspace is saved.
@@ -352,9 +356,18 @@ function writeSessionPlane(store: Store, capture: CaptureRecords, options: Captu
   // Prompt sections and tool-schema properties have meaningful insertion order.
   const putView = (value: Json) => store.put(Buffer.from(JSON.stringify(value)));
   const viewMessages: string[] = [];
+  const hiddenUserRows:number[]=[];
+  const summaryRows:number[]=[];
   const provenance = new ToolProvenanceCollector(capture.harness,cleanHeader.value as RecordValue);
   for (const message of capture.messages) {
-    const clean = scrubJson(message);
+    let input=message;
+    if(input && typeof input==='object' && !Array.isArray(input) && input.role==='user' &&
+      (input.capsuleHostContext===true || input.capsuleCompactionContext===true)){
+      (input.capsuleCompactionContext===true ? summaryRows : hiddenUserRows).push(viewMessages.length);
+      const {capsuleHostContext,capsuleCompactionContext,...wire}=input;
+      input=wire;
+    }
+    const clean = scrubJson(input);
     redactions += clean.count;
     provenance.visit(clean.value);
     viewMessages.push(putView(clean.value));
@@ -364,7 +377,8 @@ function writeSessionPlane(store: Store, capture: CaptureRecords, options: Captu
   if (dialect !== undefined) header.agentGoToolDialect = dialect;
   return {harness:capture.harness,harnessVersion:capture.harnessVersion,notes:capture.notes,leafId:capture.leafId,
     ...(capture.nativeExtensions ? {nativeExtensions:capture.nativeExtensions} : {}),
-    native,view:{header:putView(cleanHeader.value),messages:viewMessages,model:putView(cleanModel.value)},redactions};
+    native,view:{header:putView(cleanHeader.value),messages:viewMessages,...(hiddenUserRows.length ? {hiddenUserRows} : {}),
+      ...(summaryRows.length ? {summaryRows} : {}),model:putView(cleanModel.value)},redactions};
 }
 
 export function fork(store: Store, imageOrRef: string, ref?: string) {
@@ -462,9 +476,24 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     mappings.push([claude.config,desktop?.home ?? join(into,'state','claude')]);
   const head = relocate(sourceHead, mappings) as RecordValue;
   const sourceHome = environment?.version===1&&typeof environment.home==='string'?environment.home:undefined;
-  const messages = function* (): Generator<RecordValue> {
-    for (const message of image.view.messages) yield relocate(store.json<Json>(message), mappings) as RecordValue;
-  };
+  const crossHarness = harness !== image.harness;
+  const hiddenRows=new Set(crossHarness ? image.view.hiddenUserRows : []);
+  const summaries=new Set(crossHarness ? image.view.summaryRows : []);
+  function* storedMessages(){
+    for(const [index,id] of image.view.messages.entries()){
+      const message=store.json<RecordValue>(id);
+      if(hiddenRows.has(index)){
+        if(message.role!=='user')throw new Error('Hidden view position is not a user message');
+        continue;
+      }
+      const relocated=relocate(message,mappings) as RecordValue;
+      if(summaries.has(index)){
+        if(message.role!=='user')throw new Error('Summary view position is not a user message');
+        relocated.capsuleCompactionContext=true;
+      }
+      yield relocated;
+    }
+  }
   const model = store.json<RecordValue>(image.view.model);
   const platform = platformTransition(image.platform);
   const changes: string[] = platform.notice ? [platform.notice] : [];
@@ -499,6 +528,12 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       yield relocate(row, mappings) as RecordValue;
     }
   };
+  const claudeDisplay=crossHarness && image.harness==='claude' ? claudeVisibility(nativeRows,storedMessages,sourceHead) : undefined;
+  const messages=()=>{
+    const rows=storedMessages();
+    if(!crossHarness)return rows;
+    return desktopMessages(claudeDisplay?claudeDisplay(rows):rows);
+  };
   const probe = nativeRows();
   let nativeHeader: RecordValue;
   try {
@@ -511,7 +546,6 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const sourceId = String(image.harness === 'codex' ? (nativeHeader.payload as RecordValue).id : image.harness==='claude' ? nativeHeader.sessionId : nativeHeader.id);
   const requestedId = desktop?.sessionId ?? (attached ? randomUUID() : image.branch ?? sourceId);
   const sessionId = harness === 'codex' || harness === 'claude' ? codexId(requestedId) : requestedId;
-  const crossHarness = harness !== image.harness;
   const state = !crossHarness ? undefined : image.harness==='claude' ? claudeTodoState(messages(),nativeRows) : foldMigrationState(nativeRows,image.harness,image.leafId);
   const handoff: ToolHandoff | undefined = crossHarness ? {
     version:1,sourceHarness:image.harness,targetHarness:harness,workspace:cwd,
@@ -613,7 +647,8 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
     const rows = restoredRows();
-    writeJsonRows(stagedSession, platform.notice && !crossHarness && harness!=='claude' ? appendPlatformNotice(rows, platform.notice, harness, id, model) : rows);
+    const receiverContext=(platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness);
+    writeJsonRows(stagedSession,receiverContext ? appendPlatformNotice(rows,platform.notice,harness,id,state?.todos) : rows);
     const view = openSync(join(staging, 'view.json'), 'wx', 0o600);
     try {
       const prefix = JSON.stringify(head);

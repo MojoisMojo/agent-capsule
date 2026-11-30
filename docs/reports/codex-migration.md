@@ -1,6 +1,6 @@
 # Moving an official Codex CLI session
 
-Agent Go reads a completed Codex rollout, captures the workspace and writes a resumable session under an isolated receiver-owned Codex home. A same-harness restore retains the upstream event stream. Pi and DeepSeek Harness imports construct target-native events from the effective conversation. Save, load and conversion complete locally.
+Capsule reads a completed Codex rollout, captures the workspace and writes a resumable session under an isolated receiver-owned Codex home. A same-harness restore retains the upstream event stream. Pi and DeepSeek Harness imports construct target-native events from the effective conversation. Save, load and conversion complete locally.
 
 ## Runtime and source
 
@@ -21,7 +21,7 @@ Capsule admits structurally compatible Codex `0.x.y` rollouts, including dotted 
 | Desktop record | How Capsule restores it |
 | --- | --- |
 | `additional_tools`, `configuration_update`, thread settings, token usage and world-state snapshots | Preserve the native record. The receiving harness supplies its tool registry and settings. |
-| `agent_message` and `reasoning` | Project readable text. Label inter-agent messages with the author and recipient. Keep encrypted blocks in native history. |
+| `agent_message` and `reasoning` | Keep inter-agent deliveries and encrypted blocks in native history. Carry readable reasoning in a reasoning block when the receiver supports it. |
 | Provider `response_item.compaction` | Retain the opaque provider token. A rollout `compacted` record establishes the replacement-history boundary. |
 | `session_meta.cwd` and `runtime_workspace_roots` | Search the Git worktree family and declared project roots. If only the declared project matches, capture that project and bind the restored Codex working directory to it. |
 
@@ -35,11 +35,19 @@ A rollout normally lives in `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>
 - `turn_context` records durable settings, including model, cwd and permission context. `event_msg` contains UI and turn-lifecycle events. The capture checks for unmatched calls and open turns at end of input.
 - A `compacted` record with `replacement_history` resets the effective projected conversation. The native stream retains both sides of the boundary. A legacy readable summary can start the projected context when the replacement list is absent. An opaque replacement barrier or broken tool pair raises a named error before ref publication. [Rollout types](https://github.com/openai/codex/blob/4daceea869704f9f35e0a3949fc34711ef978a4e/codex-rs/protocol/src/protocol.rs)
 
-Each Responses item carries one invocation. For Chat-style targets Agent Go groups overlapping invocations in one assistant message, waits for all corresponding results, and spools early results to disk. A call arriving between two results stays in its open group. The grouping pass also handles source-only tools that become readable notes in the target history.
+Each Responses item carries one invocation. For Chat-style targets Capsule groups overlapping invocations in one assistant message, waits for all corresponding results, and spools early results to disk. A call arriving between two results stays in its open group. Source-only calls keep a paired historical tool record. Its compact result refers to the source archive.
 
-The adapter reads JSONL by bounded record, writes spool files and retains outstanding call IDs until their results arrive. Same-harness restore preserves native record order and rewrites captured workspace and Codex-home references, including XML environment messages. An explicit fork receives a new UUID. A foreign-harness import encodes developer, user, assistant and tool messages into Responses items and appends a target-tool handoff. Provider-specific reasoning metadata remains in the source archive. [Rollout adapter](../../src/codex-rollout.ts) · [Tool dialect contracts](../BUILTIN-TOOL-DIALECTS.md)
+The adapter reads JSONL by bounded record, writes spool files and retains outstanding call IDs until their results arrive. Same-harness restore preserves native record order and rewrites captured workspace and Codex-home references, including XML environment messages. An explicit fork receives a new UUID. A foreign-harness import encodes developer, user, assistant and tool messages into Responses items and records tool-dialect changes in the recovery receipt. Provider-specific reasoning metadata remains in the source archive. [Rollout adapter](../../src/codex-rollout.ts) · [Tool dialect contracts](../BUILTIN-TOOL-DIALECTS.md)
 
 Codex discovers project instructions while assembling the next request. The native probe creates a Git workspace with a project-local `AGENTS.md` and checks its exact instruction in the HTTP request. It then resumes the relocated UUID by using the generated home, the restored workspace and the same receiver-controlled provider settings. [Native probe](../../benchmark/probes/codex-equivalence.ts)
+
+### What appears in Desktop Chat
+
+A Codex rollout stores human input, environment messages and inter-agent traffic. Capsule keeps that source history under the image’s normal credential-redaction policy. On a cross-harness restore it removes complete Desktop context packets from the receiving conversation. File mentions yield the accompanying question or an `@filename`. User answers from the Desktop question dialog survive. A quoted example, fenced XML or a project placeholder such as `<API_TOKEN>` stays in the conversation. Historical tool calls and results occupy native tool nodes. The recovery receipt holds the environment handoff and tool map. [Text projection](../../src/desktop-text.ts) · [Shell trace parser](../../src/codex-shell-trace.ts)
+
+A closed DSH v4 log can still contain a history that its provider cannot serialize. At DSH commit `39163dd`, `packages/llm/llm-deepseek/src/serialize.ts` buffers in-history system changes until the next assistant response or the end of the request. Its guard at line 87 requires the last emitted wire message to have role `user`, which also carries tool results. A Codex developer instruction between an assistant response and a tool invocation previously became a DSH system update in precisely that position. Capsule now reserves the initial system-prompt slot for DSH, closes turns at genuine user boundaries and lets DSH apply subsequent prompt updates. Foreign mid-dialogue prompt changes remain available in the source archive.
+
+The regression imports a synthetic Desktop rollout through the real plugin into an initialized workspace. It reads DSH Chat’s own user and assistant projections, resumes the session, changes prompt sections and models, then checks the native tool’s file write. The pinned DeepSeek adapter sends real Messages requests to a scripted loopback endpoint. The test also submits an invalid history to that encoder and verifies its original error. [Desktop integration](../../test/desktop-pool-runner.ts) · [Provider and Chat assertions](../../test/deepseek-messages-host.ts)
 
 ## Capture and resume
 

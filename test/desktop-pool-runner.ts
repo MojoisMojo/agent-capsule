@@ -1,4 +1,5 @@
 // Run by desktop-pool.test.ts under SRT with the pinned DSH tsconfig.
+import {installMessages,messagesReply,model,provider,verifyComplexResume,writeComplexRollout} from './deepseek-messages-host.ts';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
@@ -61,15 +62,14 @@ const pluginFile=createRequire(loadedProfile.patchPath).resolve(configuredEntry.
 const requests:any[]=[];
 const server=Bun.serve({hostname:'127.0.0.1',port:0,async fetch(request){
   const payload=await request.json();requests.push(payload);
-  const first=requests.length===1;
-  const delta=first?{role:'assistant',tool_calls:[{index:0,id:'finish',type:'function',function:{name:'write',arguments:JSON.stringify({file_path:'continued.txt',content:'continued'})}}]}:{role:'assistant',content:'Done.'};
-  const chunk=(delta:object,reason:string|null)=>'data: '+JSON.stringify({id:'reply',object:'chat.completion.chunk',created:1,model:'paper-model',choices:[{index:0,delta,finish_reason:reason}]})+'\n\n';
-  return new Response(chunk(delta,null)+chunk({},first?'tool_calls':'stop')+'data: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+  assert.equal(new URL(request.url).pathname,'/v1/messages');
+  return messagesReply(payload);
 }});
 const stateRoot=join(dh,'sessions');
 const rt=await createNativeRuntime({harness:'dsh',runtime,cwd:project,resources:join(root,'resources'),stateRoot,compression:'zstd',modelId:'paper-model',
   providerURL:'http://127.0.0.1:'+server.port,configureDsh:async ctx=>{
     async function plugin(file:string,options?:any){const m=await source(file);await ctx.plugin(m.default??m,options);}
+    await installMessages(ctx,source,'http://127.0.0.1:'+server.port);
     await plugin('packages/storage/storage/src/index.ts');
     await plugin('packages/storage/storage-json/src/index.ts',{root:join(dh,'storages')});
     await plugin('packages/storage/storage-domain/src/index.ts',{backend:'json'});
@@ -78,7 +78,7 @@ const rt=await createNativeRuntime({harness:'dsh',runtime,cwd:project,resources:
     await plugin('packages/api/remote-access/src/index.ts');
     await plugin('packages/api/workspace-controller/src/index.ts',{documentsDirectory:project});
     await plugin('packages/interaction/commands/src/index.ts');
-    await plugin('packages/core/agent-default-model/src/index.ts',{provider:'native-benchmark',model:'paper-model'});
+    await plugin('packages/core/agent-default-model/src/index.ts',{provider,model});
     await plugin('packages/client/connection/src/index.ts');
     await plugin('packages/attachment/attachment-local/src/index.ts');
     await plugin('packages/client/file-upload/src/index.ts');
@@ -130,7 +130,7 @@ try{
   assert.equal(client.resolveTarget(id),id);
   const sidebar=added.find(row=>row.sessionId===id);
   assert(sidebar && !sidebar.blank && JSON.stringify(sidebar.projections).includes('Polish the manuscript'),JSON.stringify(sidebar));
-  assert.equal(reg.provider,'native-benchmark');assert.equal(reg.model,'paper-model');
+  assert.equal(reg.provider,provider);assert.equal(reg.model,model);
   assert.equal(requests.length,0);
   assert.equal(readFileSync(join(project,'paper.tex'),'utf8'),'Original manuscript.\n');
   const items=await ctx.sessionPersistence.list();assert(items.some((x:any)=>x.header.id===old));
@@ -146,7 +146,7 @@ try{
   assert(events.some((e:any)=>e.type==='session/title'&&e.data.title==='Polish the manuscript'));
   assert(!JSON.stringify(events).includes('<external_codex_apps_open_page>'));
   assert(events.some((e:any)=>e.type==='tool/call'&&e.data.name==='bash'));
-  assert(events.some((e:any)=>e.type==='request/header'&&e.data.header.config.model==='paper-model'));
+  assert(events.some((e:any)=>e.type==='request/header'&&e.data.header.config.model===model));
   assert(!recovery.changes.join('\n').includes('Source registration is unavailable'));
   const agent=await ctx.agents.resume({resumeSessionId:id});
   try{
@@ -154,9 +154,9 @@ try{
     agent.agent.followup(llm.createUserMessage({content:[{type:'text',text:'Continue editing.'}],source:{kind:'user'}}));
     await agent.agent.whenIdle();
     assert.equal(requests.length,2,JSON.stringify(agent.agent.session.snapshotEvents().at(-1)));
-    assert.equal(requests[0].model,'paper-model');
+    assert.equal(requests[0].model,model);
     assert(JSON.stringify(requests[0].messages).includes('The introduction is ready.'));
-    assert(requests[0].tools.some((t:any)=>t.function.name==='write'));
+    assert(requests[0].tools.some((t:any)=>t.name==='write'));
     assert.equal(readFileSync(join(project,'continued.txt'),'utf8'),'continued');
   }finally{await agent.dispose();}
   const bad='session-33333333-3333-4333-8333-333333333333';
@@ -274,5 +274,12 @@ try{
 
   }finally{await shareAgent.dispose();}
   assert.equal(requests.length,2);
-  console.log(JSON.stringify({coldPathMs,grabMs,pathGrabMs,liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,migrationRequests:0}));
+  const complex=join(root,'desktop-console');
+  const answer=writeComplexRollout(logs,complex);
+  const offset=added.length;
+  await chat('/cap grab '+JSON.stringify(complex));
+  const item=added.slice(offset).find(s=>s.cwd===complex);assert(item);
+  assert.equal(requests.length,2,'migration must be offline');
+  await verifyComplexResume(ctx,item.sessionId,source,complex,requests,answer);
+  console.log(JSON.stringify({coldPathMs,grabMs,pathGrabMs,liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,deepSeekMessages:true,migrationRequests:0}));
 }finally{await rt.dispose();server.stop(true);}

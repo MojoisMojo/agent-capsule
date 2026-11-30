@@ -118,11 +118,11 @@ function checkPayload(snapshot:any){
   for(let branch=0;branch<5;branch++)if(branch!==job.branchIndex){
     assert(!messages.some((text:string)=>text.includes(`Complete CLOSURE-5 repair for branch ${branch}`)),'Another branch Todo leaked into first payload');
   }
-  let handoffVisible:boolean|null=null;
   if(job.recovery.handoff){
-    const handoff=messages.find((text:string)=>text.includes('[Capsule environment handoff'));
-    assert(handoff?.includes(JSON.stringify(todos(job.branchIndex))),'Persistent handoff Todo missing from the real first payload');
-    handoffVisible=true;
+    assert.deepEqual(job.recovery.handoff.state.todos,todos(job.branchIndex),'Checkpoint state missing from the recovery receipt');
+    assert(messages.some((text:string)=>text.includes('Current checkpoint tasks: '+JSON.stringify(todos(job.branchIndex)))),
+      'Receiving host has no task context independent of the historical assistant checkpoint');
+    assert(!messages.some((text:string)=>text.includes('[Capsule environment handoff]')),'Harness audit leaked into the payload');
   }
   const advertised=(firstPayload.tools??[]).map((tool:any)=>(tool.function??tool).name).sort();
   const current=snapshot.tools.map((tool:any)=>tool.name).sort();
@@ -131,7 +131,7 @@ function checkPayload(snapshot:any){
   const reader=(firstPayload.tools??[]).map((tool:any)=>tool.function??tool).find((tool:any)=>tool.name==='read');
   assert(reader.parameters.properties[harness==='pi'?'path':'file_path'],'Reader uses the wrong native dialect');
   assert(!reader.parameters.properties[harness==='pi'?'file_path':'path'],'Source reader schema replaced target reader');
-  return {todoModelVisible:true,handoffModelVisible:handoffVisible,targetCatalogExact:true,targetTools:advertised};
+  return {todoModelVisible:true,handoffReceiptVerified:job.recovery.handoff?true:null,targetCatalogExact:true,targetTools:advertised};
 }
 function catalog(skills:any[]){return skills.map(skill=>({name:skill.name,path:skill.filePath??skill.path,source:skill.sourceInfo?.scope??skill.source}));}
 async function assertSkills(){

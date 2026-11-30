@@ -36,6 +36,16 @@ export interface PiProjection {
   getSystemMessageText(message:any):string;
 }
 
+// Keep UI disposition alongside the unmodified provider projection. Hidden
+// extension messages and semantic compaction summaries have different roles
+// when another harness reconstructs the user's conversation.
+export function piUserDisposition(source:{role:string;display?:boolean;customType?:string}) {
+  if (source.role==='compactionSummary' || source.role==='branchSummary' ||
+      (source.role==='custom' && source.customType==='capsule.compaction-summary')) return {capsuleCompactionContext:true};
+  if (source.role==='custom' && !source.display) return {capsuleHostContext:true};
+  return {};
+}
+
 export class PiView {
   private system:any;
   private lastConversation:any;
@@ -53,15 +63,16 @@ export class PiView {
   }
 
   project(entry:any, edit?:any) {
-    const projected=this.api.projectContextEntry(entry,edit);
-    for (const message of projected)
-      if (['user','assistant','toolResult'].includes(message.role)) this.lastConversation=message;
-    for (const message of this.api.convertToLlm(projected)) {
-      if (message.role==='system') {
-        this.system=this.api.getCurrentSystemMessage(this.system ? [this.system,message] : [message]);
-        if (this.system) boundedJson(this.system,'Current system state');
+    for (const original of this.api.projectContextEntry(entry,edit)) {
+      if (['user','assistant','toolResult'].includes(original.role)) this.lastConversation=original;
+      // convertToLlm maps or drops a single message at a time at the pinned revision.
+      for (const message of this.api.convertToLlm([original])) {
+        if (message.role==='system') {
+          this.system=this.api.getCurrentSystemMessage(this.system ? [this.system,message] : [message]);
+          if (this.system) boundedJson(this.system,'Current system state');
+        }
+        this.emit(message.role==='user'?{...message,...piUserDisposition(original)}:message);
       }
-      this.emit(message);
     }
   }
 

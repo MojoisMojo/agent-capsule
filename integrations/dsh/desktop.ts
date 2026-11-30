@@ -50,18 +50,20 @@ async function registerDesktopTranscript(ctx:Context,request:DshDirectRequest):P
     if(!selection.provider||!selection.model)throw new Error('Select a valid Desktop provider and model');
     // Source replay envelopes carry provider-specific signatures. The receiver
     // cannot use them to resume a request on its own model route.
-    let title='',lastTurn=0;
+    let title='';
     for await(const batch of eventBatches(events))for(const event of batch){
       if(!title && event.type==='user/message' && event.data.source.kind==='user')title=sessionTitle(event.data.content);
-      if(event.type==='turn/start')lastTurn=event.data.turn;
       if(event.type==='assistant/message')events[event.seq]={...event,data:{...event.data,message:{...event.data.message,source:{kind:'model',...selection}}}};
     }
     const time=header.createdAt;
     const append=(type:string,data:unknown)=>events.push({type,seq:events.length,time,data} as SessionEvent);
-    const turn=lastTurn+1;
-    append('turn/start',{turn});append('step/start',{turn,step:1});
+    // The native scanner admits request/header inside an open turn. Bind the
+    // receiver's selection to the last real turn, without fabricating a user
+    // exchange. Only the closing marker changes sequence number.
+    const end=events.pop();
+    if(end?.type!=='turn/end')throw new Error('Imported conversation must end at a completed turn');
     append('request/header',{reason:'initial',header:{config:selection}});
-    append('step/end',{turn,step:1});append('turn/end',{turn,reason:{kind:'completed'}});
+    events.push({...end,seq:events.length} as SessionEvent);
     append('session/title',{title:title||'Imported conversation',messageSeqs:[],source:{kind:'user'}});
   }
   // Re-run the physical codec before create(), which can make a session visible.

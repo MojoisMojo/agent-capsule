@@ -3,6 +3,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {claudeVisibility} from '../src/claude-checkpoint.ts';
 import {claudeProjectDirectory,rewriteClaudeArchive} from '../src/claude-transcript.ts';
 import {Store,canonical} from '../src/store.ts';
 import {load,save} from '../src/image.ts';
@@ -103,6 +104,7 @@ test('only the verified first unanswered request after a native 429 is portable'
     for(const change of [
       (rows:RecordValue[])=>{rows[3].failedResponseHadNoToolCall=false;},
       (rows:RecordValue[])=>{rows[3].apiErrorStatus=500;},
+      (rows:RecordValue[])=>{rows[0].isMeta=true;},
       (rows:RecordValue[])=>{rows[0].message={role:'user',content:'different question'};},
       (rows:RecordValue[])=>{rows[3].parentUuid=base[1].uuid;},
       (rows:RecordValue[])=>{rows.splice(2,1);},
@@ -128,6 +130,8 @@ test('a manual compact boundary must link to both the old history and the new su
     const put=(tail:RecordValue[])=>writeFileSync(session,[...rows,...tail].map(x=>JSON.stringify(x)+'\n').join(''));
     const opts={session,workspace:cwd,harness:'claude' as const,statCache:false,ref:'compact'};
     put([boundary,summary,nextRequest,end]);const saved=save(store,opts);
+    const head=store.json<RecordValue>(store.image(saved.image).view.header);
+    expect((head.agentGoClaude as RecordValue).summaryTextBlocks).toEqual([[0,0]]);
     for(const invalid of [
       [{...boundary,logicalParentUuid:randomUUID()},summary,nextRequest,end],
       [boundary,{...summary,isCompactSummary:false},nextRequest,end],
@@ -158,5 +162,53 @@ test('a Claude teaching capsule drops provider context, signed reasoning and pri
     expect(text).toContain('Done.');expect(text).not.toContain('opaque-test-only');
     expect(text).not.toContain('api-request');expect(text).not.toContain('Private discarded branch');
     expect(auditShare(store,template.image,{denyTerms:['Private discarded branch']}).findings).toEqual([]);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('Claude isMeta user blocks flattened into a request stay in native history and out of foreign chat, including legacy images',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'capsule-claude-meta-'));
+  try{
+    const cwd=join(dir,'work'),session=join(dir,'source.jsonl'),store=new Store(join(dir,'store'));
+    mkdirSync(cwd);
+    const rows=checkpoint(cwd),human=rows[1],shape=rows[2].shape as RecordValue,request=rows[4];
+    const hidden='Runtime inventory for the reopened host.',repeated='Identical source text.',summary='Imported workflow checkpoint.';
+    const row=(text:string,parent:RecordValue,isMeta:boolean)=>({...human,parentUuid:parent.uuid,uuid:randomUUID(),isMeta,
+      message:{role:'user',content:text}});
+    const context=row(hidden,human,true),checkpointNote={...row(summary,context,true),capsuleCompactionContext:true};
+    const duplicate=row(repeated,checkpointNote,true),spoken=row(repeated,duplicate,false);
+    const merged={role:'user',content:[...((human.message as RecordValue).content as Json[]),
+      ...[hidden,summary,repeated,repeated].map(text=>({type:'text',text}))]};
+    const blob={...rows[3],hash:hash(merged),message:merged};
+    const tail={...request,tail:[blob.hash],requestDigest:hash({...request.params as RecordValue,...shape,messages:[merged]})};
+    const end={...rows[5],parentUuid:spoken.uuid};
+    const data=[rows[0],human,context,checkpointNote,duplicate,spoken,rows[2],blob,tail,end];
+    writeFileSync(session,data.map(r=>JSON.stringify(r)+'\n').join(''));
+    const saved=save(store,{harness:'claude',session,workspace:cwd});
+    const image=store.image(saved.image),head=store.json<RecordValue>(image.view.header),meta=head.agentGoClaude as RecordValue;
+    expect(meta.hiddenTextBlocks).toEqual([[0,1,3]]);
+    expect(meta.summaryTextBlocks).toEqual([[0,2]]);
+    const native=load(store,saved.image,join(dir,'same'),'claude');
+    expect([...rowsFromFile(native.session)].some(r=>r.isMeta && r.message.content===hidden)).toBe(true);
+    const {hiddenTextBlocks,summaryTextBlocks,...legacyMeta}=meta;
+    const legacy=store.putJson({...image,view:{...image.view,header:store.putJson({...head,agentGoClaude:legacyMeta})}});
+    const wire=()=>image.view.messages.map(id=>store.json<RecordValue>(id));
+    for(const header of [head,{...head,agentGoClaude:legacyMeta}]){
+      const filter=claudeVisibility(()=>data,wire,header);
+      const display=[...filter(wire())];
+      expect(display.filter(r=>r.capsuleCompactionContext)).toHaveLength(1);
+      expect(display[1]).toMatchObject({role:'user',capsuleCompactionContext:true,content:[{type:'text',text:summary}]});
+      expect(display[2]).toMatchObject({role:'user',content:[{type:'text',text:repeated}]});
+    }
+    for(const id of [saved.image,legacy])for(const target of ['codex','pi','dsh'] as const){
+      const restored=load(store,id,join(dir,id+'-'+target),target);
+      const parsed=[...rowsFromFile(restored.session)];
+      const messages=target==='codex' ? parsed.filter(r=>r.type==='response_item' && r.payload.role==='user').map(r=>r.payload):
+        target==='pi' ? parsed.filter(r=>r.type==='message' && r.message.role==='user').map(r=>r.message):
+        parsed.filter(r=>r.type==='user/message').map(r=>r.data);
+      const text=JSON.stringify(messages);
+      expect(text).not.toContain(hidden);
+      expect(text.split(repeated)).toHaveLength(2);
+      expect(text).toContain('input.md');
+    }
   }finally{rmSync(dir,{recursive:true,force:true});}
 });

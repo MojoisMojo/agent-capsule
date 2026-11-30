@@ -1,4 +1,6 @@
-import {closeSync,openSync,writeFileSync} from 'node:fs';
+import {closeSync,mkdtempSync,openSync,rmSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {tmpdir} from 'node:os';
 import {basename,dirname,isAbsolute,join} from 'node:path';
 import {DatabaseSync} from './sqlite.ts';
 import {assertStamp,MAX_SESSION_RECORD_BYTES,rowsFromFile,stamp,writeAll,writeJsonRows} from './session-io.ts';
@@ -56,7 +58,7 @@ export class ClaudeRateLimitBoundary {
     if (row.type==='attachment') return;
     const msg=row.message;
     if (!record(msg)) {this.phase='idle';return;}
-    if (row.type==='user' && this.phase==='completed' && typeof msg.content==='string' && msg.content.length) {
+    if (row.type==='user' && row.isMeta!==true && row.isCompactSummary!==true && this.phase==='completed' && typeof msg.content==='string' && msg.content.length) {
       this.phase='user';this.text=msg.content;this.archive=undefined;return;
     }
     if (row.type==='assistant' && this.phase==='user' && this.text && this.archive && this.previousText &&
@@ -111,6 +113,138 @@ export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string
   flush();
 }
 
+// Claude's request archive can flatten adjacent transcript rows into one user
+// message. isMeta belongs to the transcript row and is absent from the HTTP
+// body. Keep a sparse coordinate mask beside the unmodified prompt view.
+type ClaudeCoordinates = {hiddenTextBlocks:number[][];summaryTextBlocks:number[][]};
+const emptyCoordinates=():ClaudeCoordinates=>({hiddenTextBlocks:[],summaryTextBlocks:[]});
+type Visibility='summary'|'hidden'|'human';
+
+function visibility(row:RecordValue):Visibility {
+  if(row.isCompactSummary===true || (row.isMeta===true && row.capsuleCompactionContext===true))return 'summary';
+  return row.isMeta===true?'hidden':'human';
+}
+type ClaudePath = () => Iterable<RecordValue>;
+
+function claudePath(db:DatabaseSync,leaf:string):ClaudePath {
+  const ancestry=`WITH RECURSIVE a(seq,parent,row) AS (
+    SELECT rowid,parent,row FROM nodes WHERE id=? AND side=0 UNION ALL
+    SELECT n.rowid,n.parent,n.row FROM nodes n JOIN a ON n.id=a.parent
+    WHERE n.side=0 AND n.rowid<a.seq)`;
+  if(!db.prepare(ancestry+' SELECT 1 AS rooted FROM a WHERE parent IS NULL').get(leaf))
+    fail('incomplete or out-of-order selected display ancestry');
+  const path=db.prepare(ancestry+" SELECT row FROM a WHERE json_extract(row,'$.type')='user' ORDER BY seq");
+  return function*(){for(const record of path.iterate(leaf))yield JSON.parse(String(record.row));};
+}
+
+function* textBlocks(content:Json):Generator<[number,string]> {
+  if(typeof content==='string'){yield [0,content];return;}
+  if(!Array.isArray(content))return;
+  for(const [index,block] of content.entries())
+    if(record(block) && block.type==='text' && typeof block.text==='string')yield [index,block.text];
+}
+
+function textCoordinates(path:ClaudePath,messages:ClaudePath):ClaudeCoordinates {
+  const key=(text:string)=>createHash('sha256').update(text).digest('hex');
+  const candidates=new Map<string,{history:Visibility[];positions:[number,number][]}>();
+  for(const row of path())if(visibility(row)!=='human' && record(row.message))
+    for(const [,text] of textBlocks(row.message.content))candidates.set(key(text),{history:[],positions:[]});
+  if(!candidates.size)return emptyCoordinates();
+  for(const row of path())if(record(row.message))
+    for(const [,text] of textBlocks(row.message.content))candidates.get(key(text))?.history.push(visibility(row));
+  let index=0;
+  for(const message of messages()){
+    if(message.role==='user')
+      for(const [block,text] of textBlocks(message.content))candidates.get(key(text))?.positions.push([index,block]);
+    index++;
+  }
+  const hidden=new Map<number,number[]>(),summary=new Map<number,number[]>();
+  for(const {history,positions} of candidates.values()){
+    // A provider may omit entries. An exact occurrence count aligns duplicate
+    // text in branch order; otherwise preserve any possible human utterance.
+    const aligned=history.length===positions.length;
+    if(!aligned && history.some(kind=>kind!==history[0]))continue;
+    for(const [i,[row,block]] of positions.entries()){
+      const kind=history[aligned?i:0];
+      if(kind==='human')continue;
+      const table=kind==='summary'?summary:hidden;
+      const fields=table.get(row)??[];
+      fields.push(block);
+      table.set(row,fields);
+    }
+  }
+  const pack=(map:Map<number,number[]>)=>[...map].sort((a,b)=>a[0]-b[0])
+    .map(([row,blocks])=>[row,...blocks.sort((a,b)=>a-b)]);
+  return {hiddenTextBlocks:pack(hidden),summaryTextBlocks:pack(summary)};
+}
+
+// Legacy images already preserve the native transcript. Rebuild the disclosure
+// coordinates once from the selected branch, including from a linked worktree.
+function legacyHiddenBlocks(native:ClaudePath,messages:ClaudePath,sourceLeaf?:string):ClaudeCoordinates {
+  const directory=mkdtempSync(join(tmpdir(),'capsule-claude-display-'));
+  let db:DatabaseSync|undefined;
+  try{
+    db=new DatabaseSync(join(directory,'branches.sqlite'));
+    db.exec('CREATE TABLE nodes(id TEXT PRIMARY KEY,parent TEXT,side INTEGER,row TEXT); BEGIN');
+    const put=db.prepare('INSERT INTO nodes VALUES(?,?,0,?)');
+    let leaf='',hasMeta=false;
+    for(const row of native()){
+      if(row.isSidechain || typeof row.uuid!=='string' || !(typeof row.parentUuid==='string'||row.parentUuid===null))continue;
+      // Only the ancestry links and the text fields used for attribution are needed.
+      const isUser=row.type==='user'&&record(row.message);
+      if(isUser && visibility(row)!=='human')hasMeta=true;
+      const body= isUser ? {type:'user',isMeta:row.isMeta,isCompactSummary:row.isCompactSummary,capsuleCompactionContext:row.capsuleCompactionContext,message:{content:[...textBlocks((row.message as RecordValue).content)]
+        .map(([,text])=>({type:'text',text}))}} : {type:row.type};
+      put.run(row.uuid,row.parentUuid,JSON.stringify(body));
+      if(row.type==='user'||row.type==='assistant')leaf=row.uuid;
+    }
+    return hasMeta?textCoordinates(claudePath(db,sourceLeaf??leaf),messages):emptyCoordinates();
+  }finally{try{db?.close();}finally{rmSync(directory,{recursive:true,force:true});}}
+}
+
+export function claudeVisibility(native:ClaudePath,messages:ClaudePath,header:RecordValue):(rows:Iterable<RecordValue>)=>Generator<RecordValue> {
+  const meta=header.agentGoClaude;
+  const known=record(meta) && meta.hiddenTextBlocks!==undefined ? meta :
+    legacyHiddenBlocks(native,messages,record(meta)&&typeof meta.sourceLeaf==='string'?meta.sourceLeaf:undefined);
+  const mask=new Map<number,Map<number,Visibility>>();
+  function mark(rows:Json,kind:Visibility){
+    if(!Array.isArray(rows))fail('invalid Claude display coordinates');
+    for(const entry of rows){
+      if(!Array.isArray(entry)||entry.length<2||entry.some(n=>typeof n!=='number'||!Number.isSafeInteger(n)||n<0))fail('invalid Claude display coordinates');
+      const [row,...blocks]=entry as number[],fields=mask.get(row)??new Map<number,Visibility>();
+      for(const index of blocks){
+        if(fields.has(index))fail('overlapping Claude display coordinates');
+        fields.set(index,kind);
+      }
+      mask.set(row,fields);
+    }
+  }
+  mark(known.hiddenTextBlocks,'hidden');
+  mark(known.summaryTextBlocks??[],'summary');
+  return function*(source){
+    let index=0;
+    for(const row of source){
+      const fields=mask.get(index++);
+      if(!fields){yield row;continue;}
+      const parts=typeof row.content==='string'?[{type:'text',text:row.content}]:row.content;
+      if(row.role!=='user'||!Array.isArray(parts))fail('Claude display coordinates require a user message');
+      for(const block of fields.keys())if(!record(parts[block]) || (parts[block] as RecordValue).type!=='text')fail('Claude display coordinates require a text block');
+      let content:Json[]=[],kind:Visibility='human';
+      function* flush(){
+        if(content.length)yield {...row,content,...(kind==='summary'?{capsuleCompactionContext:true}:{})};
+        content=[];
+      }
+      for(const [block,part] of parts.entries()){
+        const next=fields.get(block)??'human';
+        if(next==='hidden')continue;
+        if(next!==kind){yield* flush();kind=next;}
+        content.push(part);
+      }
+      yield* flush();
+    }
+  };
+}
+
 export function captureClaudeSpool(session:string,directory:string,leafId?:string,originalSession=session):CaptureSpool {
   const sourceStamp=stamp(session);
   const nativePath=join(directory,'native.jsonl'), messagesPath=join(directory,'messages.jsonl');
@@ -121,13 +255,14 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     const exists=db.prepare('SELECT side FROM nodes WHERE id=?');
     const insert=db.prepare('INSERT INTO nodes VALUES(?,?,?,?)');
     const quota=new ClaudeRateLimitBoundary();
-    let compactRoot:string|undefined;
+    let compactRoot:string|undefined,hasMeta=false;
     let sessionId:string|undefined, last:string|undefined, queued=false;
     for (const row of rowsFromFile(session)) {
       validateClaudeRow(row);
       quota.observe(row);
       sessionId ??= String(row.sessionId);
       if (sessionId!==row.sessionId) fail('mixed session identities');
+      if (row.type==='user' && !row.isSidechain && visibility(row)!=='human')hasMeta=true;
       if (row.type==='queue-operation') queued=row.operation==='enqueue';
       if (row.uuid===undefined || auxiliary.has(String(row.type))) continue;
       if (compactRoot && !row.isSidechain) {
@@ -185,8 +320,9 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
           const system=shape.system.map(b=>record(b)&&typeof b.text==='string'?b.text:fail('system block'));
           const bucket=dirname(originalSession), projects=dirname(bucket);
           const config=basename(projects)==='projects' && basename(bucket)===claudeProjectDirectory(String(finalRow.cwd)) ? dirname(projects) : undefined;
+          const coordinates=hasMeta?textCoordinates(claudePath(db,leaf!),()=>rowsFromFile(messagesPath)):emptyCoordinates();
           const header={systemPrompt:system.join('\n'),tools:shape.tools,agentGoClaude:{sessionId,sourceLeaf:leaf,
-            cwd:finalRow.cwd,config},agentGoToolDialect:{version:1,harness:'claude',provenance:'native-request',
+            cwd:finalRow.cwd,config,...coordinates},agentGoToolDialect:{version:1,harness:'claude',provenance:'native-request',
             builtins:shape.tools.filter(record).map(t=>t.name).filter(n=>typeof n==='string' && !n.startsWith('mcp__')),
             custom:shape.tools.filter(record).map(t=>t.name).filter(n=>typeof n==='string' && n.startsWith('mcp__'))}};
           writeFileSync(headerPath,JSON.stringify(header),{mode:0o600});

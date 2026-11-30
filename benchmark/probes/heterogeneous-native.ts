@@ -95,7 +95,8 @@ try {
   const request=payloads[start],after=payloads[start+1],body=JSON.stringify(request);
   for(const phrase of [first,...extra,next])assert(body.includes(phrase),'Missing saved user turn');
   if(receipt){assert(!existsSync(join(active,'.env')));assert(body.includes(receipt.platform.notice),'Missing receiving OS notice');
-    assert(body.includes('moved from '+job.source+' to '+job.harness),'Missing harness handoff');}
+    assert.equal(receipt.handoff.platformNotice,receipt.platform.notice);
+    assert(!body.includes('[Capsule environment handoff]'),'Harness audit was injected into the model payload');}
   assert(!body.includes('fixture-local-only'));
   const tool=job.harness==='codex'?'apply_patch':'write';
   assert(request.tools.some((t:any)=>t.name===tool||t.function?.name===tool));
@@ -105,7 +106,7 @@ try {
   writeFileSync(raw,JSON.stringify({workspace:active,request,after},null,2));
   writeFileSync(join(job.root,'report.json'),JSON.stringify({stage:job.stage,source:job.source,target:job.harness,sourceOS:job.sourceOS,targetOS:process.platform,
     arch:process.arch,image:store.resolve('travel'),commands,migrationModelCalls:0,continuationRequests:2,tool,toolResult,
-    ...(receipt?{harnessNoticeObserved:true,platformNoticeObserved:true,credentialOmitted:true}:{}),
+    ...(receipt?{harnessReceiptVerified:true,platformNoticeObserved:true,credentialOmitted:true}:{}),
     nativeFileMode:0o751,nativeDirectoryMode:0o750,relativeSymlink:'lines.txt',exactCase:true,caseInsensitiveVolume,crlfSha256:hash(content),
     payloadSha256:hash(readFileSync(join(active,'payload.bin'))),writeSha256:hash(text),requestSha256:hash(body),toolResultRequestSha256:hash(JSON.stringify(after)),
   },null,2)+'\n');

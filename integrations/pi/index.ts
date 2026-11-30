@@ -10,7 +10,7 @@ import { convertToLlm, VERSION, type ExtensionAPI, type ExtensionCommandContext 
 import { Store } from '../../src/index.ts';
 import type { CaptureRecords } from '../../src/image.ts';
 import type { Json, RecordValue } from '../../src/types.ts';
-import {inspectPiEntry} from '../../src/pi-view.ts';
+import {piUserDisposition,inspectPiEntry} from '../../src/pi-view.ts';
 import type {NativeExtension} from '../../src/harness-compatibility.ts';
 import {assertStamp,stamp} from '../../src/session-io.ts';
 
@@ -98,7 +98,8 @@ async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<
   const extensions:{nativeExtensions?:NativeExtension[]}={};
   for (const entry of entries) inspectPiEntry(entry,extensions);
   const projection = manager.buildSessionProjection();
-  const messages = convertToLlm(projection.messages);
+  const messages = projection.messages.flatMap(original => convertToLlm([original]).map(wire =>
+    wire.role==='user' ? {...wire,...piUserDisposition(original)} : wire));
   const last = messages.at(-1);
   if (last && (last.role !== 'assistant' || last.content.some(block => block.type === 'toolCall'))) {
     throw new Error('Save after Pi completes the current assistant turn.');

@@ -91,7 +91,7 @@ async function grabActive(store:Store,input:string,target:Harness,current:string
     ...(attach?{attach:workspace,onConflict:'fail' as const}:{}),
     availableTargetTools:options.availableTargetTools,registerDsh:options.registerDsh,
     onViewMessage:msg=>{
-      if(msg.role!=='user')return;
+      if(msg.role!=='user' || msg.capsuleCompactionContext===true)return;
       if(!title)title=sessionTitle(msg.content);
       const image=Array.isArray(msg.content) && msg.content.some(part=>part && typeof part==='object' && 'type' in part && (part.type==='image'||part.type==='input_image'));
       if(humanPreview(msg.content) || image)turns++;

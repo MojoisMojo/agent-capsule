@@ -2,6 +2,18 @@ import {recordExtension,type NativeExtension} from './harness-compatibility.ts';
 
 const settlementFields=new Set(['turn','step','stream','message','usage','interrupted']);
 
+// DSH Chat's input-message definition treats only source.kind=user as human.
+// A compaction checkpoint is rendered separately and carries the surviving
+// conversation summary. Keep that content when projecting the active surface.
+export function dshUserDisposition(message:{role:string;source?:{kind:string}}) {
+  const kind=message.source?.kind;
+  if (message.role==='user') {
+    if (kind==='user') return {};
+    if (kind==='compact-checkpoint' || kind==='capsule.compaction-summary') return {capsuleCompactionContext:true};
+  }
+  return {capsuleHostContext:true};
+}
+
 // The v4 codec permits unknown event types only outside the active surface.
 export function inspectDshEvent(event:Record<string,any>, known:ReadonlySet<string>, extensions:{nativeExtensions?:NativeExtension[]}) {
   if (!known.has(event.type)) {
