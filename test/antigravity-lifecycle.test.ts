@@ -39,6 +39,7 @@ test('idle, partially idle, killed and future index metadata gate both capture a
   expect(capture().harness).toBe('antigravity');
   for(const [state,reason] of [
     ["status='CASCADE_RUN_STATUS_BUSY',not_fully_idle=0,killed=0",'run status'],
+    ["status='CASCADE_RUN_STATUS_RUNNING',not_fully_idle=0,killed=0",'run status'],
     ["status='CASCADE_RUN_STATUS_IDLE',not_fully_idle=1,killed=0",'not fully idle'],
     ["status='CASCADE_RUN_STATUS_IDLE',not_fully_idle=0,killed=1",'killed'],
     ["status='CASCADE_RUN_STATUS_FUTURE',not_fully_idle=0,killed=0",'run status'],
@@ -63,6 +64,9 @@ test('a caller-verified business prefix can be taken from busy history; killed a
     return captureAntigravity(f.session,dir,undefined,{path:prefix,count:closed.length});
   }
   expect(capture().harness).toBe('antigravity');
+  f.sql("UPDATE conversation_summaries SET status='CASCADE_RUN_STATUS_RUNNING'");
+  expect(capture().harness).toBe('antigravity');
+  expect(()=>recheckAntigravitySummary(f.root,f.id,busy,closed.length)).not.toThrow();
   f.sql("UPDATE conversation_summaries SET status='CASCADE_RUN_STATUS_CANCELING'");
   expect(capture).toThrow('run status');
   f.sql("UPDATE conversation_summaries SET status='CASCADE_RUN_STATUS_BUSY',killed=1");

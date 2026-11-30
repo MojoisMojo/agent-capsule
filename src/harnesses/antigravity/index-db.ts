@@ -62,7 +62,7 @@ export function assertAntigravityCaptureState(summary:Summary,activePrefix:boole
     !(activePrefix && summary.not_fully_idle===1))
     throw new Error('Antigravity is not fully idle; finish the session before capturing it');
   if(summary.status!==undefined && summary.status!=='CASCADE_RUN_STATUS_IDLE' &&
-    !(activePrefix && summary.status==='CASCADE_RUN_STATUS_BUSY'))
+    !(activePrefix && (summary.status==='CASCADE_RUN_STATUS_BUSY' || summary.status==='CASCADE_RUN_STATUS_RUNNING')))
     throw new Error('Antigravity has an unfinished or unrecognized run status');
 }
 
