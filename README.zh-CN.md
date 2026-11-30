@@ -123,7 +123,7 @@
 
 ### 从 Antigravity 桌面端或 CLI 接出对话
 
-使用本仓库版本，先运行一次 `cap setup --antigravity`。在 Antigravity 的新聊天里输入 `/cap`，让它找出这个项目已聊完的会话。认准标题后，可以让它把对话存到桌面，也可以说“把这段对话转去 DeepSeek Harness”。Capsule 会读取桌面端保存的完整日志；也可以说“把当前对话转去 DSH”，Skill 会保留到上一轮已完成的业务对话。当前轮自捕获已用 Google 本地 SDK 和测试工作区索引验证。遇到记录不全的会话，列表里会说明原因。
+使用本仓库版本，先运行一次 `cap setup --antigravity`。在 Antigravity 的新聊天里输入 `/cap`，让它找出这个项目已聊完的会话。认准标题后，可以让它把对话存到桌面，也可以说“把这段对话转去 DeepSeek Harness”。Capsule 会读取桌面端保存的完整日志；也可以说“把当前对话转去 DSH”，Skill 会保留到上一轮已完成的业务对话。官方 agy 1.5.20 已用自己的工作区索引把上一轮对话交给 Pi；Google 本地 SDK 另用测试索引做了验证。遇到记录不全的会话，列表里会说明原因。
 
 要把其他工具的历史**接回 Antigravity**，还需验证原生侧栏登记和续聊。[适配报告](docs/reports/antigravity-migration.md)列出了目前可读取的文件和实际验收范围。
 

@@ -162,6 +162,10 @@
     "antigravityCaller": {
       "path": "benchmark/capabilities/antigravity-active-caller.json",
       "sha256": "15ebc6b366bfa0ee52c2785d04ebe4fe213866554403e77e0d1d6e3c4dc92080"
+    },
+    "antigravityCliCaller": {
+      "path": "benchmark/capabilities/antigravity-cli-caller.json",
+      "sha256": "b583e4a65e10fe532af50312da697814ee96e960dd966fbbce1c8df6a70e485c"
     }
   },
   "harnesses": [
@@ -199,7 +203,7 @@
       "adapter": "desktop-mirror",
       "source": "full-jsonl",
       "receiver": "unverified",
-      "activeCaller": "native-sdk-fixture-index"
+      "activeCaller": "native-cli-and-sdk"
     }
   ],
   "operatingSystems": [

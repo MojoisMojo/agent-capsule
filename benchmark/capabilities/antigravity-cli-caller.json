@@ -1,0 +1,98 @@
+{
+  "profile": "agy-native-cli-foreground-to-pi-v1",
+  "os": "darwin",
+  "arch": "x64",
+  "agyVersion": "1.5.20",
+  "agyBinarySha256": "3fb6ce2be2e39af040edb59e80ad8e975e2d9a6eba7892f99741f5543bfdc86d",
+  "provider": "loopback",
+  "index": "official-agy-cli",
+  "sourceHashes": {
+    "benchmark/probes/antigravity-cli.py": "3ef3cf35a0e57b4250107f58c1457e3f8b44156bbfcd5f8e3ed09a771039706e",
+    "src/harnesses/antigravity/index-db.ts": "50e87addc3ffb6aabcbbf15a82e5a5157ea1288a51bb6f2ecb0aa68e2a97028d",
+    "src/harnesses/antigravity/caller.ts": "ab14dc9670f9657e3221e75015b2223b91a5acd2aa033b7daec3ab20995d1ff3",
+    "src/harnesses/antigravity/caller-effects.ts": "c9c5905852987f5e9c5c8677237ff30f38fa738c5df9856a40d89d5f40ec839d",
+    "src/harnesses/antigravity/source.ts": "32c0f310f1d0b80abb17b041e7ba74474aca81b5bc753bf0482c3acbea3c764d",
+    "src/caller-selection.ts": "6e3fd3a8ea73163a24c384f4cc7054d7647be2613e7e5ebbd73efc62c60a7827"
+  },
+  "experiments": [
+    {
+      "attempt": "source-oracle-caller-01",
+      "receiptSha256": "f1b7102b04478002e51dd207234c744a84ee36467dd4ee532bc39ef81dbd547b",
+      "version": "1.5.20",
+      "case": "caller",
+      "provider": "loopback",
+      "nativeTool": "run_command",
+      "toolStatus": "DONE",
+      "nativeReopenReceivedBusinessTurn": true,
+      "providerContentsCounts": [
+        1,
+        4,
+        6
+      ],
+      "fullTranscriptSha256": "453ce9152b74219b7b0f0da3d00d3ee3e1c858b8c4055c6a595fc7d83341b62f",
+      "caller": {
+        "cwdIsWorkspace": true,
+        "idsDiffer": true,
+        "nativePairMatches": true,
+        "root": true
+      }
+    },
+    {
+      "attempt": "source-oracle-eject-01",
+      "receiptSha256": "bf4450b16605f26c82b753afbcf6dfe5c1942f1fad8a2e3b4678d3e87dc0c555",
+      "version": "1.5.20",
+      "case": "eject",
+      "provider": "loopback",
+      "nativeTool": "run_command",
+      "toolStatus": "DONE",
+      "nativeReopenReceivedBusinessTurn": true,
+      "providerContentsCounts": [
+        1,
+        4,
+        6
+      ],
+      "fullTranscriptSha256": "257f1ff63cc26429f2cffc8fd12fed59eb3f267e14d9c35f208bff40abee3540",
+      "commandExitZero": false,
+      "registeredPiSessions": 0,
+      "businessTurnInPi": false,
+      "controlTurnExcluded": true
+    },
+    {
+      "attempt": "source-oracle-eject-02",
+      "receiptSha256": "52fc1d4e93cc62992b71cc5941a5e541ef2c8fc0e68d77c27957686637bcde34",
+      "version": "1.5.20",
+      "case": "eject",
+      "provider": "loopback",
+      "nativeTool": "run_command",
+      "toolStatus": "DONE",
+      "nativeReopenReceivedBusinessTurn": true,
+      "providerContentsCounts": [
+        1,
+        4,
+        6
+      ],
+      "fullTranscriptSha256": "732dfc92c27cd090305bb9720e9f2de7d615eb1f34e58398581bd2aee8e899db",
+      "commandExitZero": true,
+      "registeredPiSessions": 1,
+      "businessTurnInPi": true,
+      "controlTurnExcluded": true
+    },
+    {
+      "attempt": "source-oracle-read-01",
+      "receiptSha256": "a3b5057eaadb6782c6c97ce42ae79e17396927e2bb72eec3cde2c602fd3b9cee",
+      "version": "1.5.20",
+      "case": "read",
+      "provider": "loopback",
+      "nativeTool": "read_file",
+      "toolStatus": "DONE",
+      "nativeReopenReceivedBusinessTurn": true,
+      "providerContentsCounts": [
+        1,
+        4,
+        6
+      ],
+      "fullTranscriptSha256": "617140ad196c3564e6cee67ad0febf787999ef9e3dda28285545f9767c5b8a21",
+      "readFixture": true
+    }
+  ]
+}

@@ -28,6 +28,8 @@
 
 Antigravity 源方向使用 Google SDK 的两轮完整轨迹及测试工作区索引。四个接收端均从原生列表读取、发起两次本地回环模型请求并写入测试文件，迁移操作本身模型请求数为 0。DSH 目录冷导入 182.268 ms；已列出会话后按序号导入 99.044 ms，另计列表 78.825 ms。SDK 自捕获实测剔除了发起交接的当前轮，Pi 保留上一轮业务对话。全表保留实际验证层级。[四端原生收据与历次尝试](../benchmark/capabilities/antigravity-outbound.json) · [自捕获证据](../benchmark/capabilities/antigravity-active-caller.json)
 
+另用官方 agy 1.5.20 建立项目和摘要索引。原生前台命令把上一个已闭合的业务轮交给 Pi。CLI 根会话的轨迹 ID 与会话 ID 不同，实测身份对和每次接力回执均单独保存。[CLI 实验记录](../benchmark/capabilities/antigravity-cli-caller.json)
+
 | 源 → 目标 | Pi | DeepSeek Harness | Codex CLI | Claude Code | Antigravity |
 | --- | --- | --- | --- | --- | --- |
 | Pi | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 1/1 付费续写 | 10/10 Replay · 付费续写未测 | 原生接收未验证 |
