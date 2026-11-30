@@ -1,6 +1,6 @@
 {
   "name": "agent-capsule",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Agent Capsule — resume coding sessions across Codex, DeepSeek Harness and Pi",
   "type": "module",
   "bin": {
