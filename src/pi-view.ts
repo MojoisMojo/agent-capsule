@@ -2,7 +2,7 @@
 import {writeFileSync} from 'node:fs';
 import {recordExtension, type NativeExtension} from './harness-compatibility.ts';
 import {boundedJson} from './session-io.ts';
-import type {CaptureSpool} from './session-spool.ts';
+import type {CaptureSpool,ProjectionDisposition} from './session-spool.ts';
 
 // The indexed reader also checks off-branch record types: publishing a native
 // plane must not silently retain an unknown context-changing barrier.
@@ -52,7 +52,7 @@ export class PiView {
   private model:Record<string,unknown>={};
   private thinkingLevel='off';
 
-  constructor(private readonly api:PiProjection, private readonly emit:(message:any)=>void) {}
+  constructor(private readonly api:PiProjection, private readonly emit:(message:any,disposition?:ProjectionDisposition)=>void) {}
 
   // On compacted trees, model selection includes ancestors preceding firstKeptEntryId.
   observe(entry:any) {
@@ -71,7 +71,7 @@ export class PiView {
           this.system=this.api.getCurrentSystemMessage(this.system ? [this.system,message] : [message]);
           if (this.system) boundedJson(this.system,'Current system state');
         }
-        this.emit(message.role==='user'?{...message,...piUserDisposition(original)}:message);
+        this.emit(message,message.role==='user'?piUserDisposition(original):undefined);
       }
     }
   }

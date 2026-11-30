@@ -1,10 +1,10 @@
 // Worker-only disk-backed projection. Harness code owns each record's semantics.
 import { DatabaseSync } from './sqlite.ts';
-import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { boundedJson, rowsFromFile, writeAll } from './session-io.ts';
-import type { CaptureSpool } from './session-spool.ts';
+import { boundedJson, rowsFromFile } from './session-io.ts';
+import {openMessageOutput,type CaptureSpool} from './session-spool.ts';
 import { assertDshRestorationFields,dshUserDisposition,inspectDshEvent } from './dsh-admission.ts';
 
 import {PiView, inspectPiEntry, type PiProjection} from './pi-view.ts';
@@ -38,11 +38,8 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
   const insert = db.prepare('INSERT INTO records VALUES(?,?,?,?,?)');
   const rows = rowsFromFile(spool.nativePath);
   const header = rows.next().value;
-  const output = openSync(spool.messagesPath, 'wx', 0o600);
-  const emit = (message: any): void => {
-    if (message.content === undefined) throw new Error('Projected message lacks content');
-    writeAll(output, JSON.stringify(message) + '\n');
-  };
+  const output=openMessageOutput(spool);
+  const emit=output.emit;
   try {
     if (spool.harness === 'pi') {
       if (header?.type !== 'session' || header.version !== 3)
@@ -265,7 +262,7 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
           requestContext?.systemPromptUpdate === 'in-history',
         );
         for (const item of converted.messages.slice(prefix.length)) {
-          emit(item.role==='user' ? {...item,...dshUserDisposition(message)} : item);
+          emit(item,item.role==='user'?dshUserDisposition(message):undefined);
         }
         if (message.role === 'assistant') {
           for (const block of message.content)
@@ -279,7 +276,7 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
       spool.harnessVersion = harnessVersion;
     }
   } finally {
-    closeSync(output);
+    output.close();
     db.close();
   }
 }

@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import * as projection from '../lib/projection-pi.js';
 import {inspectPiEntry,PiView} from './pi-view.ts';
 import {assertStamp,fileBuffers,jsonLines,MAX_SESSION_RECORD_BYTES,rowsFromFile,stamp,writeAll} from './session-io.ts';
-import type {CaptureSpool} from './session-spool.ts';
+import {openMessageOutput,type CaptureSpool} from './session-spool.ts';
 
 const maxInput=4*1024*1024;
 const maxEntries=8192;
@@ -50,19 +50,16 @@ export function captureLinearPi(path:string,directory:string):CaptureSpool|undef
     modelPath:join(directory,'model.json'),sourceStamp:before,notes:[],
     memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'bounded-linear',
       metadata:'bounded Pi ancestry identifiers'}};
-  const output=openSync(spool.messagesPath,'wx',0o600);
+  const output=openMessageOutput(spool);
   try {
-    const view=new PiView(projection,message=>{
-      if (message.content===undefined) throw new Error('Projected message lacks content');
-      writeAll(output,JSON.stringify(message)+'\n');
-    });
+    const view=new PiView(projection,output.emit);
     const records=rowsFromFile(nativePath);
     try {
       records.next();
       for (const row of records) {inspectPiEntry(row,spool);view.observe(row);view.project(row);}
     } finally {records.return(undefined);}
     view.finish(spool);
-  } finally {closeSync(output);}
+  } finally {output.close();}
   assertStamp(path,before);
   return spool;
 }

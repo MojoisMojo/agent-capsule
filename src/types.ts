@@ -2,11 +2,14 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export type RecordValue = { [key: string]: Json };
 export type Harness = 'pi' | 'dsh' | 'codex' | 'claude';
 
+export type MessagePosition = [row:number, disposition:'hidden'|'summary'];
+
 export interface Capture {
   harness: Harness;
   harnessVersion: string;
   nativeExtensions?: import('./harness-compatibility.ts').NativeExtension[];
   native: string;
+  messagePositions?: MessagePosition[];
   context: RecordValue;
   model: RecordValue;
   notes: string[];

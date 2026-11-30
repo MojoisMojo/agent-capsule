@@ -18,6 +18,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { Store, canonical } from './store.ts';
 import { captureSessionSpool } from './adapter.ts';
+import {applyMessagePositions} from './session-spool.ts';
 import { spoolContextFile } from './context-spool.ts';
 import { convertSessionRows } from './convert-stream.ts';
 import { SessionCheckpoint, type SessionPlane } from './session-cache.ts';
@@ -97,6 +98,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
       if (options.harness==='claude' && (typeof claudeMetadata?.cwd!=='string' || realpathSync(claudeMetadata.cwd)!==realpathSync(workspace)))
         throw new Error('Claude transcript cwd must match the captured workspace');
       let messages: Iterable<Json> = rowsFromFile(spool.messagesPath);
+      if(!options.view && spool.messagePositionsPath)messages=applyMessagePositions(messages,rowsFromFile(spool.messagePositionsPath));
       if (options.view) {
         const headerPath = join(spool.directory, 'override-header.json');
         const messagesPath = join(spool.directory, 'override-messages.jsonl');
@@ -137,7 +139,8 @@ export function saveCapture(store: Store, capture: Capture, options: CaptureOpti
     for (const bytes of fileBuffers(options.session)) actual.update(bytes);
     if (actual.digest('hex') !== createHash('sha256').update(sourceBytes).digest('hex')) throw new Error('Session changed during capture, retry after flush');
   } : undefined;
-  return saveCaptureRecords(store, {...capture, native:stringRows(capture.native), header, messages}, options, verify);
+  return saveCaptureRecords(store, {...capture, native:stringRows(capture.native), header,
+    messages:capture.messagePositions?applyMessagePositions(messages,capture.messagePositions):messages}, options, verify);
 }
 
 export function saveCaptureRecords(store: Store, capture: CaptureRecords, options: CaptureOptions, verifySource?: () => void) {

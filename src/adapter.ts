@@ -71,6 +71,7 @@ export function captureSession(harness: Harness, runtime: string | undefined, se
         ...JSON.parse(readFileSync(spool.headerPath, 'utf8')),
         messages: [...rowsFromFile(spool.messagesPath)],
       },
+      ...(spool.messagePositionsPath?{messagePositions:[...rowsFromFile(spool.messagePositionsPath)]}:{}),
       model: JSON.parse(readFileSync(spool.modelPath, 'utf8')),
       notes: spool.notes,
       ...(leafId ? { leafId } : {}),

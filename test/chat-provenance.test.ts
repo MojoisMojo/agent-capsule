@@ -2,7 +2,8 @@ import {expect, test} from 'bun:test';
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {save, load} from '../src/image.ts';
+import {save, saveCapture, load} from '../src/image.ts';
+import {captureSession} from '../src/adapter.ts';
 import {Store} from '../src/store.ts';
 
 const summary='Earlier measurements found a 12 ms wait.';
@@ -58,6 +59,10 @@ for(const source of ['pi','dsh'] as const) {
       const entries=source==='pi'?piSession(workspace):dshSession(workspace);
       writeFileSync(session,entries.map(e=>JSON.stringify(e)).join('\n')+'\n');
       const saved=save(store,{harness:source,session,workspace,workspaceMode:'none'}), image=store.image(saved.image);
+      const memory=captureSession(source,undefined,session);
+      expect(JSON.stringify(memory.context.messages)).not.toMatch(/capsule(?:Host|Compaction)Context/);
+      const second=saveCapture(store,memory,{session,workspace,workspaceMode:'none'});
+      expect(store.image(second.image).view).toEqual(image.view);
       const hidden=image.view.hiddenUserRows!;
       expect(hidden.length).toBe(source==='pi'?2:1);
       expect(image.view.summaryRows?.length).toBe(1);

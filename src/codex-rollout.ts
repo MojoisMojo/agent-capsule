@@ -1,13 +1,13 @@
 import {desktopMessages,humanInput} from './desktop-text.ts';
 import {codexBuiltinName,codexBuiltinNames} from './codex-builtins.ts';
 import {groupCodexCalls} from './codex-calls.ts';
-import {closeSync, existsSync, realpathSync,renameSync, openSync, writeFileSync} from 'node:fs';
+import {closeSync, existsSync, realpathSync,unlinkSync, openSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
 import {homedir} from 'node:os';
 import {inside} from './paths.ts';
-import {assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeJsonRows,writeAll} from './session-io.ts';
-import type {CaptureSpool} from './session-spool.ts';
+import {assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeAll} from './session-io.ts';
+import {openMessageOutput,type CaptureSpool} from './session-spool.ts';
 import type {Json, RecordValue} from './types.ts';
 
 import {recordExtension,verifiedVersions,versionTier,type NativeExtension} from './harness-compatibility.ts';
@@ -151,7 +151,8 @@ export function captureCodexSpool(session: string, directory: string, originalSe
   const sourceStamp=stamp(session), nativePath=join(directory,'native.jsonl'),messagesPath=join(directory,'messages.jsonl');
   const headerPath=join(directory,'header.json'),modelPath=join(directory,'model.json');
   const native=openSync(nativePath,'wx',0o600);
-  let messages=openSync(messagesPath,'wx',0o600);
+  const ungroupedPath=join(directory,'source-messages.jsonl');
+  let messages=openSync(ungroupedPath,'wx',0o600);
   const pending=new Map<string,string>();
   const extensions:{nativeExtensions?:NativeExtension[]}={};
   const notes:string[]=[];
@@ -185,7 +186,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
           const note='Legacy compaction provided a readable summary without a replacement list. The cross-harness view resumes from that summary.';
           if(!notes.includes(note))notes.push(note);
         }
-        closeSync(messages);messages=openSync(messagesPath,'w',0o600);pending.clear();
+        closeSync(messages);messages=openSync(ungroupedPath,'w',0o600);pending.clear();
         for(const item of replacement)projectCodexItem(item,pending,emit);
       } else if(row.type==='event_msg') {
         const kind=field(p,'type');
@@ -201,11 +202,19 @@ export function captureCodexSpool(session: string, directory: string, originalSe
     writeFileSync(headerPath,JSON.stringify(header),{mode:0o600});
     writeFileSync(modelPath,JSON.stringify(model),{mode:0o600});
   } finally {closeSync(native);closeSync(messages);}
-  const grouped=join(directory,'grouped.jsonl');
-  writeJsonRows(grouped,groupCodexCalls(rowsFromFile(messagesPath)));
-  renameSync(grouped,messagesPath);
-  return {version:1,harness:'codex',harnessVersion:sourceVersion,...extensions,directory,nativePath,messagesPath,headerPath,modelPath,notes,sourceStamp,
+  const spool:CaptureSpool={version:1,harness:'codex',harnessVersion:sourceVersion,...extensions,directory,nativePath,messagesPath,headerPath,modelPath,notes,sourceStamp,
     memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'disk-backed',metadata:'surface positions, validator coordinates and v1 object identifiers'}};
+  const output=openMessageOutput(spool);
+  try {
+    for(const row of groupCodexCalls(rowsFromFile(ungroupedPath))){
+      if(row.role==='user' && row.capsuleCompactionContext===true){
+        const {capsuleCompactionContext,...message}=row;
+        output.emit(message,{capsuleCompactionContext:true});
+      }else output.emit(row);
+    }
+  }finally{output.close();}
+  unlinkSync(ungroupedPath);
+  return spool;
 }
 
 // Only host-submitted input identifies a human turn: role=user response
