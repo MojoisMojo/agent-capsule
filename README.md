@@ -123,7 +123,7 @@ Run `/cap export my-reviewer` to write a share-audited capsule to `~/Desktop/my-
 
 ### From Antigravity Desktop
 
-Use this repository build and run `cap setup --antigravity` once. In a new Antigravity chat, type `/cap` and ask it to find a completed conversation from your project. Select the title you recognize, then ask to save it to your Desktop or continue it in DeepSeek Harness. Capsule reads the full transcript that Antigravity wrote locally. The session list explains when the available records are incomplete.
+Use this repository build and run `cap setup --antigravity` once. In a new Antigravity chat, type `/cap` and ask it to find a completed conversation from your project. Select the title you recognize, then ask to save it to your Desktop or continue it in DeepSeek Harness. Capsule reads the full transcript that Antigravity wrote locally. To hand off the current chat, ask “Move this chat to DSH.” The Skill uses the most recent completed turn. Active capture was exercised with Google’s local SDK and a fixture workspace index. The session list explains when the available records are incomplete.
 
 For transfers **into** Antigravity, native sidebar registration and continuation are still under investigation. The [adapter report](docs/reports/antigravity-migration.md) records the file formats and the checks run so far.
 

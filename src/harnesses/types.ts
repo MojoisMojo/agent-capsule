@@ -1,4 +1,5 @@
 import type {ToolDialect} from './tool-catalog.ts';
+import type {SourceStamp} from '../session-io.ts';
 import type {CallerCapture} from '../caller-checkpoint.ts';
 import type {ConversionOptions} from '../dialect-stream.ts';
 import type {CaptureSpool} from '../session-spool.ts';
@@ -30,7 +31,10 @@ export interface NativeReceiver {
   useId(source:string):string;
 }
 
+export interface NativePrefix {path:string;count:number;sourceStamp:SourceStamp}
+
 export interface ParseInput {
+  checkpoint?:NativePrefix;
   session:string;
   directory:string;
   original:string;
@@ -41,9 +45,10 @@ export interface ParseInput {
 export interface NativeCaller {
   nativeId(env:NodeJS.ProcessEnv):string|undefined;
   fileId(path:string):string|undefined;
-  header(row:RecordValue):{id:unknown;cwd:string;roots?:unknown}|undefined;
+  validId?(id:string):boolean;
+  header(row:RecordValue,file:string):{id:unknown;cwd:string;roots?:unknown}|undefined;
   inspect(path:string,caller:CallerCapture):{open:boolean;pendingCallId?:string;ambiguous:boolean};
-  checkpoint(source:string,directory:string,caller:CallerCapture):string;
+  checkpoint(source:string,directory:string,caller:CallerCapture):string|NativePrefix;
 }
 
 export interface HarnessAdapter<H extends Harness=Harness> {

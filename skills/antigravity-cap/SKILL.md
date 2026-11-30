@@ -1,11 +1,23 @@
 ---
 name: cap
-description: Use Capsule to list Antigravity sessions in this project, export a completed conversation, or hand a selected conversation to another coding app. 支持“把这个项目接过去”和“把会话存到桌面”。
+description: Use Capsule to list Antigravity sessions in this project, export the current or a completed conversation, or hand a selected conversation to another coding app. 支持“把这个项目接过去”和“把会话存到桌面”。
 ---
 
 # Capsule
 
-Work in the user's project. To identify the conversation, use the installed launcher in the recipe below. Read its JSON result and use the session ID the user selected. If the current conversation is active or has an incomplete transcript, report its status. Never substitute another conversation for “this chat.”
+For “move this chat,” run this from the current project using the installed launcher. This captures the last completed business turn. The native shell supplies the caller identity.
+
+```sh
+cap eject --harness antigravity --to dsh --allow-active-caller-turn --json
+```
+
+For “save this chat to my Desktop,” run:
+
+```sh
+cap pack --harness antigravity --allow-active-caller-turn -o "$HOME/Desktop/my-work.capsule" --json
+```
+
+Read the command's JSON reply. If the current turn edited the project, or there is no earlier completed turn, finish this turn before capturing. For an explicitly requested earlier chat, list the candidates:
 
 ```sh
 cap sessions --harness antigravity --json

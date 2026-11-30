@@ -15,9 +15,9 @@ export function captureSessionSpool(harness: Harness, runtime: string | undefine
     const original=resolve(session);
     const input=caller ? adapter.caller!.checkpoint(original,directory,caller) : original;
     const checkpoint=typeof input==='string'?undefined:input;
-    const session=typeof input==='string'?input:input.path;
+    const selected=typeof input==='string'?input:input.path;
     if(checkpoint)assertStamp(original,checkpoint.sourceStamp);
-    const spool=adapter.parse({session,directory,original,leafId,runtime,checkpoint});
+    const spool=adapter.parse({session:selected,directory,original,leafId,runtime,checkpoint});
     if(checkpoint)assertStamp(original,checkpoint.sourceStamp);
     return spool;
   } catch (error) {

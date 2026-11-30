@@ -33,13 +33,13 @@ function failedResult(output:unknown):boolean{
   }catch{return false;}
 }
 
-class CallerTurn {
+export class CallerTurn {
   closedAt=0;
   open=false;
   human=false;
   private readonly calls=new Map<string,Call>();
   private unattributed=false;
-  constructor(private readonly host:Host,private readonly caller:CallerCapture){}
+  constructor(private readonly host:Host|'antigravity',private readonly caller:CallerCapture){}
   next(){this.open=true;this.human=false;this.calls.clear();this.unattributed=false;}
   completed(end:number){this.closedAt=end;this.open=false;this.calls.clear();}
   private record(id:unknown){

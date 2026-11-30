@@ -23,6 +23,12 @@ The App's Electron support directory holds UI state. Reading a title there would
 
 An ordinary save requires a terminal assistant response. Active self-capture can use a verified closed prefix; files that cannot be assigned to a closed step block that operation. It fails closed on ambiguous tool pairs, a missing external result, unknown compression boundaries, explicitly truncated fields and unsupported multimedia or child-trajectory references. A separate native experiment opened a one-pixel PNG using the actual SDK tool. The mirror emitted a media object with an image MIME type and an absolute path under the conversation’s own `.tempmediaStorage/`. This differs from the owner-observed Desktop `logs/media/` location. An unreferenced screenshot can be kept as an artifact without claiming the receiver's model saw it. A checksum of a binary payload does not describe its prompt-level meaning.
 
+## Capturing the caller while its command is running
+
+The installed SDK executed the bound Capsule launcher through its own `run_command` tool inside a sandbox. The fixture supplied one Desktop workspace-index row for the SDK-generated conversation. The command selected the native ID from the running process, restored one Pi session in the same working directory, preserved the previous business turn and omitted the active transfer request. The loopback provider received requests with 2, 4 and 6 messages during the two SDK conversations. Capsule made zero provider requests. Physical Desktop self-capture is a separate acceptance check.
+
+Capture verifies the pending command against its actual arguments and canonical workspace. A read or failed capture attempt can precede it. A source write, multiple indistinguishable calls, a changed source or an artifact with unknown step ownership stops capture. Only the closed native prefix reaches the image.
+
 ## Native experiment and a negative control
 
 A loopback HTTP endpoint returned deterministic Chat Completions stream frames. The installed Google SDK and its native harness selected the tools, wrote the trajectory, closed the first connection and resumed through a second `Agent` instance. No account or hosted model was involved.

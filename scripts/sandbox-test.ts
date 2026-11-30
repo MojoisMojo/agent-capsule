@@ -9,7 +9,7 @@ let split = args.indexOf('--');
 const hasSeparator = split >= 0;
 if (!hasSeparator) {
   split = 0;
-  while (split < args.length && args[split].startsWith('--')) split += args[split] === '--local-network' ? 1 : 2;
+  while (split < args.length && args[split].startsWith('--')) split += ['--local-network','--pty'].includes(args[split]) ? 1 : 2;
 }
 if (split >= args.length) throw new Error('Use bun scripts/sandbox-test.ts [--read PATH] [--write PATH] [--local-network] -- COMMAND ARGS');
 const read = [resolve(import.meta.dir, '..')];
@@ -17,11 +17,13 @@ const write: string[] = [];
 const unixSockets: string[] = [];
 const machServices: string[] = [];
 let localNetwork = false;
+let allowPty = false;
 for (let index = 0; index < split; index++) {
   if (args[index] === '--read') read.push(resolve(args[++index]));
   else if (args[index] === '--write') write.push(resolve(args[++index]));
   else if (args[index] === '--unix-socket') unixSockets.push(resolve(args[++index]));
   else if (args[index] === '--mach-service') machServices.push(args[++index]);
+  else if (args[index] === '--pty') allowPty = true;
   else if (args[index] === '--local-network') localNetwork = true;
   else throw new Error(`Unknown sandbox option ${args[index]}`);
 }
@@ -46,7 +48,7 @@ if (nodeExecutable) {
 }
 env.PATH = sandboxToolPath(toolDirs);
 const result = await runSandboxed({ argv: args.slice(split + (hasSeparator ? 1 : 0)), cwd: directory, read: [...read, directory], write: [directory, ...write],
-  env, localNetwork, unixSockets: [directory, ...unixSockets], ...(machServices.length ? { machServices } : {}), timeoutMs: 300_000 });
+  env, localNetwork, allowPty, unixSockets: [directory, ...unixSockets], ...(machServices.length ? { machServices } : {}), timeoutMs: 300_000 });
 process.stdout.write(result.stdout);
 process.stderr.write(result.stderr);
 process.exit(result.exitCode);

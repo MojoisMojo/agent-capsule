@@ -49,6 +49,8 @@ export interface SandboxOptions {
   networkDomains?: string[];
   localNetwork?: boolean;
   machServices?: string[];
+  /** A native interactive host may need a pseudoterminal inside its sandbox. */
+  allowPty?: boolean;
   unixSockets?: string[];
   rssLimitBytes?: number;
   monitorIntervalMs?: number;
@@ -88,6 +90,7 @@ export async function runSandboxed(options: SandboxOptions) {
     process.execPath, '/private/var/select', ...darwinClt, ...(seccomp ? [seccomp] : []), cwd, control, ...(options.read ?? [])]);
   const allowWrite = paths([control, ...(options.write ?? [cwd])]);
   const settings = {
+    ...(options.allowPty && process.platform === 'darwin' ? {allowPty:true} : {}),
     ...(seccomp ? { seccomp: {applyPath: seccomp} } : {}),
     network: {
       allowedDomains: options.networkDomains ?? [], deniedDomains: [], strictAllowlist: true,

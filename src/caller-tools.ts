@@ -164,8 +164,17 @@ function shell(command:unknown,ctx:CallerCommandContext,workdir?:unknown):Caller
 
 const readTools=new Set(['read','read_file','view','view_image','grep','glob','ls']);
 const writeTools=new Set(['apply_patch','write','write_file','edit','edit_file','multiedit','notebookedit']);
-export function callerEffects(host:'codex'|'claude',tool:unknown,input:unknown,ctx:CallerCommandContext):CallerEffect[]{
+export function callerEffects(host:'codex'|'claude'|'antigravity',tool:unknown,input:unknown,ctx:CallerCommandContext):CallerEffect[]{
   const name=typeof tool==='string'?tool.replace(/^(?:functions|mcp__node_repl)\./,'').toLowerCase():'';
+  if(host==='antigravity'){
+    if(['write_to_file','replace_file_content','multi_replace_file_content'].includes(name))return ['write'];
+    if(['view_file','grep_search','find_by_name','list_dir'].includes(name) && input && typeof input==='object')return ['read'];
+    const args=(input && typeof input==='object'?input:{}) as Args;
+    if(name==='run_command' && args.RunPersistent!==true && args.RequestedTerminalID===undefined &&
+       typeof args.Cwd==='string' && canonicalDirectory(args.Cwd)===canonicalDirectory(ctx.workspace))
+      return shell(args.CommandLine,ctx,args.Cwd);
+    return ['unknown'];
+  }
   if(writeTools.has(name))return ['write'];
   if(readTools.has(name) && input && typeof input==='object')return ['read'];
   const args=(input && typeof input==='object'?input:{}) as Args;

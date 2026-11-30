@@ -78,8 +78,8 @@ Portable archives use .capsule (CAPSULE1 magic) and seamlessly read legacy .agb 
 Registry credentials use CAPSULE_REGISTRY_TOKEN on clients and CAPSULE_REGISTRY_READ_TOKEN / CAPSULE_REGISTRY_WRITE_TOKEN on the server.
 Capture, transfer and restore run without model calls.
 By default pack/save selects the most recent completed session for the project. Use --pick in a terminal, or --pick NUMBER|ID-PREFIX from cap sessions.
-For a pack or eject from inside Codex or Claude, --allow-active-caller-turn seals the previous completed turn.
-Use --harness codex with CODEX_THREAD_ID, or --harness claude --caller-id SESSION_UUID.
+For a pack or eject from inside Codex, Claude or Antigravity, --allow-active-caller-turn seals the previous completed turn.
+Select the source with --harness. Its native shell supplies the session ID, or pass --caller-id SESSION_ID.
 The default store is under CAPSULE_HOME (usually ~/.capsule/store). Named restores use new private directories.
 SOURCE overrides the bundled reader with an upstream source checkout. open/load writes recovery.json with the native resume path.
 `;

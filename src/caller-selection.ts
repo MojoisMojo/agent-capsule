@@ -22,7 +22,7 @@ interface SelectedCaller {
 // invocation never opens histories belonging to another session.
 function projectCaller(host:Harness, adapter:NativeCaller, file:string, id:string, roots:Set<string>, workspace:string, args:string[]):SelectedCaller|undefined {
   for (const row of rowsFromFile(file)) {
-    const header=adapter.header(row);
+    const header=adapter.header(row,file);
     if(!header)continue;
     if(header.id!==id)throw new Error('Caller session identity changed');
     const nativeCwd=header.cwd;
@@ -49,7 +49,8 @@ export function selectCaller(harness:Harness|undefined, suppliedId:string|undefi
   if (!harness && identified.length > 1 && !explicit) throw new Error('Multiple hosts supplied a session ID. Choose --harness '+identified.join(' or ')+'.');
   const search = identified.length ? identified : hosts;
   const id = explicit || nativeIds[search[0]];
-  if (id && (!uuid.test(id) || (identified.length && !identified.some(host => nativeIds[host] === id))))
+  const validId=(host:Harness,value:string)=>getHarnessAdapter(host).caller!.validId?.(value) ?? uuid.test(value);
+  if (id && (!search.some(host=>validId(host,id)) || (identified.length && !identified.some(host => nativeIds[host] === id))))
     throw new Error('Self-capture needs the current host session UUID');
 
   const roots = worktreeRoots(workspace);
@@ -60,7 +61,7 @@ export function selectCaller(harness:Harness|undefined, suppliedId:string|undefi
     const adapter=getHarnessAdapter(host).caller!;
     for (const file of nativeSessionFiles(host,process.env,homedir())) {
       const fileId = adapter.fileId(file);
-      if (!fileId || !uuid.test(fileId) || (id && fileId !== id)) continue;
+      if (!fileId || !validId(host,fileId) || (id && fileId !== id)) continue;
       if (id) {
         matchingFiles++;
         if (matchingFiles > 1) throw new Error(noMatch);
