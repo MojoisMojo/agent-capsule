@@ -17,6 +17,9 @@ test('an initialized DSH Desktop workspace lists both sessions and resumes a Cod
     expect(report.continuationRequests).toBe(6);
     expect(report.deepSeekMessages).toBe(true);
     expect(report.codexSkillScenarios).toBe(4);
+    console.info('Installed Skill shell to running DSH registration (ms):',report.activeCallers);
+    expect(report.activeCallers.codexToolMs).toBeGreaterThan(0);
+    expect(report.activeCallers.claudeToolMs).toBeGreaterThan(0);
   }finally{rmSync(dir,{recursive:true,force:true});}
 },65000);
 

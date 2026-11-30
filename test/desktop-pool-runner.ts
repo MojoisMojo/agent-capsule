@@ -47,7 +47,7 @@ const rows=[codexRecord('session_meta',{id:codexId('desktop'),cwd:project,timest
 writeFileSync(join(logs,'rollout-paper.jsonl'),rows.map(v=>JSON.stringify(v)+'\n').join(''));
 // Install through the same user entry point as an Electron-only system.
 mkdirSync(dh,{recursive:true});mkdirSync(process.env.PI_CODING_AGENT_DIR,{recursive:true});
-const desktopSetup=spawnSync(process.execPath,[resolve(import.meta.dir,'../src/cli.ts'),'setup','--json'],{
+const desktopSetup=spawnSync(process.execPath,[resolve(import.meta.dir,'../lib/cli.js'),'setup','--json'],{
   env:{...process.env,PATH:join(root,'empty-PATH')},encoding:'utf8',
 });
 assert.equal(desktopSetup.status,0,desktopSetup.stderr);
@@ -283,9 +283,13 @@ try{
   assert.equal(requests.length,2,'migration must be offline');
   await verifyComplexResume(ctx,item.sessionId,source,complex,requests,answer);
   const skillProject=join(root,'codex-skill-project');
-  await verifyCodexSkillWorkflows(home,skillProject,async id=>{
+  const priorRequests=requests.length;
+  const activeCallers=await verifyCodexSkillWorkflows(home,skillProject,async id=>{
     const {workspace}=await ctx.workspaceController.create({path:skillProject});
-    return workspace.sessionIds.includes(id) && client.resolveTarget(id)===id;
+    assert(workspace.sessionIds.includes(id));assert.equal(client.resolveTarget(id),id);
+    const reader=await ctx.sessionPersistence.open(id,'read');
+    try{return JSON.stringify((await reader.read()).events);}finally{await reader.close();}
   });
-  console.log(JSON.stringify({codexSkillScenarios:4,coldPathMs,grabMs,pathGrabMs,liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,deepSeekMessages:true,migrationRequests:0}));
+  assert.equal(requests.length,priorRequests,'Self-capture and live sidebar registration must stay offline');
+  console.log(JSON.stringify({codexSkillScenarios:4,activeCallers,coldPathMs,grabMs,pathGrabMs,liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,deepSeekMessages:true,migrationRequests:0}));
 }finally{await rt.dispose();server.stop(true);}
