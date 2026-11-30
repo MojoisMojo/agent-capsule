@@ -1,7 +1,8 @@
 import {expect,test} from 'bun:test';
+import {antigravityCallerFixture,confirmed,business} from './regression-corpus/RC-006-active-caller-multi-step-probe-and-retry/antigravity.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {appendFileSync,linkSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {appendFileSync,existsSync,linkSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {Store,canonical} from '../src/store.ts';
@@ -16,7 +17,32 @@ const end='Completed business reply';
 const meta='Capture this session with Capsule';
 const cli=resolve(import.meta.dir,'../src/cli.ts');
 
-for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller))test('RC-006 '+source+' skill captures only the verified previous native turn',()=>{
+for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller))test('RC-006 '+source+' skill captures only the verified previous native turn',async()=>{
+  if(source==='antigravity'){
+    for(const scenario of ['safe','write','wrong-id','unbound','unowned-artifact'] as const){
+      const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'caller-agy-'))),project=join(root,'paper');
+      try{
+        const fixture=antigravityCallerFixture(root,project,scenario);
+        if(scenario==='safe'){
+          const {restored}=await fixture.run();
+          const store=new Store(join(fixture.env.CAPSULE_HOME,'store'));
+          const image=store.image(restored.image);
+          const source=image.native.flatMap(id=>readFileSync(store.objectPath(id),'utf8').trimEnd().split('\n').map(s=>JSON.parse(s)));
+          expect(source.map(row=>row.step_index)).toEqual([0,1]);
+          expect(source[0].content).toContain(business);
+          expect(source[1].content).toBe(confirmed);
+          expect(restored.registration.status).toBe('queued');
+        }else{
+          const expected=scenario==='write'?/writ|chang|modif|写|修改/i:
+            scenario==='unowned-artifact'?/artifact has no verified step owner/i:/caller|session|workspace|conversation/i;
+          await expect(fixture.run()).rejects.toThrow(expected);
+          expect(existsSync(join(fixture.env.DSH_HOME,'sessions'))).toBe(false);
+        }
+        expect(readFileSync(fixture.session)).toEqual(fixture.before);
+      }finally{rmSync(root,{recursive:true,force:true});}
+    }
+    return;
+  }
   if(source!=='codex' && source!=='claude')throw new Error('Add a native RC-006 active-turn fixture for '+source);
   const host=source;
   const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'caller-')));

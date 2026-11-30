@@ -1,4 +1,5 @@
 // Run by desktop-pool.test.ts under SRT with the pinned DSH tsconfig.
+import {antigravityCallerFixture,business,confirmed} from './regression-corpus/RC-006-active-caller-multi-step-probe-and-retry/antigravity.ts';
 import {createHeavyProject} from './regression-corpus/RC-001-venv-external-symlink-and-heavy-dir/fixture.ts';
 import {installMessages,messagesReply,model,provider,verifyComplexResume,writeComplexRollout} from './deepseek-messages-host.ts';
 import assert from 'node:assert/strict';
@@ -289,6 +290,18 @@ try{
     const reader=await ctx.sessionPersistence.open(id,'read');
     try{return JSON.stringify((await reader.read()).events);}finally{await reader.close();}
   });
+  const agyRoot=join(root,'active-agy'),agyProject=join(agyRoot,'fixture-project');
+  const agy=antigravityCallerFixture(agyRoot,agyProject,'safe',home);
+  const {restored:agySession}=await agy.run();
+  assert.equal(agySession.registration.status,'registered');
+  const {workspace:agyWorkspace}=await ctx.workspaceController.create({path:agyProject});
+  assert(agyWorkspace.sessionIds.includes(agySession.sessionId));
+  const agyReader=await ctx.sessionPersistence.open(agySession.sessionId,'read');
+  try{
+    const events=JSON.stringify((await agyReader.read()).events);
+    assert(events.includes(business) && events.includes(confirmed));
+    assert(!events.includes('fixture-typo') && !events.includes('Move this chat'));
+  }finally{await agyReader.close();}
   assert.equal(requests.length,priorRequests,'Self-capture and live sidebar registration must stay offline');
-  console.log(JSON.stringify({codexSkillScenarios:4,activeCallers,coldPathMs,grabMs,ejectMs,pathGrabMs,liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,deepSeekMessages:true,migrationRequests:0}));
+  console.log(JSON.stringify({codexSkillScenarios:4,antigravityCallerRegistered:true,activeCallers,coldPathMs,grabMs,ejectMs,pathGrabMs,liveRegistrationMs:latency,workspaceMembers:ws.sessionIds.length,provider:reg.provider,model:reg.model,nativeTool:'write',continuationRequests:requests.length,deepSeekMessages:true,migrationRequests:0}));
 }finally{await rt.dispose();server.stop(true);}

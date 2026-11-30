@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {DatabaseSync} from '../src/sqlite.ts';
 
 // Product-owner supplied transcript shapes; synthetic text, project paths and IDs.
-export function writeAntigravityFixture(root:string,workspace:string,steps:unknown[],id=randomUUID()){
+export function writeAntigravityFixture(root:string,workspace:string,steps:unknown[],id:string=randomUUID()){
   const logs=join(root,'brain',id,'.system_generated','logs');
   mkdirSync(logs,{recursive:true});
   const session=join(logs,'transcript_full.jsonl');
