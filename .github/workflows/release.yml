@@ -35,7 +35,7 @@ jobs:
             (
               cd "$root/checkout"
               bun install --frozen-lockfile
-              rm lib/*.js
+              rm lib/*.js lib/projection-pi.d.ts
               bun scripts/sandbox-test.ts --read "$CAPSULE_PI_RUNTIME" --read "$CAPSULE_DSH_RUNTIME" --write "$PWD/lib" -- "$(command -v bun)" "$PWD/scripts/build.ts"
               diff -r "$GITHUB_WORKSPACE/lib" lib
               npm pack --ignore-scripts --pack-destination "$root/output"

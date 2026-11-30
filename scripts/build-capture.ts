@@ -111,6 +111,15 @@ for (const harness of ['pi', 'dsh'] as const) {
   const code = labels(await result.outputs[0].text(), upstream, `${harness}@${spec.revision.slice(0,7)}/`);
   if (code.includes(upstream) || /^import .* from ["'](?!node:)/m.test(code))
     throw new Error(`External runtime dependency in ${harness} projector`);
+  if (harness === 'pi') {
+    const exports = ['harnessVersion', ...Object.values(spec.modules).flat()];
+    const types = [
+      '// The installed JavaScript module is generated from the pinned Pi sources.',
+      "import type {PiProjection} from '../src/pi-view.ts';",
+      ...exports.map(name => `export const ${name}: PiProjection['${name}'];`),
+    ];
+    writeFileSync(join(out, 'projection-pi.d.ts'), types.join('\n') + '\n');
+  }
   const license = read(upstream, 'LICENSE').trim();
   writeFileSync(join(out, `projection-${harness}.js`), `/* ${harness} ${spec.revision}\n${license}\n*/\n${code}`);
 }
