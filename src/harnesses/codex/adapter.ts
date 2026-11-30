@@ -11,6 +11,7 @@ import type {HarnessAdapter} from '../types.ts';
 
 export const codexAdapter:HarnessAdapter<'codex'>={
   id:'codex', dialect:harnessDialects.codex, visibleMessages:desktopMessages,
+  captureFiles:'single-log',admission:'segment',
   files:home=>codexSessions(join(home,'sessions')),
   discover:(...args)=>inspectNativeLog('codex',...args),
   parse({session,directory,leafId,original}){

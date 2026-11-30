@@ -13,6 +13,7 @@ import type {HarnessAdapter} from '../types.ts';
 
 export const piAdapter:HarnessAdapter<'pi'>={
   id:'pi', dialect:harnessDialects.pi, visibleMessages:desktopMessages,
+  captureFiles:'single-log',admission:'segment',
   files:home=>bucketSessions(join(home,'sessions'),'pi'),
   discover:(...args)=>inspectNativeLog('pi',...args),
   parse({session,directory,leafId,runtime}){

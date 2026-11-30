@@ -81,7 +81,8 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
   const observedMs = Date.now();
   const initial = stamp(options.session);
-  const receipt = options.harness!=='antigravity' && options.ref && !options.activeCaller && options.statCache !== false && !options.runtime && !options.view
+  const adapter=getHarnessAdapter(options.harness);
+  const receipt = adapter.captureFiles==='single-log' && options.ref && !options.activeCaller && options.statCache !== false && !options.runtime && !options.view
     ? new SessionCheckpoint(store,options,initial) : undefined;
   let count: number | undefined;
   let reused: string | undefined;
@@ -97,12 +98,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
     const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf,options.activeCaller);
     try {
       let header: RecordValue = JSON.parse(readFileSync(spool.headerPath, 'utf8'));
-      const antigravity=header.capsuleAntigravity as RecordValue|undefined;
-      if(options.harness==='antigravity' && (typeof antigravity?.workspace!=='string'||realpathSync(antigravity.workspace)!==realpathSync(workspace)))
-        throw new Error('Antigravity transcript workspace must match the captured workspace');
-      const claudeMetadata=header.agentGoClaude as RecordValue|undefined;
-      if (options.harness==='claude' && (typeof claudeMetadata?.cwd!=='string' || realpathSync(claudeMetadata.cwd)!==realpathSync(workspace)))
-        throw new Error('Claude transcript cwd must match the captured workspace');
+      const retainedHeader=adapter.nativeHeader?.(header,workspace);
       let messages: Iterable<Json> = rowsFromFile(spool.messagesPath);
       if(!options.view && spool.messagePositionsPath)messages=applyMessagePositions(messages,rowsFromFile(spool.messagePositionsPath));
       if (options.view) {
@@ -111,11 +107,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
         spoolContextFile(options.view, headerPath, messagesPath);
         header = JSON.parse(readFileSync(headerPath, 'utf8'));
         messages = rowsFromFile(messagesPath);
-        if (antigravity)header.capsuleAntigravity=antigravity;
-        if (claudeMetadata) {
-          const {hiddenTextBlocks,summaryTextBlocks,...metadata}=claudeMetadata;
-          header.agentGoClaude=metadata;
-        }
+        Object.assign(header,retainedHeader);
       }
       // Self-capture adapted an immutable staged prefix. The host can append
       // telemetry to the original transcript while its workspace is saved.

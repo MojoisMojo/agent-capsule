@@ -1,3 +1,4 @@
+import {getHarnessAdapter} from './harnesses/registry.ts';
 import {isHarness} from './harnesses/catalog.ts';
 import {nativeExtensions} from './harness-compatibility.ts';
 import {withStoreActivity} from './store-activity.ts';
@@ -212,7 +213,7 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
     let individuallyAdmitted = false;
     // One Antigravity planner and its results may be appended out of order
     // across segment boundaries. Verify their logical coordinates together.
-    if (framed && image.harness!=='antigravity') {
+    if (framed && getHarnessAdapter(image.harness).admission==='segment') {
       try {
         for (let i=0; i<image.native.length; i++) {
           const segment = image.native[i], role=nativeRoles[i];

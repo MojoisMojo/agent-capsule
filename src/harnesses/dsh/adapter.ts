@@ -12,6 +12,7 @@ import type {HarnessAdapter} from '../types.ts';
 
 export const dshAdapter:HarnessAdapter<'dsh'>={
   id:'dsh', dialect:harnessDialects.dsh, visibleMessages:desktopMessages,
+  captureFiles:'single-log',admission:'segment',
   files:(home,includeSkipped)=>bucketSessions(join(home,'sessions'),'dsh',includeSkipped),
   discover:(...args)=>inspectNativeLog('dsh',...args),
   parse:({session,directory,leafId,runtime})=>captureWorkerSpool('dsh',session,directory,leafId,runtime),

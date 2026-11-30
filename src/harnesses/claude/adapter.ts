@@ -1,3 +1,4 @@
+import {realpathSync} from 'node:fs';
 import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import {jsonLines} from '../../session-io.ts';
@@ -15,6 +16,14 @@ import type {HarnessAdapter,ReceiverLocation} from '../types.ts';
 const desktopPath=({cwd,sessionId}:ReceiverLocation)=>join('projects',claudeProjectDirectory(cwd),sessionId+'.jsonl');
 export const claudeAdapter:HarnessAdapter<'claude'>={
   id:'claude', dialect:harnessDialects.claude, visibleMessages:desktopMessages,
+  captureFiles:'single-log',admission:'segment',
+  nativeHeader(header,workspace){
+    const native=header.agentGoClaude;
+    if(!native || typeof native!=='object' || Array.isArray(native) || typeof native.cwd!=='string' || realpathSync(native.cwd)!==realpathSync(workspace))
+      throw new Error('Claude transcript cwd must match the captured workspace');
+    const {hiddenTextBlocks,summaryTextBlocks,...metadata}=native;
+    return {agentGoClaude:metadata};
+  },
   files:home=>claudeTranscripts(join(home,'projects')),
   discover:(...args)=>inspectNativeLog('claude',...args),
   parse:({session,directory,leafId,original})=>captureClaudeSpool(session,directory,leafId,original),
