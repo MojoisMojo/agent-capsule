@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['docs/index.html', 'docs/assets/demos/**', '.github/workflows/pages.yml']
+    paths: ['docs/index.html', 'docs/assets/**', 'docs/samples/**', '.github/workflows/pages.yml']
 permissions:
   contents: read
 concurrency:
@@ -11,14 +11,35 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    permissions:
+      contents: read
+      pages: read
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Stage the public recordings
+      - name: Stage the landing page, media and audited samples
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p "$RUNNER_TEMP/site/assets/demos"
+          site="$RUNNER_TEMP/site"
+          mkdir -p "$site/assets/demos" "$site/assets/readme/en"
           cp docs/.nojekyll docs/index.html "$RUNNER_TEMP/site/"
-          cp docs/assets/demos/*.svg docs/assets/demos/transcript.html docs/assets/demos/capsule-recordings.json "$RUNNER_TEMP/site/assets/demos/"
+          cp -R docs/samples "$site/"
+          cp docs/assets/{copy-install.js,launch.css,logo-mark.svg,social-preview.png} "$site/assets/"
+          cp docs/assets/readme/en/hero-v3.webp "$site/assets/readme/en/"
+          cp -R docs/assets/demos/. "$site/assets/demos/"
+          (cd "$site/samples" && shasum -a 256 -c SHA256SUMS)
+          export SITE_BASE="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)"
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import os
+          from urllib.parse import urljoin
+          from html import escape
+          url = os.environ['SITE_BASE'].rstrip('/') + '/'
+          assert url.startswith('https://')
+          p = Path(os.environ['RUNNER_TEMP']) / 'site/index.html'
+          p.write_text(p.read_text().replace('content="assets/social-preview.png"', 'content="' + escape(urljoin(url, 'assets/social-preview.png'), quote=True) + '"'))
+          PYTHON
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: ${{ runner.temp }}/site

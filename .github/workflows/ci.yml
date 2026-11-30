@@ -21,6 +21,7 @@ jobs:
         run: |
           bun scripts/sandbox-test.ts --local-network -- "$(command -v bun)" test \
             "$PWD/test/core.test.ts" "$PWD/test/capsule-rebrand.test.ts" "$PWD/test/session-discovery.test.ts" \
+            "$PWD/test/launch-entry.test.ts" "$PWD/test/anthropic-continuation.test.ts" "$PWD/test/antigravity-workspace-attach.test.ts" \
             "$PWD/test/schema-drift.test.ts" "$PWD/test/four-harness-evidence.test.ts" \
             "$PWD/test/readme.test.ts" "$PWD/test/static-hub.test.ts" \
             "$PWD/test/caller-selection.test.ts" "$PWD/test/caller-checkpoint.test.ts"

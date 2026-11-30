@@ -25,27 +25,36 @@ jobs:
             test "$(git -C "$RUNNER_TEMP/$name" rev-parse HEAD)" = "$revision"
           done
       - name: Build independent archives, compare payload and verify checksum
+        env:
+          PRIVATE_REPO: ${{ github.event.repository.private }}
         run: |
           test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
           export CAPSULE_PI_RUNTIME="$RUNNER_TEMP/pi" CAPSULE_DSH_RUNTIME="$RUNNER_TEMP/dsh"
           for phase in first second; do
             root="$RUNNER_TEMP/$phase"
             mkdir -p "$root/checkout" "$root/output"
-            git archive HEAD | tar -x -C "$root/checkout"
+            git clone --quiet --local --no-checkout "$GITHUB_WORKSPACE" "$root/checkout"
+            git -C "$root/checkout" checkout --quiet --detach "$GITHUB_SHA"
             (
               cd "$root/checkout"
               bun install --frozen-lockfile
               rm lib/*.js lib/projection-pi.d.ts
               bun scripts/sandbox-test.ts --read "$CAPSULE_PI_RUNTIME" --read "$CAPSULE_DSH_RUNTIME" --write "$PWD/lib" -- "$(command -v bun)" "$PWD/scripts/build.ts"
               diff -r "$GITHUB_WORKSPACE/lib" lib
-              npm pack --ignore-scripts --pack-destination "$root/output"
+              if [[ "$PRIVATE_REPO" == "false" ]]; then
+                node scripts/pack-public.mjs --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --out "$root/output" > "$root/package.json"
+              else
+                npm pack --ignore-scripts --pack-destination "$root/output"
+              fi
             )
           done
           cmp "$RUNNER_TEMP/first/output/"*.tgz "$RUNNER_TEMP/second/output/"*.tgz
           cd "$RUNNER_TEMP/first/output"
-          shasum -a 256 *.tgz > SHA256SUMS
+          (cd "$GITHUB_WORKSPACE/docs/samples" && shasum -a 256 -c SHA256SUMS)
+          cp "$GITHUB_WORKSPACE"/docs/samples/*.capsule .
+          shasum -a 256 *.tgz *.capsule > SHA256SUMS
           shasum -a 256 -c SHA256SUMS
       - name: Attach the verified package for human review
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes "$RUNNER_TEMP/first/output/"*.tgz "$RUNNER_TEMP/first/output/SHA256SUMS"
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes "$RUNNER_TEMP/first/output/"*.tgz "$RUNNER_TEMP/first/output/"*.capsule "$RUNNER_TEMP/first/output/SHA256SUMS"
