@@ -166,6 +166,10 @@
     "antigravityCliCaller": {
       "path": "benchmark/capabilities/antigravity-cli-caller.json",
       "sha256": "d5680d8f1ee355d22d172195a4af7740cf48ce1dc4c66e9d4f7f3ce575a8282f"
+    },
+    "antigravityWorkspaceAttach": {
+      "path": "benchmark/capabilities/antigravity-workspace-attach.json",
+      "sha256": "0a3fea29eff0d0bfefb3a91d5bccf092f4e65ca9c43795e4ca24c9e72f468c2b"
     }
   },
   "harnesses": [
@@ -917,5 +921,12 @@
       "evidence": "threeHarnessCoding",
       "from": "codex"
     }
-  ]
+  ],
+  "antigravityWorkspaceAttach": {
+    "evidence": "antigravityWorkspaceAttach",
+    "operation": "workspace-customizations",
+    "nativeSessionImport": false,
+    "nativeProbeSource": "pi",
+    "nativeProbeTarget": "antigravity-cli"
+  }
 }

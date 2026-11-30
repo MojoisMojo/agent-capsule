@@ -87,7 +87,7 @@ function* piBranch(store:Store,image:Image,db:DatabaseSync,requestedLeaf?:string
 
 // Claude request archives contain provider-expanded context and omitted siblings.
 // Only ordinary user/assistant records on the selected ancestry can teach a turn.
-function* claudeTeaching(rows:Iterable<RecordValue>,db:DatabaseSync):Generator<RecordValue>{
+function* claudeTeaching(rows:Iterable<RecordValue>,db:DatabaseSync,selectedLeaf?:string):Generator<RecordValue>{
   db.exec('CREATE TABLE transcript(seq INTEGER PRIMARY KEY,id TEXT UNIQUE,parent TEXT,body TEXT); CREATE TABLE path(seq INTEGER PRIMARY KEY)');
   const add=db.prepare('INSERT INTO transcript(id,parent,body) VALUES(?,?,?)');
   let leaf='';
@@ -97,6 +97,7 @@ function* claudeTeaching(rows:Iterable<RecordValue>,db:DatabaseSync):Generator<R
     if(row.type==='assistant'||row.type==='user')leaf=row.uuid;
   }
   const get=db.prepare('SELECT seq,parent FROM transcript WHERE id=?'),keep=db.prepare('INSERT INTO path VALUES(?)');
+  if(selectedLeaf)leaf=selectedLeaf;
   let before=Infinity;
   while(leaf){
     const record=get.get(leaf);
@@ -116,6 +117,25 @@ function* claudeTeaching(rows:Iterable<RecordValue>,db:DatabaseSync):Generator<R
   if(pending.size)throw new Error('Incomplete Claude teaching tool history');
 }
 
+/** Read authored messages on the selected branch without materializing another capsule. */
+export function* authoredMessages(store:Store,image:Image,db:DatabaseSync,leaf?:string):Generator<RecordValue>{
+  const bytes=function*(){for(const segment of image.native)yield* verifiedObjectBuffers(store.objectPath(segment),segment);};
+  switch(image.harness){
+    case 'codex': yield* groupCodexCalls(codexTeachingMessages(jsonLines(bytes()))); return;
+    case 'claude': {
+      const head=store.json<RecordValue>(image.view.header).agentGoClaude;
+      const selected=head && typeof head==='object' && !Array.isArray(head)?head.sourceLeaf:undefined;
+      yield* claudeTeaching(jsonLines(bytes()),db,typeof selected==='string'?selected:undefined);
+      return;
+    }
+    case 'pi': yield* piBranch(store,image,db,leaf); return;
+    case 'dsh': for(const {message} of dshAuthoredView(store,image,db))yield message; return;
+    case 'antigravity':
+      // The mirror reader emits only USER_EXPLICIT inputs and model/tool output.
+      for(const id of image.view.messages)yield store.json<RecordValue>(id);
+  }
+}
+
 function fields(source:RecordValue,names:string[]):RecordValue {
   return Object.fromEntries(names.filter(name=>source[name]!==undefined).map(name=>[name,source[name]]));
 }
@@ -133,9 +153,7 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
   const header=fields(store.json<RecordValue>(image.view.header),['agentGoToolDialect']);
   const codexRows=function*(){for(const segment of image.native)yield* verifiedObjectBuffers(store.objectPath(segment),segment);};
   const nativeExit=image.harness==='codex'?codexExitIndex(db,jsonLines(codexRows())):undefined;
-  const input=image.harness==='codex'?groupCodexCalls(codexTeachingMessages(jsonLines(codexRows()))):
-    image.harness==='claude'?claudeTeaching(jsonLines(codexRows()),db):
-    image.harness==='pi'?piBranch(store,image,db,options.leaf):(function*(){ for (const {message} of dshAuthoredView(store,image,db)) yield message; })();
+  const input=authoredMessages(store,image,db,options.leaf);
   const selectedTurns:number[]=[],messages:string[]=[];
   db.exec('CREATE TABLE teaching(seq INTEGER PRIMARY KEY,turn INTEGER NOT NULL,body TEXT NOT NULL); CREATE INDEX teaching_turn ON teaching(turn,seq)');
   const insert=db.prepare('INSERT INTO teaching VALUES(?,?,?)');

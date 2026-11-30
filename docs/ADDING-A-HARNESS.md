@@ -1,6 +1,6 @@
 # Adding a harness to Capsule
 
-A source reader can ship before a native receiver. The four existing native receivers are Pi, DeepSeek Harness, Codex and Claude Code. Antigravity contributes discovery, capture, historical tool translation and a chat Skill. Active capture has its own SDK shell and checkpoint tests. Native Desktop receive remains gated on workspace registration and request-level continuation.
+A source reader can ship before a native receiver. The four existing native receivers are Pi, DeepSeek Harness, Codex and Claude Code. Antigravity contributes discovery, capture, historical tool translation, a chat Skill and a separately verified workspace handoff. Active capture has its own SDK shell and checkpoint tests. Native Desktop receive remains gated on workspace registration and request-level continuation.
 
 ## Register the host
 
@@ -38,4 +38,19 @@ Add the synthetic source fixture and a native surface reader for each new writab
 - Run the complete suite with the pinned runtime builds on each release OS. The harness tests run via the repository's sandbox runner. Keep startup/list/continue oracles separate from synthetic round-trip assertions.
 - Run `bun benchmark/capabilities/check.ts` and `bun scripts/check-public-paths.ts`. Rebuild the shipped libraries through the project build procedure, check their bytes and bind new claims to the source and evidence that produced them. The [capability matrix](MIGRATION-MATRIX.md) records the tested scope.
 
-The Antigravity adapter demonstrates the source-only path. Its Desktop transcript and documented hooks provide evidence for extracting dialogue and converting a subset of historical tools. They do not establish the protocol for creating a native SQLite/protobuf trajectory and indexing it in a running Desktop instance. A receiver requires that additional contract plus an actual reopen-and-continue experiment. [Google Antigravity hooks](https://antigravity.google/docs/hooks)
+The Antigravity adapter demonstrates how a native source and a workspace handoff can ship independently of a native receiver. Its Desktop transcript and documented hooks provide evidence for extracting dialogue and converting a subset of historical tools. They do not establish the protocol for creating a native SQLite/protobuf trajectory and indexing it in a running Desktop instance. A receiver requires that additional contract plus an actual reopen-and-continue experiment. [Google Antigravity hooks](https://antigravity.google/docs/hooks)
+
+
+### Antigravity workspace handoff
+
+Open an existing project and attach a trusted capsule. This also works with a local image ref.
+
+```bash
+cap open reviewer.capsule --to antigravity --attach . --json
+```
+
+The receipt identifies the project, the files installed and a `contextRule`. Open the project in Antigravity and start a conversation. The new chat loads the excerpt as an always-on project rule. The rule contains excerpts from up to six recent user and assistant messages, each limited to 1,200 UTF-16 code units. The source archive retains the full history. The attachment also installs captured skill packages under `.agents/skills/`, copies captured `.agents/rules/*.md` with their activation settings and translates project instruction files into namespaced, always-on rules. To include an existing modular rules directory or `GEMINI.md` when distilling a skeleton, select those paths with `--include`. [Google’s rule discovery and activation modes](https://antigravity.google/docs/rules/) · [Workspace skills](https://antigravity.google/docs/skills/)
+
+Capsule stages only these resources. Existing file conflicts abort the overlay before any changes. Use `--on-conflict backup` to keep replaced files under the receipt directory. The result has `mode: workspace-attach`; the operation creates no Desktop conversation ID and never edits Antigravity’s private session databases.
+
+Source capture requires a matching workspace index and a complete full transcript on an admitted, closed checkpoint. Supported step-linked outputs are verified against their external files. Media, ambiguous tool pairings and CHECKPOINT records with unknown replacement semantics currently stop capture. Real native source continuation and cross-host results are recorded in the [capability matrix](MIGRATION-MATRIX.md).

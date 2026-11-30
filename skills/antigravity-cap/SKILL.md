@@ -41,4 +41,10 @@ When the user asks about an incoming archive, inspect it locally:
 cap inspect "$HOME/Downloads/team-agent.capsule" --json
 ```
 
-Antigravity needs a verified native history importer to resume a conversation from a different app. Explain this boundary when the user asks to import into Antigravity. Leave the workspace and native databases intact. A successful archive inspection does not register a chat. Ask before sharing a private archive.
+When asked to attach a trusted capsule to this project, run:
+
+```sh
+cap open "$HOME/Downloads/team-agent.capsule" --to antigravity --attach . --json
+```
+
+Use the archive path the user supplied. Open a new chat in the receiving project. Antigravity loads the short conversation excerpt as a workspace rule. The receipt names that rule in `contextRule`. Existing conversations stay in the native Antigravity sidebar. If a project rule or skill conflicts, report the file and let the user decide which copy to keep. Ask before sharing a private archive.

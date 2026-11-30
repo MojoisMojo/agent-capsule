@@ -79,6 +79,20 @@ export function validateMatrix(matrix: any, root = project) {
     assert.equal(createHash('sha256').update(bytes).digest('hex'), reference.sha256, `Changed evidence ${id}`);
     if (reference.path.endsWith('.json')) reports[id] = JSON.parse(bytes.toString('utf8'));
   }
+  assert.deepEqual(matrix.antigravityWorkspaceAttach,{
+    evidence:'antigravityWorkspaceAttach',operation:'workspace-customizations',nativeSessionImport:false,
+    nativeProbeSource:'pi',nativeProbeTarget:'antigravity-cli',
+  },'Workspace customization does not establish a native history import');
+  const workspaceAttach=reports.antigravityWorkspaceAttach;
+  assert.deepEqual([workspaceAttach.profile,workspaceAttach.source,workspaceAttach.os,workspaceAttach.arch,workspaceAttach.scope],
+    ['antigravity-workspace-attach-cli-v1','pi','darwin','x64','new-chat-workspace-context']);
+  const attached=workspaceAttach.attempts.at(-1);
+  assert.deepEqual([attached.result,attached.surface,attached.host,attached.binarySha256,attached.nativeExit,attached.transport,attached.mode],
+    ['passed','CLI','agy 1.5.20',reports.antigravityCliCaller.agyBinarySha256,0,'loopback','workspace-attach']);
+  assert.equal(attached.requests.length,1);
+  checks(attached.requests[0],['rule','skill','excerpt'],'Antigravity workspace context');
+  digest(attached.requests[0].bodySha256,'Antigravity workspace context request');
+  verifySourceHashes(workspaceAttach.sourceHashes,root);
   const outbound=reports.antigravityOutbound, caller=reports.antigravityCaller;
   assert.equal(outbound.profile,'antigravity-sdk-outbound-native-receiver-replay-v1');
   assert.deepEqual([outbound.os,outbound.arch,outbound.provider,outbound.source.kind,outbound.source.index],
@@ -723,6 +737,8 @@ ${table(['场景', '当前评估', '已定义profile', '关键状态依赖', '�
 以下已验证组合覆盖 macOS x64${arm64 ? ' 与 Apple Silicon (macOS arm64)' : ''}。Pi版本为1.5.2（90ed3e3），DeepSeek Harness为0.2.2-rc.3（39163dd）。Codex CLI 固定在官方 0.135.0 发行包。Claude Code 使用官方 2.1.332 程序。表格行表示源，列表示目标。Antigravity 读取桌面端生成的完整 JSONL。聊天技能安装和日志转换分别验收；原生接收必须经该宿主重新打开并续聊。[Antigravity 数据与验证范围](reports/antigravity-migration.md)
 
 Antigravity 源方向使用 Google SDK 的两轮完整轨迹及测试工作区索引。四个接收端均从原生列表读取、发起两次本地回环模型请求并写入测试文件，迁移操作本身模型请求数为 0。DSH 目录冷导入 182.268 ms；已列出会话后按序号导入 99.044 ms，另计列表 78.825 ms。SDK 自捕获实测剔除了发起交接的当前轮，Pi 保留上一轮业务对话。全表保留实际验证层级。[四端原生收据与历次尝试](../benchmark/capabilities/antigravity-outbound.json) · [自捕获证据](../benchmark/capabilities/antigravity-active-caller.json)
+
+接收端的工作区挂载单独验收。Pi 胶囊挂载到已有项目后，macOS x64 上的官方 agy 1.5.20 在新聊天的第一条回环请求中带入了项目规则、技能说明和来源对话摘录。这项操作只写项目定制文件。原生会话列表与历史导入的评级维持原有门禁。[实测回执](../benchmark/capabilities/antigravity-workspace-attach.json) · [用法](ADDING-A-HARNESS.md#antigravity-workspace-handoff)
 
 另在 macOS x64 和 Linux x64 上分别用官方 agy 1.5.20 建立项目和摘要索引。两端的原生前台命令都把上一个已闭合的业务轮交给 Pi。CLI 根会话的轨迹 ID 与会话 ID 不同，实测身份对和每次接力回执均单独保存。[CLI 实验记录](../benchmark/capabilities/antigravity-cli-caller.json)
 

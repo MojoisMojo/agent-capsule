@@ -1,0 +1,55 @@
+{
+  "profile": "antigravity-workspace-attach-cli-v1",
+  "source": "pi",
+  "os": "darwin",
+  "arch": "x64",
+  "scope": "new-chat-workspace-context",
+  "attempts": [
+    {
+      "stage": "fixture",
+      "result": "failed",
+      "reason": "temporary-directory-outside-writable-root"
+    },
+    {
+      "stage": "manual-rule",
+      "result": "partial",
+      "nativeExit": 0,
+      "rule": true,
+      "skill": true,
+      "excerpt": false
+    },
+    {
+      "stage": "always-on-rule",
+      "result": "passed",
+      "nativeExit": 0,
+      "rule": true,
+      "skill": true,
+      "excerpt": true
+    },
+    {
+      "stage": "receipt-reproduction",
+      "result": "passed",
+      "host": "agy 1.5.20",
+      "binarySha256": "3fb6ce2be2e39af040edb59e80ad8e975e2d9a6eba7892f99741f5543bfdc86d",
+      "surface": "CLI",
+      "transport": "loopback",
+      "mode": "workspace-attach",
+      "nativeExit": 0,
+      "requests": [
+        {
+          "bodySha256": "841768ba6c61df2d0089797bedf800392c39845f7ea9c755319ece882e575213",
+          "rule": true,
+          "skill": true,
+          "excerpt": true
+        }
+      ]
+    }
+  ],
+  "sourceHashes": {
+    "benchmark/probes/antigravity-workspace-attach.py": "6c8863176f853dcb19de1b0deb151fd192dafc7febb56cb83396a7f0bcedf2ec",
+    "src/harnesses/antigravity/attach.ts": "e5bcba0f08a822c9b9bcf4df78f7d5e31d0f4be6c264a6c53e48380f3b8675e5",
+    "src/distill.ts": "952a7cef83c5063646e0ba72059c1983baf21dda6155a381fa2b6caeeeb157c2",
+    "test/antigravity-workspace-attach.test.ts": "5062366cdfaae54e0c8f84aa62be811c4d2c98cf53e820a7b66886be4162813c",
+    "test/regression-corpus/RC-002-codex-ambient-xml-and-file-mentions/native/pi.jsonl": "1a6e708727270d20257ee33abea2548d42cad250493177696d2c19ece85a835e"
+  }
+}

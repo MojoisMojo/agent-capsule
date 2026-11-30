@@ -44,6 +44,11 @@ test('capability checker rejects evidence changes and expanded route/platform cl
   expect(()=>validateMatrix(version)).toThrow('measured source revisions');
 });
 
+test('workspace customization discovery cannot promote an Antigravity native session import',()=>{
+  const matrix=source();matrix.antigravityWorkspaceAttach.nativeSessionImport=true;
+  expect(()=>validateMatrix(matrix)).toThrow('Workspace customization');
+});
+
 test('Antigravity Desktop mirror evidence cannot promote native import or an active caller',()=>{
   for(const field of ['receiver','activeCaller']){
     const matrix=source();
