@@ -1,0 +1,76 @@
+import {expect,test} from 'bun:test';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createBundle,unbundle} from '../src/bundle.ts';
+import {getHarnessAdapter,registeredHarnesses,restorableHarnesses} from '../src/harnesses/registry.ts';
+import {load,save} from '../src/image.ts';
+import {validateNativeStream} from '../src/json-admission.ts';
+import {Store} from '../src/store.ts';
+import {translateBuiltinCall,translateBuiltinResult} from '../src/tool-dialects.ts';
+import {relocateBuiltinPaths} from '../src/tool-paths.ts';
+import {writeAntigravityFixture} from './antigravity-fixture.ts';
+
+for(const target of restorableHarnesses){
+  test('Antigravity historical calls respect '+target+' tool roster, binding and original output',()=>{
+    const paths=relocateBuiltinPaths('antigravity','view_file',{AbsolutePath:'/source/README.md'},'/receiver',
+      {sourceCwd:'/source',pathMappings:[['/source','/receiver']]});
+    expect(paths.args.AbsolutePath).toBe('/receiver/README.md');
+    for(const [name,args] of [
+      ['view_file',paths.args],
+      ['write_to_file',{TargetFile:'/receiver/change',Overwrite:true,CodeContent:'new contents',Description:'Update fixture'}],
+      ['run_command',{CommandLine:'pwd',Cwd:'/receiver',WaitMsBeforeAsync:1000}],
+      ['find_by_name',{SearchDirectory:'/receiver',Pattern:'*.md'}],
+      ['grep_search',{SearchPath:'/receiver',Query:'Version [1]',CaseInsensitive:false,IsRegex:false}],
+      ['list_dir',{DirectoryPath:'/receiver'}],
+    ] as const){
+      const mapped=translateBuiltinCall('antigravity',target,name,args,{cwd:'/receiver'});
+      expect(mapped.category).toBe('semantic');
+      expect(mapped.sourceName).toBe(name);
+      expect(mapped.calls).toHaveLength(1);
+      expect(getHarnessAdapter(target).dialect.defaults).toContain(mapped.calls[0].name);
+      const output=[{type:'text',text:'Source result with punctuation: 1: abc'}];
+      expect(translateBuiltinResult(mapped,output).content).toEqual(output);
+      expect(translateBuiltinCall('antigravity',target,name,args,{availableTargetTools:[]}).calls).toEqual([]);
+    }
+    for(const [name,args] of [
+      ['write_to_file',{TargetFile:'/receiver/never-overwrite',Overwrite:false,CodeContent:'draft'}],
+      ['view_file',{AbsolutePath:'/receiver/ranged',StartLine:2,EndLine:4}],
+      ['run_command',{Cwd:'/receiver',CommandLine:'pwd',RunPersistent:true}],
+      ['replace_file_content',{TargetFile:'/receiver/ranged',AllowMultiple:true,StartLine:1,EndLine:3}],
+      ['unverified_extension',{}],
+    ] as const){
+      const mapped=translateBuiltinCall('antigravity',target,name,args);
+      expect(mapped.category).toBe('unmappable');
+      expect(mapped.calls).toEqual([]);
+      expect(mapped.audit.length).toBeGreaterThan(0);
+    }
+  });
+}
+
+test('full transcript remains portable through validated CAS bundles, with early rejection of a blocked receiver',async()=>{
+  const root=realpathSync(mkdtempSync(join(tmpdir(),'capsule-agy-bundle-')));
+  try{
+    const cwd=join(root,'project'),pool=join(root,'mirror');
+    mkdirSync(cwd);
+    const created_at='2026-01-01T00:00:00Z';
+    const {session}=writeAntigravityFixture(pool,cwd,[
+      {step_index:0,source:'USER_EXPLICIT',type:'USER_INPUT',content:'What changed?',status:'DONE',created_at},
+      {step_index:1,source:'MODEL',type:'PLANNER_RESPONSE',content:'The title changed.',status:'DONE',created_at},
+    ]);
+    const src=new Store(join(root,'source')),dst=new Store(join(root,'destination'));
+    const {image}=save(src,{harness:'antigravity',workspace:cwd,session,ref:'source'});
+    const file=join(root,'portable.capsule');
+    await createBundle(src,image,file);
+    expect((await unbundle(dst,file,{ref:'inbound'})).image).toBe(image);
+    const into=join(root,'no-host-state');
+    expect(()=>load(dst,'inbound',into)).toThrow('CAPSULE_RECEIVER_UNVERIFIED');
+    expect(existsSync(into)).toBe(false);
+    for(const target of restorableHarnesses){
+      const recovery=load(dst,'inbound',join(root,target),target);
+      expect(readFileSync(recovery.session,'utf8')).toContain('The title changed.');
+    }
+    for(const source of registeredHarnesses)expect(()=>translateBuiltinCall(source,'antigravity','read',{})).toThrow('CAPSULE_RECEIVER_UNVERIFIED');
+    expect(()=>validateNativeStream([Buffer.from('{"type":"session","version":4,"id":"wrong"}\n')],'antigravity')).toThrow('Invalid Antigravity');
+  }finally{rmSync(root,{recursive:true,force:true});}
+});

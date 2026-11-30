@@ -1,4 +1,4 @@
-import {requireReceiver,type ReceiverHarness} from '../../src/harnesses/catalog.ts';
+import {requireReceiver,restorableHarnesses,type ReceiverHarness} from '../../src/harnesses/catalog.ts';
 import {retainHostIO,hostIO,hostRequest,saveInHostWorker,skippedLinks,hostCommandError} from '../host-io.ts';
 import {ChatSelections,grabText} from '../../src/chat-pull.ts';
 import {restoreDestination,resumeCommand,storeDirectory} from '../../src/cli-paths.ts';
@@ -22,8 +22,8 @@ const help = [
   '/cap open <image-or-name> <new-directory>',
   '/cap fork <name> <new-directory>',
   '/cap sync <image-or-name> <target-store-or-ssh-uri>',
-  '/cap eject [image-or-name] --to pi|dsh|codex|claude',
-  '/cap migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex|claude]',
+  `/cap eject [image-or-name] --to ${restorableHarnesses.join('|')}`,
+  `/cap migrate <image-or-name> <target-store-or-ssh-uri> <new-directory> [--target ${restorableHarnesses.join('|')}]`,
   workflowHelp,
   '/cap status',
   'Aliases: /capsule, /cap, /go (verbs: pack=save, open=load, eject=migrate).',

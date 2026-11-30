@@ -1,0 +1,40 @@
+# Adding a harness to Capsule
+
+A source reader can ship before a native receiver. The four existing native receivers are Pi, DeepSeek Harness, Codex and Claude Code. Antigravity currently contributes a reader for a documented subset of Desktop transcript mirrors. Its workspaces and sessions can appear in discovery even while native restore and active-turn capture are unavailable.
+
+## Register the host
+
+| File | Contract |
+| --- | --- |
+| `src/harnesses/catalog.ts` | Declare the identifier, display name, state-home override and default, app/binary names, setup mechanism and receiver status. `Harness` and `ReceiverHarness` derive from this catalog. |
+| `src/harnesses/<name>/adapter.ts` | Implement `HarnessAdapter<'name'>`. The compiler requires discovery, streaming capture, identity checks, transport validation, conversation display policy, a tool dialect and an explicit value for each optional native capability. |
+| `src/harnesses/tool-catalog.ts` | Declare source tool names and path-bearing argument fields. Supply a verified receiver roster only when the target exists. A new source can normalize historical calls into existing read, write, shell or search operations. |
+| `src/harnesses/registry.ts` | Register the adapter once. A missing implementation or a mismatched adapter ID fails the TypeScript build. Discovery, capture, conversion, target lookup and the route test generator consume this registry. |
+
+Read the current provider files in that directory for working examples. Per-host code may call existing native libraries, such as the Codex rollout reader or Pi worker. Keep the shared registry free of import-time effects. Opening databases, resolving credentials, running a host and changing its profile belong inside the relevant operations.
+
+## Read a real session
+
+1. Establish which host version wrote the data. Collect field names, wire types, branch and turn boundaries, workspace bindings and host-managed sidecars using a disposable session. Supply a separate fixture with invented contents. Keep real user messages, file paths, free-form database values, tokens and binary payloads out of the corpus.
+2. Implement `files` as a directory iterator and `discover` against the native header or workspace index. Discovery receives canonical Git worktree roots. Return a completed checkpoint only when the host state machine proves closure. With `includeSkipped`, a known but incomplete candidate carries a human-readable reason.
+3. Implement `parse` to write the native JSONL and canonical message stream to the private `CaptureSpool` directory. The bounded worker protocol returns file locations and small metadata. Preserve native order, error results and source timestamps. Correlate calls with results using native IDs or a proven unambiguous ordering. Validate referenced files and source stability before publishing a named ref.
+4. Implement `sourceId` from authenticated capture metadata or native identity. Implement `validateSegment` for network and bundle admission. The first segment contains the start of the log. Subsequent segments may start at any complete record. Older images can split a record, in which case the distribution reader reassembles the stream.
+5. Define the projected chat surface. Use `visibleMessages` for known host envelopes, retain quoted examples and ordinary user XML, and keep unsuccessful or untranslatable tools in the historical tool lane. A target receives its own current tool registrations from its host.
+
+## Prove each receiving capability
+
+A receiver implements `project`, `sessionPath`, identity allocation and a Desktop publication strategy. A file-based host publishes a fresh native path. A plugin-managed host registers through its own live index. Staging, conflict checks and atomic file publication remain the restore engine's responsibility. Set `canReceive` only after exercising the host's native index, session-open operation, next request and tool continuation. While the receiver is gated, `requireReceiver` rejects it before the CLI captures a new source or submits a desktop import.
+
+A chat Skill installation and a successful native resume are independent observations. Capture of an active caller needs its own `caller` implementation. It supplies native caller identity, a workspace-confirmed header, active-call evidence and a verified last-complete prefix. Hosts with ambiguous owner, pending writes, conflicting terminal states or no identifiable boundary must keep that capability disabled. Newly added host setup must preserve existing profile settings and respect host-held locks.
+
+Tool mapping is deterministic. Validate the complete shape and path bindings of a historical invocation; retain the actual output and error status. If a source operation restricts an edit to a line window, binds a terminal ID, or changes artifact metadata, preserve its native record and report any unavailable receiver semantics. A model never executes during capture, projection or import.
+
+## Run the contract and release gates
+
+Add the synthetic source fixture and a native surface reader for each new writable target. The route suite takes the Cartesian product of `registeredHarnesses`. It checks a projected conversation for every writable receiver and a side-effect-free refusal for every unavailable one. A refusal is a separate test outcome, never a successful migration in the capability matrix.
+
+- `bun run check` runs the type check and the portable regression corpus. `bun run test:corpus` runs the full configured corpus. Follow the incident protocol in [the regression vault](../test/regression-corpus/README.md).
+- Run the complete suite with the pinned runtime builds on each release OS. The harness tests run via the repository's sandbox runner. Keep startup/list/continue oracles separate from synthetic round-trip assertions.
+- Run `bun benchmark/capabilities/check.ts` and `bun scripts/check-public-paths.ts`. Rebuild the shipped libraries through the project build procedure, check their bytes and bind new claims to the source and evidence that produced them. The [capability matrix](MIGRATION-MATRIX.md) records the tested scope.
+
+The Antigravity adapter demonstrates the source-only path. Its Desktop transcript and documented hooks provide evidence for extracting dialogue and converting a subset of historical tools. They do not establish the protocol for creating a native SQLite/protobuf trajectory and indexing it in a running Desktop instance. A receiver requires that additional contract plus an actual reopen-and-continue experiment. [Google Antigravity hooks](https://antigravity.google/docs/hooks)

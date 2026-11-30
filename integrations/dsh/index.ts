@@ -1,4 +1,4 @@
-import {requireReceiver} from '../../src/harnesses/catalog.ts';
+import {requireReceiver,restorableHarnesses} from '../../src/harnesses/catalog.ts';
 import {retainHostIO,hostIO,hostRequest,saveInHostWorker,skippedLinks,hostCommandError} from '../host-io.ts';
 import {ChatSelections,grabText} from '../../src/chat-pull.ts';
 import type {RegisterDsh} from '../../src/desktop-restore.ts';
@@ -41,8 +41,8 @@ const HELP = `Capsule — carry your working conversation to another workspace.
 /cap open <ref-or-image> <new-directory>
 /cap fork <new-ref> <new-directory>
 /cap sync <ref-or-image> <target-store-or-ssh-uri>
-/cap eject [image-or-name] --to pi|dsh|codex|claude
-/cap migrate <ref-or-image> <target-store-or-ssh-uri> <new-directory> [--target pi|dsh|codex|claude]
+/cap eject [image-or-name] --to ${restorableHarnesses.join('|')}
+/cap migrate <ref-or-image> <target-store-or-ssh-uri> <new-directory> [--target ${restorableHarnesses.join('|')}]
 ${workflowHelp}
 /cap status
 Aliases: /capsule, /cap, /go (verbs: pack=save, open=load, eject=migrate).
