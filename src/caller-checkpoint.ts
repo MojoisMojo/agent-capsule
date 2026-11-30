@@ -7,7 +7,7 @@ import {jsonLines,writeAll} from './session-io.ts';
 import {humanPreview} from './desktop-text.ts';
 import {validateCodexRow} from './codex-rollout.ts';
 import {ClaudeRateLimitBoundary,validateClaudeRow} from './claude-checkpoint.ts';
-import {callerEffects,type CallerEffect} from './caller-tools.ts';
+import {callerEffects,type CallerEffect,type CallerCommandContext} from './caller-tools.ts';
 
 export interface CallerCapture {id:string;nativeCwd:string;workspace?:string;args:string[];expectedCallId?:string}
 type Host='codex'|'claude';
@@ -39,7 +39,7 @@ export class CallerTurn {
   human=false;
   private readonly calls=new Map<string,Call>();
   private unattributed=false;
-  constructor(private readonly host:Host|'antigravity',private readonly caller:CallerCapture){}
+  constructor(private readonly host:Host|((name:unknown,input:unknown,ctx:CallerCommandContext)=>CallerEffect[]),private readonly caller:CallerCapture){}
   next(){this.open=true;this.human=false;this.calls.clear();this.unattributed=false;}
   completed(end:number){this.closedAt=end;this.open=false;this.calls.clear();}
   private record(id:unknown){
@@ -53,7 +53,8 @@ export class CallerTurn {
     if(!this.open)return;
     const record=this.record(id);
     if(!record)return;
-    const effects=callerEffects(this.host,tool,input,{args:this.caller.args,workspace:this.caller.workspace??this.caller.nativeCwd});
+    const context={args:this.caller.args,workspace:this.caller.workspace??this.caller.nativeCwd};
+    const effects=typeof this.host==='function'?this.host(tool,input,context):callerEffects(this.host,tool,input,context);
     for(const effect of effects)record.effects.add(effect);
   }
   result(id:unknown,failed:boolean){

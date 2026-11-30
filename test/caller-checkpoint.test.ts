@@ -229,3 +229,15 @@ test('file redirects and tee permit private temporary logs outside the project o
     expect(callerEffects('claude','Bash',{command:pack+' -o existing'},{...ctx,args:[...ctx.args,'-o','existing']})).toEqual(['caller-output']);
   }finally{rmSync(base,{recursive:true,force:true});}
 });
+
+test('Antigravity CLI foreground caller uses its indexed workspace and excludes daemon or write calls', async()=>{
+  const {antigravityCallerEffects}=await import('../src/harnesses/antigravity/caller-effects.ts');
+  const args=['eject','--harness','antigravity','--to','pi','--allow-active-caller-turn'];
+  const ctx={args,workspace:process.cwd()};
+  const call={toolSummary:'Move this conversation',CommandLine:'cap '+args.join(' ')};
+  expect(antigravityCallerEffects('run_command',call,ctx)).toEqual(['caller']);
+  expect(antigravityCallerEffects('run_command',{...call,IsDaemon:true},ctx)).toEqual(['unknown']);
+  expect(antigravityCallerEffects('run_command',{...call,RequestedTerminalID:'another'},ctx)).toEqual(['unknown']);
+  expect(antigravityCallerEffects('edit_file',{},ctx)).toEqual(['write']);
+  expect(antigravityCallerEffects('read_file',{Path:'fixture.md'},ctx)).toEqual(['read']);
+});

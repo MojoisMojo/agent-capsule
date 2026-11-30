@@ -132,7 +132,7 @@ function classify(words:string[],ctx:CallerCommandContext,cwd:string):CallerEffe
   return observers.has(name)?'read':'unknown';
 }
 
-function shell(command:unknown,ctx:CallerCommandContext,workdir?:unknown):CallerEffect[]{
+export function shellEffects(command:unknown,ctx:CallerCommandContext,workdir?:unknown):CallerEffect[]{
   if(typeof command!=='string'||command.length>131072)return ['unknown'];
   let cwd=typeof workdir==='string'?resolve(ctx.workspace,workdir):ctx.workspace;
   const parts=tokens(command,cwd);
@@ -164,31 +164,22 @@ function shell(command:unknown,ctx:CallerCommandContext,workdir?:unknown):Caller
 
 const readTools=new Set(['read','read_file','view','view_image','grep','glob','ls']);
 const writeTools=new Set(['apply_patch','write','write_file','edit','edit_file','multiedit','notebookedit']);
-export function callerEffects(host:'codex'|'claude'|'antigravity',tool:unknown,input:unknown,ctx:CallerCommandContext):CallerEffect[]{
+export function callerEffects(host:'codex'|'claude',tool:unknown,input:unknown,ctx:CallerCommandContext):CallerEffect[]{
   const name=typeof tool==='string'?tool.replace(/^(?:functions|mcp__node_repl)\./,'').toLowerCase():'';
-  if(host==='antigravity'){
-    if(['write_to_file','replace_file_content','multi_replace_file_content'].includes(name))return ['write'];
-    if(['view_file','grep_search','find_by_name','list_dir'].includes(name) && input && typeof input==='object')return ['read'];
-    const args=(input && typeof input==='object'?input:{}) as Args;
-    if(name==='run_command' && args.RunPersistent!==true && args.RequestedTerminalID===undefined &&
-       typeof args.Cwd==='string' && canonicalDirectory(args.Cwd)===canonicalDirectory(ctx.workspace))
-      return shell(args.CommandLine,ctx,args.Cwd);
-    return ['unknown'];
-  }
   if(writeTools.has(name))return ['write'];
   if(readTools.has(name) && input && typeof input==='object')return ['read'];
   const args=(input && typeof input==='object'?input:{}) as Args;
   if(host==='claude' && name==='skill' && ['cap','capsule'].includes(String(args.skill)))return ['read'];
-  if(name==='bash'||name==='shell_command')return shell(args.command,ctx,args.workdir??args.cwd);
-  if(name==='exec_command')return shell(args.cmd,ctx,args.workdir);
+  if(name==='bash'||name==='shell_command')return shellEffects(args.command,ctx,args.workdir??args.cwd);
+  if(name==='exec_command')return shellEffects(args.cmd,ctx,args.workdir);
   if(name==='shell' && Array.isArray(args.command)){
     const a=args.command;
-    if(a.length===3 && ['bash','sh','zsh'].includes(basename(String(a[0]))) && ['-lc','-c'].includes(a[1]))return shell(a[2],ctx,args.workdir??args.cwd);
+    if(a.length===3 && ['bash','sh','zsh'].includes(basename(String(a[0]))) && ['-lc','-c'].includes(a[1]))return shellEffects(a[2],ctx,args.workdir??args.cwd);
     if(a.every(v=>typeof v==='string'))return [classify(a,ctx,typeof args.cwd==='string'?resolve(ctx.workspace,args.cwd):ctx.workspace)];
   }
   if(['exec','js','js_repl','mcp__node_repl__js'].includes(name)){
     const commands=codexShellScript(typeof input==='string'?input:args.code??args.input,true);
-    if(commands)return commands.flatMap(c=>shell(c.cmd,ctx,c.workdir));
+    if(commands)return commands.flatMap(c=>shellEffects(c.cmd,ctx,c.workdir));
   }
   return ['unknown'];
 }

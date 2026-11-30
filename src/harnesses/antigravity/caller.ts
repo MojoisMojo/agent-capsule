@@ -8,6 +8,7 @@ import {humanPreview} from '../../desktop-text.ts';
 import type {NativeCaller} from '../types.ts';
 import type {RecordValue} from '../../types.ts';
 import {conversationIdPattern,readSummary} from './index-db.ts';
+import {antigravityCallerEffects} from './caller-effects.ts';
 import {antigravitySessionId} from './source.ts';
 import {antigravityHumanBody,isResultType,orderedAntigravitySteps,resultMatches} from './steps.ts';
 
@@ -25,7 +26,7 @@ function scan(session:string,caller:CallerCapture,fd?:number){
       yield chunk;
     }
   }
-  const turn=new CallerTurn('antigravity',caller);
+  const turn=new CallerTurn(antigravityCallerEffects,caller);
   const pending=new Map<string,string>();
   for(const row of orderedAntigravitySteps(jsonLines(bytes()))){
     if(row.has_subtrajectory || row.truncated_fields!==undefined && (!Array.isArray(row.truncated_fields) || row.truncated_fields.length) || !['DONE','ERROR'].includes(String(row.status)))
