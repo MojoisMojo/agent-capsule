@@ -19,7 +19,7 @@ export const harnessCatalog = {
   dsh:{displayName:'DeepSeek Harness',homeVariable:'DSH_HOME',defaultHome:'.dsh',binaryNames:['dsh'],appNames:['DeepSeek Harness.app'],setup:'plugin',canReceive:true},
   codex:{displayName:'Codex',homeVariable:'CODEX_HOME',defaultHome:'.codex',binaryNames:['codex'],appNames:['Codex.app'],setup:'skill',canReceive:true},
   claude:{displayName:'Claude Code',homeVariable:'CLAUDE_CONFIG_DIR',defaultHome:'.claude',binaryNames:['claude'],appNames:[],setup:'skill',canReceive:true},
-  antigravity:{displayName:'Antigravity',homeVariable:'CAPSULE_ANTIGRAVITY_HOME',defaultHome:'.gemini/antigravity',binaryNames:['agy','antigravity'],appNames:['Antigravity.app','Antigravity IDE.app'],alternateStateDirs:['.gemini/antigravity-cli'],setup:'skill',canReceive:false},
+  antigravity:{displayName:'Antigravity',homeVariable:'CAPSULE_ANTIGRAVITY_HOME',defaultHome:'.gemini/antigravity',binaryNames:['agy','antigravity'],appNames:['Antigravity.app','Antigravity IDE.app'],alternateStateDirs:['.gemini/antigravity-cli','.gemini/antigravity-ide'],setup:'skill',canReceive:false},
 } as const satisfies Record<string,HostMetadata>;
 
 export type Harness = keyof typeof harnessCatalog;
@@ -36,4 +36,17 @@ export function harnessHome(host:Harness,env:NodeJS.ProcessEnv=process.env,home:
   if(!configured)return join(home,spec.defaultHome);
   if(configured==='~')return home;
   return configured.startsWith('~/')?join(home,configured.slice(2)):resolve(configured);
+}
+
+// One product can expose separate local stores through Desktop, CLI and IDE.
+// A caller-provided profile always wins, including in isolated tests.
+export function usesMultipleStateDirs(host:Harness){
+  const spec:HostMetadata=harnessCatalog[host];
+  return !!spec.alternateStateDirs?.length;
+}
+
+export function harnessHomes(host:Harness,env:NodeJS.ProcessEnv,home:string):string[]{
+  const spec:HostMetadata=harnessCatalog[host];
+  const primary=harnessHome(host,env,home);
+  return env[spec.homeVariable]?.trim() ? [primary] : [primary,...(spec.alternateStateDirs??[]).map(dir=>join(home,dir))];
 }

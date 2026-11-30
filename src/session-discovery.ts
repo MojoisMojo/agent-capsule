@@ -5,7 +5,7 @@ import {dirname,join,resolve} from 'node:path';
 import {worktreeRoots} from './worktree-roots.ts';
 import {assertStamp,stamp,type SourceStamp} from './session-io.ts';
 import {getHarnessAdapter} from './harnesses/registry.ts';
-import {harnessHome,registeredHarnesses,type Harness} from './harnesses/catalog.ts';
+import {harnessHomes,usesMultipleStateDirs,registeredHarnesses,type Harness} from './harnesses/catalog.ts';
 
 export interface DiscoveredSession {
   harness: Harness;
@@ -51,8 +51,9 @@ export function resolveWorkspace(explicit?: string, cwd = process.cwd()): {works
   return { workspace: nearest ?? start, ascended: !!nearest && nearest !== start };
 }
 
-export function nativeSessionFiles(harness:Harness,env:NodeJS.ProcessEnv,home:string,includeSkipped=false):Iterable<string> {
-  return getHarnessAdapter(harness).files(harnessHome(harness,env,home),includeSkipped);
+export function* nativeSessionFiles(harness:Harness,env:NodeJS.ProcessEnv,home:string,includeSkipped=false):Iterable<string> {
+  const adapter=getHarnessAdapter(harness);
+  for(const root of harnessHomes(harness,env,home))yield* adapter.files(root,includeSkipped);
 }
 
 async function discoverSession(harness:Harness,session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean) {
@@ -86,8 +87,20 @@ export async function discoverSessions(workspace: string, options: DiscoveryOpti
     }
   }
   const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
-  return result.sort((a, b) => Number(!!a.skipped)-Number(!!b.skipped) || b.completedAtMs - a.completedAtMs || compare(a.harness, b.harness) ||
+  const sorted=result.sort((a, b) => Number(!!a.skipped)-Number(!!b.skipped) || b.completedAtMs - a.completedAtMs || compare(a.harness, b.harness) ||
     compare(a.id, b.id) || compare(a.session, b.session));
+  const seen=new Set<string>();
+  return sorted.filter(row=>remember(row,seen));
+}
+
+// Mirrored Desktop/CLI copies of an ID in the same project refer to one
+// conversation. Prefer the newest ready copy; separate workspaces keep theirs.
+function remember(row:DiscoveredSession,seen:Set<string>){
+  if(!usesMultipleStateDirs(row.harness))return true;
+  const key=JSON.stringify([row.harness,row.workspace,row.id]);
+  if(seen.has(key))return false;
+  seen.add(key);
+  return true;
 }
 
 /** Read newest candidates first and stop decoding histories when the chat list is full. */
@@ -110,6 +123,7 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
   }
   files.sort((a,b)=>b.modified-a.modified || a.file.localeCompare(b.file));
   const result:DiscoveredSession[]=[];
+  const seen=new Set<string>();
   for(const {harness,file} of files){
     let session;
     try{ session=await discoverSession(harness,file,scope?.workspace,related,true); }
@@ -118,6 +132,7 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
       continue; // A missing, malformed or unreadable file cannot be selected.
     }
     if(!session || session.skipped || harness===exclude?.harness && session.id===exclude.id)continue;
+    if(!remember(session,seen))continue;
     result.push(session);
     if(result.length>=limit)break;
   }

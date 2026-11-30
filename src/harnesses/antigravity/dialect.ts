@@ -4,6 +4,7 @@
 import type {RecordValue} from '../../types.ts';
 
 export const antigravityPathFields = {
+  read_file:'Path',write_file:'Path',edit_file:'Path',
   view_file:'AbsolutePath', write_to_file:'TargetFile', replace_file_content:'TargetFile',
   multi_replace_file_content:'TargetFile', list_dir:'DirectoryPath', find_by_name:'SearchDirectory',
   grep_search:'SearchPath', run_command:'Cwd',
@@ -18,6 +19,21 @@ export function normalizeAntigravityTool(name:string,args:RecordValue):Operation
   const only=(...names:string[])=>Object.keys(args).every(key=>names.includes(key));
   const semantic=(name:string,args:RecordValue,audit:string):Operation=>({name,args,audit});
   switch(name){
+    case 'read_file':
+      if(only('Path') && text(args.Path))
+        return semantic('read',{file_path:args.Path},'Projected a CLI file read. The captured result retains the original view and clipping.');
+      return historical('The source CLI line window or byte offset requires a target-native read.');
+    case 'write_file':
+      if(only('Path','Content','Overwrite','Append') && text(args.Path) && typeof args.Content==='string'
+        && args.Overwrite===true && (args.Append===undefined || args.Append===false))
+        return semantic('write',{file_path:args.Path,content:args.Content},'Projected the CLI overwrite request. Stored workspace bytes and the original receipt describe the result.');
+      return historical('Create-only, append and artifact writes retain their CLI preconditions.');
+    case 'edit_file':
+      if(only('Path','Target','Replacement') && text(args.Path) && typeof args.Target==='string' && args.Target.length>0
+        && typeof args.Replacement==='string' && args.Target!==args.Replacement)
+        return semantic('edit',{file_path:args.Path,old_string:args.Target,new_string:args.Replacement,replace_all:true},
+          'Projected the CLI exact-string replacement of every occurrence.');
+      return historical('The CLI edit has artifact metadata or lacks a representable exact replacement.');
     case 'view_file':
       if(only('AbsolutePath','IsSkillFile') && text(args.AbsolutePath) && (args.IsSkillFile===undefined || args.IsSkillFile===false))
         return semantic('read',{file_path:args.AbsolutePath},'Projected a full file read. Source formatting and clipping remain in the captured result.');
@@ -28,6 +44,11 @@ export function normalizeAntigravityTool(name:string,args:RecordValue):Operation
         return semantic('write',{file_path:args.TargetFile,content:args.CodeContent},'Projected a complete overwrite. The native record retains the source description.');
       return historical('Create-only, artifact or extended writes retain their source preconditions.');
     case 'run_command':
+      if(only('CommandLine','toolSummary','WaitMsBeforeAsync','IsDaemon') && text(args.CommandLine) && text(args.toolSummary)
+        && typeof args.WaitMsBeforeAsync==='number' && Number.isInteger(args.WaitMsBeforeAsync)
+        && args.WaitMsBeforeAsync>=500 && args.WaitMsBeforeAsync<=10000 && (args.IsDaemon===undefined || args.IsDaemon===false))
+        return semantic('bash',{command:args.CommandLine,description:args.toolSummary},
+          'Projected the CLI shell command without an explicit cwd. Its original result and wait interval remain archived.');
       if(only('CommandLine','Cwd','WaitMsBeforeAsync','RunPersistent','RequestedTerminalID') &&
         text(args.CommandLine) && text(args.Cwd) && (args.RunPersistent===undefined || args.RunPersistent===false) &&
         args.RequestedTerminalID===undefined && (args.WaitMsBeforeAsync===undefined ||

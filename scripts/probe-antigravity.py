@@ -19,13 +19,14 @@ STATUSES = ('DONE','ERROR','RUNNING','PENDING')
 FIELDS = 'step_index source type status created_at content model input_tokens cache_read_tokens output_tokens thinking tool_calls media error truncated_fields'.split()
 ARGS = {
     'view_file':'AbsolutePath StartLine EndLine IsSkillFile',
-    'read_file':'AbsolutePath StartLine EndLine',
+    'read_file':'Path StartLine EndLine ByteOffset', 'write_file':'Path Content Append Overwrite ArtifactMetadata',
+    'edit_file':'Path Target Replacement ArtifactMetadata',
     'write_to_file':'TargetFile CodeContent Overwrite Description IsArtifact ArtifactMetadata',
     'replace_file_content':'TargetFile Instruction Description AllowMultiple TargetContent ReplacementContent StartLine EndLine TargetLintErrorIds',
     'multi_replace_file_content':'TargetFile Instruction Description ReplacementChunks TargetLintErrorIds ArtifactMetadata',
     'list_dir':'DirectoryPath','grep_search':'SearchPath Query IsRegex CaseInsensitive Includes MatchPerLine',
     'find_by_name':'SearchDirectory Pattern Type Excludes Extensions FullPath MaxDepth',
-    'run_command':'CommandLine Cwd WaitMsBeforeAsync RunPersistent RequestedTerminalID',
+    'run_command':'CommandLine Cwd WaitMsBeforeAsync RunPersistent RequestedTerminalID toolSummary IsDaemon NotificationTimeoutSeconds',
 }
 COLUMNS = {
     'conversation_summaries':'conversation_id title preview step_count workspace_uris status source project_id agent_name parent_conversation_id nesting_depth last_modified_time last_user_input_time last_user_input_step_index group_id raw_summary',

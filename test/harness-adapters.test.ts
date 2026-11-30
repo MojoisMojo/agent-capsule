@@ -18,6 +18,10 @@ for(const target of restorableHarnesses){
     expect(paths.args.AbsolutePath).toBe('/receiver/README.md');
     for(const [name,args] of [
       ['view_file',paths.args],
+      ['read_file',{Path:'/receiver/README.md'}],
+      ['write_file',{Path:'/receiver/output.txt',Content:'updated',Overwrite:true}],
+      ['edit_file',{Path:'/receiver/output.txt',Target:'old',Replacement:'new'}],
+      ['run_command',{CommandLine:'pwd',toolSummary:'Check working directory',WaitMsBeforeAsync:500}],
       ['write_to_file',{TargetFile:'/receiver/change',Overwrite:true,CodeContent:'new contents',Description:'Update fixture'}],
       ['run_command',{CommandLine:'pwd',Cwd:'/receiver',WaitMsBeforeAsync:1000}],
       ['find_by_name',{SearchDirectory:'/receiver',Pattern:'*.md'}],
@@ -36,6 +40,10 @@ for(const target of restorableHarnesses){
     for(const [name,args] of [
       ['write_to_file',{TargetFile:'/receiver/never-overwrite',Overwrite:false,CodeContent:'draft'}],
       ['view_file',{AbsolutePath:'/receiver/ranged',StartLine:2,EndLine:4}],
+      ['read_file',{Path:'/receiver/ranged',ByteOffset:12}],
+      ['write_file',{Path:'/receiver/appended',Content:'new',Append:true}],
+      ['edit_file',{Path:'/receiver/output.txt',Target:'',Replacement:'new'}],
+      ['run_command',{CommandLine:'pwd',toolSummary:'Show directory',WaitMsBeforeAsync:500,IsDaemon:true}],
       ['run_command',{Cwd:'/receiver',CommandLine:'pwd',RunPersistent:true}],
       ['replace_file_content',{TargetFile:'/receiver/ranged',AllowMultiple:true,StartLine:1,EndLine:3}],
       ['unverified_extension',{}],

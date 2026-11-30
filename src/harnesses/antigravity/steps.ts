@@ -11,7 +11,7 @@ export function* orderedAntigravitySteps(rows:Iterable<RecordValue>):Generator<R
   try{
     for(const row of rows){
       if(!row||!Number.isSafeInteger(row.step_index)||Number(row.step_index)<next)
-        throw new Error('Antigravity transcript contains a duplicate or invalid step index');
+        throw new Error('Invalid Antigravity step index (duplicate, missing or out of range)');
       const idx=Number(row.step_index);
       if(idx>next){
         if(!db){

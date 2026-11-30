@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {antigravitySessionFiles,captureAntigravity,discoverAntigravity} from '../src/harnesses/antigravity/source.ts';
+import {discoverSessions} from '../src/session-discovery.ts';
 import {Store} from '../src/store.ts';
 import {save,load} from '../src/image.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
@@ -163,4 +164,16 @@ test('active prefix capture excludes the current turn and rejects unowned conver
   const other=join(f.directory,'second');mkdirSync(other);
   const next=join(other,'prefix');writeFileSync(next,readFileSync(prefix));
   expect(()=>captureAntigravity(f.session,other,undefined,{path:next,count:5})).toThrow('no verified step owner');
+});
+
+test('default discovery finds CLI and App profiles, deduplicates shared IDs and honors an explicit profile',async()=>{
+  const f=setup(),home=join(f.directory,'home'),base=join(home,'.gemini');
+  const cli=writeAntigravityFixture(join(base,'antigravity-cli'),f.workspace,log);
+  const app=writeAntigravityFixture(join(base,'antigravity'),f.workspace,[...log,
+    step(5,'USER_EXPLICIT','USER_INPUT',{content:'Another turn.'}),
+    {...step(6,'MODEL','PLANNER_RESPONSE',{content:'Two turns.'}),created_at:'2026-12-01T00:00:00Z'}],cli.id);
+  const rows=await discoverSessions(f.workspace,{harness:'antigravity',home,env:{}});
+  expect(rows.map(r=>r.session)).toEqual([app.session]);
+  const isolated=await discoverSessions(f.workspace,{harness:'antigravity',home,env:{CAPSULE_ANTIGRAVITY_HOME:join(base,'antigravity-cli')}});
+  expect(isolated.map(r=>r.session)).toEqual([cli.session]);
 });
