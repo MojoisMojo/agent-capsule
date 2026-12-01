@@ -177,13 +177,15 @@ cap audit-share ../lesson.capsule
 Clone the repository and run Bun 1.4+ from its root. Prebuilt CLI and native plugin entry points ship in `lib/`, so you can type-check, run sandboxed core tests, and pack a local tarball without checking out upstream client repos:
 
 ```sh
+git clone https://github.com/agentcapsule/agent-capsule.git
+cd agent-capsule
 bun install --frozen-lockfile
 bun run check
 bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
 npm pack --ignore-scripts
 ```
 
-This writes `agent-capsule-1.0.2.tgz`. Maintainers editing the bundled host integrations can rebuild `lib/` with `bun run build` after pointing `CAPSULE_PI_RUNTIME` and `CAPSULE_DSH_RUNTIME` at clean Pi and DSH checkouts at their [pinned revisions](src/projection-sources.ts) (see the full reproducible build steps in the [release workflow](.github/workflows/release.yml)).
+This writes `agent-capsule-1.1.0.tgz`. Maintainers editing the bundled host integrations can rebuild `lib/` with `bun run build` after pointing `CAPSULE_PI_RUNTIME` and `CAPSULE_DSH_RUNTIME` at clean Pi and DSH checkouts at their [pinned revisions](src/projection-sources.ts) (see the full reproducible build steps in the [release workflow](.github/workflows/release.yml)).
 
 To point your local CLI, DSH Desktop, Pi, and chat Skills directly at this git checkout, run `bun run dev:install`. Quit DSH Desktop once before switching over from an npm-installed plugin, then reopen Desktop and run `/reload` in Pi ([local checkout setup](INSTALL.md)).
 

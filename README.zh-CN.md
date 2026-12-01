@@ -177,13 +177,15 @@ cap audit-share ../lesson.capsule
 拉取仓库代码后进入根目录（日常开发需安装 Bun 1.4+）。仓库内已经附带了预编译好的 CLI 和插件入口，无需额外拉取上游客户端源码，就能直接跑通类型检查、操作系统沙箱核心测试，并打出本地安装包：
 
 ```sh
+git clone https://github.com/agentcapsule/agent-capsule.git
+cd agent-capsule
 bun install --frozen-lockfile
 bun run check
 bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
 npm pack --ignore-scripts
 ```
 
-打包完成后会生成 `agent-capsule-1.0.2.tgz`。如果维护者修改了内置的客户端适配层，需要先把环境变量 `CAPSULE_PI_RUNTIME` 和 `CAPSULE_DSH_RUNTIME` 指向固定 commit 的干净 Pi 与 DSH 源码目录，再执行 `bun run build` 重新生成 `lib/`。完整的源码检出、沙箱构建与逐字节一致性校验流程见[上游固定版本](src/projection-sources.ts)与[发行工作流](.github/workflows/release.yml)。
+打包完成后会生成 `agent-capsule-1.1.0.tgz`。如果维护者修改了内置的客户端适配层，需要先把环境变量 `CAPSULE_PI_RUNTIME` 和 `CAPSULE_DSH_RUNTIME` 指向固定 commit 的干净 Pi 与 DSH 源码目录，再执行 `bun run build` 重新生成 `lib/`。完整的源码检出、沙箱构建与逐字节一致性校验流程见[上游固定版本](src/projection-sources.ts)与[发行工作流](.github/workflows/release.yml)。
 
 想把当前源码目录直接挂进本机的 CLI、DSH、Pi 和对话内 Skill 试用，在仓库根目录运行 `bun run dev:install` 即可。第一次从 npm 正式版切到本地源码版时，请先退出 DSH Desktop，装完重开一次桌面端，并在 Pi 里输入 `/reload` 重新加载扩展（详见[本地安装说明](INSTALL.md)）。
 

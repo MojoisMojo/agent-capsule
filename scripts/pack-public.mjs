@@ -11,9 +11,9 @@ const root=fileURLToPath(new URL('..',import.meta.url));
 const run=(cmd,args,cwd=root)=>execFileSync(cmd,args,{cwd,encoding:'utf8',maxBuffer:16*1024*1024}).trim();
 const {values}=parseArgs({options:{repository:{type:'string'},out:{type:'string'}}});
 const manifest=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
-const repository=values.repository || manifest.repository?.url?.replace(/^git\+/,'').replace(/\.git$/,'');
+const repository = values.repository ?? 'https://github.com/agentcapsule/agent-capsule';
 if(!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/.test(repository??'') || !values.out)
-  throw new Error('Use --repository https://github.com/OWNER/REPO --out DIRECTORY');
+  throw new Error('Use --out DIRECTORY with an optional --repository https://github.com/OWNER/REPO');
 const revision=run('git',['rev-parse','HEAD']);
 const output=realpathSync(resolve(values.out));
 if(run('git',['status','--porcelain','--untracked-files=normal']))
