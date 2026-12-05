@@ -5,7 +5,7 @@ import {join,resolve} from 'node:path';
 import {cliContract,examples,quickstart} from '../scripts/readme-commands.ts';
 
 const project=resolve(import.meta.dir,'..'),cli=join(project,'src/cli.ts');
-const pages=['README.md','README.zh-CN.md'].map(name=>readFileSync(join(project,name),'utf8'));
+const pages=['README.md','README.en.md'].map(name=>readFileSync(join(project,name),'utf8'));
 const walkthrough='examples/quickstart/README.md';
 const offline=readFileSync(join(project,walkthrough),'utf8');
 

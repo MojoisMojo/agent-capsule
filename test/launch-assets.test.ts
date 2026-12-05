@@ -16,7 +16,7 @@ function localLinks(source: string) {
 }
 
 test('the two README entries and the offline site resolve their local launch assets and documents', () => {
-  for (const page of ['README.md', 'README.zh-CN.md', 'docs/index.html']) {
+  for (const page of ['README.md', 'README.en.md', 'docs/index.html']) {
     const source = read(page);
     const links = localLinks(source);
     expect(links.length).toBeGreaterThan(0);
@@ -29,11 +29,11 @@ test('the two README entries and the offline site resolve their local launch ass
       }
     }
     if (page.startsWith('README')) {
-      const lang=page==='README.md'?'en':'zh';
+      const lang=page==='README.md'?'zh':'en';
       const images=['hero-v3','scene-1-mobility','scene-2-escape','scene-3-mentor'];
       const cards=[...source.matchAll(/<div align="center">([\s\S]*?)<\/div>/g)].map(match=>match[1]);
       expect(cards.length).toBeGreaterThanOrEqual(images.length);
-      const otherLanguage=page==='README.md'?'README.zh-CN.md':'README.md';
+      const otherLanguage=page==='README.md'?'README.en.md':'README.md';
       expect(cards[0]).toContain(otherLanguage);
       expect(cards[0]).toContain('docs/assets/logo-mark.svg');
       for(const [index,stem] of images.entries()){

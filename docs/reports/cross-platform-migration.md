@@ -10,7 +10,7 @@ Agent Capsule 是会话态 agent 的保存、恢复、派生和同步工具。�
 
 ## 安装与用户交接入口
 
-Pi扩展和DSH bundle都随包提供预构建迁移引擎，用户从各自原生包管理入口安装，在会话里使用`/cap save`、`load`、`fork`、`sync`与`migrate`。接收端的`/cap load`按自身harness导入镜像，`migrate --target`可准备指定harness的原生文件。对象库通过共享目录或文件传输工具传递，接收端使用自己的模型账户和全局扩展配置。Pi直接切换恢复的会话，DSH在Sessions提供新会话供用户选择。[原生安装说明](../../README.zh-CN.md) · [Pi扩展](../../integrations/pi/README.md) · [DSH插件](../../integrations/dsh/README.md)
+Pi扩展和DSH bundle都随包提供预构建迁移引擎，用户从各自原生包管理入口安装，在会话里使用`/cap save`、`load`、`fork`、`sync`与`migrate`。接收端的`/cap load`按自身harness导入镜像，`migrate --target`可准备指定harness的原生文件。对象库通过共享目录或文件传输工具传递，接收端使用自己的模型账户和全局扩展配置。Pi直接切换恢复的会话，DSH在Sessions提供新会话供用户选择。[原生安装说明](../../README.md) · [Pi扩展](../../integrations/pi/README.md) · [DSH插件](../../integrations/dsh/README.md)
 
 ## 从真实状态选择镜像格式
 

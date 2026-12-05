@@ -39,7 +39,7 @@ try {
   }
   Object.assign(manifest,{repository:{type:'git',url:'git+'+repository+'.git'},homepage:repository+'#readme',bugs:{url:repository+'/issues'}});
   writeFileSync(join(stage,'package.json'),JSON.stringify(manifest,null,2)+'\n');
-  for(const file of ['README.md','README.zh-CN.md']){
+  for(const file of ['README.md','README.en.md','README.zh-CN.md']){
     const path=join(stage,file);
     const text=readFileSync(path,'utf8')
       .replace(/\b(src|href)="([^"]+)"/g,(_,key,url)=>key+'="'+publicLink(url,key==='src')+'"')
