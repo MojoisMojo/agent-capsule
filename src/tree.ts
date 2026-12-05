@@ -266,12 +266,30 @@ export function snapshotGit(store: Store, workspace: string, report: TreeReport,
   if (!git) throw new Error('Unable to read workspace Git metadata');
   const {directory,common} = git;
   if (existsSync(join(common, 'objects/info/alternates'))) throw new Error('Git alternate object stores must be made self-contained before capture');
-  const first = snapshotTree(store, common, report, 'git', undefined, cache);
-  if (common === directory) return first;
+  if (common === directory) return snapshotTree(store, common, report, 'git', undefined, cache);
+
+  // Git shares branch refs and their reflogs. HEAD and these three ref
+  // namespaces belong to the individual worktree (git-worktree, "REFS").
+  const privateRef = /^(?:logs\/)?refs\/(?:bisect|worktree|rewritten)(?:\/|$)/;
+  const shared = snapshotTree(store, common, report, 'git',
+    path => path !== 'logs/HEAD' && !privateRef.test(path), cache);
   const local = snapshotTree(store, directory, report, 'git', undefined, cache);
-  const merged = new Map(store.json<TreeNode>(first).entries.map(entry => [entry.name, entry]));
-  for (const entry of store.json<TreeNode>(local).entries) merged.set(entry.name, entry);
-  return store.putJson({ kind: 'tree', mode:statSync(directory).mode & 0o777, entries: [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')) } satisfies TreeNode);
+  function overlay(sharedId: string, localId: string, prefix: string): string {
+    const base = store.json<TreeNode>(sharedId);
+    const current = store.json<TreeNode>(localId);
+    const merged = new Map(base.entries.map(entry => [entry.name, entry]));
+    for (const entry of current.entries) {
+      const path = prefix + entry.name;
+      const previous = merged.get(entry.name);
+      if (previous?.kind === 'tree' && entry.kind === 'tree' && ['refs','logs','logs/refs'].includes(path)) {
+        merged.set(entry.name, {...entry, id:overlay(previous.id!, entry.id!, path + '/')});
+      } else {
+        merged.set(entry.name, entry);
+      }
+    }
+    return store.putJson({...current, entries:[...merged.values()].sort((a,b) => a.name.localeCompare(b.name,'en'))});
+  }
+  return overlay(shared, local, '');
 }
 
 export function restoreTree(store: Store, treeId: string, root: string, mappings: [string, string][] = [], deferredModes?: [string,number][], relocateFile?: (path: string) => boolean): void {

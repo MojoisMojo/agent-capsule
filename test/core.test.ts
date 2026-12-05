@@ -220,6 +220,11 @@ describe('content-addressed images', () => {
     git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'initial');
     const linked = join(f.root, 'linked');
     git('worktree', 'add', '-b', 'linked-branch', linked);
+    // Recent Git versions create refs/ even before this worktree has any private refs.
+    const linkedGit = (...args: string[]) => execFileSync('git', ['-C', linked, ...args], {encoding:'utf8'});
+    mkdirSync(join(linkedGit('rev-parse', '--absolute-git-dir').trim(), 'refs'), {recursive:true});
+    git('update-ref', 'refs/worktree/main-only', 'HEAD');
+    linkedGit('update-ref', 'refs/worktree/linked-only', 'HEAD');
     writeFileSync(join(linked, 'data.txt'), 'linked change\n');
     execFileSync('git', ['-C', linked, 'add', 'data.txt']);
     const capture = { ...f.capture, native: f.capture.native.split(f.workspace).join(linked),
@@ -228,6 +233,9 @@ describe('content-addressed images', () => {
     const target = load(f.store, image, join(f.root, 'restored'));
     const targetGit = (...args: string[]) => execFileSync('git', ['-C', target.workspace, ...args], { encoding: 'utf8' });
     expect(targetGit('branch', '--show-current').trim()).toBe('linked-branch');
+    expect(targetGit('rev-parse', '--verify', 'HEAD')).toBe(linkedGit('rev-parse', 'HEAD'));
+    expect(targetGit('for-each-ref', '--format=%(refname) %(objectname)')).toBe(linkedGit('for-each-ref', '--format=%(refname) %(objectname)'));
+    expect(targetGit('reflog', 'show', 'linked-branch')).toBe(linkedGit('reflog', 'show', 'linked-branch'));
     expect(targetGit('status', '--porcelain')).toBe(execFileSync('git', ['-C', linked, 'status', '--porcelain'], { encoding: 'utf8' }));
     expect(targetGit('rev-parse', '--git-common-dir').trim()).toBe('.git');
   });
