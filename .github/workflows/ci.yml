@@ -18,13 +18,22 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check
       - name: Core, documentation and static HTTP fixtures in srt
+        shell: bash
         run: |
           bun scripts/sandbox-test.ts --local-network -- "$(command -v bun)" test \
             "$PWD/test/core.test.ts" "$PWD/test/capsule-rebrand.test.ts" "$PWD/test/session-discovery.test.ts" \
             "$PWD/test/launch-entry.test.ts" "$PWD/test/anthropic-continuation.test.ts" "$PWD/test/antigravity-workspace-attach.test.ts" \
             "$PWD/test/schema-drift.test.ts" "$PWD/test/four-harness-evidence.test.ts" \
             "$PWD/test/readme.test.ts" "$PWD/test/static-hub.test.ts" \
-            "$PWD/test/caller-selection.test.ts" "$PWD/test/caller-checkpoint.test.ts"
+            "$PWD/test/caller-selection.test.ts" "$PWD/test/caller-checkpoint.test.ts" \
+            2>&1 | tee "$RUNNER_TEMP/capsule-tests.log"
+      - name: Annotate failed test assertions
+        if: failure()
+        shell: bash
+        run: |
+          if [[ -f "$RUNNER_TEMP/capsule-tests.log" ]]; then
+            awk '/^\(fail\)|^error:|^Expected:|^Received:/{gsub(/%/,"%25"); print "::error::" substr($0,1,600)}' "$RUNNER_TEMP/capsule-tests.log"
+          fi
       - name: Check out the pinned DeepSeek Harness runtime
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
