@@ -67,7 +67,7 @@
     "dev:install": "bun scripts/install-local-dev.ts",
     "test:sandbox": "bun scripts/sandbox-test.ts",
     "test": "bun scripts/test.ts",
-    "check": "tsc --noEmit && bun scripts/test.ts --corpus-portable",
+    "check": "tsc --noEmit && bun scripts/check-session-format-docs.ts && bun scripts/check-public-docs.ts && bun scripts/check-public-paths.ts && bun scripts/test.ts --corpus-portable",
     "test:corpus": "bun scripts/test.ts --corpus",
     "capsule": "bun src/cli.ts",
     "cap": "bun src/cli.ts",

@@ -1,0 +1,76 @@
+# Antigravity conversation stores and full transcript mirror
+
+| Version and provenance | Value |
+| --- | --- |
+| Spec Revision | 1.0.0 |
+| Last Verified Date | 2026-12-08 |
+| Analyzed Harness Version | `agy 1.5.20` · Google SDK `0.1.24` · Desktop schema inventory · `desktop-transcript-full/1` (Capsule reader profile) |
+| Verification Status | Partial / Preview |
+| Capsule Adapter Entrypoints | [Discovery and reader](../../src/harnesses/antigravity/source.ts) · [Index](../../src/harnesses/antigravity/index-db.ts) · [Projection and ordering](../../src/harnesses/antigravity/steps.ts) · [Dialect](../../src/harnesses/antigravity/dialect.ts) · [Workspace attachment](../../src/harnesses/antigravity/attach.ts) |
+
+## 1. Storage layout and workspace indexing
+
+On macOS and Linux the default root is `~/.gemini/antigravity`; `CAPSULE_ANTIGRAVITY_HOME` overrides it. The catalog also recognizes `.gemini/antigravity-cli` and `.gemini/antigravity-ide`. The macOS application support directory holds Electron state. Desktop detection does not require an `agy` executable. `conversation_summaries.db` is a SQLite/WAL index. `conversation_summaries` binds `conversation_id` to `workspace_uris`, `step_count`, status and parent/nesting metadata. The reader requires one local file URI, matches its canonical directory against linked worktrees and checks the index again after capture. Uncommitted or advancing state can make the index and mirror disagree.
+
+`conversations/<uuid>.db` contains `trajectory_meta`, `trajectory_metadata_blob`, `steps` and per-step metadata tables. `steps.idx` orders native steps. The inventory includes `step_type`, `status`, `step_format`, `has_subtrajectory` and BLOBs such as `step_payload`, `metadata`, `permissions`, `task_details`, `render_info` and `error_details`. The summaries store may additionally have a `conversation_parents` relation, full-text search index and binary `agyhub_summaries_proto.pb`. Capsule does not write those databases to add foreign chat history.
+
+## 2. Envelope and event stream
+
+Desktop inventories use UUIDs, while the SDK probe also produced a 32-hex identifier. The SDK's independent `save_dir` contains a trajectory database and its `app_data_dir` contains brain mirrors. A successful SDK write does not register a conversation in a running Desktop profile. On the CLI the foreground tool can expose `ANTIGRAVITY_CONVERSATION_ID` and `ANTIGRAVITY_TRAJECTORY_ID`; the verified caller matches these against the root trajectory before selecting a prefix.
+
+Read `brain/<uuid>/.system_generated/logs/transcript_full.jsonl`. The compact `transcript.jsonl` can advertise `truncated_fields`; listing it does not make it a complete capture source. A minimal synthetic mirror row:
+
+```json
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2000-01-01T00:00:00Z","content":"Check the table."}
+```
+
+`MODEL/PLANNER_RESPONSE` supplies `content`, `model`, optional `thinking`, token counters and `tool_calls:[{name,args}]`. The verified SDK mirror includes `MODEL/VIEW_FILE` and `MODEL/CODE_ACTION` receipts. `MODEL/GENERIC` and `MODEL/RUN_COMMAND` are other admitted result kinds. `SYSTEM/SYSTEM_MESSAGE` and `SYSTEM/ERROR_MESSAGE` are source events. [Sanitized SDK rows](../../test/fixtures/antigravity/sdk-0.1.24-parallel.jsonl)
+
+## 3. Turn lifecycle and serialization
+
+Start at logical step zero. Reorder early arrivals in a disk-backed index and reject gaps or duplicate indices. A real parallel fixture appended `0,2,1,3,4,5,6`. A result must match one pending tool by its discriminating type. Ambiguous parallel generic receipts fail. Require a successful terminal planner reply, a human turn, no unresolved calls and a matching indexed count. Foreground self-capture additionally verifies the conversation and native trajectory IDs. The CLI can give them different values for a root chat.
+
+**Pending Live Host Verification — compaction and proprietary state.** `SYSTEM/CHECKPOINT` is a known possible step, but the exact replacement range and provider-visible history after compaction remain unverified. The reader rejects the barrier. A Protobuf field number or an apparent summary string does not establish its replay semantics. Run the following in the repository, using a disposable project. The bounded probe reports schema shapes and known enumerations without printing conversation text, IDs or paths. [Probe](../../scripts/probe-antigravity.py)
+
+```sh
+python3 scripts/probe-antigravity.py --workspace "$PWD"
+```
+
+## 4. Ambient context and human input
+
+A complete `<USER_REQUEST>…</USER_REQUEST>` followed by `<ADDITIONAL_METADATA>` and optionally `<USER_SETTINGS_CHANGE>` yields the request body. An unclosed packet, unexpected suffix or inline example stays literal. Then apply the [shared ambient catalog](README.md#ambient-catalog). Pure system steps do not become user bubbles. Use the first cleaned human text for a title. `status` and `step_index` belong to trajectory state, even when the visible text is empty.
+
+## 5. Tool calls and results
+
+Tool roster: `edit_file`, `find_by_name`, `grep_search`, `list_dir`, `multi_replace_file_content`, `read_file`, `replace_file_content`, `run_command`, `view_file`, `write_file`, `write_to_file`.
+
+SDK/App `view_file(AbsolutePath)` and CLI `read_file(Path)` are distinct. `write_to_file(TargetFile,CodeContent,Overwrite)` and `write_file(Path,Content,Overwrite)` map when full overwrite semantics agree. `edit_file(Path,Target,Replacement)` replaces all literal matches. Source-specific ranges, artifact writes, daemon flags and live terminal handles keep historical provenance. The [signature checks](../../src/harnesses/antigravity/dialect.ts) specify accepted keys, range and optional flags per operation. CLI `run_command(CommandLine,toolSummary,WaitMsBeforeAsync)` differs from the SDK shape with `Cwd`. The adapter assigns `agy-step-<index>` plus an ordinal for a multi-call planner. It pairs the matching receipt once and preserves failure status separately from output. No historical command executes on import.
+
+## 6. Reasoning, media and artifacts
+
+The full mirror can carry `thinking`, cache/token counts and structured media references. Planner reasoning and counts remain source metadata; the portable reply comes from `content` and typed calls. Nonempty `media`, `truncated_fields` or `has_subtrajectory:true` prevents a claim of complete portable capture. The source can store `logs/media/`, generated documents and `.system_generated/steps/<idx>/output.txt`. External output is accepted only under the checked artifact rules. Preserve supported sidecars in the artifact tree. [Sidecar checks](../../src/harnesses/antigravity/artifacts.ts)
+
+Sidecar capture rejects symlinks and special files and checks file identity again after copying. During active self-capture an artifact with no verified owning step prevents truncation. A compact preview or unrelated output file cannot substitute for the full result. In particular, the shell result's recorded external reference must match the expected step-owned output before its contents enter the view.
+
+## 7. Skills, instructions and subagents
+
+`cap setup` writes `~/.gemini/config/skills/cap/SKILL.md`. A new chat or CLI `/skills reload` loads it. Inbound `--attach` places eligible skill directories and rules under `.agents/skills/` and `.agents/rules/` in the chosen project. It stages an `always_on` rule containing up to six recent authored excerpts, bounded to 1,200 UTF-16 code units each before the ellipsis. Project resources take priority over separately captured user resources. A full foreign chat, source system instructions and child jobs do not become native Antigravity turns. [Setup](../../src/harnesses/antigravity/integration.ts) · [Receiver experiment](../../benchmark/capabilities/antigravity-workspace-attach.json)
+
+## 8. Mapping to and from the Capsule image
+
+| Native state | Source → image | Image → destination |
+| --- | --- | --- |
+| Closed authored turns | Mirror → ordered portable text | Four native receiver probes sent a continuation and ran a file tool |
+| Paired planner and tool steps | Effective call IDs, original mirror and admissible artifact bytes | Supported native operations or explicit historical record |
+| Private trajectory DB, index, child state | Mirror-backed image does not include a reusable host DB | Native foreign-history insertion and workspace reassignment have no verified contract |
+| Captured rules, skills, authored excerpt | Addressed resources and view | Antigravity receives project files for a new conversation |
+
+A separate **closed-profile backup control** listed and resumed a native conversation with an empty receiver profile. Its model saw both original turns; the index retained the source workspace URI. The SDK's foreign-step seeding control produced zero occurrences of its marker in two provider requests. [Experiments and platform evidence](../reports/antigravity-migration.md)
+
+## 9. Version evolution
+
+| Harness Version | Schema change observed | Capsule handling |
+| --- | --- | --- |
+| SDK `0.1.24` | Full mirror appends parallel typed receipts out of logical order | Sort by `step_index`, require unambiguous pairing |
+| CLI `1.5.20` | Distinct conversation/trajectory IDs, CLI tool schemas and optional settings packet | Validate root identity, caller and human envelope on macOS and Linux |
+| Desktop schema inventory | Indexed SQLite/WAL and Protobuf trajectory with full JSONL mirror | Read supported mirrors. Passive foreign-history writer and checkpoint replay are Pending Live Host Verification |
