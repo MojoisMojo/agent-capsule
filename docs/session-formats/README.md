@@ -37,6 +37,8 @@ Recognition is line-delimited and role-sensitive. Preserve fenced examples, uncl
 
 ## What an image can promise
 
+For byte framing, manifest fields and full versus delta archives, see the [Capsule image format](../CAPSULE-IMAGE-V1.md).
+
 In v1, `native[]` addresses ordered source segments. `view.header`, `view.messages[]` and `view.model` address the portable request view. Optional `hiddenUserRows` and `summaryRows` preserve visibility distinctions. The image names its producer, cwd and optional leaf. It can reference workspace, resources, Git, artifacts and policy trees, external service declarations, parent and branch, plus redaction and workflow-selection metadata. The order of message arrays and observable JSON property order matter to native request comparisons. [Image schema](../../src/types.ts) · [Image lifecycle](../../src/image.ts)
 
 All five source profiles can represent supported human text, assistant text, paired historical tool I/O and the associated project at a closed checkpoint. Full, skeleton and session-only workspace modes select different closures. Native fidelity refers to the admitted, sanitized source representation. Credential redaction, path relocation, distillation and identity changes deliberately change bytes. In particular, an Antigravity native segment contains mirror rows, not a backup of its private trajectory database. The recovery log records receiver changes. Comparing the rendered bubbles alone cannot prove request fidelity.

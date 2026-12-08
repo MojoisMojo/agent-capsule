@@ -66,6 +66,8 @@ When both peers advertise `"delta": 1`, the sender offers the root digest alone 
 
 ## Portable Capsule Archive (`.capsule` / `.agb`)
 
+The [Capsule image format](CAPSULE-IMAGE-V1.md) defines the manifest, object graph and archive layout and walks through a downloadable sample.
+
 A `.capsule` file packs the exact same verified object graph into one offline binary archive (`CAPSULE1` magic, while transparently reading legacy `.agb` `AGB1` files):
 
 | Section | Wire Layout |
