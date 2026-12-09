@@ -3,7 +3,17 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['docs/index.html', 'docs/assets/**', 'docs/samples/**', '.github/workflows/pages.yml']
+    paths:
+      - 'docs/.nojekyll'
+      - 'docs/index.html'
+      - 'docs/assets/copy-install.js'
+      - 'docs/assets/launch.css'
+      - 'docs/assets/logo-mark.svg'
+      - 'docs/assets/social-preview.png'
+      - 'docs/assets/readme/en/hero-v3.webp'
+      - 'docs/assets/demos/**'
+      - 'docs/samples/**'
+      - '.github/workflows/pages.yml'
 permissions:
   contents: read
 concurrency:
@@ -11,15 +21,35 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    outputs:
+      pages_enabled: ${{ steps.pages.outputs.enabled }}
     permissions:
       contents: read
       pages: read
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Stage the landing page, media and audited samples
+      - name: Check repository Pages configuration
+        id: pages
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          response="$RUNNER_TEMP/pages.json"
+          status=$(curl --silent --show-error -o "$response" -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
+          case "$status" in
+            200)
+              url=$(jq -er '.html_url | select(startswith("https://"))' "$response")
+              echo "SITE_BASE=$url" >> "$GITHUB_ENV"
+              echo "enabled=true" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              echo "enabled=false" >> "$GITHUB_OUTPUT"
+              echo "Pages returned 404. Site assets will be checked locally; deployment requires an enabled Pages site." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *) echo "::error::Pages configuration request returned HTTP $status"; exit 1 ;;
+          esac
+      - name: Stage the landing page, media and audited samples
         run: |
           site="$RUNNER_TEMP/site"
           mkdir -p "$site/assets/demos" "$site/assets/readme/en"
@@ -29,7 +59,7 @@ jobs:
           cp docs/assets/readme/en/hero-v3.webp "$site/assets/readme/en/"
           cp -R docs/assets/demos/. "$site/assets/demos/"
           (cd "$site/samples" && shasum -a 256 -c SHA256SUMS)
-          export SITE_BASE="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)"
+          if [[ -z "${SITE_BASE:-}" ]]; then exit 0; fi
           python3 - <<'PYTHON'
           from pathlib import Path
           import os
@@ -45,6 +75,7 @@ jobs:
           path: ${{ runner.temp }}/site
   deploy:
     needs: build
+    if: needs.build.outputs.pages_enabled == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write
