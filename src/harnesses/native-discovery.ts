@@ -12,6 +12,7 @@ import {claudeProjectDirectory} from '../claude-transcript.ts';
 import {humanPreview} from '../desktop-text.ts';
 import { codexProjectionRows, codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow } from '../codex-rollout.ts';
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp } from '../session-io.ts';
+import {resolveCodexLineage} from '../codex-lineage.ts';
 
 import {entries} from './session-files.ts';
 import type {DiscoveredSession} from '../session-discovery.ts';
@@ -189,6 +190,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
     const rows = harness==='codex' ? (function*(){for(const item of codexProjectionRows(session)){covered=item.covered;yield item.row;}})() :
       session.endsWith('.zstd') ? compressedRows(session) : rowsFromFile(session);
     let completed: number | undefined;
+    let lineage:ReturnType<typeof resolveCodexLineage>|undefined;
     try {
       const first = (await rows.next()).value;
       const header = harness === 'codex' ? first?.payload : first;
@@ -198,8 +200,12 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
       if(!candidate)return;
       if(!header.id)throw new Error('missing session ID');
       if (harness === 'codex') {
-        validateCodexRow(first, true);
         candidate.title=codexTitle(session,candidate.id);
+        if(header.history_base!=null){
+          lineage=resolveCodexLineage(session);
+          Object.defineProperty(candidate,Symbol.for('agent-capsule/session-dependencies/v1'),{value:lineage.dependencies});
+        }
+        validateCodexRow(first, true,!!lineage);
       }
       else if (first.type !== 'session' || first.version !== (harness === 'pi' ? 3 : 4))throw new Error('unsupported session format');
       if (harness === 'pi') completed = piCompletion(session,candidate);
@@ -222,7 +228,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
         }
       }
       if (harness === 'codex') {
-        let active = false,aborted=false;
+        let active = lineage?.openTurn??false,aborted=false;
         const pending = new Map<string,string>();
         const fallback:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>={};
         for await (const row of rows) {
@@ -250,6 +256,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
         if(aborted)throw new Error('last turn was aborted');
         if(!candidate.firstMessage)Object.assign(candidate,fallback);
         if (active || pending.size)throw new Error('open turn or outstanding tool call');
+        lineage?.verify();
       }
     } finally { await rows.return(undefined); }
     if (session.endsWith('.zstd') && !completeFrames(session))throw new Error('incomplete compressed frame');

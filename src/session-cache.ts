@@ -35,9 +35,10 @@ function readerFingerprint(harness: string): string {
   // A packaged CLI contains all importer and redaction code. Direct library
   // calls run the TS entry instead, so include that implementation explicitly.
   const files = here.endsWith('.js') ? [here] : [
-    'session-cache.ts','harnesses/catalog.ts','harnesses/registry.ts','harnesses/'+harness+'/adapter.ts','harnesses/worker-spool.ts','harness-compatibility.ts','image.ts','adapter.ts','pi-linear-spool.ts','pi-view.ts','paths.ts','codex-rollout.ts','desktop-text.ts','worktree-roots.ts','tool-provenance.ts','tool-dialects-catalog.ts',
+    'session-cache.ts','harnesses/catalog.ts','harnesses/registry.ts','harnesses/'+harness+'/adapter.ts','harnesses/worker-spool.ts','harness-compatibility.ts','image.ts','adapter.ts','restore-history.ts','pi-linear-spool.ts','pi-view.ts','paths.ts','pem-markers.ts','stream-sanitizer.ts','codex-rollout.ts','desktop-text.ts','worktree-roots.ts','tool-provenance.ts','tool-dialects-catalog.ts',
   ].map(name=>join(dirname(here),name));
   if (harness==='claude' && !here.endsWith('.js')) files.push(...['claude-checkpoint.ts','claude-transcript.ts'].map(name=>join(dirname(here),name)));
+  if (harness==='codex' && !here.endsWith('.js')) files.push(join(dirname(here),'codex-lineage.ts'));
   if (harness === 'pi' || harness === 'dsh') {
     files.push(fileURLToPath(new URL('capture-worker.js',dist)),fileURLToPath(new URL('projection-'+harness+'.js',dist)));
   }
@@ -89,8 +90,8 @@ export class SessionCheckpoint {
     if (BigInt(this.stamp.mtimeNs) >= floor || BigInt(this.stamp.ctimeNs) >= floor) {
       if (typeof row.contentDigest !== 'string' || this.racyDigest(row.observedMs) !== row.contentDigest) return;
     }
-    const {harness,harnessVersion,nativeExtensions,native,view,notes,leafId} = this.store.image(expected);
-    return {harness,harnessVersion,nativeExtensions,native,view,notes,leafId,redactions:row.redactions};
+    const {harness,harnessVersion,nativeExtensions,native,view,notes,leafId,artifacts} = this.store.image(expected);
+    return {harness,harnessVersion,nativeExtensions,native,view,notes,leafId,artifacts,redactions:row.redactions};
   }
 
   remember(image: string, redactions: number, observedMs: number, contentDigest?: string): void {

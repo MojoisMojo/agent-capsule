@@ -10,7 +10,8 @@ import {claudeVisibility} from './claude-checkpoint.ts';
 import {isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
-import {codexReceiverRows} from './codex-receiver.ts';
+import {codexReceiverMetadata,codexReceiverRows} from './codex-receiver.ts';
+import {codexHasHistoryBase,codexLineageDescriptor,restoreCodexLineage,storeCodexLineageArtifacts,validateCodexLineageArchive,type CodexSourceDependency,type CodexRestoredDependency} from './codex-lineage.ts';
 import {captureExternalServices} from './external-services.ts';
 import {attachRoot, bootstrapResources, overlay, type ConflictAction,type AttachReceipt} from './attach.ts';
 import {workspaceFilter, metadataChildren, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
@@ -18,7 +19,7 @@ import {platformTransition, appendPlatformNotice} from './platform.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync,realpathSync,rmdirSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { Store, canonical } from './store.ts';
 import { captureSessionSpool } from './adapter.ts';
 import {applyMessagePositions} from './session-spool.ts';
@@ -33,6 +34,7 @@ import type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
 import {targetBuiltinTools, type ToolHandoff} from './dialect-stream.ts';
 import {claudeTodoState,foldMigrationState} from './migration-state.ts';
 import {ToolProvenanceCollector} from './tool-provenance.ts';
+import {hasRestoredHistory,registerRestoredHistory} from './restore-history.ts';
 
 export interface SaveOptions {
   includeEphemeral?:boolean;
@@ -82,11 +84,13 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
   const observedMs = Date.now();
   const initial = stamp(options.session);
   const adapter=getHarnessAdapter(options.harness);
-  const receipt = adapter.captureFiles==='single-log' && options.ref && !options.activeCaller && options.statCache !== false && !options.runtime && !options.view
+  const inherited=options.harness==='codex'&&codexHasHistoryBase(options.session);
+  const receipt = !inherited && !hasRestoredHistory(options.session,options.harness) && adapter.captureFiles==='single-log' && options.ref && !options.activeCaller && options.statCache !== false && !options.runtime && !options.view
     ? new SessionCheckpoint(store,options,initial) : undefined;
   let count: number | undefined;
   let reused: string | undefined;
   let contentDigest: string | undefined;
+  let dependencies:CodexSourceDependency[]=[];
   const result = savePrepared(store,options,expected => {
     const cached = receipt?.read(expected);
     if (cached) {
@@ -96,6 +100,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
     }
     contentDigest = receipt?.racyDigest(observedMs);
     const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf,options.activeCaller);
+    dependencies=spool.sourceDependencies??[];
     try {
       let header: RecordValue = JSON.parse(readFileSync(spool.headerPath, 'utf8'));
       const retainedHeader=adapter.nativeHeader?.(header,workspace);
@@ -112,19 +117,31 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
       // Self-capture adapted an immutable staged prefix. The host can append
       // telemetry to the original transcript while its workspace is saved.
       if(!options.activeCaller)assertStamp(options.session,spool.sourceStamp);
+      for(const source of dependencies)assertStamp(source.path,source.stamp);
       const plane = writeSessionPlane(store,{...spool,native:rowsFromFile(spool.nativePath),header,messages,
         model:JSON.parse(readFileSync(spool.modelPath,'utf8'))},options);
       if(spool.artifactsPath){
-        const report={count:0,excluded:[] as string[]};
-        plane.artifacts=snapshotTree(store,spool.artifactsPath,report,'resources');
-        plane.artifactExclusions=report.excluded.map(path=>'artifacts/'+path);
-        plane.redactions+=report.count;
+        if(spool.sourceDependencies){
+          const report={count:0,excluded:[] as string[]};
+          const other=snapshotTree(store,spool.artifactsPath,report,'resources',path=>path!=='codex-lineage'&&!path.startsWith('codex-lineage/'));
+          plane.artifacts=storeCodexLineageArtifacts(store,spool,other);plane.redactions+=report.count;
+          plane.artifactExclusions=report.excluded.map(path=>'artifacts/'+path);
+        }
+        else{
+          const report={count:0,excluded:[] as string[]};
+          plane.artifacts=snapshotTree(store,spool.artifactsPath,report,'resources');
+          plane.artifactExclusions=report.excluded.map(path=>'artifacts/'+path);
+          plane.redactions+=report.count;
+        }
       }
+      plane.redactions+=spool.preSanitizedRedactions??0;
+      for(const source of dependencies)assertStamp(source.path,source.stamp);
       count = plane.redactions;
       return plane;
     } finally { rmSync(spool.directory, { recursive: true, force: true }); }
   }, () => {
     if(!options.activeCaller)assertStamp(options.session,initial);
+    for(const source of dependencies)assertStamp(source.path,source.stamp);
     if (contentDigest && receipt?.racyDigest(observedMs) !== contentDigest) throw new Error('Session changed during capture');
     options.verifySelection?.();
   });
@@ -281,6 +298,8 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     redactions: {count:report.count,excluded:report.excluded,...(report.skippedExternalSymlinks?.length?{skippedExternalSymlinks:report.skippedExternalSymlinks}:{})}, notes:plane.notes,
     ...(plane.leafId ? { leafId:plane.leafId } : {}),
   };
+  validateCodexLineageArchive(store,image);
+  verify();
   // The equivalent checkpoint already owns its history. Publishing a new
   // child before comparing would leave an unreachable root after every warm save.
   let id: string | undefined;
@@ -453,6 +472,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const mappings: [string, string][] = [[image.cwd, cwd]];
   if (image.resourceRoot && image.resourceRoot !== image.cwd) mappings.push([image.resourceRoot, resourceRoot]);
   const sourceHead = store.json<RecordValue>(image.view.header);
+  const lineage=validateCodexLineageArchive(store,image);
   const environment = sourceHead.agentGoEnvironment as RecordValue|undefined;
   if (environment?.version === 1 && environment.workspaceAlias !== undefined) {
     const alias = environment.workspaceAlias;
@@ -503,7 +523,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     let first=true;
     for (const row of jsonLines(chunks(), image.harness==='codex'?undefined:Infinity)) {
       if(image.harness==='codex'){
-        const payload=validateCodexRow(row,first);
+        const payload=validateCodexRow(row,first,!!lineage);
         // Desktop can record a separate controller cwd. When the captured project
         // is explicitly a runtime root, bind the resumed host's cwd to that root.
         if(first && payload.cwd!==image.cwd && Array.isArray(payload.runtime_workspace_roots)
@@ -611,7 +631,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     activatedResources:[] as string[], attachReceipt:undefined as AttachReceipt|undefined, resources: image.resources ? resourceRoot : undefined,
     ...(image.externalServices?.length ? {externalServices:image.externalServices} : {}),
     ...(harness==='claude'?{claudeHome:desktop?.home ?? join(into,'state','claude'),resumeArgv:['claude','--resume',sessionId]}:{}),
-    ...(harness==='codex'?{codexHome:desktop?.home ?? join(into,'state','codex'),resumeArgv:['codex','resume',sessionId]}:{}),
+    ...(harness==='codex'?{codexHome:desktop?.home ?? join(into,'state','codex'),resumeArgv:['codex','resume',sessionId],codexDependencies:[] as CodexRestoredDependency[]}:{}),
     session: sessionPath, sessionId, model, mappings, changes, redactions: image.redactions, notes: image.notes,
     ...(handoff ? {handoff,source:{harness:image.harness,image:id,store:store.root,cwd:image.cwd,
       archive:join(into,'source-native.jsonl'),...(image.leafId?{selectedLeaf:image.leafId}:{})}} : {}),
@@ -645,7 +665,12 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     mkdirSync(dirname(stagedSession), { recursive: true });
     const rows = harness==='codex' && desktop ? codexReceiverRows(restoredRows(),desktop.home,changes) : restoredRows();
     const receiverContext=(platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness);
-    writeJsonRows(stagedSession,receiverContext ? appendPlatformNotice(rows,platform.notice,harness,id,state?.todos) : rows);
+    if(lineage&&harness==='codex'){
+      const dependencies=restoreCodexLineage(store,image,join(staging,'state','codex'),stagedSession,sessionId,mappings,
+        desktop?row=>codexReceiverMetadata(row,desktop.home,changes):undefined);
+      for(const source of dependencies)recovery.codexDependencies!.push({...source,source:join(into,relative(staging,source.source))});
+      if(receiverContext)changes.push('Preserved paginated rollout ordinals; receiver context remains in recovery notes.');
+    }else writeJsonRows(stagedSession,receiverContext ? appendPlatformNotice(rows,platform.notice,harness,id,state?.todos) : rows);
     const view = openSync(join(staging, 'view.json'), 'wx', 0o600);
     try {
       const prefix = JSON.stringify(head);
@@ -693,6 +718,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
         activationPending=true;
       }
     }
+    registerRestoredHistory(recovery);
   } catch (error) {
     if(reservation){
       const found=lstatSync(into,{throwIfNoEntry:false});

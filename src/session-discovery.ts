@@ -35,11 +35,22 @@ interface DiscoveryOptions {
 // A non-enumerable symbol travels with the row and never enters JSON output.
 const fingerprint = Symbol.for('agent-capsule/discovered-session-stamp/v1');
 type Selected = DiscoveredSession & {[fingerprint]?: SourceStamp};
+const dependencyFingerprint=Symbol.for('agent-capsule/session-dependencies/v1');
+export interface SessionSelectionProof {version:1;files:{path:string;stamp:SourceStamp;prefixBytes?:number;prefixHash?:string}[]}
+export function freezeSessionSelection(candidate:DiscoveredSession):SessionSelectionProof {
+  const before=(candidate as Selected)[fingerprint];
+  if(!before)throw new Error('Session was not selected by discovery');
+  const dependencies=(candidate as DiscoveredSession & {[dependencyFingerprint]?:SessionSelectionProof['files']})[dependencyFingerprint]??[];
+  const files=[{path:candidate.session,stamp:before},...dependencies.filter(item=>item.path!==candidate.session)];
+  return JSON.parse(JSON.stringify({version:1,files}));
+}
+export function assertSessionProofUnchanged(proof:SessionSelectionProof):void {
+  if(proof.version!==1||!Array.isArray(proof.files)||!proof.files.length||proof.files.length>100000)throw new Error('Invalid session selection proof');
+  for(const file of proof.files)assertStamp(file.path,file.stamp);
+}
 
 export function assertSessionUnchanged(candidate: DiscoveredSession): void {
-  const before = (candidate as Selected)[fingerprint];
-  if (!before) throw new Error('Session was not selected by discovery');
-  assertStamp(candidate.session, before);
+  assertSessionProofUnchanged(freezeSessionSelection(candidate));
 }
 
 export function resolveWorkspace(explicit?: string, cwd = process.cwd()): {workspace: string; ascended: boolean} {

@@ -1,0 +1,266 @@
+// Frozen Codex rollout dependencies use physical file IDs, independently of
+// stable thread IDs. Only a complete checkpoint in the selected leaf bounds
+// the initial portable view; the complete frozen ancestry remains archived.
+import {createHash} from 'node:crypto';
+import {closeSync,existsSync,lstatSync,mkdirSync,mkdtempSync,openSync,opendirSync,readFileSync,readSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {basename,dirname,join,resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {captureCodexSpool,codexId,completeCodexCompaction,CodexRolloutError,validateCodexRow} from './codex-rollout.ts';
+import {assertStamp,fileBuffers,jsonLines,rowsFromFile,stamp,verifiedObjectBuffers,writeAll,type SourceStamp} from './session-io.ts';
+import {relocate,scrubJson} from './paths.ts';
+import {canonical,type Store} from './store.ts';
+import type {CaptureSpool} from './session-spool.ts';
+import type {FileNode,Image,Json,RecordValue,TreeNode} from './types.ts';
+
+const uuid='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const validId=new RegExp('^'+uuid+'$','i');
+const rolloutName=new RegExp('^rollout-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2})-('+uuid+')(?:_('+uuid+'))?\\.jsonl$','i');
+const maxBytes=512*1024**2,maxDepth=32,maxEntries=100000;
+const fail=(detail:string):never=>{throw new CodexRolloutError('CODEX_LINEAGE',detail);};
+const object=(value:unknown):value is RecordValue=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+function integer(value:unknown,label:string):number {
+  if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0)return fail('invalid '+label);
+  return value;
+}
+interface HistoryBase {thread_id:string;end_ordinal_exclusive:number;end_byte_offset:number}
+function historyBase(value:unknown):HistoryBase|undefined {
+  if(value==null)return;
+  if(!object(value)||Object.keys(value).sort().join(',')!=='end_byte_offset,end_ordinal_exclusive,thread_id'||
+    typeof value.thread_id!=='string'||!validId.test(value.thread_id))return fail('unsupported history_base shape');
+  const end=integer(value.end_ordinal_exclusive,'frozen ordinal'),bytes=integer(value.end_byte_offset,'frozen byte cutoff');
+  if(!end||!bytes||bytes>maxBytes)return fail('invalid frozen prefix bounds');
+  return {thread_id:value.thread_id.toLowerCase(),end_ordinal_exclusive:end,end_byte_offset:bytes};
+}
+function header(path:string):RecordValue {
+  const rows=rowsFromFile(path);try{const first=rows.next();if(first.done||!object(first.value))return fail('missing rollout header');return first.value;}
+  finally{rows.return(undefined);}
+}
+export function codexHasHistoryBase(path:string):boolean {const row=header(path);return object(row.payload)&&row.payload.history_base!=null;}
+function identity(path:string):{owner:string;physical:string} {
+  const match=rolloutName.exec(basename(path));
+  if(!match||!Number.isFinite(Date.parse(match[1].replace(/T(\d{2})-(\d{2})-(\d{2})$/,'T$1:$2:$3')+'Z')))return fail('unsupported physical rollout filename');
+  return {owner:match[2].toLowerCase(),physical:(match[3]??match[2]).toLowerCase()};
+}
+function sourceHome(path:string):string {
+  for(let current=dirname(path);dirname(current)!==current;current=dirname(current))
+    if(['sessions','archived_sessions'].includes(basename(current)))return dirname(current);
+  return fail('inherited rollout must be under sessions or archived_sessions');
+}
+function* prefix(path:string,end:number):Generator<Buffer> {
+  const fd=openSync(path,'r'),bytes=Buffer.allocUnsafe(64*1024);
+  try{for(let position=0;position<end;){const size=readSync(fd,bytes,0,Math.min(bytes.length,end-position),position);if(!size)return fail('truncated frozen prefix');position+=size;yield bytes.subarray(0,size);}}
+  finally{closeSync(fd);}
+}
+interface Scan {header:RecordValue;start:number;end:number;bytes:number;hash:string;checkpoint?:number;payload?:RecordValue;turnState?:boolean}
+function scan(source:Iterable<Uint8Array>):Scan {
+  let first:RecordValue|undefined,start=0,last=-1,bytes=0,checkpoint:number|undefined,payload:RecordValue|undefined,turnState:boolean|undefined;
+  const hash=createHash('sha256');
+  function* observed(){for(const block of source){bytes+=block.byteLength;if(bytes>maxBytes)return fail('frozen archive exceeds its byte bound');hash.update(block);yield block;}}
+  for(const row of jsonLines(observed())){
+    if(!object(row)||typeof row.timestamp!=='string'||!Number.isFinite(Date.parse(row.timestamp))||typeof row.type!=='string'||!object(row.payload))return fail('invalid archival rollout envelope');
+    if(!first){
+      const p=validateCodexRow(row,true,true),base=historyBase(p.history_base);
+      first=row;start=base?.end_ordinal_exclusive??0;last=start-1;
+    }else if(row.type==='session_meta')return fail('duplicate archival session metadata');
+    const ordinal=integer(row.ordinal,'record ordinal');
+    if(ordinal!==last+1||ordinal===Number.MAX_SAFE_INTEGER)return fail('non-contiguous or overflowing rollout ordinal');
+    last=ordinal;
+    if(row.type==='compacted'){checkpoint=ordinal;payload=row.payload;}
+    if(row.type==='event_msg'){
+      if(['task_started','turn_started'].includes(String(row.payload.type)))turnState=true;
+      if(['task_complete','turn_complete','turn_aborted'].includes(String(row.payload.type)))turnState=false;
+    }
+  }
+  if(!first)return fail('empty frozen rollout');
+  return {header:first,start,end:last+1,bytes,hash:hash.digest('hex'),checkpoint,payload,turnState};
+}
+function checkpoint(value:Scan):number {
+  const p=value.header.payload as RecordValue;
+  if(p.history_mode!=='paginated'||value.checkpoint===undefined||!value.payload||!completeCodexCompaction(value.payload,p.history_mode))
+    return fail('newest local compaction is not a complete paginated checkpoint; inherited replay is not yet supported');
+  return value.checkpoint;
+}
+export interface CodexSourceDependency {path:string;stamp:SourceStamp;prefixBytes:number;prefixHash:string}
+interface SourceSegment {path:string;physical:string;owner:string;scan:Scan}
+export interface CodexLineageSegment {physical:string;owner:string;file:string|null;bytes:number;end:number;hash:string}
+export interface CodexLineageDescriptor {version:1;leaf:string;checkpoint:number;segments:CodexLineageSegment[]}
+export function resolveCodexLineage(session:string) {
+  const selected=resolve(session),home=realpathSync(sourceHome(selected));
+  const dependencies:CodexSourceDependency[]=[],segments:SourceSegment[]=[],seen=new Set<string>();
+  let inventory:Map<string,string[]>|undefined,readBytes=0,totalBytes=0;
+  function candidates(id:string):string[]{
+    if(!inventory){
+      inventory=new Map();let entries=0;
+      function walk(directory:string,depth:number){
+        if(!existsSync(directory))return;
+        const iterator=opendirSync(directory);
+        try{for(let entry=iterator.readSync();entry;entry=iterator.readSync()){
+          if(++entries>maxEntries)return fail('native rollout inventory exceeds its bound');
+          const path=join(directory,entry.name);
+          if(entry.isDirectory()&&depth<4)walk(path,depth+1);
+          if(entry.isFile()){
+            const match=rolloutName.exec(entry.name);if(!match)continue;
+            const physical=(match[3]??match[2]).toLowerCase(),known=inventory!.get(physical)??[];
+            known.push(path);inventory!.set(physical,known);
+          }
+        }}finally{iterator.closeSync();}
+      }
+      walk(join(home,'sessions'),0);walk(join(home,'archived_sessions'),0);
+    }
+    return (inventory.get(id)??[]).sort();
+  }
+  function read(path:string,cutoff?:HistoryBase):SourceSegment {
+    if(realpathSync(path)!==path||!lstatSync(path).isFile())return fail('aliased or nonregular source rollout');
+    const ids=identity(path),before=stamp(path),length=cutoff?.end_byte_offset??integer(Number(before.size),'source bytes');
+    if(length>Number(before.size)||length>maxBytes)return fail('frozen prefix extends beyond its source or byte bound');
+    const source=(function*(){for(const block of prefix(path,length)){readBytes+=block.length;if(readBytes>2*maxBytes)return fail('lineage resolution exceeds its read bound');yield block;}})();
+    const result=scan(source);assertStamp(path,before);
+    if(String((result.header.payload as RecordValue).id).toLowerCase()!==ids.owner)return fail('filename and stable thread identity disagree');
+    if(cutoff&&(result.end!==cutoff.end_ordinal_exclusive||result.bytes!==cutoff.end_byte_offset))return fail('frozen byte and ordinal cutoffs disagree');
+    dependencies.push({path,stamp:before,prefixBytes:result.bytes,prefixHash:result.hash});
+    return {path,...ids,scan:result};
+  }
+  let current=read(selected);checkpoint(current.scan);
+  for(;;){
+    if(seen.has(current.physical)||segments.length>=maxDepth)return fail('cyclic or excessively deep frozen lineage');
+    seen.add(current.physical);segments.unshift(current);totalBytes+=current.scan.bytes;
+    if(totalBytes>maxBytes)return fail('frozen lineage exceeds its archive byte bound');
+    const base=historyBase((current.scan.header.payload as RecordValue).history_base);if(!base)break;
+    const paths=candidates(base.thread_id);if(!paths.length)return fail('missing physical ancestor rollout');
+    const copies=paths.map(path=>read(path,base)),first=copies[0];
+    if(copies.some(copy=>copy.scan.hash!==first.scan.hash||copy.owner!==first.owner))return fail('ambiguous physical ancestor copies');
+    current=first;
+  }
+  let openTurn=false;for(const source of segments.slice(0,-1))if(source.scan.turnState!==undefined)openTurn=source.scan.turnState;
+  const verify=()=>{for(const source of dependencies)assertStamp(source.path,source.stamp);};
+  verify();return {home,segments,dependencies,openTurn,checkpoint:checkpoint(segments.at(-1)!.scan),verify};
+}
+
+export function captureCodexLineageSpool(session:string,directory:string,original=session):CaptureSpool {
+  if(resolve(session)!==resolve(original))return fail('finish the inherited active caller before capturing its stable checkpoint');
+  const resolved=resolveCodexLineage(session);
+  const spool=captureCodexSpool(session,directory,original,{openTurn:resolved.openTurn});
+  const artifacts=join(directory,'artifacts'),root=join(artifacts,'codex-lineage');mkdirSync(root,{recursive:true,mode:0o700});
+  const segments:CodexLineageSegment[]=[];let redactions=0;
+  for(const [index,source]of resolved.segments.entries()){
+    const file=index===resolved.segments.length-1?null:source.physical+'.jsonl',target=file?join(root,file):spool.nativePath;
+    const fd=openSync(target,'w',0o600),hash=createHash('sha256');let bytes=0;
+    try{for(const row of jsonLines(prefix(source.path,source.scan.bytes))){
+      if(row.type==='session_meta'&&object(row.payload)&&row.payload.history_base!=null){
+        const parent=segments.at(-1);if(!parent)return fail('missing staged frozen ancestor');
+        row.payload.history_base={...(row.payload.history_base as RecordValue),end_byte_offset:parent.bytes};
+      }
+      const clean=scrubJson(row);redactions+=clean.count;const line=JSON.stringify(clean.value)+'\n';
+      bytes+=Buffer.byteLength(line);hash.update(line);writeAll(fd,line);
+    }}finally{closeSync(fd);}
+    segments.push({physical:source.physical,owner:source.owner,file,bytes,end:source.scan.end,hash:hash.digest('hex')});
+  }
+  const descriptor:CodexLineageDescriptor={version:1,leaf:segments.at(-1)!.physical,checkpoint:resolved.checkpoint,segments};
+  writeFileSync(join(root,'manifest.json'),JSON.stringify(descriptor)+'\n',{mode:0o600});
+  const head=JSON.parse(readFileSync(spool.headerPath,'utf8'));
+  head.agentGoCodexHome=resolved.home;head.agentGoCodexLineage=descriptor;
+  writeFileSync(spool.headerPath,JSON.stringify(head),{mode:0o600});
+  spool.artifactsPath=artifacts;spool.sourceDependencies=resolved.dependencies;spool.preSanitizedRedactions=redactions;
+  spool.notes.push('Captured the complete frozen Codex dependency closure. The portable view starts at the selected leaf\'s newest complete checkpoint.');
+  resolved.verify();return spool;
+}
+
+export function codexLineageDescriptor(header:RecordValue):CodexLineageDescriptor|undefined {
+  const value=header.agentGoCodexLineage;if(value===undefined)return;
+  if(!object(value)||Object.keys(value).sort().join(',')!=='checkpoint,leaf,segments,version'||value.version!==1||
+    typeof value.leaf!=='string'||!validId.test(value.leaf)||!Array.isArray(value.segments)||value.segments.length<2||value.segments.length>maxDepth)return fail('invalid lineage descriptor');
+  integer(value.checkpoint,'checkpoint ordinal');const seen=new Set<string>();let total=0;
+  for(const [index,segment]of value.segments.entries()){
+    if(!object(segment)||Object.keys(segment).sort().join(',')!=='bytes,end,file,hash,owner,physical'||
+      typeof segment.physical!=='string'||!validId.test(segment.physical)||seen.has(segment.physical)||
+      typeof segment.owner!=='string'||!validId.test(segment.owner)||typeof segment.hash!=='string'||!/^[a-f0-9]{64}$/.test(segment.hash)||
+      segment.file!==(index===value.segments.length-1?null:segment.physical+'.jsonl'))return fail('invalid lineage segment descriptor');
+    seen.add(segment.physical);total+=integer(segment.bytes,'segment byte length');integer(segment.end,'segment end ordinal');
+    if(!segment.bytes||!segment.end||total>maxBytes)return fail('invalid lineage segment bounds');
+  }
+  if((value.segments.at(-1) as RecordValue).physical!==value.leaf)return fail('lineage leaf mismatch');
+  return value as unknown as CodexLineageDescriptor;
+}
+function artifact(store:Store,image:Image,name:string):Iterable<Uint8Array> {
+  if(!image.artifacts)return fail('missing lineage artifacts');
+  const tree=store.json<TreeNode>(image.artifacts),directory=tree.entries.find(entry=>entry.name==='codex-lineage');
+  if(directory?.kind!=='tree'||!directory.id)return fail('missing lineage artifact directory');
+  const entry=store.json<TreeNode>(directory.id).entries.find(entry=>entry.name===name);
+  if(entry?.kind!=='file'||!entry.id)return fail('missing regular lineage dependency');
+  const file=store.json<FileNode>(entry.id);
+  return (function*(){for(const id of file.chunks)yield*verifiedObjectBuffers(store.objectPath(id),id);})();
+}
+export function codexNativeBytes(store:Store,image:Image):Iterable<Uint8Array> {
+  return (function*(){for(const id of image.native)yield*verifiedObjectBuffers(store.objectPath(id),id);})();
+}
+export function validateCodexLineageArchive(store:Store,image:Image):CodexLineageDescriptor|undefined {
+  const descriptor=codexLineageDescriptor(store.json<RecordValue>(image.view.header));if(!descriptor)return;
+  if(image.harness!=='codex')return fail('lineage descriptor on another harness');
+  const manifestChunks:Buffer[]=[];let manifestBytes=0;
+  for(const part of artifact(store,image,'manifest.json')){manifestBytes+=part.length;if(manifestBytes>64*1024)return fail('oversized lineage manifest');manifestChunks.push(Buffer.from(part));}
+  const manifest=JSON.parse(Buffer.concat(manifestChunks).toString('utf8'));
+  if(canonical(manifest)!==canonical(descriptor))return fail('lineage manifest and header disagree');
+  let previous:CodexLineageSegment|undefined,openTurn=false;
+  const temporary=mkdtempSync(join(tmpdir(),'capsule-codex-lineage-admission-'));
+  try{
+    for(const segment of descriptor.segments){
+      const chunks=()=>segment.file?artifact(store,image,segment.file):codexNativeBytes(store,image),result=scan(chunks());
+      if(result.bytes!==segment.bytes||result.end!==segment.end||result.hash!==segment.hash||
+        String((result.header.payload as RecordValue).id).toLowerCase()!==segment.owner)return fail('lineage content disagrees with its descriptor');
+      const base=historyBase((result.header.payload as RecordValue).history_base);
+      if(previous?(!base||base.thread_id!==previous.physical||base.end_byte_offset!==previous.bytes||base.end_ordinal_exclusive!==previous.end):!!base)
+        return fail('dangling or mismatched frozen dependency');
+      if(segment.file){if(result.turnState!==undefined)openTurn=result.turnState;}
+      else{
+        if(checkpoint(result)!==descriptor.checkpoint)return fail('lineage checkpoint mismatch');
+        const input=join(temporary,'input.jsonl'),fd=openSync(input,'wx',0o600);
+        try{for(const bytes of chunks())writeAll(fd,bytes);}finally{closeSync(fd);}
+        const spool=join(temporary,'spool');mkdirSync(spool);captureCodexSpool(input,spool,input,{openTurn});
+      }
+      previous=segment;
+    }
+  }finally{rmSync(temporary,{recursive:true,force:true});}
+  return descriptor;
+}
+
+// Dependency bytes were already scrubbed and their lengths are native pointers.
+// Store those exact staged bytes rather than running a second text sanitizer.
+export function storeCodexLineageArtifacts(store:Store,spool:CaptureSpool,otherArtifacts?:string):string {
+  const descriptor=codexLineageDescriptor(JSON.parse(readFileSync(spool.headerPath,'utf8')))!;
+  const names=[...descriptor.segments.flatMap(segment=>segment.file?[segment.file]:[]),'manifest.json'];
+  const entries=names.map(name=>({name,kind:'file' as const,id:store.putJson({kind:'file',mode:0o600,chunks:[store.putFile(join(spool.artifactsPath!,'codex-lineage',name))]})}));
+  const directory=store.putJson({kind:'tree',mode:0o700,entries});
+  const other=otherArtifacts?store.json<TreeNode>(otherArtifacts).entries:[];
+  return store.putJson({kind:'tree',mode:0o700,entries:[...other,{name:'codex-lineage',kind:'tree',id:directory}]});
+}
+
+export interface CodexRestoredDependency {source:string;relative:string}
+export function restoreCodexLineage(store:Store,image:Image,root:string,sessionPath:string,sessionId:string,mappings:[string,string][],bindHeader?:(row:RecordValue)=>RecordValue):CodexRestoredDependency[] {
+  const descriptor=validateCodexLineageArchive(store,image);if(!descriptor)return fail('missing native lineage descriptor');
+  const physical=new Map(descriptor.segments.map(segment=>[segment.physical,segment.physical===descriptor.leaf?sessionId:codexId('lineage/'+sessionId+'/'+segment.physical)]));
+  const owners=new Map<string,string>([[descriptor.segments.at(-1)!.owner,sessionId]]);
+  for(const segment of descriptor.segments)if(!owners.has(segment.owner))owners.set(segment.owner,codexId('lineage-owner/'+sessionId+'/'+segment.owner));
+  const dependencies:CodexRestoredDependency[]=[];let parentBytes=0;
+  const idKeys=new Set(['thread_id','session_id','forked_from_id','parent_thread_id']);
+  function rebind(value:Json):Json {
+    if(Array.isArray(value))return value.map(rebind);
+    if(!object(value))return value;
+    return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,idKeys.has(key)&&typeof item==='string'&&owners.has(item.toLowerCase())?owners.get(item.toLowerCase())!:rebind(item)]));
+  }
+  for(const segment of descriptor.segments){
+    const relative=join('archived_sessions','rollout-2000-01-01T00-00-00-'+owners.get(segment.owner)+'_'+physical.get(segment.physical)+'.jsonl');
+    const target=segment.file?join(root,relative):sessionPath;mkdirSync(dirname(target),{recursive:true,mode:0o700});
+    const fd=openSync(target,'wx',0o600);let length=0,first=true;
+    try{for(const original of jsonLines(segment.file?artifact(store,image,segment.file):codexNativeBytes(store,image))){
+      let row=rebind(relocate(original,mappings) as Json) as RecordValue;
+      if(first){
+        const p:RecordValue={...(row.payload as RecordValue),id:owners.get(segment.owner)!},base=historyBase((original.payload as RecordValue).history_base);
+        if(base)p.history_base={...base,thread_id:physical.get(base.thread_id)!,end_byte_offset:parentBytes} as unknown as Json;
+        row={...row,payload:p};if(!segment.file&&bindHeader)row=bindHeader(row);first=false;
+      }
+      const line=JSON.stringify(row)+'\n';writeAll(fd,line);length+=Buffer.byteLength(line);
+    }}finally{closeSync(fd);}
+    parentBytes=length;if(segment.file)dependencies.push({source:target,relative});
+  }
+  return dependencies;
+}

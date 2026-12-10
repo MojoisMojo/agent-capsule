@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import type { Capture, Harness } from './types.ts';
 import type { CaptureSpool } from './session-spool.ts';
 import { assertStamp, rowsFromFile } from './session-io.ts';
+import {inheritRestoredHistory} from './restore-history.ts';
 
 export function captureSessionSpool(harness: Harness, runtime: string | undefined, session: string, leafId?: string,caller?:CallerCapture): CaptureSpool {
   const adapter=getHarnessAdapter(harness);
@@ -18,6 +19,8 @@ export function captureSessionSpool(harness: Harness, runtime: string | undefine
     const selected=typeof input==='string'?input:input.path;
     if(checkpoint)assertStamp(original,checkpoint.sourceStamp);
     const spool=adapter.parse({session:selected,directory,original,leafId,runtime,checkpoint});
+    inheritRestoredHistory(spool,original);
+    for(const source of spool.sourceDependencies??[])assertStamp(source.path,source.stamp);
     if(checkpoint)assertStamp(original,checkpoint.sourceStamp);
     return spool;
   } catch (error) {

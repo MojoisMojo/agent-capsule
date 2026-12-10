@@ -50,12 +50,12 @@ function field(row: RecordValue, key: string): string {
   if(typeof value!=='string') reject('CODEX_INVALID_FIELD',key);
   return value;
 }
-export function validateCodexRow(row: unknown, first: boolean): RecordValue {
+export function validateCodexRow(row: unknown, first: boolean, resolvedLineage=false): RecordValue {
   if(!record(row)||typeof row.timestamp!=='string'||!Number.isFinite(Date.parse(row.timestamp))||!record(row.payload)) reject('CODEX_INVALID_ENVELOPE','timestamp and payload required');
   const p=row.payload;
   if(first) {
     if(row.type!=='session_meta'||!uuid.test(field(p,'id'))||!field(p,'cwd')||!field(p,'originator')||!field(p,'timestamp')) reject('CODEX_INVALID_HEADER','expected rollout session_meta');
-    if (p.history_base!=null) reject('CODEX_EXTERNAL_HISTORY_BASE','rollout depends on an inherited prefix in another file; choose a self-contained checkpoint');
+    if (p.history_base!=null && !resolvedLineage) reject('CODEX_EXTERNAL_HISTORY_BASE','rollout depends on an inherited prefix in another file; choose a self-contained checkpoint');
     if (p.schema_version !== undefined || p.rollout_version !== undefined) reject('CODEX_UNKNOWN_FORMAT','unrecognized explicit rollout format');
     if(versionTier('codex',p.cli_version)==='unsupported') reject('CODEX_UNSUPPORTED_VERSION',String(p.cli_version));
   } else if(row.type==='session_meta')reject('CODEX_INVALID_HEADER','duplicate session metadata');
@@ -238,7 +238,7 @@ function latestCodexCompaction(path:string):{offset:number;payload:RecordValue}|
   }finally{closeSync(fd);}
 }
 
-function completeCodexCompaction(p:RecordValue,historyMode:unknown):boolean {
+export function completeCodexCompaction(p:RecordValue,historyMode:unknown):boolean {
   if(!Array.isArray(p.replacement_history) || !p.replacement_history.every(record) ||
     !Number.isSafeInteger(p.window_number) || Number(p.window_number)<0 ||
     (!record(p.resume_metadata) && historyMode!=='paginated'))return false;
@@ -284,7 +284,7 @@ function dynamicToolNames(value:unknown,prefix=''):string[] {
     tool.type==='namespace'?dynamicToolNames(tool.tools,prefix+tool.name+'.'):[prefix+tool.name]);
 }
 
-export function captureCodexSpool(session: string, directory: string, originalSession=session): CaptureSpool {
+export function captureCodexSpool(session: string, directory: string, originalSession=session, lineage?:{openTurn:boolean}): CaptureSpool {
   const sourceStamp=stamp(session), nativePath=join(directory,'native.jsonl'),messagesPath=join(directory,'messages.jsonl');
   const headerPath=join(directory,'header.json'),modelPath=join(directory,'model.json');
   const native=openSync(nativePath,'wx',0o600);
@@ -295,12 +295,12 @@ export function captureCodexSpool(session: string, directory: string, originalSe
   const notes:string[]=[];
   const peripheral=new PeripheralEventLog();
   let sourceVersion:string=CODEX_VERSION;
-  let header:RecordValue|undefined, model:RecordValue={}, openTurn=false;
+  let header:RecordValue|undefined, model:RecordValue={}, openTurn=lineage?.openTurn??false;
   const emit=(row:RecordValue)=>writeAll(messages,JSON.stringify(row)+'\n');
 
   try {
     for(const {row,covered} of codexProjectionRows(session)) {
-      const p=validateCodexRow(row,!header);
+      const p=validateCodexRow(row,!header,!!lineage);
       writeAll(native,JSON.stringify(row)+'\n');
       if(row.type==='session_meta') {
         sourceVersion=field(p,'cli_version');
