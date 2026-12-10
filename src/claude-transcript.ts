@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {relocate} from './paths.ts';
 import {MAX_SESSION_RECORD_BYTES} from './session-io.ts';
 import {canonical} from './store.ts';
 import {DatabaseSync} from './sqlite.ts';
@@ -94,13 +95,36 @@ export interface ClaudeRequestProjection {
   accept(shape: RecordValue, params: RecordValue, messages: Iterable<RecordValue>): void;
 }
 
+function signedThinking(value:RecordValue):boolean {
+  return value.type==='thinking' && typeof value.signature==='string' || value.type==='redacted_thinking';
+}
+
+// Signatures attest the whole block, including paths and unknown fields. Native
+// replay must retain that block verbatim while relocating surrounding history.
+// Other transformations (notably redaction) still pass through the strict guard.
+export function relocateClaudeRow(row:RecordValue,mappings:[string,string][]):RecordValue {
+  function preserve(source:Json,target:Json):Json {
+    if(!source || typeof source!=='object')return target;
+    if(Array.isArray(source)){
+      if(!Array.isArray(target))invalid('relocation changed array shape');
+      source.forEach((item,index)=>{target[index]=preserve(item,target[index]);});
+    }else{
+      if(signedThinking(source))return structuredClone(source);
+      const after=object(target);
+      for(const [key,value]of Object.entries(source))after[key]=preserve(value,after[key]);
+    }
+    return target;
+  }
+  return object(preserve(row,relocate(row,mappings)));
+}
+
 function checkSignedContent(source: Json, target: Json | undefined): void {
   if (!source || typeof source !== 'object') return;
   if (Array.isArray(source)) {
     source.forEach((item,i) => checkSignedContent(item, Array.isArray(target) ? target[i] : undefined));
     return;
   }
-  if ((source.type === 'thinking' && typeof source.signature === 'string') || source.type === 'redacted_thinking') {
+  if (signedThinking(source)) {
     if (JSON.stringify(target) !== JSON.stringify(source)) invalid('signed thinking changed during transformation');
     return;
   }
@@ -150,7 +174,19 @@ export function* rewriteClaudeArchive(rows: Iterable<RecordValue>, transform: (r
         out.shapeHash=remember(object(row.shape),object(out.shape),row.shapeHash);
       } else if (row.type === 'api-request-blob') {
         if (typeof row.hash !== 'string') invalid('missing blob hash');
-        out.hash=remember(object(row.message),object(out.message),row.hash);
+        const source=object(row.message),target=object(out.message);
+        // Claude 2.1.341 can store a compact-summary user body as a string
+        // while its hash and request digest identify the ordinary text-block
+        // wire form. Keep the stored shorthand; verify the exact same content
+        // using the normalization already applied to ordinary transcript rows.
+        const shorthand=source.role==='user' && typeof source.content==='string'
+          && Object.keys(source).every(key=>key==='role'||key==='content');
+        if(shorthand && row.hash!==hash(source)){
+          if(target.role!=='user' || typeof target.content!=='string'
+            || Object.keys(target).some(key=>key!=='role'&&key!=='content'))invalid('string body changed shape during transformation');
+          const wire=(message:RecordValue):RecordValue=>({role:message.role,content:[{type:'text',text:message.content}]});
+          out.hash=remember(wire(source),wire(target),row.hash);
+        }else out.hash=remember(source,target,row.hash);
       } else if (row.type === 'assistant' || row.type === 'user') {
         const source=object(row.message),target=object(out.message);
         // Claude may derive a body from the ordinary transcript and omit the
