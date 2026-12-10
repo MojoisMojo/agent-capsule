@@ -11,6 +11,7 @@ import type {Harness} from './types.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {indexCodexSession} from './codex-index.ts';
 import {registerRestoredHistory} from './restore-history.ts';
+import {receivingProject} from './receiving-project.ts';
 
 // Copy on the receiver filesystem, then link without replacing any existing file.
 // A failed or interrupted copy never appears in the receiver's session listing.
@@ -42,7 +43,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
   into:string|undefined,here:boolean,options:LoadOptions & {registerDsh?:RegisterDsh;dshProfile?:DshProfile;waitForDshReceipt?:boolean}={}) {
   const image=store.image(store.resolve(selector)),host=harness??image.harness;
   const receiver=getReceiver(host);
-  const directory=options.attach && into ? resolve(into) : restoreDestination(selector),home=harnessHome(host);
+  const home=harnessHome(host);
   const profile=host==='dsh' && !options.registerDsh?selectDshProfile(home,options.dshProfile):options.dshProfile;
   const sessionId=receiver.newId(),timestamp=new Date().toISOString();
   const attached=options.attach;
@@ -51,8 +52,8 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
   if(!newProject&&!attached&&!here&&!worktreeRoots(project).has(canonicalDirectory(image.cwd)??''))
     throw new Error('The capsule belongs to another project. Use --here to bind this directory, or --into an unused directory.');
   const cwd=newProject?resolve(realpathSync(dirname(resolve(into!))),basename(resolve(into!))):realpathSync(attached??project);
-  if(inside(home,cwd)||inside(cwd,home)||inside(store.root,cwd)||inside(cwd,store.root))
-    throw new Error('Choose a project separate from the session home and capsule store');
+  receivingProject(cwd,store.root);
+  const directory=options.attach && into ? resolve(into) : restoreDestination(selector);
   let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
   const restored=load(store,selector,directory,host,{...options,desktop:{cwd,home,sessionId,keepWorkspace:!newProject&&!attached,timestamp},
     onAttachRollback:(rollback,release)=>{undo=rollback;commit=release;}});

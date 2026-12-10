@@ -1,0 +1,73 @@
+import {afterEach,expect,test} from 'bun:test';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {desktopRestore} from '../src/desktop-restore.ts';
+import {convertSessionRows} from '../src/convert-stream.ts';
+import {save} from '../src/image.ts';
+import {Store} from '../src/store.ts';
+import {writeJsonRows} from '../src/session-io.ts';
+import {nativeSessionFiles} from '../src/session-discovery.ts';
+import {assertReceivingProject,captureReceivingProject} from '../src/receiving-project.ts';
+
+const cleanup:(()=>void)[]=[];
+afterEach(()=>{while(cleanup.length)cleanup.pop()!();});
+function fixture(){
+  const root=mkdtempSync(join(tmpdir(),'capsule-receiving-proof-'));
+  const previous=new Map<string,string|undefined>();
+  for(const [key,name]of [['HOME','home'],['CODEX_HOME','codex'],['PI_CODING_AGENT_DIR','pi'],['DSH_HOME','dsh'],
+    ['CLAUDE_CONFIG_DIR','claude'],['CAPSULE_HOME','capsule'],['CAPSULE_ANTIGRAVITY_HOME','antigravity']]){
+    previous.set(key,process.env[key]);process.env[key]=join(root,'profiles',name);mkdirSync(process.env[key]!,{recursive:true});
+  }
+  cleanup.push(()=>{for(const [key,value]of previous)value===undefined?delete process.env[key]:process.env[key]=value;rmSync(root,{recursive:true,force:true});});
+  const project=join(root,'source');mkdirSync(project);
+  const session=join(root,'source.jsonl');
+  writeJsonRows(session,convertSessionRows({},[{role:'user',content:'Review synthetic receiving-project evidence.'},
+    {role:'assistant',content:'Synthetic review complete.'}],{},'pi',project,'receiving-proof',[]));
+  const store=new Store(join(root,'store'));
+  const saved=save(store,{harness:'pi',session,workspace:project,workspaceMode:'none',statCache:false});
+  return {root,project,store,image:saved.image};
+}
+
+test('native imports reject every other client state tree before publishing a session',async()=>{
+  const f=fixture();
+  for(const key of ['CODEX_HOME','DSH_HOME','CLAUDE_CONFIG_DIR','CAPSULE_ANTIGRAVITY_HOME','CAPSULE_HOME']){
+    const target=process.env[key]!,sentinel=join(target,'receiver-sentinel');writeFileSync(sentinel,'Keep receiving state.\n');
+    await expect(desktopRestore(f.store,f.image,'pi',target,undefined,true)).rejects.toThrow('separate');
+    expect(readFileSync(sentinel,'utf8')).toBe('Keep receiving state.\n');
+    expect([...nativeSessionFiles('pi',process.env,process.env.HOME!)]).toHaveLength(0);
+    const alias=join(f.root,'alias-'+key);symlinkSync(target,alias);
+    await expect(desktopRestore(f.store,f.image,'pi',alias,undefined,true)).rejects.toThrow('separate');
+    const child=join(target,'nested-project');mkdirSync(child);
+    await expect(desktopRestore(f.store,f.image,'pi',child,undefined,true)).rejects.toThrow('separate');
+    expect(existsSync(join(process.env.CAPSULE_HOME!,'restores'))).toBe(false);
+  }
+});
+
+test('project proofs allow working-file edits and bind a selected directory alias to its original project',()=>{
+  const f=fixture(),project=join(f.root,'receiving');mkdirSync(project);
+  const alias=join(f.root,'selected-alias');symlinkSync(project,alias);
+  const proof=captureReceivingProject(alias,f.store.root);
+  expect(proof.project).toBe(project);
+  writeFileSync(join(project,'business.txt'),'A new receiving edit.\n');
+  expect(()=>assertReceivingProject(proof,f.store.root)).not.toThrow();
+});
+
+test('project proofs reject protected aliases, another project, replacements and missing directories',()=>{
+  for(const change of ['profile','project','replace','missing']){
+    const f=fixture(),project=join(f.root,'receiving');mkdirSync(project);
+    const proof=captureReceivingProject(project,f.store.root),saved=project+'-original';renameSync(project,saved);
+    if(change==='profile')symlinkSync(process.env.DSH_HOME!,project);
+    if(change==='project')symlinkSync(f.project,project);
+    if(change==='replace')mkdirSync(project);
+    expect(()=>assertReceivingProject(proof,f.store.root)).toThrow('Receiving project changed');
+  }
+});
+
+test('native imports still receive into an ordinary project without changing its files',async()=>{
+  const f=fixture(),project=join(f.root,'receiving');mkdirSync(project);
+  const file=join(project,'business.txt');writeFileSync(file,'Keep receiving files.\n');
+  const restored=await desktopRestore(f.store,f.image,'pi',project,undefined,true);
+  expect(restored.workspace).toBe(project);expect(readFileSync(file,'utf8')).toBe('Keep receiving files.\n');
+  expect([...nativeSessionFiles('pi',process.env,process.env.HOME!)]).toHaveLength(1);
+});

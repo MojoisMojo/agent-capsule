@@ -42,3 +42,25 @@ export function receivingProject(path:string,store:string):{project:string;exist
   }
   return {project,existing};
 }
+
+export interface ReceivingProjectProof {readonly project:string;readonly dev:string;readonly ino:string}
+
+/** Freeze directory identity without treating ordinary project edits as a rebind. */
+export function captureReceivingProject(path:string,store:string):ReceivingProjectProof {
+  const target=receivingProject(path,store);
+  if(!target.existing)throw new Error('Choose an existing receiving project');
+  const info=lstatSync(target.project,{bigint:true});
+  if(!info.isDirectory())throw new Error('Choose an existing receiving project');
+  return {project:target.project,dev:String(info.dev),ino:String(info.ino)};
+}
+
+/** Recheck identity and every protected profile immediately before an operation. */
+export function assertReceivingProject(proof:ReceivingProjectProof,store:string):void {
+  try{
+    const target=receivingProject(proof.project,store);
+    const info=lstatSync(target.project,{bigint:true});
+    if(target.existing&&target.project===proof.project&&info.isDirectory()&&
+      String(info.dev)===proof.dev&&String(info.ino)===proof.ino)return;
+  }catch{/* Report a stable diagnostic instead of continuing with a different directory. */}
+  throw new Error('Receiving project changed or is no longer available. Choose it again before continuing.');
+}
