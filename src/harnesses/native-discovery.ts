@@ -237,6 +237,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
         }})():rows;
         for await (const row of continuation) {
           const p = validateCodexRow(row, false);
+          checkpoint.observe(row,p);
           if (row.type === 'response_item') {
             projectCodexItem(p,pending,()=>{if(!covered)checkpoint.response();},covered);
             if(p.type==='message' && p.role==='user' && p.capsuleCompactionContext!==true)human(fallback,p.content);

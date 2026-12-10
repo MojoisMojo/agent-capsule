@@ -3,7 +3,7 @@ import {harnessDialects} from '../tool-catalog.ts';
 import {jsonLines} from '../../session-io.ts';
 import {randomUUID} from 'node:crypto';
 import {basename,join} from 'node:path';
-import {captureCodexSpool,codexFromView,codexId,codexSessionPath,validateCodexRow} from '../../codex-rollout.ts';
+import {captureCodexSpool,codexFromView,codexId,codexSessionPath,inspectCodexReceiverCheckpoint,validateCodexRow} from '../../codex-rollout.ts';
 import {inspectCallerTail,writeCallerPrefix} from '../../caller-checkpoint.ts';
 import {codexSessions} from '../session-files.ts';
 import {inspectNativeLog} from '../native-discovery.ts';
@@ -13,7 +13,7 @@ import type {RecordValue} from '../../types.ts';
 
 export const codexAdapter:HarnessAdapter<'codex'>={
   id:'codex', dialect:harnessDialects.codex, visibleMessages:desktopMessages,
-  captureFiles:'single-log',admission:'segment',
+  captureFiles:'single-log',admission:'stream',
   files:home=>codexSessions(join(home,'sessions')),
   discover:(...args)=>inspectNativeLog('codex',...args),
   parse({session,directory,leafId,original}){
@@ -22,9 +22,7 @@ export const codexAdapter:HarnessAdapter<'codex'>={
     return captureCodexSpool(session,directory,original);
   },
   validateSegment(bytes,continuation){
-    let first=true;
-    for(const row of jsonLines(bytes)){validateCodexRow(row,first && !continuation);first=false;}
-    if(first)throw new Error('Missing Codex rollout header');
+    inspectCodexReceiverCheckpoint(jsonLines(bytes),continuation);
   },
   sourceId:(first,header)=>String(validateCodexRow(first,true,!!codexLineageDescriptor(header)).id),
   nativeHeader(header):RecordValue{
@@ -43,7 +41,7 @@ export const codexAdapter:HarnessAdapter<'codex'>={
   },
   receiver:{
     newId:randomUUID,useId:codexId,
-    project:({messages,cwd,sessionId,changes,options})=>codexFromView(messages,cwd,sessionId,changes,options.desktopImportTime),
+    project:({messages,cwd,sessionId,changes,options})=>codexFromView(messages,cwd,sessionId,changes,options.desktopImportTime,options.codexImportedContextOnly),
     sessionPath:({sessionId,timestamp})=>codexSessionPath(sessionId,timestamp),
     desktop:{kind:'file',path:({sessionId,timestamp})=>codexSessionPath(sessionId,timestamp).slice('state/codex/'.length)},
   },

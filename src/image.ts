@@ -1,13 +1,13 @@
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
 import {requireReceiver} from './harnesses/catalog.ts';
-import {desktopMessages} from './desktop-text.ts';
+import {desktopMessages,humanInput} from './desktop-text.ts';
 import type {CallerCapture} from './caller-checkpoint.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
 import {relocateClaudeRow,rewriteClaudeArchive} from './claude-transcript.ts';
 import {claudeVisibility} from './claude-checkpoint.ts';
-import {isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
+import {insertCodexReceiverContext,inspectCodexReceiverCheckpoint,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
 import {codexReceiverMetadata,codexReceiverRows} from './codex-receiver.ts';
@@ -543,12 +543,27 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       yield relocate(row, mappings) as RecordValue;
     }
   };
+  // Read the complete immutable source before adding receiver context. A stale
+  // seal cannot authorize an unfinished source tail or replace a real later turn.
+  const codexReceiverCheckpoint=image.harness==='codex'&&!lineage?inspectCodexReceiverCheckpoint(nativeRows()):undefined;
   const claudeDisplay=crossHarness && image.harness==='claude' ? claudeVisibility(nativeRows,storedMessages,sourceHead) : undefined;
   const messages=()=>{
     const rows=storedMessages();
     if(!crossHarness)return rows;
     return desktopMessages(claudeDisplay?claudeDisplay(rows):rows);
   };
+  let codexImportedContextOnly=false;
+  if(desktop&&crossHarness&&harness==='codex'){
+    let summary=false,human=false;
+    // This immutable source-view pass does not run conversion or mutate the
+    // handoff's tool-map/changes collectors. The projector can place a display
+    // copy next to its summary instead of appending a separate UI turn.
+    for(const message of messages())if(message.role==='user'){
+      if(message.capsuleCompactionContext===true)summary=true;
+      else if(humanInput(message.content)){human=true;break;}
+    }
+    codexImportedContextOnly=summary&&!human;
+  }
   const probe = nativeRows();
   let nativeHeader: RecordValue;
   try {
@@ -577,7 +592,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const restoredRows = function* (): Generator<RecordValue> {
     if (harness !== image.harness) {
       yield* convertSessionRows(head, messages(), model, harness, cwd, sessionId, changes,
-        {...options,desktopImportTime:desktop?.timestamp,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
+        {...options,desktopImportTime:desktop?.timestamp,codexImportedContextOnly,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
           sourceToolProvenance:typeof provenance?.provenance==='string'?provenance.provenance:undefined,
           sourceArchive:'source-native.jsonl',sourceCwd:image.cwd,sourceHome,pathMappings:mappings,state,handoff});
       return;
@@ -666,14 +681,21 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     }
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
-    const rows = harness==='codex' && desktop ? codexReceiverRows(restoredRows(),desktop.home,changes) : restoredRows();
     const receiverContext=(platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness);
+    const contextualRows=receiverContext&&(codexImportedContextOnly||harness==='codex'&&codexReceiverCheckpoint)
+      ?insertCodexReceiverContext(restoredRows(),appendPlatformNotice([],platform.notice,harness,id,state?.todos),codexReceiverCheckpoint)
+      :receiverContext?appendPlatformNotice(restoredRows(),platform.notice,harness,id,state?.todos):restoredRows();
+    // Insert before expanding paginated display events, which can change the
+    // source row positions of the already verified completed boundary.
+    const rows = harness==='codex' && desktop ? codexReceiverRows(contextualRows,desktop.home,changes) : contextualRows;
     if(lineage&&harness==='codex'){
       const dependencies=restoreCodexLineage(store,image,join(staging,'state','codex'),stagedSession,sessionId,mappings,
         desktop?row=>codexReceiverMetadata(row,desktop.home,changes):undefined);
       for(const source of dependencies)recovery.codexDependencies!.push({...source,source:join(into,relative(staging,source.source))});
       if(receiverContext)changes.push('Preserved paginated rollout ordinals; receiver context remains in recovery notes.');
-    }else writeJsonRows(stagedSession,receiverContext ? appendPlatformNotice(rows,platform.notice,harness,id,state?.todos) : rows);
+    }else{
+      writeJsonRows(stagedSession,rows);
+    }
     const view = openSync(join(staging, 'view.json'), 'wx', 0o600);
     try {
       const prefix = JSON.stringify(head);
