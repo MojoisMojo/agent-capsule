@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
+import {scanPackage} from './check-package-public.mjs';
 
 const root=fileURLToPath(new URL('..',import.meta.url));
 const run=(cmd,args,cwd=root)=>execFileSync(cmd,args,{cwd,encoding:'utf8',maxBuffer:16*1024*1024}).trim();
@@ -46,5 +47,8 @@ try {
       .replace(/(\[[^\]\n]+\]\()([^\s)]+)\)/g,(_,start,url)=>start+publicLink(url,false)+')');
     writeFileSync(path,text);
   }
-  console.log(run('npm',['pack','--ignore-scripts','--json','--pack-destination',output],stage));
+  const packed=JSON.parse(run('npm',['pack','--ignore-scripts','--json','--pack-destination',output],stage));
+  const report=scanPackage(join(output,packed[0].filename));
+  if(report.findings.length)throw new Error('Public package scan blocked publication: '+JSON.stringify(report));
+  console.log(JSON.stringify(packed));
 } finally {rmSync(stage,{recursive:true,force:true});}

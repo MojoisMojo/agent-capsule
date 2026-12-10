@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync,readdirSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {parseArgs} from 'node:util';
+import {scanPackage} from './check-package-public.mjs';
 
 const {values}=parseArgs({options:{directory:{type:'string'},tag:{type:'string'},revision:{type:'string'},'dist-tag':{type:'string'}}});
 assert(values.directory&&values.tag&&values.revision,'Use --directory PATH --tag vVERSION --revision COMMIT [--dist-tag next|latest]');
@@ -24,6 +25,8 @@ for(const line of readFileSync(join(directory,'SHA256SUMS'),'utf8').trim().split
 }
 assert(checked.has(archives[0]),'The npm archive is missing from SHA256SUMS');
 const archive=join(directory,archives[0]);
+const publicScan=scanPackage(archive);
+assert.equal(publicScan.findings.length,0,'Package privacy check failed: '+JSON.stringify(publicScan));
 const manifest=JSON.parse(execFileSync('tar',['-xOf',archive,'package/package.json'],{encoding:'utf8',maxBuffer:1024*1024}));
 assert.equal(manifest.name,'agent-capsule');
 assert.equal('v'+manifest.version,values.tag,'Archive version does not match the tag');

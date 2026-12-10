@@ -15,6 +15,10 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
+      - name: Check source documentation and public paths
+        run: |
+          bun scripts/check-public-docs.ts
+          bun scripts/check-public-paths.ts
       - name: Fetch the pinned native projectors
         run: |
           for spec in 'pi badlogic/pi-mono 90ed3e3b14b58c48193a467e4d5af035570ce56d' 'dsh deepseek-ai/deepseek-harness 39163dd30f703a79079e2d2446545cff3c453738'; do

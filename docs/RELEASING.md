@@ -4,7 +4,7 @@ A `vVERSION` tag prepares a **draft GitHub release**. It does not publish to npm
 
 ## Required checks
 
-PR CI preserves the Codex 0.135.0 native corpus baseline on macOS. Separate Linux/macOS jobs run the modern Codex 0.175.0 first-list index regression with an explicit `CAPSULE_CODEX_BIN`; a missing executable fails the gate. The package jobs rebuild every JavaScript/declaration entry from fixed Pi/DSH inputs and compare against committed `lib/`, then install a real `.tgz` into an independent prefix on Node 22 and 24. Their synthetic smoke checks the Node API, CLI and executable shim, read-only welcome, and a `.capsule` file/workspace round trip. Native plugin loading and real model continuation need their own host evidence.
+PR CI preserves the Codex 0.135.0 native corpus baseline on macOS. Separate Linux/macOS jobs run the modern Codex 0.175.0 first-list index regression with an explicit `CAPSULE_CODEX_BIN`; a missing executable fails the gate. Two package build jobs, one per OS with Bun 1.4.4, rebuild every JavaScript/declaration entry from fixed Pi/DSH inputs and compare against committed `lib/`. They upload candidate tarballs and SHA-256 manifests with the official artifact actions. Four install jobs verify both manifests, require byte-identical Linux/macOS tarballs, and all install the same Linux-built archive into independent prefixes on Node 22 and 24. Their synthetic smoke checks the Node API, CLI and executable shim, read-only welcome, and a `.capsule` file/workspace round trip. The actual tarball is also scanned for personal/machine paths and the recognizable credential signatures used by the share audit. Reports contain entry names and rule names, never matching contents. Native plugin loading and real model continuation need their own host evidence.
 
 Maintainers need Bun 1.4.4, Node 22+ and the source revisions below. Full builds do not install or update daily-use clients.
 
@@ -27,7 +27,7 @@ CAPSULE_CODEX_BIN=/path/to/native/codex-0.175.0 bun run test:codex-index
 
 The release workflow creates two independent clean checkouts, installs the frozen lockfile, runs the full build with the fixed upstream sources, and checks committed artifacts. It compares the two archive bytes, checks the sample checksums, and creates `SHA256SUMS` for the npm archive and sample capsules. It then installs and smokes that exact archive before attaching it to a draft. Public archives include their source commit in `package.json.gitHead`; README assets also point to that commit.
 
-Review the draft assets and their checksums together with the CI results and real client acceptance evidence. Downloading/installing a draft is sufficient to test a candidate without publishing to npm. The tarball is the publication input; do not repack or rebuild after review.
+Review the draft assets and their checksums together with the CI results and real client acceptance evidence. Downloading/installing a draft is sufficient to test a candidate without publishing to npm. The tarball is the publication input; do not repack or rebuild after review. Public pack, installed-package smoke and publication verification all scan that actual archive with system tar without extracting files. Review limits are 16 MiB compressed, 64 MiB total payload, 8 MiB per file and 2048 entries; links and special entries are rejected. These rule checks do not prove the absence of every kind of secret. Source documentation/path checks remain separate from archive checks, and `.capsule` sharing still uses `audit-share`.
 
 ## Optional npm trusted publishing
 
