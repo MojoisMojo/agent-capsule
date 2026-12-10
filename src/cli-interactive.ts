@@ -1,10 +1,11 @@
 import {spawn} from 'node:child_process';
-import {accessSync,constants,mkdirSync,readdirSync,statSync} from 'node:fs';
+import {accessSync,constants,mkdirSync,readFileSync,readdirSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {basename,dirname,join,resolve} from 'node:path';
+import {isIP} from 'node:net';
+import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
 import {grab} from './chat-pull.ts';
 import {createBundle} from './bundle.ts';
-import {resumeCommand,restoreDestination,storeDirectory,storePath} from './cli-paths.ts';
+import {capsuleHome,resumeCommand,restoreDestination,storeDirectory,storePath} from './cli-paths.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {harnessCatalog,harnessHomes,registeredHarnesses,type Harness} from './harnesses/catalog.ts';
 import {hostLocation,executable} from './host-locations.ts';
@@ -15,6 +16,9 @@ import {inside} from './paths.ts';
 import {canonicalDirectory} from './worktree-roots.ts';
 import {runBatchWizard} from './cli-batch.ts';
 import {inspectSessionMigration} from './migration-preview.ts';
+import {writeAtomic} from './integration-files.ts';
+import {syncSSH} from './ssh.ts';
+import type {WorkspaceMode} from './workspace-mode.ts';
 
 type Prompts=typeof import('@clack/prompts');
 const chinese=()=>Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh');
@@ -133,15 +137,97 @@ export async function selectSession(rows:DiscoveredSession[],ui?:Prompts):Promis
   catch(error){if(error instanceof Cancelled)return;throw error;}
 }
 
-async function target(ui:Prompts,allowExport:boolean):Promise<Harness|'export'>{
-  const options:Array<{value:Harness|'export';label:string;hint?:string}>=registeredHarnesses.map(id=>{
+async function target(ui:Prompts,allowExport:boolean,allowSSH:true):Promise<Harness|'export'|'ssh'>;
+async function target(ui:Prompts,allowExport:boolean,allowSSH?:false):Promise<Harness|'export'>;
+async function target(ui:Prompts,allowExport:boolean,allowSSH=false):Promise<Harness|'export'|'ssh'>{
+  const options:Array<{value:Harness|'export'|'ssh';label:string;hint?:string}>=registeredHarnesses.map(id=>{
     const location=hostLocation(id);
     return {value:id,label:harnessCatalog[id].displayName,
       hint:id==='antigravity'?(chinese()?'项目规则、技能和最多六条摘录；在新对话中使用':'Project rules, skills and up to six excerpts for a new chat'):
         location.binary||location.app?undefined:chinese()?'未找到启动程序；可准备会话，需安装后打开':'Launcher not found; prepare now and open after installing'};
   });
   if(allowExport)options.push({value:'export',label:chinese()?'保存为 .capsule 文件':'Save as a .capsule file'});
+  if(allowSSH)options.push({value:'ssh',label:'Continue on another machine over SSH',hint:'Choose its client and receiving project'});
   return answer(ui.select({message:chinese()?'接下来在哪里继续？':'Where would you like to continue?',options,maxItems:6,output:process.stderr}));
+}
+
+async function migrationPreview(ui:Prompts,row:DiscoveredSession,destination:Harness){
+  const progress=ui.spinner({output:process.stderr});progress.start('Inspecting migration differences…');
+  try{
+    await new Promise<void>(complete=>setImmediate(complete));
+    const inspection=inspectSessionMigration(row,destination),counts=inspection.counts;
+    progress.stop('Migration preview ready.');
+    ui.note([
+      `Current source messages: ${counts.messages} (host context: ${counts.hostContextMessages})`,
+      `Historical tool calls / results: ${counts.toolCalls} / ${counts.toolResults}`,
+      `Reasoning blocks: ${counts.readableReasoning} readable / ${counts.opaqueReasoning} opaque`,
+      `Unsupported media / non-text blocks: ${counts.unsupportedMedia}`,
+      `Selected native archive records: ${counts.rawArchiveRows??'unavailable'}`,
+      'Native archive record counts are separate from current source messages.',
+      ...inspection.differences.map(item=>`${item.count} ${item.code==='tools-history-only'?'tool kinds':item.code==='host-context-rebuilt'?'messages':'blocks'}: ${item.text}`),
+    ].join('\n'),'Migration preview',{output:process.stderr});
+  }catch(error){progress.stop('Migration preview failed.');throw error;}
+}
+
+interface SSHDestination {endpoint:string;project:string;target:Exclude<Harness,'antigravity'>;mode:WorkspaceMode}
+const remoteProject=(value:string)=>isAbsolute(value)&&!/[\p{Cc}\p{Cf}]/u.test(value);
+function sshEndpoint(value:string):boolean {
+  try{
+    const url=new URL(value),user=decodeURIComponent(url.username),host=url.hostname,literal=host.startsWith('[')&&host.endsWith(']')?host.slice(1,-1):'';
+    return value.startsWith('ssh://')&&url.protocol==='ssh:'&&!url.password&&!url.search&&!url.hash&&
+      (/^[a-z0-9][a-z0-9._-]*$/i.test(host)||isIP(literal)===6)&&(!user||/^[a-z0-9_][a-z0-9._-]*$/i.test(user))&&
+      (!url.port||Number(url.port)>0)&&remoteProject(decodeURIComponent(url.pathname))&&!/[\p{Cc}\p{Cf}]/u.test(value);
+  }catch{return false;}
+}
+function recentSSHDestination():SSHDestination|undefined {
+  try{
+    const value=JSON.parse(readFileSync(join(capsuleHome(),'interactive-ssh.json'),'utf8'));
+    if(typeof value.endpoint==='string'&&sshEndpoint(value.endpoint)&&typeof value.project==='string'&&remoteProject(value.project)&&
+      registeredHarnesses.includes(value.target)&&value.target!=='antigravity'&&['none','skeleton','full'].includes(value.mode))return value;
+  }catch{/* Missing or obsolete defaults do not prevent a new destination. */}
+}
+async function sshHandoff(ui:Prompts,row:DiscoveredSession){
+  const previous=recentSSHDestination();
+  const endpoint=(await answer(ui.text({message:'SSH endpoint (ssh://[user@]host[:port]/absolute/store)',initialValue:previous?.endpoint,
+    validate:value=>value&&sshEndpoint(value.trim())?undefined:'Enter an SSH endpoint with an absolute Capsule store path and no password.',output:process.stderr}))).trim();
+  const project=(await answer(ui.text({message:'Absolute receiving project path on that machine',initialValue:previous?.project,
+    validate:value=>value&&remoteProject(value.trim())?undefined:'Enter an absolute receiving project path.',output:process.stderr}))).trim();
+  const destination=await answer(ui.select({message:'Which client should receive the conversation on that machine?',
+    initialValue:previous?.target??(row.harness==='antigravity'?'pi':row.harness),
+    options:registeredHarnesses.filter(id=>id!=='antigravity').map(id=>({value:id,label:harnessCatalog[id].displayName})),output:process.stderr}));
+  const mode=await answer(ui.select({message:'Files to restore if the receiving project is new',initialValue:previous?.mode??'none',options:[
+    {value:'none' as const,label:'Conversation history and skills only'},
+    {value:'skeleton' as const,label:'Project instructions and skills'},
+    {value:'full' as const,label:'Project files, instructions and skills',hint:'Uses the existing private-backup exclusions'},
+  ],output:process.stderr}));
+  ui.note(harnessCatalog[row.harness].displayName+' · '+clean(sessionTitle(row))+'\n'+clean(row.workspace,200),'Source on this machine',{output:process.stderr});
+  ui.note(clean(endpoint,250)+'\n'+harnessCatalog[destination].displayName+' · '+clean(project,250)+
+    '\nThe receiver uses its own profile, settings and installed client.'+
+    '\nIf the receiving project already exists, attach only history and missing skills; preserve its project files.'+
+    '\nNew project file scope: '+(mode==='none'?'history and skills only':mode==='skeleton'?'project instructions and skills':'project files, instructions and skills'),
+    'Receiving machine and project',{output:process.stderr});
+  await migrationPreview(ui,row,destination);
+  if(!await answer(ui.confirm({message:'Migrate this conversation over SSH to the receiving project?',initialValue:true,output:process.stderr})))throw new Cancelled();
+  assertSessionUnchanged(row);
+  const store=new Store(storeDirectory(undefined)),progress=ui.spinner({output:process.stderr});progress.start('Preparing and migrating the conversation over SSH…');
+  try{
+    const saved=save(store,{harness:row.harness,session:row.session,workspace:row.workspace,workspaceMode:mode,statCache:false,
+      verifySelection:()=>assertSessionUnchanged(row),workspaceAlias:row.association!=='runtime_workspace_roots'&&row.nativeCwd!==row.workspace?row.nativeCwd:undefined});
+    const transfer=await syncSSH(store,endpoint,saved.image,{into:project,target:destination,native:true}),restored=transfer.restored!;
+    progress.stop('SSH migration processed.');
+    try{
+      mkdirSync(capsuleHome(),{recursive:true,mode:0o700});
+      writeAtomic(join(capsuleHome(),'interactive-ssh.json'),JSON.stringify({endpoint,project,target:destination,mode})+'\n');
+    }catch{ui.log.warn('Migration completed, but the recent SSH destination could not be saved.',{output:process.stderr});}
+    ui.note(harnessCatalog[restored.harness].displayName+' · '+clean(restored.workspace,250)+'\nNative status: '+restored.status+
+      '\nApplied file scope: '+(restored.workspaceScope==='history-only'?'history and missing skills only':restored.workspaceScope==='unchanged'?'existing migration reused; target unchanged':mode==='none'?'history and skills only':mode==='skeleton'?'project instructions and skills':'project files, instructions and skills'),
+      'Receiving result',{output:process.stderr});
+    if(restored.status==='queued')ui.log.warn('Queued. Open the receiving DeepSeek Harness interface and its Capsule plugin to register the conversation.',{output:process.stderr});
+    else if(restored.status==='pending')ui.log.warn('The receiving conversation was written; native listing is not yet confirmed.',{output:process.stderr});
+    if(restored.launcher?.message)ui.log.info(restored.launcher.message,{output:process.stderr});
+    if(restored.sshResume){ui.log.info('Run this command to continue on the receiving machine:',{output:process.stderr});process.stdout.write(restored.sshResume+'\n');}
+    else if(restored.resume)ui.note(restored.resume,'Continue on the receiving machine',{output:process.stderr});
+  }catch(error){progress.stop('SSH migration did not complete.');throw error;}
 }
 
 async function destinationProject(ui:Prompts,current:string,source:string,rows:DiscoveredSession[]):Promise<string>{
@@ -335,7 +421,8 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
     }
     const row=source;
     if(!row)throw new Error(chinese()?'没有已完成的可保存会话。请先完成一轮对话。':'No completed conversation is available. Finish a turn first.');
-    const destination=options.action==='export'?'export':await target(ui,true);
+    const destination=options.action==='export'?'export':await target(ui,true,true);
+    if(destination==='ssh'){await sshHandoff(ui,row);ui.outro('Done.',{output:process.stderr});return;}
     const destinationWorkspace=destination==='export'?row.workspace:await destinationProject(ui,cwd,row.workspace,rows);
     let output:string|undefined;
     if(destination==='export'){
@@ -351,21 +438,7 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
     if(destinationWorkspace!==row.workspace)ui.log.info(destination==='antigravity'
       ?(chinese()?'带入技能和最多六条历史摘录，来源工程文件会留在原处。':'Bring skills and up to six history excerpts. Source project files will stay in place.')
       :(chinese()?'带入会话历史和技能，来源工程文件会留在原处。':'Bring conversation history and skills. Source project files will stay in place.'),{output:process.stderr});
-    if(destination!=='export'&&destination!=='antigravity'){
-      progress=ui.spinner({output:process.stderr});progress.start('Inspecting migration differences…');
-      await new Promise<void>(complete=>setImmediate(complete));
-      const inspection=inspectSessionMigration(row,destination),counts=inspection.counts;
-      progress.stop('Migration preview ready.');progress=undefined;
-      ui.note([
-        `Current source messages: ${counts.messages} (host context: ${counts.hostContextMessages})`,
-        `Historical tool calls / results: ${counts.toolCalls} / ${counts.toolResults}`,
-        `Reasoning blocks: ${counts.readableReasoning} readable / ${counts.opaqueReasoning} opaque`,
-        `Unsupported media / non-text blocks: ${counts.unsupportedMedia}`,
-        `Selected native archive records: ${counts.rawArchiveRows??'unavailable'}`,
-        'Native archive record counts are separate from current source messages.',
-        ...inspection.differences.map(item=>`${item.count} ${item.code==='tools-history-only'?'tool kinds':item.code==='host-context-rebuilt'?'messages':'blocks'}: ${item.text}`),
-      ].join('\n'),'Migration preview',{output:process.stderr});
-    }
+    if(destination!=='export'&&destination!=='antigravity')await migrationPreview(ui,row,destination);
     const message=destination==='export'?(chinese()?'保存私人备份（包含工程文件）到：':'Save a private backup including project files to: ')+output:
       (chinese()?'在此工程中接给 ':'Continue in this project with ')+harnessCatalog[destination].displayName+' · '+clean(destinationWorkspace,150);
     if(!await answer(ui.confirm({message,initialValue:true,output:process.stderr})))throw new Cancelled();

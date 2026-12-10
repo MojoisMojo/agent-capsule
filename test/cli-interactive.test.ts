@@ -79,6 +79,124 @@ function previewSource(f:ReturnType<typeof fixture>){
   return {file,never};
 }
 
+function sshPeer(f:ReturnType<typeof fixture>){
+  const home=join(f.root,'peer-home'),project=join(f.root,"peer's existing project"),bin=join(f.root,'peer-bin');
+  for(const path of [home,project,bin])mkdirSync(path);
+  const env={HOME:home,TMPDIR:f.root,PATH:bin+':/usr/bin:/bin',LANG:'en_US.UTF-8',LC_ALL:'en_US.UTF-8',
+    CODEX_HOME:join(home,'.codex'),PI_CODING_AGENT_DIR:join(home,'receiver-pi'),DSH_HOME:join(home,'.dsh'),
+    CLAUDE_CONFIG_DIR:join(home,'.claude'),CAPSULE_HOME:join(home,'.agentcapsule'),CAPSULE_ANTIGRAVITY_HOME:join(home,'.gemini/antigravity'),
+    GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'};
+  mkdirSync(env.PI_CODING_AGENT_DIR);writeFileSync(join(env.PI_CODING_AGENT_DIR,'settings.json'),'{"owner":"receiver"}\n');
+  writeFileSync(join(bin,'pi'),'#!/bin/sh\nexit 0\n',{mode:0o755});
+  writeFileSync(join(project,'AGENTS.md'),'Keep receiving instructions.\n');writeFileSync(join(project,'business.txt'),'Keep receiving business files.\n');
+  writeFileSync(join(f.project,'business.txt'),'Source business file.\n');
+  const skill=join(f.project,'.agents/skills/ssh-review');mkdirSync(skill,{recursive:true});writeFileSync(join(skill,'SKILL.md'),'# Synthetic SSH skill\n');
+  const peerEnv=join(f.root,'peer-env.json'),calls=join(f.root,'ssh-calls.jsonl'),remote=join(f.root,"remote capsule's");
+  writeFileSync(peerEnv,JSON.stringify(env));
+  writeFileSync(remote,'#!/usr/bin/env python3\nimport json,os,sys\nprofile=json.load(open(os.environ["CAPSULE_TEST_PEER_ENV"]))\nos.execve('+JSON.stringify(node)+', ['+JSON.stringify(node)+', '+JSON.stringify(cli)+']+sys.argv[1:], profile)\n',{mode:0o755});
+  writeFileSync(join(f.root,'bin','ssh'),'#!/usr/bin/env python3\nimport json,os,sys\nassert sys.argv[1:4]==["-T","--","peer"] and len(sys.argv)==5\nwith open(os.environ["CAPSULE_TEST_SSH_CALLS"],"a") as log: log.write(json.dumps(sys.argv[1:])+"\\n")\nos.execve("/bin/sh",["/bin/sh","-c",sys.argv[4]],os.environ)\n',{mode:0o755});
+  Object.assign(f.env,{CAPSULE_SSH_REMOTE_BIN:remote,CAPSULE_TEST_PEER_ENV:peerEnv,CAPSULE_TEST_SSH_CALLS:calls});
+  const endpoint='ssh://peer'+encodeURI(join(home,'capsule-store'));
+  const prefix:Step[]=[{wait:question,keys:'\r'},{wait:destination,keys:'\x1b[A\r'},
+    {wait:'SSH endpoint',keys:endpoint+'\r'},{wait:'Absolute receiving project path',keys:project+'\r'},
+    {wait:'Which client should receive the conversation on that machine?',keys:'\x1b[A\x1b[A\r'}];
+  return {home,project,env,calls,endpoint,prefix,remote,
+    native:()=>[...nativeSessionFiles('pi',env,home)],
+    untouched:()=>{
+      expect(existsSync(calls)).toBe(false);expect(existsSync(join(home,'capsule-store'))).toBe(false);
+      expect(existsSync(env.CAPSULE_HOME)).toBe(false);expect([...nativeSessionFiles('pi',env,home)]).toHaveLength(0);
+      expect(readFileSync(join(env.PI_CODING_AGENT_DIR,'settings.json'),'utf8')).toBe('{"owner":"receiver"}\n');
+    }};
+}
+
+test('SSH wizard cancellation at every prompt and after preview leaves both machines and recent defaults untouched',()=>{
+  const f=fixture();
+  try{
+    const peer=sshPeer(f),source=previewSource(f),before=readFileSync(source.file),scope:Step={wait:'Files to restore if the receiving project is new',keys:'\r'};
+    const stages=[
+      [{wait:question,keys:'\r'},{wait:destination,keys:'\x1b[A\r'},{wait:'SSH endpoint',keys:'\x03'}],
+      [...peer.prefix.slice(0,3),{wait:'Absolute receiving project path',keys:'\x03'}],
+      [...peer.prefix.slice(0,4),{wait:'Which client should receive the conversation on that machine?',keys:'\x03'}],
+      [...peer.prefix,{wait:scope.wait,keys:'\x03'}],
+      [...peer.prefix,scope,{wait:'Migrate this conversation over SSH',keys:'n\r'}],
+    ];
+    for(const steps of stages){
+      const result=f.run(steps);expect(result.code,result.transcript).toBe(0);f.unwritten();peer.untouched();
+      expect(existsSync(join(f.env.CAPSULE_HOME,'interactive-ssh.json'))).toBe(false);
+      expect(readFileSync(source.file)).toEqual(before);expect(existsSync(source.never)).toBe(false);
+    }
+  }finally{f.close();}
+},25000);
+
+test('SSH wizard previews the source, attaches to the receiver own profile, and remembers defaults only after publication',()=>{
+  const f=fixture();
+  try{
+    const peer=sshPeer(f),source=previewSource(f),before=readFileSync(source.file);
+    const result=f.run([...peer.prefix,{wait:'Files to restore if the receiving project is new',keys:'\x1b[B\x1b[B\r'},
+      {wait:'Migrate this conversation over SSH',keys:'\r'}]);
+    expect(result.code,result.transcript).toBe(0);expect(result.transcript).toContain('Current source messages: 6');
+    expect(result.transcript).toContain('Unreadable reasoning is retained only in the source native archive');
+    expect(result.transcript.indexOf('Current source messages:')).toBeLessThan(result.transcript.indexOf('Migrate this conversation over SSH'));
+    expect(result.transcript).toContain('The receiver uses its own profile');expect(result.transcript).toContain('Native status: ready');
+    expect(result.transcript).toContain('Applied file scope: history and missing skills only');expect(result.transcript).toContain('ssh -t -- peer ');
+    expect(result.transcript.slice(result.transcript.indexOf('Which client should receive'))).not.toContain('Antigravity');
+    expect(peer.native()).toHaveLength(1);expect(peer.native()[0].startsWith(peer.env.PI_CODING_AGENT_DIR+'/')).toBe(true);
+    expect(readFileSync(peer.native()[0],'utf8')).toContain('Synthetic evidence checked.');
+    expect(readFileSync(join(peer.project,'AGENTS.md'),'utf8')).toBe('Keep receiving instructions.\n');
+    expect(readFileSync(join(peer.project,'business.txt'),'utf8')).toBe('Keep receiving business files.\n');
+    expect(readFileSync(join(peer.project,'.agents/skills/ssh-review/SKILL.md'),'utf8')).toContain('Synthetic SSH skill');
+    expect(readFileSync(join(peer.env.PI_CODING_AGENT_DIR,'settings.json'),'utf8')).toBe('{"owner":"receiver"}\n');
+    expect(readFileSync(source.file)).toEqual(before);expect(existsSync(source.never)).toBe(false);
+    const config=join(f.env.CAPSULE_HOME,'interactive-ssh.json'),defaults=readFileSync(config);
+    expect(JSON.parse(defaults.toString())).toEqual({endpoint:peer.endpoint,project:peer.project,target:'pi',mode:'full'});
+    const calls=readFileSync(peer.calls),native=readFileSync(peer.native()[0]);
+    const cancelled=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\x1b[A\r'},
+      {wait:'SSH endpoint',keys:'\r'},{wait:'Absolute receiving project path',keys:'\r'},
+      {wait:'Which client should receive the conversation on that machine?',keys:'\r'},
+      {wait:'Files to restore if the receiving project is new',keys:'\r'},{wait:'Migrate this conversation over SSH',keys:'\x03'}]);
+    expect(cancelled.code,cancelled.transcript).toBe(0);expect(readFileSync(config)).toEqual(defaults);
+    expect(readFileSync(peer.calls)).toEqual(calls);expect(peer.native()).toHaveLength(1);expect(readFileSync(peer.native()[0])).toEqual(native);
+  }finally{f.close();}
+},25000);
+
+test('SSH wizard new project file scope restores only the explicitly selected scope',()=>{
+  for(const mode of ['none','skeleton','full'] as const){
+    const f=fixture();
+    try{
+      const peer=sshPeer(f),project=join(f.root,'new-receiving-project'),steps=[...peer.prefix];
+      steps[3]={wait:'Absolute receiving project path',keys:project+'\r'};
+      const result=f.run([...steps,{wait:'Files to restore if the receiving project is new',keys:'\x1b[B'.repeat(['none','skeleton','full'].indexOf(mode))+'\r'},
+        {wait:'Migrate this conversation over SSH',keys:'\r'}]);
+      expect(result.code,result.transcript).toBe(0);expect(peer.native()).toHaveLength(1);
+      expect(existsSync(join(project,'business.txt'))).toBe(mode==='full');
+      expect(existsSync(join(project,'AGENTS.md'))).toBe(mode!=='none');
+      expect(existsSync(join(project,'.agents/skills/ssh-review/SKILL.md'))).toBe(true);
+      expect(readFileSync(join(peer.env.PI_CODING_AGENT_DIR,'settings.json'),'utf8')).toBe('{"owner":"receiver"}\n');
+    }finally{f.close();}
+  }
+},25000);
+
+test('SSH wizard rechecks the selected source after confirmation and never contacts the receiver when stale',()=>{
+  const f=fixture();
+  try{
+    const peer=sshPeer(f),source=previewSource(f);
+    const result=f.run([...peer.prefix,{wait:'Files to restore if the receiving project is new',keys:'\r'},
+      {wait:'Migrate this conversation over SSH',keys:'\r',appendPath:source.file}]);
+    expect(result.code,result.transcript).toBe(1);expect(result.transcript).toContain('Session changed');f.unwritten();peer.untouched();
+  }finally{f.close();}
+},25000);
+
+test('SSH wizard transport failure leaves recent destination unset and does not claim native publication',()=>{
+  const f=fixture();
+  try{
+    const peer=sshPeer(f);writeFileSync(join(f.root,'bin','ssh'),'#!/bin/sh\nexit 97\n',{mode:0o755});
+    const result=f.run([...peer.prefix,{wait:'Files to restore if the receiving project is new',keys:'\r'},
+      {wait:'Migrate this conversation over SSH',keys:'\r'}]);
+    expect(result.code,result.transcript).toBe(1);expect(result.transcript).toContain('SSH migration did not complete');
+    expect(result.transcript).not.toContain('Receiving result');expect(existsSync(join(f.env.CAPSULE_HOME,'interactive-ssh.json'))).toBe(false);peer.untouched();
+  }finally{f.close();}
+},25000);
+
 test('migration preview displays actual counts and differences before confirmation and cancellation writes no state',()=>{
   for(const targetKeys of ['\r','\x1b[B\x1b[B\x1b[B\r']){
     const f=fixture();
@@ -240,7 +358,7 @@ test('the clipboard receives a shell-quoted command with the full destination se
 test('saving from the menu confirms a suggested Desktop filename without typing a path',()=>{
   const f=fixture();
   try{
-    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\x1b[A\r'},
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\x1b[A\x1b[A\r'},
       {wait:'Save location',keys:'\r'},{wait:'Save a private backup including project files',keys:'\r'}]);
     expect(result.code,result.transcript).toBe(0);
     const files=readdirSync(join(f.home,'Desktop'));
