@@ -346,6 +346,10 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
           if(summary)yield row('response_item',{type:'reasoning',summary:[{type:'summary_text',text:summary}]});
           changes.push('Original provider reasoning metadata stays in source-native.jsonl. Readable summary retained.');
         }
+        // Codex's legacy history reader hydrates UI reasoning from events,
+        // independently of the provider-facing response_item kept above.
+        if(desktopTime && typeof block.thinking==='string' && block.thinking.trim())
+          yield row('event_msg',{type:'agent_reasoning',text:block.thinking});
       } else reject('CODEX_UNKNOWN_CONTENT',String(block.type));
     }
     yield* flush();

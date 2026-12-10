@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {captureCodexSpool,codexId,codexRecord} from '../src/codex-rollout.ts';
 import {rowsFromFile} from '../src/session-io.ts';
+import type {Json} from '../src/types.ts';
 
 const roots:string[]=[];
 afterEach(()=>{for(const root of roots.splice(0))rmSync(root,{recursive:true,force:true});});
@@ -13,7 +14,7 @@ function capture(tools:unknown[],extra:Record<string,unknown>={}){
   const session=join(root,'session.jsonl'),output=join(root,'spool');mkdirSync(output);
   const rows=[
     codexRecord('session_meta',{id:codexId('tool-declarations'),cwd:'/work',originator:'codex_exec',timestamp:'2000-01-01T00:00:00Z',cli_version:'0.175.0'}),
-    codexRecord('response_item',{type:'additional_tools',role:'developer',tools,...extra}),
+    codexRecord('response_item',{type:'additional_tools',role:'developer',tools:JSON.parse(JSON.stringify(tools)) as Json,...extra}),
     codexRecord('response_item',{type:'message',role:'user',content:[{type:'input_text',text:'Remember this test'}]}),
   ];
   const original=rows.map(row=>JSON.stringify(row)+'\n').join('');writeFileSync(session,original);
@@ -57,7 +58,7 @@ test('Codex namespace declarations reject malformed children and hidden history 
 });
 
 test('Codex tool declaration nesting is bounded independently of array position',()=>{
-  let nested:unknown=fn;
+  let nested:Json=fn;
   for(let depth=0;depth<32;depth++)nested={type:'namespace',name:'nested',tools:[nested]};
   retained([nested]);
   expect(()=>capture([{type:'namespace',name:'too_deep',tools:[nested]}])).toThrow('CODEX_UNSUPPORTED_RESPONSE_ITEM');

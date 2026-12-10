@@ -1,0 +1,74 @@
+import {expect,test} from 'bun:test';
+import {spawnSync} from 'node:child_process';
+import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {codexFromView,codexId,codexRecord} from '../src/codex-rollout.ts';
+import {save} from '../src/image.ts';
+import {Store} from '../src/store.ts';
+import type {RecordValue} from '../src/types.ts';
+
+test('Codex imports keep provider reasoning while publishing readable thinking to native history',()=>{
+  const opaque={type:'reasoning',id:'rs_fixture',summary:[],encrypted_content:'opaque-fixture'};
+  const rows=[...codexFromView([
+    {role:'user',content:[{type:'text',text:'Remember the test'}]},
+    {role:'assistant',content:[{type:'thinking',thinking:'',codexReasoning:opaque},{type:'text',text:'Remembered'}]},
+    {role:'user',content:[{type:'text',text:'Count the requests'}]},
+    {role:'assistant',content:[{type:'thinking',thinking:'Two requests are present'},{type:'text',text:'2'}]},
+  ],'/project',codexId('presentation'),[],'2026-12-10T00:00:00Z')];
+  expect(rows.filter(row=>row.type==='response_item'&&(row.payload as RecordValue).type==='reasoning')
+    .map(row=>row.payload)).toEqual([opaque,{type:'reasoning',summary:[{type:'summary_text',text:'Two requests are present'}]}]);
+  expect(rows.filter(row=>row.type==='event_msg'&&(row.payload as RecordValue).type==='agent_reasoning')
+    .map(row=>(row.payload as RecordValue).text)).toEqual(['Two requests are present']);
+});
+
+test.skipIf(!process.env.CAPSULE_CODEX_BIN)('a published Codex import is visible to the first native index-only listing',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-codex-index-'));
+  const keys=['HOME','CODEX_HOME','CAPSULE_HOME'] as const;
+  const original=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
+  try{
+    const home=join(root,'home'),codex=join(home,'.codex'),project=join(root,'project');
+    mkdirSync(codex,{recursive:true});mkdirSync(project);
+    Object.assign(process.env,{HOME:home,CODEX_HOME:codex,CAPSULE_HOME:join(home,'.capsule')});
+    writeFileSync(join(codex,'config.toml'),'model_provider="fixture"\nmodel="fixture"\n[model_providers.fixture]\nname="Fixture"\nbase_url="http://127.0.0.1:1/v1"\nwire_api="responses"\nrequires_openai_auth=false\n');
+    const rows=[
+      codexRecord('session_meta',{id:codexId('index-source'),cwd:project,timestamp:'2026-12-10T00:00:00Z',originator:'codex_exec',source:'exec',cli_version:'0.175.0',model_provider:'fixture'}),
+      codexRecord('event_msg',{type:'task_started'}),
+      codexRecord('response_item',{type:'message',role:'user',content:[{type:'input_text',text:'Native index marker'}]}),
+      codexRecord('event_msg',{type:'user_message',message:'Native index marker',images:[],local_images:[],text_elements:[]}),
+      codexRecord('response_item',{type:'message',role:'assistant',content:[{type:'output_text',text:'Ready'}]}),
+      codexRecord('event_msg',{type:'agent_message',message:'Ready'}),
+      codexRecord('event_msg',{type:'task_complete'}),
+    ];
+    const session=join(root,'source.jsonl');writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
+    // An empty Codex home backfills all rollouts on first use. Seed an existing
+    // index first, matching the user's populated installation and CLI picker.
+    const seedId=codexId('index-seed'),logs=join(codex,'sessions','2026','12','10');mkdirSync(logs,{recursive:true});
+    const seed=[codexRecord('session_meta',{...(rows[0].payload as RecordValue),id:seedId,source:'cli'}),...rows.slice(1)];
+    writeFileSync(join(logs,'rollout-2026-12-10T00-00-00-'+seedId+'.jsonl'),seed.map(row=>JSON.stringify(row)+'\n').join(''));
+    const helper=join(import.meta.dir,'codex-index-probe.py');
+    const warm=spawnSync('python3',[helper,process.env.CAPSULE_CODEX_BIN!,seedId,project,'warm'],{env:process.env,encoding:'utf8',timeout:25000});
+    expect(warm.status,warm.stderr).toBe(0);expect(JSON.parse(warm.stdout)).toEqual({indexed:true});
+    const store=new Store(join(root,'store'));
+    const captured=save(store,{harness:'codex',session,workspace:project,workspaceMode:'none',statCache:false});
+    // Exercise the shipped Node entry, as the installed launcher does. Native
+    // stdio handling differs from Bun's child_process implementation.
+    const node=process.env.CAPSULE_NODE24??Bun.which('node');
+    if(!node)throw new Error('This installed-entry gate requires Node >=22');
+    const launched=spawnSync('python3',['-c',
+      'import json,subprocess,sys; p=subprocess.run(sys.argv[1:],capture_output=True,text=True,timeout=25); print(json.dumps(dict(code=p.returncode,stdout=p.stdout,stderr=p.stderr)))',
+      node,join(import.meta.dir,'../lib/cli.js'),'open',captured.image,
+      '--store',store.root,'--attach',project,'--to','codex','--json'],{env:process.env,encoding:'utf8',timeout:30000});
+    expect(launched.status,launched.stderr).toBe(0);
+    const opened=JSON.parse(launched.stdout);
+    expect(opened.code,opened.stderr).toBe(0);
+    const restored=JSON.parse(opened.stdout);
+    expect(restored.codexIndex).toMatchObject({status:'indexed'});
+    const probe=spawnSync('python3',[helper,process.env.CAPSULE_CODEX_BIN!,restored.sessionId,project],{env:process.env,encoding:'utf8',timeout:25000});
+    expect(probe.status,probe.stderr).toBe(0);
+    expect(JSON.parse(probe.stdout)).toEqual({indexed:true});
+  }finally{
+    for(const key of keys){const value=original[key];if(value===undefined)delete process.env[key];else process.env[key]=value;}
+    rmSync(root,{recursive:true,force:true});
+  }
+},45000);

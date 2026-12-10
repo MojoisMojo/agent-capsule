@@ -9,6 +9,7 @@ import {inside} from './paths.ts';
 import type {Store} from './store.ts';
 import type {Harness} from './types.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
+import {indexCodexSession} from './codex-index.ts';
 
 // Copy on the receiver filesystem, then link without replacing any existing file.
 // A failed or interrupted copy never appears in the receiver's session listing.
@@ -86,8 +87,9 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
     const destination=join(home,receiver.desktop.path({cwd,sessionId,timestamp}));
     publishTranscript(restored.session,destination,home);published=destination;
     restored.session=destination;
-    writeFileSync(join(directory,'recovery.json'),JSON.stringify(restored,null,2)+'\n',{mode:0o600});
-    commit?.();return restored;
+    const result=host==='codex' ? {...restored,codexIndex:await indexCodexSession(home,sessionId,cwd)} : restored;
+    writeFileSync(join(directory,'recovery.json'),JSON.stringify(result,null,2)+'\n',{mode:0o600});
+    commit?.();return result;
   }catch(error){
     if(submitted)throw error; // Desktop owns the import and its bound workspace.
     if(published)rmSync(published,{force:true});
