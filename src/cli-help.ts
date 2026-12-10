@@ -71,7 +71,7 @@ export function helpText(command?:string, all=false):string {
   };
   if(command && examples[command])return [
     'Agent Capsule · '+command,'',
-    ...(zh?['直接运行 cap，输入标题、工程或客户端名筛选，再用方向键选择。']:['Run cap to search titles, projects and clients, then choose with the arrow keys.']),
+    ...(zh?['运行 cap，分别筛选客户端、工程和标题，用方向键选择。']:['Run cap, filter by Client, Project and Title, then choose with the arrow keys.']),
     '',...examples[command].map(line=>'  '+line),'',
     zh?'脚本调用加 --json；全部参数：cap --help --all':'Use --json for scripts. All options: cap --help --all',
   ].join('\n');

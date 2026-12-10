@@ -1,16 +1,18 @@
 import {spawn} from 'node:child_process';
-import {mkdirSync,readdirSync,statSync} from 'node:fs';
+import {accessSync,constants,mkdirSync,readdirSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {basename,dirname,join} from 'node:path';
+import {basename,dirname,join,resolve} from 'node:path';
 import {grab} from './chat-pull.ts';
 import {createBundle} from './bundle.ts';
 import {resumeCommand,restoreDestination,storeDirectory,storePath} from './cli-paths.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
-import {harnessCatalog,registeredHarnesses,type Harness} from './harnesses/catalog.ts';
+import {harnessCatalog,harnessHomes,registeredHarnesses,type Harness} from './harnesses/catalog.ts';
 import {hostLocation,executable} from './host-locations.ts';
 import {save,type load} from './image.ts';
-import {assertSessionUnchanged,discoverSessions,recentSessions,resolveWorkspace,type DiscoveredSession} from './session-discovery.ts';
+import {assertSessionUnchanged,recentSessions,resolveWorkspace,type DiscoveredSession} from './session-discovery.ts';
 import {Store} from './store.ts';
+import {inside} from './paths.ts';
+import {canonicalDirectory} from './worktree-roots.ts';
 
 type Prompts=typeof import('@clack/prompts');
 const chinese=()=>Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh');
@@ -22,26 +24,108 @@ async function answer<T>(pending:Promise<T>):Promise<Exclude<T,symbol>>{
   return value as Exclude<T,symbol>;
 }
 
-// Search the displayed discovery snapshot only. Typing never reads transcripts or rescans homes.
-function matchesSession(search:string,row:DiscoveredSession):boolean{
-  const harness=(row.harness+' '+harnessCatalog[row.harness].displayName).normalize('NFKC').toLowerCase();
-  const project=row.workspace.normalize('NFKC').toLowerCase();
-  const metadata=[row.firstMessage??'',project,harness].join(' ').normalize('NFKC').toLowerCase();
-  return search.normalize('NFKC').toLowerCase().trim().split(/\s+/u).every(term=>
-    term.startsWith('harness:')?harness.includes(term.slice(8)):
-    term.startsWith('project:')?project.includes(term.slice(8)):metadata.includes(term));
+const normalize=(value:string)=>value.normalize('NFKC').toLowerCase();
+const matches=(search:string,text:string)=>normalize(search).trim().split(/\s+/u).every(term=>text.includes(term));
+const sessionTitle=(row:DiscoveredSession)=>row.title?.trim()||row.firstMessage||basename(row.workspace);
+type Choice={value:string;label:string;hint?:string};
+type SourceAction='import'|'setup';
+
+// Only this in-memory index is searched. Original discovery objects, including
+// their sealed source fingerprints, stay intact through every filter and Back.
+async function chooseSession(rows:DiscoveredSession[],ui:Prompts,actions:Choice[]=[]):Promise<DiscoveredSession|SourceAction>{
+  if(!rows.length&&!actions.length)throw new Error(chinese()?'没有找到会话。':'No conversations were found.');
+  const indexed=rows.map((row,index)=>({row,value:'session:'+index,title:sessionTitle(row),
+    search:normalize([sessionTitle(row),row.firstMessage??''].join(' '))}));
+  let client:Harness|undefined,project:string|undefined,title='';
+  const scoped=()=>indexed.filter(item=>(!client||item.row.harness===client)&&(!project||item.row.workspace===project));
+  const visible=()=>scoped().filter(item=>matches(title,item.search));
+  const allClients=()=>chinese()?'所有客户端':'All clients';
+  const allProjects=()=>chinese()?'所有工程':'All projects';
+  const allTitles=()=>chinese()?'所有标题':'All titles';
+  const back=()=>chinese()?'返回会话列表':'Back to conversations';
+  const chooseFacet=async(message:string,choices:Choice[],selected:string|undefined,all:string)=>{
+    let previous='';
+    return answer(ui.autocomplete({message,initialValue:selected??choices[0]?.value??'all',
+      placeholder:chinese()?'输入以搜索':'Type to search',filter:()=>true,options:function(){
+        const query=this.userInput,found=choices.filter(choice=>matches(query,normalize(choice.label+' '+(choice.hint??''))));
+        if(query!==previous){
+          previous=query;
+          if(!found.some(choice=>choice.value===this.focusedValue))this.focusedValue=found[0]?.value??'all';
+        }
+        return [{value:'all',label:all},{value:'back',label:back()},...found];
+      },maxItems:8,output:process.stderr}));
+  };
+  for(;;){
+    const first=visible().find(item=>!item.row.skipped)??visible()[0];
+    const source=await answer(ui.autocomplete({
+      get message(){
+        const found=visible(),unavailable=found.filter(item=>item.row.skipped).length;
+        return (chinese()?'选择要继续的会话':'Which conversation would you like to continue?')+'\n'+
+          (chinese()?'客户端：':'Client: ')+(client?harnessCatalog[client].displayName:allClients())+' · '+
+          (chinese()?'工程：':'Project: ')+(project?clean(basename(project),45):allProjects())+'\n'+
+          (chinese()?'标题：':'Title: ')+(title?clean(title,60):allTitles())+' · '+
+          (chinese()?found.length+' 条会话':found.length+' conversation'+(found.length===1?'':'s'))+
+          (unavailable?(chinese()?'（'+unavailable+' 条不可用）':' ('+unavailable+' unavailable)'):'');
+      },
+      initialValue:first?.value??actions[0]?.value??'client',initialUserInput:title,
+      placeholder:chinese()?'搜索标题或首句；也可单独筛选客户端和工程':'Search titles or first messages; Client and Project filter separately',filter:()=>true,
+      options:function(){
+        const changed=title!==this.userInput;title=this.userInput;
+        const found=visible();
+        if(changed&&!found.some(item=>item.value===this.focusedValue))this.focusedValue=(found.find(item=>!item.row.skipped)??found[0])?.value??'title';
+        return [
+          {value:'client',label:(chinese()?'客户端：':'Client: ')+(client?harnessCatalog[client].displayName:allClients())+' · '+(chinese()?'更改':'Change')},
+          {value:'project',label:(chinese()?'工程：':'Project: ')+(project?clean(basename(project),45):allProjects())+' · '+(chinese()?'更改':'Change')},
+          {value:'title',label:(chinese()?'标题：':'Title: ')+(title?clean(title,45):allTitles())+' · '+(chinese()?'更改':'Change')},
+          {value:'reset',label:chinese()?'重置所有筛选':'Reset all filters'},
+          ...found.map(item=>({value:item.value,label:(item.row.skipped?(chinese()?'不可用 · ':'Unavailable · '):'')+
+            harnessCatalog[item.row.harness].displayName+' · '+clean(basename(item.row.workspace),40)+' · '+clean(item.title,80),hint:clean(item.row.workspace,item.row.workspace.length)})),...actions,
+        ];
+      },maxItems:8,output:process.stderr}));
+    if(source==='client'){
+      const selected=await chooseFacet(chinese()?'按客户端筛选':'Filter by client',registeredHarnesses.filter(id=>rows.some(row=>row.harness===id))
+        .map(id=>({value:id,label:harnessCatalog[id].displayName})),client,allClients());
+      if(selected!=='back')client=selected==='all'?undefined:selected as Harness;
+    }else if(source==='project'){
+      const projects=[...new Set(indexed.filter(item=>!client||item.row.harness===client).map(item=>item.row.workspace))];
+      const selected=await chooseFacet(chinese()?'按工程筛选':'Filter by project',projects.map(path=>({value:path,label:clean(basename(path)),hint:clean(path,path.length)})),project,allProjects());
+      if(selected!=='back')project=selected==='all'?undefined:selected;
+    }else if(source==='title'){
+      let draft=title;
+      const selected=await answer(ui.autocomplete({message:chinese()?'按标题或首句筛选':'Filter by title or first message',
+        initialValue:title?'apply':'all',initialUserInput:title,placeholder:chinese()?'输入标题或首句中的词':'Type words from a title or first message',filter:()=>true,
+        options:function(){
+          if(draft!==this.userInput){draft=this.userInput;this.focusedValue=draft?'apply':'all';}
+          const seen=new Set<string>();
+          const titles=scoped().filter(item=>{
+            if(!matches(draft,item.search)||seen.has(item.title))return false;
+            seen.add(item.title);return true;
+          });
+          return [
+            ...(draft?[{value:'apply',label:(chinese()?'使用搜索：':'Use title search: ')+clean(draft,80)}]:[]),
+            {value:'all',label:allTitles()},{value:'back',label:back()},
+            ...titles.map(item=>({value:item.value,label:clean(item.title),hint:item.row.title&&item.row.firstMessage?clean(item.row.firstMessage,100):undefined})),
+          ];
+        },maxItems:8,output:process.stderr}));
+      if(selected==='all')title='';
+      else if(selected==='apply')title=draft.trim();
+      else if(selected!=='back')title=indexed.find(item=>item.value===selected)!.title;
+    }else if(source==='reset'){client=undefined;project=undefined;title='';}
+    else if(source==='import'||source==='setup')return source;
+    else{
+      const row=indexed.find(item=>item.value===source)?.row;
+      if(!row)continue;
+      if(!row.skipped)return row;
+      ui.note(clean(row.skipped,500),chinese()?'会话不可用':'Conversation unavailable',{output:process.stderr});
+      await answer(ui.select({message:chinese()?'此会话无法导入':'This conversation cannot be imported',options:[{value:'back',label:back()}],output:process.stderr}));
+    }
+  }
 }
-const searchHint=()=>chinese()?'输入标题、工程或客户端名，例如 Pi':'Type a title, project or client, e.g. Pi';
 
 export async function selectSession(rows:DiscoveredSession[],ui?:Prompts):Promise<DiscoveredSession|undefined>{
   ui??=await import('@clack/prompts');
-  const ready=rows.filter(row=>!row.skipped);
-  if(!ready.length)throw new Error(chinese()?'没有已完成的可迁移会话。请先完成一轮对话。':'No completed conversation is available. Finish a turn first.');
-  const value=await ui.autocomplete({message:chinese()?'选择要继续的会话':'Which conversation would you like to continue?',
-    placeholder:searchHint(),filter:(search,option)=>matchesSession(search,ready[option.value]),
-    options:ready.map((row,index)=>({value:index,label:harnessCatalog[row.harness].displayName+' · '+clean(row.firstMessage||basename(row.workspace)),
-      hint:clean(row.workspace,120)})),maxItems:8,output:process.stderr});
-  return typeof value==='symbol'?undefined:ready[value];
+  try{return await chooseSession(rows,ui) as DiscoveredSession;}
+  catch(error){if(error instanceof Cancelled)return;throw error;}
 }
 
 async function target(ui:Prompts,allowExport:boolean):Promise<Harness|'export'>{
@@ -56,12 +140,45 @@ async function target(ui:Prompts,allowExport:boolean):Promise<Harness|'export'>{
 }
 
 async function destinationProject(ui:Prompts,current:string,source:string,rows:DiscoveredSession[]):Promise<string>{
-  if(current===source)return source;
-  const projects=[...new Set([current,source,...rows.map(row=>row.workspace)])];
-  return answer(ui.select({message:chinese()?'选择接收会话的工程':'Which project should receive this conversation?',
-    initialValue:current,options:projects.map(project=>({value:project,
-      label:(project===current?(chinese()?'当前工程 · ':'Current project · '):project===source?(chinese()?'来源工程 · ':'Source project · '):'')+clean(basename(project)),
-      hint:clean(project,180)})),maxItems:8,output:process.stderr}));
+  // Missing state directories still reserve their location. Resolve their existing
+  // ancestors so a symlink cannot make HOME or a state parent look like a project.
+  const physical=(path:string):string=>{
+    const absolute=resolve(path),canonical=canonicalDirectory(absolute);
+    if(canonical)return canonical;
+    const parent=dirname(absolute);
+    return parent===absolute?absolute:join(physical(parent),basename(absolute));
+  };
+  const home=process.env.HOME||homedir();
+  const protectedRoots=[storePath(),join(home,'.gemini'),...registeredHarnesses.flatMap(id=>harnessHomes(id,process.env,home))].map(physical);
+  const problem=(project:string):'directory'|'state'|undefined=>{
+    try{
+      if(!statSync(project).isDirectory())return 'directory';
+      accessSync(project,constants.R_OK|constants.X_OK);
+    }catch{return 'directory';}
+    const canonical=canonicalDirectory(resolve(project));
+    if(!canonical)return 'directory';
+    if(protectedRoots.some(root=>inside(root,canonical)||inside(canonical,root)))return 'state';
+  };
+  const explain=(label:'current'|'source',reason:'directory'|'state')=>ui.log.warn(chinese()
+    ?(label==='current'?'当前目录':'来源工程')+(reason==='state'?'包含会话状态或胶囊存储，或位于其中。请选择独立的工程目录。':'不是可读取的工程目录。请选择其他工程。')
+    :(label==='current'?'Current directory':'Source project')+(reason==='state'?' contains or is inside session or capsule state. Choose a separate project.':' is not a readable project directory. Choose another project.'),{output:process.stderr});
+  const currentProblem=problem(current),sourceProblem=problem(source);
+  if(currentProblem)explain('current',currentProblem);
+  if(sourceProblem&&source!==current)explain('source',sourceProblem);
+  if(!currentProblem&&!sourceProblem&&physical(current)===physical(source))return physical(source);
+  const projects=[...new Set([current,source,...rows.map(row=>row.workspace)].filter(project=>!problem(project)).map(physical))];
+  const browse=async()=>physical(await answer(ui.path({message:chinese()?'选择已有工程目录':'Choose an existing project directory',
+    directory:true,initialValue:projects[0],validate:value=>{
+      const reason=value?problem(value):'directory';
+      return reason==='state'?(chinese()?'请选择独立于会话状态和胶囊存储的工程目录。':'Choose a project separate from session state and the capsule store.'):
+        reason==='directory'?(chinese()?'请选择已有且可读取的工程目录。':'Choose an existing readable project directory.'):undefined;
+    },output:process.stderr})));
+  if(!projects.length)return browse();
+  const selected=await answer(ui.select({message:chinese()?'选择接收会话的工程':'Which project should receive this conversation?',
+    initialValue:!sourceProblem?physical(source):projects[0],options:[...projects.map(project=>({value:project,
+      label:(project===physical(source)?(chinese()?'来源工程 · ':'Source project · '):project===physical(current)?(chinese()?'当前工程 · ':'Current project · '):'')+clean(basename(project)),
+      hint:clean(project,180)})),{value:'browse',label:chinese()?'选择其他工程目录':'Choose another project directory'}],maxItems:8,output:process.stderr}));
+  return selected==='browse'?browse():selected;
 }
 
 async function run(args:string[]):Promise<void>{
@@ -176,36 +293,29 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
     ui.intro(chinese()?'Agent Capsule · 选一条会话，接着做':'Agent Capsule · Pick a conversation. Keep working.',{output:process.stderr});
     const cwd=resolveWorkspace().workspace;
     if(options.action==='import'){await openCapsule(ui,cwd,options.input);return;}
-    const [projectRows,recentRows]=await Promise.all([discoverSessions(cwd),recentSessions(undefined,50)]);
+    progress=ui.spinner({output:process.stderr});progress.start(chinese()?'正在查找会话…':'Finding conversations…');
+    const snapshot=await recentSessions(undefined,Number.POSITIVE_INFINITY,undefined,{includeSkipped:true});
+    progress.stop(chinese()?'会话查找完成。':'Conversations found.');progress=undefined;
     const seen=new Set<string>();
-    const rows=[...projectRows,...recentRows].filter(row=>{
-      if(row.skipped)return false;
+    const currentRows=snapshot.filter(row=>row.workspace===cwd).sort((a,b)=>Number(!!a.skipped)-Number(!!b.skipped)||b.completedAtMs-a.completedAtMs||a.id.localeCompare(b.id));
+    const rows=[...currentRows,...snapshot.filter(row=>row.workspace!==cwd)].filter(row=>{
       const key=JSON.stringify([row.harness,row.workspace,row.id]);
       if(seen.has(key))return false;
       seen.add(key);return true;
     });
     // Keep the discovered object itself: its sealed fingerprint is checked at confirmation.
     if(options.action==='export'&&!rows.length)throw new Error(chinese()?'没有已完成的可保存会话。请先完成一轮对话。':'No completed conversation is available. Finish a turn first.');
-    const source=await answer(ui.autocomplete({message:chinese()?'选择要继续的会话':'Which conversation would you like to continue?',
-      placeholder:searchHint(),filter:(search,option)=>{
-        const row=rows[Number(option.value)];
-        if(row)return matchesSession(search,row);
-        return search.toLowerCase().trim().split(/\s+/u).every(term=>(option.label??'').toLowerCase().includes(term));
-      },options:[
-      ...rows.map((row,index)=>({value:String(index),label:harnessCatalog[row.harness].displayName+' · '+clean(row.firstMessage||basename(row.workspace)),
-        hint:clean(row.workspace,120)})),
-      ...(options.action==='export'?[]:[
+    const source=await chooseSession(rows,ui,options.action==='export'?[]:[
         {value:'import',label:chinese()?'打开 .capsule 文件或链接':'Open a .capsule file or URL'},
         {value:'setup',label:chinese()?'配置客户端':'Connect installed clients'},
-      ]),
-    ],maxItems:8,output:process.stderr}));
+      ]);
     if(source==='import'){await openCapsule(ui,cwd);return;}
     if(source==='setup'){
       if(!await answer(ui.confirm({message:chinese()?'为已安装客户端配置 Capsule 集成？':'Configure Capsule integrations for installed clients?',initialValue:true,output:process.stderr})))throw new Cancelled();
       await run(['setup']);
       ui.outro(chinese()?'完成。':'Done.',{output:process.stderr});return;
     }
-    const row=rows[Number(source)];
+    const row=source;
     if(!row)throw new Error(chinese()?'没有已完成的可保存会话。请先完成一轮对话。':'No completed conversation is available. Finish a turn first.');
     const destination=options.action==='export'?'export':await target(ui,true);
     const destinationWorkspace=destination==='export'?row.workspace:await destinationProject(ui,cwd,row.workspace,rows);
@@ -219,7 +329,7 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
       const name=(basename(row.workspace).replace(/[^\p{L}\p{N}._-]/gu,'-')||'session')+'-'+new Date().toISOString().replace(/[:.]/g,'-')+'.capsule';
       output=join(directory,name);
     }
-    ui.note(harnessCatalog[row.harness].displayName+' · '+clean(row.firstMessage||basename(row.workspace))+'\n'+clean(row.workspace,200),chinese()?'来源':'Source',{output:process.stderr});
+    ui.note(harnessCatalog[row.harness].displayName+' · '+clean(sessionTitle(row))+'\n'+clean(row.workspace,200),chinese()?'来源':'Source',{output:process.stderr});
     if(destinationWorkspace!==row.workspace)ui.log.info(destination==='antigravity'
       ?(chinese()?'带入技能和最多六条历史摘录，来源工程文件会留在原处。':'Bring skills and up to six history excerpts. Source project files will stay in place.')
       :(chinese()?'带入会话历史和技能，来源工程文件会留在原处。':'Bring conversation history and skills. Source project files will stay in place.'),{output:process.stderr});

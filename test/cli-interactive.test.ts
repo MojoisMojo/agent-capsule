@@ -1,10 +1,11 @@
 import {expect,test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {appendFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync,symlinkSync,utimesSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {shellWord} from '../src/cli-paths.ts';
-import {nativeSessionFiles} from '../src/session-discovery.ts';
+import {selectSession} from '../src/cli-interactive.ts';
+import {nativeSessionFiles,type DiscoveredSession} from '../src/session-discovery.ts';
 
 const cli=resolve(import.meta.dir,'../lib/cli.js');
 const probe=resolve(import.meta.dir,'cli-pty-probe.py');
@@ -13,6 +14,12 @@ const question='Which conversation would you like to continue?';
 const destination='Where would you like to continue?';
 const projectQuestion='Which project should receive this conversation?';
 type Step={wait:string;keys:string;appendPath?:string};
+const control=(up:number)=>'\x1b[A'.repeat(up)+'\r';
+function sourceFilters(client:string,project:string,title='alpha'):Step[]{
+  return [{wait:question,keys:control(4)},{wait:'Filter by client',keys:client+'\r'},
+    {wait:question,keys:control(3)},{wait:'Filter by project',keys:project+'\r'},
+    {wait:question,keys:title},{wait:'1 conversation',keys:'\r'}];
+}
 
 function fixture(){
   const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'capsule-terminal-')));
@@ -41,8 +48,8 @@ function fixture(){
   writeFileSync(join(bin,'pi'),'#!/usr/bin/env python3\nimport json, os, sys\nwith open(os.environ["CAPSULE_TEST_LAUNCH"], "w") as f: json.dump({"args": sys.argv[1:], "cwd": os.getcwd()}, f)\n',{mode:0o755});
   const clipboard='#!/usr/bin/env python3\nimport os, sys\nwith open(os.environ["CAPSULE_TEST_CLIPBOARD"], "w") as f: f.write(sys.stdin.read())\n';
   for(const name of ['pbcopy','wl-copy','xclip'])writeFileSync(join(bin,name),clipboard,{mode:0o755});
-  const run=(steps:Step[],args:string[]=[],httpArchive?:string)=>{
-    const child=spawnSync('python3',[probe],{input:JSON.stringify({argv:[node,cli,...args],cwd:project,env,steps,httpArchive}),encoding:'utf8',timeout:20000});
+  const run=(steps:Step[],args:string[]=[],httpArchive?:string,cwd=project)=>{
+    const child=spawnSync('python3',[probe],{input:JSON.stringify({argv:[node,cli,...args],cwd,env,steps,httpArchive}),encoding:'utf8',timeout:20000});
     if(child.status!==0)throw new Error(child.stderr||child.stdout);
     return JSON.parse(child.stdout) as {code:number;transcript:string};
   };
@@ -190,7 +197,7 @@ function piSource(f:ReturnType<typeof fixture>,workspace:string,id:string,reply:
   writeFileSync(file,rows.map(row=>JSON.stringify(row)).join('\n')+'\n');return file;
 }
 
-test('ordinary title, client and project words select the correct sealed row among similar conversations',()=>{
+test('independent client, project and title filters select the correct sealed row among similar conversations',()=>{
   const f=fixture();
   try{
     piSource(f,f.project,'synthetic-current-pi','Current Pi source.');
@@ -201,12 +208,12 @@ test('ordinary title, client and project words select the correct sealed row amo
     writeFileSync(join(f.project,'destination-only.txt'),'Keep the destination project.');
     const skill=join(archiveProject,'.agents','skills','review-source');mkdirSync(skill,{recursive:true});
     writeFileSync(join(skill,'SKILL.md'),'# Review source\nUse '+join(archiveProject,'source-only.txt')+'\n');
-    const result=f.run([{wait:question,keys:'Pi archive-project ALPHA'},
-      {wait:'(1 match)',keys:'\r'},{wait:destination,keys:'\r'},
-      {wait:projectQuestion,keys:'\r'},
+    const result=f.run([...sourceFilters('Pi','archive-project','ALPHA'),{wait:destination,keys:'\r'},
+      {wait:projectQuestion,keys:'\x1b[A\r'},
       {wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys:'\r'}]);
     expect(result.code,result.transcript).toBe(0);
-    expect(result.transcript).toContain('Type a title, project or client');
+    expect(result.transcript).toContain('Client: Pi · Project: archive-project');
+    expect(result.transcript).toContain('Title: ALPHA · 1 conversation');
     const launch=JSON.parse(readFileSync(f.env.CAPSULE_TEST_LAUNCH,'utf8'));
     expect(launch.cwd).toBe(f.project);
     const restored=readFileSync(launch.args[1],'utf8');
@@ -223,26 +230,25 @@ test('ordinary title, client and project words select the correct sealed row amo
 test('filtered and empty search results can be cancelled without writing any state',()=>{
   const f=fixture();
   try{
-    const filtered=f.run([{wait:question,keys:'harness:codex project:reviewer beta'},
-      {wait:'(1 match)',keys:'\x03'}]);
+    const filtered=f.run([{wait:question,keys:'beta'},
+      {wait:'1 conversation',keys:'\x03'}]);
     expect(filtered.code,filtered.transcript).toBe(0);f.unwritten();
     const empty=f.run([{wait:question,keys:'missing-synthetic-conversation'},
-      {wait:'No matches found',keys:'\x03'}]);
+      {wait:'0 conversations',keys:'\x03'}]);
     expect(empty.code,empty.transcript).toBe(0);f.unwritten();
-    const picker=f.run([{wait:question,keys:'harness:codex beta'},
-      {wait:'(1 match)',keys:'\x03'}],['save','--pick']);
+    const picker=f.run([{wait:question,keys:'beta'},
+      {wait:'1 conversation',keys:'\x03'}],['save','--pick']);
     expect(picker.code,picker.transcript).toBe(0);f.unwritten();
   }finally{f.close();}
 },25000);
 
-test('advanced client and project filters keep the selected original snapshot',()=>{
+test('client and project filters keep the selected original snapshot for the race check',()=>{
   const f=fixture();
   try{
     piSource(f,f.project,'synthetic-current-pi','Current Pi source.');
     const archiveProject=join(f.root,'archive-project');
     const original=piSource(f,archiveProject,'synthetic-archive-pi','Chosen foreign Pi source.');
-    const result=f.run([{wait:question,keys:'harness:pi project:archive-project alpha'},
-      {wait:'(1 match)',keys:'\r'},{wait:destination,keys:'\r'},
+    const result=f.run([...sourceFilters('Pi','archive-project'),{wait:destination,keys:'\r'},
       {wait:projectQuestion,keys:'\r'},
       {wait:'Continue in this project with',keys:'\r',appendPath:original}]);
     expect(result.code,result.transcript).toBe(1);
@@ -260,8 +266,8 @@ test('the project picker can receive a conversation in the source or another dis
       const native=piSource(f,source,'synthetic-archive-pi','Chosen source conversation.');
       piSource(f,other,'synthetic-other-pi','Another project conversation.');
       const original=readFileSync(native);
-      const result=f.run([{wait:question,keys:'Pi archive-project alpha'},{wait:'(1 match)',keys:'\r'},
-        {wait:destination,keys:'\r'},{wait:projectQuestion,keys:choice==='source'?'\x1b[B\r':'\x1b[B\x1b[B\r'},
+      const result=f.run([...sourceFilters('Pi','archive-project'),
+        {wait:destination,keys:'\r'},{wait:projectQuestion,keys:choice==='source'?'\r':'\x1b[B\r'},
         {wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys:'\r'}]);
       expect(result.code,result.transcript).toBe(0);
       const launch=JSON.parse(readFileSync(f.env.CAPSULE_TEST_LAUNCH,'utf8'));
@@ -278,7 +284,7 @@ test('cancelling the destination project or its confirmation leaves the selected
     const source=piSource(f,join(f.root,'archive-project'),'synthetic-archive-pi','Chosen source conversation.');
     const original=readFileSync(source),target=readFileSync(join(f.project,'AGENTS.md'));
     for(const confirm of [false,true]){
-      const result=f.run([{wait:question,keys:'Pi archive-project alpha'},{wait:'(1 match)',keys:'\r'},
+      const result=f.run([...sourceFilters('Pi','archive-project'),
         {wait:destination,keys:'\r'},{wait:projectQuestion,keys:confirm?'\r':'\x03'},
         ...(confirm?[{wait:'Continue in this project with',keys:'\x03'}]:[])]);
       expect(result.code,result.transcript).toBe(0);
@@ -290,6 +296,172 @@ test('cancelling the destination project or its confirmation leaves the selected
     }
   }finally{f.close();}
 },25000);
+
+test('starting from HOME excludes state directories and defaults to the original project before confirmation',()=>{
+  const f=fixture();
+  try{
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:projectQuestion,keys:'\r'},{wait:'Continue in this project with',keys:'\x03'}],[],undefined,f.home);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript).toContain('Continue in this project with Pi · '+f.project);
+    expect(result.transcript).toContain('Current directory contains or is inside session or capsule state');
+    expect(result.transcript).not.toContain('Current project · home');
+    f.unwritten();
+    const prepared=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:projectQuestion,keys:'\r'},{wait:'Continue in this project with',keys:'\r'},
+      {wait:'Next step',keys:'\r'}],[],undefined,f.home);
+    expect(prepared.code,prepared.transcript).toBe(0);
+    expect(prepared.transcript).not.toContain('Choose a project separate from the session home and capsule store');
+    expect(JSON.parse(readFileSync(f.env.CAPSULE_TEST_LAUNCH,'utf8')).cwd).toBe(f.project);
+  }finally{f.close();}
+},25000);
+
+test('a source in HOME is validated before the same-project shortcut and offers a valid discovered project',()=>{
+  const f=fixture();
+  try{
+    const state=join(f.env.CODEX_HOME,'sessions','2025','01','01');
+    for(const name of readdirSync(state)){
+      const file=join(state,name);
+      writeFileSync(file,readFileSync(file,'utf8').replaceAll(f.project,f.home));
+    }
+    const native=piSource(f,f.project,'synthetic-safe-project','Safe discovered project.');
+    const original=readFileSync(native),inventory=readdirSync(f.root,{recursive:true}).sort();
+    const result=f.run([...sourceFilters('Codex',f.home),
+      {wait:destination,keys:'\r'},{wait:projectQuestion,keys:'\r'},
+      {wait:'Continue in this project with',keys:'\x03'}],[],undefined,f.home);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript).toContain('Continue in this project with Pi · '+f.project);
+    expect(result.transcript).not.toContain('Current project · home');
+    expect(readFileSync(native)).toEqual(original);
+    expect(readdirSync(f.root,{recursive:true}).sort()).toEqual(inventory);
+  }finally{f.close();}
+},25000);
+
+test('state aliases with missing leaf directories are rejected before confirmation and cancelling writes nothing',()=>{
+  for(const kind of ['harness','store']){
+    const f=fixture();
+    try{
+      const state=join(f.project,'state');mkdirSync(state);
+      if(kind==='harness')symlinkSync(state,join(f.home,'.pi'),'dir');
+      else{
+        f.env.CAPSULE_HOME=join(f.home,'capsule-alias');
+        symlinkSync(state,f.env.CAPSULE_HOME,'dir');
+      }
+      const inventory=readdirSync(f.root,{recursive:true}).sort();
+      const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl'),original=readFileSync(source);
+      const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+        {wait:'Choose an existing project directory',keys:'\x03'}]);
+      expect(result.code,result.transcript).toBe(0);
+      expect(result.transcript).toContain('Current directory contains or is inside session or capsule state');
+      expect(result.transcript).not.toContain('Continue in this project with');
+      expect(readFileSync(source)).toEqual(original);
+      expect(readdirSync(f.root,{recursive:true}).sort()).toEqual(inventory);
+    }finally{f.close();}
+  }
+},25000);
+
+test('Client, Project and Title support Back, clearing and Reset without writing state',()=>{
+  const f=fixture();
+  try{
+    const source=piSource(f,join(f.root,'archive-project'),'synthetic-archive-pi','Chosen source conversation.');
+    const original=readFileSync(source),inventory=readdirSync(f.root,{recursive:true}).sort();
+    for(const [up,page] of [[4,'Filter by client'],[3,'Filter by project'],[2,'Filter by title or first message']] as const){
+      const cancelled=f.run([{wait:question,keys:control(up)},{wait:page,keys:'\x03'}]);
+      expect(cancelled.code,cancelled.transcript).toBe(0);
+    }
+    const result=f.run([{wait:question,keys:control(4)},{wait:'Filter by client',keys:'Pi\r'},
+      {wait:question,keys:control(3)},{wait:'Filter by project',keys:'archive-project\r'},
+      {wait:question,keys:control(2)},{wait:'Filter by title or first message',keys:'ALPHA\r'},
+      {wait:'Title: ALPHA · 1 conversation',keys:control(2)},
+      {wait:'Filter by title or first message',keys:'\x1b[B\r'},
+      {wait:'Title: All titles · 1 conversation',keys:control(3)},
+      {wait:'Filter by project',keys:'\x1b[A\r'},
+      {wait:'Client: Pi · Project: archive-project',keys:control(1)},
+      {wait:'Title: All titles · 3 conversations',keys:'\x03'}]);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript).toContain('Client: All clients · Project: All projects');
+    expect(result.transcript).toContain('Back to conversations');
+    expect(result.transcript).toContain('Reset all filters');
+    expect(readFileSync(source)).toEqual(original);
+    expect(readdirSync(f.root,{recursive:true}).sort()).toEqual(inventory);
+  }finally{f.close();}
+},25000);
+
+test('a completed conversation older than the recent fifty remains searchable in the discovery snapshot',()=>{
+  const f=fixture();
+  try{
+    const sourceProject=join(f.root,'older-project');mkdirSync(sourceProject);
+    const directory=join(f.env.CODEX_HOME,'sessions','2025','01','01');
+    const template=readFileSync(join(directory,'rollout-0.jsonl'),'utf8');
+    for(let index=0;index<61;index++){
+      const id='00000000-0000-4000-8000-'+String(index).padStart(12,'0');
+      const text=index===0?'Find the older-window target.':'Synthetic recent distractor '+index+'.';
+      const file=join(directory,'rollout-window-'+index+'.jsonl');
+      writeFileSync(file,template.replaceAll(f.ids[0],id).replaceAll(f.project,sourceProject).replaceAll('Review synthetic Alpha evidence.',text));
+      const time=index===0?1:Date.now()/1000+index;utimesSync(file,time,time);
+    }
+    expect([...nativeSessionFiles('codex',f.env,f.home)]).toHaveLength(63);
+    const result=f.run([{wait:question,keys:'older-window target'},{wait:'1 conversation',keys:'\r'},
+      {wait:destination,keys:'\x03'}]);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript).toContain('Codex · older-project · Find the older-window target.');
+    f.unwritten();
+  }finally{f.close();}
+},25000);
+
+test('unavailable conversations show their reason and cannot advance to a destination',()=>{
+  for(const args of [[],['save','--pick']]){
+    const f=fixture();
+    try{
+      const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl');
+      appendFileSync(source,JSON.stringify({timestamp:'2025-01-03T00:00:00.000Z',type:'event_msg',payload:{type:'task_started'}})+'\n');
+      const original=readFileSync(source);
+      const result=f.run([{wait:question,keys:'Alpha'},{wait:'1 conversation (1 unavailable)',keys:'\r'},
+        {wait:'This conversation cannot be imported',keys:'\r'},{wait:question,keys:'\x03'}],args);
+      expect(result.code,result.transcript).toBe(0);
+      expect(result.transcript).toContain('Unavailable · Codex');
+      expect(result.transcript).toContain('Conversation unavailable');
+      expect(result.transcript).toContain('open turn or outstanding tool call');
+      expect(result.transcript).not.toContain(destination);
+      expect(readFileSync(source)).toEqual(original);f.unwritten();
+    }finally{f.close();}
+  }
+},25000);
+
+test('GUI titles are searchable while project names distinguish equal titles before moving the cursor',()=>{
+  const f=fixture();
+  try{
+    const directory=join(f.env.CODEX_HOME,'sessions','2025','01','01'),other=join(f.root,'other-project');mkdirSync(other);
+    const id='33333333-3333-4333-8333-333333333333',title='Shared GUI creation title';
+    writeFileSync(join(directory,'rollout-other.jsonl'),readFileSync(join(directory,'rollout-0.jsonl'),'utf8').replaceAll(f.ids[0],id).replaceAll(f.project,other));
+    expect([...nativeSessionFiles('codex',f.env,f.home)]).toHaveLength(3);
+    writeFileSync(join(f.env.CODEX_HOME,'session_index.jsonl'),[f.ids[0],id].map(id=>JSON.stringify({id,thread_name:title})).join('\n')+'\n');
+    const result=f.run([{wait:question,keys:title},{wait:'2 conversations',keys:'\x03'}]);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript).toContain("Codex · reviewer's project · "+title);
+    expect(result.transcript).toContain('Codex · other-project · '+title);
+    const firstMessage=f.run([{wait:question,keys:'Beta evidence'},{wait:'1 conversation',keys:'\x03'}]);
+    expect(firstMessage.code,firstMessage.transcript).toBe(0);f.unwritten();
+  }finally{f.close();}
+},25000);
+
+test('the reusable title chooser returns the original sealed row and matches both GUI title and first message',async()=>{
+  type Options=import('@clack/prompts').AutocompleteOptions<string>;
+  type Context=ThisParameterType<Exclude<Options['options'],unknown[]>>;
+  const workspace=join(tmpdir(),'synthetic-ui-project');
+  const row:DiscoveredSession=Object.freeze({harness:'codex',session:join(workspace,'source.jsonl'),workspace,nativeCwd:workspace,
+    completedAtMs:1,id:'synthetic-source',title:'GUI creation title',firstMessage:'Different first-message preview'});
+  const ui={autocomplete:async(options:Options)=>{
+    const getter=options.options;
+    if(typeof getter!=='function')throw new Error('Expected in-memory search options');
+    for(const query of ['GUI creation','first-message preview']){
+      const found=getter.call({userInput:query,focusedValue:options.initialValue} as Context).filter(item=>item.value.startsWith('session:'));
+      expect(found).toHaveLength(1);expect(found[0].label).toContain('GUI creation title');
+    }
+    return 'session:0';
+  }} as unknown as typeof import('@clack/prompts');
+  expect(await selectSession([row],ui)).toBe(row);
+});
 
 
 function fixtureCapsule(f:ReturnType<typeof fixture>,archive=join(f.project,'synthetic.capsule')){

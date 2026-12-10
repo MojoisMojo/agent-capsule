@@ -96,7 +96,9 @@ Non-interactive fallback rules (finding Node.js 22+ or Bun 1.4+, installing into
 
 ### Start in your terminal
 
-Run `cap` in a project. Type a title, project name or client name to filter recent conversations, select one with the arrow keys, then choose the destination client and confirm its project folder. No session IDs to look up. The completion screen offers to open supported clients directly or copy the full continuation command. DSH imports waiting for its plugin show the project and conversation title to open.
+Run `cap`. Choose a conversation directly, or narrow the list with separate **Client**, **Project** and **Title** filters. Typing in the conversation list searches titles and first messages; the client and project filters stay active until cleared. Each result shows its client, project and native title when available. No session IDs to look up.
+
+Choose the destination client and confirm its project folder, which defaults to the source project. The completion screen offers to open supported clients directly or copy the full continuation command. DSH imports waiting for its plugin show the project and conversation title to open.
 
 | Action | Command |
 | --- | --- |
