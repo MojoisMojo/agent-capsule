@@ -39,11 +39,12 @@ interface BatchPick {batchRows:DiscoveredSession[]}
 
 // Only this in-memory index is searched. Original discovery objects, including
 // their sealed source fingerprints, stay intact through every filter and Back.
-async function chooseSession(rows:DiscoveredSession[],ui:Prompts,actions:Choice[]=[],allowBatch=false):Promise<DiscoveredSession|SourceAction|BatchPick>{
+async function chooseSession(rows:DiscoveredSession[],ui:Prompts,actions:Choice[]=[],allowBatch=false,
+  accept?:(row:DiscoveredSession)=>Promise<boolean>):Promise<DiscoveredSession|SourceAction|BatchPick>{
   if(!rows.length&&!actions.length)throw new Error(chinese()?'没有找到会话。':'No conversations were found.');
   const indexed=rows.map((row,index)=>({row,value:'session:'+index,title:sessionTitle(row),
     search:normalize([sessionTitle(row),row.firstMessage??''].join(' '))}));
-  let client:Harness|undefined,project:string|undefined,title='';
+  let client:Harness|undefined,project:string|undefined,title='',selected:string|undefined;
   const scoped=()=>indexed.filter(item=>(!client||item.row.harness===client)&&(!project||item.row.workspace===project));
   const visible=()=>scoped().filter(item=>matches(title,item.search));
   const allClients=()=>chinese()?'所有客户端':'All clients';
@@ -74,7 +75,7 @@ async function chooseSession(rows:DiscoveredSession[],ui:Prompts,actions:Choice[
           (chinese()?found.length+' 条会话':found.length+' conversation'+(found.length===1?'':'s'))+
           (unavailable?(chinese()?'（'+unavailable+' 条不可用）':' ('+unavailable+' unavailable)'):'');
       },
-      initialValue:first?.value??actions[0]?.value??'client',initialUserInput:title,
+      initialValue:visible().some(item=>item.value===selected)?selected:first?.value??actions[0]?.value??'client',initialUserInput:title,
       placeholder:chinese()?'搜索标题或首句；也可单独筛选客户端和工程':'Search titles or first messages; Client and Project filter separately',filter:()=>true,
       options:function(){
         const changed=title!==this.userInput;title=this.userInput;
@@ -124,7 +125,11 @@ async function chooseSession(rows:DiscoveredSession[],ui:Prompts,actions:Choice[
     else{
       const row=indexed.find(item=>item.value===source)?.row;
       if(!row)continue;
-      if(!row.skipped)return row;
+      if(!row.skipped){
+        selected=source;
+        if(accept&&!await accept(row))continue;
+        return row;
+      }
       ui.note(clean(row.skipped,500),chinese()?'会话不可用':'Conversation unavailable',{output:process.stderr});
       await answer(ui.select({message:chinese()?'此会话无法导入':'This conversation cannot be imported',options:[{value:'back',label:back()}],output:process.stderr}));
     }
@@ -137,15 +142,16 @@ export async function selectSession(rows:DiscoveredSession[],ui?:Prompts):Promis
   catch(error){if(error instanceof Cancelled)return;throw error;}
 }
 
-async function target(ui:Prompts,allowExport:boolean,allowSSH:true):Promise<Harness|'export'|'ssh'>;
+async function target(ui:Prompts,allowExport:boolean,allowSSH:true):Promise<Harness|'export'|'ssh'|'back'>;
 async function target(ui:Prompts,allowExport:boolean,allowSSH?:false):Promise<Harness|'export'>;
-async function target(ui:Prompts,allowExport:boolean,allowSSH=false):Promise<Harness|'export'|'ssh'>{
-  const options:Array<{value:Harness|'export'|'ssh';label:string;hint?:string}>=registeredHarnesses.map(id=>{
+async function target(ui:Prompts,allowExport:boolean,allowSSH=false):Promise<Harness|'export'|'ssh'|'back'>{
+  const options:Array<{value:Harness|'export'|'ssh'|'back';label:string;hint?:string}>=registeredHarnesses.map(id=>{
     const location=hostLocation(id);
     return {value:id,label:harnessCatalog[id].displayName,
       hint:id==='antigravity'?(chinese()?'项目规则、技能和最多六条摘录；在新对话中使用':'Project rules, skills and up to six excerpts for a new chat'):
         location.binary||location.app?undefined:chinese()?'未找到启动程序；可准备会话，需安装后打开':'Launcher not found; prepare now and open after installing'};
   });
+  if(allowSSH)options.push({value:'back',label:chinese()?'返回会话列表':'Back to conversations',hint:'Keep Client, Project and Title filters'});
   if(allowExport)options.push({value:'export',label:chinese()?'保存为 .capsule 文件':'Save as a .capsule file'});
   if(allowSSH)options.push({value:'ssh',label:'Continue on another machine over SSH',hint:'Choose its client and receiving project'});
   return answer(ui.select({message:chinese()?'接下来在哪里继续？':'Where would you like to continue?',options,maxItems:6,output:process.stderr}));
@@ -396,10 +402,15 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
     });
     // Keep the discovered object itself: its sealed fingerprint is checked at confirmation.
     if(options.action==='export'&&!rows.length)throw new Error(chinese()?'没有已完成的可保存会话。请先完成一轮对话。':'No completed conversation is available. Finish a turn first.');
+    const selectedTarget:{destination:Harness|'export'|'ssh'}={destination:'export'};
     const source=await chooseSession(rows,ui,options.action==='export'?[]:[
         {value:'import',label:chinese()?'打开 .capsule 文件或链接':'Open a .capsule file or URL'},
         {value:'setup',label:chinese()?'配置客户端':'Connect installed clients'},
-      ],options.action!=='export');
+      ],options.action!=='export',options.action==='export'?undefined:async()=>{
+        const selected=await target(ui,true,true);
+        if(selected==='back')return false;
+        selectedTarget.destination=selected;return true;
+      });
     if(source==='import'){await openCapsule(ui,cwd);return;}
     if(source==='setup'){
       if(!await answer(ui.confirm({message:chinese()?'为已安装客户端配置 Capsule 集成？':'Configure Capsule integrations for installed clients?',initialValue:true,output:process.stderr})))throw new Cancelled();
@@ -421,7 +432,7 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
     }
     const row=source;
     if(!row)throw new Error(chinese()?'没有已完成的可保存会话。请先完成一轮对话。':'No completed conversation is available. Finish a turn first.');
-    const destination=options.action==='export'?'export':await target(ui,true,true);
+    const destination=selectedTarget.destination;
     if(destination==='ssh'){await sshHandoff(ui,row);ui.outro('Done.',{output:process.stderr});return;}
     const destinationWorkspace=destination==='export'?row.workspace:await destinationProject(ui,cwd,row.workspace,rows);
     let output:string|undefined;

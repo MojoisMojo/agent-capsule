@@ -445,6 +445,50 @@ function piSource(f:ReturnType<typeof fixture>,workspace:string,id:string,reply:
   writeFileSync(file,rows.map(row=>JSON.stringify(row)).join('\n')+'\n');return file;
 }
 
+test('returning from targets preserves Client Project and Title filters and cancellation writes nothing',()=>{
+  const f=fixture();
+  try{
+    piSource(f,f.project,'synthetic-current-pi','Current Pi source.');
+    const source=piSource(f,join(f.root,'archive-project'),'synthetic-archive-pi','Chosen foreign Pi source.');
+    const original=readFileSync(source),inventory=readdirSync(f.root,{recursive:true}).sort();
+    const result=f.run([...sourceFilters('Pi','archive-project','ALPHA'),
+      {wait:destination,keys:'\x1b[B'.repeat(5)+'\r'},{wait:question,keys:'\x03'}]);
+    expect(result.code,result.transcript).toBe(0);
+    const returned=result.transcript.slice(result.transcript.lastIndexOf(question));
+    expect(returned).toContain('Client: Pi · Project: archive-project');
+    expect(returned).toContain('Title: ALPHA · 1 conversation');
+    expect(result.transcript).toContain('Back to conversations');
+    expect(result.transcript).not.toContain('Current source messages:');
+    expect(readFileSync(source)).toEqual(original);expect(readdirSync(f.root,{recursive:true}).sort()).toEqual(inventory);
+    expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
+  }finally{f.close();}
+},25000);
+
+test('returning from targets can select a different source without restarting the wizard',()=>{
+  const f=fixture();
+  try{
+    const result=f.run([{wait:question,keys:'synthetic'},{wait:'2 conversations',keys:'\r'},
+      {wait:destination,keys:'\x1b[B'.repeat(5)+'\r'},{wait:question,keys:'\x1b[B\r'},
+      {wait:destination,keys:'\r'},{wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys:'\r'}]);
+    expect(result.code,result.transcript).toBe(0);
+    const [session]=[...nativeSessionFiles('pi',f.env,f.home)];
+    expect(readFileSync(session,'utf8')).toContain('Review synthetic Beta evidence.');
+    expect(readFileSync(session,'utf8')).not.toContain('Review synthetic Alpha evidence.');
+    expect(result.transcript.match(/Agent Capsule · Pick a conversation/g)).toHaveLength(1);
+  }finally{f.close();}
+},25000);
+
+test('returning from targets retains the original source proof for the final confirmation race',()=>{
+  const f=fixture();
+  try{
+    const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl');
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\x1b[B'.repeat(5)+'\r'},
+      {wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'\r',appendPath:source}]);
+    expect(result.code,result.transcript).toBe(1);expect(result.transcript).toContain('Session changed');f.unwritten();
+  }finally{f.close();}
+},25000);
+
 test('independent client, project and title filters select the correct sealed row among similar conversations',()=>{
   const f=fixture();
   try{
