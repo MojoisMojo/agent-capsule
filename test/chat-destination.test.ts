@@ -1,4 +1,5 @@
 import {expect,test} from 'bun:test';
+import {spawnSync} from 'node:child_process';
 import {mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -70,5 +71,20 @@ test('chat grab keeps its source-project contract when no UI destination was sup
     expect(readFileSync(join(f.target,'business.txt'),'utf8')).toBe('Destination draft must stay byte-exact.\n');
     expect(existsSync(join(f.target,'.agents'))).toBe(false);
     expect(readFileSync(f.session)).toEqual(original);
+  }finally{f.close();}
+});
+
+test('the UI destination respects Git-ignored skills when moving to another project',async()=>{
+  const f=fixture();
+  try{
+    const git=spawnSync('git',['init','-q',f.source],{encoding:'utf8'});expect(git.status,git.stderr).toBe(0);
+    const ignored=join(f.source,'.agents/skills/private-review');mkdirSync(ignored,{recursive:true});
+    writeFileSync(join(ignored,'SKILL.md'),'# Synthetic ignored local notes\n');
+    writeFileSync(join(f.source,'.gitignore'),'.agents/skills/private-review/\n');
+    const [selected]=await discoverSessions(f.source,{env:f.env,home:f.home});
+    const result=await grab(f.store,f.source,'pi',f.target,{selected,destinationWorkspace:f.target});
+    expect(result.restored.workspace).toBe(f.target);
+    expect(existsSync(join(f.target,'.agents/skills/review/SKILL.md'))).toBe(true);
+    expect(existsSync(join(f.target,'.agents/skills/private-review'))).toBe(false);
   }finally{f.close();}
 });

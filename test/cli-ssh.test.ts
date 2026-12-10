@@ -117,6 +117,18 @@ test('local migration rejects state directories and their aliases without publis
   }
 });
 
+test('fresh cross-project migration respects Git-ignored project skills',()=>{
+  const f=fixture(true),project=join(f.root,'policy-project');mkdirSync(project);
+  const git=spawnSync('git',['init','-q',f.local.workspace],{env:f.local.env,encoding:'utf8'});expect(git.status,git.stderr).toBe(0);
+  const ignored=join(f.local.workspace,'.agents/skills/private-review');mkdirSync(ignored,{recursive:true});
+  writeFileSync(join(ignored,'SKILL.md'),'# Synthetic ignored local notes\n');
+  writeFileSync(join(f.local.workspace,'.gitignore'),'.agents/skills/private-review/\n');
+  const received=f.run(['migrate','--harness','pi','--session',f.session,'--workspace',f.local.workspace,'--to','pi','--into',project]);
+  expect(received.status,received.stderr).toBe(0);
+  expect(existsSync(join(project,'.agents/skills/source-review/SKILL.md'))).toBe(true);
+  expect(existsSync(join(project,'.agents/skills/private-review'))).toBe(false);
+});
+
 test('a client destination cannot silently become a store when target aliases disagree',()=>{
   const f=fixture();
   const received=f.run(['migrate',f.image,'--to','pi','--target','claude','--into',join(f.root,'target')]);

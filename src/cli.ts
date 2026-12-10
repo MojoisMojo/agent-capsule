@@ -487,7 +487,7 @@ try {
           const options=await capture();
           if ((!values.into||receiving?.existing) && !values['isolated-state']) {
             boundWorkspace=options.workspace;
-            options.localHandoff=true;
+            options.localHandoff=!receiving||receiving.project===options.workspace;
             options.statCache=false;
             options.workspaceMode='none';
             options.ref=optional('ref');
