@@ -52,10 +52,12 @@ async function chooseSession(rows:DiscoveredSession[],ui:Prompts,actions:Choice[
   const allTitles=()=>chinese()?'所有标题':'All titles';
   const back=()=>chinese()?'返回会话列表':'Back to conversations';
   const chooseFacet=async(message:string,choices:Choice[],selected:string|undefined,all:string)=>{
-    let previous='';
+    let previous='',unmatched=false,navigating=false;
     return answer(ui.autocomplete({message,initialValue:selected??choices[0]?.value??'all',
+      validate:()=>unmatched&&!navigating?'No matches. Edit the search, or use arrow keys to choose All or Back.':undefined,
       placeholder:chinese()?'输入以搜索':'Type to search',filter:()=>true,options:function(){
-        const query=this.userInput,found=choices.filter(choice=>matches(query,normalize(choice.label+' '+(choice.hint??''))));
+        const query=this.userInput,found=choices.filter(choice=>matches(query,normalize(choice.value+' '+choice.label+' '+(choice.hint??''))));
+        unmatched=!!query.trim()&&!found.length;navigating=this.isNavigating;
         if(query!==previous){
           previous=query;
           if(!found.some(choice=>choice.value===this.focusedValue))this.focusedValue=found[0]?.value??'all';

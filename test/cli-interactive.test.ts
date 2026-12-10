@@ -932,6 +932,76 @@ test('Client, Project and Title support Back, clearing and Reset without writing
   }finally{f.close();}
 },25000);
 
+const noFacetMatches='No matches. Edit the search, or use arrow keys to choose All or Back.';
+const facetCases=[{up:4,page:'Filter by client',query:'Codex',selected:'Client: Codex',all:'Client: All clients'},
+  {up:3,page:'Filter by project',query:'reviewer',selected:"Project: reviewer's project",all:'Project: All projects'}];
+
+test('an unmatched client or project query stays open and Back preserves the existing filter',()=>{
+  for(const facet of facetCases){
+    const f=fixture();
+    try{
+      const result=f.run([{wait:question,keys:control(facet.up)},{wait:facet.page,keys:facet.query+'\r'},
+        {wait:question,keys:control(facet.up)},{wait:facet.page,keys:'nonexistent-filter\r'},
+        {wait:noFacetMatches,keys:'\x1b[B\r'},{wait:question,keys:'\x03'}]);
+      expect(result.code,result.transcript).toBe(0);
+      expect(result.transcript.slice(result.transcript.lastIndexOf(question))).toContain(facet.selected);f.unwritten();
+    }finally{f.close();}
+  }
+},25000);
+
+test('an unmatched client or project query can be edited into a valid filter',()=>{
+  for(const facet of facetCases){
+    const f=fixture();
+    try{
+      const query='nonexistent-filter';
+      const result=f.run([{wait:question,keys:control(facet.up)},{wait:facet.page,keys:query+'\r'},
+        {wait:noFacetMatches,keys:'\x7f'.repeat(query.length)+facet.query+'\r'},{wait:question,keys:'\x03'}]);
+      expect(result.code,result.transcript).toBe(0);
+      expect(result.transcript.slice(result.transcript.lastIndexOf(question))).toContain(facet.selected);f.unwritten();
+    }finally{f.close();}
+  }
+},25000);
+
+test('arrow-key navigation can explicitly choose All despite an unmatched facet query',()=>{
+  for(const facet of facetCases){
+    const f=fixture();
+    try{
+      const result=f.run([{wait:question,keys:control(facet.up)},{wait:facet.page,keys:facet.query+'\r'},
+        {wait:question,keys:control(facet.up)},{wait:facet.page,keys:'nonexistent-filter\r'},
+        {wait:noFacetMatches,keys:'\x1b[B\x1b[A\r'},{wait:question,keys:'\x03'}]);
+      expect(result.code,result.transcript).toBe(0);
+      expect(result.transcript.slice(result.transcript.lastIndexOf(question))).toContain(facet.all);f.unwritten();
+    }finally{f.close();}
+  }
+},25000);
+
+test('unmatched title filters still apply their query and show zero conversations',()=>{
+  const f=fixture();
+  try{
+    const result=f.run([{wait:question,keys:control(2)},{wait:'Filter by title or first message',keys:'nonexistent-title\r'},
+      {wait:'Title: nonexistent-title · 0 conversations',keys:'\x03'}]);
+    expect(result.code,result.transcript).toBe(0);expect(result.transcript).not.toContain(noFacetMatches);f.unwritten();
+  }finally{f.close();}
+},25000);
+
+test('the client facet accepts the DSH short name as well as display names',()=>{
+  const f=fixture();
+  try{
+    const bucket='--'+f.project.replace(/^[/\\]/,'').replace(/[/\\:]/g,'-')+'--';
+    const directory=join(f.env.DSH_HOME,'sessions',bucket,'synthetic-dsh');mkdirSync(directory,{recursive:true});
+    const source=join(directory,'session.v4.jsonl'),rows=[
+      {type:'session',version:4,id:'synthetic-dsh',cwd:f.project,createdAt:1,isSeeded:false,delegationDepth:0},
+      {type:'turn/start',seq:0,time:1,data:{turn:1}},
+      {type:'turn/end',seq:1,time:100,data:{turn:1,reason:{kind:'completed'}}},
+    ];
+    writeFileSync(source,rows.map(row=>JSON.stringify(row)).join('\n')+'\n');const before=readFileSync(source);
+    const result=f.run([{wait:question,keys:control(4)},{wait:'Filter by client',keys:'dsh\r'},{wait:question,keys:'\x03'}]);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript.slice(result.transcript.lastIndexOf(question))).toContain('Client: DeepSeek Harness');
+    expect(readFileSync(source)).toEqual(before);f.unwritten();
+  }finally{f.close();}
+},25000);
+
 test('a completed conversation older than the recent fifty remains searchable in the discovery snapshot',()=>{
   const f=fixture();
   try{
