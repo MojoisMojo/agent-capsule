@@ -16,6 +16,8 @@ capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into 
 capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--include-ephemeral] [--strict-symlinks]
 capsule load IMAGE [--to ${restorableHarnesses.join('|')}] [--into DIR] [--dsh-profile desktop|web]
 capsule migrate [IMAGE] --to ${restorableHarnesses.join('|')} [--into DIR]
+capsule migrate --harness HARNESS --to HARNESS (--all | --last N) [--workspace PROJECT] [--into EXISTING_PROJECT] [--dry-run] [--json]
+capsule migrate --resume MANIFEST [--retry-failed] [--dry-run] [--json]
 capsule plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR] [--include-ephemeral] [--strict-symlinks]
 capsule save --harness ${registeredHarnesses.join('|')} [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
 capsule load IMAGE --store DIR --into DIR [--target ${restorableHarnesses.join('|')}] [--target-tools NAMES] [--no-tool-rewrite]
@@ -56,6 +58,17 @@ SOURCE overrides the bundled reader with an upstream source checkout. open/load 
 export function helpText(command?:string, all=false):string {
   if(all)return advancedHelp;
   const zh=Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh');
+  if(command==='migrate')return [
+    'Agent Capsule · migrate','',
+    zh?'迁移一条会话：运行 cap，用方向键选择。':'For one conversation, run cap and choose with the arrow keys.','',
+    '  cap migrate --harness codex --to pi --all',
+    '  cap migrate --harness codex --to claude --last 5',
+    '  cap migrate --harness codex --to pi --all --dry-run','',
+    zh?'默认接到原工程；--into 选择其他已有工程。':'Use the source project by default; --into selects another existing project.',
+    zh?'包含历史和技能，业务文件留在原处。':'Moves history and skills. Business files stay in place.',
+    zh?'结果会给出完整续跑命令；失败项不会消失或造成重复导入。':'Results include a complete resume command. Failed items remain visible; retries avoid duplicate imports.',
+    '',zh?'脚本调用加 --json；全部参数：cap --help --all':'Use --json for scripts. All options: cap --help --all',
+  ].join('\n');
   const examples:Record<string,string[]>={
     setup:['cap setup','cap setup --dsh-profile web','cap doctor --json'],
     sessions:['cap sessions','cap sessions --harness pi'],

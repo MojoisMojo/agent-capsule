@@ -15,6 +15,7 @@ import {welcome,welcomeText} from './cli-welcome.ts';
 import {helpText} from './cli-help.ts';
 import {dshProfile as parseDshProfile} from './dsh-inbox.ts';
 import {runInteractive,selectSession} from './cli-interactive.ts';
+import {runBatchCommand} from './cli-batch.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
 import { existsSync, statSync } from 'node:fs';
@@ -46,10 +47,10 @@ try {
     if (major < 1 || (major === 1 && minor < 4)) throw new Error('Capsule requires Bun >=1.4');
   }
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
-  for(const key of ['skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
+  for(const key of ['skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn','retry-failed'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
-  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','dsh-profile']) {
+  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','dsh-profile','last','resume']) {
     options[key] = { type: 'string' };
   }
   options.json={type:'boolean'};
@@ -66,6 +67,9 @@ try {
   const [verb, argument] = positionals;
   const command = verb==='switch'?'eject':verb;
   if (values.help || command==='help') { console.log(helpText(command==='help'?argument:command,!!values.all)); process.exit(0); }
+  const batchMode=['migrate','eject'].includes(command)&&!!(values.all||values.last!==undefined||values.resume!==undefined);
+  if((values.last!==undefined||values.resume!==undefined||values['retry-failed']||values.all)&&!batchMode)
+    throw new Error('Batch selection uses cap migrate --all, --last N or --resume FILE. Full help: cap --help --all.');
   const interactiveTerminal=!values.json && process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY;
   // The plain file/URL short form gets the import picker. Explicit options keep their CLI semantics.
   const importInput=interactiveTerminal && ['load','open'].includes(command) && argument && positionals.length===2 && Object.keys(values).length===0 &&
@@ -90,7 +94,7 @@ try {
   };
   const optional = (name: string) => typeof values[name] === 'string' ? values[name] as string : undefined;
   const dshProfile=optional('dsh-profile')===undefined?undefined:parseDshProfile(optional('dsh-profile'));
-  if(dshProfile && command!=='setup' && (!['open','load','grab','eject'].includes(command) ||
+  if(dshProfile && command!=='setup' && (!['open','load','grab','eject','migrate'].includes(command) ||
       (optional('to')??optional('target'))!=='dsh' || values['isolated-state']))
     throw new Error('--dsh-profile applies to setup or native migration with --to dsh.');
   if(command==='setup' && values['dsh-desktop'] && dshProfile==='web')throw new Error('Choose --dsh-desktop or --dsh-profile web.');
@@ -126,6 +130,15 @@ try {
     if (found.ascended && !values.json) console.error('Using project root ' + found.workspace);
     return found.workspace;
   };
+  if(batchMode){
+    const allowed=new Set(['all','last','resume','retry-failed','harness','to','target','workspace','into','store','json','dry-run','dsh-profile']);
+    for(const key of Object.keys(values))if(!allowed.has(key))throw new Error('--'+key+' is not supported for batch migration.');
+    if(argument||positionals.length!==1)throw new Error('Batch migration selects local conversations; omit image and session arguments.');
+    if(values.to&&values.target)throw new Error('Choose one destination with --to HARNESS.');
+    process.exit(await runBatchCommand({workspace:project(),harness:harness('harness'),target:harness(values.target?'target':'to'),
+      into:optional('into'),store:optional('store'),profile:dshProfile,all:!!values.all,last:optional('last'),resume:optional('resume'),
+      retryFailed:!!values['retry-failed'],dryRun:!!values['dry-run'],json:!!values.json,interactive:interactiveTerminal}));
+  }
   if(command==='setup'){
     if(argument)throw new Error('Usage: cap setup');
     const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,dshDesktop:!!values['dsh-desktop'],pi:!!values.pi,dshProfile});
