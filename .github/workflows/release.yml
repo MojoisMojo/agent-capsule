@@ -54,6 +54,11 @@ jobs:
           cp "$GITHUB_WORKSPACE"/docs/samples/*.capsule .
           shasum -a 256 *.tgz *.capsule > SHA256SUMS
           shasum -a 256 -c SHA256SUMS
+      - name: Install and smoke the exact release archive
+        run: node scripts/smoke-package.mjs --tarball "$RUNNER_TEMP/first/output/"*.tgz
+      - name: Verify public archive provenance metadata
+        if: github.event.repository.private == false
+        run: node scripts/verify-release.mjs --directory "$RUNNER_TEMP/first/output" --tag "$GITHUB_REF_NAME" --revision "$GITHUB_SHA"
       - name: Attach the verified package for human review
         env:
           GH_TOKEN: ${{ github.token }}
