@@ -44,10 +44,11 @@ test('Desktop shell and opaque plugin activity survive as matched native blocks'
     }
     for(const name of ['js','spawn_agent','mcp__research__inspect']){
       const rows=[...rewriteToolMessages([wrap('canRunOnlyInSource()',name),output(raw),message('Done.')],'codex',target,'/work',[],{})];
-      expect(rows[0].content).toEqual([{type:'toolCall',id:'trace',name,arguments:{}}]);
-      expect(rows[1]).toMatchObject({role:'toolResult',toolCallId:'trace',content:[{type:'text',text:'Source operation completed.'}]});
+      expect(rows[0].content).toEqual([{type:'toolCall',id:'trace',name,arguments:{code:'canRunOnlyInSource()'}}]);
+      expect(rows[1]).toMatchObject({role:'toolResult',toolCallId:'trace',content:[{type:'text',text:raw}]});
       expect(rows[2]).toEqual(message('Done.'));
-      expect(JSON.stringify(rows)).not.toMatch(/chunk_id|canRunOnlyInSource|Historical codex tool/);
+      expect(JSON.stringify(rows)).toContain('canRunOnlyInSource');
+      expect(JSON.stringify(rows)).toContain('chunk_id');
     }
   }
 });
