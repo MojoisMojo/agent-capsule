@@ -99,7 +99,9 @@ test('frozen ancestry rejects missing, ambiguous, torn and inconsistent source b
     if(kind==='torn')f.base.end_byte_offset--;
     if(kind==='ordinal')f.base.end_ordinal_exclusive++;
     if(kind==='newer-incomplete'){
-      f.childRows.splice(2,0,row(6,'compacted',{message:'A newer incomplete checkpoint'}));
+      f.childRows.splice(1,0,row(5,'response_item',{type:'function_call_output',call_id:'covered-parent-call',output:'First historical result'}),
+        row(6,'response_item',{type:'function_call_output',call_id:'covered-parent-call',output:'Duplicate historical result'}));
+      f.childRows.splice(4,0,row(8,'compacted',{message:'A newer incomplete checkpoint'}));
       f.childRows.forEach((value,index)=>{value.ordinal=index+4;});
     }
     if(kind==='current-orphan')f.childRows[2]=row(6,'response_item',{type:'function_call_output',call_id:'missing',output:'orphan'});
@@ -127,6 +129,19 @@ test('recursive frozen archive closure keeps physical identities and recomputes 
   expect(restored.codexDependencies?.length).toBe(2);
   const again=save(f.store,{harness:'codex',session:restored.session,workspace:restored.workspace,workspaceMode:'none'});
   expect(f.store.json<any>(f.store.image(again.image).view.header).agentGoCodexLineage.segments.length).toBe(3);
+});
+
+test('local replacement checkpoints cannot authorize aborted or unanswered inherited leaves',async()=>{
+  for(const kind of ['aborted','user-leaf','tool-leaf']){
+    const f=fixture();
+    if(kind==='aborted')f.childRows[f.childRows.length-1]=row(7,'event_msg',{type:'turn_aborted'});
+    if(kind==='user-leaf')f.childRows.push(row(8,'response_item',message('user','Unanswered child prompt')));
+    if(kind==='tool-leaf')f.childRows.push(row(8,'response_item',{type:'function_call',call_id:'late',name:'exec_command',arguments:'{"cmd":"pwd"}'}),
+      row(9,'response_item',{type:'function_call_output',call_id:'late',output:'Completed tool without a turn completion'}));
+    writeFileSync(f.session,wire(f.childRows));
+    expect(f.capture).toThrow(kind==='aborted'?'aborted':'completed checkpoint');
+    expect((await f.discover()).find(item=>item.id===f.child)?.skipped).toBeDefined();
+  }
 });
 
 test('distributed lineage requires verified native and artifact edges and matching frozen relationships',()=>{

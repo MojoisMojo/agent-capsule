@@ -1,4 +1,4 @@
-import {desktopMessages,humanInput} from './desktop-text.ts';
+import {desktopMessages,humanInput,humanPreview} from './desktop-text.ts';
 import {codexBuiltinName,codexBuiltinNames} from './codex-builtins.ts';
 import {groupCodexCalls} from './codex-calls.ts';
 import {closeSync, existsSync, fstatSync, readSync, realpathSync,unlinkSync, openSync, writeFileSync} from 'node:fs';
@@ -284,7 +284,35 @@ function dynamicToolNames(value:unknown,prefix=''):string[] {
     tool.type==='namespace'?dynamicToolNames(tool.tools,prefix+tool.name+'.'):[prefix+tool.name]);
 }
 
-export function captureCodexSpool(session: string, directory: string, originalSession=session, lineage?:{openTurn:boolean}): CaptureSpool {
+// Discovery and inherited capture must agree about the final closed checkpoint.
+// Ordinary offline rollout capture retains its existing looser admission contract.
+export class CodexTurnCheckpoint {
+  private aborted=false;
+  private completed:number|undefined;
+  constructor(private active=false,private captureErrors=false){}
+  response():void {this.completed=undefined;}
+  event(p:RecordValue,timestamp:string,pending:Map<string,string>):void {
+    const user=codexSubmittedUser(p);
+    if(user&&(user.media||humanPreview(user.text)))this.completed=undefined;
+    if(p.type==='task_started'||p.type==='turn_started'){this.active=true;this.aborted=false;this.completed=undefined;}
+    if(p.type==='turn_aborted'){this.active=false;this.aborted=true;this.completed=undefined;}
+    if(p.type==='task_complete'||p.type==='turn_complete'){
+      if(!this.active||pending.size){
+        if(this.captureErrors&&pending.size)reject('CODEX_UNFLUSHED_TURN','complete or cancel the active turn before saving');
+        throw new Error('unpaired turn completion or outstanding tool call');
+      }
+      this.active=false;this.completed=Date.parse(timestamp);
+    }
+  }
+  finish(pending:Map<string,string>):number {
+    if(this.aborted)throw new Error('last turn was aborted');
+    if(this.active||pending.size)throw new Error('open turn or outstanding tool call');
+    if(this.completed===undefined)throw new Error('open turn or no completed checkpoint');
+    return this.completed;
+  }
+}
+
+export function captureCodexSpool(session: string, directory: string, originalSession=session, lineage?:{openTurn:boolean;rows?:Iterable<{row:any;covered:boolean}>}): CaptureSpool {
   const sourceStamp=stamp(session), nativePath=join(directory,'native.jsonl'),messagesPath=join(directory,'messages.jsonl');
   const headerPath=join(directory,'header.json'),modelPath=join(directory,'model.json');
   const native=openSync(nativePath,'wx',0o600);
@@ -296,10 +324,12 @@ export function captureCodexSpool(session: string, directory: string, originalSe
   const peripheral=new PeripheralEventLog();
   let sourceVersion:string=CODEX_VERSION;
   let header:RecordValue|undefined, model:RecordValue={}, openTurn=lineage?.openTurn??false;
+  const checkpoint=lineage?new CodexTurnCheckpoint(lineage.openTurn,true):undefined;
   const emit=(row:RecordValue)=>writeAll(messages,JSON.stringify(row)+'\n');
+  const emitResponse=(row:RecordValue)=>{checkpoint?.response();emit(row);};
 
   try {
-    for(const {row,covered} of codexProjectionRows(session)) {
+    for(const {row,covered} of lineage?.rows??codexProjectionRows(session)) {
       const p=validateCodexRow(row,!header,!!lineage);
       writeAll(native,JSON.stringify(row)+'\n');
       if(row.type==='session_meta') {
@@ -319,7 +349,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
           recordExtension(extensions,'ignorable-event');
           if(!['additional_tools','configuration_update','compaction'].includes(String(p.type)))peripheral.record(String(p.type));
         }
-        projectCodexItem(p,pending,covered?()=>{}:emit,covered);
+        projectCodexItem(p,pending,covered?()=>{}:emitResponse,covered);
       }
       else if(row.type==='compacted') {
         if(covered)continue;
@@ -339,6 +369,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
         }
       } else if(row.type==='event_msg') {
         const kind=field(p,'type');
+        checkpoint?.event(p,row.timestamp,pending);
         if(metricEvent(p)||rawResponseCompleted(p))recordExtension(extensions,'telemetry-event');
         else if(!observedEvents.has(kind)){recordExtension(extensions,'ignorable-event');peripheral.record(kind);}
         if(kind==='task_started'||kind==='turn_started')openTurn=true;
@@ -351,6 +382,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
     notes.push(...peripheral.notes());
     if(!header)reject('CODEX_INVALID_HEADER','empty rollout');
     if(openTurn||pending.size)reject('CODEX_UNFLUSHED_TURN','complete or cancel the active turn before saving');
+    checkpoint?.finish(pending);
     assertStamp(session,sourceStamp);
     writeFileSync(headerPath,JSON.stringify(header),{mode:0o600});
     writeFileSync(modelPath,JSON.stringify(model),{mode:0o600});

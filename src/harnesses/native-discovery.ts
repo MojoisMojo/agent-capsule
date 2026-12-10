@@ -10,9 +10,9 @@ import { createZstdDecompress } from '../zstd.ts';
 import {ClaudeRateLimitBoundary,validateClaudeRow} from '../claude-checkpoint.ts';
 import {claudeProjectDirectory} from '../claude-transcript.ts';
 import {humanPreview} from '../desktop-text.ts';
-import { codexProjectionRows, codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow } from '../codex-rollout.ts';
+import { CodexTurnCheckpoint, codexProjectionRows, codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow } from '../codex-rollout.ts';
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp } from '../session-io.ts';
-import {resolveCodexLineage} from '../codex-lineage.ts';
+import {codexLineageProjectionRows,resolveCodexLineage} from '../codex-lineage.ts';
 
 import {entries} from './session-files.ts';
 import type {DiscoveredSession} from '../session-discovery.ts';
@@ -228,13 +228,17 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
         }
       }
       if (harness === 'codex') {
-        let active = lineage?.openTurn??false,aborted=false;
+        const local=lineage&&lineage.checkpoint!==null&&lineage.checkpoint===lineage.segments.at(-1)!.scan.checkpoint;
+        const checkpoint=new CodexTurnCheckpoint(local?lineage!.openTurn:false);
         const pending = new Map<string,string>();
         const fallback:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>={};
-        for await (const row of rows) {
+        const continuation=lineage&&!local?(function*(){let first=true;for(const item of codexLineageProjectionRows(lineage!)){
+          if(first){first=false;continue;}covered=item.covered;yield item.row;
+        }})():rows;
+        for await (const row of continuation) {
           const p = validateCodexRow(row, false);
           if (row.type === 'response_item') {
-            projectCodexItem(p,pending,()=>{if(!covered)completed=undefined;},covered);
+            projectCodexItem(p,pending,()=>{if(!covered)checkpoint.response();},covered);
             if(p.type==='message' && p.role==='user' && p.capsuleCompactionContext!==true)human(fallback,p.content);
           }
           if(row.type==='compacted' && !covered){
@@ -243,19 +247,11 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
           }
           if (row.type !== 'event_msg') continue;
           const user=codexSubmittedUser(p);
-          if(user && (user.media || humanPreview(user.text))){completed=undefined;human(candidate,user.text);}
-          if (p.type === 'task_started' || p.type === 'turn_started') {
-            active = true; aborted=false; completed = undefined;
-          }
-          if (p.type === 'turn_aborted') { active = false; aborted=true; completed = undefined; }
-          if (p.type === 'task_complete' || p.type === 'turn_complete') {
-            if (!active || pending.size)throw new Error('unpaired turn completion or outstanding tool call');
-            active = false; completed = milliseconds(row.timestamp);
-          }
+          if(user && (user.media || humanPreview(user.text)))human(candidate,user.text);
+          checkpoint.event(p,row.timestamp,pending);
         }
-        if(aborted)throw new Error('last turn was aborted');
         if(!candidate.firstMessage)Object.assign(candidate,fallback);
-        if (active || pending.size)throw new Error('open turn or outstanding tool call');
+        completed=checkpoint.finish(pending);
         lineage?.verify();
       }
     } finally { await rows.return(undefined); }
