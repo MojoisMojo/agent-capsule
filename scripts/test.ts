@@ -10,7 +10,7 @@ const root=resolve(import.meta.dir,'..');
 const mode=process.argv[2]??'--all';
 if(!['--all','--corpus','--corpus-portable','--codex-index'].includes(mode))throw new Error('Use --all, --corpus, --corpus-portable or --codex-index');
 const coordinators=mode==='--all'?['benchmark.test.ts','rebuild.test.ts','cache-harness.test.ts']:[];
-const portableCases=['regression-corpus.test.ts','chat-surface-matrix.test.ts','ephemeral-workspace.test.ts','caller-checkpoint.test.ts'];
+const portableCases=['regression-corpus.test.ts','chat-surface-matrix.test.ts','ephemeral-workspace.test.ts','caller-checkpoint.test.ts','cli-interactive.test.ts'];
 const files=mode==='--codex-index'?['codex-import-presentation.test.ts']:mode==='--all'?readdirSync(join(root,'test')).filter(name=>name.endsWith('.test.ts')&&!coordinators.includes(name)):
   mode==='--corpus'?[...portableCases,'desktop-pool.test.ts']:portableCases;
 const directory=realpathSync(mkdtempSync(join(tmpdir(),'agent-go-suite-')));
@@ -50,7 +50,7 @@ if(nodeExecutable){
 env.PATH=sandboxToolPath(toolDirs);
 try{
   const result=await runSandboxed({argv:[process.execPath,'--no-env-file','test',...files.map(name=>join(root,'test',name))],
-    cwd:directory,read:[root,directory,...runtimes],write:[directory],localNetwork:true,unixSockets:[directory],env,timeoutMs:600000});
+    cwd:directory,read:[root,directory,...runtimes],write:[directory],localNetwork:true,allowPty:files.includes('cli-interactive.test.ts'),unixSockets:[directory],env,timeoutMs:600000});
   process.stdout.write(result.stdout);
   process.stderr.write(result.stderr);
   if(result.exitCode!==0)process.exitCode=result.exitCode;
