@@ -7,6 +7,8 @@ import {codexFromView,codexId,codexRecord,codexTeachingMessages,CodexTurnCheckpo
 import {save,load} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {getHarnessAdapter} from '../src/harnesses/registry.ts';
+import {convertSessionRows} from '../src/convert-stream.ts';
+import {writeJsonRows} from '../src/session-io.ts';
 import {validateDistributionGraph} from '../src/distribution.ts';
 import type {RecordValue} from '../src/types.ts';
 
@@ -23,6 +25,29 @@ const projected=(desktop=true,source=messages())=>[...codexFromView(source,'/pro
   source.some(message=>message.capsuleCompactionContext===true)&&!source.some(message=>message.role==='user'&&message.capsuleCompactionContext!==true))];
 const payloads=(rows:RecordValue[],type:string)=>rows.filter(row=>row.type===type).map(row=>row.payload as RecordValue);
 const mirror=(rows:RecordValue[])=>payloads(rows,'event_msg').find(event=>event.capsuleImportedContext!==undefined);
+
+for(const sourceHarness of ['pi','dsh','claude'] as const)test('cross-platform '+sourceHarness+' import keeps ordinary Codex turns discoverable and saveable',async()=>{
+  const f=fixture(),source=join(f.root,sourceHarness+'.jsonl');
+  const messages=[{role:'user',content:'Review the first synthetic release.'},{role:'assistant',content:'First release reviewed.'},
+    {role:'user',content:'Review the second synthetic release.'},{role:'assistant',content:'Second release reviewed.'}];
+  writeJsonRows(source,convertSessionRows({},messages,{},sourceHarness,f.project,codexId('synthetic-'+sourceHarness),[]));
+  const captured=save(f.store,{harness:sourceHarness,session:source,workspace:f.project,workspaceMode:'none',statCache:false});
+  const restore=(image:string,name:string)=>load(f.store,image,join(f.root,name),'codex',{desktop:{cwd:f.project,home:join(f.root,'codex-home'),
+    sessionId:codexId(name),keepWorkspace:true,timestamp:time}});
+  const same=restore(captured.image,'same-platform');
+  const foreign=f.store.putJson({...f.store.image(captured.image),platform:{os:process.platform==='win32'?'linux':'win32',arch:process.arch}});
+  const moved=restore(foreign,'changed-platform');
+  const rows=readFileSync(moved.session,'utf8').trimEnd().split('\n').map(line=>JSON.parse(line)) as RecordValue[];
+  const selected=await getHarnessAdapter('codex').discover(moved.session,f.project,new Set([f.project]),true);
+  expect(selected).toBeDefined();expect(selected?.skipped).toBeUndefined();
+  const completed=payloads(rows,'event_msg').filter(event=>event.type==='task_complete');
+  expect(completed).toHaveLength(2);expect(mirror(rows)).toBeUndefined();
+  expect((rows.at(-1)!.payload as RecordValue).type).toBe('task_complete');
+  const ordinary=readFileSync(same.session,'utf8').trimEnd().split('\n').map(line=>JSON.parse(line)) as RecordValue[];
+  expect(payloads(rows,'response_item').filter(item=>!JSON.stringify(item).includes(moved.platform.notice!))).toEqual(payloads(ordinary,'response_item'));
+  expect([...codexTeachingMessages(rows)].filter(message=>message.role==='user')).toHaveLength(2);
+  expect(save(f.store,{harness:'codex',session:moved.session,workspace:f.project,workspaceMode:'none',statCache:false}).image).toHaveLength(64);
+});
 
 function fixture(rows=projected()){
   const root=mkdtempSync(join(tmpdir(),'capsule-imported-context-'));roots.push(root);

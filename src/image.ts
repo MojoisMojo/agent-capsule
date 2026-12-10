@@ -553,6 +553,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     return desktopMessages(claudeDisplay?claudeDisplay(rows):rows);
   };
   let codexImportedContextOnly=false;
+  let codexGeneratedCheckpoint=false;
   if(desktop&&crossHarness&&harness==='codex'){
     let summary=false,human=false;
     // This immutable source-view pass does not run conversion or mutate the
@@ -563,6 +564,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       else if(humanInput(message.content)){human=true;break;}
     }
     codexImportedContextOnly=summary&&!human;
+    codexGeneratedCheckpoint=summary||human;
   }
   const probe = nativeRows();
   let nativeHeader: RecordValue;
@@ -683,7 +685,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
     const receiverContext=(platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness);
-    const contextualRows=receiverContext&&(codexImportedContextOnly||harness==='codex'&&codexReceiverCheckpoint)
+    const contextualRows=receiverContext&&(codexGeneratedCheckpoint||harness==='codex'&&codexReceiverCheckpoint)
       ?insertCodexReceiverContext(restoredRows(),appendPlatformNotice([],platform.notice,harness,id,state?.todos),codexReceiverCheckpoint)
       :receiverContext?appendPlatformNotice(restoredRows(),platform.notice,harness,id,state?.todos):restoredRows();
     // Insert before expanding paginated display events, which can change the

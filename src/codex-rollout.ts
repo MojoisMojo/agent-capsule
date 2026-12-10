@@ -584,14 +584,25 @@ export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<Rec
 
 export const codexTimestamp='2000-01-01T00:00:00.000Z';
 export function codexRecord(type:string,payload:RecordValue):RecordValue {return {timestamp:codexTimestamp,type,payload};}
-/** Add this restore's context before a validated final seal or genuine completed turn. */
+/** Insert before a validated source boundary, or the final boundary of a new conversion. */
 export function* insertCodexReceiverContext(rows:Iterable<RecordValue>,context:Iterable<RecordValue>,checkpoint?:CodexReceiverCheckpoint):Generator<RecordValue>{
+  if(!checkpoint){
+    // Fresh conversions end in a generated completion or imported-context seal.
+    // Retain only the final row; do not convert twice or alter earlier turns.
+    let tail:RecordValue|undefined;
+    for(const row of rows){if(tail)yield tail;tail=row;}
+    const p=tail&&record(tail.payload)?tail.payload:undefined;
+    if(!tail||tail.type!=='event_msg'||!p||
+      !(p.type==='task_complete'||p.type==='turn_complete'||importedContextKind(p)==='seal'))
+      reject('CODEX_IMPORTED_CONTEXT','missing final checkpoint before receiver context');
+    yield* context;yield tail;return;
+  }
   let inserted=false,position=0;
   for(const row of rows){
     const p=record(row.payload)?row.payload:undefined;
     const seal=row.type==='event_msg'&&p&&importedContextKind(p)==='seal';
-    if(checkpoint?position===checkpoint.row:seal){
-      if(inserted||row.type!=='event_msg'||!p||(checkpoint?.kind==='completed-turn'
+    if(position===checkpoint.row){
+      if(inserted||row.type!=='event_msg'||!p||(checkpoint.kind==='completed-turn'
         ?p.type!=='task_complete'&&p.type!=='turn_complete':!seal))
         reject('CODEX_IMPORTED_CONTEXT','receiver context checkpoint changed');
       yield* context;inserted=true;
