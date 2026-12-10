@@ -41,3 +41,24 @@ test('Codex custom tool formats reject malformed grammar and conversation payloa
     {...fn,format:{type:'text'}},
   ])expect(()=>capture([tool])).toThrow('CODEX_UNSUPPORTED_RESPONSE_ITEM');
 });
+
+test('Codex namespace declarations retain nested tools without adding prompt messages',()=>{
+  retained([{type:'namespace',name:'functions',description:'Tools',tools:[fn,custom]}]);
+  retained([{type:'namespace',name:'outer',tools:[{type:'namespace',name:'inner',tools:[fn]}]}]);
+  retained(Array.from({length:40},(_,index)=>({...fn,name:'tool_'+index})));
+});
+
+test('Codex namespace declarations reject malformed children and hidden history operations',()=>{
+  for(const tool of [
+    {type:'namespace',name:'functions',tools:[{...fn,arguments:{cmd:'echo hidden'}}]},
+    {type:'namespace',name:'functions',tools:[fn],replacement_history:[]},
+    {type:'namespace',name:'functions',tools:{wait:fn}},
+  ])expect(()=>capture([tool])).toThrow('CODEX_UNSUPPORTED_RESPONSE_ITEM');
+});
+
+test('Codex tool declaration nesting is bounded independently of array position',()=>{
+  let nested:unknown=fn;
+  for(let depth=0;depth<32;depth++)nested={type:'namespace',name:'nested',tools:[nested]};
+  retained([nested]);
+  expect(()=>capture([{type:'namespace',name:'too_deep',tools:[nested]}])).toThrow('CODEX_UNSUPPORTED_RESPONSE_ITEM');
+});

@@ -82,14 +82,21 @@ function customToolFormat(value:unknown):boolean {
   return value.type==='grammar' && ['lark','regex'].includes(String(value.syntax)) &&
     typeof value.definition==='string' && Object.keys(value).every(key=>['type','syntax','definition'].includes(key));
 }
-function toolDeclaration(value:unknown):boolean {
+function toolDeclaration(value:unknown,depth=0):boolean {
+  if(depth>32)return false;
   if(typeof value==='string')return /^[a-zA-Z_][a-zA-Z0-9_.-]{0,127}$/.test(value);
   if(!record(value))return false;
+  // Newer Codex logs group declarations by namespace. Inspect their children;
+  // an arbitrary nested tools array must not hide history or tool operations.
+  if(value.type==='namespace')return typeof value.name==='string' && !!value.name &&
+    (value.description===undefined || typeof value.description==='string') &&
+    Array.isArray(value.tools) && value.tools.every(tool=>toolDeclaration(tool,depth+1)) &&
+    Object.keys(value).every(key=>['type','name','description','tools'].includes(key));
   // Codex accepts flat or nested function declarations. Schema keys (including
   // arbitrary user-supplied property names) live only under parameters.
   const {name,type,description,parameters,input_schema,strict,defer_loading,namespace,format,...rest}=value;
   if(type==='function' && name===undefined && record(rest.function) && Object.keys(value).every(k=>k==='type'||k==='function'))
-    return toolDeclaration(rest.function);
+    return toolDeclaration(rest.function,depth+1);
   return typeof name==='string' && !!name && (type===undefined || ['function','custom'].includes(String(type))) &&
     (description===undefined || typeof description==='string') &&
     (parameters===undefined || record(parameters)) && (input_schema===undefined || record(input_schema)) &&
@@ -101,7 +108,7 @@ function toolDeclaration(value:unknown):boolean {
 export function declarativeItem(p:RecordValue):boolean {
   if (['call_id','replacement_history','num_turns','content','arguments','output'].some(k=>k in p)) return false;
   const {type,tools,role,reasoning,...fields}=p;
-  if(type==='additional_tools' && (role===undefined||role==='developer') && (tools===undefined || Array.isArray(tools) && tools.every(toolDeclaration)))
+  if(type==='additional_tools' && (role===undefined||role==='developer') && (tools===undefined || Array.isArray(tools) && tools.every(tool=>toolDeclaration(tool))))
     return peripheralMetadata(type,fields);
   if(type==='configuration_update' && role===undefined && (reasoning===undefined || record(reasoning)))
     return peripheralMetadata(type,{...fields,settings:reasoning});
