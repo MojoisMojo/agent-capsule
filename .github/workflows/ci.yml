@@ -15,7 +15,13 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
+      - name: Install native sandbox prerequisites
+        run: bash scripts/bootstrap-ci-sandbox.sh
       - run: bun install --frozen-lockfile
+      - name: Preflight sandbox tools and actual backend launch
+        run: |
+          bun test test/ci-sandbox-prerequisites.test.ts
+          bun scripts/check-ci-sandbox.ts
       - run: bun run check
       - name: Verify five native session formats through a portable .capsule in srt
         run: bun scripts/sandbox-test.ts -- "$(command -v bun)" test "$PWD/test/session-format-smoke.test.ts"
@@ -149,15 +155,13 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
-      - name: Install Linux sandbox prerequisites
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap socat
-          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
+      - name: Install native sandbox prerequisites
+        run: bash scripts/bootstrap-ci-sandbox.sh
       - run: bun install --frozen-lockfile
+      - name: Preflight sandbox tools and actual backend launch
+        run: |
+          bun test test/ci-sandbox-prerequisites.test.ts
+          bun scripts/check-ci-sandbox.ts
       - name: Install and select the pinned modern native executable
         shell: bash
         run: |

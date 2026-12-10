@@ -15,6 +15,8 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
+      - name: Install native sandbox prerequisites
+        run: bash scripts/bootstrap-ci-sandbox.sh
       - name: Check source documentation and public paths
         run: |
           bun scripts/check-public-docs.ts
@@ -42,6 +44,7 @@ jobs:
             (
               cd "$root/checkout"
               bun install --frozen-lockfile
+              bun scripts/check-ci-sandbox.ts
               rm lib/*.js lib/projection-pi.d.ts
               bun scripts/sandbox-test.ts --read "$CAPSULE_PI_RUNTIME" --read "$CAPSULE_DSH_RUNTIME" --write "$PWD/lib" -- "$(command -v bun)" "$PWD/scripts/build.ts"
               diff -r "$GITHUB_WORKSPACE/lib" lib
