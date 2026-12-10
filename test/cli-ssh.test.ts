@@ -1,6 +1,6 @@
 import {afterEach,expect,test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {nativeSessionFiles} from '../src/session-discovery.ts';
@@ -9,7 +9,7 @@ const cli=resolve(import.meta.dir,'../lib/cli.js');
 const node=process.env.CAPSULE_NODE24??Bun.which('node')??process.execPath;
 const roots:string[]=[];
 afterEach(()=>{for(const root of roots.splice(0))rmSync(root,{recursive:true,force:true});});
-function fixture(){
+function fixture(withSkills=false){
   const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'capsule-cli-ssh-')));roots.push(root);
   const bin=join(root,'bin');mkdirSync(bin);
   const profile=(name:string)=>{
@@ -22,6 +22,12 @@ function fixture(){
     return {home,workspace,env};
   };
   const local=profile('local'),peer=profile('peer'),peerConfig=join(root,'peer.json');writeFileSync(peerConfig,JSON.stringify(peer.env));
+  if(withSkills){
+    writeFileSync(join(local.workspace,'AGENTS.md'),'Source project instructions.\n');
+    writeFileSync(join(local.workspace,'CLAUDE.md'),'Source Claude instructions.\n');
+    const skill=join(local.workspace,'.agents/skills/source-review');mkdirSync(skill,{recursive:true});
+    writeFileSync(join(skill,'SKILL.md'),'# Synthetic source review\n');
+  }
   writeFileSync(join(bin,'ssh'),'#!/bin/sh\nset -eu\n[ "$1" = -T ] && [ "$2" = -- ] && [ "$3" = peer ] && [ "$#" = 4 ] || exit 97\nexec /bin/sh -c "$4"\n',{mode:0o755});
   const remote=join(bin,'remote-cap');
   writeFileSync(remote,'#!/usr/bin/python3\nimport json,os,sys\nwith open('+JSON.stringify(peerConfig)+') as f: profile=json.load(f)\nos.execve('+JSON.stringify(node)+', ['+JSON.stringify(node)+','+JSON.stringify(cli)+']+sys.argv[1:], profile)\n',{mode:0o755});
@@ -35,7 +41,7 @@ function fixture(){
   const saved=run(['save','source','--harness','pi','--session',session,'--workspace',local.workspace]);
   if(saved.status!==0)throw new Error(saved.stderr);
   const image=JSON.parse(saved.stdout).image,endpoint='ssh://peer'+encodeURI(join(peer.env.CAPSULE_HOME,'store'));
-  return {root,local,peer,run,image,endpoint,native:(host:typeof local,harness:'pi'|'claude')=>[...nativeSessionFiles(harness,host.env,host.home)]};
+  return {root,local,peer,run,image,endpoint,session,native:(host:typeof local,harness:'pi'|'claude')=>[...nativeSessionFiles(harness,host.env,host.home)]};
 }
 
 test('packaged migrate CLI publishes over SSH, deduplicates retry, and pulls into the local native profile',()=>{
@@ -77,6 +83,46 @@ test('saved image migration defaults to its source project from an unrelated cur
   expect(JSON.parse(migrated.stdout).restored.workspace).toBe(f.local.workspace);
   const rebound=f.run(['migrate',f.image,'--to','pi','--here'],other);expect(rebound.status,rebound.stderr).toBe(0);
   expect(JSON.parse(rebound.stdout).restored.workspace).toBe(other);
+});
+
+test('single local migrations receive history and missing skills in an existing project while keeping its files and rules',()=>{
+  const f=fixture(true),project=join(f.root,'receiving-project');mkdirSync(project);
+  writeFileSync(join(project,'business.txt'),'Receiver business file.\n');
+  writeFileSync(join(project,'AGENTS.md'),'Receiver project instructions.\n');
+  writeFileSync(join(project,'CLAUDE.md'),'Receiver Claude instructions.\n');
+  const original=readFileSync(f.session);
+  for(const args of [
+    ['migrate',f.image,'--to','pi','--into',project],
+    ['eject',f.image,'--target','claude','--into',project],
+    ['migrate','--harness','pi','--session',f.session,'--workspace',f.local.workspace,'--to','pi','--into',project],
+  ]){
+    const received=f.run(args);expect(received.status,received.stderr).toBe(0);
+    const result=JSON.parse(received.stdout);expect(result.restored.workspace).toBe(project);
+    expect(result.restored.workspaceScope).toBe('history-only');
+    expect(readFileSync(result.restored.session,'utf8')).toContain('The synthetic history is available.');
+    expect(readFileSync(join(project,'business.txt'),'utf8')).toBe('Receiver business file.\n');
+    expect(readFileSync(join(project,'AGENTS.md'),'utf8')).toBe('Receiver project instructions.\n');
+    expect(readFileSync(join(project,'CLAUDE.md'),'utf8')).toBe('Receiver Claude instructions.\n');
+    expect(readFileSync(join(project,'.agents/skills/source-review/SKILL.md'),'utf8')).toContain('Synthetic source review');
+  }
+  expect(readFileSync(f.session)).toEqual(original);
+});
+
+test('local migration rejects state directories and their aliases without publishing a session',()=>{
+  const f=fixture(),alias=join(f.root,'home-alias');symlinkSync(f.local.home,alias,'dir');
+  for(const project of [f.local.home,alias,f.local.env.CAPSULE_HOME,f.local.env.CLAUDE_CONFIG_DIR]){
+    const received=f.run(['migrate',f.image,'--to','pi','--into',project]);
+    expect(received.status).toBe(1);expect(received.stderr).toContain('separate');
+    expect(f.native(f.local,'pi')).toHaveLength(0);
+  }
+});
+
+test('a client destination cannot silently become a store when target aliases disagree',()=>{
+  const f=fixture();
+  const received=f.run(['migrate',f.image,'--to','pi','--target','claude','--into',join(f.root,'target')]);
+  expect(received.status).toBe(1);expect(received.stderr).toContain('Conflicting');
+  expect(existsSync(join(f.local.workspace,'pi'))).toBe(false);
+  expect(f.native(f.local,'pi')).toHaveLength(0);expect(f.native(f.local,'claude')).toHaveLength(0);
 });
 
 test('SSH pull honors an explicit receiving DSH web profile without changing the default desktop profile',()=>{

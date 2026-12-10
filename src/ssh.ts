@@ -1,4 +1,4 @@
-import {harnessCatalog,harnessHome,harnessHomes,registeredHarnesses,requireReceiver} from './harnesses/catalog.ts';
+import {harnessCatalog,harnessHome,requireReceiver} from './harnesses/catalog.ts';
 import {capsuleHome,resumeCommand,shellWord} from './cli-paths.ts';
 import {desktopRestore} from './desktop-restore.ts';
 import {hostLocation} from './host-locations.ts';
@@ -8,10 +8,9 @@ import {DatabaseSync} from './sqlite.ts';
 import {writeAtomic} from './integration-files.ts';
 import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {accessSync,chmodSync,constants,existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,realpathSync,statSync} from 'node:fs';
-import {homedir} from 'node:os';
+import {chmodSync,existsSync,lstatSync,mkdirSync,readFileSync,readdirSync} from 'node:fs';
 import {isIP} from 'node:net';
-import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
+import {basename,dirname,isAbsolute,join} from 'node:path';
 import type {Readable, Writable} from 'node:stream';
 import {countField, FrameReader, hashField, readObject, type WriteBytes, writeFrame, writeObject} from './binary-frames.ts';
 import {assertDistributionRef, hasVerified, hasVerifiedGraph, incomingStore, publishIncoming, verifiedGraph} from './distribution.ts';
@@ -20,6 +19,7 @@ import {Store} from './store.ts';
 import type {Harness} from './types.ts';
 import {dshProfile,importReceipt,selectDshProfile,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
 import {indexCodexSession,type CodexIndexReceipt} from './codex-index.ts';
+import {physicalPath as physical,receivingProject} from './receiving-project.ts';
 
 const PROTOCOL = 'capsule/ssh/1';
 const LEGACY_PROTOCOL = 'agent-go/ssh/1';
@@ -104,20 +104,8 @@ function validateOptions(raw: unknown): SSHOptions {
   return options;
 }
 
-function physical(path:string):string {
-  try{return realpathSync(path);}catch{
-    const absolute=resolve(path),parent=dirname(absolute);
-    return parent===absolute?absolute:join(physical(parent),basename(absolute));
-  }
-}
 function nativeProject(store:Store,options:SSHOptions){
-  const requested=options.into!,entry=lstatSync(requested,{throwIfNoEntry:false}),existing=!!entry;
-  if(existing&&!statSync(requested).isDirectory())throw new Error('Native SSH destination must be a project directory');
-  const project=existing?realpathSync(requested):resolve(realpathSync(dirname(requested)),basename(requested));
-  accessSync(existing?project:dirname(project),constants.R_OK|constants.W_OK|constants.X_OK);
-  const home=process.env.HOME??homedir();
-  const protectedRoots=[store.root,capsuleHome(),join(home,'.gemini'),...registeredHarnesses.flatMap(host=>harnessHomes(host,process.env,home))].map(physical);
-  if(protectedRoots.some(root=>inside(root,project)||inside(project,root)))throw new Error('Choose a destination project separate from receiving profiles and the Capsule store');
+  const {project,existing}=receivingProject(options.into!,store.root);
   if(!existing&&options.loadOptions?.onConflict)throw new Error('A conflict policy applies to an existing destination project');
   return {project,existing};
 }

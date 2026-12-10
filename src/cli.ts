@@ -38,6 +38,7 @@ import {preflightExternal} from './external-services.ts';
 import type {WorkspaceMode} from './workspace-mode.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
+import {receivingProject as inspectReceivingProject} from './receiving-project.ts';
 
 
 let jsonErrors = process.argv.slice(2).includes('--json');
@@ -114,7 +115,8 @@ try {
     if(target)requireReceiver(target);
     const to=optional('to');
     const isStoreTransfer=command==='eject'||command==='migrate';
-    if(to && (!isStoreTransfer || !target && !values.from && isHarness(to)))requireReceiver(to);
+    if(isStoreTransfer&&!values.from&&isHarness(to)&&target&&target!==to)throw new Error('Conflicting --to and --target harness names');
+    if(to && (!isStoreTransfer || !values.from && isHarness(to)))requireReceiver(to);
   }
   if (values.pick && values['strict-single']) throw new Error('Select either --pick or --strict-single');
   if ((values.pick || values['strict-single']) && (optional('session') || !['save','pack','migrate','eject','sync','grab'].includes(command))) {
@@ -275,10 +277,14 @@ try {
   const restore=(id:string,target:Harness|undefined,legacyDirectory:string,boundWorkspace?:string)=>{
     if(values['isolated-state'])return load(store,id,legacyDirectory,target,loadOptions);
     const handoff=command==='eject'||command==='migrate';
+    const into=optional('into'),destination=handoff&&into?inspectReceivingProject(into,store.root):undefined;
+    if(destination?.existing)return desktopRestore(store,id,target,destination.project,undefined,true,
+      {...loadOptions,attach:destination.project,onConflict:'skip-workspace'}).then(result=>({...result,workspaceScope:'history-only' as const}));
     const receivingProject=boundWorkspace??(handoff&&!here&&!optional('workspace')?store.image(store.resolve(id)).cwd:project());
-    if(handoff&&!optional('into')&&!statSync(receivingProject,{throwIfNoEntry:false})?.isDirectory())
+    if(handoff&&!into&&!statSync(receivingProject,{throwIfNoEntry:false})?.isDirectory())
       throw new Error('The source project is unavailable. Use --here to receive in the current project, or --into NEW_PROJECT.');
-    return desktopRestore(store,id,target,receivingProject,optional('into'),here||handoff,loadOptions);
+    return desktopRestore(store,id,target,receivingProject,destination?.project??into,here||handoff,loadOptions)
+      .then(result=>({...result,...(handoff?{workspaceScope:into?'workspace' as const:'history-only' as const}:{})}));
   };
   let result: unknown;
   switch (command) {
@@ -470,15 +476,16 @@ try {
     }
     case 'eject':
     case 'migrate': {
-      const quickTarget = !values.target && !values.from && isHarness(optional('to'))
+      const quickTarget = !values.from && isHarness(optional('to'))
         ? harness('to')
-        : (!values.to && !values.into && !values.from && isHarness(optional('target')) ? harness('target') : undefined);
+        : (!values.to && !values.from && isHarness(optional('target')) ? harness('target') : undefined);
       if (quickTarget) {
         if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
+        const receiving=values.into&&!values['isolated-state']?inspectReceivingProject(required('into'),store.root):undefined;
         let id=argument, boundWorkspace:string|undefined;
         if (!id) {
           const options=await capture();
-          if (!values.into && !values['isolated-state']) {
+          if ((!values.into||receiving?.existing) && !values['isolated-state']) {
             boundWorkspace=options.workspace;
             options.localHandoff=true;
             options.statCache=false;

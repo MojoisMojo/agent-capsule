@@ -15,7 +15,7 @@ capsule eject [IMAGE] [--isolated-state] [--json] --to ${restorableHarnesses.joi
 capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target ${restorableHarnesses.join('|')}] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
 capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--include-ephemeral] [--strict-symlinks]
 capsule load IMAGE [--to ${restorableHarnesses.join('|')}] [--into DIR] [--dsh-profile desktop|web]
-capsule migrate [IMAGE] --to ${restorableHarnesses.join('|')} [--into NEW_PROJECT] [--isolated-state]
+capsule migrate [IMAGE] --to ${restorableHarnesses.join('|')} [--into PROJECT] [--isolated-state]
 capsule migrate --harness HARNESS --to HARNESS (--all | --last N) [--workspace PROJECT] [--into EXISTING_PROJECT] [--dry-run] [--json]
 capsule migrate --resume MANIFEST [--retry-failed] [--dry-run] [--json]
 capsule plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR] [--include-ephemeral] [--strict-symlinks]
@@ -68,6 +68,7 @@ export function helpText(command?:string, all=false):string {
     '  cap migrate --harness codex --to pi --all --dry-run','',
     zh?'同机默认接到原工程；批量 --into 选择其他已有工程。':'Local migrations use the source project; batch --into selects another existing project.',
     zh?'批量迁移包含历史和技能，业务文件留在原处。':'Batch migration moves history and skills. Business files stay in place.','',
+    zh?'单条 --into：已有工程保留业务文件，新工程恢复所选文件。':'Single --into: existing projects keep their files; new projects receive the selected workspace.','',
     '  cap migrate --pick --ref handoff --to ssh://user@host/absolute/store --target pi --into /absolute/project',
     '  cap migrate handoff --from ssh://user@host/absolute/store --target codex --into /absolute/project','',
     zh?'SSH 使用接收机器的客户端配置；已有工程的业务文件会保留。':'SSH uses the receiving client profile; existing project business files are preserved.',
