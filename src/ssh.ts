@@ -1,15 +1,25 @@
-import {requireReceiver} from './harnesses/catalog.ts';
-import {resumeCommand} from './cli-paths.ts';
+import {harnessCatalog,harnessHome,harnessHomes,registeredHarnesses,requireReceiver} from './harnesses/catalog.ts';
+import {capsuleHome,resumeCommand,shellWord} from './cli-paths.ts';
+import {desktopRestore} from './desktop-restore.ts';
+import {hostLocation} from './host-locations.ts';
+import {inside} from './paths.ts';
 import {withStoreActivity} from './store-activity.ts';
+import {DatabaseSync} from './sqlite.ts';
+import {writeAtomic} from './integration-files.ts';
 import {spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {accessSync,chmodSync,constants,existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,realpathSync,statSync} from 'node:fs';
+import {homedir} from 'node:os';
 import {isIP} from 'node:net';
-import {isAbsolute, join} from 'node:path';
+import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
 import type {Readable, Writable} from 'node:stream';
 import {countField, FrameReader, hashField, readObject, type WriteBytes, writeFrame, writeObject} from './binary-frames.ts';
 import {assertDistributionRef, hasVerified, hasVerifiedGraph, incomingStore, publishIncoming, verifiedGraph} from './distribution.ts';
 import {load, type LoadOptions} from './image.ts';
 import {Store} from './store.ts';
 import type {Harness} from './types.ts';
+import {importReceipt,selectDshProfile,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
+import {indexCodexSession,type CodexIndexReceipt} from './codex-index.ts';
 
 const PROTOCOL = 'capsule/ssh/1';
 const LEGACY_PROTOCOL = 'agent-go/ssh/1';
@@ -21,15 +31,21 @@ export interface SSHOptions {
   expected?: string | null;
   into?: string;
   target?: Harness;
+  /** Publish into the receiving host's own native profile. Requires an explicit project. */
+  native?: boolean;
   loadOptions?: LoadOptions;
 }
-interface TransferResult {
+export interface TransferResult {
   image: string;
   protocol: string;
   transferredBytes: number;
   transferredObjects: number;
   reachableObjects: number;
-  restored?: {image:string; harness:Harness; workspace:string; session:string; sessionId:string; resources?:string; resume?:string; recovery:string};
+  restored?: {image:string; harness:Harness; workspace:string; session:string; sessionId:string; resources?:string; resume?:string; recovery:string;
+    native?:true;status?:'ready'|'prepared'|'queued'|'pending';home?:string;requestedProject?:string;projectCreated?:boolean;
+    workspaceScope?:'history-only'|'workspace'|'unchanged';workspaceMode?:string;reused?:boolean;
+    launcher?:{available:boolean;binary?:string;app?:string;message?:string};
+    registration?:DshReceipt;registrationReceipt?:string;codexIndex?:CodexIndexReceipt;sshResume?:string};
 }
 
 function pathField(value: unknown): string {
@@ -61,15 +77,148 @@ function validateOptions(raw: unknown): SSHOptions {
   }
   if (options.into !== undefined) pathField(options.into);
   if (options.target !== undefined)requireReceiver(options.target);
+  if (options.native !== undefined && typeof options.native !== 'boolean') throw new Error('Native SSH mode must be a boolean');
+  if (options.native && !options.into) throw new Error('Native SSH migration requires an explicit destination project');
   if (options.loadOptions !== undefined) {
     const arg = options.loadOptions;
     if (!arg || typeof arg !== 'object' || Array.isArray(arg)
       || (arg.rewriteBuiltins !== undefined && typeof arg.rewriteBuiltins !== 'boolean')
-      || (arg.availableTargetTools !== undefined && (!Array.isArray(arg.availableTargetTools) || !arg.availableTargetTools.every(s => typeof s === 'string')))) {
+      || (arg.availableTargetTools !== undefined && (!Array.isArray(arg.availableTargetTools) || !arg.availableTargetTools.every(s => typeof s === 'string')))
+      || (arg.onConflict !== undefined && !['fail','backup','skip-workspace'].includes(arg.onConflict))) {
       throw new Error('Invalid remote load options');
     }
   }
+  if(options.native){
+    if(Object.keys(options).some(key=>!['ref','expected','into','target','native','loadOptions'].includes(key))||
+      Object.keys(options.loadOptions??{}).some(key=>!['rewriteBuiltins','availableTargetTools','onConflict'].includes(key)))
+      throw new Error('Native SSH uses the receiving host profile; only conversion and conflict options can be forwarded');
+    const {ref,expected,into,target,native,loadOptions}=options;
+    return {ref,expected,into,target,native,loadOptions};
+  }
   return options;
+}
+
+function physical(path:string):string {
+  try{return realpathSync(path);}catch{
+    const absolute=resolve(path),parent=dirname(absolute);
+    return parent===absolute?absolute:join(physical(parent),basename(absolute));
+  }
+}
+function nativeProject(store:Store,options:SSHOptions){
+  const requested=options.into!,entry=lstatSync(requested,{throwIfNoEntry:false}),existing=!!entry;
+  if(existing&&!statSync(requested).isDirectory())throw new Error('Native SSH destination must be a project directory');
+  const project=existing?realpathSync(requested):resolve(realpathSync(dirname(requested)),basename(requested));
+  accessSync(existing?project:dirname(project),constants.R_OK|constants.W_OK|constants.X_OK);
+  const home=process.env.HOME??homedir();
+  const protectedRoots=[store.root,capsuleHome(),join(home,'.gemini'),...registeredHarnesses.flatMap(host=>harnessHomes(host,process.env,home))].map(physical);
+  if(protectedRoots.some(root=>inside(root,project)||inside(project,root)))throw new Error('Choose a destination project separate from receiving profiles and the Capsule store');
+  if(!existing&&options.loadOptions?.onConflict)throw new Error('A conflict policy applies to an existing destination project');
+  return {project,existing};
+}
+
+type NativeRecovery=Pick<Awaited<ReturnType<typeof desktopRestore>>,'image'|'directory'|'harness'|'workspace'|'session'|'sessionId'|'resources'> & {
+  codexHome?:string;claudeHome?:string;registration?:DshReceipt;registrationReceipt?:string;codexIndex?:CodexIndexReceipt;
+};
+type NativeDestination=ReturnType<typeof nativeProject>;
+interface NativeSSHRecord {
+  version:1;image:string;host:Harness;home:string;profile?:DshProfile;project:string;
+  recoveryPrefix:string;conversion:string;phase:'publishing'|'complete'|'failed'|'needs-review';recovery?:NativeRecovery;error?:string;
+}
+function nativeResult(store:Store,image:string,options:SSHOptions,destination:NativeDestination,recovery:NativeRecovery,reused=false):NonNullable<TransferResult['restored']> {
+  const host=recovery.harness;
+  const registration='registration' in recovery?recovery.registration:undefined;
+  if(registration?.status==='failed')throw new Error('Receiving DSH registration failed: '+(registration.error??'unknown error'));
+  if(host==='dsh'&&!['registered','queued'].includes(registration?.status??''))throw new Error('Receiving DSH has not confirmed its registration state');
+  const codexIndex='codexIndex' in recovery?recovery.codexIndex as CodexIndexReceipt|undefined:undefined;
+  const location=hostLocation(host),available=!!(location.binary||location.app);
+  const status=registration?.status==='queued'?'queued':host==='codex'&&codexIndex?.status!=='indexed'?'pending':registration?.status==='registered'||available?'ready':'prepared';
+  return {image,harness:recovery.harness,workspace:recovery.workspace,session:recovery.session,sessionId:recovery.sessionId,resources:recovery.resources,
+    resume:resumeCommand(recovery,image,store.root),recovery:join(recovery.directory,'recovery.json'),native:true,status,home:physical(harnessHome(host)),
+    requestedProject:options.into,projectCreated:!reused&&!destination.existing,workspaceScope:reused?'unchanged':destination.existing?'history-only':'workspace',workspaceMode:store.image(image).workspaceMode??'full',reused,
+    launcher:{available,binary:location.binary,app:location.app,...(!available?{message:host==='dsh'?'Open the receiving DeepSeek Harness interface and its Capsule plugin to continue.':harnessCatalog[host].displayName+' launcher was not found on the receiving host. The conversation is prepared; install the client to continue.'}:{})},
+    ...(registration?{registration}:{}),...('registrationReceipt' in recovery?{registrationReceipt:recovery.registrationReceipt}:{}),...(codexIndex?{codexIndex}:{})};
+}
+
+function writeNativeRecord(file:string,record:NativeSSHRecord){writeAtomic(file,JSON.stringify(record,null,2)+'\n');chmodSync(file,0o600);}
+function assertNativeRecovery(record:NativeSSHRecord,recovery:NativeRecovery){
+  if(recovery.image!==record.image||recovery.harness!==record.host||recovery.workspace!==record.project||typeof recovery.session!=='string'||typeof recovery.sessionId!=='string')throw new Error('Native SSH recovery does not match its image and destination');
+  const registration='registration' in recovery?recovery.registration:undefined;
+  if(record.host==='dsh'&&registration&&((registration.profile??'desktop')!==record.profile||registration.sessionId!==recovery.sessionId||registration.workspace!==record.project))throw new Error('Native SSH recovery does not match its receiving DSH profile');
+}
+function nativeRecoveryPublished(record:NativeSSHRecord,recovery:NativeRecovery):boolean {
+  assertNativeRecovery(record,recovery);
+  if(record.host==='dsh')return 'registration' in recovery&&!!recovery.registration&&['registered','queued'].includes(recovery.registration.status);
+  return inside(record.home,physical(recovery.session))&&lstatSync(recovery.session,{throwIfNoEntry:false})?.isFile()===true;
+}
+function interruptedNativeRecovery(record:NativeSSHRecord):NativeRecovery|undefined {
+  const root=dirname(record.recoveryPrefix);if(!existsSync(root))return;
+  const matches:NativeRecovery[]=[];
+  for(const entry of readdirSync(root,{withFileTypes:true})){
+    if(!entry.isDirectory()||!entry.name.startsWith(basename(record.recoveryPrefix)))continue;
+    const file=join(root,entry.name,'recovery.json');if(!lstatSync(file,{throwIfNoEntry:false})?.isFile())continue;
+    try{
+      const recovery=JSON.parse(readFileSync(file,'utf8')) as NativeRecovery;
+      if(recovery.harness===record.host&&recovery.workspace===record.project&&nativeRecoveryPublished(record,recovery))matches.push(recovery);
+    }catch{/* Uncertain receipts never authorize another publication. */}
+  }
+  return matches.length===1?matches[0]:undefined;
+}
+async function refreshNativeRecovery(record:NativeSSHRecord):Promise<NativeRecovery>{
+  let recovery=record.recovery!;assertNativeRecovery(record,recovery);
+  if(record.host==='dsh'){
+    const file='registrationReceipt' in recovery?recovery.registrationReceipt:undefined;
+    if(typeof file==='string'){
+      if(!inside(record.home,physical(file)))throw new Error('Native SSH registration receipt escaped its receiving profile');
+      const registration=await importReceipt(join(dirname(dirname(file)),'pending',recovery.sessionId),recovery.sessionId,record.project,{wait:false});
+      if(registration.profile!==record.profile||registration.status==='failed')throw new Error('Receiving DSH registration needs review before retrying');
+      recovery={...recovery,...(registration.session?{session:registration.session}:{}),registration};
+    }
+  }else{
+    if(!nativeRecoveryPublished(record,recovery))throw new Error('The receiving native session is missing or moved; it will not be replaced automatically');
+    const index='codexIndex' in recovery?recovery.codexIndex as CodexIndexReceipt|undefined:undefined;
+    if(record.host==='codex'&&index?.status!=='indexed')recovery={...recovery,codexIndex:await indexCodexSession(record.home,recovery.sessionId,record.project)};
+  }
+  assertNativeRecovery(record,recovery);return recovery;
+}
+async function restoreNative(store:Store,image:string,options:SSHOptions,destination:NativeDestination):Promise<NonNullable<TransferResult['restored']>> {
+  const host=options.target??store.image(image).harness;requireReceiver(host);
+  const home=physical(harnessHome(host)),profile=host==='dsh'?selectDshProfile(home):undefined;
+  // New/existing is deliberately absent: a successful first import creates the
+  // project, while an ordinary retry must keep the original native identity.
+  const key=createHash('sha256').update(JSON.stringify([image,host,home,profile,destination.project])).digest('hex');
+  const conversion=JSON.stringify([options.loadOptions?.rewriteBuiltins!==false,options.loadOptions?.availableTargetTools?[...new Set(options.loadOptions.availableTargetTools)].sort():null,options.loadOptions?.onConflict??'skip-workspace']);
+  const root=join(capsuleHome(),'ssh-native');mkdirSync(root,{recursive:true,mode:0o700});
+  const file=join(root,key+'.json'),lock=join(root,key+'.sqlite'),db=new DatabaseSync(lock);chmodSync(lock,0o600);
+  try{
+    try{db.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE');}catch{throw new Error('Native SSH migration to this destination is already running; retry after it finishes');}
+    let record:NativeSSHRecord|undefined;
+    if(existsSync(file)){
+      try{record=JSON.parse(readFileSync(file,'utf8'));}catch{throw new Error('Native SSH migration record is unreadable; review '+file+' before retrying');}
+      if(record?.version!==1||record.image!==image||record.host!==host||record.home!==home||record.profile!==profile||record.project!==destination.project||
+        typeof record.recoveryPrefix!=='string'||physical(record.recoveryPrefix)!==physical(join(capsuleHome(),'restores',image+'-')))throw new Error('Native SSH migration record does not match this destination');
+      if(record.phase!=='failed'&&record.conversion!==conversion)throw new Error('This image was already received with different conversion options; choose a new destination project to prepare another conversation');
+      if(record.phase==='needs-review')throw new Error('Native SSH publication needs review before retrying: '+file);
+      if(record.phase==='publishing'){
+        record.recovery=interruptedNativeRecovery(record);
+        if(!record.recovery){record.phase='needs-review';writeNativeRecord(file,record);throw new Error('Native SSH publication was interrupted; review '+file+' before retrying');}
+        record.phase='complete';
+      }
+      if(record.phase==='complete'){
+        try{record.recovery=await refreshNativeRecovery(record);}catch(error){record.phase='needs-review';record.error=String(error);writeNativeRecord(file,record);throw error;}
+        writeNativeRecord(file,record);return nativeResult(store,image,options,destination,record.recovery,true);
+      }
+      if(record.phase!=='failed')throw new Error('Unknown native SSH migration state');
+    }
+    record={version:1,image,host,home,profile,project:destination.project,recoveryPrefix:join(capsuleHome(),'restores',image+'-'),conversion,phase:'publishing'};
+    writeNativeRecord(file,record);
+    let recovery:NativeRecovery;
+    try{
+      recovery=await desktopRestore(store,image,host,destination.existing?destination.project:dirname(destination.project),destination.existing?undefined:destination.project,true,
+        {...options.loadOptions,...(destination.existing?{attach:destination.project,onConflict:options.loadOptions?.onConflict??'skip-workspace'}:{}),dshProfile:profile,waitForDshReceipt:false});
+    }catch(error){record.phase=host==='dsh'?'needs-review':'failed';record.error=String(error);writeNativeRecord(file,record);throw error;}
+    assertNativeRecovery(record,recovery);const result=nativeResult(store,image,options,destination,recovery);
+    record.recovery=recovery;record.phase='complete';writeNativeRecord(file,record);return result;
+  }finally{db.close();}
 }
 
 function hashList(value: unknown, limit: number) {
@@ -129,6 +278,7 @@ async function receiveGraph(target: Store, options: SSHOptions, reader: FrameRea
 }
 
 async function receiveGraphActive(target: Store, options: SSHOptions, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
+  const destination=options.native?nativeProject(target,options):undefined;
   const expected = options.expected !== undefined ? options.expected : options.ref ? target.readRef(options.ref) : undefined;
   const imageFrame = await reader.frame('image');
   const image = hashField(imageFrame.image);
@@ -182,7 +332,8 @@ async function receiveGraphActive(target: Store, options: SSHOptions, reader: Fr
   if (base && verifiedGraph(target,base).has(image)) offered.delete(image);
   const published = publishIncoming(target, image, options.ref, expected, {base,offered,count});
   const result: TransferResult = {...published, protocol:imageFrame.protocol === PROTOCOL ? PROTOCOL : LEGACY_PROTOCOL, transferredObjects, transferredBytes};
-  if (options.into) {
+  if(destination)result.restored=await restoreNative(target,image,options,destination);
+  else if (options.into) {
     const recovery = load(target, image, options.into, options.target, options.loadOptions);
     const {workspace, session, sessionId, harness, resources} = recovery;
     result.restored = {image, workspace, session, sessionId, harness, resources, resume:resumeCommand(recovery,image,target.root), recovery:join(options.into, 'recovery.json')};
@@ -221,7 +372,7 @@ export async function serveSSHStdio(input: Readable = process.stdin, output: Wri
 
 async function transferSSH(direction: 'push'|'pull', store: Store, uri: string, selector: string, options: SSHOptions) {
   const endpoint = parseEndpoint(uri);
-  validateOptions(options);
+  options=validateOptions(options);
   const override = process.env.CAPSULE_SSH_REMOTE_BIN ?? process.env.AGENT_GO_SSH_REMOTE_BIN;
   // OpenSSH sends its remote command through the login shell. Only the trusted
   // binary name appears here. No store, ref, or output path is interpolated.
@@ -251,6 +402,12 @@ async function transferSSH(direction: 'push'|'pull', store: Store, uri: string, 
     child.stdin.end();
     await reader.end();
     if (await closed !== 0) throw new Error('SSH transport exited unsuccessfully');
+    if(options.native){
+      if(result.restored?.native!==true||!['ready','prepared','queued','pending'].includes(result.restored.status??''))
+        throw new Error('The SSH receiver returned only an isolated restore. Update Capsule on the receiving host before requesting native migration.');
+      if(direction==='push'&&result.restored.resume&&result.restored.harness!=='dsh')
+        result.restored.sshResume=['ssh','-t',...(endpoint.port?['-p',endpoint.port]:[]),...(endpoint.user?['-l',endpoint.user]:[]),'--',endpoint.host,result.restored.resume].map(shellWord).join(' ');
+    }
     return {...result,wire:{sentBytes:written,receivedBytes:reader.receivedBytes,
       controlBytes:written+reader.receivedBytes-result.transferredBytes}};
   } catch (error) {
@@ -274,7 +431,14 @@ export function pullSSH(target: Store, uri: string, imageOrRef: string, options:
 export async function nativeSSHTransfer(store: Store, image: string, endpoint: string, into?: string, target?: Harness, loadOptions?: LoadOptions) {
   if (!endpoint.startsWith('ssh://')) throw new Error('Use an ssh:// endpoint or a local store directory');
   const ref = /^[a-f0-9]{64}$/.test(image) ? undefined : image;
-  const receipt = await syncSSH(store,endpoint,image,{ref,into,target,loadOptions});
+  // A native host can report only its source tools. The receiving host chooses
+  // its own roster, homes and profiles; no source activation state crosses SSH.
+  const conversion:LoadOptions={...(loadOptions?.rewriteBuiltins!==undefined?{rewriteBuiltins:loadOptions.rewriteBuiltins}:{}),
+    ...(loadOptions?.onConflict?{onConflict:loadOptions.onConflict}:{})};
+  const receipt = await syncSSH(store,endpoint,image,{ref,into,target,native:!!into,loadOptions:conversion});
   const transfer = `Synced ${receipt.image}\nTransferred ${receipt.transferredObjects} objects (${receipt.transferredBytes} bytes)`;
-  return receipt.restored ? `${transfer}\nTarget ${receipt.restored.harness}\nRemote workspace ${receipt.restored.workspace}\nRemote session ${receipt.restored.session}${receipt.restored.resume?'\n'+receipt.restored.resume:''}` : transfer;
+  if(!receipt.restored)return transfer;
+  const restored=receipt.restored,command=restored.sshResume??restored.resume;
+  return `${transfer}\nTarget ${restored.harness}\nNative status: ${restored.status}\nRemote workspace ${restored.workspace}\nRemote session ${restored.session}`+
+    (restored.launcher?.message?'\n'+restored.launcher.message:'')+(restored.codexIndex?.message?'\n'+restored.codexIndex.message:'')+(command?'\n'+command:'');
 }
