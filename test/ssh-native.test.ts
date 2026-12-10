@@ -118,6 +118,28 @@ test('native SSH resumes a lost completion record through its image-bound receiv
   }finally{f.close();}
 },30000);
 
+test('native SSH retry keeps a missing receiving project review-only without recreating it or publishing again',()=>{
+  for(const existing of [true,false]){
+    const f=fixture();
+    try{
+      const project=existing?f.peer.project:join(f.root,'new-receiving-project');
+      const spec={action:'push',store:f.local.store,endpoint:f.endpoint,selector:f.image,options:{native:true,target:'pi',into:project}};
+      const first=f.invoke(f.local,spec);expect(first.code,first.stderr).toBe(0);
+      const session=first.result.restored.session,original=readFileSync(session),native=f.native(f.peer,'pi');
+      rmSync(project,{recursive:true});
+      for(let attempt=0;attempt<2;attempt++){
+        const retried=f.invoke(f.local,spec);
+        expect(retried.code).not.toBe(0);expect(retried.result).toBeUndefined();expect(retried.stderr).toContain('review');
+        if(attempt===0)expect(retried.stderr).toContain('receiving project is missing');
+        expect(existsSync(project)).toBe(false);expect(f.native(f.peer,'pi')).toEqual(native);expect(readFileSync(session)).toEqual(original);
+      }
+      const ledgerRoot=join(f.peer.env.CAPSULE_HOME,'ssh-native');
+      const record=JSON.parse(readFileSync(join(ledgerRoot,readdirSync(ledgerRoot).find(name=>name.endsWith('.json'))!),'utf8'));
+      expect(record.phase).toBe('needs-review');expect(record.recovery.session).toBe(session);
+    }finally{f.close();}
+  }
+},30000);
+
 test('an interrupted SSH publication with an unreadable receiver recovery remains review-only across retries',()=>{
   const f=fixture();
   try{

@@ -159,6 +159,8 @@ function interruptedNativeRecovery(record:NativeSSHRecord):NativeRecovery|undefi
 }
 async function refreshNativeRecovery(record:NativeSSHRecord):Promise<NativeRecovery>{
   let recovery=record.recovery!;assertNativeRecovery(record,recovery);
+  if(!lstatSync(record.project,{throwIfNoEntry:false})?.isDirectory())
+    throw new Error('The receiving project is missing or moved; review the existing native import before retrying. The project will not be recreated automatically.');
   if(record.host==='dsh'){
     const file='registrationReceipt' in recovery?recovery.registrationReceipt:undefined;
     if(typeof file==='string'){
