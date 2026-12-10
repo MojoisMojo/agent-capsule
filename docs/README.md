@@ -2,6 +2,7 @@
 
 | Question | Reference |
 | --- | --- |
+| What are the current migration priorities and sync boundaries? | [Four-harness migration priorities](MIGRATION-PRIORITIES.md) |
 | What bytes and objects make up a portable `.capsule`? | [Capsule image format v1](CAPSULE-IMAGE-V1.md) |
 | What does each harness store, and which parts reach the next request? | [Session formats and image fidelity](session-formats/README.md) |
 | How are historical calls rewritten for a different receiver? | [Built-in tool dialects](BUILTIN-TOOL-DIALECTS.md) |
