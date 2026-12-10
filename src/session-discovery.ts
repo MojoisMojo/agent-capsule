@@ -15,6 +15,8 @@ export interface DiscoveredSession {
   completedAtMs: number;
   id: string;
   version?: string;
+  /** Client-provided conversation title; never substituted for transcript text. */
+  title?: string;
   firstMessage?: string;
   lastMessage?: string;
   skipped?: string;
@@ -108,13 +110,13 @@ function remember(row:DiscoveredSession,seen:Set<string>){
 
 /** Read newest candidates first and stop decoding histories when the chat list is full. */
 export async function recentSessions(exclude?:{harness:Harness;id:string},limit=12,
-  scope?:{workspace:string;excludeHarness:Harness}):Promise<DiscoveredSession[]> {
+  scope?:{workspace:string;excludeHarness:Harness},options:{includeSkipped?:boolean}={}):Promise<DiscoveredSession[]> {
   const related=scope?worktreeRoots(scope.workspace):new Set<string>();
   const files:{harness:Harness;file:string;modified:number}[]=[];
   for(const harness of registeredHarnesses){
     if(harness===scope?.excludeHarness)continue;
     try {
-      for (const file of nativeSessionFiles(harness, process.env, process.env.HOME ?? homedir())) {
+      for (const file of nativeSessionFiles(harness, process.env, process.env.HOME ?? homedir(),!!options.includeSkipped)) {
         const info = statSync(file, {throwIfNoEntry: false});
         if (info?.isFile()) files.push({harness, file, modified: info.mtimeMs});
       }
@@ -134,7 +136,7 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
       if(['EIO','EMFILE','ENFILE'].includes((error as NodeJS.ErrnoException).code??''))throw error;
       continue; // A missing, malformed or unreadable file cannot be selected.
     }
-    if(!session || session.skipped || harness===exclude?.harness && session.id===exclude.id)continue;
+    if(!session || session.skipped&&!options.includeSkipped || harness===exclude?.harness && session.id===exclude.id)continue;
     if(!remember(session,seen))continue;
     result.push(session);
     if(result.length>=limit)break;
@@ -166,6 +168,6 @@ export function sessionList(rows:DiscoveredSession[]):string {
   return rows.map((row,i)=>[
     '['+(i+1)+'] '+row.harness+' '+(row.version??'unknown version')+'  '+age(row.updatedAtMs??row.completedAtMs)+'  '+row.id,
     '   '+(row.skipped?'skipped ('+row.skipped+')':'ready')+'  '+'['+row.association+': '+row.workspace+']',
-    '   '+(row.firstMessage??'—')+(row.lastMessage&&row.lastMessage!==row.firstMessage?' → '+row.lastMessage:''),
+    '   '+(row.title??row.firstMessage??'—')+(row.lastMessage&&row.lastMessage!==row.firstMessage?' → '+row.lastMessage:''),
   ].map(line=>line.replace(/[\p{Cc}\p{Cf}]/gu,' ')).join('\n')).join('\n');
 }

@@ -1,0 +1,164 @@
+import {afterEach,expect,test} from 'bun:test';
+import {appendFileSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {captureCodexSpool,codexId,codexRecord,validateCodexRow,CODEX_VERSION} from '../src/codex-rollout.ts';
+import {inspectNativeLog} from '../src/harnesses/native-discovery.ts';
+import {rowsFromFile} from '../src/session-io.ts';
+import type {RecordValue} from '../src/types.ts';
+
+const roots:string[]=[];
+afterEach(()=>{for(const root of roots.splice(0))rmSync(root,{recursive:true,force:true});});
+const response=(p:RecordValue)=>codexRecord('response_item',p);
+const event=(type:string)=>codexRecord('event_msg',{type});
+const text=(value:string)=>({type:'message',role:'user',content:[{type:'input_text',text:value}]});
+const call=response({type:'custom_tool_call',call_id:'historical',name:'fixture_tool',input:'fixture'});
+const output=response({type:'custom_tool_call_output',call_id:'historical',output:'fixture result'});
+const checkpoint=(fields:Record<string,unknown>={})=>codexRecord('compacted',{message:'',replacement_history:[text('Current checkpoint')],window_number:2,
+  resume_metadata:{previous_turn_settings:{model:'checkpoint-model'}},...fields} as RecordValue);
+function source(items:RecordValue[],header:RecordValue={}){
+  const root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'codex-boundary-'));roots.push(root);
+  const file=join(root,'rollout.jsonl'),out=join(root,'spool');mkdirSync(out);
+  const rows=[codexRecord('session_meta',{id:codexId('boundary'),cwd:root,originator:'codex_exec',timestamp:new Date(0).toISOString(),
+    cli_version:CODEX_VERSION,...header}),...items];
+  // Noncanonical whitespace and multibyte text must not move the chosen boundary.
+  writeFileSync(file,rows.map(row=>' '+JSON.stringify(row)+' \n').join(''));
+  return {root,file,out,rows,capture:()=>captureCodexSpool(file,out),
+    discover:()=>inspectNativeLog('codex',file,root,new Set([root]),true)};
+}
+
+test('newest complete checkpoint covers historical duplicate outputs in capture and discovery',async()=>{
+  const fixture=source([event('task_started'),response(text('Historical 中文')),call,output,output,
+    checkpoint(),response(text('Current suffix')),event('task_complete')]);
+  const data=fixture.capture();
+  expect([...rowsFromFile(data.nativePath)]).toEqual(fixture.rows);
+  expect([...rowsFromFile(data.messagesPath)].map(row=>row.content[0].text)).toEqual(['Current checkpoint','Current suffix']);
+  expect(await fixture.discover()).toMatchObject({id:codexId('boundary'),completedAtMs:expect.any(Number)});
+  expect((await fixture.discover())?.skipped).toBeUndefined();
+});
+
+test('checkpoint and suffix retain strict paired-tool validation',async()=>{
+  for(const items of [
+    [checkpoint({replacement_history:[{type:'custom_tool_call_output',call_id:'orphan',output:'bad'}]})],
+    [checkpoint(),response({type:'custom_tool_call_output',call_id:'orphan',output:'bad'})],
+  ]){
+    const fixture=source([event('task_started'),...items,event('task_complete')]);
+    expect(fixture.capture).toThrow('CODEX_UNPAIRED_OUTPUT');
+    expect((await fixture.discover())?.skipped).toContain('CODEX_UNPAIRED_OUTPUT');
+  }
+});
+
+test('covered history still validates tool arguments and message structure',async()=>{
+  for(const [item,error] of [
+    [{type:'function_call',call_id:'bad',name:'fixture_tool',arguments:'{'},'CODEX_MALFORMED_ARGUMENTS'],
+    [{type:'message',role:'user',content:[{type:'unknown_content'}]},'CODEX_UNKNOWN_CONTENT'],
+    [{type:'custom_tool_call_output',call_id:'covered',output:5},'CODEX_INVALID_OUTPUT'],
+  ] as [RecordValue,string][]){
+    const fixture=source([event('task_started'),response(item),checkpoint(),event('task_complete')]);
+    expect(fixture.capture).toThrow(error);
+    expect((await fixture.discover())?.skipped).toContain(error);
+  }
+});
+
+test('only covered native named observations may omit a paired call id',async()=>{
+  const observation={type:'function_call_output',id:'observation_fixture',name:'notifications',namespace:'fixture',output:'Historical context',
+    internal_chat_message_metadata_passthrough:{turn_id:'earlier_turn',create_time:1}};
+  const covered=source([event('task_started'),response(observation),checkpoint(),event('task_complete')]);
+  expect(()=>covered.capture()).not.toThrow();
+  expect((await covered.discover())?.skipped).toBeUndefined();
+  for(const fields of [{name:4},{namespace:4},{output:5},{replacement_history:[]},{internal_chat_message_metadata_passthrough:'bad'}] as RecordValue[]){
+    const invalid=source([response({...observation,...fields}),checkpoint()]);
+    expect(invalid.capture).toThrow();
+  }
+  for(const items of [[checkpoint(),response(observation)],[checkpoint({replacement_history:[observation]})]]){
+    const current=source(items);
+    expect(current.capture).toThrow('CODEX_INVALID_FIELD call_id');
+    expect((await current.discover())?.skipped).toContain('CODEX_INVALID_FIELD call_id');
+  }
+});
+
+test('newest incomplete checkpoint cannot fall back to an older complete checkpoint',async()=>{
+  for(const fields of [{window_number:undefined},{resume_metadata:undefined},{replacement_history:undefined,message:'Readable legacy summary'}]){
+    const fixture=source([event('task_started'),call,output,output,checkpoint(),checkpoint(fields),event('task_complete')]);
+    expect(fixture.capture).toThrow('CODEX_UNPAIRED_OUTPUT');
+    expect((await fixture.discover())?.skipped).toContain('CODEX_UNPAIRED_OUTPUT');
+  }
+  const paginated=source([event('task_started'),call,output,output,checkpoint({resume_metadata:undefined}),event('task_complete')],{history_mode:'paginated'});
+  expect(()=>paginated.capture()).not.toThrow();
+  expect((await paginated.discover())?.skipped).toBeUndefined();
+});
+
+test('checkpoint preserves companion metadata and model settings with suffix precedence',()=>{
+  const companions={replacement_history_metadata:[{history_sequence:12,client_authored:false}],guardian_history:[],
+    retained_context:{verified_answers:[],incomplete:false},mcp_resource_origins:{fixture:[]},
+    resume_metadata:{previous_turn_settings:{model:'checkpoint-model',effort:'high'},dynamic_tools:{thread_id:codexId('boundary'),tools:[{name:'fixture_dynamic'}]}}};
+  const fixture=source([codexRecord('turn_context',{model:'old-model',effort:'low'}),checkpoint(companions)]);
+  const captured=fixture.capture();
+  expect([...rowsFromFile(captured.nativePath)].at(-1)?.payload).toEqual(checkpoint(companions).payload);
+  expect(JSON.parse(readFileSync(captured.modelPath,'utf8'))).toMatchObject({modelId:'checkpoint-model',effort:'high'});
+  expect(JSON.parse(readFileSync(captured.headerPath,'utf8')).agentGoToolDialect.custom).toContain('fixture_dynamic');
+  const later=source([checkpoint(companions),codexRecord('turn_context',{model:'new-model',effort:'medium'})]).capture();
+  expect(JSON.parse(readFileSync(later.modelPath,'utf8'))).toMatchObject({modelId:'new-model',effort:'medium'});
+  expect(()=>source([checkpoint({...companions,replacement_history_metadata:[]})]).capture()).toThrow('CODEX_INVALID_COMPACTION');
+});
+
+test('a checkpoint does not close an active turn or forgive an unmatched completion',async()=>{
+  for(const items of [[event('task_started'),checkpoint()],[checkpoint(),event('task_complete')]]){
+    const fixture=source(items);
+    if(items[0].type==='event_msg')expect(fixture.capture).toThrow('CODEX_UNFLUSHED_TURN');
+    expect((await fixture.discover())?.skipped).toBeDefined();
+  }
+});
+
+const usage={input_tokens:10,cached_input_tokens:2,cache_write_input_tokens:0,output_tokens:3,reasoning_output_tokens:1,total_tokens:13};
+const telemetry={type:'raw_response_completed',response_id:'response_fixture',token_usage:usage,usage_metadata:null,
+  guardian:{parent_turn_id:'turn_fixture',model:'fixture-model',incomplete_error:false}};
+test('raw response completion accepts only the official usage telemetry contract',async()=>{
+  const fixture=source([event('task_started'),codexRecord('event_msg',telemetry),event('task_complete')]);
+  const data=fixture.capture();
+  expect([...rowsFromFile(data.nativePath)]).toEqual(fixture.rows);
+  expect([...rowsFromFile(data.messagesPath)]).toEqual([]);
+  expect((await fixture.discover())?.skipped).toBeUndefined();
+  expect(()=>validateCodexRow(codexRecord('event_msg',{type:'raw_response_completed',response_id:'old_fixture',token_usage:null,usage_metadata:null}),false)).not.toThrow();
+  for(const fields of [{response_id:4},{token_usage:{...usage,total_tokens:'13'}},{guardian:{...telemetry.guardian,incomplete_error:'false'}},
+    {replacement_history:[]},{output:'hidden conversation'},{usage_metadata:{message:'hidden conversation'}}] as RecordValue[]){
+    expect(()=>validateCodexRow(codexRecord('event_msg',{...telemetry,...fields}),false)).toThrow('CODEX_UNSUPPORTED_EVENT');
+  }
+});
+
+test('Codex discovery reads the latest valid native title without adding it to messages',async()=>{
+  const fixture=source([event('task_started'),response(text('Conversation body')),event('task_complete')]);
+  const home=join(fixture.root,'codex'),directory=join(home,'sessions','2000','01','01');mkdirSync(directory,{recursive:true});
+  const file=join(directory,'rollout.jsonl');writeFileSync(file,fixture.rows.map(row=>JSON.stringify(row)+'\n').join(''));
+  const index=join(home,'session_index.jsonl');
+  const title=(thread_name:unknown,updated_at='2000-01-01T00:00:00Z')=>JSON.stringify({id:codexId('boundary'),thread_name,updated_at})+'\n';
+  writeFileSync(index,title('Original title')+title('Latest native title')+title(5)+title('Invalid timestamp','broken')+'{"id":');
+  const discovered=await inspectNativeLog('codex',file,fixture.root,new Set([fixture.root]),true);
+  expect(discovered).toMatchObject({title:'Latest native title',firstMessage:'Conversation body'});
+  expect(discovered?.skipped).toBeUndefined();
+  const captured=fixture.capture();
+  expect(readFileSync(captured.messagesPath,'utf8')).not.toContain('Latest native title');
+  writeFileSync(index,title('Only first row').trimEnd());
+  expect((await inspectNativeLog('codex',file,fixture.root,new Set([fixture.root]),true))?.title).toBe('Only first row');
+});
+
+test('unreliable reverse scans preserve identified skipped sessions and strict forward replay',async()=>{
+  for(const [tail,error] of [['broken\n','malformed JSON record'],['{"type":','incomplete trailing record']]){
+    const fixture=source([event('task_started'),checkpoint(),event('task_complete')]);
+    appendFileSync(fixture.file,tail);
+    const discovered=await fixture.discover();
+    expect(discovered).toMatchObject({id:codexId('boundary'),workspace:fixture.root});
+    expect(discovered?.skipped).toContain(error);
+    expect(fixture.capture).toThrow();
+  }
+  const strict=source([event('task_started'),call,output,output,checkpoint(),event('task_complete')]);
+  appendFileSync(strict.file,'broken\n');
+  expect(strict.capture).toThrow('CODEX_UNPAIRED_OUTPUT');
+  expect((await strict.discover())?.skipped).toContain('CODEX_UNPAIRED_OUTPUT');
+});
+
+test('invalid newest checkpoint metadata remains an identified discovery rejection',async()=>{
+  const invalid=source([event('task_started'),checkpoint(),checkpoint({replacement_history_metadata:[]}),event('task_complete')]);
+  expect(invalid.capture).toThrow('CODEX_INVALID_COMPACTION');
+  expect(await invalid.discover()).toMatchObject({id:codexId('boundary'),skipped:expect.stringContaining('CODEX_INVALID_COMPACTION')});
+});
