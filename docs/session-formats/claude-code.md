@@ -2,8 +2,8 @@
 
 | Version and provenance | Value |
 | --- | --- |
-| Spec Revision | 1.0.0 |
-| Last Verified Date | 2026-12-08 |
+| Spec Revision | 1.0.1 |
+| Last Verified Date | 2026-12-10 |
 | Analyzed Harness Version | `2.1.332` · official Claude Code CLI and in-chat skill · project JSONL and Messages request archive |
 | Verification Status | Partial / Preview |
 | Capsule Adapter Entrypoints | [Checkpoint reader](../../src/claude-checkpoint.ts) · [Request archive](../../src/claude-transcript.ts) · [Discovery](../../src/harnesses/claude/adapter.ts) · [Projector](../../src/claude-import.ts) · [Dialect](../../src/dialect-stream.ts) · [Restore](../../src/desktop-restore.ts) |
@@ -21,6 +21,8 @@ Native rows have several independent identities. A graph node has `uuid,parentUu
 ```
 
 `api-request-shape` binds system and tool arrays. `api-request-blob` addresses effective messages by digest. `api-request` references a base request, retained prefix, suffix and request shape. `attachment` is a chain node. Other observed rows include `queue-operation`, `atis-latch`, `cost-state`, `mode`, `tools-used`, `last-prompt` and `custom-title`. Capsule verifies archive references and recomputes hashes after sanctioned path replacements.
+
+Claude `2.1.341` also emits standalone `api-request-route` metadata with exactly `type,sessionId,provider,credential`. The admitted `(provider,credential)` classifications are `(unrecorded,unrecorded)` and `(customEndpoint,token)`; `credential` is a category label. These records carry no request body or ancestry, remain in the native archive, and are audited as peripheral metadata outside the portable prompt. Extra fields, ancestry links and other classification pairs are rejected. The request archive can also carry a `system` message containing plain text or `text` blocks with only `type,text` fields. Preserve its `system` role in the view without adding it to human history; other roles, block types and extra semantic fields remain unsupported.
 
 ## 3. Turn lifecycle and serialization
 
@@ -63,4 +65,5 @@ The official 2.1.332 replay exercised native continuation, next-request construc
 | --- | --- | --- |
 | `2.0.9` | Synthetic transcript-only compatibility fixture | Structural checkpoint validation with a smaller provable context |
 | `2.1.332` | Native request archive and grouped streamed blocks | Next-request equality checked in the official CLI with a loopback provider |
+| `2.1.341` | Routing classifications and text-only system request context | Exact route schemas and system text schemas; native retention and peripheral audit |
 | Other valid producer versions | Record grammar may evolve within a project | Validate each row. Preserve recognized peripheral metadata and reject ambiguous semantic boundaries |

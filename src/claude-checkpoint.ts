@@ -18,6 +18,15 @@ function record(value:unknown): value is RecordValue {
 function fail(reason:string): never {throw new Error('Invalid or unsupported Claude checkpoint: '+reason);}
 
 export function claudePeripheralKind(row:RecordValue):string|undefined {
+  // Claude 2.1.341 records these standalone route classifications without
+  // request bodies or ancestry. Admit only the observed field/enum pairs;
+  // additions that could carry conversation or history still fail closed.
+  if(row.type==='api-request-route'){
+    const known=row.provider==='unrecorded' && row.credential==='unrecorded' ||
+      row.provider==='customEndpoint' && row.credential==='token';
+    return known && Object.keys(row).every(key=>['type','sessionId','provider','credential'].includes(key))
+      ? row.type : undefined;
+  }
   if(auxiliary.has(String(row.type)) || ['user','assistant','attachment'].includes(String(row.type)))return;
   const kind=row.type==='system'?row.subtype:row.type;
   if(row.cwd!==undefined && (typeof row.cwd!=='string' || !isAbsolute(row.cwd)))return;
@@ -102,6 +111,14 @@ export class ClaudeRateLimitBoundary {
 
 export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string>, emit:(r:RecordValue)=>void) {
   const role=wire.role;
+  if(role==='system'){
+    const parts=typeof wire.content==='string' ? [{type:'text',text:wire.content}] : wire.content;
+    if(Object.keys(wire).some(key=>!['role','content'].includes(key)) || !Array.isArray(parts) ||
+      parts.some(block=>!record(block) || block.type!=='text' || typeof block.text!=='string' ||
+        Object.keys(block).some(key=>!['type','text'].includes(key))))fail('system wire context must contain only text');
+    emit({role:'system',content:parts,timestamp:0});
+    return;
+  }
   if (role!=='user' && role!=='assistant') fail('wire role');
   const parts=typeof wire.content==='string' ? [{type:'text',text:wire.content}] : wire.content;
   if (!Array.isArray(parts)) fail('message content');
