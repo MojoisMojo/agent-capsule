@@ -76,18 +76,25 @@ function metricEvent(p:RecordValue):boolean {
 }
 
 // Ignore declarations only when they carry no conversation or history operation.
+function customToolFormat(value:unknown):boolean {
+  if(!record(value))return false;
+  if(value.type==='text')return Object.keys(value).every(key=>key==='type');
+  return value.type==='grammar' && ['lark','regex'].includes(String(value.syntax)) &&
+    typeof value.definition==='string' && Object.keys(value).every(key=>['type','syntax','definition'].includes(key));
+}
 function toolDeclaration(value:unknown):boolean {
   if(typeof value==='string')return /^[a-zA-Z_][a-zA-Z0-9_.-]{0,127}$/.test(value);
   if(!record(value))return false;
   // Codex accepts flat or nested function declarations. Schema keys (including
   // arbitrary user-supplied property names) live only under parameters.
-  const {name,type,description,parameters,input_schema,strict,defer_loading,namespace,...rest}=value;
+  const {name,type,description,parameters,input_schema,strict,defer_loading,namespace,format,...rest}=value;
   if(type==='function' && name===undefined && record(rest.function) && Object.keys(value).every(k=>k==='type'||k==='function'))
     return toolDeclaration(rest.function);
   return typeof name==='string' && !!name && (type===undefined || ['function','custom'].includes(String(type))) &&
     (description===undefined || typeof description==='string') &&
     (parameters===undefined || record(parameters)) && (input_schema===undefined || record(input_schema)) &&
     (strict===undefined || typeof strict==='boolean') && (defer_loading===undefined || typeof defer_loading==='boolean') &&
+    (format===undefined || type==='custom' && customToolFormat(format)) &&
     (namespace===undefined || typeof namespace==='string') && peripheralMetadata('declaration',rest);
 }
 
