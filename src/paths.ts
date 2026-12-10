@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve, sep, dirname, join } from 'node:path';
 import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import type { Json } from './types.ts';
+import {quotedPemMarker} from './pem-markers.ts';
 
 export function inside(root: string, path: string): boolean {
   const tail = relative(resolve(root), resolve(path));
@@ -101,13 +102,22 @@ export function relocate(value: Json, mappings: [string, string][]): Json {
 }
 
 export function scrubText(text: string): { text: string; count: number } {
-  let count = 0;
-  const clean = text.replace(/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}\b|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi, () => {
-    count++;
-    return '[REDACTED]';
-  });
-  if (/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/i.test(clean)) throw new Error('Unterminated private key cannot be safely captured');
-  return { text: clean, count };
+  const start=/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}\b|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi;
+  const ending=/-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----/gi;
+  let count=0,cursor=0,clean='';
+  for(let match=start.exec(text);match;match=start.exec(text)){
+    let end=match.index+match[0].length;
+    if(match[0].startsWith('-----')){
+      if(quotedPemMarker(text,match.index,match[0].length))continue;
+      ending.lastIndex=end;
+      const last=ending.exec(text);
+      if(!last)throw new Error('Unterminated private key cannot be safely captured');
+      end=last.index+last[0].length;
+    }
+    clean+=text.slice(cursor,match.index)+'[REDACTED]';count++;
+    cursor=end;start.lastIndex=end;
+  }
+  return {text:clean+text.slice(cursor),count};
 }
 
 export function scrubJson(value: Json): { value: Json; count: number } {
