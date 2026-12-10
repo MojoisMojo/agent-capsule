@@ -70,6 +70,9 @@ test('a nested project discovers its completed rollout, saves to a private store
     const relay = output('migrate',saved.ref,'--to','pi');
     expect(relay.resume).toContain('pi --session '+shellWord(relay.restored.session));
     expect(existsSync(relay.restored.session)).toBe(true);
+    expect(relay.resume).toContain('PI_CODING_AGENT_DIR='+shellWord(relay.restored.piHome));
+    const isolated=output('load',saved.ref,'--to','pi','--isolated-state');
+    expect(isolated.piHome).toBeUndefined();expect(isolated.resume).not.toContain('PI_CODING_AGENT_DIR=');
     const check = output('doctor');
     expect(check.store.valid).toBe(true);
     expect(check.sandbox.boundaryTested).toBe(false);

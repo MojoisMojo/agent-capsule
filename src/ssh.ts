@@ -111,7 +111,7 @@ function nativeProject(store:Store,options:SSHOptions){
 }
 
 type NativeRecovery=Pick<Awaited<ReturnType<typeof desktopRestore>>,'image'|'directory'|'harness'|'workspace'|'session'|'sessionId'|'resources'> & {
-  codexHome?:string;claudeHome?:string;registration?:DshReceipt;registrationReceipt?:string;codexIndex?:CodexIndexReceipt;
+  codexHome?:string;claudeHome?:string;piHome?:string;registration?:DshReceipt;registrationReceipt?:string;codexIndex?:CodexIndexReceipt;
 };
 type NativeDestination=ReturnType<typeof nativeProject>;
 interface NativeSSHRecord {
@@ -127,7 +127,7 @@ function nativeResult(store:Store,image:string,options:SSHOptions,destination:Na
   const location=hostLocation(host),available=!!(location.binary||location.app);
   const status=registration?.status==='queued'?'queued':host==='codex'&&codexIndex?.status!=='indexed'?'pending':registration?.status==='registered'||available?'ready':'prepared';
   return {image,harness:recovery.harness,workspace:recovery.workspace,session:recovery.session,sessionId:recovery.sessionId,resources:recovery.resources,
-    resume:resumeCommand(recovery,image,store.root),recovery:join(recovery.directory,'recovery.json'),native:true,status,home:physical(harnessHome(host)),
+    resume:resumeCommand({...recovery,...(host==='pi'?{piHome:harnessHome(host)}:{})},image,store.root),recovery:join(recovery.directory,'recovery.json'),native:true,status,home:physical(harnessHome(host)),
     requestedProject:options.into,projectCreated:!reused&&!destination.existing,workspaceScope:reused?'unchanged':destination.existing?'history-only':'workspace',workspaceMode:store.image(image).workspaceMode??'full',reused,
     launcher:{available,binary:location.binary,app:location.app,...(!available?{message:host==='dsh'?'Open the receiving DeepSeek Harness interface and its Capsule plugin to continue.':harnessCatalog[host].displayName+' launcher was not found on the receiving host. The conversation is prepared; install the client to continue.'}:{})},
     ...(registration?{registration}:{}),...('registrationReceipt' in recovery?{registrationReceipt:recovery.registrationReceipt}:{}),...(codexIndex?{codexIndex}:{})};

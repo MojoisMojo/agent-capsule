@@ -49,7 +49,7 @@ export function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
 }
 
-type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string; registration?:{status:string;error?:string;profile?:string};registrationReceipt?:string;attachReceipt?:unknown };
+type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string; piHome?:string; registration?:{status:string;error?:string;profile?:string};registrationReceipt?:string;attachReceipt?:unknown };
 
 // DSH activates imported files through the installed /cap (/capsule or /go) command in the receiving host.
 export function resumeCommand(result: Restored, image: string, store: string): string {
@@ -67,7 +67,8 @@ export function resumeCommand(result: Restored, image: string, store: string): s
     if (!result.codexHome) throw new Error('Missing isolated CODEX_HOME in recovery');
     return 'cd ' + shellWord(result.workspace) + ' && CODEX_HOME=' + shellWord(result.codexHome) + ' codex resume ' + shellWord(result.sessionId);
   }
-  if (result.harness === 'pi') return 'cd ' + shellWord(result.workspace) + ' && pi --session ' + shellWord(result.session);
+  if (result.harness === 'pi') return 'cd ' + shellWord(result.workspace) + ' && ' +
+    (result.piHome?'PI_CODING_AGENT_DIR='+shellWord(result.piHome)+' ':'')+'pi --session ' + shellWord(result.session);
   // DSH's command parser supports double quotes and backslash escapes, without shell expansion.
   const quote = (value: string) => '"' + value.replace(/["\\]/g, '\\$&') + '"';
   if (result.attachReceipt) return '/cap open ' + image + ' --attach ' + quote(result.workspace) + ' --on-conflict skip-workspace --store ' + quote(store);

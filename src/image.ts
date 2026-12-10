@@ -650,6 +650,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     ...(image.externalServices?.length ? {externalServices:image.externalServices} : {}),
     ...(harness==='claude'?{claudeHome:desktop?.home ?? join(into,'state','claude'),resumeArgv:['claude','--resume',sessionId]}:{}),
     ...(harness==='codex'?{codexHome:desktop?.home ?? join(into,'state','codex'),resumeArgv:['codex','resume',sessionId],codexDependencies:[] as CodexRestoredDependency[]}:{}),
+    ...(harness==='pi'&&desktop?{piHome:desktop.home}:{}),
     session: sessionPath, sessionId, model, mappings, changes, redactions: image.redactions, notes: image.notes,
     ...(handoff ? {handoff,source:{harness:image.harness,image:id,store:store.root,cwd:image.cwd,
       archive:join(into,'source-native.jsonl'),...(image.leafId?{selectedLeaf:image.leafId}:{})}} : {}),

@@ -373,7 +373,7 @@ async function openCapsule(ui:Prompts,cwd:string,providedInput?:string){
   ui.outro(chinese()?'完成。':'Done.',{output:process.stderr});
 }
 
-type Recovery=Pick<ReturnType<typeof load>,'harness'|'workspace'|'session'|'sessionId'|'codexHome'|'claudeHome'> & {
+type Recovery=Pick<ReturnType<typeof load>,'harness'|'workspace'|'session'|'sessionId'|'codexHome'|'claudeHome'|'piHome'> & {
   registration?:{status:string};registrationReceipt?:string;codexIndex?:{status:string};attachReceipt?:unknown;
 };
 async function finish(ui:Prompts,recovery:Recovery,image:string,store:Store,title?:string){
@@ -408,7 +408,7 @@ async function finish(ui:Prompts,recovery:Recovery,image:string,store:Store,titl
     if(action==='open'&&program){
       const env={...process.env};
       let args:string[];
-      if(recovery.harness==='pi')args=['--session',recovery.session];
+      if(recovery.harness==='pi'){if(recovery.piHome)env.PI_CODING_AGENT_DIR=recovery.piHome;args=['--session',recovery.session];}
       else if(recovery.harness==='codex'){env.CODEX_HOME=recovery.codexHome;args=['resume',recovery.sessionId];}
       else {env.CLAUDE_CONFIG_DIR=recovery.claudeHome;args=['--resume',recovery.sessionId];}
       await openClient(program,args,recovery.workspace,env,'Could not open the destination client.');

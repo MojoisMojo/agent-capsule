@@ -207,7 +207,7 @@ test('SSH completion opens the exact remote command without shell splitting or a
       {wait:'Migrate this conversation over SSH',keys:'\r'},{wait:sshNext,keys:control(2)}]);
     expect(result.code,result.transcript).toBe(0);expect(result.transcript).toContain('Open over SSH');
     expect(peer.native()).toHaveLength(1);
-    expect(JSON.parse(readFileSync(peer.opened,'utf8'))).toEqual(['-t','--','peer','cd '+shellWord(peer.project)+' && pi --session '+shellWord(peer.native()[0])]);
+    expect(JSON.parse(readFileSync(peer.opened,'utf8'))).toEqual(['-t','--','peer','cd '+shellWord(peer.project)+' && PI_CODING_AGENT_DIR='+shellWord(peer.env.PI_CODING_AGENT_DIR)+' pi --session '+shellWord(peer.native()[0])]);
     expect(readFileSync(peer.calls,'utf8').trim().split('\n')).toHaveLength(2);
     expect(readFileSync(source.file)).toEqual(before);expect(existsSync(source.never)).toBe(false);
   }finally{f.close();}
@@ -225,7 +225,7 @@ test('SSH completion copies the printed continuation command with the full remot
     expect(existsSync(peer.opened)).toBe(false);expect(readFileSync(peer.calls,'utf8').trim().split('\n')).toHaveLength(1);
     const opened=spawnSync('/bin/sh',['-c',copied],{env:f.env,encoding:'utf8'});
     expect(opened.status,opened.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(peer.opened,'utf8'))[3]).toBe('cd '+shellWord(peer.project)+' && pi --session '+shellWord(peer.native()[0]));
+    expect(JSON.parse(readFileSync(peer.opened,'utf8'))[3]).toBe('cd '+shellWord(peer.project)+' && PI_CODING_AGENT_DIR='+shellWord(peer.env.PI_CODING_AGENT_DIR)+' pi --session '+shellWord(peer.native()[0]));
   }finally{f.close();}
 },25000);
 
@@ -367,7 +367,7 @@ test('arrow keys preserve the chosen snapshot and directly launch Pi with its co
     const transcript=readFileSync(launch.args[1],'utf8');
     expect(transcript).toContain('Review synthetic Beta evidence.');
     expect(transcript).not.toContain('Review synthetic Alpha evidence.');
-    expect(result.transcript).toContain('cd '+shellWord(f.project)+' && pi --session '+shellWord(launch.args[1])+'\n');
+    expect(result.transcript).toContain('cd '+shellWord(f.project)+' && PI_CODING_AGENT_DIR='+shellWord(f.env.PI_CODING_AGENT_DIR)+' pi --session '+shellWord(launch.args[1])+'\n');
     expect(launch.args[1]).toMatch(/\.jsonl$/);
     expect(result.transcript).not.toContain(projectQuestion);
   }finally{f.close();}
@@ -430,7 +430,7 @@ test('the clipboard receives a shell-quoted command with the full destination se
     expect(result.code,result.transcript).toBe(0);
     const [session]=[...nativeSessionFiles('pi',f.env,f.home)];
     expect(session).toBeDefined();
-    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && pi --session '+shellWord(session));
+    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && PI_CODING_AGENT_DIR='+shellWord(f.env.PI_CODING_AGENT_DIR)+' pi --session '+shellWord(session));
   }finally{f.close();}
 },25000);
 
@@ -508,7 +508,7 @@ test('opening a discovered capsule reaches the same copy and launch completion p
     expect(result.code,result.transcript).toBe(0);
     expect(result.transcript).toContain('Try the paper reviewer workflow');
     const [session]=[...nativeSessionFiles('pi',f.env,f.home)];
-    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && pi --session '+shellWord(session));
+    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && PI_CODING_AGENT_DIR='+shellWord(f.env.PI_CODING_AGENT_DIR)+' pi --session '+shellWord(session));
   }finally{f.close();}
 },25000);
 
@@ -551,7 +551,7 @@ test('a pasted public URL uses the existing import branch and yields a complete 
       {wait:'Import into this project:',keys:'\r'},{wait:'Next step',keys:'\x1b[B\r'}],['open'],archive);
     expect(result.code,result.transcript).toBe(0);
     const [session]=[...nativeSessionFiles('pi',f.env,f.home)];
-    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && pi --session '+shellWord(session));
+    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && PI_CODING_AGENT_DIR='+shellWord(f.env.PI_CODING_AGENT_DIR)+' pi --session '+shellWord(session));
   }finally{f.close();}
 },25000);
 
@@ -918,7 +918,7 @@ test('one short load URL command imports through HTTP and copies the full contin
     expect(result.transcript).not.toContain('Choose a capsule');
     expect(result.transcript).not.toContain('File path or HTTP(S) URL');
     const [session]=[...nativeSessionFiles('pi',f.env,f.home)];
-    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && pi --session '+shellWord(session));
+    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && PI_CODING_AGENT_DIR='+shellWord(f.env.PI_CODING_AGENT_DIR)+' pi --session '+shellWord(session));
   }finally{f.close();}
 },25000);
 

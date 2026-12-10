@@ -73,6 +73,39 @@ test('native SSH push binds a new project and publishes into the receiving host 
   }finally{f.close();}
 },30000);
 
+test('a native Pi continuation command keeps its receiving profile in a different login shell',()=>{
+  const f=fixture();
+  try{
+    f.peer.env.PI_CODING_AGENT_DIR=join(f.root,"peer's Pi profile");
+    mkdirSync(f.peer.env.PI_CODING_AGENT_DIR);
+    writeFileSync(join(f.peer.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({owner:'peer'}));
+    writeFileSync(f.peerEnv,JSON.stringify(f.peer.env));
+    const pushed=f.invoke(f.local,{action:'push',store:f.local.store,endpoint:f.endpoint,selector:f.image,
+      options:{native:true,target:'pi',into:f.peer.project}});
+    expect(pushed.code,pushed.stderr).toBe(0);
+    const observed=join(f.root,'opened-profile.txt'),other=join(f.root,'another-login-profile');
+    writeFileSync(join(f.bin,'pi'),'#!/bin/sh\nprintf "%s" "$PI_CODING_AGENT_DIR" > "$CAPSULE_TEST_OPENED_PROFILE"\n',{mode:0o755});
+    const opened=spawnSync('/bin/sh',['-c',pushed.result.restored.resume],{env:{...f.peer.env,
+      PI_CODING_AGENT_DIR:other,CAPSULE_TEST_OPENED_PROFILE:observed},encoding:'utf8'});
+    expect(opened.status,opened.stderr).toBe(0);
+    expect(readFileSync(observed,'utf8')).toBe(f.peer.env.PI_CODING_AGENT_DIR);
+    // Older native receipts have no piHome. Retrying must keep the same receiver.
+    const receipt=JSON.parse(readFileSync(pushed.result.restored.recovery,'utf8'));delete receipt.piHome;
+    writeFileSync(pushed.result.restored.recovery,JSON.stringify(receipt));
+    const ledgerRoot=join(f.peer.env.CAPSULE_HOME,'ssh-native');
+    const ledger=join(ledgerRoot,readdirSync(ledgerRoot).find(name=>name.endsWith('.json'))!);
+    const record=JSON.parse(readFileSync(ledger,'utf8'));delete record.recovery.piHome;writeFileSync(ledger,JSON.stringify(record));
+    const retried=f.invoke(f.local,{action:'push',store:f.local.store,endpoint:f.endpoint,selector:f.image,
+      options:{native:true,target:'pi',into:f.peer.project}});
+    expect(retried.code,retried.stderr).toBe(0);expect(retried.result.restored.reused).toBe(true);
+    const resumed=spawnSync('/bin/sh',['-c',retried.result.restored.resume],{env:{...f.peer.env,
+      PI_CODING_AGENT_DIR:other,CAPSULE_TEST_OPENED_PROFILE:observed},encoding:'utf8'});
+    expect(resumed.status,resumed.stderr).toBe(0);expect(readFileSync(observed,'utf8')).toBe(f.peer.env.PI_CODING_AGENT_DIR);
+    expect(JSON.parse(readFileSync(join(f.peer.env.PI_CODING_AGENT_DIR,'settings.json'),'utf8')).owner).toBe('peer');
+    expect(f.native(f.peer,'pi')).toHaveLength(1);
+  }finally{f.close();}
+},30000);
+
 test('native SSH resumes a lost completion record through its image-bound receiver recovery without publishing again',()=>{
   const f=fixture();
   try{
