@@ -28,5 +28,5 @@ export function welcomeText(card:ReturnType<typeof welcome>) {
     '  cap recent           List recent conversations',
     '  cap grab 1 --to dsh  Open item 1 from cap recent in DeepSeek Harness',
     '  cap eject --to codex Open the current conversation in Codex',
-    '  cap --help           All commands and options'].join('\n');
+    '  cap --help           Quick help (all options: cap --help --all)'].join('\n');
 }

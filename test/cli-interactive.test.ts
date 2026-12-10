@@ -1,0 +1,171 @@
+import {expect,test} from 'bun:test';
+import {spawnSync} from 'node:child_process';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {shellWord} from '../src/cli-paths.ts';
+import {nativeSessionFiles} from '../src/session-discovery.ts';
+
+const cli=resolve(import.meta.dir,'../lib/cli.js');
+const probe=resolve(import.meta.dir,'cli-pty-probe.py');
+const node=process.env.CAPSULE_NODE24??process.env.AGENT_GO_NODE24??Bun.which('node')??process.execPath;
+const question='Which conversation would you like to continue?';
+const destination='Where would you like to continue?';
+type Step={wait:string;keys:string;appendPath?:string};
+
+function fixture(){
+  const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'capsule-terminal-')));
+  const home=join(root,'home'),project=join(root,"reviewer's project"),bin=join(root,'bin'),state=join(home,'.codex','sessions','2025','01','01');
+  for(const directory of [home,project,bin,state])mkdirSync(directory,{recursive:true});
+  const env={HOME:home,TMPDIR:root,PATH:bin+':'+process.env.PATH,LANG:'en_US.UTF-8',LC_ALL:'en_US.UTF-8',TERM:'xterm-256color',
+    CODEX_HOME:join(home,'.codex'),PI_CODING_AGENT_DIR:join(home,'.pi','agent'),DSH_HOME:join(home,'.dsh'),
+    CLAUDE_CONFIG_DIR:join(home,'.claude'),CAPSULE_ANTIGRAVITY_HOME:join(home,'.gemini','antigravity'),CAPSULE_HOME:join(root,'capsule-home'),
+    CAPSULE_TEST_LAUNCH:join(root,'launched.json'),CAPSULE_TEST_CLIPBOARD:join(root,'clipboard.txt'),GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'};
+  const git=spawnSync('git',['init','-q',project],{env,encoding:'utf8'});
+  if(git.status!==0)throw new Error(git.stderr);
+  writeFileSync(join(project,'AGENTS.md'),'Use only this synthetic project.\n');
+  const ids=['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'];
+  for(let index=0;index<2;index++){
+    const timestamp='2025-01-0'+(2-index)+'T00:00:00.000Z',text='Review synthetic '+(index?'Beta':'Alpha')+' evidence.';
+    const rows=[
+      {type:'session_meta',payload:{id:ids[index],timestamp,cwd:project,originator:'codex_exec',cli_version:'0.135.0',source:'exec'}},
+      {type:'event_msg',payload:{type:'task_started'}},
+      {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text}]}},
+      {type:'event_msg',payload:{type:'user_message',message:text,local_images:[]}},
+      {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Synthetic evidence checked.'}]}},
+      {type:'event_msg',payload:{type:'task_complete',last_agent_message:'Synthetic evidence checked.'}},
+    ];
+    writeFileSync(join(state,'rollout-'+index+'.jsonl'),rows.map(row=>JSON.stringify({timestamp,...row})).join('\n')+'\n');
+  }
+  writeFileSync(join(bin,'pi'),'#!/usr/bin/env python3\nimport json, os, sys\nwith open(os.environ["CAPSULE_TEST_LAUNCH"], "w") as f: json.dump({"args": sys.argv[1:], "cwd": os.getcwd()}, f)\n',{mode:0o755});
+  const clipboard='#!/usr/bin/env python3\nimport os, sys\nwith open(os.environ["CAPSULE_TEST_CLIPBOARD"], "w") as f: f.write(sys.stdin.read())\n';
+  for(const name of ['pbcopy','wl-copy','xclip'])writeFileSync(join(bin,name),clipboard,{mode:0o755});
+  const run=(steps:Step[],args:string[]=[],httpArchive?:string)=>{
+    const child=spawnSync('python3',[probe],{input:JSON.stringify({argv:[node,cli,...args],cwd:project,env,steps,httpArchive}),encoding:'utf8',timeout:20000});
+    if(child.status!==0)throw new Error(child.stderr||child.stdout);
+    return JSON.parse(child.stdout) as {code:number;transcript:string};
+  };
+  const unwritten=()=>{
+    expect(existsSync(env.CAPSULE_HOME)).toBe(false);
+    for(const name of ['.agentcapsule','.capsule','.agent-go'])expect(existsSync(join(home,name))).toBe(false);
+    expect(existsSync(env.PI_CODING_AGENT_DIR)).toBe(false);
+  };
+  return {root,home,project,env,ids,run,unwritten,close:()=>rmSync(root,{recursive:true,force:true})};
+}
+
+test('a bare terminal starts with conversations and cancellation never creates a store',()=>{
+  const f=fixture();
+  try{
+    const source=f.run([{wait:question,keys:'\x03'}]);
+    expect(source.code).toBe(0);
+    expect(source.transcript).toContain('Review synthetic Alpha evidence.');
+    expect(source.transcript).not.toContain('Choose a source');
+    for(const id of f.ids)expect(source.transcript).not.toContain(id);
+    f.unwritten();
+    const target=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\x03'}]);
+    expect(target.code).toBe(0);f.unwritten();
+    const declined=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},{wait:'Continue in this project with',keys:'n\r'}]);
+    expect(declined.code).toBe(0);f.unwritten();
+    const picker=f.run([{wait:question,keys:'\x03'}],['save','--pick']);
+    expect(picker.code).toBe(0);f.unwritten();
+    const json=f.run([],['--json']);
+    expect(json.code).toBe(0);expect(JSON.parse(json.transcript)).toHaveProperty('clients');f.unwritten();
+  }finally{f.close();}
+},30000);
+
+test('arrow keys preserve the chosen snapshot and directly launch Pi with its complete session path',()=>{
+  const f=fixture();
+  try{
+    const result=f.run([{wait:question,keys:'\x1b[B\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys:'\r'}]);
+    expect(result.code,result.transcript).toBe(0);
+    const launch=JSON.parse(readFileSync(f.env.CAPSULE_TEST_LAUNCH,'utf8'));
+    expect(launch.cwd).toBe(f.project);expect(launch.args[0]).toBe('--session');
+    const transcript=readFileSync(launch.args[1],'utf8');
+    expect(transcript).toContain('Review synthetic Beta evidence.');
+    expect(transcript).not.toContain('Review synthetic Alpha evidence.');
+    expect(result.transcript).toContain('cd '+shellWord(f.project)+' && pi --session '+shellWord(launch.args[1])+'\n');
+    expect(launch.args[1]).toMatch(/\.jsonl$/);
+  }finally{f.close();}
+},25000);
+
+test('the clipboard receives a shell-quoted command with the full destination session path',()=>{
+  const f=fixture();
+  try{
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys:'\x1b[B\r'}]);
+    expect(result.code,result.transcript).toBe(0);
+    const [session]=[...nativeSessionFiles('pi',f.env,f.home)];
+    expect(session).toBeDefined();
+    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && pi --session '+shellWord(session));
+  }finally{f.close();}
+},25000);
+
+test('saving from the menu confirms a suggested Desktop filename without typing a path',()=>{
+  const f=fixture();
+  try{
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\x1b[A\r'},
+      {wait:'Save location',keys:'\r'},{wait:'Save a private backup including project files',keys:'\r'}]);
+    expect(result.code,result.transcript).toBe(0);
+    const files=readdirSync(join(f.home,'Desktop'));
+    expect(files).toHaveLength(1);expect(files[0]).toMatch(/\.capsule$/);
+    expect(result.transcript).toContain('Private backup saved.');
+  }finally{f.close();}
+},25000);
+
+test('opening a discovered capsule reaches the same copy and launch completion page',()=>{
+  const f=fixture();
+  try{
+    const archive=join(f.project,'synthetic.capsule');
+    const saved=spawnSync(node,[cli,'save','--session',join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl'),
+      '--harness','codex','--workspace',f.project,'--workspace-mode','none','-o',archive,'--json'],{cwd:f.project,env:f.env,encoding:'utf8'});
+    expect(saved.status,saved.stderr).toBe(0);
+    const result=f.run([{wait:'Choose a capsule',keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Import into this project:',keys:'\r'},{wait:'Next step',keys:'\x1b[B\r'}],['open']);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript).toContain('Try the paper reviewer workflow');
+    const [session]=[...nativeSessionFiles('pi',f.env,f.home)];
+    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && pi --session '+shellWord(session));
+  }finally{f.close();}
+},25000);
+
+
+test('a source changed after selection is refused before any store or destination is created',()=>{
+  const f=fixture();
+  try{
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'\r',appendPath:join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl')}]);
+    expect(result.code).toBe(1);expect(result.transcript).toContain('Session changed');f.unwritten();
+  }finally{f.close();}
+},25000);
+
+test('a queued DSH import continues by title and never offers to copy prose as a command',()=>{
+  const f=fixture();
+  try{
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\x1b[B\r'},
+      {wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys:'\r'}]);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript).toContain('Queued. The DSH Capsule plugin');
+    expect(result.transcript).toContain('Review synthetic Alpha evidence.');
+    expect(result.transcript).toContain('Continue from the conversation list');
+    expect(result.transcript).not.toContain('Copy the continuation command');
+    expect(result.transcript).not.toContain('Copy this command');
+    expect(existsSync(f.env.CAPSULE_TEST_CLIPBOARD)).toBe(false);
+  }finally{f.close();}
+},25000);
+
+test('a pasted public URL uses the existing import branch and yields a complete continuation command',()=>{
+  const f=fixture();
+  try{
+    const archive=join(f.root,'synthetic.capsule');
+    const saved=spawnSync(node,[cli,'save','--session',join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl'),
+      '--harness','codex','--workspace',f.project,'--workspace-mode','none','-o',archive,'--json'],{cwd:f.project,env:f.env,encoding:'utf8'});
+    expect(saved.status,saved.stderr).toBe(0);
+    const result=f.run([{wait:'Choose a capsule',keys:'\x1b[B\r'},
+      {wait:'File path or HTTP(S) URL',keys:'{{capsule-url}}\r'},{wait:destination,keys:'\r'},
+      {wait:'Import into this project:',keys:'\r'},{wait:'Next step',keys:'\x1b[B\r'}],['open'],archive);
+    expect(result.code,result.transcript).toBe(0);
+    const [session]=[...nativeSessionFiles('pi',f.env,f.home)];
+    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && pi --session '+shellWord(session));
+  }finally{f.close();}
+},25000);

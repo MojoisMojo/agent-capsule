@@ -20,8 +20,16 @@ test('the welcome card is read-only and recent numbers name the displayed sessio
     expect(card.status).toBe(0);
     expect(card.stdout.trimEnd().split('\n').length).toBeLessThanOrEqual(10);
     expect(card.stdout).toContain('This project: Codex');
-    expect(existsSync(join(home,'.capsule'))).toBe(false);
-    expect(run('--help').stdout).toContain('capsule bundle unbundle');
+    for(const directory of ['.agentcapsule','.capsule','.agent-go'])expect(existsSync(join(home,directory))).toBe(false);
+    const help=run('--help').stdout;
+    expect(help.trimEnd().split('\n').length).toBeLessThanOrEqual(25);
+    expect(help).toContain('cap save');
+    expect(help).toContain('cap --help --all');
+    expect(run('--help','--all').stdout).toContain('capsule bundle unbundle');
+    const jsonCard=run('--json');
+    expect(jsonCard.status,jsonCard.stderr).toBe(0);
+    expect(JSON.parse(jsonCard.stdout)).toHaveProperty('clients');
+    for(const directory of ['.agentcapsule','.capsule','.agent-go'])expect(existsSync(join(home,directory))).toBe(false);
     const recent=run('recent','--json');
     expect(recent.status,recent.stderr).toBe(0);
     const imported=run('grab','1','--to','pi','--json');

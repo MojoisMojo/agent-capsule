@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import {isHarness,registeredHarnesses,requireReceiver,restorableHarnesses} from './harnesses/catalog.ts';
+import {isHarness,requireReceiver} from './harnesses/catalog.ts';
 import {grab,grabText,recentText} from './chat-pull.ts';
 import {setupCapsule, setupText} from './host-setup.ts';
 import {recentSessions} from './session-discovery.ts';
@@ -8,11 +8,12 @@ import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {desktopRestore} from './desktop-restore.ts';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
-import { createInterface } from 'node:readline/promises';
 import { resolveWorkspace, discoverSessions, sessionList, pickDiscovered, selectDiscovered, assertSessionUnchanged } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import {rememberCliRecent,cliRecentSelection} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
+import {helpText} from './cli-help.ts';
+import {runInteractive,selectSession} from './cli-interactive.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
 import { existsSync, statSync } from 'node:fs';
@@ -36,57 +37,6 @@ import type {WorkspaceMode} from './workspace-mode.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
 
-const help = `Capsule — deterministic session capsules for stateful AI agents
-
-capsule doctor [--store DIR] [--json]
-capsule sessions [--json] [--workspace DIR] [--harness ${registeredHarnesses.join('|')}]
-capsule recent [--json]
-capsule grab NUMBER|PROJECT|FILE.capsule --to HARNESS [--pick ID]
-capsule setup [--skills] [--dsh-desktop] [--pi] [--antigravity] [--json]
-capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
-capsule open [IMAGE|FILE.capsule] [--here | --in-place | --isolated-state] [--json] [--to ${restorableHarnesses.join('|')}] [--target ${restorableHarnesses.join('|')}] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
-capsule open IMAGE|FILE.capsule --to antigravity --attach PROJECT [--into SIDECAR] [--on-conflict fail|backup]
-capsule switch [IMAGE] --to ${restorableHarnesses.join('|')} [--here | --into DIR]
-capsule eject [IMAGE] [--isolated-state] [--json] --to ${restorableHarnesses.join('|')} [--into DIR] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
-capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target ${restorableHarnesses.join('|')}] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
-capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--include-ephemeral] [--strict-symlinks]
-capsule load IMAGE [--to ${restorableHarnesses.join('|')}] [--into DIR]
-capsule migrate [IMAGE] --to ${restorableHarnesses.join('|')} [--into DIR]
-capsule plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR] [--include-ephemeral] [--strict-symlinks]
-capsule save --harness ${registeredHarnesses.join('|')} [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
-capsule load IMAGE --store DIR --into DIR [--target ${restorableHarnesses.join('|')}] [--target-tools NAMES] [--no-tool-rewrite]
-capsule fork IMAGE [--store DIR] [--ref NAME]
-capsule serve [--store DIR] [--host 127.0.0.1] [--port 8787]
-capsule push IMAGE [--store DIR] --to HTTP_URL [--ref NAME] [--expected SHA|absent] [--public] [--deny-terms FILE]
-capsule pull IMAGE --from HTTP_URL [--store DIR] [--ref NAME] [--expected SHA|absent]
-capsule clone IMAGE --from HTTP_URL [--store DIR] --into DIR [--to ${restorableHarnesses.join('|')}] [--target ${restorableHarnesses.join('|')}] [--ref NAME]
-capsule bundle create IMAGE [--store DIR] -o FILE.capsule [--base IMAGE] [--public] [--deny-terms FILE]
-capsule bundle unbundle FILE.capsule [--store DIR] [--ref NAME] [--expected SHA|absent]
-capsule sync [IMAGE] [--store DIR] (--to STORE_OR_SSH_URI | --from SSH_URI) [--ref NAME] [--expected SHA|absent] [--verify-all | --no-stat-cache]
-capsule migrate IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target ${restorableHarnesses.join('|')}]
-capsule sync --harness ${registeredHarnesses.join('|')} [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
-capsule migrate --harness ${registeredHarnesses.join('|')} [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target ${restorableHarnesses.join('|')}]
-capsule distill IMAGE [--store DIR] [--ref NAME] [--workspace-mode skeleton|none|full] [--include PATH ...] [--leaf ID] [--turns 1,3-5] [--max-tool-output-bytes N] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE]
-capsule load IMAGE [--store DIR] --attach PROJECT [--into SIDECAR] [--to ${restorableHarnesses.join('|')}] [--target ${restorableHarnesses.join('|')}] [--on-conflict fail|backup|skip-workspace]
-capsule inspect IMAGE|FILE.capsule|FILE.agb [--store DIR]
-capsule diff LEFT RIGHT [--store DIR]
-capsule audit-share IMAGE|FILE.capsule|FILE.agb [--store DIR] [--deny-terms FILE]
-capsule preflight-external IMAGE [--store DIR] --bindings FILE
-capsule store gc [--store DIR] [--prune-incoming] [--dry-run]
-capsule rebuild --recovery FILE --sandbox
-capsule store fsck [--store DIR]
-capsule store unlock NAME [--store DIR] [--force-unknown]
-
-Run cap or capsule to start.
-Portable archives use .capsule (CAPSULE1 magic) and seamlessly read legacy .agb (AGB1) bundles.
-Registry credentials use CAPSULE_REGISTRY_TOKEN on clients and CAPSULE_REGISTRY_READ_TOKEN / CAPSULE_REGISTRY_WRITE_TOKEN on the server.
-Capture, transfer and restore run without model calls.
-By default pack/save selects the most recent completed session for the project. Use --pick in a terminal, or --pick NUMBER|ID-PREFIX from cap sessions.
-For a pack or eject from inside Codex, Claude or Antigravity, --allow-active-caller-turn seals the previous completed turn.
-Select the source with --harness. Its native shell supplies the session ID, or pass --caller-id SESSION_ID.
-The default store is under CAPSULE_HOME (usually ~/.agentcapsule/store). Named restores use new private directories.
-SOURCE overrides the bundled reader with an upstream source checkout. open/load writes recovery.json with the native resume path.
-`;
 
 let jsonErrors = process.argv.slice(2).includes('--json');
 try {
@@ -102,6 +52,7 @@ try {
     options[key] = { type: 'string' };
   }
   options.json={type:'boolean'};
+  options.all={type:'boolean'};
   // parseArgs has no optional-value flags. Keep bare --pick for the TTY prompt.
   const args=process.argv.slice(2);
   let selector:string|undefined;
@@ -113,7 +64,14 @@ try {
   jsonErrors = Boolean(values.json);
   const [verb, argument] = positionals;
   const command = verb==='switch'?'eject':verb;
-  if (values.help) { console.log(help); process.exit(0); }
+  if (values.help || command==='help') { console.log(helpText(command==='help'?argument:command,!!values.all)); process.exit(0); }
+  if (!values.json && process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && (
+    (!command && process.argv.length===2) || (['save','pack'].includes(command) && !argument && process.argv.length===3) ||
+    (['load','open'].includes(command) && !argument && process.argv.length===3) ||
+    (['eject','migrate'].includes(command) && !argument && process.argv.length===3))) {
+    await runInteractive({action:['save','pack'].includes(command)?'export':['load','open'].includes(command)?'import':undefined});
+    process.exit(0);
+  }
   if (!command) {
     const card = welcome();
     console.log(values.json ? JSON.stringify(card) : welcomeText(card));
@@ -221,6 +179,13 @@ try {
     console.log(JSON.stringify(result,null,2));
     process.exit('passed' in result && !result.passed?1:0);
   }
+  // A cancelled arrow-key picker must not create even an empty default store.
+  let promptedSession:Awaited<ReturnType<typeof selectSession>>;
+  if(values.pick && selector===undefined && command!=='grab'){
+    if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error('--pick needs an interactive terminal');
+    promptedSession=await selectSession(await discoverSessions(project(),{harness:harness('harness'),includeSkipped:true}));
+    if(!promptedSession)process.exit(0);
+  }
   const storePath = storeDirectory(optional('store'));
   const store = new Store(storePath);
   if(command==='grab'){
@@ -256,18 +221,12 @@ try {
       workspace=candidate.workspace;session=candidate.session;selectedHarness=candidate.harness;
       workspaceAlias=candidate.workspaceAlias;activeCaller=candidate.caller;
     } else if (!session) {
-      const sessions = await discoverSessions(workspace, {harness:selectedHarness,includeSkipped:true});
+      const sessions = promptedSession?[promptedSession]:await discoverSessions(workspace, {harness:selectedHarness,includeSkipped:true});
       if(!values.pick && sessions.length && sessions.every(row=>row.skipped))throw new Error(sessionList(sessions));
       let candidate;
-      if(selector!==undefined)candidate=pickDiscovered(sessions,selector);
-      else if (values.pick) {
-        if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error('--pick needs an interactive terminal');
-        console.error(sessionList(sessions));
-        const reader = createInterface({input:process.stdin,output:process.stderr});
-        try {
-          candidate=pickDiscovered(sessions,(await reader.question('Session number or ID prefix: ')).trim());
-        } finally { reader.close(); }
-      } else candidate=selectDiscovered(sessions,!!values['strict-single']);
+      if(promptedSession)candidate=promptedSession;
+      else if(selector!==undefined)candidate=pickDiscovered(sessions,selector);
+      else candidate=selectDiscovered(sessions,!!values['strict-single']);
       workspace=candidate.workspace;
       assertSessionUnchanged(candidate);
       workspaceAlias = candidate.association!=='runtime_workspace_roots' && candidate.nativeCwd !== workspace ? candidate.nativeCwd : undefined;

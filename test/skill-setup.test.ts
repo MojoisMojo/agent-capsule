@@ -38,7 +38,7 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
     expect(codex.indexOf('无需额外探路')).toBeLessThan(codex.indexOf('Use this installed launcher'));
     expect(codex).toContain('Use this installed launcher for every invocation');
     const help=spawnSync('/bin/sh',['-c',call+' --help'],{env:{...f.env,PATH:'/no-command-search'},encoding:'utf8'});
-    expect(help.status,help.stderr).toBe(0);expect(help.stdout).toContain('capsule pack');
+    expect(help.status,help.stderr).toBe(0);expect(help.stdout).toContain('cap save');
     expect(JSON.parse(f.setup().stdout)).toMatchObject({command:report.command,installed:[],existing:report.installed});
     expect(existsSync(join(f.env.HOME,'.codex'))).toBe(false);
   }finally{f.close();}
