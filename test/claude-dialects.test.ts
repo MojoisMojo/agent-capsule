@@ -17,7 +17,7 @@ test('native Claude call history relocates to each receiving dialect without ret
   expect(translateBuiltinCall('dsh','claude','edit',{file_path:'/project/a',old_string:'old',new_string:'new'}).calls[0].name).toBe('Edit');
 });
 
-test('foreign thinking stays out of assistant prose and Claude native tool results require paired call IDs',()=>{
+test('readable foreign reasoning is labeled in Claude history and tool results retain paired call IDs',()=>{
   const changes:string[]=[];
   const incoming:RecordValue[]=[
     {role:'assistant',content:[{type:'thinking',thinking:'fixture reasoning',thinkingSignature:'foreign-signature'},
@@ -28,12 +28,31 @@ test('foreign thinking stays out of assistant prose and Claude native tool resul
   const run=(messages:RecordValue[])=>[...claudeFromView(unsignedHandoff(messages,changes),'/project','8b0207f7-2c97-4092-9a7f-b8b8f64b6c62',changes)];
   const rows=run(incoming);
   expect(rows[1].parentUuid).toBe(rows[0].uuid);
-  expect(JSON.stringify(rows)).not.toContain('fixture reasoning');
+  expect((rows[0].message as RecordValue).content).toContainEqual({type:'text',text:'[Source reasoning]\nfixture reasoning'});
   expect(JSON.stringify(rows)).not.toContain('foreign-signature');
   expect(JSON.stringify(rows)).toContain('"type":"tool_result","tool_use_id":"t1"');
-  expect(changes.some(line=>line.includes('provider-bound'))).toBe(true);
+  expect(changes.some(line=>line.includes('reasoning as labeled text'))).toBe(true);
   expect(()=>run(incoming.slice(1))).toThrow('Unpaired');
   expect(()=>run([incoming[0]])).toThrow('unresolved');
+});
+
+test('reasoning-only source messages survive Claude conversion while opaque reasoning stays archived',async()=>{
+  const {convertSessionRows}=await import('../src/convert-stream.ts');
+  const changes:string[]=[];
+  const incoming:RecordValue[]=[
+    {role:'user',content:'Check the synthetic invariant.'},
+    {role:'assistant',content:[{type:'thinking',thinking:'Reasoning-only fixture evidence.',thinkingSignature:'fixture-foreign-signature'}]},
+    {role:'assistant',content:[{type:'thinking',thinking:'',redacted:true,thinkingSignature:'fixture-opaque-ciphertext'}]},
+    {role:'assistant',content:[{type:'text',text:'The fixture invariant holds.',textSignature:'fixture-foreign-signature'}]},
+  ];
+  const rows=[...convertSessionRows({},incoming,{},'claude','/fixture','12345678-1234-4234-8234-123456789abc',changes,{sourceHarness:'pi'})];
+  const history=rows.filter(row=>row.type==='user'||row.type==='assistant');
+  expect(history).toHaveLength(3);
+  expect(history[1]).toMatchObject({type:'assistant',message:{content:[{type:'text',text:'[Source reasoning]\nReasoning-only fixture evidence.'}]}});
+  expect(JSON.stringify(rows)).not.toContain('fixture-foreign-signature');
+  expect(JSON.stringify(rows)).not.toContain('fixture-opaque-ciphertext');
+  expect(changes.some(line=>line.includes('Unreadable source reasoning'))).toBe(true);
+  expect(incoming[1].content).toEqual([{type:'thinking',thinking:'Reasoning-only fixture evidence.',thinkingSignature:'fixture-foreign-signature'}]);
 });
 
 test('a Claude todo snapshot follows the successful call even when a later revision fails',async()=>{
