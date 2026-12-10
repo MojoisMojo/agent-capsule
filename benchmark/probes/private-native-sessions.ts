@@ -36,7 +36,7 @@ function diskGuard() {
   }
 }
 function text(content:any):string {
-  return typeof content==='string'?content:Array.isArray(content)?content.map(b=>typeof b?.text==='string'?b.text:'').join('\n'):'';
+  return typeof content==='string'?content:Array.isArray(content)?content.map(b=>typeof b?.text==='string'?b.text:'').join(''):'';
 }
 function compactions(source:Source):string[] {
   const summaries:string[]=[];
