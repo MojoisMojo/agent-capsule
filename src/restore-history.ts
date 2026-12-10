@@ -127,7 +127,12 @@ function findOrigin(session:string,harness?:Harness,id?:string):Origin|undefined
       return origin;
     }
   }
-  return originFromRecovery(adjacentRecovery(session),session);
+  const recovery=adjacentRecovery(session);
+  if(object(recovery)&&localPath(recovery.directory)){
+    const local=join(recovery.directory,'source-history.json');
+    if(existsSync(local))return validateOrigin(readJson(local),session);
+  }
+  return originFromRecovery(recovery,session);
 }
 
 /** A receipt can change independently of a native transcript: bypass single-file caches. */
@@ -142,10 +147,11 @@ export function hasRestoredHistory(session:string,harness?:Harness):boolean {
 }
 
 /** Called after a private restore, and again when its native profile path is published. */
-export function registerRestoredHistory(location:RestoredHistoryLocation):void {
+export function registerRestoredHistory(location:RestoredHistoryLocation,options:{localOnly?:boolean}={}):void {
   const session=resolve(location.session),origin=originFromRecovery({...location,session},session);
   if(!origin)return;
-  for(const path of [receiptPath(session),identityReceiptPath(origin.harness,origin.sessionId)]){
+  const targets=options.localOnly?[join(origin.directory,'source-history.json')]:[receiptPath(session),identityReceiptPath(origin.harness,origin.sessionId)];
+  for(const path of targets){
     const directory=dirname(path);mkdirSync(directory,{recursive:true,mode:0o700});
     const temporary=join(directory,randomUUID()+'.tmp');
     try{

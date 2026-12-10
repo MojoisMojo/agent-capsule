@@ -73,6 +73,9 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
       }finally{rmSync(staging,{recursive:true,force:true});}
     }
     if(receiver.desktop.kind==='plugin'){
+      // The plugin can register and immediately continue before the submitter
+      // receives its acknowledgement. Bind its archive identity first.
+      registerRestoredHistory(restored);
       const cross=!!restored.handoff;
       let registration:DshReceipt, registrationReceipt:string|undefined;
       if(options.registerDsh){

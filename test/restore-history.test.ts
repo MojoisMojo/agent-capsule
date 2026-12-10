@@ -102,6 +102,18 @@ test('legacy adjacent recovery files preserve source archives without writing an
   expect(readdirSync(f.root)).not.toContain('capsule-home');
 });
 
+test('standalone restores pin source archives inside their own directory without writing global state',()=>{
+  const f=fixture();f.location.session=join(f.directory,'native.jsonl');writeFileSync(f.location.session,readFileSync(f.session));
+  f.spool.nativePath=f.location.session;
+  writeFileSync(join(f.directory,'recovery.json'),JSON.stringify(f.location));
+  registerRestoredHistory(f.location,{localOnly:true});
+  expect(readdirSync(f.root)).not.toContain('capsule-home');
+  expect(readdirSync(f.directory)).toContain('source-history.json');
+  inheritRestoredHistory(f.spool,f.location.session);
+  writeFileSync(join(f.directory,'source-native.jsonl'),'changed after the restore');
+  expect(()=>inheritRestoredHistory(f.spool,f.location.session)).toThrow('earlier archive changed');
+});
+
 test('an inherited archive cannot follow a conflicting staging symlink or overwrite outside files',()=>{
   const f=fixture();registerRestoredHistory(f.location);
   f.spool.artifactsPath=join(f.capture,'artifacts');mkdirSync(f.spool.artifactsPath);

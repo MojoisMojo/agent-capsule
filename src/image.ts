@@ -718,7 +718,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
         activationPending=true;
       }
     }
-    registerRestoredHistory(recovery);
+    registerRestoredHistory(recovery,{localOnly:true});
   } catch (error) {
     if(reservation){
       const found=lstatSync(into,{throwIfNoEntry:false});
