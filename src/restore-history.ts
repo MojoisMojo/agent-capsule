@@ -5,7 +5,7 @@ import {chmodSync,copyFileSync,existsSync,lstatSync,mkdirSync,readlinkSync,readd
 import {dirname,isAbsolute,join,relative,resolve} from 'node:path';
 import {capsuleHome} from './cli-paths.ts';
 import {hashFile} from './file-stream.ts';
-import {isHarness,type Harness} from './harnesses/catalog.ts';
+import {harnessCatalog,isHarness,type Harness} from './harnesses/catalog.ts';
 import {readObservation} from './observation-file.ts';
 import {assertContainedLink} from './paths.ts';
 import {rowsFromFile} from './session-io.ts';
@@ -197,6 +197,9 @@ function copyWitness(root:string,destination:string,entry:Witness){
 
 /** Carry prior native archives alongside the receiver's current effective history. */
 export function inheritRestoredHistory(spool:CaptureSpool,originalSession:string):void {
+  // Source-only adapters can use a different archive format and never receive
+  // a native import receipt. Do not impose the receiver JSONL contract on them.
+  if(!harnessCatalog[spool.harness].canReceive)return;
   const rows=rowsFromFile(spool.nativePath);let first;
   try{first=rows.next().value;}finally{rows.return(undefined);}
   const id=spool.harness==='codex'?first?.payload?.id:spool.harness==='claude'?first?.sessionId:first?.id;

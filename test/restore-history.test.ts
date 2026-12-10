@@ -118,3 +118,10 @@ test('an unrelated recovery file does not block saving a native conversation',()
   expect(()=>inheritRestoredHistory(f.spool,f.session)).not.toThrow();
   expect(f.spool.artifactsPath).toBeUndefined();
 });
+
+test('source-only adapters keep their non-JSONL archive contract',()=>{
+  const f=fixture();f.spool.harness='antigravity';
+  writeFileSync(f.spool.nativePath,'{\n  "source": "fixture"\n}\n');
+  expect(()=>inheritRestoredHistory(f.spool,f.session)).not.toThrow();
+  expect(f.spool.artifactsPath).toBeUndefined();
+});
