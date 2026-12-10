@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import {isHarness,requireReceiver} from './harnesses/catalog.ts';
+import {isHarness,requireReceiver,restorableHarnesses} from './harnesses/catalog.ts';
 import {grab,grabText,recentText} from './chat-pull.ts';
 import {setupCapsule, setupText} from './host-setup.ts';
 import {recentSessions} from './session-discovery.ts';
@@ -116,6 +116,8 @@ try {
     const to=optional('to');
     const isStoreTransfer=command==='eject'||command==='migrate';
     if(isStoreTransfer&&!values.from&&isHarness(to)&&target&&target!==to)throw new Error('Conflicting --to and --target harness names');
+    if(isStoreTransfer&&!values.from&&to&&!isHarness(to)&&!/[\\/]/.test(to)&&to!=='.'&&to!=='..')
+      throw new Error('Unknown destination client. Choose '+restorableHarnesses.join(', ')+'. For a local Store, use an explicit path such as ./store.');
     if(to && (!isStoreTransfer || !values.from && isHarness(to)))requireReceiver(to);
   }
   if (values.pick && values['strict-single']) throw new Error('Select either --pick or --strict-single');

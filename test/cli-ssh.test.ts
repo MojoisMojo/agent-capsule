@@ -137,6 +137,20 @@ test('a client destination cannot silently become a store when target aliases di
   expect(f.native(f.local,'pi')).toHaveLength(0);expect(f.native(f.local,'claude')).toHaveLength(0);
 });
 
+test('unknown bare client names do not publish a Store into the current project',()=>{
+  const f=fixture();
+  for(const name of ['claud','p1'])for(const into of [join(f.root,name+'-new'),f.peer.workspace]){
+    const received=f.run(['migrate',f.image,'--to',name,'--into',into]);
+    expect(received.status).toBe(1);expect(received.stderr).toContain('Unknown destination client');
+    expect(existsSync(join(f.local.workspace,name))).toBe(false);
+    expect(f.native(f.local,'pi')).toHaveLength(0);expect(f.native(f.local,'claude')).toHaveLength(0);
+  }
+  const explicit=f.run(['migrate',f.image,'--to','./explicit-store','--target','pi','--into',join(f.root,'explicit-restore')]);
+  expect(explicit.status,explicit.stderr).toBe(0);expect(JSON.parse(explicit.stdout).restored.harness).toBe('pi');
+  const sync=f.run(['sync',f.image,'--to','sync-store']);expect(sync.status,sync.stderr).toBe(0);
+  expect(JSON.parse(sync.stdout).image).toBe(f.image);
+});
+
 test('SSH pull honors an explicit receiving DSH web profile without changing the default desktop profile',()=>{
   const f=fixture();
   const pushed=f.run(['sync',f.image,'--to',f.endpoint]);expect(pushed.status,pushed.stderr).toBe(0);

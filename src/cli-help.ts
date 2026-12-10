@@ -53,6 +53,7 @@ Select the source with --harness. Its native shell supplies the session ID, or p
 The default store is under CAPSULE_HOME (usually ~/.agentcapsule/store). Named restores use new private directories.
 SOURCE overrides the bundled reader with an upstream source checkout. open/load writes recovery.json with the native resume path.
 SSH migrate/eject publishes into the receiving host's own profile. Existing projects keep business files; new projects receive the selected workspace.
+For a local Store, migrate/eject requires an explicit path such as ./store or an absolute path. sync also accepts bare Store names.
 Use --isolated-state for an independent restore without native client registration. SSH requires an explicit absolute destination project.
 `;
 
