@@ -15,7 +15,7 @@ capsule eject [IMAGE] [--isolated-state] [--json] --to ${restorableHarnesses.joi
 capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target ${restorableHarnesses.join('|')}] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
 capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--include-ephemeral] [--strict-symlinks]
 capsule load IMAGE [--to ${restorableHarnesses.join('|')}] [--into DIR] [--dsh-profile desktop|web]
-capsule migrate [IMAGE] --to ${restorableHarnesses.join('|')} [--into DIR]
+capsule migrate [IMAGE] --to ${restorableHarnesses.join('|')} [--into NEW_PROJECT] [--isolated-state]
 capsule migrate --harness HARNESS --to HARNESS (--all | --last N) [--workspace PROJECT] [--into EXISTING_PROJECT] [--dry-run] [--json]
 capsule migrate --resume MANIFEST [--retry-failed] [--dry-run] [--json]
 capsule plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR] [--include-ephemeral] [--strict-symlinks]
@@ -29,7 +29,7 @@ capsule clone IMAGE --from HTTP_URL [--store DIR] --into DIR [--to ${restorableH
 capsule bundle create IMAGE [--store DIR] -o FILE.capsule [--base IMAGE] [--public] [--deny-terms FILE]
 capsule bundle unbundle FILE.capsule [--store DIR] [--ref NAME] [--expected SHA|absent]
 capsule sync [IMAGE] [--store DIR] (--to STORE_OR_SSH_URI | --from SSH_URI) [--ref NAME] [--expected SHA|absent] [--verify-all | --no-stat-cache]
-capsule migrate IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target ${restorableHarnesses.join('|')}]
+capsule migrate IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target ${restorableHarnesses.join('|')}] [--isolated-state]
 capsule sync --harness ${registeredHarnesses.join('|')} [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
 capsule migrate --harness ${registeredHarnesses.join('|')} [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target ${restorableHarnesses.join('|')}]
 capsule distill IMAGE [--store DIR] [--ref NAME] [--workspace-mode skeleton|none|full] [--include PATH ...] [--leaf ID] [--turns 1,3-5] [--max-tool-output-bytes N] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE]
@@ -52,6 +52,8 @@ For a pack or eject from inside Codex, Claude or Antigravity, --allow-active-cal
 Select the source with --harness. Its native shell supplies the session ID, or pass --caller-id SESSION_ID.
 The default store is under CAPSULE_HOME (usually ~/.agentcapsule/store). Named restores use new private directories.
 SOURCE overrides the bundled reader with an upstream source checkout. open/load writes recovery.json with the native resume path.
+SSH migrate/eject publishes into the receiving host's own profile. Existing projects keep business files; new projects receive the selected workspace.
+Use --isolated-state for an independent restore without native client registration. SSH requires an explicit absolute destination project.
 `;
 
 
@@ -64,9 +66,13 @@ export function helpText(command?:string, all=false):string {
     '  cap migrate --harness codex --to pi --all',
     '  cap migrate --harness codex --to claude --last 5',
     '  cap migrate --harness codex --to pi --all --dry-run','',
-    zh?'默认接到原工程；--into 选择其他已有工程。':'Use the source project by default; --into selects another existing project.',
-    zh?'包含历史和技能，业务文件留在原处。':'Moves history and skills. Business files stay in place.',
-    zh?'结果会给出完整续跑命令；失败项不会消失或造成重复导入。':'Results include a complete resume command. Failed items remain visible; retries avoid duplicate imports.',
+    zh?'同机默认接到原工程；批量 --into 选择其他已有工程。':'Local migrations use the source project; batch --into selects another existing project.',
+    zh?'批量迁移包含历史和技能，业务文件留在原处。':'Batch migration moves history and skills. Business files stay in place.','',
+    '  cap migrate --pick --ref handoff --to ssh://user@host/absolute/store --target pi --into /absolute/project',
+    '  cap migrate handoff --from ssh://user@host/absolute/store --target codex --into /absolute/project','',
+    zh?'SSH 使用接收机器的客户端配置；已有工程的业务文件会保留。':'SSH uses the receiving client profile; existing project business files are preserved.',
+    zh?'--isolated-state 只恢复到独立目录，不登记到客户端。':'--isolated-state restores independently without registering in the client.',
+    zh?'结果会给出下一步；批量和 SSH 重试复用已完成的导入。':'Results include the next step. Batch and SSH retries reuse completed imports.',
     '',zh?'脚本调用加 --json；全部参数：cap --help --all':'Use --json for scripts. All options: cap --help --all',
   ].join('\n');
   const examples:Record<string,string[]>={

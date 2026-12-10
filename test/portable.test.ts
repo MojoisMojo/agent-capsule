@@ -123,14 +123,14 @@ test('SSH helper negotiates push, pull, incremental reuse and atomic remote rest
   expect(increment.transferredBytes).toBeLessThan(4096);
   expect(increment.wire.controlBytes).toBeLessThan(2048);
   const into = join(root,'remote output');
-  const migrated = invoke('migrate','next','--store',store.root,'--to',uri,'--ref','team','--into',into);
+  const migrated = invoke('migrate','next','--store',store.root,'--to',uri,'--ref','team','--into',into,'--isolated-state');
   expect(migrated.transferredObjects).toBe(0);
   expect(migrated.restored.image).toBe(next);
   expect(readlinkSync(join(into,'workspace/alias'))).toBe('script');
   expect(lstatSync(join(into,'workspace/script')).mode & 0o777).toBe(0o751);
   expect(readFileSync(join(into,'workspace/script'),'utf8')).toBe('hello\r\n');
   expect(existsSync(migrated.restored.session)).toBe(true);
-  expect(() => invoke('migrate','next','--store',store.root,'--to',uri,'--into',into)).toThrow();
+  expect(() => invoke('migrate','next','--store',store.root,'--to',uri,'--into',into,'--isolated-state')).toThrow();
   expect(readdirSync(root).some(name=>name.startsWith('.agenti-'))).toBe(false);
   const local = join(root,'pulled');
   const pull = () => invoke('sync','team','--from',uri,'--store',local,'--ref','local');

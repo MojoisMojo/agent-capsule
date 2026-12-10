@@ -271,10 +271,10 @@ try {
   const hasStoredRef = (value: string) => Boolean(value) && value !== '.' && value !== '..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value) !== null;
   const here=!!(values.here||values['in-place']);
   if(here && (values.into||values.attach||values['isolated-state']))throw new Error('--here needs a live in-place restore');
-  if((here||values['isolated-state'])&&!['open','load','eject'].includes(command))throw new Error('Desktop restore options apply to open, load, eject and switch');
+  if((here||values['isolated-state'])&&!['open','load','eject','migrate'].includes(command))throw new Error('Desktop restore options apply to open, load, eject, migrate and switch');
   const restore=(id:string,target:Harness|undefined,legacyDirectory:string,boundWorkspace?:string)=>{
-    if(values['isolated-state'] || command==='migrate')return load(store,id,legacyDirectory,target,loadOptions);
-    return desktopRestore(store,id,target,boundWorkspace ?? project(),optional('into'),here||command==='eject',loadOptions);
+    if(values['isolated-state'])return load(store,id,legacyDirectory,target,loadOptions);
+    return desktopRestore(store,id,target,boundWorkspace ?? project(),optional('into'),here||command==='eject'||command==='migrate',loadOptions);
   };
   let result: unknown;
   switch (command) {
@@ -474,7 +474,7 @@ try {
         let id=argument, boundWorkspace:string|undefined;
         if (!id) {
           const options=await capture();
-          if (command==='eject' && !values.into && !values['isolated-state']) {
+          if (!values.into && !values['isolated-state']) {
             boundWorkspace=options.workspace;
             options.localHandoff=true;
             options.statCache=false;
@@ -491,7 +491,13 @@ try {
       if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
       const targetHarness = harness('target');
       const from = optional('from');
-      const opts = {ref:optional('ref'),expected,into,target:targetHarness,loadOptions};
+      // Remote publication uses the receiver's profile. Never forward local
+      // profile paths or authentication/settings as remote load options.
+      const native=!values['isolated-state'];
+      const remoteLoadOptions=native?{rewriteBuiltins:loadOptions.rewriteBuiltins,
+        ...(loadOptions.availableTargetTools?{availableTargetTools:loadOptions.availableTargetTools}:{}),
+        ...(loadOptions.onConflict?{onConflict:loadOptions.onConflict}:{})}:loadOptions;
+      const opts = {ref:optional('ref'),expected,into,target:targetHarness,native,loadOptions:remoteLoadOptions};
       if (from) {
         if (optional('to') || optional('session')) throw new Error('--from restores a remote SSH image locally');
         result = await pullSSH(store,from,image(),{...opts,into:resolve(into)});
@@ -515,7 +521,7 @@ try {
     case 'preflight-external': result=await preflightExternal(store,image(),required('bindings'));break;
     default: throw new Error(`Unknown command ${command}`);
   }
-  if(process.stdout.isTTY&&!values.json&&['pack','open','load','eject'].includes(command)){
+  if(process.stdout.isTTY&&!values.json&&['pack','open','load','eject','migrate'].includes(command)){
     const output=result as {ref?:string;image:string;report?:{skippedExternalSymlinks?:string[]};source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
     if(workspaceHandoff){
       const workspace=result as ReturnType<typeof attachAntigravityWorkspace>;
@@ -531,11 +537,15 @@ try {
       console.log('→ Continue with cap open '+shellWord(output.ref??output.image)+' --to <harness>');
     }else{
       const recovery=output.restored??result as ReturnType<typeof load>;
+      const remote=recovery as typeof recovery & {status?:string;sshResume?:string;resume?:string;recovery?:string;launcher?:{message?:string};workspaceScope?:string;codexIndex?:{status:string}};
       const status='registration' in recovery ? (recovery.registration as {status:string}).status : undefined;
-      console.log((status==='queued'?'… Queued for ': '✓ Restored ')+recovery.harness+' session  '+recovery.sessionId);
+      const pending=remote.status==='pending'||remote.codexIndex&&remote.codexIndex.status!=='indexed';
+      console.log((status==='queued'?'… Queued for ': pending?'… Listing pending for ':remote.status==='prepared'?'✓ Prepared ':'✓ Restored ')+recovery.harness+' session  '+recovery.sessionId);
       console.log('  Workspace  '+recovery.workspace);
-      console.log('  Recovery   '+recovery.directory+'/recovery.json');
-      console.log('→ '+output.resume);
+      console.log('  Recovery   '+(remote.recovery??recovery.directory+'/recovery.json'));
+      if(remote.workspaceScope)console.log('  Scope      '+remote.workspaceScope);
+      if(remote.launcher?.message)console.log('  '+remote.launcher.message);
+      console.log('→ '+(remote.sshResume??output.resume??remote.resume));
     }
   }else console.log(JSON.stringify(result, null, 2));
 } catch (error) {
