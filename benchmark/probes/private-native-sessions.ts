@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {chmodSync,existsSync,mkdirSync,readFileSync,realpathSync,statfsSync,statSync,writeFileSync} from 'node:fs';
+import {chmodSync,mkdirSync,readFileSync,statfsSync,statSync,writeFileSync} from 'node:fs';
 import {homedir,tmpdir} from 'node:os';
-import {dirname,isAbsolute,join,relative,resolve} from 'node:path';
+import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {captureSession} from '../../src/adapter.ts';
 import {save,load} from '../../src/image.ts';
 import {fileBuffers,rowsFromFile} from '../../src/session-io.ts';
 import {Store} from '../../src/store.ts';
 import {isHarness,type Harness,type ReceiverHarness} from '../../src/harnesses/catalog.ts';
+import {privateArtifactPath,repositoryCheckouts} from './private-native-paths.ts';
 
 // Opt-in structural validation for private native transcripts. The manifest,
 // sources and results stay outside the checkout. This does not call a model and
@@ -18,15 +19,8 @@ interface Manifest {output:string;sources:Source[];targets:ReceiverHarness[]}
 const manifestPath=process.argv[2];
 assert(manifestPath,'Usage: bun benchmark/probes/private-native-sessions.ts /private/manifest.json');
 const checkout=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
-function outsideCheckout(path:string):string {
-  const absolute=resolve(path);
-  let ancestor=absolute;
-  while(!existsSync(ancestor))ancestor=dirname(ancestor);
-  const canonical=resolve(realpathSync(ancestor),relative(ancestor,absolute));
-  const rel=relative(checkout,canonical);
-  assert(rel==='..'||rel.startsWith('../')||isAbsolute(rel),'Private artifacts must be outside the checkout');
-  return absolute;
-}
+const checkouts=repositoryCheckouts(checkout);
+const outsideCheckout=(path:string)=>privateArtifactPath(path,checkouts);
 const manifest=JSON.parse(readFileSync(outsideCheckout(manifestPath),'utf8')) as Manifest;
 assert(Array.isArray(manifest.sources)&&manifest.sources.length>0,'At least one source is required');
 assert(Array.isArray(manifest.targets)&&manifest.targets.length>0,'At least one target is required');
