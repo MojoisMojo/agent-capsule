@@ -98,11 +98,11 @@ Non-interactive fallback rules (finding Node.js 22+ or Bun 1.4+, installing into
 
 Run `cap`. Choose a conversation directly, or narrow the list with separate **Client**, **Project** and **Title** filters. Typing in the conversation list searches titles and first messages; the client and project filters stay active until cleared. Each result shows its client, project and native title when available. No session IDs to look up.
 
-Choose the destination client and confirm its project folder, which defaults to the source project. The completion screen offers to open supported clients directly or copy the full continuation command. DSH imports waiting for its plugin show the project and conversation title to open.
+Choose the destination client and confirm its project folder, which defaults to the source project. **Back to conversations** returns to the source list with your filters and selection intact. The completion screen offers to open supported clients directly or copy the full continuation command. DSH imports waiting for its plugin show the project and conversation title to open.
 
 The current repository build also offers **Move several matching conversations…**. Choose individual conversations, the most recent 5 or 10, or all matching conversations from one project and client. Local batches move history and skills into the source project or another existing project; business files stay in their current projects. Each conversation gets its own result, and the completion screen gives a saved manifest for resuming or retrying failed items.
 
-For one conversation, **Continue on another machine over SSH** lets you choose the receiving client, project and file scope. It remembers the last successful destination. Both machines need Capsule installed; no session ID is required.
+For one conversation, **Continue on another machine over SSH** lets you choose the receiving client, project and file scope. It remembers the last successful destination and offers to open over SSH or copy the complete command when available. Leaving the completion screen preserves the imported conversation. Both machines need Capsule installed; no session ID is required.
 
 | Action | Command |
 | --- | --- |
@@ -185,6 +185,8 @@ cap eject --to dsh
 For SSH sync, install Capsule on both machines and swap `workstation` and `/srv/capsules` for your SSH host and a writable absolute store path. Same-machine handoffs reuse your project directory in place; portable packs bundle project files while skipping untracked virtual environments (`node_modules`, `.venv`) and build caches by default. See the [offline walkthrough](examples/quickstart/README.md) and [workspace policy](docs/WORKSPACE-POLICY.md).
 
 SSH `migrate` publishes into the receiving machine's own client profile. An existing project keeps its business files; a new project receives the selected workspace. The result reports native registration status and prints the next step. Use `--isolated-state` for a separate restore without native registration. `--from SSH_URI` receives an already saved snapshot; save any continued remote conversation before bringing its new history back.
+
+Single local migrations also accept `--into PROJECT`: an existing project receives history and missing skills, keeping its files and rules; a new directory receives the selected workspace. Capturing skills for another project respects source Git exclusions. For a local Store destination, give `migrate` or `eject` an explicit path such as `./store`; unrecognized bare client names fail before writing. `sync` continues to accept bare Store names.
 
 Batch migration currently runs locally. Add `--workspace PROJECT` to choose its source project or `--into EXISTING_PROJECT` to receive history and skills elsewhere. Resume with `cap migrate --resume BATCH_MANIFEST`; add `--retry-failed` to retry failed items. Use the manifest path printed in the results. Queued or pending registrations remain visible in the summary, and uncertain interrupted imports require review before another publication.
 
