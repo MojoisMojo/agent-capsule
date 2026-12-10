@@ -11,6 +11,7 @@ const probe=resolve(import.meta.dir,'cli-pty-probe.py');
 const node=process.env.CAPSULE_NODE24??process.env.AGENT_GO_NODE24??Bun.which('node')??process.execPath;
 const question='Which conversation would you like to continue?';
 const destination='Where would you like to continue?';
+const projectQuestion='Which project should receive this conversation?';
 type Step={wait:string;keys:string;appendPath?:string};
 
 function fixture(){
@@ -86,6 +87,7 @@ test('arrow keys preserve the chosen snapshot and directly launch Pi with its co
     expect(transcript).not.toContain('Review synthetic Alpha evidence.');
     expect(result.transcript).toContain('cd '+shellWord(f.project)+' && pi --session '+shellWord(launch.args[1])+'\n');
     expect(launch.args[1]).toMatch(/\.jsonl$/);
+    expect(result.transcript).not.toContain(projectQuestion);
   }finally{f.close();}
 },25000);
 
@@ -193,17 +195,28 @@ test('ordinary title, client and project words select the correct sealed row amo
   try{
     piSource(f,f.project,'synthetic-current-pi','Current Pi source.');
     const archiveProject=join(f.root,'archive-project');
-    piSource(f,archiveProject,'synthetic-archive-pi','Chosen foreign Pi source.');
+    const source=piSource(f,archiveProject,'synthetic-archive-pi','Chosen foreign Pi source.');
+    const original=readFileSync(source);
+    writeFileSync(join(archiveProject,'source-only.txt'),'Source business files stay here.');
+    writeFileSync(join(f.project,'destination-only.txt'),'Keep the destination project.');
+    const skill=join(archiveProject,'.agents','skills','review-source');mkdirSync(skill,{recursive:true});
+    writeFileSync(join(skill,'SKILL.md'),'# Review source\nUse '+join(archiveProject,'source-only.txt')+'\n');
     const result=f.run([{wait:question,keys:'Pi archive-project ALPHA'},
       {wait:'(1 match)',keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:projectQuestion,keys:'\r'},
       {wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys:'\r'}]);
     expect(result.code,result.transcript).toBe(0);
     expect(result.transcript).toContain('Type a title, project or client');
     const launch=JSON.parse(readFileSync(f.env.CAPSULE_TEST_LAUNCH,'utf8'));
-    expect(launch.cwd).toBe(archiveProject);
+    expect(launch.cwd).toBe(f.project);
     const restored=readFileSync(launch.args[1],'utf8');
     expect(restored).toContain('Chosen foreign Pi source.');
     expect(restored).not.toContain('Current Pi source.');
+    expect(result.transcript).toContain('Source project files will stay in place.');
+    expect(existsSync(join(f.project,'source-only.txt'))).toBe(false);
+    expect(readFileSync(join(f.project,'destination-only.txt'),'utf8')).toBe('Keep the destination project.');
+    expect(readFileSync(join(f.project,'.agents','skills','review-source','SKILL.md'),'utf8')).toContain(join(f.project,'source-only.txt'));
+    expect(readFileSync(source)).toEqual(original);
   }finally{f.close();}
 },25000);
 
@@ -230,11 +243,51 @@ test('advanced client and project filters keep the selected original snapshot',(
     const original=piSource(f,archiveProject,'synthetic-archive-pi','Chosen foreign Pi source.');
     const result=f.run([{wait:question,keys:'harness:pi project:archive-project alpha'},
       {wait:'(1 match)',keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:projectQuestion,keys:'\r'},
       {wait:'Continue in this project with',keys:'\r',appendPath:original}]);
     expect(result.code,result.transcript).toBe(1);
     expect(result.transcript).toContain('Session changed');
     expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
     expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(2);
+  }finally{f.close();}
+},25000);
+
+test('the project picker can receive a conversation in the source or another discovered project',()=>{
+  for(const choice of ['source','discovered']){
+    const f=fixture();
+    try{
+      const source=join(f.root,'archive-project'),other=join(f.root,'another-project');
+      const native=piSource(f,source,'synthetic-archive-pi','Chosen source conversation.');
+      piSource(f,other,'synthetic-other-pi','Another project conversation.');
+      const original=readFileSync(native);
+      const result=f.run([{wait:question,keys:'Pi archive-project alpha'},{wait:'(1 match)',keys:'\r'},
+        {wait:destination,keys:'\r'},{wait:projectQuestion,keys:choice==='source'?'\x1b[B\r':'\x1b[B\x1b[B\r'},
+        {wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys:'\r'}]);
+      expect(result.code,result.transcript).toBe(0);
+      const launch=JSON.parse(readFileSync(f.env.CAPSULE_TEST_LAUNCH,'utf8'));
+      expect(launch.cwd).toBe(choice==='source'?source:other);
+      expect(readFileSync(launch.args[1],'utf8')).toContain('Chosen source conversation.');
+      expect(readFileSync(native)).toEqual(original);
+    }finally{f.close();}
+  }
+},25000);
+
+test('cancelling the destination project or its confirmation leaves the selected source and target untouched',()=>{
+  const f=fixture();
+  try{
+    const source=piSource(f,join(f.root,'archive-project'),'synthetic-archive-pi','Chosen source conversation.');
+    const original=readFileSync(source),target=readFileSync(join(f.project,'AGENTS.md'));
+    for(const confirm of [false,true]){
+      const result=f.run([{wait:question,keys:'Pi archive-project alpha'},{wait:'(1 match)',keys:'\r'},
+        {wait:destination,keys:'\r'},{wait:projectQuestion,keys:confirm?'\r':'\x03'},
+        ...(confirm?[{wait:'Continue in this project with',keys:'\x03'}]:[])]);
+      expect(result.code,result.transcript).toBe(0);
+      expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
+      expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(1);
+      expect(readFileSync(source)).toEqual(original);
+      expect(readFileSync(join(f.project,'AGENTS.md'))).toEqual(target);
+      expect(existsSync(join(f.project,'.agents'))).toBe(false);
+    }
   }finally{f.close();}
 },25000);
 

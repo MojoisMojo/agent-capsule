@@ -51,6 +51,7 @@ export class ChatSelections {
 
 interface GrabOptions {
   selected?:DiscoveredSession;
+  destinationWorkspace?:string;
   pick?:string;
   availableTargetTools?:string[];
   currentId?:string;
@@ -59,6 +60,7 @@ interface GrabOptions {
 
 export function grab(store:Store,input:string,target:Harness,current:string,options:GrabOptions={}){
   requireReceiver(target);
+  if(options.destinationWorkspace && !options.selected)throw new Error('Choose a conversation before selecting a destination project.');
   // An unreferenced local image must stay reachable until the receiver has
   // verified it and acknowledged its session, even if another process runs GC.
   return withStoreActivity(store.root,()=>grabActive(store,input,target,current,options));
@@ -82,9 +84,11 @@ async function grabActive(store:Store,input:string,target:Harness,current:string
       if(!chosen)throw new Error('No completed conversation from another harness in this project. Use /cap recent to choose a session.');
       return chosen;
     })();
-    assertSessionUnchanged(row);workspace=row.workspace;
-    image=save(store,{harness:row.harness,workspace,session:row.session,workspaceMode:'none',localHandoff:true,statCache:false,
-      workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==workspace?row.nativeCwd:undefined,
+    assertSessionUnchanged(row);
+    workspace=options.destinationWorkspace?realpathSync(resolve(current,options.destinationWorkspace)):row.workspace;
+    attach=workspace!==row.workspace;
+    image=save(store,{harness:row.harness,workspace:row.workspace,session:row.session,workspaceMode:'none',localHandoff:true,statCache:false,
+      workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
       verifySelection:()=>assertSessionUnchanged(row)}).image;
   }
   let turns=0,title='';
