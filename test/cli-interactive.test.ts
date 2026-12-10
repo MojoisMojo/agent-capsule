@@ -61,6 +61,84 @@ function fixture(){
   return {root,home,project,env,ids,run,unwritten,close:()=>rmSync(root,{recursive:true,force:true})};
 }
 
+function previewSource(f:ReturnType<typeof fixture>){
+  const file=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl');
+  const header=JSON.parse(readFileSync(file,'utf8').split('\n')[0]),timestamp=header.timestamp;
+  const never=join(f.project,'preview-must-not-run.txt');
+  const rows=[header,{type:'event_msg',payload:{type:'task_started'}},
+    {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Review synthetic Alpha evidence.'},{type:'input_image',image_url:'data:image/png;base64,AAAA'}]}},
+    {type:'event_msg',payload:{type:'user_message',message:'Review synthetic Alpha evidence.',local_images:[]}},
+    {type:'response_item',payload:{type:'reasoning',summary:[{type:'summary_text',text:'DUMMY_PRIVATE_REASONING_BODY'}],encrypted_content:'DUMMY_OPAQUE_REASONING'}},
+    {type:'response_item',payload:{type:'reasoning',summary:[],content:[],encrypted_content:'DUMMY_OPAQUE_REASONING'}},
+    {type:'response_item',payload:{type:'function_call',call_id:'preview-call',name:'exec_command',arguments:JSON.stringify({cmd:'printf never > '+shellWord(never)})}},
+    {type:'response_item',payload:{type:'function_call_output',call_id:'preview-call',output:[{type:'input_text',text:'DUMMY_PRIVATE_TOOL_RESULT'},{type:'input_image',image_url:'data:image/png;base64,BBBB'}]}},
+    {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Synthetic evidence checked.'}]}},
+    {type:'event_msg',payload:{type:'task_complete'}},
+  ];
+  writeFileSync(file,rows.map(row=>JSON.stringify({timestamp,...row})).join('\n')+'\n');
+  return {file,never};
+}
+
+test('migration preview displays actual counts and differences before confirmation and cancellation writes no state',()=>{
+  for(const targetKeys of ['\r','\x1b[B\x1b[B\x1b[B\r']){
+    const f=fixture();
+    try{
+      const source=previewSource(f),before=readFileSync(source.file);
+      const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:targetKeys},{wait:'Continue in this project with',keys:'\x03'}]);
+      expect(result.code,result.transcript).toBe(0);
+      expect(result.transcript).toContain('Current source messages: 6 (host context: 0)');
+      expect(result.transcript).toContain('Historical tool calls / results: 1 / 1');
+      expect(result.transcript).toContain('Reasoning blocks: 1 readable / 1 opaque');
+      expect(result.transcript).toContain('Unsupported media / non-text blocks: 2');
+      expect(result.transcript).toContain('Selected native archive records: 10');
+      expect(result.transcript).toContain('Unreadable reasoning is retained only in the source native archive');
+      expect(result.transcript).toContain('Unsupported media or non-text blocks become placeholders');
+      if(targetKeys!=='\r')expect(result.transcript).toContain('Readable reasoning is kept as labeled text');
+      expect(result.transcript.indexOf('Current source messages:')).toBeLessThan(result.transcript.indexOf('Continue in this project with'));
+      expect(result.transcript).not.toContain('DUMMY_PRIVATE_REASONING_BODY');
+      expect(result.transcript).not.toContain('DUMMY_PRIVATE_TOOL_RESULT');
+      expect(readFileSync(source.file)).toEqual(before);expect(existsSync(source.never)).toBe(false);
+      expect(existsSync(f.env.CLAUDE_CONFIG_DIR)).toBe(false);f.unwritten();
+    }finally{f.close();}
+  }
+},25000);
+
+test('migration preview keeps same-client counts without claiming media or reasoning loss',()=>{
+  const f=fixture();
+  try{
+    const source=previewSource(f);
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\x1b[B\x1b[B\r'},
+      {wait:'Continue in this project with',keys:'\x03'}]);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript).toContain('Current source messages: 6');
+    expect(result.transcript).toContain('Unsupported media / non-text blocks: 0');
+    expect(result.transcript).not.toContain('become placeholders');expect(result.transcript).not.toContain('does not decrypt');
+    expect(existsSync(source.never)).toBe(false);f.unwritten();
+  }finally{f.close();}
+},25000);
+
+test('migration preview failure stops before confirmation and creates no store or receiver state',()=>{
+  const f=fixture();
+  try{
+    const source=previewSource(f),rows=readFileSync(source.file,'utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
+    rows.find(row=>row.payload.type==='function_call').payload.arguments='{}';
+    writeFileSync(source.file,rows.map(row=>JSON.stringify(row)).join('\n')+'\n');
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'}]);
+    expect(result.code,result.transcript).toBe(1);expect(result.transcript).toContain('Migration preview could not determine a safe conversion');
+    expect(result.transcript).not.toContain('Continue in this project with');f.unwritten();
+  }finally{f.close();}
+},25000);
+
+test('migration preview is skipped for Antigravity project attachment',()=>{
+  const f=fixture();
+  try{
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\x1b[B\x1b[B\x1b[B\x1b[B\r'},
+      {wait:'Continue in this project with',keys:'\x03'}]);
+    expect(result.code,result.transcript).toBe(0);expect(result.transcript).not.toContain('Current source messages:');
+    expect(existsSync(f.env.CAPSULE_ANTIGRAVITY_HOME)).toBe(false);f.unwritten();
+  }finally{f.close();}
+},25000);
+
 test('a bare terminal starts with conversations and cancellation never creates a store',()=>{
   const f=fixture();
   try{
@@ -168,6 +246,7 @@ test('saving from the menu confirms a suggested Desktop filename without typing 
     const files=readdirSync(join(f.home,'Desktop'));
     expect(files).toHaveLength(1);expect(files[0]).toMatch(/\.capsule$/);
     expect(result.transcript).toContain('Private backup saved.');
+    expect(result.transcript).not.toContain('Current source messages:');
   }finally{f.close();}
 },25000);
 
@@ -193,7 +272,9 @@ test('a source changed after selection is refused before any store or destinatio
   try{
     const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
       {wait:'Continue in this project with',keys:'\r',appendPath:join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl')}]);
-    expect(result.code).toBe(1);expect(result.transcript).toContain('Session changed');f.unwritten();
+    expect(result.code).toBe(1);expect(result.transcript).toContain('Session changed');
+    expect(result.transcript.indexOf('Current source messages:')).toBeGreaterThan(-1);
+    expect(result.transcript.indexOf('Current source messages:')).toBeLessThan(result.transcript.indexOf('Continue in this project with'));f.unwritten();
   }finally{f.close();}
 },25000);
 

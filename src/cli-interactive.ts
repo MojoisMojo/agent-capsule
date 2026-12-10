@@ -14,6 +14,7 @@ import {Store} from './store.ts';
 import {inside} from './paths.ts';
 import {canonicalDirectory} from './worktree-roots.ts';
 import {runBatchWizard} from './cli-batch.ts';
+import {inspectSessionMigration} from './migration-preview.ts';
 
 type Prompts=typeof import('@clack/prompts');
 const chinese=()=>Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh');
@@ -350,6 +351,21 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
     if(destinationWorkspace!==row.workspace)ui.log.info(destination==='antigravity'
       ?(chinese()?'带入技能和最多六条历史摘录，来源工程文件会留在原处。':'Bring skills and up to six history excerpts. Source project files will stay in place.')
       :(chinese()?'带入会话历史和技能，来源工程文件会留在原处。':'Bring conversation history and skills. Source project files will stay in place.'),{output:process.stderr});
+    if(destination!=='export'&&destination!=='antigravity'){
+      progress=ui.spinner({output:process.stderr});progress.start('Inspecting migration differences…');
+      await new Promise<void>(complete=>setImmediate(complete));
+      const inspection=inspectSessionMigration(row,destination),counts=inspection.counts;
+      progress.stop('Migration preview ready.');progress=undefined;
+      ui.note([
+        `Current source messages: ${counts.messages} (host context: ${counts.hostContextMessages})`,
+        `Historical tool calls / results: ${counts.toolCalls} / ${counts.toolResults}`,
+        `Reasoning blocks: ${counts.readableReasoning} readable / ${counts.opaqueReasoning} opaque`,
+        `Unsupported media / non-text blocks: ${counts.unsupportedMedia}`,
+        `Selected native archive records: ${counts.rawArchiveRows??'unavailable'}`,
+        'Native archive record counts are separate from current source messages.',
+        ...inspection.differences.map(item=>`${item.count} ${item.code==='tools-history-only'?'tool kinds':item.code==='host-context-rebuilt'?'messages':'blocks'}: ${item.text}`),
+      ].join('\n'),'Migration preview',{output:process.stderr});
+    }
     const message=destination==='export'?(chinese()?'保存私人备份（包含工程文件）到：':'Save a private backup including project files to: ')+output:
       (chinese()?'在此工程中接给 ':'Continue in this project with ')+harnessCatalog[destination].displayName+' · '+clean(destinationWorkspace,150);
     if(!await answer(ui.confirm({message,initialValue:true,output:process.stderr})))throw new Cancelled();
