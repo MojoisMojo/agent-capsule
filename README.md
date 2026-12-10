@@ -92,7 +92,20 @@ Non-interactive fallback rules (finding Node.js 22+ or Bun 1.4+, installing into
 
 ## Usage Guide
 
-**Trying Capsule with one client?** Download the four-turn [systems paper reviewer](docs/samples/systems-paper-reviewer.capsule). It carries an example review, a correction and a worksheet. From the project you want to review, run `cap open ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`. Choose `pi` or `dsh` for those clients. [Browse all three starter capsules](docs/index.html#starters)
+### Start in your terminal
+
+Run `cap` in a project. Type a title, project name or client name to filter recent conversations, select one with the arrow keys, then choose the destination client and confirm its project folder. No session IDs to look up. The completion screen offers to open supported clients directly or copy the full continuation command. DSH imports waiting for its plugin show the project and conversation title to open.
+
+| Action | Command |
+| --- | --- |
+| Choose a conversation and switch clients | `cap` |
+| Connect installed clients | `cap setup` |
+| Choose a conversation and save a private `.capsule` backup | `cap save` |
+| Choose a destination for a file or direct HTTP(S) URL | `cap load session.capsule` |
+
+The menus require an interactive terminal. For scripts, pass the destination explicitly, for example `cap load session.capsule --attach . --to pi --json`. State and restored checkpoints default to `~/.agentcapsule/`; `CAPSULE_HOME` and explicit `--store` paths remain available. `cap --help` shows the short guide; `cap --help --all` lists advanced commands.
+
+**Trying Capsule with one client?** Download the four-turn [systems paper reviewer](docs/samples/systems-paper-reviewer.capsule). It carries an example review, a correction and a worksheet. From the project you want to review, run `cap load` and choose the downloaded file, then select Codex, Pi or DSH. You can also pass a file path or a direct HTTP(S) `.capsule` URL after `cap load`. [Browse all three starter capsules](docs/index.html#starters)
 
 ### In DeepSeek Harness Desktop
 
@@ -139,7 +152,7 @@ To use a shared workflow **inside** Antigravity, run `cap open team.capsule --to
 
 ### CLI quick reference
 
-Run these two commands inside any project folder to list its sessions (including linked Git worktrees) and hand the latest finished one off to DSH:
+Use `cap` for the interactive flow above. To script a handoff to DSH, run these two commands inside a project folder to list its sessions (including linked Git worktrees) and transfer the latest finished one:
 
 <!-- quickstart:begin -->
 ```sh
@@ -150,8 +163,8 @@ cap eject --to dsh
 
 | Goal | Command |
 | --- | --- |
-| Save a full private snapshot before switching machines | `cap pack paper -o ../paper.capsule` |
-| Attach a copied `.capsule` file into the current project and open in Pi | `cap open ../paper.capsule --attach . --to pi` |
+| Save a full private snapshot before switching machines | `cap save paper -o ../paper.capsule` |
+| Attach a copied `.capsule` file into the current project and open in Pi | `cap load ../paper.capsule --attach . --to pi` |
 | Sync the `paper` snapshot over SSH, sending only missing chunks | `cap sync paper --to ssh://workstation/srv/capsules --ref paper` |
 | Open that synced snapshot inside the project folder on the workstation | `cap open paper --store /srv/capsules --attach . --to pi` |
 | Distill just turn 1 for sharing, without any workspace files | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |

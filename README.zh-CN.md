@@ -92,7 +92,20 @@
 
 ## 使用指南
 
-**只装了一个客户端也能试。** 下载四轮对话的[系统论文审稿胶囊](docs/samples/systems-paper-reviewer.capsule)，里面有审稿示范、纠偏过程和工作表。在自己的论文目录运行 `cap open ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`；用 Pi 或 DSH 时，把目标换成 `pi` 或 `dsh`。[另有调试与重构样板](docs/index.html#starters)
+### 从终端开始
+
+在项目目录运行 `cap`，输入标题、工程名或客户端名称筛选最近会话，用方向键选中，再选择目标客户端并确认工程目录。全程不用查找或手敲会话 ID。完成页可直接打开支持的客户端，或复制完整续聊命令；DSH 如果正在等待插件接收，会显示该打开的工程和会话标题。
+
+| 想做什么 | 命令 |
+| --- | --- |
+| 选择会话，切换客户端 | `cap` |
+| 接入已安装的客户端 | `cap setup` |
+| 选择会话，保存为私人 `.capsule` 备份 | `cap save` |
+| 为文件或 HTTP(S) 直链选择目标客户端 | `cap load session.capsule` |
+
+菜单需要交互式终端。脚本中可明确指定目标，例如 `cap load session.capsule --attach . --to pi --json`。状态和恢复检查点默认存放在 `~/.agentcapsule/`，也可通过 `CAPSULE_HOME` 或显式 `--store` 指定目录。`cap --help` 是简短指引，`cap --help --all` 列出高级命令。
+
+**只装了一个客户端也能试。** 下载四轮对话的[系统论文审稿胶囊](docs/samples/systems-paper-reviewer.capsule)，里面有审稿示范、纠偏过程和工作表。在自己的论文目录运行 `cap load`，选择下载好的文件，再选择 Codex、Pi 或 DSH。也可以在 `cap load` 后直接给文件路径或 HTTP(S) `.capsule` 直链。[另有调试与重构样板](docs/index.html#starters)
 
 ### 在 DeepSeek Harness 中使用
 
@@ -139,7 +152,7 @@
 
 ### CLI 核心命令速查
 
-在项目目录下执行下面两行，就能列出当前项目（及关联 Git worktree）下的所有会话，并把刚聊完的最新一条直接转交给 DSH：
+交互操作直接用上面的 `cap`。如果需要脚本化交给 DSH，在项目目录下执行下面两行，列出当前项目（及关联 Git worktree）的会话，并转交刚聊完的最新一条：
 
 <!-- quickstart:begin -->
 ```sh
@@ -150,8 +163,8 @@ cap eject --to dsh
 
 | 想做什么 | 命令 |
 | --- | --- |
-| 换机器前存一份完整的私有快照 | `cap pack paper -o ../paper.capsule` |
-| 把快照拷到目标项目的上一级目录后，挂进当前项目并用 Pi 打开 | `cap open ../paper.capsule --attach . --to pi` |
+| 换机器前存一份完整的私有快照 | `cap save paper -o ../paper.capsule` |
+| 把快照拷到目标项目的上一级目录后，挂进当前项目并用 Pi 打开 | `cap load ../paper.capsule --attach . --to pi` |
 | 通过 SSH 增量同步 `paper` 快照（只传远端缺少的数据块） | `cap sync paper --to ssh://workstation/srv/capsules --ref paper` |
 | 登录工作站后，在目标项目目录里打开刚同步过来的快照 | `cap open paper --store /srv/capsules --attach . --to pi` |
 | 只挑出第一轮示范对话打包分享，不带任何项目文件 | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
