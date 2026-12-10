@@ -71,6 +71,9 @@ try:
         # A complete render and raw-mode setup precede simulated keyboard input.
         time.sleep(0.03)
         offset = len(transcript)
+        for directory in step.get("assertEmptyDirectories", []):
+            if any(files for _, _, files in os.walk(directory)):
+                raise RuntimeError("Expected no native files before continuing")
         if step.get("appendPath"):
             with open(step["appendPath"], "a") as file:
                 file.write("\n")

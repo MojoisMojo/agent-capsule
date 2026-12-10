@@ -270,7 +270,8 @@ async function finishSSH(ui:Prompts,endpoint:string,restored:NonNullable<Transfe
   }catch(error){ui.log.warn((error instanceof Error?error.message:'The continuation action did not complete.')+' '+saved,{output:process.stderr});}
 }
 
-async function destinationProject(ui:Prompts,current:string,source:string,rows:DiscoveredSession[],forceChoice=false):Promise<string>{
+async function destinationProject(ui:Prompts,current:string,source:string,rows:DiscoveredSession[],forceChoice=false,
+  sourceLabel=chinese()?'来源工程':'Source project'):Promise<string>{
   // Missing state directories still reserve their location. Resolve their existing
   // ancestors so a symlink cannot make HOME or a state parent look like a project.
   const physical=(path:string):string=>{
@@ -291,8 +292,8 @@ async function destinationProject(ui:Prompts,current:string,source:string,rows:D
     if(protectedRoots.some(root=>inside(root,canonical)||inside(canonical,root)))return 'state';
   };
   const explain=(label:'current'|'source',reason:'directory'|'state')=>ui.log.warn(chinese()
-    ?(label==='current'?'当前目录':'来源工程')+(reason==='state'?'包含会话状态或胶囊存储，或位于其中。请选择独立的工程目录。':'不是可读取的工程目录。请选择其他工程。')
-    :(label==='current'?'Current directory':'Source project')+(reason==='state'?' contains or is inside session or capsule state. Choose a separate project.':' is not a readable project directory. Choose another project.'),{output:process.stderr});
+    ?(label==='current'?'当前目录':sourceLabel)+(reason==='state'?'包含会话状态或胶囊存储，或位于其中。请选择独立的工程目录。':'不是可读取的工程目录。请选择其他工程。')
+    :(label==='current'?'Current directory':sourceLabel)+(reason==='state'?' contains or is inside session or capsule state. Choose a separate project.':' is not a readable project directory. Choose another project.'),{output:process.stderr});
   const currentProblem=problem(current),sourceProblem=problem(source);
   if(currentProblem)explain('current',currentProblem);
   if(sourceProblem&&source!==current)explain('source',sourceProblem);
@@ -307,7 +308,7 @@ async function destinationProject(ui:Prompts,current:string,source:string,rows:D
   if(!projects.length)return browse();
   const selected=await answer(ui.select({message:chinese()?'选择接收会话的工程':'Which project should receive this conversation?',
     initialValue:!sourceProblem?physical(source):projects[0],options:[...projects.map(project=>({value:project,
-      label:(project===physical(source)?(chinese()?'来源工程 · ':'Source project · '):project===physical(current)?(chinese()?'当前工程 · ':'Current project · '):'')+clean(basename(project)),
+      label:(project===physical(source)?sourceLabel+' · ':project===physical(current)?(chinese()?'当前工程 · ':'Current project · '):'')+clean(basename(project)),
       hint:clean(project,180)})),{value:'browse',label:chinese()?'选择其他工程目录':'Choose another project directory'}],maxItems:8,output:process.stderr}));
   return selected==='browse'?browse():selected;
 }
@@ -346,28 +347,48 @@ async function openCapsule(ui:Prompts,cwd:string,providedInput?:string){
   const destination=await target(ui,false);
   if(!await answer(ui.confirm({message:(chinese()?'导入到当前工程：':'Import into this project: ')+clean(cwd,180),initialValue:true,output:process.stderr})))throw new Cancelled();
   // The existing open branch owns file/URL validation, overlays and recovery.
-  const progress=ui.spinner({output:process.stderr});
-  progress.start(chinese()?'正在打开胶囊…':'Opening the capsule…');
+  let project=cwd,historyOnly=false;
   let result:Recovery & {image:string;resume:string};
-  try{
-    result=await new Promise((complete,reject)=>{
-      const child=spawn(process.execPath,[process.argv[1],'open','--attach',cwd,'--to',destination,'--json','--',selected],
-        {stdio:['ignore','pipe','pipe'],env:process.env});
-      let stdout='',stderr='';
-      child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
-      child.stdout.on('data',chunk=>stdout+=chunk);child.stderr.on('data',chunk=>stderr+=chunk);
-      child.on('error',reject);
-      child.on('close',code=>{
-        if(code!==0){
-          let message=stderr.trim();
-          try{message=JSON.parse(message).error??message;}catch{/* Keep a non-JSON runtime error. */}
-          reject(new Error(message||'Could not open the capsule.'));return;
-        }
-        try{complete(JSON.parse(stdout));}catch{reject(new Error('The import completed but its recovery output could not be read.'));}
+  for(;;){
+    const progress=ui.spinner({output:process.stderr});progress.start(chinese()?'正在打开胶囊…':'Opening the capsule…');
+    try{
+      result=await new Promise((complete,reject)=>{
+        const child=spawn(process.execPath,[process.argv[1],'open','--attach',project,'--to',destination,'--json',
+          ...(historyOnly?['--on-conflict','skip-workspace']:[]),'--',selected],{stdio:['ignore','pipe','pipe'],env:process.env});
+        let stdout='',stderr='';
+        child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
+        child.stdout.on('data',chunk=>stdout+=chunk);child.stderr.on('data',chunk=>stderr+=chunk);
+        child.on('error',reject);
+        child.on('close',code=>{
+          if(code!==0){
+            let message=stderr.trim();
+            try{message=JSON.parse(message).error??message;}catch{/* Keep a non-JSON runtime error. */}
+            reject(new Error(message||'Could not open the capsule.'));return;
+          }
+          try{complete(JSON.parse(stdout));}catch{reject(new Error('The import completed but its recovery output could not be read.'));}
+        });
       });
-    });
-    progress.stop(chinese()?'胶囊已打开。':'Capsule opened.');
-  }catch(error){progress.stop(chinese()?'操作未完成。':'Operation did not complete.');throw error;}
+      progress.stop(chinese()?'胶囊已打开。':'Capsule opened.');break;
+    }catch(error){
+      const conflict=error instanceof Error?/^Attach (?:file\/directory )?conflict: (.+)$/.exec(error.message):null;
+      if(!conflict){progress.stop(chinese()?'操作未完成。':'Operation did not complete.');throw error;}
+      progress.stop('Import paused; project files were not replaced.');
+      ui.log.warn('A capsule file conflicts with this project: '+clean(conflict[1],160),{output:process.stderr});
+      const action=await answer(ui.select({message:'Project files conflict. How would you like to continue?',
+        initialValue:destination==='antigravity'?'project':'history',options:[
+          ...(destination!=='antigravity'?[{value:'history',label:'History and missing skills only',hint:'Keep existing project files, rules and skills'}]:[]),
+          {value:'project',label:'Choose another receiving project'},
+          {value:'cancel',label:'Cancel; keep this project unchanged'},
+        ],output:process.stderr}));
+      if(action==='cancel')throw new Cancelled();
+      if(action==='history'){
+        historyOnly=true;ui.log.info('Attach history and missing skills only. Existing project files and rules will stay in place.',{output:process.stderr});continue;
+      }
+      const rows=await recentSessions(undefined,Number.POSITIVE_INFINITY,undefined,{includeSkipped:true});
+      project=await destinationProject(ui,cwd,project,rows,true,chinese()?'已选接收工程':'Selected receiving project');historyOnly=false;
+      if(!await answer(ui.confirm({message:(chinese()?'导入到当前工程：':'Import into this project: ')+clean(project,180),initialValue:true,output:process.stderr})))throw new Cancelled();
+    }
+  }
   if(destination==='antigravity')ui.note(result.resume,chinese()?'项目规则、技能和最多六条历史摘录已挂载':'Project rules, skills and up to six history excerpts attached',{output:process.stderr});
   else await finish(ui,result,result.image,new Store(storePath()));
   ui.outro(chinese()?'完成。':'Done.',{output:process.stderr});

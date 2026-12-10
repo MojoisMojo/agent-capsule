@@ -14,7 +14,7 @@ const question='Which conversation would you like to continue?';
 const destination='Where would you like to continue?';
 const projectQuestion='Which project should receive this conversation?';
 const sshNext='Next step on the receiving machine';
-type Step={wait:string;keys:string;appendPath?:string};
+type Step={wait:string;keys:string;appendPath?:string;assertEmptyDirectories?:string[]};
 const control=(up:number)=>'\x1b[A'.repeat(up)+'\r';
 function sourceFilters(client:string,project:string,title='alpha'):Step[]{
   return [{wait:question,keys:control(4)},{wait:'Filter by client',keys:client+'\r'},
@@ -61,6 +61,91 @@ function fixture(){
   };
   return {root,home,project,env,ids,run,unwritten,close:()=>rmSync(root,{recursive:true,force:true})};
 }
+
+const importConflict='Project files conflict. How would you like to continue?';
+function conflictingCapsule(f:ReturnType<typeof fixture>){
+  const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl'),before=readFileSync(source);
+  const shared=join(f.project,'.agents','skills','shared-review','SKILL.md'),missing=join(f.project,'.agents','skills','source-only','SKILL.md');
+  for(const path of [shared,missing]){mkdirSync(resolve(path,'..'),{recursive:true});writeFileSync(path,'# Source skill\n');}
+  writeFileSync(join(f.project,'business.txt'),'Source business files.\n');
+  const archive=join(f.root,'full-backup.capsule');
+  const saved=spawnSync(node,[cli,'save','--harness','codex','--session',source,'--workspace',f.project,'--workspace-mode','full','--no-stat-cache','-o',archive,'--json'],{cwd:f.project,env:f.env,encoding:'utf8'});
+  if(saved.status!==0)throw new Error(saved.stderr);
+  const sentinels=new Map([[join(f.project,'AGENTS.md'),'Keep receiver instructions.\n'],[join(f.project,'business.txt'),'Keep receiver business files.\n'],[shared,'# Keep receiver skill\n']]);
+  for(const [path,text]of sentinels)writeFileSync(path,text);
+  rmSync(resolve(missing,'..'),{recursive:true});
+  mkdirSync(f.env.PI_CODING_AGENT_DIR,{recursive:true});
+  const settings=join(f.env.PI_CODING_AGENT_DIR,'settings.json');writeFileSync(settings,'{"owner":"receiver"}\n');sentinels.set(settings,'{"owner":"receiver"}\n');
+  const unchanged=()=>{expect(readFileSync(source)).toEqual(before);for(const [path,text]of sentinels)expect(readFileSync(path,'utf8')).toBe(text);};
+  return {archive,missing,unchanged,sessions:join(f.env.PI_CODING_AGENT_DIR,'sessions')};
+}
+
+test('a full capsule conflict can retry history and missing skills after publishing no native session',()=>{
+  const f=fixture();
+  try{
+    const backup=conflictingCapsule(f);
+    const result=f.run([{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'},
+      {wait:importConflict,keys:'\r',assertEmptyDirectories:[backup.sessions]},{wait:'Next step',keys:'\x03'}],['load',backup.archive]);
+    expect(result.code,result.transcript).toBe(0);expect(result.transcript).toContain('History and missing skills only');
+    expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(1);backup.unchanged();
+    expect(readFileSync(backup.missing,'utf8')).toBe('# Source skill\n');
+    expect(result.transcript).toContain('Your imported conversation is saved.');
+  }finally{f.close();}
+},25000);
+
+test('cancelling after a full capsule conflict keeps receiving files and publishes no native session',()=>{
+  const f=fixture();
+  try{
+    const backup=conflictingCapsule(f);
+    const result=f.run([{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'},
+      {wait:importConflict,keys:'\x03',assertEmptyDirectories:[backup.sessions]}],['load',backup.archive]);
+    expect(result.code,result.transcript).toBe(0);expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(0);
+    backup.unchanged();expect(existsSync(backup.missing)).toBe(false);
+  }finally{f.close();}
+},25000);
+
+test('changing projects after a capsule conflict requires another confirmation before publication',()=>{
+  const f=fixture();
+  try{
+    const backup=conflictingCapsule(f),receiver=join(f.root,'another-receiver');mkdirSync(receiver);
+    const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl');
+    writeFileSync(join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-receiver.jsonl'),readFileSync(source,'utf8').replaceAll(f.project,receiver).replaceAll(f.ids[0],'33333333-3333-4333-8333-333333333333'));
+    const result=f.run([{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'},
+      {wait:importConflict,keys:'\x1b[B\r',assertEmptyDirectories:[backup.sessions]},
+      {wait:projectQuestion,keys:'\x1b[B\r'},{wait:'Import into this project: '+receiver,keys:'\x03',assertEmptyDirectories:[backup.sessions]}],['load',backup.archive]);
+    expect(result.code,result.transcript).toBe(0);expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(0);
+    expect(readdirSync(receiver)).toHaveLength(0);backup.unchanged();
+  }finally{f.close();}
+},25000);
+
+test('a capsule conflict can restore all files into another confirmed receiving project',()=>{
+  const f=fixture();
+  try{
+    const backup=conflictingCapsule(f),receiver=join(f.root,'another-receiver');mkdirSync(receiver);
+    const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl');
+    writeFileSync(join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-receiver.jsonl'),readFileSync(source,'utf8').replaceAll(f.project,receiver).replaceAll(f.ids[0],'33333333-3333-4333-8333-333333333333'));
+    const result=f.run([{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'},
+      {wait:importConflict,keys:'\x1b[B\r',assertEmptyDirectories:[backup.sessions]},
+      {wait:projectQuestion,keys:'\x1b[B\r'},{wait:'Import into this project: '+receiver,keys:'\r',assertEmptyDirectories:[backup.sessions]},
+      {wait:'Next step',keys:'\x03'}],['load',backup.archive]);
+    expect(result.code,result.transcript).toBe(0);
+    const sessions=[...nativeSessionFiles('pi',f.env,f.home)];expect(sessions).toHaveLength(1);
+    expect(JSON.parse(readFileSync(sessions[0],'utf8').split('\n')[0]).cwd).toBe(receiver);
+    expect(readFileSync(join(receiver,'business.txt'),'utf8')).toBe('Source business files.\n');
+    expect(readFileSync(join(receiver,'.agents','skills','source-only','SKILL.md'),'utf8')).toBe('# Source skill\n');
+    backup.unchanged();expect(existsSync(backup.missing)).toBe(false);
+  }finally{f.close();}
+},25000);
+
+test('a malformed capsule fails without offering workspace conflict recovery',()=>{
+  const f=fixture();
+  try{
+    const archive=join(f.root,'file-exists.capsule');writeFileSync(archive,'Independent malformed archive.\n');
+    const result=f.run([{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'}],['load',archive]);
+    expect(result.code,result.transcript).toBe(1);expect(result.transcript).not.toContain(importConflict);
+    expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(0);
+  }finally{f.close();}
+},25000);
 
 function previewSource(f:ReturnType<typeof fixture>){
   const file=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl');
