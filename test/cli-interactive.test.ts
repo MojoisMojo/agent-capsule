@@ -434,6 +434,55 @@ test('the clipboard receives a shell-quoted command with the full destination se
   }finally{f.close();}
 },25000);
 
+test('leaving local completion by Escape or Ctrl-C keeps the imported conversation and says it is saved',()=>{
+  for(const keys of ['\x1b','\x03']){
+    const f=fixture();
+    try{
+      const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl'),before=readFileSync(source);
+      const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+        {wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys}]);
+      expect(result.code,result.transcript).toBe(0);
+      const sessions=[...nativeSessionFiles('pi',f.env,f.home)];expect(sessions).toHaveLength(1);
+      expect(readFileSync(sessions[0],'utf8')).toContain('Review synthetic Alpha evidence.');
+      expect(readFileSync(source)).toEqual(before);expect(result.transcript).toContain('Your imported conversation is saved.');
+      expect(result.transcript).not.toContain('Cancelled.');expect(result.transcript).not.toContain('Operation did not complete.');
+      expect(result.transcript).toContain('pi --session '+shellWord(sessions[0]));
+    }finally{f.close();}
+  }
+},25000);
+
+test('local clipboard failure preserves the imported conversation and its printed continuation command',()=>{
+  const f=fixture();
+  try{
+    const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl'),before=readFileSync(source);
+    for(const name of ['pbcopy','wl-copy','xclip'])writeFileSync(join(f.root,'bin',name),'#!/bin/sh\nexit 9\n',{mode:0o755});
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys:'\x1b[B\r'}]);
+    expect(result.code,result.transcript).toBe(0);
+    const sessions=[...nativeSessionFiles('pi',f.env,f.home)];expect(sessions).toHaveLength(1);
+    expect(readFileSync(source)).toEqual(before);expect(result.transcript).toContain('Could not access the clipboard.');
+    expect(result.transcript).toContain('Your imported conversation is saved.');
+    expect(result.transcript).toContain('pi --session '+shellWord(sessions[0]));
+    expect(result.transcript).not.toContain('Operation did not complete.');expect(result.transcript).not.toContain('Cancelled.');
+  }finally{f.close();}
+},25000);
+
+test('local client opening failure preserves the imported conversation and its printed continuation command',()=>{
+  const f=fixture();
+  try{
+    const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl'),before=readFileSync(source);
+    writeFileSync(join(f.root,'bin','pi'),'#!/bin/sh\nexit 7\n',{mode:0o755});
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys:'\r'}]);
+    expect(result.code,result.transcript).toBe(0);
+    const sessions=[...nativeSessionFiles('pi',f.env,f.home)];expect(sessions).toHaveLength(1);
+    expect(readFileSync(source)).toEqual(before);expect(result.transcript).toContain('Could not open the destination client.');
+    expect(result.transcript).toContain('Your imported conversation is saved.');
+    expect(result.transcript).toContain('pi --session '+shellWord(sessions[0]));
+    expect(result.transcript).not.toContain('Operation did not complete.');expect(result.transcript).not.toContain('Cancelled.');
+  }finally{f.close();}
+},25000);
+
 test('saving from the menu confirms a suggested Desktop filename without typing a path',()=>{
   const f=fixture();
   try{

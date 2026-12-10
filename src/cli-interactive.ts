@@ -393,21 +393,29 @@ async function finish(ui:Prompts,recovery:Recovery,image:string,store:Store,titl
   const program=hostLocation(recovery.harness).binary;
   const launchable=program&&['pi','codex','claude'].includes(recovery.harness);
   const clipboard=clipboardProgram();
-  const action=await answer(ui.select({message:chinese()?'下一步':'Next step',options:[
+  const action=await ui.select({message:chinese()?'下一步':'Next step',options:[
     ...(launchable?[{value:'open',label:chinese()?'现在打开目标客户端':'Open the destination now'}]:[]),
     ...(clipboard&&command?[{value:'copy',label:chinese()?'复制继续命令':'Copy the continuation command'}]:[]),
     {value:'done',label:chinese()?'完成，稍后继续':'Done; continue later'},
-  ],output:process.stderr}));
-  if(action==='copy'&&clipboard&&command){
-    await copyCommand(command,clipboard);
-  }
-  if(action==='open'&&program){
-    const env={...process.env};
-    let args:string[];
-    if(recovery.harness==='pi')args=['--session',recovery.session];
-    else if(recovery.harness==='codex'){env.CODEX_HOME=recovery.codexHome;args=['resume',recovery.sessionId];}
-    else {env.CLAUDE_CONFIG_DIR=recovery.claudeHome;args=['--resume',recovery.sessionId];}
-    await openClient(program,args,recovery.workspace,env,'The destination client exited with an error. Your imported conversation is saved.');
+  ],output:process.stderr});
+  const saved=chinese()?'导入的会话已保存。':'Your imported conversation is saved.';
+  if(typeof action==='symbol'||action==='done'){ui.log.info(saved,{output:process.stderr});return;}
+  try{
+    if(action==='copy'&&clipboard&&command){
+      await copyCommand(command,clipboard);
+      ui.log.info(chinese()?'已复制继续命令。':'Continuation command copied.',{output:process.stderr});
+    }
+    if(action==='open'&&program){
+      const env={...process.env};
+      let args:string[];
+      if(recovery.harness==='pi')args=['--session',recovery.session];
+      else if(recovery.harness==='codex'){env.CODEX_HOME=recovery.codexHome;args=['resume',recovery.sessionId];}
+      else {env.CLAUDE_CONFIG_DIR=recovery.claudeHome;args=['--resume',recovery.sessionId];}
+      await openClient(program,args,recovery.workspace,env,'Could not open the destination client.');
+    }
+  }catch(error){
+    ui.log.warn((error instanceof Error?error.message:'The continuation action did not complete.')+' '+saved,{output:process.stderr});
+    if(command)ui.log.info(chinese()?'可使用上面的继续命令稍后打开。':'Use the continuation command printed above to continue later.',{output:process.stderr});
   }
 }
 
