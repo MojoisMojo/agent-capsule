@@ -323,6 +323,24 @@ async function run(args:string[]):Promise<void>{
   if(code!==0)throw new Error(chinese()?'操作未完成，请按上面的提示处理。':'The operation did not complete. Follow the message above.');
 }
 
+async function cliJSON<T>(args:string[]):Promise<T>{
+  return new Promise((complete,reject)=>{
+    const child=spawn(process.execPath,[process.argv[1],...args],{stdio:['ignore','pipe','pipe'],env:process.env});
+    let stdout='',stderr='';
+    child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
+    child.stdout.on('data',chunk=>stdout+=chunk);child.stderr.on('data',chunk=>stderr+=chunk);
+    child.on('error',reject);
+    child.on('close',code=>{
+      if(code!==0){
+        let message=stderr.trim();
+        try{message=JSON.parse(message).error??message;}catch{/* Keep a non-JSON runtime error. */}
+        reject(new Error(message||'Could not open the capsule.'));return;
+      }
+      try{complete(JSON.parse(stdout));}catch{reject(new Error('Could not read the capsule result.'));}
+    });
+  });
+}
+
 async function openCapsule(ui:Prompts,cwd:string,providedInput?:string){
   let selected=providedInput;
   if(selected===undefined){
@@ -348,28 +366,23 @@ async function openCapsule(ui:Prompts,cwd:string,providedInput?:string){
   }
   const destination=await target(ui,false);
   if(!await answer(ui.confirm({message:(chinese()?'导入到当前工程：':'Import into this project: ')+clean(cwd,180),initialValue:true,output:process.stderr})))throw new Cancelled();
-  // The existing open branch owns file/URL validation, overlays and recovery.
+  // Existing import commands validate the source once. Every attempt then uses
+  // its immutable image, even if the selected file or URL changes while waiting.
+  const preparation=ui.spinner({output:process.stderr});preparation.start('Reading the selected capsule…');
+  let image:string;
+  try{
+    const imported=await cliJSON<{image:string}>(/^https?:\/\//.test(selected)
+      ?['pull','--json','--',selected]:['bundle','unbundle','--json','--',selected]);
+    if(!imported||typeof imported.image!=='string'||!/^[a-f0-9]{64}$/.test(imported.image))throw new Error('Could not identify the imported capsule.');
+    image=imported.image;preparation.stop('Capsule source verified.');
+  }catch(error){preparation.stop('Could not read the selected capsule.');throw error;}
   let project=cwd,historyOnly=false;
   let result:Recovery & {image:string;resume:string};
   for(;;){
     const progress=ui.spinner({output:process.stderr});progress.start(chinese()?'正在打开胶囊…':'Opening the capsule…');
     try{
-      result=await new Promise((complete,reject)=>{
-        const child=spawn(process.execPath,[process.argv[1],'open','--attach',project,'--to',destination,'--json',
-          ...(historyOnly?['--on-conflict','skip-workspace']:[]),'--',selected],{stdio:['ignore','pipe','pipe'],env:process.env});
-        let stdout='',stderr='';
-        child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
-        child.stdout.on('data',chunk=>stdout+=chunk);child.stderr.on('data',chunk=>stderr+=chunk);
-        child.on('error',reject);
-        child.on('close',code=>{
-          if(code!==0){
-            let message=stderr.trim();
-            try{message=JSON.parse(message).error??message;}catch{/* Keep a non-JSON runtime error. */}
-            reject(new Error(message||'Could not open the capsule.'));return;
-          }
-          try{complete(JSON.parse(stdout));}catch{reject(new Error('The import completed but its recovery output could not be read.'));}
-        });
-      });
+      result=await cliJSON(['load','--attach',project,'--to',destination,'--json',
+        ...(historyOnly?['--on-conflict','skip-workspace']:[]),'--',image]);
       progress.stop(chinese()?'胶囊已打开。':'Capsule opened.');break;
     }catch(error){
       const conflict=error instanceof Error?/^Attach (?:file\/directory )?conflict: (.+)$/.exec(error.message):null;

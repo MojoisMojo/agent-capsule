@@ -14,7 +14,7 @@ const question='Which conversation would you like to continue?';
 const destination='Where would you like to continue?';
 const projectQuestion='Which project should receive this conversation?';
 const sshNext='Next step on the receiving machine';
-type Step={wait:string;keys:string;appendPath?:string;assertEmptyDirectories?:string[]};
+type Step={wait:string;keys:string;appendPath?:string;assertEmptyDirectories?:string[];copyFile?:{from:string;to:string}};
 const control=(up:number)=>'\x1b[A'.repeat(up)+'\r';
 function sourceFilters(client:string,project:string,title='alpha'):Step[]{
   return [{wait:question,keys:control(4)},{wait:'Filter by client',keys:client+'\r'},
@@ -52,7 +52,7 @@ function fixture(){
   const run=(steps:Step[],args:string[]=[],httpArchive?:string,cwd=project)=>{
     const child=spawnSync('python3',[probe],{input:JSON.stringify({argv:[node,cli,...args],cwd,env,steps,httpArchive}),encoding:'utf8',timeout:20000});
     if(child.status!==0)throw new Error(child.stderr||child.stdout);
-    return JSON.parse(child.stdout) as {code:number;transcript:string};
+    return JSON.parse(child.stdout) as {code:number;transcript:string;httpRequests:number};
   };
   const unwritten=()=>{
     expect(existsSync(env.CAPSULE_HOME)).toBe(false);
@@ -77,7 +77,7 @@ function conflictingCapsule(f:ReturnType<typeof fixture>){
   mkdirSync(f.env.PI_CODING_AGENT_DIR,{recursive:true});
   const settings=join(f.env.PI_CODING_AGENT_DIR,'settings.json');writeFileSync(settings,'{"owner":"receiver"}\n');sentinels.set(settings,'{"owner":"receiver"}\n');
   const unchanged=()=>{expect(readFileSync(source)).toEqual(before);for(const [path,text]of sentinels)expect(readFileSync(path,'utf8')).toBe(text);};
-  return {archive,missing,unchanged,sessions:join(f.env.PI_CODING_AGENT_DIR,'sessions')};
+  return {archive,image:JSON.parse(saved.stdout).image as string,missing,unchanged,sessions:join(f.env.PI_CODING_AGENT_DIR,'sessions')};
 }
 
 test('a full capsule conflict can retry history and missing skills after publishing no native session',()=>{
@@ -144,6 +144,50 @@ test('a malformed capsule fails without offering workspace conflict recovery',()
     const result=f.run([{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'}],['load',archive]);
     expect(result.code,result.transcript).toBe(1);expect(result.transcript).not.toContain(importConflict);
     expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(0);
+  }finally{f.close();}
+},25000);
+
+function alternateCapsule(f:ReturnType<typeof fixture>){
+  const archive=join(f.root,'alternate.capsule');
+  const saved=spawnSync(node,[cli,'save','--harness','codex','--session',join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-1.jsonl'),
+    '--workspace',f.project,'--workspace-mode','none','-o',archive,'--json'],{cwd:f.project,env:f.env,encoding:'utf8'});
+  if(saved.status!==0)throw new Error(saved.stderr);return archive;
+}
+
+test('file conflict retries keep the originally imported capsule when its path is replaced',()=>{
+  for(const mode of ['history','project','shadow']){
+    const f=fixture();
+    try{
+      const backup=conflictingCapsule(f),alternate=alternateCapsule(f),receiver=join(f.root,'another-receiver');
+      const steps:Step[]=[{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'},
+        {wait:importConflict,keys:mode==='project'?'\x1b[B\r':'\r',assertEmptyDirectories:[backup.sessions],
+          copyFile:{from:alternate,to:mode==='shadow'?join(f.project,backup.image):backup.archive}}];
+      if(mode==='project'){
+        mkdirSync(receiver);
+        const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl');
+        writeFileSync(join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-receiver.jsonl'),readFileSync(source,'utf8').replaceAll(f.project,receiver).replaceAll(f.ids[0],'33333333-3333-4333-8333-333333333333'));
+        steps.push({wait:projectQuestion,keys:'\x1b[B\r'},{wait:'Import into this project: '+receiver,keys:'\r',assertEmptyDirectories:[backup.sessions]});
+      }
+      steps.push({wait:'Next step',keys:'\x03'});
+      const result=f.run(steps,['load',backup.archive]);expect(result.code,result.transcript).toBe(0);
+      const sessions=[...nativeSessionFiles('pi',f.env,f.home)];expect(sessions).toHaveLength(1);
+      const restored=readFileSync(sessions[0],'utf8');expect(restored).toContain('Review synthetic Alpha evidence.');expect(restored).not.toContain('Review synthetic Beta evidence.');
+      backup.unchanged();
+    }finally{f.close();}
+  }
+},25000);
+
+test('URL conflict retries fetch once and retain the original capsule when URL content changes',()=>{
+  const f=fixture();
+  try{
+    const backup=conflictingCapsule(f),alternate=alternateCapsule(f);
+    const result=f.run([{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'},
+      {wait:importConflict,keys:'\r',assertEmptyDirectories:[backup.sessions],copyFile:{from:alternate,to:backup.archive}},
+      {wait:'Next step',keys:'\x03'}],['load','{{capsule-url}}'],backup.archive);
+    expect(result.code,result.transcript).toBe(0);expect(result.httpRequests).toBe(1);
+    const sessions=[...nativeSessionFiles('pi',f.env,f.home)];expect(sessions).toHaveLength(1);
+    const restored=readFileSync(sessions[0],'utf8');expect(restored).toContain('Review synthetic Alpha evidence.');expect(restored).not.toContain('Review synthetic Beta evidence.');
+    backup.unchanged();
   }finally{f.close();}
 },25000);
 

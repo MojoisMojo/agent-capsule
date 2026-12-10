@@ -7,6 +7,7 @@ import os
 import pty
 import re
 import select
+import shutil
 import struct
 import subprocess
 import sys
@@ -17,9 +18,12 @@ import threading
 spec = json.loads(sys.stdin.read())
 server = None
 url = None
+http_requests = 0
 if spec.get("httpArchive"):
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
+            global http_requests
+            http_requests += 1
             with open(spec["httpArchive"], "rb") as file:
                 data = file.read()
             self.send_response(200)
@@ -74,6 +78,8 @@ try:
         for directory in step.get("assertEmptyDirectories", []):
             if any(files for _, _, files in os.walk(directory)):
                 raise RuntimeError("Expected no native files before continuing")
+        if step.get("copyFile"):
+            shutil.copyfile(step["copyFile"]["from"], step["copyFile"]["to"])
         if step.get("appendPath"):
             with open(step["appendPath"], "a") as file:
                 file.write("\n")
@@ -87,7 +93,7 @@ try:
         read_output()
     output = transcript.decode(errors="replace")
     output = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output).replace("\r", "")
-    print(json.dumps({"code": child.returncode, "transcript": output}))
+    print(json.dumps({"code": child.returncode, "transcript": output, "httpRequests": http_requests}))
 finally:
     if child.poll() is None:
         child.kill()
