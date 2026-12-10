@@ -62,3 +62,13 @@ test('Codex tool declaration nesting is bounded independently of array position'
   retained([nested]);
   expect(()=>capture([{type:'namespace',name:'too_deep',tools:[nested]}])).toThrow('CODEX_UNSUPPORTED_RESPONSE_ITEM');
 });
+
+test('Codex 0.175 declaration record IDs preserve native records and the effective conversation',()=>{
+  retained([fn],{id:'additional_tools_123'});
+  retained([{type:'namespace',name:'functions',description:'Tools',tools:[custom,fn]}],{id:'additional_tools_123'});
+});
+
+test('Codex declaration record IDs reject malformed identifiers',()=>{
+  for(const id of [{content:'hidden'},'', 'contains spaces'])
+    expect(()=>capture([fn],{id})).toThrow('CODEX_UNSUPPORTED_RESPONSE_ITEM');
+});
