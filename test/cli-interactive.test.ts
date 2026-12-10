@@ -98,6 +98,55 @@ test('arrow keys preserve the chosen snapshot and directly launch Pi with its co
   }finally{f.close();}
 },25000);
 
+test('the batch menu moves a recent range without typing session IDs and can finish without launching a client',()=>{
+  const f=fixture();
+  try{
+    const result=f.run([{wait:question,keys:'\x1b[B\x1b[B\r'},
+      {wait:'How many matching conversations',keys:'\r'},
+      {wait:'Where should these conversations continue?',keys:'\r'},
+      {wait:'Migrate 2 ready conversations to Pi?',keys:'\r'},
+      {wait:'Open one of the migrated conversations?',keys:'\r'}]);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript).toContain('2 imported');
+    const sessions=[...nativeSessionFiles('pi',f.env,f.home)];expect(sessions).toHaveLength(2);
+    const history=sessions.map(path=>readFileSync(path,'utf8')).join('\n');
+    expect(history).toContain('Review synthetic Alpha evidence.');expect(history).toContain('Review synthetic Beta evidence.');
+    expect(existsSync(f.env.CAPSULE_TEST_LAUNCH)).toBe(false);
+  }finally{f.close();}
+},25000);
+
+test('batch conversation checkboxes select one exact source without requiring an ID',()=>{
+  const f=fixture();
+  try{
+    const result=f.run([{wait:question,keys:'\x1b[B\x1b[B\r'},
+      {wait:'How many matching conversations',keys:'\x1b[A\r'},
+      {wait:'Choose conversations; use Space to select',keys:' \r'},
+      {wait:'Where should these conversations continue?',keys:'\r'},
+      {wait:'Migrate 1 ready conversation to Pi?',keys:'\r'},
+      {wait:'Open one of the migrated conversations?',keys:'\x03'}]);
+    expect(result.code,result.transcript).toBe(0);
+    const sessions=[...nativeSessionFiles('pi',f.env,f.home)];expect(sessions).toHaveLength(1);
+    expect(readFileSync(sessions[0],'utf8')).toContain('Review synthetic Alpha evidence.');
+    expect(readFileSync(sessions[0],'utf8')).not.toContain('Review synthetic Beta evidence.');
+    expect(result.transcript).not.toContain('No conversations were imported.');
+  }finally{f.close();}
+},25000);
+
+test('batch scope and confirmation cancellation create neither a store nor native sessions',()=>{
+  const f=fixture();
+  try{
+    for(const suffix of [
+      [{wait:'How many matching conversations',keys:'\x03'}],
+      [{wait:'How many matching conversations',keys:'\r'},
+        {wait:'Where should these conversations continue?',keys:'\r'},
+        {wait:'Migrate 2 ready conversations to Pi?',keys:'n\r'}],
+    ]){
+      const result=f.run([{wait:question,keys:'\x1b[B\x1b[B\r'},...suffix]);
+      expect(result.code,result.transcript).toBe(0);f.unwritten();
+    }
+  }finally{f.close();}
+},25000);
+
 test('the clipboard receives a shell-quoted command with the full destination session path',()=>{
   const f=fixture();
   try{

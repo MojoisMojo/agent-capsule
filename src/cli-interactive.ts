@@ -13,6 +13,7 @@ import {assertSessionUnchanged,recentSessions,resolveWorkspace,type DiscoveredSe
 import {Store} from './store.ts';
 import {inside} from './paths.ts';
 import {canonicalDirectory} from './worktree-roots.ts';
+import {runBatchWizard} from './cli-batch.ts';
 
 type Prompts=typeof import('@clack/prompts');
 const chinese=()=>Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh');
@@ -29,10 +30,11 @@ const matches=(search:string,text:string)=>normalize(search).trim().split(/\s+/u
 const sessionTitle=(row:DiscoveredSession)=>row.title?.trim()||row.firstMessage||basename(row.workspace);
 type Choice={value:string;label:string;hint?:string};
 type SourceAction='import'|'setup';
+interface BatchPick {batchRows:DiscoveredSession[]}
 
 // Only this in-memory index is searched. Original discovery objects, including
 // their sealed source fingerprints, stay intact through every filter and Back.
-async function chooseSession(rows:DiscoveredSession[],ui:Prompts,actions:Choice[]=[]):Promise<DiscoveredSession|SourceAction>{
+async function chooseSession(rows:DiscoveredSession[],ui:Prompts,actions:Choice[]=[],allowBatch=false):Promise<DiscoveredSession|SourceAction|BatchPick>{
   if(!rows.length&&!actions.length)throw new Error(chinese()?'没有找到会话。':'No conversations were found.');
   const indexed=rows.map((row,index)=>({row,value:'session:'+index,title:sessionTitle(row),
     search:normalize([sessionTitle(row),row.firstMessage??''].join(' '))}));
@@ -79,7 +81,8 @@ async function chooseSession(rows:DiscoveredSession[],ui:Prompts,actions:Choice[
           {value:'title',label:(chinese()?'标题：':'Title: ')+(title?clean(title,45):allTitles())+' · '+(chinese()?'更改':'Change')},
           {value:'reset',label:chinese()?'重置所有筛选':'Reset all filters'},
           ...found.map(item=>({value:item.value,label:(item.row.skipped?(chinese()?'不可用 · ':'Unavailable · '):'')+
-            harnessCatalog[item.row.harness].displayName+' · '+clean(basename(item.row.workspace),40)+' · '+clean(item.title,80),hint:clean(item.row.workspace,item.row.workspace.length)})),...actions,
+            harnessCatalog[item.row.harness].displayName+' · '+clean(basename(item.row.workspace),40)+' · '+clean(item.title,80),hint:clean(item.row.workspace,item.row.workspace.length)})),
+          ...(allowBatch&&found.length?[{value:'batch',label:'Move several matching conversations…'}]:[]),...actions,
         ];
       },maxItems:8,output:process.stderr}));
     if(source==='client'){
@@ -111,6 +114,7 @@ async function chooseSession(rows:DiscoveredSession[],ui:Prompts,actions:Choice[
       else if(selected==='apply')title=draft.trim();
       else if(selected!=='back')title=indexed.find(item=>item.value===selected)!.title;
     }else if(source==='reset'){client=undefined;project=undefined;title='';}
+    else if(source==='batch')return {batchRows:visible().map(item=>item.row)};
     else if(source==='import'||source==='setup')return source;
     else{
       const row=indexed.find(item=>item.value===source)?.row;
@@ -308,12 +312,25 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
     const source=await chooseSession(rows,ui,options.action==='export'?[]:[
         {value:'import',label:chinese()?'打开 .capsule 文件或链接':'Open a .capsule file or URL'},
         {value:'setup',label:chinese()?'配置客户端':'Connect installed clients'},
-      ]);
+      ],options.action!=='export');
     if(source==='import'){await openCapsule(ui,cwd);return;}
     if(source==='setup'){
       if(!await answer(ui.confirm({message:chinese()?'为已安装客户端配置 Capsule 集成？':'Configure Capsule integrations for installed clients?',initialValue:true,output:process.stderr})))throw new Cancelled();
       await run(['setup']);
       ui.outro(chinese()?'完成。':'Done.',{output:process.stderr});return;
+    }
+    if('batchRows' in source){
+      const code=await runBatchWizard(ui,source.batchRows,sourceProject=>destinationProject(ui,cwd,sourceProject,rows),async(result,manifest)=>{
+        const ready=result.items.filter(item=>item.recovery&&['succeeded','already-migrated','pending','queued'].includes(item.status));
+        if(!ready.length)return;
+        const choice=await ui.select({message:'Open one of the migrated conversations?',initialValue:'done',options:[
+          {value:'done',label:'Done; continue later'},...ready.map(item=>({value:item.key,label:clean(sessionTitle(manifest.items.find(source=>source.key===item.key)!.source))})),
+        ],maxItems:8,output:process.stderr});
+        if(typeof choice==='symbol'||choice==='done')return;
+        const selected=ready.find(item=>item.key===choice)!;
+        await finish(ui,selected.recovery!,selected.image!,new Store(storeDirectory(undefined)),sessionTitle(manifest.items.find(item=>item.key===choice)!.source));
+      });
+      ui.outro(code===0?'Batch migration finished.':code===130?'Cancelled.':'Batch saved. Review the results above.',{output:process.stderr});return;
     }
     const row=source;
     if(!row)throw new Error(chinese()?'没有已完成的可保存会话。请先完成一轮对话。':'No completed conversation is available. Finish a turn first.');
