@@ -617,6 +617,46 @@ test('returning from targets retains the original source proof for the final con
   }finally{f.close();}
 },25000);
 
+test('a conversation in the current project can choose another discovered receiving project without typing paths',()=>{
+  const f=fixture();
+  try{
+    const receiver=join(f.root,'chosen-receiver');piSource(f,receiver,'synthetic-receiver-pi','Keep receiving history.');
+    writeFileSync(join(receiver,'business.txt'),'Keep receiving files.\n');
+    const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl'),before=readFileSync(source);
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'p'},{wait:projectQuestion,keys:'\x1b[B\r'},
+      {wait:'Continue in this project with Pi · '+receiver,keys:'\r'},{wait:'Next step',keys:'\r'}]);
+    expect(result.code,result.transcript).toBe(0);
+    const launched=JSON.parse(readFileSync(f.env.CAPSULE_TEST_LAUNCH,'utf8'));expect(launched.cwd).toBe(receiver);
+    expect(readFileSync(launched.args[1],'utf8')).toContain('Review synthetic Alpha evidence.');
+    expect(readFileSync(join(receiver,'business.txt'),'utf8')).toBe('Keep receiving files.\n');
+    expect(readFileSync(source)).toEqual(before);expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(2);
+  }finally{f.close();}
+},25000);
+
+test('cancelling a receiving-project change from the current project writes no migration state',()=>{
+  const f=fixture();
+  try{
+    const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl'),before=readFileSync(source);
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'p'},{wait:projectQuestion,keys:'\x03'}]);
+    expect(result.code,result.transcript).toBe(0);expect(readFileSync(source)).toEqual(before);f.unwritten();
+  }finally{f.close();}
+},25000);
+
+test('changing the receiving project keeps the selected source proof through final confirmation',()=>{
+  const f=fixture();
+  try{
+    const receiver=join(f.root,'chosen-receiver');piSource(f,receiver,'synthetic-receiver-pi','Keep receiving history.');
+    const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl');
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'p'},{wait:projectQuestion,keys:'\x1b[B\r'},
+      {wait:'Continue in this project with Pi · '+receiver,keys:'\r',appendPath:source}]);
+    expect(result.code,result.transcript).toBe(1);expect(result.transcript).toContain('Session changed');
+    expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(1);
+  }finally{f.close();}
+},25000);
+
 test('independent client, project and title filters select the correct sealed row among similar conversations',()=>{
   const f=fixture();
   try{

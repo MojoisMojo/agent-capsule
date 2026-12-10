@@ -270,7 +270,7 @@ async function finishSSH(ui:Prompts,endpoint:string,restored:NonNullable<Transfe
   }catch(error){ui.log.warn((error instanceof Error?error.message:'The continuation action did not complete.')+' '+saved,{output:process.stderr});}
 }
 
-async function destinationProject(ui:Prompts,current:string,source:string,rows:DiscoveredSession[]):Promise<string>{
+async function destinationProject(ui:Prompts,current:string,source:string,rows:DiscoveredSession[],forceChoice=false):Promise<string>{
   // Missing state directories still reserve their location. Resolve their existing
   // ancestors so a symlink cannot make HOME or a state parent look like a project.
   const physical=(path:string):string=>{
@@ -296,7 +296,7 @@ async function destinationProject(ui:Prompts,current:string,source:string,rows:D
   const currentProblem=problem(current),sourceProblem=problem(source);
   if(currentProblem)explain('current',currentProblem);
   if(sourceProblem&&source!==current)explain('source',sourceProblem);
-  if(!currentProblem&&!sourceProblem&&physical(current)===physical(source))return physical(source);
+  if(!forceChoice&&!currentProblem&&!sourceProblem&&physical(current)===physical(source))return physical(source);
   const projects=[...new Set([current,source,...rows.map(row=>row.workspace)].filter(project=>!problem(project)).map(physical))];
   const browse=async()=>physical(await answer(ui.path({message:chinese()?'选择已有工程目录':'Choose an existing project directory',
     directory:true,initialValue:projects[0],validate:value=>{
@@ -470,7 +470,7 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
     if(!row)throw new Error(chinese()?'没有已完成的可保存会话。请先完成一轮对话。':'No completed conversation is available. Finish a turn first.');
     const destination=selectedTarget.destination;
     if(destination==='ssh'){await sshHandoff(ui,row);ui.outro('Done.',{output:process.stderr});return;}
-    const destinationWorkspace=destination==='export'?row.workspace:await destinationProject(ui,cwd,row.workspace,rows);
+    let destinationWorkspace=destination==='export'?row.workspace:await destinationProject(ui,cwd,row.workspace,rows);
     let output:string|undefined;
     if(destination==='export'){
       const home=process.env.HOME||homedir();
@@ -482,13 +482,26 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
       output=join(directory,name);
     }
     ui.note(harnessCatalog[row.harness].displayName+' · '+clean(sessionTitle(row))+'\n'+clean(row.workspace,200),chinese()?'来源':'Source',{output:process.stderr});
-    if(destinationWorkspace!==row.workspace)ui.log.info(destination==='antigravity'
+    const explainScope=()=>ui.log.info(destination==='antigravity'
       ?(chinese()?'带入技能和最多六条历史摘录，来源工程文件会留在原处。':'Bring skills and up to six history excerpts. Source project files will stay in place.')
       :(chinese()?'带入会话历史和技能，来源工程文件会留在原处。':'Bring conversation history and skills. Source project files will stay in place.'),{output:process.stderr});
+    if(destinationWorkspace!==row.workspace)explainScope();
     if(destination!=='export'&&destination!=='antigravity')await migrationPreview(ui,row,destination);
-    const message=destination==='export'?(chinese()?'保存私人备份（包含工程文件）到：':'Save a private backup including project files to: ')+output:
-      (chinese()?'在此工程中接给 ':'Continue in this project with ')+harnessCatalog[destination].displayName+' · '+clean(destinationWorkspace,150);
-    if(!await answer(ui.confirm({message,initialValue:true,output:process.stderr})))throw new Cancelled();
+    if(destination==='export'){
+      if(!await answer(ui.confirm({message:(chinese()?'保存私人备份（包含工程文件）到：':'Save a private backup including project files to: ')+output,initialValue:true,output:process.stderr})))throw new Cancelled();
+    }else for(;;){
+      const choice=await answer(ui.selectKey({
+        message:(chinese()?'在此工程中接给 ':'Continue in this project with ')+harnessCatalog[destination].displayName+' · '+clean(destinationWorkspace,150),
+        initialValue:'y',options:[
+          {value:'y',label:chinese()?'是，在此工程继续':'Yes; continue here'},
+          {value:'p',label:chinese()?'选择其他接收工程':'Choose another receiving project'},
+          {value:'n',label:chinese()?'否，取消':'No; cancel'},
+        ],output:process.stderr}));
+      if(choice==='n')throw new Cancelled();
+      if(choice!=='p')break;
+      destinationWorkspace=await destinationProject(ui,cwd,row.workspace,rows,true);
+      if(destinationWorkspace!==row.workspace)explainScope();
+    }
     assertSessionUnchanged(row);
     const store=new Store(storeDirectory(undefined));
     progress=ui.spinner({output:process.stderr});progress.start(chinese()?'正在准备会话…':'Preparing the conversation…');
