@@ -63,26 +63,29 @@ async function run(args:string[]):Promise<void>{
   if(code!==0)throw new Error(chinese()?'操作未完成，请按上面的提示处理。':'The operation did not complete. Follow the message above.');
 }
 
-async function openCapsule(ui:Prompts,cwd:string){
-  const files:string[]=[];
-  const home=process.env.HOME||homedir();
-  for(const directory of new Set([cwd,join(home,'Desktop'),join(home,'Downloads')])){
-    if(!statSync(directory,{throwIfNoEntry:false})?.isDirectory())continue;
-    try{
-      for(const item of readdirSync(directory,{withFileTypes:true}))
-        if(item.isFile()&&/\.(capsule|agb)$/i.test(item.name)&&files.length<40)files.push(join(directory,item.name));
-    }catch(error){
-      if(!['EACCES','EPERM'].includes((error as NodeJS.ErrnoException).code??''))throw error;
+async function openCapsule(ui:Prompts,cwd:string,providedInput?:string){
+  let selected=providedInput;
+  if(selected===undefined){
+    const files:string[]=[];
+    const home=process.env.HOME||homedir();
+    for(const directory of new Set([cwd,join(home,'Desktop'),join(home,'Downloads')])){
+      if(!statSync(directory,{throwIfNoEntry:false})?.isDirectory())continue;
+      try{
+        for(const item of readdirSync(directory,{withFileTypes:true}))
+          if(item.isFile()&&/\.(capsule|agb)$/i.test(item.name)&&files.length<40)files.push(join(directory,item.name));
+      }catch(error){
+        if(!['EACCES','EPERM'].includes((error as NodeJS.ErrnoException).code??''))throw error;
+      }
     }
+    const starter='https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/docs/samples/systems-paper-reviewer.capsule';
+    const input=await answer(ui.select({message:chinese()?'选择胶囊':'Choose a capsule',options:[
+      ...files.map(file=>({value:file,label:clean(basename(file)),hint:clean(dirname(file),100)})),
+      {value:starter,label:chinese()?'试用：论文审阅工作流':'Try the paper reviewer workflow',hint:chinese()?'公开样例，从 URL 打开':'Public sample, opened from its URL'},
+      {value:'paste',label:chinese()?'粘贴文件路径或公开链接':'Paste a file path or public URL'},
+    ],maxItems:8,output:process.stderr}));
+    selected=input==='paste'?(await answer(ui.text({message:chinese()?'文件路径或 HTTP(S) 链接':'File path or HTTP(S) URL',output:process.stderr,
+      validate:value=>value?.trim()?undefined:chinese()?'请输入路径或链接':'Enter a path or URL'}))).trim():input;
   }
-  const starter='https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/docs/samples/systems-paper-reviewer.capsule';
-  const input=await answer(ui.select({message:chinese()?'选择胶囊':'Choose a capsule',options:[
-    ...files.map(file=>({value:file,label:clean(basename(file)),hint:clean(dirname(file),100)})),
-    {value:starter,label:chinese()?'试用：论文审阅工作流':'Try the paper reviewer workflow',hint:chinese()?'公开样例，从 URL 打开':'Public sample, opened from its URL'},
-    {value:'paste',label:chinese()?'粘贴文件路径或公开链接':'Paste a file path or public URL'},
-  ],maxItems:8,output:process.stderr}));
-  const selected=input==='paste'?await answer(ui.text({message:chinese()?'文件路径或 HTTP(S) 链接':'File path or HTTP(S) URL',output:process.stderr,
-    validate:value=>value?.trim()?undefined:chinese()?'请输入路径或链接':'Enter a path or URL'})):input;
   const destination=await target(ui,false);
   if(!await answer(ui.confirm({message:(chinese()?'导入到当前工程：':'Import into this project: ')+clean(cwd,180),initialValue:true,output:process.stderr})))throw new Cancelled();
   // The existing open branch owns file/URL validation, overlays and recovery.
@@ -91,7 +94,7 @@ async function openCapsule(ui:Prompts,cwd:string){
   let result:Recovery & {image:string;resume:string};
   try{
     result=await new Promise((complete,reject)=>{
-      const child=spawn(process.execPath,[process.argv[1],'open',selected.trim(),'--attach',cwd,'--to',destination,'--json'],
+      const child=spawn(process.execPath,[process.argv[1],'open','--attach',cwd,'--to',destination,'--json','--',selected],
         {stdio:['ignore','pipe','pipe'],env:process.env});
       let stdout='',stderr='';
       child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
@@ -157,13 +160,13 @@ async function finish(ui:Prompts,recovery:Recovery,image:string,store:Store,titl
   }
 }
 
-export async function runInteractive(options:{action?:'export'|'import'}={}){
+export async function runInteractive(options:{action?:'export'|'import';input?:string}={}){
   const ui=await import('@clack/prompts');
   let progress:ReturnType<Prompts['spinner']>|undefined;
   try{
     ui.intro(chinese()?'Agent Capsule · 选一条会话，接着做':'Agent Capsule · Pick a conversation. Keep working.',{output:process.stderr});
     const cwd=resolveWorkspace().workspace;
-    if(options.action==='import'){await openCapsule(ui,cwd);return;}
+    if(options.action==='import'){await openCapsule(ui,cwd,options.input);return;}
     const [projectRows,recentRows]=await Promise.all([discoverSessions(cwd),recentSessions(undefined,50)]);
     const seen=new Set<string>();
     const rows=[...projectRows,...recentRows].filter(row=>{

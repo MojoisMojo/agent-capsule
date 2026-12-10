@@ -237,3 +237,63 @@ test('advanced client and project filters keep the selected original snapshot',(
     expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(2);
   }finally{f.close();}
 },25000);
+
+
+function fixtureCapsule(f:ReturnType<typeof fixture>,archive=join(f.project,'synthetic.capsule')){
+  const saved=spawnSync(node,[cli,'save','--session',join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl'),
+    '--harness','codex','--workspace',f.project,'--workspace-mode','none','-o',archive,'--json'],{cwd:f.project,env:f.env,encoding:'utf8'});
+  expect(saved.status,saved.stderr).toBe(0);return archive;
+}
+
+test('plain load and open file commands skip path entry and launch the chosen destination',()=>{
+  for(const [command,name] of [['load','synthetic.capsule'],['open','synthetic.capsule'],['load','-synthetic.capsule']]){
+    const f=fixture();
+    try{
+      fixtureCapsule(f,join(f.project,name));
+      const result=f.run([{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'},
+        {wait:'Next step',keys:'\r'}],name.startsWith('-')?[command,'--',name]:[command,name]);
+      expect(result.code,result.transcript).toBe(0);
+      expect(result.transcript).not.toContain('Choose a capsule');
+      expect(result.transcript).not.toContain('File path or HTTP(S) URL');
+      const launch=JSON.parse(readFileSync(f.env.CAPSULE_TEST_LAUNCH,'utf8'));
+      expect(launch.cwd).toBe(f.project);
+      expect(launch.args[0]).toBe('--session');
+      expect(readFileSync(launch.args[1],'utf8')).toContain('Review synthetic Alpha evidence.');
+    }finally{f.close();}
+  }
+},25000);
+
+test('one short load URL command imports through HTTP and copies the full continuation command',()=>{
+  const f=fixture();
+  try{
+    const archive=fixtureCapsule(f,join(f.root,'synthetic.capsule'));
+    const result=f.run([{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'},
+      {wait:'Next step',keys:'\x1b[B\r'}],['load','{{capsule-url}}'],archive);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript).not.toContain('Choose a capsule');
+    expect(result.transcript).not.toContain('File path or HTTP(S) URL');
+    const [session]=[...nativeSessionFiles('pi',f.env,f.home)];
+    expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && pi --session '+shellWord(session));
+  }finally{f.close();}
+},25000);
+
+test('a short import can be cancelled before writing while explicit options keep the existing CLI path',()=>{
+  const f=fixture();
+  try{
+    const archive=join(f.project,'pending.capsule');writeFileSync(archive,'Synthetic content is not read before confirmation.');
+    const cancelled=f.run([{wait:destination,keys:'\x03'}],['load',archive]);
+    expect(cancelled.code,cancelled.transcript).toBe(0);f.unwritten();
+    for(const flags of [
+      ['--json'],['--to','pi'],['--target','pi'],['--attach',f.project],['--into',join(f.root,'destination')],
+      ['--isolated-state'],['--here'],['--workspace',f.project],['--store',join(f.root,'explicit-store')],['--no-tool-rewrite'],
+    ]){
+      const result=f.run([],['open',archive,...flags]);
+      expect(result.code,result.transcript).toBe(1);
+      expect(result.transcript).not.toContain(destination);
+      expect(result.transcript).not.toContain('Choose a capsule');
+    }
+    const script=spawnSync(node,[cli,'load',archive],{cwd:f.project,env:f.env,encoding:'utf8'});
+    expect(script.status).toBe(1);
+    expect(script.stderr).not.toContain(destination);
+  }finally{f.close();}
+},25000);

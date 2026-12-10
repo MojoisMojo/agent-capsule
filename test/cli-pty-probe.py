@@ -37,7 +37,8 @@ if spec.get("httpArchive"):
 
 master, slave = pty.openpty()
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 200, 0, 0))
-child = subprocess.Popen(spec["argv"], cwd=spec["cwd"], env=spec["env"],
+argv = [part.replace("{{capsule-url}}", url or "") for part in spec["argv"]]
+child = subprocess.Popen(argv, cwd=spec["cwd"], env=spec["env"],
                          stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
 os.close(slave)
 transcript = bytearray()

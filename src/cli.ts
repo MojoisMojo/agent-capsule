@@ -65,11 +65,15 @@ try {
   const [verb, argument] = positionals;
   const command = verb==='switch'?'eject':verb;
   if (values.help || command==='help') { console.log(helpText(command==='help'?argument:command,!!values.all)); process.exit(0); }
-  if (!values.json && process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && (
-    (!command && process.argv.length===2) || (['save','pack'].includes(command) && !argument && process.argv.length===3) ||
+  const interactiveTerminal=!values.json && process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY;
+  // The plain file/URL short form gets the import picker. Explicit options keep their CLI semantics.
+  const importInput=interactiveTerminal && ['load','open'].includes(command) && argument && positionals.length===2 && Object.keys(values).length===0 &&
+    (/^https?:\/\//.test(argument) || /\.(?:capsule|agb)$/i.test(argument) && statSync(argument,{throwIfNoEntry:false})?.isFile()) ? argument:undefined;
+  if (interactiveTerminal && (
+    importInput!==undefined || (!command && process.argv.length===2) || (['save','pack'].includes(command) && !argument && process.argv.length===3) ||
     (['load','open'].includes(command) && !argument && process.argv.length===3) ||
     (['eject','migrate'].includes(command) && !argument && process.argv.length===3))) {
-    await runInteractive({action:['save','pack'].includes(command)?'export':['load','open'].includes(command)?'import':undefined});
+    await runInteractive({action:['save','pack'].includes(command)?'export':['load','open'].includes(command)?'import':undefined,input:importInput});
     process.exit(0);
   }
   if (!command) {
