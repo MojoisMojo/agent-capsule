@@ -90,6 +90,8 @@ Non-interactive fallback rules (finding Node.js 22+ or Bun 1.4+, installing into
 
 `cap setup` detects installed client profiles on disk even when `dsh` or `pi` isn’t on your shell `PATH`. If DSH Desktop reports a locked profile, quit the app once, run `cap setup --dsh-desktop`, and reopen it.
 
+**Using the DSH CLI or Web UI?** With DSH and pnpm installed, run `cap setup --dsh-profile web`, then start `dsh --profile web`. Capsule registers incoming conversations through that profile's native workspace and session APIs. Setup chooses Web automatically on a CLI-only installation; `--dsh-desktop` selects the Desktop app. Restart an already running profile after updating its plugin.
+
 ## Usage Guide
 
 ### Start in your terminal

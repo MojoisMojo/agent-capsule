@@ -13,6 +13,7 @@ import { storeDirectory, storePath as resolveStorePath, restoreDestination, resu
 import {rememberCliRecent,cliRecentSelection} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
 import {helpText} from './cli-help.ts';
+import {dshProfile as parseDshProfile} from './dsh-inbox.ts';
 import {runInteractive,selectSession} from './cli-interactive.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
@@ -48,7 +49,7 @@ try {
   for(const key of ['skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
-  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id']) {
+  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','dsh-profile']) {
     options[key] = { type: 'string' };
   }
   options.json={type:'boolean'};
@@ -88,6 +89,11 @@ try {
     return value;
   };
   const optional = (name: string) => typeof values[name] === 'string' ? values[name] as string : undefined;
+  const dshProfile=optional('dsh-profile')===undefined?undefined:parseDshProfile(optional('dsh-profile'));
+  if(dshProfile && command!=='setup' && (!['open','load','grab','eject'].includes(command) ||
+      (optional('to')??optional('target'))!=='dsh' || values['isolated-state']))
+    throw new Error('--dsh-profile applies to setup or native migration with --to dsh.');
+  if(command==='setup' && values['dsh-desktop'] && dshProfile==='web')throw new Error('Choose --dsh-desktop or --dsh-profile web.');
   const harness = (name: string): Harness | undefined => {
     const value = optional(name);
     if (value !== undefined && !isHarness(value)) throw new Error(`Invalid --${name}`);
@@ -122,7 +128,7 @@ try {
   };
   if(command==='setup'){
     if(argument)throw new Error('Usage: cap setup');
-    const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,dshDesktop:!!values['dsh-desktop'],pi:!!values.pi});
+    const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,dshDesktop:!!values['dsh-desktop'],pi:!!values.pi,dshProfile});
     console.log(values.json?JSON.stringify(setup):setupText(setup));
     process.exit(0);
   }
@@ -164,7 +170,7 @@ try {
   const conflict=optional('on-conflict') as ConflictAction|undefined;
   if(conflict&&!['fail','backup','skip-workspace'].includes(conflict))throw new Error('Invalid attach conflict action');
   if((conflict||values.attach)&&(!['load','open','clone'].includes(command)||!values.attach))throw new Error('Overlay options require open, load or clone --attach');
-  const loadOptions = {attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
+  const loadOptions = {attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],dshProfile,
     ...(optional('target-tools')?{availableTargetTools:optional('target-tools')!.split(',').map(name=>name.trim())}:{})};
   if(command==='rebuild') {
     if(!values.sandbox)throw new Error('Explicit --sandbox is required to execute rebuild declarations');
@@ -199,7 +205,7 @@ try {
     const numeric = /^[1-9]\d*$/.test(argument);
     if(numeric && selector)throw new Error('Choose a recent number or a project with --pick.');
     const selected=numeric ? await cliRecentSelection(Number(argument)) : undefined;
-    const received=await grab(store,argument,target,project(),{pick:selector,selected});
+    const received=await grab(store,argument,target,project(),{pick:selector,selected,dshProfile});
     console.log(values.json?JSON.stringify(received):grabText(received));
     process.exit(0);
   }

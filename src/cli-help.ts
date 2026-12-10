@@ -6,7 +6,7 @@ capsule doctor [--store DIR] [--json]
 capsule sessions [--json] [--workspace DIR] [--harness ${registeredHarnesses.join('|')}]
 capsule recent [--json]
 capsule grab NUMBER|PROJECT|FILE.capsule --to HARNESS [--pick ID]
-capsule setup [--skills] [--dsh-desktop] [--pi] [--antigravity] [--json]
+capsule setup [--skills] [--dsh-desktop | --dsh-profile desktop|web] [--pi] [--antigravity] [--json]
 capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
 capsule open [IMAGE|FILE.capsule] [--here | --in-place | --isolated-state] [--json] [--to ${restorableHarnesses.join('|')}] [--target ${restorableHarnesses.join('|')}] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
 capsule open IMAGE|FILE.capsule --to antigravity --attach PROJECT [--into SIDECAR] [--on-conflict fail|backup]
@@ -14,7 +14,7 @@ capsule switch [IMAGE] --to ${restorableHarnesses.join('|')} [--here | --into DI
 capsule eject [IMAGE] [--isolated-state] [--json] --to ${restorableHarnesses.join('|')} [--into DIR] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
 capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target ${restorableHarnesses.join('|')}] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
 capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--include-ephemeral] [--strict-symlinks]
-capsule load IMAGE [--to ${restorableHarnesses.join('|')}] [--into DIR]
+capsule load IMAGE [--to ${restorableHarnesses.join('|')}] [--into DIR] [--dsh-profile desktop|web]
 capsule migrate [IMAGE] --to ${restorableHarnesses.join('|')} [--into DIR]
 capsule plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR] [--include-ephemeral] [--strict-symlinks]
 capsule save --harness ${registeredHarnesses.join('|')} [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
@@ -57,7 +57,7 @@ export function helpText(command?:string, all=false):string {
   if(all)return advancedHelp;
   const zh=Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh');
   const examples:Record<string,string[]>={
-    setup:['cap setup','cap doctor --json'],
+    setup:['cap setup','cap setup --dsh-profile web','cap doctor --json'],
     sessions:['cap sessions','cap sessions --harness pi'],
     recent:['cap recent','cap grab 1 --to pi'],
     grab:['cap recent','cap grab 1 --to codex'],

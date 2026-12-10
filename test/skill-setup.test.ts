@@ -108,7 +108,7 @@ test('one-prompt setup preserves user settings, reports effective integrations a
     expect(again.dshDesktop).toEqual({status:'already-installed',restartRequired:false});
     expect(again.pi.status).toBe('already-installed');expect(call('setup','--skills').pi.status).toBe('skipped');
     const doctor=call('doctor');
-    expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:true,piExtension:true});
+    expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:true,piExtension:true,dshProfile:'desktop',dshPlugin:true});
     expect(doctor.harnesses.filter((h:{name:string})=>h.name!=='antigravity').every((h:{installed:boolean})=>h.installed)).toBe(true);
     expect(doctor.harnesses.find((h:{name:string})=>h.name==='antigravity').installed).toBe(false);
     expect(readFileSync(join(f.env.CODEX_HOME,'skills/cap/SKILL.md'),'utf8')).toContain('Use this installed launcher');

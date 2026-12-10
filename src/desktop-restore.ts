@@ -1,6 +1,6 @@
 import {harnessHome} from './harnesses/catalog.ts';
 import {getReceiver} from './harnesses/registry.ts';
-import {submitDshImport,importReceipt,dshReceiptPath,type DshReceipt} from './dsh-inbox.ts';
+import {submitDshImport,importReceipt,dshReceiptPath,selectDshProfile,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
 import {constants,copyFileSync,cpSync,linkSync,lstatSync,mkdirSync,mkdtempSync,realpathSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {basename,dirname,join,resolve} from 'node:path';
 import {restoreDestination} from './cli-paths.ts';
@@ -25,6 +25,7 @@ function publishTranscript(source:string,destination:string,home:string) {
 }
 
 export interface DshDirectRequest {
+  profile?:DshProfile;
   workspace:string;
   session:string;
   sessionId:string;
@@ -34,10 +35,11 @@ export interface DshDirectRequest {
 export type RegisterDsh = (request:DshDirectRequest)=>Promise<DshReceipt>;
 
 export async function desktopRestore(store:Store,selector:string,harness:Harness|undefined,project:string,
-  into:string|undefined,here:boolean,options:LoadOptions & {registerDsh?:RegisterDsh}={}) {
+  into:string|undefined,here:boolean,options:LoadOptions & {registerDsh?:RegisterDsh;dshProfile?:DshProfile}={}) {
   const image=store.image(store.resolve(selector)),host=harness??image.harness;
   const receiver=getReceiver(host);
   const directory=options.attach && into ? resolve(into) : restoreDestination(selector),home=harnessHome(host);
+  const profile=host==='dsh' && !options.registerDsh?selectDshProfile(home,options.dshProfile):options.dshProfile;
   const sessionId=receiver.newId(),timestamp=new Date().toISOString();
   const attached=options.attach;
   const newProject=!!into&&!attached;
@@ -69,11 +71,11 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
       const cross=!!restored.handoff;
       let registration:DshReceipt, registrationReceipt:string|undefined;
       if(options.registerDsh){
-        registration=await options.registerDsh({workspace:cwd,session:restored.session,sessionId,cross,submittedAt:Date.now()});
+        registration=await options.registerDsh({profile,workspace:cwd,session:restored.session,sessionId,cross,submittedAt:Date.now()});
         if(registration.status!=='registered')throw new Error(registration.error??'DSH did not register the session');
         submitted=true;commit?.();
       }else{
-        const job=submitDshImport(home,sessionId,cwd,restored.session,cross);
+        const job=submitDshImport(home,sessionId,cwd,restored.session,cross,profile);
         submitted=true;commit?.();
         registration=await importReceipt(job,sessionId,cwd);
         registrationReceipt=dshReceiptPath(job);

@@ -2,6 +2,9 @@
 // an active installation separately in .plugin-manager/run.json.
 import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,readlinkSync,realpathSync,renameSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {executable} from '../../host-locations.ts';
+import {dshProfile,saveDshProfile,type DshProfile} from '../../dsh-inbox.ts';
 import {dirname,join,resolve} from 'node:path';
 import {isSeq,parseDocument} from 'yaml';
 import {json,name,object,packageRoot,read,registration,writeAtomic,type Registration} from '../../integration-files.ts';
@@ -31,10 +34,10 @@ function ensureEnabled(text:string){
   if(!disabled)return text;
   doc.add({id:name,disabled:false});return String(doc);
 }
-function dshManifest(profile:string){
+function dshManifest(profile:string,profileName:DshProfile='desktop'){
   const path=join(profile,'package.json'),text=read(path);
   // DesktopProjectManager initializes the Desktop profile from PROFILE_TEMPLATES.web.
-  const manifest=object(text===undefined?{name:'dsh-profile-desktop',private:true,dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app']}}}:JSON.parse(text),path);
+  const manifest=object(text===undefined?{name:'dsh-profile-'+profileName,private:true,dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app']}}}:JSON.parse(text),path);
   const dsh=object(manifest.dsh ?? {},path),cfg=object(dsh.profile ?? {},path);
   const bundles:unknown=cfg.bundles ?? [];
   if(!Array.isArray(bundles) || !bundles.every(item=>typeof item==='string'))throw new Error('Invalid dsh.profile.bundles in '+path);
@@ -53,7 +56,7 @@ function replaceDirectoryLink(path:string,target:string){
     renameSync(staged,path);
   }finally{rmSync(staged,{force:true});}
 }
-function registerDsh(home:string,development:boolean):Registration{
+function registerDesktop(home:string,development:boolean):Registration{
   const profile=join(home,'profiles','desktop'),lock=join(profile,'lock');
   mkdirSync(profile,{recursive:true,mode:0o700});
   let fd:number;
@@ -123,14 +126,40 @@ function registerDsh(home:string,development:boolean):Registration{
   }finally{closeSync(fd);rmSync(lock);}
 }
 
+function healthyProfile(home:string,profileName:DshProfile){
+  const profile=join(home,'profiles',dshProfile(profileName));
+  const manifest=dshManifest(profile,profileName);
+  const patch=read(join(profile,'cordis.patch.yml')) ?? '[]\n';
+  return manifest.bundles.includes(name) && installedPackage(join(profile,'node_modules',name)) && patch===ensureEnabled(patch);
+}
+function registerWeb(home:string):Registration{
+  const profile=join(home,'profiles','web'),link=join(profile,'node_modules',name);
+  const previous=dshManifest(profile,'web');
+  if(healthyProfile(home,'web')&&previous.deps[name]==='link:'+packageRoot&&realpathSync(link)===packageRoot)
+    return registration('already-installed');
+  const binary=executable('dsh');
+  if(!binary)return registration('skipped','Install the official DSH CLI before configuring its web profile.');
+  if(!executable('pnpm'))return registration('skipped','DSH web setup requires pnpm. Run npm install -g pnpm, then rerun cap setup --dsh-profile web.');
+  // The official manager initializes the shipped web template and coordinates
+  // package.json.lock, pnpm, bundle selection and linked-package peer resolution.
+  try{
+    execFileSync(binary,['plugin','--profile','web','add','link:'+packageRoot],{
+      env:{...process.env,DSH_HOME:resolve(home)},stdio:['ignore','pipe','pipe'],timeout:120000,maxBuffer:2*1024**2,
+    });
+  }catch{
+    throw new Error('Official DSH web profile installation failed. Run dsh plugin --profile web add agent-capsule to inspect its local diagnostics.');
+  }
+  if(!healthyProfile(home,'web'))
+    return registration('skipped','Capsule is not enabled in the DSH web profile. Enable it in Plugins, then rerun setup.');
+  return registration('installed');
+}
 export const dshIntegration={
-  setupHint:'Restart DSH Desktop to load /cap.',
+  setupHint:'Restart the selected DSH profile to load /cap.',
   kind:'plugin',option:'dshDesktop',healthField:'dshDesktopPlugin',defaultMode:'detected',
-  install:registerDsh,
-  healthy(state:string){
-    const profile=join(state,'profiles','desktop');
-    const manifest=dshManifest(profile);
-    const patch=read(join(profile,'cordis.patch.yml')) ?? '[]\n';
-    return manifest.bundles.includes(name) && installedPackage(join(profile,'node_modules',name)) && patch===ensureEnabled(patch);
+  install(home:string,development:boolean,profile:DshProfile='desktop'){
+    const result=dshProfile(profile)==='web'?registerWeb(home):registerDesktop(home,development);
+    if(result.status==='installed'||result.status==='already-installed')saveDshProfile(home,profile);
+    return result;
   },
+  healthy(state:string,profile:DshProfile='desktop'){return healthyProfile(state,profile);},
 } as const satisfies PluginIntegration;

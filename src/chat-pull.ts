@@ -6,6 +6,7 @@ import {basename,join,resolve} from 'node:path';
 import {createBundle,unbundle} from './bundle.ts';
 import {restoreDestination} from './cli-paths.ts';
 import {desktopRestore,type RegisterDsh} from './desktop-restore.ts';
+import type {DshProfile} from './dsh-inbox.ts';
 import {distill} from './distill.ts';
 import {save} from './image.ts';
 import {pullHub} from './static-hub.ts';
@@ -52,6 +53,7 @@ export class ChatSelections {
 interface GrabOptions {
   selected?:DiscoveredSession;
   destinationWorkspace?:string;
+  dshProfile?:DshProfile;
   pick?:string;
   availableTargetTools?:string[];
   currentId?:string;
@@ -94,7 +96,7 @@ async function grabActive(store:Store,input:string,target:Harness,current:string
   let turns=0,title='';
   const restored=await desktopRestore(store,image,target,workspace,attach?restoreDestination(image):undefined,true,{
     ...(attach?{attach:workspace,onConflict:'fail' as const}:{}),
-    availableTargetTools:options.availableTargetTools,registerDsh:options.registerDsh,
+    availableTargetTools:options.availableTargetTools,registerDsh:options.registerDsh,dshProfile:options.dshProfile,
     onViewMessage:msg=>{
       if(msg.role!=='user' || msg.capsuleCompactionContext===true)return;
       if(!title)title=sessionTitle(msg.content);

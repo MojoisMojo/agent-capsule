@@ -87,6 +87,7 @@
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": ">=1.5.2",
     "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-atomic-write": "*",
     "@deepseek-ai/dsh-agent": "*",
     "@deepseek-ai/dsh-brand": "*",
     "@deepseek-ai/dsh-session": "*",
@@ -96,6 +97,9 @@
     "@deepseek-ai/dsh-attachment": "*"
   },
   "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-atomic-write": {
+      "optional": true
+    },
     "@earendil-works/pi-coding-agent": {
       "optional": true
     },

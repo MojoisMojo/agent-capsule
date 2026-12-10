@@ -90,6 +90,8 @@
 
 哪怕终端 `PATH` 里没配 `dsh` 或 `pi` 命令，`cap setup` 也会自动扫描本机的客户端配置完成接入。如果提示 DSH 桌面端配置正被占用，先退出 DSH，执行 `cap setup --dsh-desktop`，再重新打开就行。
 
+**使用 DSH CLI 或 Web 界面？** 安装好 DSH 和 pnpm 后，运行 `cap setup --dsh-profile web`，再启动 `dsh --profile web`。胶囊会通过该 profile 的原生接口登记工程和会话。只安装 CLI 时，setup 默认选择 Web；`--dsh-desktop` 明确选择桌面应用。更新插件后，需要重启已经运行的 profile。
+
 ## 使用指南
 
 ### 从终端开始
