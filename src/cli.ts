@@ -274,7 +274,11 @@ try {
   if((here||values['isolated-state'])&&!['open','load','eject','migrate'].includes(command))throw new Error('Desktop restore options apply to open, load, eject, migrate and switch');
   const restore=(id:string,target:Harness|undefined,legacyDirectory:string,boundWorkspace?:string)=>{
     if(values['isolated-state'])return load(store,id,legacyDirectory,target,loadOptions);
-    return desktopRestore(store,id,target,boundWorkspace ?? project(),optional('into'),here||command==='eject'||command==='migrate',loadOptions);
+    const handoff=command==='eject'||command==='migrate';
+    const receivingProject=boundWorkspace??(handoff&&!here&&!optional('workspace')?store.image(store.resolve(id)).cwd:project());
+    if(handoff&&!optional('into')&&!statSync(receivingProject,{throwIfNoEntry:false})?.isDirectory())
+      throw new Error('The source project is unavailable. Use --here to receive in the current project, or --into NEW_PROJECT.');
+    return desktopRestore(store,id,target,receivingProject,optional('into'),here||handoff,loadOptions);
   };
   let result: unknown;
   switch (command) {
@@ -500,7 +504,7 @@ try {
       const opts = {ref:optional('ref'),expected,into,target:targetHarness,native,loadOptions:remoteLoadOptions};
       if (from) {
         if (optional('to') || optional('session')) throw new Error('--from restores a remote SSH image locally');
-        result = await pullSSH(store,from,image(),{...opts,into:resolve(into)});
+        result = await pullSSH(store,from,image(),{...opts,into:resolve(into),...(dshProfile?{receiverDshProfile:dshProfile}:{})});
       } else {
         const to = required('to');
         if (to.includes('://') && !to.startsWith('ssh://')) throw new Error('Use clone or open to restore from an HTTP endpoint');

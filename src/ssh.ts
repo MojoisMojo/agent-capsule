@@ -18,7 +18,7 @@ import {assertDistributionRef, hasVerified, hasVerifiedGraph, incomingStore, pub
 import {load, type LoadOptions} from './image.ts';
 import {Store} from './store.ts';
 import type {Harness} from './types.ts';
-import {importReceipt,selectDshProfile,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
+import {dshProfile,importReceipt,selectDshProfile,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
 import {indexCodexSession,type CodexIndexReceipt} from './codex-index.ts';
 
 const PROTOCOL = 'capsule/ssh/1';
@@ -33,6 +33,8 @@ export interface SSHOptions {
   target?: Harness;
   /** Publish into the receiving host's own native profile. Requires an explicit project. */
   native?: boolean;
+  /** Explicit receiving DSH profile, independent of source profile configuration. */
+  receiverDshProfile?: DshProfile;
   loadOptions?: LoadOptions;
 }
 export interface TransferResult {
@@ -79,6 +81,10 @@ function validateOptions(raw: unknown): SSHOptions {
   if (options.target !== undefined)requireReceiver(options.target);
   if (options.native !== undefined && typeof options.native !== 'boolean') throw new Error('Native SSH mode must be a boolean');
   if (options.native && !options.into) throw new Error('Native SSH migration requires an explicit destination project');
+  if(options.receiverDshProfile!==undefined){
+    dshProfile(options.receiverDshProfile);
+    if(!options.native||options.target&&options.target!=='dsh')throw new Error('A receiving DSH profile requires native DSH migration');
+  }
   if (options.loadOptions !== undefined) {
     const arg = options.loadOptions;
     if (!arg || typeof arg !== 'object' || Array.isArray(arg)
@@ -89,11 +95,11 @@ function validateOptions(raw: unknown): SSHOptions {
     }
   }
   if(options.native){
-    if(Object.keys(options).some(key=>!['ref','expected','into','target','native','loadOptions'].includes(key))||
+    if(Object.keys(options).some(key=>!['ref','expected','into','target','native','receiverDshProfile','loadOptions'].includes(key))||
       Object.keys(options.loadOptions??{}).some(key=>!['rewriteBuiltins','availableTargetTools','onConflict'].includes(key)))
       throw new Error('Native SSH uses the receiving host profile; only conversion and conflict options can be forwarded');
-    const {ref,expected,into,target,native,loadOptions}=options;
-    return {ref,expected,into,target,native,loadOptions};
+    const {ref,expected,into,target,native,receiverDshProfile,loadOptions}=options;
+    return {ref,expected,into,target,native,receiverDshProfile,loadOptions};
   }
   return options;
 }
@@ -182,7 +188,8 @@ async function refreshNativeRecovery(record:NativeSSHRecord):Promise<NativeRecov
 }
 async function restoreNative(store:Store,image:string,options:SSHOptions,destination:NativeDestination):Promise<NonNullable<TransferResult['restored']>> {
   const host=options.target??store.image(image).harness;requireReceiver(host);
-  const home=physical(harnessHome(host)),profile=host==='dsh'?selectDshProfile(home):undefined;
+  if(options.receiverDshProfile&&host!=='dsh')throw new Error('A receiving DSH profile requires native DSH migration');
+  const home=physical(harnessHome(host)),profile=host==='dsh'?selectDshProfile(home,options.receiverDshProfile):undefined;
   // New/existing is deliberately absent: a successful first import creates the
   // project, while an ordinary retry must keep the original native identity.
   const key=createHash('sha256').update(JSON.stringify([image,host,home,profile,destination.project])).digest('hex');

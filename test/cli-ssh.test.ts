@@ -31,7 +31,7 @@ function fixture(){
     {type:'message',id:'user',parentId:null,timestamp,message:{role:'user',content:[{type:'text',text:'Remember the synthetic migration sample.'}],timestamp:Date.parse(timestamp)}},
     {type:'message',id:'answer',parentId:'user',timestamp,message:{role:'assistant',content:[{type:'text',text:'The synthetic history is available.'}],timestamp:Date.parse(timestamp),stopReason:'stop',api:'openai-completions',provider:'fixture',model:'fixture',usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}}},
   ].map(row=>JSON.stringify(row)).join('\n')+'\n');
-  const run=(args:string[])=>spawnSync(node,[cli,...args,'--json'],{cwd:local.workspace,env:{...local.env,CAPSULE_SSH_REMOTE_BIN:remote},encoding:'utf8',timeout:20000});
+  const run=(args:string[],cwd=local.workspace)=>spawnSync(node,[cli,...args,'--json'],{cwd,env:{...local.env,CAPSULE_SSH_REMOTE_BIN:remote},encoding:'utf8',timeout:20000});
   const saved=run(['save','source','--harness','pi','--session',session,'--workspace',local.workspace]);
   if(saved.status!==0)throw new Error(saved.stderr);
   const image=JSON.parse(saved.stdout).image,endpoint='ssh://peer'+encodeURI(join(peer.env.CAPSULE_HOME,'store'));
@@ -69,4 +69,30 @@ test('packaged local migrate uses the source project and native session home unl
   const result=JSON.parse(migrated.stdout);expect(result.restored.workspace).toBe(f.local.workspace);expect(f.native(f.local,'pi')).toEqual([result.restored.session]);
   const isolated=f.run(['migrate',f.image,'--to','claude','--into',join(f.root,'local-isolated'),'--isolated-state']);
   expect(isolated.status,isolated.stderr).toBe(0);expect(f.native(f.local,'claude')).toHaveLength(0);
+});
+
+test('saved image migration defaults to its source project from an unrelated current directory',()=>{
+  const f=fixture(),other=join(f.root,'another-project');mkdirSync(other);
+  const migrated=f.run(['migrate',f.image,'--to','pi'],other);expect(migrated.status,migrated.stderr).toBe(0);
+  expect(JSON.parse(migrated.stdout).restored.workspace).toBe(f.local.workspace);
+  const rebound=f.run(['migrate',f.image,'--to','pi','--here'],other);expect(rebound.status,rebound.stderr).toBe(0);
+  expect(JSON.parse(rebound.stdout).restored.workspace).toBe(other);
+});
+
+test('SSH pull honors an explicit receiving DSH web profile without changing the default desktop profile',()=>{
+  const f=fixture();
+  const pushed=f.run(['sync',f.image,'--to',f.endpoint]);expect(pushed.status,pushed.stderr).toBe(0);
+  const pulled=f.run(['migrate',f.image,'--from',f.endpoint,'--target','dsh','--dsh-profile','web','--into',f.local.workspace]);
+  expect(pulled.status,pulled.stderr).toBe(0);
+  const result=JSON.parse(pulled.stdout);expect(result.restored.registration.profile).toBe('web');
+  expect(result.restored.registration.status).toBe('queued');
+  expect(result.restored.registrationReceipt).toContain('/profiles/web/');
+  expect(existsSync(join(f.local.env.DSH_HOME,'capsule-imports/pending'))).toBe(false);
+  const desktop=f.run(['migrate',f.image,'--from',f.endpoint,'--target','dsh','--into',f.local.workspace]);
+  expect(desktop.status,desktop.stderr).toBe(0);
+  const other=JSON.parse(desktop.stdout);expect(other.restored.registration.profile).toBe('desktop');
+  expect(other.restored.sessionId).not.toBe(result.restored.sessionId);
+  const retry=f.run(['migrate',f.image,'--from',f.endpoint,'--target','dsh','--dsh-profile','web','--into',f.local.workspace]);
+  expect(retry.status,retry.stderr).toBe(0);
+  expect(JSON.parse(retry.stdout).restored.sessionId).toBe(result.restored.sessionId);
 });
