@@ -17,7 +17,7 @@ import {canonicalDirectory} from './worktree-roots.ts';
 import {runBatchWizard} from './cli-batch.ts';
 import {inspectSessionMigration} from './migration-preview.ts';
 import {writeAtomic} from './integration-files.ts';
-import {syncSSH} from './ssh.ts';
+import {syncSSH,type TransferResult} from './ssh.ts';
 import type {WorkspaceMode} from './workspace-mode.ts';
 
 type Prompts=typeof import('@clack/prompts');
@@ -154,7 +154,7 @@ async function target(ui:Prompts,allowExport:boolean,allowSSH=false):Promise<Har
   if(allowSSH)options.push({value:'back',label:chinese()?'返回会话列表':'Back to conversations',hint:'Keep Client, Project and Title filters'});
   if(allowExport)options.push({value:'export',label:chinese()?'保存为 .capsule 文件':'Save as a .capsule file'});
   if(allowSSH)options.push({value:'ssh',label:'Continue on another machine over SSH',hint:'Choose its client and receiving project'});
-  return answer(ui.select({message:chinese()?'接下来在哪里继续？':'Where would you like to continue?',options,maxItems:6,output:process.stderr}));
+  return answer(ui.select({message:chinese()?'接下来在哪里继续？':'Where would you like to continue?',options,maxItems:allowSSH?8:6,output:process.stderr}));
 }
 
 async function migrationPreview(ui:Prompts,row:DiscoveredSession,destination:Harness){
@@ -216,24 +216,58 @@ async function sshHandoff(ui:Prompts,row:DiscoveredSession){
   if(!await answer(ui.confirm({message:'Migrate this conversation over SSH to the receiving project?',initialValue:true,output:process.stderr})))throw new Cancelled();
   assertSessionUnchanged(row);
   const store=new Store(storeDirectory(undefined)),progress=ui.spinner({output:process.stderr});progress.start('Preparing and migrating the conversation over SSH…');
+  let restored:NonNullable<TransferResult['restored']>;
   try{
     const saved=save(store,{harness:row.harness,session:row.session,workspace:row.workspace,workspaceMode:mode,statCache:false,
       verifySelection:()=>assertSessionUnchanged(row),workspaceAlias:row.association!=='runtime_workspace_roots'&&row.nativeCwd!==row.workspace?row.nativeCwd:undefined});
-    const transfer=await syncSSH(store,endpoint,saved.image,{into:project,target:destination,native:true}),restored=transfer.restored!;
+    const transfer=await syncSSH(store,endpoint,saved.image,{into:project,target:destination,native:true});restored=transfer.restored!;
     progress.stop('SSH migration processed.');
-    try{
-      mkdirSync(capsuleHome(),{recursive:true,mode:0o700});
-      writeAtomic(join(capsuleHome(),'interactive-ssh.json'),JSON.stringify({endpoint,project,target:destination,mode})+'\n');
-    }catch{ui.log.warn('Migration completed, but the recent SSH destination could not be saved.',{output:process.stderr});}
-    ui.note(harnessCatalog[restored.harness].displayName+' · '+clean(restored.workspace,250)+'\nNative status: '+restored.status+
-      '\nApplied file scope: '+(restored.workspaceScope==='history-only'?'history and missing skills only':restored.workspaceScope==='unchanged'?'existing migration reused; target unchanged':mode==='none'?'history and skills only':mode==='skeleton'?'project instructions and skills':'project files, instructions and skills'),
-      'Receiving result',{output:process.stderr});
-    if(restored.status==='queued')ui.log.warn('Queued. Open the receiving DeepSeek Harness interface and its Capsule plugin to register the conversation.',{output:process.stderr});
-    else if(restored.status==='pending')ui.log.warn('The receiving conversation was written; native listing is not yet confirmed.',{output:process.stderr});
-    if(restored.launcher?.message)ui.log.info(restored.launcher.message,{output:process.stderr});
-    if(restored.sshResume){ui.log.info('Run this command to continue on the receiving machine:',{output:process.stderr});process.stdout.write(restored.sshResume+'\n');}
-    else if(restored.resume)ui.note(restored.resume,'Continue on the receiving machine',{output:process.stderr});
   }catch(error){progress.stop('SSH migration did not complete.');throw error;}
+  try{
+    mkdirSync(capsuleHome(),{recursive:true,mode:0o700});
+    writeAtomic(join(capsuleHome(),'interactive-ssh.json'),JSON.stringify({endpoint,project,target:destination,mode})+'\n');
+  }catch{ui.log.warn('Migration completed, but the recent SSH destination could not be saved.',{output:process.stderr});}
+  ui.note(harnessCatalog[restored.harness].displayName+' · '+clean(restored.workspace,250)+'\nNative status: '+restored.status+
+    '\nApplied file scope: '+(restored.workspaceScope==='history-only'?'history and missing skills only':restored.workspaceScope==='unchanged'?'existing migration reused; target unchanged':mode==='none'?'history and skills only':mode==='skeleton'?'project instructions and skills':'project files, instructions and skills'),
+    'Receiving result',{output:process.stderr});
+  if(restored.status==='queued')ui.log.warn('Queued. Open the receiving DeepSeek Harness interface and its Capsule plugin to register the conversation.',{output:process.stderr});
+  else if(restored.status==='pending')ui.log.warn('The receiving conversation was written; native listing is not yet confirmed.',{output:process.stderr});
+  if(restored.launcher?.message)ui.log.info(restored.launcher.message,{output:process.stderr});
+  if(restored.sshResume){ui.log.info('Run this command to continue on the receiving machine:',{output:process.stderr});process.stdout.write(restored.sshResume+'\n');}
+  else if(restored.resume)ui.note(restored.resume,'Continue on the receiving machine',{output:process.stderr});
+  await finishSSH(ui,endpoint,restored);
+}
+
+const clipboardProgram=()=>process.platform==='darwin'?executable('pbcopy'):executable('wl-copy')||executable('xclip');
+async function copyCommand(command:string,clipboard:string){
+  await new Promise<void>((complete,reject)=>{
+    const child=spawn(clipboard,basename(clipboard)==='xclip'?['-selection','clipboard']:[],{stdio:['pipe','ignore','pipe']});
+    child.on('error',reject);child.stdin.on('error',reject);child.on('close',code=>code===0?complete():reject(new Error('Could not access the clipboard. Copy the command printed above.')));child.stdin.end(command);
+  });
+}
+async function openClient(program:string,args:string[],cwd:string,env:NodeJS.ProcessEnv,failure:string){
+  await new Promise<void>((complete,reject)=>{
+    const child=spawn(program,args,{cwd,env,stdio:'inherit'});
+    child.on('error',reject);child.on('close',code=>code===0?complete():reject(new Error(failure)));
+  });
+}
+async function finishSSH(ui:Prompts,endpoint:string,restored:NonNullable<TransferResult['restored']>){
+  const command=restored.sshResume,clipboard=clipboardProgram(),ssh=executable('ssh');
+  const action=await ui.select({message:'Next step on the receiving machine',initialValue:'done',options:[
+    ...(command&&ssh&&restored.resume&&restored.launcher?.available?[{value:'open',label:'Open over SSH'}]:[]),
+    ...(command&&clipboard?[{value:'copy',label:'Copy command'}]:[]),
+    {value:'done',label:'Done; continue later'},
+  ],output:process.stderr});
+  const saved='The migrated conversation is saved on the receiving machine.';
+  if(typeof action==='symbol'||action==='done'){ui.log.info(saved,{output:process.stderr});return;}
+  try{
+    if(action==='copy'&&command&&clipboard){await copyCommand(command,clipboard);ui.log.info('Continuation command copied.',{output:process.stderr});}
+    if(action==='open'&&ssh&&restored.resume){
+      const url=new URL(endpoint),host=url.hostname.startsWith('[')?url.hostname.slice(1,-1):url.hostname;
+      const args=['-t',...(url.port?['-p',url.port]:[]),...(url.username?['-l',decodeURIComponent(url.username)]:[]),'--',host,restored.resume];
+      await openClient(ssh,args,process.cwd(),process.env,'Could not open the receiving client over SSH.');
+    }
+  }catch(error){ui.log.warn((error instanceof Error?error.message:'The continuation action did not complete.')+' '+saved,{output:process.stderr});}
 }
 
 async function destinationProject(ui:Prompts,current:string,source:string,rows:DiscoveredSession[]):Promise<string>{
@@ -358,17 +392,14 @@ async function finish(ui:Prompts,recovery:Recovery,image:string,store:Store,titl
   else ui.note((chinese()?'在 DeepSeek Harness 中打开此工程，选择':'Open this project in DeepSeek Harness and select ')+(title?'“'+clean(title)+'”':chinese()?'新导入的会话。':'the newly imported conversation.'),chinese()?'从会话列表继续':'Continue from the conversation list',{output:process.stderr});
   const program=hostLocation(recovery.harness).binary;
   const launchable=program&&['pi','codex','claude'].includes(recovery.harness);
-  const clipboard=process.platform==='darwin'?executable('pbcopy'):executable('wl-copy')||executable('xclip');
+  const clipboard=clipboardProgram();
   const action=await answer(ui.select({message:chinese()?'下一步':'Next step',options:[
     ...(launchable?[{value:'open',label:chinese()?'现在打开目标客户端':'Open the destination now'}]:[]),
     ...(clipboard&&command?[{value:'copy',label:chinese()?'复制继续命令':'Copy the continuation command'}]:[]),
     {value:'done',label:chinese()?'完成，稍后继续':'Done; continue later'},
   ],output:process.stderr}));
   if(action==='copy'&&clipboard&&command){
-    await new Promise<void>((complete,reject)=>{
-      const child=spawn(clipboard,basename(clipboard)==='xclip'?['-selection','clipboard']:[],{stdio:['pipe','ignore','pipe']});
-      child.on('error',reject);child.stdin.on('error',reject);child.on('close',code=>code===0?complete():reject(new Error('Could not access the clipboard. Copy the command printed above.')));child.stdin.end(command);
-    });
+    await copyCommand(command,clipboard);
   }
   if(action==='open'&&program){
     const env={...process.env};
@@ -376,10 +407,7 @@ async function finish(ui:Prompts,recovery:Recovery,image:string,store:Store,titl
     if(recovery.harness==='pi')args=['--session',recovery.session];
     else if(recovery.harness==='codex'){env.CODEX_HOME=recovery.codexHome;args=['resume',recovery.sessionId];}
     else {env.CLAUDE_CONFIG_DIR=recovery.claudeHome;args=['--resume',recovery.sessionId];}
-    await new Promise<void>((complete,reject)=>{
-      const child=spawn(program,args,{cwd:recovery.workspace,env,stdio:'inherit'});
-      child.on('error',reject);child.on('close',code=>code===0?complete():reject(new Error('The destination client exited with an error. Your imported conversation is saved.')));
-    });
+    await openClient(program,args,recovery.workspace,env,'The destination client exited with an error. Your imported conversation is saved.');
   }
 }
 

@@ -13,6 +13,7 @@ const node=process.env.CAPSULE_NODE24??process.env.AGENT_GO_NODE24??Bun.which('n
 const question='Which conversation would you like to continue?';
 const destination='Where would you like to continue?';
 const projectQuestion='Which project should receive this conversation?';
+const sshNext='Next step on the receiving machine';
 type Step={wait:string;keys:string;appendPath?:string};
 const control=(up:number)=>'\x1b[A'.repeat(up)+'\r';
 function sourceFilters(client:string,project:string,title='alpha'):Step[]{
@@ -94,13 +95,14 @@ function sshPeer(f:ReturnType<typeof fixture>){
   const peerEnv=join(f.root,'peer-env.json'),calls=join(f.root,'ssh-calls.jsonl'),remote=join(f.root,"remote capsule's");
   writeFileSync(peerEnv,JSON.stringify(env));
   writeFileSync(remote,'#!/usr/bin/env python3\nimport json,os,sys\nprofile=json.load(open(os.environ["CAPSULE_TEST_PEER_ENV"]))\nos.execve('+JSON.stringify(node)+', ['+JSON.stringify(node)+', '+JSON.stringify(cli)+']+sys.argv[1:], profile)\n',{mode:0o755});
-  writeFileSync(join(f.root,'bin','ssh'),'#!/usr/bin/env python3\nimport json,os,sys\nassert sys.argv[1:4]==["-T","--","peer"] and len(sys.argv)==5\nwith open(os.environ["CAPSULE_TEST_SSH_CALLS"],"a") as log: log.write(json.dumps(sys.argv[1:])+"\\n")\nos.execve("/bin/sh",["/bin/sh","-c",sys.argv[4]],os.environ)\n',{mode:0o755});
-  Object.assign(f.env,{CAPSULE_SSH_REMOTE_BIN:remote,CAPSULE_TEST_PEER_ENV:peerEnv,CAPSULE_TEST_SSH_CALLS:calls});
+  const opened=join(f.root,'opened-ssh.json');
+  writeFileSync(join(f.root,'bin','ssh'),'#!/usr/bin/env python3\nimport json,os,sys\nassert sys.argv[1] in ["-T","-t"] and sys.argv[2:4]==["--","peer"] and len(sys.argv)==5\nwith open(os.environ["CAPSULE_TEST_SSH_CALLS"],"a") as log: log.write(json.dumps(sys.argv[1:])+"\\n")\nif sys.argv[1]=="-t":\n with open(os.environ["CAPSULE_TEST_SSH_OPEN"],"w") as log: json.dump(sys.argv[1:],log)\n sys.exit(int(os.environ.get("CAPSULE_TEST_SSH_OPEN_EXIT","0")))\nos.execve("/bin/sh",["/bin/sh","-c",sys.argv[4]],os.environ)\n',{mode:0o755});
+  Object.assign(f.env,{CAPSULE_SSH_REMOTE_BIN:remote,CAPSULE_TEST_PEER_ENV:peerEnv,CAPSULE_TEST_SSH_CALLS:calls,CAPSULE_TEST_SSH_OPEN:opened});
   const endpoint='ssh://peer'+encodeURI(join(home,'capsule-store'));
   const prefix:Step[]=[{wait:question,keys:'\r'},{wait:destination,keys:'\x1b[A\r'},
     {wait:'SSH endpoint',keys:endpoint+'\r'},{wait:'Absolute receiving project path',keys:project+'\r'},
     {wait:'Which client should receive the conversation on that machine?',keys:'\x1b[A\x1b[A\r'}];
-  return {home,project,env,calls,endpoint,prefix,remote,
+  return {home,project,env,calls,endpoint,prefix,remote,opened,
     native:()=>[...nativeSessionFiles('pi',env,home)],
     untouched:()=>{
       expect(existsSync(calls)).toBe(false);expect(existsSync(join(home,'capsule-store'))).toBe(false);
@@ -133,7 +135,7 @@ test('SSH wizard previews the source, attaches to the receiver own profile, and 
   try{
     const peer=sshPeer(f),source=previewSource(f),before=readFileSync(source.file);
     const result=f.run([...peer.prefix,{wait:'Files to restore if the receiving project is new',keys:'\x1b[B\x1b[B\r'},
-      {wait:'Migrate this conversation over SSH',keys:'\r'}]);
+      {wait:'Migrate this conversation over SSH',keys:'\r'},{wait:sshNext,keys:'\r'}]);
     expect(result.code,result.transcript).toBe(0);expect(result.transcript).toContain('Current source messages: 6');
     expect(result.transcript).toContain('Unreadable reasoning is retained only in the source native archive');
     expect(result.transcript.indexOf('Current source messages:')).toBeLessThan(result.transcript.indexOf('Migrate this conversation over SSH'));
@@ -166,7 +168,7 @@ test('SSH wizard new project file scope restores only the explicitly selected sc
       const peer=sshPeer(f),project=join(f.root,'new-receiving-project'),steps=[...peer.prefix];
       steps[3]={wait:'Absolute receiving project path',keys:project+'\r'};
       const result=f.run([...steps,{wait:'Files to restore if the receiving project is new',keys:'\x1b[B'.repeat(['none','skeleton','full'].indexOf(mode))+'\r'},
-        {wait:'Migrate this conversation over SSH',keys:'\r'}]);
+        {wait:'Migrate this conversation over SSH',keys:'\r'},{wait:sshNext,keys:'\r'}]);
       expect(result.code,result.transcript).toBe(0);expect(peer.native()).toHaveLength(1);
       expect(existsSync(join(project,'business.txt'))).toBe(mode==='full');
       expect(existsSync(join(project,'AGENTS.md'))).toBe(mode!=='none');
@@ -195,6 +197,83 @@ test('SSH wizard transport failure leaves recent destination unset and does not 
     expect(result.code,result.transcript).toBe(1);expect(result.transcript).toContain('SSH migration did not complete');
     expect(result.transcript).not.toContain('Receiving result');expect(existsSync(join(f.env.CAPSULE_HOME,'interactive-ssh.json'))).toBe(false);peer.untouched();
   }finally{f.close();}
+},25000);
+
+test('SSH completion opens the exact remote command without shell splitting or a second migration',()=>{
+  const f=fixture();
+  try{
+    const peer=sshPeer(f),source=previewSource(f),before=readFileSync(source.file);
+    const result=f.run([...peer.prefix,{wait:'Files to restore if the receiving project is new',keys:'\r'},
+      {wait:'Migrate this conversation over SSH',keys:'\r'},{wait:sshNext,keys:control(2)}]);
+    expect(result.code,result.transcript).toBe(0);expect(result.transcript).toContain('Open over SSH');
+    expect(peer.native()).toHaveLength(1);
+    expect(JSON.parse(readFileSync(peer.opened,'utf8'))).toEqual(['-t','--','peer','cd '+shellWord(peer.project)+' && pi --session '+shellWord(peer.native()[0])]);
+    expect(readFileSync(peer.calls,'utf8').trim().split('\n')).toHaveLength(2);
+    expect(readFileSync(source.file)).toEqual(before);expect(existsSync(source.never)).toBe(false);
+  }finally{f.close();}
+},25000);
+
+test('SSH completion copies the printed continuation command with the full remote session identity',()=>{
+  const f=fixture();
+  try{
+    const peer=sshPeer(f);
+    const result=f.run([...peer.prefix,{wait:'Files to restore if the receiving project is new',keys:'\r'},
+      {wait:'Migrate this conversation over SSH',keys:'\r'},{wait:sshNext,keys:control(1)}]);
+    expect(result.code,result.transcript).toBe(0);
+    const copied=readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8');
+    expect(copied).toBe(result.transcript.split('\n').find(line=>line.startsWith('ssh -t '))!);
+    expect(existsSync(peer.opened)).toBe(false);expect(readFileSync(peer.calls,'utf8').trim().split('\n')).toHaveLength(1);
+    const opened=spawnSync('/bin/sh',['-c',copied],{env:f.env,encoding:'utf8'});
+    expect(opened.status,opened.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(peer.opened,'utf8'))[3]).toBe('cd '+shellWord(peer.project)+' && pi --session '+shellWord(peer.native()[0]));
+  }finally{f.close();}
+},25000);
+
+test('leaving SSH completion by Escape or Ctrl-C keeps the published migration and says it is saved',()=>{
+  for(const keys of ['\x1b','\x03']){
+    const f=fixture();
+    try{
+      const peer=sshPeer(f);
+      const result=f.run([...peer.prefix,{wait:'Files to restore if the receiving project is new',keys:'\r'},
+        {wait:'Migrate this conversation over SSH',keys:'\r'},{wait:sshNext,keys}]);
+      expect(result.code,result.transcript).toBe(0);expect(peer.native()).toHaveLength(1);
+      expect(result.transcript).toContain('The migrated conversation is saved on the receiving machine.');
+      expect(result.transcript).not.toContain('Cancelled.');expect(result.transcript).not.toContain('SSH migration did not complete');
+      expect(existsSync(join(f.env.CAPSULE_HOME,'interactive-ssh.json'))).toBe(true);
+    }finally{f.close();}
+  }
+},25000);
+
+test('an SSH opening failure reports the action failure while keeping native migration success',()=>{
+  const f=fixture();
+  try{
+    const peer=sshPeer(f);Object.assign(f.env,{CAPSULE_TEST_SSH_OPEN_EXIT:'7'});
+    const result=f.run([...peer.prefix,{wait:'Files to restore if the receiving project is new',keys:'\r'},
+      {wait:'Migrate this conversation over SSH',keys:'\r'},{wait:sshNext,keys:control(2)}]);
+    expect(result.code,result.transcript).toBe(0);expect(peer.native()).toHaveLength(1);
+    expect(result.transcript).toContain('Could not open the receiving client over SSH.');
+    expect(result.transcript).toContain('The migrated conversation is saved on the receiving machine.');
+    expect(result.transcript).not.toContain('SSH migration did not complete');
+  }finally{f.close();}
+},25000);
+
+test('SSH completion keeps queued and pending registration distinct from native readiness',()=>{
+  for(const target of ['dsh','codex'] as const){
+    const f=fixture();
+    try{
+      const peer=sshPeer(f),steps=[...peer.prefix];
+      steps[4]={wait:'Which client should receive the conversation on that machine?',keys:target==='dsh'?'\x1b[A\r':'\r'};
+      const result=f.run([...steps,{wait:'Files to restore if the receiving project is new',keys:'\r'},
+        {wait:'Migrate this conversation over SSH',keys:'\r'},{wait:sshNext,keys:'\r'}]);
+      expect(result.code,result.transcript).toBe(0);
+      expect(result.transcript).toContain('Native status: '+(target==='dsh'?'queued':'pending'));
+      expect(result.transcript).not.toContain('Native status: ready');expect(existsSync(peer.opened)).toBe(false);
+      const actions=result.transcript.slice(result.transcript.indexOf(sshNext));
+      expect(actions).not.toContain('Open over SSH');
+      if(target==='dsh'){expect(actions).not.toContain('Copy command');expect(result.transcript).toContain('Queued.');}
+      else expect(actions).toContain('Copy command');
+    }finally{f.close();}
+  }
 },25000);
 
 test('migration preview displays actual counts and differences before confirmation and cancellation writes no state',()=>{
@@ -452,7 +531,7 @@ test('returning from targets preserves Client Project and Title filters and canc
     const source=piSource(f,join(f.root,'archive-project'),'synthetic-archive-pi','Chosen foreign Pi source.');
     const original=readFileSync(source),inventory=readdirSync(f.root,{recursive:true}).sort();
     const result=f.run([...sourceFilters('Pi','archive-project','ALPHA'),
-      {wait:destination,keys:'\x1b[B'.repeat(5)+'\r'},{wait:question,keys:'\x03'}]);
+      {wait:'Back to conversations',keys:'\x1b[B'.repeat(5)+'\r'},{wait:question,keys:'\x03'}]);
     expect(result.code,result.transcript).toBe(0);
     const returned=result.transcript.slice(result.transcript.lastIndexOf(question));
     expect(returned).toContain('Client: Pi · Project: archive-project');
