@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import type { Harness } from './types.ts';
@@ -8,10 +8,10 @@ export function capsuleHome(): string {
   const configured = process.env.CAPSULE_HOME || process.env.AGENT_GO_HOME;
   if (configured) return resolve(configured);
   const home = process.env.HOME ? resolve(process.env.HOME) : homedir();
-  const primary = join(home, '.capsule');
-  const legacy = join(home, '.agent-go');
-  if (!existsSync(primary) && existsSync(legacy)) return legacy;
-  return primary;
+  // Keep new installations and upgraded clients on the same predictable root.
+  // Existing stores remain usable through CAPSULE_HOME / --store; never move
+  // or delete their contents implicitly while resolving a path.
+  return join(home, '.agentcapsule');
 }
 
 export function storePath(explicit?: string, cwd = process.cwd()): string {

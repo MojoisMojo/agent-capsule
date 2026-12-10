@@ -13,6 +13,8 @@ Deterministic, non-interactive instructions for an AI coding agent (**Codex**, *
 
 ## 2. Check Runtime & `npm` Prefix
 
+Capsule stores new data under `~/.agentcapsule/` (`store`, `restores`, `recent`, and the launcher in `bin`). An explicit `CAPSULE_HOME` or legacy `AGENT_GO_HOME` overrides that root; `--store` or `CAPSULE_STORE` selects a store separately. Existing `~/.capsule/` and `~/.agent-go/` data is left untouched. To continue using an old installation, set `CAPSULE_HOME` to its directory, or pass its store with `--store`. Path resolution does not move existing data automatically.
+
 Capsule runs on **Node.js >= 22** or **Bun >= 1.4**.
 
 ```sh

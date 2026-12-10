@@ -185,15 +185,17 @@ test('home, store, policy, external service and registry headers prioritize Caps
     const fakeHome = join(root, 'user-home');
     mkdirSync(fakeHome);
     process.env.HOME = fakeHome;
-    // Fresh home -> ~/.capsule/store
-    expect(capsuleHome()).toBe(join(fakeHome, '.capsule'));
-    expect(storePath()).toBe(join(fakeHome, '.capsule', 'store'));
-    // Legacy ~/.agent-go exists before ~/.capsule -> graceful fallback
+    // The default is stable even when either previous home exists.
+    expect(capsuleHome()).toBe(join(fakeHome, '.agentcapsule'));
+    expect(storePath()).toBe(join(fakeHome, '.agentcapsule', 'store'));
     mkdirSync(join(fakeHome, '.agent-go', 'store'), { recursive: true });
-    expect(capsuleHome()).toBe(join(fakeHome, '.agent-go'));
-    // Once ~/.capsule exists, primary ~/.capsule wins
     mkdirSync(join(fakeHome, '.capsule'), { recursive: true });
-    expect(capsuleHome()).toBe(join(fakeHome, '.capsule'));
+    const legacyMarker=join(fakeHome,'.capsule','keep.txt');writeFileSync(legacyMarker,'existing data');
+    expect(capsuleHome()).toBe(join(fakeHome, '.agentcapsule'));
+    expect(readFileSync(legacyMarker,'utf8')).toBe('existing data');
+    process.env.CAPSULE_HOME=join(fakeHome,'.capsule');
+    expect(capsuleHome()).toBe(join(fakeHome,'.capsule'));
+    delete process.env.CAPSULE_HOME;
     // Env precedence: CAPSULE_HOME > AGENT_GO_HOME, CAPSULE_STORE > AGENT_GO_STORE
     process.env.AGENT_GO_HOME = join(root, 'legacy-env');
     expect(capsuleHome()).toBe(join(root, 'legacy-env'));

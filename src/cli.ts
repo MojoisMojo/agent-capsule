@@ -84,7 +84,7 @@ Capture, transfer and restore run without model calls.
 By default pack/save selects the most recent completed session for the project. Use --pick in a terminal, or --pick NUMBER|ID-PREFIX from cap sessions.
 For a pack or eject from inside Codex, Claude or Antigravity, --allow-active-caller-turn seals the previous completed turn.
 Select the source with --harness. Its native shell supplies the session ID, or pass --caller-id SESSION_ID.
-The default store is under CAPSULE_HOME (usually ~/.capsule/store). Named restores use new private directories.
+The default store is under CAPSULE_HOME (usually ~/.agentcapsule/store). Named restores use new private directories.
 SOURCE overrides the bundled reader with an upstream source checkout. open/load writes recovery.json with the native resume path.
 `;
 
