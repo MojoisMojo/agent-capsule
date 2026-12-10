@@ -75,7 +75,10 @@
     "agenti": "bun src/cli.ts",
     "preinstall": "node scripts/check-platform.cjs",
     "version": "node scripts/package-badge.mjs && git add docs/assets/readme/package.svg",
-    "release:pack": "node scripts/pack-public.mjs"
+    "release:pack": "node scripts/pack-public.mjs",
+    "check:built": "node scripts/check-built.mjs",
+    "test:package": "node scripts/smoke-package.mjs",
+    "test:codex-index": "bun scripts/test.ts --codex-index"
   },
   "engines": {
     "node": ">=22",

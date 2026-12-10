@@ -55,3 +55,66 @@ jobs:
           bun run test:corpus
       - run: bun scripts/check-public-docs.ts
       - run: bun scripts/check-public-paths.ts
+  package:
+    name: Built entries and Node ${{ matrix.node }} package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Fetch the pinned native projectors
+        shell: bash
+        run: |
+          for spec in 'pi badlogic/pi-mono 90ed3e3b14b58c48193a467e4d5af035570ce56d' 'dsh deepseek-ai/deepseek-harness 39163dd30f703a79079e2d2446545cff3c453738'; do
+            read -r name repo revision <<< "$spec"
+            git init "$RUNNER_TEMP/$name"
+            git -C "$RUNNER_TEMP/$name" fetch --depth 1 "https://github.com/$repo.git" "$revision"
+            git -C "$RUNNER_TEMP/$name" checkout --detach FETCH_HEAD
+            test "$(git -C "$RUNNER_TEMP/$name" rev-parse HEAD)" = "$revision"
+          done
+      - name: Reject stale generated entries without changing the checkout
+        env:
+          CAPSULE_PI_RUNTIME: ${{ runner.temp }}/pi
+          CAPSULE_DSH_RUNTIME: ${{ runner.temp }}/dsh
+        run: bun run check:built
+      - name: Install the actual tarball and exercise Node CLI and file migration
+        run: bun run test:package
+  codex-index:
+    name: Codex 0.175.0 native import index (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - name: Install Linux sandbox prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap socat
+      - run: bun install --frozen-lockfile
+      - name: Install and select the pinned modern native executable
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/codex-tools" --ignore-scripts --no-audit --no-fund @openai/codex@0.175.0
+          binary="$(find "$RUNNER_TEMP/codex-tools/node_modules/@openai" -type f -path '*/bin/codex' -perm -100 -print -quit)"
+          test -n "$binary" && test -x "$binary"
+          "$binary" --version
+          echo "CAPSULE_CODEX_BIN=$binary" >> "$GITHUB_ENV"
+      - name: Require the first native index-only listing after import
+        run: bun run test:codex-index
