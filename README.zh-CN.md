@@ -100,6 +100,8 @@
 
 选中会话后，选择目标客户端并确认接收工程；默认选中来源会话的原工程。完成页可直接打开支持的客户端，或复制完整续聊命令；DSH 如果正在等待插件接收，会显示该打开的工程和会话标题。
 
+当前仓库版本还提供 **Move several matching conversations…（迁移多条匹配会话）**。可以逐条多选，也可以选择同一工程、同一来源客户端最近 5 条、最近 10 条或全部会话。本机批量迁移把历史和技能接到来源工程或另一个已有工程，业务文件留在当前工程。每条都有独立结果，完成页给出可续跑或重试失败项的 manifest 路径。
+
 | 想做什么 | 命令 |
 | --- | --- |
 | 选择会话，切换客户端 | `cap` |
@@ -169,6 +171,8 @@ cap eject --to dsh
 | --- | --- |
 | 换机器前存一份完整的私有快照 | `cap save paper -o ../paper.capsule` |
 | 把快照拷到目标项目的上一级目录后，挂进当前项目并用 Pi 打开 | `cap load ../paper.capsule --attach . --to pi` |
+| 把当前工程的全部 Codex 会话迁到 Pi（仓库版本） | `cap migrate --harness codex --to pi --all` |
+| 预览最近五条 Codex 会话迁到 Claude 的结果（仓库版本） | `cap migrate --harness codex --to claude --last 5 --dry-run --json` |
 | 通过 SSH 增量同步 `paper` 快照（只传远端缺少的数据块） | `cap sync paper --to ssh://workstation/srv/capsules --ref paper` |
 | 登录工作站后，在目标项目目录里打开刚同步过来的快照 | `cap open paper --store /srv/capsules --attach . --to pi` |
 | 只挑出第一轮示范对话打包分享，不带任何项目文件 | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
@@ -176,6 +180,8 @@ cap eject --to dsh
 | 检查本机各客户端接入状态与本地存储健康度 | `cap doctor --json` |
 
 走 SSH 同步时，两边机器都要装好 Capsule，把示例里的 `workstation` 和 `/srv/capsules` 换成你自己的 SSH 主机和可写绝对路径即可。本机不同工具间互转会原地复用项目目录；打包带去别的机器时，默认会自动跳过 `node_modules`、`.venv`、构建缓存等未纳入 Git 跟踪的临时目录。详见[免账号离线体验](examples/quickstart/README.md) · [工作区文件策略](docs/WORKSPACE-POLICY.md)。
+
+批量迁移目前在本机执行。`--workspace PROJECT` 选择来源工程，`--into EXISTING_PROJECT` 把历史和技能接到另一已有工程。使用结果中打印的 manifest 路径运行 `cap migrate --resume BATCH_MANIFEST`，加 `--retry-failed` 可只重试失败项。queued 或 pending 注册状态会单独汇总；发布中断而无法确认结果时，需要先核对再重新发布。
 
 ## 注意事项与免责声明
 

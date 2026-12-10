@@ -100,6 +100,8 @@ Run `cap`. Choose a conversation directly, or narrow the list with separate **Cl
 
 Choose the destination client and confirm its project folder, which defaults to the source project. The completion screen offers to open supported clients directly or copy the full continuation command. DSH imports waiting for its plugin show the project and conversation title to open.
 
+The current repository build also offers **Move several matching conversations…**. Choose individual conversations, the most recent 5 or 10, or all matching conversations from one project and client. Local batches move history and skills into the source project or another existing project; business files stay in their current projects. Each conversation gets its own result, and the completion screen gives a saved manifest for resuming or retrying failed items.
+
 | Action | Command |
 | --- | --- |
 | Choose a conversation and switch clients | `cap` |
@@ -169,6 +171,8 @@ cap eject --to dsh
 | --- | --- |
 | Save a full private snapshot before switching machines | `cap save paper -o ../paper.capsule` |
 | Attach a copied `.capsule` file into the current project and open in Pi | `cap load ../paper.capsule --attach . --to pi` |
+| Move all Codex conversations from the current project to Pi (repository build) | `cap migrate --harness codex --to pi --all` |
+| Preview the latest five Codex conversations for Claude (repository build) | `cap migrate --harness codex --to claude --last 5 --dry-run --json` |
 | Sync the `paper` snapshot over SSH, sending only missing chunks | `cap sync paper --to ssh://workstation/srv/capsules --ref paper` |
 | Open that synced snapshot inside the project folder on the workstation | `cap open paper --store /srv/capsules --attach . --to pi` |
 | Distill just turn 1 for sharing, without any workspace files | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
@@ -176,6 +180,8 @@ cap eject --to dsh
 | Check client integrations and local store health | `cap doctor --json` |
 
 For SSH sync, install Capsule on both machines and swap `workstation` and `/srv/capsules` for your SSH host and a writable absolute store path. Same-machine handoffs reuse your project directory in place; portable packs bundle project files while skipping untracked virtual environments (`node_modules`, `.venv`) and build caches by default. See the [offline walkthrough](examples/quickstart/README.md) and [workspace policy](docs/WORKSPACE-POLICY.md).
+
+Batch migration currently runs locally. Add `--workspace PROJECT` to choose its source project or `--into EXISTING_PROJECT` to receive history and skills elsewhere. Resume with `cap migrate --resume BATCH_MANIFEST`; add `--retry-failed` to retry failed items. Use the manifest path printed in the results. Queued or pending registrations remain visible in the summary, and uncertain interrupted imports require review before another publication.
 
 ## Risk Notice & Disclaimer
 
