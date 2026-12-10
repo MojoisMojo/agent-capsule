@@ -71,14 +71,14 @@ export function helpText(command?:string, all=false):string {
   };
   if(command && examples[command])return [
     'Agent Capsule · '+command,'',
-    ...(zh?['直接运行 cap，用方向键选择会话和目标。']:['Run cap to choose a conversation and destination with the arrow keys.']),
+    ...(zh?['直接运行 cap，输入标题、工程或客户端名筛选，再用方向键选择。']:['Run cap to search titles, projects and clients, then choose with the arrow keys.']),
     '',...examples[command].map(line=>'  '+line),'',
     zh?'脚本调用加 --json；全部参数：cap --help --all':'Use --json for scripts. All options: cap --help --all',
   ].join('\n');
   if(command)return advancedHelp.split('\n').filter(line=>line.startsWith('capsule '+command+' ')).join('\n') || advancedHelp;
   return zh?[
     'Agent Capsule · 换个客户端，接着做。','',
-    '  cap                       方向键选择会话和目标',
+    '  cap                       搜索会话，用方向键选择目标',
     '  cap setup                 配置已安装的客户端',
     '  cap save -o 文件.capsule   保存会话和工程',
     '  cap load 文件或URL        打开一个胶囊',
@@ -92,7 +92,7 @@ export function helpText(command?:string, all=false):string {
     '更多：cap <命令> --help     全部：cap --help --all',
   ].join('\n'):[
     'Agent Capsule · Switch clients. Keep working.','',
-    '  cap                       Choose a conversation and destination',
+    '  cap                       Search conversations and choose a destination',
     '  cap setup                 Connect your installed clients',
     '  cap save -o FILE.capsule   Save a conversation and project',
     '  cap load FILE_OR_URL      Open a capsule',

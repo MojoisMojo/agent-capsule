@@ -22,11 +22,23 @@ async function answer<T>(pending:Promise<T>):Promise<Exclude<T,symbol>>{
   return value as Exclude<T,symbol>;
 }
 
+// Search the displayed discovery snapshot only. Typing never reads transcripts or rescans homes.
+function matchesSession(search:string,row:DiscoveredSession):boolean{
+  const harness=(row.harness+' '+harnessCatalog[row.harness].displayName).normalize('NFKC').toLowerCase();
+  const project=row.workspace.normalize('NFKC').toLowerCase();
+  const metadata=[row.firstMessage??'',project,harness].join(' ').normalize('NFKC').toLowerCase();
+  return search.normalize('NFKC').toLowerCase().trim().split(/\s+/u).every(term=>
+    term.startsWith('harness:')?harness.includes(term.slice(8)):
+    term.startsWith('project:')?project.includes(term.slice(8)):metadata.includes(term));
+}
+const searchHint=()=>chinese()?'输入标题、工程或客户端名，例如 Pi':'Type a title, project or client, e.g. Pi';
+
 export async function selectSession(rows:DiscoveredSession[],ui?:Prompts):Promise<DiscoveredSession|undefined>{
   ui??=await import('@clack/prompts');
   const ready=rows.filter(row=>!row.skipped);
   if(!ready.length)throw new Error(chinese()?'没有已完成的可迁移会话。请先完成一轮对话。':'No completed conversation is available. Finish a turn first.');
-  const value=await ui.select({message:chinese()?'选择要继续的会话':'Which conversation would you like to continue?',
+  const value=await ui.autocomplete({message:chinese()?'选择要继续的会话':'Which conversation would you like to continue?',
+    placeholder:searchHint(),filter:(search,option)=>matchesSession(search,ready[option.value]),
     options:ready.map((row,index)=>({value:index,label:harnessCatalog[row.harness].displayName+' · '+clean(row.firstMessage||basename(row.workspace)),
       hint:clean(row.workspace,120)})),maxItems:8,output:process.stderr});
   return typeof value==='symbol'?undefined:ready[value];
@@ -162,7 +174,12 @@ export async function runInteractive(options:{action?:'export'|'import'}={}){
     });
     // Keep the discovered object itself: its sealed fingerprint is checked at confirmation.
     if(options.action==='export'&&!rows.length)throw new Error(chinese()?'没有已完成的可保存会话。请先完成一轮对话。':'No completed conversation is available. Finish a turn first.');
-    const source=await answer(ui.select({message:chinese()?'选择要继续的会话':'Which conversation would you like to continue?',options:[
+    const source=await answer(ui.autocomplete({message:chinese()?'选择要继续的会话':'Which conversation would you like to continue?',
+      placeholder:searchHint(),filter:(search,option)=>{
+        const row=rows[Number(option.value)];
+        if(row)return matchesSession(search,row);
+        return search.toLowerCase().trim().split(/\s+/u).every(term=>(option.label??'').toLowerCase().includes(term));
+      },options:[
       ...rows.map((row,index)=>({value:String(index),label:harnessCatalog[row.harness].displayName+' · '+clean(row.firstMessage||basename(row.workspace)),
         hint:clean(row.workspace,120)})),
       ...(options.action==='export'?[]:[

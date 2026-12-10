@@ -169,3 +169,71 @@ test('a pasted public URL uses the existing import branch and yields a complete 
     expect(readFileSync(f.env.CAPSULE_TEST_CLIPBOARD,'utf8')).toBe('cd '+shellWord(f.project)+' && pi --session '+shellWord(session));
   }finally{f.close();}
 },25000);
+
+
+function piSource(f:ReturnType<typeof fixture>,workspace:string,id:string,reply:string){
+  mkdirSync(workspace,{recursive:true});
+  writeFileSync(join(workspace,'AGENTS.md'),'Use only this synthetic project.\n');
+  const timestamp='2025-01-03T00:00:00.000Z',ms=Date.parse(timestamp);
+  const bucket='--'+workspace.replace(/^[/\\]/,'').replace(/[/\\:]/g,'-')+'--';
+  const directory=join(f.env.PI_CODING_AGENT_DIR,'sessions',bucket);mkdirSync(directory,{recursive:true});
+  const file=join(directory,id+'.jsonl');
+  const rows=[
+    {type:'session',version:3,id,cwd:workspace,timestamp},
+    {type:'message',id:'user',parentId:null,timestamp,message:{role:'user',content:[{type:'text',text:'Review synthetic Alpha evidence.'}],timestamp:ms}},
+    {type:'message',id:'answer',parentId:'user',timestamp,message:{role:'assistant',content:[{type:'text',text:reply}],timestamp:ms,
+      stopReason:'stop',api:'openai-completions',provider:'import',model:'import',
+      usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}}},
+  ];
+  writeFileSync(file,rows.map(row=>JSON.stringify(row)).join('\n')+'\n');return file;
+}
+
+test('ordinary title, client and project words select the correct sealed row among similar conversations',()=>{
+  const f=fixture();
+  try{
+    piSource(f,f.project,'synthetic-current-pi','Current Pi source.');
+    const archiveProject=join(f.root,'archive-project');
+    piSource(f,archiveProject,'synthetic-archive-pi','Chosen foreign Pi source.');
+    const result=f.run([{wait:question,keys:'Pi archive-project ALPHA'},
+      {wait:'(1 match)',keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'\r'},{wait:'Next step',keys:'\r'}]);
+    expect(result.code,result.transcript).toBe(0);
+    expect(result.transcript).toContain('Type a title, project or client');
+    const launch=JSON.parse(readFileSync(f.env.CAPSULE_TEST_LAUNCH,'utf8'));
+    expect(launch.cwd).toBe(archiveProject);
+    const restored=readFileSync(launch.args[1],'utf8');
+    expect(restored).toContain('Chosen foreign Pi source.');
+    expect(restored).not.toContain('Current Pi source.');
+  }finally{f.close();}
+},25000);
+
+test('filtered and empty search results can be cancelled without writing any state',()=>{
+  const f=fixture();
+  try{
+    const filtered=f.run([{wait:question,keys:'harness:codex project:reviewer beta'},
+      {wait:'(1 match)',keys:'\x03'}]);
+    expect(filtered.code,filtered.transcript).toBe(0);f.unwritten();
+    const empty=f.run([{wait:question,keys:'missing-synthetic-conversation'},
+      {wait:'No matches found',keys:'\x03'}]);
+    expect(empty.code,empty.transcript).toBe(0);f.unwritten();
+    const picker=f.run([{wait:question,keys:'harness:codex beta'},
+      {wait:'(1 match)',keys:'\x03'}],['save','--pick']);
+    expect(picker.code,picker.transcript).toBe(0);f.unwritten();
+  }finally{f.close();}
+},25000);
+
+test('advanced client and project filters keep the selected original snapshot',()=>{
+  const f=fixture();
+  try{
+    piSource(f,f.project,'synthetic-current-pi','Current Pi source.');
+    const archiveProject=join(f.root,'archive-project');
+    const original=piSource(f,archiveProject,'synthetic-archive-pi','Chosen foreign Pi source.');
+    const result=f.run([{wait:question,keys:'harness:pi project:archive-project alpha'},
+      {wait:'(1 match)',keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'\r',appendPath:original}]);
+    expect(result.code,result.transcript).toBe(1);
+    expect(result.transcript).toContain('Session changed');
+    expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
+    expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(2);
+  }finally{f.close();}
+},25000);
