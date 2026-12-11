@@ -19,6 +19,7 @@ import {inspectSessionMigration} from './migration-preview.ts';
 import {writeAtomic} from './integration-files.ts';
 import {syncSSH,type TransferResult} from './ssh.ts';
 import type {WorkspaceMode} from './workspace-mode.ts';
+import {assertReceivingProject,captureReceivingProject} from './receiving-project.ts';
 
 type Prompts=typeof import('@clack/prompts');
 const chinese=()=>Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh');
@@ -365,7 +366,9 @@ async function openCapsule(ui:Prompts,cwd:string,providedInput?:string){
       validate:value=>value?.trim()?undefined:chinese()?'请输入路径或链接':'Enter a path or URL'}))).trim():input;
   }
   const destination=await target(ui,false);
+  let project=cwd,historyOnly=false,projectProof=captureReceivingProject(cwd,storePath());
   if(!await answer(ui.confirm({message:(chinese()?'导入到当前工程：':'Import into this project: ')+clean(cwd,180),initialValue:true,output:process.stderr})))throw new Cancelled();
+  assertReceivingProject(projectProof,storePath());
   // Existing import commands validate the source once. Every attempt then uses
   // its immutable image, even if the selected file or URL changes while waiting.
   const preparation=ui.spinner({output:process.stderr});preparation.start('Reading the selected capsule…');
@@ -376,9 +379,9 @@ async function openCapsule(ui:Prompts,cwd:string,providedInput?:string){
     if(!imported||typeof imported.image!=='string'||!/^[a-f0-9]{64}$/.test(imported.image))throw new Error('Could not identify the imported capsule.');
     image=imported.image;preparation.stop('Capsule source verified.');
   }catch(error){preparation.stop('Could not read the selected capsule.');throw error;}
-  let project=cwd,historyOnly=false;
   let result:Recovery & {image:string;resume:string};
   for(;;){
+    assertReceivingProject(projectProof,storePath());
     const progress=ui.spinner({output:process.stderr});progress.start(chinese()?'正在打开胶囊…':'Opening the capsule…');
     try{
       result=await cliJSON(['load','--attach',project,'--to',destination,'--json',
@@ -400,7 +403,8 @@ async function openCapsule(ui:Prompts,cwd:string,providedInput?:string){
         historyOnly=true;ui.log.info('Attach history and missing skills only. Existing project files and rules will stay in place.',{output:process.stderr});continue;
       }
       const rows=await recentSessions(undefined,Number.POSITIVE_INFINITY,undefined,{includeSkipped:true});
-      project=await destinationProject(ui,cwd,project,rows,true,chinese()?'已选接收工程':'Selected receiving project');historyOnly=false;
+      project=await destinationProject(ui,cwd,project,rows,true,chinese()?'已选接收工程':'Selected receiving project');
+      projectProof=captureReceivingProject(project,storePath());historyOnly=false;
       if(!await answer(ui.confirm({message:(chinese()?'导入到当前工程：':'Import into this project: ')+clean(project,180),initialValue:true,output:process.stderr})))throw new Cancelled();
     }
   }
@@ -507,6 +511,7 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
     const destination=selectedTarget.destination;
     if(destination==='ssh'){await sshHandoff(ui,row);ui.outro('Done.',{output:process.stderr});return;}
     let destinationWorkspace=destination==='export'?row.workspace:await destinationProject(ui,cwd,row.workspace,rows);
+    let projectProof=destination==='export'?undefined:captureReceivingProject(destinationWorkspace,storePath());
     let output:string|undefined;
     if(destination==='export'){
       const home=process.env.HOME||homedir();
@@ -536,9 +541,11 @@ export async function runInteractive(options:{action?:'export'|'import';input?:s
       if(choice==='n')throw new Cancelled();
       if(choice!=='p')break;
       destinationWorkspace=await destinationProject(ui,cwd,row.workspace,rows,true);
+      projectProof=captureReceivingProject(destinationWorkspace,storePath());
       if(destinationWorkspace!==row.workspace)explainScope();
     }
     assertSessionUnchanged(row);
+    if(projectProof)assertReceivingProject(projectProof,storePath());
     const store=new Store(storeDirectory(undefined));
     progress=ui.spinner({output:process.stderr});progress.start(chinese()?'正在准备会话…':'Preparing the conversation…');
     if(destination==='export'||destination==='antigravity'){

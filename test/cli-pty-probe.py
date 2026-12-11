@@ -80,6 +80,13 @@ try:
                 raise RuntimeError("Expected no native files before continuing")
         if step.get("copyFile"):
             shutil.copyfile(step["copyFile"]["from"], step["copyFile"]["to"])
+        if step.get("replaceDirectory"):
+            change = step["replaceDirectory"]
+            os.rename(change["path"], change["moveTo"])
+            if change.get("target"):
+                os.symlink(change["target"], change["path"])
+            else:
+                os.mkdir(change["path"])
         if step.get("appendPath"):
             with open(step["appendPath"], "a") as file:
                 file.write("\n")

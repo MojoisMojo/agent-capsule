@@ -14,7 +14,7 @@ const question='Which conversation would you like to continue?';
 const destination='Where would you like to continue?';
 const projectQuestion='Which project should receive this conversation?';
 const sshNext='Next step on the receiving machine';
-type Step={wait:string;keys:string;appendPath?:string;assertEmptyDirectories?:string[];copyFile?:{from:string;to:string}};
+type Step={wait:string;keys:string;appendPath?:string;assertEmptyDirectories?:string[];copyFile?:{from:string;to:string};replaceDirectory?:{path:string;moveTo:string;target?:string}};
 const control=(up:number)=>'\x1b[A'.repeat(up)+'\r';
 function sourceFilters(client:string,project:string,title='alpha'):Step[]{
   return [{wait:question,keys:control(4)},{wait:'Filter by client',keys:client+'\r'},
@@ -188,6 +188,48 @@ test('URL conflict retries fetch once and retain the original capsule when URL c
     const sessions=[...nativeSessionFiles('pi',f.env,f.home)];expect(sessions).toHaveLength(1);
     const restored=readFileSync(sessions[0],'utf8');expect(restored).toContain('Review synthetic Alpha evidence.');expect(restored).not.toContain('Review synthetic Beta evidence.');
     backup.unchanged();
+  }finally{f.close();}
+},25000);
+
+test('capsule retries reject a receiving project rebound while waiting at the conflict prompt',()=>{
+  const f=fixture();
+  try{
+    const backup=conflictingCapsule(f),other=join(f.root,'unselected-project'),moved=join(f.root,'original-project');mkdirSync(other);
+    writeFileSync(join(other,'AGENTS.md'),'Keep the unselected project.\n');
+    const result=f.run([{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'},
+      {wait:importConflict,keys:'\r',assertEmptyDirectories:[backup.sessions],replaceDirectory:{path:f.project,moveTo:moved,target:other}}],['load',backup.archive]);
+    expect(result.code,result.transcript).toBe(1);expect(result.transcript).toContain('Receiving project changed');
+    expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(0);
+    expect(readFileSync(join(other,'AGENTS.md'),'utf8')).toBe('Keep the unselected project.\n');
+    expect(existsSync(join(other,'.agents'))).toBe(false);expect(readFileSync(join(moved,'AGENTS.md'),'utf8')).toBe('Keep receiver instructions.\n');
+  }finally{f.close();}
+},25000);
+
+test('a capsule receiving project is bound before confirmation and importing its source',()=>{
+  const f=fixture();
+  try{
+    const backup=conflictingCapsule(f),other=join(f.root,'unselected-project'),moved=join(f.root,'original-project');mkdirSync(other);
+    writeFileSync(join(other,'AGENTS.md'),'Keep the unselected project.\n');rmSync(f.env.CAPSULE_HOME,{recursive:true});
+    const result=f.run([{wait:destination,keys:'\r'},
+      {wait:'Import into this project:',keys:'\r',replaceDirectory:{path:f.project,moveTo:moved,target:other}}],['load',backup.archive]);
+    expect(result.code,result.transcript).toBe(1);expect(result.transcript).toContain('Receiving project changed');
+    expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(0);
+    expect(readFileSync(join(other,'AGENTS.md'),'utf8')).toBe('Keep the unselected project.\n');
+    expect(readFileSync(join(moved,'AGENTS.md'),'utf8')).toBe('Keep receiver instructions.\n');
+  }finally{f.close();}
+},25000);
+
+test('a newly chosen capsule receiving project is bound before its final confirmation',()=>{
+  const f=fixture();
+  try{
+    const backup=conflictingCapsule(f),receiver=join(f.root,'another-receiver'),moved=join(f.root,'original-receiver');mkdirSync(receiver);
+    const source=join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-0.jsonl');
+    writeFileSync(join(f.env.CODEX_HOME,'sessions','2025','01','01','rollout-receiver.jsonl'),readFileSync(source,'utf8').replaceAll(f.project,receiver).replaceAll(f.ids[0],'33333333-3333-4333-8333-333333333333'));
+    const result=f.run([{wait:destination,keys:'\r'},{wait:'Import into this project:',keys:'\r'},
+      {wait:importConflict,keys:'\x1b[B\r',assertEmptyDirectories:[backup.sessions]},{wait:projectQuestion,keys:'\x1b[B\r'},
+      {wait:'Import into this project: '+receiver,keys:'\r',assertEmptyDirectories:[backup.sessions],replaceDirectory:{path:receiver,moveTo:moved}}],['load',backup.archive]);
+    expect(result.code,result.transcript).toBe(1);expect(result.transcript).toContain('Receiving project changed');
+    expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(0);expect(readdirSync(receiver)).toHaveLength(0);backup.unchanged();
   }finally{f.close();}
 },25000);
 
@@ -783,6 +825,38 @@ test('changing the receiving project keeps the selected source proof through fin
       {wait:'Continue in this project with Pi · '+receiver,keys:'\r',appendPath:source}]);
     expect(result.code,result.transcript).toBe(1);expect(result.transcript).toContain('Session changed');
     expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(1);
+  }finally{f.close();}
+},25000);
+
+test('a receiving project replaced after selection is rejected before creating migration state',()=>{
+  for(const kind of ['other','profile','replacement']){
+    const f=fixture();
+    try{
+      const receiver=join(f.root,'chosen-receiver'),moved=join(f.root,'original-receiver');piSource(f,receiver,'synthetic-receiver-pi','Keep receiving history.');
+      const target=kind==='profile'?f.env.DSH_HOME:join(f.root,'unselected-project');mkdirSync(target,{recursive:true});
+      writeFileSync(join(target,'sentinel.txt'),'Keep this directory.\n');
+      const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+        {wait:'Continue in this project with',keys:'p'},{wait:projectQuestion,keys:'\x1b[B\r'},
+        {wait:'Continue in this project with Pi · '+receiver,keys:'\r',replaceDirectory:{path:receiver,moveTo:moved,...(kind==='replacement'?{}:{target})}}]);
+      expect(result.code,result.transcript).toBe(1);expect(result.transcript).toContain('Receiving project changed');
+      expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(1);
+      expect(readFileSync(join(target,'sentinel.txt'),'utf8')).toBe('Keep this directory.\n');
+      expect(existsSync(join(target,'.agents'))).toBe(false);
+    }finally{f.close();}
+  }
+},25000);
+
+test('ordinary receiving-project file additions do not invalidate the chosen directory',()=>{
+  const f=fixture();
+  try{
+    const receiver=join(f.root,'chosen-receiver');piSource(f,receiver,'synthetic-receiver-pi','Keep receiving history.');
+    const edit=join(f.root,'business-edit.txt');writeFileSync(edit,'Keep the new receiving file.\n');
+    const result=f.run([{wait:question,keys:'\r'},{wait:destination,keys:'\r'},
+      {wait:'Continue in this project with',keys:'p'},{wait:projectQuestion,keys:'\x1b[B\r'},
+      {wait:'Continue in this project with Pi · '+receiver,keys:'\r',copyFile:{from:edit,to:join(receiver,'new-file.txt')}},
+      {wait:'Next step',keys:'\x03'}]);
+    expect(result.code,result.transcript).toBe(0);expect([...nativeSessionFiles('pi',f.env,f.home)]).toHaveLength(2);
+    expect(readFileSync(join(receiver,'new-file.txt'),'utf8')).toBe('Keep the new receiving file.\n');
   }finally{f.close();}
 },25000);
 
