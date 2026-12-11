@@ -5,7 +5,7 @@ import type {CallerCapture} from './caller-checkpoint.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
-import {rewriteClaudeArchive} from './claude-transcript.ts';
+import {relocateClaudeRow,rewriteClaudeArchive} from './claude-transcript.ts';
 import {claudeVisibility} from './claude-checkpoint.ts';
 import {isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
@@ -497,7 +497,10 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     // Legacy v1 permitted arbitrarily large individual records. Their reader
     // remains bounded by that largest record, while new worker input has a limit.
     if (image.harness==='claude') {
-      yield* rewriteClaudeArchive(jsonLines(chunks()),r=>relocate(r,mappings) as RecordValue);
+      // Foreign bookkeeping reads the verified source archive; its canonical
+      // view is relocated separately before unsigned projection. Native replay
+      // relocates ordinary fields while retaining attested blocks verbatim.
+      yield* rewriteClaudeArchive(jsonLines(chunks()),r=>crossHarness?r:relocateClaudeRow(r,mappings));
       return;
     }
     let first=true;

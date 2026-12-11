@@ -50,8 +50,8 @@ export function* claudeFromView(messages:Iterable<RecordValue>,cwd:string,sessio
 }
 
 // A provider signature attests to a particular context. An edited prefix cannot
-// reuse it. Keep reasoning in a supported reasoning block and opaque bytes only in
-// the source archive, including when tool rewriting was explicitly disabled.
+// reuse it. Readable reasoning stays in a supported block or labeled history
+// text; opaque bytes stay in the archive. No signed target state is synthesized.
 export function* unsignedHandoff(messages:Iterable<RecordValue>,changes:string[],targetSupportsReasoning=false):Generator<RecordValue> {
   for (const row of messages) {
     if (row.role!=='assistant' || !Array.isArray(row.content)) {yield row;continue;}
@@ -60,8 +60,17 @@ export function* unsignedHandoff(messages:Iterable<RecordValue>,changes:string[]
     const content:Json[]=row.content.flatMap((part:Json):Json[]=>{
       if(!object(part)) return [part];
       if(part.type==='thinking'){
-        changes.push('Removed provider-bound thinking metadata on a cross-harness prefix. The original block remains in the source archive.');
-        return targetSupportsReasoning && !part.redacted ? [{type:'thinking',thinking:String(part.thinking??'')}] : [];
+        const text=typeof part.thinking==='string'?part.thinking:'';
+        if(part.redacted || !text.trim()){
+          const notice='Unreadable source reasoning remains in the source archive.';
+          if(!changes.includes(notice))changes.push(notice);
+          return [];
+        }
+        const notice=targetSupportsReasoning
+          ?'Kept readable source reasoning without provider-bound signatures. The original block remains in the source archive.'
+          :'Kept readable source reasoning as labeled text. Provider-bound signatures remain in the source archive.';
+        if(!changes.includes(notice))changes.push(notice);
+        return targetSupportsReasoning ? [{type:'thinking',thinking:text}] : [{type:'text',text:'[Source reasoning]\n'+text}];
       }
       const value={...part};
       for(const key of ['thinkingSignature','thoughtSignature','textSignature','signature']) delete value[key];

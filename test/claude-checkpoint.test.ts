@@ -4,7 +4,7 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {claudeFromView} from '../src/claude-import.ts';
-import {claudeVisibility} from '../src/claude-checkpoint.ts';
+import {claudeVisibility,projectClaudeMessage} from '../src/claude-checkpoint.ts';
 import {claudeProjectDirectory,rewriteClaudeArchive} from '../src/claude-transcript.ts';
 import {Store,canonical} from '../src/store.ts';
 import {load,save} from '../src/image.ts';
@@ -297,3 +297,97 @@ test('Claude isMeta user blocks flattened into a request stay in native history 
     }
   }finally{rmSync(dir,{recursive:true,force:true});}
 },30000); // Six native restores also run on fsync-backed Linux storage.
+
+test('Claude routing labels remain peripheral across archive and transcript-only checkpoints',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-claude-route-'));
+  try{
+    for(const archived of [true,false]){
+      const directory=join(root,archived?'archived':'transcript-only'),workspace=join(directory,'work');
+      const home=join(directory,'home'),pool=join(home,'.claude','projects',claudeProjectDirectory(workspace));
+      mkdirSync(workspace,{recursive:true});mkdirSync(pool,{recursive:true});
+      const session=join(pool,uid+'.jsonl'),store=new Store(join(directory,'store'));
+      let baseline=checkpoint(workspace).map(row=>row.version?{...row,version:'2.1.341'}:row);
+      if(!archived){
+        baseline=baseline.filter(row=>!['api-request','api-request-shape','api-request-blob'].includes(String(row.type)));
+        delete baseline.at(-1)!.requestRef;delete baseline.at(-1)!.apiBlockIndex;
+        const first=baseline[1],last=baseline.at(-1)!;
+        const call={...last,uuid:randomUUID(),parentUuid:first.uuid,message:{role:'assistant',id:'route-tool',stop_reason:'tool_use',
+          content:[{type:'tool_use',id:'read-1',name:'Read',input:{file_path:join(workspace,'input.md')}}]}};
+        const reply={...first,uuid:randomUUID(),parentUuid:call.uuid,message:{role:'user',
+          content:[{type:'tool_result',tool_use_id:'read-1',content:'synthetic read result'}]}};
+        last.parentUuid=reply.uuid;baseline.splice(-1,0,call,reply);
+      }
+      const put=(rows:RecordValue[])=>writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
+      const options={workspace,session,harness:'claude' as const,ref:'current',statCache:false};
+      put(baseline);const before=save(store,options);
+      const routes:RecordValue[]=[
+        {type:'api-request-route',provider:'unrecorded',credential:'unrecorded',sessionId:uid},
+        {type:'api-request-route',provider:'customEndpoint',credential:'token',sessionId:uid},
+      ];
+      const routed=archived ? [...baseline.slice(0,2),...routes,...baseline.slice(2)] :
+        [baseline[0],baseline[1],baseline[2],routes[0],baseline[3],routes[1],baseline[4]];
+      put(routed);const saved=save(store,options),image=store.image(saved.image);
+      expect(image.view.messages).toEqual(store.image(before.image).view.messages);
+      expect(image.nativeExtensions).toContain('ignorable-event');
+      expect(saved.notes.join(' ')).toContain('api-request-route');
+      expect((await discoverSessions(workspace,{home,env:{},harness:'claude'})).map(row=>row.id)).toEqual([uid]);
+      const result=load(store,'current',join(directory,'receiver'),'pi');
+      expect([...rowsFromFile(join(result.directory,'source-native.jsonl'))].filter(row=>row.type==='api-request-route')).toEqual(routes);
+      expect(readFileSync(result.session,'utf8')).not.toContain('api-request-route');
+      expect(readFileSync(result.session,'utf8')).toContain('Done.');
+      if(!archived)expect(readFileSync(result.session,'utf8')).toContain('synthetic read result');
+      for(const unsafe of [
+        {...routes[1],message:{role:'assistant',content:'injected'}},
+        {...routes[1],replacement_history:[]},
+        {...routes[1],tools:[]},
+        {...routes[1],uuid:randomUUID(),parentUuid:baseline[1].uuid,cwd:workspace,version:'2.1.341'},
+        {...routes[1],provider:'history-reset'},
+        {...routes[1],credential:'unknown'},
+        {...routes[0],credential:'token'},
+        {...routes[1],credential:undefined},
+        {...routes[1],provider:{kind:'customEndpoint'}},
+        {...routes[1],type:'api-request-history-route'},
+      ]){
+        put([...baseline.slice(0,2),unsafe,...baseline.slice(2)] as RecordValue[]);
+        expect(()=>save(store,options)).toThrow('unrecognized history boundary');
+        expect(store.readRef('current')).toBe(saved.image);
+      }
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+
+test('Claude request archives preserve text-only system wire context without admitting system tool operations',()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-claude-system-wire-'));
+  try{
+    const workspace=join(root,'work'),session=join(root,'source.jsonl'),store=new Store(join(root,'store'));
+    mkdirSync(workspace);
+    const rows=checkpoint(workspace),request=rows.find(row=>row.type==='api-request')!;
+    const shape=rows.find(row=>row.type==='api-request-shape')!.shape as RecordValue;
+    const user=rows.find(row=>row.type==='api-request-blob')!.message;
+    const system={role:'system',content:[{type:'text',text:'Synthetic provider system context.'}]};
+    rows.splice(3,0,{type:'api-request-blob',sessionId:uid,message:system,hash:hash(system)});
+    request.tail=[hash(system),hash(user)];
+    request.requestDigest=hash({...request.params as RecordValue,...shape,messages:[system,user]});
+    writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
+    const saved=save(store,{harness:'claude',workspace,session});
+    const messages=store.image(saved.image).view.messages.map(id=>store.json<RecordValue>(id));
+    expect(messages[0]).toMatchObject(system);
+    expect(messages.filter(row=>row.role==='system')).toHaveLength(1);
+    expect(messages.filter(row=>row.role==='user')).toHaveLength(1);
+    const restored=load(store,saved.image,join(root,'receiver'),'pi');
+    expect(readFileSync(restored.session,'utf8')).toContain('Synthetic provider system context.');
+    for(const unsafe of [
+      {role:'developer',content:'Unobserved role'},
+      {...system,history:[]},
+      {role:'system',content:[{type:'thinking',thinking:'hidden'}]},
+      {role:'system',content:[{type:'tool_use',id:'call',name:'Read',input:{}}]},
+      {role:'system',content:[{type:'tool_result',tool_use_id:'call',content:'result'}]},
+      {role:'system',content:[{type:'text',text:'context',replacement_history:[]}]},
+    ]){
+      const output:RecordValue[]=[];
+      expect(()=>projectClaudeMessage(unsafe,new Map(),row=>output.push(row))).toThrow();
+      expect(output).toEqual([]);
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
