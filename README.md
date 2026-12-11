@@ -96,9 +96,9 @@ Non-interactive fallback rules (finding Node.js 22+ or Bun 1.4+, installing into
 
 ### Start in your terminal
 
-Run `cap`. Choose a conversation directly, or narrow the list with separate **Client**, **Project** and **Title** filters. Typing in the conversation list searches titles and first messages; the client and project filters stay active until cleared. Each result shows its client, project and native title when available. No session IDs to look up.
+Run `cap`. Choose a conversation directly, or narrow the list with separate **Client**, **Project** and **Title** filters. Typing in the conversation list searches titles and first messages; the client and project filters stay active until cleared. Client filters accept short names such as `dsh`. An unmatched client or project search stays open for correction; use the arrow keys to select All or Back explicitly. Each result shows its client, project and native title when available. No session IDs to look up.
 
-Choose the destination client and confirm its project folder, which defaults to the source project. **Back to conversations** returns to the source list with your filters and selection intact. The completion screen offers to open supported clients directly or copy the full continuation command. Leaving that screen, or a failed Open or Copy action, keeps the imported conversation and printed command. DSH imports waiting for its plugin show the project and conversation title to open.
+Choose the destination client and confirm its project folder, which defaults to the source project. At confirmation, press `p` to choose another discovered receiving project. **Back to conversations** returns to the source list with your filters and selection intact. The completion screen offers to open supported clients directly or copy the full continuation command. Leaving that screen, or a failed Open or Copy action, keeps the imported conversation and printed command. DSH imports waiting for its plugin show the project and conversation title to open.
 
 Compacted conversations can show fewer messages in the destination. The preview reports effective messages and retained native archive records separately; the destination model continues from the effective context.
 
@@ -114,6 +114,8 @@ For one conversation, **Continue on another machine over SSH** lets you choose t
 | Choose a destination for a file or direct HTTP(S) URL | `cap load session.capsule` |
 
 The menus require an interactive terminal. For scripts, pass the destination explicitly, for example `cap load session.capsule --attach . --to pi --json`. State and restored checkpoints default to `~/.agentcapsule/`; `CAPSULE_HOME` and explicit `--store` paths remain available. `cap --help` shows the short guide; `cap --help --all` lists advanced commands.
+
+If a capsule conflicts with files in the receiving project, the menu offers to import history and missing skills while keeping its files, choose another project, or cancel. Retries use the same imported snapshot. A receiving directory replaced during confirmation must be selected again.
 
 **Trying Capsule with one client?** Download the four-turn [systems paper reviewer](docs/samples/systems-paper-reviewer.capsule). It carries an example review, a correction and a worksheet. From the project you want to review, run `cap load` and choose the downloaded file, then select Codex, Pi or DSH. You can also pass a file path or a direct HTTP(S) `.capsule` URL after `cap load`. [Browse all three starter capsules](docs/index.html#starters)
 
@@ -187,6 +189,8 @@ cap eject --to dsh
 For SSH sync, install Capsule on both machines and swap `workstation` and `/srv/capsules` for your SSH host and a writable absolute store path. Same-machine handoffs reuse your project directory in place; portable packs bundle project files while skipping untracked virtual environments (`node_modules`, `.venv`) and build caches by default. See the [offline walkthrough](examples/quickstart/README.md) and [workspace policy](docs/WORKSPACE-POLICY.md).
 
 SSH `migrate` publishes into the receiving machine's own client profile. An existing project keeps its business files; a new project receives the selected workspace. The result reports native registration status and prints the next step. Pi continuation commands reuse the receiving profile, including on retry. Use `--isolated-state` for a separate restore without native registration; isolated Pi restores use the profile of the terminal that opens them. `--from SSH_URI` receives an already saved snapshot; save any continued remote conversation before bringing its new history back.
+
+SSH continuation commands use the receiving client's absolute launcher and the required Node directory for Pi or Claude. A retry whose receiving project has moved or disappeared stops for review and preserves the existing native conversation. Single local migrations create independent conversations; SSH retries and batch resumption reuse their published targets.
 
 Single local migrations also accept `--into PROJECT`: an existing project receives history and missing skills, keeping its files and rules; a new directory receives the selected workspace. Capturing skills for another project respects source Git exclusions. For a local Store destination, give `migrate` or `eject` an explicit path such as `./store`; unrecognized bare client names fail before writing. `sync` continues to accept bare Store names.
 
