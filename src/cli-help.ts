@@ -5,8 +5,7 @@ export const mainHelp = `Usage: cap <command> [options]
 
 Core workflow:
   setup                                Configure installed coding agents and check status
-  sessions [-a] [--harness <id>]       List active sessions in this project (or all with -a)
-           [--project <name>] [--grep <text>]
+  sessions [-a] [--harness <id>] [--grep <text>]   List active sessions in this workspace (or all with -a)
   images                               List saved capsule images
   commit [1|id] <name>                 Snapshot a live session into an image
   open <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
@@ -33,7 +32,7 @@ export const allHelp = `Usage: cap <command> [options]
 
 Core workflow:
   setup                                Configure installed coding agents and check status
-  sessions                             List active sessions (--harness, --project, --grep, -a)
+  sessions                             List active sessions (--harness, --workspace, --grep, -a)
   images                               List saved capsule images
   commit [1|id] <name>                 Snapshot a live session into an image
   open <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
@@ -95,19 +94,17 @@ const helpSpecs: Record<string, CommandHelp> = {
     notes: ['With no integration flags, every detected client is configured and restart hints are printed.'],
   },
   sessions: {
-    summary: 'List active sessions in this project or across projects.',
+    summary: 'List active sessions in this workspace or across workspaces.',
     usage: [
-      'cap sessions [-a] [--harness <id>] [--project <name|dir>] [--grep <text>] [-n <count>] [--include-internal] [--json]',
+      'cap sessions [-a] [--harness <id>] [--workspace <DIR>] [--grep <text>] [-n <count>] [--include-internal] [--json]',
     ],
     options: [
-      ['-a, --all', 'List recent sessions across projects instead of only this project'],
+      ['-a, --all', 'List recent sessions across all workspaces (default: current workspace)'],
       ['--harness <id>', `Limit discovery to one client: ${harnesses}`],
-      ['--project <name|dir>', 'Only show sessions whose project name or directory matches'],
-      ['--projects <name|dir>', 'Alias for --project'],
-      ['--grep <text>', 'Only show sessions whose title, project, or ID contains text'],
+      ['--workspace <DIR>', 'Inspect sessions for a specific workspace directory (repeatable)'],
+      ['--grep <text>', 'Filter sessions whose title, workspace, or ID contains text'],
       ['-n <count>', 'Print at most count rows (default 10 here, 20 with -a)'],
       ['--include-internal', 'Also show subagent, sidebar, and empty sessions for diagnostics'],
-      ['--workspace <DIR>', 'Use DIR as the current project'],
       jsonOption,
     ],
     environment: [['CAPSULE_HOME', 'Location of the recent-list numbering snapshot (default ~/.capsule)']],
@@ -115,7 +112,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       'cap sessions',
       'cap sessions -a -n 50',
       'cap sessions --harness codex --grep login',
-      'cap sessions --project /path/to/project',
+      'cap sessions --workspace ~/repo-a --workspace ~/repo-b',
     ],
     notes: [
       'The default list shows the 10 most recent main sessions, including related worktrees.',

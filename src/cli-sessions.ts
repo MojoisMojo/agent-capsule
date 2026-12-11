@@ -1,7 +1,7 @@
 import {basename} from 'node:path';
 import type {DiscoveredSession} from './session-discovery.ts';
 
-export interface SessionFilter {project?: string; grep?: string}
+export interface SessionFilter {grep?: string}
 
 /** A completed, non-empty conversation that belongs to the user, not a helper. */
 export function isMainSession(row: DiscoveredSession): boolean {
@@ -9,13 +9,8 @@ export function isMainSession(row: DiscoveredSession): boolean {
 }
 
 export function filterSessions(rows: DiscoveredSession[], filter: SessionFilter, includeInternal = false): DiscoveredSession[] {
-  const project = filter.project?.toLowerCase();
   const grep = filter.grep?.toLowerCase();
   const matched = rows.filter(row => {
-    if (project !== undefined) {
-      const name = basename(row.workspace).toLowerCase();
-      if (name !== project && !name.includes(project) && !row.workspace.toLowerCase().includes(project)) return false;
-    }
     if (grep !== undefined) {
       const haystack = [row.firstMessage, row.lastMessage, row.id, basename(row.workspace), row.workspace, row.harness]
         .filter(Boolean).join(' ').toLowerCase();
@@ -51,7 +46,7 @@ export interface SessionListOptions {
 }
 
 export function sessionsText(rows: DiscoveredSession[], options: SessionListOptions): string {
-  if (!rows.length) return options.all ? 'No recent main sessions found across projects.' : 'No recent main sessions found in this project.';
+  if (!rows.length) return options.all ? 'No recent main sessions found across workspaces.' : 'No recent main sessions found in this workspace.';
   const lines = [
     '#   ID      CLIENT   UPDATED   PROJECT        SUMMARY',
     ...rows.map((row, index) => [
@@ -65,7 +60,7 @@ export function sessionsText(rows: DiscoveredSession[], options: SessionListOpti
   ];
   if (options.truncated) {
     const total = options.scanLimited ? 'at least ' + options.total : String(options.total);
-    lines.push('', `Showing ${rows.length} of ${total} recent sessions${options.all ? ' across projects' : ' in this project'}. Use --project, --grep, or -n to narrow.`);
+    lines.push('', `Showing ${rows.length} of ${total} recent sessions${options.all ? ' across workspaces' : ' in this workspace'}. Use --workspace, --grep, or -n to narrow.`);
   }
   return lines.join('\n');
 }

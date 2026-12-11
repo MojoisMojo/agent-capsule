@@ -116,9 +116,13 @@ test('sessions defaults to current-project main sessions and filters helper or e
     expect(grepped.total).toBe(1);
     expect(grepped.sessions[0].id).toBe('55555555-5555-5555-5555-555555555555');
 
-    const byProject = output(f.env, f.project, 'sessions', '--project', 'other-project', '--json');
-    expect(byProject.total).toBe(1);
-    expect(byProject.sessions[0].id).toBe('55555555-5555-5555-5555-555555555555');
+    const byWorkspace = output(f.env, f.project, 'sessions', '--workspace', f.other, '--json');
+    expect(byWorkspace.total).toBe(1);
+    expect(byWorkspace.sessions[0].id).toBe('55555555-5555-5555-5555-555555555555');
+    const twoWorkspaces = output(f.env, f.project, 'sessions', '--workspace', f.project, '--workspace', f.other, '--json');
+    expect(twoWorkspaces.total).toBe(2);
+    expect(twoWorkspaces.workspaces).toEqual([f.project, f.other]);
+    expect(invoke(f.env, f.project, 'sessions', '-a', '--workspace', f.other).status).toBe(1);
 
     const text = invoke(f.env, f.project, 'sessions');
     expect(text.status).toBe(0);
@@ -137,8 +141,8 @@ test('sessions defaults to current-project main sessions and filters helper or e
     expect(internal.total).toBe(4);
     expect(internal.includeInternal).toBe(true);
 
-    const alias = output(f.env, f.project, 'sessions', '--projects', 'other-project', '--json');
-    expect(alias.total).toBe(1);
+    const explicitCurrent = output(f.env, f.project, 'sessions', '--workspace', f.project, '--json');
+    expect(explicitCurrent.total).toBe(1);
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
 
@@ -252,8 +256,7 @@ test('three help layers stay concise, grouped and command-specific', () => {
 
 Core workflow:
   setup                                Configure installed coding agents and check status
-  sessions [-a] [--harness <id>]       List active sessions in this project (or all with -a)
-           [--project <name>] [--grep <text>]
+  sessions [-a] [--harness <id>] [--grep <text>]   List active sessions in this workspace (or all with -a)
   images                               List saved capsule images
   commit [1|id] <name>                 Snapshot a live session into an image
   open <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent

@@ -52,7 +52,9 @@ try {
   options.input = {type:'string',short:'i'};
   options.limit = {type:'string',short:'n'};
   options['include-internal'] = {type:'boolean'};
-  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','project','projects','grep']) {
+  // sessions may inspect several directories; every other command accepts one.
+  options.workspace = {type:'string',multiple:true};
+  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep']) {
     options[key] = { type: 'string' };
   }
   options.json={type:'boolean'};
@@ -82,7 +84,12 @@ try {
     if (typeof value !== 'string' || !value) throw new Error(`Missing --${name}`);
     return value;
   };
-  const optional = (name: string) => typeof values[name] === 'string' ? values[name] as string : undefined;
+  const optional = (name: string) => {
+    const value = values[name];
+    if (typeof value === 'string') return value;
+    if (Array.isArray(value) && typeof value.at(-1) === 'string') return value.at(-1) as string;
+    return undefined;
+  };
   const harness = (name: string): Harness | undefined => {
     const value = optional(name);
     if (value !== undefined && !isHarness(value)) throw new Error(`Invalid --${name}`);
@@ -128,28 +135,46 @@ try {
     console.log(values.json?JSON.stringify({sessions:rows}):recentText(rows).split('\n').slice(0,rows.length? -1:undefined).join('\n'));
     process.exit(0);
   }
+  const workspaceArgs = Array.isArray(values.workspace) ? values.workspace as string[] : [];
+  if (workspaceArgs.length > 1 && command !== 'sessions')
+    throw new Error('--workspace may be repeated only with sessions');
   if (command === 'sessions') {
-    if (argument) throw new Error('Usage: cap sessions [-a] [--harness <id>] [--project <name|dir>] [--grep <text>] [-n <count>] [--include-internal]');
+    if (argument) throw new Error('Usage: cap sessions [-a] [--harness <id>] [--workspace <DIR>] [--grep <text>] [-n <count>] [--include-internal]');
+    if (values.all && workspaceArgs.length) throw new Error('Use either -a or --workspace, not both');
     const harnessFilter=harness('harness');
-    const projectFilter=optional('project') ?? optional('projects');
-    const crossProject=!!values.all || projectFilter!==undefined;
-    const workspace=crossProject?undefined:project();
-    const limit=optional('limit')===undefined?(crossProject?20:10):Number(optional('limit'));
+    const all=!!values.all;
+    const targets=all?[]:workspaceArgs.length?workspaceArgs.map(dir=>resolveWorkspace(dir).workspace):[project()];
+    const limit=optional('limit')===undefined?(all?20:10):Number(optional('limit'));
     if(!Number.isInteger(limit)||limit<1)throw new Error('-n count must be a positive integer');
     // Scan newest files first and stop after a bounded number of valid rows.
     // This keeps a large native history directory responsive.
     const scanCap=500;
-    const candidates=await recentSessions(undefined,scanCap,
-      crossProject?(harnessFilter?{harness:harnessFilter}:undefined):{workspace:workspace!,...(harnessFilter?{harness:harnessFilter}:{})});
-    const scanLimited=candidates.length===scanCap;
+    const scope=(workspace:string)=>({workspace,...(harnessFilter?{harness:harnessFilter}:{})});
+    let candidates:DiscoveredSession[];
+    let scanLimited=false;
+    if(all){
+      candidates=await recentSessions(undefined,scanCap,harnessFilter?{harness:harnessFilter}:undefined);
+      scanLimited=candidates.length===scanCap;
+    }else{
+      const batches=await Promise.all(targets.map(workspace=>recentSessions(undefined,scanCap,scope(workspace))));
+      scanLimited=batches.some(batch=>batch.length===scanCap);
+      const seen=new Set<string>();
+      candidates=batches.flat().filter(row=>{
+        const key=JSON.stringify([row.harness,row.workspace,row.id]);
+        if(seen.has(key))return false;
+        seen.add(key);
+        return true;
+      }).sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
+    }
     const includeInternal=!!values['include-internal'];
-    const rows=filterSessions(candidates,{project:projectFilter,grep:optional('grep')},includeInternal);
+    const rows=filterSessions(candidates,{grep:optional('grep')},includeInternal);
     const shown=rows.slice(0,limit);
     rememberCliRecent(shown);
     const truncated=rows.length>shown.length||scanLimited;
-    if(values.json)console.log(JSON.stringify({workspace,all:crossProject,limit,includeInternal,total:rows.length,truncated,scanLimited,
+    const multiProject=all||targets.length>1;
+    if(values.json)console.log(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total:rows.length,truncated,scanLimited,
       sessions:shown.map((row,index)=>({...row,index:index+1,status:'ready'}))},null,2));
-    else console.log(sessionsText(shown,{all:crossProject,total:rows.length,truncated,scanLimited}));
+    else console.log(sessionsText(shown,{all:multiProject,total:rows.length,truncated,scanLimited}));
     process.exit(0);
   }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
