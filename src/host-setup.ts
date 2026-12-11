@@ -8,21 +8,26 @@ import {harnessCatalog,registeredHarnesses,type Harness} from './harnesses/catal
 import {hostIntegrations} from './harnesses/install-registry.ts';
 import type {SkillFile,HostIntegration} from './harnesses/integration-types.ts';
 import {setupCapsuleSkills} from './skill-setup.ts';
+import {configuredDshProfile,dshLiveProfiles,selectDshProfile,type DshProfile} from './dsh-inbox.ts';
 export {dshDesktopRunning} from './harnesses/dsh/profile-lock.ts';
 
 type Integration=(typeof hostIntegrations)[Harness];
-type SetupOptions=Partial<Record<Integration['option'],boolean>> & {developmentCheckout?:boolean};
+type SetupOptions=Partial<Record<Integration['option'],boolean>> & {developmentCheckout?:boolean;dshProfile?:DshProfile};
 const launcher=()=>join(capsuleHome(),'bin','cap');
 const skillFilePath=(file:SkillFile)=>join(file.root,...file.parts);
 
 export function setupCapsule(options:SetupOptions={}){
   const command=launcher();
   const userHome=process.env.HOME || homedir();
-  const defaults=registeredHarnesses.every(id=>!options[hostIntegrations[id].option]);
+  const defaults=!options.dshProfile && registeredHarnesses.every(id=>!options[hostIntegrations[id].option]);
+  const dshLocation=hostLocation('dsh');
+  const wantsDsh=options.dshDesktop || options.dshProfile || defaults && dshLocation.detected;
+  const dshProfile=wantsDsh ? options.dshProfile ?? (options.dshDesktop?'desktop':configuredDshProfile(dshLocation.state) ??
+    (dshLiveProfiles(dshLocation.state).length?selectDshProfile(dshLocation.state):dshLocation.app?'desktop':dshLocation.binary?'web':'desktop')) : undefined;
   const configurations=registeredHarnesses.map(id=>{
     const integration=hostIntegrations[id];
     const {detected,state}=hostLocation(id);
-    const selected=options[integration.option] || defaults && (integration.defaultMode==='always' || detected);
+    const selected=id==='dsh' && !!options.dshProfile || options[integration.option] || defaults && (integration.defaultMode==='always' || detected);
     const files=selected && integration.kind==='skill' ? integration.files({userHome,state,launcher:command}):[];
     return {id,integration,state,selected,files};
   });
@@ -33,12 +38,12 @@ export function setupCapsule(options:SetupOptions={}){
   const hosts={} as Record<Harness,Registration>;
   for(const {id,integration,state,selected,files} of configurations){
     if(!selected){hosts[id]=registration('skipped');continue;}
-    hosts[id]=integration.kind==='plugin'
+    hosts[id]=id==='dsh'?hostIntegrations.dsh.install(state,!!options.developmentCheckout,dshProfile):integration.kind==='plugin'
       ? integration.install(state,!!options.developmentCheckout)
       : registration(files.some(file=>skills.installed.includes(skillFilePath(file)))?'installed':'already-installed');
   }
   // Keep the original named receipts for callers of the v1 CLI.
-  return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop:hosts.dsh,pi:hosts.pi};
+  return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop:hosts.dsh,pi:hosts.pi,dshProfile};
 }
 
 export function setupText(result:ReturnType<typeof setupCapsule>){
@@ -47,7 +52,7 @@ export function setupText(result:ReturnType<typeof setupCapsule>){
     const item=result.hosts[id];
     if(item.status==='skipped' && !item.reason)continue;
     const config=hostIntegrations[id];
-    const hint=item.reason ?? (config.kind==='skill'||item.restartRequired ? config.setupHint:'');
+    const hint=item.reason ?? (id==='dsh' && result.dshProfile==='web' && item.restartRequired?'Start dsh --profile web to load /cap.':config.kind==='skill'||item.restartRequired ? config.setupHint:'');
     lines.push([harnessCatalog[id].displayName+' — '+item.status+'.',hint].filter(Boolean).join(' '));
   }
   return lines.join('\n').trim();
@@ -68,5 +73,8 @@ export function integrationStatus(){
       });
     });
   }
-  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses};
+  const dshHome=hostLocation('dsh').state;
+  let profile:DshProfile|undefined;
+  const dshPlugin=safe(()=>{profile=selectDshProfile(dshHome);return hostIntegrations.dsh.healthy(dshHome,profile);});
+  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,dshProfile:profile,dshPlugin};
 }

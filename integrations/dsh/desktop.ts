@@ -1,14 +1,30 @@
-import {readFileSync,realpathSync} from 'node:fs';
+import {closeSync,mkdirSync,openSync,readFileSync,realpathSync,rmSync} from 'node:fs';
 import {isAbsolute,join} from 'node:path';
-import {homedir} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
 import {sessionFormatCatalog} from '@deepseek-ai/dsh-session-format-catalog';
 import {SessionLogOffset,type SessionEvent,type SessionHeader} from '@deepseek-ai/dsh-session';
 import type {DshDirectRequest,RegisterDsh} from '../../src/desktop-restore.ts';
 import {sessionTitle} from '../../src/desktop-text.ts';
 import {setImmediate as yieldToDesktop} from 'node:timers/promises';
 import {recoveredRows} from './recovered-rows.ts';
-import {watchDshImports,type DshReceipt} from '../../src/dsh-inbox.ts';
+import {dshImportWriterPath,dshProfile,watchDshImports,type DshReceipt,type DshProfile} from '../../src/dsh-inbox.ts';
 import type {Context} from '@deepseek-ai/cordis';
+
+// Serialize inbox scans, native registration, receipt publication and removal
+// across DSH profiles with a lock visible to every profile process.
+async function withFileLock<T>(path:string,operation:()=>Promise<T>,options:{waitMs?:number;signal?:AbortSignal}={}):Promise<T>{
+  const waitMs=options.waitMs??30000,start=Date.now();
+  for(;;){
+    if(options.signal?.aborted)throw new Error('DSH import lock aborted');
+    try{closeSync(openSync(path,'wx',0o600));break;}
+    catch(error){
+      if((error as NodeJS.ErrnoException).code!=='EEXIST')throw error;
+      if(Date.now()-start>=waitMs)throw new Error('Timed out waiting for the DSH import writer lock');
+      await delay(25,undefined,{signal:options.signal});
+    }
+  }
+  try{return await operation();}finally{rmSync(path,{force:true});}
+}
 
 // Large histories still use the native strict validator. Yield between bounded
 // batches so persistence and chat can share the Desktop event loop.
@@ -24,12 +40,18 @@ async function* eventBatches(events:SessionEvent[]){
 // Persistence owns the codec, frame boundaries, lease and projection cache.
 export async function registerDesktopSession(ctx:Context,job:string,id:string):Promise<DshReceipt>{
   const request=JSON.parse(readFileSync(join(job,'request.json'),'utf8'));
-  if(request.version!==1||typeof request.cross!=='boolean'||!isAbsolute(request.workspace))throw new Error('Invalid Capsule import request');
+  const owner=profileOwner(ctx);
+  if(request.version!==1||typeof request.cross!=='boolean'||typeof request.workspace!=='string'||!isAbsolute(request.workspace))throw new Error('Invalid Capsule import request');
+  if((request.profile??'desktop')!==owner.profile||request.home!==undefined&&realpathSync(request.home)!==owner.home)
+    throw new Error('Capsule import belongs to another DSH profile or home');
   return registerDesktopTranscript(ctx,{...request,sessionId:id,session:join(job,'session.jsonl')});
 }
 
 // Share one registration path between the inbox consumer and its live chat command.
 async function registerDesktopTranscript(ctx:Context,request:DshDirectRequest):Promise<DshReceipt>{
+  const owner=profileOwner(ctx);
+  const requested=(request as DshDirectRequest & {profile?:DshProfile}).profile;
+  if(requested!==undefined&&dshProfile(requested)!==owner.profile)throw new Error('Capsule import targets another DSH profile');
   const id=request.sessionId, cwd=realpathSync(request.workspace);
   const rows=recoveredRows(request.session);
   const first=(await rows.next()).value;
@@ -98,21 +120,31 @@ async function registerDesktopTranscript(ctx:Context,request:DshDirectRequest):P
   if(!summary)throw new Error('Desktop session list did not acknowledge the import');
   ctx.emit('api-session/added',summary);
   const location=(await ctx.sessionPersistence.stat(header.id))?.location;
-  return {status:'registered',sessionId:id,workspace:cwd,...selection,submittedAt:request.submittedAt,registeredAt:Date.now(),
+  return {status:'registered',sessionId:id,workspace:cwd,profile:owner.profile,...selection,submittedAt:request.submittedAt,registeredAt:Date.now(),
     session:location?.kind==='jsonl'?location.path:undefined};
 }
 
+function profileOwner(ctx:Context):{profile:DshProfile;home:string}{
+  const context=ctx.get('profileContext');
+  if(!context||typeof context.home!=='string')throw new Error('Capsule DSH imports require an owning profile context');
+  return {profile:dshProfile(context.name),home:realpathSync(context.home)};
+}
 export function installDesktopImports(ctx:Context){
   let register:RegisterDsh|undefined;
-  ctx.inject(['workspaceRegistry','sessionController'],child=>{
+  ctx.inject(['workspaceRegistry','sessionController','sessionPersistence'],child=>{
     const profile=child.get('profileContext');
-    if(profile && profile.name!=='desktop')return;
-    const home=profile?.home || process.env.DSH_HOME || join(homedir(),'.dsh');
+    if(!profile||!['desktop','web'].includes(profile.name))return;
+    const owner=profileOwner(child),home=owner.home;
     child.effect(()=>{
-      const stop=watchDshImports(home,(job,id)=>registerDesktopSession(child,job,id),message=>child.logger.warn(message));
-      const direct:RegisterDsh=request=>registerDesktopTranscript(child,request);
+      mkdirSync(join(home,'capsule-imports'),{recursive:true,mode:0o700});
+      const cancellation=new AbortController();
+      const exclusive=<T>(operation:()=>Promise<T>)=>withFileLock(dshImportWriterPath(home),operation,{waitMs:30000,signal:cancellation.signal});
+      // The official lock covers rescan, native registration, receipt and removal,
+      // so separate profile consumers never race the shared default registry.
+      const stop=watchDshImports(home,(job,id)=>registerDesktopSession(child,job,id),message=>child.logger.warn(message),owner.profile,exclusive);
+      const direct:RegisterDsh=request=>exclusive(()=>registerDesktopTranscript(child,request));
       register=direct;
-      return ()=>{if(register===direct)register=undefined;stop();};
+      return ()=>{if(register===direct)register=undefined;cancellation.abort();stop();};
     });
   });
   return ()=>register;

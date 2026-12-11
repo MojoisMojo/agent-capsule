@@ -2,6 +2,7 @@
 import {isHarness,registeredHarnesses,requireReceiver,restorableHarnesses} from './harnesses/catalog.ts';
 import {grab,grabText,recentText} from './chat-pull.ts';
 import {setupCapsule, setupText} from './host-setup.ts';
+import {dshProfile} from './dsh-inbox.ts';
 import {recentSessions} from './session-discovery.ts';
 import {selectCaller} from './caller-selection.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
@@ -54,7 +55,7 @@ try {
   options['include-internal'] = {type:'boolean'};
   // sessions may inspect several directories; every other command accepts one.
   options.workspace = {type:'string',multiple:true};
-  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep']) {
+  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile']) {
     options[key] = { type: 'string' };
   }
   options.json={type:'boolean'};
@@ -96,6 +97,17 @@ try {
     if (value !== undefined && !isHarness(value)) throw new Error(`Invalid --${name}`);
     return value;
   };
+  const requestedDshProfile = optional('dsh-profile') === undefined ? undefined : dshProfile(optional('dsh-profile'));
+  if (requestedDshProfile !== undefined && !['setup','load','move'].includes(command))
+    throw new Error('--dsh-profile applies to setup, load and move');
+  if (requestedDshProfile !== undefined) {
+    if (command === 'setup' && values['dsh-desktop'])
+      throw new Error('Choose --dsh-desktop or --dsh-profile ' + requestedDshProfile);
+    if (command === 'load' && (values['isolated-state'] || (optional('to') ?? optional('target')) !== 'dsh'))
+      throw new Error('--dsh-profile applies to setup or native migration with --to dsh');
+    if (command === 'move' && (optional('to') ?? optional('target')) !== 'dsh')
+      throw new Error('--dsh-profile applies to setup or native migration with --to dsh');
+  }
   // Reject a gated native target before creating a store, fetching a bundle,
   // saving a new ref, touching a workspace or submitting a desktop job.
   const workspaceHandoff=command==='load' && !!optional('attach') &&
@@ -127,7 +139,7 @@ try {
   };
   if(command==='setup'){
     if(argument)throw new Error('Usage: cap setup');
-    const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,dshDesktop:!!values['dsh-desktop'],pi:!!values.pi});
+    const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,dshDesktop:!!values['dsh-desktop'],pi:!!values.pi,dshProfile:requestedDshProfile});
     console.log(values.json?JSON.stringify(setup):setupText(setup));
     process.exit(0);
   }
@@ -201,6 +213,7 @@ try {
   if(conflict&&!['fail','backup','skip-workspace'].includes(conflict))throw new Error('Invalid attach conflict action');
   if((conflict||values.attach)&&(!['load','clone'].includes(command)||!values.attach))throw new Error('Overlay options require load or clone --attach');
   const loadOptions = {attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
+    ...(requestedDshProfile?{dshProfile:requestedDshProfile}:{}),
     ...(optional('target-tools')?{availableTargetTools:optional('target-tools')!.split(',').map(name=>name.trim())}:{})};
   if(command==='rebuild') {
     if(!values.sandbox)throw new Error('Explicit --sandbox is required to execute rebuild declarations');

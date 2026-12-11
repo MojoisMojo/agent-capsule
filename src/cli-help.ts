@@ -86,6 +86,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     options: [
       ['--skills', 'Install Skill files without changing plugin registrations'],
       ['--dsh-desktop', 'Install the DeepSeek Harness Desktop plugin'],
+      ['--dsh-profile desktop|web', 'Select the DeepSeek Harness profile to configure'],
       ['--pi', 'Install the Pi extension'],
       ['--antigravity', 'Install the Antigravity /cap skill'],
       jsonOption,
@@ -182,6 +183,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--on-conflict fail|backup|skip-workspace', 'How to handle an existing attachment target'],
       ['--here, --in-place', 'Resume in the current project directory'],
       ['--isolated-state', 'Use an isolated state directory instead of the host default'],
+      ['--dsh-profile desktop|web', 'Receiving DeepSeek Harness profile'],
       ['--ref <NAME>', 'Ref name to use when importing a file or URL first'],
       ['--expected <SHA|absent>', 'Require the imported ref to have this image or not exist'],
       ['--target-tools <NAMES>', 'Comma-separated tool names available in the target client'],
@@ -241,6 +243,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--to <id>', `Target client: ${receivers}`],
       ['--harness <id>', `Source client: ${harnesses}`],
       ['--workspace <DIR>', 'Project directory to search for sessions'],
+      ['--dsh-profile desktop|web', 'Receiving DeepSeek Harness profile'],
       storeOption,
       jsonOption,
     ],

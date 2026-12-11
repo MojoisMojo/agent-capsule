@@ -71,6 +71,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port:0,async fetch(request){
 const stateRoot=join(dh,'sessions');
 const rt=await createNativeRuntime({harness:'dsh',runtime,cwd:project,resources:join(root,'resources'),stateRoot,compression:'zstd',modelId:'paper-model',
   providerURL:'http://127.0.0.1:'+server.port,configureDsh:async ctx=>{
+    ctx.provide('profileContext',{name:'desktop',home:dh,dir:join(dh,'profiles','desktop')});
     async function plugin(file:string,options?:any){const m=await source(file);await ctx.plugin(m.default??m,options);}
     await installMessages(ctx,source,'http://127.0.0.1:'+server.port);
     await plugin('packages/storage/storage/src/index.ts');
