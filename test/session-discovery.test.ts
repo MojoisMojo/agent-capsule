@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { zstdCompressSync } from 'node:zlib';
 import { CODEX_VERSION, codexId } from '../src/codex-rollout.ts';
-import { assertSessionUnchanged, discoverSessions, nativeSessionFiles, resolveWorkspace, selectDiscovered } from '../src/session-discovery.ts';
+import { assertSessionUnchanged, discoverSessions, nativeSessionFiles, recentSessions, resolveWorkspace, selectDiscovered, sessionList } from '../src/session-discovery.ts';
 
 const roots: string[] = [];
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -239,5 +239,34 @@ test('DSH discovery reads RFC 8878 skippable frames and explicit capture rejects
     writeFileSync(file,Buffer.concat([mixed,tail]));
     expect(completeFrames(file)).toBe(false);
     expect(() => captureSessionSpool('dsh',undefined,file)).toThrow('incomplete compressed frame');
+  }
+});
+
+test('an unbounded picker snapshot retains older conversations and explains skipped rows on request', async () => {
+  const f=fixture();
+  mkdirSync(f.home);
+  const isolated={...f.env,HOME:f.home,CLAUDE_CONFIG_DIR:join(f.root,'claude'),CAPSULE_ANTIGRAVITY_HOME:join(f.root,'antigravity')};
+  const previous=new Map(Object.keys(isolated).map(key=>[key,process.env[key]]));
+  try{
+    Object.assign(process.env,isolated);
+    for(let index=0;index<52;index++){
+      const path=put(codexPath(f,'fixture-'+index),codexRows(f.project,'fixture-'+index,index+10));
+      utimesSync(path,index+1,index+1);
+    }
+    put(codexPath(f,'unfinished'),codexRows(f.project,'unfinished',100).slice(0,-1));
+    const limited=await recentSessions(undefined,50);
+    expect(limited).toHaveLength(50);
+    expect(limited.some(row=>row.id===codexId('fixture-0'))).toBe(false);
+    const complete=await recentSessions(undefined,Infinity,undefined,{includeSkipped:true});
+    expect(complete).toHaveLength(53);
+    const oldest=complete.find(row=>row.id===codexId('fixture-0'))!;
+    expect(oldest.skipped).toBeUndefined();
+    expect(()=>assertSessionUnchanged(oldest)).not.toThrow();
+    const unavailable=complete.find(row=>row.id===codexId('unfinished'))!;
+    expect(unavailable.skipped).toContain('open turn');
+    expect(()=>selectDiscovered([unavailable])).toThrow('No completed');
+    expect(sessionList([{...oldest,title:'Native fixture title'}])).toContain('Native fixture title');
+  }finally{
+    for(const [key,value] of previous)if(value===undefined)delete process.env[key];else process.env[key]=value;
   }
 });

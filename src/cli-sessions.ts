@@ -30,7 +30,7 @@ export function ageText(ms: number): string {
 }
 
 function title(row: DiscoveredSession): string {
-  const text = (row.firstMessage ?? '').replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu, ' ').trim();
+  const text = (row.title ?? row.firstMessage ?? '').replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu, ' ').trim();
   const points = Array.from(text);
   return points.length > 64 ? points.slice(0, 63).join('') + '…' : text || '—';
 }

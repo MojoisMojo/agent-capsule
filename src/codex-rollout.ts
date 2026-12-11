@@ -1,12 +1,12 @@
 import {desktopMessages,humanInput} from './desktop-text.ts';
 import {codexBuiltinName,codexBuiltinNames} from './codex-builtins.ts';
 import {groupCodexCalls} from './codex-calls.ts';
-import {closeSync, existsSync, realpathSync,unlinkSync, openSync, writeFileSync} from 'node:fs';
+import {closeSync, existsSync, fstatSync, readSync, realpathSync,unlinkSync, openSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
 import {homedir} from 'node:os';
 import {inside} from './paths.ts';
-import {assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeAll} from './session-io.ts';
+import {assertStamp, fileBuffers, jsonLines, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeAll} from './session-io.ts';
 import {openMessageOutput,type CaptureSpool} from './session-spool.ts';
 import type {Json, RecordValue} from './types.ts';
 
@@ -60,12 +60,30 @@ export function validateCodexRow(row: unknown, first: boolean): RecordValue {
     if(versionTier('codex',p.cli_version)==='unsupported') reject('CODEX_UNSUPPORTED_VERSION',String(p.cli_version));
   } else if(row.type==='session_meta')reject('CODEX_INVALID_HEADER','duplicate session metadata');
   else if(!['response_item','compacted','turn_context','event_msg','world_state','inter_agent_communication_metadata','token_usage_record'].includes(String(row.type)) && !peripheralMetadata(row.type,p)) reject('CODEX_UNKNOWN_ROLLOUT_ITEM',String(row.type));
-  if(row.type==='event_msg'&&!observedEvents.has(String(p.type))&&!metricEvent(p)&&!declarativeItem(p))reject('CODEX_UNSUPPORTED_EVENT',String(p.type));
+  if(row.type==='event_msg'&&!observedEvents.has(String(p.type))&&!rawResponseCompleted(p)&&!metricEvent(p)&&!declarativeItem(p))reject('CODEX_UNSUPPORTED_EVENT',String(p.type));
   if(row.type==='response_item'&&!declarativeItem(p)&&!['message','agent_message','compaction','reasoning','function_call','custom_tool_call','function_call_output','custom_tool_call_output'].includes(String(p.type)))
     reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
   return p;
 }
 const observedEvents = new Set(('task_started turn_started task_complete turn_complete token_count agent_message user_message agent_reasoning agent_reasoning_raw_content context_compacted exec_command_begin exec_command_end exec_command_output_delta terminal_interaction patch_apply_begin patch_apply_end turn_diff item_started item_completed plan_update warning error stream_error turn_aborted web_search_begin web_search_end mcp_tool_call_begin mcp_tool_call_end view_image_tool_call agent_reasoning_section_break agent_message_delta model_reroute thread_name_updated thread_goal_updated thread_settings_applied').split(' '));
+
+// RawResponseCompletedEvent is per-response usage telemetry, not a turn boundary.
+// Keep its exact protocol shape separate from the permissive observed event list.
+function rawResponseCompleted(p:RecordValue):boolean {
+  if(p.type!=='raw_response_completed' || typeof p.response_id!=='string' ||
+    !Object.keys(p).every(key=>['type','response_id','token_usage','usage_metadata','guardian'].includes(key)))return false;
+  if(p.token_usage!=null){
+    const required=['input_tokens','cached_input_tokens','output_tokens','reasoning_output_tokens','total_tokens'];
+    if(!record(p.token_usage) || !required.every(key=>Number.isSafeInteger((p.token_usage as RecordValue)[key])) ||
+      !Object.entries(p.token_usage).every(([key,value])=>[...required,'cache_write_input_tokens'].includes(key)&&Number.isSafeInteger(value)))return false;
+  }
+  if(p.usage_metadata!=null && (!record(p.usage_metadata) ||
+    !Object.keys(p.usage_metadata).every(key=>['amount','metadata'].includes(key)) ||
+    p.usage_metadata.amount!=null && typeof p.usage_metadata.amount!=='string'))return false;
+  return p.guardian==null || record(p.guardian) && typeof p.guardian.parent_turn_id==='string' && typeof p.guardian.model==='string' &&
+    (p.guardian.incomplete_error===undefined || typeof p.guardian.incomplete_error==='boolean') &&
+    Object.keys(p.guardian).every(key=>['parent_turn_id','model','incomplete_error'].includes(key));
+}
 
 // Extra event variants have semantics unless their entire shape describes
 // numerical telemetry. Opaque history edits and compressed frames stay closed.
@@ -117,7 +135,7 @@ export function declarativeItem(p:RecordValue):boolean {
   return peripheralMetadata(type,p);
 }
 
-export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(value:RecordValue)=>void) {
+export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(value:RecordValue)=>void,covered=false) {
   const time=0;
   if(declarativeItem(p)) return;
   // A Responses compaction item is an opaque provider input. The rollout's
@@ -148,23 +166,37 @@ export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(
   } else if(p.type==='function_call'||p.type==='custom_tool_call') {
     const id=field(p,'call_id'),name=field(p,'name');
     if(!id || !name)reject('CODEX_INVALID_FIELD','tool name and call_id must be nonempty');
-    if(pending.has(id))reject('CODEX_DUPLICATE_CALL',id);
+    if(!covered && pending.has(id))reject('CODEX_DUPLICATE_CALL',id);
     let args:unknown;
     if(p.type==='custom_tool_call') args={input:field(p,'input')};
     else try {args=JSON.parse(field(p,'arguments'));} catch {reject('CODEX_MALFORMED_ARGUMENTS',name);}
     if(!record(args))reject('CODEX_MALFORMED_ARGUMENTS',name);
     const qualified=typeof p.namespace==='string'?p.namespace+'.'+name:name;
     const toolName=codexBuiltinName(qualified) ?? qualified;
-    pending.set(id,toolName);
+    if(!covered)pending.set(id,toolName);
     emit({role:'assistant',content:[{type:'toolCall',id,name:toolName,arguments:args}],timestamp:time,stopReason:'toolUse'});
   } else if(p.type==='function_call_output'||p.type==='custom_tool_call_output') {
+    // Codex 0.169+ records named observations without a call_id. They are not
+    // paired tool results. Admit the observed text shape only when a complete
+    // checkpoint already covers it; surviving observations still fail closed.
+    if(covered && p.type==='function_call_output' && p.call_id==null){
+      const metadata=p.internal_chat_message_metadata_passthrough;
+      if(typeof p.name!=='string' || !p.name || typeof p.output!=='string' ||
+        ['id','namespace'].some(key=>p[key]!=null&&(typeof p[key]!=='string'||!p[key])) ||
+        !Object.keys(p).every(key=>['type','id','call_id','name','namespace','output','internal_chat_message_metadata_passthrough'].includes(key)) ||
+        metadata!=null && (!record(metadata) || !Object.keys(metadata).every(key=>['turn_id','create_time'].includes(key)) ||
+          metadata.turn_id!=null && typeof metadata.turn_id!=='string' ||
+          metadata.create_time!=null && (typeof metadata.create_time!=='number'||!Number.isFinite(metadata.create_time))))
+        reject('CODEX_INVALID_OUTPUT','invalid covered named observation');
+      return;
+    }
     const id=field(p,'call_id'),name=pending.get(id);
-    if(!name)reject('CODEX_UNPAIRED_OUTPUT',id);
-    pending.delete(id);
+    if(!name && !covered)reject('CODEX_UNPAIRED_OUTPUT',id);
+    if(!covered)pending.delete(id);
     const result=p.output;
     const content=typeof result==='string'?[{type:'text',text:result}]:Array.isArray(result)?result.map(block=>record(block)&&['input_text','output_text'].includes(String(block.type))?{type:'text',text:field(block,'text')}:block):reject('CODEX_INVALID_OUTPUT',id);
     const isError=typeof result==='string'&&(/(?:Process exited with code |^Exit code: )(?!0\b)-?\d+/m.test(result)||/^apply_patch verification failed/.test(result));
-    emit({role:'toolResult',toolName:name,toolCallId:id,content,isError,timestamp:time});
+    emit({role:'toolResult',toolName:name??'',toolCallId:id,content,isError,timestamp:time});
   } else reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
 }
 
@@ -173,6 +205,83 @@ export function replacementItems(p:RecordValue):RecordValue[] {
   if(p.replacement_history==null && typeof p.message==='string' && p.message.trim())
     return [{type:'message',role:'user',capsuleCompactionContext:true,content:[{type:'input_text',text:p.message}]}];
   return reject('CODEX_LEGACY_COMPACTION','cannot reconstruct compacted context: missing readable summary or valid replacement history');
+}
+
+// Only the newest compaction may bound replay (Codex rollout_reconstruction).
+// Read backward in bounded blocks so covered tool history is never projected
+// before its authoritative checkpoint is known. Native archival still reads all rows.
+function latestCodexCompaction(path:string):{offset:number;payload:RecordValue}|undefined {
+  const fd=openSync(path,'r');
+  try {
+    let position=fstatSync(fd).size;
+    const size=position;
+    let parts:Buffer[]=[],length=0;
+    while(position>0){
+      const amount=Math.min(64*1024,position),bytes=Buffer.allocUnsafe(amount),end=position;
+      position-=amount;
+      if(readSync(fd,bytes,0,amount,position)!==amount)return;
+      if(end===size && bytes[amount-1]!==10)return;
+      for(let right=amount;right>0;){
+        const newline=bytes.lastIndexOf(10,right-1),part=bytes.subarray(newline+1,right);
+        length+=part.length;
+        if(length>MAX_SESSION_RECORD_BYTES)return;
+        if(part.length)parts.push(part);
+        if(newline<0)break;
+        const line=parts.length===1?parts[0].toString('utf8'):Buffer.concat(parts.reverse(),length).toString('utf8');
+        parts=[];length=0;right=newline;
+        if(!line.trim())continue;
+        let row;
+        try{row=JSON.parse(line);}catch{return;}
+        if(row?.type==='compacted')return record(row.payload)?{offset:position+newline+1,payload:row.payload}:undefined;
+      }
+    }
+  }finally{closeSync(fd);}
+}
+
+function completeCodexCompaction(p:RecordValue,historyMode:unknown):boolean {
+  if(!Array.isArray(p.replacement_history) || !p.replacement_history.every(record) ||
+    !Number.isSafeInteger(p.window_number) || Number(p.window_number)<0 ||
+    (!record(p.resume_metadata) && historyMode!=='paginated'))return false;
+  const allowed=['message','replacement_history','replacement_history_metadata','guardian_history','retained_context','mcp_resource_origins',
+    'window_number','first_window_id','previous_window_id','window_id','compaction_response_id','latest_token_usage_record','resume_metadata'];
+  if(!Object.keys(p).every(key=>allowed.includes(key)) ||
+    p.replacement_history_metadata!=null && (!Array.isArray(p.replacement_history_metadata) ||
+      p.replacement_history_metadata.length!==p.replacement_history.length || !p.replacement_history_metadata.every(record)) ||
+    p.guardian_history!=null && !Array.isArray(p.guardian_history) ||
+    ['retained_context','mcp_resource_origins','latest_token_usage_record','resume_metadata'].some(key=>p[key]!=null&&!record(p[key])))
+    reject('CODEX_INVALID_COMPACTION','invalid checkpoint companion metadata');
+  return true;
+}
+
+export function* codexProjectionRows(path:string):Generator<{row:any;covered:boolean}> {
+  const checkpoint=latestCodexCompaction(path);
+  let position=0,boundary:number|undefined,first=true;
+  // Split existing bounded buffers at physical newlines, then reuse jsonLines.
+  // Position follows source bytes, including whitespace and UTF-8, not reserialization.
+  function* chunks(){
+    for(const bytes of fileBuffers(path))for(let start=0;start<bytes.length;){
+      const newline=bytes.indexOf(10,start),end=newline<0?bytes.length:newline+1;
+      position+=end-start;yield bytes.subarray(start,end);start=end;
+    }
+  }
+  for(const row of jsonLines(chunks())){
+    if(first){
+      first=false;
+      // Discovery needs the canonical header before reporting any checkpoint
+      // failure. An unreliable pre-scan supplies no boundary; forward parsing
+      // still rejects every bad row instead of searching past it for an older one.
+      yield {row,covered:false};
+      if(checkpoint && completeCodexCompaction(checkpoint.payload,row?.payload?.history_mode))boundary=checkpoint.offset;
+      continue;
+    }
+    yield {row,covered:boundary!==undefined&&position<=boundary};
+  }
+}
+
+function dynamicToolNames(value:unknown,prefix=''):string[] {
+  if(!Array.isArray(value))return [];
+  return value.filter(record).flatMap(tool=>typeof tool.name!=='string'?[]:
+    tool.type==='namespace'?dynamicToolNames(tool.tools,prefix+tool.name+'.'):[prefix+tool.name]);
 }
 
 export function captureCodexSpool(session: string, directory: string, originalSession=session): CaptureSpool {
@@ -190,7 +299,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
   const emit=(row:RecordValue)=>writeAll(messages,JSON.stringify(row)+'\n');
 
   try {
-    for(const row of rowsFromFile(session)) {
+    for(const {row,covered} of codexProjectionRows(session)) {
       const p=validateCodexRow(row,!header);
       writeAll(native,JSON.stringify(row)+'\n');
       if(row.type==='session_meta') {
@@ -198,7 +307,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
         notes.push('Official Codex '+sourceVersion+' rollout. Receiver supplies executable tools and authorization.');
         if(Array.isArray(p.dynamic_tools) && p.dynamic_tools.some(tool=>record(tool) && (tool.annotations!==undefined || tool.annotation!==undefined)))
           recordExtension(extensions,'tool-annotations');
-        const dynamic=Array.isArray(p.dynamic_tools)?p.dynamic_tools.filter(record).map(tool=>String(tool.name)):[];
+        const dynamic=dynamicToolNames(p.dynamic_tools);
         const base=record(p.base_instructions)?field(p.base_instructions,'text'):'';
         const sessions=dirname(dirname(dirname(dirname(resolve(originalSession)))));
         header={systemPrompt:base,...(sessions.endsWith('/sessions')?{agentGoCodexHome:dirname(sessions)}:{}),agentGoToolDialect:{version:1,harness:'codex',provenance:'pinned-rollout',builtins:[...codexBuiltinNames],custom:dynamic}};
@@ -210,9 +319,10 @@ export function captureCodexSpool(session: string, directory: string, originalSe
           recordExtension(extensions,'ignorable-event');
           if(!['additional_tools','configuration_update','compaction'].includes(String(p.type)))peripheral.record(String(p.type));
         }
-        projectCodexItem(p,pending,emit);
+        projectCodexItem(p,pending,covered?()=>{}:emit,covered);
       }
       else if(row.type==='compacted') {
+        if(covered)continue;
         const replacement=replacementItems(p);
         if(!Array.isArray(p.replacement_history)){
           const note='Legacy compaction provided a readable summary without a replacement list. The cross-harness view resumes from that summary.';
@@ -220,9 +330,16 @@ export function captureCodexSpool(session: string, directory: string, originalSe
         }
         closeSync(messages);messages=openSync(ungroupedPath,'w',0o600);pending.clear();
         for(const item of replacement)projectCodexItem(item,pending,emit);
+        if(record(p.resume_metadata)){
+          const settings=p.resume_metadata.previous_turn_settings;
+          if(record(settings))model={...model,...(typeof settings.model==='string'?{modelId:settings.model}:{}),...(settings.effort?{effort:settings.effort}:{})};
+          const dynamic=p.resume_metadata.dynamic_tools;
+          if(header && record(dynamic) && Array.isArray(dynamic.tools) && record(header.agentGoToolDialect))
+            header.agentGoToolDialect={...header.agentGoToolDialect,custom:dynamicToolNames(dynamic.tools)};
+        }
       } else if(row.type==='event_msg') {
         const kind=field(p,'type');
-        if(metricEvent(p))recordExtension(extensions,'telemetry-event');
+        if(metricEvent(p)||rawResponseCompleted(p))recordExtension(extensions,'telemetry-event');
         else if(!observedEvents.has(kind)){recordExtension(extensions,'ignorable-event');peripheral.record(kind);}
         if(kind==='task_started'||kind==='turn_started')openTurn=true;
         if(['task_complete','turn_complete','turn_aborted'].includes(kind))openTurn=false;

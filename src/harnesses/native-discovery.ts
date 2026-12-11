@@ -10,7 +10,7 @@ import { createZstdDecompress } from '../zstd.ts';
 import {ClaudeRateLimitBoundary,validateClaudeRow} from '../claude-checkpoint.ts';
 import {claudeProjectDirectory} from '../claude-transcript.ts';
 import {humanPreview} from '../desktop-text.ts';
-import { codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow } from '../codex-rollout.ts';
+import { codexProjectionRows, codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow } from '../codex-rollout.ts';
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp } from '../session-io.ts';
 
 import {entries} from './session-files.ts';
@@ -42,7 +42,7 @@ async function* compressedRows(path: string): AsyncGenerator<any> {
 
 // Read only the ancestry ending at Pi's physical leaf. A branch rewind can put
 // the last conversational ancestor far behind unrelated turns. No history index is retained.
-function* reversePiRows(path: string): Generator<any> {
+function* reverseNativeRows(path: string, tolerant = false): Generator<any> {
   const fd = openSync(path, 'r');
   try {
     let position = fstatSync(fd).size;
@@ -55,7 +55,7 @@ function* reversePiRows(path: string): Generator<any> {
       const end = position;
       position -= amount;
       if (readSync(fd, bytes, 0, amount, position) !== amount) throw new Error('Session changed during discovery');
-      if (end === size && bytes[amount - 1] !== 10) throw new Error('Incomplete Pi session record');
+      if (!tolerant && end === size && bytes[amount - 1] !== 10) throw new Error('Incomplete Pi session record');
       for (let right = amount; right > 0;) {
         const newline = bytes.lastIndexOf(10, right - 1);
         const part = bytes.subarray(newline + 1, right);
@@ -65,11 +65,35 @@ function* reversePiRows(path: string): Generator<any> {
         if (newline < 0) break;
         const line = parts.length === 1 ? parts[0].toString('utf8') : Buffer.concat(parts.reverse(), length).toString('utf8');
         parts = []; length = 0; right = newline;
-        if (line.trim()) yield JSON.parse(line);
+        if (line.trim()) {
+          let row;
+          try { row = JSON.parse(line); } catch (error) { if (!tolerant) throw error; continue; }
+          yield row;
+        }
       }
     }
-    // Remaining first line is the session header, already admitted by discoverSession.
+    // Pi's remaining first line is its already admitted header. The title index
+    // also has a useful first row and may have a partially written final row.
+    if (tolerant && length) {
+      const line = parts.length === 1 ? parts[0].toString('utf8') : Buffer.concat(parts.reverse(), length).toString('utf8');
+      try { yield JSON.parse(line); } catch {}
+    }
   } finally { closeSync(fd); }
+}
+
+function codexTitle(session: string, id: string): string | undefined {
+  for (let cursor = dirname(session); dirname(cursor) !== cursor; cursor = dirname(cursor)) {
+    if (!['sessions', 'archived_sessions'].includes(basename(cursor))) continue;
+    const index = join(dirname(cursor), 'session_index.jsonl');
+    if (!existsSync(index)) return;
+    try {
+      for (const row of reverseNativeRows(index, true)) {
+        if (row?.id === id && typeof row.thread_name === 'string' && row.thread_name.trim() &&
+          (row.updated_at === undefined || milliseconds(row.updated_at) !== undefined)) return row.thread_name.trim();
+      }
+    } catch {} // Optional display metadata must not make a valid rollout disappear.
+    return;
+  }
 }
 
 function milliseconds(value: unknown): number | undefined {
@@ -80,7 +104,7 @@ function milliseconds(value: unknown): number | undefined {
 function piCompletion(path: string, candidate:DiscoveredSession): number | undefined {
   let completed: number | undefined;
   let ancestor: string | undefined;
-  for (const row of reversePiRows(path)) {
+  for (const row of reverseNativeRows(path)) {
     if (!row || typeof row.id !== 'string') return;
     if (ancestor !== undefined && row.id !== ancestor) continue;
     if(row.type==='message' && row.message?.role==='user'){
@@ -161,7 +185,10 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
       if(!session.endsWith('/'+claudeProjectDirectory(entry.nativeCwd)+'/'+entry.id+'.jsonl'))throw new Error('transcript path and session identity disagree');
       return finish(last && quota.closed(last) && !queued?time:undefined);
     }
-    const rows = session.endsWith('.zstd') ? compressedRows(session) : rowsFromFile(session);
+    let covered = false;
+    const rows = harness === 'codex'
+      ? (function*(){for(const item of codexProjectionRows(session)){covered=item.covered;yield item.row;}})()
+      : session.endsWith('.zstd') ? compressedRows(session) : rowsFromFile(session);
     let completed: number | undefined;
     try {
       const first = (await rows.next()).value;
@@ -177,7 +204,10 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
         if(header.thread_source==='subagent' || source?.subagent?.thread_spawn) candidate.kind='subagent';
         else if(header.thread_source==='guardian_review' || source?.subagent?.other==='guardian') candidate.kind='sidebar';
       }
-      if (harness === 'codex') validateCodexRow(first, true);
+      if (harness === 'codex') {
+        validateCodexRow(first, true);
+        candidate.title = codexTitle(session, candidate.id);
+      }
       else if (first.type !== 'session' || first.version !== (harness === 'pi' ? 3 : 4))throw new Error('unsupported session format');
       if (harness === 'pi') completed = piCompletion(session,candidate);
       if (harness === 'dsh') {
@@ -205,10 +235,10 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
         for await (const row of rows) {
           const p = validateCodexRow(row, false);
           if (row.type === 'response_item') {
-            projectCodexItem(p,pending,()=>{completed=undefined;});
+            projectCodexItem(p,pending,()=>{if(!covered)completed=undefined;},covered);
             if(p.type==='message' && p.role==='user' && p.capsuleCompactionContext!==true)human(fallback,p.content);
           }
-          if(row.type==='compacted'){
+          if(row.type==='compacted' && !covered){
             pending.clear();
             for(const item of replacementItems(p))projectCodexItem(item,pending,()=>{});
           }
