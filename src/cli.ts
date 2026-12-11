@@ -68,7 +68,8 @@ try {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options });
   jsonErrors = Boolean(values.json);
   const [verb, argument] = positionals;
-  const command = verb==='switch'?'eject':verb==='mv'?'move':verb;
+  // commit/open remain hidden aliases for the previous transitional names.
+  const command = verb==='switch'?'eject':verb==='mv'?'move':verb==='commit'?'save':verb==='open'?'load':verb;
   if (values.help) {
     console.log(verb === undefined ? (values.all ? allHelp : mainHelp) : commandHelp(command));
     process.exit(0);
@@ -97,11 +98,11 @@ try {
   };
   // Reject a gated native target before creating a store, fetching a bundle,
   // saving a new ref, touching a workspace or submitting a desktop job.
-  const workspaceHandoff=['open','load'].includes(command) && !!optional('attach') &&
+  const workspaceHandoff=command==='load' && !!optional('attach') &&
     (optional('to') ?? optional('target'))==='antigravity';
   if(workspaceHandoff && (values['isolated-state'] || values['no-tool-rewrite'] || values['target-tools'] || optional('on-conflict')==='skip-workspace'))
     throw new Error('Antigravity workspace handoff installs skills and rules. Use --on-conflict fail or backup.');
-  if(!workspaceHandoff && ['open','load','grab','clone','eject','migrate','move'].includes(command)){
+  if(!workspaceHandoff && ['load','grab','clone','eject','migrate','move'].includes(command)){
     const target=optional('target');
     if(target)requireReceiver(target);
     const to=optional('to');
@@ -178,13 +179,13 @@ try {
     process.exit(0);
   }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
-  if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','open','migrate','eject','clone'].includes(command)) {
-    throw new Error('--no-tool-rewrite and --target-tools apply to open, load, eject and migrate');
+  if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','migrate','eject','clone'].includes(command)) {
+    throw new Error('--no-tool-rewrite and --target-tools apply to load, eject and migrate');
   }
-  if(values.public && !['push','pack','save','distill'].includes(command) && !(command==='bundle' && argument==='create'))throw new Error('--public applies to push, pack, distill or bundle create');
+  if(values.public && !['push','pack','save','export','distill'].includes(command) && !(command==='bundle' && argument==='create'))throw new Error('--public applies to push, pack, save -o, export, distill or bundle create');
   if(optional('deny-terms')&&!values.public&&command!=='audit-share'&&command!=='hub')throw new Error('--deny-terms requires audit-share or --public');
   const forceScan = values['verify-all'] || values['no-stat-cache'];
-  if (forceScan && !(['save','pack','commit'].includes(command) || command === 'plan' && values['estimate-cas']
+  if (forceScan && !(['save','pack'].includes(command) || command === 'plan' && values['estimate-cas']
     || ['sync','migrate','eject'].includes(command) && !argument && !values.from)) {
     throw new Error('--verify-all and --no-stat-cache apply to capture or plan --estimate-cas');
   }
@@ -196,7 +197,7 @@ try {
   const include=values.include as string[]|undefined;
   const conflict=optional('on-conflict') as ConflictAction|undefined;
   if(conflict&&!['fail','backup','skip-workspace'].includes(conflict))throw new Error('Invalid attach conflict action');
-  if((conflict||values.attach)&&(!['load','open','clone'].includes(command)||!values.attach))throw new Error('Overlay options require open, load or clone --attach');
+  if((conflict||values.attach)&&(!['load','clone'].includes(command)||!values.attach))throw new Error('Overlay options require load or clone --attach');
   const loadOptions = {attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
     ...(optional('target-tools')?{availableTargetTools:optional('target-tools')!.split(',').map(name=>name.trim())}:{})};
   if(command==='rebuild') {
@@ -312,7 +313,7 @@ try {
       ...(ref !== undefined ? {ref} : {}),
     };
   };
-  const commitOptions = async (selectorArg: string | undefined, ref: string): Promise<SaveOptions> => {
+  const saveOptionsFor = async (selectorArg: string | undefined, ref: string): Promise<SaveOptions> => {
     assertDistributionRef(ref);
     if (optional('session') !== undefined) {
       const selectedHarness = harness('harness');
@@ -326,7 +327,7 @@ try {
   const hasStoredRef = (value: string) => Boolean(value) && value !== '.' && value !== '..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value) !== null;
   const here=!!(values.here||values['in-place']);
   if(here && (values.into||values.attach||values['isolated-state']))throw new Error('--here needs a live in-place restore');
-  if((here||values['isolated-state'])&&!['open','load','eject'].includes(command))throw new Error('Desktop restore options apply to open, load, eject and switch');
+  if((here||values['isolated-state'])&&!['load','eject'].includes(command))throw new Error('Desktop restore options apply to load, eject and switch');
   const restore=(id:string,target:Harness|undefined,legacyDirectory:string,boundWorkspace?:string)=>{
     if(values['isolated-state'] || command==='migrate')return load(store,id,legacyDirectory,target,loadOptions);
     return desktopRestore(store,id,target,boundWorkspace ?? project(),optional('into'),here||command==='eject',loadOptions);
@@ -416,18 +417,22 @@ try {
       else throw new Error('Use store fsck, store gc or store unlock');
       break;
     }
-    case 'commit': {
-      if (positionals.length > 3) throw new Error('Usage: cap commit [1|id] <name>');
+    case 'save': {
+      if (positionals.length > 3) throw new Error('Usage: cap save [1|id] <name> [-o <file.capsule>]');
       const name = positionals[2] ?? argument;
-      if (!name) throw new Error('Usage: cap commit [1|id] <name>');
+      if (!name) throw new Error('Usage: cap save [1|id] <name> [-o <file.capsule>]');
       const selectorArg = positionals[2] !== undefined ? argument : undefined;
-      const options = await commitOptions(selectorArg, name);
+      const output = optional('output') ?? optional('out');
+      if (optional('base') !== undefined && !output) throw new Error('--base requires -o/--out');
+      const options = await saveOptionsFor(selectorArg, name);
       const saved = save(store, options);
+      const bundle = output ? await createBundle(store, saved.image, resolve(output), optional('base'), shareOptions) : undefined;
       result = {name, ref: name, ...saved,
+        ...(output && bundle ? {archive: resolve(output), bundle} : {}),
         source: {harness: options.harness, version: store.image(saved.image).harnessVersion,
           session: options.session, workspace: options.workspace},
-        openCommand: 'cap open ' + shellWord(name),
-        loadCommand: 'capsule open ' + shellWord(name)};
+        openCommand: 'cap load ' + shellWord(output ?? name),
+        loadCommand: 'capsule load ' + shellWord(name)};
       break;
     }
     case 'move': {
@@ -441,17 +446,17 @@ try {
       break;
     }
     case 'pack':
-    case 'save': {
+    case 'export': {
       const output = optional('output') ?? optional('out');
-      if (command === 'save') {
-        if (!argument) throw new Error('Usage: cap save <name> -o <file.capsule>');
-        if (!output) throw new Error('Missing -o/--out for cap save');
+      if (command === 'export') {
+        if (!argument) throw new Error('Usage: cap export <name> -o <file.capsule>');
+        if (!output) throw new Error('Missing -o/--out for cap export');
         if (!hasStoredRef(argument) && !(/^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument))))
-          throw new Error('Image not found: ' + argument + '. Use cap commit first.');
+          throw new Error('Image not found: ' + argument + '. Use cap save first.');
         const archive = resolve(output);
         const bundle = await createBundle(store, argument, archive, optional('base'), shareOptions);
         result = {name: argument, ref: argument, image: store.resolve(argument), archive, bundle,
-          openCommand: 'cap open ' + shellWord(output)};
+          openCommand: 'cap load ' + shellWord(output)};
         break;
       }
       if (command === 'pack' && !selfCapture && output && argument && !values.pick && !values['strict-single'] && !optional('session') && !optional('harness')) {
@@ -464,7 +469,7 @@ try {
           const archive = resolve(output);
           const bundle = await createBundle(store, argument, archive, optional('base'), shareOptions);
           result = {...bundle, ...(hasStoredRef(argument) ? {ref:argument} : {}), archive,
-            openCommand:'cap open ' + shellWord(output)};
+            openCommand:'cap load ' + shellWord(output)};
           break;
         }
       }
@@ -474,8 +479,8 @@ try {
       const bundle = output ? await createBundle(store, saved.image, resolve(output), optional('base'), shareOptions) : undefined;
       result = {...saved, ref, source:{harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,workspace:options.workspace},
         ...(output && bundle ? {archive:resolve(output), bundle} : {}),
-        openCommand:'cap open ' + shellWord(output ?? ref) + (!output && optional('store') ? ' --store ' + shellWord(store.root) : ''),
-        loadCommand:'capsule open ' + shellWord(ref) + (optional('store') ? ' --store ' + shellWord(store.root) : '')};
+        openCommand:'cap load ' + shellWord(output ?? ref) + (!output && optional('store') ? ' --store ' + shellWord(store.root) : ''),
+        loadCommand:'capsule load ' + shellWord(ref) + (optional('store') ? ' --store ' + shellWord(store.root) : '')};
       break;
     }
     case 'distill': {
@@ -488,19 +493,19 @@ try {
       } else result = distilled;
       break;
     }
-    case 'load': {
+    case 'import': {
       const input = optional('input') ?? argument;
-      if (!input) throw new Error('Usage: cap load <file.capsule>');
+      if (!input) throw new Error('Usage: cap import <file.capsule>');
       if (values.to || values.target || values.into || values.attach || values['isolated-state'])
-        throw new Error('cap load imports only; use cap open to restore an image');
-      if (optional('input') && argument && resolve(argument) !== resolve(optional('input')!)) throw new Error('Conflicting load inputs');
+        throw new Error('cap import imports only; use cap load to restore an image');
+      if (optional('input') && argument && resolve(argument) !== resolve(optional('input')!)) throw new Error('Conflicting import inputs');
       const archive = resolve(input);
-      if (!existsSync(archive)) throw new Error('Archive not found: ' + archive + '. Use cap open to continue an image.');
+      if (!existsSync(archive)) throw new Error('Archive not found: ' + archive + '. Use cap load to continue an image.');
       const imported = await unbundle(store, archive, {ref: optional('ref'), expected});
       result = {...imported, archive};
       break;
     }
-    case 'open': {
+    case 'load': {
       if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
       const selectedTarget = harness('to') ?? harness('target');
       const openImage=async(id:string,destination:string)=>{
@@ -520,7 +525,7 @@ try {
         break;
       }
       const isArchiveFile = (/\.(?:capsule|agb)$/i.test(selector) && !hasStoredRef(selector))
-        || (command === 'open' && !hasStoredRef(selector) && existsSync(selector) && statSync(selector).isFile());
+        || (!hasStoredRef(selector) && existsSync(selector) && statSync(selector).isFile());
       if (isArchiveFile) {
         const explicitInto = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : undefined);
         if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
@@ -645,33 +650,34 @@ try {
     case 'preflight-external': result=await preflightExternal(store,image(),required('bindings'));break;
     default: throw new Error(`Unknown command ${command}`);
   }
-  if(process.stdout.isTTY&&!values.json&&['pack','save','open','load','eject','commit','move'].includes(command)){
+  if(process.stdout.isTTY&&!values.json&&['pack','save','export','load','import','eject','move'].includes(command)){
     const output=result as {name?:string;ref?:string;image:string;report?:{skippedExternalSymlinks?:string[]};source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
     if(workspaceHandoff){
       const workspace=result as ReturnType<typeof attachAntigravityWorkspace>;
       console.log('✓ Attached Antigravity workspace resources in '+workspace.workspace);
       console.log('  Receipt  '+workspace.directory+'/recovery.json');
       console.log('→ '+workspace.resume);
-    }else if(command==='commit'){
-      const name=output.name??output.ref??output.image;
-      console.log('✓ Committed '+name+'  '+output.image.slice(0,12));
-      console.log('→ Continue with cap open '+shellWord(name)+' --to <harness>');
     }else if(command==='save'){
       const name=output.name??output.ref??output.image;
-      console.log('✓ '+(output.name?'Exported ':'Saved ')+name);
+      console.log('✓ Saved image '+name+'  '+output.image.slice(0,12));
       if(output.archive)console.log('  '+output.archive);
-      console.log('→ Continue with cap open '+shellWord(name)+' --to <harness>');
-    }else if(command==='load'&&output.archive){
+      console.log('→ Continue with cap load '+shellWord(output.archive??name)+' --to <harness>');
+    }else if(command==='export'){
+      const name=output.name??output.ref??output.image;
+      console.log('✓ Exported '+name);
+      if(output.archive)console.log('  '+output.archive);
+      console.log('→ Continue with cap load '+shellWord(output.archive??name)+' --to <harness>');
+    }else if(command==='import'&&output.archive){
       console.log('✓ Imported '+output.archive);
       console.log('  Image  '+(output.ref??output.image.slice(0,12)));
-      console.log('→ Continue with cap open '+shellWord(output.ref??output.image)+' --to <harness>');
+      console.log('→ Continue with cap load '+shellWord(output.ref??output.image)+' --to <harness>');
     }else if(command==='pack'){
       console.log('✓ Packed capsule  '+(output.ref??output.image));
       if(output.source)console.log('  '+output.source.harness+' '+(output.source.version??'')+' · '+output.source.workspace);
       if(output.archive)console.log('  '+output.archive);
       const skipped=output.report?.skippedExternalSymlinks;
       if(skipped?.length)console.log('  Skipped '+skipped.length+' external symlink(s), e.g. '+JSON.stringify(skipped[0]));
-      console.log('→ Continue with cap open '+shellWord(output.ref??output.image)+' --to <harness>');
+      console.log('→ Continue with cap load '+shellWord(output.ref??output.image)+' --to <harness>');
     }else{
       const recovery=output.restored??result as ReturnType<typeof load>;
       const status='registration' in recovery ? (recovery.registration as {status:string}).status : undefined;

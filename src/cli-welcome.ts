@@ -26,7 +26,7 @@ export function welcomeText(card:ReturnType<typeof welcome>) {
   return ['Agent Capsule', 'Detected: ' + (card.clients.join(' · ') || 'no local clients yet'), 'This project: ' + preview, '',
     '  cap setup            Connect your installed clients',
     '  cap sessions         List recent conversations',
-    '  cap commit 1 work    Snapshot session 1 as image "work"',
-    '  cap open work --to dsh  Open image "work" in DeepSeek Harness',
+    '  cap save 1 work      Snapshot session 1 as image "work"',
+    '  cap load work --to dsh  Open image "work" in DeepSeek Harness',
     '  cap --help           All commands and options'].join('\n');
 }

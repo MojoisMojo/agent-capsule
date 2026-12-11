@@ -69,6 +69,6 @@ export function resumeCommand(result: Restored, image: string, store: string): s
   if (result.harness === 'pi') return 'cd ' + shellWord(result.workspace) + ' && pi --session ' + shellWord(result.session);
   // DSH's command parser supports double quotes and backslash escapes, without shell expansion.
   const quote = (value: string) => '"' + value.replace(/["\\]/g, '\\$&') + '"';
-  if (result.attachReceipt) return '/cap open ' + image + ' --attach ' + quote(result.workspace) + ' --on-conflict skip-workspace --store ' + quote(store);
-  return '/cap open ' + image + ' ' + quote(result.workspace + '-dsh-' + randomUUID().slice(0,8)) + ' --store ' + quote(store);
+  if (result.attachReceipt) return '/cap load ' + image + ' --attach ' + quote(result.workspace) + ' --on-conflict skip-workspace --store ' + quote(store);
+  return '/cap load ' + image + ' ' + quote(result.workspace + '-dsh-' + randomUUID().slice(0,8)) + ' --store ' + quote(store);
 }

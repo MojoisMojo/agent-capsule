@@ -16,16 +16,16 @@ import type {NativeExtension} from '../../src/harness-compatibility.ts';
 import {assertStamp,stamp} from '../../src/session-io.ts';
 
 const help = [
-  'Core: /cap setup · /cap sessions · /cap images · /cap commit <name> · /cap open <name|file|url> · /cap save <name> [file] · /cap load <file.capsule> · /cap move --to <harness>',
+  'Core: /cap setup · /cap sessions · /cap images · /cap save <name> [-o file] · /cap load <name|file|url> · /cap export <name> [file] · /cap import <file.capsule> · /cap move --to <harness>',
   'Transfer: /cap push <name> <http-url|ssh://host|path> · /cap pull <name> <http-url|ssh://host|path>',
   'Inspect: /cap inspect|diff|distill|audit-share|fork · /cap plan · /cap status',
   `/cap move --to ${restorableHarnesses.join('|')} · /cap fork <name> <new-directory>`,
   workflowHelp,
   'Aliases: /capsule, /cap, /go.',
-  'Legacy verbs still accepted: recent, pack, grab, eject, migrate, export, sync, open.',
+  'Legacy verbs still accepted: recent, pack, grab, eject, migrate, sync, commit, open.',
   'Use --store <directory> with any command. Quote paths containing spaces.',
-  'open/move accept --target-tools name,name and --no-tool-rewrite for dialect debugging.',
-  'commit defaults to the current session ID; save exports an existing image; open creates a new session.',
+  'load/move accept --target-tools name,name and --no-tool-rewrite for dialect debugging.',
+  'save defaults to the current session ID; export writes a .capsule; load creates a new session.',
 ].join('\n');
 
 function directory(cwd: string, path: string): string {
@@ -139,7 +139,7 @@ export default function agentCapsule(pi: ExtensionAPI): void {
         // New primary verbs map onto the host-side operations. Legacy verbs stay
         // accepted so existing chat habits keep working during the transition.
         const aliases:Record<string,string>={pack:'save',open:'load',eject:'migrate',sessions:'recent',commit:'save',
-          images:'status',mv:'migrate',move:'migrate',save:'export',load:'import',push:'push',pull:'pull'};
+          images:'status',mv:'migrate',move:'migrate'};
         const action = aliases[rawAction] ?? rawAction;
         const id=ctx.sessionManager.getSessionId();
         if(action==='recent'){
@@ -161,7 +161,7 @@ export default function agentCapsule(pi: ExtensionAPI): void {
           return;
         }
         if(action==='import'){
-          if(args.length<1||args.length>2)throw new Error('Usage: /cap load <file.capsule> [ref]');
+          if(args.length<1||args.length>2)throw new Error('Usage: /cap import <file.capsule> [ref]');
           const imported=await hostRequest('import',[store.root,directory(ctx.cwd,args[0]),args[1]]);
           ctx.ui.notify(`Imported ${args[0]}\nImage ${imported.image.slice(0,12)}${args[1]?'\nRef '+args[1]:''}`,'info');return;
         }
@@ -171,8 +171,8 @@ export default function agentCapsule(pi: ExtensionAPI): void {
           ctx.ui.notify(`${action==='push'?'Pushed':'Pulled'} ${args[0]}\nImage ${transferred.image}\n${args[1]}`,'info');return;
         }
         if(action==='export'){
-          if(args.length<1||args.length>2)throw new Error('Usage: /cap save <name> [filename]');
-          if(!store.readRef(args[0]))throw new Error('Image not found: '+args[0]+'. Use /cap commit <name> first.');
+          if(args.length<1||args.length>2)throw new Error('Usage: /cap export <name> [filename]');
+          if(!store.readRef(args[0]))throw new Error('Image not found: '+args[0]+'. Use /cap save <name> first.');
           ctx.ui.notify('⏳ Exporting capsule…','info');
           const image=store.resolve(args[0]);
           ctx.ui.notify(await hostRequest('export',[store.root,image,ctx.cwd,args[1]])+'','info');return;
@@ -210,7 +210,7 @@ export default function agentCapsule(pi: ExtensionAPI): void {
         if (action === 'status') {
           requireArguments(args, 0);
           const names = await hostRequest('status',[store.root]);
-          ctx.ui.notify(`Session ${ctx.sessionManager.getSessionId()}\nWorkspace ${ctx.cwd}\nCapsule images\n${names.length ? names.join('\n') : 'No saved images yet. Use /cap commit <name>.'}`, 'info');
+          ctx.ui.notify(`Session ${ctx.sessionManager.getSessionId()}\nWorkspace ${ctx.cwd}\nCapsule images\n${names.length ? names.join('\n') : 'No saved images yet. Use /cap save <name>.'}`, 'info');
           return;
         }
         if (action === 'migrate' && target && args.length <= 1) {
@@ -235,7 +235,7 @@ export default function agentCapsule(pi: ExtensionAPI): void {
             ...(action === 'save' ? { ref: args[0], parent: store.readRef(args[0]) ?? undefined } : {}),
           });
           if (action === 'save') {
-            ctx.ui.notify(`Committed ${args[0]}\n${saved.image}\n${saved.report.count} sensitive values removed.${skippedLinks(saved.report.skippedExternalSymlinks)}`, 'info');
+            ctx.ui.notify(`Saved image ${args[0]}\n${saved.image}\n${saved.report.count} sensitive values removed.${skippedLinks(saved.report.skippedExternalSymlinks)}`, 'info');
             return;
           }
           const image = await hostRequest('fork',[store.root,saved.image,args[0]]);

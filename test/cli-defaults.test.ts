@@ -37,46 +37,46 @@ test('a nested project discovers its completed rollout, saves to a private store
     // Listing records the numbering snapshot but must not create the image store.
     expect(existsSync(join(app, 'store'))).toBe(false);
     expect(invoke('pack','--pick','2').stderr).toContain('open turn');
-    const saved = output('commit','project-latest');
+    const saved = output('save','project-latest');
     expect(saved.ref).toBe('project-latest');
     expect(saved.source.session).toBe(join(state,'rollout-complete.jsonl'));
-    expect(saved.loadCommand).toBe('capsule open project-latest');
-    expect(saved.openCommand).toBe('cap open project-latest');
+    expect(saved.loadCommand).toBe('capsule load project-latest');
+    expect(saved.openCommand).toBe('cap load project-latest');
     const [receiptName] = readdirSync(join(app,'store','.session-checkpoints'));
     const receiptFile = join(app,'store','.session-checkpoints',receiptName);
     const originalReceipt = readFileSync(receiptFile,'utf8');
     expect(JSON.parse(originalReceipt).image).toBe(saved.image);
     // A discarded or damaged local hint must force a real capture and recover.
     writeFileSync(receiptFile,'{}');
-    const afterDamage = output('commit','project-latest');
+    const afterDamage = output('save','project-latest');
     expect(afterDamage.image).toBe(saved.image);
     expect(JSON.parse(readFileSync(receiptFile,'utf8')).image).toBe(saved.image);
-    const fullyScanned = output('commit','project-latest','--no-stat-cache');
+    const fullyScanned = output('save','project-latest','--no-stat-cache');
     expect(fullyScanned.image).toBe(saved.image);
     expect(fullyScanned.statCache.hits).toBe(0);
     expect(fullyScanned.sessionCache).toBe('off');
     await Bun.sleep(1100);
-    output('commit','project-latest'); // The first observation may have been in the source timestamp's own tick.
-    expect(output('commit','project-latest').sessionCache).toBe('hit');
+    output('save','project-latest'); // The first observation may have been in the source timestamp's own tick.
+    expect(output('save','project-latest').sessionCache).toBe('hit');
     writeFileSync(join(project,'extra.txt'),'A workspace-only change.\n');
-    expect(output('commit','project-latest').sessionCache).toBe('hit');
-    expect(output('commit','project-latest').sessionCache).toBe('hit');
+    expect(output('save','project-latest').sessionCache).toBe('hit');
+    expect(output('save','project-latest').sessionCache).toBe('hit');
     rmSync(join(project,'extra.txt'));
 
     expect(statSync(join(app,'store')).mode & 0o777).toBe(0o700);
-    const recovery = output('open',saved.ref,'--to','codex');
+    const recovery = output('load',saved.ref,'--to','codex');
     expect(readFileSync(join(recovery.workspace,'AGENTS.md'),'utf8')).toContain('Check the evidence');
     expect(recovery.resume).toContain('CODEX_HOME='+shellWord(recovery.codexHome));
     expect(recovery.resume.endsWith('codex resume '+recovery.sessionId)).toBe(true);
     expect(existsSync(recovery.session)).toBe(true);
-    const relay = output('open',saved.ref,'--to','pi');
+    const relay = output('load',saved.ref,'--to','pi');
     expect(relay.resume).toContain('pi --session '+shellWord(relay.session));
     expect(existsSync(relay.session)).toBe(true);
     const check = output('doctor');
     expect(check.store.valid).toBe(true);
     expect(check.sandbox.boundaryTested).toBe(false);
-    expect(invoke('commit','--pick').status).toBe(1);
-    expect(invoke('open',saved.ref,'--target','pi','--to','codex').status).toBe(1);
-    expect(invoke('save','name','--ref','other').status).toBe(1);
+    expect(invoke('save','--pick').status).toBe(1);
+    expect(invoke('load',saved.ref,'--target','pi','--to','codex').status).toBe(1);
+    expect(invoke('save','name','--base','other').status).toBe(1);
   } finally { rmSync(root,{recursive:true,force:true}); }
 },30000);

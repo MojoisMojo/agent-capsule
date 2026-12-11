@@ -7,10 +7,10 @@ Core workflow:
   setup                                Configure installed coding agents and check status
   sessions [-a] [--harness <id>] [--grep <text>]   List active sessions in this workspace (or all with -a)
   images                               List saved capsule images
-  commit [1|id] <name>                 Snapshot a live session into an image
-  open <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
-  save <name> -o <file.capsule>        Export an existing image to a .capsule file
-  load <file.capsule>                  Import a .capsule file as an image
+  save [1|id] <name> [-o <file.capsule>]  Snapshot a live session into an image, optionally exporting it
+  load <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
+  export <name> -o <file.capsule>      Export an existing image to a .capsule file
+  import <file.capsule>                Import a .capsule file as an image
   move, mv [1|id] --to <id>            Move a live session directly to another agent
 
 Remote & transfer:
@@ -20,9 +20,10 @@ Remote & transfer:
 
 Examples:
   cap sessions --harness codex
+  cap save 1 fix-login
+  cap export fix-login -o fix-login.capsule
+  cap load fix-login.capsule --to pi
   cap mv 1 --to dsh
-  cap commit 1 fix-login && cap save fix-login -o fix-login.capsule
-  cap open fix-login.capsule --to pi
   cap push fix-login --to ssh://workstation/srv/capsules
 
 Run "cap --help --all" for inspect, share, and maintenance commands.
@@ -34,10 +35,10 @@ Core workflow:
   setup                                Configure installed coding agents and check status
   sessions                             List active sessions (--harness, --workspace, --grep, -a)
   images                               List saved capsule images
-  commit [1|id] <name>                 Snapshot a live session into an image
-  open <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
-  save <name> -o <file.capsule>        Export an existing image to a .capsule file (--base for delta)
-  load <file.capsule>                  Import a .capsule file as an image
+  save [1|id] <name>                   Snapshot a live session into an image (-o also exports)
+  load <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
+  export <name> -o <file.capsule>      Export an existing image (--base for delta)
+  import <file.capsule>                Import a .capsule file as an image
   move, mv [1|id] --to <id>            Move a live session directly to another agent
 
 Remote & transfer:
@@ -128,17 +129,19 @@ const helpSpecs: Record<string, CommandHelp> = {
     examples: ['cap images', 'cap images --json'],
     notes: ['Each row is a named ref, the image digest, when the object was written, and its size.'],
   },
-  commit: {
-    summary: 'Snapshot a live session into an immutable local image.',
+  save: {
+    summary: 'Snapshot a live session into a local image, optionally exporting it.',
     usage: [
-      'cap commit [1|id] <name> [--harness <id>] [--workspace <DIR>] [--json]',
-      'cap commit <name> --session <FILE> --harness <id> [options]',
+      'cap save [1|id] <name> [-o <file.capsule>] [--harness <id>] [--workspace <DIR>] [--json]',
+      'cap save <name> --session <FILE> --harness <id> [options]',
     ],
     arguments: [
       ['1|id', 'Session number from cap sessions or a session ID prefix; omit for the most recent session'],
       ['name', 'Local image ref name to create or update'],
     ],
     options: [
+      ['-o, --out <FILE>', 'Also export the committed image as a .capsule file'],
+      ['--base <IMAGE>', 'Base image for an incremental export'],
       ['--harness <id>', `Source client: ${harnesses}`],
       ['--workspace <DIR>', 'Project directory to search for sessions'],
       ['--session <FILE>', 'Explicit native session file'],
@@ -151,17 +154,24 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--verify-all', 'Re-scan every file instead of using the stat cache'],
       ['--no-stat-cache', 'Disable the stat cache for this capture'],
       ['--allow-active-caller-turn', 'Seal the previous completed turn when called from inside a host'],
+      ['--public', 'Apply the public-share audit when also exporting'],
+      ['--deny-terms <FILE>', 'Extra private terms to reject with --public'],
       storeOption,
       jsonOption,
     ],
     environment: [['CAPSULE_HOME', 'Image library location (default ~/.capsule)'], ['CAPSULE_STORE', 'Explicit image library directory']],
-    examples: ['cap commit 1 fix-login', 'cap commit fix-login --harness codex', 'cap commit 2 review --workspace ~/project'],
+    examples: [
+      'cap save 1 fix-login',
+      'cap save fix-login -o fix-login.capsule',
+      'cap save fix-login --harness codex',
+    ],
+    notes: ['The local image is content-addressed and immutable; the ref name can be updated.'],
   },
-  open: {
+  load: {
     summary: 'Open an image, .capsule file, or URL in a target agent.',
     usage: [
-      'cap open <name|file|url> --to <id> [--into <DIR>] [options]',
-      'cap open <name|file|url> --to antigravity --attach <PROJECT> [options]',
+      'cap load <name|file|url> --to <id> [--into <DIR>] [options]',
+      'cap load <name|file|url> --to antigravity --attach <PROJECT> [options]',
     ],
     arguments: [['name|file|url', 'Local image ref, .capsule/.agb file, or HTTPS archive URL']],
     options: [
@@ -181,16 +191,16 @@ const helpSpecs: Record<string, CommandHelp> = {
     ],
     environment: [['CAPSULE_HOME', 'Image library location (default ~/.capsule)'], ['CAPSULE_STORE', 'Explicit image library directory']],
     examples: [
-      'cap open feature --to claude',
-      'cap open session.capsule --to pi',
-      'cap open https://example.com/session.capsule --to codex',
-      'cap open feature --to antigravity --attach ~/project',
+      'cap load feature --to claude',
+      'cap load session.capsule --to pi',
+      'cap load https://example.com/session.capsule --to codex',
+      'cap load feature --to antigravity --attach ~/project',
     ],
     notes: ['The target session is new; the original session in the source client is never overwritten.'],
   },
-  save: {
+  export: {
     summary: 'Export an existing image to a .capsule file.',
-    usage: ['cap save <name> -o <file.capsule> [--base <base>] [--store <DIR>] [--json]'],
+    usage: ['cap export <name> -o <file.capsule> [--base <base>] [--store <DIR>] [--json]'],
     arguments: [['name', 'Existing image ref or digest']],
     options: [
       ['-o, --out <FILE>', 'Output .capsule (or legacy .agb) archive path'],
@@ -202,15 +212,15 @@ const helpSpecs: Record<string, CommandHelp> = {
     ],
     environment: [['CAPSULE_HOME', 'Image library location (default ~/.capsule)'], ['CAPSULE_STORE', 'Explicit image library directory']],
     examples: [
-      'cap save fix-login -o fix-login.capsule',
-      'cap save fix-login -o fix-login-delta.capsule --base previous',
-      'cap save fix-login -o public.capsule --public --deny-terms private.txt',
+      'cap export fix-login -o fix-login.capsule',
+      'cap export fix-login -o fix-login-delta.capsule --base previous',
+      'cap export fix-login -o public.capsule --public --deny-terms private.txt',
     ],
     notes: ['The default export is fully self-contained. Use --base for an incremental archive.'],
   },
-  load: {
+  import: {
     summary: 'Import a .capsule file into the local image library.',
-    usage: ['cap load <file.capsule> [-i <file>] [--ref <NAME>] [--store <DIR>] [--json]'],
+    usage: ['cap import <file.capsule> [-i <file>] [--ref <NAME>] [--store <DIR>] [--json]'],
     arguments: [['file.capsule', 'Archive to import; .agb is accepted for compatibility']],
     options: [
       ['-i, --input <FILE>', 'Archive path when it is not the first positional'],
@@ -220,8 +230,8 @@ const helpSpecs: Record<string, CommandHelp> = {
       jsonOption,
     ],
     environment: [['CAPSULE_HOME', 'Image library location (default ~/.capsule)'], ['CAPSULE_STORE', 'Explicit image library directory']],
-    examples: ['cap load fix-login.capsule', 'cap load -i fix-login.capsule --ref fix-login'],
-    notes: ['Import only writes the local image library. Use open to continue it in a client.'],
+    examples: ['cap import fix-login.capsule', 'cap import -i fix-login.capsule --ref fix-login'],
+    notes: ['Import only writes the local image library. Use load to continue it in a client.'],
   },
   move: {
     summary: 'Move a live session directly to another agent.',

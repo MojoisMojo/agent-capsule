@@ -146,42 +146,42 @@ test('sessions defaults to current-project main sessions and filters helper or e
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
 
-test('commit, images, save, load and open form the documented handoff loop', () => {
+test('save, images, export, import and load form the documented handoff loop', () => {
   const f = fixture();
   try {
     const source = writeSession(f.state, 'rollout-main.jsonl', codexRows({id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', cwd: f.project}), 0);
     const before = readFileSync(source);
     expect(invoke(f.env, f.project, 'sessions').status).toBe(0);
 
-    const committed = output(f.env, f.project, 'commit', '1', 'feature', '--json');
-    expect(committed.name).toBe('feature');
-    expect(committed.image).toMatch(/^[a-f0-9]{64}$/);
+    const savedImage = output(f.env, f.project, 'save', '1', 'feature', '--json');
+    expect(savedImage.name).toBe('feature');
+    expect(savedImage.image).toMatch(/^[a-f0-9]{64}$/);
     expect(readFileSync(source)).toEqual(before);
 
     const images = output(f.env, f.project, 'images', '--json');
     expect(images.images).toHaveLength(1);
-    expect(images.images[0]).toMatchObject({name: 'feature', image: committed.image, harness: 'codex'});
+    expect(images.images[0]).toMatchObject({name: 'feature', image: savedImage.image, harness: 'codex'});
     expect(images.images[0].size).toBeGreaterThan(0);
 
     const archive = join(f.work, 'feature.capsule');
-    const exported = output(f.env, f.project, 'save', 'feature', '-o', archive, '--json');
+    const exported = output(f.env, f.project, 'export', 'feature', '-o', archive, '--json');
     expect(exported.archive).toBe(archive);
     expect(existsSync(archive)).toBe(true);
     expect(statSync(archive).size).toBeGreaterThan(0);
 
-    const imported = output(f.env, f.project, 'load', archive, '--ref', 'imported', '--json');
-    expect(imported.image).toBe(committed.image);
-    const importedOption = output(f.env, f.project, 'load', '-i', archive, '--ref', 'imported-option', '--json');
-    expect(importedOption.image).toBe(committed.image);
+    const imported = output(f.env, f.project, 'import', archive, '--ref', 'imported', '--json');
+    expect(imported.image).toBe(savedImage.image);
+    const importedOption = output(f.env, f.project, 'import', '-i', archive, '--ref', 'imported-option', '--json');
+    expect(importedOption.image).toBe(savedImage.image);
     expect(output(f.env, f.project, 'images', '--json').images.map((row: {name: string}) => row.name).sort())
       .toEqual(['feature', 'imported', 'imported-option']);
 
-    const opened = output(f.env, f.project, 'open', 'imported', '--to', 'codex', '--json');
+    const opened = output(f.env, f.project, 'load', 'imported', '--to', 'codex', '--json');
     expect(opened.harness).toBe('codex');
     expect(opened.workspace).toBe(f.project);
     expect(existsSync(opened.session)).toBe(true);
-    // open also accepts a .capsule file directly by importing it first.
-    const openedArchive = output(f.env, f.project, 'open', archive, '--to', 'codex', '--json');
+    // load also accepts a .capsule file directly by importing it first.
+    const openedArchive = output(f.env, f.project, 'load', archive, '--to', 'codex', '--json');
     expect(openedArchive.harness).toBe('codex');
     expect(existsSync(openedArchive.session)).toBe(true);
     expect(readFileSync(source)).toEqual(before);
@@ -210,15 +210,15 @@ test('push and pull route local directories and HTTP registries to the same imag
   try {
     writeSession(f.state, 'rollout-main.jsonl', codexRows({id: 'cccccccc-cccc-cccc-cccc-cccccccccccc', cwd: f.project}), 0);
     expect(invoke(f.env, f.project, 'sessions').status).toBe(0);
-    const committed = output(f.env, f.project, 'commit', '1', 'feature', '--json');
+    const savedImage = output(f.env, f.project, 'save', '1', 'feature', '--json');
 
     const peer = join(f.work, 'peer-store');
     const pushed = output(f.env, f.project, 'push', 'feature', '--to', peer, '--json');
-    expect(pushed.image).toBe(committed.image);
-    expect(output(f.env, f.project, 'images', '--store', peer, '--json').images[0]).toMatchObject({name: 'feature', image: committed.image});
+    expect(pushed.image).toBe(savedImage.image);
+    expect(output(f.env, f.project, 'images', '--store', peer, '--json').images[0]).toMatchObject({name: 'feature', image: savedImage.image});
 
     const pulled = output(f.env, f.project, 'pull', 'feature', '--from', peer, '--ref', 'from-path', '--json');
-    expect(pulled.image).toBe(committed.image);
+    expect(pulled.image).toBe(savedImage.image);
     expect(output(f.env, f.project, 'images', '--json').images.map((row: {name: string}) => row.name)).toContain('from-path');
 
     let resolveUrl!: (url: string) => void;
@@ -237,9 +237,9 @@ test('push and pull route local directories and HTTP registries to the same imag
     const url = await urlReady;
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     const remote = output(clientEnv, f.project, 'push', 'feature', '--to', url, '--json');
-    expect(remote.image).toBe(committed.image);
+    expect(remote.image).toBe(savedImage.image);
     const fromHttp = output(clientEnv, f.project, 'pull', 'feature', '--from', url, '--ref', 'from-http', '--json');
-    expect(fromHttp.image).toBe(committed.image);
+    expect(fromHttp.image).toBe(savedImage.image);
     expect(output(f.env, f.project, 'images', '--json').images.map((row: {name: string}) => row.name)).toContain('from-http');
   } finally {
     server?.kill('SIGTERM');
@@ -258,10 +258,10 @@ Core workflow:
   setup                                Configure installed coding agents and check status
   sessions [-a] [--harness <id>] [--grep <text>]   List active sessions in this workspace (or all with -a)
   images                               List saved capsule images
-  commit [1|id] <name>                 Snapshot a live session into an image
-  open <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
-  save <name> -o <file.capsule>        Export an existing image to a .capsule file
-  load <file.capsule>                  Import a .capsule file as an image
+  save [1|id] <name> [-o <file.capsule>]  Snapshot a live session into an image, optionally exporting it
+  load <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
+  export <name> -o <file.capsule>      Export an existing image to a .capsule file
+  import <file.capsule>                Import a .capsule file as an image
   move, mv [1|id] --to <id>            Move a live session directly to another agent
 
 Remote & transfer:
@@ -271,9 +271,10 @@ Remote & transfer:
 
 Examples:
   cap sessions --harness codex
+  cap save 1 fix-login
+  cap export fix-login -o fix-login.capsule
+  cap load fix-login.capsule --to pi
   cap mv 1 --to dsh
-  cap commit 1 fix-login && cap save fix-login -o fix-login.capsule
-  cap open fix-login.capsule --to pi
   cap push fix-login --to ssh://workstation/srv/capsules
 
 Run "cap --help --all" for inspect, share, and maintenance commands.`;
@@ -284,7 +285,7 @@ Run "cap --help --all" for inspect, share, and maintenance commands.`;
     expect(main.stdout).toContain('Core workflow:');
     expect(main.stdout).toContain('Remote & transfer:');
     expect(main.stdout).not.toMatch(/\bstore\b/i);
-    expect(main.stdout.match(/^  cap /gm)).toHaveLength(5);
+    expect(main.stdout.match(/^  cap /gm)).toHaveLength(6);
     expect(main.stdout).toContain('Run "cap --help --all" for inspect, share, and maintenance commands.');
 
     const all = spawnSync(process.execPath, [cli, '--help', '--all'], {cwd: f.project, env: f.env, encoding: 'utf8'});
@@ -293,7 +294,7 @@ Run "cap --help --all" for inspect, share, and maintenance commands.`;
       expect(all.stdout).toContain(group);
     }
 
-    for (const command of ['setup','sessions','images','commit','open','save','load','move','push','pull','serve']) {
+    for (const command of ['setup','sessions','images','save','load','export','import','move','push','pull','serve']) {
       const help = spawnSync(process.execPath, [cli, command, '--help'], {cwd: f.project, env: f.env, encoding: 'utf8'});
       expect(help.status, command).toBe(0);
       expect(help.stdout).toContain('Usage:');

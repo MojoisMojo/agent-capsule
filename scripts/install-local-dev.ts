@@ -79,7 +79,7 @@ async function install(){
   }finally{rmSync(staged,{force:true});}
   if(backup)console.log('Previous global package directory '+backup);
   const hosts=setupCapsule({dshDesktop:true,pi:true,skills:true,antigravity:hostLocation('antigravity').detected,developmentCheckout:true});
-  if(!command(hosts.command,['--help']).includes('cap commit'))throw new Error('Installed skill launcher did not start Capsule');
+  if(!command(hosts.command,['--help']).includes('Snapshot a live session'))throw new Error('Installed skill launcher did not start Capsule');
   console.log('Capsule checkout '+revision+'\nGlobal CLI '+join(prefix,'bin','cap')+'\nSkill launcher '+hosts.command);
   console.log('Codex and Claude skills ready.');
   if(hosts.antigravity.status!=='skipped')console.log('Antigravity /cap skill '+hosts.antigravity.status+'. Open a new chat, or run /skills reload in the CLI.');
