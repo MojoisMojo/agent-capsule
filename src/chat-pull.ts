@@ -83,7 +83,7 @@ async function grabActive(store:Store,input:string,target:Harness,current:string
       return chosen;
     })();
     assertSessionUnchanged(row);workspace=row.workspace;
-    image=save(store,{harness:row.harness,workspace,session:row.session,workspaceMode:'none',localHandoff:true,statCache:false,
+    image=save(store,{harness:row.harness,workspace,session:row.session,workspaceMode:'none',localHandoff:!attach,statCache:false,
       workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==workspace?row.nativeCwd:undefined,
       verifySelection:()=>assertSessionUnchanged(row)}).image;
   }

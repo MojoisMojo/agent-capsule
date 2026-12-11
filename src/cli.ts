@@ -107,6 +107,8 @@ try {
     if(target)requireReceiver(target);
     const to=optional('to');
     const isStoreTransfer=command==='eject'||command==='migrate';
+    if(command==='move' && to && !isHarness(to))
+      throw new Error('Unknown destination client. Choose '+restorableHarnesses.join(', ')+'.');
     if(to && (!isStoreTransfer || !target && !values.from && isHarness(to)))requireReceiver(to);
   }
   if (values.pick && values['strict-single']) throw new Error('Select either --pick or --strict-single');
@@ -364,6 +366,8 @@ try {
         break;
       }
       if(expected!==undefined&&ref===undefined)throw new Error('--expected requires --ref');
+      if(!/[\\/]/.test(target)&&target!=='.'&&target!=='..')
+        throw new Error('Unknown destination client or path. Choose '+restorableHarnesses.join(', ')+', or use an explicit local path such as ./store.');
       const destination=new Store(resolve(target));
       if(expected!==undefined&&destination.readRef(ref!)!==expected)throw new Error('Ref changed concurrently');
       result=sync(store,destination,image(),ref);
@@ -524,8 +528,9 @@ try {
         result = {...received, ...opened, restored:opened};
         break;
       }
+      const storedDigest=/^[a-f0-9]{64}$/.test(selector)&&existsSync(store.objectPath(selector));
       const isArchiveFile = (/\.(?:capsule|agb)$/i.test(selector) && !hasStoredRef(selector))
-        || (!hasStoredRef(selector) && existsSync(selector) && statSync(selector).isFile());
+        || (!storedDigest && !hasStoredRef(selector) && existsSync(selector) && statSync(selector).isFile());
       if (isArchiveFile) {
         const explicitInto = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : undefined);
         if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
