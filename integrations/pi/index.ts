@@ -246,6 +246,18 @@ export default function agentCapsule(pi: ExtensionAPI): void {
           if (result.cancelled) ctx.ui.notify(`Fork saved at ${restored.session}. Session switch was cancelled.`, 'warning');
           return;
         }
+        if (action === 'load' && args.length === 1 &&
+          (/^(?:[1-9]\d*|https?:\/\/)/.test(args[0]) || /\.(?:capsule|agb)$/i.test(args[0]) ||
+            existsSync(directory(ctx.cwd, args[0])))) {
+          await ctx.waitForIdle();
+          if (ctx.hasPendingMessages()) throw new Error('Wait for queued messages before switching sessions.');
+          const result = await hostIO.grab(store.root, args[0], 'pi', ctx.cwd,
+            {selected: selections.select(id, args[0]), currentId: id, availableTargetTools: pi.getActiveTools()});
+          const continued = await ctx.switchSession(result.restored.session,
+            {withSession: async fresh => { fresh.ui.notify(grabText(result), 'info'); }});
+          if (continued.cancelled) ctx.ui.notify('Switch cancelled. The imported session is available in /resume.', 'warning');
+          return;
+        }
         if (action === 'load') {
           requireArguments(args, settings.attach?1:2);
           await ctx.waitForIdle();

@@ -321,6 +321,11 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
         {session:'dsh:'+id,workspace:cwd,workspaceMode:'skeleton',includeEphemeral:!!values['include-ephemeral'],strictSymlinks:!!values['strict-symlinks']}));
       return {kind:'success',text:await hostRequest('export',[store.root,saved.image,cwd,args[0]])+skippedLinks(saved.report.skippedExternalSymlinks)};
     }
+    if(command==='load' && args.length===1 &&
+      (/^(?:[1-9]\d*|https?:\/\/)/.test(args[0]) || /\.(?:capsule|agb)$/i.test(args[0]) || existsSync(path(args[0])))){
+      const received=await hostIO.grab(store.root,args[0],'dsh',cwd,{selected:selections.select(id,args[0]),currentId:id,registerDsh});
+      return {kind:'success',text:grabText(received)};
+    }
     const counts: Record<string, [number, number]> = { help: [0, 0], plan: [0, 0], status: [0, 0], save: [0, 1], load: [values.attach?1:2, values.attach?1:2], distill:[2,2], inspect:[1,1], diff:[2,2], 'audit-share':[1,1], store:[1,1], fork: [2, 2], sync: [2, 2], migrate: selectedTargetOption && args.length <= 1 ? [0,1] : [3,3] };
     const count = counts[command];
     if (!count || args.length < count[0] || args.length > count[1]) throw new Error(HELP);

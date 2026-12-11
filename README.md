@@ -47,7 +47,7 @@
 - **Switch harnesses mid-task.** When you hit a rate limit or want another model’s take on a bug or manuscript, carry your history, uncommitted changes, and earlier decisions into another client. The handoff runs locally and uses **zero model tokens**.
 - **Share an agent like a file.** Distill the turns and skills that taught your agent how you review code or structure a paper into one `.capsule`. Teammates or students can attach it to their own project and keep building on it.
 
-**Hit a rate limit in Claude Code?** In your project, run `cap eject --to codex` to pick up the last completed conversation in Codex. Pi and DeepSeek Harness can take over too. All four hosts have passed native-tool replay in both directions. Paid continuations cover Pi, DSH and Codex as receivers. [Results by route](docs/MIGRATION-MATRIX.md)
+**Hit a rate limit in Claude Code?** In your project, run `cap move --to codex` to pick up the last completed conversation in Codex. Pi and DeepSeek Harness can take over too. All four hosts have passed native-tool replay in both directions. Paid continuations cover Pi, DSH and Codex as receivers. [Results by route](docs/MIGRATION-MATRIX.md)
 
 Older Claude Code sessions can travel too. For example, the official 2.0.9 client saved the conversation and tool results without saving the API request. Capsule restored that transcript into Codex and marked it `transcript-only` in the receipt. [What the receipt certifies](docs/reports/schema-compatibility.md)
 
@@ -92,19 +92,19 @@ Non-interactive fallback rules (finding Node.js 22+ or Bun 1.4+, installing into
 
 ## Usage Guide
 
-**Trying Capsule with one client?** Download the four-turn [systems paper reviewer](docs/samples/systems-paper-reviewer.capsule). It carries an example review, a correction and a worksheet. From the project you want to review, run `cap open ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`. Choose `pi` or `dsh` for those clients. [Browse all three starter capsules](docs/index.html#starters)
+**Trying Capsule with one client?** Download the four-turn [systems paper reviewer](docs/samples/systems-paper-reviewer.capsule). It carries an example review, a correction and a worksheet. From the project you want to review, run `cap load ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`. Choose `pi` or `dsh` for those clients. [Browse all three starter capsules](docs/index.html#starters)
 
 ### In DeepSeek Harness Desktop
 
-**Pick up work you started in Codex or Pi.** Type `/cap` (or `/cap recent`) in the DSH chat box to list your recent conversations across local tools along with their project folders. Run `/cap grab 1` to pull in the top entry, or pass a folder directly with `/cap grab "~/work/paper draft"` to grab the latest finished session from that directory. Once the import receipt appears, expand that project in the left sidebar and click the new session—it points straight at your existing project folder, so your next edit modifies the same files on disk.
+**Pick up work you started in Codex or Pi.** Type `/cap` (or `/cap sessions`) in the DSH chat box to list your recent conversations across local tools along with their project folders. Run `/cap load 1` to pull in the top entry, or pass a folder directly with `/cap load "~/work/paper draft"` to load the latest finished session from that directory. Once the import receipt appears, expand that project in the left sidebar and click the new session—it points straight at your existing project folder, so your next edit modifies the same files on disk.
 
-<p align="center"><img src="docs/assets/readme/en/usage-dsh-grab.webp" width="920" alt="DSH lists the recent Codex paper review and its project path, with /cap grab 1 ready in the composer"></p>
+<p align="center"><img src="docs/assets/readme/en/usage-dsh-grab.webp" width="920" alt="DSH lists the recent Codex paper review and its project path, with /cap load 1 ready in the composer"></p>
 
-**Export a workflow for a teammate.** Wait for the current turn to finish, then run `/cap export my-reviewer`. Capsule strips out private workspace clutter, keeps your project instructions and skills, checks for leaked secrets, and writes `~/Desktop/my-reviewer.capsule`. Skim the kept turns before sending the file to make sure no private context stayed in the chat. If you want a full private backup that includes all of your project files, use `cap pack` from the CLI below.
+**Export a workflow for a teammate.** Wait for the current turn to finish, then run `/cap save my-reviewer` and `/cap export my-reviewer`. Capsule strips out private workspace clutter, keeps your project instructions and skills, checks for leaked secrets, and writes `~/Desktop/my-reviewer.capsule`. Skim the kept turns before sending the file to make sure no private context stayed in the chat. If you want a full private backup that includes all of your project files, use `cap save` from the CLI below.
 
-**Attach a teammate’s capsule to your own project.** Open **your own project folder** in DSH and run `/cap grab ~/Downloads/team-agent.capsule` in the chat. The imported history shows up as a new session under your project, alongside any bundled skills or instruction files. If a file would collide with something already in your folder, Capsule stops immediately instead of overwriting your work.
+**Attach a teammate’s capsule to your own project.** Open **your own project folder** in DSH and run `/cap load ~/Downloads/team-agent.capsule` in the chat. The imported history shows up as a new session under your project, alongside any bundled skills or instruction files. If a file would collide with something already in your folder, Capsule stops immediately instead of overwriting your work.
 
-**Hand the current DSH session off to another tool.** Run `/cap eject --to codex` or `/cap eject --to pi`. Your project files stay right where they are—just switch over to the target app and open the transferred conversation from the sidebar (or with the resume command printed in the reply).
+**Hand the current DSH session off to another tool.** Run `/cap move --to codex` or `/cap move --to pi`. Your project files stay right where they are—just switch over to the target app and open the transferred conversation from the sidebar (or with the resume command printed in the reply).
 
 <p align="center"><img src="docs/assets/readme/en/usage-dsh-share.webp" width="920" alt="The DeepSeek Harness command input and receipt for an audited workflow export"></p>
 
@@ -127,15 +127,15 @@ Open Codex inside your project directory and mention `$cap`, `$capsule`, or Caps
 
 ### In Pi
 
-Once the extension is installed, type `/cap` in Pi to browse recent sessions by number, title, and folder, then run `/cap grab 1` to switch straight into the imported conversation with tools bound to that project. If you dismiss the immediate switch prompt, you can open the session anytime via Pi’s `/resume`.
+Once the extension is installed, type `/cap` in Pi to browse recent sessions by number, title, and folder, then run `/cap load 1` to switch straight into the imported conversation with tools bound to that project. If you dismiss the immediate switch prompt, you can open the session anytime via Pi’s `/resume`.
 
-Run `/cap export my-reviewer` to write a share-audited capsule to `~/Desktop/my-reviewer.capsule`, or `/cap grab ~/Downloads/team-agent.capsule` to attach a teammate’s capsule to the project you currently have open.
+Run `/cap save my-reviewer` then `/cap export my-reviewer` to write a share-audited capsule to `~/Desktop/my-reviewer.capsule`, or `/cap load ~/Downloads/team-agent.capsule` to attach a teammate’s capsule to the project you currently have open.
 
 ### From Antigravity Desktop or CLI
 
 Use this repository build and run `cap setup --antigravity` once. In a new Antigravity chat, type `/cap` and ask it to find a completed conversation from your project. Select the title you recognize, then ask to save it to your Desktop or continue it in DeepSeek Harness. Capsule reads the full transcript that Antigravity wrote locally. To hand off the current chat, ask “Move this chat to DSH.” The Skill uses the most recent completed turn. Google’s CLI 1.5.20 handed a chat to Pi using its own workspace index. The local SDK was tested separately with a fixture index. The session list explains when the available records are incomplete.
 
-To use a shared workflow **inside** Antigravity, run `cap open team.capsule --to antigravity --attach .` in your project. Open a new chat there to use its project skills, rules and a bounded excerpt of up to six recent messages. The original sidebar history stays in its source client. The [adapter report](docs/reports/antigravity-migration.md) records the file formats and the checks run so far.
+To use a shared workflow **inside** Antigravity, run `cap load team.capsule --to antigravity --attach .` in your project. Open a new chat there to use its project skills, rules and a bounded excerpt of up to six recent messages. The original sidebar history stays in its source client. The [adapter report](docs/reports/antigravity-migration.md) records the file formats and the checks run so far.
 
 ### CLI quick reference
 
@@ -144,16 +144,16 @@ Run these two commands inside any project folder to list its sessions (including
 <!-- quickstart:begin -->
 ```sh
 cap sessions
-cap eject --to dsh
+cap move --to dsh
 ```
 <!-- quickstart:end -->
 
 | Goal | Command |
 | --- | --- |
-| Save a full private snapshot before switching machines | `cap pack paper -o ../paper.capsule` |
-| Attach a copied `.capsule` file into the current project and open in Pi | `cap open ../paper.capsule --attach . --to pi` |
-| Sync the `paper` snapshot over SSH, sending only missing chunks | `cap sync paper --to ssh://workstation/srv/capsules --ref paper` |
-| Open that synced snapshot inside the project folder on the workstation | `cap open paper --store /srv/capsules --attach . --to pi` |
+| Save a full private snapshot before switching machines | `cap save paper -o ../paper.capsule` |
+| Attach a copied `.capsule` file into the current project and open in Pi | `cap load ../paper.capsule --attach . --to pi` |
+| Push the `paper` image over SSH, sending only missing chunks | `cap push paper --to ssh://workstation/srv/capsules --ref paper` |
+| Open that synced image inside the project folder on the workstation | `cap load paper --store /srv/capsules --attach . --to pi` |
 | Distill just turn 1 for sharing, without any workspace files | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
 | Scan a `.capsule` archive for secrets or private paths before sending | `cap audit-share ../lesson.capsule` |
 | Check client integrations and local store health | `cap doctor --json` |
@@ -163,10 +163,10 @@ For SSH sync, install Capsule on both machines and swap `workstation` and `/srv/
 ## Risk Notice & Disclaimer
 
 - **Independent open-source project.** Agent Capsule is community-built and is not affiliated with or endorsed by OpenAI, DeepSeek, Anthropic, or Pi. Client updates may change how sessions are stored on disk.
-- **Review before you share.** Transcripts, tool output, and workspace snapshots often contain private code, unpublished drafts, local paths, or credentials. Keep full `pack` snapshots for yourself. Before sending a capsule to someone else, use `distill` to pick specific teaching turns, leave private files out, run `audit-share`, and read through the kept conversation yourself. For example, when everything you want to pass along happened in turn 1:
+- **Review before you share.** Transcripts, tool output, and workspace snapshots often contain private code, unpublished drafts, local paths, or credentials. Keep full private snapshots for yourself. Before sending a capsule to someone else, use `distill` to pick specific teaching turns, leave private files out, run `audit-share`, and read through the kept conversation yourself. For example, when everything you want to pass along happened in turn 1:
 
 ```sh
-cap pack mentor
+cap save mentor
 cap distill mentor --turns 1 --workspace-mode none --public -o ../lesson.capsule
 cap audit-share ../lesson.capsule
 ```
@@ -175,18 +175,19 @@ cap audit-share ../lesson.capsule
 
 ## Building from Source
 
-Clone the repository and run Bun 1.4+ from its root. Prebuilt CLI and native plugin entry points ship in `lib/`, so you can type-check, run sandboxed core tests, and pack a local tarball without checking out upstream client repos:
+Clone the repository and run Bun 1.4+ from its root. `lib/` is generated and no longer tracked, so a clean checkout builds it from the pinned Pi and DSH sources:
 
 ```sh
 git clone https://github.com/agentcapsule/agent-capsule.git
 cd agent-capsule
 bun install --frozen-lockfile
+bun run build          # prepares .cache/runtimes/ and writes lib/
 bun run check
 bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
 npm pack --ignore-scripts
 ```
 
-This writes `agent-capsule-1.1.0.tgz`. Maintainers editing the bundled host integrations can rebuild `lib/` with `bun run build` after pointing `CAPSULE_PI_RUNTIME` and `CAPSULE_DSH_RUNTIME` at clean Pi and DSH checkouts at their [pinned revisions](src/projection-sources.ts) (see the full reproducible build steps in the [release workflow](.github/workflows/release.yml)).
+This writes `agent-capsule-1.1.0.tgz` with the generated CLI, worker, and plugin entries under `lib/`. `bun run build` uses the revisions in [runtime-pins.json](runtime-pins.json); set `CAPSULE_PI_RUNTIME` and `CAPSULE_DSH_RUNTIME` to reuse explicit clean checkouts. For CLI-only iteration, `bun run build:cli` rebuilds just the CLI entry points (see the full reproducible steps in the [release workflow](.github/workflows/release.yml)).
 
 To point your local CLI, DSH Desktop, Pi, and chat Skills directly at this git checkout, run `bun run dev:install`. Quit DSH Desktop once before switching over from an npm-installed plugin, then reopen Desktop and run `/reload` in Pi ([local checkout setup](INSTALL.md)).
 
@@ -199,7 +200,7 @@ To point your local CLI, DSH Desktop, Pi, and chat Skills directly at this git c
 | `docs/` | Protocol specs, validation reports, and README artwork |
 | `examples/` | Account-free offline quickstart and starter workflows |
 | `integrations/` | Native chat plugins for DeepSeek Harness and Pi |
-| `lib/` | Prebuilt CLI, workers, context projectors, and plugin entry points |
+| `lib/` | Generated CLI, workers, context projectors, and plugin entry points (Git-ignored; included in npm packages) |
 | `scripts/` | Build, sandbox test, public-path audit, and release scripts |
 | `skills/` | In-chat Capsule Skill for Codex and Claude Code |
 | `src/` | Content-addressed store, session discovery, dialect translation, sharing, and recovery engine |

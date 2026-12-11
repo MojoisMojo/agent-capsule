@@ -47,7 +47,7 @@
 - **换个工具接着聊**：遇到限流，或者觉得当前模型改不动某段代码、润色不好某章论文，直接带着历史对话、本地还没提交的改动和之前敲定的约定切去别的客户端。整个迁移过程纯本地完成，**消耗 0 个模型 Token**。
 - **像发文件一样分享 Agent**：把你花几十轮对话才调顺的审稿套路或排错方法提炼成一枚 `.capsule`，发给同事、朋友或师弟师妹。对方挂到自己的项目目录里，就能直接拿去处理手头的活。
 
-**Claude Code 碰到限流了？** 在项目里运行 `cap eject --to codex`，就能把上一段已完成的对话交给 Codex，也可以交给 DSH 或 Pi。这四种客户端的双向原生工具回放均已通过；接收端使用付费模型续写的实测覆盖 Pi、DSH 和 Codex。[按方向查看实测结果](docs/MIGRATION-MATRIX.md)
+**Claude Code 碰到限流了？** 在项目里运行 `cap move --to codex`，就能把上一段已完成的对话交给 Codex，也可以交给 DSH 或 Pi。这四种客户端的双向原生工具回放均已通过；接收端使用付费模型续写的实测覆盖 Pi、DSH 和 Codex。[按方向查看实测结果](docs/MIGRATION-MATRIX.md)
 
 旧版 Claude Code 的记录也能救回。例如，官方 2.0.9 会保存对话和工具结果，但不保存完整 API 请求。实测这类会话可以接到 Codex，恢复回执会标明 `transcript-only`。[如何解读兼容性回执](docs/reports/schema-compatibility.md)
 
@@ -92,19 +92,19 @@
 
 ## 使用指南
 
-**只装了一个客户端也能试。** 下载四轮对话的[系统论文审稿胶囊](docs/samples/systems-paper-reviewer.capsule)，里面有审稿示范、纠偏过程和工作表。在自己的论文目录运行 `cap open ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`；用 Pi 或 DSH 时，把目标换成 `pi` 或 `dsh`。[另有调试与重构样板](docs/index.html#starters)
+**只装了一个客户端也能试。** 下载四轮对话的[系统论文审稿胶囊](docs/samples/systems-paper-reviewer.capsule)，里面有审稿示范、纠偏过程和工作表。在自己的论文目录运行 `cap load ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`；用 Pi 或 DSH 时，把目标换成 `pi` 或 `dsh`。[另有调试与重构样板](docs/index.html#starters)
 
 ### 在 DeepSeek Harness 中使用
 
-**把在 Codex 或 Pi 聊到一半的活接过来。** 在 DSH 聊天框输入 `/cap`（或 `/cap recent`），就能按顺序列出你最近在其他工具里聊过的对话和对应目录。想接第一条直接输入 `/cap grab 1`；如果你清楚项目路径，也可以敲 `/cap grab "~/work/paper draft"` 把那个目录下刚聊完的记录直接捞过来。看到导入成功的提示后，在左侧栏展开对应项目，点开刚出现的对话就能接着聊——它直接连着原来的项目目录，后续修改的也是同一份文件。
+**把在 Codex 或 Pi 聊到一半的活接过来。** 在 DSH 聊天框输入 `/cap`（或 `/cap sessions`），就能按顺序列出你最近在其他工具里聊过的对话和对应目录。想接第一条直接输入 `/cap load 1`；如果你清楚项目路径，也可以敲 `/cap load "~/work/paper draft"` 把那个目录下刚聊完的记录直接加载过来。看到导入成功的提示后，在左侧栏展开对应项目，点开刚出现的对话就能接着聊——它直接连着原来的项目目录，后续修改的也是同一份文件。
 
-<p align="center"><img src="docs/assets/readme/zh/usage-dsh-grab.webp" width="920" alt="DSH 显示最近的 Codex 论文会话及项目目录，输入框中已填入 /cap grab 1"></p>
+<p align="center"><img src="docs/assets/readme/zh/usage-dsh-grab.webp" width="920" alt="DSH 显示最近的 Codex 论文会话及项目目录，输入框中已填入 /cap load 1"></p>
 
-**把磨合好的工作流打包发给队友。** 等当前这一轮回复跑完，输入 `/cap export my-reviewer`。它会自动剔除项目里的无关杂物、只带上必要的项目指令和 Skill，顺手检查一遍有没有漏掉密钥等敏感信息，没问题就会在桌面上生成 `~/Desktop/my-reviewer.capsule`。发出去之前，建议自己再扫一眼留下的对话内容，确认没有不想公开的细节。如果是给自己做连带完整代码的跨机备份，用下面的 CLI `pack` 命令即可。
+**把磨合好的工作流打包发给队友。** 等当前这一轮回复跑完，先输入 `/cap save my-reviewer`，再输入 `/cap export my-reviewer`。它会自动剔除项目里的无关杂物、只带上必要的项目指令和 Skill，顺手检查一遍有没有漏掉密钥等敏感信息，没问题就会在桌面上生成 `~/Desktop/my-reviewer.capsule`。发出去之前，建议自己再扫一眼留下的对话内容，确认没有不想公开的细节。如果是给自己做连带完整代码的跨机备份，用下面的 CLI `save` 命令即可。
 
-**把队友发来的胶囊挂进自己的项目。** 先在 DSH 里打开**你自己的项目目录**，在聊天框输入 `/cap grab ~/Downloads/team-agent.capsule`。里面的历史对话会变成该项目下的一条新会话，附带的模板和 Skill 也会就地挂好。万一碰到本地已有同名文件，导入会立刻停下，方便你先核对差异，绝不会悄悄覆盖你的文件。
+**把队友发来的胶囊挂进自己的项目。** 先在 DSH 里打开**你自己的项目目录**，在聊天框输入 `/cap load ~/Downloads/team-agent.capsule`。里面的历史对话会变成该项目下的一条新会话，附带的模板和 Skill 也会就地挂好。万一碰到本地已有同名文件，导入会立刻停下，方便你先核对差异，绝不会悄悄覆盖你的文件。
 
-**把当前 DSH 对话转去别的工具接着聊。** 输入 `/cap eject --to codex` 或 `/cap eject --to pi`。项目代码留在原处不用动；切去目标工具，在侧边栏（或按聊天框返回的恢复命令）点开刚转过去的对话就能继续。
+**把当前 DSH 对话转去别的工具接着聊。** 输入 `/cap move --to codex` 或 `/cap move --to pi`。项目代码留在原处不用动；切去目标工具，在侧边栏（或按聊天框返回的恢复命令）点开刚转过去的对话就能继续。
 
 <p align="center"><img src="docs/assets/readme/zh/usage-dsh-share.webp" width="920" alt="在 DSH 聊天框导出工作流，查看分享审计和桌面文件回执"></p>
 
@@ -127,15 +127,15 @@
 
 ### 在 Pi 中使用
 
-装好扩展后，在 Pi 里输入 `/cap` 就能看到最近各处的对话标题和所在目录，敲 `/cap grab 1` 即可直接切进第一条会话，工具读写也会自动对准那个项目。如果弹窗时跳过了立即切换，随时可以用 Pi 自带的 `/resume` 再打开。
+装好扩展后，在 Pi 里输入 `/cap` 就能看到最近各处的对话标题和所在目录，敲 `/cap load 1` 即可直接切进第一条会话，工具读写也会自动对准那个项目。如果弹窗时跳过了立即切换，随时可以用 Pi 自带的 `/resume` 再打开。
 
-想把当前工作流发给队友就输入 `/cap export my-reviewer`，检查通过后文件会生成在 `~/Desktop/my-reviewer.capsule`；想把别人发来的胶囊挂进当前打开的 Pi 项目，输入 `/cap grab ~/Downloads/team-agent.capsule` 即可。
+想把当前工作流发给队友就输入 `/cap save my-reviewer` 和 `/cap export my-reviewer`，检查通过后文件会生成在 `~/Desktop/my-reviewer.capsule`；想把别人发来的胶囊挂进当前打开的 Pi 项目，输入 `/cap load ~/Downloads/team-agent.capsule` 即可。
 
 ### 从 Antigravity 桌面端或 CLI 接出对话
 
 使用本仓库版本，先运行一次 `cap setup --antigravity`。在 Antigravity 的新聊天里输入 `/cap`，让它找出这个项目已聊完的会话。认准标题后，可以让它把对话存到桌面，也可以说“把这段对话转去 DeepSeek Harness”。Capsule 会读取桌面端保存的完整日志；也可以说“把当前对话转去 DSH”，Skill 会保留到上一轮已完成的业务对话。官方 agy 1.5.20 已用自己的工作区索引把上一轮对话交给 Pi；Google 本地 SDK 另用测试索引做了验证。遇到记录不全的会话，列表里会说明原因。
 
-想在 **Antigravity** 里使用团队胶囊？在自己的项目中运行 `cap open team.capsule --to antigravity --attach .`，然后新开聊天，就能使用随包迁入的技能、项目规则和最近最多六条消息的节选。完整历史仍在原客户端的侧栏。[适配报告](docs/reports/antigravity-migration.md)列出了目前可读取的文件和实际验收范围。
+想在 **Antigravity** 里使用团队胶囊？在自己的项目中运行 `cap load team.capsule --to antigravity --attach .`，然后新开聊天，就能使用随包迁入的技能、项目规则和最近最多六条消息的节选。完整历史仍在原客户端的侧栏。[适配报告](docs/reports/antigravity-migration.md)列出了目前可读取的文件和实际验收范围。
 
 ### CLI 核心命令速查
 
@@ -144,16 +144,16 @@
 <!-- quickstart:begin -->
 ```sh
 cap sessions
-cap eject --to dsh
+cap move --to dsh
 ```
 <!-- quickstart:end -->
 
 | 想做什么 | 命令 |
 | --- | --- |
-| 换机器前存一份完整的私有快照 | `cap pack paper -o ../paper.capsule` |
-| 把快照拷到目标项目的上一级目录后，挂进当前项目并用 Pi 打开 | `cap open ../paper.capsule --attach . --to pi` |
-| 通过 SSH 增量同步 `paper` 快照（只传远端缺少的数据块） | `cap sync paper --to ssh://workstation/srv/capsules --ref paper` |
-| 登录工作站后，在目标项目目录里打开刚同步过来的快照 | `cap open paper --store /srv/capsules --attach . --to pi` |
+| 换机器前存一份完整的私有快照 | `cap save paper -o ../paper.capsule` |
+| 把快照拷到目标项目的上一级目录后，挂进当前项目并用 Pi 打开 | `cap load ../paper.capsule --attach . --to pi` |
+| 通过 SSH 增量推送 `paper` 镜像（只传远端缺少的数据块） | `cap push paper --to ssh://workstation/srv/capsules --ref paper` |
+| 登录工作站后，在目标项目目录里打开刚推送过来的镜像 | `cap load paper --store /srv/capsules --attach . --to pi` |
 | 只挑出第一轮示范对话打包分享，不带任何项目文件 | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
 | 发给别人前单独扫一遍胶囊包里有没有敏感内容 | `cap audit-share ../lesson.capsule` |
 | 检查本机各客户端接入状态与本地存储健康度 | `cap doctor --json` |
@@ -166,7 +166,7 @@ cap eject --to dsh
 - **分享前先脱敏**：对话记录、工具输出和代码快照里很可能夹着未公开源码、初稿、本机路径甚至密钥。完整快照只留给自己备份；发给别人前，请用 `distill` 挑出要示范的轮次、剔除私有文件，再用 `audit-share` 扫一遍打出来的包，最后人工过一眼对话正文。比如你想分享的经验都在第一轮，且不需要附带任何项目文件：
 
 ```sh
-cap pack mentor
+cap save mentor
 cap distill mentor --turns 1 --workspace-mode none --public -o ../lesson.capsule
 cap audit-share ../lesson.capsule
 ```
@@ -175,18 +175,19 @@ cap audit-share ../lesson.capsule
 
 ## 从源码构建
 
-拉取仓库代码后进入根目录（日常开发需安装 Bun 1.4+）。仓库内已经附带了预编译好的 CLI 和插件入口，无需额外拉取上游客户端源码，就能直接跑通类型检查、操作系统沙箱核心测试，并打出本地安装包：
+拉取仓库代码后进入根目录（日常开发需安装 Bun 1.4+）。`lib/` 现在是构建生成且不再提交的产物，因此干净检出需要先从固定的 Pi 与 DSH 源码构建：
 
 ```sh
 git clone https://github.com/agentcapsule/agent-capsule.git
 cd agent-capsule
 bun install --frozen-lockfile
+bun run build          # 准备 .cache/runtimes/ 并生成 lib/
 bun run check
 bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
 npm pack --ignore-scripts
 ```
 
-打包完成后会生成 `agent-capsule-1.1.0.tgz`。如果维护者修改了内置的客户端适配层，需要先把环境变量 `CAPSULE_PI_RUNTIME` 和 `CAPSULE_DSH_RUNTIME` 指向固定 commit 的干净 Pi 与 DSH 源码目录，再执行 `bun run build` 重新生成 `lib/`。完整的源码检出、沙箱构建与逐字节一致性校验流程见[上游固定版本](src/projection-sources.ts)与[发行工作流](.github/workflows/release.yml)。
+打包完成后会生成 `agent-capsule-1.1.0.tgz`，其中包含生成后的 CLI、Worker 与插件入口。`bun run build` 使用 [runtime-pins.json](runtime-pins.json) 中的固定版本；也可以通过 `CAPSULE_PI_RUNTIME` 和 `CAPSULE_DSH_RUNTIME` 复用已有的干净源码目录。只改 CLI 时可用 `bun run build:cli` 轻量重建（完整可复现流程见[发行工作流](.github/workflows/release.yml)）。
 
 想把当前源码目录直接挂进本机的 CLI、DSH、Pi 和对话内 Skill 试用，在仓库根目录运行 `bun run dev:install` 即可。第一次从 npm 正式版切到本地源码版时，请先退出 DSH Desktop，装完重开一次桌面端，并在 Pi 里输入 `/reload` 重新加载扩展（详见[本地安装说明](INSTALL.md)）。
 
@@ -199,7 +200,7 @@ npm pack --ignore-scripts
 | `docs/` | 底层协议规范、实测报告与 README 插画资源 |
 | `examples/` | 免账号离线快速体验脚本与工作流示例 |
 | `integrations/` | DSH 与 Pi 的原生聊天插件入口 |
-| `lib/` | 随 npm 包发布的预编译 CLI、Worker、上下文投影与插件产物 |
+| `lib/` | 构建生成的 CLI、Worker、上下文投影与插件产物（Git 忽略；包含在 npm 包中） |
 | `scripts/` | 构建、沙箱测试、隐私检查与发版脚本 |
 | `skills/` | Codex 与 Claude Code 使用的会话内 Capsule Skill |
 | `src/` | 内容寻址存储、会话发现、跨端工具方言转换、分享与恢复核心引擎 |
