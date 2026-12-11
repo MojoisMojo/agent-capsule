@@ -70,27 +70,34 @@ export function quickstart(markdown:string) {
 }
 
 export function cliContract(cli:string){
-  const parse=(args:string[])=>execFileSync(process.execPath,[cli,...args,'--help'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
-  const help=parse([]);
-  const signature:Signature[]=help.split('\n').filter(l=>/^(?:capsule|agent-go) /.test(l)).map(line=>{
-    const [,cmd,sub]=line.split(' ');
-    return {words:['store','bundle','hub'].includes(cmd)?[cmd,sub]:[cmd],flags:new Set(line.match(/(?:--[a-z][a-z-]+|(?<!\w)-o\b)/g)??[])};
-  });
+  const run=(args:string[])=>execFileSync(process.execPath,[cli,...args,'--help'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  const cache=new Map<string,{flags:Set<string>}>();
+  const commandInfo=(args:string[])=>{
+    const key=JSON.stringify(args);
+    let entry=cache.get(key);
+    if(!entry){
+      const help=run(args);
+      assert(!help.startsWith('No help is available'),'Unknown command: '+args.join(' '));
+      entry={flags:new Set(help.match(/(?:--[a-z][a-z-]+|(?<!\w)-[a-z0-9]\b)/g)??[])};
+      cache.set(key,entry);
+    }
+    return entry;
+  };
   const seen=new Set<string>();
   return (example:Example)=>{
     const [cmd,sub]=example.argv;
     const where='README line '+example.line+' ('+example.argv.join(' ')+')';
     if(cmd!=='--help'){
-      const matches=signature.filter(s=>s.words[0]===cmd && (s.words.length===1||s.words[1]===sub));
-      assert(matches.length,'Unknown command or subcommand at '+where);
-      const flags=example.argv.filter(w=>/^-[a-z-]/.test(w)).map(w=>w.split('=')[0]);
-      for(const flag of flags){
-        assert(flag==='--help'||matches.some(s=>s.flags.has(flag)||(flag==='--output'&&s.flags.has('-o'))),'Flag outside command usage at '+where+': '+flag);
+      const helpArgs=['store','bundle','hub'].includes(cmd)?[cmd,sub]:[cmd];
+      const {flags}=commandInfo(helpArgs);
+      const used=example.argv.filter(w=>/^-[a-z-]/.test(w)).map(w=>w.split('=')[0]);
+      for(const flag of used){
+        assert(flag==='--help'||flags.has(flag)||(flag==='--output'&&flags.has('-o')),'Flag outside command usage at '+where+': '+flag);
       }
     }
     const key=JSON.stringify(example.argv);
     if(!seen.has(key)) {
-      assert.doesNotThrow(()=>parse(example.argv),'CLI parser rejected '+where);
+      assert.doesNotThrow(()=>run(example.argv),'CLI parser rejected '+where);
       seen.add(key);
     }
   };

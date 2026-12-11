@@ -1,0 +1,298 @@
+import {expect, test} from 'bun:test';
+import {spawn, spawnSync} from 'node:child_process';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
+
+const root = resolve(import.meta.dir, '..');
+const cli = join(root, 'src/cli.ts');
+const quickstart = join(root, 'examples/quickstart/setup.ts');
+const timestamp = '2025-01-01T00:00:00.000Z';
+
+interface SessionFixture {
+  id: string;
+  cwd: string;
+  threadSource?: string;
+  source?: unknown;
+  user?: string;
+  assistantOnly?: boolean;
+}
+
+function codexRows(options: SessionFixture): string {
+  const rows: unknown[] = [{
+    type: 'session_meta', timestamp,
+    payload: {id: options.id, timestamp, cwd: options.cwd, originator: 'codex_exec', cli_version: '0.135.0',
+      source: options.source ?? 'exec', thread_source: options.threadSource ?? 'user'},
+  }, {type: 'event_msg', payload: {type: 'task_started'}}];
+  if (!options.assistantOnly) {
+    const text = options.user ?? 'Review the evidence before editing the conclusion.';
+    rows.push({type: 'response_item', payload: {type: 'message', role: 'user', content: [{type: 'input_text', text}]}});
+    rows.push({type: 'event_msg', payload: {type: 'user_message', message: text, local_images: []}});
+  }
+  rows.push({type: 'response_item', payload: {type: 'message', role: 'assistant', content: [{type: 'output_text', text: 'I will check the evidence first.'}]}});
+  rows.push({type: 'event_msg', payload: {type: 'task_complete', last_agent_message: 'I will check the evidence first.'}});
+  return rows.map(row => JSON.stringify({timestamp, ...(row as object)}) + '\n').join('');
+}
+
+function environment(work: string): Record<string, string> {
+  const home = join(work, 'home');
+  return {
+    ...process.env as Record<string, string>,
+    HOME: home,
+    CAPSULE_HOME: join(home, '.capsule'),
+    CODEX_HOME: join(home, '.codex'),
+    PI_CODING_AGENT_DIR: join(home, '.pi', 'agent'),
+    DSH_HOME: join(home, '.dsh'),
+    CLAUDE_CONFIG_DIR: join(home, '.claude'),
+    TMPDIR: work,
+  };
+}
+
+function invoke(env: Record<string, string>, cwd: string, ...args: string[]) {
+  return spawnSync(process.execPath, [cli, ...args], {cwd, env, encoding: 'utf8'});
+}
+
+function output(env: Record<string, string>, cwd: string, ...args: string[]) {
+  const child = invoke(env, cwd, ...args);
+  if (child.status !== 0) throw new Error(child.stderr || child.stdout);
+  return JSON.parse(child.stdout);
+}
+
+function fixture(): {work: string; env: Record<string, string>; project: string; state: string; other: string} {
+  const work = realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'capsule-cli-')));
+  const home = join(work, 'home');
+  mkdirSync(home, {recursive: true});
+  const env = environment(work);
+  const setup = spawnSync(process.execPath, [quickstart, work], {env, encoding: 'utf8'});
+  if (setup.status !== 0) throw new Error(setup.stderr);
+  const project = join(work, 'project');
+  const state = join(home, '.codex', 'sessions', '2025', '01', '01');
+  mkdirSync(state, {recursive: true});
+  const other = join(work, 'other-project');
+  mkdirSync(other, {recursive: true});
+  return {work, env, project, state, other};
+}
+
+function writeSession(state: string, name: string, rows: string, ageMs: number): string {
+  const path = join(state, name);
+  writeFileSync(path, rows);
+  const when = new Date(Date.now() - ageMs);
+  utimesSync(path, when, when);
+  return path;
+}
+
+test('sessions defaults to current-project main sessions and filters helper or empty conversations', () => {
+  const f = fixture();
+  try {
+    const main = writeSession(f.state, 'rollout-main.jsonl', codexRows({id: '11111111-1111-1111-1111-111111111111', cwd: f.project, user: 'Main evidence review'}), 0);
+    writeSession(f.state, 'rollout-subagent.jsonl', codexRows({
+      id: '22222222-2222-2222-2222-222222222222', cwd: f.project, threadSource: 'subagent',
+      source: {subagent: {thread_spawn: {parent_thread_id: '11111111', depth: 1}}}, user: 'Subagent work',
+    }), 1000);
+    writeSession(f.state, 'rollout-guardian.jsonl', codexRows({
+      id: '33333333-3333-3333-3333-333333333333', cwd: f.project, threadSource: 'guardian_review',
+      source: {subagent: {other: 'guardian'}}, user: 'Guardian review',
+    }), 2000);
+    writeSession(f.state, 'rollout-empty.jsonl', codexRows({
+      id: '44444444-4444-4444-4444-444444444444', cwd: f.project, assistantOnly: true,
+    }), 3000);
+    writeSession(f.state, 'rollout-other.jsonl', codexRows({id: '55555555-5555-5555-5555-555555555555', cwd: f.other, user: 'Other project cleanup'}), 4000);
+
+    const listed = output(f.env, f.project, 'sessions', '--json');
+    expect(listed.total).toBe(1);
+    expect(listed.sessions).toHaveLength(1);
+    expect(listed.sessions[0]).toMatchObject({id: '11111111-1111-1111-1111-111111111111', status: 'ready', index: 1});
+    expect(listed.sessions[0].session).toBe(main);
+
+    const all = output(f.env, f.project, 'sessions', '-a', '--json');
+    expect(all.all).toBe(true);
+    expect(all.total).toBe(2);
+    expect(all.sessions.map((row: {id: string}) => row.id)).toEqual([
+      '11111111-1111-1111-1111-111111111111',
+      '55555555-5555-5555-5555-555555555555',
+    ]);
+
+    const grepped = output(f.env, f.project, 'sessions', '-a', '--grep', 'cleanup', '--json');
+    expect(grepped.total).toBe(1);
+    expect(grepped.sessions[0].id).toBe('55555555-5555-5555-5555-555555555555');
+
+    const byProject = output(f.env, f.project, 'sessions', '--project', 'other-project', '--json');
+    expect(byProject.total).toBe(1);
+    expect(byProject.sessions[0].id).toBe('55555555-5555-5555-5555-555555555555');
+
+    const text = invoke(f.env, f.project, 'sessions');
+    expect(text.status).toBe(0);
+    expect(text.stdout.split('\n')[0]).toContain('ID');
+    expect(text.stdout).toContain('1   111111');
+    expect(text.stdout).toContain('codex');
+    expect(text.stdout).toContain('Main evidence review');
+    expect(text.stdout).not.toContain('Guardian review');
+
+    const limited = output(f.env, f.project, 'sessions', '-a', '-n', '1', '--json');
+    expect(limited.limit).toBe(1);
+    expect(limited.sessions).toHaveLength(1);
+    expect(limited.total).toBe(2);
+
+    const internal = output(f.env, f.project, 'sessions', '--include-internal', '--json');
+    expect(internal.total).toBe(4);
+    expect(internal.includeInternal).toBe(true);
+
+    const alias = output(f.env, f.project, 'sessions', '--projects', 'other-project', '--json');
+    expect(alias.total).toBe(1);
+  } finally { rmSync(f.work, {recursive: true, force: true}); }
+}, 30_000);
+
+test('commit, images, save, load and open form the documented handoff loop', () => {
+  const f = fixture();
+  try {
+    const source = writeSession(f.state, 'rollout-main.jsonl', codexRows({id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', cwd: f.project}), 0);
+    const before = readFileSync(source);
+    expect(invoke(f.env, f.project, 'sessions').status).toBe(0);
+
+    const committed = output(f.env, f.project, 'commit', '1', 'feature', '--json');
+    expect(committed.name).toBe('feature');
+    expect(committed.image).toMatch(/^[a-f0-9]{64}$/);
+    expect(readFileSync(source)).toEqual(before);
+
+    const images = output(f.env, f.project, 'images', '--json');
+    expect(images.images).toHaveLength(1);
+    expect(images.images[0]).toMatchObject({name: 'feature', image: committed.image, harness: 'codex'});
+    expect(images.images[0].size).toBeGreaterThan(0);
+
+    const archive = join(f.work, 'feature.capsule');
+    const exported = output(f.env, f.project, 'save', 'feature', '-o', archive, '--json');
+    expect(exported.archive).toBe(archive);
+    expect(existsSync(archive)).toBe(true);
+    expect(statSync(archive).size).toBeGreaterThan(0);
+
+    const imported = output(f.env, f.project, 'load', archive, '--ref', 'imported', '--json');
+    expect(imported.image).toBe(committed.image);
+    const importedOption = output(f.env, f.project, 'load', '-i', archive, '--ref', 'imported-option', '--json');
+    expect(importedOption.image).toBe(committed.image);
+    expect(output(f.env, f.project, 'images', '--json').images.map((row: {name: string}) => row.name).sort())
+      .toEqual(['feature', 'imported', 'imported-option']);
+
+    const opened = output(f.env, f.project, 'open', 'imported', '--to', 'codex', '--json');
+    expect(opened.harness).toBe('codex');
+    expect(opened.workspace).toBe(f.project);
+    expect(existsSync(opened.session)).toBe(true);
+    // open also accepts a .capsule file directly by importing it first.
+    const openedArchive = output(f.env, f.project, 'open', archive, '--to', 'codex', '--json');
+    expect(openedArchive.harness).toBe('codex');
+    expect(existsSync(openedArchive.session)).toBe(true);
+    expect(readFileSync(source)).toEqual(before);
+  } finally { rmSync(f.work, {recursive: true, force: true}); }
+}, 30_000);
+
+test('move and mv capture a live session and restore it directly in another client', () => {
+  const f = fixture();
+  try {
+    writeSession(f.state, 'rollout-main.jsonl', codexRows({id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', cwd: f.project}), 0);
+    expect(invoke(f.env, f.project, 'sessions').status).toBe(0);
+    const moved = output(f.env, f.project, 'move', '1', '--to', 'pi', '--json');
+    expect(moved.restored.harness).toBe('pi');
+    expect(moved.restored.workspace).toBe(f.project);
+    expect(existsSync(moved.restored.session)).toBe(true);
+    expect(invoke(f.env, f.project, 'sessions').status).toBe(0);
+    const again = output(f.env, f.project, 'mv', '1', '--to', 'claude', '--json');
+    expect(again.restored.harness).toBe('claude');
+    expect(existsSync(again.restored.session)).toBe(true);
+  } finally { rmSync(f.work, {recursive: true, force: true}); }
+}, 30_000);
+
+test('push and pull route local directories and HTTP registries to the same image', async () => {
+  const f = fixture();
+  let server: ReturnType<typeof spawn> | undefined;
+  try {
+    writeSession(f.state, 'rollout-main.jsonl', codexRows({id: 'cccccccc-cccc-cccc-cccc-cccccccccccc', cwd: f.project}), 0);
+    expect(invoke(f.env, f.project, 'sessions').status).toBe(0);
+    const committed = output(f.env, f.project, 'commit', '1', 'feature', '--json');
+
+    const peer = join(f.work, 'peer-store');
+    const pushed = output(f.env, f.project, 'push', 'feature', '--to', peer, '--json');
+    expect(pushed.image).toBe(committed.image);
+    expect(output(f.env, f.project, 'images', '--store', peer, '--json').images[0]).toMatchObject({name: 'feature', image: committed.image});
+
+    const pulled = output(f.env, f.project, 'pull', 'feature', '--from', peer, '--ref', 'from-path', '--json');
+    expect(pulled.image).toBe(committed.image);
+    expect(output(f.env, f.project, 'images', '--json').images.map((row: {name: string}) => row.name)).toContain('from-path');
+
+    let resolveUrl!: (url: string) => void;
+    const urlReady = new Promise<string>(resolve => { resolveUrl = resolve; });
+    const serverEnv = {...f.env, CAPSULE_REGISTRY_WRITE_TOKEN: 'test-write'};
+    const clientEnv = {...f.env, CAPSULE_REGISTRY_TOKEN: 'test-write'};
+    server = spawn(process.execPath, [cli, 'serve', '--port', '0'], {cwd: f.project, env: serverEnv, stdio: ['ignore', 'pipe', 'pipe']});
+    let buffer = '';
+    server.stdout!.on('data', chunk => {
+      buffer += chunk.toString();
+      const line = buffer.split('\n')[0];
+      if (line.trim()) {
+        try { resolveUrl(JSON.parse(line).url); } catch {}
+      }
+    });
+    const url = await urlReady;
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    const remote = output(clientEnv, f.project, 'push', 'feature', '--to', url, '--json');
+    expect(remote.image).toBe(committed.image);
+    const fromHttp = output(clientEnv, f.project, 'pull', 'feature', '--from', url, '--ref', 'from-http', '--json');
+    expect(fromHttp.image).toBe(committed.image);
+    expect(output(f.env, f.project, 'images', '--json').images.map((row: {name: string}) => row.name)).toContain('from-http');
+  } finally {
+    server?.kill('SIGTERM');
+    rmSync(f.work, {recursive: true, force: true});
+  }
+}, 30_000);
+
+test('three help layers stay concise, grouped and command-specific', () => {
+  const f = fixture();
+  try {
+    const expectedMain = `Usage: cap <command> [options]
+
+Core workflow:
+  setup                                Configure installed coding agents and check status
+  sessions [-a] [--harness <id>]       List active sessions in this project (or all with -a)
+           [--project <name>] [--grep <text>]
+  images                               List saved capsule images
+  commit [1|id] <name>                 Snapshot a live session into an image
+  open <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
+  save <name> -o <file.capsule>        Export an existing image to a .capsule file
+  load <file.capsule>                  Import a .capsule file as an image
+  move, mv [1|id] --to <id>            Move a live session directly to another agent
+
+Remote & transfer:
+  push <name> --to <target>            Push an image to an HTTP registry, SSH host, or path
+  pull <name> --from <source>          Pull an image from an HTTP registry, SSH host, or path
+  serve                                Run a local Capsule HTTP registry server
+
+Examples:
+  cap sessions --harness codex
+  cap mv 1 --to dsh
+  cap commit 1 fix-login && cap save fix-login -o fix-login.capsule
+  cap open fix-login.capsule --to pi
+  cap push fix-login --to ssh://workstation/srv/capsules
+
+Run "cap --help --all" for inspect, share, and maintenance commands.`;
+    const main = spawnSync(process.execPath, [cli, '--help'], {cwd: f.project, env: f.env, encoding: 'utf8'});
+    expect(main.status).toBe(0);
+    expect(main.stdout.trimEnd()).toBe(expectedMain);
+    expect(main.stdout.split('\n').length).toBeLessThanOrEqual(35);
+    expect(main.stdout).toContain('Core workflow:');
+    expect(main.stdout).toContain('Remote & transfer:');
+    expect(main.stdout).not.toMatch(/\bstore\b/i);
+    expect(main.stdout.match(/^  cap /gm)).toHaveLength(5);
+    expect(main.stdout).toContain('Run "cap --help --all" for inspect, share, and maintenance commands.');
+
+    const all = spawnSync(process.execPath, [cli, '--help', '--all'], {cwd: f.project, env: f.env, encoding: 'utf8'});
+    expect(all.status).toBe(0);
+    for (const group of ['Core workflow:', 'Remote & transfer:', 'Inspect & share:', 'Maintenance & diagnostics:']) {
+      expect(all.stdout).toContain(group);
+    }
+
+    for (const command of ['setup','sessions','images','commit','open','save','load','move','push','pull','serve']) {
+      const help = spawnSync(process.execPath, [cli, command, '--help'], {cwd: f.project, env: f.env, encoding: 'utf8'});
+      expect(help.status, command).toBe(0);
+      expect(help.stdout).toContain('Usage:');
+      expect(help.stdout).toContain('Options:');
+    }
+  } finally { rmSync(f.work, {recursive: true, force: true}); }
+}, 30_000);

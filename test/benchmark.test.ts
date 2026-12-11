@@ -66,7 +66,7 @@ test('Pi native reasoning replay metadata reaches the DSH adapter envelope witho
 
 test('Capsule primary and short script entrypoints expose the same CLI', () => {
   const run = (name: string) => execFileSync(process.execPath, ['run', name, '--help'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  expect(run('capsule')).toContain('Capsule — deterministic session capsules');
+  expect(run('capsule')).toContain('Usage: cap <command> [options]');
   expect(run('capsule')).toBe(run('cap'));
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   expect(Object.keys(manifest.bin)).toEqual(['capsule', 'cap']);

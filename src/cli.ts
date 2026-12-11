@@ -9,8 +9,11 @@ import {desktopRestore} from './desktop-restore.ts';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { resolveWorkspace, discoverSessions, sessionList, pickDiscovered, selectDiscovered, assertSessionUnchanged } from './session-discovery.ts';
+import { resolveWorkspace, discoverSessions, sessionList, pickDiscovered, selectDiscovered, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
+import {mainHelp,allHelp,commandHelp} from './cli-help.ts';
+import {filterSessions,isMainSession,sessionsText} from './cli-sessions.ts';
+import {listStoredImages,imagesText} from './cli-images.ts';
 import {rememberCliRecent,cliRecentSelection} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
 import { doctor } from './doctor.ts';
@@ -36,69 +39,20 @@ import type {WorkspaceMode} from './workspace-mode.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
 
-const help = `Capsule — deterministic session capsules for stateful AI agents
-
-capsule doctor [--store DIR] [--json]
-capsule sessions [--json] [--workspace DIR] [--harness ${registeredHarnesses.join('|')}]
-capsule recent [--json]
-capsule grab NUMBER|PROJECT|FILE.capsule --to HARNESS [--pick ID]
-capsule setup [--skills] [--dsh-desktop] [--pi] [--antigravity] [--json]
-capsule pack [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--workspace DIR] [--session FILE] [--runtime SOURCE] [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
-capsule open [IMAGE|FILE.capsule] [--here | --in-place | --isolated-state] [--json] [--to ${restorableHarnesses.join('|')}] [--target ${restorableHarnesses.join('|')}] [--into DIR] [--attach PROJECT] [--on-conflict fail|backup|skip-workspace] [--store DIR] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
-capsule open IMAGE|FILE.capsule --to antigravity --attach PROJECT [--into SIDECAR] [--on-conflict fail|backup]
-capsule switch [IMAGE] --to ${restorableHarnesses.join('|')} [--here | --into DIR]
-capsule eject [IMAGE] [--isolated-state] [--json] --to ${restorableHarnesses.join('|')} [--into DIR] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--store DIR] [--target-tools NAMES] [--no-tool-rewrite]
-capsule eject IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target ${restorableHarnesses.join('|')}] [--ref NAME] [--expected SHA|absent] [--target-tools NAMES] [--no-tool-rewrite]
-capsule save [NAME] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE] [--harness ${registeredHarnesses.join('|')}] [--pick [NUMBER|ID-PREFIX] | --strict-single] [--verify-all | --no-stat-cache] [--include-ephemeral] [--strict-symlinks]
-capsule load IMAGE [--to ${restorableHarnesses.join('|')}] [--into DIR]
-capsule migrate [IMAGE] --to ${restorableHarnesses.join('|')} [--into DIR]
-capsule plan [--workspace DIR] [--resources DIR] [--large-file-bytes N] [--estimate-cas] [--verify-all | --no-stat-cache] [--store DIR] [--include-ephemeral] [--strict-symlinks]
-capsule save --harness ${registeredHarnesses.join('|')} [--runtime SOURCE] --session FILE --workspace DIR --store DIR [--resources DIR] [--ref NAME] [--parent IMAGE] [--view FILE] [--leaf ID] [--workspace-mode full|skeleton|none] [--include PATH ...] [--include-ephemeral] [--strict-symlinks]
-capsule load IMAGE --store DIR --into DIR [--target ${restorableHarnesses.join('|')}] [--target-tools NAMES] [--no-tool-rewrite]
-capsule fork IMAGE [--store DIR] [--ref NAME]
-capsule serve [--store DIR] [--host 127.0.0.1] [--port 8787]
-capsule push IMAGE [--store DIR] --to HTTP_URL [--ref NAME] [--expected SHA|absent] [--public] [--deny-terms FILE]
-capsule pull IMAGE --from HTTP_URL [--store DIR] [--ref NAME] [--expected SHA|absent]
-capsule clone IMAGE --from HTTP_URL [--store DIR] --into DIR [--to ${restorableHarnesses.join('|')}] [--target ${restorableHarnesses.join('|')}] [--ref NAME]
-capsule bundle create IMAGE [--store DIR] -o FILE.capsule [--base IMAGE] [--public] [--deny-terms FILE]
-capsule bundle unbundle FILE.capsule [--store DIR] [--ref NAME] [--expected SHA|absent]
-capsule sync [IMAGE] [--store DIR] (--to STORE_OR_SSH_URI | --from SSH_URI) [--ref NAME] [--expected SHA|absent] [--verify-all | --no-stat-cache]
-capsule migrate IMAGE --store DIR (--to STORE_OR_SSH_URI | --from SSH_URI) --into TARGET_DIR [--target ${restorableHarnesses.join('|')}]
-capsule sync --harness ${registeredHarnesses.join('|')} [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE [--resources DIR] [--ref NAME] [--watch] [--interval MS]
-capsule migrate --harness ${registeredHarnesses.join('|')} [--runtime SOURCE] --session FILE --workspace DIR --store DIR --to STORE --into DIR [--target ${restorableHarnesses.join('|')}]
-capsule distill IMAGE [--store DIR] [--ref NAME] [--workspace-mode skeleton|none|full] [--include PATH ...] [--leaf ID] [--turns 1,3-5] [--max-tool-output-bytes N] [-o FILE.capsule] [--base IMAGE] [--public] [--deny-terms FILE]
-capsule load IMAGE [--store DIR] --attach PROJECT [--into SIDECAR] [--to ${restorableHarnesses.join('|')}] [--target ${restorableHarnesses.join('|')}] [--on-conflict fail|backup|skip-workspace]
-capsule inspect IMAGE|FILE.capsule|FILE.agb [--store DIR]
-capsule diff LEFT RIGHT [--store DIR]
-capsule audit-share IMAGE|FILE.capsule|FILE.agb [--store DIR] [--deny-terms FILE]
-capsule preflight-external IMAGE [--store DIR] --bindings FILE
-capsule store gc [--store DIR] [--prune-incoming] [--dry-run]
-capsule rebuild --recovery FILE --sandbox
-capsule store fsck [--store DIR]
-capsule store unlock NAME [--store DIR] [--force-unknown]
-
-Run cap or capsule to start.
-Portable archives use .capsule (CAPSULE1 magic) and seamlessly read legacy .agb (AGB1) bundles.
-Registry credentials use CAPSULE_REGISTRY_TOKEN on clients and CAPSULE_REGISTRY_READ_TOKEN / CAPSULE_REGISTRY_WRITE_TOKEN on the server.
-Capture, transfer and restore run without model calls.
-By default pack/save selects the most recent completed session for the project. Use --pick in a terminal, or --pick NUMBER|ID-PREFIX from cap sessions.
-For a pack or eject from inside Codex, Claude or Antigravity, --allow-active-caller-turn seals the previous completed turn.
-Select the source with --harness. Its native shell supplies the session ID, or pass --caller-id SESSION_ID.
-The default store is under CAPSULE_HOME (usually ~/.capsule/store). Named restores use new private directories.
-SOURCE overrides the bundled reader with an upstream source checkout. open/load writes recovery.json with the native resume path.
-`;
-
 let jsonErrors = process.argv.slice(2).includes('--json');
 try {
   if (process.versions.bun) {
     const [major, minor] = process.versions.bun.split('.').map(Number);
     if (major < 1 || (major === 1 && minor < 4)) throw new Error('Capsule requires Bun >=1.4');
   }
-  const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'} };
+  const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'}, all:{type:'boolean',short:'a'} };
   for(const key of ['skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true};
   options.output = {type:'string',short:'o'};
-  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id']) {
+  options.input = {type:'string',short:'i'};
+  options.limit = {type:'string',short:'n'};
+  options['include-internal'] = {type:'boolean'};
+  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'workspace', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','project','projects','grep']) {
     options[key] = { type: 'string' };
   }
   options.json={type:'boolean'};
@@ -112,8 +66,11 @@ try {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options });
   jsonErrors = Boolean(values.json);
   const [verb, argument] = positionals;
-  const command = verb==='switch'?'eject':verb;
-  if (values.help) { console.log(help); process.exit(0); }
+  const command = verb==='switch'?'eject':verb==='mv'?'move':verb;
+  if (values.help) {
+    console.log(verb === undefined ? (values.all ? allHelp : mainHelp) : commandHelp(command));
+    process.exit(0);
+  }
   if (!command) {
     const card = welcome();
     console.log(values.json ? JSON.stringify(card) : welcomeText(card));
@@ -137,7 +94,7 @@ try {
     (optional('to') ?? optional('target'))==='antigravity';
   if(workspaceHandoff && (values['isolated-state'] || values['no-tool-rewrite'] || values['target-tools'] || optional('on-conflict')==='skip-workspace'))
     throw new Error('Antigravity workspace handoff installs skills and rules. Use --on-conflict fail or backup.');
-  if(!workspaceHandoff && ['open','load','grab','clone','eject','migrate'].includes(command)){
+  if(!workspaceHandoff && ['open','load','grab','clone','eject','migrate','move'].includes(command)){
     const target=optional('target');
     if(target)requireReceiver(target);
     const to=optional('to');
@@ -172,14 +129,27 @@ try {
     process.exit(0);
   }
   if (command === 'sessions') {
-    const workspace = project();
-    let unattributed=0;
-    const candidates=await discoverSessions(workspace,{harness:harness('harness'),includeSkipped:true,onUnattributed:()=>unattributed++});
-    if(values.json)console.log(JSON.stringify({workspace,unattributed,sessions:candidates.map((row,index)=>({...row,index:index+1,status:row.skipped?'skipped':'ready'}))},null,2));
-    else {
-      console.log(sessionList(candidates));
-      if(unattributed)console.log('Skipped '+unattributed+' unreadable session file(s) with no identifiable workspace.');
-    }
+    if (argument) throw new Error('Usage: cap sessions [-a] [--harness <id>] [--project <name|dir>] [--grep <text>] [-n <count>] [--include-internal]');
+    const harnessFilter=harness('harness');
+    const projectFilter=optional('project') ?? optional('projects');
+    const crossProject=!!values.all || projectFilter!==undefined;
+    const workspace=crossProject?undefined:project();
+    const limit=optional('limit')===undefined?(crossProject?20:10):Number(optional('limit'));
+    if(!Number.isInteger(limit)||limit<1)throw new Error('-n count must be a positive integer');
+    // Scan newest files first and stop after a bounded number of valid rows.
+    // This keeps a large native history directory responsive.
+    const scanCap=500;
+    const candidates=await recentSessions(undefined,scanCap,
+      crossProject?(harnessFilter?{harness:harnessFilter}:undefined):{workspace:workspace!,...(harnessFilter?{harness:harnessFilter}:{})});
+    const scanLimited=candidates.length===scanCap;
+    const includeInternal=!!values['include-internal'];
+    const rows=filterSessions(candidates,{project:projectFilter,grep:optional('grep')},includeInternal);
+    const shown=rows.slice(0,limit);
+    rememberCliRecent(shown);
+    const truncated=rows.length>shown.length||scanLimited;
+    if(values.json)console.log(JSON.stringify({workspace,all:crossProject,limit,includeInternal,total:rows.length,truncated,scanLimited,
+      sessions:shown.map((row,index)=>({...row,index:index+1,status:'ready'}))},null,2));
+    else console.log(sessionsText(shown,{all:crossProject,total:rows.length,truncated,scanLimited}));
     process.exit(0);
   }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
@@ -189,7 +159,7 @@ try {
   if(values.public && !['push','pack','save','distill'].includes(command) && !(command==='bundle' && argument==='create'))throw new Error('--public applies to push, pack, distill or bundle create');
   if(optional('deny-terms')&&!values.public&&command!=='audit-share'&&command!=='hub')throw new Error('--deny-terms requires audit-share or --public');
   const forceScan = values['verify-all'] || values['no-stat-cache'];
-  if (forceScan && !(['save','pack'].includes(command) || command === 'plan' && values['estimate-cas']
+  if (forceScan && !(['save','pack','commit'].includes(command) || command === 'plan' && values['estimate-cas']
     || ['sync','migrate','eject'].includes(command) && !argument && !values.from)) {
     throw new Error('--verify-all and --no-stat-cache apply to capture or plan --estimate-cas');
   }
@@ -223,6 +193,12 @@ try {
   }
   const storePath = storeDirectory(optional('store'));
   const store = new Store(storePath);
+  if (command === 'images') {
+    if (argument) throw new Error('Usage: cap images [--store <DIR>] [--json]');
+    const rows = listStoredImages(store);
+    console.log(values.json ? JSON.stringify({images: rows}, null, 2) : imagesText(rows));
+    process.exit(0);
+  }
   if(command==='grab'){
     const target=harness('to');
     if(!argument || !target || positionals.length!==2 || (values.pick && !selector) || values['strict-single'])throw new Error('Usage: cap grab PROJECT|FILE.capsule --to HARNESS [--pick ID]');
@@ -286,6 +262,42 @@ try {
       workspace, resources:optional('resources'), ref, parent:optional('parent'), view:optional('view'), leaf:optional('leaf'),
     };
   };
+  // Resolve the compact session selector used by sessions/commit/move. A
+  // number refers to the list printed by `cap sessions` in this terminal; an
+  // ID prefix is resolved against the current project (including worktrees).
+  const resolveSession = async (selectorArg?: string): Promise<DiscoveredSession> => {
+    if (selectorArg !== undefined && /^[1-9]\d*$/.test(selectorArg)) return cliRecentSelection(Number(selectorArg));
+    const workspace = project();
+    const rows = (await discoverSessions(workspace, {harness: harness('harness'), includeSkipped: false}))
+      .filter(isMainSession);
+    if (selectorArg === undefined) return selectDiscovered(rows, false);
+    const matches = rows.filter(row => row.id.startsWith(selectorArg));
+    if (matches.length !== 1) throw new Error(matches.length ? 'Ambiguous session ID prefix' : 'No session matches selection');
+    return matches[0];
+  };
+  const optionsFor = (selected: DiscoveredSession, ref?: string): SaveOptions => {
+    const workspace = selected.workspace;
+    const workspaceAlias = selected.association !== 'runtime_workspace_roots' && selected.nativeCwd !== workspace
+      ? selected.nativeCwd : undefined;
+    if (ref !== undefined) assertDistributionRef(ref);
+    return {
+      ...capturePolicy, harness: selected.harness, verifySelection: () => assertSessionUnchanged(selected),
+      workspaceAlias, statCache, workspaceMode: mode, include, runtime: optional('runtime'), session: selected.session,
+      workspace, resources: optional('resources'), parent: optional('parent'), view: optional('view'), leaf: optional('leaf'),
+      ...(ref !== undefined ? {ref} : {}),
+    };
+  };
+  const commitOptions = async (selectorArg: string | undefined, ref: string): Promise<SaveOptions> => {
+    assertDistributionRef(ref);
+    if (optional('session') !== undefined) {
+      const selectedHarness = harness('harness');
+      if (!selectedHarness) throw new Error('Pass --harness when supplying an explicit --session');
+      return {...capturePolicy, harness: selectedHarness, statCache, workspaceMode: mode, include, runtime: optional('runtime'),
+        session: resolve(required('session')), workspace: project(), resources: optional('resources'), ref,
+        parent: optional('parent'), view: optional('view'), leaf: optional('leaf')};
+    }
+    return optionsFor(await resolveSession(selectorArg), ref);
+  };
   const hasStoredRef = (value: string) => Boolean(value) && value !== '.' && value !== '..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value) !== null;
   const here=!!(values.here||values['in-place']);
   if(here && (values.into||values.attach||values['isolated-state']))throw new Error('--here needs a live in-place restore');
@@ -313,26 +325,55 @@ try {
       result = server.counters;
       break;
     }
-    case 'push': result = await pushRegistry(store,image(),required('to'),distributionRef(),{token,expected,...shareOptions}); break;
+    case 'push': {
+      const target=required('to');
+      if(/^https?:\/\//.test(target)){
+        result=await pushRegistry(store,image(),target,distributionRef(),{token,expected,...shareOptions});
+        break;
+      }
+      if(shareOptions.public||shareOptions.denyTerms)throw new Error('--public and --deny-terms apply to HTTP registry pushes');
+      const ref=optional('ref') ?? (/^[a-f0-9]{64}$/.test(image())?undefined:image());
+      if(target.startsWith('ssh://')){
+        result=await syncSSH(store,target,image(),{ref,expected});
+        break;
+      }
+      if(expected!==undefined&&ref===undefined)throw new Error('--expected requires --ref');
+      const destination=new Store(resolve(target));
+      if(expected!==undefined&&destination.readRef(ref!)!==expected)throw new Error('Ref changed concurrently');
+      result=sync(store,destination,image(),ref);
+      break;
+    }
     case 'hub': {
       if(argument!=='build') throw new Error('Use hub build [REF ...] --out DIRECTORY');
       result = await buildHub(store,required('out'),positionals.slice(2),shareOptions.denyTerms);
       break;
     }
-    case 'pull':
+    case 'pull': {
+      const source=required('from');
+      const ref=optional('ref') ?? (/^[a-f0-9]{64}$/.test(image())?undefined:image());
+      if(/^https?:\/\//.test(source)){
+        result=await pullRegistry(store,image(),source,distributionRef(),{token,expected});
+      }else if(source.startsWith('ssh://')){
+        result=await pullSSH(store,source,image(),{ref,expected});
+      }else{
+        if(expected!==undefined&&ref===undefined)throw new Error('--expected requires --ref');
+        const from=new Store(resolve(source));
+        if(expected!==undefined&&store.readRef(ref!)!==expected)throw new Error('Ref changed concurrently');
+        result=sync(from,store,image(),ref);
+      }
+      break;
+    }
     case 'clone': {
       if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
-      const into = command === 'clone' ? (optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : required('into'))) : undefined;
+      const into = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : required('into'));
       const target = harness('to') ?? harness('target');
       if (into && existsSync(into)) throw new Error('Destination already exists');
       const isStatic = /^https?:\/\//.test(image());
       if (isStatic && values.from) throw new Error('The archive URL already specifies the origin');
       const received = isStatic ? await pullHub(store,image(),optional('ref'),expected)
         : await pullRegistry(store,image(),required('from'),distributionRef(),{token,expected});
-      if (into) {
-        const restored = load(store,received.image,into,target,loadOptions);
-        result = {...received,restored,resume:resumeCommand(restored,restored.image,store.root)};
-      } else result = received;
+      const restored = load(store,received.image,into,target,loadOptions);
+      result = {...received,restored,resume:resumeCommand(restored,restored.image,store.root)};
       break;
     }
     case 'bundle': {
@@ -350,9 +391,44 @@ try {
       else throw new Error('Use store fsck, store gc or store unlock');
       break;
     }
+    case 'commit': {
+      if (positionals.length > 3) throw new Error('Usage: cap commit [1|id] <name>');
+      const name = positionals[2] ?? argument;
+      if (!name) throw new Error('Usage: cap commit [1|id] <name>');
+      const selectorArg = positionals[2] !== undefined ? argument : undefined;
+      const options = await commitOptions(selectorArg, name);
+      const saved = save(store, options);
+      result = {name, ref: name, ...saved,
+        source: {harness: options.harness, version: store.image(saved.image).harnessVersion,
+          session: options.session, workspace: options.workspace},
+        openCommand: 'cap open ' + shellWord(name),
+        loadCommand: 'capsule open ' + shellWord(name)};
+      break;
+    }
+    case 'move': {
+      const target = harness('to');
+      if (!target) throw new Error('Usage: cap move [1|id] --to <id>');
+      if (positionals.length > 2) throw new Error('Usage: cap move [1|id] --to <id>');
+      const selected = await resolveSession(argument);
+      const saved = save(store, optionsFor(selected));
+      const restored = await restore(saved.image, target, restoreDestination(saved.image), selected.workspace);
+      result = {image: saved.image, restored, resume: resumeCommand(restored, restored.image, store.root)};
+      break;
+    }
     case 'pack':
     case 'save': {
-      const output = optional('output');
+      const output = optional('output') ?? optional('out');
+      if (command === 'save') {
+        if (!argument) throw new Error('Usage: cap save <name> -o <file.capsule>');
+        if (!output) throw new Error('Missing -o/--out for cap save');
+        if (!hasStoredRef(argument) && !(/^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument))))
+          throw new Error('Image not found: ' + argument + '. Use cap commit first.');
+        const archive = resolve(output);
+        const bundle = await createBundle(store, argument, archive, optional('base'), shareOptions);
+        result = {name: argument, ref: argument, image: store.resolve(argument), archive, bundle,
+          openCommand: 'cap open ' + shellWord(output)};
+        break;
+      }
       if (command === 'pack' && !selfCapture && output && argument && !values.pick && !values['strict-single'] && !optional('session') && !optional('harness')) {
         const stored = Boolean(hasStoredRef(argument) || (/^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument))));
         let hasLiveSession = false;
@@ -387,8 +463,19 @@ try {
       } else result = distilled;
       break;
     }
-    case 'open':
     case 'load': {
+      const input = optional('input') ?? argument;
+      if (!input) throw new Error('Usage: cap load <file.capsule>');
+      if (values.to || values.target || values.into || values.attach || values['isolated-state'])
+        throw new Error('cap load imports only; use cap open to restore an image');
+      if (optional('input') && argument && resolve(argument) !== resolve(optional('input')!)) throw new Error('Conflicting load inputs');
+      const archive = resolve(input);
+      if (!existsSync(archive)) throw new Error('Archive not found: ' + archive + '. Use cap open to continue an image.');
+      const imported = await unbundle(store, archive, {ref: optional('ref'), expected});
+      result = {...imported, archive};
+      break;
+    }
+    case 'open': {
       if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
       const selectedTarget = harness('to') ?? harness('target');
       const openImage=async(id:string,destination:string)=>{
@@ -533,13 +620,26 @@ try {
     case 'preflight-external': result=await preflightExternal(store,image(),required('bindings'));break;
     default: throw new Error(`Unknown command ${command}`);
   }
-  if(process.stdout.isTTY&&!values.json&&['pack','open','load','eject'].includes(command)){
-    const output=result as {ref?:string;image:string;report?:{skippedExternalSymlinks?:string[]};source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
+  if(process.stdout.isTTY&&!values.json&&['pack','save','open','load','eject','commit','move'].includes(command)){
+    const output=result as {name?:string;ref?:string;image:string;report?:{skippedExternalSymlinks?:string[]};source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
     if(workspaceHandoff){
       const workspace=result as ReturnType<typeof attachAntigravityWorkspace>;
       console.log('✓ Attached Antigravity workspace resources in '+workspace.workspace);
       console.log('  Receipt  '+workspace.directory+'/recovery.json');
       console.log('→ '+workspace.resume);
+    }else if(command==='commit'){
+      const name=output.name??output.ref??output.image;
+      console.log('✓ Committed '+name+'  '+output.image.slice(0,12));
+      console.log('→ Continue with cap open '+shellWord(name)+' --to <harness>');
+    }else if(command==='save'){
+      const name=output.name??output.ref??output.image;
+      console.log('✓ '+(output.name?'Exported ':'Saved ')+name);
+      if(output.archive)console.log('  '+output.archive);
+      console.log('→ Continue with cap open '+shellWord(name)+' --to <harness>');
+    }else if(command==='load'&&output.archive){
+      console.log('✓ Imported '+output.archive);
+      console.log('  Image  '+(output.ref??output.image.slice(0,12)));
+      console.log('→ Continue with cap open '+shellWord(output.ref??output.image)+' --to <harness>');
     }else if(command==='pack'){
       console.log('✓ Packed capsule  '+(output.ref??output.image));
       if(output.source)console.log('  '+output.source.harness+' '+(output.source.version??'')+' · '+output.source.workspace);

@@ -20,6 +20,8 @@ export interface DiscoveredSession {
   skipped?: string;
   updatedAtMs?: number;
   association?: 'cwd' | 'worktree' | 'runtime_workspace_roots';
+  /** Sessions a host explicitly marks as a subagent or sidebar helper. */
+  kind?: 'subagent' | 'sidebar';
 }
 
 interface DiscoveryOptions {
@@ -108,11 +110,11 @@ function remember(row:DiscoveredSession,seen:Set<string>){
 
 /** Read newest candidates first and stop decoding histories when the chat list is full. */
 export async function recentSessions(exclude?:{harness:Harness;id:string},limit=12,
-  scope?:{workspace:string;excludeHarness:Harness}):Promise<DiscoveredSession[]> {
-  const related=scope?worktreeRoots(scope.workspace):new Set<string>();
+  scope?:{workspace?:string;excludeHarness?:Harness;harness?:Harness}):Promise<DiscoveredSession[]> {
+  const related=scope?.workspace?worktreeRoots(scope.workspace):new Set<string>();
   const files:{harness:Harness;file:string;modified:number}[]=[];
   for(const harness of registeredHarnesses){
-    if(harness===scope?.excludeHarness)continue;
+    if(harness===scope?.excludeHarness || scope?.harness && harness!==scope.harness)continue;
     try {
       for (const file of nativeSessionFiles(harness, process.env, process.env.HOME ?? homedir())) {
         const info = statSync(file, {throwIfNoEntry: false});

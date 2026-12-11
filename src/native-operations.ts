@@ -6,6 +6,9 @@ import {existsSync,readdirSync} from 'node:fs';
 import {saveCaptureRecords, fork, load, type LoadOptions, type CaptureRecords} from './image.ts';
 import {recentSessions, type DiscoveredSession} from './session-discovery.ts';
 import {Store,sync} from './store.ts';
+import {unbundle} from './bundle.ts';
+import {pullRegistry,pushRegistry} from './registry.ts';
+import {pullSSH,syncSSH} from './ssh.ts';
 import {grab,exportChat} from './chat-pull.ts';
 import {rowsFromFile} from './session-io.ts';
 import {setupCapsule,setupText} from './host-setup.ts';
@@ -57,6 +60,22 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       return saveCaptureRecords(new Store(root),{...record,native:rowsFromFile(join(directory,'native')),messages:rowsFromFile(join(directory,'messages'))},options,bridge.verify);
     },
     export:(root:string,image:string,cwd:string,name?:string)=>exportChat(new Store(root),image,cwd,name),
+    import:(root:string,input:string,ref?:string,expected?:string|null)=>
+      unbundle(new Store(root),input,{ref,expected}),
+    push:(root:string,image:string,target:string,ref?:string)=>{
+      const store=new Store(root);
+      if(/^https?:\/\//.test(target))return pushRegistry(store,image,target,ref??(/^[a-f0-9]{64}$/.test(image)?'latest':image),
+        {token:process.env.CAPSULE_REGISTRY_TOKEN??process.env.AGENT_GO_REGISTRY_TOKEN});
+      if(target.startsWith('ssh://'))return syncSSH(store,target,image,{ref});
+      return sync(store,new Store(target),image,ref??(/^[a-f0-9]{64}$/.test(image)?undefined:image));
+    },
+    pull:(root:string,image:string,source:string,ref?:string)=>{
+      const store=new Store(root);
+      if(/^https?:\/\//.test(source))return pullRegistry(store,image,source,ref??(/^[a-f0-9]{64}$/.test(image)?'latest':image),
+        {token:process.env.CAPSULE_REGISTRY_TOKEN??process.env.AGENT_GO_REGISTRY_TOKEN});
+      if(source.startsWith('ssh://'))return pullSSH(store,source,image,{ref});
+      return sync(new Store(source),store,image,ref??(/^[a-f0-9]{64}$/.test(image)?undefined:image));
+    },
     workflow:(root:string,command:string,args:string[],values:Parameters<typeof runWorkflowCommand>[3],save:Parameters<typeof runWorkflowCommand>[4],cwd:string)=>
       runWorkflowCommand(new Store(root),command,args,values,save,value=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value)),
     fork:(root:string,image:string,ref?:string)=>{

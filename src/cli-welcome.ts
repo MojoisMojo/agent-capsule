@@ -25,8 +25,8 @@ export function welcomeText(card:ReturnType<typeof welcome>) {
     : card.scanComplete ? 'No completed conversation found here.' : 'Run cap sessions to finish searching this project.';
   return ['Agent Capsule', 'Detected: ' + (card.clients.join(' · ') || 'no local clients yet'), 'This project: ' + preview, '',
     '  cap setup            Connect your installed clients',
-    '  cap recent           List recent conversations',
-    '  cap grab 1 --to dsh  Open item 1 from cap recent in DeepSeek Harness',
-    '  cap eject --to codex Open the current conversation in Codex',
+    '  cap sessions         List recent conversations',
+    '  cap commit 1 work    Snapshot session 1 as image "work"',
+    '  cap open work --to dsh  Open image "work" in DeepSeek Harness',
     '  cap --help           All commands and options'].join('\n');
 }

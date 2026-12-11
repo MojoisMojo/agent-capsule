@@ -11,8 +11,9 @@ const {values} = parseArgs({options: {
   // Supply `npm pack --dry-run --json` output to inspect the exact payload
   // instead of the Git index. Generated lib/ files never enter the index.
   'package-json': {type: 'string'},
+  root: {type: 'string'},
 }});
-const root = resolve(import.meta.dir, '..');
+const root = values.root ? resolve(values.root) : resolve(import.meta.dir, '..');
 let files: Set<string>;
 if (values['package-json']) {
   const plan = JSON.parse(readFileSync(values['package-json'], 'utf8'))[0];

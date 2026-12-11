@@ -70,11 +70,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist
-          npm pack --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
+          mkdir -p dist "$RUNNER_TEMP/stage"
+          # pack-public stages npm's allowlist and pins README asset links to the
+          # source revision, because docs/ is intentionally absent from npm.
+          node scripts/pack-public.mjs --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/stage" > "$RUNNER_TEMP/pack.json"
           tarball=$(node -e 'const p=require(process.argv[1])[0]; process.stdout.write(p.filename)' "$RUNNER_TEMP/pack.json")
-          mv "$tarball" dist/
-          bun scripts/check-public-paths.ts --package-json "$RUNNER_TEMP/pack.json"
+          mv "$RUNNER_TEMP/stage/$tarball" dist/
+          bun scripts/check-public-paths.ts --package-json "$RUNNER_TEMP/pack.json" --root "$RUNNER_TEMP/stage"
           (cd dist && shasum -a 256 ./*.tgz > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
           cat dist/SHA256SUMS
 

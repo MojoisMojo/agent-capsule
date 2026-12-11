@@ -35,20 +35,16 @@ export const name = 'agent-capsule';
 export const inject = ['commands', 'sessions', 'sessionPersistence', 'agents', 'tools', 'systemPrompt', 'llm'];
 
 const HELP = `Capsule — carry your working conversation to another workspace.
-/cap recent · /cap grab <number | project | .capsule | URL> · /cap export [filename] · /cap eject --to <harness> · /cap setup
-/cap plan [--resources directory] [--estimate-cas]
-/cap pack [ref] [--resources directory]
-/cap open <ref-or-image> <new-directory>
+Core: /cap setup · /cap sessions · /cap images · /cap commit <ref> · /cap open <ref|file|url> · /cap save <ref> [file] · /cap load <file.capsule> · /cap move --to <harness>
+Transfer: /cap push <name> <target> · /cap pull <name> <source>
+Inspect: /cap inspect|diff|distill|audit-share|fork · /cap plan · /cap status
 /cap fork <new-ref> <new-directory>
-/cap sync <ref-or-image> <target-store-or-ssh-uri>
-/cap eject [image-or-name] --to ${restorableHarnesses.join('|')}
-/cap migrate <ref-or-image> <target-store-or-ssh-uri> <new-directory> [--target ${restorableHarnesses.join('|')}]
 ${workflowHelp}
-/cap status
-Aliases: /capsule, /cap, /go (verbs: pack=save, open=load, eject=migrate).
+Aliases: /capsule, /cap, /go.
+Legacy verbs still accepted: recent, pack, grab, eject, migrate, export, sync, open.
 Every command accepts --store <directory>. Relative paths use this session's workspace.
-Load/migrate accept --target-tools name,name and --no-tool-rewrite for dialect debugging.
-Pack/save defaults to a reference named after this session. Open/load and fork create a DSH session in Sessions.
+open/move accept --target-tools name,name and --no-tool-rewrite for dialect debugging.
+commit defaults to a reference named after this session; save exports an existing image; open creates a new DSH session.
 No model request is made by these commands.`;
 
 function words(input: string): string[] {
@@ -288,9 +284,11 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
     if (values.to && values.target && values.to !== values.target) throw new Error('Conflicting --to and --target harness names');
     const selectedTargetOption = values.to ?? values.target;
     if(selectedTargetOption!==undefined)requireReceiver(selectedTargetOption);
-    const [rawCommand = 'recent', ...args] = positionals;
+    const [rawCommand = 'sessions', ...args] = positionals;
     operation=rawCommand;
-    const command = rawCommand === 'pack' ? 'save' : rawCommand === 'open' ? 'load' : rawCommand === 'eject' ? 'migrate' : rawCommand;
+    const aliases:Record<string,string>={pack:'save',open:'load',eject:'migrate',sessions:'recent',commit:'save',
+      images:'status',mv:'migrate',move:'migrate',save:'export',load:'import',push:'push',pull:'pull'};
+    const command = aliases[rawCommand] ?? rawCommand;
     const agent = invocation.agent;
     const cwd = workspace(agent);
     const path = (value: string) => value === '~' ? homedir()
@@ -305,7 +303,20 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
       const received=await hostIO.grab(store.root,args[0],'dsh',cwd,{selected:selections.select(id,args[0]),currentId:id,registerDsh});
       return {kind:'success',text:grabText(received)};
     }
-    if(command==='export' && args.length<=1){
+    if(command==='import' && args.length>=1 && args.length<=2){
+      const imported=await hostRequest('import',[store.root,path(args[0]),args[1]]);
+      return {kind:'success',text:`Imported ${args[0]}\nImage ${imported.image.slice(0,12)}${args[1]?'\nRef '+args[1]:''}`};
+    }
+    if(command==='push'||command==='pull'){
+      if(args.length!==2)throw new Error(HELP);
+      const transferred=await hostRequest(command as 'push'|'pull',[store.root,args[0],args[1]]);
+      return {kind:'success',text:`${command==='push'?'Pushed':'Pulled'} ${args[0]}\nImage ${transferred.image}\n${args[1]}`};
+    }
+    if(command==='export' && args.length<=2){
+      let existing:string|undefined;
+      try{existing=args[0]?store.readRef(args[0])??undefined:undefined;}catch{}
+      if(existing)return {kind:'success',text:await hostRequest('export',[store.root,existing,cwd,args[1]])};
+      if(args.length>1)throw new Error('Usage: /cap save <name> [filename]');
       const saved=await agent.runMaintenance(async()=>saveInHostWorker(store,await capture(ctx,agent,invocation.signal),
         {session:'dsh:'+id,workspace:cwd,workspaceMode:'skeleton',includeEphemeral:!!values['include-ephemeral'],strictSymlinks:!!values['strict-symlinks']}));
       return {kind:'success',text:await hostRequest('export',[store.root,saved.image,cwd,args[0]])+skippedLinks(saved.report.skippedExternalSymlinks)};
@@ -314,10 +325,10 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
     const count = counts[command];
     if (!count || args.length < count[0] || args.length > count[1]) throw new Error(HELP);
     if (values.resources && !['save', 'fork', 'plan'].includes(command)) throw new Error('--resources is available with save, fork and plan');
-    if (selectedTargetOption && command !== 'migrate') throw new Error('--to/--target is available with eject and migrate');
+    if (selectedTargetOption && command !== 'migrate') throw new Error('--to/--target is available with move and migrate');
     if (values['estimate-cas'] && command !== 'plan') throw new Error('--estimate-cas is available with plan');
     if ((values['target-tools'] || values['no-tool-rewrite']) && !['load','migrate'].includes(command)) {
-      throw new Error('--target-tools and --no-tool-rewrite apply to load and migrate');
+      throw new Error('--target-tools and --no-tool-rewrite apply to open and move');
     }
     const loadOptions = async (selected: Harness) => {
       const requested = values['target-tools']?.split(',').map(name=>name.trim());
@@ -342,7 +353,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
       const plan = await hostRequest('plan',[{includeEphemeral:settings.save.includeEphemeral,strictSymlinks:settings.save.strictSymlinks,workspace: cwd, store:store.root,statCache:settings.save.statCache, estimateCAS:!!values['estimate-cas'], ...(values.resources ? {resources: path(values.resources)} : {})}]);
       return {kind: 'success', text: `Capsule file preflight\n${JSON.stringify(plan.summary, null, 2)}\n${JSON.stringify(plan.estimatedAdditionalCAS, null, 2)}\n${plan.captureFileIO}`};
     }
-    if (command === 'status') return { kind: 'success', text: `Capsule ready\nSession ${agent.id}\nWorkspace ${cwd}\nStore ${store.root}\nAgent ${agent.status}` };
+    if (command === 'status') return { kind: 'success', text: `Capsule ready\nSession ${agent.id}\nWorkspace ${cwd}\nImages ${store.root}\nAgent ${agent.status}` };
     invocation.signal.throwIfAborted();
     const captureAndMigrate = command === 'migrate' && selectedTargetOption && !args.length;
     const ejectHere = async (image:string, target:Harness):Promise<CommandResult> => {
@@ -369,7 +380,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
         const text = selected === 'dsh' ? await activate(ctx,recovery,invocation.signal,agent) : resumeCommand(recovery,recovery.image,store.root);
         return {kind:'success',text};
       }
-      if (command === 'save') return { kind: 'success', text: `Saved ${saved.image}\nReference ${args[0] ?? agent.id}\nStore ${store.root}\nRedacted ${saved.report.count} values${skippedLinks(saved.report.skippedExternalSymlinks)}` };
+      if (command === 'save') return { kind: 'success', text: `Committed ${saved.image}\nReference ${args[0] ?? agent.id}\nImages ${store.root}\nRedacted ${saved.report.count} values${skippedLinks(saved.report.skippedExternalSymlinks)}` };
       const branch = await hostRequest('fork',[store.root,saved.image,args[0]]);
       const recovery = await hostRequest('load',[store.root,branch.image,path(args[1]),'dsh',await loadOptions('dsh')]);
       return { kind: 'success', text: await activate(ctx, recovery, invocation.signal,agent) };

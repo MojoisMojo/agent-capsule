@@ -20,8 +20,12 @@ test('the welcome card is read-only and recent numbers name the displayed sessio
     expect(card.status).toBe(0);
     expect(card.stdout.trimEnd().split('\n').length).toBeLessThanOrEqual(10);
     expect(card.stdout).toContain('This project: Codex');
-    expect(existsSync(join(home,'.capsule'))).toBe(false);
-    expect(run('--help').stdout).toContain('capsule bundle unbundle');
+    expect(existsSync(join(home,'.capsule','store'))).toBe(false);
+    const help = run('--help').stdout;
+    expect(help).toContain('commit [1|id] <name>');
+    expect(help).toContain('load <file.capsule>');
+    expect(help).not.toContain('capsule bundle unbundle');
+    expect(run('--help', '--all').stdout).toContain('store gc');
     const recent=run('recent','--json');
     expect(recent.status,recent.stderr).toBe(0);
     const imported=run('grab','1','--to','pi','--json');

@@ -171,6 +171,12 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
       if(!header || typeof header.cwd!=='string')throw new Error('missing session header or cwd');
       if(!candidate)return;
       if(!header.id)throw new Error('missing session ID');
+      if(harness==='dsh' && Number(header.delegationDepth)>0) candidate.kind='subagent';
+      if(harness==='codex'){
+        const source=header.source as {subagent?:{thread_spawn?:unknown;other?:string}}|undefined;
+        if(header.thread_source==='subagent' || source?.subagent?.thread_spawn) candidate.kind='subagent';
+        else if(header.thread_source==='guardian_review' || source?.subagent?.other==='guardian') candidate.kind='sidebar';
+      }
       if (harness === 'codex') validateCodexRow(first, true);
       else if (first.type !== 'session' || first.version !== (harness === 'pi' ? 3 : 4))throw new Error('unsupported session format');
       if (harness === 'pi') completed = piCompletion(session,candidate);
