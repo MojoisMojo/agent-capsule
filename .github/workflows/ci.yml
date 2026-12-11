@@ -45,7 +45,10 @@ jobs:
         run: bun run dev:setup
 
       - name: Full build
-        run: bun run build
+        run: |
+          bun run build
+          test -x lib/workspace-stat-darwin
+          file lib/workspace-stat-darwin | grep -q 'Mach-O universal binary'
 
       - name: Unit tests and static gates
         run: bun run check
@@ -65,7 +68,7 @@ jobs:
           prefix="$RUNNER_TEMP/prefix"
           npm install -g --prefix "$prefix" "$RUNNER_TEMP/payload/$tarball"
           installed="$prefix/lib/node_modules/agent-capsule"
-          for artifact in lib/cli.js lib/index.js lib/native-io.js lib/pi.js lib/dsh.js lib/capture-worker.js; do
+          for artifact in lib/cli.js lib/index.js lib/native-io.js lib/pi.js lib/dsh.js lib/capture-worker.js lib/workspace-stat-darwin; do
             test -f "$installed/$artifact"
           done
           test -x "$prefix/bin/cap"

@@ -63,6 +63,16 @@ jobs:
           rm -rf lib
           bun run build
 
+      - name: Verify macOS-only release payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_OS" = "macOS"
+          test -x lib/workspace-stat-darwin
+          file lib/workspace-stat-darwin | grep -q 'Mach-O universal binary'
+          lipo -info lib/workspace-stat-darwin | grep -q 'x86_64'
+          lipo -info lib/workspace-stat-darwin | grep -q 'arm64'
+
       - name: Unit tests and static gates
         run: bun run check
 
