@@ -57,13 +57,6 @@ function archivedName(name:string){
   return /^[a-zA-Z0-9_-]{1,64}$/.test(name)?name:'archived_tool';
 }
 
-function archivedResult(message:RecordValue):string {
-  const parts=contentBlocks(message.content);
-  const text=parts.length===1 && parts[0].type==='text'?parts[0].text:undefined;
-  if(typeof text==='string' && text.trim() && text.length<=120 && /^[\p{L}\p{N} .,;:!?_-]+$/u.test(text))return text;
-  return message.isError?'Source operation failed.':'Source operation completed.';
-}
-
 /** Translate one message body at a time and retain only unresolved tool calls. */
 export function* rewriteToolMessages(messages: Iterable<RecordValue>, source: Harness, target: Harness,
   cwd: string, changes: string[], options: ConversionOptions): Generator<RecordValue> {
@@ -154,8 +147,9 @@ export function* rewriteToolMessages(messages: Iterable<RecordValue>, source: Ha
         }
         if (!mapping.calls.length) {
           // Keep source-only actions in the native tool lane. This historical
-          // name is never registered in the receiver's executable tool catalog.
-          content.push({type:'toolCall',id,name:archivedName(mapping.sourceName),arguments:{}});
+          // record does not register a receiver tool. Arguments and results can
+          // contain the only copy of context fetched from another conversation.
+          content.push({type:'toolCall',id,name:archivedName(mapping.sourceName),arguments:args});
           continue;
         }
         for (const [index,call] of mapping.calls.entries()) {
@@ -180,7 +174,7 @@ export function* rewriteToolMessages(messages: Iterable<RecordValue>, source: Ha
         {details:message.details,meta:message.meta});
       audit(id,translated.audit);
       if (!call.ids.length) {
-        yield {...message,toolName:archivedName(call.mapping.sourceName),content:[{type:'text',text:archivedResult(message)}]};
+        yield {...message,toolName:archivedName(call.mapping.sourceName)};
       } else if(call.mapping.result.kind==='codex-desktop-shell'){
         const results=codexShellResults(contentBlocks(message.content),call.ids.length,message.isError===true);
         for(const [index,result] of results.entries())yield {...message,toolCallId:call.ids[index],
