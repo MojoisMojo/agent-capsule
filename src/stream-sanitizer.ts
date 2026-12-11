@@ -1,3 +1,5 @@
+import {quotedPemMarker} from './pem-markers.ts';
+
 interface Unit { decoded: string; raw: string }
 export interface RedactionCounter { count: number }
 const OVERLAP = 512;
@@ -75,6 +77,12 @@ export function* sanitizeText(source: Iterable<string>, report: RedactionCounter
   let pending: Unit[] = [];
   let mode: 'normal' | 'api' | 'bearer' | 'private' = 'normal';
   let previous = '';
+  let previousBoundary=false;
+  function remember(selected:Unit[]){
+    if(!selected.length)return;
+    previous=(previous+selected.map(unit=>unit.decoded).join('')).slice(-128);
+    previousBoundary=json&&selected.at(-1)!.raw==='"';
+  }
   function* drain(final: boolean): Generator<string> {
     // A confirmed key can end exactly at a batch boundary, leaving no units.
     if (final && mode === 'private' && !pending.length) throw new Error('Unterminated private key cannot be safely captured');
@@ -92,7 +100,7 @@ export function* sanitizeText(source: Iterable<string>, report: RedactionCounter
         if (closingQuote >= 0 && (!ending || closingQuote < boundary(ending.index + ending[0].length))) {
           throw new Error('Unterminated private key cannot be safely captured within a JSON string');
         }
-        if (ending) { pending.splice(0, boundary(ending.index + ending[0].length)); mode = 'normal'; previous = '-'; continue; }
+        if (ending) { pending.splice(0, boundary(ending.index + ending[0].length)); mode = 'normal'; previous = '-';previousBoundary=false; continue; }
         if (final) throw new Error('Unterminated private key cannot be safely captured');
         pending = pending.slice(-OVERLAP);
         return;
@@ -102,13 +110,27 @@ export function* sanitizeText(source: Iterable<string>, report: RedactionCounter
         let consumed = 0;
         while (consumed < pending.length && allowed.test(pending[consumed].decoded)) consumed++;
         if (consumed === pending.length) { pending = []; return; }
-        pending.splice(0, consumed); mode = 'normal'; previous = 'x';
+        pending.splice(0, consumed); mode = 'normal'; previous = 'x';previousBoundary=false;
         continue;
       }
       // Prefixing the last emitted character preserves word-boundary semantics.
-      const prefix = previous ? previous.slice(-1) : '';
-      secretStart.lastIndex = 0;
-      const match = secretStart.exec(prefix + text);
+      const prefix = previous;
+      const candidate=prefix+text;
+      secretStart.lastIndex = prefix.length;
+      let match = secretStart.exec(candidate);
+      while(match&&match[0].startsWith('-----')){
+        const start=boundary(match.index-prefix.length);
+        const opensAtBoundary=json&&(start>0?pending[start-1].raw==='"':previousBoundary);
+        const literal=opensAtBoundary?undefined:quotedPemMarker(candidate,match.index,match[0].length,final);
+        if(literal==='pending'&&!final&&text.length-(match.index-prefix.length)<OVERLAP){
+          const selected=pending.splice(0,start);remember(selected);
+          if(selected.length)yield selected.map(unit=>unit.raw).join('');
+          return;
+        }
+        const closing=literal&&literal!=='pending'?boundary(literal.closing-prefix.length+1)-1:-1;
+        if(!literal||literal==='pending'||json&&pending[closing]?.raw==='"')break;
+        match=secretStart.exec(candidate);
+      }
       if (match && match.index >= prefix.length) {
         const start = boundary(match.index - prefix.length);
         const end = boundary(match.index - prefix.length + match[0].length);
@@ -119,6 +141,7 @@ export function* sanitizeText(source: Iterable<string>, report: RedactionCounter
         const reachesEnd = end === pending.length;
         pending.splice(0, end);
         previous = 'x';
+        previousBoundary=false;
         if (kind === 'private' || reachesEnd) mode = kind;
         continue;
       }
@@ -132,7 +155,7 @@ export function* sanitizeText(source: Iterable<string>, report: RedactionCounter
         && /^[\uDC00-\uDFFF]/.test(pending[count].raw)) count--;
       if (!count) return;
       const selected = pending.splice(0, count);
-      previous = selected.at(-1)!.decoded;
+      remember(selected);
       yield selected.map(unit => unit.raw).join('');
     }
   }
