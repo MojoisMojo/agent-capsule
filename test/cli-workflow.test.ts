@@ -246,6 +246,8 @@ test('push and pull route local directories and HTTP registries to the same imag
 test('three help layers stay concise, grouped and command-specific', () => {
   const f = fixture();
   try {
+    const setup = output(f.env, f.project, 'setup', '--json');
+    expect(setup).toHaveProperty('hosts');
     const expectedMain = `Usage: cap <command> [options]
 
 Core workflow:
