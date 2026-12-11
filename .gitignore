@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+# Local agent instruction files stay outside the repository.
+AGENTS.md
+CLAUDE.md
 /.local/
 /node_modules/
 /dist/
