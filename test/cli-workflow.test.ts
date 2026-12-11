@@ -263,7 +263,7 @@ test('three help layers stay concise, grouped and command-specific', () => {
 Core workflow:
   setup                                Configure installed coding agents and check status
   sessions [-a] [--harness <id>] [--grep <text>]   List active sessions in this workspace (or all with -a)
-  images                               List saved capsule images
+  images                               List saved session images
   save [1|id] <name> [-o <file.capsule>]  Snapshot a live session into an image, optionally exporting it
   load <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
   export <name> -o <file.capsule>      Export an existing image to a .capsule file

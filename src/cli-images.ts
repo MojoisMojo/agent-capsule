@@ -41,7 +41,7 @@ function bytes(value: number): string {
 }
 
 export function imagesText(rows: StoredImage[]): string {
-  if (!rows.length) return 'No saved capsule images. Use "cap save" or "cap import".';
+  if (!rows.length) return 'No saved session images. Use "cap save" or "cap import".';
   const nameWidth = Math.min(32, Math.max(8, ...rows.map(row => row.name.length)));
   const lines = [
     'NAME'.padEnd(nameWidth) + '  IMAGE     UPDATED   SIZE      CLIENT',
