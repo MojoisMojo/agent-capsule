@@ -1,8 +1,12 @@
 // These are the sole upstream APIs used to project a persisted session.
 // The release builder and the optional checkout-backed diagnostic use this same list.
+// Repository names and revisions live in runtime-pins.json so local builds and
+// GitHub Actions cannot drift from each other.
+import runtimePins from '../runtime-pins.json' with { type: 'json' };
+
 export const projectionSources = {
   pi: {
-    revision: '90ed3e3b14b58c48193a467e4d5af035570ce56d',
+    revision: runtimePins.pi.revision,
     manifest: 'packages/coding-agent/package.json',
     modules: {
       'packages/coding-agent/src/core/session-manager.ts': ['projectContextEntry'],
@@ -12,7 +16,7 @@ export const projectionSources = {
     },
   },
   dsh: {
-    revision: '39163dd30f703a79079e2d2446545cff3c453738',
+    revision: runtimePins.dsh.revision,
     manifest: 'packages/core/session/package.json',
     modules: {
       'packages/session/session-format-v3-to-v4/src/index.ts': ['releasedV4SessionFormatCodec', 'restoreReleasedV4Artifact'],

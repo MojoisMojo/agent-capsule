@@ -8,11 +8,21 @@ import {parseArgs} from 'node:util';
 const {values} = parseArgs({options: {
   'deny-file': {type: 'string'},
   'include-untracked': {type: 'boolean'},
+  // Supply `npm pack --dry-run --json` output to inspect the exact payload
+  // instead of the Git index. Generated lib/ files never enter the index.
+  'package-json': {type: 'string'},
 }});
 const root = resolve(import.meta.dir, '..');
-const gitArgs = ['-C', root, 'ls-files', '-z', '--cached'];
-if (values['include-untracked']) gitArgs.push('--others', '--exclude-standard');
-const files = new Set(execFileSync('git', gitArgs).toString().split('\0').filter(Boolean));
+let files: Set<string>;
+if (values['package-json']) {
+  const plan = JSON.parse(readFileSync(values['package-json'], 'utf8'))[0];
+  if (!plan || !Array.isArray(plan.files)) throw new Error('Unexpected npm pack JSON');
+  files = new Set(plan.files.map((entry: {path: string}) => entry.path));
+} else {
+  const gitArgs = ['-C', root, 'ls-files', '-z', '--cached'];
+  if (values['include-untracked']) gitArgs.push('--others', '--exclude-standard');
+  files = new Set(execFileSync('git', gitArgs).toString().split('\0').filter(Boolean));
+}
 
 const patterns = [
   {kind: 'absolute home directory', re: /(?:\/(?:Users|home)\/|[A-Za-z]:\\Users\\)[\w. -]+[\\/]/},

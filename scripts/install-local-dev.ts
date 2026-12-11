@@ -19,7 +19,13 @@ function verify(path:string,target:string){
 async function install(){
   const {dshDesktopRunning,setupCapsule}=await import('../src/host-setup.ts');
   const revision=command('git',['rev-parse','HEAD']);
-  const modified=command('git',['-c','core.fsmonitor=false','diff','--name-only','HEAD','--','lib']);
+  // lib/ is generated and no longer tracked. A fresh checkout therefore has to
+  // build before linking; an existing build is reused as-is for fast iteration.
+  const artifacts=[...entries,'capture-worker.js','projection-pi.js','projection-dsh.js'];
+  if(artifacts.some(file=>!existsSync(join(root,'lib',file)))){
+    console.log('Build artifacts missing; running bun run build first.');
+    execFileSync(process.execPath,['scripts/build.ts'],{cwd:root,stdio:'inherit'});
+  }
   const digests=Object.fromEntries(entries.map(file=>[file,createHash('sha256').update(readFileSync(join(root,'lib',file))).digest('hex')]));
   const prefix=command('npm',['prefix','-g']);
   const global=join(prefix,'lib','node_modules',name);
@@ -74,7 +80,7 @@ async function install(){
   if(backup)console.log('Previous global package directory '+backup);
   const hosts=setupCapsule({dshDesktop:true,pi:true,skills:true,antigravity:hostLocation('antigravity').detected,developmentCheckout:true});
   if(!command(hosts.command,['--help']).includes('capsule pack'))throw new Error('Installed skill launcher did not start Capsule');
-  console.log('Capsule checkout '+revision+(modified?' (local build changes)':'')+'\nGlobal CLI '+join(prefix,'bin','cap')+'\nSkill launcher '+hosts.command);
+  console.log('Capsule checkout '+revision+'\nGlobal CLI '+join(prefix,'bin','cap')+'\nSkill launcher '+hosts.command);
   console.log('Codex and Claude skills ready.');
   if(hosts.antigravity.status!=='skipped')console.log('Antigravity /cap skill '+hosts.antigravity.status+'. Open a new chat, or run /skills reload in the CLI.');
   const dsh=hostLocation('dsh').state;

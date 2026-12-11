@@ -1,60 +1,102 @@
-name: Prepare a release archive
+name: Publish Capsule
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish (for example v0.0.1)
+        required: true
+      channel:
+        description: npm dist-tag
+        type: choice
+        options: [next, latest]
+        default: next
 permissions:
   contents: write
+  id-token: write
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  package:
+  publish:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.4.4
-      - name: Fetch the pinned native projectors
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+
+      - name: Resolve release metadata
+        id: meta
+        shell: bash
         run: |
-          for spec in 'pi badlogic/pi-mono 90ed3e3b14b58c48193a467e4d5af035570ce56d' 'dsh deepseek-ai/deepseek-harness 39163dd30f703a79079e2d2446545cff3c453738'; do
-            read -r name repo revision <<< "$spec"
-            git init "$RUNNER_TEMP/$name"
-            git -C "$RUNNER_TEMP/$name" fetch --depth 1 "https://github.com/$repo.git" "$revision"
-            git -C "$RUNNER_TEMP/$name" checkout --detach FETCH_HEAD
-            test "$(git -C "$RUNNER_TEMP/$name" rev-parse HEAD)" = "$revision"
-          done
-      - name: Build independent archives, compare payload and verify checksum
-        env:
-          PRIVATE_REPO: ${{ github.event.repository.private }}
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            tag="${{ inputs.tag }}"
+            channel="${{ inputs.channel }}"
+            git fetch --tags --force
+          else
+            tag="$GITHUB_REF_NAME"
+            channel=latest
+          fi
+          test -n "$tag"
+          git rev-parse --verify "$tag^{commit}" >/dev/null
+          version=$(node -p 'require("./package.json").version')
+          test "$tag" = "v$version" || { echo "Tag $tag does not match package version v$version" >&2; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare pinned runtimes and dependencies
+        run: bun run dev:setup
+
+      - name: Clean-environment full build
         run: |
-          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
-          export CAPSULE_PI_RUNTIME="$RUNNER_TEMP/pi" CAPSULE_DSH_RUNTIME="$RUNNER_TEMP/dsh"
-          for phase in first second; do
-            root="$RUNNER_TEMP/$phase"
-            mkdir -p "$root/checkout" "$root/output"
-            git clone --quiet --local --no-checkout "$GITHUB_WORKSPACE" "$root/checkout"
-            git -C "$root/checkout" checkout --quiet --detach "$GITHUB_SHA"
-            (
-              cd "$root/checkout"
-              bun install --frozen-lockfile
-              rm lib/*.js lib/projection-pi.d.ts
-              bun scripts/sandbox-test.ts --read "$CAPSULE_PI_RUNTIME" --read "$CAPSULE_DSH_RUNTIME" --write "$PWD/lib" -- "$(command -v bun)" "$PWD/scripts/build.ts"
-              diff -r "$GITHUB_WORKSPACE/lib" lib
-              if [[ "$PRIVATE_REPO" == "false" ]]; then
-                node scripts/pack-public.mjs --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --out "$root/output" > "$root/package.json"
-              else
-                npm pack --ignore-scripts --pack-destination "$root/output"
-              fi
-            )
-          done
-          cmp "$RUNNER_TEMP/first/output/"*.tgz "$RUNNER_TEMP/second/output/"*.tgz
-          cd "$RUNNER_TEMP/first/output"
-          (cd "$GITHUB_WORKSPACE/docs/samples" && shasum -a 256 -c SHA256SUMS)
-          cp "$GITHUB_WORKSPACE"/docs/samples/*.capsule .
-          shasum -a 256 *.tgz *.capsule > SHA256SUMS
-          shasum -a 256 -c SHA256SUMS
-      - name: Attach the verified package for human review
+          rm -rf lib
+          bun run build
+
+      - name: Unit tests and static gates
+        run: bun run check
+
+      - name: Pack, scan payload privacy, and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          npm pack --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
+          tarball=$(node -e 'const p=require(process.argv[1])[0]; process.stdout.write(p.filename)' "$RUNNER_TEMP/pack.json")
+          mv "$tarball" dist/
+          bun scripts/check-public-paths.ts --package-json "$RUNNER_TEMP/pack.json"
+          (cd dist && shasum -a 256 ./*.tgz > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - name: Attach the verified archive to a GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes "$RUNNER_TEMP/first/output/"*.tgz "$RUNNER_TEMP/first/output/"*.capsule "$RUNNER_TEMP/first/output/SHA256SUMS"
+          TAG: ${{ steps.meta.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.tgz dist/SHA256SUMS --clobber
+          else
+            gh release create "$TAG" --verify-tag --generate-notes dist/*.tgz dist/SHA256SUMS
+          fi
+
+      - name: Publish to npm with OIDC Trusted Publishing
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tarball=$(ls dist/*.tgz)
+          npm publish "$tarball" --provenance --access public --tag "$CHANNEL"

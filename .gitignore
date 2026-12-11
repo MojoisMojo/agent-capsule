@@ -5,6 +5,8 @@
 /.local/
 /node_modules/
 /dist/
+/lib/
+/.cache/
 .taste-skill/
 __pycache__/
 *.py[cod]

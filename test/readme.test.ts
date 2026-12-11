@@ -43,8 +43,8 @@ test('both README handoffs and the linked offline walkthrough run through the in
     execFileSync(process.execPath,['link'],{cwd:source,env,stdio:'pipe'});
     expect(existsSync(join(global,'bin','capsule'))).toBe(true);
     expect(existsSync(join(global,'bin','cap'))).toBe(true);
-    expect(existsSync(join(global,'bin','agent-go'))).toBe(true);
-    expect(existsSync(join(global,'bin','agenti'))).toBe(true);
+    expect(existsSync(join(global,'bin','agent-go'))).toBe(false);
+    expect(existsSync(join(global,'bin','agenti'))).toBe(false);
     for(const page of pages){
       expect(page).toContain(walkthrough);
       const fixture=mkdtempSync(join(work,'desktop-'));

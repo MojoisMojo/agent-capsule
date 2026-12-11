@@ -1,0 +1,13 @@
+# The published payload is defined by the "files" allowlist in package.json.
+# These rules are defense in depth so development-only material can never leak
+# into a tarball if the allowlist is widened by mistake.
+.cache/
+.github/
+test/
+benchmark/
+src/
+scripts/
+node_modules/
+*.log
+*.tsbuildinfo
+.DS_Store

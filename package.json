@@ -5,15 +5,10 @@
   "type": "module",
   "bin": {
     "capsule": "lib/cli.js",
-    "cap": "lib/cli.js",
-    "agent-go": "lib/cli.js",
-    "agenti": "lib/cli.js"
+    "cap": "lib/cli.js"
   },
   "exports": {
-    ".": {
-      "types": "./src/index.ts",
-      "default": "./lib/index.js"
-    },
+    ".": "./lib/index.js",
     "./pi": "./lib/pi.js",
     "./dsh": "./lib/dsh.js"
   },
@@ -43,7 +38,6 @@
   },
   "files": [
     "lib",
-    "src",
     "examples/quickstart",
     "skills/capsule/SKILL.md",
     "skills/antigravity-cap/SKILL.md",
@@ -64,6 +58,8 @@
   ],
   "scripts": {
     "build": "bun scripts/build.ts",
+    "build:cli": "bun scripts/build-cli.ts",
+    "dev:setup": "bun scripts/dev-setup.ts",
     "dev:install": "bun scripts/install-local-dev.ts",
     "test:sandbox": "bun scripts/sandbox-test.ts",
     "test": "bun scripts/test.ts",
@@ -71,8 +67,6 @@
     "test:corpus": "bun scripts/test.ts --corpus",
     "capsule": "bun src/cli.ts",
     "cap": "bun src/cli.ts",
-    "agent-go": "bun src/cli.ts",
-    "agenti": "bun src/cli.ts",
     "preinstall": "node scripts/check-platform.cjs",
     "version": "node scripts/package-badge.mjs && git add docs/assets/readme/package.svg",
     "release:pack": "node scripts/pack-public.mjs"

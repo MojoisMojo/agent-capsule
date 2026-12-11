@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { verifyDataset, answerMatches, preservesConversation } from '../benchmark/run.ts';
 import { selectCases } from '../benchmark/select.ts';
 import { parseRecords, createBenchmarkScenario, evaluateComputation } from '../benchmark/runtime-scenario.ts';
@@ -64,10 +64,12 @@ test('Pi native reasoning replay metadata reaches the DSH adapter envelope witho
   expect(assistant.content[0]).toEqual({ type: 'reasoning', text: 'Recorded reasoning' });
 });
 
-test('Capsule primary, short and compatibility script entrypoints expose the same CLI', () => {
+test('Capsule primary and short script entrypoints expose the same CLI', () => {
   const run = (name: string) => execFileSync(process.execPath, ['run', name, '--help'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   expect(run('capsule')).toContain('Capsule — deterministic session capsules');
   expect(run('capsule')).toBe(run('cap'));
-  expect(run('capsule')).toBe(run('agent-go'));
-  expect(run('capsule')).toBe(run('agenti'));
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  expect(Object.keys(manifest.bin)).toEqual(['capsule', 'cap']);
+  expect(manifest.scripts['agent-go']).toBeUndefined();
+  expect(manifest.scripts.agenti).toBeUndefined();
 });

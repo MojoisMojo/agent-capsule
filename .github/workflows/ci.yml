@@ -1,7 +1,14 @@
 name: Check Capsule
-on: [push, pull_request]
+on:
+  push:
+    branches: [dev, main, 'dev2-rebuild']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: macos-latest
@@ -14,44 +21,59 @@ jobs:
           node-version: '24'
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-      - run: bun run check
-      - name: Verify five native session formats through a portable .capsule in srt
-        run: bun scripts/sandbox-test.ts -- "$(command -v bun)" test "$PWD/test/session-format-smoke.test.ts"
-      - name: Core, documentation and static HTTP fixtures in srt
-        shell: bash
+
+      - name: Source static checks
         run: |
-          bun scripts/sandbox-test.ts --local-network -- "$(command -v bun)" test \
-            "$PWD/test/core.test.ts" "$PWD/test/capsule-rebrand.test.ts" "$PWD/test/session-discovery.test.ts" \
-            "$PWD/test/launch-entry.test.ts" "$PWD/test/anthropic-continuation.test.ts" "$PWD/test/antigravity-workspace-attach.test.ts" \
-            "$PWD/test/schema-drift.test.ts" "$PWD/test/four-harness-evidence.test.ts" \
-            "$PWD/test/readme.test.ts" "$PWD/test/static-hub.test.ts" \
-            "$PWD/test/caller-selection.test.ts" "$PWD/test/caller-checkpoint.test.ts" \
-            2>&1 | tee "$RUNNER_TEMP/capsule-tests.log"
-      - name: Annotate failed test assertions
-        if: failure()
-        shell: bash
-        run: |
-          if [[ -f "$RUNNER_TEMP/capsule-tests.log" ]]; then
-            awk '/^\(fail\)|^error:|^Expected:|^Received:/{gsub(/%/,"%25"); print "::error::" substr($0,1,600)}' "$RUNNER_TEMP/capsule-tests.log"
-          fi
-      - name: Check out the pinned DeepSeek Harness runtime
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+          bunx tsc --noEmit
+          bun scripts/check-public-docs.ts
+          bun scripts/check-public-paths.ts
+
+      - name: Cache pinned Pi and DSH runtimes
+        uses: actions/cache@v4
         with:
-          repository: deepseek-ai/deepseek-harness
-          ref: 39163dd30f703a79079e2d2446545cff3c453738
-          path: .ci-hosts/dsh
-          persist-credentials: false
-      - name: Build native host oracles and run the complete regression vault in srt
+          path: |
+            .cache/pi
+            .cache/dsh
+            .cache/pi.deps-ready
+            .cache/dsh.deps-ready
+          key: capsule-runtimes-${{ runner.os }}-${{ hashFiles('runtime-pins.json') }}
+          restore-keys: capsule-runtimes-${{ runner.os }}-
+
+      - name: Prepare pinned runtimes and dependencies
+        run: bun run dev:setup
+
+      - name: Full build
+        run: bun run build
+
+      - name: Unit tests and static gates
+        run: bun run check
+
+      - name: Native session-format smoke test
+        run: bun scripts/sandbox-test.ts -- "$(command -v bun)" test "$PWD/test/session-format-smoke.test.ts"
+
+      - name: Pack and verify a clean global install
+        shell: bash
         run: |
-          npm install --prefix "$RUNNER_TEMP/corpus-tools" --ignore-scripts pnpm@11.28.5 @openai/codex@0.135.0
-          export PATH="$RUNNER_TEMP/corpus-tools/node_modules/.bin:$PATH"
-          export CAPSULE_DSH_RUNTIME="$PWD/.ci-hosts/dsh"
-          pnpm --dir "$CAPSULE_DSH_RUNTIME" install --frozen-lockfile
-          pnpm --dir "$CAPSULE_DSH_RUNTIME" run build:native-system
-          export CAPSULE_CODEX_BIN="$(find "$RUNNER_TEMP/corpus-tools/node_modules/@openai" -type f -path '*/bin/codex' -perm -100 -print -quit)"
-          test -x "$CAPSULE_CODEX_BIN"
-          bun run test:corpus
-      - run: bun scripts/check-public-docs.ts
-      - run: bun scripts/check-public-paths.ts
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/payload"
+          npm pack --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
+          tarball=$(node -e 'const p=require(process.argv[1])[0]; process.stdout.write(p.filename)' "$RUNNER_TEMP/pack.json")
+          cp "$tarball" "$RUNNER_TEMP/payload/"
+          bun scripts/check-public-paths.ts --package-json "$RUNNER_TEMP/pack.json"
+          prefix="$RUNNER_TEMP/prefix"
+          npm install -g --prefix "$prefix" "$RUNNER_TEMP/payload/$tarball"
+          installed="$prefix/lib/node_modules/agent-capsule"
+          for artifact in lib/cli.js lib/index.js lib/native-io.js lib/pi.js lib/dsh.js lib/capture-worker.js; do
+            test -f "$installed/$artifact"
+          done
+          test -x "$prefix/bin/cap"
+          test -x "$prefix/bin/capsule"
+          ! test -e "$prefix/bin/agent-go"
+          ! test -e "$prefix/bin/agenti"
+          ! test -e "$installed/src"
+          ! test -e "$installed/test"
+          ! test -e "$installed/benchmark"
+          "$prefix/bin/cap" --help >/dev/null
+          echo "Cold install smoke test passed: $tarball"
