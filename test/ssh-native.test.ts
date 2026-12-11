@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
-import {appendFileSync,copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {appendFileSync,copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {shellWord} from '../src/cli-paths.ts';
@@ -304,5 +304,71 @@ test('a receiving native publication failure fails SSH migration and rolls back 
     const project=join(f.root,'failed-peer-project'),pushed=f.invoke(f.local,{action:'push',store:f.local.store,endpoint:f.endpoint,selector:f.image,options:{native:true,target:'pi',into:project}});
     expect(pushed.code).not.toBe(0);expect(pushed.result).toBeUndefined();expect(existsSync(project)).toBe(false);
     expect(readFileSync(f.peer.env.PI_CODING_AGENT_DIR,'utf8')).toBe('Synthetic profile obstruction');
+  }finally{f.close();}
+},30000);
+
+function sparseLauncherFixture(harness:'pi'|'claude'|'codex'='pi'){
+  const f=fixture(),node=process.env.CAPSULE_NODE24??process.env.AGENT_GO_NODE24??Bun.which('node')??process.execPath;
+  const runtime=join(f.root,"receiver's runtime"),binary=join(f.peer.tools,harness),marker=join(f.root,'launched.txt'),sparse=join(f.root,'login-bin');
+  mkdirSync(sparse);mkdirSync(runtime);symlinkSync(node,join(runtime,'node'));
+  writeFileSync(binary,harness==='codex'?'#!/bin/sh\nprintf "synthetic-client-opened\\n" > "$CAPSULE_TEST_LAUNCH_MARKER"\n':
+    '#!/usr/bin/env node\nrequire("node:fs").writeFileSync(process.env.CAPSULE_TEST_LAUNCH_MARKER,"synthetic-client-opened\\n");\n',{mode:0o755});
+  f.peer.env.PATH=[f.peer.tools,runtime,join(f.peer.home,'unrelated-path'),f.bin,'/usr/bin','/bin'].join(':');
+  writeFileSync(f.peerEnv,JSON.stringify(f.peer.env));
+  const spec={action:'push',store:f.local.store,endpoint:f.endpoint,selector:f.image,options:{native:true,target:harness,into:f.peer.project}};
+  const pushed=f.invoke(f.local,spec);
+  expect(pushed.code,pushed.stderr).toBe(0);expect(pushed.result.restored.launcher.available).toBe(true);
+  expect(pushed.result.restored.launcher.binary).toBe(binary);expect(pushed.result.restored.status).toBe(harness==='codex'?'pending':'ready');
+  const env={...f.peer.env,PATH:sparse,CAPSULE_TEST_LAUNCH_MARKER:marker};
+  return {f,runtime,binary,marker,env,spec,recovery:pushed.result.restored};
+}
+
+test('a native Pi returned resume keeps its launcher and Node runtime with a sparse login PATH',()=>{
+  const {f,binary,marker,env,recovery}=sparseLauncherFixture();
+  try{
+    const absoluteOnly=spawnSync('/bin/sh',['-c',shellWord(binary)],{env,encoding:'utf8'});
+    expect(absoluteOnly.status).toBe(127);expect(absoluteOnly.stderr).toContain('node');expect(existsSync(marker)).toBe(false);
+    const opened=spawnSync('/bin/sh',['-c',recovery.resume],{env,encoding:'utf8'});
+    expect(opened.status,opened.stderr).toBe(0);expect(readFileSync(marker,'utf8')).toBe('synthetic-client-opened\n');
+    expect(recovery.resume).not.toContain(f.bin);expect(recovery.resume).not.toContain('unrelated-path');
+    expect(JSON.parse(readFileSync(join(f.peer.env.PI_CODING_AGENT_DIR,'settings.json'),'utf8')).owner).toBe('peer');
+  }finally{f.close();}
+},30000);
+
+test('a native Pi returned SSH command keeps its receiver launcher across a new login and retry',()=>{
+  const {f,runtime,binary,marker,env,spec,recovery}=sparseLauncherFixture();
+  try{
+    const transport=readFileSync(join(f.bin,'ssh'));
+    const open=(command:string)=>{
+      writeFileSync(f.peerEnv,JSON.stringify(env));
+      writeFileSync(join(f.bin,'ssh'),'#!/usr/bin/python3\nimport json,os,sys\nassert sys.argv[1:4]==["-t","--","peer"]\nwith open('+JSON.stringify(f.peerEnv)+') as f: env=json.load(f)\nos.execve("/bin/sh",["/bin/sh","-c",sys.argv[4]],env)\n',{mode:0o755});
+      const result=spawnSync('/bin/sh',['-c',command],{env:f.local.env,encoding:'utf8'});
+      expect(result.status,result.stderr).toBe(0);expect(readFileSync(marker,'utf8')).toBe('synthetic-client-opened\n');
+    };
+    open(recovery.sshResume);
+    const tools=join(f.root,"receiver's new launcher");mkdirSync(tools);const updated=join(tools,'pi');copyFileSync(binary,updated);rmSync(binary);
+    f.peer.env.PATH=[tools,runtime,f.bin,'/usr/bin','/bin'].join(':');writeFileSync(f.peerEnv,JSON.stringify(f.peer.env));
+    writeFileSync(join(f.bin,'ssh'),transport,{mode:0o755});
+    const retried=f.invoke(f.local,spec);expect(retried.code,retried.stderr).toBe(0);expect(retried.result.restored.reused).toBe(true);
+    expect(retried.result.restored.launcher.binary).toBe(updated);expect(f.native(f.peer,'pi')).toHaveLength(1);
+    rmSync(marker);open(retried.result.restored.sshResume);
+  }finally{f.close();}
+},30000);
+
+test('a native Claude Node launcher also survives a sparse login PATH',()=>{
+  const {f,marker,env,recovery}=sparseLauncherFixture('claude');
+  try{
+    const opened=spawnSync('/bin/sh',['-c',recovery.resume],{env,encoding:'utf8'});
+    expect(opened.status,opened.stderr).toBe(0);expect(readFileSync(marker,'utf8')).toBe('synthetic-client-opened\n');
+    expect(JSON.parse(readFileSync(join(f.peer.env.CLAUDE_CONFIG_DIR,'settings.json'),'utf8')).owner).toBe('peer');
+  }finally{f.close();}
+},30000);
+
+test('a native Codex launcher stays executable without adding a Node runtime',()=>{
+  const {f,marker,env,recovery}=sparseLauncherFixture('codex');
+  try{
+    expect(recovery.resume).not.toContain('PATH=');
+    const opened=spawnSync('/bin/sh',['-c',recovery.resume],{env,encoding:'utf8'});
+    expect(opened.status,opened.stderr).toBe(0);expect(readFileSync(marker,'utf8')).toBe('synthetic-client-opened\n');
   }finally{f.close();}
 },30000);

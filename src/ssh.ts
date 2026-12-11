@@ -1,7 +1,7 @@
 import {harnessCatalog,harnessHome,requireReceiver} from './harnesses/catalog.ts';
 import {capsuleHome,resumeCommand,shellWord} from './cli-paths.ts';
 import {desktopRestore} from './desktop-restore.ts';
-import {hostLocation} from './host-locations.ts';
+import {executable,hostLocation} from './host-locations.ts';
 import {inside} from './paths.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {DatabaseSync} from './sqlite.ts';
@@ -10,7 +10,7 @@ import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {chmodSync,existsSync,lstatSync,mkdirSync,readFileSync,readdirSync} from 'node:fs';
 import {isIP} from 'node:net';
-import {basename,dirname,isAbsolute,join} from 'node:path';
+import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
 import type {Readable, Writable} from 'node:stream';
 import {countField, FrameReader, hashField, readObject, type WriteBytes, writeFrame, writeObject} from './binary-frames.ts';
 import {assertDistributionRef, hasVerified, hasVerifiedGraph, incomingStore, publishIncoming, verifiedGraph} from './distribution.ts';
@@ -125,11 +125,13 @@ function nativeResult(store:Store,image:string,options:SSHOptions,destination:Na
   if(host==='dsh'&&!['registered','queued'].includes(registration?.status??''))throw new Error('Receiving DSH has not confirmed its registration state');
   const codexIndex='codexIndex' in recovery?recovery.codexIndex as CodexIndexReceipt|undefined:undefined;
   const location=hostLocation(host),available=!!(location.binary||location.app);
+  const node=host==='pi'||host==='claude'?executable('node')??(!process.versions.bun?process.execPath:undefined):undefined;
+  const launcher=location.binary?{binary:resolve(location.binary),...(node?{node:resolve(node)}:{})}:undefined;
   const status=registration?.status==='queued'?'queued':host==='codex'&&codexIndex?.status!=='indexed'?'pending':registration?.status==='registered'||available?'ready':'prepared';
   return {image,harness:recovery.harness,workspace:recovery.workspace,session:recovery.session,sessionId:recovery.sessionId,resources:recovery.resources,
-    resume:resumeCommand({...recovery,...(host==='pi'?{piHome:harnessHome(host)}:{})},image,store.root),recovery:join(recovery.directory,'recovery.json'),native:true,status,home:physical(harnessHome(host)),
+    resume:resumeCommand({...recovery,...(host==='pi'?{piHome:harnessHome(host)}:{})},image,store.root,launcher),recovery:join(recovery.directory,'recovery.json'),native:true,status,home:physical(harnessHome(host)),
     requestedProject:options.into,projectCreated:!reused&&!destination.existing,workspaceScope:reused?'unchanged':destination.existing?'history-only':'workspace',workspaceMode:store.image(image).workspaceMode??'full',reused,
-    launcher:{available,binary:location.binary,app:location.app,...(!available?{message:host==='dsh'?'Open the receiving DeepSeek Harness interface and its Capsule plugin to continue.':harnessCatalog[host].displayName+' launcher was not found on the receiving host. The conversation is prepared; install the client to continue.'}:{})},
+    launcher:{available,binary:launcher?.binary,app:location.app,...(!available?{message:host==='dsh'?'Open the receiving DeepSeek Harness interface and its Capsule plugin to continue.':harnessCatalog[host].displayName+' launcher was not found on the receiving host. The conversation is prepared; install the client to continue.'}:{})},
     ...(registration?{registration}:{}),...('registrationReceipt' in recovery?{registrationReceipt:recovery.registrationReceipt}:{}),...(codexIndex?{codexIndex}:{})};
 }
 

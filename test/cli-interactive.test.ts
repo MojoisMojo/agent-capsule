@@ -378,7 +378,9 @@ test('SSH completion opens the exact remote command without shell splitting or a
       {wait:'Migrate this conversation over SSH',keys:'\r'},{wait:sshNext,keys:control(2)}]);
     expect(result.code,result.transcript).toBe(0);expect(result.transcript).toContain('Open over SSH');
     expect(peer.native()).toHaveLength(1);
-    expect(JSON.parse(readFileSync(peer.opened,'utf8'))).toEqual(['-t','--','peer','cd '+shellWord(peer.project)+' && PI_CODING_AGENT_DIR='+shellWord(peer.env.PI_CODING_AGENT_DIR)+' pi --session '+shellWord(peer.native()[0])]);
+    const receiverNode=peer.env.PATH.split(':').map(directory=>join(directory,'node')).find(path=>existsSync(path))??(node===process.execPath&&process.versions.bun?undefined:node);
+    expect(JSON.parse(readFileSync(peer.opened,'utf8'))).toEqual(['-t','--','peer','cd '+shellWord(peer.project)+' && PI_CODING_AGENT_DIR='+shellWord(peer.env.PI_CODING_AGENT_DIR)+' '+
+      (receiverNode?'PATH='+shellWord(resolve(receiverNode,'..'))+':"$PATH" ':'')+shellWord(join(f.root,'peer-bin','pi'))+' --session '+shellWord(peer.native()[0])]);
     expect(readFileSync(peer.calls,'utf8').trim().split('\n')).toHaveLength(2);
     expect(readFileSync(source.file)).toEqual(before);expect(existsSync(source.never)).toBe(false);
   }finally{f.close();}
@@ -396,7 +398,9 @@ test('SSH completion copies the printed continuation command with the full remot
     expect(existsSync(peer.opened)).toBe(false);expect(readFileSync(peer.calls,'utf8').trim().split('\n')).toHaveLength(1);
     const opened=spawnSync('/bin/sh',['-c',copied],{env:f.env,encoding:'utf8'});
     expect(opened.status,opened.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(peer.opened,'utf8'))[3]).toBe('cd '+shellWord(peer.project)+' && PI_CODING_AGENT_DIR='+shellWord(peer.env.PI_CODING_AGENT_DIR)+' pi --session '+shellWord(peer.native()[0]));
+    const receiverNode=peer.env.PATH.split(':').map(directory=>join(directory,'node')).find(path=>existsSync(path))??(node===process.execPath&&process.versions.bun?undefined:node);
+    expect(JSON.parse(readFileSync(peer.opened,'utf8'))[3]).toBe('cd '+shellWord(peer.project)+' && PI_CODING_AGENT_DIR='+shellWord(peer.env.PI_CODING_AGENT_DIR)+' '+
+      (receiverNode?'PATH='+shellWord(resolve(receiverNode,'..'))+':"$PATH" ':'')+shellWord(join(f.root,'peer-bin','pi'))+' --session '+shellWord(peer.native()[0]));
   }finally{f.close();}
 },25000);
 

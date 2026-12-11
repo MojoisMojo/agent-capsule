@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { Harness } from './types.ts';
 
 export function capsuleHome(): string {
@@ -52,7 +52,9 @@ export function shellWord(value: string): string {
 type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string; piHome?:string; registration?:{status:string;error?:string;profile?:string};registrationReceipt?:string;attachReceipt?:unknown };
 
 // DSH activates imported files through the installed /cap (/capsule or /go) command in the receiving host.
-export function resumeCommand(result: Restored, image: string, store: string): string {
+export function resumeCommand(result: Restored, image: string, store: string,launcher?:{binary:string;node?:string}): string {
+  const program=launcher?shellWord(launcher.binary):result.harness;
+  const runtime=launcher?.node&&['pi','claude'].includes(result.harness)?'PATH='+shellWord(dirname(launcher.node))+':"$PATH" ':'';
   if(result.registration){
     if(result.registration.status==='failed')throw new Error('DSH import failed: '+result.registration.error);
     const client=result.registration.profile==='web'?'DeepSeek Harness web':'DeepSeek Harness Desktop';
@@ -61,14 +63,14 @@ export function resumeCommand(result: Restored, image: string, store: string): s
   }
   if (result.harness==='claude') {
     if (!result.claudeHome) throw new Error('Missing isolated Claude configuration in recovery');
-    return 'cd '+shellWord(result.workspace)+' && CLAUDE_CONFIG_DIR='+shellWord(result.claudeHome)+' claude --resume '+shellWord(result.sessionId);
+    return 'cd '+shellWord(result.workspace)+' && CLAUDE_CONFIG_DIR='+shellWord(result.claudeHome)+' '+runtime+program+' --resume '+shellWord(result.sessionId);
   }
   if (result.harness === 'codex') {
     if (!result.codexHome) throw new Error('Missing isolated CODEX_HOME in recovery');
-    return 'cd ' + shellWord(result.workspace) + ' && CODEX_HOME=' + shellWord(result.codexHome) + ' codex resume ' + shellWord(result.sessionId);
+    return 'cd ' + shellWord(result.workspace) + ' && CODEX_HOME=' + shellWord(result.codexHome) + ' '+program+' resume ' + shellWord(result.sessionId);
   }
   if (result.harness === 'pi') return 'cd ' + shellWord(result.workspace) + ' && ' +
-    (result.piHome?'PI_CODING_AGENT_DIR='+shellWord(result.piHome)+' ':'')+'pi --session ' + shellWord(result.session);
+    (result.piHome?'PI_CODING_AGENT_DIR='+shellWord(result.piHome)+' ':'')+runtime+program+' --session ' + shellWord(result.session);
   // DSH's command parser supports double quotes and backslash escapes, without shell expansion.
   const quote = (value: string) => '"' + value.replace(/["\\]/g, '\\$&') + '"';
   if (result.attachReceipt) return '/cap open ' + image + ' --attach ' + quote(result.workspace) + ' --on-conflict skip-workspace --store ' + quote(store);
