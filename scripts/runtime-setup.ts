@@ -33,12 +33,12 @@ function prepareSource(name: RuntimeName, pin: RuntimePin): {path: string; sourc
     if (!existsSync(path)) throw new Error(`${envName} does not exist: ${path}`);
     const actual = revision(path);
     if (actual !== pin.revision) {
-      throw new Error(`${envName} is at ${actual ?? 'an unknown revision'}, expected ${pin.revision}; point it at a clean checkout or unset it to use .cache/${name}`);
+      throw new Error(`${envName} is at ${actual ?? 'an unknown revision'}, expected ${pin.revision}; point it at a clean checkout or unset it to use .cache/runtimes/${name}`);
     }
     return {path, source: 'environment', fetched: false};
   }
 
-  const path = join(root, '.cache', name);
+  const path = join(root, '.cache', 'runtimes', name);
   mkdirSync(path, {recursive: true});
   if (!existsSync(join(path, '.git'))) {
     git(path, ['init', '-q'], 'inherit');
@@ -64,7 +64,7 @@ function prepareSource(name: RuntimeName, pin: RuntimePin): {path: string; sourc
 
 function prepareDependencies(name: RuntimeName, directory: string): 'installed' | 'cached' | 'skipped' {
   if (process.env.CAPSULE_DEV_SETUP_SKIP_DEPS === '1') return 'skipped';
-  const marker = join(root, '.cache', `${name}.deps-ready`);
+  const marker = join(root, '.cache', 'runtimes', `${name}.deps-ready`);
   if (existsSync(marker)) return 'cached';
   if (name === 'pi') {
     // The Pi monorepo is npm-workspace based; scripts are not needed to compile

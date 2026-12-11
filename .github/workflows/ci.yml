@@ -34,10 +34,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            .cache/pi
-            .cache/dsh
-            .cache/pi.deps-ready
-            .cache/dsh.deps-ready
+            .cache/runtimes/pi
+            .cache/runtimes/dsh
+            .cache/runtimes/pi.deps-ready
+            .cache/runtimes/dsh.deps-ready
           key: capsule-runtimes-${{ runner.os }}-${{ hashFiles('runtime-pins.json') }}
           restore-keys: capsule-runtimes-${{ runner.os }}-
 

@@ -6,7 +6,7 @@ import {ensureRuntimes, runtimePins} from './runtime-setup.ts';
 const skipDependencies = process.argv.includes('--no-deps');
 const runtimes = ensureRuntimes({installDependencies: !skipDependencies});
 for (const runtime of runtimes) {
-  const where = runtime.source === 'environment' ? 'from CAPSULE_' + runtime.name.toUpperCase() + '_RUNTIME' : '.cache/' + runtime.name;
+  const where = runtime.source === 'environment' ? 'from CAPSULE_' + runtime.name.toUpperCase() + '_RUNTIME' : '.cache/runtimes/' + runtime.name;
   const fetched = runtime.fetched ? ' (fetched)' : '';
   console.log(`${runtime.name.padEnd(3)} ${runtime.revision.slice(0, 12)}  ${where}${fetched}  dependencies: ${runtime.dependencies}`);
 }
