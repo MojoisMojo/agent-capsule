@@ -184,6 +184,9 @@ test('save, images, export, import and load form the documented handoff loop', (
     const openedArchive = output(f.env, f.project, 'load', archive, '--to', 'codex', '--json');
     expect(openedArchive.harness).toBe('codex');
     expect(existsSync(openedArchive.session)).toBe(true);
+    // A stored digest resolves as an image, not as a same-named file path.
+    const openedDigest = output(f.env, f.project, 'load', savedImage.image, '--to', 'codex', '--json');
+    expect(openedDigest.harness).toBe('codex');
     expect(readFileSync(source)).toEqual(before);
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
@@ -201,6 +204,7 @@ test('move and mv capture a live session and restore it directly in another clie
     const again = output(f.env, f.project, 'mv', '1', '--to', 'claude', '--json');
     expect(again.restored.harness).toBe('claude');
     expect(existsSync(again.restored.session)).toBe(true);
+    expect(invoke(f.env, f.project, 'move', '1', '--to', 'codx').status).toBe(1);
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
 
@@ -213,6 +217,8 @@ test('push and pull route local directories and HTTP registries to the same imag
     const savedImage = output(f.env, f.project, 'save', '1', 'feature', '--json');
 
     const peer = join(f.work, 'peer-store');
+    expect(invoke(f.env, f.project, 'push', 'feature', '--to', 'peer-typo').status).toBe(1);
+    expect(existsSync(join(f.project, 'peer-typo'))).toBe(false);
     const pushed = output(f.env, f.project, 'push', 'feature', '--to', peer, '--json');
     expect(pushed.image).toBe(savedImage.image);
     expect(output(f.env, f.project, 'images', '--store', peer, '--json').images[0]).toMatchObject({name: 'feature', image: savedImage.image});
