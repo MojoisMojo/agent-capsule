@@ -81,3 +81,35 @@ test('a nested project discovers its completed rollout, saves to a private store
     expect(invoke('save','name','--ref','other').status).toBe(1);
   } finally { rmSync(root,{recursive:true,force:true}); }
 },30000);
+
+test('an existing image digest takes priority over a same-named archive unless a file path is explicit',()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-image-selector-'));
+  try{
+    const project=join(root,'project');mkdirSync(project);
+    const env:Record<string,string>={PATH:process.env.PATH??'',LANG:'C.UTF-8',GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'};
+    for(const [key,name]of [['HOME','home'],['CODEX_HOME','codex'],['PI_CODING_AGENT_DIR','pi'],['DSH_HOME','dsh'],
+      ['CLAUDE_CONFIG_DIR','claude'],['CAPSULE_HOME','capsule'],['CAPSULE_ANTIGRAVITY_HOME','antigravity']]){
+      env[key]=join(root,name);mkdirSync(env[key]);
+    }
+    const store=join(root,'store');
+    const run=(...args:string[])=>{
+      const result=spawnSync(process.execPath,[cli,...args,'--store',store,'--json'],{cwd:project,env,encoding:'utf8'});
+      expect(result.status,result.stderr).toBe(0);return JSON.parse(result.stdout);
+    };
+    const source=(name:string)=>{
+      const session=join(root,name+'.jsonl'),timestamp='2025-01-01T00:00:00Z';
+      const rows=[{type:'session',version:3,id:name,cwd:project,timestamp},
+        {type:'message',id:'user',parentId:null,timestamp,message:{role:'user',content:[{type:'text',text:'Remember synthetic '+name+'.'}]}},
+        {type:'message',id:'assistant',parentId:'user',timestamp,message:{role:'assistant',stopReason:'stop',content:[{type:'text',text:'Synthetic '+name+' recorded.'}]}}];
+      writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));return session;
+    };
+    const alpha=run('save','alpha','--harness','pi','--session',source('alpha'),'--workspace',project,'--workspace-mode','none');
+    const beta=run('save','beta','--harness','pi','--session',source('beta'),'--workspace',project,'--workspace-mode','none','-o',join(project,alpha.image));
+    const opened=run('open',alpha.image,'--to','pi','--isolated-state','--into',join(root,'stored-image'));
+    expect(opened.image).toBe(alpha.image);expect(readFileSync(opened.session,'utf8')).toContain('Synthetic alpha recorded.');
+    const file=run('open','./'+alpha.image,'--to','pi','--isolated-state','--into',join(root,'explicit-file'));
+    expect(file.image).toBe(beta.image);expect(readFileSync(file.session,'utf8')).toContain('Synthetic beta recorded.');
+    const unknown='a'.repeat(64);copyFileSync(join(project,alpha.image),join(project,unknown));
+    expect(run('open',unknown,'--to','pi','--isolated-state','--into',join(root,'unknown-file')).image).toBe(beta.image);
+  }finally{rmSync(root,{recursive:true,force:true});}
+},30000);

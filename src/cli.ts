@@ -401,8 +401,9 @@ try {
         result = {...received, ...opened, restored:opened};
         break;
       }
+      const storedDigest=/^[a-f0-9]{64}$/.test(selector)&&existsSync(store.objectPath(selector));
       const isArchiveFile = (/\.(?:capsule|agb)$/i.test(selector) && !hasStoredRef(selector))
-        || (command === 'open' && !hasStoredRef(selector) && existsSync(selector) && statSync(selector).isFile());
+        || (command === 'open' && !storedDigest && !hasStoredRef(selector) && existsSync(selector) && statSync(selector).isFile());
       if (isArchiveFile) {
         const explicitInto = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : undefined);
         if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
