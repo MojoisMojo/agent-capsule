@@ -1,4 +1,5 @@
 import {harnessCatalog,harnessHome,requireReceiver} from './harnesses/catalog.ts';
+import {progress} from './progress.ts';
 import {capsuleHome,resumeCommand,shellWord,storePath} from './cli-paths.ts';
 import {desktopRestore} from './desktop-restore.ts';
 import {executable,hostLocation} from './host-locations.ts';
@@ -248,8 +249,10 @@ async function sendGraph(source: Store, imageOrRef: string, reader: FrameReader,
 }
 
 async function sendGraphActive(source: Store, imageOrRef: string, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
+  progress('verify');
   const image = source.resolve(imageOrRef);
   const graph = verifiedGraph(source,image);
+  progress('send',0,0);
   await writeFrame(write, {op:'image', image, count:graph.size, delta:1, protocol:PROTOCOL});
   let transferredObjects = 0, transferredBytes = 0;
 
@@ -262,6 +265,7 @@ async function sendGraphActive(source: Store, imageOrRef: string, reader: FrameR
       if (!allowed.delete(id)) throw new Error('Peer requested an unoffered object');
       transferredBytes += await writeObject(write, source, id);
       transferredObjects++;
+      progress('send',transferredObjects,transferredBytes);
     }
     await reader.frame('received');
     return response;
@@ -283,6 +287,7 @@ async function sendGraphActive(source: Store, imageOrRef: string, reader: FrameR
   }
   if (batch.length) await offer(batch);
   await writeFrame(write, {op:'commit'});
+  progress('remote');
   const done = await reader.frame('published');
   if (done.image !== image || done.reachableObjects !== graph.size || done.transferredBytes !== transferredBytes || done.transferredObjects !== transferredObjects) {
     throw new Error('Remote publication receipt does not match the transfer');
@@ -307,6 +312,7 @@ async function receiveGraphActive(target: Store, options: SSHOptions, reader: Fr
     await writeFrame(write,{op:'destination',existing:destination.existing});
   }
   const imageFrame = await reader.frame('image');
+  progress('receive',0,0);
   const image = hashField(imageFrame.image);
   const count = countField(imageFrame.count);
   const stage = incomingStore(target, image);
@@ -343,6 +349,7 @@ async function receiveGraphActive(target: Store, options: SSHOptions, reader: Fr
       await readObject(reader, stage, id, size);
       transferredBytes += size;
       transferredObjects++;
+      progress('receive',transferredObjects,transferredBytes);
     }
     await writeFrame(write, {op:'received'});
     if (first) {
@@ -357,6 +364,7 @@ async function receiveGraphActive(target: Store, options: SSHOptions, reader: Fr
   // The root probe is not part of the delta if the confirmed base already owns it.
   if (base && verifiedGraph(target,base).has(image)) offered.delete(image);
   destination?.verify();
+  progress('verify');
   const published = publishIncoming(target, image, options.ref, expected, {base,offered,count});
   const result: TransferResult = {...published, protocol:imageFrame.protocol === PROTOCOL ? PROTOCOL : LEGACY_PROTOCOL, transferredObjects, transferredBytes};
   if(destination)result.restored=await restoreNative(target,image,options,destination,handoff==='live');
@@ -408,6 +416,7 @@ type HandoffSelector=string|((existing:boolean)=>string|Promise<string>);
 type SSHRequest={direction:'push'|'pull';selector:string}|{direction:'handoff';selector:HandoffSelector};
 
 async function transferSSH(request:SSHRequest, store: Store, uri: string, options: SSHOptions) {
+  progress('connect');
   const {direction,selector}=request;
   const endpoint = parseEndpoint(uri,direction==='handoff');
   options=validateOptions(options,direction==='handoff');

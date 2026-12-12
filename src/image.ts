@@ -1,4 +1,5 @@
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
+import {progress} from './progress.ts';
 import {requireReceiver} from './harnesses/catalog.ts';
 import {desktopMessages,humanInput} from './desktop-text.ts';
 import type {CallerCapture} from './caller-checkpoint.ts';
@@ -198,6 +199,7 @@ function savePolicy(store: Store, manifest: PolicyManifest, previous?: Image): s
 }
 
 function savePreparedActive(store: Store, options: CaptureOptions, cache: SourceStatCache, prepare: PrepareSession, verify: () => void) {
+  progress('capture');
   const cwd = resolve(options.workspace);
   const alias = options.workspaceAlias;
   const verifyAlias = () => {
@@ -220,6 +222,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   if (options.localHandoff && mode !== 'none')
     throw new Error('An in-place handoff requires workspace mode none');
   let layout = null;
+  if(mode!=='none')progress('workspace');
   let canSelectProjectSkills = true;
   if (!options.localHandoff) {
     try { layout = workspaceGit(cwd); }
@@ -278,6 +281,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   }
   const gitCounts={...totalDifference(startGit,capturedTotals(cache.stats)),
     count:report.count-beforeGitRedactions,excluded:report.excluded.length-beforeGitExcluded};
+  progress('verify');
   verify();
   verifyAlias();
   const previous = expected && mode==='full' ? reused?.image ?? store.image(expected) : undefined;
@@ -410,6 +414,7 @@ function writeSessionPlane(store: Store, capture: CaptureRecords, options: Captu
     redactions += clean.count;
     provenance.visit(clean.value);
     viewMessages.push(putView(clean.value));
+    progress('messages',viewMessages.length);
   }
   const header = cleanHeader.value as RecordValue;
   const dialect = provenance.finish(header.agentGoToolDialect);
@@ -452,6 +457,7 @@ export function load(store: Store, imageOrRef: string, destination: string, targ
 }
 
 function loadActive(store: Store, imageOrRef: string, destination: string, target?: Harness, options: LoadOptions = {}) {
+  progress('verify');
   const id = store.resolve(imageOrRef);
   store.reachable(id);
   const image = store.image(id);
@@ -489,6 +495,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const head = relocate(sourceHead, mappings) as RecordValue;
   const sourceHome = environment?.version===1&&typeof environment.home==='string'?environment.home:undefined;
   const crossHarness = harness !== image.harness;
+  progress(crossHarness?'convert':'write');
   const hiddenRows=new Set(crossHarness ? image.view.hiddenUserRows : []);
   const summaries=new Set(crossHarness ? image.view.summaryRows : []);
   function* storedMessages(){
@@ -687,6 +694,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
         for (const object of image.native) for (const bytes of verifiedObjectBuffers(store.objectPath(object),object)) writeAll(archive,bytes);
       } finally {closeSync(archive);}
     }
+    progress(crossHarness?'convert':'write');
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
     const receiverContext=(platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness);

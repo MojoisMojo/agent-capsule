@@ -12,6 +12,8 @@ import { resolve } from 'node:path';
 import {homedir} from 'node:os';
 import {selectCliSession} from './cli-selection.ts';
 import {Cancelled,confirmCapture,type Preview} from './cli-confirm.ts';
+import {CliProgress} from './cli-progress.ts';
+import {progress} from './progress.ts';
 import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import {mainHelp,allHelp,commandHelp} from './cli-help.ts';
@@ -49,6 +51,7 @@ function printOutput(value:string){
 }
 
 let jsonErrors = process.argv.slice(2).includes('--json');
+let feedback:CliProgress|undefined;
 try {
   if (process.versions.bun) {
     const [major, minor] = process.versions.bun.split('.').map(Number);
@@ -295,12 +298,14 @@ try {
   };
   let watchedSelection:DiscoveredSession|undefined;
   let selection:DiscoveredSession|undefined;
+  const prompt=<T>(operation:()=>Promise<T>)=>feedback?feedback.prompt(operation):operation();
   const confirm=interactive && !values.yes ? async(options:SaveOptions,preview:Preview)=>{
     const previous=options.ref?store.readRef(options.ref):undefined;
-    await confirmCapture(options,{...preview,selected:selection,updating:!!previous});
+    await prompt(()=>confirmCapture(options,{...preview,selected:selection,updating:!!previous}));
     if(options.ref && previous!==store.readRef(options.ref))throw new Error('Ref changed concurrently');
   }:undefined;
   const capture = async (positionalRef?:string, positionalSelector?:string):Promise<SaveOptions> => {
+    progress('select');
     if(positionalSelector!==undefined && (values.pick || values['strict-single'] || values.session!==undefined || selfCapture))
       throw new Error('Choose a single session selector');
     const requestedWorkspace=project();
@@ -315,8 +320,9 @@ try {
       workspace=candidate.workspace;session=candidate.session;selectedHarness=candidate.harness;
       workspaceAlias=candidate.workspaceAlias;activeCaller=candidate.caller;
     }else if(session===undefined){
-      const selected=watchedSelection?await refreshCliSelection(watchedSelection):await selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
+      const select=()=>selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
         selector:positionalSelector??selector,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
+      const selected=watchedSelection?await refreshCliSelection(watchedSelection):await (values.pick && selector===undefined?prompt(select):select());
       workspace=selected.workspace;
       selection=selected;
       assertSessionUnchanged(selected);
@@ -343,6 +349,8 @@ try {
   if(here && (values.into||values.attach||values['isolated-state']))throw new Error('--here needs a live in-place restore');
   if((here||values['isolated-state'])&&!['load','move','eject','migrate'].includes(command))throw new Error('Desktop restore options apply to load, eject and switch');
   let result: unknown;
+  if(interactive && ['pack','save','export','load','import','eject','move','migrate'].includes(command))
+    feedback=new CliProgress(process.env.TERM!=='dumb');
   switch (command) {
     case 'doctor': { const report = doctor(store); result = report; if (!report.store.valid) process.exitCode = 1; break; }
     case 'serve': {
@@ -649,6 +657,7 @@ try {
     case 'preflight-external': result=await preflightExternal(store,image(),required('bindings'));break;
     default: throw new Error(`Unknown command ${command}`);
   }
+  feedback?.stop();
   if(process.stdout.isTTY&&!values.json&&['pack','save','export','load','import','eject','move'].includes(command)){
     const output=result as {name?:string;ref?:string;image:string;report?:{skippedExternalSymlinks?:string[]};source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
     const received=(result as TransferResult).restored;
@@ -695,8 +704,9 @@ try {
     }
   }else console.log(JSON.stringify(result, null, 2));
 } catch (error) {
+  feedback?.stop();
   if(error instanceof Cancelled || error instanceof Error && error.cause instanceof Cancelled){
-    console.error('Cancelled.');
+    process.stderr.write('Cancelled.\n');
     process.exit(130);
   }
   const detail = scrubText(error instanceof Error ? error.message : String(error)).text;

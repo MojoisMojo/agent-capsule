@@ -1,4 +1,5 @@
 import {requirePublicShare,type ShareOptions} from './share-audit.ts';
+import {progress} from './progress.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {randomUUID} from 'node:crypto';
 import {closeSync, createReadStream, fsyncSync, linkSync, openSync, unlinkSync} from 'node:fs';
@@ -17,6 +18,7 @@ export async function createBundle(store: Store, imageOrRef: string, output: str
 }
 
 async function createBundleActive(store: Store, imageOrRef: string, output: string, baseRef?: string, options:ShareOptions & {public?:boolean;format?:BundleFormat}={}) {
+  progress('verify');
   const image = store.resolve(imageOrRef);
   if(options.public)requirePublicShare(store,image,options);
   const graph = validateDistributionGraph(store, image);
@@ -32,7 +34,11 @@ async function createBundleActive(store: Store, imageOrRef: string, output: stri
   try {
     write(magic);
     await writeFrame(write, {version:1, image, base, objects:ids.length});
-    for (const id of ids) transferredBytes += await writeObject(write, store, id);
+    progress('export',0,0,ids.length);
+    for (const [index,id] of ids.entries()) {
+      transferredBytes += await writeObject(write, store, id);
+      progress('export',index+1,transferredBytes,ids.length);
+    }
     fsyncSync(fd);
     linkSync(temp, output);
   } finally { closeSync(fd); unlinkSync(temp); }
@@ -46,6 +52,7 @@ export async function unbundle(store: Store, input: string, options: UnbundleOpt
 }
 
 async function unbundleActive(store: Store, input: string, options: UnbundleOptions) {
+  progress('import');
   if (options.ref !== undefined) assertDistributionRef(options.ref);
   if (options.expected !== undefined && !options.ref) throw new Error('Expected version requires a target ref');
   let expected = options.expected !== undefined ? options.expected : options.ref ? store.readRef(options.ref) : undefined;
@@ -66,6 +73,7 @@ async function unbundleActive(store: Store, input: string, options: UnbundleOpti
     const stage = incomingStore(store, image);
     const inventory = new Set<string>();
     let previous = '', transferredBytes = 0;
+    progress('import',0,0,count);
     for (let n = 0; n < count; n++) {
       const frame = await reader.frame('object');
       const id = hashField(frame.id);
@@ -75,8 +83,10 @@ async function unbundleActive(store: Store, input: string, options: UnbundleOpti
       inventory.add(id);
       await readObject(reader, stage, id, size, hasVerified(store, id) || hasVerified(stage, id));
       transferredBytes += size;
+      progress('import',n+1,transferredBytes,count);
     }
     await reader.end();
+    progress('verify');
     const graph = incomingGraph(store, image);
     for (const id of graph) {
       if (!baseGraph.has(id) && !inventory.delete(id)) throw new Error('Incomplete bundle inventory');

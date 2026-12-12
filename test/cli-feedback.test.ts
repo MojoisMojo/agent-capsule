@@ -5,6 +5,9 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {Store} from '../src/store.ts';
 import {displayText} from '../src/cli-confirm.ts';
+import {progressLine} from '../src/cli-progress.ts';
+import {progressChannel,type ProgressEvent} from '../src/progress.ts';
+import {createBundle,unbundle} from '../src/bundle.ts';
 
 const cli=resolve(import.meta.dir,'../lib/cli.js'),node=process.env.CAPSULE_NODE24??Bun.which('node')!;
 const roots:string[]=[];
@@ -131,3 +134,48 @@ test('terminal previews remove injected control characters and redact secrets',(
   const text=displayText('title\n\x1b[2K\u202e https://name:example@host/');
   expect(text).not.toMatch(/[\p{Cc}\p{Cf}]|example/gu);
 });
+
+test('archive bars use completed objects and actual byte totals, while workspace scans have no percentage',async()=>{
+  const f=fixture(),archive=join(f.root,'test.capsule');
+  const saved=f.tty(['save','source','-y']);
+  expect(saved.status,saved.text).toBe(0);
+  const events:ProgressEvent[]=[];
+  const observe=(event:unknown)=>{if(event)events.push(event as ProgressEvent);};
+  progressChannel.subscribe(observe);
+  try{
+    const receipt=await createBundle(f.store,'source',archive);
+    await unbundle(new Store(join(f.root,'imported')),archive);
+    for(const stage of ['export','import']){
+      // Before the archive header is read the total isn't known yet.
+      const updates=events.filter(event=>event.stage===stage && event.total!==undefined);
+      expect(updates.map(event=>event.count)).toEqual(Array.from({length:receipt.transferredObjects+1},(_,i)=>i));
+      expect(updates.every(event=>event.total===receipt.transferredObjects)).toBe(true);
+      expect(updates.at(-1)?.bytes).toBe(receipt.transferredBytes);
+      expect(progressLine(updates[1],1200,80)).toContain('1/'+receipt.transferredObjects);
+    }
+  }finally{progressChannel.unsubscribe(observe);}
+  const scan={stage:'workspace' as const,count:52,bytes:4096};
+  expect(progressLine(scan,1600,80)).toContain('52 files · 4.0 KiB · 1.6s');
+  expect(progressLine(scan,1600,80)).not.toMatch(/[%\[]/);
+  expect(progressLine(scan,1600,30).length).toBeLessThan(30);
+});
+
+test('a slow index wait clears the progress line before results and stays silent in machine mode',()=>{
+  const f=fixture(),binary=join(f.root,'slow-index');
+  writeFileSync(binary,'#!'+Bun.which('sh')+'\nsleep 0.6\nexit 1\n',{mode:0o755});
+  const slow={CAPSULE_CODEX_BIN:binary};
+  const saved=f.tty(['save','source','-y']);
+  expect(saved.status,saved.text).toBe(0);
+  const args=['load','source','--to','codex'];
+  const run=f.tty(args,[],slow);
+  expect(run.status,run.text).toBe(0);
+  const last=run.text.lastIndexOf('\x1b[2K');
+  expect(run.text).toContain('Waiting for Codex indexing');
+  expect(last).toBeGreaterThan(run.text.indexOf('Waiting for Codex indexing'));
+  expect(run.text.slice(last)).toContain('codex resume');
+  const json=f.tty([...args,'--json'],[],slow);
+  expect(json.text).not.toContain('\x1b');
+  expect(JSON.parse(json.text).codexIndex.status).toBe('pending');
+  const plain=f.tty(args,[],{...slow,TERM:'dumb'});
+  expect(plain.text).not.toContain('\x1b');
+},15000);

@@ -1,4 +1,5 @@
 import {isHarness} from './harnesses/catalog.ts';
+import {progressTick} from './progress.ts';
 import {hasVerifiedGraph, verifiedGraph} from './distribution.ts';
 import {confirmJournalRef,readSeal,inspectGraphSeal} from './graph-seal.ts';
 import {withStoreActivity} from './store-activity.ts';
@@ -91,6 +92,7 @@ export class Store {
   }
 
   put(bytes: Uint8Array): string {
+    progressTick();
     return withStoreActivity(this.root,()=>this.putActive(bytes));
   }
 
@@ -149,6 +151,7 @@ export class Store {
   }
 
   verify(id: string): number {
+    progressTick();
     const descriptor=openSync(this.objectPath(id),'r');
     try {
       const hash=createHash('sha256');

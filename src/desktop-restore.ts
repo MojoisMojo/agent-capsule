@@ -1,4 +1,5 @@
 import {harnessHome} from './harnesses/catalog.ts';
+import {progress} from './progress.ts';
 import {getReceiver} from './harnesses/registry.ts';
 import {submitDshImport,importReceipt,dshReceiptPath,selectDshProfile,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
 import {constants,copyFileSync,cpSync,linkSync,lstatSync,mkdirSync,mkdtempSync,realpathSync,renameSync,rmSync,writeFileSync} from 'node:fs';
@@ -65,6 +66,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
     onAttachRollback:(rollback,release)=>{undo=rollback;commit=release;}});
   let submitted=false;
   const published:PublishedTranscript[]=[];
+  progress('publish');
   let workspaceInode:ReturnType<typeof lstatSync>|undefined;
   try{
     verifyDestination();
@@ -82,6 +84,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
       }finally{rmSync(staging,{recursive:true,force:true});}
     }
     if(receiver.desktop.kind==='plugin'){
+      progress('register');
       // The plugin can register and immediately continue before the submitter
       // receives its acknowledgement. Bind its archive identity first.
       registerRestoredHistory(restored);
@@ -109,6 +112,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
       published.push(publishTranscript(dependency.source,join(home,dependency.relative),home));
     published.push(publishTranscript(restored.session,destination,home));
     restored.session=destination;
+    if(host==='codex')progress('index');
     const result=host==='codex' ? {...restored,codexIndex:await indexCodexSession(home,sessionId,cwd,restored.codexTitle)} : restored;
     writeFileSync(join(directory,'recovery.json'),JSON.stringify(result,null,2)+'\n',{mode:0o600});
     registerRestoredHistory(result);

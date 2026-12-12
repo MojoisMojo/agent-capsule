@@ -68,7 +68,7 @@ export function previewLines(options:SaveOptions,{selected,output,updating,desti
 export async function confirmCapture(options:SaveOptions,preview:Preview) {
   workspaceFilter(options.workspaceMode??'full',options.include);
   const before=options.verifySelection?undefined:stamp(options.session);
-  console.error(previewLines(options,preview).join('\n'));
+  process.stderr.write(previewLines(options,preview).join('\n')+'\n');
   const answer=await terminalAnswer((preview.destination?'Move':'Save')+' this session? [Y/n] ');
   if(!/^(?:y|yes)?$/i.test(answer))throw new Cancelled();
   if(before)assertStamp(options.session,before);
