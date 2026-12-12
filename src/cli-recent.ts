@@ -43,13 +43,13 @@ export function rememberCliRecent(rows:DiscoveredSession[],cwd=process.cwd()) {
 export async function cliRecentSelection(number:number,cwd=process.cwd()){
   let selections:(Selection|null)[];
   try {selections=JSON.parse(readFileSync(listPath(cwd).file,'utf8'));}
-  catch {throw new Error('Run cap recent in this directory first.');}
+  catch {throw new Error('Run cap sessions or cap recent in this directory first.');}
   const row=selections[number-1];
   if(row===null)throw new Error('This session was skipped. Run cap sessions to see why.');
-  if(!row)throw new Error('Choose a number shown by cap recent.');
+  if(!row)throw new Error('Choose a number shown by cap sessions or cap recent.');
   const ready=(await discoverSessions(row.workspace,{harness:row.harness})).find(
-    candidate=>candidate.session===row.session && candidate.id===row.id);
-  if(!ready)throw new Error('This conversation is no longer available. Run cap recent again.');
+    candidate=>candidate.session===row.session && candidate.id===row.id && candidate.workspace===row.workspace);
+  if(!ready)throw new Error('This conversation is no longer available. Run cap sessions again.');
   assertStamp(ready.session,row.fingerprint);
   const ancestors=freezeSessionSelection(ready).files.slice(1);
   if(JSON.stringify(ancestors)!==JSON.stringify(row.ancestors??[]))

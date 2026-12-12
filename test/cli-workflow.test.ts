@@ -366,3 +366,39 @@ test('move to an existing project preserves its business files and rejects prote
     expect(invoke(f.env,f.project,'move','--to','pi','--into',f.env.CODEX_HOME).status).toBe(1);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
+
+test('numbered picks across CLI commands honor the last filtered list and its generation',()=>{
+  const f=fixture();
+  try{
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    const fail=(...args:string[])=>{const result=invoke(f.env,f.project,...args);expect(result.status,args.join(' ')).toBe(1);return result.stderr;};
+    const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const rows=codexRows({id,cwd:f.project,user:'Selected example'});
+    const selected=writeSession(f.state,'rollout-older.jsonl',rows,5000);
+    writeSession(f.state,'rollout-newer.jsonl',codexRows({id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',cwd:f.project}),0);
+    fail('pack','--pick','1');
+    expect(run('sessions','--grep','Selected example').sessions).toHaveLength(1);
+    expect(run('save','first','--pick=1').source.session).toBe(selected);
+    expect(run('save','first','--pick',id.slice(0,9)).source.session).toBe(selected);
+    expect(run('pack','second','--pick','1').source.session).toBe(selected);
+    for(const args of [['mv','1'],['move','--pick','1'],['eject','--pick','1'],['switch','--pick','1'],
+      ['migrate','--pick','1'],['grab',f.project,'--pick','1']]){
+      const result=run(...args,'--to','pi');
+      expect(readFileSync(result.restored.session,'utf8')).toContain('Selected example');
+    }
+    fail('save','--strict-single','ambiguous');
+    fail('save','1','wrong','--pick',id);
+    fail('save','1','wrong','--session',selected,'--harness','codex');
+    fail('pack','--pick','1','--pick','2');
+    fail('pack','--pick','2');
+    fail('save','1','wrong','--harness','pi');
+    fail('move','1','--workspace',f.other,'--to','pi');
+    fail('grab',f.other,'--pick','1','--to','pi');
+    fail('eject','first','--to','pi','--pick','1');
+    fail('sync','first','--to',f.other,'--pick','1');
+    writeFileSync(selected,rows.replace('Selected example','Changed example'));
+    expect(fail('eject','--pick','1','--to','pi')).toContain('Session changed');
+    expect(fail('save','1','wrong')).toContain('Session changed');
+    expect(run('images').images.map((row:{name:string})=>row.name).sort()).toEqual(['first','second']);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},30000);

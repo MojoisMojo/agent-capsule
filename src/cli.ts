@@ -9,13 +9,14 @@ import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {desktopRestore} from './desktop-restore.ts';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
-import { createInterface } from 'node:readline/promises';
-import { resolveWorkspace, discoverSessions, sessionList, pickDiscovered, selectDiscovered, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
+import {homedir} from 'node:os';
+import {selectCliSession} from './cli-selection.ts';
+import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import {mainHelp,allHelp,commandHelp} from './cli-help.ts';
-import {filterSessions,isMainSession,sessionsText} from './cli-sessions.ts';
+import {filterSessions,sessionsText} from './cli-sessions.ts';
 import {listStoredImages,imagesText} from './cli-images.ts';
-import {rememberCliRecent,cliRecentSelection} from './cli-recent.ts';
+import {rememberCliRecent} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
@@ -62,8 +63,12 @@ try {
   options.json={type:'boolean'};
   // parseArgs has no optional-value flags. Keep bare --pick for the TTY prompt.
   const args=process.argv.slice(2);
-  let selector:string|undefined;
+  let selector:string|undefined,seenPick=false;
   for(let i=0;i<args.length && args[i]!=='--';i++){
+    if(args[i]==='--pick'||args[i].startsWith('--pick=')){
+      if(seenPick)throw new Error('Choose a single --pick selection');
+      seenPick=true;
+    }
     if(args[i].startsWith('--pick=')){selector=args[i].slice(7);args[i]='--pick';}
     else if(args[i]==='--pick' && args[i+1] && !args[i+1].startsWith('-'))selector=args.splice(i+1,1)[0];
   }
@@ -127,9 +132,11 @@ try {
     if(to && (!isStoreTransfer || !target && !values.from && isHarness(to)))requireReceiver(to);
   }
   if (values.pick && values['strict-single']) throw new Error('Select either --pick or --strict-single');
-  if ((values.pick || values['strict-single']) && (optional('session') || !['save','pack','migrate','eject','sync','grab'].includes(command))) {
+  if ((values.pick || values['strict-single']) && (values.session!==undefined || !['save','move','pack','migrate','eject','sync','grab'].includes(command))) {
     throw new Error('--pick and --strict-single apply to session discovery');
   }
+  if((values.pick || values['strict-single']) && (argument && ['eject','migrate','sync'].includes(command) || values.from))
+    throw new Error('Select a saved image or a session to capture');
   const selfCapture=!!values['allow-active-caller-turn'];
   if(optional('caller-id')&&!selfCapture)throw new Error('--caller-id requires --allow-active-caller-turn');
   if(selfCapture && (!['save','pack','eject'].includes(command)||command==='eject'&&argument ||
@@ -249,8 +256,15 @@ try {
     // An explicit ./1 still addresses a directory whose name is numeric.
     const numeric = /^[1-9]\d*$/.test(argument);
     if(numeric && selector)throw new Error('Choose a recent number or a project with --pick.');
-    const selected=numeric ? await cliRecentSelection(Number(argument)) : undefined;
-    const received=await grab(store,argument,target,project(),{pick:selector,selected});
+    const current=project();
+    let selected:DiscoveredSession|undefined;
+    if(numeric || selector){
+      const path=argument==='~'||argument.startsWith('~/')?resolve(process.env.HOME||homedir(),argument.slice(2)):argument;
+      const workspace=numeric?current:resolveWorkspace(path,current).workspace;
+      selected=await selectCliSession({workspace,constrainWorkspace:!numeric||!!values.workspace,
+        harness:harness('harness'),selector:numeric?argument:selector});
+    }
+    const received=await grab(store,argument,target,current,{selected});
     console.log(values.json?JSON.stringify(received):grabText(received));
     process.exit(0);
   }
@@ -263,85 +277,41 @@ try {
     assertDistributionRef(ref);
     return ref;
   };
-  const capture = async (positionalRef?: string): Promise<SaveOptions> => {
+  const capture = async (positionalRef?:string, positionalSelector?:string):Promise<SaveOptions> => {
+    if(positionalSelector!==undefined && (values.pick || values['strict-single'] || values.session!==undefined || selfCapture))
+      throw new Error('Choose a single session selector');
     const requestedWorkspace=project();
     let workspace=requestedWorkspace;
-    let selectedHarness = harness('harness');
-    let session = optional('session');
-    let workspaceAlias: string | undefined;
-    let verifySelection: (()=>void) | undefined;
+    let selectedHarness=harness('harness');
+    let session=optional('session');
+    let workspaceAlias:string|undefined;
+    let verifySelection:(()=>void)|undefined;
     let activeCaller;
     if(selfCapture){
       const candidate=selectCaller(selectedHarness,optional('caller-id'),workspace,process.argv.slice(2));
       workspace=candidate.workspace;session=candidate.session;selectedHarness=candidate.harness;
       workspaceAlias=candidate.workspaceAlias;activeCaller=candidate.caller;
-    } else if (!session) {
-      const sessions = await discoverSessions(workspace, {harness:selectedHarness,includeSkipped:true});
-      if(!values.pick && sessions.length && sessions.every(row=>row.skipped))throw new Error(sessionList(sessions));
-      let candidate;
-      if(selector!==undefined)candidate=pickDiscovered(sessions,selector);
-      else if (values.pick) {
-        if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error('--pick needs an interactive terminal');
-        console.error(sessionList(sessions));
-        const reader = createInterface({input:process.stdin,output:process.stderr});
-        try {
-          candidate=pickDiscovered(sessions,(await reader.question('Session number or ID prefix: ')).trim());
-        } finally { reader.close(); }
-      } else candidate=selectDiscovered(sessions,!!values['strict-single']);
-      workspace=candidate.workspace;
-      assertSessionUnchanged(candidate);
-      workspaceAlias = candidate.association!=='runtime_workspace_roots' && candidate.nativeCwd !== workspace ? candidate.nativeCwd : undefined;
-      const selected=candidate;
-      verifySelection = () => assertSessionUnchanged(selected);
-      selectedHarness = candidate.harness;
-      session = candidate.session;
-      if (!values.json && !process.stdout.isTTY) console.error(`Selected ${selectedHarness} session ${candidate.id} in ${workspace}`);
+    }else if(session===undefined){
+      const selected=await selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
+        selector:positionalSelector??selector,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
+      workspace=selected.workspace;
+      assertSessionUnchanged(selected);
+      workspaceAlias=selected.association!=='runtime_workspace_roots' && selected.nativeCwd!==workspace?selected.nativeCwd:undefined;
+      verifySelection=()=>assertSessionUnchanged(selected);
+      selectedHarness=selected.harness;
+      session=selected.session;
+      if (!values.json && !process.stdout.isTTY && !['save','move'].includes(command))
+        console.error(`Selected ${selectedHarness} session ${selected.id} in ${workspace}`);
     }
-    if (!selectedHarness) throw new Error('Pass --harness when supplying an explicit --session');
-    if (positionalRef && optional('ref') && positionalRef !== optional('ref')) throw new Error('Conflicting save reference names');
-    const ref = positionalRef ?? optional('ref') ?? workspaceReference(requestedWorkspace);
-    assertDistributionRef(ref);
+    if(!session || !selectedHarness)throw new Error('Pass --harness when supplying an explicit --session');
+    if(positionalRef && optional('ref') && positionalRef!==optional('ref'))throw new Error('Conflicting save reference names');
+    const ref=positionalRef??optional('ref')??(command==='move'?undefined:workspaceReference(requestedWorkspace));
+    if(ref!==undefined)assertDistributionRef(ref);
     return {
-      ...capturePolicy, harness:selectedHarness, verifySelection, workspaceAlias, activeCaller, statCache, workspaceMode:mode, include, runtime:optional('runtime'), session:resolve(session),
-      workspace, resources:optional('resources'), ref, parent:optional('parent'), view:optional('view'), leaf:optional('leaf'),
+      ...capturePolicy,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode:mode,include,
+      runtime:optional('runtime'),session:resolve(session),workspace,resources:optional('resources'),ref,
+      parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
-  };
-  // Resolve the compact session selector used by sessions/commit/move. A
-  // number refers to the list printed by `cap sessions` in this terminal; an
-  // ID prefix is resolved against the current project (including worktrees).
-  const resolveSession = async (selectorArg?: string): Promise<DiscoveredSession> => {
-    if (selectorArg !== undefined && /^[1-9]\d*$/.test(selectorArg)) return cliRecentSelection(Number(selectorArg));
-    const workspace = project();
-    const rows = (await discoverSessions(workspace, {harness: harness('harness'), includeSkipped: true}))
-      .filter(isMainSession);
-    if (selectorArg === undefined) return selectDiscovered(rows, false);
-    const matches = rows.filter(row => row.id.startsWith(selectorArg));
-    if (matches.length !== 1) throw new Error(matches.length ? 'Ambiguous session ID prefix' : 'No session matches selection');
-    if(matches[0].skipped)throw new Error('Session skipped: '+matches[0].skipped);
-    return matches[0];
-  };
-  const optionsFor = (selected: DiscoveredSession, ref?: string): SaveOptions => {
-    const workspace = selected.workspace;
-    const workspaceAlias = selected.association !== 'runtime_workspace_roots' && selected.nativeCwd !== workspace
-      ? selected.nativeCwd : undefined;
-    if (ref !== undefined) assertDistributionRef(ref);
-    return {
-      ...capturePolicy, harness: selected.harness, verifySelection: () => assertSessionUnchanged(selected),
-      workspaceAlias, statCache, workspaceMode: mode, include, runtime: optional('runtime'), session: selected.session,
-      workspace, resources: optional('resources'), parent: optional('parent'), view: optional('view'), leaf: optional('leaf'),
-      ...(ref !== undefined ? {ref} : {}),
-    };
-  };
-  const saveOptionsFor = async (selectorArg: string | undefined, ref: string): Promise<SaveOptions> => {
-    assertDistributionRef(ref);
-    if (optional('session') !== undefined) {
-      const selectedHarness = harness('harness');
-      if (!selectedHarness) throw new Error('Pass --harness when supplying an explicit --session');
-      return {...capturePolicy, harness: selectedHarness, statCache, workspaceMode: mode, include, runtime: optional('runtime'),
-        session: resolve(required('session')), workspace: project(), resources: optional('resources'), ref,
-        parent: optional('parent'), view: optional('view'), leaf: optional('leaf')};
-    }
-    return optionsFor(await resolveSession(selectorArg), ref);
   };
   const hasStoredRef = (value: string) => Boolean(value) && value !== '.' && value !== '..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value) !== null;
   const here=!!(values.here||values['in-place']);
@@ -461,7 +431,7 @@ try {
       const selectorArg = positionals[2] !== undefined ? argument : undefined;
       const output = optional('output') ?? optional('out');
       if (optional('base') !== undefined && !output) throw new Error('--base requires -o/--out');
-      const options = await saveOptionsFor(selectorArg, name);
+      const options = await capture(name,selectorArg);
       const saved = save(store, options);
       const bundle = output ? await createBundle(store, saved.image, resolve(output), optional('base'), shareOptions) : undefined;
       result = {name, ref: name, ...saved,
@@ -476,12 +446,11 @@ try {
       const target = harness('to');
       if (!target) throw new Error('Usage: cap move [1|id] --to <id>');
       if (positionals.length > 2) throw new Error('Usage: cap move [1|id] --to <id>');
-      const selected = await resolveSession(argument);
+      const options=await capture(undefined,argument);
       const destination=handoffDestination();
-      const options=optionsFor(selected);
       if(destination?.existing)options.workspaceMode='none';
       const saved=save(store,options);
-      const restored=await restore(saved.image,target,restoreDestination(saved.image),selected.workspace,destination);
+      const restored=await restore(saved.image,target,restoreDestination(saved.image),options.workspace,destination);
       result = {image: saved.image, restored, resume: resumeCommand(restored, restored.image, store.root)};
       break;
     }
