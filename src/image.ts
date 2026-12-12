@@ -6,7 +6,7 @@ import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
 import {relocateClaudeRow,rewriteClaudeArchive} from './claude-transcript.ts';
-import {claudeVisibility} from './claude-checkpoint.ts';
+import {claudeThreadTitle,claudeVisibility} from './claude-checkpoint.ts';
 import {insertCodexReceiverContext,inspectCodexReceiverCheckpoint,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
@@ -648,7 +648,8 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     verifiedVersion:verifiedVersions[image.harness as keyof typeof verifiedVersions],
     nativeExtensions:'retained',validation:'structural',...(extensions?.length ? {features:extensions} : {}),
   };
-  const recovery = { image: id, directory:into, harness, platform, workspace: cwd,
+  const codexTitle=harness==='codex' && image.harness==='claude' ? claudeThreadTitle(nativeRows(),sourceId) : undefined;
+  const recovery = { ...(codexTitle?{codexTitle}:{}), image: id, directory:into, harness, platform, workspace: cwd,
     ...(compatibility.tier!=='unsupported' ? {compatibility} : {}),
     ...(compatibility.tier==='compatible-structural' ? {compatibilityWarning:compatibility} : {}),
     ...(image.artifacts?{artifacts:join(into,'artifacts')} : {}),

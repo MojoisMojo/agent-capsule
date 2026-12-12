@@ -109,7 +109,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
       published.push(publishTranscript(dependency.source,join(home,dependency.relative),home));
     published.push(publishTranscript(restored.session,destination,home));
     restored.session=destination;
-    const result=host==='codex' ? {...restored,codexIndex:await indexCodexSession(home,sessionId,cwd)} : restored;
+    const result=host==='codex' ? {...restored,codexIndex:await indexCodexSession(home,sessionId,cwd,restored.codexTitle)} : restored;
     writeFileSync(join(directory,'recovery.json'),JSON.stringify(result,null,2)+'\n',{mode:0o600});
     registerRestoredHistory(result);
     commit?.();return result;

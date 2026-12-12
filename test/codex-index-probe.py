@@ -40,7 +40,11 @@ try:
         rpc("thread/list", {"cwd": cwd, "currentAccountOnly": True, "useStateDbOnly": False})
     page = rpc("thread/list", {"cwd": cwd, "currentAccountOnly": True,
                                "includedThreadIds": [session_id], "useStateDbOnly": True})
-    print(json.dumps({"indexed": any(row["id"] == session_id for row in page["data"])}))
+    thread = next((row for row in page["data"] if row["id"] == session_id), None)
+    result = {"indexed": thread is not None}
+    if sys.argv[4:] == ["name"] and thread:
+        result["name"] = thread.get("name")
+    print(json.dumps(result))
 finally:
     p.stdin.close()
     try:

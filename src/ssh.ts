@@ -111,7 +111,7 @@ function nativeProject(store:Store,options:SSHOptions){
 }
 
 type NativeRecovery=Pick<Awaited<ReturnType<typeof desktopRestore>>,'image'|'directory'|'harness'|'workspace'|'session'|'sessionId'|'resources'> & {
-  codexHome?:string;claudeHome?:string;piHome?:string;registration?:DshReceipt;registrationReceipt?:string;codexIndex?:CodexIndexReceipt;
+  codexTitle?:string;codexHome?:string;claudeHome?:string;piHome?:string;registration?:DshReceipt;registrationReceipt?:string;codexIndex?:CodexIndexReceipt;
 };
 type NativeDestination=ReturnType<typeof nativeProject>;
 interface NativeSSHRecord {
@@ -179,7 +179,7 @@ async function refreshNativeRecovery(record:NativeSSHRecord,store:Store):Promise
   }else{
     if(!nativeRecoveryPublished(record,recovery))throw new Error('The receiving native session is missing or moved; it will not be replaced automatically');
     const index='codexIndex' in recovery?recovery.codexIndex as CodexIndexReceipt|undefined:undefined;
-    if(record.host==='codex'&&index?.status!=='indexed')recovery={...recovery,codexIndex:await indexCodexSession(record.home,recovery.sessionId,record.project)};
+    if(record.host==='codex'&&index?.status!=='indexed')recovery={...recovery,codexIndex:await indexCodexSession(record.home,recovery.sessionId,record.project,recovery.codexTitle)};
   }
   assertNativeRecovery(record,recovery);return recovery;
 }

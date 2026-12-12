@@ -267,6 +267,20 @@ export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string
 // Claude's request archive can flatten adjacent transcript rows into one user
 // message. isMeta belongs to the transcript row and is absent from the HTTP
 // body. Keep a sparse coordinate mask beside the unmodified prompt view.
+// Titles are peripheral records, outside the selected message ancestry.
+export function claudeThreadTitle(rows:Iterable<RecordValue>,sessionId:string):string|undefined {
+  let custom:string|undefined,generated:string|undefined;
+  for(const row of rows){
+    if(row.sessionId!==sessionId || row.isSidechain)continue;
+    const value=row.type==='custom-title'?row.customTitle:row.type==='ai-title'?row.aiTitle:undefined;
+    if(typeof value!=='string')continue;
+    const title=stripVTControlCharacters(value).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu,' ').trim();
+    if(row.type==='custom-title')custom=title;
+    else if(title)generated=title;
+  }
+  return custom||generated;
+}
+
 type ClaudeCoordinates = {terminalTextBlocks:number[][];hiddenTextBlocks:number[][];summaryTextBlocks:number[][]};
 const emptyCoordinates=():ClaudeCoordinates=>({terminalTextBlocks:[],hiddenTextBlocks:[],summaryTextBlocks:[]});
 type Visibility='terminal'|'summary'|'hidden'|'human';
