@@ -40,7 +40,7 @@ export interface DshDirectRequest {
 export type RegisterDsh = (request:DshDirectRequest)=>Promise<DshReceipt>;
 
 export async function desktopRestore(store:Store,selector:string,harness:Harness|undefined,project:string,
-  into:string|undefined,here:boolean,options:LoadOptions & {registerDsh?:RegisterDsh;dshProfile?:DshProfile}={}) {
+  into:string|undefined,here:boolean,options:LoadOptions & {registerDsh?:RegisterDsh;dshProfile?:DshProfile;waitForDshReceipt?:boolean}={}) {
   const image=store.image(store.resolve(selector)),host=harness??image.harness;
   const receiver=getReceiver(host);
   const home=harnessHome(host);
@@ -94,7 +94,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
       }else{
         const job=submitDshImport(home,sessionId,cwd,restored.session,cross,profile);
         submitted=true;commit?.();
-        registration=await importReceipt(job,sessionId,cwd);
+        registration=await importReceipt(job,sessionId,cwd,{wait:options.waitForDshReceipt});
         registrationReceipt=dshReceiptPath(job);
       }
       const result={...restored,...(registration.session?{session:registration.session}:{}),

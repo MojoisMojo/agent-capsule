@@ -25,7 +25,7 @@ import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
 import { createBundle, unbundle } from './bundle.ts';
 import { serveRegistry, pushRegistry, pullRegistry } from './registry.ts';
-import { serveSSHStdio, syncSSH, pullSSH } from './ssh.ts';
+import { serveSSHStdio, syncSSH, pullSSH, type TransferResult } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
 import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
@@ -99,14 +99,12 @@ try {
     return value;
   };
   const requestedDshProfile = optional('dsh-profile') === undefined ? undefined : dshProfile(optional('dsh-profile'));
-  if (requestedDshProfile !== undefined && !['setup','load','move'].includes(command))
-    throw new Error('--dsh-profile applies to setup, load and move');
   if (requestedDshProfile !== undefined) {
+    const to=optional('to');
+    const receivingTarget=to?.startsWith('ssh://')?optional('target'):to??optional('target');
     if (command === 'setup' && values['dsh-desktop'])
       throw new Error('Choose --dsh-desktop or --dsh-profile ' + requestedDshProfile);
-    if (command === 'load' && (values['isolated-state'] || (optional('to') ?? optional('target')) !== 'dsh'))
-      throw new Error('--dsh-profile applies to setup or native migration with --to dsh');
-    if (command === 'move' && (optional('to') ?? optional('target')) !== 'dsh')
+    if(command!=='setup' && (!['load','move','eject','migrate'].includes(command)||values['isolated-state']||receivingTarget!=='dsh'))
       throw new Error('--dsh-profile applies to setup or native migration with --to dsh');
   }
   // Reject a gated native target before creating a store, fetching a bundle,
@@ -669,7 +667,11 @@ try {
       if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
       const targetHarness = harness('target');
       const from = optional('from');
-      const opts = {ref:optional('ref'),expected,into,target:targetHarness,loadOptions};
+      const native=!values['isolated-state'];
+      // The receiver owns the profile and workspace. Only send conversion settings.
+      const opts = {ref:optional('ref'),expected,into,target:targetHarness,native,
+        ...(requestedDshProfile?{receiverDshProfile:requestedDshProfile}:{}),
+        loadOptions:{rewriteBuiltins:loadOptions.rewriteBuiltins,availableTargetTools:loadOptions.availableTargetTools}};
       if (from) {
         if (optional('to') || optional('session')) throw new Error('--from restores a remote SSH image locally');
         result = await pullSSH(store,from,image(),{...opts,into:resolve(into)});
@@ -695,7 +697,15 @@ try {
   }
   if(process.stdout.isTTY&&!values.json&&['pack','save','export','load','import','eject','move'].includes(command)){
     const output=result as {name?:string;ref?:string;image:string;report?:{skippedExternalSymlinks?:string[]};source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
-    if(workspaceHandoff){
+    const received=(result as TransferResult).restored;
+    if(received?.recovery){
+      console.log((received.status??'restored')+'  '+received.harness+' session  '+received.sessionId);
+      console.log('  Workspace  '+received.workspace);
+      console.log('  Recovery   '+received.recovery);
+      if(received.launcher?.message)console.log(received.launcher.message);
+      if(received.codexIndex?.message)console.log(received.codexIndex.message);
+      if(received.sshResume??received.resume)console.log('→ '+(received.sshResume??received.resume));
+    }else if(workspaceHandoff){
       const workspace=result as ReturnType<typeof attachAntigravityWorkspace>;
       console.log('✓ Attached Antigravity workspace resources in '+workspace.workspace);
       console.log('  Receipt  '+workspace.directory+'/recovery.json');
