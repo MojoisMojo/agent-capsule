@@ -20,13 +20,13 @@ import {rememberCliRecent} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
-import {localHandoff} from './cli-handoff.ts';
+import {handoffCapture,localHandoff} from './cli-handoff.ts';
 import { existsSync, statSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
 import { createBundle, unbundle } from './bundle.ts';
 import { serveRegistry, pushRegistry, pullRegistry } from './registry.ts';
-import { serveSSHStdio, syncSSH, pullSSH, type TransferResult } from './ssh.ts';
+import { serveSSHStdio, syncSSH, pullSSH, handoffSSH, type TransferResult } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
 import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
@@ -103,6 +103,8 @@ try {
     if (value !== undefined && !isHarness(value)) throw new Error(`Invalid --${name}`);
     return value;
   };
+  if(values.host!==undefined && command!=='serve' && command!=='move')
+    throw new Error('--host requires move or serve');
   if(values.image!==undefined){
     if(command!=='move')throw new Error('--image selects a saved image for move');
     if(argument!==undefined || values.pick || values['strict-single'] || values.session!==undefined || values.harness ||
@@ -570,40 +572,48 @@ try {
     case 'eject':
     case 'migrate': {
       if(positionals.length>2)throw new Error('Choose a single handoff source');
-      const live=command==='move';
-      const savedImage=live?(values.image===undefined?undefined:required('image')):argument;
+      const move=command==='move';
+      const savedImage=move?(values.image===undefined?undefined:required('image')):argument;
       if(savedImage && values.session!==undefined)throw new Error('Select a saved image or a session to capture');
-      const quickTarget = !values.from && isHarness(optional('to'))
-        ? harness('to')
-        : (!values.to && !values.from && isHarness(optional('target')) ? harness('target') : undefined);
-      if (quickTarget) {
-        const source=savedImage??await capture(undefined,live?argument:undefined);
-        result=await localHandoff(store,source,{target:quickTarget,into:values.into===undefined?undefined:required('into'),isolated:!!values['isolated-state'],
-          here:here||typeof source==='string'&&values.workspace?project():undefined,ref:optional('ref'),loadOptions});
+      const from=values.from===undefined?undefined:required('from');
+      const host=values.host===undefined?undefined:required('host');
+      const to=optional('to');
+      const target=isHarness(to)?to:harness('target');
+      const native=!values['isolated-state'];
+      const ref=optional('ref');
+      if(move && !target)throw new Error('Usage: cap move [1|id] --to <id>');
+      if(host && (from || !native))throw new Error('--host requires a native push to one SSH destination');
+      if(!host && !from && target && (!to || isHarness(to))){
+        const source=savedImage??await capture(undefined,move?argument:undefined);
+        result=await localHandoff(store,source,{target,into:values.into===undefined?undefined:required('into'),isolated:!native,
+          here:here||typeof source==='string'&&values.workspace?project():undefined,ref,loadOptions});
         break;
       }
-      if(live)throw new Error('Usage: cap move [1|id] --to <id>');
-      const into = required('into');
-      const targetHarness = harness('target');
-      const from = optional('from');
-      const native=!values['isolated-state'];
+      const into=required('into');
       // The receiver owns the profile and workspace. Only send conversion settings.
-      const opts = {ref:optional('ref'),expected,into,target:targetHarness,native,
+      const opts={ref,expected,into,target,native,
         ...(requestedDshProfile?{receiverDshProfile:requestedDshProfile}:{}),
         loadOptions:{rewriteBuiltins:loadOptions.rewriteBuiltins,availableTargetTools:loadOptions.availableTargetTools}};
-      if (from) {
-        if (optional('to') || optional('session')) throw new Error('--from restores a remote SSH image locally');
-        result = await pullSSH(store,from,image(),{...opts,into:resolve(into)});
-      } else {
-        const to = required('to');
-        if (to.includes('://') && !to.startsWith('ssh://')) throw new Error('Use clone or open to restore from an HTTP endpoint');
-        const id = argument ? image() : save(store,await capture()).image;
-        if (to.startsWith('ssh://')) result = await syncSSH(store,to,id,opts);
-        else {
-          if (expected !== undefined) throw new Error('--expected requires a distribution transport');
-          const target = new Store(to);
-          const transfer = sync(store,target,id,opts.ref);
-          result = {...transfer,restored:load(target,transfer.image,into,targetHarness,loadOptions)};
+      if(from){
+        if(!savedImage || !move && to)throw new Error('--from restores a remote SSH image locally');
+        result=await pullSSH(store,from,savedImage,{...opts,into:resolve(into)});
+        break;
+      }
+      const endpoint=host??required('to');
+      const ssh=!!host || endpoint.startsWith('ssh://');
+      if(!ssh && endpoint.includes('://'))throw new Error('Use clone or open to restore from an HTTP endpoint');
+      if(!ssh && expected!==undefined)throw new Error('--expected requires a distribution transport');
+      const source=savedImage??await capture(undefined,move?argument:undefined);
+      if(ssh && native && typeof source!=='string'){
+        result=await handoffSSH(store,endpoint,existing=>save(store,handoffCapture(source,existing,false,ref)).image,opts);
+      }else{
+        const id=typeof source==='string'?source:save(store,source).image;
+        if(host)result=await handoffSSH(store,host,id,opts);
+        else if(ssh)result=await syncSSH(store,endpoint,id,opts);
+        else{
+          const peer=new Store(endpoint);
+          const transfer=sync(store,peer,id,ref);
+          result={...transfer,restored:load(peer,transfer.image,into,target,loadOptions)};
         }
       }
       break;

@@ -1,6 +1,6 @@
-import {readFileSync,writeFileSync} from 'node:fs';
+import {mkdirSync,renameSync,readFileSync,writeFileSync} from 'node:fs';
 import {Transform} from 'node:stream';
-import {serveSSHStdio,syncSSH,pullSSH,nativeSSHTransfer} from '../src/ssh.ts';
+import {handoffSSH,serveSSHStdio,syncSSH,pullSSH,nativeSSHTransfer} from '../src/ssh.ts';
 import {save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 
@@ -14,6 +14,7 @@ if(process.argv[2]==='transport-stdio'){
       if(done){this.push(chunk);next();return;}
       pending=Buffer.concat([pending,chunk]);if(pending.length<4||pending.length<4+pending.readUInt32BE())return next();
       const length=pending.readUInt32BE(),hello=JSON.parse(pending.subarray(4,4+length).toString());
+      if(hello.direction==='handoff')hello.direction='unsupported';
       if(hello.options)delete hello.options.native;
       const bytes=Buffer.from(JSON.stringify(hello)),head=Buffer.alloc(4);head.writeUInt32BE(bytes.length);
       this.push(head);this.push(bytes);this.push(pending.subarray(4+length));done=true;pending=Buffer.alloc(0);next();
@@ -26,6 +27,11 @@ if(process.argv[2]==='transport-stdio'){
   const result=spec.action==='save'?save(store,{harness:spec.harness,session:spec.session,workspace:spec.workspace,
     workspaceMode:'full',statCache:false,ref:spec.ref}):
     spec.action==='native-transfer'?await nativeSSHTransfer(store,spec.selector,spec.endpoint,spec.into,spec.target,spec.loadOptions):
+    spec.action==='race'?await handoffSSH(store,spec.endpoint,existing=>{
+      if(existing)renameSync(spec.options.into,spec.options.into+'-original');
+      mkdirSync(spec.options.into);
+      return spec.selector;
+    },spec.options):
     spec.action==='push'?await syncSSH(store,spec.endpoint,spec.selector,spec.options):await pullSSH(store,spec.endpoint,spec.selector,spec.options);
   writeFileSync(spec.output,JSON.stringify(result,null,2)+'\n');
 }

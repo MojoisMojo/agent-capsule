@@ -3,6 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
+import {Store} from '../src/store.ts';
 import {nativeSessionFiles} from '../src/session-discovery.ts';
 
 const shell=Bun.which('sh')!,python=Bun.which('python3')!;
@@ -185,4 +186,84 @@ test('SSH push selects the receiver web profile and returns the queued session o
   const retry=f.run(args);
   expect(retry.status,retry.stderr).toBe(0);
   expect(JSON.parse(retry.stdout).restored).toMatchObject({sessionId:restored.sessionId,reused:true});
+});
+
+test('move preflights a remote project before capture and keeps ordinary files off the wire',()=>{
+  const f=fixture(true);
+  const sessions=join(f.local.env.PI_CODING_AGENT_DIR,'sessions','--example--');
+  mkdirSync(sessions,{recursive:true});
+  writeFileSync(join(sessions,'example.jsonl'),readFileSync(f.session));
+  const run=(...args:string[])=>{const cli=f.run(args);expect(cli.status,cli.stderr).toBe(0);return JSON.parse(cli.stdout);};
+  expect(run('sessions','--workspace',f.local.workspace).sessions).toHaveLength(1);
+  const args=['1','--to','claude','--host','peer','--into',f.peer.workspace];
+  const first=run('move',...args);
+  expect(first.restored).toMatchObject({workspace:f.peer.workspace,workspaceScope:'history-only',workspaceMode:'none',native:true});
+  expect(first.restored.sshResume).toContain('ssh -t -- peer ');
+  const peerStore=new Store(join(f.peer.env.CAPSULE_HOME,'store'));
+  const image=peerStore.image(first.image);
+  expect(image.workspaceMode).toBe('none');
+  expect(image.git).toBeUndefined();
+  expect(peerStore.json(image.workspace)).toEqual({kind:'tree',entries:[]});
+  expect(readFileSync(join(f.peer.workspace,'business.txt'),'utf8')).toBe('peer business file\n');
+  expect(readFileSync(join(f.peer.workspace,'.claude/skills/source-review/SKILL.md'),'utf8')).toContain('Synthetic source review');
+  writeFileSync(join(f.local.workspace,'business.txt'),'Unrelated change');
+  const retry=run('mv',...args);
+  expect(retry.restored).toMatchObject({sessionId:first.restored.sessionId,reused:true});
+  expect(retry.transferredBytes).toBe(0);
+  const legacy=run('migrate','--pick','1','--target','claude','--to',f.endpoint,'--into',f.peer.workspace);
+  expect(legacy.restored).toMatchObject({sessionId:first.restored.sessionId,reused:true});
+  expect(f.native(f.peer,'claude')).toHaveLength(1);
+  expect(run('images').images).toHaveLength(1);
+  expect(f.run(['move',...args,'--workspace-mode','full']).status).toBe(1);
+  expect(f.native(f.local,'claude')).toHaveLength(0);
+},30000);
+
+test('a fresh remote move copies the workspace once and reuses the session after a history-only retry',()=>{
+  const f=fixture();
+  const into='~/new project',project=join(f.peer.home,'new project');
+  const args=['move','--workspace',f.local.workspace,'--session',f.session,'--harness','pi','--to','pi','--host',f.endpoint,'--into',into];
+  const run=()=>{const cli=f.run(args);expect(cli.status,cli.stderr).toBe(0);return JSON.parse(cli.stdout);};
+  const first=run();
+  expect(first.restored).toMatchObject({workspace:project,workspaceMode:'full',projectCreated:true,reused:false});
+  expect(readFileSync(join(project,'business.txt'),'utf8')).toBe('local business file\n');
+  writeFileSync(join(project,'business.txt'),'Peer edits');
+  const retry=run();
+  expect(retry.image).not.toBe(first.image);
+  expect(retry.restored).toMatchObject({sessionId:first.restored.sessionId,reused:true,workspaceScope:'unchanged',image:first.image});
+  expect(f.native(f.peer,'pi')).toHaveLength(1);
+  expect(readFileSync(join(project,'business.txt'),'utf8')).toBe('Peer edits');
+  writeFileSync(f.session,readFileSync(f.session,'utf8').replace('history is available','history has changed'));
+  const updated=run();
+  expect(updated.restored.reused).toBe(false);
+  expect(updated.restored.sessionId).not.toBe(first.restored.sessionId);
+  expect(updated.restored.workspaceMode).toBe('none');
+  expect(f.native(f.peer,'pi')).toHaveLength(2);
+},30000);
+
+test('invalid remote destinations and conflicting switches fail before capturing a new ref',()=>{
+  const f=fixture();
+  const args=['move','--workspace',f.local.workspace,'--session',f.session,'--harness','pi','--to','pi','--ref','blocked'];
+  const store=new Store(join(f.local.env.CAPSULE_HOME,'store'));
+  for(const extra of [
+    ['--host','peer','--into',f.peer.env.CODEX_HOME],['--host','peer','--into',join(f.root,'absent','nested')],
+    ['--host','peer','--into','relative'],['--host','peer'],['--host','peer','--from',f.endpoint,'--into',f.peer.workspace],
+    ['--host','peer','--into',f.peer.workspace,'--isolated-state'],['--host','invalid/path','--into',f.peer.workspace],
+    ['--host','peer','--into',f.peer.workspace,'--expected','a'.repeat(64)],
+  ]){
+    const child=f.run([...args,...extra]);expect(child.status,child.stderr).toBe(1);
+    expect(store.readRef('blocked')).toBeNull();
+  }
+  expect(f.native(f.peer,'pi')).toHaveLength(0);
+  expect(f.native(f.local,'pi')).toHaveLength(0);
+},30000);
+
+test('move can send and receive an explicitly named immutable image through SSH',()=>{
+  const f=fixture();
+  const pushed=f.run(['move','--image','source','--host','peer','--to','pi','--into',f.peer.workspace]);
+  expect(pushed.status,pushed.stderr).toBe(0);
+  expect(JSON.parse(pushed.stdout).image).toBe(f.image);
+  const pulled=f.run(['mv','--image',f.image,'--from',f.endpoint,'--to','claude','--into',f.local.workspace]);
+  expect(pulled.status,pulled.stderr).toBe(0);
+  expect(JSON.parse(pulled.stdout).restored).toMatchObject({native:true,workspace:f.local.workspace,harness:'claude'});
+  expect(f.native(f.local,'claude')).toHaveLength(1);
 });

@@ -396,3 +396,33 @@ test('native SSH cannot reuse a session when a different project occupies the sa
     expect(readdirSync(project)).toEqual([]);
   }finally{f.close();}
 },30000);
+
+test('a project replaced or created after SSH preflight receives neither a session nor a ref',()=>{
+  for(const existing of [true,false]){
+    const f=fixture();
+    try{
+      const into=existing?f.peer.project:join(f.root,'new-project');
+      const result=f.invoke(f.local,{action:'race',store:f.local.store,endpoint:f.endpoint,selector:f.image,
+        options:{target:'pi',into,ref:'changed'}});
+      expect(result.code).not.toBe(0);
+      expect(result.stderr).toContain('Receiving project changed');
+      expect(f.native(f.peer,'pi')).toHaveLength(0);
+      expect(readdirSync(into)).toEqual([]);
+      expect(existsSync(join(f.peer.store,'refs','changed'))).toBe(false);
+    }finally{f.close();}
+  }
+},30000);
+
+test('an older SSH peer cannot trigger a fallback capture without project preflight',()=>{
+  const f=fixture();
+  try{
+    writeFileSync(f.peerEnv,JSON.stringify({...f.peer.env,CAPSULE_TEST_LEGACY_PEER:'1'}));
+    const into=join(f.root,'not-created');
+    // The race callback creates this directory if invoked. It must never run.
+    const result=f.invoke(f.local,{action:'race',store:f.local.store,endpoint:f.endpoint,selector:f.image,options:{target:'pi',into}});
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('Update Capsule on the receiving host');
+    expect(existsSync(into)).toBe(false);
+    expect(f.native(f.peer,'pi')).toHaveLength(0);
+  }finally{f.close();}
+});

@@ -1,5 +1,5 @@
 import {harnessCatalog,harnessHome,requireReceiver} from './harnesses/catalog.ts';
-import {capsuleHome,resumeCommand,shellWord} from './cli-paths.ts';
+import {capsuleHome,resumeCommand,shellWord,storePath} from './cli-paths.ts';
 import {desktopRestore} from './desktop-restore.ts';
 import {executable,hostLocation} from './host-locations.ts';
 import {inside} from './paths.ts';
@@ -10,6 +10,7 @@ import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {chmodSync,existsSync,lstatSync,mkdirSync,readFileSync,readdirSync} from 'node:fs';
 import {isIP} from 'node:net';
+import {homedir} from 'node:os';
 import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
 import type {Readable, Writable} from 'node:stream';
 import {countField, FrameReader, hashField, readObject, type WriteBytes, writeFrame, writeObject} from './binary-frames.ts';
@@ -19,7 +20,7 @@ import {Store} from './store.ts';
 import type {Harness} from './types.ts';
 import {dshProfile,importReceipt,selectDshProfile,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
 import {indexCodexSession,type CodexIndexReceipt} from './codex-index.ts';
-import {assertReceivingProject,captureReceivingProject,physicalPath as physical,receivingProject,type ReceivingProjectProof} from './receiving-project.ts';
+import {assertReceivingProject,captureReceivingProject,physicalPath as physical,planReceivingProject,type ReceivingProjectProof} from './receiving-project.ts';
 
 const PROTOCOL = 'capsule/ssh/1';
 const LEGACY_PROTOCOL = 'agent-go/ssh/1';
@@ -55,7 +56,7 @@ function pathField(value: unknown): string {
   return value;
 }
 
-function parseEndpoint(uri: string) {
+function parseEndpoint(uri: string, allowDefaultStore=false) {
   const endpoint = new URL(uri);
   if (!uri.startsWith('ssh://') || endpoint.protocol !== 'ssh:' || endpoint.password || endpoint.search || endpoint.hash) {
     throw new Error('Expected ssh://[user@]host[:port]/absolute/store');
@@ -66,10 +67,10 @@ function parseEndpoint(uri: string) {
   const user = decodeURIComponent(endpoint.username);
   if (user && !/^[a-z0-9_][a-z0-9._-]*$/i.test(user)) throw new Error('Invalid SSH user');
   if (endpoint.port && Number(endpoint.port) < 1) throw new Error('Invalid SSH port');
-  return {host:literal || hostname, user, port:endpoint.port, store:pathField(decodeURIComponent(endpoint.pathname))};
+  return {host:literal || hostname, user, port:endpoint.port, store:allowDefaultStore && !endpoint.pathname?undefined:pathField(decodeURIComponent(endpoint.pathname))};
 }
 
-function validateOptions(raw: unknown): SSHOptions {
+function validateOptions(raw: unknown, remoteHome=false): SSHOptions {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid SSH transfer options');
   const options = raw as SSHOptions;
   if (options.ref !== undefined) assertDistributionRef(options.ref);
@@ -77,7 +78,10 @@ function validateOptions(raw: unknown): SSHOptions {
     if (!options.ref) throw new Error('Expected version requires a target ref');
     if (options.expected !== null) hashField(options.expected);
   }
-  if (options.into !== undefined) pathField(options.into);
+  if (options.into !== undefined) {
+    const path=options.into;
+    pathField(remoteHome && typeof path==='string' && path.startsWith('~/')?path.slice(1):path);
+  }
   if (options.target !== undefined)requireReceiver(options.target);
   if (options.native !== undefined && typeof options.native !== 'boolean') throw new Error('Native SSH mode must be a boolean');
   if (options.native && !options.into) throw new Error('Native SSH migration requires an explicit destination project');
@@ -105,9 +109,9 @@ function validateOptions(raw: unknown): SSHOptions {
 }
 
 function nativeProject(store:Store,options:SSHOptions){
-  const {project,existing}=receivingProject(options.into!,store.root);
-  if(!existing&&options.loadOptions?.onConflict)throw new Error('A conflict policy applies to an existing destination project');
-  return {project,existing,proof:existing?captureReceivingProject(project,store.root):undefined};
+  const plan=planReceivingProject(options.into!,store.root);
+  if(!plan.existing&&options.loadOptions?.onConflict)throw new Error('A conflict policy applies to an existing destination project');
+  return plan;
 }
 
 type NativeRecovery=Pick<Awaited<ReturnType<typeof desktopRestore>>,'image'|'directory'|'harness'|'workspace'|'session'|'sessionId'|'resources'> & {
@@ -117,9 +121,10 @@ type NativeDestination=ReturnType<typeof nativeProject>;
 interface NativeSSHRecord {
   version:1;image:string;host:Harness;home:string;profile?:DshProfile;project:string;
   projectProof?:ReceivingProjectProof;
+  liveDigest?:string;workspaceMode?:string;
   recoveryPrefix:string;conversion:string;phase:'publishing'|'complete'|'failed'|'needs-review';recovery?:NativeRecovery;error?:string;
 }
-function nativeResult(store:Store,image:string,options:SSHOptions,destination:NativeDestination,recovery:NativeRecovery,reused=false):NonNullable<TransferResult['restored']> {
+function nativeResult(store:Store,image:string,options:SSHOptions,destination:NativeDestination,recovery:NativeRecovery,reused=false,workspaceMode?:string):NonNullable<TransferResult['restored']> {
   const host=recovery.harness;
   const registration='registration' in recovery?recovery.registration:undefined;
   if(registration?.status==='failed')throw new Error('Receiving DSH registration failed: '+(registration.error??'unknown error'));
@@ -131,7 +136,7 @@ function nativeResult(store:Store,image:string,options:SSHOptions,destination:Na
   const status=registration?.status==='queued'?'queued':host==='codex'&&codexIndex?.status!=='indexed'?'pending':registration?.status==='registered'||available?'ready':'prepared';
   return {image,harness:recovery.harness,workspace:recovery.workspace,session:recovery.session,sessionId:recovery.sessionId,resources:recovery.resources,
     resume:resumeCommand({...recovery,...(host==='pi'?{piHome:harnessHome(host)}:{})},image,store.root,launcher),recovery:join(recovery.directory,'recovery.json'),native:true,status,home:physical(harnessHome(host)),
-    requestedProject:options.into,projectCreated:!reused&&!destination.existing,workspaceScope:reused?'unchanged':destination.existing?'history-only':'workspace',workspaceMode:store.image(image).workspaceMode??'full',reused,
+    requestedProject:options.into,projectCreated:!reused&&!destination.existing,workspaceScope:reused?'unchanged':destination.existing?'history-only':'workspace',workspaceMode:workspaceMode??store.image(image).workspaceMode??'full',reused,
     launcher:{available,binary:launcher?.binary,app:location.app,...(!available?{message:host==='dsh'?'Open the receiving DeepSeek Harness interface and its Capsule plugin to continue.':harnessCatalog[host].displayName+' launcher was not found on the receiving host. The conversation is prepared; install the client to continue.'}:{})},
     ...(registration?{registration}:{}),...('registrationReceipt' in recovery?{registrationReceipt:recovery.registrationReceipt}:{}),...(codexIndex?{codexIndex}:{})};
 }
@@ -183,13 +188,18 @@ async function refreshNativeRecovery(record:NativeSSHRecord,store:Store):Promise
   }
   assertNativeRecovery(record,recovery);return recovery;
 }
-async function restoreNative(store:Store,image:string,options:SSHOptions,destination:NativeDestination):Promise<NonNullable<TransferResult['restored']>> {
+async function restoreNative(store:Store,image:string,options:SSHOptions,destination:NativeDestination,live=false):Promise<NonNullable<TransferResult['restored']>> {
   const host=options.target??store.image(image).harness;requireReceiver(host);
   if(options.receiverDshProfile&&host!=='dsh')throw new Error('A receiving DSH profile requires native DSH migration');
   const home=physical(harnessHome(host)),profile=host==='dsh'?selectDshProfile(home,options.receiverDshProfile):undefined;
-  // New/existing is deliberately absent: a successful first import creates the
-  // project, while an ordinary retry must keep the original native identity.
-  const key=createHash('sha256').update(JSON.stringify([image,host,home,profile,destination.project])).digest('hex');
+  // A live retry after creating the project captures history only. Bind it
+  // to the same conversation generation even though its workspace graph changed.
+  // Saved-image transfers retain their original digest-based ledger keys.
+  const snapshot=store.image(image);
+  const liveDigest=live?createHash('sha256').update(JSON.stringify([snapshot.harness,snapshot.cwd,
+    snapshot.native,snapshot.view,snapshot.artifacts,snapshot.leafId])).digest('hex'):undefined;
+  const identity=liveDigest?'live:'+liveDigest:image;
+  const key=createHash('sha256').update(JSON.stringify([identity,host,home,profile,destination.project])).digest('hex');
   const conversion=JSON.stringify([options.loadOptions?.rewriteBuiltins!==false,options.loadOptions?.availableTargetTools?[...new Set(options.loadOptions.availableTargetTools)].sort():null,options.loadOptions?.onConflict??'skip-workspace']);
   const root=join(capsuleHome(),'ssh-native');mkdirSync(root,{recursive:true,mode:0o700});
   const file=join(root,key+'.json'),lock=join(root,key+'.sqlite'),db=new DatabaseSync(lock);chmodSync(lock,0o600);
@@ -198,8 +208,9 @@ async function restoreNative(store:Store,image:string,options:SSHOptions,destina
     let record:NativeSSHRecord|undefined;
     if(existsSync(file)){
       try{record=JSON.parse(readFileSync(file,'utf8'));}catch{throw new Error('Native SSH migration record is unreadable; review '+file+' before retrying');}
-      if(record?.version!==1||record.image!==image||record.host!==host||record.home!==home||record.profile!==profile||record.project!==destination.project||
-        typeof record.recoveryPrefix!=='string'||physical(record.recoveryPrefix)!==physical(join(capsuleHome(),'restores',image+'-')))throw new Error('Native SSH migration record does not match this destination');
+      if(record?.version!==1||record.liveDigest!==liveDigest||(!live && record.image!==image)||
+        typeof record.image!=='string'||!/^[a-f0-9]{64}$/.test(record.image)||record.host!==host||record.home!==home||record.profile!==profile||record.project!==destination.project||
+        typeof record.recoveryPrefix!=='string'||physical(record.recoveryPrefix)!==physical(join(capsuleHome(),'restores',record.image+'-')))throw new Error('Native SSH migration record does not match this destination');
       if(record.phase!=='failed'&&record.conversion!==conversion)throw new Error('This image was already received with different conversion options; choose a new destination project to prepare another conversation');
       if(record.phase==='needs-review')throw new Error('Native SSH publication needs review before retrying: '+file);
       if(record.phase==='publishing'){
@@ -209,12 +220,12 @@ async function restoreNative(store:Store,image:string,options:SSHOptions,destina
       }
       if(record.phase==='complete'){
         try{record.recovery=await refreshNativeRecovery(record,store);}catch(error){record.phase='needs-review';record.error=String(error);writeNativeRecord(file,record);throw error;}
-        writeNativeRecord(file,record);return nativeResult(store,image,options,destination,record.recovery,true);
+        writeNativeRecord(file,record);return nativeResult(store,record.image,options,destination,record.recovery,true,record.workspaceMode);
       }
       if(record.phase!=='failed')throw new Error('Unknown native SSH migration state');
     }
-    if(destination.proof)assertReceivingProject(destination.proof,store.root);
-    record={version:1,image,host,home,profile,project:destination.project,projectProof:destination.proof,recoveryPrefix:join(capsuleHome(),'restores',image+'-'),conversion,phase:'publishing'};
+    destination.verify();
+    record={version:1,image,host,home,profile,liveDigest,workspaceMode:snapshot.workspaceMode??'full',project:destination.project,projectProof:destination.proof,recoveryPrefix:join(capsuleHome(),'restores',image+'-'),conversion,phase:'publishing'};
     writeNativeRecord(file,record);
     let recovery:NativeRecovery;
     try{
@@ -279,13 +290,22 @@ async function sendGraphActive(source: Store, imageOrRef: string, reader: FrameR
   return {image, protocol:done.protocol === PROTOCOL ? PROTOCOL : LEGACY_PROTOCOL, reachableObjects:graph.size, transferredObjects, transferredBytes, ...(done.restored ? {restored:done.restored as TransferResult['restored']} : {})};
 }
 
-async function receiveGraph(target: Store, options: SSHOptions, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
-  return withStoreActivity(target.root,()=> receiveGraphActive(target,options,reader,write));
+type HandoffSource='live'|'image';
+
+async function receiveGraph(target: Store, options: SSHOptions, reader: FrameReader, write: WriteBytes, handoff?:HandoffSource): Promise<TransferResult> {
+  const destination=options.native?nativeProject(target,options):undefined;
+  return withStoreActivity(target.root,()=> receiveGraphActive(target,options,reader,write,destination,handoff));
 }
 
-async function receiveGraphActive(target: Store, options: SSHOptions, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
-  const destination=options.native?nativeProject(target,options):undefined;
-  const expected = options.expected !== undefined ? options.expected : options.ref ? target.readRef(options.ref) : undefined;
+async function receiveGraphActive(target: Store, options: SSHOptions, reader: FrameReader, write: WriteBytes,
+  destination?:NativeDestination,handoff?:HandoffSource): Promise<TransferResult> {
+  const current=options.ref?target.readRef(options.ref):undefined;
+  const expected=options.expected!==undefined?options.expected:current;
+  if(handoff){
+    if(!destination)throw new Error('SSH handoff requires a native destination');
+    if(expected!==current)throw new Error('Ref changed concurrently');
+    await writeFrame(write,{op:'destination',existing:destination.existing});
+  }
   const imageFrame = await reader.frame('image');
   const image = hashField(imageFrame.image);
   const count = countField(imageFrame.count);
@@ -336,9 +356,10 @@ async function receiveGraphActive(target: Store, options: SSHOptions, reader: Fr
   if (!offered.has(image)) throw new Error('SSH inventory is missing its image root');
   // The root probe is not part of the delta if the confirmed base already owns it.
   if (base && verifiedGraph(target,base).has(image)) offered.delete(image);
+  destination?.verify();
   const published = publishIncoming(target, image, options.ref, expected, {base,offered,count});
   const result: TransferResult = {...published, protocol:imageFrame.protocol === PROTOCOL ? PROTOCOL : LEGACY_PROTOCOL, transferredObjects, transferredBytes};
-  if(destination)result.restored=await restoreNative(target,image,options,destination);
+  if(destination)result.restored=await restoreNative(target,image,options,destination,handoff==='live');
   else if (options.into) {
     const recovery = load(target, image, options.into, options.target, options.loadOptions);
     const {workspace, session, sessionId, harness, resources} = recovery;
@@ -363,8 +384,15 @@ export async function serveSSHStdio(input: Readable = process.stdin, output: Wri
   try {
     const hello = await reader.frame('hello');
     if (typeof hello.protocol !== 'string' || !PROTOCOLS.has(hello.protocol)) throw new Error('Unsupported SSH transport version');
-    const store = new Store(pathField(hello.store));
-    if (hello.direction === 'push') {
+    const handoff=hello.direction==='handoff';
+    const store = new Store(handoff && hello.store===undefined?storePath():pathField(hello.store));
+    if(handoff){
+      if(hello.source!=='live' && hello.source!=='image')throw new Error('Invalid SSH handoff source');
+      const options=validateOptions(hello.options,true);
+      if(!options.native || !options.into)throw new Error('SSH handoff requires a native destination');
+      if(options.into.startsWith('~/'))options.into=resolve(process.env.HOME||homedir(),options.into.slice(2));
+      await receiveGraph(store,options,reader,write,hello.source);
+    }else if (hello.direction === 'push') {
       await receiveGraph(store, validateOptions(hello.options), reader, write);
     } else if (hello.direction === 'pull' && typeof hello.selector === 'string') {
       await sendGraph(store, hello.selector, reader, write);
@@ -376,9 +404,12 @@ export async function serveSSHStdio(input: Readable = process.stdin, output: Wri
   } finally { input.pause(); }
 }
 
-async function transferSSH(direction: 'push'|'pull', store: Store, uri: string, selector: string, options: SSHOptions) {
-  const endpoint = parseEndpoint(uri);
-  options=validateOptions(options);
+type SSHRequest={direction:'push'|'pull';selector:string}|{direction:'handoff';selector:string|((existing:boolean)=>string)};
+
+async function transferSSH(request:SSHRequest, store: Store, uri: string, options: SSHOptions) {
+  const {direction,selector}=request;
+  const endpoint = parseEndpoint(uri,direction==='handoff');
+  options=validateOptions(options,direction==='handoff');
   const override = process.env.CAPSULE_SSH_REMOTE_BIN ?? process.env.AGENT_GO_SSH_REMOTE_BIN;
   // OpenSSH sends its remote command through the login shell. Only the trusted
   // binary name appears here. No store, ref, or output path is interpolated.
@@ -403,15 +434,35 @@ async function transferSSH(direction: 'push'|'pull', store: Store, uri: string, 
     // A v1-only peer validates hello before sending any frames. Negotiate the
     // preferred spelling on image/published without another SSH round trip.
     const hello = {op:'hello', protocol:LEGACY_PROTOCOL, direction, store:endpoint.store};
-    await writeFrame(write, direction === 'push' ? {...hello, options} : {...hello, selector});
-    const result = direction === 'push' ? await sendGraph(store, selector, reader, write) : await receiveGraph(store, options, reader, write);
+    let result:TransferResult;
+    if(direction==='handoff'){
+      // A distinct direction makes old peers fail before capture. Never guess
+      // that an unreachable or unsupported receiving project needs a full copy.
+      await writeFrame(write,{...hello,options,source:typeof selector==='string'?'image':'live'});
+      const {existing}=await reader.frame('destination').catch(error=>{
+        if(error instanceof Error && ['Invalid SSH operation','SSH transport requires an absolute path'].includes(error.message))
+          throw new Error('Update Capsule on the receiving host to support SSH project preflight.');
+        throw error;
+      });
+      if(typeof existing!=='boolean')throw new Error('Invalid SSH destination receipt');
+      result=await withStoreActivity(store.root,()=>{
+        const image=typeof selector==='string'?selector:selector(existing);
+        return sendGraphActive(store,image,reader,write);
+      });
+    }else if(direction==='push'){
+      await writeFrame(write,{...hello,options});
+      result=await sendGraph(store,selector,reader,write);
+    }else{
+      await writeFrame(write,{...hello,selector});
+      result=await receiveGraph(store,options,reader,write);
+    }
     child.stdin.end();
     await reader.end();
     if (await closed !== 0) throw new Error('SSH transport exited unsuccessfully');
     if(options.native){
       if(result.restored?.native!==true||!['ready','prepared','queued','pending'].includes(result.restored.status??''))
         throw new Error('The SSH receiver returned only an isolated restore. Update Capsule on the receiving host before requesting native migration.');
-      if(direction==='push'&&result.restored.resume&&result.restored.harness!=='dsh')
+      if(direction!=='pull'&&result.restored.resume&&result.restored.harness!=='dsh')
         result.restored.sshResume=['ssh','-t',...(endpoint.port?['-p',endpoint.port]:[]),...(endpoint.user?['-l',endpoint.user]:[]),'--',endpoint.host,result.restored.resume].map(shellWord).join(' ');
     }
     return {...result,wire:{sentBytes:written,receivedBytes:reader.receivedBytes,
@@ -425,12 +476,18 @@ async function transferSSH(direction: 'push'|'pull', store: Store, uri: string, 
   }
 }
 
+export function handoffSSH(source:Store,host:string,selector:string|((existing:boolean)=>string),options:SSHOptions) {
+  if(!host.startsWith('ssh://') && /[\\/?#]/.test(host))throw new Error('Choose an SSH host or ssh:// endpoint');
+  const uri=host.startsWith('ssh://')?host:'ssh://'+host;
+  return transferSSH({direction:'handoff',selector},source,uri,{...options,native:true});
+}
+
 export function syncSSH(source: Store, uri: string, imageOrRef: string, options: SSHOptions = {}) {
-  return transferSSH('push', source, uri, imageOrRef, options);
+  return transferSSH({direction:'push',selector:imageOrRef},source,uri,options);
 }
 
 export function pullSSH(target: Store, uri: string, imageOrRef: string, options: SSHOptions = {}) {
-  return transferSSH('pull', target, uri, imageOrRef, options);
+  return transferSSH({direction:'pull',selector:imageOrRef},target,uri,options);
 }
 
 /** Native /go commands have access to the source roster only; the remote host owns its roster. */
