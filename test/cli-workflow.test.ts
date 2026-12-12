@@ -452,3 +452,38 @@ test('live handoffs skip ordinary files in place, protect existing checkouts and
     expect(run('images').images).toHaveLength(0);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },30000);
+
+test('legacy listing, capture, archive and saved handoff routes keep their contracts',()=>{
+  const f=fixture();
+  try{
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const selected=writeSession(f.state,'rollout-saved.jsonl',codexRows({id,cwd:f.project}),5000);
+    const other=writeSession(f.state,'rollout-other.jsonl',codexRows({
+      id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',cwd:f.other,user:'Other project example',
+    }),0);
+    const recent=run('recent');
+    expect(recent.sessions[0].session).toBe(other);
+    expect(recent.sessions[0].index).toBeUndefined();
+    expect(run('pack','other','--pick','1').source.session).toBe(other);
+    expect(run('recent','--workspace',f.project).sessions[0].session).toBe(selected);
+    const saved=run('commit','1','work');
+    const file=join(f.work,'work.capsule');
+    const packed=run('pack','work','--pick','1','-o',file);
+    expect(packed.image).toBe(saved.image);
+    expect(packed.bundle.image).toBe(saved.image);
+    expect(run('open','work','--to','pi').image).toBe(saved.image);
+    const legacy=run('switch','work','--to','pi');
+    const moved=run('move','--image','work','--to','pi');
+    expect(moved.image).toBe(legacy.image);
+    expect(moved.restored.workspace).toBe(f.project);
+    expect(invoke(f.env,f.project,'move','1','--image','work','--to','pi').status).toBe(1);
+    const empty=join(f.work,'empty');mkdirSync(empty);
+    const archive=join(f.work,'legacy.capsule');
+    const exported=output(f.env,empty,'pack','work','-o',archive,'--json');
+    expect(exported).toMatchObject({image:saved.image,ref:'work',archive});
+    expect(exported.source).toBeUndefined();
+    expect(run('import',archive,'--ref','copy').image).toBe(saved.image);
+    expect(run('export','copy','-o',join(f.work,'copy.capsule')).image).toBe(saved.image);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},30000);
