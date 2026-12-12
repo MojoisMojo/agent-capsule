@@ -14,6 +14,7 @@ import {validateViewStream,validateNativeStream} from './json-admission.ts';
 import {fileBuffers, MAX_SESSION_RECORD_BYTES} from './session-io.ts';
 import type {TreeNode, FileNode, Image} from './types.ts';
 import {validateHiddenUserRows} from './types.ts';
+import {codexLineageDescriptor,validateCodexLineageArchive} from './codex-lineage.ts';
 
 export function assertDistributionRef(name: string): void {
   if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)
@@ -199,6 +200,12 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
       for (const id of page) assertHash(id);
       const inherited = base && seal?.inheritedRoleIds(base.root, 'view', page);
       for (const id of page) view(id, inherited);
+    }
+    if(codexLineageDescriptor(store.json(image.view.header))){
+      for(const segment of image.native)verified(segment);
+      validateCodexLineageArchive(store,image);
+      id=image.parent;
+      continue;
     }
     // v1 also admits segments split inside a JSON row. Those require the
     // original continuous decoder; newly emitted segments end on a record.

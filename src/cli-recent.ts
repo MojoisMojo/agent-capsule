@@ -2,8 +2,8 @@ import {createHash,randomUUID} from 'node:crypto';
 import {mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {capsuleHome} from './cli-paths.ts';
-import {assertSessionUnchanged,discoverSessions,type DiscoveredSession} from './session-discovery.ts';
-import {assertStamp,stamp,type SourceStamp} from './session-io.ts';
+import {assertSessionUnchanged,discoverSessions,freezeSessionSelection,type DiscoveredSession,type SessionSelectionProof} from './session-discovery.ts';
+import {assertStamp,type SourceStamp} from './session-io.ts';
 
 interface Selection {
   id:string;
@@ -11,6 +11,7 @@ interface Selection {
   workspace:string;
   session:string;
   fingerprint:SourceStamp;
+  ancestors?:SessionSelectionProof['files'];
 }
 
 function listPath(cwd:string) {
@@ -25,9 +26,9 @@ function listPath(cwd:string) {
 export function rememberCliRecent(rows:DiscoveredSession[],cwd=process.cwd()) {
   const selections:Selection[]=rows.map(row=>{
     const {id,harness,workspace,session}=row;
-    const fingerprint=stamp(session);
     assertSessionUnchanged(row);
-    return {id,harness,workspace,session,fingerprint};
+    const [source,...ancestors]=freezeSessionSelection(row).files;
+    return {id,harness,workspace,session,fingerprint:source.stamp,...(ancestors.length?{ancestors}:{})};
   });
   const {file,directory}=listPath(cwd);
   mkdirSync(directory,{recursive:true,mode:0o700});
@@ -48,5 +49,8 @@ export async function cliRecentSelection(number:number,cwd=process.cwd()){
     candidate=>candidate.session===row.session && candidate.id===row.id);
   if(!ready)throw new Error('This conversation is no longer available. Run cap recent again.');
   assertStamp(ready.session,row.fingerprint);
+  const ancestors=freezeSessionSelection(ready).files.slice(1);
+  if(JSON.stringify(ancestors)!==JSON.stringify(row.ancestors??[]))
+    throw new Error('Session changed since selection. Run cap sessions again.');
   return ready;
 }

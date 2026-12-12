@@ -24,6 +24,8 @@ export interface ToolHandoff {
 
 export interface ConversionOptions extends ToolPathBindings {
   desktopImportTime?:string;
+  /** Read-only preflight of the replayable source view, before conversion. */
+  codexImportedContextOnly?:boolean;
   sourceHarness?: Harness;
   rewriteBuiltins?: boolean;
   availableTargetTools?: readonly string[];

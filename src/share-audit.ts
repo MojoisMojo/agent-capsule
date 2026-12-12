@@ -4,6 +4,7 @@ import {validateDistributionGraph} from './distribution.ts';
 import {treePaths} from './inspect.ts';
 import {fileBuffers,jsonLines} from './session-io.ts';
 import {withStoreActivity} from './store-activity.ts';
+import {codexLineageDescriptor} from './codex-lineage.ts';
 import {Store} from './store.ts';
 import type {FileNode,Image,TreeNode} from './types.ts';
 
@@ -71,6 +72,7 @@ export function auditShare(store:Store,selector:string,options:ShareOptions={}) 
     const overlap=Math.max(256,...terms.map(t=>t.length));
     for(let id:string|undefined=root;id;) {
       const image:Image=store.image(id);
+      if(codexLineageDescriptor(store.json(image.view.header)))add({plane:'artifacts',object:id},'inherited-private-history');
       // A detached provenance digest does not introduce a graph edge.
       const {workflow,...manifest}=image;
       inspectValue(manifest,{plane:'image',object:id});
