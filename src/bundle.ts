@@ -2,7 +2,7 @@ import {requirePublicShare,type ShareOptions} from './share-audit.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {randomUUID} from 'node:crypto';
 import {closeSync, createReadStream, fsyncSync, linkSync, openSync, unlinkSync} from 'node:fs';
-import {dirname, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {countField, FrameReader, hashField, readObject, writeFrame, writeObject} from './binary-frames.ts';
 import {assertDistributionRef, hasVerified, incomingGraph, incomingStore, publishIncoming, validateDistributionGraph} from './distribution.ts';
 import {writeAll} from './session-io.ts';
@@ -39,14 +39,16 @@ async function createBundleActive(store: Store, imageOrRef: string, output: stri
   return {image, base, format, transferredObjects:ids.length, transferredBytes, reachableObjects:graph.size};
 }
 
-export async function unbundle(store: Store, input: string, options: {ref?:string;expected?:string|null;expectedImage?:string} = {}) {
+interface UnbundleOptions {ref?:string;expected?:string|null;expectedImage?:string;autoRef?:boolean}
+
+export async function unbundle(store: Store, input: string, options: UnbundleOptions = {}) {
   return withStoreActivity(store.root,()=> unbundleActive(store,input,options));
 }
 
-async function unbundleActive(store: Store, input: string, options: {ref?:string;expected?:string|null;expectedImage?:string} = {}) {
+async function unbundleActive(store: Store, input: string, options: UnbundleOptions) {
   if (options.ref !== undefined) assertDistributionRef(options.ref);
   if (options.expected !== undefined && !options.ref) throw new Error('Expected version requires a target ref');
-  const expected = options.expected !== undefined ? options.expected : options.ref ? store.readRef(options.ref) : undefined;
+  let expected = options.expected !== undefined ? options.expected : options.ref ? store.readRef(options.ref) : undefined;
   const file = createReadStream(input, {highWaterMark:64 * 1024});
   const reader = new FrameReader(file);
   try {
@@ -80,7 +82,21 @@ async function unbundleActive(store: Store, input: string, options: {ref?:string
       if (!baseGraph.has(id) && !inventory.delete(id)) throw new Error('Incomplete bundle inventory');
     }
     if (inventory.size) throw new Error('Bundle contains objects outside its image');
-    const result = publishIncoming(store, image, options.ref, expected);
-    return {...result, format, base, transferredBytes, transferredObjects:count};
+    let ref = options.ref;
+    if (ref === undefined && options.autoRef) {
+      // Name explicit CLI imports only. Publish with the verified graph so GC
+      // cannot race the import and a concurrent save cannot be overwritten.
+      const stem = basename(input).replace(/\.(capsule|agb)$/i, '');
+      const suffix = image.slice(0, 12);
+      // Keep inferred names shorter than a full digest, which is reserved.
+      ref = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(stem) ? stem : 'import-' + suffix;
+      expected = store.readRef(ref);
+      if (expected !== null && expected !== image) {
+        ref += '-' + suffix;
+        expected = store.readRef(ref) === image ? image : null;
+      }
+    }
+    const result = publishIncoming(store, image, ref, expected);
+    return {...result, ...(options.autoRef ? {ref} : {}), format, base, transferredBytes, transferredObjects:count};
   } finally { file.destroy(); }
 }

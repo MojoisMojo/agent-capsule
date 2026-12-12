@@ -518,7 +518,7 @@ try {
       if (optional('input') && argument && resolve(argument) !== resolve(optional('input')!)) throw new Error('Conflicting import inputs');
       const archive = resolve(input);
       if (!existsSync(archive)) throw new Error('Archive not found: ' + archive + '. Use cap load to continue an image.');
-      const imported = await unbundle(store, archive, {ref: optional('ref'), expected});
+      const imported = await unbundle(store, archive, {ref: optional('ref'), expected, autoRef:true});
       result = {...imported, archive};
       break;
     }

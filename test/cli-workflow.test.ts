@@ -1,6 +1,6 @@
 import {expect, test} from 'bun:test';
 import {spawn, spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 
@@ -144,6 +144,31 @@ test('sessions defaults to current-project main sessions and filters helper or e
     const explicitCurrent = output(f.env, f.project, 'sessions', '--workspace', f.project, '--json');
     expect(explicitCurrent.total).toBe(1);
   } finally { rmSync(f.work, {recursive: true, force: true}); }
+}, 30_000);
+
+test('import without --ref lists the image, reuses its name and protects existing refs', () => {
+  const work = realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'capsule-import-')));
+  try {
+    const env = environment(work);
+    const sample = join(root, 'docs', 'samples', 'tdd-bug-hunter.capsule');
+    const other = join(root, 'docs', 'samples', 'safe-refactor-architect.capsule');
+    const run = (...args: string[]) => output(env, work, ...args, '--store', join(work, 'store'), '--json');
+    const original = run('import', other, '--ref', 'tdd-bug-hunter');
+    const imported = run('import', sample);
+    expect(imported.ref).toBe('tdd-bug-hunter-' + imported.image.slice(0, 12));
+    expect(run('import', '-i', sample).ref).toBe(imported.ref);
+    const images = run('images').images;
+    expect(images).toHaveLength(2);
+    expect(images).toContainEqual(expect.objectContaining({name: 'tdd-bug-hunter', image: original.image}));
+    expect(images).toContainEqual(expect.objectContaining({name: imported.ref, image: imported.image}));
+    expect(run('import', other).ref).toBe('safe-refactor-architect');
+    expect(run('images').images).toHaveLength(3);
+    const byDigest = join(work, imported.image + '.capsule');
+    copyFileSync(sample, byDigest);
+    const fallback = run('import', byDigest);
+    expect(fallback.ref).toBe('import-' + imported.image.slice(0, 12));
+    expect(run('images').images).toContainEqual(expect.objectContaining({name: fallback.ref, image: imported.image}));
+  } finally { rmSync(work, {recursive: true, force: true}); }
 }, 30_000);
 
 test('save, images, export, import and load form the documented handoff loop', () => {
