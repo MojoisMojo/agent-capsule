@@ -7,6 +7,7 @@ import {basename,join,resolve,relative,isAbsolute} from 'node:path';
 import {codexShellScript} from './codex-shell-trace.ts';
 import {canonicalDirectory} from './worktree-roots.ts';
 import {capsuleHome} from './cli-paths.ts';
+import {capturesCaller} from './command-verbs.ts';
 
 export type CallerEffect = 'read'|'caller'|'caller-output'|'attempt'|'write'|'unknown';
 type Token={kind:'word'|'separator'|'redirect';value:string};
@@ -99,7 +100,7 @@ function classify(words:string[],ctx:CallerCommandContext,cwd:string):CallerEffe
   const program=words[i]??'',args=words.slice(i+1);
   if(capsuleProgram(program)){
     if(['sessions','doctor','recent','--help','-h'].includes(args[0])||args.includes('--help'))return 'read';
-    if(!['pack','save','eject'].includes(args[0]))return 'unknown';
+    if(!capturesCaller(args[0]))return 'unknown';
     const exact=canonicalDirectory(cwd)===canonicalDirectory(ctx.workspace) && args.length===ctx.args.length && args.every((v,n)=>v===ctx.args[n]);
     const localOutput=exact?'caller-output':'unknown';
     // Failed capture attempts can have already written physical output before

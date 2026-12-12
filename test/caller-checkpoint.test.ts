@@ -59,7 +59,7 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
     const message=(role:string,text:string)=>({type:'message',role,content:[{type:role==='user'?'input_text':'output_text',text}]});
     const auth={CODEX_THREAD_ID:host==='codex'?id:undefined,
       CLAUDE_CODE_SESSION_ID:host==='claude'?id:undefined,CLAUDE_SESSION_ID:undefined};
-    const env={...process.env,HOME:home,CODEX_HOME:join(home,'.codex'),CLAUDE_CONFIG_DIR:join(home,'.claude'),CAPSULE_HOME:capsule,...auth};
+    const env={...process.env,HOME:home,CODEX_HOME:join(home,'.codex'),CLAUDE_CONFIG_DIR:join(home,'.claude'),CAPSULE_HOME:capsule,PI_CODING_AGENT_DIR:join(home,'.pi','agent'),...auth};
     const run=(a:string[]=args)=>spawnSync(process.execPath,[cli,...a],{cwd:project,encoding:'utf8',env});
     function rows(sid:string,line:string,includePriorTool=false):RecordValue[]{
       if(host==='codex')return [
@@ -99,6 +99,17 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
     const sealed=readFileSync(restored.session,'utf8');
     expect(sealed).toContain(end);expect(sealed).not.toContain(meta);
     expect(sealed).not.toContain('--allow-active-caller-turn');
+    const move=['move','--to','pi',...args.slice(2)];
+    const beforeMove=put(id,JSON.stringify(launcher)+' '+move.join(' '));
+    const moved=run(move);
+    expect(moved.status,moved.stderr).toBe(0);
+    const target=JSON.parse(moved.stdout).restored;
+    expect(target.workspace).toBe(project);
+    expect(target.workspaceMode).toBe('none');
+    const received=readFileSync(target.session,'utf8');
+    expect(received).toContain(end);
+    expect(received).not.toContain(meta);
+    expect(readFileSync(pathFor(id),'utf8')).toBe(beforeMove);
     const loading:RecordValue[]=rows(id,cmd);
     const tail=loading.pop()!;
     if(host==='codex'){
@@ -177,6 +188,17 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
     const noFallback=run();expect(noFallback.status).toBe(1);expect(noFallback.stderr).toContain('locate the caller');
   }finally{rmSync(root,{recursive:true,force:true});}
 },50000);
+
+test('handoff aliases only identify the exact pending caller',()=>{
+  for(const verb of ['move','mv','eject','switch','migrate']){
+    const args=[verb,'--harness','codex','--allow-active-caller-turn','--to','pi','--json'];
+    const ctx={args,workspace:realpathSync(tmpdir())};
+    const effects=(cmd:string)=>callerEffects('codex','exec_command',{cmd},ctx);
+    expect(effects('cap '+args.join(' '))).toEqual(['caller']);
+    expect(effects('cap '+args.join(' ').replace('--to pi','--to claude'))).not.toContain('caller');
+    expect(effects('cap load demo')).toEqual(['unknown']);
+  }
+});
 
 test('classifies the effects of an observed JS and shell call without executing it',()=>{
   const ctx={args:['eject','--to','dsh','--allow-active-caller-turn'],workspace:realpathSync(tmpdir())};

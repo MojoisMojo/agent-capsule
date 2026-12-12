@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import {homedir} from 'node:os';
 import {selectCliSession} from './cli-selection.ts';
+import {commandVerb,capturesCaller} from './command-verbs.ts';
 import {Cancelled,confirmCapture,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
 import {resultText} from './cli-result.ts';
@@ -88,7 +89,7 @@ try {
   jsonErrors = Boolean(values.json);
   const [verb, argument] = positionals;
   // commit/open remain hidden aliases for the previous transitional names.
-  const command = verb==='switch'?'eject':verb==='mv'?'move':verb==='commit'?'save':verb==='open'?'load':verb;
+  const command = commandVerb(verb);
   if (values.help) {
     console.log(verb === undefined ? (values.all ? allHelp : mainHelp) : commandHelp(command));
     process.exit(0);
@@ -161,7 +162,7 @@ try {
   const interactive=process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && !values.json && !process.env.CI && !selfCapture;
   if(values.pick && selector===undefined && !interactive)throw new Error('--pick needs an interactive terminal or an explicit session number or ID');
   if(optional('caller-id')&&!selfCapture)throw new Error('--caller-id requires --allow-active-caller-turn');
-  if(selfCapture && (!['save','pack','eject','move','migrate'].includes(command)||['eject','move','migrate'].includes(command)&&argument ||
+  if(selfCapture && (!capturesCaller(command)||['eject','move','migrate'].includes(command)&&argument ||
       values.pick||values['strict-single']||values.session||values.view||values.leaf||values.from))
     throw new Error('--allow-active-caller-turn requires capture of the current caller');
   const project = () => {
