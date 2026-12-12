@@ -2,13 +2,14 @@ import {completeFrames} from '../zstd-frames.ts';
 // Discover persisted, completed checkpoints without loading a host or executing its configuration.
 import {
   closeSync, createReadStream, existsSync, fstatSync, openSync,
-  readSync, statSync,
+  lstatSync, readSync, statSync,
 } from 'node:fs';
 import {canonicalDirectory} from '../worktree-roots.ts';
 import {basename,dirname,join,sep} from 'node:path';
 import { createZstdDecompress } from '../zstd.ts';
-import {ClaudeRateLimitBoundary,validateClaudeRow} from '../claude-checkpoint.ts';
+import {ClaudeTranscript} from '../claude-checkpoint.ts';
 import {claudeProjectDirectory} from '../claude-transcript.ts';
+import {canonical} from '../store.ts';
 import {humanPreview} from '../desktop-text.ts';
 import { CodexTurnCheckpoint, codexProjectionRows, codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow } from '../codex-rollout.ts';
 import {codexLineageProjectionRows,resolveCodexLineage} from '../codex-lineage.ts';
@@ -137,6 +138,42 @@ function human(row:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>,value:un
   if(text){row.firstMessage??=text;row.lastMessage=text;}
 }
 
+// Claude writes the continuation with its own copy of the conversation.
+// Suppress the predecessor only when a sibling actually carries that history.
+function verifyContinuation(session:string,source:ClaudeTranscript){
+  const seen=new Set([source.sessionId]);
+  let next=source.continuedIn;
+  function* history(file:string){
+    for(const row of rowsFromFile(file)){
+      if(row.isSidechain || (row.type!=='user' && row.type!=='assistant'))continue;
+      // An interrupted streaming response is not copied into the successor.
+      if(row.type==='assistant' && row.message?.stop_reason===null)continue;
+      yield canonical([row.uuid,row.type,row.message.content]);
+    }
+  }
+  while(next){
+    if(seen.has(next))throw new Error('cyclic Claude continuation');
+    seen.add(next);
+    const file=join(dirname(session),next+'.jsonl');
+    if(!lstatSync(file,{throwIfNoEntry:false})?.isFile())throw new Error('missing Claude continuation '+next);
+    const successor=new ClaudeTranscript();
+    for(const row of rowsFromFile(file))successor.observe(row);
+    if(successor.sessionId!==next || successor.cwd!==source.cwd)
+      throw new Error('Claude continuation does not match the original conversation');
+    const copy=history(file);
+    let matched=false;
+    try{
+      for(const expected of history(session)){
+        if(copy.next().value!==expected)throw new Error('Claude continuation has a different history');
+        matched=true;
+      }
+    }finally{copy.return(undefined);}
+    if(!matched)throw new Error('Claude continuation has no shared history');
+    session=file;
+    next=successor.continuedIn;
+  }
+}
+
 export async function inspectNativeLog(harness: ReceiverHarness, session: string, workspace: string|undefined, roots:Set<string>, includeSkipped:boolean): Promise<DiscoveredSession | undefined> {
   const before = stamp(session);
   const updatedAtMs=Number(BigInt(before.mtimeNs)/1000000n);
@@ -168,23 +205,28 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
   }
   try{
     if (harness==='claude') {
-      const quota=new ClaudeRateLimitBoundary();
-      let last:Record<string,any>|undefined,queued=false,time:number|undefined;
+      const transcript=new ClaudeTranscript();
+      let title:string|undefined,customTitle:string|undefined;
+      let invalid:Error|undefined;
       for (const row of rowsFromFile(session)) {
-        if(!entry && row.cwd && !match(row.cwd,row.sessionId,row.version))return;
-        validateClaudeRow(row);quota.observe(row);
-        if(entry && row.sessionId!==entry.id)throw new Error('mixed session IDs');
-        if(row.type==='queue-operation')queued=row.operation==='enqueue';
-        if(row.isSidechain || (row.type!=='user' && row.type!=='assistant'))continue;
-        if(!entry || canonicalDirectory(row.cwd)!==entry.workspace)return;
-        const msg=row.message as Record<string,unknown>;
-        if(row.type==='user' && !row.isMeta)human(entry,msg.content);
-        last=row;
-        time=milliseconds(row.timestamp);
+        if(!entry && !row.isSidechain && row.uuid && row.cwd && !match(row.cwd,row.sessionId,row.version))return;
+        try{transcript.observe(row);}catch(error){
+          if(!includeSkipped)throw error;
+          invalid??=error as Error;
+        }
+        if(row.type==='ai-title')title=excerpt(row.aiTitle);
+        if(row.type==='custom-title')customTitle=excerpt(row.customTitle);
+        if(!entry || row.isSidechain)continue;
+        if(customTitle||title)entry.title=customTitle||title;
+        if(row.type==='user' && !row.isMeta && !row.isCompactSummary && row.rowSource!=='local')human(entry,row.message?.content);
       }
       if(!entry)return;
-      if(!session.endsWith('/'+claudeProjectDirectory(entry.nativeCwd)+'/'+entry.id+'.jsonl'))throw new Error('transcript path and session identity disagree');
-      return finish(last && quota.closed(last) && !queued?time:undefined);
+      if(basename(dirname(session))!==claudeProjectDirectory(entry.nativeCwd) || basename(session)!==entry.id+'.jsonl')
+        throw new Error('transcript path and session identity disagree');
+      if(invalid)throw invalid;
+      if(transcript.continuedIn){verifyContinuation(session,transcript);return;}
+      const {last,quota,queued}=transcript;
+      return finish(last && quota.closed(last) && !queued?milliseconds(last.timestamp):undefined);
     }
     let covered = false;
     const rows = harness === 'codex'

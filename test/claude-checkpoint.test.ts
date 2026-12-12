@@ -391,3 +391,83 @@ test('Claude request archives preserve text-only system wire context without adm
     }
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('Claude follows verified continuation copies, preserves independent forks and reports broken links',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-continuation-'));
+  try{
+    const workspace=join(root,'work'),cfg=join(root,'cfg'),bucket=join(cfg,'projects',claudeProjectDirectory(workspace));
+    mkdirSync(workspace);mkdirSync(bucket,{recursive:true});
+    const next=randomUUID(),fork=randomUUID(),rows=checkpoint(workspace);
+    const write=(id:string,items:RecordValue[])=>writeFileSync(join(bucket,id+'.jsonl'),
+      items.map(row=>JSON.stringify({...row,sessionId:id})+'\n').join(''));
+    const list=()=>discoverSessions(workspace,{harness:'claude',env:{CLAUDE_CONFIG_DIR:cfg},includeSkipped:true});
+    const link=(id:string)=>({type:'continued-in',continuedInSessionId:id,timestamp:rows[1].timestamp});
+    write(uid,[...rows,link(next)]);
+    expect((await list())[0].skipped).toContain('missing Claude continuation');
+    write(next,checkpoint(workspace));
+    expect((await list()).find(s=>s.id===uid)?.skipped).toContain('different history');
+    write(next,rows);write(fork,rows);
+    expect((await list()).map(s=>s.id).sort()).toEqual([next,fork].sort());
+    write(next,[...rows,link(uid)]);
+    expect((await list()).filter(s=>s.skipped?.includes('cyclic')).length).toBe(2);
+    write(uid,[...rows,link(next),rows[1]]);
+    expect((await list()).find(s=>s.id===uid)?.skipped).toContain('history after continuation');
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('Claude metadata, nested working directories and a completed local command preserve the last provider turn',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-local-command-'));
+  try{
+    const workspace=join(root,'project'),cfg=join(root,'cfg'),bucket=join(cfg,'projects',claudeProjectDirectory(workspace));
+    mkdirSync(workspace);mkdirSync(bucket,{recursive:true});
+    const session=join(bucket,uid+'.jsonl'),rows=checkpoint(workspace),last=rows.at(-1)!;
+    const timestamp=last.timestamp,messageId=rows[1].uuid,promptId=randomUUID();
+    last.cwd=join(workspace,'former-checkout');
+    const meta:RecordValue[]=[
+      {type:'file-history-snapshot',messageId,snapshot:{messageId,timestamp,trackedFileBackups:{}},isSnapshotUpdate:false},
+      {type:'file-history-delta',messageId,snapshotMessageId:messageId,trackingPath:'note',backup:{backupFileName:null,version:1,backupTime:timestamp},timestamp},
+      {type:'permission-mode',sessionId:uid,permissionMode:'default'},
+      {type:'agent-setting',sessionId:uid,agentSetting:'helper'},
+      {type:'agent-name',sessionId:uid,agentName:'example'},
+      {type:'ai-title',sessionId:uid,aiTitle:'Checkpoint'},
+    ];
+    let parentUuid=last.uuid;
+    function node(payload:RecordValue){
+      const item={cwd:last.cwd,version:last.version,sessionId:uid,timestamp,parentUuid,uuid:randomUUID(),...payload};
+      parentUuid=item.uuid;
+      return item;
+    }
+    const local=(content:string,meta=false)=>node({type:'user',promptId,rowSource:meta?'harness':'local',isMeta:meta,message:{role:'user',content}});
+    const tail=[
+      node({type:'system',subtype:'turn_duration',durationMs:42}),
+      node({type:'system',subtype:'away_summary',content:'Earlier summary'}),
+      local('<local-command-caveat>Local only</local-command-caveat>',true),
+      local('<command-name>/status</command-name><command-message>status</command-message><command-args></command-args>'),
+      local('<local-command-stdout>Ready</local-command-stdout>'),
+    ];
+    const put=(items:RecordValue[])=>writeFileSync(session,items.map(r=>JSON.stringify(r)+'\n').join(''));
+    const opts={harness:'claude' as const,workspace,session,ref:'work'};
+    const list=()=>discoverSessions(workspace,{harness:'claude',env:{CLAUDE_CONFIG_DIR:cfg},includeSkipped:true});
+    const store=new Store(join(root,'store'));
+    const good=[...meta,...rows,...tail];
+    put(good);
+    const [found]=await list();
+    expect(found).toMatchObject({id:uid,workspace,title:'Checkpoint'});
+    expect(found.skipped).toBeUndefined();
+    const saved=save(store,opts);
+    const native=load(store,'work',join(root,'native'),'claude');
+    expect([...rowsFromFile(native.session)].map(r=>r.type)).not.toContain('permission-mode');
+    expect([...rowsFromFile(native.session)].map(r=>r.type)).not.toContain('file-history-snapshot');
+    const target=load(store,'work',join(root,'foreign'),'codex');
+    expect([...rowsFromFile(join(target.directory,'source-native.jsonl'))]).toEqual(good);
+    expect(readFileSync(target.session,'utf8')).not.toContain('local-command-stdout');
+    for(const bad of [good.slice(0,-1),[...good,{...local('unanswered'),rowSource:'human'}],
+      [...good.slice(0,-1),{...tail.at(-1)!,promptId:randomUUID()}],
+      [{...meta[2],message:{role:'user'}},...good],[{...meta[0],parentUuid:randomUUID()},...good],
+      [...good,{...meta[3],sessionId:randomUUID()}],[...good,{...rows[1],uuid:randomUUID(),cwd:root}]]){
+      put(bad);expect((await list())[0].skipped).toBeTruthy();
+      expect(()=>save(store,opts)).toThrow();
+      expect(store.readRef('work')).toBe(saved.image);
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
+});

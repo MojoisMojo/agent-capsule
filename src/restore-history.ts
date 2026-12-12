@@ -207,7 +207,9 @@ export function inheritRestoredHistory(spool:CaptureSpool,originalSession:string
   // a native import receipt. Do not impose the receiver JSONL contract on them.
   if(!harnessCatalog[spool.harness].canReceive)return;
   const rows=rowsFromFile(spool.nativePath);let first;
-  try{first=rows.next().value;}finally{rows.return(undefined);}
+  try{
+    do{first=rows.next().value;}while(first && spool.harness==='claude' && first.sessionId===undefined);
+  }finally{rows.return(undefined);}
   const id=spool.harness==='codex'?first?.payload?.id:spool.harness==='claude'?first?.sessionId:first?.id;
   const origin=findOrigin(resolve(originalSession),spool.harness,typeof id==='string'?id:undefined);if(!origin)return;
   if(origin.harness!==spool.harness||origin.sessionId!==id)fail('the import receipt belongs to a different native session');

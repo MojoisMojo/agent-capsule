@@ -600,7 +600,11 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       return;
     }
     if (harness==='claude') {
-      for (const row of nativeRows()) yield {...row,sessionId};
+      for (const row of nativeRows()){
+        // Receiver permissions and undo history belong to the receiving profile.
+        if(['permission-mode','file-history-snapshot','file-history-delta'].includes(String(row.type)))continue;
+        yield {...row,sessionId,...(row.session_id===sourceId?{session_id:sessionId}:{})};
+      }
       return;
     }
     let first = true;
