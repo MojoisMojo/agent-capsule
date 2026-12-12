@@ -1,6 +1,6 @@
 {
   "name": "agent-capsule",
-  "version": "0.0.1",
+  "version": "1.1.0",
   "description": "Move coding sessions between Codex, Claude Code, DeepSeek Harness and Pi, or export a conversation from Antigravity.",
   "type": "module",
   "bin": {
