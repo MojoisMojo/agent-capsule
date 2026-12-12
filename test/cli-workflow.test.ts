@@ -1,6 +1,7 @@
 import {expect, test} from 'bun:test';
+import {Store} from '../src/store.ts';
 import {spawn, spawnSync} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 
@@ -400,5 +401,54 @@ test('numbered picks across CLI commands honor the last filtered list and its ge
     expect(fail('eject','--pick','1','--to','pi')).toContain('Session changed');
     expect(fail('save','1','wrong')).toContain('Session changed');
     expect(run('images').images.map((row:{name:string})=>row.name).sort()).toEqual(['first','second']);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},30000);
+
+test('live handoffs skip ordinary files in place, protect existing checkouts and populate new ones',()=>{
+  const f=fixture();
+  try{
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    const original=codexRows({id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project});
+    const path=writeSession(f.state,'rollout-live.jsonl',original,0);
+    const file='ordinary.txt';
+    writeFileSync(join(f.project,file),'Source files');
+    writeFileSync(join(f.other,file),'Destination files');
+    symlinkSync(f.other,join(f.project,'external'));
+    run('sessions');
+    const store=new Store(join(f.env.CAPSULE_HOME,'store'));
+    const control=invoke(f.env,f.project,'save','1','strict','--strict-symlinks');
+    expect(control.stderr).toContain('External symbolic link');
+    let first:string|undefined;
+    for(const args of [['move','1'],['mv','1','--into',f.project],['eject','--pick','1'],['switch','--pick','1'],['migrate','--pick','1']]){
+      const moved=run(...args,'--to','pi','--strict-symlinks');
+      expect(moved.restored).toMatchObject({workspace:f.project,workspaceMode:'none',workspaceScope:'history-only'});
+      first??=moved.image;
+      expect(moved.image).toBe(first);
+      const image=store.image(moved.image);
+      expect(image.git).toBeUndefined();
+      expect(store.json(image.workspace)).toEqual({kind:'tree',entries:[]});
+      expect(image.resources).toBeDefined();
+      writeFileSync(join(f.project,file),'Unrelated edits');
+    }
+    const existing=run('move','1','--to','pi','--into',f.other);
+    expect(existing.restored).toMatchObject({workspace:f.other,workspaceMode:'none',workspaceScope:'history-only'});
+    expect(readFileSync(join(f.other,file),'utf8')).toBe('Destination files');
+    for(const mode of ['full','skeleton']){
+      expect(invoke(f.env,f.project,'move','1','--to','pi','--into',f.other,'--workspace-mode',mode).status).toBe(1);
+    }
+    const fresh=join(f.work,'fresh');
+    const full=run('move','1','--to','pi','--into',fresh);
+    expect(full.restored).toMatchObject({workspace:fresh,workspaceMode:'full',workspaceScope:'workspace'});
+    expect(readFileSync(join(fresh,file),'utf8')).toBe('Unrelated edits');
+    const partial=join(f.work,'partial');
+    const subset=run('mv','1','--to','pi','--into',partial,'--workspace-mode','skeleton','--include',file);
+    expect(subset.restored.workspaceMode).toBe('skeleton');
+    expect(readFileSync(join(partial,file),'utf8')).toBe('Unrelated edits');
+    expect(existsSync(join(partial,'mentor-private.txt'))).toBe(false);
+    const empty=join(f.work,'history');
+    run('move','1','--to','pi','--into',empty,'--workspace-mode','none');
+    expect(existsSync(join(empty,file))).toBe(false);
+    expect(readFileSync(path,'utf8')).toBe(original);
+    expect(run('images').images).toHaveLength(0);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },30000);

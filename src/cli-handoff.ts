@@ -1,0 +1,51 @@
+import {restoreDestination,resumeCommand} from './cli-paths.ts';
+import {desktopRestore} from './desktop-restore.ts';
+import {load,save,type SaveOptions} from './image.ts';
+import {planReceivingProject} from './receiving-project.ts';
+import {withStoreActivity} from './store-activity.ts';
+import type {Store} from './store.ts';
+import type {Harness} from './types.ts';
+
+// Only the original local checkout may use the metadata-only fast path.
+// Another project (even on this machine) must apply Git exclusions to skills.
+export function handoffCapture(source:SaveOptions,existing:boolean,inPlace:boolean,explicitRef?:string):SaveOptions {
+  if(!existing)return {...source,workspaceMode:source.workspaceMode??'full'};
+  if(source.workspaceMode && source.workspaceMode!=='none' || source.include?.length || source.includeEphemeral)
+    throw new Error('An existing project only receives history. Choose an unused directory to transfer workspace files.');
+  return {...source,workspaceMode:'none',statCache:false,localHandoff:inPlace,ref:explicitRef};
+}
+
+interface LocalHandoff {
+  target:Harness;
+  into?:string;
+  here?:string;
+  isolated:boolean;
+  ref?:string;
+  loadOptions:Parameters<typeof desktopRestore>[6];
+}
+
+export function localHandoff(store:Store,source:SaveOptions|string,options:LocalHandoff){
+  // Keep an unnamed capture reachable through publication of the new session.
+  return withStoreActivity(store.root,async()=>{
+    const {target,into,here,isolated,ref,loadOptions}=options;
+    if(isolated){
+      const id=typeof source==='string'?source:save(store,source).image;
+      const restored=load(store,id,into??restoreDestination(id),target,loadOptions);
+      return {image:restored.image,restored,resume:resumeCommand(restored,restored.image,store.root)};
+    }
+    const stored=typeof source==='string'?store.resolve(source):undefined;
+    const original=typeof source==='string'?store.image(stored!).cwd:source.workspace;
+    const destination=planReceivingProject(into??here??original,store.root);
+    if(!into && !destination.existing)
+      throw new Error('The source project is unavailable. Use --here to receive in the current project, or --into NEW_PROJECT.');
+    const inPlace=destination.existing && destination.project===original;
+    const id=typeof source==='string'?stored!:save(store,handoffCapture(source,destination.existing,inPlace,ref)).image;
+    destination.verify();
+    const attach=destination.existing && into!==undefined && (!inPlace || typeof source==='string');
+    const result=await desktopRestore(store,id,target,destination.project,destination.existing?undefined:destination.project,true,
+      {...loadOptions,...(attach?{attach:destination.project,onConflict:'skip-workspace' as const}:{})});
+    const restored={...result,workspaceScope:destination.existing?'history-only':'workspace',
+      workspaceMode:store.image(id).workspaceMode??'full'};
+    return {image:id,restored,resume:resumeCommand(restored,id,store.root)};
+  });
+}

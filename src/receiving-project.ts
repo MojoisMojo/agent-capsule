@@ -64,3 +64,22 @@ export function assertReceivingProject(proof:ReceivingProjectProof,store:string)
   }catch{/* Report a stable diagnostic instead of continuing with a different directory. */}
   throw new Error('Receiving project changed or is no longer available. Choose it again before continuing.');
 }
+
+/** Freeze either the destination directory or the parent of a planned new one. */
+export function planReceivingProject(path:string,store:string) {
+  const target=receivingProject(path,store);
+  const proof=target.existing?captureReceivingProject(target.project,store):undefined;
+  const parent=target.existing?undefined:lstatSync(dirname(target.project),{bigint:true});
+  const verify=()=>{
+    const current=receivingProject(path,store);
+    if(current.project!==target.project || current.existing!==target.existing)
+      throw new Error('Receiving project changed during handoff');
+    if(proof)assertReceivingProject(proof,store);
+    if(parent){
+      const now=lstatSync(dirname(current.project),{bigint:true});
+      if(!now.isDirectory() || parent.dev!==now.dev || parent.ino!==now.ino)
+        throw new Error('Receiving project parent changed during handoff');
+    }
+  };
+  return {...target,proof,verify};
+}

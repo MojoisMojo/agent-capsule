@@ -20,7 +20,7 @@ import {rememberCliRecent} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
-import {assertReceivingProject,captureReceivingProject,receivingProject} from './receiving-project.ts';
+import {localHandoff} from './cli-handoff.ts';
 import { existsSync, statSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
@@ -203,13 +203,13 @@ try {
     process.exit(0);
   }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
-  if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','migrate','eject','clone'].includes(command)) {
+  if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','move','migrate','eject','clone'].includes(command)) {
     throw new Error('--no-tool-rewrite and --target-tools apply to load, eject and migrate');
   }
   if(values.public && !['push','pack','save','export','distill'].includes(command) && !(command==='bundle' && argument==='create'))throw new Error('--public applies to push, pack, save -o, export, distill or bundle create');
   if(optional('deny-terms')&&!values.public&&command!=='audit-share'&&command!=='hub')throw new Error('--deny-terms requires audit-share or --public');
   const forceScan = values['verify-all'] || values['no-stat-cache'];
-  if (forceScan && !(['save','pack'].includes(command) || command === 'plan' && values['estimate-cas']
+  if (forceScan && !(['save','pack','move'].includes(command) || command === 'plan' && values['estimate-cas']
     || ['sync','migrate','eject'].includes(command) && !argument && !values.from)) {
     throw new Error('--verify-all and --no-stat-cache apply to capture or plan --estimate-cas');
   }
@@ -316,27 +316,7 @@ try {
   const hasStoredRef = (value: string) => Boolean(value) && value !== '.' && value !== '..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value) !== null;
   const here=!!(values.here||values['in-place']);
   if(here && (values.into||values.attach||values['isolated-state']))throw new Error('--here needs a live in-place restore');
-  if((here||values['isolated-state'])&&!['load','eject','migrate'].includes(command))throw new Error('Desktop restore options apply to load, eject and switch');
-  const handoffDestination=()=>{
-    if(!values.into||values['isolated-state'])return;
-    const destination=receivingProject(required('into'),store.root);
-    return {...destination,proof:destination.existing?captureReceivingProject(destination.project,store.root):undefined};
-  };
-  const restore=async(id:string,target:Harness|undefined,legacyDirectory:string,boundWorkspace?:string,destination?:ReturnType<typeof handoffDestination>)=>{
-    if(values['isolated-state'])return load(store,id,legacyDirectory,target,loadOptions);
-    if(destination?.proof){
-      assertReceivingProject(destination.proof,store.root);
-      const result=await desktopRestore(store,id,target,destination.project,undefined,true,
-        {...loadOptions,attach:destination.project,onConflict:'skip-workspace'});
-      return {...result,workspaceScope:'history-only' as const};
-    }
-    const handoff=command==='eject'||command==='migrate';
-    const workspace=boundWorkspace??(handoff&&!here&&!optional('workspace')?store.image(store.resolve(id)).cwd:project());
-    if(handoff&&!values.into&&!statSync(workspace,{throwIfNoEntry:false})?.isDirectory())
-      throw new Error('The source project is unavailable. Use --here to receive in the current project, or --into NEW_PROJECT.');
-    const result=await desktopRestore(store,id,target,workspace,destination?.project??optional('into'),here||handoff,loadOptions);
-    return {...result,...(handoff?{workspaceScope:values.into?'workspace' as const:'history-only' as const}:{})};
-  };
+  if((here||values['isolated-state'])&&!['load','move','eject','migrate'].includes(command))throw new Error('Desktop restore options apply to load, eject and switch');
   let result: unknown;
   switch (command) {
     case 'doctor': { const report = doctor(store); result = report; if (!report.store.valid) process.exitCode = 1; break; }
@@ -442,18 +422,6 @@ try {
         loadCommand: 'capsule load ' + shellWord(name)};
       break;
     }
-    case 'move': {
-      const target = harness('to');
-      if (!target) throw new Error('Usage: cap move [1|id] --to <id>');
-      if (positionals.length > 2) throw new Error('Usage: cap move [1|id] --to <id>');
-      const options=await capture(undefined,argument);
-      const destination=handoffDestination();
-      if(destination?.existing)options.workspaceMode='none';
-      const saved=save(store,options);
-      const restored=await restore(saved.image,target,restoreDestination(saved.image),options.workspace,destination);
-      result = {image: saved.image, restored, resume: resumeCommand(restored, restored.image, store.root)};
-      break;
-    }
     case 'pack':
     case 'export': {
       const output = optional('output') ?? optional('out');
@@ -519,7 +487,8 @@ try {
       const selectedTarget = harness('to') ?? harness('target');
       const openImage=async(id:string,destination:string)=>{
         if(workspaceHandoff)return attachAntigravityWorkspace(store,id,required('attach'),destination,conflict);
-        const restored=await restore(id,selectedTarget,destination);
+        const restored=values['isolated-state']?load(store,id,destination,selectedTarget,loadOptions):
+          await desktopRestore(store,id,selectedTarget,project(),optional('into'),here,loadOptions);
         return {...restored,resume:resumeCommand(restored,restored.image,store.root)};
       };
       const selector = argument ?? workspaceReference(project());
@@ -609,30 +578,22 @@ try {
       }
       process.exit(0);
     }
+    case 'move':
     case 'eject':
     case 'migrate': {
+      if(positionals.length>2)throw new Error('Choose a single handoff source');
+      const live=command==='move';
       const quickTarget = !values.from && isHarness(optional('to'))
         ? harness('to')
         : (!values.to && !values.from && isHarness(optional('target')) ? harness('target') : undefined);
       if (quickTarget) {
-        if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
-        const receiving=handoffDestination();
-        let id=argument, boundWorkspace:string|undefined;
-        if (!id) {
-          const options=await capture();
-          if ((!values.into||receiving?.existing) && !values['isolated-state']) {
-            boundWorkspace=options.workspace;
-            options.localHandoff=!receiving||receiving.project===options.workspace;
-            options.statCache=false;
-            options.workspaceMode='none';
-            options.ref=optional('ref');
-          }
-          id=save(store,options).image;
-        }
-        const restored = await restore(id,quickTarget,optional('into') ?? restoreDestination(id),boundWorkspace,receiving);
-        result = {image:restored.image, restored, resume:resumeCommand(restored,restored.image,store.root)};
+        if (!live && argument && values.session!==undefined) throw new Error('Select a saved image or a session to capture');
+        const source=!live && argument?argument:await capture(undefined,live?argument:undefined);
+        result=await localHandoff(store,source,{target:quickTarget,into:values.into===undefined?undefined:required('into'),isolated:!!values['isolated-state'],
+          here:here||typeof source==='string'&&values.workspace?project():undefined,ref:optional('ref'),loadOptions});
         break;
       }
+      if(live)throw new Error('Usage: cap move [1|id] --to <id>');
       const into = required('into');
       if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
       const targetHarness = harness('target');

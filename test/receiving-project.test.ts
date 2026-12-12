@@ -8,7 +8,7 @@ import {save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {writeJsonRows} from '../src/session-io.ts';
 import {nativeSessionFiles} from '../src/session-discovery.ts';
-import {assertReceivingProject,captureReceivingProject} from '../src/receiving-project.ts';
+import {assertReceivingProject,captureReceivingProject,planReceivingProject} from '../src/receiving-project.ts';
 
 const cleanup:(()=>void)[]=[];
 afterEach(()=>{while(cleanup.length)cleanup.pop()!();});
@@ -88,4 +88,20 @@ test('an existing project replaced during conversion cannot receive the session 
     expect(existsSync(join(project,'.agent-go-attach.lock'))).toBe(false);
     expect([...nativeSessionFiles('pi',process.env,process.env.HOME!)]).toHaveLength(0);
   }
+});
+
+test('a planned destination rejects a new occupant, a rebound alias or a different parent',()=>{
+  const f=fixture(),parent=join(f.root,'parent'),alias=join(f.root,'alias');
+  mkdirSync(parent);
+  symlinkSync(parent,alias);
+  const existing=planReceivingProject(alias,f.store.root);
+  const next=planReceivingProject(join(alias,'next'),f.store.root);
+  const fresh=planReceivingProject(join(parent,'fresh'),f.store.root);
+  existing.verify();next.verify();fresh.verify();
+  mkdirSync(next.project);
+  expect(()=>next.verify()).toThrow('changed');
+  rmSync(alias);symlinkSync(f.project,alias);
+  expect(()=>existing.verify()).toThrow('changed');
+  renameSync(parent,parent+'-old');mkdirSync(parent);
+  expect(()=>fresh.verify()).toThrow('parent changed');
 });
