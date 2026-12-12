@@ -68,3 +68,25 @@ test('shorthand compatibility still rejects changed content, wrong full digests 
     expect(()=>[...rewriteClaudeArchive(f.rows,row=>row)]).toThrow('content hash mismatch');
   }
 });
+
+test('Claude checks grouped tool results, retried user text and shorthand system bodies across relocation',()=>{
+  const f=fixture();
+  const results=['a','b'].map(id=>({type:'tool_result',tool_use_id:id,content:'original '+id}));
+  const note={role:'system',content:[{type:'text',text:'status'}]};
+  const pair={role:'user',content:results};
+  const retry={role:'user',content:[...results,{type:'text',text:'continue'}]};
+  const request=(id:string,body:RecordValue)=>({type:'api-request',id,shapeHash:hash(f.shape),params:f.params,
+    keep:0,tail:[hash(body),hash(note)],cacheControl:[],requestDigest:hash({...f.params,...f.shape,messages:[body,note]})});
+  const rows:RecordValue[]=[f.rows[1],{type:'api-request-blob',message:{role:'system',content:'status'},hash:hash(note)},
+    ...results.map(block=>({type:'user',message:{role:'user',content:[block]}})),
+    request('first',pair),{type:'user',message:{role:'user',content:'continue'}},request('retry',retry)];
+  let projected:RecordValue[]=[];
+  const rewritten=[...rewriteClaudeArchive(rows,row=>JSON.parse(JSON.stringify(row).replaceAll('original','moved')),
+    {requestId:'retry',accept:(_shape,_params,messages)=>{projected=[...messages];}})];
+  expect(projected).toEqual([JSON.parse(JSON.stringify(retry).replaceAll('original','moved')),note]);
+  expect([...rewriteClaudeArchive(rewritten,row=>row)]).toEqual(rewritten);
+  const copied=[...rows.slice(0,4),{type:'assistant',message:{role:'assistant',content:[]}},rows[4]];
+  expect([...rewriteClaudeArchive(copied,row=>row)]).toEqual(copied);
+  [rows[2],rows[3]]=[rows[3],rows[2]];
+  expect(()=>[...rewriteClaudeArchive(rows,row=>row)]).toThrow('missing message');
+});

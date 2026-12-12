@@ -164,6 +164,14 @@ export function* rewriteClaudeArchive(rows: Iterable<RecordValue>, transform: (r
       if (group) remember({role:'assistant',content:group.source},{role:'assistant',content:group.target});
       group=undefined;
     }
+    // Parallel tool results are separate transcript rows, but one user body on
+    // the wire. A retried request can append queued text before any response.
+    let users:{source:Json[];target:Json[];bytes:number;rows:number;dirty:boolean}|undefined;
+    function rememberUsers() {
+      if(!users?.dirty || users.rows<2)return;
+      remember({role:'user',content:users.source},{role:'user',content:users.target});
+      users.dirty=false;
+    }
     for (const row of rows) {
       // Source fields still participate in the original checksums below.
       const out=transform(structuredClone(row));
@@ -175,14 +183,14 @@ export function* rewriteClaudeArchive(rows: Iterable<RecordValue>, transform: (r
       } else if (row.type === 'api-request-blob') {
         if (typeof row.hash !== 'string') invalid('missing blob hash');
         const source=object(row.message),target=object(out.message);
-        // Claude 2.1.341 can store a compact-summary user body as a string
+        // Claude can store user and system text as a string
         // while its hash and request digest identify the ordinary text-block
         // wire form. Keep the stored shorthand; verify the exact same content
         // using the normalization already applied to ordinary transcript rows.
-        const shorthand=source.role==='user' && typeof source.content==='string'
+        const shorthand=(source.role==='user'||source.role==='system') && typeof source.content==='string'
           && Object.keys(source).every(key=>key==='role'||key==='content');
         if(shorthand && row.hash!==hash(source)){
-          if(target.role!=='user' || typeof target.content!=='string'
+          if(target.role!==source.role || typeof target.content!=='string'
             || Object.keys(target).some(key=>key!=='role'&&key!=='content'))invalid('string body changed shape during transformation');
           const wire=(message:RecordValue):RecordValue=>({role:message.role,content:[{type:'text',text:message.content}]});
           out.hash=remember(wire(source),wire(target),row.hash);
@@ -192,7 +200,18 @@ export function* rewriteClaudeArchive(rows: Iterable<RecordValue>, transform: (r
         // Claude may derive a body from the ordinary transcript and omit the
         // duplicate api-request-blob. String contents are normalized to blocks.
         const wire = (m:RecordValue):RecordValue => ({role:m.role,content:typeof m.content === 'string' ? [{type:'text',text:m.content}] : m.content});
-        remember(wire(source),wire(target));
+        const before=wire(source),after=wire(target);
+        remember(before,after);
+        if(row.type==='assistant'){rememberUsers();users=undefined;}
+        else if (!row.isSidechain && Array.isArray(before.content) && Array.isArray(after.content)) {
+          users??={source:[],target:[],bytes:0,rows:0,dirty:false};
+          users.bytes+=Buffer.byteLength(JSON.stringify(before.content))+Buffer.byteLength(JSON.stringify(after.content));
+          if(users.bytes>2*MAX_SESSION_RECORD_BYTES)invalid('assembled user exceeds record bound');
+          for(const part of before.content)users.source.push(part);
+          for(const part of after.content)users.target.push(part);
+          users.rows++;
+          users.dirty=true;
+        }
         // The CLI persists a multi-block API response as several assistant
         // records sharing a response id. The archive refers to their wire body.
         if (row.type==='assistant' && typeof source.id==='string' && typeof row.apiBlockIndex==='number') {
@@ -213,6 +232,7 @@ export function* rewriteClaudeArchive(rows: Iterable<RecordValue>, transform: (r
           invalid('request header');
         const shape=body.get(row.shapeHash);
         if (!shape) invalid('missing shape');
+        rememberUsers();
         const base=typeof row.base === 'string' ? row.base : null;
         if (row.keep && (!base || Number(request.get(base)?.length ?? -1) < row.keep)) invalid('missing base request');
         putRequest.run(row.id,row.keep ? base : null,row.keep,row.keep+row.tail.length);
