@@ -127,3 +127,35 @@ test.skipIf(process.getuid?.()===0)('omitting an unreadable directory records in
     expect(report.policyManifest.entries.find((entry:any)=>entry.path==='cache')).toMatchObject({action:'omit',allocationIncomplete:true});
   }finally{chmodSync(cache,0o700);}
 });
+
+test('plan honors workspace scope and explicit inclusions before estimating storage',()=>{
+  const {root,workspace}=fixture(),store=join(root,'store');
+  writeFileSync(join(workspace,'AGENTS.md'),'rules');
+  writeFileSync(join(workspace,'keep.txt'),'keep');
+  writeFileSync(join(workspace,'other.txt'),'other');
+  const none=planWorkspace({workspace,workspaceMode:'none',estimateCAS:true,store});
+  expect(none.workspace.files).toEqual([]);
+  expect(none.estimatedAdditionalCAS.bytes).toBe(0);
+  mkdirSync(join(workspace,'.agents/skills/sample'),{recursive:true});
+  writeFileSync(join(workspace,'.agents/skills/sample/SKILL.md'),'skill');
+  const skills=planWorkspace({workspace,workspaceMode:'none'});
+  expect(skills.workspace.selectedBytes).toBe(0);
+  expect(skills.projectSkills?.files.map(f=>f.path)).toEqual(['.agents/skills/sample/SKILL.md']);
+  const partial=planWorkspace({workspace,workspaceMode:'skeleton',include:['keep.txt'],estimateCAS:true,store});
+  expect(partial.workspace.files.map(f=>f.path)).toEqual(['.agents/skills/sample/SKILL.md','AGENTS.md','keep.txt']);
+  expect(partial.estimatedAdditionalCAS.bytes).toBeGreaterThan(0);
+  expect(()=>planWorkspace({workspace,workspaceMode:'none',include:['other.txt']})).toThrow('skeleton');
+  expect(existsSync(store)).toBe(false);
+});
+
+test('packaged plan flushes large piped JSON and forwards the requested scope',()=>{
+  const {workspace}=fixture();
+  for(let n=0;n<400;n++)writeFileSync(join(workspace,'source-'+n),'abc');
+  const cli=resolve(import.meta.dir,'../lib/cli.js');
+  const run=(mode:string)=>execFileSync(process.env.CAPSULE_NODE24??Bun.which('node')??process.execPath,
+    [cli,'plan','--workspace',workspace,'--workspace-mode',mode,'--json'],{encoding:'utf8'});
+  const text=run('full');
+  expect(text.length).toBeGreaterThan(65536);
+  expect(JSON.parse(text).workspace.files).toHaveLength(400);
+  expect(JSON.parse(run('none')).workspace.files).toHaveLength(0);
+});

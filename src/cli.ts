@@ -42,6 +42,11 @@ import type {WorkspaceMode} from './workspace-mode.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
 
+// A forced exit can truncate large writes to a pipe in Node.
+function printOutput(value:string){
+  return new Promise<void>((done,fail)=>process.stdout.write(value+'\n',error=>error?fail(error):done()));
+}
+
 let jsonErrors = process.argv.slice(2).includes('--json');
 try {
   if (process.versions.bun) {
@@ -199,14 +204,14 @@ try {
     const shown=rows.slice(0,limit);
     rememberCliRecent(shown);
     if(recent){
-      console.log(values.json?JSON.stringify({sessions:shown}):recentText(shown).split('\n').slice(0,shown.length?-1:undefined).join('\n'));
+      await printOutput(values.json?JSON.stringify({sessions:shown}):recentText(shown).split('\n').slice(0,shown.length?-1:undefined).join('\n'));
       process.exit(0);
     }
     const truncated=rows.length>shown.length||scanLimited;
     const multiProject=all||targets.length>1;
-    if(values.json)console.log(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total:rows.length,truncated,scanLimited,
+    if(values.json)await printOutput(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total:rows.length,truncated,scanLimited,
       sessions:shown.map((row,index)=>({...row,index:index+1,status:row.skipped?'skipped':'ready'}))},null,2));
-    else console.log(sessionsText(shown,{all:multiProject,total:rows.length,truncated,scanLimited}));
+    else await printOutput(sessionsText(shown,{all:multiProject,total:rows.length,truncated,scanLimited}));
     process.exit(0);
   }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
@@ -238,7 +243,7 @@ try {
     process.exit(0);
   }
   if (command === 'plan') {
-    console.log(JSON.stringify(planWorkspace({ ...capturePolicy, workspace: project(), resources: optional('resources'),
+    await printOutput(JSON.stringify(planWorkspace({ ...capturePolicy, workspaceMode:mode, include, workspace: project(), resources: optional('resources'),
       estimateCAS:!!values['estimate-cas'],store:resolveStorePath(optional('store')),statCache,
       ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }), null, 2));
     process.exit(0);
@@ -246,7 +251,7 @@ try {
   if((command==='audit-share'||command==='inspect') && argument && /\.(?:capsule|agb)$/i.test(argument) && existsSync(argument)){
     const result=await withBundle(argument,optional('store')?new Store(required('store')):undefined,(store,id)=>
       command==='inspect'?inspectImage(store,id):auditShare(store,id,shareOptions));
-    console.log(JSON.stringify(result,null,2));
+    await printOutput(JSON.stringify(result,null,2));
     process.exit('passed' in result && !result.passed?1:0);
   }
   const storePath = storeDirectory(optional('store'));
@@ -254,7 +259,7 @@ try {
   if (command === 'images') {
     if (argument) throw new Error('Usage: cap images [--store <DIR>] [--json]');
     const rows = listStoredImages(store);
-    console.log(values.json ? JSON.stringify({images: rows}, null, 2) : imagesText(rows));
+    await printOutput(values.json ? JSON.stringify({images: rows}, null, 2) : imagesText(rows));
     process.exit(0);
   }
   if(command==='grab'){

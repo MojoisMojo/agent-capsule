@@ -110,12 +110,13 @@ function omittedAllocation(root:string,decision:PolicyDecision,options:TreeOptio
     path=>basename(path)==='.git' || !options.includeEphemeral && ephemeralDirectories.has(basename(path)) : undefined);
 }
 
-export function planTree(root: string, largeFileBytes: number, scope: 'workspace' | 'resources', options: TreeOptions = {}) {
+export function planTree(root: string, largeFileBytes: number, scope: 'workspace' | 'resources', options: TreeOptions = {},
+  include?: (path:string)=>boolean, skip=false) {
   const absoluteRoot = resolve(root);
-  const selected = selectedPaths(absoluteRoot, scope, undefined, undefined, options.includeEphemeral);
+  const selected = skip?undefined:selectedPaths(absoluteRoot, scope, undefined, undefined, options.includeEphemeral);
   const files: {path: string; bytes: number}[] = [];
   const excluded: {path: string; reason: string}[] = [];
-  const policy = scope === 'workspace' ? loadPolicy(absoluteRoot) : undefined;
+  const policy = !skip && scope === 'workspace' ? loadPolicy(absoluteRoot) : undefined;
   const decisions: (PolicyDecision & {logicalBytes:number;physicalBytes:number;files:number})[] = [];
   const skippedExternalSymlinks:string[]=[];
   let directories = 0;
@@ -125,6 +126,7 @@ export function planTree(root: string, largeFileBytes: number, scope: 'workspace
     for (const name of readdirSync(directory).sort()) {
       const path = join(directory, name);
       const local = relative(absoluteRoot, path).split('\\').join('/');
+      if(include && !include(local))continue;
       const state = lstatSync(path);
       const kind: PolicyKind = state.isSymbolicLink()?'link':state.isDirectory()?'directory':state.isFile()?'file':'special';
       const reason = treeReason(local,kind,scope,selected,options);
@@ -159,7 +161,7 @@ export function planTree(root: string, largeFileBytes: number, scope: 'workspace
     }
     return total;
   };
-  visit(absoluteRoot);
+  if(!skip)visit(absoluteRoot);
   return {root: absoluteRoot, scope, selectedBytes: files.reduce((sum, file) => sum + file.bytes, 0), files,
     directories, links, excluded, decisions, skippedExternalSymlinks, selectedPhysicalBytes:decisions.filter(entry=>entry.action==='keep'&&entry.kind==='file').reduce((sum,entry)=>sum+entry.physicalBytes,0),
     largeFiles: files.filter(file => file.bytes >= largeFileBytes)};
