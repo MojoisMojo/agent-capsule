@@ -222,6 +222,20 @@ test('remote results distinguish queued, prepared, indexed, missing index and re
   expect(unavailable).not.toContain('✓');
 });
 
+test('indexed Codex sessions show one sidebar hint next to a usable resume command',()=>{
+  const options={elapsed:100,isolated:false,workspaceHandoff:false};
+  const receipt={harness:'codex',codexIndex:{status:'indexed',method:'app-server'},resume:'codex resume sample'} as const;
+  const local=resultText('load',{image:'demo',...receipt},options);
+  const remote=resultText('move',{image:'demo',restored:{...receipt,sshResume:'ssh peer codex resume sample'}},options);
+  for(const text of [local,remote]){
+    expect(text.match(/sidebar/g)).toHaveLength(1);
+    expect(text.indexOf('sidebar')).toBeLessThan(text.indexOf('codex resume'));
+  }
+  expect(remote).toContain('→ ssh peer codex resume sample');
+  const hidden=resultText('load',{image:'demo',...receipt,resume:'codex resume\nsample'},options);
+  expect(hidden).not.toContain('sidebar');
+});
+
 test('a failed export reports the completed save without replacing the archive',()=>{
   const f=fixture(),archive=join(f.root,'demo.capsule');
   writeFileSync(archive,'original archive');

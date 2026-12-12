@@ -104,6 +104,8 @@ export function resultText(command:string,result:Result,context:Context){
     if(receipt.status==='pending'||receipt.codexIndex && receipt.codexIndex.status!=='indexed')
       lines.push('  The session may not appear in the sidebar yet.');
     if(receipt.registration?.status!=='failed')next=receipt.sshResume??receipt.resume??result.resume;
+    if(next && receipt.codexIndex?.status==='indexed' && !receipt.codexIndex.message && displayText(next)===next)
+      lines.push('  Codex may take a moment to show this session in the sidebar. You can resume it now.');
   }
   // A redacted or flattened path is no longer a valid command to paste.
   if(next)lines.push(displayText(next)===next?'→ '+next:'  Resume instructions hidden because they contain sensitive or control characters.');
