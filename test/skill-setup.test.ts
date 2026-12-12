@@ -33,7 +33,11 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
     expect(alias.slice(alias.indexOf('\n# Capsule'))).toBe(codex.slice(codex.indexOf('\n# Capsule')));
     expect(claude).toContain('--caller-id');expect(slash).toContain('$ARGUMENTS');
     // Invoke the shell-quoted launcher copied verbatim from the installed recipe.
-    const call=codex.match(/^(.+) pack --harness codex /m)![1];
+    const call=codex.match(/^(.+) save my-work --harness codex /m)![1];
+    for(const verb of ['move --harness codex','move SESSION_ID --workspace','sessions -a --json','load "']){
+      expect(codex).toContain(call+' '+verb);
+    }
+    expect(claude).toContain(call+' save my-work --harness claude');
     expect(codex.indexOf('无需额外探路')).toBeGreaterThan(codex.indexOf('# Capsule'));
     expect(codex.indexOf('无需额外探路')).toBeLessThan(codex.indexOf('Use this installed launcher'));
     expect(codex).toContain('Use this installed launcher for every invocation');

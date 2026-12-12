@@ -9,7 +9,7 @@ export function sharedSkill(command:string){
   const skill=template
     .replace('\n## Save or switch this conversation',()=>'\n'+launcherNote+'\n\n## Save or switch this conversation')
     .replace(/^cap /gm,()=>bound+' ')
-    .replace('`cap recent --json`',()=>'`'+bound+' recent --json`');
+    .replace('`cap sessions -a --json`',()=>'`'+bound+' sessions -a --json`');
   return skill;
 }
 

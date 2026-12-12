@@ -58,7 +58,7 @@ export async function verifyCodexSkillWorkflows(home:string,project:string,
     writeFileSync(path,records.map(r=>JSON.stringify(r)+'\n').join(''));
   }
   writeFileSync(join(home,'.codex/config.toml'),'profile="work"\nmodel_provider="openai"\n[profiles.work]\nmodel_provider="team"\n');
-  const outgoing=recipe('cap','eject');
+  const outgoing=recipe('cap','move --harness codex');
   const chip=join(home,'.codex/skills/cap/SKILL.md');
   const prompt='[$cap]('+chip+') 把当前对话和工作区转去 DeepSeek Harness';
   const read='cat '+shellWord(chip);
@@ -95,7 +95,7 @@ export async function verifyCodexSkillWorkflows(home:string,project:string,
   const list=await shell(recipe('capsule','sessions'));
   const source=list.sessions.find((s:any)=>s.id===intoDsh.restored.sessionId && s.status==='ready');
   assert(source);assert.equal(source.harness,'dsh');
-  const incoming=recipe('capsule','grab').replace('"/path/to/project"',shellWord(source.workspace)).replace('SESSION_ID',shellWord(source.id));
+  const incoming=recipe('capsule','move SESSION_ID').replace('"PROJECT"',shellWord(source.workspace)).replace('SESSION_ID',shellWord(source.id));
   const intoCodex=await shell(incoming);
   assert.equal(intoCodex.restored.workspace,project);
   assert.notEqual(intoCodex.restored.sessionId,id);
@@ -103,13 +103,13 @@ export async function verifyCodexSkillWorkflows(home:string,project:string,
   const header=JSON.parse(imported.split('\n',1)[0]).payload;
   assert.equal(header.model_provider,'team');assert.equal(header.source,'cli');
   assert(imported.includes(input));assert(!imported.includes('$cap 把当前'));
-  const save=recipe('cap','pack');
+  const save=recipe('cap','save my-work --harness codex');
   openCaller('请用 Capsule 把本次对话保存到桌面',[shellCall('from-skill',save)]);
   const {archive}=await shell(save);
   assert.equal(archive,join(home,'Desktop/my-work.capsule'));assert(existsSync(archive));
   const recipient=join(project,'student');mkdirSync(recipient);
   writeFileSync(join(recipient,'existing.md'),'My own notes.');
-  const attach=recipe('capsule','open').replace('team-agent.capsule','my-work.capsule');
+  const attach=recipe('capsule','load').replace('team-agent.capsule','my-work.capsule');
   const result=await shell(attach,recipient);
   assert.equal(result.restored.workspace,recipient);
   assert.equal(readFileSync(join(recipient,'existing.md'),'utf8'),'My own notes.');
@@ -159,7 +159,7 @@ export async function verifyCodexSkillWorkflows(home:string,project:string,
     appendFileSync(claudeFile,JSON.stringify(row)+'\n');parent=uuid;
   }
   const claudeSkill=join(home,'.claude/skills/capsule/SKILL.md'),docs=readFileSync(claudeSkill,'utf8');
-  const callerDocs=docs.split('\n').find(line=>line.includes('/bin/cap') && line.includes(' pack --harness claude ') && line.endsWith(' --json'));
+  const callerDocs=docs.split('\n').find(line=>line.includes('/bin/cap') && line.includes(' save my-work --harness claude ') && line.endsWith(' --json'));
   assert(callerDocs,'The installed Claude Skill needs a bound self-capture recipe');
   const flags=callerDocs.slice(callerDocs.indexOf('--harness'),callerDocs.indexOf(' -o '));
   const claudeCommand=outgoing.replace('--harness codex --allow-active-caller-turn',flags)+' 2>&1';

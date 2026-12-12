@@ -14,19 +14,19 @@ Capture through the last finished turn. Capsule checks the active caller and lea
 In Codex, the shell inherits `CODEX_THREAD_ID`. Use the shell tool the host provides. Desktop code mode can pass the same command as the `cmd` argument to `tools.exec_command`. To save a local copy:
 
 ```sh
-cap pack --harness codex --allow-active-caller-turn -o "$HOME/Desktop/my-work.capsule" --json
+cap save my-work --harness codex --allow-active-caller-turn -o "$HOME/Desktop/my-work.capsule" --json
 ```
 
 In Claude Code, the shell can supply the caller identity through `CLAUDE_CODE_SESSION_ID` or `CLAUDE_SESSION_ID`. Use the host’s session ID substitution when available. An empty substitution falls back to the ID inherited by the shell.
 
 ```sh
-cap pack --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" -o "$HOME/Desktop/my-work.capsule" --json
+cap save my-work --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" -o "$HOME/Desktop/my-work.capsule" --json
 ```
 
 For “move this conversation and workspace to DeepSeek Harness”, run:
 
 ```sh
-cap eject --harness codex --allow-active-caller-turn --to dsh --json
+cap move --harness codex --allow-active-caller-turn --to dsh --json
 ```
 
 Use the requested receiver. In Claude Code substitute the Claude caller flags shown above. A DSH registration status of `registered` means the user can select the new session in the workspace sidebar. For `queued`, tell the user to open DSH Desktop with the Capsule plugin enabled. Both commands require a completed work turn preceding the capture request. For a personal backup, return the archive path. For a file to share, use the audited workflow below.
@@ -42,30 +42,30 @@ cap sessions --harness dsh --json
 Use `pi` for a Pi source. Find the most recently updated **ready** row matching the requested title and project (or ask the user to choose when the request is ambiguous). Pass its actual workspace and full session ID in place of the examples:
 
 ```sh
-cap grab "/path/to/project" --to codex --pick SESSION_ID --json
+cap move SESSION_ID --workspace "PROJECT" --to codex --json
 ```
 
-If the user simply wants the last conversation from another tool for the current project, use:
+For the last conversation from another tool in the current project, choose the latest **ready** non-Codex row from this list and use the same move command above.
 
 ```sh
-cap grab . --to codex --json
+cap sessions --json
 ```
 
-Read the returned `restored.sessionId`, title and `restored.workspace`. This creates a separate Codex conversation. Tell the user to open the matching project and select the imported conversation; if the current list is stale, reopen the project. Give `codex resume SESSION_ID` from the returned workspace as a direct alternative, replacing the placeholder with the actual UUID. The current chat stays open. When the user asks for other projects on the machine, use `cap recent --json`. Use full IDs for a selection.
+Read the returned `restored.sessionId` and `restored.workspace`. This creates a separate Codex conversation. Tell the user to open the matching project and select the imported conversation; if the current list is stale, reopen the project. Give `codex resume SESSION_ID` from the returned workspace as a direct alternative, replacing the placeholder with the actual UUID. The current chat stays open. When the user asks for other projects on the machine, use `cap sessions -a --json`. Use full IDs for a selection.
 
 ## Attach a capsule file to the current project
 
 When the user gives a file, use its actual path, the current project, and the current harness. A path containing spaces is one quoted argument. For Codex:
 
 ```sh
-cap open "$HOME/Desktop/team-agent.capsule" --attach . --to codex --on-conflict fail --json
+cap load "$HOME/Desktop/team-agent.capsule" --attach . --to codex --on-conflict fail --json
 ```
 
 Return the new session ID and workspace as above. If Capsule reports a conflicting path, name it and let the user choose what to keep before retrying.
 
 ## Share the workflow you practiced
 
-First capture the source using the same active-caller recipe with `pack` and `--json`, omitting the output-file option. Use the returned image ID. Select the completed turns that demonstrate the requested habit, correction or review style. Choose `--workspace-mode none` for conversation and skills, or `skeleton` with explicit `--include` paths when the user wants to share particular templates.
+First capture the source using the same active-caller recipe with `save` and `--json`, omitting the output-file option. Use the returned image ID. Select the completed turns that demonstrate the requested habit, correction or review style. Choose `--workspace-mode none` for conversation and skills, or `skeleton` with explicit `--include` paths when the user wants to share particular templates.
 
 ```sh
 cap distill IMAGE_ID --turns 1,3-4 --workspace-mode none --public -o "$HOME/Desktop/paper-reviewer.capsule" --json
