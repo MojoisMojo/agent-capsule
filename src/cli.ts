@@ -3,7 +3,6 @@ import {isHarness,registeredHarnesses,requireReceiver,restorableHarnesses} from 
 import {grab,grabText,recentText} from './chat-pull.ts';
 import {setupCapsule, setupText} from './host-setup.ts';
 import {dshProfile} from './dsh-inbox.ts';
-import {recentSessions} from './session-discovery.ts';
 import {selectCaller} from './caller-selection.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {desktopRestore} from './desktop-restore.ts';
@@ -11,6 +10,7 @@ import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import {homedir} from 'node:os';
 import {selectCliSession} from './cli-selection.ts';
+import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller} from './command-verbs.ts';
 import {Cancelled,confirmCapture,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
@@ -19,7 +19,7 @@ import {progress} from './progress.ts';
 import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import {mainHelp,allHelp,commandHelp} from './cli-help.ts';
-import {filterSessions,sessionsText} from './cli-sessions.ts';
+import {querySessions,sessionsText} from './cli-sessions.ts';
 import {listStoredImages,imagesText} from './cli-images.ts';
 import {refreshCliSelection,rememberCliRecent} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
@@ -187,41 +187,18 @@ try {
     const harnessFilter=harness('harness');
     const all=!!values.all || recent && !workspaceArgs.length;
     const targets=all?[]:workspaceArgs.length?workspaceArgs.map(dir=>resolveWorkspace(dir).workspace):[project()];
-    const limit=optional('limit')===undefined?(recent?12:all?20:10):Number(optional('limit'));
-    if(!Number.isInteger(limit)||limit<1)throw new Error('-n count must be a positive integer');
-    // Scan newest files first and stop after a bounded number of valid rows.
-    // This keeps a large native history directory responsive.
-    const scanCap=recent&&!values.grep?Math.min(limit,500):500;
-    const scope=(workspace:string)=>({workspace,...(harnessFilter?{harness:harnessFilter}:{})});
-    let candidates:DiscoveredSession[];
-    let scanLimited=false;
-    if(all){
-      candidates=await recentSessions(undefined,scanCap,harnessFilter?{harness:harnessFilter}:undefined,{includeSkipped:!recent});
-      scanLimited=candidates.length===scanCap;
-    }else{
-      const batches=await Promise.all(targets.map(workspace=>recentSessions(undefined,scanCap,scope(workspace),{includeSkipped:!recent})));
-      scanLimited=batches.some(batch=>batch.length===scanCap);
-      const seen=new Set<string>();
-      candidates=batches.flat().filter(row=>{
-        const key=JSON.stringify([row.harness,row.workspace,row.id]);
-        if(seen.has(key))return false;
-        seen.add(key);
-        return true;
-      }).sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
-    }
-    const includeInternal=recent||!!values['include-internal'];
-    const rows=filterSessions(candidates,{grep:optional('grep')},includeInternal);
-    const shown=rows.slice(0,limit);
+    const {shown,limit,includeInternal,total,truncated,scanLimited}=await querySessions({
+      targets,harness:harnessFilter,recent,limit:optional('limit'),grep:optional('grep'),includeInternal:!!values['include-internal'],
+    });
     rememberCliRecent(shown);
     if(recent){
       await printOutput(values.json?JSON.stringify({sessions:shown}):recentText(shown).split('\n').slice(0,shown.length?-1:undefined).join('\n'));
       process.exit(0);
     }
-    const truncated=rows.length>shown.length||scanLimited;
     const multiProject=all||targets.length>1;
-    if(values.json)await printOutput(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total:rows.length,truncated,scanLimited,
+    if(values.json)await printOutput(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total,truncated,scanLimited,
       sessions:shown.map((row,index)=>({...row,index:index+1,status:row.skipped?'skipped':'ready'}))},null,2));
-    else await printOutput(sessionsText(shown,{all:multiProject,total:rows.length,truncated,scanLimited}));
+    else await printOutput(sessionsText(shown,{all:multiProject,total,truncated,scanLimited}));
     process.exit(0);
   }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
@@ -347,7 +324,6 @@ try {
       parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
   };
-  const hasStoredRef = (value: string) => Boolean(value) && value !== '.' && value !== '..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value) !== null;
   const here=!!(values.here||values['in-place']);
   if(here && (values.into||values.attach||values['isolated-state']))throw new Error('--here needs a live in-place restore');
   if((here||values['isolated-state'])&&!['load','move','eject','migrate'].includes(command))throw new Error('Desktop restore options apply to load, eject and switch');
@@ -456,7 +432,7 @@ try {
       const legacyExport=command==='pack' && output && argument && !selfCapture && !values.pick &&
         !values['strict-single'] && values.session===undefined && !values.harness;
       if(argument && output && (command==='export' || legacyExport)){
-        const named=hasStoredRef(argument);
+        const named=hasStoredRef(store,argument);
         const stored=named || /^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument));
         if(!stored && command==='export')throw new Error('Image not found: '+argument+'. Use cap save first.');
         if(stored && (command==='export' || !(await discoverSessions(project())).length)){
@@ -516,30 +492,10 @@ try {
         return {...restored,resume:resumeCommand(restored,restored.image,store.root)};
       };
       const selector = argument ?? workspaceReference(project());
-      if (/^https?:\/\//.test(selector)) {
-        if (values.from) throw new Error('The archive URL already specifies the origin');
-        const explicitInto = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : undefined);
-        if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
-        const received = await pullHub(store, selector, optional('ref'), expected);
-        const destination = explicitInto ?? restoreDestination(received.ref ?? received.image);
-        const opened = await openImage(received.image,destination);
-        result = {...received, ...opened, restored:opened};
-        break;
-      }
-      const storedDigest=/^[a-f0-9]{64}$/.test(selector)&&existsSync(store.objectPath(selector));
-      const isArchiveFile = (/\.(?:capsule|agb)$/i.test(selector) && !hasStoredRef(selector))
-        || (!storedDigest && !hasStoredRef(selector) && existsSync(selector) && statSync(selector).isFile());
-      if (isArchiveFile) {
-        const explicitInto = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : undefined);
-        if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
-        const imported = await unbundle(store, resolve(selector), {ref:optional('ref'), expected});
-        const destination = explicitInto ?? restoreDestination(optional('ref') ?? imported.image);
-        const opened = await openImage(imported.image,destination);
-        result = {...imported, ...opened, restored:opened};
-        break;
-      }
-      const into = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : restoreDestination(selector));
-      result = await openImage(selector,into);
+      const into=optional('into')??(values.attach?defaultAttachDestination(required('attach')):undefined);
+      const received=await loadSource(store,selector,{cwd:process.cwd(),destination:into,ref:optional('ref'),expected,from:optional('from')});
+      const opened=await openImage(received?.image??selector,into??restoreDestination(received?.ref??received?.image??selector));
+      result=received?{...received,...opened,restored:opened}:opened;
       break;
     }
     case 'fork': result = fork(store, image(), optional('ref')); break;
