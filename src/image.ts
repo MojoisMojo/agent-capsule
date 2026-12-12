@@ -34,6 +34,7 @@ import type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
 import {targetBuiltinTools, type ToolHandoff} from './dialect-stream.ts';
 import {claudeTodoState,foldMigrationState} from './migration-state.ts';
 import {ToolProvenanceCollector} from './tool-provenance.ts';
+import {hasRestoredHistory,registerRestoredHistory} from './restore-history.ts';
 
 export interface SaveOptions {
   includeEphemeral?:boolean;
@@ -84,7 +85,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
   const initial = stamp(options.session);
   const adapter=getHarnessAdapter(options.harness);
   const inherited=options.harness==='codex'&&codexHasHistoryBase(options.session);
-  const receipt = !inherited && adapter.captureFiles==='single-log' && options.ref && !options.activeCaller && options.statCache !== false && !options.runtime && !options.view
+  const receipt = !inherited && !hasRestoredHistory(options.session,options.harness) && adapter.captureFiles==='single-log' && options.ref && !options.activeCaller && options.statCache !== false && !options.runtime && !options.view
     ? new SessionCheckpoint(store,options,initial) : undefined;
   let count: number | undefined;
   let reused: string | undefined;
@@ -732,6 +733,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     renameSync(staging, into);
     reservation=undefined;
     published=true;
+    registerRestoredHistory(recovery,{localOnly:true});
     if(installed) {
       rmSync(join(into,'workspace'),{recursive:true,force:true});
       const state=installed;

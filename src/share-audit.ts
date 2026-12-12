@@ -94,6 +94,8 @@ export function auditShare(store:Store,selector:string,options:ShareOptions={}) 
       }
       for(const [plane,tree] of [['workspace',image.workspace],['resources',image.resources],['artifacts',image.artifacts],['git',image.git]] as const){
         if(!tree)continue;
+        if(plane==='artifacts'&&store.json<TreeNode>(tree).entries.some(entry=>entry.name==='capsule-history'))
+          add({plane,object:tree},'source-history');
         const nodes=[tree];
         while(nodes.length){
           const nodeId=nodes.pop()!;if(structural.has(nodeId))continue;

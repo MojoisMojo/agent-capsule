@@ -10,6 +10,7 @@ import type {Store} from './store.ts';
 import type {Harness} from './types.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {indexCodexSession} from './codex-index.ts';
+import {registerRestoredHistory} from './restore-history.ts';
 import {receivingProject} from './receiving-project.ts';
 
 // Copy on the receiver filesystem, then link without replacing any existing file.
@@ -73,6 +74,9 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
       }finally{rmSync(staging,{recursive:true,force:true});}
     }
     if(receiver.desktop.kind==='plugin'){
+      // The plugin can register and immediately continue before the submitter
+      // receives its acknowledgement. Bind its archive identity first.
+      registerRestoredHistory(restored);
       const cross=!!restored.handoff;
       let registration:DshReceipt, registrationReceipt:string|undefined;
       if(options.registerDsh){
@@ -89,6 +93,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
         ...(registration.provider?{sourceModel:restored.model,model:{provider:registration.provider,model:registration.model}}:{}),
         registration,...(registrationReceipt?{registrationReceipt}:{})};
       writeFileSync(join(directory,'recovery.json'),JSON.stringify(result,null,2)+'\n',{mode:0o600});
+      registerRestoredHistory(result);
       return result;
     }
     const destination=join(home,receiver.desktop.path({cwd,sessionId,timestamp}));
@@ -98,6 +103,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
     restored.session=destination;
     const result=host==='codex' ? {...restored,codexIndex:await indexCodexSession(home,sessionId,cwd)} : restored;
     writeFileSync(join(directory,'recovery.json'),JSON.stringify(result,null,2)+'\n',{mode:0o600});
+    registerRestoredHistory(result);
     commit?.();return result;
   }catch(error){
     if(submitted)throw error; // Desktop owns the import and its bound workspace.
