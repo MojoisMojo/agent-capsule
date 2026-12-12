@@ -1,0 +1,111 @@
+import {harnessCatalog,isHarness,type Harness} from './harnesses/catalog.ts';
+import {shellWord} from './cli-paths.ts';
+import {byteSize} from './cli-progress.ts';
+import {displayText} from './cli-confirm.ts';
+import type {TransferResult} from './ssh.ts';
+import type {StatCacheStats} from './stat-cache.ts';
+import type {Image} from './types.ts';
+
+// Local loads return the session directly. Handoffs and archive loads wrap
+// it in a restore receipt. The JSON result remains the original object.
+type Receipt=Partial<NonNullable<TransferResult['restored']>> & {
+  directory?:string;
+  source?:{harness:Harness};
+};
+type Transfer=Pick<TransferResult,'transferredBytes'|'transferredObjects'>;
+interface Result extends Receipt,Partial<Transfer> {
+  image:string;
+  name?:string;
+  ref?:string;
+  archive?:string;
+  bundle?:Transfer;
+  statCache?:StatCacheStats;
+  report?:{skippedExternalSymlinks?:string[]};
+  restored?:Receipt;
+}
+interface Context {
+  elapsed:number;
+  image?:Image;
+  store?:string;
+  isolated:boolean;
+  into?:string;
+  attach?:string;
+  workspaceHandoff:boolean;
+}
+
+function sessionStatus(receipt:Receipt){
+  const {status,codexIndex,registration}=receipt;
+  if(registration?.status==='failed')return '✗ Registration failed';
+  if(status==='queued'||registration?.status==='queued')return '… Queued for plugin registration';
+  if(codexIndex?.status==='unavailable')return '! Imported · Codex indexing unavailable';
+  if(status==='pending'||codexIndex?.status==='pending')return '! Imported · Codex indexing pending';
+  if(status==='prepared')return '! Prepared · launcher unavailable';
+  if(codexIndex?.status==='indexed')return '✓ Imported · Codex indexed';
+  if(status==='ready'||registration?.status==='registered')return '✓ Ready';
+  return '✓ Restored';
+}
+
+function workspaceSummary(receipt:Receipt,context:Context){
+  if(receipt.reused||receipt.workspaceScope==='unchanged')return 'unchanged';
+  if(receipt.workspaceScope==='history-only')return 'existing project files preserved';
+  if(context.attach)return 'attached to existing project';
+  if(context.isolated)return 'isolated restore';
+  if(receipt.workspaceScope==='workspace'||context.into)return 'new project';
+  return 'reused existing project';
+}
+
+function client(host?:Harness){
+  return isHarness(host)?harnessCatalog[host].displayName:undefined;
+}
+
+export function resultText(command:string,result:Result,context:Context){
+  const receipt=result.restored??result;
+  const {image,elapsed}=context;
+  const lines:string[]=[];
+  const duration=elapsed<100?'<0.1s':(elapsed/1000).toFixed(1)+'s';
+  const detail=(key:string,value:string)=>lines.push('  '+key.padEnd(11)+displayText(value));
+  const heading=(text:string)=>lines.push(displayText(text)+' · '+duration);
+  const transfer=(label:string,item:Partial<Transfer>)=>{
+    if(item.transferredBytes!==undefined && item.transferredObjects!==undefined)
+      detail(label,byteSize(item.transferredBytes)+' · '+item.transferredObjects+' objects');
+  };
+  let next:string|undefined;
+  if(context.workspaceHandoff){
+    heading('✓ Attached Antigravity workspace resources');
+    detail('Project',receipt.workspace!);
+    detail('Receipt',receipt.directory+'/recovery.json');
+    next=receipt.resume;
+  }else if(['pack','save','export','import'].includes(command)){
+    const name=result.name??result.ref??result.image;
+    const action=command==='save'?'Saved':command==='import'?'Imported':command==='export'?'Exported':'Packed';
+    heading('✓ '+action+' '+name+(name===result.image?'':' · '+result.image.slice(0,12)));
+    if(image)detail('Scope',(image.workspaceMode??'full')+' · '+client(image.harness));
+    const stats=result.statCache;
+    if(stats)detail('Files',(stats.hits+stats.misses)+' · '+byteSize(stats.sourceLogicalBytes)+' before deduplication');
+    if(result.archive){
+      detail('Archive',result.archive);
+      transfer('Payload',result.bundle??result);
+    }
+    const skipped=result.report?.skippedExternalSymlinks;
+    if(skipped?.length)detail('Skipped',skipped.length+' external symlink(s), including '+skipped[0]);
+    const selector=command==='import'?name:result.archive??name;
+    next='cap load '+shellWord(selector)+(context.store?' --store '+shellWord(context.store):'')+
+      (image && !harnessCatalog[image.harness].canReceive?' --to codex':'');
+  }else{
+    const from=client(receipt.source?.harness??image?.harness),to=client(receipt.harness);
+    heading(sessionStatus(receipt)+' · '+(from && from!==to?from+' → ':'')+(to??'session'));
+    if(receipt.sessionId)detail('Session',receipt.sessionId+(receipt.reused?' (reused)':''));
+    if(receipt.workspace)detail('Project',receipt.workspace);
+    const mode=receipt.workspaceMode??(image && (image.workspaceMode??'full'));
+    detail('Workspace',workspaceSummary(receipt,context)+(mode?' · image scope '+mode:''));
+    transfer('Transferred',result);
+    if(receipt.launcher?.message)lines.push('  '+displayText(receipt.launcher.message));
+    if(receipt.codexIndex?.message)lines.push('  '+displayText(receipt.codexIndex.message));
+    if(receipt.status==='pending'||receipt.codexIndex && receipt.codexIndex.status!=='indexed')
+      lines.push('  The session may not appear in the sidebar yet.');
+    if(receipt.registration?.status!=='failed')next=receipt.sshResume??receipt.resume??result.resume;
+  }
+  // A redacted or flattened path is no longer a valid command to paste.
+  if(next)lines.push(displayText(next)===next?'→ '+next:'  Resume instructions hidden because they contain sensitive or control characters.');
+  return lines.join('\n');
+}

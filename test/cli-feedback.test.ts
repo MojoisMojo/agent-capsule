@@ -6,6 +6,7 @@ import {join,resolve} from 'node:path';
 import {Store} from '../src/store.ts';
 import {displayText} from '../src/cli-confirm.ts';
 import {progressLine} from '../src/cli-progress.ts';
+import {resultText} from '../src/cli-result.ts';
 import {progressChannel,type ProgressEvent} from '../src/progress.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
 
@@ -68,6 +69,8 @@ test('a selected session and scope are visible before Enter publishes the image'
   expect(run.text).toContain('Review the evidence');
   expect(run.text).toContain('Scope     full');
   expect(run.text).toContain('Image     demo');
+  expect(run.text).toContain('✓ Saved demo');
+  expect(run.text).toContain('→ cap load demo');
   expect(f.store.readRef('demo')).toBeTruthy();
 });
 
@@ -173,9 +176,43 @@ test('a slow index wait clears the progress line before results and stays silent
   expect(run.text).toContain('Waiting for Codex indexing');
   expect(last).toBeGreaterThan(run.text.indexOf('Waiting for Codex indexing'));
   expect(run.text.slice(last)).toContain('codex resume');
+  expect(run.text.slice(last)).toContain('Codex indexing pending');
+  expect(run.text.slice(last)).toContain('may not appear in the sidebar');
+  expect(run.text.slice(last)).toContain('CODEX_HOME=');
   const json=f.tty([...args,'--json'],[],slow);
   expect(json.text).not.toContain('\x1b');
   expect(JSON.parse(json.text).codexIndex.status).toBe('pending');
   const plain=f.tty(args,[],{...slow,TERM:'dumb'});
   expect(plain.text).not.toContain('\x1b');
 },15000);
+
+test('an accepted in-place handoff identifies both clients and keeps the resume environment',()=>{
+  const f=fixture(),moved=f.tty(['mv','--to','claude'],[[prompt,'yes\r']]);
+  expect(moved.status,moved.text).toBe(0);
+  expect(moved.text).toContain('Codex → Claude Code');
+  expect(moved.text).toContain('existing project files preserved');
+  expect(moved.text).toContain('image scope none');
+  expect(moved.text).toContain('CLAUDE_CONFIG_DIR=');
+  expect(moved.text).toContain('claude --resume');
+});
+
+test('remote results distinguish queued, prepared, indexed, missing index and reused sessions',()=>{
+  const options={elapsed:1249,isolated:false,workspaceHandoff:false};
+  const result={image:'demo',transferredBytes:0,transferredObjects:0};
+  const prepared=resultText('move',{...result,restored:{status:'prepared',sessionId:'test',reused:true,
+    workspaceScope:'unchanged',harness:'pi',resume:'pi --session example',sshResume:'ssh peer pi --session example'}},options);
+  expect(prepared).toContain('Prepared · launcher unavailable');
+  expect(prepared).toContain('test (reused)');
+  expect(prepared).toContain('0 B · 0 objects');
+  expect(prepared).toContain('→ ssh peer pi');
+  expect(prepared).toContain('1.2s');
+  const queued=resultText('migrate',{...result,restored:{status:'queued',harness:'dsh'}},options);
+  expect(queued).toContain('Queued for plugin registration');
+  expect(queued).not.toContain('✓');
+  const indexed=resultText('load',{...result,harness:'codex',codexIndex:{status:'indexed',method:'app-server'}},options);
+  expect(indexed).toContain('Codex indexed');
+  expect(indexed).not.toContain('sidebar');
+  const unavailable=resultText('load',{...result,harness:'codex',codexIndex:{status:'unavailable',method:'app-server'}},options);
+  expect(unavailable).toContain('Codex indexing unavailable');
+  expect(unavailable).not.toContain('✓');
+});

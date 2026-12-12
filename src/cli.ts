@@ -13,6 +13,7 @@ import {homedir} from 'node:os';
 import {selectCliSession} from './cli-selection.ts';
 import {Cancelled,confirmCapture,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
+import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
 import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
@@ -29,7 +30,7 @@ import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
 import { createBundle, unbundle } from './bundle.ts';
 import { serveRegistry, pushRegistry, pullRegistry } from './registry.ts';
-import { serveSSHStdio, syncSSH, pullSSH, handoffSSH, type TransferResult } from './ssh.ts';
+import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
 import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
@@ -658,51 +659,15 @@ try {
     default: throw new Error(`Unknown command ${command}`);
   }
   feedback?.stop();
-  if(process.stdout.isTTY&&!values.json&&['pack','save','export','load','import','eject','move'].includes(command)){
-    const output=result as {name?:string;ref?:string;image:string;report?:{skippedExternalSymlinks?:string[]};source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
-    const received=(result as TransferResult).restored;
-    if(received?.recovery){
-      console.log((received.status??'restored')+'  '+received.harness+' session  '+received.sessionId);
-      console.log('  Workspace  '+received.workspace);
-      console.log('  Recovery   '+received.recovery);
-      if(received.launcher?.message)console.log(received.launcher.message);
-      if(received.codexIndex?.message)console.log(received.codexIndex.message);
-      if(received.sshResume??received.resume)console.log('→ '+(received.sshResume??received.resume));
-    }else if(workspaceHandoff){
-      const workspace=result as ReturnType<typeof attachAntigravityWorkspace>;
-      console.log('✓ Attached Antigravity workspace resources in '+workspace.workspace);
-      console.log('  Receipt  '+workspace.directory+'/recovery.json');
-      console.log('→ '+workspace.resume);
-    }else if(command==='save'){
-      const name=output.name??output.ref??output.image;
-      console.log('✓ Saved image '+name+'  '+output.image.slice(0,12));
-      if(output.archive)console.log('  '+output.archive);
-      console.log('→ Continue with cap load '+shellWord(output.archive??name)+' --to <harness>');
-    }else if(command==='export'){
-      const name=output.name??output.ref??output.image;
-      console.log('✓ Exported '+name);
-      if(output.archive)console.log('  '+output.archive);
-      console.log('→ Continue with cap load '+shellWord(output.archive??name)+' --to <harness>');
-    }else if(command==='import'&&output.archive){
-      console.log('✓ Imported '+output.archive);
-      console.log('  Image  '+(output.ref??output.image.slice(0,12)));
-      console.log('→ Continue with cap load '+shellWord(output.ref??output.image)+' --to <harness>');
-    }else if(command==='pack'){
-      console.log('✓ Packed capsule  '+(output.ref??output.image));
-      if(output.source)console.log('  '+output.source.harness+' '+(output.source.version??'')+' · '+output.source.workspace);
-      if(output.archive)console.log('  '+output.archive);
-      const skipped=output.report?.skippedExternalSymlinks;
-      if(skipped?.length)console.log('  Skipped '+skipped.length+' external symlink(s), e.g. '+JSON.stringify(skipped[0]));
-      console.log('→ Continue with cap load '+shellWord(output.ref??output.image)+' --to <harness>');
-    }else{
-      const recovery=output.restored??result as ReturnType<typeof load>;
-      const status='registration' in recovery ? (recovery.registration as {status:string}).status : undefined;
-      console.log((status==='queued'?'… Queued for ': '✓ Restored ')+recovery.harness+' session  '+recovery.sessionId);
-      console.log('  Workspace  '+recovery.workspace);
-      console.log('  Recovery   '+recovery.directory+'/recovery.json');
-      console.log('→ '+output.resume);
-    }
-  }else console.log(JSON.stringify(result, null, 2));
+  if(feedback){
+    const output=result as Parameters<typeof resultText>[1];
+    let metadata;
+    // A transient handoff need not retain a named image after publication.
+    try{metadata=store.image(output.image);}catch{/* The receiver receipt still describes the result. */}
+    await printOutput(resultText(command,output,{elapsed:feedback.elapsed,image:metadata,
+      store:optional('store')?store.root:undefined,workspaceHandoff,
+      isolated:!!values['isolated-state'],into:optional('into'),attach:optional('attach')}));
+  }else await printOutput(JSON.stringify(result,null,2));
 } catch (error) {
   feedback?.stop();
   if(error instanceof Cancelled || error instanceof Error && error.cause instanceof Cancelled){
