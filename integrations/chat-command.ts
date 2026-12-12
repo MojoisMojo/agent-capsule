@@ -1,0 +1,296 @@
+import {existsSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {parseArgs} from 'node:util';
+import {ChatSelections,grabText} from '../src/chat-pull.ts';
+import type {ChatSource} from '../src/chat-handoff.ts';
+import {commandVerb} from '../src/command-verbs.ts';
+import {resumeCommand,storeDirectory,workspaceReference} from '../src/cli-paths.ts';
+import {resultText} from '../src/cli-result.ts';
+import type {RegisterDsh} from '../src/desktop-restore.ts';
+import {isHarness,requireReceiver,type Harness} from '../src/harnesses/catalog.ts';
+import type {CaptureRecords,load} from '../src/image.ts';
+import {resolveWorkspace} from '../src/session-discovery.ts';
+import {Store} from '../src/store.ts';
+import {hostIO,hostRequest,skippedLinks,withHostCapture} from './host-io.ts';
+import {workflowFlags,workflowSettings} from './workflow.ts';
+
+type Recovery=ReturnType<typeof load>;
+interface ChatHost {
+  harness:'pi'|'dsh';
+  id:string;
+  cwd:string;
+  session:string;
+  selections:ChatSelections;
+  help:string;
+  activeTools():Promise<string[]>;
+  capture<T>(run:(state:CaptureRecords)=>Promise<T>):Promise<T>;
+  registerDsh?:RegisterDsh;
+  ready?():Promise<void>;
+  notify?(text:string):void;
+  activate(recovery:Recovery,message:string,attach:boolean):Promise<{accepted:boolean;text:string}>;
+}
+
+export const chatCommands=['sessions','images','save','load','move','export','import','share','push','pull','setup',
+  'plan','fork','distill','inspect','diff','audit-share','store','status','help','recent','grab','eject','pack','open','sync','migrate'];
+
+function words(input: string): string[] {
+  const result: string[] = [];
+  let word = '';
+  let quote = '';
+  let started = false;
+  for (let index = 0; index < input.length; index++) {
+    const character = input[index];
+    if (character === '\\' && quote !== "'") {
+      if (++index >= input.length) throw new Error('A trailing escape needs a character');
+      word += input[index];
+      started = true;
+    } else if (quote) {
+      if (character === quote) quote = '';
+      else word += character;
+    } else if (character === '"' || character === "'") {
+      quote = character;
+      started = true;
+    } else if (/\s/.test(character)) {
+      if (started) result.push(word);
+      word = '';
+      started = false;
+    } else {
+      word += character;
+      started = true;
+    }
+  }
+  if (quote) throw new Error('Close the quoted argument');
+  if (started) result.push(word);
+  return result;
+}
+
+function parse(text:string){
+  const {positionals:[raw='recent',...args],values}=parseArgs({args:words(text),allowPositionals:true,options:{
+    ...workflowFlags,store:{type:'string'},resources:{type:'string'},target:{type:'string'},to:{type:'string'},
+    from:{type:'string'},host:{type:'string'},image:{type:'string'},harness:{type:'string'},ref:{type:'string'},
+    workspace:{type:'string',multiple:true},grep:{type:'string'},limit:{type:'string',short:'n'},all:{type:'boolean',short:'a'},
+    'include-internal':{type:'boolean'},'estimate-cas':{type:'boolean'},'large-file-bytes':{type:'string'},
+    'no-tool-rewrite':{type:'boolean'},'target-tools':{type:'string'},'isolated-state':{type:'boolean'},
+    here:{type:'boolean'},'in-place':{type:'boolean'},output:{type:'string',short:'o'},out:{type:'string'},
+    base:{type:'string'},public:{type:'boolean'},input:{type:'string'},
+  }});
+  const verb=commandVerb(raw);
+  const legacyTransfer=verb==='migrate'&&args.length===3;
+  const action=verb==='pack'?'save':verb==='eject'||verb==='migrate'&&!legacyTransfer?'move':verb;
+  const allowed:Record<string,string[]>={
+    resources:['plan','save','fork','move'],target:['load','move','migrate'],to:['load','move','migrate','push','sync'],
+    from:['move','pull','sync'],host:['move'],image:['move'],harness:['sessions','save','move'],workspace:['sessions','save','move','plan'],
+    ref:['save','import','move','push','pull','load','distill'],input:['import'],public:['export','save','push','distill'],
+    ...Object.fromEntries(['all','grep','limit','include-internal'].map(key=>[key,['sessions']])),
+    ...Object.fromEntries(['estimate-cas','large-file-bytes'].map(key=>[key,['plan']])),
+    ...Object.fromEntries(['output','out','base'].map(key=>[key,['save','export','distill']])),
+    ...Object.fromEntries(['here','in-place','isolated-state'].map(key=>[key,['load','move']])),
+    ...Object.fromEntries(['target-tools','no-tool-rewrite'].map(key=>[key,['load','move','migrate']])),
+  };
+  for(const [key,value] of Object.entries(values)){
+    if(value===''||Array.isArray(value)&&value.includes(''))throw new Error('Missing value for --'+key);
+    if(allowed[key]&&!allowed[key].includes(action))throw new Error('--'+key+' requires '+allowed[key].join(' or '));
+  }
+  if(values.to && values.target && values.to!==values.target)throw new Error('Conflicting --to and --target');
+  if(values.workspace && values.workspace.length>1 && action!=='sessions')throw new Error('Only sessions accepts multiple workspaces');
+  if(values.all && values.workspace)throw new Error('Use either -a or --workspace, not both');
+  if(values.harness!==undefined&&!isHarness(values.harness))throw new Error('Unknown source harness');
+  if(values.out&&values.output&&values.out!==values.output)throw new Error('Conflicting output paths');
+  if(values['deny-terms']&&!values.public&&action!=='audit-share')throw new Error('--deny-terms requires --public');
+  if((values.base||values.public&&action!=='push')&&!values.out&&!values.output)throw new Error('Choose an output file with -o');
+  return {action,verb,args,values};
+}
+
+export async function chatCommand(text:string,host:ChatHost):Promise<string>{
+  const start=Date.now();
+  const {action,verb,args,values}=parse(text);
+  const {cwd,id,harness,selections,registerDsh}=host;
+  const path=(value:string)=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value);
+  const root=storeDirectory(values.store?path(values.store):undefined,cwd);
+  const settings=workflowSettings(action,values,path);
+  const workspace=values.workspace?.[0]?path(values.workspace[0]):undefined;
+  const sourceHarness=isHarness(values.harness)?values.harness:undefined;
+  const count=(min:number,max=min)=>{if(args.length<min||args.length>max||args.includes(''))throw new Error(host.help);};
+  const resources=values.resources?path(values.resources):undefined;
+  const output=values.output??values.out;
+  const denyTerms=values['deny-terms']?path(values['deny-terms']):undefined;
+  const archive=output?{output:path(output),base:values.base,public:values.public,denyTerms}:undefined;
+  const capture={...settings.save,resources,ref:values.ref};
+  const withSource=async<T>(selector:string|undefined,run:(source:ChatSource,verify?:()=>void)=>Promise<T>)=>{
+    if(selector!==undefined){
+      const selected=selections.select(id,selector);
+      return run({selector,selected,cwd,workspace,harness:sourceHarness});
+    }
+    if(sourceHarness && sourceHarness!==harness || workspace && resolveWorkspace(workspace).workspace!==resolveWorkspace(cwd).workspace)
+      throw new Error('Choose a session number or ID to capture a different conversation.');
+    return host.capture(state=>withHostCapture(state,(descriptor,verify)=>run({descriptor,session:host.session,workspace:cwd},verify)));
+  };
+  switch(action){
+    case 'help':count(0);return host.help;
+    case 'setup':count(0);return hostRequest('setup',[]);
+    case 'recent':count(0);return selections.recent(harness,id,hostIO.recent);
+    case 'sessions':{
+      count(0);
+      const targets=values.all?[]:values.workspace?.map(value=>resolveWorkspace(path(value)).workspace)??[resolveWorkspace(undefined,cwd).workspace];
+      const result=await hostRequest('sessions',[{targets,harness:sourceHarness,limit:values.limit,grep:values.grep,includeInternal:values['include-internal']}]);
+      selections.remember(id,result.rows);
+      return result.text;
+    }
+    case 'images':count(0);return hostRequest('images',[root]);
+    case 'status':{
+      count(0);
+      const names=await hostRequest('status',[root]);
+      return 'Session '+id+'\nWorkspace '+cwd+'\nCapsule images\n'+(names.join('\n')||'No saved images yet. Use /cap save <name>.');
+    }
+    case 'plan':{
+      count(0);
+      const plan=await hostRequest('plan',[{...settings.save,workspace:workspace??cwd,resources,estimateCAS:values['estimate-cas'],store:root,
+        largeFileBytes:values['large-file-bytes']?Number(values['large-file-bytes']):undefined}]);
+      return 'Capsule file preflight\n'+JSON.stringify(plan,null,2);
+    }
+    case 'inspect':case 'diff':case 'audit-share':case 'distill':case 'store':
+      return (await hostRequest('workflow',[root,action,args,values,settings.save,cwd]))!;
+    case 'import':{
+      count(values.input?0:1,values.input?1:2);
+      const input=values.input??args[0];
+      if(values.input&&args[0]&&path(args[0])!==path(input))throw new Error('Conflicting import inputs');
+      if(values.ref&&args[1]&&values.ref!==args[1])throw new Error('Conflicting import names');
+      const result=await hostRequest('import',[root,path(input),values.ref??args[1]]);
+      return 'Imported '+input+'\nImage '+result.image.slice(0,12)+'\nRef '+result.ref;
+    }
+    case 'export':{
+      if(args.length!==1||!archive)throw new Error('Use /cap export <name> -o <file> for an existing image, or /cap share [filename] for an audited template of this chat.');
+      host.notify?.('⏳ Exporting capsule…');
+      const result=await hostRequest('export',[root,args[0],archive]);
+      return 'Exported '+args[0]+' · '+result.image+'\n'+archive.output;
+    }
+    case 'share':{
+      count(0,1);
+      host.notify?.('⏳ Exporting capsule…');
+      const result=await withSource(undefined,(source,verify)=>hostRequest('share',[root,source,capture,cwd,args[0]],{verify}));
+      return result.text+skippedLinks(result.skipped);
+    }
+    case 'save':{
+      count(0,2);
+      const ref=args.at(-1)??values.ref??id;
+      if(values.ref && values.ref!==ref)throw new Error('Conflicting save names');
+      const saved=await withSource(args.length===2?args[0]:undefined,(source,verify)=>
+        hostRequest('save',[root,source,{...capture,ref},archive],{verify}));
+      return 'Saved image '+ref+'\n'+saved.image+'\n'+saved.report.count+' sensitive values removed.'+
+        skippedLinks(saved.report.skippedExternalSymlinks)+(archive?'\n'+archive.output:'');
+    }
+    case 'grab':case 'pull-workspace':{
+      count(1);
+      await host.ready?.();
+      const result=await hostIO.grab(root,args[0],harness,cwd,{selected:selections.select(id,args[0]),currentId:id,registerDsh,
+        availableTargetTools:harness==='pi'?await host.activeTools():undefined});
+      const message=grabText(result);
+      return harness==='pi'&&!('registration' in result.restored)?(await host.activate(result.restored,message,false)).text:message;
+    }
+    case 'push':case 'pull':case 'sync':{
+      const flag=action==='pull'?values.from:values.to??values.from;
+      if(values.to&&values.from)throw new Error('Choose --to or --from');
+      count(flag?1:2);
+      const [image]=args,endpoint=flag??args[1];
+      const remote=endpoint.includes('://');
+      if(remote&&!/^(ssh|https?):\/\//.test(endpoint))throw new Error('Invalid transfer endpoint');
+      if(values.public&&!/^https?:\/\//.test(endpoint))throw new Error('--public applies to HTTP registry pushes');
+      if(action==='sync'&&remote&&!endpoint.startsWith('ssh://'))throw new Error('Use push or pull for HTTP registries');
+      if(action==='sync'&&values.from&&!remote)throw new Error('--from requires an SSH endpoint for sync');
+      if(action==='push'&&!remote&&flag&&!/[\\/]/.test(endpoint)&&endpoint!=='.'&&endpoint!=='..')
+        throw new Error('Choose an explicit local store path, such as ./store.');
+      const address=remote?endpoint:path(endpoint);
+      const ref=values.ref??(/^[a-f0-9]{64}$/.test(image)?undefined:image);
+      if(action==='sync'&&!values.from){
+        if(remote)return hostRequest('ssh',[root,image,address]);
+        const copied=await hostRequest('sync',[root,address,image,ref]);
+        return 'Synced '+copied.image+'\n'+copied.transferredObjects+' objects, '+copied.transferredBytes+' bytes\nTarget store '+address;
+      }
+      const result=action==='push'?await hostRequest('push',[root,image,address,ref,values.public,denyTerms]):
+        await hostRequest('pull',[root,image,address,ref]);
+      return (action==='push'?'Pushed ':'Pulled ')+image+'\nImage '+result.image+'\n'+address;
+    }
+  }
+  const receiver=values.to??values.target;
+  if(action==='move'&&!receiver)throw new Error('Usage: /cap move [1|id] --to <harness>');
+  const target=receiver??harness;
+  requireReceiver(target);
+  const here=!!(values.here||values['in-place']);
+  const isolated=!!values['isolated-state'];
+  if(here&&(values.into||values.attach||isolated))throw new Error('--here needs an in-place restore');
+  const direct=target==='dsh'&&!!registerDsh;
+  const requested=values['target-tools']?.split(',').map(name=>name.trim());
+  const localTools=target===harness&&!values.host?await host.activeTools():undefined;
+  if(localTools&&requested?.some(name=>!localTools.includes(name)))throw new Error('Target tools must be active in this host.');
+  const loadOptions={rewriteBuiltins:!values['no-tool-rewrite'],availableTargetTools:requested??localTools};
+  const summary=(result:Parameters<typeof resultText>[1])=>resultText(action,result,{
+    elapsed:Date.now()-start,isolated,into:values.into,attach:values.attach,workspaceHandoff:false,
+  });
+  if(action==='move'){
+    count(0,1);
+    const image=verb==='move'?values.image:args[0];
+    if(values.image&&(args.length||verb!=='move'))throw new Error('Choose a single handoff source');
+    if(image&&(sourceHarness||resources||values['workspace-mode']||values.include||values['include-ephemeral']||
+      values['strict-symlinks']||values['verify-all']||values['no-stat-cache']))throw new Error('Choose an image or capture options');
+    if(values.host&&(values.from||isolated))throw new Error('--host requires a native push to one SSH destination');
+    if(values.from&&!image)throw new Error('--from requires a saved image');
+    if((values.host||values.from)&&!values.into)throw new Error('SSH handoff requires --into');
+    const into=values.into&&!values.host?path(values.into):values.into;
+    const job={target,host:values.host,from:values.from,into,isolated,direct,loadOptions,
+      here:here||image&&workspace?resolveWorkspace(workspace,cwd).workspace:undefined};
+    const move=(source:ChatSource|string,verify?:()=>void)=>hostRequest('move',[
+      root,source,{...capture,workspaceMode:values['workspace-mode']?capture.workspaceMode:undefined},job,
+    ],{verify,registerDsh});
+    const result=image?await move(image):await withSource(verb==='move'?args[0]:undefined,move);
+    return summary(result);
+  }
+  if(!['load','fork','migrate'].includes(action))throw new Error(host.help);
+  const {attach,onConflict}=settings;
+  let selector=args[0]??workspaceReference(resolveWorkspace(undefined,cwd).workspace);
+  let into=settings.destination??(values.into?path(values.into):undefined);
+  let storeRoot=root;
+  let legacy=false;
+  if(action==='fork'){
+    count(2);
+    if(new Store(root).readRef(args[0]))throw new Error('Choose a new name for this fork.');
+    into=path(args[1]);
+    if(existsSync(into))throw new Error('Choose a new destination directory.');
+    const saved=await withSource(undefined,(source,verify)=>hostRequest('save',[root,source,capture],{verify}));
+    selector=(await hostRequest('fork',[root,saved.image,args[0]])).image;
+    legacy=true;
+  }else if(action==='migrate'){
+    // Preserve the original three-argument store-to-store command.
+    count(3);
+    if(args[1].includes('://'))return hostRequest('ssh',[root,selector,args[1],args[2],target,loadOptions]);
+    storeRoot=path(args[1]);
+    selector=(await hostRequest('sync',[root,storeRoot,selector,/^[a-f0-9]{64}$/.test(selector)?undefined:selector])).image;
+    into=path(args[2]);
+    legacy=true;
+  }else{
+    count(0,2);
+    if(args.length===2){
+      if(into||here||attach)throw new Error('Choose a single load destination');
+      into=path(args[1]);
+      legacy=true;
+    }
+  }
+  const same=target===harness;
+  // The positional directory is the legacy recovery directory. Pi attach
+  // also needs the host activation callback before committing its overlay.
+  const recoveryOnly=isolated||legacy||!!attach&&same&&(target==='pi'||!direct);
+  const activate=same&&!isolated&&(action!=='migrate'||harness==='dsh');
+  if(activate)await host.ready?.();
+  let activated:string|undefined;
+  const show=async(recovery:Recovery)=>{
+    const message='Continued '+selector+' in '+recovery.workspace+(recovery.platform.notice?'\n'+recovery.platform.notice:'');
+    const result=await host.activate(recovery,message,!!attach);
+    activated=result.text;
+    return result.accepted;
+  };
+  const restored=await hostRequest('open',[storeRoot,selector,cwd,target,{...loadOptions,attach,onConflict},
+    {into,here,isolated:recoveryOnly,activate,direct,ref:values.ref}],{activate:show,registerDsh});
+  if(!recoveryOnly&&activate&&target==='pi'&&!('registration' in restored))await show(restored);
+  if(activated!==undefined)return activated;
+  return summary({...restored,resume:resumeCommand(restored,restored.image,storeRoot)});
+}

@@ -21,6 +21,8 @@ interface LocalHandoff {
   here?:string;
   isolated:boolean;
   ref?:string;
+  // Running plugins supply the host's checkpoint instead of rereading a log.
+  capture?:(options:SaveOptions)=>string;
   confirm?:(capture:SaveOptions,project?:string,existing?:boolean)=>Promise<void>;
   loadOptions:Parameters<typeof desktopRestore>[6];
 }
@@ -29,9 +31,10 @@ export function localHandoff(store:Store,source:SaveOptions|string,options:Local
   // Keep an unnamed capture reachable through publication of the new session.
   return withStoreActivity(store.root,async()=>{
     const {target,into,here,isolated,ref,loadOptions}=options;
+    const snapshot=options.capture??((input:SaveOptions)=>save(store,input).image);
     if(isolated){
       if(typeof source!=='string')await options.confirm?.(source,into);
-      const id=typeof source==='string'?source:save(store,source).image;
+      const id=typeof source==='string'?source:snapshot(source);
       const restored=load(store,id,into??restoreDestination(id),target,loadOptions);
       return {image:restored.image,restored,resume:resumeCommand(restored,restored.image,store.root)};
     }
@@ -48,13 +51,13 @@ export function localHandoff(store:Store,source:SaveOptions|string,options:Local
         await options.confirm(capture,destination.project,destination.existing);
         destination.verify();
       }
-      id=save(store,capture).image;
+      id=snapshot(capture);
     }
     destination.verify();
     const attach=destination.existing && into!==undefined && (!inPlace || typeof source==='string');
     const result=await desktopRestore(store,id,target,destination.project,destination.existing?undefined:destination.project,true,
       {...loadOptions,...(attach?{attach:destination.project,onConflict:'skip-workspace' as const}:{})});
-    const restored={...result,workspaceScope:destination.existing?'history-only':'workspace',
+    const restored={...result,workspaceScope:destination.existing?'history-only' as const:'workspace' as const,
       workspaceMode:store.image(id).workspaceMode??'full'};
     return {image:id,restored,resume:resumeCommand(restored,id,store.root)};
   });

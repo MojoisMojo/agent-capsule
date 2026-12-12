@@ -38,7 +38,9 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
       codexRecord('response_item', { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Start with the strongest claim.' }] }),
       codexRecord('event_msg', { type: 'task_complete' }),
     ];
-    writeFileSync(join(logs, 'rollout-' + id + '.jsonl'), rows.map(r => JSON.stringify(r) + '\n').join(''));
+    const file=join(logs,'rollout-'+id+'.jsonl');
+    writeFileSync(file,rows.map(r=>JSON.stringify(r)+'\n').join(''));
+    return {id,file};
   }
 
   async function command(text: string, success = true) {
@@ -52,10 +54,46 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
     return shown.at(-1)!.message;
   }
 
-  createCodexSession(source, 'Review the paper in two passes.');
+  const paper=createCodexSession(source, 'Review the paper in two passes.');
   writeFileSync(join(source, 'main.tex'), 'a private source draft, never a shared resource');
+  const original=host.session.sessionManager.getSessionId();
+  const scope=await command('/cap sessions --harness codex');
+  assert(!scope.includes('Review the paper'),scope);
+  const listing=await command('/cap sessions -a --grep "review the paper" --harness codex -n 1');
+  assert.match(listing,/1 +[a-f0-9]+ +codex .*Review the paper/);
+  await command('/cap load 1',false);
+  await command('/cap save 1 wrong --harness claude',false);
+  await command('/cap save 1 wrong --workspace .',false);
+  assert.equal(host.session.sessionManager.getSessionId(),original);
+  const backup=join(root,'paper backup.capsule');
+  await command('/cap save 1 draft -o "'+backup+'"');
+  await withBundle(backup,undefined,(store,id)=>{
+    assert.equal(store.image(id).cwd,source);
+    assert.equal(store.image(id).workspaceMode??'full','full');
+  });
+  const copied=join(root,'copy.capsule');
+  const exportResult=await command('/cap export draft -o "'+copied+'"');
+  await withBundle(copied,undefined,(_store,id)=>assert(exportResult.includes(id)));
+  await command('/cap move 1 --image draft --to pi',false);
+  await command('/cap move 1 --to pi --workspace-mode full',false);
+  const fresh=join(root,'new project');
+  const moved=await command('/cap mv 1 --to pi --into "'+fresh+'"');
+  assert(moved.includes('new project'),moved);
+  assert.equal(readFileSync(join(fresh,'main.tex'),'utf8'),readFileSync(join(source,'main.tex'),'utf8'));
+  await command('/cap move --image draft --to pi --into "'+fresh+'"');
+  await command('/cap save '+paper.id+' by-id --workspace "'+source+'" --workspace-mode none');
+  await command('/cap push by-id --to "'+join(root,'other store')+'"');
+  await command('/cap pull by-id --from "'+join(root,'other store')+'" --ref pulled');
+  assert.match(await command('/cap images'),/pulled/);
+  assert.equal(host.session.sessionManager.getSessionId(),original);
+  const changed=createCodexSession(student,'This conversation will change.');
+  await command('/cap sessions -a --grep "conversation will change"');
+  writeFileSync(changed.file,readFileSync(changed.file,'utf8')+'\n');
+  await command('/cap save 1 stale',false);
+  await command('/cap move 1 --to pi',false);
+  assert.doesNotMatch(await command('/cap images'),/stale/);
   const recent = await command('/cap recent');
-  const selection = /\[(\d+)\].*Review the paper in two passes/.exec(recent);
+  const selection = /\[(\d+)\] Codex .*Review the paper in two passes/.exec(recent);
   assert(selection, recent);
 
   // Change discovery order after the user has seen the numbered list.
@@ -72,7 +110,16 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   assert.match(readFileSync(join(source, 'continued.txt'), 'utf8'), /MARKER-ORCHID/);
   assert(!existsSync(join(student, 'continued.txt')));
 
-  const notice=await command('/cap eject --to dsh');
+  const planOutput=await command('/cap plan --workspace-mode skeleton --include main.tex');
+  assert.match(planOutput,/"workspaceMode": "skeleton"/);
+  assert.match(planOutput,/main.tex/);
+  const active=join(root,'current.capsule');
+  await command('/cap save current -o "'+active+'" --workspace-mode none');
+  await withBundle(active,undefined,(store,id)=>{
+    assert.equal(store.image(id).harness,'pi');
+    assert.equal(store.image(id).workspaceMode,'none');
+  });
+  const notice=await command('/cap move --to dsh');
   assert.match(notice,/Waiting for the Capsule Desktop plugin/);
   const id=/session-[a-f0-9-]{36}/.exec(notice)?.[0];assert(id,notice);
   const pending=join(process.env.DSH_HOME!,'capsule-imports','pending',id);
@@ -81,7 +128,14 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   assert.match(readFileSync(join(pending,'session.jsonl'),'utf8'),/Start with the strongest claim/);
 
   const archive = join(desktop, 'paper-reviewer.capsule');
-  await command('/cap export paper-reviewer');
+  const missing=await command('/cap export missing -o "'+archive+'"',false);
+  assert.match(missing,/Image not found/);
+  await command('/cap export paper-reviewer',false);
+  assert(!existsSync(archive));
+  await command('/cap share paper-reviewer');
+  const distilled=join(root,'teaching.capsule');
+  await command('/cap distill current --ref teaching --workspace-mode none --public -o "'+distilled+'"');
+  assert.match(await command('/cap audit-share "'+distilled+'"'),/"passed": true/);
   const cache=join(source,'fc-deltabox-probe','.venv'),bin=join(cache,'bin');
   mkdirSync(bin,{recursive:true});
   symlinkSync('/usr/bin/true',join(bin,'python'));
@@ -100,7 +154,7 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   const started=performance.now(),ticks=[started];
   const ticker=setInterval(()=>ticks.push(performance.now()),10);
   let exported:string;
-  try{exported=await command('/cap export paper-bulk');}finally{clearInterval(ticker);}
+  try{exported=await command('/cap share paper-bulk');}finally{clearInterval(ticker);}
   ticks.push(performance.now());
   const elapsed=ticks.at(-1)!-started;
   const maxGap=Math.max(...ticks.slice(1).map((value,i)=>value-ticks[i]));
@@ -110,7 +164,7 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   assert(ticks.length>4 && maxGap<Math.max(150,elapsed/2),JSON.stringify({elapsed,maxGap,ticks:ticks.length}));
   console.log(JSON.stringify({exportMs:Math.round(elapsed),maxTimerGapMs:Math.round(maxGap),ticks:ticks.length}));
   assert(existsSync(join(desktop,'paper-bulk.capsule')));
-  const strict=await command('/cap export strict --strict-symlinks',false);
+  const strict=await command('/cap share strict --strict-symlinks',false);
   assert.match(strict,/Remove --strict-symlinks/);
   assert(!existsSync(join(desktop,'strict.capsule')));
   rmSync(cache,{recursive:true});rmSync(fixture,{recursive:true});
@@ -132,7 +186,14 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
     assert.equal(readFileSync(join(student, 'student.tex'), 'utf8'), 'A DIFFERENT MANUSCRIPT');
     assert(!existsSync(join(student, 'main.tex')));
   }
-  await checkAttach('/cap import "' + archive + '"');
+  const beforeImport=host.session.sessionManager.getSessionId();
+  const imported=await command('/cap import "'+archive+'"');
+  assert.match(imported,/Ref paper-reviewer/);
+  assert.equal(host.session.sessionManager.getSessionId(),beforeImport);
+  assert.match(await command('/cap images'),/paper-reviewer/);
+  await command('/cap load paper-reviewer',false);
+  await checkAttach('/cap load paper-reviewer --attach .');
+  await checkAttach('/cap load "'+archive+'" --here');
 
   let downloads = 0;
   const server = createServer((request, response) => {
@@ -149,6 +210,7 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   try {
     const address = server.address();
     assert(address && typeof address !== 'string');
+    await checkAttach('/cap load http://127.0.0.1:' + address.port + '/paper-reviewer.capsule --here');
     await checkAttach('/cap grab http://127.0.0.1:' + address.port + '/paper-reviewer.capsule');
     assert(downloads > 0);
   } finally {
@@ -158,7 +220,7 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
 
   plan(['text']);
   await host.session.prompt('Record this private remote git@internal.example:lab/draft.git in my notes.');
-  const rejected = await command('/cap export unsafe', false);
+  const rejected = await command('/cap share unsafe', false);
   assert.match(rejected, /git-remote/);
   assert(!existsSync(join(desktop, 'unsafe.capsule')));
   console.log(JSON.stringify({ stableRecentSelection: true, nativeToolContinuation: true, archiveAudit: true,

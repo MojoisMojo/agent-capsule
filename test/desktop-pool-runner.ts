@@ -122,7 +122,7 @@ try{
   const client=new SessionManager({});
   const added:any[]=[];
   ctx.on('api-session/added',(row:any)=>{client.handleSessionAdded(row);added.push(row);});
-  const result=await cli('eject','--to','dsh');
+  const result=await cli('move','--harness','codex','--to','dsh');
   const recovery=result.restored,id=recovery.sessionId;
   const reg=recovery.registration;
   assert.equal(reg.status,'registered',JSON.stringify(reg));
@@ -212,6 +212,22 @@ try{
   const cold=await chat('/cap grab '+JSON.stringify(external),'cold-chat-store');
   const coldPathMs=performance.now()-coldStart;
   assert(cold.includes('Revise the external abstract'),cold);
+  const scoped=await chat('/cap sessions --harness codex');
+  assert(!scoped.includes('Revise the external abstract'),scoped);
+  const all=await chat('/cap sessions -a --grep "Revise the external abstract" --harness codex');
+  assert(all.includes('Revise the external abstract'),all);
+  const numberOne=await chat('/cap save 1 review --workspace-mode none');
+  assert(numberOne.includes('Saved image review'),numberOne);
+  assert.match(await chat('/cap images'),/review/);
+  const archived=join(root,'review.capsule');
+  await chat('/cap export review -o '+JSON.stringify(archived));
+  const beforeImport=(await ctx.sessionPersistence.list()).length;
+  await chat('/cap import '+JSON.stringify(archived),'import-store');
+  assert.match(await chat('/cap images','import-store'),/review/);
+  assert.equal((await ctx.sessionPersistence.list()).length,beforeImport);
+  const restoredReview=await chat('/cap load review --here','import-store');
+  assert.match(restoredReview,/session-[a-f0-9-]{36}/);
+  assert.equal((await ctx.sessionPersistence.list()).length,beforeImport+1);
   const recent=await chat('/cap');
   const number=/^\[(\d+)\] Codex .*Revise the external abstract/m.exec(recent)?.[1];
   assert(number,recent);
@@ -257,7 +273,7 @@ try{
   let ejectMs:number;
   const shareAgent=await ctx.agents.resume({resumeSessionId:imported.sessionId});
   try{
-    const share=await ctx.commands.execute(shareAgent.agent,'/cap export reviewer --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
+    const share=await ctx.commands.execute(shareAgent.agent,'/cap share reviewer --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
     assert.equal(share.result.kind,'success',JSON.stringify(share.result));
     assert(share.result.text.includes('Skipped 1 external symlink(s), e.g. .agents/skills/paper/external-tool'),share.result.text);
     assert(existsSync(join(home,'Desktop','reviewer.capsule')));

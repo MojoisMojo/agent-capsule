@@ -39,14 +39,19 @@ export class ChatSelections {
   private lists=new Map<string,DiscoveredSession[]>();
   async recent(harness:Harness,id:string,read=recentSessions){
     const rows=await read({harness,id});
+    this.remember(id,rows);
+    return recentText(rows);
+  }
+  remember(id:string,rows:DiscoveredSession[]){
     this.lists.delete(id);
     if(this.lists.size>=128)this.lists.delete(this.lists.keys().next().value!);
-    this.lists.set(id,rows);return recentText(rows);
+    this.lists.set(id,rows);
   }
   select(id:string,input:string):DiscoveredSession|undefined{
     if(!/^[1-9]\d*$/.test(input))return;
     const selected=this.lists.get(id)?.[Number(input)-1];
-    if(!selected)throw new Error('Run /cap recent and choose a number from that list.');
+    if(!selected)throw new Error('Run /cap sessions and choose a number from that list.');
+    if(selected.skipped)throw new Error('Session skipped: '+selected.skipped);
     return selected;
   }
 }
