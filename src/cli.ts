@@ -34,7 +34,7 @@ import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
 import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
-import { scrubText } from './paths.ts';
+import {errorDetail,errorText,type ArchiveAttempt} from './cli-error.ts';
 import {collectStore} from './gc.ts';
 import {defaultAttachDestination,type ConflictAction} from './attach.ts';
 import {distill} from './distill.ts';
@@ -53,6 +53,7 @@ function printOutput(value:string){
 
 let jsonErrors = process.argv.slice(2).includes('--json');
 let feedback:CliProgress|undefined;
+let archiveAttempt:ArchiveAttempt|undefined;
 try {
   if (process.versions.bun) {
     const [major, minor] = process.versions.bun.split('.').map(Number);
@@ -459,7 +460,9 @@ try {
         if(!stored && command==='export')throw new Error('Image not found: '+argument+'. Use cap save first.');
         if(stored && (command==='export' || !(await discoverSessions(project())).length)){
           const archive=resolve(output);
+          archiveAttempt={path:archive};
           const bundle=await createBundle(store,argument,archive,base,shareOptions);
+          archiveAttempt=undefined;
           result={...(command==='export'?{name:argument,ref:argument,image:bundle.image,bundle}:
             {...bundle,...(named?{ref:argument}:{})}),archive,openCommand:'cap load '+shellWord(output)};
           break;
@@ -469,7 +472,9 @@ try {
       await confirm?.(options,{output});
       const saved=save(store,options);
       const ref=options.ref!;
+      if(output)archiveAttempt={path:resolve(output),saved:{name:ref,image:saved.image}};
       const bundle=output?await createBundle(store,saved.image,resolve(output),base,shareOptions):undefined;
+      archiveAttempt=undefined;
       const storeFlag=optional('store')?' --store '+shellWord(store.root):'';
       result={...saved,ref,...(command==='save'?{name:ref}:{}),
         source:{harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,workspace:options.workspace},
@@ -674,12 +679,9 @@ try {
     process.stderr.write('Cancelled.\n');
     process.exit(130);
   }
-  const detail = scrubText(error instanceof Error ? error.message : String(error)).text;
+  const detail = errorDetail(error);
   if (process.stderr.isTTY && !jsonErrors) {
-    let message = detail;
-    if (/^Attach (?:file\/directory )?conflict: /.test(detail))
-      message = 'A file already exists at ' + detail.slice(detail.indexOf(': ') + 2) + '. Choose another folder or resolve the conflict and retry.';
-    console.error('✗ ' + message);
-  } else console.error(JSON.stringify({ error: detail }));
+    process.stderr.write(errorText(detail,feedback?.stage,archiveAttempt)+'\n');
+  } else process.stderr.write(JSON.stringify({error:detail})+'\n');
   process.exitCode = 1;
 }

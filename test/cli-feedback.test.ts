@@ -1,12 +1,13 @@
 import {afterEach,expect,test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync,existsSync,mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {Store} from '../src/store.ts';
 import {displayText} from '../src/cli-confirm.ts';
 import {progressLine} from '../src/cli-progress.ts';
 import {resultText} from '../src/cli-result.ts';
+import {errorText} from '../src/cli-error.ts';
 import {progressChannel,type ProgressEvent} from '../src/progress.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
 
@@ -104,6 +105,7 @@ test('the picked session must still match after the confirmation delay',()=>{
   const f=fixture(),run=f.tty(['save','demo','--pick'],[['ID prefix:','1\r'],[prompt,'y\r',f.file]]);
   expect(run.status,run.text).toBe(1);
   expect(run.text).toContain('Session changed');
+  expect(run.text).toContain('run cap sessions');
   expect(f.store.readRef('demo')).toBeNull();
 });
 
@@ -215,4 +217,31 @@ test('remote results distinguish queued, prepared, indexed, missing index and re
   const unavailable=resultText('load',{...result,harness:'codex',codexIndex:{status:'unavailable',method:'app-server'}},options);
   expect(unavailable).toContain('Codex indexing unavailable');
   expect(unavailable).not.toContain('✓');
+});
+
+test('a failed export reports the completed save without replacing the archive',()=>{
+  const f=fixture(),archive=join(f.root,'demo.capsule');
+  writeFileSync(archive,'original archive');
+  const run=f.tty(['save','demo','-o',archive,'-y']);
+  expect(run.status,run.text).toBe(1);
+  expect(run.text).toContain('✓ Saved demo · '+f.store.readRef('demo')!.slice(0,12));
+  expect(run.text).toContain('Archive already exists');
+  expect(run.text).toContain('cap export');
+  expect(run.text).not.toContain('.bundle.tmp');
+  expect(readFileSync(archive,'utf8')).toBe('original archive');
+  const conflict=f.tty(['load','demo','--into',f.project,'--to','pi']);
+  expect(conflict.status).toBe(1);
+  expect(conflict.text).toContain('Choose an unused directory');
+  const json=f.tty(['load','demo','--into',f.project,'--to','pi','--json']);
+  expect(JSON.parse(json.text)).toEqual({error:'Destination already exists'});
+});
+
+test('safety and preflight failures give a next step without revealing diagnostic content',()=>{
+  const blocked=errorText('Unterminated private key cannot be safely captured: private diagnostic','capture');
+  expect(blocked).toContain('Security check blocked capture');
+  expect(blocked).not.toContain('private diagnostic');
+  const remote=errorText('Update Capsule on the receiving host to support SSH project preflight.: peer diagnostic','connect');
+  expect(remote).toContain('→ Update Capsule on the receiving host');
+  expect(remote).not.toContain('peer diagnostic');
+  expect(errorText('problem with a file','workspace')).toContain('Scanning workspace failed');
 });
