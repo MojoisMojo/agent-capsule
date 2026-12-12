@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import {homedir} from 'node:os';
 import {selectCliSession} from './cli-selection.ts';
+import {Cancelled,confirmCapture,type Preview} from './cli-confirm.ts';
 import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import {mainHelp,allHelp,commandHelp} from './cli-help.ts';
@@ -66,6 +67,7 @@ try {
     options[key] = { type: 'string' };
   }
   options.json={type:'boolean'};
+  options.yes={type:'boolean',short:'y'};
   // parseArgs has no optional-value flags. Keep bare --pick for the TTY prompt.
   const args=process.argv.slice(2);
   let selector:string|undefined,seenPick=false;
@@ -151,6 +153,8 @@ try {
   if((values.pick || values['strict-single']) && (argument && ['eject','migrate','sync'].includes(command) || values.from))
     throw new Error('Select a saved image or a session to capture');
   const selfCapture=!!values['allow-active-caller-turn'];
+  const interactive=process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && !values.json && !process.env.CI && !selfCapture;
+  if(values.pick && selector===undefined && !interactive)throw new Error('--pick needs an interactive terminal or an explicit session number or ID');
   if(optional('caller-id')&&!selfCapture)throw new Error('--caller-id requires --allow-active-caller-turn');
   if(selfCapture && (!['save','pack','eject','move','migrate'].includes(command)||['eject','move','migrate'].includes(command)&&argument ||
       values.pick||values['strict-single']||values.session||values.view||values.leaf||values.from))
@@ -290,6 +294,12 @@ try {
     return ref;
   };
   let watchedSelection:DiscoveredSession|undefined;
+  let selection:DiscoveredSession|undefined;
+  const confirm=interactive && !values.yes ? async(options:SaveOptions,preview:Preview)=>{
+    const previous=options.ref?store.readRef(options.ref):undefined;
+    await confirmCapture(options,{...preview,selected:selection,updating:!!previous});
+    if(options.ref && previous!==store.readRef(options.ref))throw new Error('Ref changed concurrently');
+  }:undefined;
   const capture = async (positionalRef?:string, positionalSelector?:string):Promise<SaveOptions> => {
     if(positionalSelector!==undefined && (values.pick || values['strict-single'] || values.session!==undefined || selfCapture))
       throw new Error('Choose a single session selector');
@@ -308,6 +318,7 @@ try {
       const selected=watchedSelection?await refreshCliSelection(watchedSelection):await selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
         selector:positionalSelector??selector,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
       workspace=selected.workspace;
+      selection=selected;
       assertSessionUnchanged(selected);
       if(command==='sync' && values.watch && values.pick)watchedSelection=selected;
       workspaceAlias=selected.association!=='runtime_workspace_roots' && selected.nativeCwd!==workspace?selected.nativeCwd:undefined;
@@ -446,6 +457,7 @@ try {
         }
       }
       const options=await capture(positionals[2]??argument,positionals[2]!==undefined?argument:undefined);
+      await confirm?.(options,{output});
       const saved=save(store,options);
       const ref=options.ref!;
       const bundle=output?await createBundle(store,saved.image,resolve(output),base,shareOptions):undefined;
@@ -593,6 +605,7 @@ try {
       if(!host && !from && target && (!to || isHarness(to))){
         const source=savedImage??await capture(undefined,move?argument:undefined);
         result=await localHandoff(store,source,{target,into:values.into===undefined?undefined:required('into'),isolated:!native,
+          confirm:confirm && ((capture,project,existing)=>confirm(capture,{destination:{target,project,existing,isolated:!native}})),
           here:here||typeof source==='string'&&values.workspace?project():undefined,ref,loadOptions});
         break;
       }
@@ -612,8 +625,13 @@ try {
       if(!ssh && expected!==undefined)throw new Error('--expected requires a distribution transport');
       const source=savedImage??await capture(undefined,move?argument:undefined);
       if(ssh && native && typeof source!=='string'){
-        result=await handoffSSH(store,endpoint,existing=>save(store,handoffCapture(source,existing,false,ref)).image,opts);
+        result=await handoffSSH(store,endpoint,async existing=>{
+          const capture=handoffCapture(source,existing,false,ref);
+          await confirm?.(capture,{destination:{target:target??source.harness,project:into,host:endpoint,existing}});
+          return save(store,capture).image;
+        },opts);
       }else{
+        if(typeof source!=='string')await confirm?.(source,{destination:{target:target??source.harness,project:into,host:endpoint,isolated:true}});
         const id=typeof source==='string'?source:save(store,source).image;
         if(host)result=await handoffSSH(store,host,id,opts);
         else if(ssh)result=await syncSSH(store,endpoint,id,opts);
@@ -677,6 +695,10 @@ try {
     }
   }else console.log(JSON.stringify(result, null, 2));
 } catch (error) {
+  if(error instanceof Cancelled || error instanceof Error && error.cause instanceof Cancelled){
+    console.error('Cancelled.');
+    process.exit(130);
+  }
   const detail = scrubText(error instanceof Error ? error.message : String(error)).text;
   if (process.stderr.isTTY && !jsonErrors) {
     let message = detail;

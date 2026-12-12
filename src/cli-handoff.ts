@@ -21,6 +21,7 @@ interface LocalHandoff {
   here?:string;
   isolated:boolean;
   ref?:string;
+  confirm?:(capture:SaveOptions,project?:string,existing?:boolean)=>Promise<void>;
   loadOptions:Parameters<typeof desktopRestore>[6];
 }
 
@@ -29,6 +30,7 @@ export function localHandoff(store:Store,source:SaveOptions|string,options:Local
   return withStoreActivity(store.root,async()=>{
     const {target,into,here,isolated,ref,loadOptions}=options;
     if(isolated){
+      if(typeof source!=='string')await options.confirm?.(source,into);
       const id=typeof source==='string'?source:save(store,source).image;
       const restored=load(store,id,into??restoreDestination(id),target,loadOptions);
       return {image:restored.image,restored,resume:resumeCommand(restored,restored.image,store.root)};
@@ -39,7 +41,15 @@ export function localHandoff(store:Store,source:SaveOptions|string,options:Local
     if(!into && !destination.existing)
       throw new Error('The source project is unavailable. Use --here to receive in the current project, or --into NEW_PROJECT.');
     const inPlace=destination.existing && destination.project===original;
-    const id=typeof source==='string'?stored!:save(store,handoffCapture(source,destination.existing,inPlace,ref)).image;
+    let id=stored!;
+    if(typeof source!=='string'){
+      const capture=handoffCapture(source,destination.existing,inPlace,ref);
+      if(options.confirm){
+        await options.confirm(capture,destination.project,destination.existing);
+        destination.verify();
+      }
+      id=save(store,capture).image;
+    }
     destination.verify();
     const attach=destination.existing && into!==undefined && (!inPlace || typeof source==='string');
     const result=await desktopRestore(store,id,target,destination.project,destination.existing?undefined:destination.project,true,

@@ -404,7 +404,8 @@ export async function serveSSHStdio(input: Readable = process.stdin, output: Wri
   } finally { input.pause(); }
 }
 
-type SSHRequest={direction:'push'|'pull';selector:string}|{direction:'handoff';selector:string|((existing:boolean)=>string)};
+type HandoffSelector=string|((existing:boolean)=>string|Promise<string>);
+type SSHRequest={direction:'push'|'pull';selector:string}|{direction:'handoff';selector:HandoffSelector};
 
 async function transferSSH(request:SSHRequest, store: Store, uri: string, options: SSHOptions) {
   const {direction,selector}=request;
@@ -445,8 +446,8 @@ async function transferSSH(request:SSHRequest, store: Store, uri: string, option
         throw error;
       });
       if(typeof existing!=='boolean')throw new Error('Invalid SSH destination receipt');
-      result=await withStoreActivity(store.root,()=>{
-        const image=typeof selector==='string'?selector:selector(existing);
+      result=await withStoreActivity(store.root,async()=>{
+        const image=typeof selector==='string'?selector:await selector(existing);
         return sendGraphActive(store,image,reader,write);
       });
     }else if(direction==='push'){
@@ -472,11 +473,11 @@ async function transferSSH(request:SSHRequest, store: Store, uri: string, option
     child.stdout.destroy();
     child.kill();
     await closed;
-    throw new Error([error instanceof Error ? error.message : String(error), diagnostic.trim()].filter(Boolean).join(': '));
+    throw new Error([error instanceof Error ? error.message : String(error), diagnostic.trim()].filter(Boolean).join(': '),{cause:error});
   }
 }
 
-export function handoffSSH(source:Store,host:string,selector:string|((existing:boolean)=>string),options:SSHOptions) {
+export function handoffSSH(source:Store,host:string,selector:HandoffSelector,options:SSHOptions) {
   if(!host.startsWith('ssh://') && /[\\/?#]/.test(host))throw new Error('Choose an SSH host or ssh:// endpoint');
   const uri=host.startsWith('ssh://')?host:'ssh://'+host;
   return transferSSH({direction:'handoff',selector},source,uri,{...options,native:true});

@@ -1,4 +1,4 @@
-import {createInterface} from 'node:readline/promises';
+import {terminalAnswer} from './cli-confirm.ts';
 import {cliRecentSelection,rememberCliRecent} from './cli-recent.ts';
 import {isMainSession} from './cli-sessions.ts';
 import {assertSessionUnchanged,discoverSessions,pickDiscovered,selectDiscovered,sessionList} from './session-discovery.ts';
@@ -36,12 +36,9 @@ export async function selectCliSession(options:Selection) {
   if(!process.stdin.isTTY || !process.stderr.isTTY)throw new Error('--pick needs an interactive terminal');
   rememberCliRecent(main);
   console.error(sessionList(main));
-  const reader=createInterface({input:process.stdin,output:process.stderr});
-  try {
-    const answer=(await reader.question('Session number or ID prefix: ')).trim();
-    if(/^[1-9]\d*$/.test(answer) && Number(answer)>main.length)throw new Error('Choose a number shown in the list.');
-    const selected=pickDiscovered(main,answer);
-    assertSessionUnchanged(selected);
-    return selected;
-  }finally{reader.close();}
+  const answer=await terminalAnswer('Session number or ID prefix: ');
+  if(/^[1-9]\d*$/.test(answer) && Number(answer)>main.length)throw new Error('Choose a number shown in the list.');
+  const selected=pickDiscovered(main,answer);
+  assertSessionUnchanged(selected);
+  return selected;
 }
