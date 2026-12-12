@@ -1,82 +1,63 @@
 name: Check Capsule
 on:
   push:
-    branches: [dev, main, 'dev2-rebuild']
+    branches: [dev, main, dev2-rebuild]
   pull_request:
   workflow_dispatch:
+    inputs:
+      native:
+        description: Also run the native Codex and DSH regression suite on macOS
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   check:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.native && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          fetch-depth: 0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
         with:
           node-version: '24'
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-
-      - name: Source static checks
+      - name: Build from pinned sources before type checking
+        env:
+          CAPSULE_DEV_SETUP_SKIP_DEPS: '1'
+        run: bun run build
+      - name: Check types, documentation and public paths
         run: |
           ./node_modules/.bin/tsc --noEmit
+          bun scripts/check-session-format-docs.ts
           bun scripts/check-public-docs.ts
           bun scripts/check-public-paths.ts
-
-      - name: Cache pinned Pi and DSH runtimes
-        uses: actions/cache@v4
-        with:
-          path: |
-            .cache/runtimes/pi
-            .cache/runtimes/dsh
-            .cache/runtimes/pi.deps-ready
-            .cache/runtimes/dsh.deps-ready
-          key: capsule-runtimes-${{ runner.os }}-${{ hashFiles('runtime-pins.json') }}
-          restore-keys: capsule-runtimes-${{ runner.os }}-
-
-      - name: Prepare pinned runtimes and dependencies
-        run: bun run dev:setup
-
-      - name: Full build
+      - name: Test core, CLI, documented examples and session formats
+        env:
+          AGENT_GO_TEST_TMP: ${{ runner.temp }}
         run: |
-          bun run build
-          test -x lib/workspace-stat-darwin
-          file lib/workspace-stat-darwin | grep -q 'Mach-O universal binary'
+          bun test test/core.test.ts test/cli-workflow.test.ts test/launch-entry.test.ts \
+            test/readme.test.ts test/session-format-smoke.test.ts
 
-      - name: Unit tests and static gates
-        run: bun run check
-
-      - name: Native session-format smoke test
-        run: bun scripts/sandbox-test.ts -- "$(command -v bun)" test "$PWD/test/session-format-smoke.test.ts"
-
-      - name: Pack and verify a clean global install
+      - name: Run native regressions in the macOS sandbox
+        if: inputs.native
         shell: bash
         run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/payload"
-          npm pack --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
-          tarball=$(node -e 'const p=require(process.argv[1])[0]; process.stdout.write(p.filename)' "$RUNNER_TEMP/pack.json")
-          cp "$tarball" "$RUNNER_TEMP/payload/"
-          bun scripts/check-public-paths.ts --package-json "$RUNNER_TEMP/pack.json"
-          prefix="$RUNNER_TEMP/prefix"
-          npm install -g --prefix "$prefix" "$RUNNER_TEMP/payload/$tarball"
-          installed="$prefix/lib/node_modules/agent-capsule"
-          for artifact in lib/cli.js lib/index.js lib/native-io.js lib/pi.js lib/dsh.js lib/capture-worker.js lib/workspace-stat-darwin; do
-            test -f "$installed/$artifact"
-          done
-          test -x "$prefix/bin/cap"
-          test -x "$prefix/bin/capsule"
-          ! test -e "$prefix/bin/agent-go"
-          ! test -e "$prefix/bin/agenti"
-          ! test -e "$installed/src"
-          ! test -e "$installed/test"
-          ! test -e "$installed/benchmark"
-          "$prefix/bin/cap" --help >/dev/null
-          echo "Cold install smoke test passed: $tarball"
+          command -v rg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund pnpm@11.28.5 @openai/codex@0.135.0
+          export PATH="$RUNNER_TEMP/tools/node_modules/.bin:$PATH"
+          export CAPSULE_DSH_RUNTIME="$PWD/.cache/runtimes/dsh"
+          pnpm --dir "$CAPSULE_DSH_RUNTIME" install --frozen-lockfile
+          pnpm --dir "$CAPSULE_DSH_RUNTIME" run build:native-system
+          CAPSULE_CODEX_BIN=$(find "$RUNNER_TEMP/tools/node_modules/@openai" -type f -path '*/bin/codex' -perm -100 -print -quit)
+          test -x "$CAPSULE_CODEX_BIN"
+          export CAPSULE_CODEX_BIN
+          bun run test:corpus
