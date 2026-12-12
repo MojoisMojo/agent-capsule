@@ -19,6 +19,7 @@ import {rememberCliRecent,cliRecentSelection} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
+import {assertReceivingProject,captureReceivingProject,receivingProject} from './receiving-project.ts';
 import { existsSync, statSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
@@ -119,6 +120,10 @@ try {
     if(target)requireReceiver(target);
     const to=optional('to');
     const isStoreTransfer=command==='eject'||command==='migrate';
+    if(isStoreTransfer&&!values.from&&isHarness(to)&&target&&target!==to)throw new Error('Conflicting --to and --target harness names');
+    if(isStoreTransfer&&!values.from&&to&&!isHarness(to)&&!/[\\/]/.test(to)&&to!=='.'&&to!=='..')
+      throw new Error('Unknown destination client. Choose '+restorableHarnesses.join(', ')+'. For a local Store, use an explicit path such as ./store.');
+    if(command==='move' && to && target && to!==target)throw new Error('Conflicting --to and --target harness names');
     if(command==='move' && to && !isHarness(to))
       throw new Error('Unknown destination client. Choose '+restorableHarnesses.join(', ')+'.');
     if(to && (!isStoreTransfer || !target && !values.from && isHarness(to)))requireReceiver(to);
@@ -342,10 +347,26 @@ try {
   const hasStoredRef = (value: string) => Boolean(value) && value !== '.' && value !== '..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value) !== null;
   const here=!!(values.here||values['in-place']);
   if(here && (values.into||values.attach||values['isolated-state']))throw new Error('--here needs a live in-place restore');
-  if((here||values['isolated-state'])&&!['load','eject'].includes(command))throw new Error('Desktop restore options apply to load, eject and switch');
-  const restore=(id:string,target:Harness|undefined,legacyDirectory:string,boundWorkspace?:string)=>{
-    if(values['isolated-state'] || command==='migrate')return load(store,id,legacyDirectory,target,loadOptions);
-    return desktopRestore(store,id,target,boundWorkspace ?? project(),optional('into'),here||command==='eject',loadOptions);
+  if((here||values['isolated-state'])&&!['load','eject','migrate'].includes(command))throw new Error('Desktop restore options apply to load, eject and switch');
+  const handoffDestination=()=>{
+    if(!values.into||values['isolated-state'])return;
+    const destination=receivingProject(required('into'),store.root);
+    return {...destination,proof:destination.existing?captureReceivingProject(destination.project,store.root):undefined};
+  };
+  const restore=async(id:string,target:Harness|undefined,legacyDirectory:string,boundWorkspace?:string,destination?:ReturnType<typeof handoffDestination>)=>{
+    if(values['isolated-state'])return load(store,id,legacyDirectory,target,loadOptions);
+    if(destination?.proof){
+      assertReceivingProject(destination.proof,store.root);
+      const result=await desktopRestore(store,id,target,destination.project,undefined,true,
+        {...loadOptions,attach:destination.project,onConflict:'skip-workspace'});
+      return {...result,workspaceScope:'history-only' as const};
+    }
+    const handoff=command==='eject'||command==='migrate';
+    const workspace=boundWorkspace??(handoff&&!here&&!optional('workspace')?store.image(store.resolve(id)).cwd:project());
+    if(handoff&&!values.into&&!statSync(workspace,{throwIfNoEntry:false})?.isDirectory())
+      throw new Error('The source project is unavailable. Use --here to receive in the current project, or --into NEW_PROJECT.');
+    const result=await desktopRestore(store,id,target,workspace,destination?.project??optional('into'),here||handoff,loadOptions);
+    return {...result,...(handoff?{workspaceScope:values.into?'workspace' as const:'history-only' as const}:{})};
   };
   let result: unknown;
   switch (command) {
@@ -457,8 +478,11 @@ try {
       if (!target) throw new Error('Usage: cap move [1|id] --to <id>');
       if (positionals.length > 2) throw new Error('Usage: cap move [1|id] --to <id>');
       const selected = await resolveSession(argument);
-      const saved = save(store, optionsFor(selected));
-      const restored = await restore(saved.image, target, restoreDestination(saved.image), selected.workspace);
+      const destination=handoffDestination();
+      const options=optionsFor(selected);
+      if(destination?.existing)options.workspaceMode='none';
+      const saved=save(store,options);
+      const restored=await restore(saved.image,target,restoreDestination(saved.image),selected.workspace,destination);
       result = {image: saved.image, restored, resume: resumeCommand(restored, restored.image, store.root)};
       break;
     }
@@ -619,24 +643,25 @@ try {
     }
     case 'eject':
     case 'migrate': {
-      const quickTarget = !values.target && !values.from && isHarness(optional('to'))
+      const quickTarget = !values.from && isHarness(optional('to'))
         ? harness('to')
-        : (!values.to && !values.into && !values.from && isHarness(optional('target')) ? harness('target') : undefined);
+        : (!values.to && !values.from && isHarness(optional('target')) ? harness('target') : undefined);
       if (quickTarget) {
         if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
+        const receiving=handoffDestination();
         let id=argument, boundWorkspace:string|undefined;
         if (!id) {
           const options=await capture();
-          if (command==='eject' && !values.into && !values['isolated-state']) {
+          if ((!values.into||receiving?.existing) && !values['isolated-state']) {
             boundWorkspace=options.workspace;
-            options.localHandoff=true;
+            options.localHandoff=!receiving||receiving.project===options.workspace;
             options.statCache=false;
             options.workspaceMode='none';
             options.ref=optional('ref');
           }
           id=save(store,options).image;
         }
-        const restored = await restore(id,quickTarget,optional('into') ?? restoreDestination(id),boundWorkspace);
+        const restored = await restore(id,quickTarget,optional('into') ?? restoreDestination(id),boundWorkspace,receiving);
         result = {image:restored.image, restored, resume:resumeCommand(restored,restored.image,store.root)};
         break;
       }

@@ -71,3 +71,21 @@ test('native imports still receive into an ordinary project without changing its
   expect(restored.workspace).toBe(project);expect(readFileSync(file,'utf8')).toBe('Keep receiving files.\n');
   expect([...nativeSessionFiles('pi',process.env,process.env.HOME!)]).toHaveLength(1);
 });
+
+test('an existing project replaced during conversion cannot receive the session or overlay',async()=>{
+  for(const attach of [false,true]){
+    const f=fixture(),project=join(f.root,'target');mkdirSync(project);
+    let replaced=false;
+    await expect(desktopRestore(f.store,f.image,'pi',project,undefined,true,{
+      ...(attach?{attach:project}:{}),
+      onViewMessage(){
+        if(replaced)return;
+        replaced=true;renameSync(project,project+'-original');mkdirSync(project);
+        writeFileSync(join(project,'notes'),'Stay here.');
+      },
+    })).rejects.toThrow('Receiving project changed');
+    expect(readFileSync(join(project,'notes'),'utf8')).toBe('Stay here.');
+    expect(existsSync(join(project,'.agent-go-attach.lock'))).toBe(false);
+    expect([...nativeSessionFiles('pi',process.env,process.env.HOME!)]).toHaveLength(0);
+  }
+});

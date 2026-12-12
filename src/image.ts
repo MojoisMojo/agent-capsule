@@ -438,7 +438,7 @@ function forkActive(store: Store, imageOrRef: string, ref?: string) {
 export interface LoadOptions {
   onViewMessage?: (message:RecordValue)=>void;
   /** The CLI publishes this restore into a receiver-owned session pool. */
-  desktop?: {cwd:string; sessionId:string; keepWorkspace:boolean; home:string; timestamp:string};
+  desktop?: {cwd:string; sessionId:string; keepWorkspace:boolean; home:string; timestamp:string; verifyDestination?:()=>void};
   attach?: string;
   onConflict?: ConflictAction;
   onAttachRollback?: (undo:()=>void,commit:()=>void)=>void;
@@ -718,6 +718,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       writeFileSync(join(staging, 'policy-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', {mode:0o600,flag:'wx'});
     }
     if (attached) {
+      desktop?.verifyDestination?.();
       installed=overlay(staging,attached,into,options.onConflict??'fail',recovery.activatedResources,new Map(directoryModes));
       recovery.attachReceipt=installed.receipt;
     }

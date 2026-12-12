@@ -333,3 +333,17 @@ Run "cap --help --all" for inspect, share, and maintenance commands.`;
     }
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
+
+test('move to an existing project preserves its business files and rejects protected directories',()=>{
+  const f=fixture();
+  try{
+    writeSession(f.state,'rollout-main.jsonl',codexRows({id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',cwd:f.project}),0);
+    const notes=join(f.other,'AGENTS.md');
+    writeFileSync(notes,'Destination rules');
+    const moved=output(f.env,f.project,'move','--to','pi','--into',f.other,'--json');
+    expect(moved.restored.workspace).toBe(f.other);
+    expect(moved.restored.workspaceScope).toBe('history-only');
+    expect(readFileSync(notes,'utf8')).toBe('Destination rules');
+    expect(invoke(f.env,f.project,'move','--to','pi','--into',f.env.CODEX_HOME).status).toBe(1);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});

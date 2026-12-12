@@ -83,15 +83,36 @@ export function overlay(staged:string,target:string,sidecar:string,policy:Confli
   realDirectory(target);
   if(lstatSync(staged).dev!==lstatSync(target).dev)throw new Error('Choose an attach state directory on the project filesystem for atomic backups and installation');
   const source=join(staged,'workspace');
+  const identity=(path:string)=>{
+    const entry=lstatSync(path,{bigint:true,throwIfNoEntry:false});
+    if(!entry)return;
+    const key=entry.dev+':'+entry.ino;
+    return entry.isDirectory()?key:key+':'+entry.size+':'+entry.mtimeNs;
+  };
+  const project=identity(target);
   const receipt:AttachReceipt={policy,added:[],backedUp:[],skipped:[]};
   type Op={local:string;dir:boolean;exists:boolean};
   const ops:Op[]=[];
   const lock=join(target,'.agent-go-attach.lock');
   mkdirSync(lock,{mode:0o700});
+  const lockId=identity(lock);
   let held=true;
-  const release=()=>{if(held){rmdirSync(lock);held=false;}};
-  const backups:string[]=[], added:Op[]=[];
+  const release=()=>{
+    if(held && identity(target)===project && identity(lock)===lockId)rmdirSync(lock);
+    held=false;
+  };
+  const backups:string[]=[], added:Op[]=[], installed=new Map<string,string>();
   const undo=(container:string)=>{
+    // Activation may await the client's registration. Preserve replacements and
+    // the backup directory if another writer took over in the meantime.
+    const conflict=()=>new Error('Receiving files changed during restore. Review the retained recovery directory: '+container);
+    if(identity(target)!==project || identity(lock)!==lockId)throw conflict();
+    for(const op of added){
+      const dest=join(target,op.local);
+      directories(target,dirname(dest),false);
+      if(identity(dest)!==installed.get(op.local))throw conflict();
+    }
+    for(const local of backups)if(!installed.has(local)&&stat(join(target,local)))throw conflict();
     for(const op of added)if(op.dir)chmodSync(join(target,op.local),0o700);
     for(const op of [...added].reverse()){
       const dest=join(target,op.local);
@@ -125,6 +146,7 @@ export function overlay(staged:string,target:string,sidecar:string,policy:Confli
       if(op.dir)mkdirSync(dest,{mode:0o700});
       else if(lstatSync(src).isSymbolicLink())symlinkSync(readlinkSync(src),dest);
       else linkSync(src,dest);
+      installed.set(op.local,identity(dest)!);
       added.push(op);
       receipt.added.push(op.local);
     }

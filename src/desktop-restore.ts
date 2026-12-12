@@ -11,7 +11,7 @@ import type {Harness} from './types.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {indexCodexSession} from './codex-index.ts';
 import {registerRestoredHistory} from './restore-history.ts';
-import {receivingProject} from './receiving-project.ts';
+import {assertReceivingProject,captureReceivingProject,receivingProject} from './receiving-project.ts';
 
 // Copy on the receiver filesystem, then link without replacing any existing file.
 // A failed or interrupted copy never appears in the receiver's session listing.
@@ -52,15 +52,22 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
   if(!newProject&&!attached&&!here&&!worktreeRoots(project).has(canonicalDirectory(image.cwd)??''))
     throw new Error('The capsule belongs to another project. Use --here to bind this directory, or --into an unused directory.');
   const cwd=newProject?resolve(realpathSync(dirname(resolve(into!))),basename(resolve(into!))):realpathSync(attached??project);
-  receivingProject(cwd,store.root);
+  const proof=newProject?undefined:captureReceivingProject(cwd,store.root);
+  const verifyDestination=()=>{
+    if(proof)return assertReceivingProject(proof,store.root);
+    const target=receivingProject(cwd,store.root);
+    if(target.existing||target.project!==cwd)throw new Error('Destination changed during restore');
+  };
+  if(newProject)verifyDestination();
   const directory=options.attach && into ? resolve(into) : restoreDestination(selector);
   let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
-  const restored=load(store,selector,directory,host,{...options,desktop:{cwd,home,sessionId,keepWorkspace:!newProject&&!attached,timestamp},
+  const restored=load(store,selector,directory,host,{...options,desktop:{cwd,home,sessionId,keepWorkspace:!newProject&&!attached,timestamp,verifyDestination},
     onAttachRollback:(rollback,release)=>{undo=rollback;commit=release;}});
   let submitted=false;
   const published:PublishedTranscript[]=[];
   let workspaceInode:ReturnType<typeof lstatSync>|undefined;
   try{
+    verifyDestination();
     if(newProject){
       const staging=mkdtempSync(join(dirname(cwd),'.capsule-workspace-'));
       try{
@@ -68,6 +75,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
         const source=join(directory,'workspace');
         if(lstatSync(source).dev===lstatSync(staging).dev)renameSync(source,workspace);
         else cpSync(source,workspace,{recursive:true,verbatimSymlinks:true,preserveTimestamps:true,mode:constants.COPYFILE_FICLONE});
+        verifyDestination();
         mkdirSync(cwd,{mode:0o700});workspaceInode=lstatSync(cwd);
         renameSync(workspace,cwd);workspaceInode=lstatSync(cwd);
         rmSync(source,{recursive:true,force:true});
