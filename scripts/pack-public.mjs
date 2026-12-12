@@ -37,7 +37,7 @@ try {
     mkdirSync(dirname(dest),{recursive:true});
     cpSync(join(root,path),dest);
   }
-  Object.assign(manifest,{repository:{type:'git',url:'git+'+repository+'.git'},homepage:repository+'#readme',bugs:{url:repository+'/issues'}});
+  Object.assign(manifest,{gitHead:revision,repository:{type:'git',url:'git+'+repository+'.git'},homepage:repository+'#readme',bugs:{url:repository+'/issues'}});
   writeFileSync(join(stage,'package.json'),JSON.stringify(manifest,null,2)+'\n');
   for(const file of ['README.md','README.en.md','README.zh-CN.md']){
     const path=join(stage,file);
