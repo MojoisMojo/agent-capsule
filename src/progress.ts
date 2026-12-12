@@ -4,7 +4,7 @@ import {channel} from 'node:diagnostics_channel';
 // callbacks, file names or terminal output. Only the CLI subscribes by default.
 export const progressChannel=channel('agent-capsule.progress');
 export type Stage='select'|'capture'|'messages'|'workspace'|'git'|'resources'|'verify'|'export'|'import'|
-  'restore'|'convert'|'write'|'publish'|'index'|'register'|'connect'|'send'|'receive'|'remote';
+  'restore'|'convert'|'write'|'publish'|'index'|'register'|'connect'|'send'|'receive'|'remote'|'download';
 export interface ProgressEvent {stage:Stage;count?:number;bytes?:number;total?:number}
 
 export function progress(stage:Stage,count?:number,bytes?:number,total?:number){

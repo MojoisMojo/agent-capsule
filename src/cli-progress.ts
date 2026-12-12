@@ -7,6 +7,7 @@ export const stageNames:Record<Stage,string>={
   restore:'Restoring files',convert:'Converting conversation',write:'Writing conversation',
   publish:'Publishing session',index:'Waiting for Codex indexing',register:'Registering with DeepSeek Harness',
   connect:'Checking SSH destination',send:'Sending objects',receive:'Receiving objects',remote:'Waiting for remote restore',
+  download:'Downloading archive',
 };
 
 export function byteSize(bytes:number){
@@ -18,15 +19,17 @@ export function byteSize(bytes:number){
 
 export function progressLine({stage,count,bytes,total}:ProgressEvent,ms:number,columns:number) {
   const parts=[stageNames[stage]];
-  if(count!==undefined && total && count<=total){
+  const completed=stage==='download'?bytes:count;
+  if(completed!==undefined && total && completed<=total){
     const length=columns>=80?16:8;
-    const filled=Math.floor(length*count/total);
-    parts.push('['+'='.repeat(filled)+'-'.repeat(length-filled)+'] '+count+'/'+total);
+    const filled=Math.floor(length*completed/total);
+    const ratio=stage==='download'?byteSize(completed)+'/'+byteSize(total):completed+'/'+total;
+    parts.push('['+'='.repeat(filled)+'-'.repeat(length-filled)+'] '+ratio);
   }else if(count!==undefined){
     const unit=stage==='messages'?'messages':['workspace','resources','git','restore'].includes(stage)?'files':'objects';
     parts.push(count+' '+unit);
   }
-  if(bytes!==undefined)parts.push(byteSize(bytes));
+  if(bytes!==undefined && !(stage==='download' && total))parts.push(byteSize(bytes));
   const frame='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[Math.floor(ms/100)%10];
   const elapsed=' · '+(ms/1000).toFixed(1)+'s';
   const width=Math.max(0,columns-1);

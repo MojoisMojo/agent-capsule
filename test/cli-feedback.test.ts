@@ -163,6 +163,9 @@ test('archive bars use completed objects and actual byte totals, while workspace
   expect(progressLine(scan,1600,80)).toContain('52 files · 4.0 KiB · 1.6s');
   expect(progressLine(scan,1600,80)).not.toMatch(/[%\[]/);
   expect(progressLine(scan,1600,30).length).toBeLessThan(30);
+  const download={stage:'download' as const,bytes:4096};
+  expect(progressLine(download,1600,80)).toContain('Downloading archive · 4.0 KiB ·');
+  expect(progressLine({...download,total:8192},1600,80)).toContain('[========--------] 4.0 KiB/8.0 KiB');
 });
 
 test('a slow index wait clears the progress line before results and stays silent in machine mode',()=>{
