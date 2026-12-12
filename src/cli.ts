@@ -16,7 +16,7 @@ import { storeDirectory, storePath as resolveStorePath, restoreDestination, resu
 import {mainHelp,allHelp,commandHelp} from './cli-help.ts';
 import {filterSessions,sessionsText} from './cli-sessions.ts';
 import {listStoredImages,imagesText} from './cli-images.ts';
-import {rememberCliRecent} from './cli-recent.ts';
+import {refreshCliSelection,rememberCliRecent} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
@@ -284,6 +284,7 @@ try {
     assertDistributionRef(ref);
     return ref;
   };
+  let watchedSelection:DiscoveredSession|undefined;
   const capture = async (positionalRef?:string, positionalSelector?:string):Promise<SaveOptions> => {
     if(positionalSelector!==undefined && (values.pick || values['strict-single'] || values.session!==undefined || selfCapture))
       throw new Error('Choose a single session selector');
@@ -299,10 +300,11 @@ try {
       workspace=candidate.workspace;session=candidate.session;selectedHarness=candidate.harness;
       workspaceAlias=candidate.workspaceAlias;activeCaller=candidate.caller;
     }else if(session===undefined){
-      const selected=await selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
+      const selected=watchedSelection?await refreshCliSelection(watchedSelection):await selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
         selector:positionalSelector??selector,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
       workspace=selected.workspace;
       assertSessionUnchanged(selected);
+      if(command==='sync' && values.watch && values.pick)watchedSelection=selected;
       workspaceAlias=selected.association!=='runtime_workspace_roots' && selected.nativeCwd!==workspace?selected.nativeCwd:undefined;
       verifySelection=()=>assertSessionUnchanged(selected);
       selectedHarness=selected.harness;
@@ -312,7 +314,7 @@ try {
     }
     if(!session || !selectedHarness)throw new Error('Pass --harness when supplying an explicit --session');
     if(positionalRef && optional('ref') && positionalRef!==optional('ref'))throw new Error('Conflicting save reference names');
-    const ref=positionalRef??optional('ref')??(command==='move'?undefined:workspaceReference(requestedWorkspace));
+    const ref=positionalRef??optional('ref')??(command==='move'?undefined:workspaceReference(values.pick?workspace:requestedWorkspace));
     if(ref!==undefined)assertDistributionRef(ref);
     return {
       ...capturePolicy,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode:mode,include,

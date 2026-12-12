@@ -3,6 +3,8 @@ import {Store} from '../src/store.ts';
 import {spawn, spawnSync} from 'node:child_process';
 import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
+import {createInterface} from 'node:readline';
+import {once} from 'node:events';
 import {join, resolve} from 'node:path';
 
 const root = resolve(import.meta.dir, '..');
@@ -465,6 +467,7 @@ test('legacy listing, capture, archive and saved handoff routes keep their contr
     const recent=run('recent');
     expect(recent.sessions[0].session).toBe(other);
     expect(recent.sessions[0].index).toBeUndefined();
+    expect(run('pack','--pick','1').ref).toBe('other-project-latest');
     expect(run('pack','other','--pick','1').source.session).toBe(other);
     expect(run('recent','--workspace',f.project).sessions[0].session).toBe(selected);
     const saved=run('commit','1','work');
@@ -487,3 +490,38 @@ test('legacy listing, capture, archive and saved handoff routes keep their contr
     expect(run('export','copy','-o',join(f.work,'copy.capsule')).image).toBe(saved.image);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },30000);
+
+test('sync watch follows updates to its original numbered pick across a list refresh',async()=>{
+  const f=fixture();
+  try{
+    const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const chosen=writeSession(f.state,'rollout-watched.jsonl',codexRows({id,cwd:f.project,user:'Original conversation'}),1000);
+    writeSession(f.state,'rollout-unrelated.jsonl',codexRows({
+      id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',cwd:f.project,user:'Unrelated conversation',
+    }),0);
+    const list=(grep:string)=>output(f.env,f.project,'sessions','--grep',grep,'--json').sessions[0].session;
+    expect(list('Original')).toBe(chosen);
+    const peer=new Store(join(f.work,'peer'));
+    const child=spawn(process.execPath,[cli,'sync','--pick','1','--watch','--interval','150','--to',peer.root,'--json'],
+      {env:f.env,cwd:f.project,stdio:['ignore','pipe','pipe']});
+    const closed=once(child,'close');
+    const timeout=setTimeout(()=>child.kill('SIGKILL'),10000);
+    const lines=createInterface({input:child.stdout});
+    const received:string[]=[];
+    try{
+      for await(const line of lines){
+        const image=peer.image(JSON.parse(line).image);
+        received.push(image.native.map(part=>peer.get(part).toString()).join(''));
+        if(received.length===2)break;
+        expect(list('Unrelated')).not.toBe(chosen);
+        writeFileSync(chosen,codexRows({id,cwd:f.project,user:'Updated conversation'}));
+      }
+      expect(received).toHaveLength(2);
+      expect(received[0]).toContain('Original conversation');
+      expect(received[1]).toContain('Updated conversation');
+      expect(received[1]).not.toContain('Unrelated conversation');
+    }finally{
+      child.kill('SIGTERM');await closed;clearTimeout(timeout);
+    }
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},15000);

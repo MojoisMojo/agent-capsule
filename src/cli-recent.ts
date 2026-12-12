@@ -1,5 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
+import {fstatSync,mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {capsuleHome} from './cli-paths.ts';
 import {assertSessionUnchanged,discoverSessions,freezeSessionSelection,type DiscoveredSession,type SessionSelectionProof} from './session-discovery.ts';
@@ -16,7 +16,8 @@ interface Selection {
 
 function listPath(cwd:string) {
   const directory = join(capsuleHome(),'recent');
-  const terminal = process.env.TERM_SESSION_ID ?? process.env.WT_SESSION ?? process.env.TMUX_PANE ?? process.env.SSH_TTY ?? '';
+  const terminal = process.env.TERM_SESSION_ID || process.env.WT_SESSION || process.env.TMUX_PANE || process.env.SSH_TTY ||
+    (process.stdin.isTTY?'tty-'+fstatSync(0).rdev:'');
   const key = createHash('sha256').update(JSON.stringify([cwd,terminal])).digest('hex');
   return {directory, file:join(directory,key + '.json')};
 }
@@ -40,6 +41,15 @@ export function rememberCliRecent(rows:DiscoveredSession[],cwd=process.cwd()) {
   } finally { rmSync(tmp,{force:true}); }
 }
 
+// Watch mode follows new generations of this exact session. One-shot
+// selection also checks the frozen source generation and its ancestors.
+export async function refreshCliSelection(row:Pick<Selection,'workspace'|'harness'|'id'|'session'>) {
+  const ready=(await discoverSessions(row.workspace,{harness:row.harness})).find(
+    candidate=>candidate.session===row.session && candidate.id===row.id && candidate.workspace===row.workspace);
+  if(!ready)throw new Error('This conversation is no longer available. Run cap sessions again.');
+  return ready;
+}
+
 export async function cliRecentSelection(number:number,cwd=process.cwd()){
   let selections:(Selection|null)[];
   try {selections=JSON.parse(readFileSync(listPath(cwd).file,'utf8'));}
@@ -47,9 +57,7 @@ export async function cliRecentSelection(number:number,cwd=process.cwd()){
   const row=selections[number-1];
   if(row===null)throw new Error('This session was skipped. Run cap sessions to see why.');
   if(!row)throw new Error('Choose a number shown by cap sessions or cap recent.');
-  const ready=(await discoverSessions(row.workspace,{harness:row.harness})).find(
-    candidate=>candidate.session===row.session && candidate.id===row.id && candidate.workspace===row.workspace);
-  if(!ready)throw new Error('This conversation is no longer available. Run cap sessions again.');
+  const ready=await refreshCliSelection(row);
   assertStamp(ready.session,row.fingerprint);
   const ancestors=freezeSessionSelection(ready).files.slice(1);
   if(JSON.stringify(ancestors)!==JSON.stringify(row.ancestors??[]))
