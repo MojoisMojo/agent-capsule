@@ -21,7 +21,7 @@ export const claudeAdapter:HarnessAdapter<'claude'>={
     const native=header.agentGoClaude;
     if(!native || typeof native!=='object' || Array.isArray(native) || typeof native.cwd!=='string' || realpathSync(native.cwd)!==realpathSync(workspace))
       throw new Error('Claude transcript cwd must match the captured workspace');
-    const {hiddenTextBlocks,summaryTextBlocks,...metadata}=native;
+    const {terminalTextBlocks,hiddenTextBlocks,summaryTextBlocks,...metadata}=native;
     return {agentGoClaude:metadata};
   },
   files:home=>claudeTranscripts(join(home,'projects')),

@@ -478,3 +478,18 @@ test('Claude metadata, nested working directories and a completed local command 
     }
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('Claude local controls stay archived, including legacy images with incomplete display coordinates',()=>{
+  const caveat='<local-command-caveat>Local only</local-command-caveat>';
+  const command='<command-name>/model</command-name>';
+  const output='<local-command-stdout>chosen</local-command-stdout>';
+  const terminal='<bash-stdout>\x1b[31mhello\x1b[0m</bash-stdout>';
+  const texts=[caveat,command,output,terminal,command,'Actual question'];
+  const archive=texts.map((text,i)=>({type:'user',uuid:String(i),parentUuid:i?String(i-1):null,
+    isMeta:i===0,rowSource:i===0?'harness':i<4?'local':'human',message:{role:'user',content:text}}));
+  const wire=()=>[{role:'user',content:texts.map(text=>({type:'text',text:text+'\n'}))}];
+  const display=claudeVisibility(()=>archive,wire,{agentGoClaude:{hiddenTextBlocks:[],summaryTextBlocks:[]}});
+  expect([...display(wire())]).toEqual([{role:'user',content:['<bash-stdout>hello</bash-stdout>',command,'Actual question']
+    .map(text=>({type:'text',text:text+'\n'}))}]);
+  expect(archive[3].message.content).toBe(terminal);
+});

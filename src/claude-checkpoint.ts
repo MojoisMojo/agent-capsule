@@ -1,3 +1,4 @@
+import {stripVTControlCharacters} from 'node:util';
 import {closeSync,mkdtempSync,openSync,rmSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
@@ -266,12 +267,17 @@ export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string
 // Claude's request archive can flatten adjacent transcript rows into one user
 // message. isMeta belongs to the transcript row and is absent from the HTTP
 // body. Keep a sparse coordinate mask beside the unmodified prompt view.
-type ClaudeCoordinates = {hiddenTextBlocks:number[][];summaryTextBlocks:number[][]};
-const emptyCoordinates=():ClaudeCoordinates=>({hiddenTextBlocks:[],summaryTextBlocks:[]});
-type Visibility='summary'|'hidden'|'human';
+type ClaudeCoordinates = {terminalTextBlocks:number[][];hiddenTextBlocks:number[][];summaryTextBlocks:number[][]};
+const emptyCoordinates=():ClaudeCoordinates=>({terminalTextBlocks:[],hiddenTextBlocks:[],summaryTextBlocks:[]});
+type Visibility='terminal'|'summary'|'hidden'|'human';
 
 function visibility(row:RecordValue):Visibility {
   if(row.isCompactSummary===true || (row.isMeta===true && row.capsuleCompactionContext===true))return 'summary';
+  if(row.rowSource==='local' && record(row.message)){
+    const text=row.message.content;
+    if(typeof text==='string' && /^<bash-(input|stdout|stderr)>/.test(text))return 'terminal';
+    if(typeof text==='string' && /^<(command-name|local-command-stdout|local-command-stderr)>/.test(text))return 'hidden';
+  }
   return row.isMeta===true?'hidden':'human';
 }
 type ClaudePath = () => Iterable<RecordValue>;
@@ -296,7 +302,8 @@ function* textBlocks(content:Json):Generator<[number,string]> {
 }
 
 function textCoordinates(path:ClaudePath,messages:ClaudePath):ClaudeCoordinates {
-  const key=(text:string)=>createHash('sha256').update(text).digest('hex');
+  // Claude's request serializer can append a line break to each merged block.
+  const key=(text:string)=>createHash('sha256').update(text.replace(/\r?\n$/,'')).digest('hex');
   const candidates=new Map<string,{history:Visibility[];positions:[number,number][]}>();
   for(const row of path())if(visibility(row)!=='human' && record(row.message))
     for(const [,text] of textBlocks(row.message.content))candidates.set(key(text),{history:[],positions:[]});
@@ -309,7 +316,7 @@ function textCoordinates(path:ClaudePath,messages:ClaudePath):ClaudeCoordinates 
       for(const [block,text] of textBlocks(message.content))candidates.get(key(text))?.positions.push([index,block]);
     index++;
   }
-  const hidden=new Map<number,number[]>(),summary=new Map<number,number[]>();
+  const terminal=new Map<number,number[]>(),hidden=new Map<number,number[]>(),summary=new Map<number,number[]>();
   for(const {history,positions} of candidates.values()){
     // A provider may omit entries. An exact occurrence count aligns duplicate
     // text in branch order; otherwise preserve any possible human utterance.
@@ -318,7 +325,7 @@ function textCoordinates(path:ClaudePath,messages:ClaudePath):ClaudeCoordinates 
     for(const [i,[row,block]] of positions.entries()){
       const kind=history[aligned?i:0];
       if(kind==='human')continue;
-      const table=kind==='summary'?summary:hidden;
+      const table=kind==='terminal'?terminal:kind==='summary'?summary:hidden;
       const fields=table.get(row)??[];
       fields.push(block);
       table.set(row,fields);
@@ -326,7 +333,7 @@ function textCoordinates(path:ClaudePath,messages:ClaudePath):ClaudeCoordinates 
   }
   const pack=(map:Map<number,number[]>)=>[...map].sort((a,b)=>a[0]-b[0])
     .map(([row,blocks])=>[row,...blocks.sort((a,b)=>a-b)]);
-  return {hiddenTextBlocks:pack(hidden),summaryTextBlocks:pack(summary)};
+  return {terminalTextBlocks:pack(terminal),hiddenTextBlocks:pack(hidden),summaryTextBlocks:pack(summary)};
 }
 
 // Legacy images already preserve the native transcript. Rebuild the disclosure
@@ -344,7 +351,7 @@ function legacyHiddenBlocks(native:ClaudePath,messages:ClaudePath,sourceLeaf?:st
       // Only the ancestry links and the text fields used for attribution are needed.
       const isUser=row.type==='user'&&record(row.message);
       if(isUser && visibility(row)!=='human')hasMeta=true;
-      const body= isUser ? {type:'user',isMeta:row.isMeta,isCompactSummary:row.isCompactSummary,capsuleCompactionContext:row.capsuleCompactionContext,message:{content:[...textBlocks((row.message as RecordValue).content)]
+      const body= isUser ? {type:'user',rowSource:row.rowSource,isMeta:row.isMeta,isCompactSummary:row.isCompactSummary,capsuleCompactionContext:row.capsuleCompactionContext,message:{content:typeof (row.message as RecordValue).content==='string'?(row.message as RecordValue).content:[...textBlocks((row.message as RecordValue).content)]
         .map(([,text])=>({type:'text',text}))}} : {type:row.type};
       put.run(row.uuid,row.parentUuid,JSON.stringify(body));
       if(row.type==='user'||row.type==='assistant')leaf=row.uuid;
@@ -355,7 +362,7 @@ function legacyHiddenBlocks(native:ClaudePath,messages:ClaudePath,sourceLeaf?:st
 
 export function claudeVisibility(native:ClaudePath,messages:ClaudePath,header:RecordValue):(rows:Iterable<RecordValue>)=>Generator<RecordValue> {
   const meta=header.agentGoClaude;
-  const known=record(meta) && meta.hiddenTextBlocks!==undefined ? meta :
+  const known=record(meta) && meta.terminalTextBlocks!==undefined && meta.hiddenTextBlocks!==undefined ? meta :
     legacyHiddenBlocks(native,messages,record(meta)&&typeof meta.sourceLeaf==='string'?meta.sourceLeaf:undefined);
   const mask=new Map<number,Map<number,Visibility>>();
   function mark(rows:Json,kind:Visibility){
@@ -370,6 +377,7 @@ export function claudeVisibility(native:ClaudePath,messages:ClaudePath,header:Re
       mask.set(row,fields);
     }
   }
+  mark(known.terminalTextBlocks,'terminal');
   mark(known.hiddenTextBlocks,'hidden');
   mark(known.summaryTextBlocks??[],'summary');
   return function*(source){
@@ -386,10 +394,12 @@ export function claudeVisibility(native:ClaudePath,messages:ClaudePath,header:Re
         content=[];
       }
       for(const [block,part] of parts.entries()){
-        const next=fields.get(block)??'human';
+        const mode=fields.get(block);
+        const next=mode==='terminal'?'human':mode??'human';
         if(next==='hidden')continue;
         if(next!==kind){yield* flush();kind=next;}
-        content.push(part);
+        content.push(mode==='terminal' && record(part) && typeof part.text==='string'
+          ? {...part,text:stripVTControlCharacters(part.text)} : part);
       }
       yield* flush();
     }
