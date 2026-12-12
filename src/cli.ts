@@ -171,10 +171,10 @@ try {
     let candidates:DiscoveredSession[];
     let scanLimited=false;
     if(all){
-      candidates=await recentSessions(undefined,scanCap,harnessFilter?{harness:harnessFilter}:undefined);
+      candidates=await recentSessions(undefined,scanCap,harnessFilter?{harness:harnessFilter}:undefined,{includeSkipped:true});
       scanLimited=candidates.length===scanCap;
     }else{
-      const batches=await Promise.all(targets.map(workspace=>recentSessions(undefined,scanCap,scope(workspace))));
+      const batches=await Promise.all(targets.map(workspace=>recentSessions(undefined,scanCap,scope(workspace),{includeSkipped:true})));
       scanLimited=batches.some(batch=>batch.length===scanCap);
       const seen=new Set<string>();
       candidates=batches.flat().filter(row=>{
@@ -191,7 +191,7 @@ try {
     const truncated=rows.length>shown.length||scanLimited;
     const multiProject=all||targets.length>1;
     if(values.json)console.log(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total:rows.length,truncated,scanLimited,
-      sessions:shown.map((row,index)=>({...row,index:index+1,status:'ready'}))},null,2));
+      sessions:shown.map((row,index)=>({...row,index:index+1,status:row.skipped?'skipped':'ready'}))},null,2));
     else console.log(sessionsText(shown,{all:multiProject,total:rows.length,truncated,scanLimited}));
     process.exit(0);
   }
@@ -312,11 +312,12 @@ try {
   const resolveSession = async (selectorArg?: string): Promise<DiscoveredSession> => {
     if (selectorArg !== undefined && /^[1-9]\d*$/.test(selectorArg)) return cliRecentSelection(Number(selectorArg));
     const workspace = project();
-    const rows = (await discoverSessions(workspace, {harness: harness('harness'), includeSkipped: false}))
+    const rows = (await discoverSessions(workspace, {harness: harness('harness'), includeSkipped: true}))
       .filter(isMainSession);
     if (selectorArg === undefined) return selectDiscovered(rows, false);
     const matches = rows.filter(row => row.id.startsWith(selectorArg));
     if (matches.length !== 1) throw new Error(matches.length ? 'Ambiguous session ID prefix' : 'No session matches selection');
+    if(matches[0].skipped)throw new Error('Session skipped: '+matches[0].skipped);
     return matches[0];
   };
   const optionsFor = (selected: DiscoveredSession, ref?: string): SaveOptions => {

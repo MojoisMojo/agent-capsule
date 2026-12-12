@@ -9,7 +9,7 @@ function object(value:Json):value is RecordValue {return !!value && typeof value
 // first real Claude continuation creates its own native request and billing metadata.
 export function* claudeFromView(messages:Iterable<RecordValue>,cwd:string,sessionId:string,changes:string[]):Generator<RecordValue> {
   let parentUuid:string|null=null;
-  let index=0,title='';
+  let index=0,title='',hasSummary=false;
   const pending=new Set<string>();
   for (const input of messages) {
     const id=createHash('sha256').update(sessionId+'/import/'+index++).digest('hex');
@@ -39,6 +39,7 @@ export function* claudeFromView(messages:Iterable<RecordValue>,cwd:string,sessio
     const message:RecordValue=role==='assistant' ? {id:uuid,type:'message',role,content,model:'capsule-import',
       stop_reason:content.some(b=>b.type==='tool_use')?'tool_use':'end_turn',stop_sequence:null,usage:{input_tokens:0,output_tokens:0}} : {role,content};
     const summary=input.role==='user' && input.capsuleCompactionContext===true;
+    if(summary)hasSummary=true;
     if(!summary && !title && input.role==='user' && (title=sessionTitle(input.content)))
       yield {type:'custom-title',customTitle:title,sessionId};
     yield {type:role,...(summary ? {isMeta:true,capsuleCompactionContext:true} : input.role==='system' ? {isMeta:true} : {}),uuid,parentUuid,sessionId,cwd,version:verifiedVersions.claude,isSidechain:false,userType:'external',
@@ -46,6 +47,8 @@ export function* claudeFromView(messages:Iterable<RecordValue>,cwd:string,sessio
     parentUuid=uuid;
   }
   if (pending.size) throw new Error('Claude import ended with unresolved tool calls');
+  // Claude's picker requires a title when no human utterance survived compaction.
+  if(hasSummary && !title)yield {type:'custom-title',customTitle:'Imported context',sessionId};
   changes.push('Rendered source history as Claude transcript rows with paired native tool blocks and fresh message identities.');
 }
 

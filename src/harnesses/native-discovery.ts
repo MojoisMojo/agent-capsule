@@ -10,6 +10,7 @@ import { createZstdDecompress } from '../zstd.ts';
 import {ClaudeTranscript} from '../claude-checkpoint.ts';
 import {claudeProjectDirectory} from '../claude-transcript.ts';
 import {canonical} from '../store.ts';
+import {scrubJson} from '../paths.ts';
 import {humanPreview} from '../desktop-text.ts';
 import { CodexTurnCheckpoint, codexProjectionRows, codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow } from '../codex-rollout.ts';
 import {codexLineageProjectionRows,resolveCodexLineage} from '../codex-lineage.ts';
@@ -109,6 +110,7 @@ function piCompletion(path: string, candidate:DiscoveredSession): number | undef
   for (const row of reverseNativeRows(path)) {
     if (!row || typeof row.id !== 'string') return;
     if (ancestor !== undefined && row.id !== ancestor) continue;
+    if(row.type==='custom_message' && row.customType==='capsule.compaction-summary')candidate.hasCompactionContext=true;
     if(row.type==='message' && row.message?.role==='user'){
       const title:{firstMessage?:string;lastMessage?:string}={};human(title,row.message.content);
       if(title.firstMessage){candidate.lastMessage??=title.firstMessage;candidate.firstMessage=title.firstMessage;}
@@ -210,7 +212,12 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
       let invalid:Error|undefined;
       for (const row of rowsFromFile(session)) {
         if(!entry && !row.isSidechain && row.uuid && row.cwd && !match(row.cwd,row.sessionId,row.version))return;
-        try{transcript.observe(row);}catch(error){
+        try{
+          transcript.observe(row);
+          // A delimiter split across strings cannot safely be redacted. Check
+          // suspect records with the same per-field sanitizer used by save.
+          if(!invalid && JSON.stringify(row).toLowerCase().includes('-----begin '))scrubJson(row);
+        }catch(error){
           if(!includeSkipped)throw error;
           invalid??=error as Error;
         }
@@ -218,7 +225,10 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
         if(row.type==='custom-title')customTitle=excerpt(row.customTitle);
         if(!entry || row.isSidechain)continue;
         if(customTitle||title)entry.title=customTitle||title;
-        if(row.type==='user' && !row.isMeta && !row.isCompactSummary && row.rowSource!=='local')human(entry,row.message?.content);
+        if(row.type==='user' && (row.isCompactSummary===true || row.capsuleCompactionContext===true))entry.hasCompactionContext=true;
+        const localCommand=row.rowSource==='local' && typeof row.message?.content==='string' &&
+          /^<(?:command-name|local-command-stdout|bash-input|bash-stdout)>/.test(row.message.content);
+        if(row.type==='user' && !row.isMeta && !row.isCompactSummary && !localCommand)human(entry,row.message?.content);
       }
       if(!entry)return;
       if(basename(dirname(session))!==claudeProjectDirectory(entry.nativeCwd) || basename(session)!==entry.id+'.jsonl')
@@ -290,6 +300,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
           if (row.type === 'response_item') {
             projectCodexItem(p,pending,()=>{if(!covered)checkpoint.response();},covered);
             if(p.type==='message' && p.role==='user' && p.capsuleCompactionContext!==true)human(fallback,p.content);
+            if(p.type==='message' && p.role==='user' && p.capsuleCompactionContext===true)candidate.hasCompactionContext=true;
           }
           if(row.type==='compacted' && !covered){
             pending.clear();

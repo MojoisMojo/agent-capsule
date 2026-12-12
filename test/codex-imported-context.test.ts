@@ -7,6 +7,8 @@ import {codexFromView,codexId,codexRecord,codexTeachingMessages,CodexTurnCheckpo
 import {save,load} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {getHarnessAdapter} from '../src/harnesses/registry.ts';
+import {isMainSession} from '../src/cli-sessions.ts';
+import {claudeProjectDirectory} from '../src/claude-transcript.ts';
 import {convertSessionRows} from '../src/convert-stream.ts';
 import {writeJsonRows} from '../src/session-io.ts';
 import {validateDistributionGraph} from '../src/distribution.ts';
@@ -72,6 +74,26 @@ test('desktop summary-only imports supply a marked display copy without changing
   ]);
   expect(payloads(rows,'event_msg').filter(event=>['task_started','task_complete'].includes(String(event.type)))).toEqual([]);
   expect([...codexTeachingMessages(rows)]).toEqual([]);
+});
+
+test('summary-only handoffs stay selectable without turning the summary into a human prompt',async()=>{
+  const f=fixture(),id=codexId('summary-only-import');
+  for(const target of ['pi','claude','codex'] as const){
+    const dir=join(f.root,target,claudeProjectDirectory(f.project));
+    mkdirSync(dir,{recursive:true});
+    const path=join(dir,id+'.jsonl');
+    const rows=target==='codex'?f.rows:[...convertSessionRows({},messages(),{},target,f.project,id,[],{sourceHarness:'dsh'})];
+    writeJsonRows(path,rows);
+    const candidate=await getHarnessAdapter(target).discover(path,f.project,new Set([f.project]),true);
+    expect(candidate?.skipped).toBeUndefined();
+    expect(candidate?.firstMessage).toBeUndefined();
+    expect(candidate?.hasCompactionContext).toBe(true);
+    expect(isMainSession(candidate!)).toBe(true);
+    if(target==='claude'){
+      expect(rows.filter(row=>row.type==='custom-title')).toHaveLength(1);
+      expect(rows.filter(row=>row.type==='user'&&!row.isMeta)).toHaveLength(0);
+    }
+  }
 });
 
 test('ordinary submitted turns and isolated conversions keep their existing native presentation',()=>{

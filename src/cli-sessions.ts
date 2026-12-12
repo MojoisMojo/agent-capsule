@@ -3,16 +3,16 @@ import type {DiscoveredSession} from './session-discovery.ts';
 
 export interface SessionFilter {grep?: string}
 
-/** A completed, non-empty conversation that belongs to the user, not a helper. */
+/** Main conversations remain visible even if the current checkpoint is blocked. */
 export function isMainSession(row: DiscoveredSession): boolean {
-  return !row.skipped && !row.kind && Boolean(row.firstMessage);
+  return !row.kind && Boolean(row.firstMessage || row.title || row.hasCompactionContext);
 }
 
 export function filterSessions(rows: DiscoveredSession[], filter: SessionFilter, includeInternal = false): DiscoveredSession[] {
   const grep = filter.grep?.toLowerCase();
   const matched = rows.filter(row => {
     if (grep !== undefined) {
-      const haystack = [row.firstMessage, row.lastMessage, row.id, basename(row.workspace), row.workspace, row.harness]
+      const haystack = [row.title, row.firstMessage, row.lastMessage, row.id, basename(row.workspace), row.workspace, row.harness]
         .filter(Boolean).join(' ').toLowerCase();
       if (!haystack.includes(grep)) return false;
     }
@@ -30,7 +30,7 @@ export function ageText(ms: number): string {
 }
 
 function title(row: DiscoveredSession): string {
-  const text = (row.title ?? row.firstMessage ?? '').replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu, ' ').trim();
+  const text = (row.title ?? row.firstMessage ?? (row.hasCompactionContext?'Imported context':'')).replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu, ' ').trim();
   const points = Array.from(text);
   return points.length > 64 ? points.slice(0, 63).join('') + '…' : text || '—';
 }
@@ -56,6 +56,7 @@ export function sessionsText(rows: DiscoveredSession[], options: SessionListOpti
       ageText(row.updatedAtMs ?? row.completedAtMs).padEnd(10),
       basename(row.workspace).slice(0, 14).padEnd(15),
       title(row),
+      row.skipped?'  skipped ('+row.skipped.replace(/[\p{Cc}\p{Cf}]/gu,' ')+')':'',
     ].join('')),
   ];
   if (options.truncated) {

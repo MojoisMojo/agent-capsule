@@ -81,6 +81,25 @@ function writeSession(state: string, name: string, rows: string, ageMs: number):
   return path;
 }
 
+test('sessions keeps blocked conversations visible without shifting a later selection',()=>{
+  const f=fixture();
+  try{
+    const ready=writeSession(f.state,'rollout-valid.jsonl',codexRows({
+      id:'11111111-1111-4111-8111-111111111111',cwd:f.project,user:'Ready session',
+    }),5000);
+    const id='33333333-3333-4333-8333-333333333333';
+    const broken=codexRows({id,cwd:f.project,user:'Incomplete session'});
+    writeSession(f.state,'rollout-broken.jsonl',broken+'{invalid\n',1000);
+    const list=output(f.env,f.project,'sessions','--json');
+    expect(list.sessions.map((s:{status:string})=>s.status)).toEqual(['skipped','ready']);
+    expect(list.sessions[0]).toMatchObject({id,index:1,skipped:'malformed JSON record'});
+    expect(invoke(f.env,f.project,'sessions').stdout).toContain('skipped (malformed JSON record)');
+    expect(invoke(f.env,f.project,'save','1','blocked').status).toBe(1);
+    expect(invoke(f.env,f.project,'save',id,'blocked').stderr).toContain('malformed JSON record');
+    expect(output(f.env,f.project,'save','2','valid','--workspace-mode','none','--json').source.session).toBe(ready);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});
+
 test('sessions defaults to current-project main sessions and filters helper or empty conversations', () => {
   const f = fixture();
   try {

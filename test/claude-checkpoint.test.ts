@@ -422,6 +422,7 @@ test('Claude metadata, nested working directories and a completed local command 
     mkdirSync(workspace);mkdirSync(bucket,{recursive:true});
     const session=join(bucket,uid+'.jsonl'),rows=checkpoint(workspace),last=rows.at(-1)!;
     const timestamp=last.timestamp,messageId=rows[1].uuid,promptId=randomUUID();
+    rows[1].rowSource='local';
     last.cwd=join(workspace,'former-checkout');
     const meta:RecordValue[]=[
       {type:'file-history-snapshot',messageId,snapshot:{messageId,timestamp,trackedFileBackups:{}},isSnapshotUpdate:false},
@@ -453,6 +454,8 @@ test('Claude metadata, nested working directories and a completed local command 
     put(good);
     const [found]=await list();
     expect(found).toMatchObject({id:uid,workspace,title:'Checkpoint'});
+    expect(found.firstMessage).toStartWith('Read ');
+    expect(found.lastMessage).toBe(found.firstMessage);
     expect(found.skipped).toBeUndefined();
     const saved=save(store,opts);
     const native=load(store,'work',join(root,'native'),'claude');
@@ -461,6 +464,10 @@ test('Claude metadata, nested working directories and a completed local command 
     const target=load(store,'work',join(root,'foreign'),'codex');
     expect([...rowsFromFile(join(target.directory,'source-native.jsonl'))]).toEqual(good);
     expect(readFileSync(target.session,'utf8')).not.toContain('local-command-stdout');
+    const marker=['-----BEGIN','PRIVATE KEY-----'].join(' ');
+    put([...good,{type:'last-prompt',sessionId:uid,lastPrompt:marker}]);
+    expect((await list())[0].skipped).toContain('Unterminated private key');
+    expect(()=>save(store,opts)).toThrow('Unterminated private key');
     for(const bad of [good.slice(0,-1),[...good,{...local('unanswered'),rowSource:'human'}],
       [...good.slice(0,-1),{...tail.at(-1)!,promptId:randomUUID()}],
       [{...meta[2],message:{role:'user'}},...good],[{...meta[0],parentUuid:randomUUID()},...good],

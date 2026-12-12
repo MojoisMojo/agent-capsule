@@ -19,6 +19,8 @@ export interface DiscoveredSession {
   title?: string;
   firstMessage?: string;
   lastMessage?: string;
+  /** An imported summary is useful context, never a submitted user prompt. */
+  hasCompactionContext?: boolean;
   skipped?: string;
   updatedAtMs?: number;
   association?: 'cwd' | 'worktree' | 'runtime_workspace_roots';

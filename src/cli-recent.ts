@@ -24,7 +24,8 @@ function listPath(cwd:string) {
 // Persist only identifiers needed to resolve the exact list printed by this
 // terminal. The sealed session content and title stay in the host's profile.
 export function rememberCliRecent(rows:DiscoveredSession[],cwd=process.cwd()) {
-  const selections:Selection[]=rows.map(row=>{
+  const selections:(Selection|null)[]=rows.map(row=>{
+    if(row.skipped)return null;
     const {id,harness,workspace,session}=row;
     assertSessionUnchanged(row);
     const [source,...ancestors]=freezeSessionSelection(row).files;
@@ -40,10 +41,11 @@ export function rememberCliRecent(rows:DiscoveredSession[],cwd=process.cwd()) {
 }
 
 export async function cliRecentSelection(number:number,cwd=process.cwd()){
-  let selections:Selection[];
+  let selections:(Selection|null)[];
   try {selections=JSON.parse(readFileSync(listPath(cwd).file,'utf8'));}
   catch {throw new Error('Run cap recent in this directory first.');}
   const row=selections[number-1];
+  if(row===null)throw new Error('This session was skipped. Run cap sessions to see why.');
   if(!row)throw new Error('Choose a number shown by cap recent.');
   const ready=(await discoverSessions(row.workspace,{harness:row.harness})).find(
     candidate=>candidate.session===row.session && candidate.id===row.id);
