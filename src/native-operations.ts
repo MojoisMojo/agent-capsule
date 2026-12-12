@@ -7,8 +7,7 @@ import {fork, load, type LoadOptions} from './image.ts';
 import {recentSessions, type DiscoveredSession} from './session-discovery.ts';
 import {Store,sync} from './store.ts';
 import {createBundle,unbundle} from './bundle.ts';
-import {pullRegistry,pushRegistry} from './registry.ts';
-import {pullSSH,syncSSH} from './ssh.ts';
+import {transferImage} from './image-transfer.ts';
 import {grab,exportChat} from './chat-pull.ts';
 import {querySessions,sessionsText} from './cli-sessions.ts';
 import {imagesText,listStoredImages} from './cli-images.ts';
@@ -103,24 +102,15 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     },
     import:(root:string,input:string,ref?:string,expected?:string|null)=>
       unbundle(new Store(root),input,{ref,expected,autoRef:true}),
-    push:(root:string,image:string,target:string,ref?:string,isPublic?:boolean,denyTerms?:string)=>{
-      const store=new Store(root);
-      if(/^https?:\/\//.test(target))return pushRegistry(store,image,target,ref??(/^[a-f0-9]{64}$/.test(image)?'latest':image),
-        {public:isPublic,denyTerms:denyTerms?readDenyTerms(denyTerms):undefined,token:process.env.CAPSULE_REGISTRY_TOKEN??process.env.AGENT_GO_REGISTRY_TOKEN});
-      if(target.startsWith('ssh://'))return syncSSH(store,target,image,{ref});
-      return sync(store,new Store(target),image,ref??(/^[a-f0-9]{64}$/.test(image)?undefined:image));
-    },
-    pull:(root:string,image:string,source:string,ref?:string)=>{
-      const store=new Store(root);
-      if(/^https?:\/\//.test(source))return pullRegistry(store,image,source,ref??(/^[a-f0-9]{64}$/.test(image)?'latest':image),
-        {token:process.env.CAPSULE_REGISTRY_TOKEN??process.env.AGENT_GO_REGISTRY_TOKEN});
-      if(source.startsWith('ssh://'))return pullSSH(store,source,image,{ref});
-      return sync(new Store(source),store,image,ref??(/^[a-f0-9]{64}$/.test(image)?undefined:image));
-    },
+    transfer:(root:string,direction:'push'|'pull',image:string,address:string,
+      options:{ref?:string;expected?:string|null;public?:boolean;denyTerms?:string})=>
+      transferImage(new Store(root),direction,image,address,{...options,denyTerms:options.denyTerms?readDenyTerms(options.denyTerms):undefined}),
     workflow:(root:string,command:string,args:string[],values:Parameters<typeof runWorkflowCommand>[3],save:Parameters<typeof runWorkflowCommand>[4],cwd:string)=>
       runWorkflowCommand(new Store(root),command,args,values,save,value=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value)),
-    fork:(root:string,image:string,ref?:string)=>{
-      const store=new Store(root),branch=fork(store,image);
+    fork:(root:string,image:string,ref?:string,exclusive=false)=>{
+      const store=new Store(root);
+      if(!exclusive)return fork(store,image,ref);
+      const branch=fork(store,image);
       if(ref)store.publish(ref,branch.image,null);
       return branch;
     },

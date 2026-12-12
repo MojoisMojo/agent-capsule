@@ -30,7 +30,8 @@ import { existsSync, statSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
 import { createBundle, unbundle } from './bundle.ts';
-import { serveRegistry, pushRegistry, pullRegistry } from './registry.ts';
+import {transferImage} from './image-transfer.ts';
+import { serveRegistry, pullRegistry } from './registry.ts';
 import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
 import { save, load, fork, type SaveOptions } from './image.ts';
@@ -348,44 +349,15 @@ try {
       result = server.counters;
       break;
     }
-    case 'push': {
-      const target=required('to');
-      if(/^https?:\/\//.test(target)){
-        result=await pushRegistry(store,image(),target,distributionRef(),{token,expected,...shareOptions});
-        break;
-      }
-      if(shareOptions.public||shareOptions.denyTerms)throw new Error('--public and --deny-terms apply to HTTP registry pushes');
-      const ref=optional('ref') ?? (/^[a-f0-9]{64}$/.test(image())?undefined:image());
-      if(target.startsWith('ssh://')){
-        result=await syncSSH(store,target,image(),{ref,expected});
-        break;
-      }
-      if(expected!==undefined&&ref===undefined)throw new Error('--expected requires --ref');
-      if(!/[\\/]/.test(target)&&target!=='.'&&target!=='..')
-        throw new Error('Unknown destination client or path. Choose '+restorableHarnesses.join(', ')+', or use an explicit local path such as ./store.');
-      const destination=new Store(resolve(target));
-      if(expected!==undefined&&destination.readRef(ref!)!==expected)throw new Error('Ref changed concurrently');
-      result=sync(store,destination,image(),ref);
+    case 'push':
+    case 'pull': {
+      const address=required(command==='push'?'to':'from');
+      result=await transferImage(store,command,image(),address,{ref:optional('ref'),expected,...shareOptions});
       break;
     }
     case 'hub': {
       if(argument!=='build') throw new Error('Use hub build [REF ...] --out DIRECTORY');
       result = await buildHub(store,required('out'),positionals.slice(2),shareOptions.denyTerms);
-      break;
-    }
-    case 'pull': {
-      const source=required('from');
-      const ref=optional('ref') ?? (/^[a-f0-9]{64}$/.test(image())?undefined:image());
-      if(/^https?:\/\//.test(source)){
-        result=await pullRegistry(store,image(),source,distributionRef(),{token,expected});
-      }else if(source.startsWith('ssh://')){
-        result=await pullSSH(store,source,image(),{ref,expected});
-      }else{
-        if(expected!==undefined&&ref===undefined)throw new Error('--expected requires --ref');
-        const from=new Store(resolve(source));
-        if(expected!==undefined&&store.readRef(ref!)!==expected)throw new Error('Ref changed concurrently');
-        result=sync(from,store,image(),ref);
-      }
       break;
     }
     case 'clone': {

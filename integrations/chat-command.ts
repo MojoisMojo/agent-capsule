@@ -11,7 +11,7 @@ import type {RegisterDsh} from '../src/desktop-restore.ts';
 import {isHarness,requireReceiver,type Harness} from '../src/harnesses/catalog.ts';
 import type {CaptureRecords,load} from '../src/image.ts';
 import {resolveWorkspace} from '../src/session-discovery.ts';
-import {Store} from '../src/store.ts';
+import {assertHash,Store} from '../src/store.ts';
 import {hostIO,hostRequest,skippedLinks,withHostCapture} from './host-io.ts';
 import {workflowFlags,workflowSettings} from './workflow.ts';
 
@@ -68,12 +68,12 @@ function words(input: string): string[] {
 function parse(text:string){
   const {positionals:[raw='recent',...args],values}=parseArgs({args:words(text),allowPositionals:true,options:{
     ...workflowFlags,store:{type:'string'},resources:{type:'string'},target:{type:'string'},to:{type:'string'},
-    from:{type:'string'},host:{type:'string'},image:{type:'string'},harness:{type:'string'},ref:{type:'string'},
+    from:{type:'string'},host:{type:'string'},image:{type:'string'},harness:{type:'string'},ref:{type:'string'},expected:{type:'string'},
     workspace:{type:'string',multiple:true},grep:{type:'string'},limit:{type:'string',short:'n'},all:{type:'boolean',short:'a'},
     'include-internal':{type:'boolean'},'estimate-cas':{type:'boolean'},'large-file-bytes':{type:'string'},
     'no-tool-rewrite':{type:'boolean'},'target-tools':{type:'string'},'isolated-state':{type:'boolean'},
     here:{type:'boolean'},'in-place':{type:'boolean'},output:{type:'string',short:'o'},out:{type:'string'},
-    base:{type:'string'},public:{type:'boolean'},input:{type:'string'},
+    base:{type:'string'},public:{type:'boolean'},input:{type:'string',short:'i'},
   }});
   const verb=commandVerb(raw);
   const legacyTransfer=verb==='migrate'&&args.length===3;
@@ -81,7 +81,7 @@ function parse(text:string){
   const allowed:Record<string,string[]>={
     resources:['plan','save','fork','move'],target:['load','move','migrate'],to:['load','move','migrate','push','sync'],
     from:['move','pull','sync'],host:['move'],image:['move'],harness:['sessions','save','move'],workspace:['sessions','save','move','plan'],
-    ref:['save','import','move','push','pull','load','distill'],input:['import'],public:['export','save','push','distill'],
+    expected:['push','pull','import'],ref:['save','import','move','push','pull','load','distill','fork'],input:['import'],public:['export','save','push','distill'],
     ...Object.fromEntries(['all','grep','limit','include-internal'].map(key=>[key,['sessions']])),
     ...Object.fromEntries(['estimate-cas','large-file-bytes'].map(key=>[key,['plan']])),
     ...Object.fromEntries(['output','out','base'].map(key=>[key,['save','export','distill']])),
@@ -116,6 +116,8 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   const output=values.output??values.out;
   const denyTerms=values['deny-terms']?path(values['deny-terms']):undefined;
   const archive=output?{output:path(output),base:values.base,public:values.public,denyTerms}:undefined;
+  const expected=values.expected==='absent'?null:values.expected;
+  if(typeof expected==='string')assertHash(expected);
   const capture={...settings.save,resources,ref:values.ref};
   const withSource=async<T>(selector:string|undefined,run:(source:ChatSource,verify?:()=>void)=>Promise<T>)=>{
     if(selector!==undefined){
@@ -156,7 +158,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
       const input=values.input??args[0];
       if(values.input&&args[0]&&path(args[0])!==path(input))throw new Error('Conflicting import inputs');
       if(values.ref&&args[1]&&values.ref!==args[1])throw new Error('Conflicting import names');
-      const result=await hostRequest('import',[root,path(input),values.ref??args[1]]);
+      const result=await hostRequest('import',[root,path(input),values.ref??args[1],expected]);
       return 'Imported '+input+'\nImage '+result.image.slice(0,12)+'\nRef '+result.ref;
     }
     case 'export':{
@@ -207,10 +209,16 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
         const copied=await hostRequest('sync',[root,address,image,ref]);
         return 'Synced '+copied.image+'\n'+copied.transferredObjects+' objects, '+copied.transferredBytes+' bytes\nTarget store '+address;
       }
-      const result=action==='push'?await hostRequest('push',[root,image,address,ref,values.public,denyTerms]):
-        await hostRequest('pull',[root,image,address,ref]);
+      const result=await hostRequest('transfer',[root,action==='push'?'push':'pull',image,address,
+        {ref,expected,public:values.public,denyTerms}]);
       return (action==='push'?'Pushed ':'Pulled ')+image+'\nImage '+result.image+'\n'+address;
     }
+  }
+  if(action==='fork'&&args.length===1){
+    if(resources||values['include-ephemeral']||values['strict-symlinks']||values['verify-all']||values['no-stat-cache'])
+      throw new Error('Capture options require a live chat fork into a new directory');
+    const branch=await hostRequest('fork',[root,args[0],values.ref]);
+    return 'Forked '+args[0]+'\nImage '+branch.image+(values.ref?'\nRef '+values.ref:'');
   }
   const receiver=values.to??values.target;
   if(action==='move'&&!receiver)throw new Error('Usage: /cap move [1|id] --to <harness>');
@@ -253,11 +261,12 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   let legacy=false;
   if(action==='fork'){
     count(2);
+    if(values.ref)throw new Error('Use /cap fork <image> --ref <name> or /cap fork <name> <directory>');
     if(new Store(root).readRef(args[0]))throw new Error('Choose a new name for this fork.');
     into=path(args[1]);
     if(existsSync(into))throw new Error('Choose a new destination directory.');
     const saved=await withSource(undefined,(source,verify)=>hostRequest('save',[root,source,capture],{verify}));
-    selector=(await hostRequest('fork',[root,saved.image,args[0]])).image;
+    selector=(await hostRequest('fork',[root,saved.image,args[0],true])).image;
     legacy=true;
   }else if(action==='migrate'){
     // Preserve the original three-argument store-to-store command.

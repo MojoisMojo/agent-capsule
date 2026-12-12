@@ -82,7 +82,13 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   assert.equal(readFileSync(join(fresh,'main.tex'),'utf8'),readFileSync(join(source,'main.tex'),'utf8'));
   await command('/cap move --image draft --to pi --into "'+fresh+'"');
   await command('/cap save '+paper.id+' by-id --workspace "'+source+'" --workspace-mode none');
-  await command('/cap push by-id --to "'+join(root,'other store')+'"');
+  const push='/cap push by-id --to "'+join(root,'other store')+'" --expected absent';
+  await command(push);
+  await command(push,false);
+  await command('/cap fork by-id --ref copy-of-selection');
+  assert.match(await command('/cap images'),/copy-of-selection/);
+  await command('/cap import -i "'+copied+'" --ref imported-copy');
+  assert.match(await command('/cap images'),/imported-copy/);
   await command('/cap pull by-id --from "'+join(root,'other store')+'" --ref pulled');
   assert.match(await command('/cap images'),/pulled/);
   assert.equal(host.session.sessionManager.getSessionId(),original);
