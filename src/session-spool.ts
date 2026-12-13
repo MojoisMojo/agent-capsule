@@ -20,6 +20,8 @@ export interface CaptureSpool {
   notes: string[];
   leafId?: string;
   sourceStamp: SourceStamp;
+  sourceDependencies?: import('./codex-lineage.ts').CodexSourceDependency[];
+  preSanitizedRedactions?: number;
   memory: {
     payload: 'bounded-records';
     recordLimitBytes: number;

@@ -54,6 +54,12 @@ function chatEvent(item:RecordValue):RecordValue|undefined{
   return {type:'user_message',message:texts.join(''),text_elements:elements,images,local_images};
 }
 
+export function codexReceiverMetadata(row:RecordValue,home:string,changes:string[]):RecordValue {
+  if(row.type!=='session_meta'||!object(row.payload))throw new Error('Codex import needs session metadata');
+  changes.push('Registered the complete frozen Codex lineage with isolated rollout identities.');
+  return {...row,payload:{...row.payload,model_provider:configuredProvider(home),source:'cli'}};
+}
+
 export function* codexReceiverRows(rows:Iterable<RecordValue>,home:string,changes:string[]){
   const provider=configuredProvider(home);
   let header:RecordValue|undefined;

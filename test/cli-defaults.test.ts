@@ -36,7 +36,8 @@ test('a nested project discovers its completed rollout, saves to a private store
     expect(listed.workspace).toBe(project);
     // Listing records the numbering snapshot but must not create the image store.
     expect(existsSync(join(app, 'store'))).toBe(false);
-    expect(invoke('pack','--pick','2').stderr).toContain('open turn');
+    // The unlisted open turn cannot be selected by rediscovering a different list.
+    expect(invoke('pack','--pick','2').stderr).toContain('number shown');
     const saved = output('save','project-latest');
     expect(saved.ref).toBe('project-latest');
     expect(saved.source.session).toBe(join(state,'rollout-complete.jsonl'));

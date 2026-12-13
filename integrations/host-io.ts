@@ -7,10 +7,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
-import type {Activate,HostGrabOptions,NativeOperations,SaveJob} from '../src/native-operations.ts';
+import type {Activate,HostGrabOptions,NativeOperations,CaptureDescriptor} from '../src/native-operations.ts';
 import type {CaptureRecords} from '../src/image.ts';
 import type {Harness,Json} from '../src/types.ts';
-import type {Store} from '../src/store.ts';
 import {boundedJson} from '../src/session-io.ts';
 
 type Hooks={verify?:()=>void;activate?:Activate;registerDsh?:HostGrabOptions['registerDsh']};
@@ -92,7 +91,7 @@ async function spool(path:string,rows:Iterable<Json>){
   await pipeline(Readable.from(lines(),{objectMode:false}),createWriteStream(path,{flags:'wx',mode:0o600}));
 }
 
-export async function saveInHostWorker(store:Store,capture:CaptureRecords,options:SaveJob){
+export async function withHostCapture<T>(capture:CaptureRecords,run:(descriptor:CaptureDescriptor,verify?:()=>void)=>Promise<T>){
   const {verifySource,native,messages,...metadata}=capture;
   verifySource?.();
   const directory=await mkdtemp(join(tmpdir(),'capsule-host-'));
@@ -100,7 +99,7 @@ export async function saveInHostWorker(store:Store,capture:CaptureRecords,option
     // Sequential order preserves lazy projection notes produced by DSH.
     await spool(join(directory,'native'),native);
     await spool(join(directory,'messages'),messages);
-    return await hostRequest('save',[store.root,{...metadata,directory},options],{verify:verifySource});
+    return await run({...metadata,directory},verifySource);
   }finally{await rm(directory,{recursive:true,force:true});}
 }
 export function skippedLinks(paths:readonly string[]|undefined){

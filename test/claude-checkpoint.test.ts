@@ -1,10 +1,11 @@
+import {spawnSync} from 'node:child_process';
 import {expect,test} from 'bun:test';
 import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {claudeFromView} from '../src/claude-import.ts';
-import {claudeVisibility,projectClaudeMessage} from '../src/claude-checkpoint.ts';
+import {claudeThreadTitle,claudeVisibility,projectClaudeMessage} from '../src/claude-checkpoint.ts';
 import {claudeProjectDirectory,rewriteClaudeArchive} from '../src/claude-transcript.ts';
 import {Store,canonical} from '../src/store.ts';
 import {load,save} from '../src/image.ts';
@@ -391,3 +392,162 @@ test('Claude request archives preserve text-only system wire context without adm
     }
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('Claude follows verified continuation copies, preserves independent forks and reports broken links',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-continuation-'));
+  try{
+    const workspace=join(root,'work'),cfg=join(root,'cfg'),bucket=join(cfg,'projects',claudeProjectDirectory(workspace));
+    mkdirSync(workspace);mkdirSync(bucket,{recursive:true});
+    const next=randomUUID(),fork=randomUUID(),rows=checkpoint(workspace);
+    const write=(id:string,items:RecordValue[])=>writeFileSync(join(bucket,id+'.jsonl'),
+      items.map(row=>JSON.stringify({...row,sessionId:id})+'\n').join(''));
+    const list=()=>discoverSessions(workspace,{harness:'claude',env:{CLAUDE_CONFIG_DIR:cfg},includeSkipped:true});
+    const link=(id:string)=>({type:'continued-in',continuedInSessionId:id,timestamp:rows[1].timestamp});
+    write(uid,[...rows,link(next)]);
+    expect((await list())[0].skipped).toContain('missing Claude continuation');
+    write(next,checkpoint(workspace));
+    expect((await list()).find(s=>s.id===uid)?.skipped).toContain('different history');
+    write(next,rows);write(fork,rows);
+    expect((await list()).map(s=>s.id).sort()).toEqual([next,fork].sort());
+    write(next,[...rows,link(uid)]);
+    expect((await list()).filter(s=>s.skipped?.includes('cyclic')).length).toBe(2);
+    write(uid,[...rows,link(next),rows[1]]);
+    expect((await list()).find(s=>s.id===uid)?.skipped).toContain('history after continuation');
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('Claude metadata, nested working directories and a completed local command preserve the last provider turn',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-local-command-'));
+  try{
+    const workspace=join(root,'project'),cfg=join(root,'cfg'),bucket=join(cfg,'projects',claudeProjectDirectory(workspace));
+    mkdirSync(workspace);mkdirSync(bucket,{recursive:true});
+    const session=join(bucket,uid+'.jsonl'),rows=checkpoint(workspace),last=rows.at(-1)!;
+    const timestamp=last.timestamp,messageId=rows[1].uuid,promptId=randomUUID();
+    rows[1].rowSource='local';
+    last.cwd=join(workspace,'former-checkout');
+    const meta:RecordValue[]=[
+      {type:'file-history-snapshot',messageId,snapshot:{messageId,timestamp,trackedFileBackups:{}},isSnapshotUpdate:false},
+      {type:'file-history-delta',messageId,snapshotMessageId:messageId,trackingPath:'note',backup:{backupFileName:null,version:1,backupTime:timestamp},timestamp},
+      {type:'permission-mode',sessionId:uid,permissionMode:'default'},
+      {type:'agent-setting',sessionId:uid,agentSetting:'helper'},
+      {type:'agent-name',sessionId:uid,agentName:'example'},
+      {type:'ai-title',sessionId:uid,aiTitle:'Checkpoint'},
+    ];
+    let parentUuid=last.uuid;
+    function node(payload:RecordValue){
+      const item={cwd:last.cwd,version:last.version,sessionId:uid,timestamp,parentUuid,uuid:randomUUID(),...payload};
+      parentUuid=item.uuid;
+      return item;
+    }
+    const local=(content:string,meta=false)=>node({type:'user',promptId,rowSource:meta?'harness':'local',isMeta:meta,message:{role:'user',content}});
+    const tail=[
+      node({type:'system',subtype:'turn_duration',durationMs:42}),
+      node({type:'system',subtype:'away_summary',content:'Earlier summary'}),
+      local('<local-command-caveat>Local only</local-command-caveat>',true),
+      local('<command-name>/status</command-name><command-message>status</command-message><command-args></command-args>'),
+      local('<local-command-stdout>Ready</local-command-stdout>'),
+    ];
+    const put=(items:RecordValue[])=>writeFileSync(session,items.map(r=>JSON.stringify(r)+'\n').join(''));
+    const opts={harness:'claude' as const,workspace,session,ref:'work'};
+    const list=()=>discoverSessions(workspace,{harness:'claude',env:{CLAUDE_CONFIG_DIR:cfg},includeSkipped:true});
+    const store=new Store(join(root,'store'));
+    const good=[...meta,...rows,...tail];
+    put(good);
+    const [found]=await list();
+    expect(found).toMatchObject({id:uid,workspace,title:'Checkpoint'});
+    expect(found.firstMessage).toStartWith('Read ');
+    expect(found.lastMessage).toBe(found.firstMessage);
+    expect(found.skipped).toBeUndefined();
+    const saved=save(store,opts);
+    const native=load(store,'work',join(root,'native'),'claude');
+    expect([...rowsFromFile(native.session)].map(r=>r.type)).not.toContain('permission-mode');
+    expect([...rowsFromFile(native.session)].map(r=>r.type)).not.toContain('file-history-snapshot');
+    const target=load(store,'work',join(root,'foreign'),'codex');
+    expect([...rowsFromFile(join(target.directory,'source-native.jsonl'))]).toEqual(good);
+    expect(readFileSync(target.session,'utf8')).not.toContain('local-command-stdout');
+    const marker=['-----BEGIN','PRIVATE KEY-----'].join(' ');
+    put([...good,{type:'last-prompt',sessionId:uid,lastPrompt:marker}]);
+    expect((await list())[0].skipped).toContain('Unterminated private key');
+    expect(()=>save(store,opts)).toThrow('Unterminated private key');
+    for(const bad of [good.slice(0,-1),[...good,{...local('unanswered'),rowSource:'human'}],
+      [...good.slice(0,-1),{...tail.at(-1)!,promptId:randomUUID()}],
+      [{...meta[2],message:{role:'user'}},...good],[{...meta[0],parentUuid:randomUUID()},...good],
+      [...good,{...meta[3],sessionId:randomUUID()}],[...good,{...rows[1],uuid:randomUUID(),cwd:root}]]){
+      put(bad);expect((await list())[0].skipped).toBeTruthy();
+      expect(()=>save(store,opts)).toThrow();
+      expect(store.readRef('work')).toBe(saved.image);
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('Claude local controls stay archived, including legacy images with incomplete display coordinates',()=>{
+  const caveat='<local-command-caveat>Local only</local-command-caveat>';
+  const command='<command-name>/model</command-name>';
+  const output='<local-command-stdout>chosen</local-command-stdout>';
+  const terminal='<bash-stdout>\x1b[31mhello\x1b[0m</bash-stdout>';
+  const texts=[caveat,command,output,terminal,command,'Actual question'];
+  const archive=texts.map((text,i)=>({type:'user',uuid:String(i),parentUuid:i?String(i-1):null,
+    isMeta:i===0,rowSource:i===0?'harness':i<4?'local':'human',message:{role:'user',content:text}}));
+  const wire=()=>[{role:'user',content:texts.map(text=>({type:'text',text:text+'\n'}))}];
+  const display=claudeVisibility(()=>archive,wire,{agentGoClaude:{hiddenTextBlocks:[],summaryTextBlocks:[]}});
+  expect([...display(wire())]).toEqual([{role:'user',content:['<bash-stdout>hello</bash-stdout>',command,'Actual question']
+    .map(text=>({type:'text',text:text+'\n'}))}]);
+  expect(archive[3].message.content).toBe(terminal);
+});
+
+test('Claude manual names take priority over later AI titles and unrelated sessions',()=>{
+  const rows:RecordValue[]=[{type:'custom-title',customTitle:'User title',sessionId:uid},
+    {type:'ai-title',aiTitle:'Automatic',sessionId:uid},
+    {type:'custom-title',customTitle:'Other',sessionId:randomUUID()}];
+  expect(claudeThreadTitle(rows,uid)).toBe('User title');
+});
+
+test('Claude → Codex → Claude keeps the complete source archive outside the visible chat',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'capsule-roundtrip-'));
+  try{
+    const cwd=join(dir,'work'),session=join(dir,'source.jsonl'),store=new Store(join(dir,'store'));
+    mkdirSync(cwd);
+    const rows=checkpoint(cwd),human=rows[1],control='<command-name>/model</command-name>';
+    const local={...human,rowSource:'local',uuid:randomUUID(),message:{role:'user',content:control}};
+    human.parentUuid=local.uuid;
+    const merged={role:'user',content:[{type:'text',text:control+'\n'},...((human.message as RecordValue).content as Json[])]};
+    rows[3]={...rows[3],message:merged,hash:hash(merged)};
+    rows[4]={...rows[4],tail:[hash(merged)],requestDigest:hash({...rows[4].params as RecordValue,...rows[2].shape as RecordValue,messages:[merged]})};
+    rows.splice(1,0,local);
+    writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
+    const first=save(store,{harness:'claude',session,workspace:cwd,workspaceMode:'none'});
+    const codex=load(store,first.image,join(dir,'codex'),'codex');
+    expect(readFileSync(codex.session,'utf8')).not.toContain(control);
+    expect(readFileSync(codex.source!.archive,'utf8')).toContain(control);
+    const second=save(store,{harness:'codex',session:codex.session,workspace:codex.workspace,workspaceMode:'none'});
+    const back=load(store,second.image,join(dir,'back'),'claude');
+    expect(readFileSync(join(back.artifacts!,'capsule-history',first.image,'native.jsonl'))).toEqual(readFileSync(session));
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test.skipIf(!process.env.CAPSULE_CODEX_BIN)('Codex lists the Claude name in a fresh process before the first turn',()=>{
+  const root=mkdtempSync(join(tmpdir(),'capsule-title-'));
+  try{
+    const cwd=join(root,'work'),session=join(root,'source.jsonl'),home=join(root,'home'),codex=join(home,'.codex');
+    mkdirSync(cwd);mkdirSync(codex,{recursive:true});
+    const env={...process.env,HOME:home,CODEX_HOME:codex,CAPSULE_HOME:join(home,'.capsule')};
+    writeFileSync(join(codex,'config.toml'),'model_provider="fixture"\nmodel="fixture"\n[model_providers.fixture]\nname="Fixture"\nbase_url="http://127.0.0.1:1/v1"\nwire_api="responses"\nrequires_openai_auth=false\n');
+    const name='合成测试 · Project notes';
+    const rows=[{type:'ai-title',aiTitle:name,sessionId:uid},...checkpoint(cwd)];
+    writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
+    const store=new Store(join(root,'store'));
+    const saved=save(store,{harness:'claude',session,workspace:cwd,workspaceMode:'none'});
+    // Give Node ordinary pipes even when Bun uses sockets for spawnSync.
+    const launched=spawnSync('python3',['-c',
+      'import subprocess,sys;p=subprocess.run(sys.argv[1:],capture_output=True);sys.stdout.buffer.write(p.stdout);sys.stderr.buffer.write(p.stderr);sys.exit(p.returncode)',
+      'node',join(import.meta.dir,'../lib/cli.js'),'load',saved.image,'--store',store.root,
+      '--attach',cwd,'--to','codex','--json'],{env,encoding:'utf8',timeout:30000});
+    expect(launched.status,launched.stderr).toBe(0);
+    const restored=JSON.parse(launched.stdout);
+    expect(restored.codexIndex).toMatchObject({status:'indexed',titleApplied:true});
+    const probe=spawnSync('python3',[join(import.meta.dir,'codex-index-probe.py'),process.env.CAPSULE_CODEX_BIN!,restored.sessionId,cwd,'name'],
+      {env,encoding:'utf8',timeout:25000});
+    expect(probe.status,probe.stderr).toBe(0);
+    expect(JSON.parse(probe.stdout)).toEqual({indexed:true,name});
+  }finally{rmSync(root,{recursive:true,force:true});}
+},60000);

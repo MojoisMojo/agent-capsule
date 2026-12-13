@@ -1,0 +1,25 @@
+import {existsSync,statSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {unbundle} from './bundle.ts';
+import {pullHub} from './static-hub.ts';
+import type {Store} from './store.ts';
+
+export function hasStoredRef(store:Store,value:string){
+  return Boolean(value) && value!=='.' && value!=='..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value)!==null;
+}
+
+// A local image name (including a number or a .capsule suffix) takes priority
+// over a file of the same name. A load never selects a conversation by index.
+export async function loadSource(store:Store,selector:string,options:{
+  cwd:string; destination?:string; ref?:string; expected?:string|null; from?:string;
+}){
+  const url=/^https?:\/\//.test(selector);
+  const {cwd,destination,ref,expected}=options;
+  const file=resolve(cwd,selector);
+  if(!url){
+    if(hasStoredRef(store,selector) || /^[a-f0-9]{64}$/.test(selector) && existsSync(store.objectPath(selector)))return;
+    if(!/\.(?:capsule|agb)$/i.test(selector) && !(existsSync(file)&&statSync(file).isFile()))return;
+  }else if(options.from)throw new Error('The archive URL already specifies the origin');
+  if(destination && existsSync(destination))throw new Error('Destination already exists');
+  return url?pullHub(store,selector,ref,expected):unbundle(store,file,{ref,expected});
+}

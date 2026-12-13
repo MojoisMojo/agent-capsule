@@ -308,3 +308,16 @@ test('stdout examples, non-shell collisions and background handles do not create
   expect(shell('codex','exec_command','Chunk ID: 11c1f0\nWall time: bogus\nProcess exited with code 2\nOutput:\nx',true).exitCode).toBeUndefined();
   expect(shell('pi','read','Command exited with code 93',true).processStatus).toBeUndefined();
 });
+
+test('cancelling activation preserves concurrent edits and retains the original backup',()=>{
+  const f=fixture(),{image}=f.template(),sidecar=join(f.root,'sidecar');
+  const file=join(f.student,'AGENTS.md');
+  put(file,'Original conventions');
+  let undo:(()=>void)|undefined;
+  load(f.store,image,sidecar,'dsh',{attach:f.student,onConflict:'backup',onAttachRollback:rollback=>{undo=rollback;}});
+  writeFileSync(file,'Receiver changed this file during activation.');
+  expect(()=>undo!()).toThrow('Receiving files changed');
+  expect(readFileSync(file,'utf8')).toBe('Receiver changed this file during activation.');
+  expect(readFileSync(join(sidecar,'backups','AGENTS.md'),'utf8')).toBe('Original conventions');
+  expect(existsSync(join(f.student,'.agent-go-attach.lock'))).toBe(false);
+});

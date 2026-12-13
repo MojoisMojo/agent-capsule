@@ -8,6 +8,7 @@ import {assertDistributionRef} from './distribution.ts';
 import {hashFile} from './file-stream.ts';
 import {defaultObjectBytes} from './registry-wire.ts';
 import {writeAll} from './session-io.ts';
+import {progress} from './progress.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {assertHash, Store} from './store.ts';
 
@@ -131,6 +132,7 @@ async function get(url: URL) {
 }
 
 export async function pullHub(store: Store, address: string, ref?: string, expected?: string|null) {
+  progress('download');
   const url = new URL(address);
   if (!['https:','http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
     throw new Error('Expected a public HTTP(S) Hub URL ending in a ref or .capsule name');
@@ -156,6 +158,7 @@ export async function pullHub(store: Store, address: string, ref?: string, expec
           if (bytes > limit) throw new Error('Static Hub bundle exceeds declared size');
           hash.update(chunk);
           writeAll(fd,chunk);
+          progress('download',undefined,bytes,declared===null?undefined:limit);
         }
       } finally { closeSync(fd); }
       if (declared !== null && bytes !== limit) throw new Error('Static Hub bundle digest or length mismatch');
@@ -191,6 +194,7 @@ export async function pullHub(store: Store, address: string, ref?: string, expec
         if (bytes > descriptor.bytes) throw new Error('Static Hub bundle exceeds declared size');
         hash.update(chunk);
         writeAll(fd,chunk);
+        progress('download',undefined,bytes,descriptor.bytes);
       }
     } finally { closeSync(fd); }
     if (bytes !== descriptor.bytes || hash.digest('hex') !== descriptor.sha256) throw new Error('Static Hub bundle digest or length mismatch');

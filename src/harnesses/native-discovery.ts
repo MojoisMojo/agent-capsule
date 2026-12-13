@@ -2,15 +2,18 @@ import {completeFrames} from '../zstd-frames.ts';
 // Discover persisted, completed checkpoints without loading a host or executing its configuration.
 import {
   closeSync, createReadStream, existsSync, fstatSync, openSync,
-  readSync, statSync,
+  lstatSync, readSync, statSync,
 } from 'node:fs';
 import {canonicalDirectory} from '../worktree-roots.ts';
 import {basename,dirname,join,sep} from 'node:path';
 import { createZstdDecompress } from '../zstd.ts';
-import {ClaudeRateLimitBoundary,validateClaudeRow} from '../claude-checkpoint.ts';
+import {ClaudeTranscript} from '../claude-checkpoint.ts';
 import {claudeProjectDirectory} from '../claude-transcript.ts';
+import {canonical} from '../store.ts';
+import {scrubJson} from '../paths.ts';
 import {humanPreview} from '../desktop-text.ts';
-import { codexProjectionRows, codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow } from '../codex-rollout.ts';
+import { CodexTurnCheckpoint, codexProjectionRows, codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow } from '../codex-rollout.ts';
+import {codexLineageProjectionRows,resolveCodexLineage} from '../codex-lineage.ts';
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp } from '../session-io.ts';
 
 import {entries} from './session-files.ts';
@@ -107,6 +110,7 @@ function piCompletion(path: string, candidate:DiscoveredSession): number | undef
   for (const row of reverseNativeRows(path)) {
     if (!row || typeof row.id !== 'string') return;
     if (ancestor !== undefined && row.id !== ancestor) continue;
+    if(row.type==='custom_message' && row.customType==='capsule.compaction-summary')candidate.hasCompactionContext=true;
     if(row.type==='message' && row.message?.role==='user'){
       const title:{firstMessage?:string;lastMessage?:string}={};human(title,row.message.content);
       if(title.firstMessage){candidate.lastMessage??=title.firstMessage;candidate.firstMessage=title.firstMessage;}
@@ -134,6 +138,42 @@ function excerpt(value:unknown):string {
 function human(row:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>,value:unknown) {
   const text=excerpt(humanPreview(value));
   if(text){row.firstMessage??=text;row.lastMessage=text;}
+}
+
+// Claude writes the continuation with its own copy of the conversation.
+// Suppress the predecessor only when a sibling actually carries that history.
+function verifyContinuation(session:string,source:ClaudeTranscript){
+  const seen=new Set([source.sessionId]);
+  let next=source.continuedIn;
+  function* history(file:string){
+    for(const row of rowsFromFile(file)){
+      if(row.isSidechain || (row.type!=='user' && row.type!=='assistant'))continue;
+      // An interrupted streaming response is not copied into the successor.
+      if(row.type==='assistant' && row.message?.stop_reason===null)continue;
+      yield canonical([row.uuid,row.type,row.message.content]);
+    }
+  }
+  while(next){
+    if(seen.has(next))throw new Error('cyclic Claude continuation');
+    seen.add(next);
+    const file=join(dirname(session),next+'.jsonl');
+    if(!lstatSync(file,{throwIfNoEntry:false})?.isFile())throw new Error('missing Claude continuation '+next);
+    const successor=new ClaudeTranscript();
+    for(const row of rowsFromFile(file))successor.observe(row);
+    if(successor.sessionId!==next || successor.cwd!==source.cwd)
+      throw new Error('Claude continuation does not match the original conversation');
+    const copy=history(file);
+    let matched=false;
+    try{
+      for(const expected of history(session)){
+        if(copy.next().value!==expected)throw new Error('Claude continuation has a different history');
+        matched=true;
+      }
+    }finally{copy.return(undefined);}
+    if(!matched)throw new Error('Claude continuation has no shared history');
+    session=file;
+    next=successor.continuedIn;
+  }
 }
 
 export async function inspectNativeLog(harness: ReceiverHarness, session: string, workspace: string|undefined, roots:Set<string>, includeSkipped:boolean): Promise<DiscoveredSession | undefined> {
@@ -167,29 +207,43 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
   }
   try{
     if (harness==='claude') {
-      const quota=new ClaudeRateLimitBoundary();
-      let last:Record<string,any>|undefined,queued=false,time:number|undefined;
+      const transcript=new ClaudeTranscript();
+      let title:string|undefined,customTitle:string|undefined;
+      let invalid:Error|undefined;
       for (const row of rowsFromFile(session)) {
-        if(!entry && row.cwd && !match(row.cwd,row.sessionId,row.version))return;
-        validateClaudeRow(row);quota.observe(row);
-        if(entry && row.sessionId!==entry.id)throw new Error('mixed session IDs');
-        if(row.type==='queue-operation')queued=row.operation==='enqueue';
-        if(row.isSidechain || (row.type!=='user' && row.type!=='assistant'))continue;
-        if(!entry || canonicalDirectory(row.cwd)!==entry.workspace)return;
-        const msg=row.message as Record<string,unknown>;
-        if(row.type==='user' && !row.isMeta)human(entry,msg.content);
-        last=row;
-        time=milliseconds(row.timestamp);
+        if(!entry && !row.isSidechain && row.uuid && row.cwd && !match(row.cwd,row.sessionId,row.version))return;
+        try{
+          transcript.observe(row);
+          // A delimiter split across strings cannot safely be redacted. Check
+          // suspect records with the same per-field sanitizer used by save.
+          if(!invalid && JSON.stringify(row).toLowerCase().includes('-----begin '))scrubJson(row);
+        }catch(error){
+          if(!includeSkipped)throw error;
+          invalid??=error as Error;
+        }
+        if(row.type==='ai-title')title=excerpt(row.aiTitle);
+        if(row.type==='custom-title')customTitle=excerpt(row.customTitle);
+        if(!entry || row.isSidechain)continue;
+        if(customTitle||title)entry.title=customTitle||title;
+        if(row.type==='user' && (row.isCompactSummary===true || row.capsuleCompactionContext===true))entry.hasCompactionContext=true;
+        const localCommand=row.rowSource==='local' && typeof row.message?.content==='string' &&
+          /^<(?:command-name|local-command-stdout|bash-input|bash-stdout)>/.test(row.message.content);
+        if(row.type==='user' && !row.isMeta && !row.isCompactSummary && !localCommand)human(entry,row.message?.content);
       }
       if(!entry)return;
-      if(!session.endsWith('/'+claudeProjectDirectory(entry.nativeCwd)+'/'+entry.id+'.jsonl'))throw new Error('transcript path and session identity disagree');
-      return finish(last && quota.closed(last) && !queued?time:undefined);
+      if(basename(dirname(session))!==claudeProjectDirectory(entry.nativeCwd) || basename(session)!==entry.id+'.jsonl')
+        throw new Error('transcript path and session identity disagree');
+      if(invalid)throw invalid;
+      if(transcript.continuedIn){verifyContinuation(session,transcript);return;}
+      const {last,quota,queued}=transcript;
+      return finish(last && quota.closed(last) && !queued?milliseconds(last.timestamp):undefined);
     }
     let covered = false;
     const rows = harness === 'codex'
       ? (function*(){for(const item of codexProjectionRows(session)){covered=item.covered;yield item.row;}})()
       : session.endsWith('.zstd') ? compressedRows(session) : rowsFromFile(session);
     let completed: number | undefined;
+    let lineage: ReturnType<typeof resolveCodexLineage> | undefined;
     try {
       const first = (await rows.next()).value;
       const header = harness === 'codex' ? first?.payload : first;
@@ -205,8 +259,12 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
         else if(header.thread_source==='guardian_review' || source?.subagent?.other==='guardian') candidate.kind='sidebar';
       }
       if (harness === 'codex') {
-        validateCodexRow(first, true);
-        candidate.title = codexTitle(session, candidate.id);
+        candidate.title=codexTitle(session,candidate.id);
+        if(header.history_base!=null){
+          lineage=resolveCodexLineage(session);
+          Object.defineProperty(candidate,Symbol.for('agent-capsule/session-dependencies/v1'),{value:lineage.dependencies});
+        }
+        validateCodexRow(first, true,!!lineage);
       }
       else if (first.type !== 'session' || first.version !== (harness === 'pi' ? 3 : 4))throw new Error('unsupported session format');
       if (harness === 'pi') completed = piCompletion(session,candidate);
@@ -229,14 +287,20 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
         }
       }
       if (harness === 'codex') {
-        let active = false,aborted=false;
+        const local=lineage&&lineage.checkpoint!==null&&lineage.checkpoint===lineage.segments.at(-1)!.scan.checkpoint;
+        const checkpoint=new CodexTurnCheckpoint(local?lineage!.openTurn:false);
         const pending = new Map<string,string>();
         const fallback:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>={};
-        for await (const row of rows) {
+        const continuation=lineage&&!local?(function*(){let first=true;for(const item of codexLineageProjectionRows(lineage!)){
+          if(first){first=false;continue;}covered=item.covered;yield item.row;
+        }})():rows;
+        for await (const row of continuation) {
           const p = validateCodexRow(row, false);
+          checkpoint.observe(row,p);
           if (row.type === 'response_item') {
-            projectCodexItem(p,pending,()=>{if(!covered)completed=undefined;},covered);
+            projectCodexItem(p,pending,()=>{if(!covered)checkpoint.response();},covered);
             if(p.type==='message' && p.role==='user' && p.capsuleCompactionContext!==true)human(fallback,p.content);
+            if(p.type==='message' && p.role==='user' && p.capsuleCompactionContext===true)candidate.hasCompactionContext=true;
           }
           if(row.type==='compacted' && !covered){
             pending.clear();
@@ -244,19 +308,12 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
           }
           if (row.type !== 'event_msg') continue;
           const user=codexSubmittedUser(p);
-          if(user && (user.media || humanPreview(user.text))){completed=undefined;human(candidate,user.text);}
-          if (p.type === 'task_started' || p.type === 'turn_started') {
-            active = true; aborted=false; completed = undefined;
-          }
-          if (p.type === 'turn_aborted') { active = false; aborted=true; completed = undefined; }
-          if (p.type === 'task_complete' || p.type === 'turn_complete') {
-            if (!active || pending.size)throw new Error('unpaired turn completion or outstanding tool call');
-            active = false; completed = milliseconds(row.timestamp);
-          }
+          if(user && (user.media || humanPreview(user.text)))human(candidate,user.text);
+          checkpoint.event(p,row.timestamp,pending);
         }
-        if(aborted)throw new Error('last turn was aborted');
         if(!candidate.firstMessage)Object.assign(candidate,fallback);
-        if (active || pending.size)throw new Error('open turn or outstanding tool call');
+        completed=checkpoint.finish(pending);
+        lineage?.verify();
       }
     } finally { await rows.return(undefined); }
     if (session.endsWith('.zstd') && !completeFrames(session))throw new Error('incomplete compressed frame');

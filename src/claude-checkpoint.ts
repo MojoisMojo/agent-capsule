@@ -1,3 +1,4 @@
+import {stripVTControlCharacters} from 'node:util';
 import {closeSync,mkdtempSync,openSync,rmSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
@@ -5,6 +6,7 @@ import {basename,dirname,isAbsolute,join} from 'node:path';
 import {DatabaseSync} from './sqlite.ts';
 import {assertStamp,MAX_SESSION_RECORD_BYTES,rowsFromFile,stamp,writeAll,writeJsonRows} from './session-io.ts';
 import {claudeProjectDirectory,rewriteClaudeArchive} from './claude-transcript.ts';
+import {inside} from './paths.ts';
 import {PeripheralEventLog,peripheralMetadata,versionTier} from './harness-compatibility.ts';
 import type {CaptureSpool} from './session-spool.ts';
 import type {RecordValue,Json} from './types.ts';
@@ -17,7 +19,50 @@ function record(value:unknown): value is RecordValue {
 }
 function fail(reason:string): never {throw new Error('Invalid or unsupported Claude checkpoint: '+reason);}
 
+function only(row:RecordValue,keys:string[]) {
+  return Object.keys(row).every(key=>keys.includes(key));
+}
+function identity(value:unknown):value is string {
+  return typeof value==='string' && uuid.test(value);
+}
+
+// File undo records are scoped to a transcript, without a sessionId. Keep
+// them in the source archive, never as a message or receiver undo operation.
+function fileHistory(row:RecordValue):boolean {
+  if(!identity(row.messageId))return false;
+  if(row.type==='file-history-snapshot'){
+    const s=row.snapshot;
+    return only(row,['type','messageId','snapshot','isSnapshotUpdate']) && typeof row.isSnapshotUpdate==='boolean'
+      && record(s) && s.messageId===row.messageId && typeof s.timestamp==='string'
+      && (s.hasUntrackedChanges===undefined||typeof s.hasUntrackedChanges==='boolean')
+      && record(s.trackedFileBackups) && only(s,['messageId','timestamp','trackedFileBackups','hasUntrackedChanges']);
+  }
+  return row.type==='file-history-delta' && only(row,['type','messageId','snapshotMessageId','trackingPath','backup','timestamp'])
+    && identity(row.snapshotMessageId) && typeof row.trackingPath==='string' && typeof row.timestamp==='string'
+    && record(row.backup) && only(row.backup,['backupFileName','version','backupTime','realParentDir'])
+    && typeof row.backup.version==='number' && typeof row.backup.backupTime==='string';
+}
+
+const uiFields=new Map([['permission-mode','permissionMode'],['ai-title','aiTitle'],
+  ['agent-setting','agentSetting'],['agent-name','agentName']]);
+const systemFields=['type','subtype','sessionId','uuid','parentUuid','cwd','version','timestamp','isSidechain',
+  'userType','entrypoint','isMeta','gitBranch','sessionKind','slug'];
+
 export function claudePeripheralKind(row:RecordValue):string|undefined {
+  if(fileHistory(row))return String(row.type);
+  const field=uiFields.get(String(row.type));
+  if(field)return typeof row[field]==='string' && only(row,['type','sessionId',field]) ? String(row.type) : undefined;
+  if(row.type==='system' && identity(row.uuid)){
+    if(row.subtype==='turn_duration' && typeof row.durationMs==='number' &&
+      only(row,[...systemFields,'durationMs','messageCount','pendingBackgroundAgentCount']))return row.subtype;
+    if(typeof row.content==='string'){
+      if((row.subtype==='away_summary'||row.subtype==='informational') &&
+        only(row,[...systemFields,'content','level']))return row.subtype;
+      if(row.subtype==='local_command' && only(row,[...systemFields,'content','level','commandRun']) &&
+        (row.commandRun===undefined || record(row.commandRun) && only(row.commandRun,['command','args']) &&
+        typeof row.commandRun.command==='string' && typeof row.commandRun.args==='string'))return row.subtype;
+    }
+  }
   // Claude 2.1.341 records these standalone route classifications without
   // request bodies or ancestry. Admit only the observed field/enum pairs;
   // additions that could carry conversation or history still fail closed.
@@ -37,8 +82,14 @@ export function claudePeripheralKind(row:RecordValue):string|undefined {
 }
 
 export function validateClaudeRow(row:unknown): asserts row is RecordValue {
-  if (!record(row) || typeof row.type !== 'string' || typeof row.sessionId !== 'string' || !uuid.test(row.sessionId))
-    fail('session envelope');
+  if (!record(row) || typeof row.type !== 'string')fail('session envelope');
+  if(fileHistory(row))return;
+  if(!identity(row.sessionId))fail('session envelope');
+  if(row.type==='continued-in'){
+    if(!identity(row.continuedInSessionId) || row.continuedInSessionId===row.sessionId ||
+       typeof row.timestamp!=='string' || !only(row,['type','sessionId','timestamp','continuedInSessionId']))fail('invalid continuation');
+    return;
+  }
   if (auxiliary.has(row.type)) return;
   const peripheral=claudePeripheralKind(row);
   if(peripheral && row.uuid===undefined && row.parentUuid===undefined)return;
@@ -109,6 +160,66 @@ export class ClaudeRateLimitBoundary {
   }
 }
 
+// Discovery and capture must agree on the project, pending input and last
+// conversational row. A local slash command is a linked three-row exchange.
+export class ClaudeTranscript {
+  readonly quota=new ClaudeRateLimitBoundary();
+  sessionId?:string;
+  cwd?:string;
+  continuedIn?:string;
+  queued=false;
+  private tail?:RecordValue;
+  private parent?:string;
+  private local?:{prompt:string;step:'command'|'output'};
+
+  get last(){return this.local?undefined:this.tail;}
+
+  observe(row:RecordValue){
+    validateClaudeRow(row);
+    if(row.sessionId!==undefined){
+      this.sessionId??=String(row.sessionId);
+      if(row.sessionId!==this.sessionId)fail('mixed session identities');
+    }
+    if(row.type==='continued-in'){
+      if(this.continuedIn)fail('ambiguous continuation');
+      this.continuedIn=String(row.continuedInSessionId);
+    }
+    if(row.type==='queue-operation')this.queued=row.operation==='enqueue';
+    if(row.isSidechain || !identity(row.uuid) || auxiliary.has(String(row.type))){
+      this.quota.observe(row);
+      return;
+    }
+    if(this.continuedIn)fail('history after continuation');
+    this.cwd??=String(row.cwd);
+    if(!inside(this.cwd,String(row.cwd)))fail('message outside the original project');
+    const linked=row.parentUuid===this.parent;
+    this.parent=row.uuid;
+    if(row.type==='user' && record(row.message) && typeof row.message.content==='string' && linked && this.tail?.type==='assistant'){
+      const text=row.message.content;
+      if(!this.local && row.rowSource==='harness' && row.isMeta===true && identity(row.promptId) &&
+        /^<local-command-caveat>[\s\S]*<\/local-command-caveat>$/.test(text)){
+        this.local={prompt:row.promptId,step:'command'};
+        return;
+      }
+      if(this.local && row.rowSource==='local' && row.promptId===this.local.prompt){
+        if(this.local.step==='command' && /^<command-name>[^<]+<\/command-name>\s*<command-message>[\s\S]*<\/command-message>\s*<command-args>[\s\S]*<\/command-args>$/.test(text)){
+          this.local.step='output';
+          return;
+        }
+        if(this.local.step==='output' && /^<local-command-stdout>[\s\S]*<\/local-command-stdout>$/.test(text)){
+          this.local=undefined;
+          return;
+        }
+      }
+    }
+    this.quota.observe(row);
+    if(row.type==='user'||row.type==='assistant'){
+      this.local=undefined;
+      this.tail=row;
+    }else if(!linked || row.subtype==='compact_boundary')this.tail=undefined;
+  }
+}
+
 export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string>, emit:(r:RecordValue)=>void) {
   const role=wire.role;
   if(role==='system'){
@@ -156,12 +267,31 @@ export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string
 // Claude's request archive can flatten adjacent transcript rows into one user
 // message. isMeta belongs to the transcript row and is absent from the HTTP
 // body. Keep a sparse coordinate mask beside the unmodified prompt view.
-type ClaudeCoordinates = {hiddenTextBlocks:number[][];summaryTextBlocks:number[][]};
-const emptyCoordinates=():ClaudeCoordinates=>({hiddenTextBlocks:[],summaryTextBlocks:[]});
-type Visibility='summary'|'hidden'|'human';
+// Titles are peripheral records, outside the selected message ancestry.
+export function claudeThreadTitle(rows:Iterable<RecordValue>,sessionId:string):string|undefined {
+  let custom:string|undefined,generated:string|undefined;
+  for(const row of rows){
+    if(row.sessionId!==sessionId || row.isSidechain)continue;
+    const value=row.type==='custom-title'?row.customTitle:row.type==='ai-title'?row.aiTitle:undefined;
+    if(typeof value!=='string')continue;
+    const title=stripVTControlCharacters(value).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu,' ').trim();
+    if(row.type==='custom-title')custom=title;
+    else if(title)generated=title;
+  }
+  return custom||generated;
+}
+
+type ClaudeCoordinates = {terminalTextBlocks:number[][];hiddenTextBlocks:number[][];summaryTextBlocks:number[][]};
+const emptyCoordinates=():ClaudeCoordinates=>({terminalTextBlocks:[],hiddenTextBlocks:[],summaryTextBlocks:[]});
+type Visibility='terminal'|'summary'|'hidden'|'human';
 
 function visibility(row:RecordValue):Visibility {
   if(row.isCompactSummary===true || (row.isMeta===true && row.capsuleCompactionContext===true))return 'summary';
+  if(row.rowSource==='local' && record(row.message)){
+    const text=row.message.content;
+    if(typeof text==='string' && /^<bash-(input|stdout|stderr)>/.test(text))return 'terminal';
+    if(typeof text==='string' && /^<(command-name|local-command-stdout|local-command-stderr)>/.test(text))return 'hidden';
+  }
   return row.isMeta===true?'hidden':'human';
 }
 type ClaudePath = () => Iterable<RecordValue>;
@@ -186,7 +316,8 @@ function* textBlocks(content:Json):Generator<[number,string]> {
 }
 
 function textCoordinates(path:ClaudePath,messages:ClaudePath):ClaudeCoordinates {
-  const key=(text:string)=>createHash('sha256').update(text).digest('hex');
+  // Claude's request serializer can append a line break to each merged block.
+  const key=(text:string)=>createHash('sha256').update(text.replace(/\r?\n$/,'')).digest('hex');
   const candidates=new Map<string,{history:Visibility[];positions:[number,number][]}>();
   for(const row of path())if(visibility(row)!=='human' && record(row.message))
     for(const [,text] of textBlocks(row.message.content))candidates.set(key(text),{history:[],positions:[]});
@@ -199,7 +330,7 @@ function textCoordinates(path:ClaudePath,messages:ClaudePath):ClaudeCoordinates 
       for(const [block,text] of textBlocks(message.content))candidates.get(key(text))?.positions.push([index,block]);
     index++;
   }
-  const hidden=new Map<number,number[]>(),summary=new Map<number,number[]>();
+  const terminal=new Map<number,number[]>(),hidden=new Map<number,number[]>(),summary=new Map<number,number[]>();
   for(const {history,positions} of candidates.values()){
     // A provider may omit entries. An exact occurrence count aligns duplicate
     // text in branch order; otherwise preserve any possible human utterance.
@@ -208,7 +339,7 @@ function textCoordinates(path:ClaudePath,messages:ClaudePath):ClaudeCoordinates 
     for(const [i,[row,block]] of positions.entries()){
       const kind=history[aligned?i:0];
       if(kind==='human')continue;
-      const table=kind==='summary'?summary:hidden;
+      const table=kind==='terminal'?terminal:kind==='summary'?summary:hidden;
       const fields=table.get(row)??[];
       fields.push(block);
       table.set(row,fields);
@@ -216,7 +347,7 @@ function textCoordinates(path:ClaudePath,messages:ClaudePath):ClaudeCoordinates 
   }
   const pack=(map:Map<number,number[]>)=>[...map].sort((a,b)=>a[0]-b[0])
     .map(([row,blocks])=>[row,...blocks.sort((a,b)=>a-b)]);
-  return {hiddenTextBlocks:pack(hidden),summaryTextBlocks:pack(summary)};
+  return {terminalTextBlocks:pack(terminal),hiddenTextBlocks:pack(hidden),summaryTextBlocks:pack(summary)};
 }
 
 // Legacy images already preserve the native transcript. Rebuild the disclosure
@@ -234,7 +365,7 @@ function legacyHiddenBlocks(native:ClaudePath,messages:ClaudePath,sourceLeaf?:st
       // Only the ancestry links and the text fields used for attribution are needed.
       const isUser=row.type==='user'&&record(row.message);
       if(isUser && visibility(row)!=='human')hasMeta=true;
-      const body= isUser ? {type:'user',isMeta:row.isMeta,isCompactSummary:row.isCompactSummary,capsuleCompactionContext:row.capsuleCompactionContext,message:{content:[...textBlocks((row.message as RecordValue).content)]
+      const body= isUser ? {type:'user',rowSource:row.rowSource,isMeta:row.isMeta,isCompactSummary:row.isCompactSummary,capsuleCompactionContext:row.capsuleCompactionContext,message:{content:typeof (row.message as RecordValue).content==='string'?(row.message as RecordValue).content:[...textBlocks((row.message as RecordValue).content)]
         .map(([,text])=>({type:'text',text}))}} : {type:row.type};
       put.run(row.uuid,row.parentUuid,JSON.stringify(body));
       if(row.type==='user'||row.type==='assistant')leaf=row.uuid;
@@ -245,7 +376,7 @@ function legacyHiddenBlocks(native:ClaudePath,messages:ClaudePath,sourceLeaf?:st
 
 export function claudeVisibility(native:ClaudePath,messages:ClaudePath,header:RecordValue):(rows:Iterable<RecordValue>)=>Generator<RecordValue> {
   const meta=header.agentGoClaude;
-  const known=record(meta) && meta.hiddenTextBlocks!==undefined ? meta :
+  const known=record(meta) && meta.terminalTextBlocks!==undefined && meta.hiddenTextBlocks!==undefined ? meta :
     legacyHiddenBlocks(native,messages,record(meta)&&typeof meta.sourceLeaf==='string'?meta.sourceLeaf:undefined);
   const mask=new Map<number,Map<number,Visibility>>();
   function mark(rows:Json,kind:Visibility){
@@ -260,6 +391,7 @@ export function claudeVisibility(native:ClaudePath,messages:ClaudePath,header:Re
       mask.set(row,fields);
     }
   }
+  mark(known.terminalTextBlocks,'terminal');
   mark(known.hiddenTextBlocks,'hidden');
   mark(known.summaryTextBlocks??[],'summary');
   return function*(source){
@@ -276,10 +408,12 @@ export function claudeVisibility(native:ClaudePath,messages:ClaudePath,header:Re
         content=[];
       }
       for(const [block,part] of parts.entries()){
-        const next=fields.get(block)??'human';
+        const mode=fields.get(block);
+        const next=mode==='terminal'?'human':mode??'human';
         if(next==='hidden')continue;
         if(next!==kind){yield* flush();kind=next;}
-        content.push(part);
+        content.push(mode==='terminal' && record(part) && typeof part.text==='string'
+          ? {...part,text:stripVTControlCharacters(part.text)} : part);
       }
       yield* flush();
     }
@@ -319,21 +453,16 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     db.exec('CREATE TABLE nodes(id TEXT PRIMARY KEY,parent TEXT,side INTEGER,row TEXT NOT NULL); BEGIN');
     const exists=db.prepare('SELECT side FROM nodes WHERE id=?');
     const insert=db.prepare('INSERT INTO nodes VALUES(?,?,?,?)');
-    const quota=new ClaudeRateLimitBoundary();
+    const transcript=new ClaudeTranscript();
     let compactRoot:string|undefined,hasMeta=false;
     let structuralProducer:string|undefined;
     const peripheral=new PeripheralEventLog();
-    let sessionId:string|undefined, last:string|undefined, queued=false;
     for (const row of rowsFromFile(session)) {
-      validateClaudeRow(row);
+      transcript.observe(row);
       const sideband=claudePeripheralKind(row);
       if(sideband)peripheral.record(sideband);
       if(typeof row.version==='string' && versionTier('claude',row.version)==='compatible-structural')structuralProducer??=row.version;
-      quota.observe(row);
-      sessionId ??= String(row.sessionId);
-      if (sessionId!==row.sessionId) fail('mixed session identities');
       if (row.type==='user' && !row.isSidechain && visibility(row)!=='human')hasMeta=true;
-      if (row.type==='queue-operation') queued=row.operation==='enqueue';
       if (row.uuid===undefined || auxiliary.has(String(row.type))) continue;
       if (compactRoot && !row.isSidechain) {
         if (row.type!=='user' || row.isCompactSummary!==true || row.parentUuid!==compactRoot) fail('compaction summary does not continue the new root');
@@ -341,12 +470,14 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
       }
       if (row.type==='system' && row.subtype==='compact_boundary' && !row.isSidechain) {
         if (exists.get(String(row.logicalParentUuid))?.side!==0) fail('unresolved compaction logical parent');
-        compactRoot=String(row.uuid);last=undefined;
+        compactRoot=String(row.uuid);
       }
       if (row.parentUuid!==null && !exists.get(String(row.parentUuid))) fail('unresolved parent');
       insert.run(String(row.uuid),row.parentUuid as string|null,row.isSidechain===true?1:0,JSON.stringify(row));
-      if (!row.isSidechain && (row.type==='assistant' || row.type==='user')) last=String(row.uuid);
     }
+    const {quota,queued,sessionId,cwd,continuedIn}=transcript;
+    if(continuedIn)fail('session continued in '+continuedIn);
+    const last=transcript.last?.uuid as string|undefined;
     const leaf=leafId??last;
     if (leafId && leafId!==last) fail('selecting a non-current Claude leaf requires a native branch fork');
     const selected=leaf && db.prepare('SELECT row FROM nodes WHERE id=? AND side=0').get(leaf);
@@ -403,10 +534,10 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     } finally {closeSync(fd);}
     if (!observed) fail('selected assistant request unavailable');
     const bucket=dirname(originalSession),projects=dirname(bucket);
-    const config=basename(projects)==='projects' && basename(bucket)===claudeProjectDirectory(String(finalRow.cwd)) ? dirname(projects) : undefined;
+    const config=basename(projects)==='projects' && basename(bucket)===claudeProjectDirectory(String(cwd)) ? dirname(projects) : undefined;
     const coordinates=hasMeta?textCoordinates(claudePath(db,leaf!),()=>rowsFromFile(messagesPath)):emptyCoordinates();
     const header={systemPrompt:prompt.join('\n'),tools:declaredTools,agentGoClaude:{sessionId,sourceLeaf:leaf,
-      cwd:finalRow.cwd,config,...(transcriptOnly?{viewSource:'transcript-only'}:{}),
+      cwd,config,...(transcriptOnly?{viewSource:'transcript-only'}:{}),
       ...(structuralProducer && structuralProducer!==finalRow.version?{structuralProducer}:{}),...coordinates},
       ...(!transcriptOnly?{agentGoToolDialect:{version:1,harness:'claude',provenance:'native-request',
         builtins:declaredTools.filter(record).map(t=>t.name).filter(n=>typeof n==='string' && !n.startsWith('mcp__')),

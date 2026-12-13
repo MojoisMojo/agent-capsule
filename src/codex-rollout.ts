@@ -1,4 +1,4 @@
-import {desktopMessages,humanInput} from './desktop-text.ts';
+import {desktopMessages,humanInput,humanPreview} from './desktop-text.ts';
 import {codexBuiltinName,codexBuiltinNames} from './codex-builtins.ts';
 import {groupCodexCalls} from './codex-calls.ts';
 import {closeSync, existsSync, fstatSync, readSync, realpathSync,unlinkSync, openSync, writeFileSync} from 'node:fs';
@@ -50,12 +50,62 @@ function field(row: RecordValue, key: string): string {
   if(typeof value!=='string') reject('CODEX_INVALID_FIELD',key);
   return value;
 }
-export function validateCodexRow(row: unknown, first: boolean): RecordValue {
+const importedContextPrefix='[Imported compacted context: display only]\n';
+function importedContextKind(p:RecordValue):'display'|'seal'|undefined {
+  if(p.capsuleImportedContext===undefined)return;
+  const marker=p.capsuleImportedContext;
+  if(!record(marker)||Object.keys(marker).sort().join(',')!=='kind,version'||marker.version!==1)
+    reject('CODEX_IMPORTED_CONTEXT','invalid display provenance');
+  if(marker.kind==='context-seal'){
+    if(p.type!=='context_compacted'||Object.keys(p).sort().join(',')!=='capsuleImportedContext,type')
+      reject('CODEX_IMPORTED_CONTEXT','invalid imported-context seal');
+    return 'seal';
+  }
+  if(p.type!=='user_message'||marker.kind!=='compaction-summary'||typeof p.message!=='string'||
+    !p.message.startsWith(importedContextPrefix)||!p.message.slice(importedContextPrefix.length).trim()||
+    [p.images,p.local_images,p.file_ids,p.text_elements].some(value=>value!==undefined&&(!Array.isArray(value)||value.length)))
+    reject('CODEX_IMPORTED_CONTEXT','invalid display provenance');
+  return 'display';
+}
+// Retain one bounded summary record. Comparing the actual text also remains
+// valid when a same-client restore relocates both the summary and display copy.
+class CodexImportedContext {
+  private summary:string|undefined;
+  private displayedSummary:string|undefined;
+  private sealed=false;
+  observe(row:RecordValue,p:RecordValue):void {
+    if(row.type==='response_item'&&p.type==='message'&&p.role==='user'&&p.capsuleCompactionContext===true){
+      this.summary=Array.isArray(p.content)&&p.content.every(part=>record(part)&&part.type==='input_text'&&typeof part.text==='string')
+        ?p.content.map(part=>(part as RecordValue).text).join('\n'):undefined;
+    }
+    if(row.type==='compacted')this.summary=undefined;
+    if(p.capsuleImportedContext!==undefined){
+      if(row.type!=='event_msg')reject('CODEX_IMPORTED_CONTEXT','invalid display event');
+      if(importedContextKind(p)==='display'){
+        if(this.displayedSummary!==undefined)reject('CODEX_IMPORTED_CONTEXT','duplicate display copy');
+        this.verify(p);this.displayedSummary=this.summary;
+      }else{
+        if(this.sealed||this.displayedSummary===undefined)
+          reject('CODEX_IMPORTED_CONTEXT','seal does not match a unique displayed source summary');
+        this.sealed=true;
+      }
+    }
+  }
+  verify(p:RecordValue):void {
+    if(this.summary===undefined||p.message!==importedContextPrefix+this.summary)
+      reject('CODEX_IMPORTED_CONTEXT','display copy does not match the preceding source summary');
+  }
+  verifySeal():void {
+    if(!this.sealed||this.displayedSummary===undefined)
+      reject('CODEX_IMPORTED_CONTEXT','missing verified imported-context seal');
+  }
+}
+export function validateCodexRow(row: unknown, first: boolean, resolvedLineage=false): RecordValue {
   if(!record(row)||typeof row.timestamp!=='string'||!Number.isFinite(Date.parse(row.timestamp))||!record(row.payload)) reject('CODEX_INVALID_ENVELOPE','timestamp and payload required');
   const p=row.payload;
   if(first) {
     if(row.type!=='session_meta'||!uuid.test(field(p,'id'))||!field(p,'cwd')||!field(p,'originator')||!field(p,'timestamp')) reject('CODEX_INVALID_HEADER','expected rollout session_meta');
-    if (p.history_base!=null) reject('CODEX_EXTERNAL_HISTORY_BASE','rollout depends on an inherited prefix in another file; choose a self-contained checkpoint');
+    if (p.history_base!=null && !resolvedLineage) reject('CODEX_EXTERNAL_HISTORY_BASE','rollout depends on an inherited prefix in another file; choose a self-contained checkpoint');
     if (p.schema_version !== undefined || p.rollout_version !== undefined) reject('CODEX_UNKNOWN_FORMAT','unrecognized explicit rollout format');
     if(versionTier('codex',p.cli_version)==='unsupported') reject('CODEX_UNSUPPORTED_VERSION',String(p.cli_version));
   } else if(row.type==='session_meta')reject('CODEX_INVALID_HEADER','duplicate session metadata');
@@ -63,9 +113,14 @@ export function validateCodexRow(row: unknown, first: boolean): RecordValue {
   if(row.type==='event_msg'&&!observedEvents.has(String(p.type))&&!rawResponseCompleted(p)&&!metricEvent(p)&&!declarativeItem(p))reject('CODEX_UNSUPPORTED_EVENT',String(p.type));
   if(row.type==='response_item'&&!declarativeItem(p)&&!['message','agent_message','compaction','reasoning','function_call','custom_tool_call','function_call_output','custom_tool_call_output'].includes(String(p.type)))
     reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
+  if(p.capsuleImportedContext!==undefined){
+    if(row.type!=='event_msg')reject('CODEX_IMPORTED_CONTEXT','display provenance requires an event');
+    importedContextKind(p);
+  }
   return p;
 }
 const observedEvents = new Set(('task_started turn_started task_complete turn_complete token_count agent_message user_message agent_reasoning agent_reasoning_raw_content context_compacted exec_command_begin exec_command_end exec_command_output_delta terminal_interaction patch_apply_begin patch_apply_end turn_diff item_started item_completed plan_update warning error stream_error turn_aborted web_search_begin web_search_end mcp_tool_call_begin mcp_tool_call_end view_image_tool_call agent_reasoning_section_break agent_message_delta model_reroute thread_name_updated thread_goal_updated thread_settings_applied').split(' '));
+const activityEvents = new Set(('agent_message agent_message_delta agent_reasoning agent_reasoning_raw_content agent_reasoning_section_break exec_command_begin exec_command_end exec_command_output_delta terminal_interaction patch_apply_begin patch_apply_end turn_diff item_started item_completed plan_update web_search_begin web_search_end mcp_tool_call_begin mcp_tool_call_end view_image_tool_call context_compacted error stream_error').split(' '));
 
 // RawResponseCompletedEvent is per-response usage telemetry, not a turn boundary.
 // Keep its exact protocol shape separate from the permissive observed event list.
@@ -238,7 +293,7 @@ function latestCodexCompaction(path:string):{offset:number;payload:RecordValue}|
   }finally{closeSync(fd);}
 }
 
-function completeCodexCompaction(p:RecordValue,historyMode:unknown):boolean {
+export function completeCodexCompaction(p:RecordValue,historyMode:unknown):boolean {
   if(!Array.isArray(p.replacement_history) || !p.replacement_history.every(record) ||
     !Number.isSafeInteger(p.window_number) || Number(p.window_number)<0 ||
     (!record(p.resume_metadata) && historyMode!=='paginated'))return false;
@@ -284,7 +339,106 @@ function dynamicToolNames(value:unknown,prefix=''):string[] {
     tool.type==='namespace'?dynamicToolNames(tool.tools,prefix+tool.name+'.'):[prefix+tool.name]);
 }
 
-export function captureCodexSpool(session: string, directory: string, originalSession=session): CaptureSpool {
+// Discovery and inherited capture must agree about the final closed checkpoint.
+// Ordinary offline rollout capture retains its existing looser admission contract.
+export class CodexTurnCheckpoint {
+  private aborted=false;
+  private completed:number|undefined;
+  private sealedImportedContext:number|undefined;
+  private ordinaryUser=false;
+  private importedDisplay=false;
+  private invalidLegacyCompletion=false;
+  constructor(private active=false,private captureErrors=false,private imported=new CodexImportedContext(),private allowLegacyCompletion=false){}
+  get hasImportedContext():boolean{return this.importedDisplay;}
+  observe(row:RecordValue,p:RecordValue):void {
+    this.imported.observe(row,p);
+    if(row.type==='compacted')this.sealedImportedContext=undefined;
+    if(row.type==='response_item'&&p.type==='message'&&p.role==='user'&&p.capsuleCompactionContext!==true&&humanInput(p.content)){
+      this.ordinaryUser=true;this.sealedImportedContext=undefined;
+    }
+  }
+  response():void {this.completed=undefined;this.sealedImportedContext=undefined;}
+  event(p:RecordValue,timestamp:string,pending:Map<string,string>):void {
+    const importedKind=importedContextKind(p);
+    if(importedKind){
+      if(importedKind==='display')this.imported.verify(p);else this.imported.verifySeal();
+      this.importedDisplay=true;
+      if(this.invalidLegacyCompletion)reject('CODEX_IMPORTED_CONTEXT','display copy follows an invalid turn checkpoint');
+      if(importedKind==='seal'&&!this.ordinaryUser&&!this.active&&!this.aborted&&!pending.size)this.sealedImportedContext=Date.parse(timestamp);
+      return;
+    }
+    if(this.importedDisplay&&activityEvents.has(String(p.type)))this.response();
+    const user=codexSubmittedUser(p);
+    if(user&&(user.media||humanPreview(user.text))){this.ordinaryUser=true;this.completed=undefined;this.sealedImportedContext=undefined;}
+    if(p.type==='task_started'||p.type==='turn_started'){this.active=true;this.aborted=false;this.completed=undefined;this.sealedImportedContext=undefined;}
+    if(p.type==='turn_aborted'){this.active=false;this.aborted=true;this.completed=undefined;this.sealedImportedContext=undefined;}
+    if(p.type==='task_complete'||p.type==='turn_complete'){
+      if(!this.active||pending.size){
+        // Preserve ordinary offline capture's existing admission rules. A
+        // provenance-bearing import may never use those rules to seal bad turns.
+        if(this.allowLegacyCompletion&&!this.importedDisplay){this.invalidLegacyCompletion=true;this.active=false;this.completed=undefined;return;}
+        if(this.captureErrors&&pending.size)reject('CODEX_UNFLUSHED_TURN','complete or cancel the active turn before saving');
+        throw new Error('unpaired turn completion or outstanding tool call');
+      }
+      this.active=false;this.completed=Date.parse(timestamp);this.sealedImportedContext=undefined;
+    }
+  }
+  finish(pending:Map<string,string>):number {
+    if(this.aborted)throw new Error('last turn was aborted');
+    if(this.active||pending.size)throw new Error('open turn or outstanding tool call');
+    if(this.completed===undefined&&this.sealedImportedContext===undefined)throw new Error('open turn or no completed checkpoint');
+    return this.completed??this.sealedImportedContext!;
+  }
+}
+
+/** Imported provenance spans segments. Ordinary archives may expose a trusted boundary without changing admission. */
+export interface CodexReceiverCheckpoint {row:number;kind:'seal'|'completed-turn'}
+export function inspectCodexReceiverCheckpoint(rows:Iterable<RecordValue>,continuation=false):CodexReceiverCheckpoint|undefined {
+  const checkpoint=new CodexTurnCheckpoint(),pending=new Map<string,string>();
+  let first=true,marked=false,historyMode:unknown,projectionError:unknown,validationError:unknown;
+  let position=0,boundary:CodexReceiverCheckpoint|undefined;
+  for(const row of rows){
+    const p=validateCodexRow(row,first&&!continuation);
+    if(first)historyMode=p.history_mode;
+    first=false;
+    marked ||= p.capsuleImportedContext!==undefined;
+    checkpoint.observe(row,p);
+    // A complete native compaction replaces the earlier tool surface. Defer
+    // lifecycle errors until that replacement boundary is known, as capture does.
+    if(row.type==='compacted'){
+      try{if(completeCodexCompaction(p,historyMode))projectionError=undefined;}catch(error){validationError??=error;}
+    }
+    if(row.type==='response_item'){
+      try{projectCodexItem(p,new Map(),()=>{},true);}catch(error){validationError??=error;}
+    }
+    try{
+      if(row.type==='response_item')projectCodexItem(p,pending,()=>checkpoint.response());
+      else if(row.type==='compacted'){
+        pending.clear();
+        for(const item of replacementItems(p))projectCodexItem(item,pending,()=>{});
+      }
+    }catch(error){projectionError??=error;}
+    if(row.type==='event_msg'){
+      try{checkpoint.event(p,field(row,'timestamp'),pending);}catch(error){validationError??=error;}
+      if(activityEvents.has(String(p.type)))boundary=undefined;
+      if(importedContextKind(p)==='seal')boundary={row:position,kind:'seal'};
+      else if(p.type==='task_complete'||p.type==='turn_complete')boundary={row:position,kind:'completed-turn'};
+    }
+    position++;
+  }
+  if(first)throw new Error('Missing Codex rollout header');
+  if(marked){
+    if(validationError)throw validationError;
+    if(projectionError)throw projectionError;
+    checkpoint.finish(pending);
+    return boundary;
+  }
+  if(!validationError&&!projectionError&&boundary){
+    try{checkpoint.finish(pending);return boundary;}catch{/* Legacy shape-only admission remains unchanged. */}
+  }
+}
+
+export function captureCodexSpool(session: string, directory: string, originalSession=session, lineage?:{openTurn:boolean;rows?:Iterable<{row:any;covered:boolean}>}): CaptureSpool {
   const sourceStamp=stamp(session), nativePath=join(directory,'native.jsonl'),messagesPath=join(directory,'messages.jsonl');
   const headerPath=join(directory,'header.json'),modelPath=join(directory,'model.json');
   const native=openSync(nativePath,'wx',0o600);
@@ -295,12 +449,16 @@ export function captureCodexSpool(session: string, directory: string, originalSe
   const notes:string[]=[];
   const peripheral=new PeripheralEventLog();
   let sourceVersion:string=CODEX_VERSION;
-  let header:RecordValue|undefined, model:RecordValue={}, openTurn=false;
+  let header:RecordValue|undefined, model:RecordValue={}, openTurn=lineage?.openTurn??false;
+  const imported=new CodexImportedContext();
+  const checkpoint=new CodexTurnCheckpoint(lineage?.openTurn??false,!!lineage,imported,!lineage);
   const emit=(row:RecordValue)=>writeAll(messages,JSON.stringify(row)+'\n');
+  const emitResponse=(row:RecordValue)=>{checkpoint?.response();emit(row);};
 
   try {
-    for(const {row,covered} of codexProjectionRows(session)) {
-      const p=validateCodexRow(row,!header);
+    for(const {row,covered} of lineage?.rows??codexProjectionRows(session)) {
+      const p=validateCodexRow(row,!header,!!lineage);
+      checkpoint.observe(row,p);
       writeAll(native,JSON.stringify(row)+'\n');
       if(row.type==='session_meta') {
         sourceVersion=field(p,'cli_version');
@@ -319,7 +477,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
           recordExtension(extensions,'ignorable-event');
           if(!['additional_tools','configuration_update','compaction'].includes(String(p.type)))peripheral.record(String(p.type));
         }
-        projectCodexItem(p,pending,covered?()=>{}:emit,covered);
+        projectCodexItem(p,pending,covered?()=>{}:emitResponse,covered);
       }
       else if(row.type==='compacted') {
         if(covered)continue;
@@ -339,6 +497,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
         }
       } else if(row.type==='event_msg') {
         const kind=field(p,'type');
+        checkpoint?.event(p,row.timestamp,pending);
         if(metricEvent(p)||rawResponseCompleted(p))recordExtension(extensions,'telemetry-event');
         else if(!observedEvents.has(kind)){recordExtension(extensions,'ignorable-event');peripheral.record(kind);}
         if(kind==='task_started'||kind==='turn_started')openTurn=true;
@@ -351,6 +510,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
     notes.push(...peripheral.notes());
     if(!header)reject('CODEX_INVALID_HEADER','empty rollout');
     if(openTurn||pending.size)reject('CODEX_UNFLUSHED_TURN','complete or cancel the active turn before saving');
+    if(lineage||checkpoint.hasImportedContext)checkpoint.finish(pending);
     assertStamp(session,sourceStamp);
     writeFileSync(headerPath,JSON.stringify(header),{mode:0o600});
     writeFileSync(modelPath,JSON.stringify(model),{mode:0o600});
@@ -373,6 +533,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
 // Only host-submitted input identifies a human turn: role=user response
 // items can also carry injected environment and project instructions.
 export function codexSubmittedUser(event:RecordValue):{text:string;media:boolean}|undefined {
+  if(importedContextKind(event))return;
   if(event.type==='user_message')return {text:field(event,'message'),
     media:[event.images,event.local_images,event.file_ids].some(items=>Array.isArray(items)&&items.length>0)};
   const item=event.item;
@@ -385,6 +546,7 @@ export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<Rec
   let first=true,active=false;
   let submitted:{text:string;media:boolean;event:Json}|undefined;
   const pending=new Map<string,string>();
+  const imported=new CodexImportedContext();
   function* flushUser():Generator<RecordValue>{
     if(!submitted)return;
     yield {role:'user',content:[{type:'text',text:submitted.text}],timestamp:0,...(submitted.media?{teachingMedia:true}:{})};
@@ -392,6 +554,7 @@ export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<Rec
   }
   for(const row of rows){
     const item=validateCodexRow(row,first);first=false;
+    imported.observe(row,item);
     const user=row.type==='event_msg'?codexSubmittedUser(item):undefined;
     if(user && !user.media && !humanInput(user.text))continue;
     if(user){
@@ -421,10 +584,38 @@ export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<Rec
 
 export const codexTimestamp='2000-01-01T00:00:00.000Z';
 export function codexRecord(type:string,payload:RecordValue):RecordValue {return {timestamp:codexTimestamp,type,payload};}
-export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,sessionId:string,changes:string[],desktopTime?:string):Generator<RecordValue> {
+/** Insert before a validated source boundary, or the final boundary of a new conversion. */
+export function* insertCodexReceiverContext(rows:Iterable<RecordValue>,context:Iterable<RecordValue>,checkpoint?:CodexReceiverCheckpoint):Generator<RecordValue>{
+  if(!checkpoint){
+    // Fresh conversions end in a generated completion or imported-context seal.
+    // Retain only the final row; do not convert twice or alter earlier turns.
+    let tail:RecordValue|undefined;
+    for(const row of rows){if(tail)yield tail;tail=row;}
+    const p=tail&&record(tail.payload)?tail.payload:undefined;
+    if(!tail||tail.type!=='event_msg'||!p||
+      !(p.type==='task_complete'||p.type==='turn_complete'||importedContextKind(p)==='seal'))
+      reject('CODEX_IMPORTED_CONTEXT','missing final checkpoint before receiver context');
+    yield* context;yield tail;return;
+  }
+  let inserted=false,position=0;
+  for(const row of rows){
+    const p=record(row.payload)?row.payload:undefined;
+    const seal=row.type==='event_msg'&&p&&importedContextKind(p)==='seal';
+    if(position===checkpoint.row){
+      if(inserted||row.type!=='event_msg'||!p||(checkpoint.kind==='completed-turn'
+        ?p.type!=='task_complete'&&p.type!=='turn_complete':!seal))
+        reject('CODEX_IMPORTED_CONTEXT','receiver context checkpoint changed');
+      yield* context;inserted=true;
+    }
+    yield row;position++;
+  }
+  if(!inserted)reject('CODEX_IMPORTED_CONTEXT','missing final checkpoint before receiver context');
+}
+export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,sessionId:string,changes:string[],desktopTime?:string,importedContextOnly=false):Generator<RecordValue> {
   const row=(type:string,payload:RecordValue)=>({timestamp:desktopTime??codexTimestamp,type,payload});
   yield row('session_meta',{id:codexId(sessionId),timestamp:desktopTime??codexTimestamp,cwd,originator:desktopTime?'agent-capsule':'codex_exec',cli_version:CODEX_VERSION,source:desktopTime?'cli':'exec'});
   let turn:string|undefined,ordinal=0;
+  let importedContextDisplayed=false;
   const pending=new Map<string,string>();
   for(const message of messages) {
     const role=String(message.role);
@@ -432,6 +623,7 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
     if(!Array.isArray(content))reject('CODEX_INVALID_MESSAGE',role);
     const summary=role==='user' && message.capsuleCompactionContext===true;
     const submitted=role==='user' && !summary?humanInput(content):'';
+    if(submitted&&desktopTime&&importedContextOnly)reject('CODEX_IMPORTED_CONTEXT','source preflight does not match its submitted human input');
     if(desktopTime && submitted){
       if(turn)yield row('event_msg',{type:'task_complete',turn_id:turn,last_agent_message:null});
       turn=codexId(sessionId+'-turn-'+(++ordinal));
@@ -445,7 +637,16 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
       yield row('response_item',{type:kind+'_output',call_id:id,output});continue;
     }
     let texts:Json[]=[];
-    function* flush(){if(texts.length){yield row('response_item',{type:'message',role:role==='system'?'developer':role,content:texts,...(summary?{capsuleCompactionContext:true}:{})});texts=[];}}
+    function* flush(){if(texts.length){
+      const text=summary?texts.map(part=>field(part as RecordValue,'text')).join('\n'):undefined;
+      yield row('response_item',{type:'message',role:role==='system'?'developer':role,content:texts,...(summary?{capsuleCompactionContext:true}:{})});texts=[];
+      if(desktopTime&&importedContextOnly&&!importedContextDisplayed&&text?.trim()){
+        yield row('event_msg',{type:'user_message',message:importedContextPrefix+text,local_images:[],text_elements:[],
+          capsuleImportedContext:{version:1,kind:'compaction-summary'}});
+        importedContextDisplayed=true;
+        changes.push('Published imported compacted context as a marked display copy for Codex history listing. Model response items are unchanged.');
+      }
+    }}
     for(const block of content) {
       if(!record(block))reject('CODEX_INVALID_CONTENT','expected object');
       if(block.type==='text')texts.push({type:role==='assistant'?'output_text':'input_text',text:field(block,'text')});
@@ -478,4 +679,5 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
   }
   if(turn)yield row('event_msg',{type:'task_complete',turn_id:turn,last_agent_message:null});
   if(pending.size)reject('CODEX_UNFLUSHED_TURN','unresolved imported call');
+  if(importedContextDisplayed)yield row('event_msg',{type:'context_compacted',capsuleImportedContext:{version:1,kind:'context-seal'}});
 }

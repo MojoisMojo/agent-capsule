@@ -21,7 +21,7 @@ export const claudeAdapter:HarnessAdapter<'claude'>={
     const native=header.agentGoClaude;
     if(!native || typeof native!=='object' || Array.isArray(native) || typeof native.cwd!=='string' || realpathSync(native.cwd)!==realpathSync(workspace))
       throw new Error('Claude transcript cwd must match the captured workspace');
-    const {hiddenTextBlocks,summaryTextBlocks,...metadata}=native;
+    const {terminalTextBlocks,hiddenTextBlocks,summaryTextBlocks,...metadata}=native;
     return {agentGoClaude:metadata};
   },
   files:home=>claudeTranscripts(join(home,'projects')),
@@ -32,7 +32,12 @@ export const claudeAdapter:HarnessAdapter<'claude'>={
     for(const row of jsonLines(bytes)){validateClaudeRow(row);count++;}
     if(!count)throw new Error('Empty Claude native segment');
   },
-  sourceId(first){validateClaudeRow(first);return String(first.sessionId);},
+  sourceId(first,header){
+    validateClaudeRow(first);
+    const id=first.sessionId??(header.agentGoClaude as {sessionId?:string}|undefined)?.sessionId;
+    if(typeof id!=='string'||codexId(id)!==id)throw new Error('Missing Claude source session identity');
+    return id;
+  },
   caller:{
     nativeId:env=>env.CLAUDE_CODE_SESSION_ID?.trim()||env.CLAUDE_SESSION_ID?.trim(),
     fileId:path=>basename(path,'.jsonl'),

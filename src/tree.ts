@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import {progress,progressTick} from './progress.ts';
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -110,12 +111,13 @@ function omittedAllocation(root:string,decision:PolicyDecision,options:TreeOptio
     path=>basename(path)==='.git' || !options.includeEphemeral && ephemeralDirectories.has(basename(path)) : undefined);
 }
 
-export function planTree(root: string, largeFileBytes: number, scope: 'workspace' | 'resources', options: TreeOptions = {}) {
+export function planTree(root: string, largeFileBytes: number, scope: 'workspace' | 'resources', options: TreeOptions = {},
+  include?: (path:string)=>boolean, skip=false) {
   const absoluteRoot = resolve(root);
-  const selected = selectedPaths(absoluteRoot, scope, undefined, undefined, options.includeEphemeral);
+  const selected = skip?undefined:selectedPaths(absoluteRoot, scope, undefined, undefined, options.includeEphemeral);
   const files: {path: string; bytes: number}[] = [];
   const excluded: {path: string; reason: string}[] = [];
-  const policy = scope === 'workspace' ? loadPolicy(absoluteRoot) : undefined;
+  const policy = !skip && scope === 'workspace' ? loadPolicy(absoluteRoot) : undefined;
   const decisions: (PolicyDecision & {logicalBytes:number;physicalBytes:number;files:number})[] = [];
   const skippedExternalSymlinks:string[]=[];
   let directories = 0;
@@ -125,6 +127,7 @@ export function planTree(root: string, largeFileBytes: number, scope: 'workspace
     for (const name of readdirSync(directory).sort()) {
       const path = join(directory, name);
       const local = relative(absoluteRoot, path).split('\\').join('/');
+      if(include && !include(local))continue;
       const state = lstatSync(path);
       const kind: PolicyKind = state.isSymbolicLink()?'link':state.isDirectory()?'directory':state.isFile()?'file':'special';
       const reason = treeReason(local,kind,scope,selected,options);
@@ -159,13 +162,15 @@ export function planTree(root: string, largeFileBytes: number, scope: 'workspace
     }
     return total;
   };
-  visit(absoluteRoot);
+  if(!skip)visit(absoluteRoot);
   return {root: absoluteRoot, scope, selectedBytes: files.reduce((sum, file) => sum + file.bytes, 0), files,
     directories, links, excluded, decisions, skippedExternalSymlinks, selectedPhysicalBytes:decisions.filter(entry=>entry.action==='keep'&&entry.kind==='file').reduce((sum,entry)=>sum+entry.physicalBytes,0),
     largeFiles: files.filter(file => file.bytes >= largeFileBytes)};
 }
 
 export function snapshotTree(store: Store, root: string, report: TreeReport, scope: TreeScope = 'workspace', include?: (path:string)=>boolean, cache?: SourceStatCache, git?: GitLayout | null, selection?:Buffer, children?:(prefix:string)=>string[]|undefined): string {
+  let files=0,bytes=0;
+  progress(scope);
   const absoluteRoot = resolve(root);
   const selected = selectedPaths(absoluteRoot, scope, git, selection,report.includeEphemeral);
   const policy=scope==='workspace'?loadPolicy(absoluteRoot):undefined;
@@ -186,6 +191,7 @@ export function snapshotTree(store: Store, root: string, report: TreeReport, sco
     const names = (known ? known.filter(name=>lstatSync(join(directory,name),{throwIfNoEntry:false})) : readdirSync(directory)).sort();
     cache?.witness?.directory(directory,directoryStat,names);
     for (const name of names) {
+      progressTick();
       const path = join(directory, name);
       const local = (prefix ? prefix + '/' + name : name).replaceAll('\\','/');
       if (include && !include(local)) continue;
@@ -239,6 +245,9 @@ export function snapshotTree(store: Store, root: string, report: TreeReport, sco
           if (key) cache?.captured(key,local,before,transform,id,file,report.count-prior,observed);
         }
         entries.push({name, kind:'file', id});
+        files++;
+        bytes+=Number(before.size);
+        progress(scope,files,bytes);
       } else throw new Error(`Unsupported file type ${local}`);
     }
     const after = prefix ? lstatSync(directory,{bigint:true}) : statSync(directory,{bigint:true});
@@ -293,6 +302,8 @@ export function snapshotGit(store: Store, workspace: string, report: TreeReport,
 }
 
 export function restoreTree(store: Store, treeId: string, root: string, mappings: [string, string][] = [], deferredModes?: [string,number][], relocateFile?: (path: string) => boolean): void {
+  let files=0;
+  progress('restore');
   const modes = deferredModes ?? [];
   const links: { path: string; target: string }[] = [];
   const visit = (id: string, directory: string) => {
@@ -313,6 +324,7 @@ export function restoreTree(store: Store, treeId: string, root: string, mappings
       } else {
         const file = store.json<FileNode>(entry.id!);
         restoreFile(store, file, path, !relocateFile || relocateFile(relative(root, path)) ? mappings : []);
+        progress('restore',++files);
       }
     }
   };

@@ -179,7 +179,8 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number):CallerTu
       }
     }else {
       validateClaudeRow(row);
-      if(row.sessionId!==caller.id || row.cwd && !row.isSidechain && row.cwd!==caller.nativeCwd)throw new Error('Caller session identity changed');
+      if(row.sessionId===undefined)continue; // Validated file undo metadata.
+      if(row.type==='continued-in'||row.sessionId!==caller.id || row.cwd && !row.isSidechain && row.cwd!==caller.nativeCwd)throw new Error('Caller session identity changed');
       quota.observe(row);
       if(row.isSidechain)continue;
       const msg=row.message as any;

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, fstatSync, openSync, readSync, statSync, writeSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
+import {progressTick} from './progress.ts';
 
 export const MAX_SESSION_RECORD_BYTES = 64 * 1024 * 1024;
 export interface SourceStamp {
@@ -33,7 +34,10 @@ export function* fileBuffers(path: string): Generator<Buffer> {
     const before = fstatSync(fd, { bigint: true });
     const bytes = Buffer.allocUnsafe(64 * 1024);
     let length: number;
-    while ((length = readSync(fd, bytes, 0, bytes.length, null)) > 0) yield bytes.subarray(0, length);
+    while ((length = readSync(fd, bytes, 0, bytes.length, null)) > 0) {
+      progressTick();
+      yield bytes.subarray(0,length);
+    }
     const after = fstatSync(fd, { bigint: true });
     const current = statSync(path, { bigint: true });
     if (

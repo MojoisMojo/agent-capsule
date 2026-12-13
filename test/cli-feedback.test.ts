@@ -1,0 +1,264 @@
+import {afterEach,expect,test} from 'bun:test';
+import {spawnSync} from 'node:child_process';
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {Store} from '../src/store.ts';
+import {displayText} from '../src/cli-confirm.ts';
+import {progressLine} from '../src/cli-progress.ts';
+import {resultText} from '../src/cli-result.ts';
+import {errorText} from '../src/cli-error.ts';
+import {progressChannel,type ProgressEvent} from '../src/progress.ts';
+import {createBundle,unbundle} from '../src/bundle.ts';
+
+const cli=resolve(import.meta.dir,'../lib/cli.js'),node=process.env.CAPSULE_NODE24??Bun.which('node')!;
+const roots:string[]=[];
+afterEach(()=>{for(const root of roots.splice(0))rmSync(root,{recursive:true,force:true});});
+
+// Write only after each prompt. An unexpected prompt hangs until the timeout
+// instead of consuming input intended for a later step.
+const terminal=String.raw`
+import errno, json, os, pty, sys
+actions=json.loads(sys.argv[1])
+pid,fd=pty.fork()
+if not pid: os.execv(sys.argv[2],sys.argv[2:])
+pending=b""
+while True:
+    try: data=os.read(fd,8192)
+    except OSError as e:
+        if e.errno==errno.EIO: break
+        raise
+    if not data: break
+    sys.stdout.buffer.write(data)
+    if actions:
+        pending+=data
+        if actions[0][0].encode() in pending:
+            prompt,answer,*change=actions.pop(0)
+            if change:
+                with open(change[0],'a') as f: f.write('\n')
+            os.write(fd,answer.encode())
+            pending=b""
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid,0)[1]))
+`;
+
+function fixture(){
+  const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'cap-feedback-')));roots.push(root);
+  const setup=spawnSync(process.execPath,[resolve(import.meta.dir,'../examples/quickstart/setup.ts'),root]);
+  if(setup.status!==0)throw new Error(setup.stderr.toString());
+  const home=join(root,'home'),project=join(root,'project'),capsule=join(home,'.capsule');
+  const sessions=join(home,'.codex/sessions/2025/01/01'),file=join(sessions,'rollout-example.jsonl');
+  mkdirSync(sessions,{recursive:true});
+  copyFileSync(join(root,'rollout.jsonl'),file);
+  const env={HOME:home,CAPSULE_HOME:capsule,CODEX_HOME:join(home,'.codex'),TMPDIR:root,PATH:process.env.PATH,
+    TERM:'xterm',TERM_SESSION_ID:'feedback-test',LANG:'C.UTF-8',GIT_CONFIG_NOSYSTEM:'1'};
+  const tty=(args:string[],actions:string[][]=[],extra:Record<string,string>={})=>{
+    const child=spawnSync(Bun.which('python3')!,['-c',terminal,JSON.stringify(actions),node,cli,...args,'--workspace',project],
+      {cwd:project,env:{...env,...extra},timeout:8000,encoding:'utf8'});
+    if(child.error)throw child.error;
+    return {status:child.status,text:child.stdout+child.stderr};
+  };
+  return {root,project,file,tty,store:new Store(join(capsule,'store'))};
+}
+
+const prompt='[Y/n]';
+test('a selected session and scope are visible before Enter publishes the image',()=>{
+  const f=fixture();
+  expect(f.tty(['sessions']).text).toContain('Review the evidence');
+  const run=f.tty(['save','1','demo'],[[prompt,'\r']]);
+  expect(run.status,run.text).toBe(0);
+  expect(run.text).toContain('Selected  Codex');
+  expect(run.text).toContain('Review the evidence');
+  expect(run.text).toContain('Scope     full');
+  expect(run.text).toContain('Image     demo');
+  expect(run.text).toContain('✓ Saved demo');
+  expect(run.text).toContain('→ cap load demo');
+  expect(f.store.readRef('demo')).toBeTruthy();
+});
+
+test('negative, unrecognized, interrupt and EOF responses never publish or export',()=>{
+  const f=fixture(),archive=join(f.root,'demo.capsule');
+  for(const answer of ['no\r','maybe\r','\x03','\x04']){
+    const run=f.tty(['save','demo','--workspace-mode','skeleton','--include','notes','-o',archive],[[prompt,answer]]);
+    expect(run.status,run.text).toBe(130);
+    expect(run.text).toContain('Scope     skeleton');
+    expect(run.text).toContain('Include   notes');
+    expect(run.text).toContain(archive);
+    expect(f.store.readRef('demo')).toBeNull();
+    expect(existsSync(archive)).toBe(false);
+  }
+},15000);
+
+test('move confirms the actual receiving scope and cancels before restore',()=>{
+  const f=fixture(),args=['mv','--to','claude'],dest=join(f.root,'new-project');
+  const local=f.tty(args,[[prompt,'n\r']]);
+  expect(local.status,local.text).toBe(130);
+  expect(local.text).toContain('Scope     none');
+  expect(local.text).toContain('reuse source project');
+  const fresh=f.tty([...args,'--into',dest],[[prompt,'n\r']]);
+  expect(fresh.text).toContain('Scope     full');
+  expect(fresh.text).toContain('create new project');
+  expect(existsSync(dest)).toBe(false);
+  expect(existsSync(join(f.root,'home/.claude/projects'))).toBe(false);
+});
+
+test('the picked session must still match after the confirmation delay',()=>{
+  const f=fixture(),run=f.tty(['save','demo','--pick'],[['ID prefix:','1\r'],[prompt,'y\r',f.file]]);
+  expect(run.status,run.text).toBe(1);
+  expect(run.text).toContain('Session changed');
+  expect(run.text).toContain('run cap sessions');
+  expect(f.store.readRef('demo')).toBeNull();
+});
+
+test('SSH preflight chooses the scope before asking, without copying a cancelled capture',()=>{
+  const f=fixture(),bin=join(f.root,'bin'),dest=join(f.root,'peer-project');
+  mkdirSync(bin);
+  writeFileSync(join(bin,'ssh'),'#!'+Bun.which('sh')+'\nexec "$NODE_BIN" "$CAP_CLI" transport-stdio\n',{mode:0o755});
+  const env={PATH:bin+':'+process.env.PATH,NODE_BIN:node,CAP_CLI:cli};
+  const args=['move','--host','peer','--into',dest,'--to','pi','--ref','demo'];
+  for(const mode of ['full','none']){
+    const run=f.tty(args,[[prompt,'n\r']],env);
+    expect(run.status,run.text).toBe(130);
+    expect(run.text).toContain('Scope     '+mode);
+    expect(run.text).toContain('peer:'+dest);
+    expect(f.store.readRef('demo')).toBeNull();
+    if(mode==='full')mkdirSync(dest);
+  }
+});
+
+test('explicit consent, CI and JSON never wait for confirmation',()=>{
+  const f=fixture();
+  for(const flag of ['-y','--yes','--json','CI']){
+    const run=f.tty(['save','demo',...flag==='CI'?[]:[flag]],[],flag==='CI'?{CI:'true'}:{});
+    expect(run.status,run.text).toBe(0);
+    expect(run.text).not.toContain(prompt);
+    if(flag==='--json')expect(JSON.parse(run.text).image).toBe(f.store.readRef('demo'));
+  }
+},15000);
+
+test('terminal previews remove injected control characters and redact secrets',()=>{
+  const text=displayText('title\n\x1b[2K\u202e https://name:example@host/');
+  expect(text).not.toMatch(/[\p{Cc}\p{Cf}]|example/gu);
+});
+
+test('archive bars use completed objects and actual byte totals, while workspace scans have no percentage',async()=>{
+  const f=fixture(),archive=join(f.root,'test.capsule');
+  const saved=f.tty(['save','source','-y']);
+  expect(saved.status,saved.text).toBe(0);
+  const events:ProgressEvent[]=[];
+  const observe=(event:unknown)=>{if(event)events.push(event as ProgressEvent);};
+  progressChannel.subscribe(observe);
+  try{
+    const receipt=await createBundle(f.store,'source',archive);
+    await unbundle(new Store(join(f.root,'imported')),archive);
+    for(const stage of ['export','import']){
+      // Before the archive header is read the total isn't known yet.
+      const updates=events.filter(event=>event.stage===stage && event.total!==undefined);
+      expect(updates.map(event=>event.count)).toEqual(Array.from({length:receipt.transferredObjects+1},(_,i)=>i));
+      expect(updates.every(event=>event.total===receipt.transferredObjects)).toBe(true);
+      expect(updates.at(-1)?.bytes).toBe(receipt.transferredBytes);
+      expect(progressLine(updates[1],1200,80)).toContain('1/'+receipt.transferredObjects);
+    }
+  }finally{progressChannel.unsubscribe(observe);}
+  const scan={stage:'workspace' as const,count:52,bytes:4096};
+  expect(progressLine(scan,1600,80)).toContain('52 files · 4.0 KiB · 1.6s');
+  expect(progressLine(scan,1600,80)).not.toMatch(/[%\[]/);
+  expect(progressLine(scan,1600,30).length).toBeLessThan(30);
+  const download={stage:'download' as const,bytes:4096};
+  expect(progressLine(download,1600,80)).toContain('Downloading archive · 4.0 KiB ·');
+  expect(progressLine({...download,total:8192},1600,80)).toContain('[========--------] 4.0 KiB/8.0 KiB');
+});
+
+test('a slow index wait clears the progress line before results and stays silent in machine mode',()=>{
+  const f=fixture(),binary=join(f.root,'slow-index');
+  writeFileSync(binary,'#!'+Bun.which('sh')+'\nsleep 0.6\nexit 1\n',{mode:0o755});
+  const slow={CAPSULE_CODEX_BIN:binary};
+  const saved=f.tty(['save','source','-y']);
+  expect(saved.status,saved.text).toBe(0);
+  const args=['load','source','--to','codex'];
+  const run=f.tty(args,[],slow);
+  expect(run.status,run.text).toBe(0);
+  const last=run.text.lastIndexOf('\x1b[2K');
+  expect(run.text).toContain('Waiting for Codex indexing');
+  expect(last).toBeGreaterThan(run.text.indexOf('Waiting for Codex indexing'));
+  expect(run.text.slice(last)).toContain('codex resume');
+  expect(run.text.slice(last)).toContain('Codex indexing pending');
+  expect(run.text.slice(last)).toContain('may not appear in the sidebar');
+  expect(run.text.slice(last)).toContain('CODEX_HOME=');
+  const json=f.tty([...args,'--json'],[],slow);
+  expect(json.text).not.toContain('\x1b');
+  expect(JSON.parse(json.text).codexIndex.status).toBe('pending');
+  const plain=f.tty(args,[],{...slow,TERM:'dumb'});
+  expect(plain.text).not.toContain('\x1b');
+},15000);
+
+test('an accepted in-place handoff identifies both clients and keeps the resume environment',()=>{
+  const f=fixture(),moved=f.tty(['mv','--to','claude'],[[prompt,'yes\r']]);
+  expect(moved.status,moved.text).toBe(0);
+  expect(moved.text).toContain('Codex → Claude Code');
+  expect(moved.text).toContain('existing project files preserved');
+  expect(moved.text).toContain('image scope none');
+  expect(moved.text).toContain('CLAUDE_CONFIG_DIR=');
+  expect(moved.text).toContain('claude --resume');
+});
+
+test('remote results distinguish queued, prepared, indexed, missing index and reused sessions',()=>{
+  const options={elapsed:1249,isolated:false,workspaceHandoff:false};
+  const result={image:'demo',transferredBytes:0,transferredObjects:0};
+  const prepared=resultText('move',{...result,restored:{status:'prepared',sessionId:'test',reused:true,
+    workspaceScope:'unchanged',harness:'pi',resume:'pi --session example',sshResume:'ssh peer pi --session example'}},options);
+  expect(prepared).toContain('Prepared · launcher unavailable');
+  expect(prepared).toContain('test (reused)');
+  expect(prepared).toContain('0 B · 0 objects');
+  expect(prepared).toContain('→ ssh peer pi');
+  expect(prepared).toContain('1.2s');
+  const queued=resultText('migrate',{...result,restored:{status:'queued',harness:'dsh'}},options);
+  expect(queued).toContain('Queued for plugin registration');
+  expect(queued).not.toContain('✓');
+  const indexed=resultText('load',{...result,harness:'codex',codexIndex:{status:'indexed',method:'app-server'}},options);
+  expect(indexed).toContain('Codex indexed');
+  expect(indexed).not.toContain('sidebar');
+  const unavailable=resultText('load',{...result,harness:'codex',codexIndex:{status:'unavailable',method:'app-server'}},options);
+  expect(unavailable).toContain('Codex indexing unavailable');
+  expect(unavailable).not.toContain('✓');
+});
+
+test('indexed Codex sessions show one sidebar hint next to a usable resume command',()=>{
+  const options={elapsed:100,isolated:false,workspaceHandoff:false};
+  const receipt={harness:'codex',codexIndex:{status:'indexed',method:'app-server'},resume:'codex resume sample'} as const;
+  const local=resultText('load',{image:'demo',...receipt},options);
+  const remote=resultText('move',{image:'demo',restored:{...receipt,sshResume:'ssh peer codex resume sample'}},options);
+  for(const text of [local,remote]){
+    expect(text.match(/sidebar/g)).toHaveLength(1);
+    expect(text.indexOf('sidebar')).toBeLessThan(text.indexOf('codex resume'));
+  }
+  expect(remote).toContain('→ ssh peer codex resume sample');
+  const hidden=resultText('load',{image:'demo',...receipt,resume:'codex resume\nsample'},options);
+  expect(hidden).not.toContain('sidebar');
+});
+
+test('a failed export reports the completed save without replacing the archive',()=>{
+  const f=fixture(),archive=join(f.root,'demo.capsule');
+  writeFileSync(archive,'original archive');
+  const run=f.tty(['save','demo','-o',archive,'-y']);
+  expect(run.status,run.text).toBe(1);
+  expect(run.text).toContain('✓ Saved demo · '+f.store.readRef('demo')!.slice(0,12));
+  expect(run.text).toContain('Archive already exists');
+  expect(run.text).toContain('cap export');
+  expect(run.text).not.toContain('.bundle.tmp');
+  expect(readFileSync(archive,'utf8')).toBe('original archive');
+  const conflict=f.tty(['load','demo','--into',f.project,'--to','pi']);
+  expect(conflict.status).toBe(1);
+  expect(conflict.text).toContain('Choose an unused directory');
+  const json=f.tty(['load','demo','--into',f.project,'--to','pi','--json']);
+  expect(JSON.parse(json.text)).toEqual({error:'Destination already exists'});
+});
+
+test('safety and preflight failures give a next step without revealing diagnostic content',()=>{
+  const blocked=errorText('Unterminated private key cannot be safely captured: private diagnostic','capture');
+  expect(blocked).toContain('Security check blocked capture');
+  expect(blocked).not.toContain('private diagnostic');
+  const remote=errorText('Update Capsule on the receiving host to support SSH project preflight.: peer diagnostic','connect');
+  expect(remote).toContain('→ Update Capsule on the receiving host');
+  expect(remote).not.toContain('peer diagnostic');
+  expect(errorText('problem with a file','workspace')).toContain('Scanning workspace failed');
+});

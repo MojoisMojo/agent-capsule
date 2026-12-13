@@ -89,9 +89,9 @@ function hasLiveListener(home:string,profile:DshProfile):boolean{
 export function dshLiveProfiles(home:string):DshProfile[]{
   return (['desktop','web'] as const).filter(profile=>hasLiveListener(home,profile));
 }
-export async function importReceipt(job:string,id:string,workspace:string):Promise<DshReceipt>{
+export async function importReceipt(job:string,id:string,workspace:string,options:{wait?:boolean}={}):Promise<DshReceipt>{
   const receipt=dshReceiptPath(job),{home,profile}=jobLocation(job);
-  const deadline=performance.now()+((hasLiveListener(home,profile)||profile==='desktop'&&dshDesktopRunning(home))?3000:0);
+  const deadline=performance.now()+(options.wait!==false&&(hasLiveListener(home,profile)||profile==='desktop'&&dshDesktopRunning(home))?3000:0);
   for(;;){
     if(existsSync(receipt)){
       const result=JSON.parse(readFileSync(receipt,'utf8')) as DshReceipt;

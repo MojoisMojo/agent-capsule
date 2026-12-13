@@ -6,6 +6,8 @@ import {basename,join,resolve} from 'node:path';
 import {createBundle,unbundle} from './bundle.ts';
 import {restoreDestination} from './cli-paths.ts';
 import {desktopRestore,type RegisterDsh} from './desktop-restore.ts';
+import type {DshProfile} from './dsh-inbox.ts';
+import {assertReceivingProject,captureReceivingProject} from './receiving-project.ts';
 import {distill} from './distill.ts';
 import {save} from './image.ts';
 import {pullHub} from './static-hub.ts';
@@ -37,20 +39,27 @@ export class ChatSelections {
   private lists=new Map<string,DiscoveredSession[]>();
   async recent(harness:Harness,id:string,read=recentSessions){
     const rows=await read({harness,id});
+    this.remember(id,rows);
+    return recentText(rows);
+  }
+  remember(id:string,rows:DiscoveredSession[]){
     this.lists.delete(id);
     if(this.lists.size>=128)this.lists.delete(this.lists.keys().next().value!);
-    this.lists.set(id,rows);return recentText(rows);
+    this.lists.set(id,rows);
   }
   select(id:string,input:string):DiscoveredSession|undefined{
     if(!/^[1-9]\d*$/.test(input))return;
     const selected=this.lists.get(id)?.[Number(input)-1];
-    if(!selected)throw new Error('Run /cap recent and choose a number from that list.');
+    if(!selected)throw new Error('Run /cap sessions and choose a number from that list.');
+    if(selected.skipped)throw new Error('Session skipped: '+selected.skipped);
     return selected;
   }
 }
 
 interface GrabOptions {
   selected?:DiscoveredSession;
+  destinationWorkspace?:string;
+  dshProfile?:DshProfile;
   pick?:string;
   availableTargetTools?:string[];
   currentId?:string;
@@ -59,6 +68,7 @@ interface GrabOptions {
 
 export function grab(store:Store,input:string,target:Harness,current:string,options:GrabOptions={}){
   requireReceiver(target);
+  if(options.destinationWorkspace && !options.selected)throw new Error('Choose a conversation before selecting a destination project.');
   // An unreferenced local image must stay reachable until the receiver has
   // verified it and acknowledged its session, even if another process runs GC.
   return withStoreActivity(store.root,()=>grabActive(store,input,target,current,options));
@@ -67,6 +77,7 @@ export function grab(store:Store,input:string,target:Harness,current:string,opti
 async function grabActive(store:Store,input:string,target:Harness,current:string,options:GrabOptions){
   const path=resolve(current,input==='~'?userHome():input.startsWith('~/')?join(userHome(),input.slice(2)):input);
   const url=/^https?:\/\//i.test(input);
+  const destination=options.destinationWorkspace?captureReceivingProject(resolve(current,options.destinationWorkspace),store.root):undefined;
   let workspace=current,image:string,attach=false;
   if(!options.selected && (url || /\.(capsule|agb)$/i.test(path) && statSync(path,{throwIfNoEntry:false})?.isFile())){
     if(options.pick)throw new Error('--pick selects a local session, not a shared capsule');
@@ -82,15 +93,18 @@ async function grabActive(store:Store,input:string,target:Harness,current:string
       if(!chosen)throw new Error('No completed conversation from another harness in this project. Use /cap recent to choose a session.');
       return chosen;
     })();
-    assertSessionUnchanged(row);workspace=row.workspace;
-    image=save(store,{harness:row.harness,workspace,session:row.session,workspaceMode:'none',localHandoff:!attach,statCache:false,
-      workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==workspace?row.nativeCwd:undefined,
+    assertSessionUnchanged(row);
+    workspace=destination?.project??row.workspace;
+    attach=workspace!==row.workspace;
+    image=save(store,{harness:row.harness,workspace:row.workspace,session:row.session,workspaceMode:'none',localHandoff:!attach,statCache:false,
+      workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
       verifySelection:()=>assertSessionUnchanged(row)}).image;
   }
   let turns=0,title='';
+  if(destination)assertReceivingProject(destination,store.root);
   const restored=await desktopRestore(store,image,target,workspace,attach?restoreDestination(image):undefined,true,{
     ...(attach?{attach:workspace,onConflict:'fail' as const}:{}),
-    availableTargetTools:options.availableTargetTools,registerDsh:options.registerDsh,
+    availableTargetTools:options.availableTargetTools,registerDsh:options.registerDsh,dshProfile:options.dshProfile,
     onViewMessage:msg=>{
       if(msg.role!=='user' || msg.capsuleCompactionContext===true)return;
       if(!title)title=sessionTitle(msg.content);

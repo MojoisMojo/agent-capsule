@@ -3,32 +3,40 @@ import {isHarness,registeredHarnesses,requireReceiver,restorableHarnesses} from 
 import {grab,grabText,recentText} from './chat-pull.ts';
 import {setupCapsule, setupText} from './host-setup.ts';
 import {dshProfile} from './dsh-inbox.ts';
-import {recentSessions} from './session-discovery.ts';
 import {selectCaller} from './caller-selection.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {desktopRestore} from './desktop-restore.ts';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
-import { createInterface } from 'node:readline/promises';
-import { resolveWorkspace, discoverSessions, sessionList, pickDiscovered, selectDiscovered, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
+import {homedir} from 'node:os';
+import {selectCliSession} from './cli-selection.ts';
+import {hasStoredRef,loadSource} from './load-source.ts';
+import {commandVerb,capturesCaller} from './command-verbs.ts';
+import {Cancelled,confirmCapture,type Preview} from './cli-confirm.ts';
+import {CliProgress} from './cli-progress.ts';
+import {resultText} from './cli-result.ts';
+import {progress} from './progress.ts';
+import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import {mainHelp,allHelp,commandHelp} from './cli-help.ts';
-import {filterSessions,isMainSession,sessionsText} from './cli-sessions.ts';
+import {querySessions,sessionsText} from './cli-sessions.ts';
 import {listStoredImages,imagesText} from './cli-images.ts';
-import {rememberCliRecent,cliRecentSelection} from './cli-recent.ts';
+import {refreshCliSelection,rememberCliRecent} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
 import { doctor } from './doctor.ts';
 import { setTimeout } from 'node:timers/promises';
+import {handoffCapture,localHandoff} from './cli-handoff.ts';
 import { existsSync, statSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
 import { createBundle, unbundle } from './bundle.ts';
-import { serveRegistry, pushRegistry, pullRegistry } from './registry.ts';
-import { serveSSHStdio, syncSSH, pullSSH } from './ssh.ts';
+import {transferImage} from './image-transfer.ts';
+import { serveRegistry, pullRegistry } from './registry.ts';
+import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
 import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
-import { scrubText } from './paths.ts';
+import {errorDetail,errorText,type ArchiveAttempt} from './cli-error.ts';
 import {collectStore} from './gc.ts';
 import {defaultAttachDestination,type ConflictAction} from './attach.ts';
 import {distill} from './distill.ts';
@@ -40,7 +48,14 @@ import type {WorkspaceMode} from './workspace-mode.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
 
+// A forced exit can truncate large writes to a pipe in Node.
+function printOutput(value:string){
+  return new Promise<void>((done,fail)=>process.stdout.write(value+'\n',error=>error?fail(error):done()));
+}
+
 let jsonErrors = process.argv.slice(2).includes('--json');
+let feedback:CliProgress|undefined;
+let archiveAttempt:ArchiveAttempt|undefined;
 try {
   if (process.versions.bun) {
     const [major, minor] = process.versions.bun.split('.').map(Number);
@@ -55,14 +70,19 @@ try {
   options['include-internal'] = {type:'boolean'};
   // sessions may inspect several directories; every other command accepts one.
   options.workspace = {type:'string',multiple:true};
-  for (const key of ['out','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile']) {
+  for (const key of ['out','image','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile']) {
     options[key] = { type: 'string' };
   }
   options.json={type:'boolean'};
+  options.yes={type:'boolean',short:'y'};
   // parseArgs has no optional-value flags. Keep bare --pick for the TTY prompt.
   const args=process.argv.slice(2);
-  let selector:string|undefined;
+  let selector:string|undefined,seenPick=false;
   for(let i=0;i<args.length && args[i]!=='--';i++){
+    if(args[i]==='--pick'||args[i].startsWith('--pick=')){
+      if(seenPick)throw new Error('Choose a single --pick selection');
+      seenPick=true;
+    }
     if(args[i].startsWith('--pick=')){selector=args[i].slice(7);args[i]='--pick';}
     else if(args[i]==='--pick' && args[i+1] && !args[i+1].startsWith('-'))selector=args.splice(i+1,1)[0];
   }
@@ -70,7 +90,7 @@ try {
   jsonErrors = Boolean(values.json);
   const [verb, argument] = positionals;
   // commit/open remain hidden aliases for the previous transitional names.
-  const command = verb==='switch'?'eject':verb==='mv'?'move':verb==='commit'?'save':verb==='open'?'load':verb;
+  const command = commandVerb(verb);
   if (values.help) {
     console.log(verb === undefined ? (values.all ? allHelp : mainHelp) : commandHelp(command));
     process.exit(0);
@@ -97,15 +117,21 @@ try {
     if (value !== undefined && !isHarness(value)) throw new Error(`Invalid --${name}`);
     return value;
   };
+  if(values.host!==undefined && command!=='serve' && command!=='move')
+    throw new Error('--host requires move or serve');
+  if(values.image!==undefined){
+    if(command!=='move')throw new Error('--image selects a saved image for move');
+    if(argument!==undefined || values.pick || values['strict-single'] || values.session!==undefined || values.harness ||
+      values['workspace-mode'] || values.include || values['include-ephemeral'] || values['allow-active-caller-turn'])
+      throw new Error('Select a saved image or a session to capture');
+  }
   const requestedDshProfile = optional('dsh-profile') === undefined ? undefined : dshProfile(optional('dsh-profile'));
-  if (requestedDshProfile !== undefined && !['setup','load','move'].includes(command))
-    throw new Error('--dsh-profile applies to setup, load and move');
   if (requestedDshProfile !== undefined) {
+    const to=optional('to');
+    const receivingTarget=to?.startsWith('ssh://')?optional('target'):to??optional('target');
     if (command === 'setup' && values['dsh-desktop'])
       throw new Error('Choose --dsh-desktop or --dsh-profile ' + requestedDshProfile);
-    if (command === 'load' && (values['isolated-state'] || (optional('to') ?? optional('target')) !== 'dsh'))
-      throw new Error('--dsh-profile applies to setup or native migration with --to dsh');
-    if (command === 'move' && (optional('to') ?? optional('target')) !== 'dsh')
+    if(command!=='setup' && (!['load','move','eject','migrate'].includes(command)||values['isolated-state']||receivingTarget!=='dsh'))
       throw new Error('--dsh-profile applies to setup or native migration with --to dsh');
   }
   // Reject a gated native target before creating a store, fetching a bundle,
@@ -119,19 +145,27 @@ try {
     if(target)requireReceiver(target);
     const to=optional('to');
     const isStoreTransfer=command==='eject'||command==='migrate';
+    if(isStoreTransfer&&!values.from&&isHarness(to)&&target&&target!==to)throw new Error('Conflicting --to and --target harness names');
+    if(isStoreTransfer&&!values.from&&to&&!isHarness(to)&&!/[\\/]/.test(to)&&to!=='.'&&to!=='..')
+      throw new Error('Unknown destination client. Choose '+restorableHarnesses.join(', ')+'. For a local Store, use an explicit path such as ./store.');
+    if(command==='move' && to && target && to!==target)throw new Error('Conflicting --to and --target harness names');
     if(command==='move' && to && !isHarness(to))
       throw new Error('Unknown destination client. Choose '+restorableHarnesses.join(', ')+'.');
     if(to && (!isStoreTransfer || !target && !values.from && isHarness(to)))requireReceiver(to);
   }
   if (values.pick && values['strict-single']) throw new Error('Select either --pick or --strict-single');
-  if ((values.pick || values['strict-single']) && (optional('session') || !['save','pack','migrate','eject','sync','grab'].includes(command))) {
+  if ((values.pick || values['strict-single']) && (values.session!==undefined || !['save','move','pack','migrate','eject','sync','grab'].includes(command))) {
     throw new Error('--pick and --strict-single apply to session discovery');
   }
+  if((values.pick || values['strict-single']) && (argument && ['eject','migrate','sync'].includes(command) || values.from))
+    throw new Error('Select a saved image or a session to capture');
   const selfCapture=!!values['allow-active-caller-turn'];
+  const interactive=process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && !values.json && !process.env.CI && !selfCapture;
+  if(values.pick && selector===undefined && !interactive)throw new Error('--pick needs an interactive terminal or an explicit session number or ID');
   if(optional('caller-id')&&!selfCapture)throw new Error('--caller-id requires --allow-active-caller-turn');
-  if(selfCapture && (!['save','pack','eject'].includes(command)||command==='eject'&&argument ||
+  if(selfCapture && (!capturesCaller(command)||['eject','move','migrate'].includes(command)&&argument ||
       values.pick||values['strict-single']||values.session||values.view||values.leaf||values.from))
-    throw new Error('--allow-active-caller-turn requires capture of the current caller with pack, save or eject');
+    throw new Error('--allow-active-caller-turn requires capture of the current caller');
   const project = () => {
     const found = resolveWorkspace(optional('workspace'));
     if (found.ascended && !values.json) console.error('Using project root ' + found.workspace);
@@ -143,63 +177,39 @@ try {
     console.log(values.json?JSON.stringify(setup):setupText(setup));
     process.exit(0);
   }
-  if(command==='recent'){
-    if(argument)throw new Error('Usage: cap recent [--json]');
-    const rows=await recentSessions();
-    rememberCliRecent(rows);
-    console.log(values.json?JSON.stringify({sessions:rows}):recentText(rows).split('\n').slice(0,rows.length? -1:undefined).join('\n'));
-    process.exit(0);
-  }
   const workspaceArgs = Array.isArray(values.workspace) ? values.workspace as string[] : [];
   if (workspaceArgs.length > 1 && command !== 'sessions')
     throw new Error('--workspace may be repeated only with sessions');
-  if (command === 'sessions') {
+  if (command === 'sessions' || command==='recent') {
+    const recent=command==='recent';
+    if(recent && argument)throw new Error('Usage: cap recent [--json]');
     if (argument) throw new Error('Usage: cap sessions [-a] [--harness <id>] [--workspace <DIR>] [--grep <text>] [-n <count>] [--include-internal]');
     if (values.all && workspaceArgs.length) throw new Error('Use either -a or --workspace, not both');
     const harnessFilter=harness('harness');
-    const all=!!values.all;
+    const all=!!values.all || recent && !workspaceArgs.length;
     const targets=all?[]:workspaceArgs.length?workspaceArgs.map(dir=>resolveWorkspace(dir).workspace):[project()];
-    const limit=optional('limit')===undefined?(all?20:10):Number(optional('limit'));
-    if(!Number.isInteger(limit)||limit<1)throw new Error('-n count must be a positive integer');
-    // Scan newest files first and stop after a bounded number of valid rows.
-    // This keeps a large native history directory responsive.
-    const scanCap=500;
-    const scope=(workspace:string)=>({workspace,...(harnessFilter?{harness:harnessFilter}:{})});
-    let candidates:DiscoveredSession[];
-    let scanLimited=false;
-    if(all){
-      candidates=await recentSessions(undefined,scanCap,harnessFilter?{harness:harnessFilter}:undefined);
-      scanLimited=candidates.length===scanCap;
-    }else{
-      const batches=await Promise.all(targets.map(workspace=>recentSessions(undefined,scanCap,scope(workspace))));
-      scanLimited=batches.some(batch=>batch.length===scanCap);
-      const seen=new Set<string>();
-      candidates=batches.flat().filter(row=>{
-        const key=JSON.stringify([row.harness,row.workspace,row.id]);
-        if(seen.has(key))return false;
-        seen.add(key);
-        return true;
-      }).sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
-    }
-    const includeInternal=!!values['include-internal'];
-    const rows=filterSessions(candidates,{grep:optional('grep')},includeInternal);
-    const shown=rows.slice(0,limit);
+    const {shown,limit,includeInternal,total,truncated,scanLimited}=await querySessions({
+      targets,harness:harnessFilter,recent,limit:optional('limit'),grep:optional('grep'),includeInternal:!!values['include-internal'],
+    });
     rememberCliRecent(shown);
-    const truncated=rows.length>shown.length||scanLimited;
+    if(recent){
+      await printOutput(values.json?JSON.stringify({sessions:shown}):recentText(shown).split('\n').slice(0,shown.length?-1:undefined).join('\n'));
+      process.exit(0);
+    }
     const multiProject=all||targets.length>1;
-    if(values.json)console.log(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total:rows.length,truncated,scanLimited,
-      sessions:shown.map((row,index)=>({...row,index:index+1,status:'ready'}))},null,2));
-    else console.log(sessionsText(shown,{all:multiProject,total:rows.length,truncated,scanLimited}));
+    if(values.json)await printOutput(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total,truncated,scanLimited,
+      sessions:shown.map((row,index)=>({...row,index:index+1,status:row.skipped?'skipped':'ready'}))},null,2));
+    else await printOutput(sessionsText(shown,{all:multiProject,total,truncated,scanLimited}));
     process.exit(0);
   }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
-  if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','migrate','eject','clone'].includes(command)) {
+  if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','move','migrate','eject','clone'].includes(command)) {
     throw new Error('--no-tool-rewrite and --target-tools apply to load, eject and migrate');
   }
   if(values.public && !['push','pack','save','export','distill'].includes(command) && !(command==='bundle' && argument==='create'))throw new Error('--public applies to push, pack, save -o, export, distill or bundle create');
   if(optional('deny-terms')&&!values.public&&command!=='audit-share'&&command!=='hub')throw new Error('--deny-terms requires audit-share or --public');
   const forceScan = values['verify-all'] || values['no-stat-cache'];
-  if (forceScan && !(['save','pack'].includes(command) || command === 'plan' && values['estimate-cas']
+  if (forceScan && !(['save','pack','move'].includes(command) || command === 'plan' && values['estimate-cas']
     || ['sync','migrate','eject'].includes(command) && !argument && !values.from)) {
     throw new Error('--verify-all and --no-stat-cache apply to capture or plan --estimate-cas');
   }
@@ -221,7 +231,7 @@ try {
     process.exit(0);
   }
   if (command === 'plan') {
-    console.log(JSON.stringify(planWorkspace({ ...capturePolicy, workspace: project(), resources: optional('resources'),
+    await printOutput(JSON.stringify(planWorkspace({ ...capturePolicy, workspaceMode:mode, include, workspace: project(), resources: optional('resources'),
       estimateCAS:!!values['estimate-cas'],store:resolveStorePath(optional('store')),statCache,
       ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }), null, 2));
     process.exit(0);
@@ -229,7 +239,7 @@ try {
   if((command==='audit-share'||command==='inspect') && argument && /\.(?:capsule|agb)$/i.test(argument) && existsSync(argument)){
     const result=await withBundle(argument,optional('store')?new Store(required('store')):undefined,(store,id)=>
       command==='inspect'?inspectImage(store,id):auditShare(store,id,shareOptions));
-    console.log(JSON.stringify(result,null,2));
+    await printOutput(JSON.stringify(result,null,2));
     process.exit('passed' in result && !result.passed?1:0);
   }
   const storePath = storeDirectory(optional('store'));
@@ -237,7 +247,7 @@ try {
   if (command === 'images') {
     if (argument) throw new Error('Usage: cap images [--store <DIR>] [--json]');
     const rows = listStoredImages(store);
-    console.log(values.json ? JSON.stringify({images: rows}, null, 2) : imagesText(rows));
+    await printOutput(values.json ? JSON.stringify({images: rows}, null, 2) : imagesText(rows));
     process.exit(0);
   }
   if(command==='grab'){
@@ -246,8 +256,15 @@ try {
     // An explicit ./1 still addresses a directory whose name is numeric.
     const numeric = /^[1-9]\d*$/.test(argument);
     if(numeric && selector)throw new Error('Choose a recent number or a project with --pick.');
-    const selected=numeric ? await cliRecentSelection(Number(argument)) : undefined;
-    const received=await grab(store,argument,target,project(),{pick:selector,selected});
+    const current=project();
+    let selected:DiscoveredSession|undefined;
+    if(numeric || selector){
+      const path=argument==='~'||argument.startsWith('~/')?resolve(process.env.HOME||homedir(),argument.slice(2)):argument;
+      const workspace=numeric?current:resolveWorkspace(path,current).workspace;
+      selected=await selectCliSession({workspace,constrainWorkspace:!numeric||!!values.workspace,
+        harness:harness('harness'),selector:numeric?argument:selector});
+    }
+    const received=await grab(store,argument,target,current,{selected});
     console.log(values.json?JSON.stringify(received):grabText(received));
     process.exit(0);
   }
@@ -260,94 +277,60 @@ try {
     assertDistributionRef(ref);
     return ref;
   };
-  const capture = async (positionalRef?: string): Promise<SaveOptions> => {
+  let watchedSelection:DiscoveredSession|undefined;
+  let selection:DiscoveredSession|undefined;
+  const prompt=<T>(operation:()=>Promise<T>)=>feedback?feedback.prompt(operation):operation();
+  const confirm=interactive && !values.yes ? async(options:SaveOptions,preview:Preview)=>{
+    const previous=options.ref?store.readRef(options.ref):undefined;
+    await prompt(()=>confirmCapture(options,{...preview,selected:selection,updating:!!previous}));
+    if(options.ref && previous!==store.readRef(options.ref))throw new Error('Ref changed concurrently');
+  }:undefined;
+  const capture = async (positionalRef?:string, positionalSelector?:string):Promise<SaveOptions> => {
+    progress('select');
+    if(positionalSelector!==undefined && (values.pick || values['strict-single'] || values.session!==undefined || selfCapture))
+      throw new Error('Choose a single session selector');
     const requestedWorkspace=project();
     let workspace=requestedWorkspace;
-    let selectedHarness = harness('harness');
-    let session = optional('session');
-    let workspaceAlias: string | undefined;
-    let verifySelection: (()=>void) | undefined;
+    let selectedHarness=harness('harness');
+    let session=optional('session');
+    let workspaceAlias:string|undefined;
+    let verifySelection:(()=>void)|undefined;
     let activeCaller;
     if(selfCapture){
       const candidate=selectCaller(selectedHarness,optional('caller-id'),workspace,process.argv.slice(2));
       workspace=candidate.workspace;session=candidate.session;selectedHarness=candidate.harness;
       workspaceAlias=candidate.workspaceAlias;activeCaller=candidate.caller;
-    } else if (!session) {
-      const sessions = await discoverSessions(workspace, {harness:selectedHarness,includeSkipped:true});
-      if(!values.pick && sessions.length && sessions.every(row=>row.skipped))throw new Error(sessionList(sessions));
-      let candidate;
-      if(selector!==undefined)candidate=pickDiscovered(sessions,selector);
-      else if (values.pick) {
-        if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error('--pick needs an interactive terminal');
-        console.error(sessionList(sessions));
-        const reader = createInterface({input:process.stdin,output:process.stderr});
-        try {
-          candidate=pickDiscovered(sessions,(await reader.question('Session number or ID prefix: ')).trim());
-        } finally { reader.close(); }
-      } else candidate=selectDiscovered(sessions,!!values['strict-single']);
-      workspace=candidate.workspace;
-      assertSessionUnchanged(candidate);
-      workspaceAlias = candidate.association!=='runtime_workspace_roots' && candidate.nativeCwd !== workspace ? candidate.nativeCwd : undefined;
-      const selected=candidate;
-      verifySelection = () => assertSessionUnchanged(selected);
-      selectedHarness = candidate.harness;
-      session = candidate.session;
-      if (!values.json && !process.stdout.isTTY) console.error(`Selected ${selectedHarness} session ${candidate.id} in ${workspace}`);
+    }else if(session===undefined){
+      const select=()=>selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
+        selector:positionalSelector??selector,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
+      const selected=watchedSelection?await refreshCliSelection(watchedSelection):await (values.pick && selector===undefined?prompt(select):select());
+      workspace=selected.workspace;
+      selection=selected;
+      assertSessionUnchanged(selected);
+      if(command==='sync' && values.watch && values.pick)watchedSelection=selected;
+      workspaceAlias=selected.association!=='runtime_workspace_roots' && selected.nativeCwd!==workspace?selected.nativeCwd:undefined;
+      verifySelection=()=>assertSessionUnchanged(selected);
+      selectedHarness=selected.harness;
+      session=selected.session;
+      if (!values.json && !process.stdout.isTTY && !['save','move'].includes(command))
+        console.error(`Selected ${selectedHarness} session ${selected.id} in ${workspace}`);
     }
-    if (!selectedHarness) throw new Error('Pass --harness when supplying an explicit --session');
-    if (positionalRef && optional('ref') && positionalRef !== optional('ref')) throw new Error('Conflicting save reference names');
-    const ref = positionalRef ?? optional('ref') ?? workspaceReference(requestedWorkspace);
-    assertDistributionRef(ref);
+    if(!session || !selectedHarness)throw new Error('Pass --harness when supplying an explicit --session');
+    if(positionalRef && optional('ref') && positionalRef!==optional('ref'))throw new Error('Conflicting save reference names');
+    const ref=positionalRef??optional('ref')??(command==='move'?undefined:workspaceReference(values.pick?workspace:requestedWorkspace));
+    if(ref!==undefined)assertDistributionRef(ref);
     return {
-      ...capturePolicy, harness:selectedHarness, verifySelection, workspaceAlias, activeCaller, statCache, workspaceMode:mode, include, runtime:optional('runtime'), session:resolve(session),
-      workspace, resources:optional('resources'), ref, parent:optional('parent'), view:optional('view'), leaf:optional('leaf'),
+      ...capturePolicy,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode:mode,include,
+      runtime:optional('runtime'),session:resolve(session),workspace,resources:optional('resources'),ref,
+      parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
   };
-  // Resolve the compact session selector used by sessions/commit/move. A
-  // number refers to the list printed by `cap sessions` in this terminal; an
-  // ID prefix is resolved against the current project (including worktrees).
-  const resolveSession = async (selectorArg?: string): Promise<DiscoveredSession> => {
-    if (selectorArg !== undefined && /^[1-9]\d*$/.test(selectorArg)) return cliRecentSelection(Number(selectorArg));
-    const workspace = project();
-    const rows = (await discoverSessions(workspace, {harness: harness('harness'), includeSkipped: false}))
-      .filter(isMainSession);
-    if (selectorArg === undefined) return selectDiscovered(rows, false);
-    const matches = rows.filter(row => row.id.startsWith(selectorArg));
-    if (matches.length !== 1) throw new Error(matches.length ? 'Ambiguous session ID prefix' : 'No session matches selection');
-    return matches[0];
-  };
-  const optionsFor = (selected: DiscoveredSession, ref?: string): SaveOptions => {
-    const workspace = selected.workspace;
-    const workspaceAlias = selected.association !== 'runtime_workspace_roots' && selected.nativeCwd !== workspace
-      ? selected.nativeCwd : undefined;
-    if (ref !== undefined) assertDistributionRef(ref);
-    return {
-      ...capturePolicy, harness: selected.harness, verifySelection: () => assertSessionUnchanged(selected),
-      workspaceAlias, statCache, workspaceMode: mode, include, runtime: optional('runtime'), session: selected.session,
-      workspace, resources: optional('resources'), parent: optional('parent'), view: optional('view'), leaf: optional('leaf'),
-      ...(ref !== undefined ? {ref} : {}),
-    };
-  };
-  const saveOptionsFor = async (selectorArg: string | undefined, ref: string): Promise<SaveOptions> => {
-    assertDistributionRef(ref);
-    if (optional('session') !== undefined) {
-      const selectedHarness = harness('harness');
-      if (!selectedHarness) throw new Error('Pass --harness when supplying an explicit --session');
-      return {...capturePolicy, harness: selectedHarness, statCache, workspaceMode: mode, include, runtime: optional('runtime'),
-        session: resolve(required('session')), workspace: project(), resources: optional('resources'), ref,
-        parent: optional('parent'), view: optional('view'), leaf: optional('leaf')};
-    }
-    return optionsFor(await resolveSession(selectorArg), ref);
-  };
-  const hasStoredRef = (value: string) => Boolean(value) && value !== '.' && value !== '..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value) !== null;
   const here=!!(values.here||values['in-place']);
   if(here && (values.into||values.attach||values['isolated-state']))throw new Error('--here needs a live in-place restore');
-  if((here||values['isolated-state'])&&!['load','eject'].includes(command))throw new Error('Desktop restore options apply to load, eject and switch');
-  const restore=(id:string,target:Harness|undefined,legacyDirectory:string,boundWorkspace?:string)=>{
-    if(values['isolated-state'] || command==='migrate')return load(store,id,legacyDirectory,target,loadOptions);
-    return desktopRestore(store,id,target,boundWorkspace ?? project(),optional('into'),here||command==='eject',loadOptions);
-  };
+  if((here||values['isolated-state'])&&!['load','move','eject','migrate'].includes(command))throw new Error('Desktop restore options apply to load, eject and switch');
   let result: unknown;
+  if(interactive && ['pack','save','export','load','import','eject','move','migrate'].includes(command))
+    feedback=new CliProgress(process.env.TERM!=='dumb');
   switch (command) {
     case 'doctor': { const report = doctor(store); result = report; if (!report.store.valid) process.exitCode = 1; break; }
     case 'serve': {
@@ -366,44 +349,15 @@ try {
       result = server.counters;
       break;
     }
-    case 'push': {
-      const target=required('to');
-      if(/^https?:\/\//.test(target)){
-        result=await pushRegistry(store,image(),target,distributionRef(),{token,expected,...shareOptions});
-        break;
-      }
-      if(shareOptions.public||shareOptions.denyTerms)throw new Error('--public and --deny-terms apply to HTTP registry pushes');
-      const ref=optional('ref') ?? (/^[a-f0-9]{64}$/.test(image())?undefined:image());
-      if(target.startsWith('ssh://')){
-        result=await syncSSH(store,target,image(),{ref,expected});
-        break;
-      }
-      if(expected!==undefined&&ref===undefined)throw new Error('--expected requires --ref');
-      if(!/[\\/]/.test(target)&&target!=='.'&&target!=='..')
-        throw new Error('Unknown destination client or path. Choose '+restorableHarnesses.join(', ')+', or use an explicit local path such as ./store.');
-      const destination=new Store(resolve(target));
-      if(expected!==undefined&&destination.readRef(ref!)!==expected)throw new Error('Ref changed concurrently');
-      result=sync(store,destination,image(),ref);
+    case 'push':
+    case 'pull': {
+      const address=required(command==='push'?'to':'from');
+      result=await transferImage(store,command,image(),address,{ref:optional('ref'),expected,...shareOptions});
       break;
     }
     case 'hub': {
       if(argument!=='build') throw new Error('Use hub build [REF ...] --out DIRECTORY');
       result = await buildHub(store,required('out'),positionals.slice(2),shareOptions.denyTerms);
-      break;
-    }
-    case 'pull': {
-      const source=required('from');
-      const ref=optional('ref') ?? (/^[a-f0-9]{64}$/.test(image())?undefined:image());
-      if(/^https?:\/\//.test(source)){
-        result=await pullRegistry(store,image(),source,distributionRef(),{token,expected});
-      }else if(source.startsWith('ssh://')){
-        result=await pullSSH(store,source,image(),{ref,expected});
-      }else{
-        if(expected!==undefined&&ref===undefined)throw new Error('--expected requires --ref');
-        const from=new Store(resolve(source));
-        if(expected!==undefined&&store.readRef(ref!)!==expected)throw new Error('Ref changed concurrently');
-        result=sync(from,store,image(),ref);
-      }
       break;
     }
     case 'clone': {
@@ -434,70 +388,48 @@ try {
       else throw new Error('Use store fsck, store gc or store unlock');
       break;
     }
-    case 'save': {
-      if (positionals.length > 3) throw new Error('Usage: cap save [1|id] <name> [-o <file.capsule>]');
-      const name = positionals[2] ?? argument;
-      if (!name) throw new Error('Usage: cap save [1|id] <name> [-o <file.capsule>]');
-      const selectorArg = positionals[2] !== undefined ? argument : undefined;
-      const output = optional('output') ?? optional('out');
-      if (optional('base') !== undefined && !output) throw new Error('--base requires -o/--out');
-      const options = await saveOptionsFor(selectorArg, name);
-      const saved = save(store, options);
-      const bundle = output ? await createBundle(store, saved.image, resolve(output), optional('base'), shareOptions) : undefined;
-      result = {name, ref: name, ...saved,
-        ...(output && bundle ? {archive: resolve(output), bundle} : {}),
-        source: {harness: options.harness, version: store.image(saved.image).harnessVersion,
-          session: options.session, workspace: options.workspace},
-        openCommand: 'cap load ' + shellWord(output ?? name),
-        loadCommand: 'capsule load ' + shellWord(name)};
-      break;
-    }
-    case 'move': {
-      const target = harness('to');
-      if (!target) throw new Error('Usage: cap move [1|id] --to <id>');
-      if (positionals.length > 2) throw new Error('Usage: cap move [1|id] --to <id>');
-      const selected = await resolveSession(argument);
-      const saved = save(store, optionsFor(selected));
-      const restored = await restore(saved.image, target, restoreDestination(saved.image), selected.workspace);
-      result = {image: saved.image, restored, resume: resumeCommand(restored, restored.image, store.root)};
-      break;
-    }
+    case 'save':
     case 'pack':
     case 'export': {
-      const output = optional('output') ?? optional('out');
-      if (command === 'export') {
-        if (!argument) throw new Error('Usage: cap export <name> -o <file.capsule>');
-        if (!output) throw new Error('Missing -o/--out for cap export');
-        if (!hasStoredRef(argument) && !(/^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument))))
-          throw new Error('Image not found: ' + argument + '. Use cap save first.');
-        const archive = resolve(output);
-        const bundle = await createBundle(store, argument, archive, optional('base'), shareOptions);
-        result = {name: argument, ref: argument, image: store.resolve(argument), archive, bundle,
-          openCommand: 'cap load ' + shellWord(output)};
-        break;
-      }
-      if (command === 'pack' && !selfCapture && output && argument && !values.pick && !values['strict-single'] && !optional('session') && !optional('harness')) {
-        const stored = Boolean(hasStoredRef(argument) || (/^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument))));
-        let hasLiveSession = false;
-        if (stored) {
-          try { hasLiveSession = (await discoverSessions(project())).length > 0; } catch { hasLiveSession = false; }
-        }
-        if (stored && !hasLiveSession) {
-          const archive = resolve(output);
-          const bundle = await createBundle(store, argument, archive, optional('base'), shareOptions);
-          result = {...bundle, ...(hasStoredRef(argument) ? {ref:argument} : {}), archive,
-            openCommand:'cap load ' + shellWord(output)};
+      const output=optional('output')??optional('out');
+      const base=optional('base');
+      if(base!==undefined && !output)throw new Error('--base requires -o/--out');
+      if(command==='save' && (positionals.length>3 || !argument))
+        throw new Error('Usage: cap save [1|id] <name> [-o <file.capsule>]');
+      if(command!=='save' && positionals.length>2)throw new Error('Choose a single image name');
+      if(command==='export' && !argument)throw new Error('Usage: cap export <name> -o <file.capsule>');
+      if(command==='export' && !output)throw new Error('Missing -o/--out for cap export');
+      // Legacy pack NAME -o FILE exports an existing image when the project
+      // has no live sessions. Explicit capture requests always stay captures.
+      const legacyExport=command==='pack' && output && argument && !selfCapture && !values.pick &&
+        !values['strict-single'] && values.session===undefined && !values.harness;
+      if(argument && output && (command==='export' || legacyExport)){
+        const named=hasStoredRef(store,argument);
+        const stored=named || /^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument));
+        if(!stored && command==='export')throw new Error('Image not found: '+argument+'. Use cap save first.');
+        if(stored && (command==='export' || !(await discoverSessions(project())).length)){
+          const archive=resolve(output);
+          archiveAttempt={path:archive};
+          const bundle=await createBundle(store,argument,archive,base,shareOptions);
+          archiveAttempt=undefined;
+          result={...(command==='export'?{name:argument,ref:argument,image:bundle.image,bundle}:
+            {...bundle,...(named?{ref:argument}:{})}),archive,openCommand:'cap load '+shellWord(output)};
           break;
         }
       }
-      const options = await capture(argument);
-      const saved = save(store, options);
-      const ref = options.ref!;
-      const bundle = output ? await createBundle(store, saved.image, resolve(output), optional('base'), shareOptions) : undefined;
-      result = {...saved, ref, source:{harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,workspace:options.workspace},
-        ...(output && bundle ? {archive:resolve(output), bundle} : {}),
-        openCommand:'cap load ' + shellWord(output ?? ref) + (!output && optional('store') ? ' --store ' + shellWord(store.root) : ''),
-        loadCommand:'capsule load ' + shellWord(ref) + (optional('store') ? ' --store ' + shellWord(store.root) : '')};
+      const options=await capture(positionals[2]??argument,positionals[2]!==undefined?argument:undefined);
+      await confirm?.(options,{output});
+      const saved=save(store,options);
+      const ref=options.ref!;
+      if(output)archiveAttempt={path:resolve(output),saved:{name:ref,image:saved.image}};
+      const bundle=output?await createBundle(store,saved.image,resolve(output),base,shareOptions):undefined;
+      archiveAttempt=undefined;
+      const storeFlag=optional('store')?' --store '+shellWord(store.root):'';
+      result={...saved,ref,...(command==='save'?{name:ref}:{}),
+        source:{harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,workspace:options.workspace},
+        ...(output && bundle?{archive:resolve(output),bundle}:{}),
+        openCommand:'cap load '+shellWord(output??ref)+(output?'':storeFlag),
+        loadCommand:'capsule load '+shellWord(ref)+storeFlag};
       break;
     }
     case 'distill': {
@@ -527,34 +459,15 @@ try {
       const selectedTarget = harness('to') ?? harness('target');
       const openImage=async(id:string,destination:string)=>{
         if(workspaceHandoff)return attachAntigravityWorkspace(store,id,required('attach'),destination,conflict);
-        const restored=await restore(id,selectedTarget,destination);
+        const restored=values['isolated-state']?load(store,id,destination,selectedTarget,loadOptions):
+          await desktopRestore(store,id,selectedTarget,project(),optional('into'),here,loadOptions);
         return {...restored,resume:resumeCommand(restored,restored.image,store.root)};
       };
       const selector = argument ?? workspaceReference(project());
-      if (/^https?:\/\//.test(selector)) {
-        if (values.from) throw new Error('The archive URL already specifies the origin');
-        const explicitInto = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : undefined);
-        if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
-        const received = await pullHub(store, selector, optional('ref'), expected);
-        const destination = explicitInto ?? restoreDestination(received.ref ?? received.image);
-        const opened = await openImage(received.image,destination);
-        result = {...received, ...opened, restored:opened};
-        break;
-      }
-      const storedDigest=/^[a-f0-9]{64}$/.test(selector)&&existsSync(store.objectPath(selector));
-      const isArchiveFile = (/\.(?:capsule|agb)$/i.test(selector) && !hasStoredRef(selector))
-        || (!storedDigest && !hasStoredRef(selector) && existsSync(selector) && statSync(selector).isFile());
-      if (isArchiveFile) {
-        const explicitInto = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : undefined);
-        if (explicitInto && existsSync(explicitInto)) throw new Error('Destination already exists');
-        const imported = await unbundle(store, resolve(selector), {ref:optional('ref'), expected});
-        const destination = explicitInto ?? restoreDestination(optional('ref') ?? imported.image);
-        const opened = await openImage(imported.image,destination);
-        result = {...imported, ...opened, restored:opened};
-        break;
-      }
-      const into = optional('into') ?? (values.attach ? defaultAttachDestination(required('attach')) : restoreDestination(selector));
-      result = await openImage(selector,into);
+      const into=optional('into')??(values.attach?defaultAttachDestination(required('attach')):undefined);
+      const received=await loadSource(store,selector,{cwd:process.cwd(),destination:into,ref:optional('ref'),expected,from:optional('from')});
+      const opened=await openImage(received?.image??selector,into??restoreDestination(received?.ref??received?.image??selector));
+      result=received?{...received,...opened,restored:opened}:opened;
       break;
     }
     case 'fork': result = fork(store, image(), optional('ref')); break;
@@ -617,47 +530,58 @@ try {
       }
       process.exit(0);
     }
+    case 'move':
     case 'eject':
     case 'migrate': {
-      const quickTarget = !values.target && !values.from && isHarness(optional('to'))
-        ? harness('to')
-        : (!values.to && !values.into && !values.from && isHarness(optional('target')) ? harness('target') : undefined);
-      if (quickTarget) {
-        if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
-        let id=argument, boundWorkspace:string|undefined;
-        if (!id) {
-          const options=await capture();
-          if (command==='eject' && !values.into && !values['isolated-state']) {
-            boundWorkspace=options.workspace;
-            options.localHandoff=true;
-            options.statCache=false;
-            options.workspaceMode='none';
-            options.ref=optional('ref');
-          }
-          id=save(store,options).image;
-        }
-        const restored = await restore(id,quickTarget,optional('into') ?? restoreDestination(id),boundWorkspace);
-        result = {image:restored.image, restored, resume:resumeCommand(restored,restored.image,store.root)};
+      if(positionals.length>2)throw new Error('Choose a single handoff source');
+      const move=command==='move';
+      const savedImage=move?(values.image===undefined?undefined:required('image')):argument;
+      if(savedImage && values.session!==undefined)throw new Error('Select a saved image or a session to capture');
+      const from=values.from===undefined?undefined:required('from');
+      const host=values.host===undefined?undefined:required('host');
+      const to=optional('to');
+      const target=isHarness(to)?to:harness('target');
+      const native=!values['isolated-state'];
+      const ref=optional('ref');
+      if(move && !target)throw new Error('Usage: cap move [1|id] --to <id>');
+      if(host && (from || !native))throw new Error('--host requires a native push to one SSH destination');
+      if(!host && !from && target && (!to || isHarness(to))){
+        const source=savedImage??await capture(undefined,move?argument:undefined);
+        result=await localHandoff(store,source,{target,into:values.into===undefined?undefined:required('into'),isolated:!native,
+          confirm:confirm && ((capture,project,existing)=>confirm(capture,{destination:{target,project,existing,isolated:!native}})),
+          here:here||typeof source==='string'&&values.workspace?project():undefined,ref,loadOptions});
         break;
       }
-      const into = required('into');
-      if (argument && optional('session')) throw new Error('Select a saved image or a session to capture');
-      const targetHarness = harness('target');
-      const from = optional('from');
-      const opts = {ref:optional('ref'),expected,into,target:targetHarness,loadOptions};
-      if (from) {
-        if (optional('to') || optional('session')) throw new Error('--from restores a remote SSH image locally');
-        result = await pullSSH(store,from,image(),{...opts,into:resolve(into)});
-      } else {
-        const to = required('to');
-        if (to.includes('://') && !to.startsWith('ssh://')) throw new Error('Use clone or open to restore from an HTTP endpoint');
-        const id = argument ? image() : save(store,await capture()).image;
-        if (to.startsWith('ssh://')) result = await syncSSH(store,to,id,opts);
-        else {
-          if (expected !== undefined) throw new Error('--expected requires a distribution transport');
-          const target = new Store(to);
-          const transfer = sync(store,target,id,opts.ref);
-          result = {...transfer,restored:load(target,transfer.image,into,targetHarness,loadOptions)};
+      const into=required('into');
+      // The receiver owns the profile and workspace. Only send conversion settings.
+      const opts={ref,expected,into,target,native,
+        ...(requestedDshProfile?{receiverDshProfile:requestedDshProfile}:{}),
+        loadOptions:{rewriteBuiltins:loadOptions.rewriteBuiltins,availableTargetTools:loadOptions.availableTargetTools}};
+      if(from){
+        if(!savedImage || !move && to)throw new Error('--from restores a remote SSH image locally');
+        result=await pullSSH(store,from,savedImage,{...opts,into:resolve(into)});
+        break;
+      }
+      const endpoint=host??required('to');
+      const ssh=!!host || endpoint.startsWith('ssh://');
+      if(!ssh && endpoint.includes('://'))throw new Error('Use clone or open to restore from an HTTP endpoint');
+      if(!ssh && expected!==undefined)throw new Error('--expected requires a distribution transport');
+      const source=savedImage??await capture(undefined,move?argument:undefined);
+      if(ssh && native && typeof source!=='string'){
+        result=await handoffSSH(store,endpoint,async existing=>{
+          const capture=handoffCapture(source,existing,false,ref);
+          await confirm?.(capture,{destination:{target:target??source.harness,project:into,host:endpoint,existing}});
+          return save(store,capture).image;
+        },opts);
+      }else{
+        if(typeof source!=='string')await confirm?.(source,{destination:{target:target??source.harness,project:into,host:endpoint,isolated:true}});
+        const id=typeof source==='string'?source:save(store,source).image;
+        if(host)result=await handoffSSH(store,host,id,opts);
+        else if(ssh)result=await syncSSH(store,endpoint,id,opts);
+        else{
+          const peer=new Store(endpoint);
+          const transfer=sync(store,peer,id,ref);
+          result={...transfer,restored:load(peer,transfer.image,into,target,loadOptions)};
         }
       }
       break;
@@ -668,50 +592,25 @@ try {
     case 'preflight-external': result=await preflightExternal(store,image(),required('bindings'));break;
     default: throw new Error(`Unknown command ${command}`);
   }
-  if(process.stdout.isTTY&&!values.json&&['pack','save','export','load','import','eject','move'].includes(command)){
-    const output=result as {name?:string;ref?:string;image:string;report?:{skippedExternalSymlinks?:string[]};source?:{harness:string;version?:string;workspace:string};restored?:ReturnType<typeof load>;session?:string;archive?:string;resume?:string};
-    if(workspaceHandoff){
-      const workspace=result as ReturnType<typeof attachAntigravityWorkspace>;
-      console.log('✓ Attached Antigravity workspace resources in '+workspace.workspace);
-      console.log('  Receipt  '+workspace.directory+'/recovery.json');
-      console.log('→ '+workspace.resume);
-    }else if(command==='save'){
-      const name=output.name??output.ref??output.image;
-      console.log('✓ Saved image '+name+'  '+output.image.slice(0,12));
-      if(output.archive)console.log('  '+output.archive);
-      console.log('→ Continue with cap load '+shellWord(output.archive??name)+' --to <harness>');
-    }else if(command==='export'){
-      const name=output.name??output.ref??output.image;
-      console.log('✓ Exported '+name);
-      if(output.archive)console.log('  '+output.archive);
-      console.log('→ Continue with cap load '+shellWord(output.archive??name)+' --to <harness>');
-    }else if(command==='import'&&output.archive){
-      console.log('✓ Imported '+output.archive);
-      console.log('  Image  '+(output.ref??output.image.slice(0,12)));
-      console.log('→ Continue with cap load '+shellWord(output.ref??output.image)+' --to <harness>');
-    }else if(command==='pack'){
-      console.log('✓ Packed capsule  '+(output.ref??output.image));
-      if(output.source)console.log('  '+output.source.harness+' '+(output.source.version??'')+' · '+output.source.workspace);
-      if(output.archive)console.log('  '+output.archive);
-      const skipped=output.report?.skippedExternalSymlinks;
-      if(skipped?.length)console.log('  Skipped '+skipped.length+' external symlink(s), e.g. '+JSON.stringify(skipped[0]));
-      console.log('→ Continue with cap load '+shellWord(output.ref??output.image)+' --to <harness>');
-    }else{
-      const recovery=output.restored??result as ReturnType<typeof load>;
-      const status='registration' in recovery ? (recovery.registration as {status:string}).status : undefined;
-      console.log((status==='queued'?'… Queued for ': '✓ Restored ')+recovery.harness+' session  '+recovery.sessionId);
-      console.log('  Workspace  '+recovery.workspace);
-      console.log('  Recovery   '+recovery.directory+'/recovery.json');
-      console.log('→ '+output.resume);
-    }
-  }else console.log(JSON.stringify(result, null, 2));
+  feedback?.stop();
+  if(feedback){
+    const output=result as Parameters<typeof resultText>[1];
+    let metadata;
+    // A transient handoff need not retain a named image after publication.
+    try{metadata=store.image(output.image);}catch{/* The receiver receipt still describes the result. */}
+    await printOutput(resultText(command,output,{elapsed:feedback.elapsed,image:metadata,
+      store:optional('store')?store.root:undefined,workspaceHandoff,
+      isolated:!!values['isolated-state'],into:optional('into'),attach:optional('attach')}));
+  }else await printOutput(JSON.stringify(result,null,2));
 } catch (error) {
-  const detail = scrubText(error instanceof Error ? error.message : String(error)).text;
+  feedback?.stop();
+  if(error instanceof Cancelled || error instanceof Error && error.cause instanceof Cancelled){
+    process.stderr.write('Cancelled.\n');
+    process.exit(130);
+  }
+  const detail = errorDetail(error);
   if (process.stderr.isTTY && !jsonErrors) {
-    let message = detail;
-    if (/^Attach (?:file\/directory )?conflict: /.test(detail))
-      message = 'A file already exists at ' + detail.slice(detail.indexOf(': ') + 2) + '. Choose another folder or resolve the conflict and retry.';
-    console.error('✗ ' + message);
-  } else console.error(JSON.stringify({ error: detail }));
+    process.stderr.write(errorText(detail,feedback?.stage,archiveAttempt)+'\n');
+  } else process.stderr.write(JSON.stringify({error:detail})+'\n');
   process.exitCode = 1;
 }

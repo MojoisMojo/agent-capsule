@@ -154,7 +154,7 @@ test('an unreadable SQLite index falls back to source hashing and leaves the cap
 
 test('source observations are versioned with the shipped sanitizer, chunker and workspace policy implementation',()=>{
   const digest=createHash('sha256');
-  for (const name of ['cdc.ts','file-stream.ts','paths.ts','policy.ts','stream-sanitizer.ts']) {
+  for (const name of ['cdc.ts','file-stream.ts','paths.ts','pem-markers.ts','policy.ts','stream-sanitizer.ts']) {
     const content=readFileSync(join(import.meta.dir,'..','src',name));
     digest.update(name+'\0'+createHash('sha256').update(content).digest('hex')+'\n');
   }

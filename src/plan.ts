@@ -1,4 +1,5 @@
-import { planTree, snapshotTree } from './tree.ts';
+import {skillsOnly,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
+import { planTree, snapshotTree, workspaceGit } from './tree.ts';
 import { Store, canonical } from './store.ts';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -14,6 +15,8 @@ export interface PlanOptions {
   strictSymlinks?:boolean;
   includeEphemeral?:boolean;
   workspace: string;
+  workspaceMode?:WorkspaceMode;
+  include?:string[];
   resources?: string;
   largeFileBytes?: number;
   estimateCAS?: boolean;
@@ -25,8 +28,18 @@ export interface PlanOptions {
 export function planWorkspace(options: PlanOptions) {
   const largeFileBytes = options.largeFileBytes ?? 64 * 1024 * 1024;
   if (!Number.isSafeInteger(largeFileBytes) || largeFileBytes < 1) throw new Error('largeFileBytes must be a positive safe integer');
-  const workspace = planTree(options.workspace, largeFileBytes, 'workspace', options);
-  const resources = options.resources ? planTree(options.resources, largeFileBytes, 'resources', options) : undefined;
+  const mode=options.workspaceMode??'full';
+  const filter=workspaceFilter(mode,options.include);
+  const include=mode==='skeleton'?filter:undefined;
+  const resourceFilter=mode==='full'?undefined:skillsOnly;
+  const workspace=planTree(options.workspace,largeFileBytes,'workspace',options,include,mode==='none');
+  const resources=options.resources?planTree(options.resources,largeFileBytes,'resources',options,resourceFilter):undefined;
+  // A history-only snapshot can carry project skills as resources. Keep
+  // them separate from the empty workspace and respect Git exclusions.
+  const projectFilter=(path:string)=>path!=='skills' && skillsOnly(path);
+  let canReadSkills=mode==='none';
+  if(canReadSkills)try{workspaceGit(options.workspace);}catch{canReadSkills=false;}
+  const projectSkills=canReadSkills?planTree(options.workspace,largeFileBytes,'workspace',options,projectFilter):undefined;
   let cas: {method:string;bytes:number|null;objects?:number;scope:string}={method:'metadata-only',bytes:null,scope:'Run --estimate-cas for a sanitized CDC scan against --store; workspace/resource objects only'};
   let statCache: StatCacheStats | undefined;
   if(options.estimateCAS){
@@ -43,22 +56,24 @@ export function planWorkspace(options: PlanOptions) {
     };
     store.putJson=value=>store.put(Buffer.from(canonical(value)));
     statCache = withSourceStatCache(store,options.statCache === false || !options.store ? 'off' : 'estimate', cache => {
-      snapshotTree(store,options.workspace,{count:0,excluded:[],includeEphemeral:options.includeEphemeral,strictSymlinks:options.strictSymlinks},'workspace',undefined,cache);
-      if(options.resources)snapshotTree(store,options.resources,{count:0,excluded:[],includeEphemeral:options.includeEphemeral,strictSymlinks:options.strictSymlinks},'resources',undefined,cache);
+      const report={count:0,excluded:[],includeEphemeral:options.includeEphemeral,strictSymlinks:options.strictSymlinks};
+      if(mode!=='none')snapshotTree(store,options.workspace,report,'workspace',include,cache);
+      if(projectSkills?.files.length)snapshotTree(store,options.workspace,report,'workspace',projectFilter,cache);
+      if(options.resources)snapshotTree(store,options.resources,report,'resources',resourceFilter,cache);
       return cache.stats;
     });
     cas={method:'sanitized-cdc-scan',bytes,objects,scope:'Additional unique workspace/resource tree and file objects; native/Git/policy image overhead separate'};
   }
   return {
     version: 1, operation: 'workspace-preflight', payloadContentReads: options.estimateCAS?'streamed-scan':0, objectWrites: 0,
-    selectionInputs: 'Filesystem metadata and Git index/ignore rules',
+    workspaceMode:mode, selectionInputs: 'Filesystem metadata and Git index/ignore rules',
     largeFileBytes,
     byteScope: 'Selected workspace/resource logical file bytes; Git metadata and native session objects are captured separately',
     captureFileIO: 'Capture/restore stream payloads; CDC chunks are bounded at 4MiB. Review policy declarations before saving.',
     excludedDirectoryContents: 'Allocation statistics inspect metadata without opening omitted payloads; allocationIncomplete marks inaccessible omitted subtrees',
     estimatedAdditionalCAS:cas, ...(statCache ? {statCache} : {}),
-    summary: {workspace: treeSummary(workspace), ...(resources ? {resources: treeSummary(resources)} : {})},
-    workspace,
+    summary: {workspace: treeSummary(workspace), ...(projectSkills?{projectSkills:treeSummary(projectSkills)}:{}), ...(resources ? {resources: treeSummary(resources)} : {})},
+    workspace,...(projectSkills?{projectSkills}:{}),
     ...(resources ? {resources} : {}),
   };
 }

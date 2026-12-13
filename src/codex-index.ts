@@ -6,11 +6,12 @@ export interface CodexIndexReceipt {
   status:'indexed'|'unavailable'|'pending';
   method:'app-server';
   message?:string;
+  titleApplied?:boolean;
 }
 
 /** Repair the receiver's native index through its API, without resuming or
  * sending a turn. Current CLI pickers initially read SQLite, not loose files. */
-export async function indexCodexSession(home:string,sessionId:string,cwd:string):Promise<CodexIndexReceipt>{
+export async function indexCodexSession(home:string,sessionId:string,cwd:string,title?:string):Promise<CodexIndexReceipt>{
   const binary=process.env.CAPSULE_CODEX_BIN || executable('codex');
   if(!binary)return {status:'unavailable',method:'app-server',message:'Codex CLI was not found. Open the imported session by its resume command.'};
   const env:NodeJS.ProcessEnv={...process.env,CODEX_HOME:home};delete env.CODEX_THREAD_ID;
@@ -64,6 +65,14 @@ export async function indexCodexSession(home:string,sessionId:string,cwd:string)
       }
     }
     if(!await indexed())throw new Error('Codex has not indexed the imported interactive session');
+    if(title){
+      stage='thread/name/set';
+      await rpc(stage,{threadId:sessionId,name:title});
+      stage='thread/read';
+      const result=await rpc<{thread:{name?:string}}>(stage,{threadId:sessionId,includeTurns:false});
+      if(result.thread.name!==title)throw new Error('Codex did not confirm the imported title');
+      return {status:'indexed',method:'app-server',titleApplied:true};
+    }
     return {status:'indexed',method:'app-server'};
   }catch(error){
     const reason=error instanceof Error?error.message:'query failed';

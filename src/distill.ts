@@ -1,4 +1,5 @@
 import {requireReceiver} from './harnesses/catalog.ts';
+import {codexLineageDescriptor} from './codex-lineage.ts';
 import {desktopMessages} from './desktop-text.ts';
 import {projectClaudeMessage} from './claude-checkpoint.ts';
 import {claudeFromView} from './claude-import.ts';
@@ -142,6 +143,7 @@ function fields(source:RecordValue,names:string[]):RecordValue {
 
 function saveTemplate(store:Store,selector:string,options:DistillOptions,db:DatabaseSync) {
   const source=store.resolve(selector),image=store.image(source);
+  if(codexLineageDescriptor(store.json(image.view.header)))throw new Error('CODEX_LINEAGE distill requires a detached teaching session; inherited private archives are not selected teaching turns');
   const expected=options.ref?store.readRef(options.ref):undefined;
   const mode=options.workspaceMode??'skeleton',included=workspaceFilter(mode,options.include);
   const limit=options.maxToolOutputBytes??16384, ranges=turnSelection(options.turns);
