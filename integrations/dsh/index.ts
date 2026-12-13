@@ -16,6 +16,7 @@ import {renderPrompt} from '@deepseek-ai/dsh-system-prompt';
 import type {} from '@deepseek-ai/dsh-session-persistence';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
 import type {} from '@deepseek-ai/dsh-tools';
+import type {} from '@deepseek-ai/dsh-tool-todo/types';
 // The build embeds this published MIT source entry and its relative dependencies.
 // Projection follows DeepSeek Harness 39163dd, version 0.2.2-rc.3.
 import { toPiContext } from '@deepseek-ai/dsh-llm-pi-ai/src/context.ts';
@@ -207,7 +208,8 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, r
   if (presetId && !presets) throw new Error(`Install the DSH preset ${presetId} before loading this image`);
   if (presets) await presets.resolve(presetId);
   const selection=recovery.handoff?receivingAgent?.model.current():undefined;
-  const model = selection?{...recovery.model,provider:selection.provider,model:selection.model,reasoningEffort:selection.reasoningEffort}:recovery.model;
+  const model = selection ?? recovery.model;
+  const modelId = selection?.model ?? recovery.model.model ?? recovery.model.modelId;
   const handle = await ctx.agents.create({
     sessionId, seed: events, inheritedEventCount,
     meta: {
@@ -219,7 +221,7 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, r
     },
     agentOptions: {
       ...(typeof model.provider === 'string' ? { provider: model.provider } : {}),
-      ...(typeof (model.model??model.modelId) === 'string' ? { model: (model.model??model.modelId) as string } : {}),
+      ...(typeof modelId === 'string' ? { model: modelId } : {}),
       ...(typeof model.reasoningEffort === 'string' ? { reasoningEffort: brandString<ReasoningEffortId>(model.reasoningEffort) } : {}),
     },
     signal,
