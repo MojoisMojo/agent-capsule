@@ -69,8 +69,13 @@ export async function verifyComplexResume(ctx:any,id:string,source:Source,cwd:st
     assert.deepEqual(original.filter((e:any)=>e.type==='turn/start').map((e:any)=>e.data.turn),[1,2]);
     const calls=original.filter((e:any)=>e.type==='tool/call');
     assert.equal(calls.filter((e:any)=>e.data.name==='bash' && JSON.parse(e.data.arguments).command==='pwd').length,2);
-    assert(calls.some((e:any)=>e.data.name==='spawn_agent' && e.data.arguments==='{}'));
-    assert(!JSON.stringify(original).includes('source-private'));
+    const delegated=calls.filter((e:any)=>e.data.name==='spawn_agent');
+    assert.equal(delegated.length,1);
+    assert.deepEqual(JSON.parse(delegated[0].data.arguments),{message:'source-private investigation'});
+    const callId=delegated[0].data.callId;
+    const result=original.find((e:any)=>e.type==='tool/result' && e.data.message.toolCallId===callId);
+    const worker={state:'source-private worker metadata',agent_id:'source-worker'};
+    assert.deepEqual(JSON.parse(result.data.message.content[0].text),worker);
     const output=original.filter((e:any)=>e.type==='tool/result').map((e:any)=>e.data.message.content.map((b:any)=>b.text).join('')).join('');
     assert(output.includes('local-status-ok') && output.includes('console-online') && output.includes('verified-path') && !output.includes('chunk_id'),output);
     const llm=await source('packages/llm/llm/src/index.ts');
@@ -83,6 +88,14 @@ export async function verifyComplexResume(ctx:any,id:string,source:Source,cwd:st
     ctx.systemPrompt.section({name:'desktop-resume',order:90,text:'Resume in the local desktop.'});
     await prompt('启动控制台');
     assert.equal(requests.length,before+2);
+    // Source-only tools remain paired history without becoming a callable receiver tool.
+    const resumed=requests[before];
+    const blocks=resumed.messages.flatMap((m:any)=>m.content);
+    const call=blocks.find((b:any)=>b.type==='tool_use' && b.name==='spawn_agent');
+    assert.deepEqual(call.input,{message:'source-private investigation'});
+    const reply=blocks.find((b:any)=>b.type==='tool_result' && b.tool_use_id===call.id);
+    assert.deepEqual(JSON.parse(reply.content[0].text),worker);
+    assert(!resumed.tools.some((tool:any)=>tool.name==='spawn_agent'));
     assert.equal(readFileSync(join(cwd,'verified.txt'),'utf8'),'continued');
     ctx.systemPrompt.section({name:'desktop-followup',order:91,text:'Verify continued edits.'});
     await prompt('继续');
