@@ -24,7 +24,8 @@ function fixture() {
   };
   for(const path of JSON.parse(readFileSync(join(root,'package.json'),'utf8')).files)add(path);
   const report:any={schemaVersion:1,profile:'distribution-native-cross-os-v1',allPassed:true,sourceDrift:false,migrationModelCalls:0,
-    sourceHashes:digestFiles(['benchmark/probes/distribution-host.ts','benchmark/probes/distribution-native.ts','integrations/pi/index.ts','integrations/dsh/index.ts']),
+    sourceHashes:digestFiles(['benchmark/probes/distribution-host.ts','benchmark/probes/distribution-native.ts','integrations/pi/index.ts','integrations/dsh/index.ts',
+      'src/registry.ts','src/ssh.ts','src/bundle.ts','src/platform.ts','src/distribution.ts']),
     releaseFiles:digestFiles(files),releaseSha256:hash('fixture tarball'),platforms:['darwin/x64','linux/x64'],
     harnesses:{pi:'90ed3e3b14b58c48193a467e4d5af035570ce56d',dsh:'39163dd30f703a79079e2d2446545cff3c453738'},
     mode:'scripted-loopback-http',externalModelRequests:0,harnessVersions:{pi:'1.5.2',dsh:'0.2.2-rc.3'},node:'24.22.1',bun:'1.4.4',
@@ -91,6 +92,11 @@ test('each OS native installation, release byte manifest and route receipt is ne
   reject(r=>{r.installations[0].releaseSha256=hash('different tarball');});
   reject(r=>{r.installations[1].installedEntrySha256=hash('old native plugin');});
   reject(r=>{delete r.releaseFiles['lib/pi.js'];});
+  reject(r=>{delete r.releaseFiles['lib/cli.js'];});
+  reject(r=>{r.releaseFiles['lib/index.js']=hash('wrong bundle');});
+  reject(r=>{r.releaseFiles['src/registry.ts']=r.sourceHashes['src/registry.ts'];});
+  reject(r=>{delete r.sourceHashes['src/registry.ts'];});
+  reject(r=>{r.sourceHashes['src/ssh.ts']=hash('source drift');});
   reject(r=>{r.releaseFiles['lib/dsh.js']=hash('rebuilt drift');});
   reject(r=>{delete r.sourceHashes['benchmark/probes/distribution-native.ts'];});
   reject(r=>{r.harnesses.pi='0'.repeat(40);});

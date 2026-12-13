@@ -159,12 +159,15 @@ function nativeEvidence(report:any,root:string,revision?:string) {
   for(const field of ['readDeny','writeDeny','linkDeny','parentEnvWithheld','hostLoopbackDenied'])assert.equal(report.sandbox[field],true,'Missing native isolation proof '+field);
   for(const os of osNames)digest(report.sandbox.policySha256[os],os+' isolation');
   assert.deepEqual(report.harnesses,pinnedHarnesses);
-  verifyFiles(root,report.sourceHashes,nativeFiles,revision);
+  // The historical distribution shipped TypeScript. Current packages ship
+  // bundles, so verify their source inputs separately from the archive.
+  const sources=['src/registry.ts','src/ssh.ts','src/bundle.ts','src/platform.ts','src/distribution.ts'];
+  verifyFiles(root,report.sourceHashes,revision?nativeFiles:[...nativeFiles,...sources],revision);
   digest(report.releaseSha256,'release tarball');
   const members=releaseMembers(root,revision);
   keys(report.releaseFiles,members,'Release file coverage');
   verifyFiles(root,report.releaseFiles,['package.json','lib/pi.js','lib/dsh.js','integrations/dsh/cordis.patch.yml',
-    'src/registry.ts','src/ssh.ts','src/bundle.ts','src/platform.ts','src/distribution.ts'],revision);
+    ...(revision?sources:['lib/cli.js','lib/index.js','lib/native-io.js','lib/capture-worker.js','lib/projection-pi.js','lib/projection-dsh.js'])],revision);
   assert.equal(report.installations.length,4,'Expected four native installations');
   const installations=new Set<string>();
   for(const installation of report.installations) {
