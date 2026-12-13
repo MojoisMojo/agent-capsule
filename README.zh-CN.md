@@ -12,7 +12,7 @@
   <img src="docs/assets/readme/zh/hero-v3.webp" width="920" alt="同一次数据集构建任务，在桌面和手机上的不同聊天窗口中接力">
 </div>
 
-https://github.com/user-attachments/assets/5e3c0759-cf64-4aad-b39d-103dc6590fa3
+https://github.com/user-attachments/assets/6635ae79-0a4d-490d-9d07-9dd327295ec6
 
 <br>
 
