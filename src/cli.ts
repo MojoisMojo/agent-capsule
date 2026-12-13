@@ -193,7 +193,7 @@ try {
       feedback=new CliProgress(true);
       progress('scan');
     }
-    const {shown,limit,includeInternal,total,truncated,scanLimited}=await querySessions({
+    const {shown,candidates,limit,includeInternal,total,truncated,scanLimited}=await querySessions({
       targets,harness:harnessFilter,recent,limit:optional('limit'),grep:optional('grep'),includeInternal:!!values['include-internal'],
     },feedback?()=>progress('scan',++scanned):undefined);
     rememberCliRecent(shown);
@@ -205,7 +205,7 @@ try {
     const multiProject=all||targets.length>1;
     if(values.json)await printOutput(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total,truncated,scanLimited,
       sessions:shown.map((row,index)=>({...row,index:index+1,status:row.skipped?'skipped':'ready'}))},null,2));
-    else await printOutput(sessionsText(shown,{all:multiProject,total,truncated,scanLimited}));
+    else await printOutput(sessionsText(shown,{all:multiProject,candidates,total,truncated,scanLimited}));
     process.exit(0);
   }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };

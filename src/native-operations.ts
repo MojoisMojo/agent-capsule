@@ -61,8 +61,8 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
   return {
     recent,
     sessions:async(options:Parameters<typeof querySessions>[0])=>{
-      const {shown,total,truncated,scanLimited}=await querySessions(options);
-      const text=sessionsText(shown,{all:options.targets.length!==1,total,truncated,scanLimited});
+      const {shown,candidates,total,truncated,scanLimited}=await querySessions(options);
+      const text=sessionsText(shown,{all:options.targets.length!==1,candidates,total,truncated,scanLimited});
       return {text,rows:ticketed(shown)};
     },
     images:(root:string)=>imagesText(listStoredImages(new Store(root))),

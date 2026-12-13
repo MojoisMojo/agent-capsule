@@ -103,6 +103,32 @@ test('sessions keeps blocked conversations visible without shifting a later sele
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
 
+test('session prefixes distinguish scanned IDs before filtering and pagination',()=>{
+  const f=fixture();
+  try{
+    const add=(prefix:string,user:string,age:number,extra:Partial<SessionFixture>={})=>{
+      const id=prefix+'-aaaa-4bbb-8ccc-dddddddddddd';
+      const path=writeSession(f.state,'rollout-'+prefix+'.jsonl',codexRows({id,user,cwd:f.project,...extra}),age);
+      return {id,path};
+    };
+    const first=add('abcdef10','First visible',1000);
+    add('abcdef21','Second visible',2000);
+    add('abcdef11','Helper',3000,{threadSource:'subagent'});
+    add('facedbad','Unrelated',4000);
+    const numeric=add('12345678','Digits',5000);
+    const run=(...args:string[])=>invoke(f.env,f.project,'sessions',...args).stdout.trimEnd().split('\n');
+    const [header,...lines]=run();
+    expect(lines.map(line=>line.split(/\s+/)[1])).toEqual(['abcdef10','abcdef2','facedb','12345678-']);
+    expect(lines.every(line=>line.indexOf('codex')===header.indexOf('CLIENT'))).toBe(true);
+    expect(run('-n','1')[1]).toContain('abcdef10 ');
+    expect(run('--grep','First visible')[1]).toContain('abcdef10 ');
+    expect(output(f.env,f.project,'sessions','--json').sessions[0].id).toBe(first.id);
+    expect(invoke(f.env,f.project,'save','abcdef','bad').stderr).toContain('Ambiguous session ID prefix');
+    expect(output(f.env,f.project,'save','abcdef10','ok','--workspace-mode','none','--json').source.session).toBe(first.path);
+    expect(output(f.env,f.project,'save','12345678-','digits','--workspace-mode','none','--json').source.session).toBe(numeric.path);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});
+
 test('sessions defaults to current-project main sessions and filters helper or empty conversations', () => {
   const f = fixture();
   try {

@@ -60,7 +60,8 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   const scope=await command('/cap sessions --harness codex');
   assert(!scope.includes('Review the paper'),scope);
   const listing=await command('/cap sessions -a --grep "review the paper" --harness codex -n 1');
-  assert.match(listing,/1 +[a-f0-9]+ +codex .*Review the paper/);
+  const prefix=/^1 +([a-f0-9-]{6,}) +codex .*Review the paper/m.exec(listing)?.[1];
+  assert(prefix && paper.id.startsWith(prefix) && !/^[1-9]\d*$/.test(prefix),listing);
   await command('/cap load 1',false);
   await command('/cap save 1 wrong --harness claude',false);
   await command('/cap save 1 wrong --workspace .',false);
