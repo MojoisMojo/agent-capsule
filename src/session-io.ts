@@ -23,9 +23,13 @@ export function stamp(path: string): SourceStamp {
   };
 }
 
+export class SessionChangedError extends Error {
+  constructor(){super('Session changed during capture, retry after flush');}
+}
+
 export function assertStamp(path: string, expected: SourceStamp): void {
   if (JSON.stringify(stamp(path)) !== JSON.stringify(expected))
-    throw new Error('Session changed during capture, retry after flush');
+    throw new SessionChangedError();
 }
 
 export function* fileBuffers(path: string): Generator<Buffer> {
@@ -52,7 +56,7 @@ export function* fileBuffers(path: string): Generator<Buffer> {
       before.mtimeNs !== current.mtimeNs ||
       before.ctimeNs !== current.ctimeNs
     ) {
-      throw new Error('Session changed during capture, retry after flush');
+      throw new SessionChangedError();
     }
   } finally {
     closeSync(fd);

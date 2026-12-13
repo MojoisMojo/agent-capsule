@@ -168,6 +168,37 @@ test('archive bars use completed objects and actual byte totals, while workspace
   expect(progressLine({...download,total:8192},1600,80)).toContain('[========--------] 4.0 KiB/8.0 KiB');
 });
 
+test('slow session scans clear feedback before listing and keep machine output clean',()=>{
+  const f=fixture(),bin=join(f.root,'bin');
+  mkdirSync(bin);
+  mkdirSync(join(f.project,'.git'));
+  // Delay project discovery without depending on the size of a real history.
+  writeFileSync(join(bin,'git'),'#!'+Bun.which('sh')+'\nsleep 0.35\nexit 1\n',{mode:0o755});
+  const slow={PATH:bin+':'+process.env.PATH};
+  for(const command of ['sessions','recent']){
+    const run=f.tty([command],[],slow);
+    expect(run.status,run.text).toBe(0);
+    const last=run.text.lastIndexOf('\x1b[2K');
+    expect(run.text).toContain('Scanning sessions');
+    expect(last).toBeGreaterThan(run.text.indexOf('Scanning sessions'));
+    expect(run.text.slice(last)).toContain('Review the evidence');
+  }
+  const json=f.tty(['sessions','--json'],[],slow);
+  expect(JSON.parse(json.text).sessions[0].status).toBe('ready');
+  for(const [key,value] of [['TERM','dumb'],['CI','true']]){
+    const plain=f.tty(['sessions'],[],{...slow,[key]:value});
+    expect(plain.status,plain.text).toBe(0);
+    expect(plain.text).not.toContain('\x1b');
+    expect(plain.text).not.toContain('Scanning sessions');
+  }
+  const failed=f.tty(['sessions'],[],{...slow,CAPSULE_HOME:f.file});
+  expect(failed.status).toBe(1);
+  expect(failed.text).toContain('Scanning sessions');
+  expect(failed.text.lastIndexOf('\x1b[2K')).toBeGreaterThan(failed.text.indexOf('Scanning sessions'));
+  expect(failed.text.indexOf('✗')).toBeGreaterThan(failed.text.lastIndexOf('\x1b[2K'));
+  expect(progressLine({stage:'scan',count:14},1200,80)).toContain('Scanning sessions · 14 files checked · 1.2s');
+},15000);
+
 test('a slow index wait clears the progress line before results and stays silent in machine mode',()=>{
   const f=fixture(),binary=join(f.root,'slow-index');
   writeFileSync(binary,'#!'+Bun.which('sh')+'\nsleep 0.6\nexit 1\n',{mode:0o755});

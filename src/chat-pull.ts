@@ -28,7 +28,8 @@ export function recentText(rows:DiscoveredSession[]):string{
   const lines=rows.map((r,i)=>{
     const minutes=Math.max(0,Math.floor((Date.now()-(r.updatedAtMs??r.completedAtMs))/60000));
     const age=minutes<60?time.format(-minutes,'minute'):minutes<1440?time.format(-Math.floor(minutes/60),'hour'):time.format(-Math.floor(minutes/1440),'day');
-    return '['+(i+1)+'] '+harnessCatalog[r.harness].displayName+' · '+age+' · '+(r.firstMessage??basename(r.workspace))+' ('+readablePath(r.workspace)+')';
+    return '['+(i+1)+'] '+harnessCatalog[r.harness].displayName+' · '+age+' · '+(r.firstMessage??basename(r.workspace))+' ('+readablePath(r.workspace)+')'+
+      (r.skipped?'  skipped ('+r.skipped.replace(/[\p{Cc}\p{Cf}]/gu,' ')+')':'');
   });
   return [zh()?'最近可接力的会话':'Recent conversations',...lines,zh()?'输入 /cap grab 1 或 /cap grab "项目路径" 接着聊。':'Continue with /cap grab 1 or /cap grab "project path".'].join('\n');
 }
