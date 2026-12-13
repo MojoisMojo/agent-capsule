@@ -48,3 +48,45 @@ test('quoted markers cannot exempt private bodies after long blank lines or shor
     expect(()=>streamed(JSON.stringify({text}),true)).toThrow('Unterminated private key');
   }
 });
+
+test('inline documentation, source search results and delimiter-only buffers survive capture',()=>{
+  const tick=String.fromCharCode(96);
+  for(const text of [
+    'Use '+tick+begin+tick+' to identify a header.',
+    'Sample '+tick+begin+'...'+tick+' -> omitted',
+    'parser.rs:12:/// Example prefix '+begin+'\nparser.rs:13:    .starts_with("'+begin+'")',
+    "Buffer.from('"+begin+"\\n').copy(output);",
+  ]){
+    for(const value of [text,JSON.stringify({output:text})]){
+      expect(scrubText(value)).toEqual({text:value,count:0});
+      const row=JSON.stringify({text:value});
+      expect(streamed(row,true,1)).toEqual({text:row,count:0});
+    }
+  }
+});
+
+test('markup and source excerpts cannot exempt an incomplete key body',()=>{
+  const tick=String.fromCharCode(96);
+  for(const prefix of [
+    tick+begin+tick+' to identify a header.',
+    tick+begin+tick,
+    'parser.rs:12:/// Example prefix '+begin,
+    "Buffer.from('"+begin+"\\n').copy(output);",
+  ]){
+    for(const body of ['\n'+'A'.repeat(80),'\nQUJD\nREVG','\n'.repeat(600)+'A'.repeat(80)]){
+      const text=prefix+body;
+      expect(()=>scrubText(text)).toThrow('Unterminated private key');
+      expect(()=>streamed(JSON.stringify({text}),true)).toThrow('Unterminated private key');
+    }
+  }
+});
+
+test('example syntax can straddle the streaming lookahead without hiding a subsequent key',()=>{
+  const tick=String.fromCharCode(96);
+  for(const padding of [32248,32738,32740]){
+    const text='x'.repeat(padding)+' '+tick+begin+tick+' to identify a header.';
+    expect(streamed(text)).toEqual({text,count:0});
+    const privateBody='A'.repeat(80);
+    expect(streamed(text+'\n'+begin+'\n'+privateBody+'\n'+end).text).not.toContain(privateBody);
+  }
+});
