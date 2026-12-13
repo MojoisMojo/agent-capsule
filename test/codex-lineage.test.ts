@@ -87,6 +87,35 @@ test('checkpoint-backed inherited Codex sessions retain a frozen native closure 
   expect(readFileSync(f.session,'utf8')).toBe(before);
 });
 
+test('a change between discovery and listing only blocks that session number',async()=>{
+  const f=fixture();
+  process.env.CODEX_HOME=f.codex;
+  const rows=await f.discover();
+  const child=rows.find(item=>item.id===f.child)!;
+  const parent=rows.find(item=>item.id===f.owner)!;
+  expect(parent.skipped).toBeUndefined();
+  appendFileSync(f.session,wire([row(8,'event_msg',{type:'token_count'})]));
+  rememberCliRecent([child,parent],f.project);
+  expect(child.skipped).toBe('changed during scan');
+  await expect(cliRecentSelection(1,f.project)).rejects.toThrow('skipped');
+  expect((await cliRecentSelection(2,f.project)).id).toBe(f.owner);
+  expect(()=>assertSessionUnchanged(child)).toThrow('Session changed');
+});
+
+test('a changed or missing parent blocks the listed child without exposing a path',async()=>{
+  const f=fixture();
+  process.env.CODEX_HOME=f.codex;
+  for(const missing of [false,true]){
+    const child=(await f.discover()).find(item=>item.id===f.child)!;
+    expect(child.skipped).toBeUndefined();
+    if(missing)rmSync(f.parent);
+    else appendFileSync(f.parent,wire([row(6,'event_msg',{type:'token_count'})]));
+    rememberCliRecent([child],f.project);
+    expect(child.skipped).toBe('changed during scan');
+    await expect(cliRecentSelection(1,f.project)).rejects.toThrow('skipped');
+  }
+});
+
 test('numeric selectors reject a changed ancestor even when the selected file is unchanged',async()=>{
   const f=fixture();
   process.env.CODEX_HOME=f.codex;

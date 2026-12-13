@@ -2,7 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {fstatSync,mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {capsuleHome} from './cli-paths.ts';
-import {assertSessionUnchanged,discoverSessions,freezeSessionSelection,type DiscoveredSession,type SessionSelectionProof} from './session-discovery.ts';
+import {assertSessionProofUnchanged,discoverSessions,freezeSessionSelection,markChangedDuringScan,type DiscoveredSession,type SessionSelectionProof} from './session-discovery.ts';
 import {assertStamp,type SourceStamp} from './session-io.ts';
 
 interface Selection {
@@ -28,8 +28,13 @@ export function rememberCliRecent(rows:DiscoveredSession[],cwd=process.cwd()) {
   const selections:(Selection|null)[]=rows.map(row=>{
     if(row.skipped)return null;
     const {id,harness,workspace,session}=row;
-    assertSessionUnchanged(row);
-    const [source,...ancestors]=freezeSessionSelection(row).files;
+    const proof=freezeSessionSelection(row);
+    try{assertSessionProofUnchanged(proof);}
+    catch(error){
+      markChangedDuringScan(row,error);
+      return null;
+    }
+    const [source,...ancestors]=proof.files;
     return {id,harness,workspace,session,fingerprint:source.stamp,...(ancestors.length?{ancestors}:{})};
   });
   const {file,directory}=listPath(cwd);

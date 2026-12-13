@@ -3,7 +3,7 @@ import {existsSync,realpathSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {worktreeRoots} from './worktree-roots.ts';
-import {assertStamp,stamp,type SourceStamp} from './session-io.ts';
+import {assertStamp,SessionChangedError,stamp,type SourceStamp} from './session-io.ts';
 import {getHarnessAdapter} from './harnesses/registry.ts';
 import {harnessHomes,usesMultipleStateDirs,registeredHarnesses,type Harness} from './harnesses/catalog.ts';
 
@@ -58,6 +58,14 @@ export function assertSessionUnchanged(candidate: DiscoveredSession): void {
   assertSessionProofUnchanged(freezeSessionSelection(candidate));
 }
 
+// A listed session or one of its ancestors may be rotated while other
+// sessions are being scanned. Keep the row visible but never selectable.
+export function markChangedDuringScan(row:DiscoveredSession,error:unknown) {
+  if(!(error instanceof SessionChangedError) &&
+    !['ENOENT','ENOTDIR','ESTALE'].includes((error as NodeJS.ErrnoException)?.code??''))throw error;
+  row.skipped='changed during scan';
+}
+
 export function resolveWorkspace(explicit?: string, cwd = process.cwd()): {workspace: string; ascended: boolean} {
   const start = realpathSync(resolve(cwd, explicit ?? '.'));
   if (!statSync(start).isDirectory()) throw new Error('Workspace must be a directory');
@@ -81,7 +89,12 @@ async function discoverSession(harness:Harness,session:string,workspace:string|u
   const before=stamp(session);
   const row=await getHarnessAdapter(harness).discover(session,workspace,roots,includeSkipped);
   if(row && !row.skipped){
-    assertStamp(session,before);
+    try{assertStamp(session,before);}
+    catch(error){
+      if(!includeSkipped)throw error;
+      markChangedDuringScan(row,error);
+      return row;
+    }
     Object.defineProperty(row,fingerprint,{value:Object.freeze(before)});
   }
   return row;
