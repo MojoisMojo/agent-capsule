@@ -26,7 +26,7 @@ export function filterSessions(rows: DiscoveredSession[], filter: SessionFilter,
 // the caller has bound the displayed numbers to its own terminal or chat.
 export async function querySessions(options:{
   targets:string[]; harness?:Harness; recent?:boolean; grep?:string; limit?:string; includeInternal?:boolean;
-}){
+},onScanned?:()=>void){
   const {targets,harness:harnessFilter,recent=false}=options;
   const all=!targets.length;
   const limit=options.limit===undefined?(recent?12:all?20:10):Number(options.limit);
@@ -35,13 +35,14 @@ export async function querySessions(options:{
   // This keeps a large native history directory responsive.
   const scanCap=recent&&!options.grep?Math.min(limit,500):500;
   const scope=(workspace:string)=>({workspace,...(harnessFilter?{harness:harnessFilter}:{})});
+  const scanOptions={includeSkipped:!recent,onScanned};
   let candidates:DiscoveredSession[];
   let scanLimited=false;
   if(all){
-    candidates=await recentSessions(undefined,scanCap,harnessFilter?{harness:harnessFilter}:undefined,{includeSkipped:!recent});
+    candidates=await recentSessions(undefined,scanCap,harnessFilter?{harness:harnessFilter}:undefined,scanOptions);
     scanLimited=candidates.length===scanCap;
   }else{
-    const batches=await Promise.all(targets.map(workspace=>recentSessions(undefined,scanCap,scope(workspace),{includeSkipped:!recent})));
+    const batches=await Promise.all(targets.map(workspace=>recentSessions(undefined,scanCap,scope(workspace),scanOptions)));
     scanLimited=batches.some(batch=>batch.length===scanCap);
     const seen=new Set<string>();
     candidates=batches.flat().filter(row=>{

@@ -188,10 +188,16 @@ try {
     const harnessFilter=harness('harness');
     const all=!!values.all || recent && !workspaceArgs.length;
     const targets=all?[]:workspaceArgs.length?workspaceArgs.map(dir=>resolveWorkspace(dir).workspace):[project()];
+    let scanned=0;
+    if(interactive && process.env.TERM!=='dumb'){
+      feedback=new CliProgress(true);
+      progress('scan');
+    }
     const {shown,limit,includeInternal,total,truncated,scanLimited}=await querySessions({
       targets,harness:harnessFilter,recent,limit:optional('limit'),grep:optional('grep'),includeInternal:!!values['include-internal'],
-    });
+    },feedback?()=>progress('scan',++scanned):undefined);
     rememberCliRecent(shown);
+    feedback?.stop();
     if(recent){
       await printOutput(values.json?JSON.stringify({sessions:shown}):recentText(shown).split('\n').slice(0,shown.length?-1:undefined).join('\n'));
       process.exit(0);

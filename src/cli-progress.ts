@@ -1,7 +1,7 @@
 import {progressChannel,type ProgressEvent,type Stage} from './progress.ts';
 
 export const stageNames:Record<Stage,string>={
-  select:'Selecting session',capture:'Capturing conversation',messages:'Saving messages',
+  scan:'Scanning sessions',select:'Selecting session',capture:'Capturing conversation',messages:'Saving messages',
   workspace:'Scanning workspace',git:'Saving Git data',resources:'Saving resources',
   verify:'Verifying image',export:'Exporting archive',import:'Reading archive',
   restore:'Restoring files',convert:'Converting conversation',write:'Writing conversation',
@@ -25,6 +25,8 @@ export function progressLine({stage,count,bytes,total}:ProgressEvent,ms:number,c
     const filled=Math.floor(length*completed/total);
     const ratio=stage==='download'?byteSize(completed)+'/'+byteSize(total):completed+'/'+total;
     parts.push('['+'='.repeat(filled)+'-'.repeat(length-filled)+'] '+ratio);
+  }else if(stage==='scan' && count!==undefined){
+    parts.push(count+(count===1?' file checked':' files checked'));
   }else if(count!==undefined){
     const unit=stage==='messages'?'messages':['workspace','resources','git','restore'].includes(stage)?'files':'objects';
     parts.push(count+' '+unit);

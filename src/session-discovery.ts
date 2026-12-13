@@ -3,6 +3,7 @@ import {existsSync,realpathSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {worktreeRoots} from './worktree-roots.ts';
+import {progressTick} from './progress.ts';
 import {assertStamp,SessionChangedError,stamp,type SourceStamp} from './session-io.ts';
 import {getHarnessAdapter} from './harnesses/registry.ts';
 import {harnessHomes,usesMultipleStateDirs,registeredHarnesses,type Harness} from './harnesses/catalog.ts';
@@ -140,13 +141,14 @@ function remember(row:DiscoveredSession,seen:Set<string>){
 /** Read newest candidates first and stop decoding histories when the chat list is full. */
 export async function recentSessions(exclude?:{harness:Harness;id:string},limit=12,
   scope?:{workspace?:string;excludeHarness?:Harness;harness?:Harness},
-  options:{includeSkipped?:boolean}={}):Promise<DiscoveredSession[]> {
+  options:{includeSkipped?:boolean;onScanned?:()=>void}={}):Promise<DiscoveredSession[]> {
   const related=scope?.workspace?worktreeRoots(scope.workspace):new Set<string>();
   const files:{harness:Harness;file:string;modified:number}[]=[];
   for(const harness of registeredHarnesses){
     if(harness===scope?.excludeHarness || scope?.harness && harness!==scope.harness)continue;
     try {
       for (const file of nativeSessionFiles(harness, process.env, process.env.HOME ?? homedir(), !!options.includeSkipped)) {
+        progressTick();
         const info = statSync(file, {throwIfNoEntry: false});
         if (info?.isFile()) files.push({harness, file, modified: info.mtimeMs});
       }
@@ -165,7 +167,7 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
     catch(error){
       if(['EIO','EMFILE','ENFILE'].includes((error as NodeJS.ErrnoException).code??''))throw error;
       continue; // A missing, malformed or unreadable file cannot be selected.
-    }
+    }finally{options.onScanned?.();}
     if(!session || session.skipped && !options.includeSkipped || harness===exclude?.harness && session.id===exclude.id)continue;
     if(!remember(session,seen))continue;
     result.push(session);
