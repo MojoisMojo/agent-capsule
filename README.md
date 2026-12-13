@@ -12,7 +12,7 @@
   <img src="docs/assets/readme/en/hero-v3.webp" width="920" alt="The same dataset conversation open across desktop tools and a mobile client">
 </div>
 
-https://github.com/user-attachments/assets/06fb1955-99fd-4818-a643-456a88431608
+https://github.com/user-attachments/assets/2b8cc570-a00d-4618-8376-2a2160abf24a
 
 <br>
 
