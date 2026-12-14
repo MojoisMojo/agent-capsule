@@ -21,11 +21,16 @@ import type {DiscoveredSession} from '../session-discovery.ts';
 import type {ReceiverHarness} from './catalog.ts';
 
 async function* compressedRows(path: string): AsyncGenerator<any> {
-  const stream = createReadStream(path).compose(createZstdDecompress());
+  // A foreign project stops at the header. Closing a composed stream there
+  // can emit a late AbortError on the decoder after the consumer has left.
+  const input = createReadStream(path);
+  const stream = createZstdDecompress();
+  input.on('error',error=>stream.destroy(error));
+  input.pipe(stream);
   let parts: Buffer[] = [];
   let length = 0;
   try {
-    for await (const chunk of stream) {
+    for await (const chunk of stream.iterator({destroyOnReturn:false})) {
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       for (let start = 0; start < bytes.length;) {
         const end = bytes.indexOf(10, start);
@@ -40,7 +45,7 @@ async function* compressedRows(path: string): AsyncGenerator<any> {
       }
     }
     if (length) throw new Error('Incomplete compressed session record');
-  } finally { stream.destroy(); }
+  } finally { input.destroy(); stream.destroy(); }
 }
 
 // Read only the ancestry ending at Pi's physical leaf. A branch rewind can put

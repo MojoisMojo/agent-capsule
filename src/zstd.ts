@@ -2,7 +2,14 @@ import * as zlib from 'node:zlib';
 import { Duplex } from 'node:stream';
 import { Decompress } from 'fzstd';
 
-export const zstdBackend = typeof zlib.createZstdDecompress === 'function' ? 'node:zlib' : 'fzstd';
+// Some Node releases stop after the first frame of an appended DSH log.
+// Use the same decoder for discovery and capture so both see every turn.
+function readsConcatenatedFrames() {
+  if (typeof zlib.createZstdDecompress !== 'function') return false;
+  const frame = zlib.zstdCompressSync(Buffer.from('a'));
+  return zlib.zstdDecompressSync(Buffer.concat([frame,frame])).toString() === 'aa';
+}
+export const zstdBackend = readsConcatenatedFrames() ? 'node:zlib' : 'fzstd';
 
 export function createZstdDecompress(): Duplex {
   if (zstdBackend === 'node:zlib') return zlib.createZstdDecompress();

@@ -1,3 +1,4 @@
+import {spawnSync} from 'node:child_process';
 import {worktreeRoots} from '../src/worktree-roots.ts';
 import {completeFrames} from '../src/zstd-frames.ts';
 import {captureSessionSpool} from '../src/adapter.ts';
@@ -112,6 +113,27 @@ test('header cwd controls identity across symlinks and colliding project buckets
   appendFileSync(foreign,'unread garbage');
   expect((await discoverSessions(alias,f)).map(s => [s.id,s.workspace,s.nativeCwd])).toEqual([['alias', f.project, alias]]);
   expect((await discoverSessions(f.project,f)).map(s => s.id)).toEqual(['alias']);
+});
+
+test('DSH skips foreign compressed histories without aborting the current project scan', () => {
+  const f=fixture(),other=join(f.root,'other');
+  mkdirSync(other);
+  const bucket=join(f.env.DSH_HOME,'sessions',piBucket(f.project));
+  put(join(bucket,'current','session.v4.jsonl.zstd'),dshRows(f.project,'current',20),true);
+  for(let i=0;i<20;i++){
+    const rows=dshRows(other,'other-'+i,30);
+    const path=join(bucket,'other-'+i,'session.v4.jsonl.zstd');
+    mkdirSync(dirname(path),{recursive:true});
+    const body=[...rows,{text:'x'.repeat(10000+i*1000)}].map(row=>JSON.stringify(row)+'\n').join('');
+    writeFileSync(path,zstdCompressSync(Buffer.from(body)));
+  }
+  // A late stream error can crash the CLI after the row has been skipped.
+  for(const runtime of [process.execPath,process.env.AGENT_GO_NODE24].filter((bin):bin is string=>!!bin)){
+    const result=spawnSync(runtime,[join(import.meta.dir,'../lib/cli.js'),'sessions','--workspace',f.project,
+      '--harness','dsh','--include-internal','--json'],{encoding:'utf8',env:{...process.env,...f.env,HOME:f.home,CAPSULE_HOME:join(f.root,'store')}});
+    expect(result.status,result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout).sessions.map((row:any)=>[row.id,row.status])).toEqual([['current','ready']]);
+  }
 });
 
 test('DSH only considers an unambiguous current generation with a matching completed turn', async () => {

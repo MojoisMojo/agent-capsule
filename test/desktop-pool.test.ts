@@ -2,6 +2,23 @@ import {expect,test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
 import {mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
+
+test('the DSH plugin type-checks against the pinned host, including desktop registration',async()=>{
+  const runtime=process.env.AGENT_GO_DSH_RUNTIME;
+  if(!runtime)throw new Error('Run this gate under SRT with the pinned DSH runtime');
+  const ts=await import('typescript');
+  const root=join(import.meta.dir,'..');
+  const host=ts.readConfigFile(join(runtime,'tsconfig.base.json'),ts.sys.readFile);
+  const local=ts.readConfigFile(join(root,'tsconfig.json'),ts.sys.readFile);
+  const {options,errors}=ts.convertCompilerOptionsFromJson(local.config.compilerOptions,root);
+  // Mirror the host aliases and the projector source embedded by scripts/build.ts.
+  const paths={...host.config.compilerOptions.paths,'@deepseek-ai/dsh-llm-pi-ai/src/*':['./packages/llm/llm-pi-ai/src/*']};
+  const files=['index.ts','desktop.ts'].map(name=>join(root,'integrations/dsh',name));
+  const program=ts.createProgram(files,{...options,baseUrl:runtime,paths,typeRoots:[join(root,'node_modules/@types')]});
+  const diagnostics=[...errors,...files.flatMap(file=>ts.getPreEmitDiagnostics(program,program.getSourceFile(file)))];
+  expect(diagnostics.length,ts.formatDiagnostics(diagnostics,ts.createCompilerHost(options))).toBe(0);
+},30000);
+
 test('RC-001/004/006 an initialized DSH Desktop workspace lists both sessions and resumes a Codex import with its native write tool',()=>{
   const runtime=process.env.AGENT_GO_DSH_RUNTIME,temp=process.env.AGENT_GO_TEST_TMP;
   if(!runtime||!temp)throw new Error('Run this gate under SRT with the pinned DSH runtime');

@@ -120,13 +120,15 @@ export function* sanitizeText(source: Iterable<string>, report: RedactionCounter
       let match = secretStart.exec(candidate);
       while(match&&match[0].startsWith('-----')){
         const start=boundary(match.index-prefix.length);
-        const opensAtBoundary=json&&(start>0?pending[start-1].raw==='"':previousBoundary);
-        const literal=opensAtBoundary?undefined:quotedPemMarker(candidate,match.index,match[0].length,final);
-        if(literal==='pending'&&!final&&text.length-(match.index-prefix.length)<OVERLAP){
+        // Wait for the entire reference and its following line before
+        // classifying a marker near the end of this batch.
+        if(!final && text.length-(match.index-prefix.length)<2*OVERLAP){
           const selected=pending.splice(0,start);remember(selected);
           if(selected.length)yield selected.map(unit=>unit.raw).join('');
           return;
         }
+        const opensAtBoundary=json&&(start>0?pending[start-1].raw==='"':previousBoundary);
+        const literal=opensAtBoundary?undefined:quotedPemMarker(candidate,match.index,match[0].length,final);
         const closing=literal&&literal!=='pending'?boundary(literal.closing-prefix.length+1)-1:-1;
         if(!literal||literal==='pending'||json&&pending[closing]?.raw==='"')break;
         match=secretStart.exec(candidate);
