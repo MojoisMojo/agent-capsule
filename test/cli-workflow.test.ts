@@ -355,6 +355,35 @@ test('help examples run against the same session, archive and local store', () =
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
 
+test('command help separates common choices from advanced options without changing aliases', () => {
+  const f = fixture();
+  try {
+    const help = (command: string, ...options: string[]) => {
+      const child = invoke(f.env, f.project, command, '--help', ...options);
+      expect(child.status, command).toBe(0);
+      return child.stdout;
+    };
+    const save = help('save');
+    expect(save).toContain('full (default)');
+    expect(save).toContain('skeleton');
+    expect(save).toContain('none');
+    expect(save).toContain('cap save --help --all');
+    expect(save).not.toMatch(/--verify-all|CAPSULE_STORE/);
+    const full = help('save', '--all');
+    expect(full).toContain('--verify-all');
+    expect(full).toContain('CAPSULE_STORE');
+    expect(full).not.toContain('More:');
+    expect(help('commit', '--all')).toBe(full);
+    expect(help('mv')).toBe(help('move'));
+    expect(help('open')).toBe(help('load'));
+    expect(help('sessions', '--all')).toContain('--include-internal');
+    expect(help('sessions')).not.toContain('--include-internal');
+    expect(help('move')).toContain('history only');
+    expect(help('load', '--all')).toContain('skip-workspace');
+    expect(help('push', '--all')).toContain('HTTP registry');
+  } finally { rmSync(f.work, {recursive: true, force: true}); }
+}, 30_000);
+
 test('three help layers stay concise, grouped and command-specific', () => {
   const f = fixture();
   try {
