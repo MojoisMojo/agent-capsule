@@ -73,6 +73,7 @@ interface CommandHelp {
   options?: Row[];
   advanced?: Row[];
   environment?: Row[];
+  exampleSetup?: string;
   examples?: string[];
   notes?: string[];
 }
@@ -81,13 +82,14 @@ const harnesses = 'pi, dsh, codex, claude, antigravity';
 const receivers = 'pi, dsh, codex, claude';
 const storeOption: Row = ['--store <dir>', 'Override the default local image library'];
 const jsonOption: Row = ['--json', 'Print machine-readable JSON'];
+const captureJsonOption: Row = ['--json', 'Print JSON and skip interactive confirmation'];
 const libraryEnv: Row[] = [
   ['CAPSULE_HOME', 'Capsule data directory (default ~/.capsule)'],
   ['CAPSULE_STORE', 'Override the image library unless --store is given'],
 ];
 const sourceOption: Row = ['--harness <id>', 'Source client: ' + harnesses];
 const projectOption: Row = ['--workspace <dir>', 'Search this project instead of the current one'];
-const selection: Row = ['1|id', 'Number from cap sessions here or a unique ID prefix. Omit for the latest eligible session.'];
+const selection: Row = ['1|id', 'Number from the last cap sessions in this terminal or a unique ID prefix. Default: latest ready session.'];
 const includeOption: Row = ['--include <path>', 'Add a relative path (skeleton only, repeatable)'];
 const modeOption: Row = [
   '--workspace-mode <mode>',
@@ -186,9 +188,10 @@ const helpSpecs: Record<string, CommandHelp> = {
       modeOption,
       includeOption,
     ],
-    advanced: [...captureOptions, ...exportOptions, storeOption, jsonOption],
+    advanced: [...captureOptions, ...exportOptions, storeOption, captureJsonOption],
     environment: libraryEnv,
-    examples: ['cap save 1 fix-login', 'cap save fix-login -o fix-login.capsule'],
+    exampleSetup: 'cap sessions',
+    examples: ['cap save 1 fix-login', 'cap save notes -o notes.capsule --workspace-mode skeleton'],
     notes: [
       'Run cap plan to preview file selection. Git ignore rules and cache exclusions apply by default.',
       'Skills can travel as resources even with --workspace-mode none.',
@@ -218,6 +221,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       expectedOption, ...restoreOptions, storeOption, jsonOption,
     ],
     environment: libraryEnv,
+    exampleSetup: 'cap save fix-login -o fix-login.capsule',
     examples: ['cap load fix-login --to claude', 'cap load ./fix-login.capsule --to codex --into ./review'],
     notes: [
       'By default, run from the original project or a related worktree. For a different project, choose --here, --into or --attach.',
@@ -233,6 +237,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     options: [['-o, --out <file>', 'Write to an unused path (.capsule or legacy .agb)']],
     advanced: [...exportOptions, storeOption, jsonOption],
     environment: libraryEnv,
+    exampleSetup: 'cap save fix-login',
     examples: ['cap export fix-login -o fix-login.capsule'],
   },
   import: {
@@ -245,6 +250,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       expectedOption, storeOption, jsonOption,
     ],
     environment: libraryEnv,
+    exampleSetup: 'cap save fix-login -o fix-login.capsule',
     examples: ['cap import fix-login.capsule', 'cap import fix-login.capsule --ref copy'],
     notes: ['An incremental archive requires its base image in the same library.'],
   },
@@ -263,9 +269,10 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--host <ssh-url>', 'Send to a remote host over SSH (requires --into)'],
       ['--from <ssh-url>', 'Restore a remote --image locally (requires --into)'],
       ['--ref <name>', 'Name the captured or transferred image'],
-      expectedOption, modeOption, includeOption, ...captureOptions, ...restoreOptions, storeOption, jsonOption,
+      expectedOption, modeOption, includeOption, ...captureOptions, ...restoreOptions, storeOption, captureJsonOption,
     ],
     environment: libraryEnv,
+    exampleSetup: 'cap sessions',
     examples: ['cap move 1 --to pi', 'cap mv --to codex --into ./handoff'],
     notes: [
       'Capture options apply to live sessions only. An existing project only accepts --workspace-mode none.',
@@ -287,6 +294,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       storeOption, jsonOption,
     ],
     environment: [...libraryEnv, ['CAPSULE_REGISTRY_TOKEN', 'Bearer token for HTTP registry access']],
+    exampleSetup: 'cap save fix-login',
     examples: ['cap push fix-login --to ../shared'],
     notes: ['Use an explicit path such as ./shared for a local directory. Only HTTP registry pushes support --public.'],
   },
@@ -300,6 +308,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     ],
     advanced: [expectedOption, storeOption, jsonOption],
     environment: [...libraryEnv, ['CAPSULE_REGISTRY_TOKEN', 'Bearer token for HTTP registry access']],
+    exampleSetup: 'cap push fix-login --to ../shared',
     examples: ['cap pull fix-login --from ../shared --ref copy'],
   },
   serve: {
@@ -310,6 +319,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--port <port>', 'Listen on this TCP port (default 8787, 0 picks a free port)'],
       storeOption,
     ],
+    advanced: [jsonOption],
     environment: [
       ...libraryEnv,
       ['CAPSULE_REGISTRY_READ_TOKEN', 'Require this bearer token for reads'],
@@ -428,6 +438,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     usage: ['cap inspect <name|file> [options]'],
     arguments: [['name|file', 'Local image name, digest or .capsule/.agb archive']],
     options: [storeOption],
+    exampleSetup: 'cap save fix-login -o fix-login.capsule',
     examples: ['cap inspect fix-login', 'cap inspect ./fix-login.capsule'],
   },
   diff: {
@@ -438,6 +449,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['right', 'Second image to check for additions, removals and edits'],
     ],
     options: [storeOption],
+    exampleSetup: 'cap fork fix-login --ref experiment',
     examples: ['cap diff fix-login experiment'],
   },
   distill: {
@@ -461,6 +473,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--max-tool-output-bytes <n>', 'Limit retained tool output in bytes (default 16384)'],
       ...exportOptions, storeOption,
     ],
+    exampleSetup: 'cap save fix-login',
     examples: ['cap distill fix-login --turns 1 --ref lesson'],
   },
   'audit-share': {
@@ -471,6 +484,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--deny-terms <file>', 'Also flag terms listed one per line or as a JSON array'],
       storeOption,
     ],
+    exampleSetup: 'cap save fix-login -o fix-login.capsule',
     examples: ['cap audit-share ./fix-login.capsule'],
   },
   fork: {
@@ -481,6 +495,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--ref <name>', 'Name the child in cap images. Omit to get an unnamed image.'],
       storeOption,
     ],
+    exampleSetup: 'cap save fix-login',
     examples: ['cap fork fix-login --ref experiment'],
   },
   plan: {
@@ -570,7 +585,8 @@ export function commandHelp(name: string, all = false, columns = 80): string {
   table('Options', spec.options);
   if (spec.examples?.length) {
     // Preserve each command as one line for copying, even in a narrow terminal.
-    lines.push('', 'Examples:', ...spec.examples.map(example => '  ' + example));
+    const heading = spec.exampleSetup ? `Examples (after ${spec.exampleSetup}):` : 'Examples:';
+    lines.push('', heading, ...spec.examples.map(example => '  ' + example));
   }
   if (all) {
     table('Advanced options', spec.advanced);

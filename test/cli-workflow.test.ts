@@ -337,7 +337,7 @@ test('help examples run against the same session, archive and local store', () =
     const examples = (command: string) => {
       const help = invoke(f.env, f.project, command, '--help');
       expect(help.status, command).toBe(0);
-      const block = help.stdout.split('Examples:\n')[1]?.split('\n\n')[0] ?? '';
+      const block = help.stdout.split(/^Examples(?: \(after .+\))?:\n/m)[1]?.split('\n\n')[0] ?? '';
       expect(block, command).toContain('  cap ');
       return block.trim().split('\n').map(line => line.trim());
     };
@@ -348,7 +348,7 @@ test('help examples run against the same session, archive and local store', () =
       expect(result.status, line + '\n' + result.stderr).toBe(0);
     };
     run(examples('sessions')[0]);
-    run(examples('save')[0]);
+    for (const example of examples('save')) run(example);
     for (const command of ['export', 'import', 'push', 'pull', 'load', 'move', 'inspect', 'fork', 'diff', 'distill', 'plan', 'store']) {
       for (const example of examples(command)) run(example);
     }
@@ -385,6 +385,7 @@ test('command help separates common choices from advanced options without changi
     expect(help('plan', '--all')).toContain('--large-file-bytes');
     expect(help('pack')).toContain('cap save');
     expect(help('bundle')).toContain('cap import');
+    expect(help('load')).toContain('after cap save fix-login -o fix-login.capsule');
     expect(help('load', '--all')).toContain('skip-workspace');
     expect(help('push', '--all')).toContain('HTTP registry');
   } finally { rmSync(f.work, {recursive: true, force: true}); }
@@ -408,7 +409,7 @@ test('command help fits common terminal sizes and keeps commands copyable', () =
         expect(lines.filter(line => line.length > width), command).toEqual([]);
       }
     }
-    const examples = (page: string) => page.split('Examples:\n')[1]?.split('\n\n')[0];
+    const examples = (page: string) => page.split(/^Examples(?: \(after .+\))?:\n/m)[1]?.split('\n\n')[0];
     expect(examples(commandHelp(command, true, 40)), command).toBe(examples(full));
   }
   const rows = commandHelp('save').split('\n').filter(line => /^  (-|1\||name )/.test(line));

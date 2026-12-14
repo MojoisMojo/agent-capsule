@@ -76,9 +76,13 @@ export function cliContract(cli:string){
     const key=JSON.stringify(args);
     let entry=cache.get(key);
     if(!entry){
-      const help=run(args);
+      const help=run([...args,'--all']);
       assert(!help.startsWith('No help is available'),'Unknown command: '+args.join(' '));
-      entry={flags:new Set(help.match(/(?:--[a-z][a-z-]+|(?<!\w)-[a-z0-9]\b)/g)??[])};
+      // Only option labels belong to this command. Example prerequisites
+      // can mention other commands and flags, such as save -o in load help.
+      const labels=help.split('\n').filter(line=>line.startsWith('  -'))
+        .map(line=>line.trimStart().split(/ {2,}/,1)[0]).join('\n');
+      entry={flags:new Set(labels.match(/(?:--[a-z][a-z-]+|(?<!\w)-[a-z0-9]\b)/g)??[])};
       cache.set(key,entry);
     }
     return entry;
