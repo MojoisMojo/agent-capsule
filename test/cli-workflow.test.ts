@@ -348,7 +348,7 @@ test('help examples run against the same session, archive and local store', () =
     };
     run(examples('sessions')[0]);
     run(examples('save')[0]);
-    for (const command of ['export', 'import', 'push', 'pull', 'load', 'move']) {
+    for (const command of ['export', 'import', 'push', 'pull', 'load', 'move', 'inspect', 'fork', 'diff', 'distill', 'plan', 'store']) {
       for (const example of examples(command)) run(example);
     }
     expect(existsSync(join(f.project, 'review', 'AGENTS.md'))).toBe(true);
@@ -379,6 +379,11 @@ test('command help separates common choices from advanced options without changi
     expect(help('sessions', '--all')).toContain('--include-internal');
     expect(help('sessions')).not.toContain('--include-internal');
     expect(help('move')).toContain('history only');
+    expect(help('distill')).toContain('skeleton (default)');
+    expect(help('distill', '--all')).toContain('--max-tool-output-bytes');
+    expect(help('plan', '--all')).toContain('--large-file-bytes');
+    expect(help('pack')).toContain('cap save');
+    expect(help('bundle')).toContain('cap import');
     expect(help('load', '--all')).toContain('skip-workspace');
     expect(help('push', '--all')).toContain('HTTP registry');
   } finally { rmSync(f.work, {recursive: true, force: true}); }
