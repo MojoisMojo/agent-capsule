@@ -40,17 +40,17 @@ for (const harness of ['pi', 'dsh'] as const) {
       const store = join(root, 'images');
       const saveArgs = ['--harness', harness, '--session', seed.session, '--workspace', seed.workspace,
         '--resources', seed.resources, '--store', store];
-      const saved = cli('save', ...saveArgs, '--ref', 'baseline');
+      const saved = cli('save', 'baseline', ...saveArgs);
       // Both capture implementations must produce the identical whole image. Continue
       // from the checkout-free capture through the real host transport below.
-      const diagnostic = cli('save', ...saveArgs, '--runtime', runtimes[harness]!);
+      const diagnostic = cli('save', 'diagnostic', ...saveArgs, '--runtime', runtimes[harness]!);
       expect(saved.image).toBe(diagnostic.image);
       if (harness === 'dsh') {
         const bytes = readFileSync(seed.session);
         const boundary = bytes.indexOf(10) + 1;
         const compressed = join(root, 'compressed.jsonl.zstd');
         writeFileSync(compressed, Buffer.concat([Buffer.from(Bun.zstdCompressSync(bytes.subarray(0, boundary))), Buffer.from(Bun.zstdCompressSync(bytes.subarray(boundary)))]));
-        const compressedSave = cli('save', '--harness', harness, '--session', compressed,
+        const compressedSave = cli('save', 'compressed', '--harness', harness, '--session', compressed,
           '--workspace', seed.workspace, '--resources', seed.resources, '--store', store);
         expect(compressedSave.image).toBe(saved.image);
       }
@@ -85,7 +85,7 @@ describe.skipIf(!runtimes.pi)('Pi branches and continuous sync', () => {
     const rows = readFileSync(seed.session, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     const leaf = rows.find(row => row.type === 'message' && row.message.role === 'assistant' && row.message.stopReason === 'stop').id;
     const store = join(root, 'images');
-    const saved = cli('save', '--harness', 'pi', '--runtime', runtimes.pi!, '--session', seed.session, '--leaf', leaf,
+    const saved = cli('save', 'selected-leaf', '--harness', 'pi', '--runtime', runtimes.pi!, '--session', seed.session, '--leaf', leaf,
       '--workspace', seed.workspace, '--resources', seed.resources, '--store', store);
     const restored = cli('load', saved.image, '--store', store, '--isolated-state', '--into', join(root, 'target'));
     const selected = captureSession('pi', runtimes.pi!, seed.session, leaf);
@@ -136,7 +136,7 @@ describe.skipIf(!runtimes.pi || !runtimes.dsh)('cross-harness deterministic impo
     const root = temporary();
     const seed = run(from, 'seed', join(root, 'source'));
     const store = join(root, 'images');
-    const saved = cli('save', '--harness', from, '--runtime', runtimes[from]!, '--session', seed.session,
+    const saved = cli('save', 'handoff', '--harness', from, '--runtime', runtimes[from]!, '--session', seed.session,
       '--workspace', seed.workspace, '--resources', seed.resources, '--store', store);
     const restored = cli('load', saved.image, '--store', store, '--isolated-state', '--into', join(root, 'target'), '--target', to);
     expect(restored.changes.length).toBeGreaterThan(0);
