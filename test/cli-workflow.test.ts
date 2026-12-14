@@ -326,6 +326,35 @@ test('push and pull route local directories and HTTP registries to the same imag
   }
 }, 30_000);
 
+test('help examples run against the same session, archive and local store', () => {
+  const f = fixture();
+  f.env.CAPSULE_STORE = join(f.work, 'library');
+  try {
+    writeSession(f.state, 'rollout-demo.jsonl', codexRows({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', cwd: f.project,
+    }), 0);
+    const examples = (command: string) => {
+      const help = invoke(f.env, f.project, command, '--help');
+      expect(help.status, command).toBe(0);
+      const block = help.stdout.split('Examples:\n')[1]?.split('\n\n')[0] ?? '';
+      expect(block, command).toContain('  cap ');
+      return block.trim().split('\n').map(line => line.trim());
+    };
+    const run = (line: string) => {
+      const [cap, ...args] = line.split(' ');
+      expect(cap).toBe('cap');
+      const result = invoke(f.env, f.project, ...args);
+      expect(result.status, line + '\n' + result.stderr).toBe(0);
+    };
+    run(examples('sessions')[0]);
+    run(examples('save')[0]);
+    for (const command of ['export', 'import', 'push', 'pull', 'load', 'move']) {
+      for (const example of examples(command)) run(example);
+    }
+    expect(existsSync(join(f.project, 'review', 'AGENTS.md'))).toBe(true);
+  } finally { rmSync(f.work, {recursive: true, force: true}); }
+}, 30_000);
+
 test('three help layers stay concise, grouped and command-specific', () => {
   const f = fixture();
   try {
@@ -354,7 +383,7 @@ Examples:
   cap export fix-login -o fix-login.capsule
   cap load fix-login.capsule --to pi
   cap mv 1 --to dsh
-  cap push fix-login --to ssh://workstation/srv/capsules
+  cap push fix-login --to ../shared
 
 Run "cap --help --all" for inspect, share, and maintenance commands.`;
     const main = spawnSync(process.execPath, [cli, '--help'], {cwd: f.project, env: f.env, encoding: 'utf8'});

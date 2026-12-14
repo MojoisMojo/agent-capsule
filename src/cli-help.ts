@@ -24,7 +24,7 @@ Examples:
   cap export fix-login -o fix-login.capsule
   cap load fix-login.capsule --to pi
   cap mv 1 --to dsh
-  cap push fix-login --to ssh://workstation/srv/capsules
+  cap push fix-login --to ../shared
 
 Run "cap --help --all" for inspect, share, and maintenance commands.
 `;
@@ -114,7 +114,6 @@ const helpSpecs: Record<string, CommandHelp> = {
       'cap sessions',
       'cap sessions -a -n 50',
       'cap sessions --harness codex --grep login',
-      'cap sessions --workspace ~/repo-a --workspace ~/repo-b',
     ],
     notes: [
       'The default list shows the 10 most recent main sessions, including related worktrees.',
@@ -164,7 +163,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     examples: [
       'cap save 1 fix-login',
       'cap save fix-login -o fix-login.capsule',
-      'cap save fix-login --harness codex',
+      'cap save notes --workspace-mode skeleton',
     ],
     notes: ['The local image is content-addressed and immutable; the ref name can be updated.'],
   },
@@ -193,10 +192,8 @@ const helpSpecs: Record<string, CommandHelp> = {
     ],
     environment: [['CAPSULE_HOME', 'Image library location (default ~/.capsule)'], ['CAPSULE_STORE', 'Explicit image library directory']],
     examples: [
-      'cap load feature --to claude',
-      'cap load session.capsule --to pi',
-      'cap load https://example.com/session.capsule --to codex',
-      'cap load feature --to antigravity --attach ~/project',
+      'cap load fix-login --to claude',
+      'cap load ./fix-login.capsule --to codex --into ./review',
     ],
     notes: ['The target session is new; the original session in the source client is never overwritten.'],
   },
@@ -215,8 +212,6 @@ const helpSpecs: Record<string, CommandHelp> = {
     environment: [['CAPSULE_HOME', 'Image library location (default ~/.capsule)'], ['CAPSULE_STORE', 'Explicit image library directory']],
     examples: [
       'cap export fix-login -o fix-login.capsule',
-      'cap export fix-login -o fix-login-delta.capsule --base previous',
-      'cap export fix-login -o public.capsule --public --deny-terms private.txt',
     ],
     notes: ['The default export is fully self-contained. Use --base for an incremental archive.'],
   },
@@ -232,7 +227,10 @@ const helpSpecs: Record<string, CommandHelp> = {
       jsonOption,
     ],
     environment: [['CAPSULE_HOME', 'Image library location (default ~/.capsule)'], ['CAPSULE_STORE', 'Explicit image library directory']],
-    examples: ['cap import fix-login.capsule', 'cap import -i fix-login.capsule --ref fix-login'],
+    examples: [
+      'cap import fix-login.capsule',
+      'cap import fix-login.capsule --ref copy',
+    ],
     notes: ['Import only writes the local image library. Use load to continue it in a client.'],
   },
   move: {
@@ -248,7 +246,10 @@ const helpSpecs: Record<string, CommandHelp> = {
       jsonOption,
     ],
     environment: [['CAPSULE_HOME', 'Image library location (default ~/.capsule)'], ['CAPSULE_STORE', 'Explicit image library directory']],
-    examples: ['cap move 1 --to dsh', 'cap mv 1 --to codex', 'cap move --to pi'],
+    examples: [
+      'cap move 1 --to pi',
+      'cap mv --to codex --into ./handoff',
+    ],
     notes: ['move is equivalent to commit followed by open. The source session is left intact.'],
   },
   push: {
@@ -273,9 +274,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['CAPSULE_REGISTRY_TOKEN', 'Bearer token for a write-protected HTTP registry'],
     ],
     examples: [
-      'cap push fix-login --to https://capsules.example.com --ref fix-login',
-      'cap push fix-login --to ssh://workstation/srv/capsules',
-      'cap push fix-login --to /srv/capsules',
+      'cap push fix-login --to ../shared',
     ],
     notes: ['The transport is selected from the target: http(s) uses the registry protocol, ssh:// uses incremental SSH, and a path copies store objects locally.'],
   },
@@ -299,9 +298,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['CAPSULE_REGISTRY_TOKEN', 'Bearer token for a protected HTTP registry'],
     ],
     examples: [
-      'cap pull fix-login --from https://capsules.example.com --ref fix-login',
-      'cap pull fix-login --from ssh://workstation/srv/capsules',
-      'cap pull fix-login --from /srv/capsules --ref fix-login',
+      'cap pull fix-login --from ../shared --ref copy',
     ],
     notes: ['The transport is selected from the source in the same way as push.'],
   },
@@ -318,7 +315,10 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['CAPSULE_REGISTRY_READ_TOKEN', 'Require this bearer token for reads'],
       ['CAPSULE_REGISTRY_WRITE_TOKEN', 'Require this bearer token for writes'],
     ],
-    examples: ['cap serve', 'cap serve --port 9000 --store /srv/capsules'],
+    examples: [
+      'cap serve',
+      'cap serve --port 0',
+    ],
     notes: ['Set CAPSULE_REGISTRY_READ_TOKEN and CAPSULE_REGISTRY_WRITE_TOKEN to require credentials.'],
   },
   // Retained as hidden compatibility surfaces for archives and chat clients
