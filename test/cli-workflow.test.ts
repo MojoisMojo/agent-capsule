@@ -403,7 +403,7 @@ test('command help fits common terminal sizes and keeps commands copyable', () =
     expect(brief.trimEnd().split('\n').length, command).toBeLessThanOrEqual(24);
     const full = commandHelp(command, true);
     expect(full, command).not.toMatch(/example\.com|\x1b|[ \t]+$/m);
-    for (const width of [60, 80, 100]) {
+    for (const width of [60, 80, 100, 140]) {
       for (const all of [false, true]) {
         const lines = commandHelp(command, all, width).trimEnd().split('\n');
         expect(lines.filter(line => line.length > width), command).toEqual([]);
@@ -417,6 +417,7 @@ test('command help fits common terminal sizes and keeps commands copyable', () =
   expect(starts.length).toBeGreaterThan(5);
   expect(new Set(starts).size).toBe(1);
   expect(commandHelp('distill', true, 60)).toContain('--max-tool-output-bytes <n>\n    Limit');
+  expect(commandHelp('save', false, 140)).toMatch(/^  1\|id .+latest ready session\.$/m);
   expect(commandHelp('save', false, 40)).toContain('--workspace-mode <mode>\n    full');
 });
 

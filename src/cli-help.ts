@@ -544,7 +544,7 @@ const helpSpecs: Record<string, CommandHelp> = {
 export function commandHelp(name: string, all = false, columns = 80): string {
   const spec = helpSpecs[name];
   if (!spec) return `No help is available for "${name}".\n\n${mainHelp}`;
-  const width = Math.max(40, Math.min(columns || 80, 100));
+  const width = Math.max(40, columns || 80);
   const lines: string[] = [];
 
   function paragraph(text: string, first = '', indent = first) {
