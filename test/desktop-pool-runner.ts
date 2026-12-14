@@ -150,7 +150,13 @@ try{
   assert(events.some((e:any)=>e.type==='session/title'&&e.data.title==='Polish the manuscript'));
   assert(!JSON.stringify(events).includes('<external_codex_apps_open_page>'));
   assert(events.some((e:any)=>e.type==='tool/call'&&e.data.name==='bash'));
-  assert(events.some((e:any)=>e.type==='request/header'&&e.data.header.config.model===model));
+  const replies=events.filter((e:any)=>e.type==='assistant/message');
+  assert(replies.length>0);
+  for(const reply of replies)assert.deepEqual(reply.data.message.source,{kind:'model',provider,model});
+  assert.deepEqual(events.slice(-3).map((e:any)=>e.type),['request/header','turn/end','session/title']);
+  assert.deepEqual(events.at(-3).data.header.config,{provider,model});
+  assert.equal(events.at(-2).data.reason.kind,'completed');
+  events.forEach((event:any,index:number)=>assert.equal(event.seq,index));
   assert(!recovery.changes.join('\n').includes('Source registration is unavailable'));
   const agent=await ctx.agents.resume({resumeSessionId:id});
   try{
@@ -171,6 +177,7 @@ try{
   for(let i=0;i<100&&!existsSync(dshReceiptPath(rejected));i++)await Bun.sleep(50);
   assert.equal(JSON.parse(readFileSync(dshReceiptPath(rejected),'utf8')).status,'failed');
   assert.equal(await ctx.sessionPersistence.stat(bad),undefined);
+  assert(!added.some(row=>row.sessionId===bad),'Reject invalid history before announcing a sidebar entry');
   assert.equal((await ctx.workspaceController.create({path:project})).workspace.sessionIds.length,2);
   const packed=await cli('pack','--pick',id);
   assert.equal(packed.source.harness,'dsh');

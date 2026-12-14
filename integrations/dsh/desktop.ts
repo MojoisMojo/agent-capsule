@@ -2,6 +2,9 @@ import {closeSync,mkdirSync,openSync,readFileSync,realpathSync,rmSync} from 'nod
 import {isAbsolute,join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {sessionFormatCatalog} from '@deepseek-ai/dsh-session-format-catalog';
+import type {SessionFormatJsonObject,SessionFormatJsonValue} from '@deepseek-ai/dsh-session-format';
+import type {ModelMessageSource} from '@deepseek-ai/dsh-llm';
+import type {} from '@deepseek-ai/dsh-api-session-controller';
 import {SessionLogOffset,type SessionEvent,type SessionHeader} from '@deepseek-ai/dsh-session';
 import type {DshDirectRequest,RegisterDsh} from '../../src/desktop-restore.ts';
 import {sessionTitle} from '../../src/desktop-text.ts';
@@ -28,12 +31,16 @@ async function withFileLock<T>(path:string,operation:()=>Promise<T>,options:{wai
 
 // Large histories still use the native strict validator. Yield between bounded
 // batches so persistence and chat can share the Desktop event loop.
-async function* eventBatches(events:SessionEvent[]){
+async function* eventBatches<T>(events:readonly T[]){
   let deadline=performance.now()+6;
   for(let start=0;start<events.length;start+=64){
     yield events.slice(start,start+64);
     if(performance.now()>=deadline){await yieldToDesktop();deadline=performance.now()+6;}
   }
+}
+
+function eventObject(value:SessionFormatJsonValue):value is SessionFormatJsonObject{
+  return value!==null && typeof value==='object' && !Array.isArray(value);
 }
 
 // Use the same cold-import sequence as upstream deepseek-chat-import. Native
@@ -62,9 +69,9 @@ async function registerDesktopTranscript(ctx:Context,request:DshDirectRequest):P
   const reader=sessionFormatCatalog.createRestore(first,{recovery:'strict',validation:'current'});
   for await(const row of rows)reader.decodeRow(row);
   const artifact=reader.finish();
-  const header=artifact.header as unknown as SessionHeader;
-  const events=[...artifact.events] as unknown as SessionEvent[];
-  const cut=SessionLogOffset(artifact.inheritedEventCount);
+  // Edit the codec's JSON records. Native SessionEvent also admits values
+  // that the durable format cannot encode, such as undefined.
+  const records=[...artifact.events];
   let selection:{provider:string;model:string}|undefined;
   if(request.cross){
     const configured=ctx.get('agentDefaultModel')?.currentSelection();
@@ -73,26 +80,37 @@ async function registerDesktopTranscript(ctx:Context,request:DshDirectRequest):P
     // Source replay envelopes carry provider-specific signatures. The receiver
     // cannot use them to resume a request on its own model route.
     let title='';
-    for await(const batch of eventBatches(events))for(const event of batch){
-      if(!title && event.type==='user/message' && event.data.source.kind==='user')title=sessionTitle(event.data.content);
-      if(event.type==='assistant/message')events[event.seq]={...event,data:{...event.data,message:{...event.data.message,source:{kind:'model',...selection}}}};
+    for await(const batch of eventBatches(records))for(const event of batch){
+      const {data}=event;
+      if(!title && event.type==='user/message' && eventObject(data) && eventObject(data.source) && data.source.kind==='user')
+        title=sessionTitle(data.content);
+      if(event.type==='assistant/message'){
+        if(!eventObject(data)||!eventObject(data.message))throw new Error('Invalid imported assistant message');
+        const source={kind:'model',...selection} satisfies ModelMessageSource;
+        records[event.seq]={...event,data:{...data,message:{...data.message,source}}};
+      }
     }
-    const time=header.createdAt;
-    const append=(type:string,data:unknown)=>events.push({type,seq:events.length,time,data} as SessionEvent);
+    const time=artifact.header.createdAt;
     // The native scanner admits request/header inside an open turn. Bind the
     // receiver's selection to the last real turn, without fabricating a user
     // exchange. Only the closing marker changes sequence number.
-    const end=events.pop();
+    const end=records.pop();
     if(end?.type!=='turn/end')throw new Error('Imported conversation must end at a completed turn');
-    append('request/header',{reason:'initial',header:{config:selection}});
-    events.push({...end,seq:events.length} as SessionEvent);
-    append('session/title',{title:title||'Imported conversation',messageSeqs:[],source:{kind:'user'}});
+    const route={reason:'initial',header:{config:selection}} satisfies SessionEvent<'request/header'>['data'];
+    const label={title:title||'Imported conversation',messageSeqs:[],source:{kind:'user'}} satisfies SessionEvent<'session/title'>['data'];
+    records.push({type:'request/header',seq:records.length,time,data:route});
+    records.push({...end,seq:records.length});
+    records.push({type:'session/title',seq:records.length,time,data:label});
   }
   // Re-run the physical codec before create(), which can make a session visible.
   // Session.create alone omits some cross-event lifecycle checks.
   const verifier=sessionFormatCatalog.createRestore(first,{recovery:'strict',validation:'current'});
-  for await(const batch of eventBatches(events))for(const event of batch)verifier.decodeRow(sessionFormatCatalog.encodeCurrentEvent(event));
-  verifier.finish();
+  for await(const batch of eventBatches(records))for(const event of batch)verifier.decodeRow(sessionFormatCatalog.encodeCurrentEvent(event));
+  // Current validation runs DSH's Session.fromRestore before persistence.
+  const verified=verifier.finish();
+  const header=verified.header as unknown as SessionHeader;
+  const events=verified.events as unknown as readonly SessionEvent[];
+  const cut=SessionLogOffset(verified.inheritedEventCount);
   const workspace=await ctx.workspaceRegistry.create(cwd);
   const existing=await ctx.sessionPersistence.stat(header.id);
   if(existing){
