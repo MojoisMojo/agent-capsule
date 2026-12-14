@@ -91,15 +91,11 @@ async function registerDesktopTranscript(ctx:Context,request:DshDirectRequest):P
       }
     }
     const time=artifact.header.createdAt;
-    // The native scanner admits request/header inside an open turn. Bind the
-    // receiver's selection to the last real turn, without fabricating a user
-    // exchange. Only the closing marker changes sequence number.
-    const end=records.pop();
-    if(end?.type!=='turn/end')throw new Error('Imported conversation must end at a completed turn');
-    const route={reason:'initial',header:{config:selection}} satisfies SessionEvent<'request/header'>['data'];
+    if(records.at(-1)?.type!=='turn/end')throw new Error('Imported conversation must end at a completed turn');
+    // No request has run on this host yet. Let DSH assemble the first header
+    // with its active tools. A config-only header makes them all late additions.
     const label={title:title||'Imported conversation',messageSeqs:[],source:{kind:'user'}} satisfies SessionEvent<'session/title'>['data'];
-    records.push({type:'request/header',seq:records.length,time,data:route});
-    records.push({...end,seq:records.length});
+    records.push({type:'model/selection',seq:records.length,time,data:selection});
     records.push({type:'session/title',seq:records.length,time,data:label});
   }
   // Re-run the physical codec before create(), which can make a session visible.

@@ -25,6 +25,14 @@ async function projection(harness: 'pi' | 'dsh', runtime?: string): Promise<Reco
   return result;
 }
 
+// A model can be selected before DSH makes its first request. Retain only
+// the route and explicit effort, never arbitrary event fields as call options.
+function dshModelSelection(data: Record<string, unknown> | undefined) {
+  const { provider, model, reasoningEffort } = data ?? {};
+  if (typeof provider !== 'string' || !provider || typeof model !== 'string' || !model) return;
+  return { provider, model, ...(typeof reasoningEffort === 'string' && reasoningEffort ? { reasoningEffort } : {}) };
+}
+
 export async function projectSession(spool: CaptureSpool, runtime?: string): Promise<void> {
   const db = new DatabaseSync(join(spool.directory, 'projection.sqlite'));
   db.exec(`
@@ -134,6 +142,7 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
         throw new Error('DSH session cwd must be an absolute path');
       let count = 0;
       let request: any;
+      let selection: ReturnType<typeof dshModelSelection>;
       let requestContext: any;
       let boundary: string | undefined;
       const append = (event: any): void => {
@@ -143,6 +152,7 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
         assertDshRestorationFields(event);
         insert.run(count++, null, null, event.type, JSON.stringify(event));
         request = foldRequestHeader([event], request);
+        if (!request && event.type === 'model/selection') selection = dshModelSelection(event.data);
         if (event.type === 'request/context') requestContext = event.data;
         if (event.type === 'turn/start' || event.type === 'turn/end') boundary = event.type;
       };
@@ -228,8 +238,8 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
         KNOWN_SESSION_EVENT_TYPES,
       );
       const surface = new SurfaceManager(logView(at));
-      request ??= { config: { provider: 'import', model: 'import' } };
-      const options = { ...request.config, tools: request.tools };
+      const config = request?.config ?? selection ?? { provider: 'import', model: 'import' };
+      const options = { ...config, tools: request?.tools };
       const context = toPiContext({ ...options, messages: [] });
       const { messages: _messages, ...head } = context;
       db.exec('CREATE TABLE calls(id TEXT PRIMARY KEY, body TEXT); BEGIN');
@@ -272,7 +282,7 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
       db.exec('COMMIT');
       spool.notes.push(...replayNotes);
       writeFileSync(spool.headerPath, boundedJson(head, 'View header'), { flag: 'wx', mode: 0o600 });
-      writeFileSync(spool.modelPath, boundedJson(request.config, 'Model state'), { flag: 'wx', mode: 0o600 });
+      writeFileSync(spool.modelPath, boundedJson(config, 'Model state'), { flag: 'wx', mode: 0o600 });
       spool.harnessVersion = harnessVersion;
     }
   } finally {

@@ -84,8 +84,12 @@ async function capture(ctx: Context, agent: Agent, signal: AbortSignal): Promise
   const boundary = events.findLast(event => event.type === 'turn/start' || event.type === 'turn/end');
   if (boundary?.type === 'turn/start') throw new Error('Wait for the current turn to finish before saving');
   const request = snapshot.requestHeader();
-  if (!request) throw new Error('Complete a conversation turn before saving its effective prompt');
-  const options = {...request.config,tools:request.tools};
+  // A freshly registered import has a pending model but no local request yet.
+  const selection = !request && boundary?.type === 'turn/end'
+    ? events.findLast(event => event.type === 'model/selection') : undefined;
+  const config = request?.config ?? (selection?.type === 'model/selection' ? selection.data : undefined);
+  if (!config) throw new Error('Complete a conversation turn before saving its effective prompt');
+  const options = {...config,tools:request?.tools};
   const notes: string[] = [];
   const replayNotes = new Set<string>();
   const supportsUpdates = snapshot.requestContext()?.systemPromptUpdate === 'in-history';
@@ -133,7 +137,7 @@ async function capture(ctx: Context, agent: Agent, signal: AbortSignal): Promise
       yield* events as unknown as Json[];
     })(),
     header:header as unknown as RecordValue,messages:messages(),
-    model:JSON.parse(JSON.stringify(agent.model.current()??request.config)) as RecordValue,notes,verifySource,
+    model:JSON.parse(JSON.stringify(agent.model?.current()??config)) as RecordValue,notes,verifySource,
   };
 }
 

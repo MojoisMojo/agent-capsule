@@ -153,20 +153,36 @@ try{
   const replies=events.filter((e:any)=>e.type==='assistant/message');
   assert(replies.length>0);
   for(const reply of replies)assert.deepEqual(reply.data.message.source,{kind:'model',provider,model});
-  assert.deepEqual(events.slice(-3).map((e:any)=>e.type),['request/header','turn/end','session/title']);
-  assert.deepEqual(events.at(-3).data.header.config,{provider,model});
-  assert.equal(events.at(-2).data.reason.kind,'completed');
+  // A model choice is not a past request. An empty tool baseline causes
+  // older DSH releases to defer every tool on the first DeepSeek call.
+  assert(!events.some((e:any)=>e.type==='request/header'));
+  assert.deepEqual(events.slice(-3).map((e:any)=>e.type),['turn/end','model/selection','session/title']);
+  assert.deepEqual(events.at(-2).data,{provider,model});
+  assert.equal(events.at(-3).data.reason.kind,'completed');
   events.forEach((event:any,index:number)=>assert.equal(event.seq,index));
   assert(!recovery.changes.join('\n').includes('Source registration is unavailable'));
   const agent=await ctx.agents.resume({resumeSessionId:id});
   try{
+    // Saving before the first reply must preserve the pending model without
+    // manufacturing a request or calling the provider.
+    const early=new Store(join(home,'before-resume'));
+    const saved=await ctx.commands.execute(agent.agent,'/cap save draft --workspace-mode none --store '+JSON.stringify(early.root),[],new AbortController().signal);
+    assert.equal(saved.result.kind,'success',JSON.stringify(saved.result));
+    assert.deepEqual(early.json(early.image(early.resolve('draft')).view.model),{provider,model});
+    const disk=await cli('save','before-resume','--session',reg.session,'--harness','dsh','--workspace-mode','none','--store',early.root);
+    assert.deepEqual(early.json(early.image(disk.image).view.model),{provider,model});
+    assert.equal(requests.length,0);
     const llm=await source('packages/llm/llm/src/index.ts');
     agent.agent.followup(llm.createUserMessage({content:[{type:'text',text:'Continue editing.'}],source:{kind:'user'}}));
     await agent.agent.whenIdle();
+    const first=agent.agent.session.snapshotEvents().find((e:any)=>e.type==='request/header');
+    assert.equal(first?.data.reason,'initial');
+    assert(first.data.header.tools.some((t:any)=>t.name==='write' && !t.deferLoading));
     assert.equal(requests.length,2,JSON.stringify(agent.agent.session.snapshotEvents().at(-1)));
     assert.equal(requests[0].model,model);
     assert(JSON.stringify(requests[0].messages).includes('The introduction is ready.'));
     assert(requests[0].tools.some((t:any)=>t.name==='write'));
+    assert(requests[0].tools.some((t:any)=>!t.defer_loading),'DeepSeek requires at least one non-deferred tool on first resume');
     assert.equal(readFileSync(join(project,'continued.txt'),'utf8'),'continued');
   }finally{await agent.dispose();}
   const bad='session-33333333-3333-4333-8333-333333333333';
