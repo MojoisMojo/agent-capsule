@@ -1,4 +1,5 @@
 import {expect, test} from 'bun:test';
+import {commandHelp} from '../src/cli-help.ts';
 import {Store} from '../src/store.ts';
 import {spawn, spawnSync} from 'node:child_process';
 import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
@@ -388,6 +389,35 @@ test('command help separates common choices from advanced options without changi
     expect(help('push', '--all')).toContain('HTTP registry');
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
+
+test('command help fits common terminal sizes and keeps commands copyable', () => {
+  const commands = [
+    'setup', 'sessions', 'images', 'save', 'load', 'export', 'import', 'move', 'push', 'pull', 'serve',
+    'inspect', 'diff', 'distill', 'audit-share', 'fork', 'doctor', 'plan', 'rebuild', 'store',
+    'pack', 'eject', 'sync', 'grab', 'recent', 'bundle', 'clone', 'migrate',
+  ];
+  for (const command of commands) {
+    const brief = commandHelp(command);
+    expect(brief, command).toStartWith('cap ' + command + ' ');
+    expect(brief.trimEnd().split('\n').length, command).toBeLessThanOrEqual(24);
+    const full = commandHelp(command, true);
+    expect(full, command).not.toMatch(/example\.com|\x1b|[ \t]+$/m);
+    for (const width of [60, 80, 100]) {
+      for (const all of [false, true]) {
+        const lines = commandHelp(command, all, width).trimEnd().split('\n');
+        expect(lines.filter(line => line.length > width), command).toEqual([]);
+      }
+    }
+    const examples = (page: string) => page.split('Examples:\n')[1]?.split('\n\n')[0];
+    expect(examples(commandHelp(command, true, 40)), command).toBe(examples(full));
+  }
+  const rows = commandHelp('save').split('\n').filter(line => /^  (-|1\||name )/.test(line));
+  const starts = rows.map(row => row.match(/^  \S.*? {2,}/)?.[0].length);
+  expect(starts.length).toBeGreaterThan(5);
+  expect(new Set(starts).size).toBe(1);
+  expect(commandHelp('distill', true, 60)).toContain('--max-tool-output-bytes <n>\n    Limit');
+  expect(commandHelp('save', false, 40)).toContain('--workspace-mode <mode>\n    full');
+});
 
 test('three help layers stay concise, grouped and command-specific', () => {
   const f = fixture();

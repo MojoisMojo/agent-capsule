@@ -92,7 +92,7 @@ try {
   // commit/open remain hidden aliases for the previous transitional names.
   const command = commandVerb(verb);
   if (values.help) {
-    await printOutput((verb === undefined ? (values.all ? allHelp : mainHelp) : commandHelp(command, !!values.all)).trimEnd());
+    await printOutput((verb === undefined ? (values.all ? allHelp : mainHelp) : commandHelp(command, !!values.all, process.stdout.columns)).trimEnd());
     process.exit(0);
   }
   if (!command) {

@@ -64,7 +64,7 @@ Maintenance & diagnostics:
 Run "cap <command> --help" for detailed options of any command.
 `;
 
-type Row = [string, string];
+type Row = [label: string, description: string, ...details: string[]];
 
 interface CommandHelp {
   summary: string;
@@ -79,17 +79,22 @@ interface CommandHelp {
 
 const harnesses = 'pi, dsh, codex, claude, antigravity';
 const receivers = 'pi, dsh, codex, claude';
-const storeOption: Row = ['--store <dir>', 'Use this local image library instead of the default'];
+const storeOption: Row = ['--store <dir>', 'Override the default local image library'];
 const jsonOption: Row = ['--json', 'Print machine-readable JSON'];
 const libraryEnv: Row[] = [
   ['CAPSULE_HOME', 'Capsule data directory (default ~/.capsule)'],
   ['CAPSULE_STORE', 'Override the image library unless --store is given'],
 ];
-const sourceOption: Row = ['--harness <id>', 'Filter by source client: ' + harnesses];
-const projectOption: Row = ['--workspace <dir>', 'Find sessions in this project instead of the current one'];
-const selection: Row = ['1|id', 'Row from the last cap sessions in this terminal, or a unique ID prefix. Omit for the latest eligible session.'];
-const includeOption: Row = ['--include <path>', 'Add a project-relative path to skeleton only (repeatable)'];
-const modeOption: Row = ['--workspace-mode <mode>', 'full (default) saves filtered files and Git if present. skeleton keeps instructions and skills. none omits workspace files and Git.'];
+const sourceOption: Row = ['--harness <id>', 'Source client: ' + harnesses];
+const projectOption: Row = ['--workspace <dir>', 'Search this project instead of the current one'];
+const selection: Row = ['1|id', 'Number from cap sessions here or a unique ID prefix. Omit for the latest eligible session.'];
+const includeOption: Row = ['--include <path>', 'Add a relative path (skeleton only, repeatable)'];
+const modeOption: Row = [
+  '--workspace-mode <mode>',
+  'full (default) — Filtered project files and Git',
+  'skeleton — Project instructions and skills',
+  'none — No workspace files or Git history',
+];
 const scanOptions: Row[] = [
   ['--resources <dir>', 'Include resources from an external directory'],
   ['--include-ephemeral', 'Also consider caches and build outputs, subject to Git ignore rules'],
@@ -104,7 +109,7 @@ const captureOptions: Row[] = [
   ['--leaf <id>', 'Choose a branch tip in the source session'],
   ['--parent <image>', 'Set the parent for a full snapshot instead of the previous image'],
   ['--view <file>', 'Read the conversation view from a file containing messages'],
-  ['--runtime <source>', 'Use a client source checkout to read the session'],
+  ['--runtime <source>', 'Read the session with a client source checkout'],
   ['--allow-active-caller-turn', 'Capture the calling agent through its last completed turn'],
   ['--caller-id <id>', 'Identify the caller with --allow-active-caller-turn'],
   ...scanOptions,
@@ -113,8 +118,8 @@ const captureOptions: Row[] = [
 const restoreOptions: Row[] = [
   ['--target <id>', 'Alias for --to'],
   ['--dsh-profile <profile>', 'Choose desktop or web for --to dsh. By default, use the active profile, Desktop when both listen, or the shared queue when neither listens.'],
-  ['--isolated-state', 'Restore into separate state outside the normal client profile'],
-  ['--target-tools <names>', 'Limit tool mapping to a comma-separated list of target tools'],
+  ['--isolated-state', 'Keep the session outside the normal client profile'],
+  ['--target-tools <names>', 'Map tools to these comma-separated target names'],
   ['--no-tool-rewrite', 'Preserve original tool names across clients'],
 ];
 const exportOptions: Row[] = [
@@ -122,7 +127,7 @@ const exportOptions: Row[] = [
   ['--public', 'Block export with -o if the share audit finds private data'],
   ['--deny-terms <file>', 'With --public, also reject terms listed one per line or as a JSON array'],
 ];
-const expectedOption: Row = ['--expected <sha|absent>', 'Update the destination name only if it points to this digest or, for absent, does not exist'];
+const expectedOption: Row = ['--expected <sha|absent>', 'Require the current digest to match. Use absent to create a new name only.'];
 
 const helpSpecs: Record<string, CommandHelp> = {
   setup: {
@@ -148,9 +153,9 @@ const helpSpecs: Record<string, CommandHelp> = {
     options: [
       ['-a, --all', 'Search all projects instead of the current project'],
       sourceOption,
-      ['--grep <text>', 'Match title, first or last message, project, client or ID, ignoring case'],
+      ['--grep <text>', 'Search title, first/last message, project, client or ID'],
       ['-n, --limit <count>', 'Show at most this many rows (default 10, or 20 with -a)'],
-      ['--workspace <dir>', 'Search a specific project (repeatable, cannot combine with -a)'],
+      ['--workspace <dir>', 'Search one project (repeatable, incompatible with -a)'],
     ],
     advanced: [
       ['--include-internal', 'Also show subagents, sidebar helpers and empty sessions'],
@@ -159,7 +164,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     environment: [['CAPSULE_HOME', 'Stores session list numbering (default ~/.capsule)']],
     examples: ['cap sessions', 'cap sessions -a -n 50', 'cap sessions --harness codex --grep login'],
     notes: [
-      'Use row numbers with save or move in the same terminal. Each new list replaces the numbering.',
+      'Search ignores case. Use row numbers with save or move in the same terminal. Each new list replaces the numbering.',
       'Skipped sessions stay visible with the reason capture is blocked.',
     ],
   },
@@ -175,7 +180,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     usage: ['cap save [1|id] <name> [options]'],
     arguments: [selection, ['name', 'Local image name to create or update']],
     options: [
-      ['-o, --out <file>', 'Write a new .capsule archive. The file must not exist.'],
+      ['-o, --out <file>', 'Write a .capsule archive to an unused path'],
       sourceOption,
       projectOption,
       modeOption,
@@ -183,7 +188,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     ],
     advanced: [...captureOptions, ...exportOptions, storeOption, jsonOption],
     environment: libraryEnv,
-    examples: ['cap save 1 fix-login', 'cap save fix-login -o fix-login.capsule', 'cap save notes --workspace-mode skeleton'],
+    examples: ['cap save 1 fix-login', 'cap save fix-login -o fix-login.capsule'],
     notes: [
       'Run cap plan to preview file selection. Git ignore rules and cache exclusions apply by default.',
       'Skills can travel as resources even with --workspace-mode none.',
@@ -195,13 +200,19 @@ const helpSpecs: Record<string, CommandHelp> = {
     usage: ['cap load <name|file|url> [options]'],
     arguments: [['name|file|url', 'Local image name or digest, .capsule file or direct HTTP(S) archive URL']],
     options: [
-      ['--to <id>', 'Target client (defaults to the source): ' + receivers],
-      ['--into <dir>', 'Create a new workspace. The parent must exist and the path must be unused.'],
-      ['--here', 'Keep current files and bind the session to this project.'],
-      ['--attach <dir>', 'Add files to an existing project. Stop on conflicts by default.'],
+      ['--to <id>', receivers + ' (default: source client)'],
+      ['--into <dir>', 'Create a workspace at an unused path under an existing directory.'],
+      ['--here', 'Use this project and keep its files.'],
+      ['--attach <dir>', 'Add files to an existing project. Stop on conflicts.'],
     ],
     advanced: [
-      ['--on-conflict <action>', 'With --attach, fail (default), backup before replacing files, or skip-workspace to omit project files'],
+      [
+        '--on-conflict <action>',
+        'With --attach, choose how to handle project files.',
+        'fail (default) — Stop on conflicts',
+        'backup — Back up files before replacing them',
+        'skip-workspace — Skip project files, keep setup files',
+      ],
       ['--in-place', 'Alias for --here'],
       ['--ref <name>', 'Name the local image when importing a file or URL'],
       expectedOption, ...restoreOptions, storeOption, jsonOption,
@@ -228,7 +239,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     summary: 'Add an archive to cap images. Use cap load to start a session.',
     usage: ['cap import <file.capsule> [options]'],
     arguments: [['file.capsule', 'Local .capsule or legacy .agb archive']],
-    options: [['--ref <name>', 'Choose a name instead of deriving one from the archive filename']],
+    options: [['--ref <name>', 'Override the name derived from the archive filename']],
     advanced: [
       ['-i, --input <file>', 'Supply the archive here instead of as a positional argument'],
       expectedOption, storeOption, jsonOption,
@@ -243,7 +254,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     arguments: [selection],
     options: [
       ['--to <id>', 'Required target client: ' + receivers],
-      ['--into <dir>', 'Existing project: history only. New directory: copy the workspace by default. Omit for the source project.'],
+      ['--into <dir>', 'Existing project: history only (default: source project)', 'New directory: include workspace files by default'],
       ['--image <name>', 'Use a saved image instead of capturing a session'],
       sourceOption, projectOption,
     ],
@@ -435,7 +446,12 @@ const helpSpecs: Record<string, CommandHelp> = {
     arguments: [['name', 'Source image name or digest']],
     options: [
       ['--turns <list>', 'Keep one-based turns or ranges such as 1,3-5 (default all)'],
-      ['--workspace-mode <mode>', 'skeleton (default) keeps instructions and skills. full keeps all saved files. none omits workspace files.'],
+      [
+        '--workspace-mode <mode>',
+        'skeleton (default) — Project instructions and skills',
+        'full — All saved workspace files',
+        'none — No workspace files',
+      ],
       includeOption,
       ['--ref <name>', 'Name the result so it appears in cap images'],
       ['-o, --output <file>', 'Also write a new .capsule archive'],
@@ -510,26 +526,59 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
 };
 
-export function commandHelp(name: string, all = false): string {
+export function commandHelp(name: string, all = false, columns = 80): string {
   const spec = helpSpecs[name];
   if (!spec) return `No help is available for "${name}".\n\n${mainHelp}`;
-  const lines = [`cap ${name} — ${spec.summary}`];
-  const list = (title: string, items?: string[]) => {
-    if (items?.length) lines.push('', title + ':', ...items.map(item => '  ' + item));
-  };
-  const table = (title: string, rows?: Row[]) => {
+  const width = Math.max(40, Math.min(columns || 80, 100));
+  const lines: string[] = [];
+
+  function paragraph(text: string, first = '', indent = first) {
+    let prefix = first;
+    let line = '';
+    for (const word of text.split(' ')) {
+      if (line && prefix.length + line.length + 1 + word.length > width) {
+        lines.push(prefix + line);
+        prefix = indent;
+        line = '';
+      }
+      line += (line ? ' ' : '') + word;
+    }
+    lines.push(prefix + line);
+  }
+
+  // Keep one description column across sections. Stack long labels and
+  // narrow terminals so a single flag cannot squeeze the entire page.
+  const tables = [spec.arguments, spec.options, ...(all ? [spec.advanced, spec.environment] : [])];
+  const lengths = tables.flatMap(rows => rows?.map(([label]) => label.length) ?? []);
+  const column = 4 + Math.max(0, ...lengths.filter(n => width >= 56 && n <= width - 36));
+  function table(title: string, rows?: Row[]) {
     if (!rows?.length) return;
-    const width = Math.max(...rows.map(([label]) => label.length));
-    list(title, rows.map(([label, text]) => label.padEnd(width) + '  ' + text));
-  };
-  list('Usage', spec.usage);
+    lines.push('', title + ':');
+    for (const [label, description, ...more] of rows) {
+      const stacked = label.length + 4 > column;
+      const indent = ' '.repeat(stacked ? 4 : column);
+      if (stacked) lines.push('  ' + label);
+      paragraph(description, stacked ? indent : ('  ' + label).padEnd(column), indent);
+      for (const text of more) paragraph(text, indent);
+    }
+  }
+
+  paragraph(`cap ${name} — ${spec.summary}`, '', '  ');
+  lines.push('', 'Usage:');
+  for (const usage of spec.usage) paragraph(usage, '  ', '    ');
   table('Arguments', spec.arguments);
   table('Options', spec.options);
-  list('Examples', spec.examples);
+  if (spec.examples?.length) {
+    // Preserve each command as one line for copying, even in a narrow terminal.
+    lines.push('', 'Examples:', ...spec.examples.map(example => '  ' + example));
+  }
   if (all) {
     table('Advanced options', spec.advanced);
     table('Environment', spec.environment);
-    list('Notes', spec.notes);
+    if (spec.notes?.length) {
+      lines.push('', 'Notes:');
+      for (const note of spec.notes) paragraph(note, '  ');
+    }
   } else if (spec.advanced || spec.environment || spec.notes) {
     lines.push('', `More: cap ${name} --help --all`);
   }
