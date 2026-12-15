@@ -26,9 +26,9 @@ export function setupCapsule(options:SetupOptions={}){
   const desktop=options.dshDesktop||options.dshProfile==='desktop'||defaults&&detectedDsh.desktop;
   const web=options.dshProfile==='web'||defaults&&detectedDsh.web;
   const configurations=registeredHarnesses.map(id=>{
-    const integration=hostIntegrations[id];
+    const integration:HostIntegration=hostIntegrations[id];
     const {detected,state}=hostLocation(id);
-    const selected=options[integration.option] || defaults && (integration.defaultMode==='always' || detected);
+    const selected=options[hostIntegrations[id].option] || defaults && (integration.defaultMode==='always' || detected);
     const files=selected && integration.kind==='skill' ? integration.files({userHome,state,launcher:command}):[];
     return {id,integration,state,selected,files};
   });

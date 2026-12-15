@@ -12,10 +12,74 @@ function fixture(){
   const scratch=process.env.AGENT_GO_TEST_TMP;
   if(!scratch)throw new Error('Run skill setup tests under srt');
   const root=mkdtempSync(join(scratch,'chat-setup-'));
-  const env={...process.env,HOME:join(root,"Lee's home"),CODEX_HOME:join(root,'custom codex'),CLAUDE_CONFIG_DIR:join(root,'custom claude'),CAPSULE_HOME:join(root,"Capsule's state")};
-  const setup=()=>spawnSync(process.execPath,[cli,'setup','--json'],{cwd:root,env,encoding:'utf8'});
-  return {root,env,setup,close:()=>rmSync(root,{recursive:true,force:true})};
+  const env={...process.env,PATH:join(root,'empty-path'),HOME:join(root,"Lee's home"),CODEX_HOME:join(root,'custom codex'),CLAUDE_CONFIG_DIR:join(root,'custom claude'),CAPSULE_HOME:join(root,"Capsule's state")};
+  const setup=()=>spawnSync(process.execPath,[cli,'setup','--skills','--json'],{cwd:root,env,encoding:'utf8'});
+  const call=(...args:string[])=>{
+    const result=spawnSync(process.execPath,[cli,...args,'--json'],{cwd:root,env,encoding:'utf8'});
+    expect(result.status,result.stderr).toBe(0);return JSON.parse(result.stdout);
+  };
+  return {root,env,setup,call,close:()=>rmSync(root,{recursive:true,force:true})};
 }
+
+test('default setup skips missing clients and Capsule-only files do not establish client presence',()=>{
+  const f=fixture();
+  try{
+    const {CODEX_HOME:codex,CLAUDE_CONFIG_DIR:claude}=f.env;
+    const absent=f.call('setup');
+    expect(absent.installed).toEqual([]);
+    for(const dir of [codex,claude,f.env.CAPSULE_HOME])expect(existsSync(dir)).toBe(false);
+    const explicit=f.call('setup','--skills');
+    expect(explicit.installed).toHaveLength(5);
+    const report=f.call('doctor');
+    expect(report.integrations).toMatchObject({codexSkill:true,claudeSkill:true});
+    for(const name of ['codex','claude']){
+      expect(report.harnesses.find((item:{name:string})=>item.name===name).installed).toBe(false);
+      expect(f.call('setup').hosts[name].status).toBe('skipped');
+    }
+    mkdirSync(join(codex,'skills','review'));
+    writeFileSync(join(claude,'settings.json'),'{}');
+    const detected=f.call('setup');
+    for(const name of ['codex','claude'])expect(detected.hosts[name].status).toBe('already-installed');
+  }finally{f.close();}
+});
+
+test('doctor checks the bytes of both Skills and both command aliases',()=>{
+  const f=fixture();
+  try{
+    const {CODEX_HOME:codex,CLAUDE_CONFIG_DIR:claude}=f.env;
+    f.call('setup','--skills');
+    for(const [field,path] of [['codexSkill',join(codex,'skills/capsule/SKILL.md')],['codexSkill',join(codex,'skills/cap/SKILL.md')],
+      ['claudeSkill',join(claude,'skills/capsule/SKILL.md')],['claudeSkill',join(claude,'commands/cap.md')]]){
+      const original=readFileSync(path);
+      writeFileSync(path,'');expect(f.call('doctor').integrations[field]).toBe(false);
+      writeFileSync(path,'damaged');expect(f.call('doctor').integrations[field]).toBe(false);
+      writeFileSync(path,original);
+    }
+    expect(f.call('doctor').integrations).toMatchObject({codexSkill:true,claudeSkill:true});
+  }finally{f.close();}
+},15000);
+
+test('Pi setup respects explicit extension filters on local and npm Capsule entries',()=>{
+  const f=fixture();
+  try{
+    const pi=join(f.env.HOME,'.pi','agent'),settings=join(pi,'settings.json');
+    f.call('setup','--pi');
+    const local=JSON.parse(readFileSync(settings,'utf8')).packages[0];
+    const modules=join(pi,'npm','node_modules');
+    mkdirSync(modules,{recursive:true});symlinkSync(local,join(modules,'agent-capsule'),'dir');
+    for(const source of [local,'npm:agent-capsule@1.0.0']){
+      const disabled=JSON.stringify({theme:'dark',packages:[{source,extensions:[],skills:[]}]});
+      writeFileSync(settings,disabled);
+      expect(f.call('doctor').integrations.piExtension).toBe(false);
+      const result=f.call('setup','--pi').pi;
+      expect(result.status).toBe('skipped');expect(result.reason).toContain('disabled');
+      expect(readFileSync(settings,'utf8')).toBe(disabled);
+    }
+    writeFileSync(settings,JSON.stringify({packages:[{source:local,skills:[]},{source:'npm:other',extensions:[]}]}));
+    expect(f.call('doctor').integrations.piExtension).toBe(true);
+    expect(f.call('setup','--pi').pi.status).toBe('already-installed');
+  }finally{f.close();}
+});
 
 test('setup binds both chat hosts and Codex aliases to an executable even on a GUI shell without PATH',()=>{
   const f=fixture();
@@ -68,7 +132,7 @@ test('two hosts setting up the same home concurrently publish one complete set',
   const f=fixture();
   try{
     const run=async()=>{
-      const child=spawn(process.execPath,[cli,'setup','--json'],{cwd:f.root,env:f.env,stdio:['ignore','pipe','pipe']});
+      const child=spawn(process.execPath,[cli,'setup','--skills','--json'],{cwd:f.root,env:f.env,stdio:['ignore','pipe','pipe']});
       let stdout='',stderr='';
       child.stdout.on('data',chunk=>{stdout+=chunk;});child.stderr.on('data',chunk=>{stderr+=chunk;});
       const code=await new Promise((ok,fail)=>{child.once('close',ok);child.once('error',fail);});

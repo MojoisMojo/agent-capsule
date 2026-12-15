@@ -1,4 +1,4 @@
-import {accessSync, constants, statSync} from 'node:fs';
+import {accessSync, constants, readdirSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {delimiter, join} from 'node:path';
 import {harnessCatalog,harnessHome} from './harnesses/catalog.ts';
@@ -14,6 +14,22 @@ export function executable(name:string):string|undefined {
   }
 }
 
+// Explicit --skills can create these directories before the client exists.
+function hasClientState(name:Harness,state:string){
+  if(!statSync(state,{throwIfNoEntry:false})?.isDirectory())return false;
+  if(name!=='codex'&&name!=='claude')return true;
+  try{
+    return readdirSync(state,{withFileTypes:true}).some(entry=>{
+      if(!entry.isDirectory())return true;
+      if(entry.name==='skills')return readdirSync(join(state,entry.name)).some(skill=>
+        skill!=='capsule'&&(name!=='codex'||skill!=='cap'));
+      if(name==='claude'&&entry.name==='commands')
+        return readdirSync(join(state,entry.name)).some(file=>file!=='cap.md');
+      return true;
+    });
+  }catch{return false;}
+}
+
 export function hostLocation(name:Harness){
   const home=process.env.HOME || homedir();
   const state=harnessHome(name,process.env,home);
@@ -23,7 +39,7 @@ export function hostLocation(name:Harness){
         .find(path=>statSync(path,{throwIfNoEntry:false})?.isDirectory())
     : undefined;
   const binary=metadata.binaryNames.map(executable).find(Boolean);
-  const stateDetected=statSync(state,{throwIfNoEntry:false})?.isDirectory() ?? false;
+  const stateDetected=hasClientState(name,state);
   const cliState='alternateStateDirs' in metadata && metadata.alternateStateDirs.some(dir=>statSync(join(home,dir),{throwIfNoEntry:false})?.isDirectory());
   return {state,stateDetected,app,binary,detected:!!(binary || app || stateDetected || cliState)};
 }

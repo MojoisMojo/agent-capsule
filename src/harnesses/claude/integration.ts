@@ -3,7 +3,7 @@ import type {SkillIntegration} from '../integration-types.ts';
 
 export const claudeIntegration={
   setupHint:'Use /cap in Claude Code.',
-  kind:'skill',option:'skills',healthField:'claudeSkill',defaultMode:'always',
+  kind:'skill',option:'skills',healthField:'claudeSkill',defaultMode:'detected',verifyContents:true,
   files({state,launcher}){
     const skill=sharedSkill(launcher);
     const command=skill.replace(/^name: capsule$/m,'name: cap')+'\nRequest from this chat:\n\n$ARGUMENTS\n';

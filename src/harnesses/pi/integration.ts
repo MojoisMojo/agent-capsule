@@ -13,6 +13,10 @@ function piPackages(settings:Record<string,any>):unknown[]{
 function piSource(item:unknown){
   return typeof item==='string'?item:(item as {source?:unknown}|null)?.source;
 }
+function extensionsDisabled(item:unknown){
+  const filter=item as {extensions?:unknown;autoload?:boolean}|null;
+  return Array.isArray(filter?.extensions)?filter.extensions.length===0:filter?.autoload===false;
+}
 function isPiExtension(directory:string){
   try{
     const pkg=JSON.parse(readFileSync(join(directory,'package.json'),'utf8'));
@@ -25,6 +29,7 @@ function isCapsuleNpm(source:unknown){
 }
 function hasPiPackage(items:unknown[],state:string){
   return items.some(item=>{
+    if(extensionsDisabled(item))return false;
     const source=piSource(item);
     if(typeof source!=='string')return false;
     if(isCapsuleNpm(source)){
@@ -52,6 +57,12 @@ function registerPi(state:string,development:boolean):Registration{
     const receipt=join(state,'.capsule-extension.json'),previous=read(receipt);
     const record=previous===undefined?{}:object(JSON.parse(previous),receipt);
     const ownedSources=[record.source,record.previousSource].filter(source=>typeof source==='string');
+    const disabled=items.some(item=>{
+      if(!extensionsDisabled(item))return false;
+      const source=piSource(item);
+      return typeof source==='string'&&(ownedSources.includes(source)||isCapsuleNpm(source)||isPiExtension(resolve(state,source)));
+    });
+    if(disabled)return registration('skipped','Capsule extensions are disabled in Pi settings. Enable them there to use /cap.');
     const matches=items.map((item,index)=>{
       const source=piSource(item);
       const local=development && typeof source==='string' && !source.startsWith('npm:') && isPiExtension(resolve(state,source));

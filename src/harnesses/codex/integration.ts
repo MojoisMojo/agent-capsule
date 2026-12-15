@@ -3,7 +3,7 @@ import type {SkillIntegration} from '../integration-types.ts';
 
 export const codexIntegration={
   setupHint:'Invoke $cap in Codex.',
-  kind:'skill',option:'skills',healthField:'codexSkill',defaultMode:'always',
+  kind:'skill',option:'skills',healthField:'codexSkill',defaultMode:'detected',verifyContents:true,
   files({state,launcher}){
     const skill=sharedSkill(launcher);
     // Show one recipe to natural-language selection, while explicit $cap remains callable.
