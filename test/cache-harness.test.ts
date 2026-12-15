@@ -60,7 +60,7 @@ for (const harness of ['pi', 'dsh'] as const) {
           locks: [{path: 'project.lock'}, {path: 'build.mjs'}], outputs: [{path: 'cache/generated.bin'}]},
       }]}));
       const store = join(root, 'store');
-      const save = () => command('save', '--harness', harness, '--runtime', runtime, '--session', seed.session,
+      const save = () => command('save', 'cache-example', '--harness', harness, '--runtime', runtime, '--session', seed.session,
         '--workspace', seed.workspace, '--resources', seed.resources, '--store', store);
       const saved = await save();
       const imageStore = new Store(store);
