@@ -72,9 +72,15 @@ https://github.com/user-attachments/assets/6635ae79-0a4d-490d-9d07-9dd327295ec6
 
 ### 一句话让你的 Agent 自动装好（推荐）
 
-把下面这段话直接复制给你正在用的 **Codex**、**DeepSeek Harness**、**Pi** 或 **Claude Code**，让它自己装好并配通本机环境：
+把下面这句话粘贴到 **DeepSeek Harness 桌面版或 Web** 的聊天框里。
 
-> 请帮我运行 `npm install -g agent-capsule` 全局安装 Capsule，接着执行 `cap setup --json` 和 `cap doctor --json` 自动接入本机已安装的客户端（Codex、DeepSeek Harness 桌面版、Pi、Claude Code），确认 `store.valid` 通过后，告诉我是否需要重启一下已打开的桌面端或 Pi 窗口。
+> 请用内置的 `plugin_manager`（`action: install_bundle`、`target: agent-capsule`、`enabled: true`）在当前应用里安装并启用 Capsule，告诉我结果，不要运行 Shell 命令。
+
+这样可以避免反复确认 **Workspace Write** 权限。安装后等几秒，输入 `/cap` 即可。
+
+如果你用的是 **Codex**、**Pi** 或 **Claude Code**，把下面这段话发给 Agent。
+
+> 请帮我运行 `npm install -g agent-capsule` 全局安装 Capsule，接着执行 `cap setup --json` 和 `cap doctor --json` 自动接入本机已安装的客户端，确认 `store.valid` 通过后，告诉我哪些客户端被跳过或需要重启。
 
 遇到全局目录没写权限（`EACCES`）、找不到高版本 Node，或国内网络连不上官方 npm 源时，Agent 可直接按 [INSTALL.md](INSTALL.md) 里的免交互兜底方案自动处理。如果你直接 clone 了本仓库源码想尝鲜最新提交，也可以在仓库根目录执行 `bun run dev:install` 把本地代码挂进各个客户端（详见[本机安装说明](INSTALL.md)）。
 
@@ -82,14 +88,14 @@ https://github.com/user-attachments/assets/6635ae79-0a4d-490d-9d07-9dd327295ec6
 
 | 常用工具 | 开启方式 |
 | --- | --- |
-| DeepSeek Harness 桌面版 | 在左侧栏打开「插件 → 添加插件」，输入 `agent-capsule`，在 **desktop** 配置里启用即可。 |
+| DeepSeek Harness 桌面版或 Web | 打开「插件 → 添加插件」，输入 `agent-capsule` 并启用。如果两端都用，分别安装一次。 |
 | Pi | 运行 `pi install npm:agent-capsule`，装完重启一次 Pi。 |
 | Codex | 在 DSH 或 Pi 里输入 `/cap setup`，或者装好 CLI 后运行 `cap setup --skills`，新开一个 Codex 对话就能直接调用 Skill。 |
 | Claude Code | 运行 `cap setup --skills`，新开聊天后输入 `/cap`。 |
 | Antigravity | 在源码版本中运行 `cap setup --antigravity`，新开聊天后即可使用 Skill。 |
 | 终端（CLI） | 准备好 Node.js 22+ 和 npm，运行 `npm install -g agent-capsule`，再跑一遍 `cap setup` 和 `cap doctor`。 |
 
-哪怕终端 `PATH` 里没配 `dsh` 或 `pi` 命令，`cap setup` 也会自动扫描本机的客户端配置完成接入。如果提示 DSH 桌面端配置正被占用，先退出 DSH，执行 `cap setup --dsh-desktop`，再重新打开就行。
+桌面版请先打开一次并完全退出，再运行 `cap setup --dsh-desktop`，由桌面版自带的 CLI 安装。Web 版用 `cap setup --dsh-profile web`，需要 npm 版 `dsh` 和 `pnpm`。运行中的 Web 版会在几秒内热加载。
 
 ## 使用指南
 

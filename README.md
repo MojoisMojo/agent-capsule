@@ -72,9 +72,15 @@ Use macOS or Linux. On Windows, install Capsule and your CLI harnesses inside th
 
 ### Install by Asking Your Agent (Recommended)
 
-Paste this prompt into **Codex**, **DeepSeek Harness**, **Pi**, or **Claude Code**:
+Paste this prompt into **DeepSeek Harness Desktop or Web**.
 
-> Install `agent-capsule` globally with `npm install -g agent-capsule`, run `cap setup --json` and `cap doctor --json` to configure Capsule across my installed clients (Codex, DeepSeek Harness Desktop, Pi, and Claude Code), verify `store.valid`, and tell me if an open DeepSeek Harness or Pi window needs a one-time restart.
+> Use the built-in `plugin_manager` with `action: install_bundle`, `target: agent-capsule` and `enabled: true` to install Capsule here and report the result without running shell commands.
+
+This avoids repeated **Workspace Write** prompts. Wait a few seconds, then try `/cap`.
+
+Paste this prompt into **Codex**, **Pi**, or **Claude Code**.
+
+> Install `agent-capsule` globally with `npm install -g agent-capsule`, run `cap setup --json` and `cap doctor --json` to configure Capsule across my installed clients, verify `store.valid`, and report any skipped clients or required restarts.
 
 Non-interactive fallback rules (finding Node.js 22+ or Bun 1.4+, installing into a user-owned `npm` prefix on `EACCES`, and retrying against `npmmirror` on network timeouts) are documented in [INSTALL.md](INSTALL.md). If you cloned this repository to test bleeding-edge commits directly from source, run `bun run dev:install` from the repo root ([local checkout setup](INSTALL.md)).
 
@@ -82,14 +88,14 @@ Non-interactive fallback rules (finding Node.js 22+ or Bun 1.4+, installing into
 
 | Where you work | How to enable Capsule |
 | --- | --- |
-| DeepSeek Harness Desktop | Open **Plugins → Add Plugin**, enter `agent-capsule`, and enable it in the **desktop** profile. |
+| DeepSeek Harness Desktop or Web | Open **Plugins → Add Plugin**, enter `agent-capsule`, and enable it in each app you use. |
 | Pi | Run `pi install npm:agent-capsule`, then restart Pi. |
 | Codex | Run `/cap setup` inside DSH or Pi, or run `cap setup --skills` from the CLI. Open a new Codex chat to use `$cap`. |
 | Claude Code | Run `cap setup --skills`, open a new chat and type `/cap`. |
 | Antigravity | From this checkout, run `cap setup --antigravity` and open a new chat to load the skill. |
 | Terminal (CLI) | With Node.js 22+ and npm installed, run `npm install -g agent-capsule`, then `cap setup` and `cap doctor`. |
 
-`cap setup` detects installed client profiles on disk even when `dsh` or `pi` isn’t on your shell `PATH`. If DSH Desktop reports a locked profile, quit the app once, run `cap setup --dsh-desktop`, and reopen it.
+For DSH Desktop, open the app once and quit it fully. `cap setup --dsh-desktop` uses its bundled CLI. Web setup (`cap setup --dsh-profile web`) requires the npm `dsh` CLI and `pnpm`. A running Web app loads the plugin within seconds.
 
 ## Usage Guide
 
