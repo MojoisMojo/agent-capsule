@@ -62,10 +62,14 @@ interface MirrorState {
   final:boolean;
   pending:{id:string;name:string}[];
   model?:string;
-  firstMessage?:string;
-  lastMessage?:string;
 }
-function scan(path:string,count:number,artifacts:ReturnType<typeof conversationArtifacts>,sidecarRoot:string,emit?:(row:RecordValue)=>void,copyTo?:number,peripheral?:PeripheralEventLog){
+interface ScanOptions {
+  preview?:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>;
+  emit?:(row:RecordValue)=>void;
+  copyTo?:number;
+  peripheral?:PeripheralEventLog;
+}
+function scan(path:string,count:number,artifacts:ReturnType<typeof conversationArtifacts>,sidecarRoot:string,{preview,emit,copyTo,peripheral}:ScanOptions){
   const state:MirrorState={count:0,lastIndex:-1,completedAtMs:0,human:false,final:false,pending:[]};
   function* bytes(){
     for(const b of fileBuffers(path)){if(copyTo!==undefined)writeAll(copyTo,b);yield b;}
@@ -95,8 +99,11 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
       const text=antigravityHumanBody(stringField(row,'content'));
       const spoken=humanPreview(text);
       if(spoken){
-        const title=sessionTitle(spoken);
-        state.firstMessage??=title;state.lastMessage=title;
+        // A later capture error must not hide an already verified human turn.
+        if(preview){
+          const title=sessionTitle(spoken);
+          preview.firstMessage??=title;preview.lastMessage=title;
+        }
         state.final=false;state.human=true;
         for(const message of desktopMessages([{role:'user',content:[{type:'text',text}],timestamp}]))emit?.(message);
       }
@@ -171,15 +178,16 @@ export async function discoverAntigravity(session:string,workspace:string|undefi
   const candidate:DiscoveredSession={harness:'antigravity',id,session,workspace:project,nativeCwd:indexed.workspace,
     updatedAtMs:Number(BigInt(before.mtimeNs)/1000000n),completedAtMs:0,version:antigravityMirrorVersion,
     association:workspace && workspace!==project?'worktree':'cwd'};
+  if(indexed.parent_conversation_id || indexed.nesting_depth)candidate.kind='subagent';
   try{
     if(compact)throw new Error('Only the compact Antigravity transcript exists; a full transcript is required');
     assertAntigravityCaptureState(indexed,false);
     const artifacts=conversationArtifacts(conversation);
-    const state=scan(session,indexed.count,artifacts,conversation);
+    const state=scan(session,indexed.count,artifacts,conversation,{preview:candidate});
     artifacts.verify();
     assertStamp(session,before);
     recheckAntigravitySummary(root,id,indexed);
-    return {...candidate,firstMessage:state.firstMessage,lastMessage:state.lastMessage,completedAtMs:state.completedAtMs};
+    return {...candidate,completedAtMs:state.completedAtMs};
   }catch(error){if(includeSkipped)return {...candidate,skipped:(error as Error).message};}
 }
 
@@ -201,7 +209,7 @@ export function captureAntigravity(session:string,directory:string,leafId?:strin
   const sink=openMessageOutput(spool),fd=openSync(spool.nativePath,'wx',0o600);
   try{
     const peripheral=new PeripheralEventLog();
-    const state=scan(input,checkpoint?.count??indexed.count,artifacts,staged,row=>sink.emit(row),fd,peripheral);
+    const state=scan(input,checkpoint?.count??indexed.count,artifacts,staged,{emit:row=>sink.emit(row),copyTo:fd,peripheral});
     if(peripheral.present){spool.nativeExtensions=['ignorable-event'];spool.notes.push(...peripheral.notes());}
     artifacts.verify();
     assertStamp(input,sourceStamp);
