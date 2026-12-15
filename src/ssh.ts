@@ -19,7 +19,7 @@ import {assertDistributionRef, hasVerified, hasVerifiedGraph, incomingStore, pub
 import {load, type LoadOptions} from './image.ts';
 import {Store} from './store.ts';
 import type {Harness} from './types.ts';
-import {dshProfile,importReceipt,selectDshProfile,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
+import {dshProfile,importReceipt,type DshDestination,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
 import {indexCodexSession,type CodexIndexReceipt} from './codex-index.ts';
 import {assertReceivingProject,captureReceivingProject,physicalPath as physical,planReceivingProject,type ReceivingProjectProof} from './receiving-project.ts';
 
@@ -120,7 +120,7 @@ type NativeRecovery=Pick<Awaited<ReturnType<typeof desktopRestore>>,'image'|'dir
 };
 type NativeDestination=ReturnType<typeof nativeProject>;
 interface NativeSSHRecord {
-  version:1;image:string;host:Harness;home:string;profile?:DshProfile;project:string;
+  version:1;image:string;host:Harness;home:string;profile?:DshDestination;project:string;
   projectProof?:ReceivingProjectProof;
   liveDigest?:string;workspaceMode?:string;
   recoveryPrefix:string;conversion:string;phase:'publishing'|'complete'|'failed'|'needs-review';recovery?:NativeRecovery;error?:string;
@@ -146,7 +146,7 @@ function writeNativeRecord(file:string,record:NativeSSHRecord){writeAtomic(file,
 function assertNativeRecovery(record:NativeSSHRecord,recovery:NativeRecovery){
   if(recovery.image!==record.image||recovery.harness!==record.host||recovery.workspace!==record.project||typeof recovery.session!=='string'||typeof recovery.sessionId!=='string')throw new Error('Native SSH recovery does not match its image and destination');
   const registration='registration' in recovery?recovery.registration:undefined;
-  if(record.host==='dsh'&&registration&&((registration.profile??'desktop')!==record.profile||registration.sessionId!==recovery.sessionId||registration.workspace!==record.project))throw new Error('Native SSH recovery does not match its receiving DSH profile');
+  if(record.host==='dsh'&&registration&&((record.profile!=='any'&&(registration.profile??'desktop')!==record.profile)||registration.sessionId!==recovery.sessionId||registration.workspace!==record.project))throw new Error('Native SSH recovery does not match its receiving DSH profile');
 }
 function nativeRecoveryPublished(record:NativeSSHRecord,recovery:NativeRecovery):boolean {
   assertNativeRecovery(record,recovery);
@@ -178,8 +178,10 @@ async function refreshNativeRecovery(record:NativeSSHRecord,store:Store):Promise
     const file='registrationReceipt' in recovery?recovery.registrationReceipt:undefined;
     if(typeof file==='string'){
       if(!inside(record.home,physical(file)))throw new Error('Native SSH registration receipt escaped its receiving profile');
-      const registration=await importReceipt(join(dirname(dirname(file)),'pending',recovery.sessionId),recovery.sessionId,record.project,{wait:false});
-      if(registration.profile!==record.profile||registration.status==='failed')throw new Error('Receiving DSH registration needs review before retrying');
+      const previous=recovery.registration?.profile;
+      const registration=await importReceipt(join(dirname(dirname(file)),'pending',recovery.sessionId),recovery.sessionId,record.project,
+        {wait:false,destination:recovery.registration?.shared?'any':previous});
+      if(registration.status==='failed'||previous!==undefined&&previous!=='any'&&registration.profile!==previous)throw new Error('Receiving DSH registration needs review before retrying');
       recovery={...recovery,...(registration.session?{session:registration.session}:{}),registration};
     }
   }else{
@@ -192,7 +194,9 @@ async function refreshNativeRecovery(record:NativeSSHRecord,store:Store):Promise
 async function restoreNative(store:Store,image:string,options:SSHOptions,destination:NativeDestination,live=false):Promise<NonNullable<TransferResult['restored']>> {
   const host=options.target??store.image(image).harness;requireReceiver(host);
   if(options.receiverDshProfile&&host!=='dsh')throw new Error('A receiving DSH profile requires native DSH migration');
-  const home=physical(harnessHome(host)),profile=host==='dsh'?selectDshProfile(home,options.receiverDshProfile):undefined;
+  // Retrying an automatic delivery must find the same job even if a listener
+  // started or stopped after the first attempt.
+  const home=physical(harnessHome(host)),profile=host==='dsh'?options.receiverDshProfile??'any':undefined;
   // A live retry after creating the project captures history only. Bind it
   // to the same conversation generation even though its workspace graph changed.
   // Saved-image transfers retain their original digest-based ledger keys.
@@ -231,7 +235,7 @@ async function restoreNative(store:Store,image:string,options:SSHOptions,destina
     let recovery:NativeRecovery;
     try{
       recovery=await desktopRestore(store,image,host,destination.existing?destination.project:dirname(destination.project),destination.existing?undefined:destination.project,true,
-        {...options.loadOptions,...(destination.existing?{attach:destination.project,onConflict:options.loadOptions?.onConflict??'skip-workspace'}:{}),dshProfile:profile,waitForDshReceipt:false});
+        {...options.loadOptions,...(destination.existing?{attach:destination.project,onConflict:options.loadOptions?.onConflict??'skip-workspace'}:{}),dshProfile:options.receiverDshProfile,waitForDshReceipt:false});
     }catch(error){record.phase=host==='dsh'?'needs-review':'failed';record.error=String(error);writeNativeRecord(file,record);throw error;}
     assertNativeRecovery(record,recovery);const result=nativeResult(store,image,options,destination,recovery);
     record.projectProof??=captureReceivingProject(destination.project,store.root);

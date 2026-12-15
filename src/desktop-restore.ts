@@ -1,7 +1,7 @@
 import {harnessHome} from './harnesses/catalog.ts';
 import {progress} from './progress.ts';
 import {getReceiver} from './harnesses/registry.ts';
-import {submitDshImport,importReceipt,dshReceiptPath,selectDshProfile,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
+import {submitDshImport,importReceipt,dshReceiptPath,dshImportRoute,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
 import {constants,copyFileSync,cpSync,linkSync,lstatSync,mkdirSync,mkdtempSync,realpathSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {basename,dirname,join,resolve} from 'node:path';
 import {restoreDestination} from './cli-paths.ts';
@@ -45,7 +45,6 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
   const image=store.image(store.resolve(selector)),host=harness??image.harness;
   const receiver=getReceiver(host);
   const home=harnessHome(host);
-  const profile=host==='dsh' && !options.registerDsh?selectDshProfile(home,options.dshProfile):options.dshProfile;
   const sessionId=receiver.newId(),timestamp=new Date().toISOString();
   const attached=options.attach;
   const newProject=!!into&&!attached;
@@ -91,13 +90,15 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
       const cross=!!restored.handoff;
       let registration:DshReceipt, registrationReceipt:string|undefined;
       if(options.registerDsh){
-        registration=await options.registerDsh({profile,workspace:cwd,session:restored.session,sessionId,cross,submittedAt:Date.now()});
+        registration=await options.registerDsh({profile:options.dshProfile,workspace:cwd,session:restored.session,sessionId,cross,submittedAt:Date.now()});
         if(registration.status!=='registered')throw new Error(registration.error??'DSH did not register the session');
         submitted=true;commit?.();
       }else{
+        const {profile,notice}=dshImportRoute(home,options.dshProfile);
         const job=submitDshImport(home,sessionId,cwd,restored.session,cross,profile);
         submitted=true;commit?.();
-        registration=await importReceipt(job,sessionId,cwd,{wait:options.waitForDshReceipt});
+        registration=await importReceipt(job,sessionId,cwd,{wait:options.waitForDshReceipt,destination:profile});
+        if(notice)registration.notice=notice;
         registrationReceipt=dshReceiptPath(job);
       }
       const result={...restored,...(registration.session?{session:registration.session}:{}),

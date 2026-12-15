@@ -49,15 +49,15 @@ export async function registerDesktopSession(ctx:Context,job:string,id:string):P
   const request=JSON.parse(readFileSync(join(job,'request.json'),'utf8'));
   const owner=profileOwner(ctx);
   if(request.version!==1||typeof request.cross!=='boolean'||typeof request.workspace!=='string'||!isAbsolute(request.workspace))throw new Error('Invalid Capsule import request');
-  if((request.profile??'desktop')!==owner.profile||request.home!==undefined&&realpathSync(request.home)!==owner.home)
+  if(request.profile!=='any'&&(request.profile??'desktop')!==owner.profile||request.home!==undefined&&realpathSync(request.home)!==owner.home)
     throw new Error('Capsule import belongs to another DSH profile or home');
-  return registerDesktopTranscript(ctx,{...request,sessionId:id,session:join(job,'session.jsonl')});
+  return registerDesktopTranscript(ctx,{...request,profile:owner.profile,sessionId:id,session:join(job,'session.jsonl')});
 }
 
 // Share one registration path between the inbox consumer and its live chat command.
 async function registerDesktopTranscript(ctx:Context,request:DshDirectRequest):Promise<DshReceipt>{
   const owner=profileOwner(ctx);
-  const requested=(request as DshDirectRequest & {profile?:DshProfile}).profile;
+  const requested=request.profile;
   if(requested!==undefined&&dshProfile(requested)!==owner.profile)throw new Error('Capsule import targets another DSH profile');
   const id=request.sessionId, cwd=realpathSync(request.workspace);
   const rows=recoveredRows(request.session);

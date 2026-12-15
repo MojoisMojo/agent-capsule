@@ -4,7 +4,7 @@ import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {executable} from '../../host-locations.ts';
-import {dshProfile,saveDshProfile,type DshProfile} from '../../dsh-inbox.ts';
+import {dshProfile,type DshProfile} from '../../dsh-inbox.ts';
 import {dirname,join,resolve} from 'node:path';
 import {isSeq,parseDocument} from 'yaml';
 import {json,name,object,packageRoot,read,registration,writeAtomic,type Registration} from '../../integration-files.ts';
@@ -157,9 +157,7 @@ export const dshIntegration={
   setupHint:'Restart the selected DSH profile to load /cap.',
   kind:'plugin',option:'dshDesktop',healthField:'dshDesktopPlugin',defaultMode:'detected',
   install(home:string,development:boolean,profile:DshProfile='desktop'){
-    const result=dshProfile(profile)==='web'?registerWeb(home):registerDesktop(home,development);
-    if(result.status==='installed'||result.status==='already-installed')saveDshProfile(home,profile);
-    return result;
+    return dshProfile(profile)==='web'?registerWeb(home):registerDesktop(home,development);
   },
   healthy(state:string,profile:DshProfile='desktop'){return healthyProfile(state,profile);},
 } as const satisfies PluginIntegration;

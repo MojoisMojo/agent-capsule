@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {configuredDshProfile,dshLiveProfiles,dshReceiptPath,importReceipt,saveDshProfile,selectDshProfile,submitDshImport,watchDshImports,type DshImportExclusive,type DshProfile} from '../src/dsh-inbox.ts';
+import {dshLiveProfiles,dshReceiptPath,importReceipt,selectDshProfile,submitDshImport,watchDshImports,type DshImportExclusive,type DshProfile} from '../src/dsh-inbox.ts';
 import {dshIntegration} from '../src/harnesses/dsh/integration.ts';
 
 const cleanup:(()=>void)[]=[];
@@ -25,14 +25,39 @@ function listener(home:string,profile:DshProfile){
   cleanup.push(stop);return stop;
 }
 
-test('receiver selection preserves the legacy default and requires an unambiguous live profile',()=>{
-  const f=fixture();
-  expect(configuredDshProfile(f.home)).toBeUndefined();expect(selectDshProfile(f.home)).toBe('desktop');
-  listener(f.home,'web');expect(dshLiveProfiles(f.home)).toEqual(['web']);expect(selectDshProfile(f.home)).toBe('web');
-  listener(f.home,'desktop');expect(()=>selectDshProfile(f.home)).toThrow('Multiple DSH profiles');
-  saveDshProfile(f.home,'web');expect(configuredDshProfile(f.home)).toBe('web');expect(selectDshProfile(f.home)).toBe('web');
+test('live listeners override stale receiver files and explicit targets override listeners',()=>{
+  const f=fixture(),root=join(f.home,'capsule-imports');
+  mkdirSync(root);writeFileSync(join(root,'receiver.json'),JSON.stringify({version:1,profile:'desktop'}));
+  expect(selectDshProfile(f.home)).toBe('any');
+  const stop=listener(f.home,'web');
+  expect(dshLiveProfiles(f.home)).toEqual(['web']);expect(selectDshProfile(f.home)).toBe('web');
   expect(selectDshProfile(f.home,'desktop')).toBe('desktop');
+  writeFileSync(join(root,'receiver.json'),'{');
+  listener(f.home,'desktop');expect(selectDshProfile(f.home)).toBe('desktop');
+  expect(selectDshProfile(f.home,'web')).toBe('web');
+  stop();expect(selectDshProfile(f.home)).toBe('desktop');
   expect(()=>selectDshProfile(f.home,'../other' as DshProfile)).toThrow('desktop or web');
+});
+
+for(const first of ['web','desktop'] as const)test('offline imports can be picked up by '+first+' on startup',async()=>{
+  const f=fixture(),job=submitDshImport(f.home,id(1),f.project,f.native,true,selectDshProfile(f.home));
+  expect(await importReceipt(job,id(1),f.project)).toMatchObject({status:'queued',profile:'any'});
+  cleanup.push(watchDshImports(f.home,async(_job,sessionId)=>({status:'registered',sessionId,workspace:f.project}),
+    message=>{throw new Error(message);},first));
+  await until(()=>existsSync(dshReceiptPath(job)));
+  expect(await importReceipt(job,id(1),f.project)).toMatchObject({status:'registered',profile:first});
+  expect(existsSync(job)).toBe(false);
+});
+
+for(const profiles of [['web'],['desktop'],['web','desktop']] as const)test('live import with '+profiles.join(' and '),async()=>{
+  const f=fixture(),seen:DshProfile[]=[];
+  for(const profile of profiles)cleanup.push(watchDshImports(f.home,async(_job,sessionId)=>{
+    seen.push(profile);return {status:'registered',sessionId,workspace:f.project};
+  },message=>{throw new Error(message);},profile));
+  const job=submitDshImport(f.home,id(1),f.project,f.native,true,selectDshProfile(f.home));
+  const expected=profiles.length===2?'desktop':profiles[0];
+  expect(await importReceipt(job,id(1),f.project)).toMatchObject({status:'registered',profile:expected});
+  expect(seen).toEqual([expected]);
 });
 
 test('web jobs have their own inbox and only their own listener affects receipt waiting',async()=>{
@@ -64,7 +89,7 @@ test('a legacy unscoped request belongs to Desktop and foreign profile jobs rema
 });
 
 test('one shared writer guard covers scan, registration and acknowledgement across profiles',async()=>{
-  const f=fixture(),jobs=[submitDshImport(f.home,id(4),f.project,f.native,true,'web'),submitDshImport(f.home,id(5),f.project,f.native,true)];
+  const f=fixture(),jobs=[submitDshImport(f.home,id(4),f.project,f.native,true,'web'),submitDshImport(f.home,id(5),f.project,f.native,true,'any')];
   let tail=Promise.resolve(),active=0,peak=0;
   const exclusive:DshImportExclusive=operation=>{
     const run=tail.then(operation);tail=run.catch(()=>{});return run;
@@ -86,7 +111,7 @@ test('a receipt cannot acknowledge another profile or workspace',async()=>{
   await expect(importReceipt(job,id(6),f.project)).rejects.toThrow('does not match');
 });
 
-test('web setup invokes the official profile manager and saves only a successful selection',()=>{
+test('web setup invokes the official profile manager without saving a receiver',()=>{
   const f=fixture(),bin=join(f.root,'bin'),previous=process.env.PATH;
   mkdirSync(bin);
   writeFileSync(join(bin,'pnpm'),'#!/bin/sh\nexit 0\n',{mode:0o755});
@@ -106,7 +131,7 @@ writeFileSync(join(profile,'cordis.patch.yml'),'[]\\n');
   try{
     process.env.PATH=bin;
     expect(dshIntegration.install(f.home,false,'web').status).toBe('installed');
-    expect(dshIntegration.healthy(f.home,'web')).toBe(true);expect(configuredDshProfile(f.home)).toBe('web');
+    expect(dshIntegration.healthy(f.home,'web')).toBe(true);expect(existsSync(join(f.home,'capsule-imports','receiver.json'))).toBe(false);
     expect(existsSync(join(f.home,'profiles','desktop'))).toBe(false);
     expect(dshIntegration.install(f.home,false,'web').status).toBe('already-installed');
     rmSync(join(bin,'pnpm'));
@@ -115,11 +140,10 @@ writeFileSync(join(profile,'cordis.patch.yml'),'[]\\n');
     expect(unavailable.status).toBe('skipped');
     expect(unavailable.reason).toContain('npm install -g pnpm');
     expect(unavailable.reason).toContain('cap setup --dsh-profile web');
-    expect(configuredDshProfile(needsPnpm)).toBeUndefined();
     expect(existsSync(needsPnpm)).toBe(false);
     const missing=join(f.root,'missing');mkdirSync(missing);process.env.PATH=missing;
     const other=join(f.root,'unconfigured');
-    expect(dshIntegration.install(other,false,'web').status).toBe('skipped');expect(configuredDshProfile(other)).toBeUndefined();
+    expect(dshIntegration.install(other,false,'web').status).toBe('skipped');
   }finally{process.env.PATH=previous;}
 });
 
@@ -175,13 +199,18 @@ writeFileSync(join(process.env.DSH_HOME,'manager-invocation.json'),JSON.stringif
   const json=(...args:string[])=>{
     const child=run(...args,'--json');expect(child.status,child.stderr).toBe(0);return JSON.parse(child.stdout);
   };
-  return {...f,env,run,json};
+  const liveJson=async(...args:string[])=>{
+    const child=Bun.spawn([node,resolve(import.meta.dir,'../lib/cli.js'),...args,'--json'],{cwd:f.project,env,stdout:'pipe',stderr:'pipe'});
+    const [status,stdout,stderr]=await Promise.all([child.exited,new Response(child.stdout).text(),new Response(child.stderr).text()]);
+    expect(status,stderr).toBe(0);return JSON.parse(stdout);
+  };
+  return {...f,env,run,json,liveJson};
 }
 
-test('the shipped Node CLI configures web through setup --dsh-profile and persists the selected receiver',()=>{
+test('the shipped Node CLI configures web through setup --dsh-profile without persisting a receiver',()=>{
   const f=cliFixture(),result=f.json('setup','--dsh-profile','web');
   expect(result.dshProfile).toBe('web');expect(result.hosts.dsh.status).toBe('installed');
-  expect(configuredDshProfile(f.home)).toBe('web');
+  expect(existsSync(join(f.home,'capsule-imports','receiver.json'))).toBe(false);
   expect(JSON.parse(readFileSync(join(f.home,'profiles','web','package.json'),'utf8')).dsh.profile.bundles)
     .toEqual(['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app','agent-capsule']);
   expect(JSON.parse(readFileSync(join(f.home,'manager-invocation.json'),'utf8')).slice(0,4)).toEqual(['plugin','--profile','web','add']);
@@ -206,7 +235,7 @@ test('invalid profile flags fail in the shipped CLI before opening an archive or
   }
 },15000);
 
-test('a saved web selection sends shipped CLI load --to dsh to the web inbox in an isolated project',()=>{
+test('shipped CLI load uses the shared inbox after web setup and explains the dual listener default',async()=>{
   const f=cliFixture();f.json('setup','--dsh-profile','web');
   const session=join(f.root,'pi.jsonl'),archive=join(f.root,'synthetic.capsule'),target=join(f.root,'receiver project');
   mkdirSync(target);writeFileSync(join(f.project,'marker.txt'),'synthetic profile routing\n');
@@ -218,14 +247,26 @@ test('a saved web selection sends shipped CLI load --to dsh to the web inbox in 
   writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
   f.json('pack','synthetic-route','--harness','pi','--session',session,'--workspace',f.project,'-o',archive);
   const restored=f.json('load',archive,'--attach',target,'--to','dsh');
-  expect(restored.registration).toMatchObject({status:'queued',profile:'web',workspace:target});
-  const queue=join(f.home,'capsule-imports','profiles','web','pending'),jobs=readdirSync(queue);
+  expect(restored.registration).toMatchObject({status:'queued',profile:'any',workspace:target});
+  const queue=join(f.home,'capsule-imports','pending'),jobs=readdirSync(queue);
   expect(jobs).toEqual([restored.sessionId]);
   const request=JSON.parse(readFileSync(join(queue,jobs[0],'request.json'),'utf8'));
-  expect(request).toMatchObject({profile:'web',home:f.home,workspace:target});
-  expect(restored.registrationReceipt).toBe(join(f.home,'capsule-imports','profiles','web','receipts',restored.sessionId+'.json'));
+  expect(request).toMatchObject({profile:'any',home:f.home,workspace:target});
+  expect(restored.registrationReceipt).toBe(join(f.home,'capsule-imports','receipts',restored.sessionId+'.json'));
   expect(readFileSync(join(target,'marker.txt'),'utf8')).toBe('synthetic profile routing\n');
-  expect(existsSync(join(f.home,'capsule-imports','pending'))).toBe(false);
+  expect(restored.resume).toContain('Desktop or Web');
+  const listen=(profile:DshProfile)=>cleanup.push(watchDshImports(f.home,async(job,sessionId)=>({
+    status:'registered',sessionId,workspace:JSON.parse(readFileSync(join(job,'request.json'),'utf8')).workspace,
+  }),message=>{throw new Error(message);},profile));
+  listen('web');
+  await until(()=>existsSync(restored.registrationReceipt));
+  expect(JSON.parse(readFileSync(restored.registrationReceipt,'utf8')).profile).toBe('web');
+  const moved=await f.liveJson('move','--image','synthetic-route','--to','dsh');
+  expect(moved.restored.registration).toMatchObject({status:'registered',profile:'web'});
+  listen('desktop');
+  const both=await f.liveJson('load',archive,'--attach',target,'--on-conflict','skip-workspace','--to','dsh');
+  expect(both.registration).toMatchObject({status:'registered',profile:'desktop'});
+  expect(both.resume).toContain('--dsh-profile web');
   expect(existsSync(join(f.home,'profiles','desktop'))).toBe(false);
   expect(readFileSync(join(f.project,'marker.txt'),'utf8')).toBe('synthetic profile routing\n');
 },15000);

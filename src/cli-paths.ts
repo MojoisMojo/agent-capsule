@@ -49,7 +49,7 @@ export function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
 }
 
-type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string; piHome?:string; registration?:{status:string;error?:string;profile?:string};registrationReceipt?:string;attachReceipt?:unknown };
+type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string; piHome?:string; registration?:{status:string;error?:string;profile?:string;notice?:string};registrationReceipt?:string;attachReceipt?:unknown };
 
 // DSH activates imported files through the installed /cap (/capsule or /go) command in the receiving host.
 export function resumeCommand(result: Restored, image: string, store: string,launcher?:{binary:string;node?:string}): string {
@@ -57,9 +57,10 @@ export function resumeCommand(result: Restored, image: string, store: string,lau
   const runtime=launcher?.node&&['pi','claude'].includes(result.harness)?'PATH='+shellWord(dirname(launcher.node))+':"$PATH" ':'';
   if(result.registration){
     if(result.registration.status==='failed')throw new Error('DSH import failed: '+result.registration.error);
-    const client=result.registration.profile==='web'?'DeepSeek Harness web':'DeepSeek Harness Desktop';
-    const action='Open '+shellWord(result.workspace)+' in '+client+' and select '+result.sessionId+' in Sessions.';
-    return result.registration.status==='registered'?action:'Waiting for the Capsule '+(result.registration.profile==='web'?'web':'Desktop')+' plugin. '+action+' Registration receipt: '+result.registrationReceipt;
+    const profile=result.registration.profile==='web'?'Web':result.registration.profile==='any'?'Desktop or Web':'Desktop';
+    const action='Open '+shellWord(result.workspace)+' in DeepSeek Harness '+profile+' and select '+result.sessionId+' in Sessions.';
+    const next=result.registration.status==='registered'?action:'Waiting for the Capsule '+profile+' plugin. '+action+' Registration receipt: '+result.registrationReceipt;
+    return result.registration.notice?result.registration.notice+' '+next:next;
   }
   if (result.harness==='claude') {
     if (!result.claudeHome) throw new Error('Missing isolated Claude configuration in recovery');

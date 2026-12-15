@@ -127,7 +127,7 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
     assert.equal(store.image(id).workspaceMode,'none');
   });
   const notice=await command('/cap move --to dsh');
-  assert.match(notice,/Waiting for the Capsule Desktop plugin/);
+  assert.match(notice,/Waiting for the Capsule Desktop or Web plugin/);
   const id=/session-[a-f0-9-]{36}/.exec(notice)?.[0];assert(id,notice);
   const pending=join(process.env.DSH_HOME!,'capsule-imports','pending',id);
   const job=JSON.parse(readFileSync(join(pending,'request.json'),'utf8'));

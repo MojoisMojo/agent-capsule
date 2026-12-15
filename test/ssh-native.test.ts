@@ -180,8 +180,12 @@ test('native SSH queues DSH once and adopts a profile-bound registered receipt w
     const second=f.invoke(f.local,spec);expect(second.code,second.stderr).toBe(0);expect(second.result.restored.status).toBe('queued');expect(second.result.restored.sessionId).toBe(first.result.restored.sessionId);
     const receipt=first.result.restored.registrationReceipt,id=first.result.restored.sessionId,job=join(dirname(dirname(receipt)),'pending',id);
     const native=join(f.peer.env.DSH_HOME,'sessions',projectKey(project),id,'session.v4.jsonl');mkdirSync(dirname(native),{recursive:true});copyFileSync(join(job,'session.jsonl'),native);
-    mkdirSync(dirname(receipt),{recursive:true});writeFileSync(receipt,JSON.stringify({status:'registered',sessionId:id,workspace:project,profile:'desktop',session:native}));
+    mkdirSync(dirname(receipt),{recursive:true});writeFileSync(receipt,JSON.stringify({status:'registered',sessionId:id,workspace:project,profile:'web',shared:true,session:native}));
+    const listener=join(f.peer.env.DSH_HOME,'capsule-imports','profiles','web','listeners',process.pid+'-live');
+    mkdirSync(listener,{recursive:true});writeFileSync(join(listener,'listener.json'),JSON.stringify({home:f.peer.env.DSH_HOME,profile:'web'}));
     const registered=f.invoke(f.local,spec);expect(registered.code,registered.stderr).toBe(0);expect(registered.result.restored.status).toBe('ready');expect(registered.result.restored.session).toBe(native);
+    expect(registered.result.restored.registration.profile).toBe('web');expect(registered.result.restored.reused).toBe(true);
+    expect(f.invoke(f.local,spec).result.restored.sessionId).toBe(id);
     expect(f.native(f.peer,'dsh')).toHaveLength(1);expect(readdirSync(f.peer.env.DSH_HOME,{recursive:true}).filter(path=>String(path).endsWith('request.json'))).toHaveLength(1);
   }finally{f.close();}
 },30000);

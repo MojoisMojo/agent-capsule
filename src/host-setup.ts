@@ -8,7 +8,7 @@ import {harnessCatalog,registeredHarnesses,type Harness} from './harnesses/catal
 import {hostIntegrations} from './harnesses/install-registry.ts';
 import type {SkillFile,HostIntegration} from './harnesses/integration-types.ts';
 import {setupCapsuleSkills} from './skill-setup.ts';
-import {configuredDshProfile,dshLiveProfiles,selectDshProfile,type DshProfile} from './dsh-inbox.ts';
+import {dshLiveProfiles,type DshProfile} from './dsh-inbox.ts';
 export {dshDesktopRunning} from './harnesses/dsh/profile-lock.ts';
 
 type Integration=(typeof hostIntegrations)[Harness];
@@ -22,8 +22,8 @@ export function setupCapsule(options:SetupOptions={}){
   const defaults=!options.dshProfile && registeredHarnesses.every(id=>!options[hostIntegrations[id].option]);
   const dshLocation=hostLocation('dsh');
   const wantsDsh=options.dshDesktop || options.dshProfile || defaults && dshLocation.detected;
-  const dshProfile=wantsDsh ? options.dshProfile ?? (options.dshDesktop?'desktop':configuredDshProfile(dshLocation.state) ??
-    (dshLiveProfiles(dshLocation.state).length?selectDshProfile(dshLocation.state):dshLocation.app?'desktop':dshLocation.binary?'web':'desktop')) : undefined;
+  const dshProfile=wantsDsh ? options.dshProfile ?? (options.dshDesktop?'desktop':dshLiveProfiles(dshLocation.state)[0] ??
+    (dshLocation.app?'desktop':dshLocation.binary?'web':'desktop')) : undefined;
   const configurations=registeredHarnesses.map(id=>{
     const integration=hostIntegrations[id];
     const {detected,state}=hostLocation(id);
@@ -75,6 +75,6 @@ export function integrationStatus(){
   }
   const dshHome=hostLocation('dsh').state;
   let profile:DshProfile|undefined;
-  const dshPlugin=safe(()=>{profile=selectDshProfile(dshHome);return hostIntegrations.dsh.healthy(dshHome,profile);});
+  const dshPlugin=safe(()=>{profile=dshLiveProfiles(dshHome)[0]??'desktop';return hostIntegrations.dsh.healthy(dshHome,profile);});
   return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,dshProfile:profile,dshPlugin};
 }

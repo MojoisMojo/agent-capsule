@@ -156,7 +156,7 @@ test('unknown bare client names do not publish a Store into the current project'
   expect(JSON.parse(sync.stdout).image).toBe(f.image);
 });
 
-test('SSH pull honors an explicit receiving DSH web profile without changing the default desktop profile',()=>{
+test('SSH pull honors an explicit receiving DSH web profile without changing the shared inbox',()=>{
   const f=fixture();
   const pushed=f.run(['sync',f.image,'--to',f.endpoint]);expect(pushed.status,pushed.stderr).toBe(0);
   const pulled=f.run(['migrate',f.image,'--from',f.endpoint,'--target','dsh','--dsh-profile','web','--into',f.local.workspace]);
@@ -167,7 +167,7 @@ test('SSH pull honors an explicit receiving DSH web profile without changing the
   expect(existsSync(join(f.local.env.DSH_HOME,'capsule-imports/pending'))).toBe(false);
   const desktop=f.run(['migrate',f.image,'--from',f.endpoint,'--target','dsh','--into',f.local.workspace]);
   expect(desktop.status,desktop.stderr).toBe(0);
-  const other=JSON.parse(desktop.stdout);expect(other.restored.registration.profile).toBe('desktop');
+  const other=JSON.parse(desktop.stdout);expect(other.restored.registration.profile).toBe('any');
   expect(other.restored.sessionId).not.toBe(result.restored.sessionId);
   const retry=f.run(['migrate',f.image,'--from',f.endpoint,'--target','dsh','--dsh-profile','web','--into',f.local.workspace]);
   expect(retry.status,retry.stderr).toBe(0);
@@ -181,7 +181,7 @@ test('SSH push selects the receiver web profile and returns the queued session o
   const {restored}=JSON.parse(first.stdout);
   expect(restored.status).toBe('queued');
   expect(restored.registration.profile).toBe('web');
-  expect(restored.resume).toContain('Harness web');
+  expect(restored.resume).toContain('Harness Web');
   expect(restored.resume).not.toContain('Desktop');
   const retry=f.run(args);
   expect(retry.status,retry.stderr).toBe(0);
