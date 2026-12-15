@@ -87,7 +87,6 @@ jobs:
           merged=$(gh api --method PUT "$repo/pulls/$PR/merge" -f sha="$(git rev-parse HEAD)" \
             -f merge_method=squash --jq 'select(.merged) | .sha')
           test -n "$merged"
-          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$merged"
           url=$(gh api "$repo/actions/workflows/release.yml/dispatches" \
-            -f ref=main -F return_run_details=true --jq .html_url)
+            -f ref=main -f "inputs[expected_sha]=$merged" -F return_run_details=true --jq .html_url)
           echo "[Prepare release draft]($url)" >> "$GITHUB_STEP_SUMMARY"
