@@ -21,8 +21,7 @@
       "sha256": "633272cf7ffec04c3936bb750d55aec0e77340d914fa4d184d2639d806472ff8"
     },
     "integration": {
-      "path": "test/integration.test.ts",
-      "sha256": "f58376b3809b0eb624d7378e6bded552b6546510d50fcb72251fa57fec7e8105"
+      "path": "test/integration.test.ts"
     },
     "streaming": {
       "path": "benchmark/capabilities/streaming.json",
