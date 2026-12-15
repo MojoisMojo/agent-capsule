@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {dshLiveProfiles,dshReceiptPath,importReceipt,selectDshProfile,submitDshImport,watchDshImports,type DshImportExclusive,type DshProfile} from '../src/dsh-inbox.ts';
+import {dshImportWriterPath,dshLiveProfiles,dshReceiptPath,importReceipt,selectDshProfile,submitDshImport,watchDshImports,type DshProfile} from '../src/dsh-inbox.ts';
 import {dshIntegration} from '../src/harnesses/dsh/integration.ts';
 
 const cleanup:(()=>void)[]=[];
@@ -82,23 +82,37 @@ test('a legacy unscoped request belongs to Desktop and foreign profile jobs rema
   writeFileSync(join(foreign,'request.json'),JSON.stringify(wrong));
   const seen:string[]=[];
   for(const profile of ['web','desktop'] as const)cleanup.push(watchDshImports(f.home,async(_job,sessionId)=>{
-    seen.push(sessionId);return {status:'registered',sessionId,workspace:f.project};
+    seen.push(profile+':'+sessionId);return {status:'registered',sessionId,workspace:f.project};
   },()=>{},profile));
   await until(()=>existsSync(dshReceiptPath(legacy)));await Bun.sleep(50);
-  expect(seen).toEqual([id(2)]);expect(existsSync(foreign)).toBe(true);expect(existsSync(dshReceiptPath(foreign))).toBe(false);
+  expect(seen).toEqual(['desktop:'+id(2)]);expect(existsSync(foreign)).toBe(true);expect(existsSync(dshReceiptPath(foreign))).toBe(false);
+});
+
+test('a Web listener leaves explicit Desktop imports pending until Desktop starts',async()=>{
+  const f=fixture(),seen:DshProfile[]=[];
+  const start=(profile:DshProfile)=>cleanup.push(watchDshImports(f.home,async(_job,sessionId)=>{
+    seen.push(profile);return {status:'registered',sessionId,workspace:f.project};
+  },message=>{throw new Error(message);},profile));
+  start('web');
+  const job=submitDshImport(f.home,id(3),f.project,f.native,true,'desktop');
+  const shared=submitDshImport(f.home,id(4),f.project,f.native,true,'any');
+  await until(()=>existsSync(dshReceiptPath(shared)));
+  expect(await importReceipt(job,id(3),f.project)).toMatchObject({status:'queued',profile:'desktop'});
+  start('desktop');
+  await until(()=>existsSync(dshReceiptPath(job)));
+  expect(seen).toEqual(['web','desktop']);
 });
 
 test('one shared writer guard covers scan, registration and acknowledgement across profiles',async()=>{
   const f=fixture(),jobs=[submitDshImport(f.home,id(4),f.project,f.native,true,'web'),submitDshImport(f.home,id(5),f.project,f.native,true,'any')];
-  let tail=Promise.resolve(),active=0,peak=0;
-  const exclusive:DshImportExclusive=operation=>{
-    const run=tail.then(operation);tail=run.catch(()=>{});return run;
-  };
+  let active=0,peak=0;
+  const lock=dshImportWriterPath(f.home);
   const seen:string[]=[],errors:string[]=[];
   for(const profile of ['web','web','desktop'] as const)cleanup.push(watchDshImports(f.home,async(_job,sessionId)=>{
+    if(!existsSync(lock))errors.push('Missing import writer lock');
     active++;peak=Math.max(peak,active);seen.push(sessionId);await Bun.sleep(35);active--;
     return {status:'registered',sessionId,workspace:f.project};
-  },message=>errors.push(message),profile,exclusive));
+  },message=>errors.push(message),profile));
   await until(()=>jobs.every(job=>existsSync(dshReceiptPath(job))));
   expect(peak).toBe(1);expect(seen.sort()).toEqual([id(4),id(5)]);expect(errors).toEqual([]);
   expect(jobs.every(job=>!existsSync(job))).toBe(true);

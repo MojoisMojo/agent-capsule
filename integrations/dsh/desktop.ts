@@ -1,6 +1,5 @@
-import {closeSync,mkdirSync,openSync,readFileSync,realpathSync,rmSync} from 'node:fs';
+import {mkdirSync,readFileSync,realpathSync} from 'node:fs';
 import {isAbsolute,join} from 'node:path';
-import {setTimeout as delay} from 'node:timers/promises';
 import {sessionFormatCatalog} from '@deepseek-ai/dsh-session-format-catalog';
 import type {SessionFormatJsonObject,SessionFormatJsonValue} from '@deepseek-ai/dsh-session-format';
 import type {ModelMessageSource} from '@deepseek-ai/dsh-llm';
@@ -10,24 +9,8 @@ import type {DshDirectRequest,RegisterDsh} from '../../src/desktop-restore.ts';
 import {sessionTitle} from '../../src/desktop-text.ts';
 import {setImmediate as yieldToDesktop} from 'node:timers/promises';
 import {recoveredRows} from './recovered-rows.ts';
-import {dshImportWriterPath,dshProfile,watchDshImports,type DshReceipt,type DshProfile} from '../../src/dsh-inbox.ts';
+import {dshProfile,watchDshImports,withDshImportWriter,type DshReceipt,type DshProfile} from '../../src/dsh-inbox.ts';
 import type {Context} from '@deepseek-ai/cordis';
-
-// Serialize inbox scans, native registration, receipt publication and removal
-// across DSH profiles with a lock visible to every profile process.
-async function withFileLock<T>(path:string,operation:()=>Promise<T>,options:{waitMs?:number;signal?:AbortSignal}={}):Promise<T>{
-  const waitMs=options.waitMs??30000,start=Date.now();
-  for(;;){
-    if(options.signal?.aborted)throw new Error('DSH import lock aborted');
-    try{closeSync(openSync(path,'wx',0o600));break;}
-    catch(error){
-      if((error as NodeJS.ErrnoException).code!=='EEXIST')throw error;
-      if(Date.now()-start>=waitMs)throw new Error('Timed out waiting for the DSH import writer lock');
-      await delay(25,undefined,{signal:options.signal});
-    }
-  }
-  try{return await operation();}finally{rmSync(path,{force:true});}
-}
 
 // Large histories still use the native strict validator. Yield between bounded
 // batches so persistence and chat can share the Desktop event loop.
@@ -152,9 +135,7 @@ export function installDesktopImports(ctx:Context){
     child.effect(()=>{
       mkdirSync(join(home,'capsule-imports'),{recursive:true,mode:0o700});
       const cancellation=new AbortController();
-      const exclusive=<T>(operation:()=>Promise<T>)=>withFileLock(dshImportWriterPath(home),operation,{waitMs:30000,signal:cancellation.signal});
-      // The official lock covers rescan, native registration, receipt and removal,
-      // so separate profile consumers never race the shared default registry.
+      const exclusive=<T>(operation:()=>Promise<T>)=>withDshImportWriter(home,operation,cancellation.signal);
       const stop=watchDshImports(home,(job,id)=>registerDesktopSession(child,job,id),message=>child.logger.warn(message),owner.profile,exclusive);
       const direct:RegisterDsh=request=>exclusive(()=>registerDesktopTranscript(child,request));
       register=direct;

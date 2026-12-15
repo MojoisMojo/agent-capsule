@@ -1,5 +1,5 @@
 // The receiving profile's own runtime registers imports through its native APIs.
-import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,renameSync,rmSync,watch,writeFileSync} from 'node:fs';
+import {closeSync,copyFileSync,existsSync,mkdirSync,mkdtempSync,openSync,readFileSync,readdirSync,realpathSync,renameSync,rmSync,watch,writeFileSync} from 'node:fs';
 import {basename,dirname,join,resolve} from 'node:path';
 import {dshDesktopRunning} from './harnesses/dsh/profile-lock.ts';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -108,9 +108,25 @@ export async function importReceipt(job:string,id:string,workspace:string,option
   return {status:'queued',sessionId:id,workspace,profile:destination};
 }
 
+// Serialize inbox scans, native registration, receipt publication and removal
+// across DSH profiles with a lock visible to every profile process.
+export async function withDshImportWriter<T>(home:string,operation:()=>Promise<T>,signal?:AbortSignal):Promise<T>{
+  const path=dshImportWriterPath(home),start=Date.now();
+  for(;;){
+    if(signal?.aborted)throw new Error('DSH import lock aborted');
+    try{closeSync(openSync(path,'wx',0o600));break;}
+    catch(error){
+      if((error as NodeJS.ErrnoException).code!=='EEXIST')throw error;
+      if(Date.now()-start>=30000)throw new Error('Timed out waiting for the DSH import writer lock');
+      await delay(25,undefined,{signal});
+    }
+  }
+  try{return await operation();}finally{rmSync(path,{force:true});}
+}
+
 export type DshImportExclusive=(operation:()=>Promise<void>)=>Promise<void>;
 export function watchDshImports(home:string,consume:(job:string,id:string)=>Promise<DshReceipt>,report:(message:string)=>void,
-  profile:DshProfile='desktop',exclusive:DshImportExclusive=operation=>operation()){
+  profile:DshProfile='desktop',exclusive:DshImportExclusive=operation=>withDshImportWriter(home,operation)){
   dshProfile(profile);
   const root=profileInbox(home,profile);
   const queues=(profile==='web'?[root,inbox(home)]:[root]).map(dir=>{
@@ -157,7 +173,7 @@ export function watchDshImports(home:string,consume:(job:string,id:string)=>Prom
           }
         }while(changed&&!closed);
       });
-    }catch(error){report(String(error));}finally{busy=false;}
+    }catch(error){if(!closed)report(String(error));}finally{busy=false;}
   }
   let debounce:ReturnType<typeof setTimeout>|undefined;
   function schedule(){

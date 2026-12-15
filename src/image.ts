@@ -591,7 +591,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   } : undefined;
   if(desktop && handoff && harness==='dsh'){
     handoff.sourceModel=String(model.modelId??model.model??'unspecified');
-    changes.push('DSH Desktop selects its configured receiver model during native registration.');
+    changes.push('The receiving DSH profile selects its configured model during native registration.');
   }
   const provenance = head.agentGoToolDialect as RecordValue | undefined;
   if (provenance && (provenance.version !== 1 || provenance.harness !== image.harness)) throw new Error('Invalid captured tool dialect provenance');

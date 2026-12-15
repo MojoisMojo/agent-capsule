@@ -120,7 +120,7 @@ async function grabActive(store:Store,input:string,target:Harness,current:string
 export function grabText(result:Awaited<ReturnType<typeof grab>>){
   const {restored,turns}=result,project=basename(restored.workspace);
   if('registration' in restored && restored.registration?.status==='queued')
-    return zh()?'已排队，DSH 桌面插件启动后会登记 '+project:'Queued for '+project+'. The DSH Desktop plugin will register it when available.';
+    return zh()?'已排队，DSH 插件启动后会登记 '+project:'Queued for '+project+'. The receiving DSH plugin will register it when available.';
   if(restored.harness==='dsh'){
     return zh()?'✅ 已将「'+result.title+'」导入侧边栏工作区 '+readablePath(restored.workspace)+'（'+turns+' 轮）':
       '✅ Imported "'+result.title+'" into sidebar workspace '+readablePath(restored.workspace)+' ('+turns+' '+(turns===1?'turn':'turns')+')';
