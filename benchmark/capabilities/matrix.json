@@ -22,7 +22,7 @@
     },
     "integration": {
       "path": "test/integration.test.ts",
-      "sha256": "2bb84d0862a3f4abade26e3f5477d762e9602f6771598204e35f923906362b0b"
+      "sha256": "f58376b3809b0eb624d7378e6bded552b6546510d50fcb72251fa57fec7e8105"
     },
     "streaming": {
       "path": "benchmark/capabilities/streaming.json",

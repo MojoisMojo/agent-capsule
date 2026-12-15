@@ -92,7 +92,7 @@ export function validateMatrix(matrix: any, root = project) {
   assert.equal(attached.requests.length,1);
   checks(attached.requests[0],['rule','skill','excerpt'],'Antigravity workspace context');
   digest(attached.requests[0].bodySha256,'Antigravity workspace context request');
-  verifySourceHashes(workspaceAttach.sourceHashes,root);
+  verifySourceHashes(workspaceAttach.sourceHashes,root,'ac4d4babc59a3531bbf54dab8752bac74055bb4d');
   const outbound=reports.antigravityOutbound, caller=reports.antigravityCaller;
   assert.equal(outbound.profile,'antigravity-sdk-outbound-native-receiver-replay-v1');
   assert.deepEqual([outbound.os,outbound.arch,outbound.provider,outbound.source.kind,outbound.source.index],
