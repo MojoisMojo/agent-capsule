@@ -8,11 +8,11 @@ import {writeAll} from '../../session-io.ts';
 interface Witness {dev:bigint;ino:bigint;size:bigint;mtimeNs:bigint;ctimeNs:bigint}
 const same=(a:Witness,b:Witness)=>a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs;
 
-// agy 1.5.20 repeats this timestamp header in the mirror, then includes
-// exactly the bytes of steps/<index>/output.txt. Check the complete suffix.
-export function matchesInlineShellOutput(path:string,output:string):boolean{
+// The mirror prepends one header to the exact step output. Some older shell
+// sidecars themselves start with another copy of the header. Keep that copy.
+export function matchesInlineOutput(path:string,output:string):boolean{
   const header=/^Created At: [0-9T:.+Z-]{20,40}\nCompleted At: [0-9T:.+Z-]{20,40}\n/.exec(output)?.[0];
-  if(!header || !output.startsWith(header,header.length))return false;
+  if(!header)return false;
   const expected=output.slice(header.length);
   const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
   try{

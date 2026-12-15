@@ -160,6 +160,22 @@ test('CLI run_command may embed the complete shell sidecar after a repeated time
   }
 });
 
+test('a generic tool can inline its exact step output after a single timestamp header',async()=>{
+  const header='Created At: 2026-11-30T12:00:00Z\nCompleted At: 2026-11-30T12:00:01Z\n';
+  const bytes='Synthetic answer ✨\r\n';
+  const f=setup(log.map((row,index)=>index===3?{...row,content:header+bytes}:row));
+  const dir=join(f.root,'brain',f.id,'.system_generated','steps','3');
+  mkdirSync(dir,{recursive:true});
+  const file=join(dir,'output.txt');
+  writeFileSync(file,bytes);
+  const discover=()=>discoverAntigravity(f.session,f.workspace,new Set([f.workspace]),true);
+  expect((await discover())?.skipped).toBeUndefined();
+  const spool=captureAntigravity(f.session,f.directory);
+  expect([...rowsFromFile(spool.messagesPath)].find(m=>m.role==='toolResult')?.content[0].text).toBe(header+bytes);
+  writeFileSync(file,bytes.trimEnd());
+  expect((await discover())?.skipped).toContain('does not identify');
+});
+
 test('native artifact plane survives offline distribution, stays outside the receiver workspace and participates in audit',async()=>{
   const relative='.system_generated/steps/3/output.txt';
   const rows=log.map((row,index)=>index===3?{...row,content:'Read '+relative+' for the complete output.'}:row);
