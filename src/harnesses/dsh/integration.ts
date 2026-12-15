@@ -146,8 +146,9 @@ export function detectDshProfiles(home:string){
   const bundled=registered??desktopLauncher(app&&join(app,'Contents','Resources','runtime','cli','bin','dsh'));
   const live=dshLiveProfiles(home);
   const desktop=!!(app||bundled||live.includes('desktop')||existsSync(join(home,'profiles','desktop')));
-  const web=!!(binary&&!registered||live.includes('web')||existsSync(join(home,'profiles','web')));
-  return {desktop,web,bundled,webCli:registered??binary??bundled};
+  const webCli=binary&&!registered?binary:undefined;
+  const web=!!(webCli||live.includes('web')||existsSync(join(home,'profiles','web')));
+  return {desktop,web,bundled,webCli};
 }
 
 const inApp='Use Plugins → Add Plugin in DSH Desktop to install and enable agent-capsule.';
@@ -163,8 +164,8 @@ function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeo
       return registration('locked','Quit DSH Desktop fully and retry cap setup --dsh-desktop. '+inApp);
     if(!binary)return registration('skipped','Desktop’s bundled dsh command was not found. '+inApp);
   }else{
-    if(!binary)return registration('skipped','Install the official DSH CLI or add agent-capsule in DSH Web via Plugins → Add Plugin.');
-    if(binary!==targets.bundled&&!executable('pnpm'))
+    if(!binary)return registration('skipped','Install the npm dsh CLI or add agent-capsule in DSH Web via Plugins → Add Plugin.');
+    if(!executable('pnpm'))
       return registration('skipped','DSH Web setup requires pnpm. Run npm install -g pnpm, then rerun cap setup --dsh-profile web.');
   }
   // Desktop ships its own package manager. Keep the existing Web link to the

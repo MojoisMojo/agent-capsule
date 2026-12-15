@@ -14,13 +14,14 @@ export function executable(name:string):string|undefined {
   }
 }
 
-// Explicit --skills can create these directories before the client exists.
+// Explicit skill installs and offline DSH imports can precede the client.
 function hasClientState(name:Harness,state:string){
   if(!statSync(state,{throwIfNoEntry:false})?.isDirectory())return false;
-  if(name!=='codex'&&name!=='claude')return true;
+  if(name!=='codex'&&name!=='claude'&&name!=='dsh')return true;
   try{
     return readdirSync(state,{withFileTypes:true}).some(entry=>{
       if(!entry.isDirectory())return true;
+      if(name==='dsh')return entry.name!=='capsule-imports';
       if(entry.name==='skills')return readdirSync(join(state,entry.name)).some(skill=>
         skill!=='capsule'&&(name!=='codex'||skill!=='cap'));
       if(name==='claude'&&entry.name==='commands')

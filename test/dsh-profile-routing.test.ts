@@ -250,8 +250,42 @@ symlinkSync(${JSON.stringify(resolve(import.meta.dir,'..'))},join(profile,'node_
 writeFileSync(file,JSON.stringify(manifest));
 `,{mode:0o755});
   rmSync(join(f.bin,'dsh'));symlinkSync(launcher,join(f.bin,'dsh'));
-  rmSync(join(f.bin,'pnpm'));
 }
+
+test('Web setup skips a registered Desktop launcher even when pnpm is available',()=>{
+  const f=cliFixture();
+  registerBundledCli(f);
+  const result=f.json('setup','--dsh-profile','web');
+  expect(result.dshWeb.status).toBe('skipped');
+  expect(result.dshWeb.reason).toContain('npm dsh');
+  expect(existsSync(join(f.home,'desktop-invocation.json'))).toBe(false);
+  expect(existsSync(join(f.home,'profiles','web'))).toBe(false);
+});
+
+test('conflicting setup profiles fail before changing an initialized Desktop',()=>{
+  const f=cliFixture(),{manifest}=desktopFixture(f);
+  registerBundledCli(f);
+  const original=readFileSync(manifest,'utf8'),files=readdirSync(f.home,{recursive:true});
+  const result=f.run('setup','--dsh-desktop','--dsh-profile','web','--json');
+  expect(result.status).toBe(1);
+  expect(JSON.parse(result.stderr).error).toBe('Choose either --dsh-desktop or --dsh-profile web.');
+  expect(readFileSync(manifest,'utf8')).toBe(original);
+  expect(readdirSync(f.home,{recursive:true})).toEqual(files);
+  expect(readdirSync(f.env.HOME)).toEqual([]);
+});
+
+test('doctor ignores an offline Capsule inbox but recognizes other DSH state',()=>{
+  const f=cliFixture();
+  rmSync(join(f.bin,'dsh'));
+  const home=join(f.env.HOME,'.dsh');
+  f.env.DSH_HOME=home;
+  const dsh=()=>f.json('doctor').harnesses.find((item:{name:string})=>item.name==='dsh');
+  const job=submitDshImport(home,id(1),f.project,f.native,true);
+  expect(dsh().installed).toBe(false);
+  expect(existsSync(job)).toBe(true);
+  mkdirSync(join(home,'sessions'));
+  expect(dsh().installed).toBe(true);
+});
 
 test('explicit Desktop setup never creates a missing DSH home',()=>{
   const f=cliFixture();
@@ -283,6 +317,7 @@ test('an npm CLI configures Web independently and never takes over an initialize
 test('the registered Desktop CLI requires initialization, an unlocked profile and no listener',()=>{
   const f=cliFixture(),called=join(f.home,'desktop-invocation.json');
   registerBundledCli(f);
+  rmSync(join(f.bin,'pnpm'));
   expect(f.json('setup').dshDesktop.status).toBe('skipped');
   expect(readdirSync(f.home)).toEqual([]);
   const {profile,manifest}=desktopFixture(f),lock=join(profile,'lock');
@@ -332,7 +367,7 @@ test('invalid profile flags fail in the shipped CLI before opening an archive or
     {args:['load',archive,'--attach',target,'--to','dsh','--dsh-profile','custom'],message:'Choose the DSH desktop or web profile'},
     {args:['load',archive,'--attach',target,'--to','pi','--dsh-profile','web'],message:'--dsh-profile applies to setup or native migration with --to dsh'},
     {args:['load',archive,'--attach',target,'--to','dsh','--dsh-profile','web','--isolated-state'],message:'--dsh-profile applies to setup or native migration with --to dsh'},
-    {args:['setup','--dsh-desktop','--dsh-profile','web'],message:'Choose --dsh-desktop or --dsh-profile web'},
+    {args:['setup','--dsh-desktop','--dsh-profile','desktop'],message:'Choose either --dsh-desktop or --dsh-profile desktop'},
   ];
   for(const sample of cases){
     const child=f.run(...sample.args,'--json');

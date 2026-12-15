@@ -129,8 +129,6 @@ try {
   if (requestedDshProfile !== undefined) {
     const to=optional('to');
     const receivingTarget=to?.startsWith('ssh://')?optional('target'):to??optional('target');
-    if (command === 'setup' && values['dsh-desktop'])
-      throw new Error('Choose --dsh-desktop or --dsh-profile ' + requestedDshProfile);
     if(command!=='setup' && (!['load','move','eject','migrate'].includes(command)||values['isolated-state']||receivingTarget!=='dsh'))
       throw new Error('--dsh-profile applies to setup or native migration with --to dsh');
   }
@@ -172,6 +170,8 @@ try {
     return found.workspace;
   };
   if(command==='setup'){
+    if(values['dsh-desktop']&&requestedDshProfile)
+      throw new Error('Choose either --dsh-desktop or --dsh-profile '+requestedDshProfile+'.');
     if(argument)throw new Error('Usage: cap setup');
     const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,
       dshProfile:values['dsh-desktop']?'desktop':requestedDshProfile});
