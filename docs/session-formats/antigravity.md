@@ -28,7 +28,9 @@ Read `brain/<uuid>/.system_generated/logs/transcript_full.jsonl`. The compact `t
 
 ## 3. Turn lifecycle and serialization
 
-Start at logical step zero. Reorder early arrivals in a disk-backed index and reject gaps or duplicate indices. A real parallel fixture appended `0,2,1,3,4,5,6`. A result must match one pending tool by its discriminating type. Ambiguous parallel generic receipts fail. Require a successful terminal planner reply, a human turn, no unresolved calls and a matching indexed count. Foreground self-capture additionally verifies the conversation and native trajectory IDs. The CLI can give them different values for a root chat.
+Start at logical step zero. Reorder early arrivals in a disk-backed index and reject gaps or duplicate indices. A real parallel fixture appended `0,2,1,3,4,5,6`. A result must match one pending tool. For parallel `GENERIC` receipts without a unique type match, see the [native identity checks](#5-tool-calls-and-results). Require a successful terminal planner reply, a human turn, no unresolved calls and a matching indexed count. Foreground self-capture additionally verifies the conversation and native trajectory IDs. The CLI can give them different values for a root chat.
+
+If a later step blocks capture, `cap sessions` retains the human preview and shows the reason. Skipped rows cannot be selected for capture. Nested and empty conversations remain behind `--include-internal`.
 
 **Pending Live Host Verification — compaction and proprietary state.** `SYSTEM/CHECKPOINT` is a known possible step, but the exact replacement range and provider-visible history after compaction remain unverified. The reader rejects the barrier. A Protobuf field number or an apparent summary string does not establish its replay semantics. Run the following in the repository, using a disposable project. The bounded probe reports schema shapes and known enumerations without printing conversation text, IDs or paths. [Probe](../../scripts/probe-antigravity.py)
 
@@ -41,6 +43,8 @@ python3 scripts/probe-antigravity.py --workspace "$PWD"
 A complete `<USER_REQUEST>…</USER_REQUEST>` followed by `<ADDITIONAL_METADATA>` and optionally `<USER_SETTINGS_CHANGE>` yields the request body. An unclosed packet, unexpected suffix or inline example stays literal. Then apply the [shared ambient catalog](README.md#ambient-catalog). Pure system steps do not become user bubbles. Use the first cleaned human text for a title. `status` and `step_index` belong to trajectory state, even when the visible text is empty.
 
 ## 5. Tool calls and results
+
+For an ambiguous generic result the [tool reader](../../src/harnesses/antigravity/tool-calls.ts) opens a private snapshot of the matching conversation database and WAL. In step format 0 the planner payload (field 20, repeated field 7) and the result metadata (field 4) contain the same serialized call descriptor. Capsule checks the planner's names and arguments against the mirror, requires distinct native IDs and matches every result in the group by descriptor, step index, status and creation time. A missing, reused or conflicting identity blocks capture. The database and its call IDs stay local.
 
 Tool roster: `edit_file`, `find_by_name`, `grep_search`, `list_dir`, `multi_replace_file_content`, `read_file`, `replace_file_content`, `run_command`, `view_file`, `write_file`, `write_to_file`.
 

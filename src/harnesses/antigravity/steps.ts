@@ -38,7 +38,7 @@ export function* orderedAntigravitySteps(rows:Iterable<RecordValue>):Generator<R
 }
 
 // Seen in an SDK 0.1.24 native mirror. Other result kinds need an observed
-// discriminator. A generic receipt is usable only with exactly one candidate.
+// discriminator. Parallel generic receipts require native identity checks.
 export function resultMatches(type:unknown,tool:string) {
   return type==='GENERIC' || type==='VIEW_FILE' && tool==='view_file'
     || type==='CODE_ACTION' && tool==='write_to_file'

@@ -68,19 +68,40 @@ export function assertAntigravityCaptureState(summary:Summary,activePrefix:boole
 
 // SQLite may create shared-memory sidecars when opening a live WAL. Give it
 // private, generation-checked copies of the main file and committed WAL.
-function withSnapshot<T>(path:string,read:(db:InstanceType<typeof DatabaseSync>)=>T):T{
+function openSnapshot(path:string){
   const files=[path,path+'-wal'],before=signature(files);
   const stage=mkdtempSync(join(tmpdir(),'capsule-agy-db-')),copy=join(stage,'snapshot.db');
+  let handle:InstanceType<typeof DatabaseSync>|undefined;
+  const close=()=>{try{handle?.close();}finally{rmSync(stage,{recursive:true,force:true});}};
+  const verify=()=>{
+    if(signature(files)!==before)throw new Error('Antigravity database changed during capture, retry after flush');
+  };
   try{
     copyFileSync(path,copy,constants.COPYFILE_FICLONE);
     if(existsSync(files[1]))copyFileSync(files[1],copy+'-wal',constants.COPYFILE_FICLONE);
-    if(signature(files)!==before)throw new Error('Antigravity database changed during capture, retry after flush');
+    verify();
     const db=new DatabaseSync(copy);
-    try{
-      db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
-      return read(db);
-    }finally{db.close();}
-  }finally{rmSync(stage,{recursive:true,force:true});}
+    handle=db;
+    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
+    return {db,verify,close,files:files.filter(existsSync).map(path=>({path,stamp:stamp(path)}))};
+  }catch(error){close();throw error;}
+}
+
+function withSnapshot<T>(path:string,read:(db:InstanceType<typeof DatabaseSync>)=>T):T{
+  const snapshot=openSnapshot(path);
+  try{return read(snapshot.db);}finally{snapshot.close();}
+}
+
+export function openAntigravityTrajectory(root:string,id:string){
+  const dir=join(realpathSync(root),'conversations');
+  if(!conversationIdPattern.test(id)||!lstatSync(dir).isDirectory())throw new Error('Invalid Antigravity trajectory path');
+  const snapshot=openSnapshot(join(dir,id+'.db'));
+  try{
+    const rows=snapshot.db.prepare('SELECT cascade_id,trajectory_type FROM trajectory_meta LIMIT 2').all();
+    if(rows.length!==1 || rows[0].cascade_id!==id || rows[0].trajectory_type!==4)
+      throw new Error('Antigravity trajectory does not match the conversation');
+    return snapshot;
+  }catch(error){snapshot.close();throw error;}
 }
 
 let last:Index|undefined;
