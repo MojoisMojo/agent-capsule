@@ -1,0 +1,93 @@
+name: Start Capsule release
+run-name: Start a ${{ inputs.bump }} release from ${{ github.ref_name }}
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Increment the version on main, merge the checked PR and prepare a draft
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+        required: true
+concurrency:
+  group: capsule-version
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.repository == 'agentcapsule/agent-capsule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      checks: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '24'
+      - name: Update the package, badge and archive examples
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          case "$BUMP" in patch|minor|major) ;; *) exit 1 ;; esac
+          npm version "$BUMP" --no-git-tag-version --no-package-lock
+          version=$(node -p 'require("./package.json").version')
+          for doc in README.md README.zh-CN.md; do
+            sed -i -E "s/agent-capsule-[0-9][0-9A-Za-z.-]*\.tgz/agent-capsule-$version.tgz/g" "$doc"
+            grep -Fq "agent-capsule-$version.tgz" "$doc"
+          done
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "chore: set package version to $version" -- package.json docs/assets/readme/package.svg README.md README.zh-CN.md
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - name: Open a version PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh auth setup-git
+          branch="release/$TAG"
+          existing=$(git ls-remote origin "refs/tags/$TAG" "refs/heads/$branch")
+          if [[ -n "$existing" ]]; then
+            echo "::error::A tag or release branch already exists for $TAG. Check the previous attempt."
+            exit 1
+          fi
+          git push origin "HEAD:refs/heads/$branch"
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f base=main -f head="$branch" \
+            -f title="chore: release $TAG" -f body="Update the package version, badge and archive examples for $TAG." --jq .number)
+          echo "number=$pr" >> "$GITHUB_OUTPUT"
+          echo "[Release PR #$pr]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$pr)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the version commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          # PR events created by GITHUB_TOKEN can wait for approval. Dispatch CI explicitly.
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" \
+            -f ref="release/$TAG" -F return_run_details=true --jq .workflow_run_id)
+          gh run watch "$run" --compact --interval 10 --exit-status
+          checked=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.head_sha + ":" + .conclusion')
+          test "$checked" = "$(git rev-parse HEAD):success"
+      - name: Merge the checked PR and start the release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          if [[ "$(gh api "$repo/pulls/$PR" --jq '.base.ref + ":" + .base.sha')" != "main:$GITHUB_SHA" ]]; then
+            echo "::error::The PR base changed during CI. Review the version PR before continuing."
+            exit 1
+          fi
+          merged=$(gh api --method PUT "$repo/pulls/$PR/merge" -f sha="$(git rev-parse HEAD)" \
+            -f merge_method=squash --jq 'select(.merged) | .sha')
+          test -n "$merged"
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$merged"
+          url=$(gh api "$repo/actions/workflows/release.yml/dispatches" \
+            -f ref=main -F return_run_details=true --jq .html_url)
+          echo "[Prepare release draft]($url)" >> "$GITHUB_STEP_SUMMARY"
