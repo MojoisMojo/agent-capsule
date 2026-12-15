@@ -1,0 +1,18 @@
+# Releasing Capsule
+
+1. In the upstream repository, open **Actions → Start Capsule release → Run workflow** on `main`. Choose `patch` for fixes, `minor` for backward-compatible features or `major` for breaking changes. From `1.2.0`, these produce `1.2.1`, `1.3.0` and `2.0.0` respectively.
+2. Follow the draft workflow link in the run summary. Review the **Capsule vX.Y.Z** draft, its compatibility matrix, changes and assets. Click **Publish release** when ready.
+3. In **Publish Capsule to npm**, check the tag, channel and archive checksum in the review summary. Approve the `npm` deployment. Stable releases use `latest`. A prerelease suffix or the GitHub prerelease flag selects `next`.
+
+The [version workflow](../.github/workflows/version.yml) updates the package, badge and both README examples in a PR. It explicitly dispatches [Check Capsule](../.github/workflows/ci.yml) because a bot-created PR can leave the usual PR workflow waiting for approval. It squash-merges only its own checked commit and passes the merge SHA to [Prepare Capsule release](../.github/workflows/release.yml). Ordinary PRs keep their existing review process.
+
+## Repository setup
+
+- Enable **Allow GitHub Actions to create and approve pull requests** under **Settings → Actions → General** and allow squash merging under **Settings → General**. The workflow uses `GITHUB_TOKEN` and never approves a PR or bypasses branch rules. If a rule requires human review, complete it on the PR.
+- Keep required reviewers on the `npm` environment and configure the npm trusted publisher for `agentcapsule/agent-capsule`, `publish.yml` and the `npm` environment.
+
+## Retry the failed stage
+
+- If the PR is still open, resolve any failed checks or outstanding reviews. A manual merge needs a manual draft run.
+- If the version is already on `main`, check for an existing draft and verify the current commit. Run **Prepare Capsule release** on `main` with the optional commit field blank. The workflow expects the version tag to be unused. Starting a new bump here would increment the version again.
+- If the GitHub release is already public, run [Publish Capsule to npm](../.github/workflows/publish.yml) on the published tag and choose the channel. The same approval and archive checks apply.

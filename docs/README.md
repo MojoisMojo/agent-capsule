@@ -9,3 +9,4 @@
 | How do images travel between stores? | [Registry protocol v1](REGISTRY-PROTOCOL-V1.md) |
 | Which handoffs have been measured? | [Migration matrix](MIGRATION-MATRIX.md) |
 | How do I implement a new source or receiver? | [Adding a harness](ADDING-A-HARNESS.md) |
+| How do I prepare and publish a release? | [Release guide](RELEASING.md) |
