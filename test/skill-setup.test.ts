@@ -59,6 +59,36 @@ test('doctor checks the bytes of both Skills and both command aliases',()=>{
   }finally{f.close();}
 },15000);
 
+test('explicit Pi setup alone does not establish client presence',()=>{
+  const f=fixture();
+  try{
+    const state=join(f.env.HOME,'.pi','agent'),settings=join(state,'settings.json');
+    const pi=(report:ReturnType<typeof f.call>)=>report.harnesses.find((item:{name:string})=>item.name==='pi');
+    expect(f.call('setup','--pi').pi.status).toBe('installed');
+    const report=f.call('doctor');
+    expect(pi(report).installed).toBe(false);
+    expect(report.integrations.piExtension).toBe(true);
+    expect(f.call('setup').pi.status).toBe('skipped');
+    expect(f.call('setup','--pi').pi.status).toBe('already-installed');
+
+    const original=readFileSync(settings,'utf8'),{packages}=JSON.parse(original);
+    for(const config of [{packages,theme:'dark'},{packages:[...packages,'npm:other']},{packages:['npm:other']}]){
+      writeFileSync(settings,JSON.stringify(config));
+      expect(pi(f.call('doctor')).installed).toBe(true);
+    }
+    writeFileSync(settings,original);
+    mkdirSync(f.env.PATH);
+    symlinkSync(process.execPath,join(f.env.PATH,'pi'));
+    expect(pi(f.call('doctor')).installed).toBe(true);
+    rmSync(join(f.env.PATH,'pi'));
+    mkdirSync(join(state,'sessions'));
+    expect(pi(f.call('doctor')).installed).toBe(true);
+    rmSync(join(state,'sessions'),{recursive:true});
+    rmSync(join(state,'.capsule-extension.json'));
+    expect(pi(f.call('doctor')).installed).toBe(true);
+  }finally{f.close();}
+});
+
 test('Pi setup respects explicit extension filters on local and npm Capsule entries',()=>{
   const f=fixture();
   try{

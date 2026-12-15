@@ -2,6 +2,7 @@ import {accessSync, constants, readdirSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {delimiter, join} from 'node:path';
 import {harnessCatalog,harnessHome} from './harnesses/catalog.ts';
+import {read} from './integration-files.ts';
 import type {Harness} from './types.ts';
 
 export function isExecutable(path:string){
@@ -14,12 +15,28 @@ export function executable(name:string):string|undefined {
   }
 }
 
-// Explicit skill installs and offline DSH imports can precede the client.
+// Only discount the single package written by --pi when our receipt matches.
+function capsuleOnlyPiSettings(state:string){
+  try{
+    const receipt=read(join(state,'.capsule-extension.json'));
+    if(!receipt)return false;
+    const {source}=JSON.parse(receipt);
+    const settings=JSON.parse(read(join(state,'settings.json'))??'{}');
+    return typeof source==='string'&&Object.keys(settings).length===1&&
+      Array.isArray(settings.packages)&&settings.packages.length===1&&settings.packages[0]===source;
+  }catch{return false;}
+}
+
+// Explicit integration installs and offline DSH imports can precede the client.
 function hasClientState(name:Harness,state:string){
   if(!statSync(state,{throwIfNoEntry:false})?.isDirectory())return false;
-  if(name!=='codex'&&name!=='claude'&&name!=='dsh')return true;
+  if(name!=='codex'&&name!=='claude'&&name!=='dsh'&&name!=='pi')return true;
   try{
     return readdirSync(state,{withFileTypes:true}).some(entry=>{
+      if(name==='pi'){
+        if(entry.name==='.capsule-extension.json')return false;
+        return entry.name!=='settings.json'||!capsuleOnlyPiSettings(state);
+      }
       if(!entry.isDirectory())return true;
       if(name==='dsh')return entry.name!=='capsule-imports';
       if(entry.name==='skills')return readdirSync(join(state,entry.name)).some(skill=>
