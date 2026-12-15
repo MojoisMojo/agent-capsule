@@ -1,5 +1,7 @@
 name: Publish Capsule to npm
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       channel:
@@ -20,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sha256: ${{ steps.archive.outputs.sha256 }}
+      channel: ${{ steps.archive.outputs.channel }}
     steps:
       - name: Require a release tag and configured npm reviewers
         shell: bash
@@ -39,10 +42,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          CHANNEL: ${{ inputs.channel }}
+          CHANNEL: ${{ inputs.channel || 'next' }}
         shell: bash
         run: |
-          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = false
+          release=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease)
+          jq -e '.isDraft == false' <<< "$release" >/dev/null
+          if [[ "$GITHUB_REF_NAME" == *-* ]] || jq -e '.isPrerelease' <<< "$release" >/dev/null; then
+            if [[ "$CHANNEL" == latest ]]; then
+              echo "::error::Prereleases must use next."
+              exit 1
+            fi
+            CHANNEL=next
+          elif [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            CHANNEL=latest
+          fi
           file="agent-capsule-${GITHUB_REF_NAME#v}.tgz"
           gh release download "$GITHUB_REF_NAME" --pattern "$file" --pattern SHA256SUMS
           checksum=$(sha256sum "$file")
@@ -56,9 +69,9 @@ jobs:
             assert.equal(pkg.gitHead, env.GITHUB_SHA);
             assert.equal(pkg.repository.url, "git+" + env.GITHUB_SERVER_URL + "/" + env.GITHUB_REPOSITORY + ".git");
             assert(["next", "latest"].includes(env.CHANNEL));
-            assert(env.CHANNEL !== "latest" || !pkg.version.includes("-"), "Prereleases must use next");
           '
           echo "sha256=${checksum%% *}" >> "$GITHUB_OUTPUT"
+          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
           echo "Publish to npm ($CHANNEL) after approval of \`$checksum\`" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
@@ -83,5 +96,5 @@ jobs:
           echo "$SHA256  $file" | sha256sum -c -
       - name: Publish via npm trusted publishing
         env:
-          CHANNEL: ${{ inputs.channel }}
+          CHANNEL: ${{ needs.review.outputs.channel }}
         run: npm publish "./agent-capsule-${GITHUB_REF_NAME#v}.tgz" --ignore-scripts --provenance --access public --tag "$CHANNEL"
