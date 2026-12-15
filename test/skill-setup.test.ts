@@ -1,5 +1,6 @@
 import {expect,test} from 'bun:test';
 import {harnessCatalog,registeredHarnesses} from '../src/harnesses/catalog.ts';
+import {dshIntegration} from '../src/harnesses/dsh/integration.ts';
 import {hostIntegrations} from '../src/harnesses/install-registry.ts';
 import {spawn,spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
@@ -90,6 +91,7 @@ test('one-prompt setup preserves user settings, reports effective integrations a
       return JSON.parse(result.stdout);
     };
     mkdirSync(profile,{recursive:true});mkdirSync(pi,{recursive:true});
+    for(const dir of [f.env.CODEX_HOME,f.env.CLAUDE_CONFIG_DIR])mkdirSync(join(dir,'sessions'),{recursive:true});
     writeFileSync(join(pi,'settings.json'),JSON.stringify({theme:'dark',packages:[{source:'npm:other',skills:[]}]}));
     const manifest=join(profile,'package.json'),patch=join(profile,'cordis.patch.yml');
     writeFileSync(manifest,JSON.stringify({name:'custom',dsh:{profile:{bundles:['existing-bundle']}},dependencies:{other:'2.0.1'}}));
@@ -102,24 +104,24 @@ test('one-prompt setup preserves user settings, reports effective integrations a
     expect(call('setup','--dsh-desktop').dshDesktop.status).toBe('locked');
     rmSync(join(profile,'.plugin-manager/run.json'));rmSync(join(pi,'settings.json.lock'),{recursive:true});
     const installed=call('setup');
-    expect(installed.dshDesktop).toEqual({status:'installed',restartRequired:true});
+    expect(installed.dshDesktop.status).toBe('skipped');
     expect(installed.pi).toEqual({status:'installed',restartRequired:true});
-    expect(JSON.parse(readFileSync(manifest,'utf8'))).toMatchObject({name:'custom',dependencies:{other:'2.0.1'},dsh:{profile:{bundles:['existing-bundle','agent-capsule']}}});
-    expect(readFileSync(patch,'utf8')).toContain('# personal configuration');
+    expect(JSON.parse(readFileSync(manifest,'utf8'))).toMatchObject({name:'custom',dependencies:{other:'2.0.1'},dsh:{profile:{bundles:['existing-bundle']}}});
+    expect(readFileSync(patch,'utf8')).toBe('# personal configuration\n- id: agent-capsule\n  disabled: true\n');
     const settings=JSON.parse(readFileSync(join(pi,'settings.json'),'utf8'));
     expect(settings.theme).toBe('dark');expect(settings.packages[0]).toEqual({source:'npm:other',skills:[]});
     const again=call('setup');
-    expect(again.dshDesktop).toEqual({status:'already-installed',restartRequired:false});
+    expect(again.dshDesktop.status).toBe('skipped');
     expect(again.pi.status).toBe('already-installed');expect(call('setup','--skills').pi.status).toBe('skipped');
     const doctor=call('doctor');
-    expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:true,piExtension:true,dshProfile:'desktop',dshPlugin:true});
+    expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:false,dshWebPlugin:false,piExtension:true,dshProfile:'desktop',dshPlugin:false});
     expect(doctor.harnesses.filter((h:{name:string})=>h.name!=='antigravity').every((h:{installed:boolean})=>h.installed)).toBe(true);
     expect(doctor.harnesses.find((h:{name:string})=>h.name==='antigravity').installed).toBe(false);
     expect(readFileSync(join(f.env.CODEX_HOME,'skills/cap/SKILL.md'),'utf8')).toContain('Use this installed launcher');
   }finally{f.close();}
 });
 
-test('a moved npm prefix rebinds owned host entries and leaves unrelated packages and Pi filters intact',()=>{
+test('a moved development checkout rebinds owned entries and leaves unrelated packages and Pi filters intact',()=>{
   const f=fixture();
   try{
     const pi=join(f.root,'pi'),dsh=join(f.root,'dsh'),profile=join(dsh,'profiles','desktop');
@@ -127,7 +129,8 @@ test('a moved npm prefix rebinds owned host entries and leaves unrelated package
     const invoke=(...args:string[])=>spawnSync(process.execPath,[cli,...args,'--json'],{cwd:f.root,env,encoding:'utf8'});
     const read=(p:string)=>JSON.parse(readFileSync(p,'utf8'));
     const put=(p:string,v:unknown)=>writeFileSync(p,JSON.stringify(v));
-    expect(invoke('setup','--dsh-desktop','--pi').status).toBe(0);
+    expect(dshIntegration.install(dsh,true).status).toBe('installed');
+    expect(invoke('setup','--pi').status).toBe(0);
     const manifest=join(profile,'package.json'),link=join(profile,'node_modules/agent-capsule');
     const state=join(pi,'settings.json'),receipt=join(pi,'.capsule-extension.json');
     const original=read(state).packages[0];
@@ -138,16 +141,16 @@ test('a moved npm prefix rebinds owned host entries and leaves unrelated package
     put(state,{packages:[{source:former,skills:[]},'../a-different-package']});
     const unavailable=JSON.parse(invoke('doctor').stdout).integrations;
     expect(unavailable.dshDesktopPlugin).toBe(false);expect(unavailable.piExtension).toBe(false);
-    const moved=invoke('setup','--dsh-desktop','--pi');
+    expect(dshIntegration.install(dsh,true).status).toBe('installed');
+    const moved=invoke('setup','--pi');
     expect(moved.status,moved.stderr).toBe(0);
-    expect(JSON.parse(moved.stdout)).toMatchObject({dshDesktop:{status:'installed'},pi:{status:'installed'}});
+    expect(JSON.parse(moved.stdout)).toMatchObject({pi:{status:'installed'}});
     expect(read(manifest).dependencies['agent-capsule']).toBe('link:'+original);
     expect(read(state).packages).toEqual([{source:original,skills:[]},'../a-different-package']);
     const ready=JSON.parse(invoke('doctor').stdout).integrations;
     expect(ready.dshDesktopPlugin).toBe(true);expect(ready.piExtension).toBe(true);
     rmSync(link);symlinkSync(join(f.root,'different-broken-link'),link);
-    const conflict=invoke('setup','--dsh-desktop');expect(conflict.status).toBe(1);
-    expect(conflict.stderr).toContain('Repair or remove it in the DSH plugin manager');
+    expect(()=>dshIntegration.install(dsh,true)).toThrow('Repair or remove it in the DSH plugin manager');
   }finally{f.close();}
 });
 

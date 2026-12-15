@@ -173,7 +173,8 @@ try {
   };
   if(command==='setup'){
     if(argument)throw new Error('Usage: cap setup');
-    const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,dshDesktop:!!values['dsh-desktop'],pi:!!values.pi,dshProfile:requestedDshProfile});
+    const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,
+      dshProfile:values['dsh-desktop']?'desktop':requestedDshProfile});
     console.log(values.json?JSON.stringify(setup):setupText(setup));
     process.exit(0);
   }

@@ -7,8 +7,8 @@ export const name='agent-capsule';
 export const packageRoot=realpathSync(fileURLToPath(new URL('..',import.meta.url)));
 type Status='installed'|'already-installed'|'skipped'|'locked';
 export type Registration={status:Status;restartRequired:boolean;reason?:string};
-export function registration(status:Status,reason?:string):Registration{
-  return {status,restartRequired:status==='installed',...(reason?{reason}:{})};
+export function registration(status:Status,reason?:string,restartRequired=status==='installed'):Registration{
+  return {status,restartRequired,...(reason?{reason}:{})};
 }
 export function read(path:string):string|undefined{
   const info=lstatSync(path,{throwIfNoEntry:false});

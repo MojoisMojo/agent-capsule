@@ -8,6 +8,7 @@ import {harnessCatalog,registeredHarnesses,type Harness} from './harnesses/catal
 import {hostIntegrations} from './harnesses/install-registry.ts';
 import type {SkillFile,HostIntegration} from './harnesses/integration-types.ts';
 import {setupCapsuleSkills} from './skill-setup.ts';
+import {detectDshProfiles} from './harnesses/dsh/integration.ts';
 import {dshLiveProfiles,type DshProfile} from './dsh-inbox.ts';
 export {dshDesktopRunning} from './harnesses/dsh/profile-lock.ts';
 
@@ -20,14 +21,14 @@ export function setupCapsule(options:SetupOptions={}){
   const command=launcher();
   const userHome=process.env.HOME || homedir();
   const defaults=!options.dshProfile && registeredHarnesses.every(id=>!options[hostIntegrations[id].option]);
-  const dshLocation=hostLocation('dsh');
-  const wantsDsh=options.dshDesktop || options.dshProfile || defaults && dshLocation.detected;
-  const dshProfile=wantsDsh ? options.dshProfile ?? (options.dshDesktop?'desktop':dshLiveProfiles(dshLocation.state)[0] ??
-    (dshLocation.app?'desktop':dshLocation.binary?'web':'desktop')) : undefined;
+  const dshHome=hostLocation('dsh').state;
+  const detectedDsh=detectDshProfiles(dshHome);
+  const desktop=options.dshDesktop||options.dshProfile==='desktop'||defaults&&detectedDsh.desktop;
+  const web=options.dshProfile==='web'||defaults&&detectedDsh.web;
   const configurations=registeredHarnesses.map(id=>{
     const integration=hostIntegrations[id];
     const {detected,state}=hostLocation(id);
-    const selected=id==='dsh' && !!options.dshProfile || options[integration.option] || defaults && (integration.defaultMode==='always' || detected);
+    const selected=options[integration.option] || defaults && (integration.defaultMode==='always' || detected);
     const files=selected && integration.kind==='skill' ? integration.files({userHome,state,launcher:command}):[];
     return {id,integration,state,selected,files};
   });
@@ -35,27 +36,37 @@ export function setupCapsule(options:SetupOptions={}){
   // claims the launcher and every selected Skill/alias across host homes.
   const files=configurations.flatMap(c=>c.files);
   const skills=files.length ? setupCapsuleSkills(files):{command,installed:[] as string[],existing:[] as string[]};
+  const dshDesktop=desktop?hostIntegrations.dsh.install(dshHome,!!options.developmentCheckout,'desktop',detectedDsh):registration('skipped');
+  const dshWeb=web?hostIntegrations.dsh.install(dshHome,!!options.developmentCheckout,'web',detectedDsh):registration('skipped');
+  // Older clients read one profile and its matching hosts.dsh receipt.
+  const dshProfile:DshProfile|undefined=web&&(!desktop||dshDesktop.status==='skipped')?'web':desktop?'desktop':undefined;
   const hosts={} as Record<Harness,Registration>;
   for(const {id,integration,state,selected,files} of configurations){
+    if(id==='dsh'){hosts.dsh=dshProfile==='web'?dshWeb:dshDesktop;continue;}
     if(!selected){hosts[id]=registration('skipped');continue;}
-    hosts[id]=id==='dsh'?hostIntegrations.dsh.install(state,!!options.developmentCheckout,dshProfile):integration.kind==='plugin'
+    hosts[id]=integration.kind==='plugin'
       ? integration.install(state,!!options.developmentCheckout)
       : registration(files.some(file=>skills.installed.includes(skillFilePath(file)))?'installed':'already-installed');
   }
   // Keep the original named receipts for callers of the v1 CLI.
-  return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop:hosts.dsh,pi:hosts.pi,dshProfile};
+  return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop,dshWeb,pi:hosts.pi,dshProfile};
 }
 
 export function setupText(result:ReturnType<typeof setupCapsule>){
   const lines:string[]=[];
   for(const id of registeredHarnesses){
-    const item=result.hosts[id];
-    if(item.status==='skipped' && !item.reason)continue;
-    const config=hostIntegrations[id];
-    const hint=item.reason ?? (id==='dsh' && result.dshProfile==='web' && item.restartRequired?'Start dsh --profile web to load /cap.':config.kind==='skill'||item.restartRequired ? config.setupHint:'');
-    lines.push([harnessCatalog[id].displayName+' — '+item.status+'.',hint].filter(Boolean).join(' '));
+    const config=hostIntegrations[id],name=harnessCatalog[id].displayName;
+    const report=(label:string,item:Registration)=>{
+      if(item.status==='skipped' && !item.reason)return;
+      const hint=item.reason ?? (config.kind==='skill'||item.restartRequired?config.setupHint:'');
+      lines.push([label+' — '+item.status+'.',hint].filter(Boolean).join(' '));
+    };
+    if(id==='dsh'){
+      report(name+' Desktop',result.dshDesktop);
+      report(name+' Web',result.dshWeb);
+    }else report(name,result.hosts[id]);
   }
-  return lines.join('\n').trim();
+  return lines.join('\n')||'No supported clients detected.';
 }
 export function integrationStatus(){
   const path=launcher(),userHome=process.env.HOME || homedir();
@@ -74,7 +85,8 @@ export function integrationStatus(){
     });
   }
   const dshHome=hostLocation('dsh').state;
-  let profile:DshProfile|undefined;
-  const dshPlugin=safe(()=>{profile=dshLiveProfiles(dshHome)[0]??'desktop';return hostIntegrations.dsh.healthy(dshHome,profile);});
-  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,dshProfile:profile,dshPlugin};
+  const dshWebPlugin=safe(()=>hostIntegrations.dsh.healthy(dshHome,'web'));
+  const profile=dshLiveProfiles(dshHome)[0]??(!statuses.dshDesktopPlugin&&dshWebPlugin?'web':'desktop');
+  const dshPlugin=profile==='web'?dshWebPlugin:statuses.dshDesktopPlugin;
+  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,dshWebPlugin,dshProfile:profile,dshPlugin};
 }

@@ -82,10 +82,10 @@ const jsonOption: [string, string] = ['--json', 'Print machine-readable JSON'];
 const helpSpecs: Record<string, CommandHelp> = {
   setup: {
     summary: 'Configure installed coding agents and report readiness.',
-    usage: ['cap setup [--skills] [--dsh-desktop] [--pi] [--antigravity] [--json]'],
+    usage: ['cap setup [--skills] [--dsh-desktop | --dsh-profile desktop|web] [--pi] [--antigravity] [--json]'],
     options: [
       ['--skills', 'Install Skill files without changing plugin registrations'],
-      ['--dsh-desktop', 'Install the DeepSeek Harness Desktop plugin'],
+      ['--dsh-desktop', 'Use the bundled CLI after initializing and quitting DSH Desktop'],
       ['--dsh-profile desktop|web', 'Select the DeepSeek Harness profile to configure'],
       ['--pi', 'Install the Pi extension'],
       ['--antigravity', 'Install the Antigravity /cap skill'],
@@ -93,7 +93,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     ],
     environment: [['CAPSULE_HOME', 'Image library and recent-list location (default ~/.capsule)']],
     examples: ['cap setup', 'cap setup --skills --json'],
-    notes: ['With no integration flags, every detected client is configured and restart hints are printed.'],
+    notes: ['With no flags, setup checks detected clients, including DSH Desktop and Web independently.'],
   },
   sessions: {
     summary: 'List active sessions in this workspace or across workspaces.',

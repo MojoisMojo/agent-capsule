@@ -4,10 +4,13 @@ import {delimiter, join} from 'node:path';
 import {harnessCatalog,harnessHome} from './harnesses/catalog.ts';
 import type {Harness} from './types.ts';
 
+export function isExecutable(path:string){
+  try{accessSync(path,constants.X_OK);return statSync(path).isFile();}catch{return false;}
+}
 export function executable(name:string):string|undefined {
   for(const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)){
     const file=join(dir,name);
-    try{accessSync(file,constants.X_OK);if(statSync(file).isFile())return file;}catch{/* Try the next entry. */}
+    if(isExecutable(file))return file;
   }
 }
 

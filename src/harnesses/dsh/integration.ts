@@ -3,9 +3,9 @@
 import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,readlinkSync,realpathSync,renameSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {executable} from '../../host-locations.ts';
-import {dshProfile,type DshProfile} from '../../dsh-inbox.ts';
-import {dirname,join,resolve} from 'node:path';
+import {executable,hostLocation,isExecutable} from '../../host-locations.ts';
+import {dshLiveProfiles,dshProfile,type DshProfile} from '../../dsh-inbox.ts';
+import {dirname,join,resolve,sep} from 'node:path';
 import {isSeq,parseDocument} from 'yaml';
 import {json,name,object,packageRoot,read,registration,writeAtomic,type Registration} from '../../integration-files.ts';
 import type {PluginIntegration} from '../integration-types.ts';
@@ -56,7 +56,8 @@ function replaceDirectoryLink(path:string,target:string){
     renameSync(staged,path);
   }finally{rmSync(staged,{force:true});}
 }
-function registerDesktop(home:string,development:boolean):Registration{
+// Only dev:install owns a source link and can bootstrap a local test profile.
+function linkDevelopmentCheckout(home:string):Registration{
   const profile=join(home,'profiles','desktop'),lock=join(profile,'lock');
   mkdirSync(profile,{recursive:true,mode:0o700});
   let fd:number;
@@ -67,7 +68,7 @@ function registerDesktop(home:string,development:boolean):Registration{
     // Only DSH owns stale profile-lock recovery. Two independent unlink/wx
     // takeovers can otherwise remove each other's freshly acquired PID lock.
     const active=dshDesktopRunning(home);
-    if(development && active && !livePackageRun(profile)){
+    if(active && !livePackageRun(profile)){
       const {bundles,deps}=dshManifest(profile),link=join(profile,'node_modules',name);
       const patch=read(join(profile,'cordis.patch.yml')) ?? '[]\n';
       if(deps[name]==='link:'+packageRoot && bundles.includes(name) && existsSync(link)
@@ -88,9 +89,9 @@ function registerDesktop(home:string,development:boolean):Registration{
     const declared=deps[name];
     const managed=previousLink!==undefined && typeof declared==='string' && declared.startsWith('link:')
       && resolve(modules,previousLink)===resolve(profile,declared.slice(5));
-    const npmInstall=development && !!linked && installedPackage(link) && (previousLink===undefined || resolve(modules,previousLink)!==packageRoot);
+    const npmInstall=!!linked && installedPackage(link) && (previousLink===undefined || resolve(modules,previousLink)!==packageRoot);
     const rebind=(managed && resolve(modules,previousLink!)!==packageRoot) || npmInstall;
-    const pin=development && declared!=='link:'+packageRoot;
+    const pin=declared!=='link:'+packageRoot;
     if(linked && !installedPackage(link) && !(rebind && !existsSync(link)))
       throw new Error('DSH profile contains an unrelated or incomplete package at '+link+'. Repair or remove it in the DSH plugin manager, then retry.');
     const selected=bundles.includes(name);
@@ -132,32 +133,64 @@ function healthyProfile(home:string,profileName:DshProfile){
   const patch=read(join(profile,'cordis.patch.yml')) ?? '[]\n';
   return manifest.bundles.includes(name) && installedPackage(join(profile,'node_modules',name)) && patch===ensureEnabled(patch);
 }
-function registerWeb(home:string):Registration{
-  const profile=join(home,'profiles','web'),link=join(profile,'node_modules',name);
-  const previous=dshManifest(profile,'web');
-  if(healthyProfile(home,'web')&&previous.deps[name]==='link:'+packageRoot&&realpathSync(link)===packageRoot)
-    return registration('already-installed');
-  const binary=executable('dsh');
-  if(!binary)return registration('skipped','Install the official DSH CLI before configuring its web profile.');
-  if(!executable('pnpm'))return registration('skipped','DSH web setup requires pnpm. Run npm install -g pnpm, then rerun cap setup --dsh-profile web.');
-  // The official manager initializes the shipped web template and coordinates
-  // package.json.lock, pnpm, bundle selection and linked-package peer resolution.
+// Desktop's Manage dsh Command registers a symlink to its bundled launcher.
+// An npm dsh (even with the same version) rejects the reserved desktop profile.
+function desktopLauncher(file?:string){
+  if(!file||!isExecutable(file))return;
+  const path=realpathSync(file);
+  if(path.toLowerCase().endsWith(sep+join('resources','runtime','cli','bin','dsh')))return path;
+}
+export function detectDshProfiles(home:string){
+  const {app,binary}=hostLocation('dsh');
+  const registered=desktopLauncher(binary);
+  const bundled=registered??desktopLauncher(app&&join(app,'Contents','Resources','runtime','cli','bin','dsh'));
+  const live=dshLiveProfiles(home);
+  const desktop=!!(app||bundled||live.includes('desktop')||existsSync(join(home,'profiles','desktop')));
+  const web=!!(binary&&!registered||live.includes('web')||existsSync(join(home,'profiles','web')));
+  return {desktop,web,bundled,webCli:registered??binary??bundled};
+}
+
+const inApp='Use Plugins → Add Plugin in DSH Desktop to install and enable agent-capsule.';
+function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeof detectDshProfiles>):Registration{
+  const dir=join(home,'profiles',profile);
+  const desktop=profile==='desktop';
+  const binary=desktop?targets.bundled:targets.webCli;
+  if(desktop&&!lstatSync(join(dir,'package.json'),{throwIfNoEntry:false})?.isFile())
+    return registration('skipped','Open DSH Desktop once to initialize it. '+inApp);
+  if(healthyProfile(home,profile))return registration('already-installed');
+  if(desktop){
+    if(lstatSync(join(dir,'lock'),{throwIfNoEntry:false})||dshLiveProfiles(home).includes('desktop')||livePackageRun(dir))
+      return registration('locked','Quit DSH Desktop fully and retry cap setup --dsh-desktop. '+inApp);
+    if(!binary)return registration('skipped','Desktop’s bundled dsh command was not found. '+inApp);
+  }else{
+    if(!binary)return registration('skipped','Install the official DSH CLI or add agent-capsule in DSH Web via Plugins → Add Plugin.');
+    if(binary!==targets.bundled&&!executable('pnpm'))
+      return registration('skipped','DSH Web setup requires pnpm. Run npm install -g pnpm, then rerun cap setup --dsh-profile web.');
+  }
+  // Desktop ships its own package manager. Keep the existing Web link to the
+  // CLI package. Both profiles delegate all profile writes to DSH.
   try{
-    execFileSync(binary,['plugin','--profile','web','add','link:'+packageRoot],{
+    execFileSync(binary,['plugin','--profile',profile,'add',desktop?name:'link:'+packageRoot],{
       env:{...process.env,DSH_HOME:resolve(home)},stdio:['ignore','pipe','pipe'],timeout:120000,maxBuffer:2*1024**2,
     });
   }catch{
-    throw new Error('Official DSH web profile installation failed. Run dsh plugin --profile web add agent-capsule to inspect its local diagnostics.');
+    return registration('skipped',desktop?'Desktop plugin installation failed. '+inApp:
+      'Web plugin installation failed. Run dsh plugin --profile web add agent-capsule to inspect its diagnostics.');
   }
-  if(!healthyProfile(home,'web'))
-    return registration('skipped','Capsule is not enabled in the DSH web profile. Enable it in Plugins, then rerun setup.');
-  return registration('installed');
+  if(!healthyProfile(home,profile))
+    return registration('skipped','Capsule is not enabled in the DSH '+profile+' profile. Check agent-capsule in Plugins.');
+  if(desktop)return registration('installed');
+  return registration('installed','Running DSH Web instances hot-load /cap within a few seconds. Otherwise start dsh web.',false);
 }
+
 export const dshIntegration={
-  setupHint:'Restart the selected DSH profile to load /cap.',
+  setupHint:'Reopen DSH Desktop to load /cap.',
   kind:'plugin',option:'dshDesktop',healthField:'dshDesktopPlugin',defaultMode:'detected',
-  install(home:string,development:boolean,profile:DshProfile='desktop'){
-    return dshProfile(profile)==='web'?registerWeb(home):registerDesktop(home,development);
+  install(home:string,development:boolean,profile:DshProfile='desktop',targets=detectDshProfiles(home)){
+    dshProfile(profile);
+    if(development&&profile==='desktop')return linkDevelopmentCheckout(home);
+    try{return registerProfile(home,profile,targets);}
+    catch{return registration('skipped','Check the DSH '+profile+' profile and enable agent-capsule in Plugins.');}
   },
   healthy(state:string,profile:DshProfile='desktop'){return healthyProfile(state,profile);},
 } as const satisfies PluginIntegration;

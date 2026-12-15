@@ -1,6 +1,6 @@
 import {afterEach,expect,test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {dshLiveProfiles,dshReceiptPath,importReceipt,selectDshProfile,submitDshImport,watchDshImports,type DshImportExclusive,type DshProfile} from '../src/dsh-inbox.ts';
@@ -130,7 +130,10 @@ writeFileSync(join(profile,'cordis.patch.yml'),'[]\\n');
   writeFileSync(join(bin,'dsh'),script.replace('#!/usr/bin/env bun','#!'+process.execPath),{mode:0o755});
   try{
     process.env.PATH=bin;
-    expect(dshIntegration.install(f.home,false,'web').status).toBe('installed');
+    listener(f.home,'web');
+    const result=dshIntegration.install(f.home,false,'web');
+    expect(result).toMatchObject({status:'installed',restartRequired:false});
+    expect(result.reason).toContain('few seconds');
     expect(dshIntegration.healthy(f.home,'web')).toBe(true);expect(existsSync(join(f.home,'capsule-imports','receiver.json'))).toBe(false);
     expect(existsSync(join(f.home,'profiles','desktop'))).toBe(false);
     expect(dshIntegration.install(f.home,false,'web').status).toBe('already-installed');
@@ -178,6 +181,7 @@ function cliFixture(){
 import {mkdirSync,writeFileSync,symlinkSync} from 'node:fs';
 import {join} from 'node:path';
 const args=process.argv.slice(2);
+if(args.includes('desktop'))writeFileSync(join(process.env.DSH_HOME,'wrong-cli'),'desktop');
 if(args.slice(0,4).join(' ')!=='plugin --profile web add'||!args[4]?.startsWith('link:'))process.exit(2);
 const profile=join(process.env.DSH_HOME,'profiles','web');
 mkdirSync(join(profile,'node_modules'),{recursive:true});
@@ -204,8 +208,97 @@ writeFileSync(join(process.env.DSH_HOME,'manager-invocation.json'),JSON.stringif
     const [status,stdout,stderr]=await Promise.all([child.exited,new Response(child.stdout).text(),new Response(child.stderr).text()]);
     expect(status,stderr).toBe(0);return JSON.parse(stdout);
   };
-  return {...f,env,run,json,liveJson};
+  return {...f,env,run,json,liveJson,node,bin};
 }
+
+function desktopFixture(f:ReturnType<typeof cliFixture>){
+  const profile=join(f.home,'profiles','desktop'),manifest=join(profile,'package.json');
+  mkdirSync(profile,{recursive:true});
+  writeFileSync(manifest,JSON.stringify({dsh:{profile:{bundles:['existing']}}}));
+  return {profile,manifest};
+}
+
+function registerBundledCli(f:ReturnType<typeof cliFixture>){
+  const dir=join(f.root,'DeepSeek Harness.app','Contents','Resources','runtime','cli','bin');
+  const launcher=join(dir,'dsh');
+  mkdirSync(dir,{recursive:true});
+  writeFileSync(launcher,`#!${f.node}
+import {readFileSync,writeFileSync,mkdirSync,symlinkSync} from 'node:fs';
+import {join} from 'node:path';
+const args=process.argv.slice(2),home=process.env.DSH_HOME;
+writeFileSync(join(home,'desktop-invocation.json'),JSON.stringify(args));
+if(args.join(' ')!=='plugin --profile desktop add agent-capsule')process.exit(2);
+const profile=join(home,'profiles','desktop'),file=join(profile,'package.json');
+const manifest=JSON.parse(readFileSync(file,'utf8'));
+manifest.dsh.profile.bundles.push('agent-capsule');
+mkdirSync(join(profile,'node_modules'),{recursive:true});
+symlinkSync(${JSON.stringify(resolve(import.meta.dir,'..'))},join(profile,'node_modules','agent-capsule'),'dir');
+writeFileSync(file,JSON.stringify(manifest));
+`,{mode:0o755});
+  rmSync(join(f.bin,'dsh'));symlinkSync(launcher,join(f.bin,'dsh'));
+  rmSync(join(f.bin,'pnpm'));
+}
+
+test('explicit Desktop setup never creates a missing DSH home',()=>{
+  const f=cliFixture();
+  rmSync(f.home,{recursive:true});rmSync(join(f.bin,'dsh'));
+  const result=f.json('setup','--dsh-desktop');
+  expect(result.dshDesktop.status).toBe('skipped');
+  expect(result.dshDesktop.reason).toContain('Desktop');
+  expect(existsSync(f.home)).toBe(false);
+});
+
+test('an npm CLI configures Web independently and never takes over an initialized Desktop',()=>{
+  const f=cliFixture(),{profile,manifest}=desktopFixture(f),original=readFileSync(manifest,'utf8');
+  const patch=join(profile,'cordis.patch.yml');
+  writeFileSync(patch,'# personal configuration\n');
+  const result=f.json('setup');
+  expect(result.dshDesktop.status).toBe('skipped');
+  expect(result.dshDesktop.reason).toContain('Plugins');
+  expect(result.dshWeb).toMatchObject({status:'installed',restartRequired:false});
+  expect(readFileSync(manifest,'utf8')).toBe(original);
+  expect(existsSync(join(f.home,'wrong-cli'))).toBe(false);
+  expect(readFileSync(patch,'utf8')).toBe('# personal configuration\n');
+  expect(existsSync(join(profile,'node_modules'))).toBe(false);
+  expect(f.json('doctor').integrations).toMatchObject({dshDesktopPlugin:false,dshWebPlugin:true});
+  const output=f.run('setup').stdout;
+  expect(output).toContain('DeepSeek Harness Desktop');
+  expect(output).toContain('DeepSeek Harness Web');
+});
+
+test('the registered Desktop CLI requires initialization, an unlocked profile and no listener',()=>{
+  const f=cliFixture(),called=join(f.home,'desktop-invocation.json');
+  registerBundledCli(f);
+  expect(f.json('setup').dshDesktop.status).toBe('skipped');
+  expect(readdirSync(f.home)).toEqual([]);
+  const {profile,manifest}=desktopFixture(f),lock=join(profile,'lock');
+  const original=readFileSync(manifest,'utf8');
+  writeFileSync(lock,'stale');
+  expect(f.json('setup','--dsh-desktop').dshDesktop.status).toBe('locked');
+  expect(readFileSync(lock,'utf8')).toBe('stale');rmSync(lock);
+  const stop=listener(f.home,'desktop');
+  expect(f.json('setup','--dsh-profile','desktop').dshDesktop.status).toBe('locked');
+  stop();
+  expect(readFileSync(manifest,'utf8')).toBe(original);expect(existsSync(called)).toBe(false);
+  const installed=f.json('setup');
+  expect(installed.dshDesktop.status).toBe('installed');
+  expect(installed.dshWeb.status).toBe('skipped');
+  expect(JSON.parse(readFileSync(called,'utf8'))).toEqual(['plugin','--profile','desktop','add','agent-capsule']);
+  expect(f.json('setup','--dsh-desktop').dshDesktop.status).toBe('already-installed');
+  expect(f.json('doctor').integrations).toMatchObject({dshDesktopPlugin:true,dshWebPlugin:false});
+  expect(existsSync(join(f.home,'profiles','web'))).toBe(false);
+},15000);
+
+test('both installed DSH profiles keep independent setup and doctor receipts',()=>{
+  const f=cliFixture();
+  f.json('setup','--dsh-profile','web');
+  desktopFixture(f);registerBundledCli(f);
+  const both=f.json('setup');
+  expect(both.dshDesktop.status).toBe('installed');
+  expect(both.dshWeb.status).toBe('already-installed');
+  expect(f.json('doctor').integrations).toMatchObject({dshDesktopPlugin:true,dshWebPlugin:true});
+  expect(f.json('setup','--dsh-profile','web').dshDesktop.status).toBe('skipped');
+});
 
 test('the shipped Node CLI configures web through setup --dsh-profile without persisting a receiver',()=>{
   const f=cliFixture(),result=f.json('setup','--dsh-profile','web');

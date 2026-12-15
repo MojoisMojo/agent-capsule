@@ -10,6 +10,7 @@ import {chmodSync,existsSync,mkdirSync,readFileSync,readdirSync,symlinkSync,writ
 import {join,resolve,dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {Store} from '../src/store.ts';
+import {setupCapsule} from '../src/host-setup.ts';
 import type {TreeNode} from '../src/types.ts';
 import {dshReceiptPath,submitDshImport} from '../src/dsh-inbox.ts';
 import {createNativeRuntime} from '../benchmark/native-coding/runtime.ts';
@@ -47,13 +48,8 @@ const rows=[codexRecord('session_meta',{id:codexId('desktop'),cwd:project,timest
   codexRecord('response_item',{type:'message',role:'assistant',content:[{type:'output_text',text:'The introduction is ready.'}]}),
   codexRecord('event_msg',{type:'task_complete'})];
 writeFileSync(join(logs,'rollout-paper.jsonl'),rows.map(v=>JSON.stringify(v)+'\n').join(''));
-// Install through the same user entry point as an Electron-only system.
-mkdirSync(dh,{recursive:true});mkdirSync(process.env.PI_CODING_AGENT_DIR,{recursive:true});
-const desktopSetup=spawnSync(process.execPath,[resolve(import.meta.dir,'../lib/cli.js'),'setup','--json'],{
-  env:{...process.env,PATH:join(root,'empty-PATH')},encoding:'utf8',
-});
-assert.equal(desktopSetup.status,0,desktopSetup.stderr);
-const installation=JSON.parse(desktopSetup.stdout);
+// Load the current checkout in this synthetic native profile.
+const installation=setupCapsule({dshDesktop:true,skills:true,pi:true,developmentCheckout:true});
 assert.equal(installation.dshDesktop.status,'installed');assert.equal(installation.pi.status,'installed');
 const boot=await source('packages/boot/app-boot/src/profile.ts');
 const loadedProfile=boot.loadProfile('dsh','desktop',join(runtime,'apps/cli/package.json'),dh);
