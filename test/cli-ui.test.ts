@@ -1,7 +1,7 @@
 import {auditText,transferText,gcText} from '../src/cli-render.ts';
 import {expect,test} from 'bun:test';
 import {stripVTControlCharacters as plain} from 'node:util';
-import {clip,width} from '../src/cli-ui.ts';
+import {clip,displayText,width} from '../src/cli-ui.ts';
 import {renderMainHelp,commandHelp} from '../src/cli-help.ts';
 import {sessionsText} from '../src/cli-sessions.ts';
 import {imagesText} from '../src/cli-images.ts';
@@ -12,7 +12,9 @@ function fits(text:string,columns:number){
 }
 
 test('clip keeps complete graphemes and accounts for the ellipsis',()=>{
-  for(const glyph of ['中','📦','👩‍💻','a\u0301','🇨🇦']){
+  expect(displayText('a\u200Db\u202Ec')).toBe('a b c');
+  for(const glyph of ['中','📦','👩‍💻','👩🏽‍💻','🏳️‍🌈','👨‍👩‍👦','a\u0301','🇨🇦']){
+    expect(displayText(glyph)).toBe(glyph);
     const budget=width(glyph)+1;
     expect(clip(glyph+'123',budget)).toBe(glyph+'…');
     expect(clip(glyph+'123',budget-1)).toBe('…');
