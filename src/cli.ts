@@ -174,7 +174,10 @@ try {
       values.pick||values['strict-single']||values.session||values.view||values.leaf||values.from))
     throw new Error('--allow-active-caller-turn requires capture of the current caller');
   const project = () => {
-    const found = resolveWorkspace(optional('workspace'));
+    // A Codex thread may be rooted in a subdirectory of a larger checkout.
+    // Do not silently widen its capture to the enclosing repository.
+    const codexCaller=selfCapture&&(values.harness==='codex'||!values.harness&&!!process.env.CODEX_THREAD_ID);
+    const found = resolveWorkspace(optional('workspace')??(codexCaller?'.':undefined));
     if (found.ascended && !values.json) console.error('Using project root ' + found.workspace);
     return found.workspace;
   };

@@ -90,10 +90,17 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
       const text=rows(sid,command,prior).map(row=>JSON.stringify(row)+'\n').join('');
       writeFileSync(pathFor(sid),text);return text;
     }
+    // A marker in the parent must not expand the Codex caller's workspace.
+    if(host==='codex')writeFileSync(join(root,'package.json'),'{}');
     const original=put(id,cmd);put(sibling,cmd);
     const ok=run();expect(ok.status,ok.stderr).toBe(0);
     const saved=JSON.parse(ok.stdout),store=new Store(join(capsule,'store'));
     expect(saved.source.session).toBe(pathFor(id));
+    expect(saved.source.workspace).toBe(project);
+    if(host==='codex'){
+      const mismatch=run([...args,'--workspace',root]);
+      expect(JSON.parse(mismatch.stderr).code).toBe('CALLER_WORKSPACE');
+    }
     expect(readFileSync(pathFor(id),'utf8')).toBe(original);
     const restored=load(store,saved.image,join(root,'output'),host);
     const sealed=readFileSync(restored.session,'utf8');
