@@ -64,6 +64,30 @@ function codexPath(f: ReturnType<typeof fixture>, id: string) {
   return join(f.env.CODEX_HOME, 'sessions', '2025', '01', '01', 'rollout-' + id + '.jsonl');
 }
 
+test('Codex discovers and captures compressed rollouts through the newest checkpoint',async()=>{
+  const f=fixture(),rows:any[]=codexRows(f.project,'compressed',30);
+  const response=(payload:object)=>({type:'response_item',timestamp:iso(4),payload});
+  const current={type:'message',role:'user',content:[{type:'input_text',text:'Current summary'}]};
+  rows.splice(2,0,response({type:'function_call_output',call_id:'covered',output:'earlier'}),
+    {type:'compacted',timestamp:iso(5),payload:{message:'',window_number:1,resume_metadata:{},replacement_history:[current]}},
+    response({type:'web_search_call',status:'completed',action:{type:'search',queries:['one','two']}}));
+  const path=put(codexPath(f,'compressed')+'.zst',rows,true);
+  const discover=()=>discoverSessions(f.project,{...f,harness:'codex',includeSkipped:true});
+  const matches=await discover();
+  expect(matches).toHaveLength(1);
+  expect(matches[0]).toMatchObject({session:path,completedAtMs:30});
+  const capture=()=>captureSessionSpool('codex',undefined,path);
+  const spool=capture();
+  try{
+    expect(readFileSync(spool.nativePath,'utf8').trimEnd().split('\n').map(line=>JSON.parse(line))).toEqual(rows);
+    expect(JSON.parse(readFileSync(spool.messagesPath,'utf8')).content[0].text).toBe('Current summary');
+  }finally{rmSync(spool.directory,{recursive:true,force:true});}
+  appendFileSync(path,zstdCompressSync(Buffer.from('truncated')).subarray(0,6));
+  expect(()=>assertSessionUnchanged(matches[0])).toThrow();
+  expect((await discover()).some(row=>!row.skipped)).toBe(false);
+  expect(capture).toThrow();
+});
+
 test('latest closed native turn wins across all hosts, independent of mtime, with deterministic strict and filtered selection', async () => {
   const f = fixture();
   const pi = put(piPath(f, 'pi'), [piHeader(f.project, 'pi'), piUser('u', null), piAnswer('a', 'u', 10)]);

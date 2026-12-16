@@ -10,7 +10,7 @@
 
 ## 1. Storage layout and workspace indexing
 
-Both platforms use `${CODEX_HOME:-~/.codex}/sessions/YYYY/MM/DD/rollout-<timestamp>-<uuid>.jsonl`. A Desktop conversation can name a managed worktree as `cwd` and the primary checkout in `runtime_workspace_roots`. Capsule matches canonical paths against the project's Git worktree set. The native log is plain JSONL. Capture requires a stable, complete prefix. The app-server's paginated UI has a separate item index. Copying only its provider-facing log into a new profile can yield an empty chat window. [Desktop tests](../../test/codex-desktop.test.ts)
+Both platforms use `${CODEX_HOME:-~/.codex}/sessions/YYYY/MM/DD/rollout-<timestamp>-<uuid>.jsonl`. A Desktop conversation can name a managed worktree as `cwd` and the primary checkout in `runtime_workspace_roots`. Capsule matches canonical paths against the project's Git worktree set. Discovery and capture read plain JSONL and Zstandard archives (`.jsonl.zst` or `.jsonl.zstd`). Frozen ancestor byte offsets refer to decompressed JSONL. The original files stay in place and the receiver gets plain JSONL. Capture requires a stable, complete prefix. The app-server's paginated UI has a separate item index. Copying only its provider-facing log into a new profile can yield an empty chat window. [Desktop tests](../../test/codex-desktop.test.ts)
 
 ## 2. Envelope and event stream
 

@@ -7,7 +7,8 @@ import {closeSync,existsSync,lstatSync,mkdirSync,mkdtempSync,openSync,opendirSyn
 import {basename,dirname,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {captureCodexSpool,codexId,completeCodexCompaction,CodexRolloutError,validateCodexRow} from './codex-rollout.ts';
-import {assertStamp,fileBuffers,jsonLines,rowsFromFile,stamp,verifiedObjectBuffers,writeAll,type SourceStamp} from './session-io.ts';
+import {codexBuffers,compressedRollout} from './codex-io.ts';
+import {assertStamp,fileBuffers,jsonLines,stamp,verifiedObjectBuffers,writeAll,type SourceStamp} from './session-io.ts';
 import {relocate,scrubJson} from './paths.ts';
 import {canonical,type Store} from './store.ts';
 import type {CaptureSpool} from './session-spool.ts';
@@ -15,7 +16,7 @@ import type {FileNode,Image,Json,RecordValue,TreeNode} from './types.ts';
 
 const uuid='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const validId=new RegExp('^'+uuid+'$','i');
-const rolloutName=new RegExp('^rollout-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2})-('+uuid+')(?:_('+uuid+'))?\\.jsonl$','i');
+const rolloutName=new RegExp('^rollout-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2})-('+uuid+')(?:_('+uuid+'))?\\.jsonl(?:\\.zstd?)?$','i');
 const maxBytes=512*1024**2,maxDepth=32,maxEntries=100000;
 const fail=(detail:string):never=>{throw new CodexRolloutError('CODEX_LINEAGE',detail);};
 const object=(value:unknown):value is RecordValue=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -33,7 +34,7 @@ function historyBase(value:unknown):HistoryBase|undefined {
   return {thread_id:value.thread_id.toLowerCase(),end_ordinal_exclusive:end,end_byte_offset:bytes};
 }
 function header(path:string):RecordValue {
-  const rows=rowsFromFile(path);try{const first=rows.next();if(first.done||!object(first.value))return fail('missing rollout header');return first.value;}
+  const rows=jsonLines(codexBuffers(path));try{const first=rows.next();if(first.done||!object(first.value))return fail('missing rollout header');return first.value;}
   finally{rows.return(undefined);}
 }
 export function codexHasHistoryBase(path:string):boolean {const row=header(path);return object(row.payload)&&row.payload.history_base!=null;}
@@ -67,7 +68,16 @@ function sourceHome(path:string):string {
     if(['sessions','archived_sessions'].includes(basename(current)))return dirname(current);
   return fail('inherited rollout must be under sessions or archived_sessions');
 }
-function* prefix(path:string,end:number):Generator<Buffer> {
+function* prefix(path:string,end?:number):Generator<Buffer> {
+  if(end===undefined)return yield* codexBuffers(path);
+  if(compressedRollout(path)){
+    for(const block of codexBuffers(path)){
+      yield block.subarray(0,end);
+      end-=block.length;
+      if(end<=0)return;
+    }
+    return fail('truncated frozen prefix');
+  }
   const fd=openSync(path,'r'),bytes=Buffer.allocUnsafe(64*1024);
   try{for(let position=0;position<end;){const size=readSync(fd,bytes,0,Math.min(bytes.length,end-position),position);if(!size)return fail('truncated frozen prefix');position+=size;yield bytes.subarray(0,size);}}
   finally{closeSync(fd);}
@@ -134,8 +144,9 @@ export function resolveCodexLineage(session:string) {
   }
   function read(path:string,cutoff?:HistoryBase):SourceSegment {
     if(realpathSync(path)!==path||!lstatSync(path).isFile())return fail('aliased or nonregular source rollout');
-    const ids=identity(path),before=stamp(path),length=cutoff?.end_byte_offset??integer(Number(before.size),'source bytes');
-    if(length>Number(before.size)||length>maxBytes)return fail('frozen prefix extends beyond its source or byte bound');
+    const ids=identity(path),before=stamp(path),compressed=compressedRollout(path);
+    const length=cutoff?.end_byte_offset??(compressed?undefined:integer(Number(before.size),'source bytes'));
+    if(length!==undefined&&(length>maxBytes||!compressed&&length>Number(before.size)))return fail('frozen prefix extends beyond its source or byte bound');
     const source=(function*(){for(const block of prefix(path,length)){readBytes+=block.length;if(readBytes>2*maxBytes)return fail('lineage resolution exceeds its read bound');yield block;}})();
     const result=scan(source);assertStamp(path,before);
     if(String((result.header.payload as RecordValue).id).toLowerCase()!==ids.owner)return fail('filename and stable thread identity disagree');

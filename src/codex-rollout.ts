@@ -1,6 +1,7 @@
 import {desktopMessages,humanInput,humanPreview} from './desktop-text.ts';
 import {codexBuiltinName,codexBuiltinNames} from './codex-builtins.ts';
 import {groupCodexCalls} from './codex-calls.ts';
+import {codexBuffers,compressedRollout} from './codex-io.ts';
 import {closeSync, existsSync, fstatSync, readSync, realpathSync,unlinkSync, openSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
@@ -345,6 +346,24 @@ export function completeCodexCompaction(p:RecordValue,historyMode:unknown):boole
 }
 
 export function* codexProjectionRows(path:string):Generator<{row:any;covered:boolean}> {
+  if(compressedRollout(path)){
+    // Match the project from the header before scanning a foreign log. A
+    // compressed stream cannot seek backwards to find the newest checkpoint.
+    const rows=jsonLines(codexBuffers(path));
+    let index=0,latest,historyMode;
+    for(const row of rows){
+      if(index===0){historyMode=row?.payload?.history_mode;yield {row,covered:false};}
+      if(row?.type==='compacted')latest={index,payload:row.payload};
+      index++;
+    }
+    const boundary=latest&&record(latest.payload)&&completeCodexCompaction(latest.payload,historyMode)?latest.index:0;
+    index=0;
+    for(const row of jsonLines(codexBuffers(path))){
+      if(index>0)yield {row,covered:index<boundary};
+      index++;
+    }
+    return;
+  }
   const checkpoint=latestCodexCompaction(path);
   let position=0,boundary:number|undefined,first=true;
   // Split existing bounded buffers at physical newlines, then reuse jsonLines.

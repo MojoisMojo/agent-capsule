@@ -1,6 +1,7 @@
 import {afterEach,beforeEach,expect,test} from 'bun:test';
 import {randomUUID} from 'node:crypto';
-import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {zstdCompressSync} from 'node:zlib';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {codexRecord} from '../src/codex-rollout.ts';
@@ -55,6 +56,20 @@ for(const compact of [false,true])test('inherited replay crosses frozen tool pai
   const again=save(f.store,{harness:'codex',session:restored.session,workspace:restored.workspace,workspaceMode:'none'});
   expect(f.store.image(again.image).view.messages.length).toBe(image.view.messages.length);
   expect(auditShare(f.store,saved.image).counts['inherited-private-history']).toBe(1);
+});
+test('compressed Codex leaf and parent use the uncompressed frozen byte boundary',async()=>{
+  const f=fixture(true);
+  for(const path of [f.parent,f.session]){
+    writeFileSync(path+'.zst',zstdCompressSync(readFileSync(path)));
+    rmSync(path);
+  }
+  const candidate=(await f.discover()).find(row=>row.id===f.childId);
+  expect(candidate).toBeDefined();
+  expect(candidate?.skipped).toBeUndefined();
+  const saved=save(f.store,{harness:'codex',session:f.session+'.zst',workspace:f.project,workspaceMode:'none'});
+  const restored=load(f.store,saved.image,join(f.root,'restored'),'codex');
+  const again=save(f.store,{harness:'codex',session:restored.session,workspace:restored.workspace,workspaceMode:'none'});
+  expect(f.store.image(again.image).view.messages).toEqual(f.store.image(saved.image).view.messages);
 });
 test('a newer incomplete child compaction forces strict full replay instead of an older ancestor boundary',async()=>{
   const f=fixture(true);f.rows.splice(1,0,codexRecord('compacted',{message:'Newer readable legacy summary'}));f.write();
