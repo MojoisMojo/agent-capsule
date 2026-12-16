@@ -39,8 +39,9 @@
   "files": [
     "lib",
     "examples/quickstart",
-    "skills/capsule/SKILL.md",
-    "skills/antigravity-cap/SKILL.md",
+    "skills/codex/SKILL.md",
+    "skills/claude/SKILL.md",
+    "skills/antigravity/SKILL.md",
     "integrations/dsh/cordis.patch.yml",
     "integrations/dsh/README.md",
     "integrations/dsh/README.zh-CN.md",

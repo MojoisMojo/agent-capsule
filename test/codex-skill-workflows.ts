@@ -103,7 +103,7 @@ export async function verifyCodexSkillWorkflows(home:string,project:string,
   const header=JSON.parse(imported.split('\n',1)[0]).payload;
   assert.equal(header.model_provider,'team');assert.equal(header.source,'cli');
   assert(imported.includes(input));assert(!imported.includes('$cap 把当前'));
-  const save=recipe('cap','save my-work --harness codex');
+  const save=recipe('cap','save my-work --harness codex --allow-active-caller-turn -o');
   openCaller('请用 Capsule 把本次对话保存到桌面',[shellCall('from-skill',save)]);
   const {archive}=await shell(save);
   assert.equal(archive,join(home,'Desktop/my-work.capsule'));assert(existsSync(archive));
@@ -159,7 +159,7 @@ export async function verifyCodexSkillWorkflows(home:string,project:string,
     appendFileSync(claudeFile,JSON.stringify(row)+'\n');parent=uuid;
   }
   const claudeSkill=join(home,'.claude/skills/capsule/SKILL.md'),docs=readFileSync(claudeSkill,'utf8');
-  const callerDocs=docs.split('\n').find(line=>line.includes('/bin/cap') && line.includes(' save my-work --harness claude ') && line.endsWith(' --json'));
+  const callerDocs=docs.split('\n').find(line=>line.includes('/bin/cap') && line.includes(' save my-work --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" -o ') && line.endsWith(' --json'));
   assert(callerDocs,'The installed Claude Skill needs a bound self-capture recipe');
   const flags=callerDocs.slice(callerDocs.indexOf('--harness'),callerDocs.indexOf(' -o '));
   const claudeCommand=outgoing.replace('--harness codex --allow-active-caller-turn',flags)+' 2>&1';

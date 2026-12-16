@@ -48,7 +48,7 @@ For recognized `exec`/`js_repl` wrappers, extract the recorded `tools.exec_comma
 
 ## 7. Skills, instructions and subagents
 
-Codex can inject `AGENTS.md`, installed skills, permission context and dynamic registrations. `$cap` invokes an installed skill. Neither a mention nor a previous dynamic tool definition installs executable code into a receiver. Rollouts can carry `parent_thread_id` or inter-agent deliveries. A self-contained rollout and an externally inherited thread prefix have different admission outcomes. [Source skill](../../skills/capsule/SKILL.md)
+Codex can inject `AGENTS.md`, installed skills, permission context and dynamic registrations. `$cap` invokes an installed skill. Neither a mention nor a previous dynamic tool definition installs executable code into a receiver. Rollouts can carry `parent_thread_id` or inter-agent deliveries. A self-contained rollout and an externally inherited thread prefix have different admission outcomes. [Source skill](../../skills/codex/SKILL.md)
 
 ## 8. Mapping to and from the Capsule image
 

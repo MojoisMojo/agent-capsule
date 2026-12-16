@@ -126,16 +126,24 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
     expect(codex).toMatch(/^name: capsule$/m);expect(alias).toMatch(/^name: cap$/m);
     expect(alias).toMatch(/^description: Explicit \$cap shortcut/m);
     expect(alias.slice(alias.indexOf('\n# Capsule'))).toBe(codex.slice(codex.indexOf('\n# Capsule')));
-    expect(claude).toContain('--caller-id');expect(slash).toContain('$ARGUMENTS');
+    expect(codex).toContain('CODEX_THREAD_ID');
+    expect(codex).not.toContain('--caller-id');
+    expect(codex).not.toContain('CLAUDE_SESSION_ID');
+    expect(claude).toContain('--caller-id');
+    expect(claude).not.toContain('CODEX_THREAD_ID');
+    expect(claude).not.toContain('codex resume');
+    expect(slash).toContain('$ARGUMENTS');
+    for(const rendered of [codex,alias,claude,slash]){
+      expect(rendered).not.toContain('{{CAP}}');
+      expect(rendered).not.toMatch(/^cap /m);
+    }
     // Invoke the shell-quoted launcher copied verbatim from the installed recipe.
-    const call=codex.match(/^(.+) save my-work --harness codex /m)![1];
-    for(const verb of ['move --harness codex','move SESSION_ID --workspace','sessions -a --json','load "']){
+    const call=codex.match(/^(.+) save my-work --harness codex --allow-active-caller-turn -o /m)![1];
+    for(const verb of ['move --harness codex','move SESSION_ID --workspace','sessions -a --json','load "','inspect "','distill IMAGE_ID']){
       expect(codex).toContain(call+' '+verb);
     }
     expect(claude).toContain(call+' save my-work --harness claude');
-    expect(codex.indexOf('无需额外探路')).toBeGreaterThan(codex.indexOf('# Capsule'));
-    expect(codex.indexOf('无需额外探路')).toBeLessThan(codex.indexOf('Use this installed launcher'));
-    expect(codex).toContain('Use this installed launcher for every invocation');
+    expect(codex).toContain('Launcher: `'+call+'`');
     const help=spawnSync('/bin/sh',['-c',call+' --help'],{env:{...f.env,PATH:'/no-command-search'},encoding:'utf8'});
     expect(help.status,help.stderr).toBe(0);expect(help.stdout).toContain('save [1|id]');
     expect(JSON.parse(f.setup().stdout)).toMatchObject({command:report.command,installed:[],existing:report.installed});
@@ -211,7 +219,7 @@ test('one-prompt setup preserves user settings, reports effective integrations a
     expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:false,dshWebPlugin:false,piExtension:true,dshProfile:'desktop',dshPlugin:false});
     expect(doctor.harnesses.filter((h:{name:string})=>h.name!=='antigravity').every((h:{installed:boolean})=>h.installed)).toBe(true);
     expect(doctor.harnesses.find((h:{name:string})=>h.name==='antigravity').installed).toBe(false);
-    expect(readFileSync(join(f.env.CODEX_HOME,'skills/cap/SKILL.md'),'utf8')).toContain('Use this installed launcher');
+    expect(readFileSync(join(f.env.CODEX_HOME,'skills/cap/SKILL.md'),'utf8')).toContain('Launcher: `');
   }finally{f.close();}
 });
 
@@ -265,6 +273,7 @@ test('Antigravity App and CLI share an owned /cap Skill with the correct launche
     expect(existsSync(state)).toBe(false);
     const installed=readFileSync(skill,'utf8');
     expect(installed).toMatch(/^name: cap$/m);
+    expect(installed).not.toContain('{{CAP}}');
     expect(installed).not.toMatch(/^cap /m);
     expect(read('doctor').integrations.antigravitySkill).toBe(true);
     mkdirSync(state,{recursive:true});

@@ -1,19 +1,14 @@
 import {readFileSync} from 'node:fs';
 import {shellWord} from './cli-paths.ts';
 
-// Both paths resolve from src/ in the checkout and lib/ in the published bundle.
-export function sharedSkill(command:string){
+// Paths resolve from src/ in the checkout and lib/ in the published bundle.
+function renderSkill(relativePath:string, command:string){
   const bound=shellWord(command);
-  const template=readFileSync(new URL('../skills/capsule/SKILL.md',import.meta.url),'utf8');
-  const launcherNote='Use this installed launcher for every invocation, even when the GUI shell has no Capsule on PATH: `'+bound+'`.';
-  const skill=template
-    .replace('\n## Save or switch this conversation',()=>'\n'+launcherNote+'\n\n## Save or switch this conversation')
-    .replace(/^cap /gm,()=>bound+' ')
-    .replace('`cap sessions -a --json`',()=>'`'+bound+' sessions -a --json`');
-  return skill;
+  const template=readFileSync(new URL(relativePath,import.meta.url),'utf8');
+  if(!template.includes('{{CAP}}'))throw new Error('Skill template missing {{CAP}} placeholder: '+relativePath);
+  return template.replaceAll('{{CAP}}',bound);
 }
 
-export function antigravitySkill(command:string){
-  const template=readFileSync(new URL('../skills/antigravity-cap/SKILL.md',import.meta.url),'utf8');
-  return template.replace(/^cap /gm,()=>shellWord(command)+' ');
-}
+export const codexSkill=(command:string)=>renderSkill('../skills/codex/SKILL.md',command);
+export const claudeSkill=(command:string)=>renderSkill('../skills/claude/SKILL.md',command);
+export const antigravitySkill=(command:string)=>renderSkill('../skills/antigravity/SKILL.md',command);
