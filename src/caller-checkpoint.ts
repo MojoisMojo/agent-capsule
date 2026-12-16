@@ -5,6 +5,7 @@ import {closeSync,fstatSync,ftruncateSync,openSync,readSync,statSync} from 'node
 import {join} from 'node:path';
 import {jsonLines,writeAll} from './session-io.ts';
 import {humanPreview} from './desktop-text.ts';
+import {codexHasHistoryBase,codexLineageProjectionRows,resolveCodexLineage,type CodexLineage} from './codex-lineage.ts';
 import {validateCodexRow} from './codex-rollout.ts';
 import {ClaudeRateLimitBoundary,claudePeripheralKind,validateClaudeRow} from './claude-checkpoint.ts';
 import {callerEffects,type CallerEffect,type CallerCommandContext} from './caller-tools.ts';
@@ -127,15 +128,24 @@ export function* callerTranscriptBytes(path:string):Generator<Buffer>{
   }finally{closeSync(source);}
 }
 
-function scan(host:Host,session:string,caller:CallerCapture,fd?:number):CallerTurn {
+function scan(host:Host,session:string,caller:CallerCapture,fd?:number,lineage?:CodexLineage):CallerTurn {
   const turn=new CallerTurn(host,caller),quota=new ClaudeRateLimitBoundary();
-  let size=0,first=true,claudeParent:string|undefined;
-  for(const row of jsonLines(callerTranscriptBytes(session))){
-    const line=JSON.stringify(row)+'\n';size+=Buffer.byteLength(line);
-    if(fd!==undefined)writeAll(fd,line);
+  let size=0,headerBytes=0,first=true,claudeParent:string|undefined;
+  if(host==='codex'&&!lineage&&codexHasHistoryBase(session))lineage=resolveCodexLineage(session);
+  const leafStart=lineage?.segments.at(-1)?.scan.start;
+  const rows=lineage?codexLineageProjectionRows(lineage):jsonLines(callerTranscriptBytes(session));
+  for(const entry of rows){
+    const row=lineage?entry.row:entry;
+    // Replay frozen rows for turn state, never duplicate them in the leaf.
+    const inherited=leafStart!==undefined && row.ordinal<leafStart;
+    if(!inherited){
+      const line=JSON.stringify(row)+'\n';size+=Buffer.byteLength(line);
+      if(fd!==undefined)writeAll(fd,line);
+    }
     if(host==='codex'){
-      const p=validateCodexRow(row,first);
+      const p=validateCodexRow(row,first,!!lineage);
       if(first && (p.id!==caller.id || p.cwd!==caller.nativeCwd))throw new Error('Caller session identity changed');
+      if(first)headerBytes=size;
       first=false;
       if(row.type==='event_msg'){
         if(p.type==='task_started'||p.type==='turn_started'){
@@ -198,6 +208,10 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number):CallerTu
       }else if((row.type==='attachment' || (claudePeripheralKind(row) && row.uuid && row.parentUuid===claudeParent)) && !row.isSidechain)claudeParent=String(row.uuid);
     }
   }
+  // A turn already open in a frozen ancestor cannot be removed by
+  // truncating the leaf alone. Never archive part of the capture request.
+  if(lineage?.openTurn && turn.closedAt===headerBytes)turn.closedAt=0;
+  lineage?.verify();
   return turn;
 }
 
@@ -206,8 +220,8 @@ export function inspectCallerTail(host:Host,session:string,caller:CallerCapture)
   return {closedAt:turn.closedAt,open:turn.open,...turn.pendingInvocation()};
 }
 
-export function writeCallerPrefix(host:Host,session:string,directory:string,caller:CallerCapture):string{
+export function writeCallerPrefix(host:Host,session:string,directory:string,caller:CallerCapture,lineage?:CodexLineage):string{
   const path=join(directory,'closed-prefix.jsonl'),fd=openSync(path,'wx',0o600);
-  try{ftruncateSync(fd,scan(host,session,caller,fd).boundary());}finally{closeSync(fd);}
+  try{ftruncateSync(fd,scan(host,session,caller,fd,lineage).boundary());}finally{closeSync(fd);}
   return path;
 }

@@ -42,6 +42,26 @@ function identity(path:string):{owner:string;physical:string} {
   if(!match||!Number.isFinite(Date.parse(match[1].replace(/T(\d{2})-(\d{2})-(\d{2})$/,'T$1:$2:$3')+'Z')))return fail('unsupported physical rollout filename');
   return {owner:match[2].toLowerCase(),physical:(match[3]??match[2]).toLowerCase()};
 }
+// Physical IDs, not mtimes, identify frozen parents. Only a single chain
+// covering every candidate can disambiguate files of one stable thread.
+export function codexCallerLeaf(files:string[]):string|undefined {
+  const ids=new Map<string,string>(),parents=new Set<string>();
+  for(const path of files){
+    const match=rolloutName.exec(basename(path));
+    if(!match)return;
+    const id=(match[3]??match[2]).toLowerCase();
+    if(ids.has(id))return;
+    ids.set(id,path);
+    const base=historyBase(validateCodexRow(header(path),true,true).history_base);
+    if(base)parents.add(base.thread_id);
+  }
+  const leaves=[...ids].filter(([id])=>!parents.has(id));
+  if(leaves.length!==1)return;
+  const leaf=leaves[0][1],resolved=resolveCodexLineage(leaf);
+  const paths=new Set(resolved.segments.map(segment=>segment.path));
+  if(files.every(path=>paths.has(resolve(path))))return leaf;
+}
+
 function sourceHome(path:string):string {
   for(let current=dirname(path);dirname(current)!==current;current=dirname(current))
     if(['sessions','archived_sessions'].includes(basename(current)))return dirname(current);
@@ -151,9 +171,23 @@ export function codexLineageProjectionRows(resolved:Pick<ReturnType<typeof resol
     resolved.segments.map(segment=>jsonLines(prefix(segment.path,segment.scan.bytes))),resolved.checkpoint);
 }
 
-export function captureCodexLineageSpool(session:string,directory:string,original=session):CaptureSpool {
-  if(resolve(session)!==resolve(original))return fail('finish the inherited active caller before capturing its stable checkpoint');
-  const resolved=resolveCodexLineage(session);
+export type CodexLineage=ReturnType<typeof resolveCodexLineage>;
+
+export function captureCodexLineageSpool(session:string,directory:string,original=session,caller?:CodexLineage):CaptureSpool {
+  if(!caller&&resolve(session)!==resolve(original))return fail('missing verified caller lineage');
+  let resolved=caller??resolveCodexLineage(session);
+  if(caller){
+    caller.verify();
+    const leaf=caller.segments.at(-1)!;
+    if(leaf.path!==resolve(original))return fail('caller leaf changed');
+    // Recompute checkpoint and bounds after removing the active turn. The
+    // physical identity and frozen ancestors still belong to the original.
+    const staged=scan(fileBuffers(session));
+    if(JSON.stringify(staged.header)!==JSON.stringify(leaf.scan.header)||staged.end>leaf.scan.end)
+      return fail('invalid caller prefix');
+    const segments=[...caller.segments.slice(0,-1),{...leaf,path:session,scan:staged}];
+    resolved={...caller,segments,checkpoint:checkpoint(segments.map(segment=>segment.scan))};
+  }
   const local=resolved.checkpoint!==null&&resolved.checkpoint===resolved.segments.at(-1)!.scan.checkpoint;
   const spool=captureCodexSpool(session,directory,original,{openTurn:local?resolved.openTurn:false,...(local?{}:{rows:codexLineageProjectionRows(resolved)})});
   const artifacts=join(directory,'artifacts'),root=join(artifacts,'codex-lineage');mkdirSync(root,{recursive:true,mode:0o700});
@@ -176,7 +210,7 @@ export function captureCodexLineageSpool(session:string,directory:string,origina
   const head=JSON.parse(readFileSync(spool.headerPath,'utf8'));
   head.agentGoCodexHome=resolved.home;head.agentGoCodexLineage=descriptor;
   writeFileSync(spool.headerPath,JSON.stringify(head),{mode:0o600});
-  spool.artifactsPath=artifacts;spool.sourceDependencies=resolved.dependencies;spool.preSanitizedRedactions=redactions;
+  spool.artifactsPath=artifacts;spool.sourceDependencies=resolved.dependencies.filter(source=>!caller||source.path!==resolve(original));spool.preSanitizedRedactions=redactions;
   spool.notes.push('Captured the complete frozen Codex dependency closure. '+(resolved.checkpoint===null?'The portable view strictly replays the full inherited history.':'The portable view starts at the newest complete checkpoint in the frozen history.'));
   resolved.verify();return spool;
 }

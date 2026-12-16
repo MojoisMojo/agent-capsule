@@ -31,7 +31,7 @@ export interface NativeReceiver {
   useId(source:string):string;
 }
 
-export interface NativePrefix {path:string;count:number;sourceStamp:SourceStamp}
+export interface NativePrefix {path:string;count:number;sourceStamp:SourceStamp;lineage?:import('../codex-lineage.ts').CodexLineage}
 
 export interface ParseInput {
   checkpoint?:NativePrefix;

@@ -1,3 +1,4 @@
+import {codexCallerLeaf} from './codex-lineage.ts';
 import {homedir} from 'node:os';
 import {getHarnessAdapter,registeredHarnesses} from './harnesses/registry.ts';
 import type {NativeCaller} from './harnesses/types.ts';
@@ -59,9 +60,18 @@ export function selectCaller(harness:Harness|undefined, suppliedId:string|undefi
   for (const host of search) {
     if (id && nativeIds[host] && nativeIds[host] !== id) continue;
     const adapter=getHarnessAdapter(host).caller!;
+    const groups=new Map<string,string[]>();
     for (const file of nativeSessionFiles(host,process.env,homedir())) {
       const fileId = adapter.fileId(file);
       if (!fileId || !validId(host,fileId) || (id && fileId !== id)) continue;
+      const key=host==='codex'?fileId:file;
+      const group=groups.get(key)??[];
+      group.push(file);groups.set(key,group);
+    }
+    for(const files of groups.values()){
+      const fileId=adapter.fileId(files[0])!;
+      const file=files.length===1?files[0]:host==='codex'?codexCallerLeaf(files):undefined;
+      if(!file)throw new Error(noMatch);
       if (id) {
         matchingFiles++;
         if (matchingFiles > 1) throw new Error(noMatch);
