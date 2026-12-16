@@ -12,6 +12,7 @@ import {claudeProjectDirectory} from '../claude-transcript.ts';
 import {canonical} from '../store.ts';
 import {scrubJson} from '../paths.ts';
 import {humanPreview} from '../desktop-text.ts';
+import {graphemes,singleLine} from '../display-text.ts';
 import { CodexTurnCheckpoint, codexProjectionRows, codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow, type CodexPending } from '../codex-rollout.ts';
 import {codexLineageProjectionRows,resolveCodexLineage} from '../codex-lineage.ts';
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp } from '../session-io.ts';
@@ -138,7 +139,15 @@ function piCompletion(path: string, candidate:DiscoveredSession): number | undef
 
 function excerpt(value:unknown):string {
   if(typeof value!=='string')return '';
-  return Array.from(value.slice(0,400).replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu,' ').trim()).slice(0,45).join('');
+  const text=singleLine(value.slice(0,400)).replace(/\p{Z}+/gu,' ').trim();
+  // Keep the existing 45-code-point bound, rounding down to a whole grapheme.
+  if(text.length<=45)return text;
+  let remaining=45;
+  for(const {index,segment} of graphemes.segment(text)){
+    remaining-=Array.from(segment).length;
+    if(remaining<0)return text.slice(0,index);
+  }
+  return text;
 }
 function human(row:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>,value:unknown) {
   const text=excerpt(humanPreview(value));

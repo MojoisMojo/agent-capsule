@@ -224,6 +224,23 @@ test('terminal previews remove injected control characters and redact secrets',(
   expect(text).not.toMatch(/[\p{Cc}\p{Cf}]|example/gu);
 });
 
+test('discovery, picker and confirmation keep joined emoji intact even at the excerpt boundary',()=>{
+  const f=fixture(),title='修复界面 👩🏽‍💻';
+  const prefix=title+' '+'a'.repeat(43-Array.from(title).length);
+  const log=readFileSync(f.file,'utf8').replaceAll('Review the evidence',prefix+'👨‍👩‍👦');
+  writeFileSync(f.file,log);
+  expect(JSON.parse(f.tty(['sessions','--json']).raw).sessions[0].firstMessage).toBe(prefix);
+  expect(f.tty(['sessions']).text).toContain(title);
+  for(const plain of [false,true]){
+    const actions=plain?[['ID prefix:','1\r'],['[Y/n]','n\r']]:[['Select a session','界面\r'],[prompt,'n']];
+    const run=f.tty(['save','demo','--pick'],actions,{NO_COLOR:plain?'1':''});
+    expect(run.status,run.text).toBe(130);
+    const [picker,preview]=run.text.split('Selected  Codex');
+    expect(picker).toContain(title);
+    expect(preview).toContain(title);
+  }
+});
+
 test('archive bars use completed objects and actual byte totals, while workspace scans have no percentage',async()=>{
   const f=fixture(),archive=join(f.root,'test.capsule');
   const saved=f.tty(['save','source','-y']);

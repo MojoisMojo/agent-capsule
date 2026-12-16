@@ -1,5 +1,6 @@
 import {styleText} from 'node:util';
 import width from 'fast-string-width';
+import {graphemes,singleLine} from './display-text.ts';
 import {scrubText} from './paths.ts';
 
 // Chat integrations reuse these renderers. Only the CLI opts into terminal
@@ -23,7 +24,6 @@ export function theme(color=false){
 }
 
 export {width};
-const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 
 // Measure and clip *before* coloring. Never cut a grapheme or an ANSI escape.
 export function clip(text:string,limit:number){
@@ -120,12 +120,9 @@ export function table(columns:Column[],rows:string[][],view:Display){
   return [line(columns.map(c=>c.label),-1),...(view.color?[t.dim('─'.repeat(total()))]:[]),...rows.map(line)];
 }
 
-// Retain joiners only inside emoji sequences. Standalone invisible characters,
-// bidi overrides and terminal controls must not change how a row is displayed.
-const emojiOrControl=/(\p{Extended_Pictographic}(?:\uFE0F?\p{Emoji_Modifier}?\u200D\p{Extended_Pictographic})+)|[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 export function displayText(value:string){
   try {
-    return scrubText(value).text.replace(emojiOrControl,(_,emoji)=>emoji??' ')
+    return singleLine(scrubText(value).text)
       .replace(/(:\/\/)[^/\s@]*:[^/\s@]*@/g,'$1[REDACTED]@')
       .replace(/(\b(?:api[_-]?key|password|secret|token)\s*[:=]\s*)\S+/gi,'$1[REDACTED]');
   }catch{return '[REDACTED]';}
