@@ -122,6 +122,18 @@ test('negative, unrecognized, interrupt and EOF responses never publish or expor
   }
 },15000);
 
+test('pasted confirmation requires a complete affirmative response on both runtimes',()=>{
+  const f=fixture();
+  for(const runtime of [node,process.execPath]){
+    for(const [name,input,accepted] of [['partial','ye',false],['longer','yesterday',false],['complete','YES',true]] as const){
+      const ref=name+(runtime===node?'-node':'-bun');
+      const run=f.tty(['save',ref],[[prompt,input+'\r']],{},runtime);
+      expect(run.status,run.text).toBe(accepted?0:130);
+      expect(!!f.store.readRef(ref)).toBe(accepted);
+    }
+  }
+},15000);
+
 test('move confirms the actual receiving scope and cancels before restore',()=>{
   const f=fixture(),args=['mv','--to','claude'],dest=join(f.root,'new-project');
   const local=f.tty(args,[[prompt,'n\r']]);

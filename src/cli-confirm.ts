@@ -40,6 +40,9 @@ export async function promptChoice<T>(run:(signal:AbortSignal)=>Promise<T|symbol
   try{
     const answer=await choice;
     if(typeof answer==='symbol'||controller.signal.aborted)throw new Cancelled();
+    // A paste can deliver several keypresses together. Only a complete
+    // affirmative response or the selected option via Enter can confirm.
+    if(confirmation && answer && !/^(?:y|yes)?$/.test(typed))throw new Cancelled();
     return answer;
   }finally{
     input.off('keypress',keypress);
