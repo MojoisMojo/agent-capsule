@@ -75,11 +75,36 @@ test('a selected session and scope are visible before Enter publishes the image'
   expect(f.store.readRef('demo')).toBeTruthy();
 });
 
+test('interactive failures show the error followed by the main help exactly once',()=>{
+  const f=fixture();
+  const help=f.tty(['--help']).text.replaceAll('\r\n','\n');
+  expect(help).toStartWith('Usage: cap <command>');
+  for(const [args,message] of [
+    [['--bad-option'],'--bad-option'],
+    [['unknown'],'Unknown command unknown'],
+    [['save','1','demo'],'Run cap sessions or cap recent'],
+  ] as const){
+    const run=f.tty([...args]);
+    expect(run.status,run.text).toBe(1);
+    const parts=run.text.replaceAll('\r\n','\n').split('\n\n'+help);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toContain(message);
+    expect(parts[1]).toBe('');
+  }
+  const json=f.tty(['--bad-option','--json']);
+  expect(json.status).toBe(1);
+  expect(JSON.parse(json.text).error).toContain('--bad-option');
+  const ci=f.tty(['unknown'],[],{CI:'true'});
+  expect(ci.status).toBe(1);
+  expect(ci.text).not.toContain('Usage: cap <command>');
+});
+
 test('negative, unrecognized, interrupt and EOF responses never publish or export',()=>{
   const f=fixture(),archive=join(f.root,'demo.capsule');
   for(const answer of ['no\r','maybe\r','\x03','\x04']){
     const run=f.tty(['save','demo','--workspace-mode','skeleton','--include','notes','-o',archive],[[prompt,answer]]);
     expect(run.status,run.text).toBe(130);
+    expect(run.text).not.toContain('Usage: cap <command>');
     expect(run.text).toContain('Scope     skeleton');
     expect(run.text).toContain('Include   notes');
     expect(run.text).toContain(archive);

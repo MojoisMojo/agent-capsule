@@ -460,10 +460,10 @@ Remote & transfer:
   serve                                Run a local Capsule HTTP registry server
 
 Examples:
-  cap sessions --harness codex
-  cap save 1 fix-login
+  cap save fix-login
   cap export fix-login -o fix-login.capsule
   cap load fix-login.capsule --to pi
+  cap sessions --harness codex
   cap mv 1 --to dsh
   cap push fix-login --to ../shared
 

@@ -55,6 +55,7 @@ function printOutput(value:string){
 }
 
 let jsonErrors = process.argv.slice(2).includes('--json');
+let interactive = process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && !process.env.CI;
 let feedback:CliProgress|undefined;
 let archiveAttempt:ArchiveAttempt|undefined;
 try {
@@ -90,6 +91,8 @@ try {
   }
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options });
   jsonErrors = Boolean(values.json);
+  const selfCapture=!!values['allow-active-caller-turn'];
+  interactive &&= !jsonErrors && !selfCapture;
   const [verb, argument] = positionals;
   // commit/open remain hidden aliases for the previous transitional names.
   const command = commandVerb(verb);
@@ -165,8 +168,6 @@ try {
   }
   if((values.pick || values['strict-single']) && (argument && ['eject','migrate','sync'].includes(command) || values.from))
     throw new Error('Select a saved image or a session to capture');
-  const selfCapture=!!values['allow-active-caller-turn'];
-  const interactive=process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && !values.json && !process.env.CI && !selfCapture;
   if(values.pick && selector===undefined && !interactive)throw new Error('--pick needs an interactive terminal or an explicit session number or ID');
   if(optional('caller-id')&&!selfCapture)throw new Error('--caller-id requires --allow-active-caller-turn');
   if(selfCapture && (!capturesCaller(command)||['eject','move','migrate'].includes(command)&&argument ||
@@ -626,6 +627,7 @@ try {
   const detail = errorDetail(error);
   if (process.stderr.isTTY && !jsonErrors) {
     process.stderr.write(errorText(detail,feedback?.stage,archiveAttempt)+'\n');
+    if (interactive) process.stderr.write('\n'+mainHelp);
   } else process.stderr.write(JSON.stringify({error:detail})+'\n');
   process.exitCode = 1;
 }
