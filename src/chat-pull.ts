@@ -38,6 +38,7 @@ export function recentText(rows:DiscoveredSession[]):string{
 // session arrives before the user selects it. Never resolve it by rescanning.
 export class ChatSelections {
   private lists=new Map<string,DiscoveredSession[]>();
+  companionHintShown=false;
   async recent(harness:Harness,id:string,read=recentSessions){
     const rows=await read({harness,id});
     this.remember(id,rows);

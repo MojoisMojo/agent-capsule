@@ -18,6 +18,7 @@ import {readDenyTerms} from './share-audit.ts';
 import {restoreDestination} from './cli-paths.ts';
 export type {CaptureDescriptor} from './chat-handoff.ts';
 import {setupCapsule,setupText} from './host-setup.ts';
+import {companionSetupHint} from './onboarding-hint.ts';
 import {planWorkspace} from './plan.ts';
 import {nativeSSHTransfer} from './ssh.ts';
 import {desktopRestore} from './desktop-restore.ts';
@@ -70,6 +71,7 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       grab(new Store(root),input,target,cwd,{...options,selected:checkedRow(options.selected),...(direct?{registerDsh:bridge.registerDsh}:{})}),
     plan:planWorkspace,
     setup:()=>setupText(setupCapsule()),
+    onboardingHint:()=>companionSetupHint(),
     status:(root:string)=>{
       const store=new Store(root);
       const refs=join(store.root,'refs');
