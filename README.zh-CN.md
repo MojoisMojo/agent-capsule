@@ -95,6 +95,8 @@ https://github.com/user-attachments/assets/6635ae79-0a4d-490d-9d07-9dd327295ec6
 | Antigravity | 在源码版本中运行 `cap setup --antigravity`，新开聊天后即可使用 Skill。 |
 | 终端（CLI） | 准备好 Node.js 22+ 和 npm，运行 `npm install -g agent-capsule`，再跑一遍 `cap setup` 和 `cap doctor`。 |
 
+运行 `cap --version` 或 `cap -v` 查看当前终端调用的 CLI 版本。升级 CLI 后，可用 `cap setup --skills` 刷新 Codex 和 Claude Code 的 Skill。在 DSH 或 Pi 中[单独安装的插件](INSTALL.md#refresh-skills-and-plugins)请在对应客户端更新。
+
 桌面版请先打开一次并完全退出，再运行 `cap setup --dsh-desktop`，由桌面版自带的 CLI 安装。Web 版用 `cap setup --dsh-profile web`，需要 npm 版 `dsh` 和 `pnpm`。运行中的 Web 版会在几秒内热加载。
 
 ## 使用指南
