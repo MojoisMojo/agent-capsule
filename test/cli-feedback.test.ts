@@ -53,7 +53,7 @@ function fixture(){
   const env={HOME:home,CAPSULE_HOME:capsule,CODEX_HOME:join(home,'.codex'),TMPDIR:root,PATH:process.env.PATH,
     TERM:'xterm',TERM_SESSION_ID:'feedback-test',LANG:'C.UTF-8',GIT_CONFIG_NOSYSTEM:'1'};
   const tty=(args:string[],actions:string[][]=[],extra:Record<string,string>={})=>{
-    const child=spawnSync(Bun.which('python3')!,['-c',terminal,JSON.stringify(actions),node,cli,...args,'--workspace',project],
+    const child=spawnSync(Bun.which('python3')!,['-c',terminal,JSON.stringify(actions),node,cli,...args],
       {cwd:project,env:{...env,...extra},timeout:8000,encoding:'utf8'});
     if(child.error)throw child.error;
     const raw=child.stdout+child.stderr;
@@ -77,28 +77,30 @@ test('a selected session and scope are visible before Enter publishes the image'
   expect(f.store.readRef('demo')).toBeTruthy();
 });
 
-test('interactive failures show the error followed by the main help exactly once',()=>{
+test('interactive usage errors give one relevant hint and runtime failures keep their recovery step',()=>{
   const f=fixture();
-  const help=f.tty(['--help']).text.replaceAll('\r\n','\n');
-  expect(help).toStartWith('Usage: cap <command>');
-  for(const [args,message] of [
-    [['--bad-option'],'--bad-option'],
-    [['unknown'],'Unknown command unknown'],
-    [['save','1','demo'],'Run cap sessions or cap recent'],
+  for(const [args,message,hint] of [
+    [['--bad-option'],'--bad-option','cap --help'],
+    [['sav'],'Unknown command sav','Did you mean "cap save"?'],
+    [['save','-v'],'Unknown option -v for cap save','cap save --help'],
+    [['images','--to','pi'],'Unknown option --to for cap images','cap images --help'],
+    [['save','--bad-option'],'--bad-option','cap save --help'],
+    [['save'],'Usage: cap save','cap save --help'],
+    [['save','1','demo'],'Run cap sessions or cap recent','Run cap sessions'],
   ] as const){
     const run=f.tty([...args]);
     expect(run.status,run.text).toBe(1);
-    const parts=run.text.replaceAll('\r\n','\n').split('\n\n'+help);
-    expect(parts).toHaveLength(2);
-    expect(parts[0]).toContain(message);
-    expect(parts[1]).toBe('');
+    expect(run.text).toContain(message);
+    expect(run.text).toContain(hint);
+    expect(run.text).not.toContain('Core workflow:');
+    expect(run.text.trim().split('\n').length).toBeLessThanOrEqual(3);
   }
   const json=f.tty(['--bad-option','--json']);
   expect(json.status).toBe(1);
   expect(JSON.parse(json.raw).error).toContain('--bad-option');
   const ci=f.tty(['unknown'],[],{CI:'true'});
   expect(ci.status).toBe(1);
-  expect(ci.text).not.toContain('Usage: cap <command>');
+  expect(ci.raw).not.toContain('\x1b');
 });
 
 test('negative, unrecognized, interrupt and EOF responses never publish or export',()=>{
@@ -203,7 +205,7 @@ test('slow session scans clear feedback before listing and keep machine output c
   writeFileSync(join(bin,'git'),'#!'+Bun.which('sh')+'\nsleep 0.35\nexit 1\n',{mode:0o755});
   const slow={PATH:bin+':'+process.env.PATH};
   for(const command of ['sessions','recent']){
-    const run=f.tty([command],[],slow);
+    const run=f.tty([command,'--workspace',f.project],[],slow);
     expect(run.status,run.text).toBe(0);
     const last=run.raw.lastIndexOf('\x1b[2K');
     expect(run.text).toContain('Scanning sessions');

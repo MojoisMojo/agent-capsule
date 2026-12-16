@@ -372,6 +372,22 @@ test('version queries print only the package version and leave Capsule state unt
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 });
 
+test('short help works on aliases, and option validation happens before any operation',()=>{
+  const f=fixture();
+  try{
+    const call=(...args:string[])=>invoke(f.env,f.project,...args);
+    expect(call('-h').stdout).toBe(call('--help').stdout);
+    expect(call('mv','-h').stdout).toBe(call('move','--help').stdout);
+    for(const args of [['save','-v'],['images','--to=pi'],['sessions','-o','test'],['store','fsck','--dry-run']]){
+      const result=call(...args,'--json');
+      expect(result.status,args.join(' ')).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(JSON.parse(result.stderr).error).toContain('Unknown option');
+    }
+    expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});
+
 test('command help separates common choices from advanced options without changing aliases', () => {
   const f = fixture();
   try {

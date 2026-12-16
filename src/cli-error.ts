@@ -1,3 +1,5 @@
+import {suggestCommand} from './cli-args.ts';
+import {shortUsage} from './cli-help.ts';
 import {displayText,theme} from './cli-ui.ts';
 import {stageNames} from './cli-progress.ts';
 import type {Stage} from './progress.ts';
@@ -90,4 +92,17 @@ export function errorText(detail:string,stage?:Stage,archive?:ArchiveAttempt,col
   }
   const t=theme(color);
   return lines.map(line=>line.startsWith('  ')?line:t.status(line)).join('\n');
+}
+
+export function usageErrorText(detail:string,command:string,color=false){
+  const t=theme(color);
+  const usage=shortUsage(command);
+  const suggestion=detail.startsWith('Unknown command ')?suggestCommand(command):undefined;
+  const reason=detail.startsWith('Usage:')?'Invalid arguments for cap '+(usage?command:'version'):detail.split('\n')[0];
+  const lines=[t.err('✗ '+displayText(reason))];
+  if(usage)lines.push(t.dim('  Usage: '+usage));
+  const target=usage?'cap '+command:'cap';
+  const versionHint=/^Unknown option (-v|--version) for/.test(detail)?' Use "cap --version" for the CLI version.':'';
+  lines.push(t.cmd(suggestion?`→ Did you mean "cap ${suggestion}"?`:`→ Run "${target} --help" for details.${versionHint}`));
+  return lines.join('\n');
 }

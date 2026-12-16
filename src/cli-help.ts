@@ -41,6 +41,7 @@ export function renderMainHelp({all=false,columns=80,color}:Display & {all?:bool
   const t=theme(color);
   const sections=all?groups:groups.slice(0,2);
   const options:Row[]=[
+    ['-h, --help','Show help (add --all for more detail)'],
     ['-v, --version [--json]','Print the CLI version and exit'],
   ];
   const labels=[...sections.flatMap(([,rows])=>rows),...options];
@@ -535,6 +536,10 @@ const helpSpecs: Record<string, CommandHelp> = {
     examples: ['cap store gc --dry-run', 'cap store fsck'],
   },
 };
+
+export function shortUsage(name:string){
+  return Object.hasOwn(helpSpecs,name)?helpSpecs[name].usage[0]:undefined;
+}
 
 export function commandHelp(name:string, all=false, columns=80, color=false):string {
   const spec=Object.hasOwn(helpSpecs,name)?helpSpecs[name]:undefined;
