@@ -86,6 +86,19 @@ function previewFirstHuman(path:string,preview:Pick<DiscoveredSession,'firstMess
     }
   }catch{}
 }
+function mediaBlocks(row:RecordValue,artifacts:ReturnType<typeof conversationArtifacts>):RecordValue[]{
+  if(row.media===undefined)return [];
+  if(!Array.isArray(row.media))throw new Error('Antigravity step has malformed media metadata');
+  const blocks:RecordValue[]=[];
+  for(const item of row.media){
+    if(!object(item) || typeof item.mime_type!=='string' || !item.mime_type.trim() || typeof item.uri!=='string' || !item.uri)
+      throw new Error('Antigravity step has malformed media reference');
+    const mimeType=item.mime_type.trim();
+    const artifact=artifacts.resolveMedia(item.uri);
+    blocks.push({type:mimeType.startsWith('image/')?'image':'media',mimeType,artifact});
+  }
+  return blocks;
+}
 function scan(path:string,count:number,artifacts:ReturnType<typeof conversationArtifacts>,sidecarRoot:string,tools:AntigravityCalls,{preview,emit,copyTo,peripheral}:ScanOptions){
   const state:MirrorState={count:0,lastIndex:-1,completedAtMs:0,human:false,final:false};
   function* bytes(){
@@ -101,11 +114,12 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
     // Extract the human preview before step-level capture guards so a blocked step 0 still stays searchable.
     if(preview)recordHumanPreview(row,preview);
     if(row.status!=='DONE' && row.status!=='ERROR')throw new Error('Antigravity step has not reached a terminal state');
-    if(row.truncated_fields!==undefined && (!Array.isArray(row.truncated_fields)||row.truncated_fields.length) ||
-       row.media!==undefined && (!Array.isArray(row.media)||row.media.length) || row.has_subtrajectory===true)
-      throw new Error('Antigravity step references truncated data, media or a child trajectory');
+    if(row.truncated_fields!==undefined && (!Array.isArray(row.truncated_fields)||row.truncated_fields.length) || row.has_subtrajectory===true)
+      throw new Error('Antigravity step references truncated data or a child trajectory');
     const timestamp=Date.parse(row.created_at);
     if(row.source==='SYSTEM'){
+      if(row.media!==undefined && (!Array.isArray(row.media)||row.media.length))
+        throw new Error('Antigravity system step references unsupported media');
       if(row.type==='CHECKPOINT')throw new Error('Antigravity checkpoint needs a native compaction boundary');
       if(row.type!=='SYSTEM_MESSAGE' && row.type!=='ERROR_MESSAGE'){
         if(!peripheralSystemStep(row))throw new Error('Unrecognized Antigravity system step');
@@ -115,11 +129,13 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
     }
     if(row.type==='USER_INPUT' && row.source==='USER_EXPLICIT'){
       if(tools.size)throw new Error('Unpaired Antigravity tool call before a user turn');
+      const media=mediaBlocks(row,artifacts);
       const text=antigravityHumanBody(stringField(row,'content'));
       const spoken=humanPreview(text);
-      if(spoken){
+      if(spoken || media.length){
+        const content:RecordValue[]=[...(spoken?[{type:'text',text}]:[]),...media];
         state.final=false;state.human=true;
-        for(const message of desktopMessages([{role:'user',content:[{type:'text',text}],timestamp}]))emit?.(message);
+        for(const message of desktopMessages([{role:'user',content,timestamp}]))emit?.(message);
       }
       continue;
     }
@@ -129,16 +145,19 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
       const content:RecordValue[]=[];
       const body=row.content===undefined?'':stringField(row,'content');
       if(body.trim())content.push({type:'text',text:body});
+      const media=mediaBlocks(row,artifacts);
+      content.push(...media);
       const calls=tools.start(row);
       for(const {id,name,args} of calls)content.push({type:'toolCall',id,name,arguments:args});
       if(content.length)for(const message of desktopMessages([{role:'assistant',content,timestamp,stopReason:calls.length?'toolUse':'stop'}]))emit?.(message);
-      state.final=!calls.length && !!body.trim() && row.status==='DONE';
+      state.final=!calls.length && (!!body.trim() || !!media.length) && row.status==='DONE';
       if(state.final)state.completedAtMs=timestamp;
       continue;
     }
     if(isResultType(row.type)&&row.source==='MODEL'){
       const call=tools.finish(row);
-      let output=typeof row.content==='string'?row.content:row.status==='ERROR'?stringField(row,'error'):stringField(row,'content');
+      const media=mediaBlocks(row,artifacts);
+      let output=typeof row.content==='string'?row.content:row.status==='ERROR'?stringField(row,'error'):media.length?'':stringField(row,'content');
       const external=artifacts.outputs.get(state.lastIndex);
       if(external){
         // The recorded step and its named file must agree before replacing a
@@ -155,8 +174,9 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
       }else if(output.includes('.system_generated/steps/') && output.includes('/output.txt')){
         throw new Error('Antigravity result points to a missing or mismatched external output');
       }
+      const content:RecordValue[]=[...(output||!media.length?[{type:'text',text:output}]:[]),...media];
       emit?.({role:'toolResult',toolName:call.name,toolCallId:call.id,timestamp,
-        isError:row.status==='ERROR',content:[{type:'text',text:output}]});
+        isError:row.status==='ERROR',content});
       state.final=false;continue;
     }
     throw new Error('Unrecognized Antigravity transcript step');

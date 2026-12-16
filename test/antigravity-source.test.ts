@@ -2,6 +2,7 @@ import {afterEach,expect,test} from 'bun:test';
 import {existsSync,mkdtempSync,mkdirSync,readFileSync,renameSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {antigravitySessionFiles,captureAntigravity,discoverAntigravity} from '../src/harnesses/antigravity/source.ts';
 import {discoverSessions,pickDiscovered} from '../src/session-discovery.ts';
@@ -322,4 +323,94 @@ test('step-0 media, pre-scan lifecycle blocks and summary titles stay visible fo
   expect(text).toContain('Active Synthetic Title  skipped');
   expect(text).toContain('Compact Synthetic Title  skipped');
   expect(text).not.toContain('Nested Child Title');
+});
+
+test('verified conversation media artifacts capture as portable references, cross-load cleanly and reject external or malformed media',async()=>{
+  const r=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'capsule-agy-media-'));clean.push(r);
+  const root=join(r,'antigravity'),workspace=join(r,'project'),directory=join(r,'spool');
+  mkdirSync(workspace);mkdirSync(directory);
+  const f=writeAntigravityFixture(root,workspace,[]);
+  const brain=join(root,'brain',f.id);
+  const uploaded=join(brain,'.user_uploaded'),logMedia=join(brain,'.system_generated','logs','media');
+  mkdirSync(uploaded,{recursive:true});mkdirSync(logMedia,{recursive:true});
+  const diagram=join(uploaded,'diagram.png'),spec=join(uploaded,'spec.pdf'),toolShot=join(logMedia,'step_3_media_0.png');
+  writeFileSync(diagram,'png-diagram-bytes');
+  writeFileSync(spec,'%PDF-1.4\n');
+  writeFileSync(toolShot,'png-tool-bytes');
+  const validSteps=[
+    step(0,'SYSTEM','SYSTEM_MESSAGE',{content:'Synthetic system'}),
+    step(1,'USER_EXPLICIT','USER_INPUT',{
+      content:'<USER_REQUEST>\nReview the synthetic uploads.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nIgnored\n</ADDITIONAL_METADATA>',
+      media:[{mime_type:'image/png',uri:diagram},{mime_type:'application/pdf',uri:spec}],
+    }),
+    step(2,'MODEL','PLANNER_RESPONSE',{model:'test-model',tool_calls:[{name:'view_file',args:{AbsolutePath:'/fixture/report.tex'}}]}),
+    step(3,'MODEL','GENERIC',{content:'Showing binary file of type image/png',media:[{mime_type:'image/png',uri:pathToFileURL(toolShot).href}]}),
+    step(4,'MODEL','PLANNER_RESPONSE',{model:'test-model',content:'Reviewed all media.'}),
+  ];
+  writeFileSync(f.session,validSteps.map(row=>JSON.stringify(row)+'\n').join(''));
+  const db=new DatabaseSync(join(root,'conversation_summaries.db'));
+  try{db.prepare('UPDATE conversation_summaries SET step_count=? WHERE conversation_id=?').run(validSteps.length,f.id);}
+  finally{db.close();}
+
+  const candidate=await discoverAntigravity(f.session,workspace,new Set([workspace]),true);
+  expect(candidate?.skipped).toBeUndefined();
+  expect(candidate?.firstMessage).toBe('Review the synthetic uploads.');
+
+  const store=new Store(join(directory,'store'));
+  const saved=save(store,{harness:'antigravity',session:f.session,workspace,workspaceMode:'none'});
+  const viewMessages=store.image(saved.image).view.messages.map(id=>store.json<any>(id));
+  expect(JSON.stringify(viewMessages)).not.toContain(brain);
+  expect(viewMessages[0].content).toEqual([
+    {type:'text',text:'Review the synthetic uploads.'},
+    {type:'image',mimeType:'image/png',artifact:'.user_uploaded/diagram.png'},
+    {type:'media',mimeType:'application/pdf',artifact:'.user_uploaded/spec.pdf'},
+  ]);
+  expect(viewMessages[2].content).toEqual([
+    {type:'text',text:'Showing binary file of type image/png'},
+    {type:'image',mimeType:'image/png',artifact:'.system_generated/logs/media/step_3_media_0.png'},
+  ]);
+
+  const outCodex=join(directory,'codex-restored'),outDsh=join(directory,'dsh-restored');
+  const codexLoaded=load(store,saved.image,outCodex,'codex');
+  const dshLoaded=load(store,saved.image,outDsh,'dsh');
+  expect(codexLoaded.handoff?.unavailableMedia).toHaveLength(3);
+  expect(dshLoaded.handoff?.unavailableMedia).toHaveLength(3);
+  for(const out of [outCodex,outDsh]){
+    expect(readFileSync(join(out,'artifacts','.user_uploaded','diagram.png'),'utf8')).toBe('png-diagram-bytes');
+    expect(readFileSync(join(out,'artifacts','.user_uploaded','spec.pdf'),'utf8')).toBe('%PDF-1.4\n');
+    expect(readFileSync(join(out,'artifacts','.system_generated','logs','media','step_3_media_0.png'),'utf8')).toBe('png-tool-bytes');
+  }
+  const codexRows=[...rowsFromFile(codexLoaded.session)];
+  expect(codexRows.length).toBeGreaterThan(2);
+
+  const externalFile=join(workspace,'outside.png');
+  writeFileSync(externalFile,'outside');
+  const badCases:[unknown[],string][]=[
+    [[step(0,'USER_EXPLICIT','USER_INPUT',{content:'Missing media',media:[{mime_type:'image/png',uri:join(uploaded,'missing.png')}]}),step(1,'MODEL','PLANNER_RESPONSE',{content:'Done'})],'missing'],
+    [[step(0,'USER_EXPLICIT','USER_INPUT',{content:'Outside media',media:[{mime_type:'image/png',uri:externalFile}]}),step(1,'MODEL','PLANNER_RESPONSE',{content:'Done'})],'outside verified'],
+    [[step(0,'USER_EXPLICIT','USER_INPUT',{content:'Transcript as media',media:[{mime_type:'text/plain',uri:pathToFileURL(f.session).href}]}),step(1,'MODEL','PLANNER_RESPONSE',{content:'Done'})],'outside verified'],
+    [[step(0,'SYSTEM','SYSTEM_MESSAGE',{content:'Sys',media:[{mime_type:'image/png',uri:diagram}]}),step(1,'USER_EXPLICIT','USER_INPUT',{content:'Hi'}),step(2,'MODEL','PLANNER_RESPONSE',{content:'Done'})],'unsupported media'],
+    [[step(0,'USER_EXPLICIT','USER_INPUT',{content:'Bad media',media:'invalid'}),step(1,'MODEL','PLANNER_RESPONSE',{content:'Done'})],'malformed media'],
+    [[step(0,'USER_EXPLICIT','USER_INPUT',{content:'Missing mime',media:[{uri:diagram}]}),step(1,'MODEL','PLANNER_RESPONSE',{content:'Done'})],'malformed media'],
+    [[step(0,'USER_EXPLICIT','USER_INPUT',{content:'Truncated',truncated_fields:['content']}),step(1,'MODEL','PLANNER_RESPONSE',{content:'Done'})],'truncated data'],
+    [[step(0,'USER_EXPLICIT','USER_INPUT',{content:'Subtraj',has_subtrajectory:true}),step(1,'MODEL','PLANNER_RESPONSE',{content:'Done'})],'child trajectory'],
+  ];
+  for(const [steps,reason] of badCases){
+    const bad=setup(steps);
+    expect((await discoverAntigravity(bad.session,bad.workspace,new Set([bad.workspace]),true))?.skipped).toContain(reason);
+    expect(()=>captureAntigravity(bad.session,mkdtempSync(join(bad.directory,'attempt-')))).toThrow(reason);
+  }
+  const sym=setup([
+    step(0,'USER_EXPLICIT','USER_INPUT',{content:'Symlink media',media:[{mime_type:'image/png',uri:join(root,'brain','__ID__','.user_uploaded','link.png')}]}),
+    step(1,'MODEL','PLANNER_RESPONSE',{content:'Done'}),
+  ]);
+  const symUpload=join(sym.root,'brain',sym.id,'.user_uploaded');
+  mkdirSync(symUpload,{recursive:true});
+  symlinkSync(externalFile,join(symUpload,'link.png'));
+  writeFileSync(sym.session,[
+    step(0,'USER_EXPLICIT','USER_INPUT',{content:'Symlink media',media:[{mime_type:'image/png',uri:join(symUpload,'link.png')}]}),
+    step(1,'MODEL','PLANNER_RESPONSE',{content:'Done'}),
+  ].map(row=>JSON.stringify(row)+'\n').join(''));
+  expect((await discoverAntigravity(sym.session,sym.workspace,new Set([sym.workspace]),true))?.skipped).toContain('symlink');
+  expect(()=>captureAntigravity(sym.session,mkdtempSync(join(sym.directory,'sym-')))).toThrow('symlink');
 });
