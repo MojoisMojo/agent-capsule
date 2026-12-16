@@ -112,8 +112,7 @@ export function validateCodexRow(row: unknown, first: boolean, resolvedLineage=f
   } else if(row.type==='session_meta')reject('CODEX_INVALID_HEADER','duplicate session metadata');
   else if(!['response_item','compacted','turn_context','event_msg','world_state','inter_agent_communication_metadata','token_usage_record'].includes(String(row.type)) && !peripheralMetadata(row.type,p)) reject('CODEX_UNKNOWN_ROLLOUT_ITEM',String(row.type));
   if(row.type==='event_msg'&&!observedEvents.has(String(p.type))&&!rawResponseCompleted(p)&&!metricEvent(p)&&!declarativeItem(p))reject('CODEX_UNSUPPORTED_EVENT',String(p.type));
-  if(row.type==='response_item'&&p.type==='web_search_call')validateWebSearchCall(p);
-  else if(row.type==='response_item'&&!declarativeItem(p)&&!['message','agent_message','compaction','reasoning','function_call','custom_tool_call','function_call_output','custom_tool_call_output'].includes(String(p.type)))
+  if(row.type==='response_item'&&!nativeResponse(p)&&!declarativeItem(p)&&!['message','agent_message','compaction','reasoning','function_call','custom_tool_call','function_call_output','custom_tool_call_output'].includes(String(p.type)))
     reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
   if(p.capsuleImportedContext!==undefined){
     if(row.type!=='event_msg')reject('CODEX_IMPORTED_CONTEXT','display provenance requires an event');
@@ -156,15 +155,11 @@ function validChatMetadata(value:Json|undefined):boolean {
     (value.create_time==null || Number.isFinite(value.create_time));
 }
 
-// Codex records provider-hosted searches as standalone Responses items. Keep
-// the native action and optional encrypted payload without inventing a result.
-function validateWebSearchCall(p:RecordValue):void {
-  const {action}=p;
-  if(!Object.keys(p).every(key=>['type','id','status','action','encrypted_content','internal_chat_message_metadata_passthrough'].includes(key)) ||
-    ['id','status','encrypted_content'].some(key=>p[key]!=null && typeof p[key]!=='string') ||
-    !validChatMetadata(p.internal_chat_message_metadata_passthrough))
-    reject('CODEX_INVALID_WEB_SEARCH','invalid hosted search record');
-  if(action!=null && !isCodexWebSearchAction(action))reject('CODEX_INVALID_WEB_SEARCH','invalid action');
+function responseFields(p:RecordValue,...fields:string[]):boolean {
+  const allowed=['type','id','internal_chat_message_metadata_passthrough',...fields];
+  return Object.keys(p).every(key=>allowed.includes(key)) &&
+    ['id','status','encrypted_content','call_id'].every(key=>p[key]==null||typeof p[key]==='string') &&
+    validChatMetadata(p.internal_chat_message_metadata_passthrough);
 }
 
 export function isCodexWebSearchAction(action:Json|undefined):action is RecordValue {
@@ -228,10 +223,79 @@ export function declarativeItem(p:RecordValue):boolean {
   return peripheralMetadata(type,p);
 }
 
-export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(value:RecordValue)=>void,covered=false) {
+function shellAction(action:Json):boolean {
+  return record(action)&&action.type==='exec'&&Array.isArray(action.command)&&action.command.length>0&&
+    action.command.every(arg=>typeof arg==='string')&&
+    (action.timeout_ms==null||Number.isSafeInteger(action.timeout_ms)&&Number(action.timeout_ms)>=0)&&
+    (action.env==null||record(action.env)&&Object.values(action.env).every(v=>typeof v==='string'))&&
+    ['working_directory','user'].every(key=>action[key]==null||typeof action[key]==='string')&&
+    Object.keys(action).every(key=>['type','command','timeout_ms','working_directory','env','user'].includes(key));
+}
+
+export function codexLocalShell(p:RecordValue){
+  const action=p.action as RecordValue;
+  // Never transfer process environment values or assume the receiver can
+  // reproduce a command run as a different operating system user.
+  return {id:String(p.call_id??p.id),name:action.user!=null||action.env!=null?'local_shell_call':'shell',
+    args:{command:action.command,workdir:action.working_directory??null,timeout_ms:action.timeout_ms??null}};
+}
+
+// Validate both top-level records and items embedded in replacement_history.
+// Only the separate compacted row replaces conversation state.
+function nativeResponse(p:RecordValue):boolean {
+  switch(p.type){
+    case 'web_search_call':
+      if(!responseFields(p,'status','action','encrypted_content')||p.action!=null&&!isCodexWebSearchAction(p.action))
+        reject('CODEX_INVALID_WEB_SEARCH','invalid hosted search record');
+      return true;
+    case 'image_generation_call':
+      if(!responseFields(p,'status','result','revised_prompt','encrypted_content')||typeof p.status!=='string'||
+        typeof p.result!=='string'||p.revised_prompt!=null&&typeof p.revised_prompt!=='string')
+        reject('CODEX_INVALID_IMAGE_GENERATION','invalid hosted image record');
+      return true;
+    case 'compaction_trigger':
+    case 'context_compaction':
+      if(p.type==='compaction_trigger'?Object.keys(p).length!==1:!responseFields(p,'encrypted_content'))
+        reject('CODEX_INVALID_COMPACTION','invalid provider marker');
+      return true;
+    case 'local_shell_call':
+      if(!responseFields(p,'status','action','call_id','encrypted_content')||!(p.call_id??p.id)||
+        !['completed','in_progress','incomplete'].includes(field(p,'status'))||!shellAction(p.action))
+        reject('CODEX_INVALID_SHELL','invalid local shell action');
+      return true;
+    case 'tool_search_call':
+    case 'tool_search_output': {
+      const call=p.type==='tool_search_call';
+      if(!responseFields(p,'execution','call_id','status',...(call?['arguments','encrypted_content']:['tools']))||
+        p.execution!=='client'&&p.execution!=='server'||p.call_id===''||p.execution==='client'&&!p.call_id||
+        (call?!record(p.arguments):typeof p.status!=='string'||!Array.isArray(p.tools)||!p.tools.every(tool=>toolDeclaration(tool))))
+        reject('CODEX_INVALID_TOOL_SEARCH','invalid tool search record');
+      return true;
+    }
+    default:return false;
+  }
+}
+
+// A tool search returns declarations. Keep its pending identity separate from
+// a regular function named tool_search, which expects function_call_output.
+export type CodexPending=Map<string,string|{search:string}>;
+
+export function projectCodexItem(p:RecordValue,pending:CodexPending,emit:(value:RecordValue)=>void,covered=false) {
   const time=0;
-  // Replacement history reaches projection without a response_item envelope.
-  if(p.type==='web_search_call')return validateWebSearchCall(p);
+  if(nativeResponse(p)&&p.type!=='local_shell_call'){
+    if(!covered && typeof p.call_id==='string'){
+      const id=p.call_id;
+      if(p.type==='tool_search_call'){
+        if(pending.has(id))reject('CODEX_DUPLICATE_CALL',id);
+        pending.set(id,{search:field(p,'execution')});
+      }else{
+        const lookup=pending.get(id);
+        if(!lookup||typeof lookup==='string'||lookup.search!==p.execution)reject('CODEX_UNPAIRED_OUTPUT',id);
+        pending.delete(id);
+      }
+    }
+    return;
+  }
   if(declarativeItem(p)) return;
   // A Responses compaction item is an opaque provider input. The rollout's
   // separate compacted record is the operation which replaces local history.
@@ -250,6 +314,12 @@ export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(
       if(!record(item))reject('CODEX_INVALID_CONTENT','expected object');
       if(['input_text','output_text'].includes(String(item.type)))return {type:'text',text:field(item,'text')};
       if(item.type==='input_image')return item;
+      if(item.type==='input_audio'){
+        const source=item.file_id??item.audio_url;
+        if(typeof source!=='string'||!source||Object.keys(item).length!==2)
+          reject('CODEX_INVALID_CONTENT','expected one audio source');
+        return item;
+      }
       return reject('CODEX_UNKNOWN_CONTENT',String(item.type));
     });
     for(const message of desktopMessages([{role:role==='developer'?'system':role,content,timestamp:time,...(role==='user' && p.capsuleCompactionContext===true ? {capsuleCompactionContext:true} : {}),...(role==='assistant'?{stopReason:'stop'}:{})}]))emit(message);
@@ -258,12 +328,14 @@ export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(
     if(!Array.isArray(parts))reject('CODEX_INVALID_REASONING','expected text blocks');
     const summary=parts.map(item=>record(item)?field(item,'text'):reject('CODEX_INVALID_REASONING','summary text')).join('\n');
     emit({role:'assistant',content:[{type:'thinking',thinking:summary,codexReasoning:p}],timestamp:time,stopReason:'stop'});
-  } else if(p.type==='function_call'||p.type==='custom_tool_call') {
-    const id=field(p,'call_id'),name=field(p,'name');
+  } else if(p.type==='function_call'||p.type==='custom_tool_call'||p.type==='local_shell_call') {
+    const local=p.type==='local_shell_call'?codexLocalShell(p):undefined;
+    const id=local?.id??field(p,'call_id'),name=local?.name??field(p,'name');
     if(!id || !name)reject('CODEX_INVALID_FIELD','tool name and call_id must be nonempty');
     if(!covered && pending.has(id))reject('CODEX_DUPLICATE_CALL',id);
     let args:unknown;
-    if(p.type==='custom_tool_call') args={input:field(p,'input')};
+    if(local)args=local.args;
+    else if(p.type==='custom_tool_call') args={input:field(p,'input')};
     else try {args=JSON.parse(field(p,'arguments'));} catch {reject('CODEX_MALFORMED_ARGUMENTS',name);}
     if(!record(args))reject('CODEX_MALFORMED_ARGUMENTS',name);
     const qualified=typeof p.namespace==='string'?p.namespace+'.'+name:name;
@@ -271,24 +343,23 @@ export function projectCodexItem(p:RecordValue,pending:Map<string,string>,emit:(
     if(!covered)pending.set(id,toolName);
     emit({role:'assistant',content:[{type:'toolCall',id,name:toolName,arguments:args}],timestamp:time,stopReason:'toolUse'});
   } else if(p.type==='function_call_output'||p.type==='custom_tool_call_output') {
-    // Codex 0.169+ records named observations without a call_id. They are not
-    // paired tool results. Admit the observed text shape only when a complete
-    // checkpoint already covers it; surviving observations still fail closed.
-    if(covered && p.type==='function_call_output' && p.call_id==null){
+    // Named notifications have an item ID instead of a tool call ID. Older
+    // covered observations may omit both. Never consume a pending call here.
+    if(p.type==='function_call_output' && p.call_id==null && (covered||p.id&&p.name)){
       if(typeof p.name!=='string' || !p.name || typeof p.output!=='string' ||
         ['id','namespace'].some(key=>p[key]!=null&&(typeof p[key]!=='string'||!p[key])) ||
         !Object.keys(p).every(key=>['type','id','call_id','name','namespace','output','internal_chat_message_metadata_passthrough'].includes(key)) ||
         !validChatMetadata(p.internal_chat_message_metadata_passthrough))
-        reject('CODEX_INVALID_OUTPUT','invalid covered named observation');
+        reject('CODEX_INVALID_OUTPUT','invalid named observation');
       return;
     }
     const id=field(p,'call_id'),name=pending.get(id);
-    if(!name && !covered)reject('CODEX_UNPAIRED_OUTPUT',id);
+    if((!name||typeof name!=='string') && !covered)reject('CODEX_UNPAIRED_OUTPUT',id);
     if(!covered)pending.delete(id);
     const result=p.output;
     const content=typeof result==='string'?[{type:'text',text:result}]:Array.isArray(result)?result.map(block=>record(block)&&['input_text','output_text'].includes(String(block.type))?{type:'text',text:field(block,'text')}:block):reject('CODEX_INVALID_OUTPUT',id);
     const isError=typeof result==='string'&&(/(?:Process exited with code |^Exit code: )(?!0\b)-?\d+/m.test(result)||/^apply_patch verification failed/.test(result));
-    emit({role:'toolResult',toolName:name??'',toolCallId:id,content,isError,timestamp:time});
+    emit({role:'toolResult',toolName:typeof name==='string'?name:'',toolCallId:id,content,isError,timestamp:time});
   } else reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
 }
 
@@ -407,15 +478,16 @@ export class CodexTurnCheckpoint {
   get hasImportedContext():boolean{return this.importedDisplay;}
   observe(row:RecordValue,p:RecordValue):void {
     this.imported.observe(row,p);
-    // Hosted searches are activity even though they emit no portable message.
-    if(row.type==='response_item'&&p.type==='web_search_call')this.response();
+    // Native-only actions are activity even when they emit no portable message.
+    if(row.type==='response_item'&&(['web_search_call','image_generation_call','tool_search_call','tool_search_output'].includes(String(p.type))||
+      p.type==='function_call_output'&&p.call_id==null))this.response();
     if(row.type==='compacted')this.sealedImportedContext=undefined;
     if(row.type==='response_item'&&p.type==='message'&&p.role==='user'&&p.capsuleCompactionContext!==true&&humanInput(p.content)){
       this.ordinaryUser=true;this.sealedImportedContext=undefined;
     }
   }
   response():void {this.completed=undefined;this.sealedImportedContext=undefined;}
-  event(p:RecordValue,timestamp:string,pending:Map<string,string>):void {
+  event(p:RecordValue,timestamp:string,pending:CodexPending):void {
     const importedKind=importedContextKind(p);
     if(importedKind){
       if(importedKind==='display')this.imported.verify(p);else this.imported.verifySeal();
@@ -440,7 +512,7 @@ export class CodexTurnCheckpoint {
       this.active=false;this.completed=Date.parse(timestamp);this.sealedImportedContext=undefined;
     }
   }
-  finish(pending:Map<string,string>):number {
+  finish(pending:CodexPending):number {
     if(this.aborted)throw new Error('last turn was aborted');
     if(this.active||pending.size)throw new Error('open turn or outstanding tool call');
     if(this.completed===undefined&&this.sealedImportedContext===undefined)throw new Error('open turn or no completed checkpoint');
@@ -451,7 +523,7 @@ export class CodexTurnCheckpoint {
 /** Imported provenance spans segments. Ordinary archives may expose a trusted boundary without changing admission. */
 export interface CodexReceiverCheckpoint {row:number;kind:'seal'|'completed-turn'}
 export function inspectCodexReceiverCheckpoint(rows:Iterable<RecordValue>,continuation=false):CodexReceiverCheckpoint|undefined {
-  const checkpoint=new CodexTurnCheckpoint(),pending=new Map<string,string>();
+  const checkpoint=new CodexTurnCheckpoint(),pending:CodexPending=new Map();
   let first=true,marked=false,historyMode:unknown,projectionError:unknown,validationError:unknown;
   let position=0,boundary:CodexReceiverCheckpoint|undefined;
   for(const row of rows){
@@ -501,7 +573,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
   const native=openSync(nativePath,'wx',0o600);
   const ungroupedPath=join(directory,'source-messages.jsonl');
   let messages=openSync(ungroupedPath,'wx',0o600);
-  const pending=new Map<string,string>();
+  const pending:CodexPending=new Map();
   const extensions:{nativeExtensions?:NativeExtension[]}={};
   const notes:string[]=[];
   const peripheral=new PeripheralEventLog();
@@ -602,7 +674,7 @@ export function codexSubmittedUser(event:RecordValue):{text:string;media:boolean
 export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<RecordValue> {
   let first=true,active=false;
   let submitted:{text:string;media:boolean;event:Json}|undefined;
-  const pending=new Map<string,string>();
+  const pending:CodexPending=new Map();
   const imported=new CodexImportedContext();
   function* flushUser():Generator<RecordValue>{
     if(!submitted)return;

@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {jsonLines,writeAll} from './session-io.ts';
 import {humanPreview} from './desktop-text.ts';
 import {codexHasHistoryBase,codexLineageProjectionRows,resolveCodexLineage,type CodexLineage} from './codex-lineage.ts';
-import {validateCodexRow} from './codex-rollout.ts';
+import {codexLocalShell,validateCodexRow} from './codex-rollout.ts';
 import {ClaudeRateLimitBoundary,claudePeripheralKind,validateClaudeRow} from './claude-checkpoint.ts';
 import {callerEffects,type CallerEffect,type CallerCommandContext} from './caller-tools.ts';
 
@@ -179,13 +179,18 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number,lineage?:
           if(!turn.open)turn.next();
           turn.human=true;
         }
-        if((p.type==='function_call'||p.type==='custom_tool_call') && !turn.open)turn.next();
-        if(p.type==='function_call'||p.type==='custom_tool_call'){
+        if(['function_call','custom_tool_call','local_shell_call','image_generation_call'].includes(String(p.type))&&!turn.open)turn.next();
+        if(p.type==='local_shell_call'){
+          const shell=codexLocalShell(p);
+          turn.call(shell.id,shell.name,shell.args);
+        }else if(p.type==='image_generation_call'){
+          turn.call(p.id??'native-image-generation','image_generation',p);
+        }else if(p.type==='function_call'||p.type==='custom_tool_call'){
           const name=typeof p.namespace==='string'?p.namespace+'.'+p.name:p.name;
           let input=p.input;
           if(p.type==='function_call')try{input=JSON.parse(String(p.arguments));}catch{input=null;}
           turn.call(p.call_id,name,input);
-        }else if(p.type==='function_call_output'||p.type==='custom_tool_call_output')turn.result(p.call_id,failedResult(p.output));
+        }else if(p.type==='custom_tool_call_output'||p.type==='function_call_output'&&p.call_id!=null)turn.result(p.call_id,failedResult(p.output));
       }
     }else {
       validateClaudeRow(row);

@@ -12,7 +12,7 @@ import {claudeProjectDirectory} from '../claude-transcript.ts';
 import {canonical} from '../store.ts';
 import {scrubJson} from '../paths.ts';
 import {humanPreview} from '../desktop-text.ts';
-import { CodexTurnCheckpoint, codexProjectionRows, codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow } from '../codex-rollout.ts';
+import { CodexTurnCheckpoint, codexProjectionRows, codexSubmittedUser, projectCodexItem, replacementItems, validateCodexRow, type CodexPending } from '../codex-rollout.ts';
 import {codexLineageProjectionRows,resolveCodexLineage} from '../codex-lineage.ts';
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp } from '../session-io.ts';
 
@@ -294,7 +294,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
       if (harness === 'codex') {
         const local=lineage&&lineage.checkpoint!==null&&lineage.checkpoint===lineage.segments.at(-1)!.scan.checkpoint;
         const checkpoint=new CodexTurnCheckpoint(local?lineage!.openTurn:false);
-        const pending = new Map<string,string>();
+        const pending:CodexPending = new Map();
         const fallback:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>={};
         const continuation=lineage&&!local?(function*(){let first=true;for(const item of codexLineageProjectionRows(lineage!)){
           if(first){first=false;continue;}covered=item.covered;yield item.row;

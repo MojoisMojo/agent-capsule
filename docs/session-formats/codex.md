@@ -42,6 +42,14 @@ Tool roster: `apply_patch`, `create_goal`, `exec`, `exec_command`, `followup_tas
 
 Codex records a provider-hosted web search as a standalone `web_search_call`. Its optional action can be `search` (one query or a list), `open_page`, `find_in_page` or `other`. There is no separate tool output. Codex restores retain the original item, including inside replacement history. Other clients keep it in `source-native.jsonl` and omit it from the portable conversation. [Search and checkpoint tests](../../test/codex-checkpoint-boundary.test.ts)
 
+| Other Responses items | Compatibility |
+| --- | --- |
+| `local_shell_call` | Match its `function_call_output` by `call_id`, falling back to the legacy item ID. Commands with a source user or environment stay bound to the source. |
+| `tool_search_call` and `tool_search_output` | Match client operations by ID and execution mode. Server records can omit the ID. Returned declarations stay in the native archive and grant no tools to the receiver. |
+| `image_generation_call` and named text observations | Preserve hosted image results and notifications with an item ID in native history. Neither completes a pending function call. |
+| `compaction_trigger` and `context_compaction` | Retain provider markers. Only a rollout `compacted` row replaces effective history. |
+| `input_audio` | Preserve the audio URL or file reference. Foreign receivers report media requiring native reloading. |
+
 For recognized `exec`/`js_repl` wrappers, extract the recorded `tools.exec_command` invocation and parse its `chunk_id`, wall time, exit status and `output` frames. Fold supported output into a paired historical tool result. Arbitrary JavaScript, subagent actions and external MCP calls have source-specific meaning. Retain provenance instead of executing the snippet or rendering the script as assistant text. [Wrapper grammar](../../src/codex-shell-trace.ts)
 
 ## 6. Reasoning, media and artifacts
