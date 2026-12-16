@@ -45,13 +45,15 @@ export async function querySessions(options:{
   }else{
     const batches=await Promise.all(targets.map(workspace=>recentSessions(undefined,scanCap,scope(workspace),scanOptions)));
     scanLimited=batches.some(batch=>batch.length===scanCap);
-    const seen=new Set<string>();
-    candidates=batches.flat().filter(row=>{
+    // Files arrive newest first. A newer, unfinished copy must not
+    // hide a ready checkpoint of the same thread in the same project.
+    const threads=new Map<string,DiscoveredSession>();
+    for(const batch of batches)for(const row of batch){
       const key=JSON.stringify([row.harness,row.workspace,row.id]);
-      if(seen.has(key))return false;
-      seen.add(key);
-      return true;
-    }).sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
+      const current=threads.get(key);
+      if(!current || (current.skipped && !row.skipped))threads.set(key,row);
+    }
+    candidates=[...threads.values()].sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
   }
   const includeInternal=recent||!!options.includeInternal;
   const rows=filterSessions(candidates,{grep:options.grep},includeInternal);

@@ -1,6 +1,6 @@
 import {expect, test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
-import {readdirSync,copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {readdirSync,copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {shellWord} from '../src/cli-paths.ts';
@@ -30,6 +30,9 @@ test('a nested project discovers its completed rollout, saves to a private store
     // A newer but open native log must not be selected, even if its mtime is latest.
     const rows = readFileSync(join(root,'rollout.jsonl'),'utf8').trimEnd().split('\n');
     writeFileSync(join(state,'rollout-in-progress.jsonl'),rows.slice(0,-1).join('\n')+'\n');
+    // Force distinct mtimes even on fast filesystems. Both copies carry the
+    // same thread ID, but the newer one has no completed checkpoint.
+    utimesSync(join(state,'rollout-complete.jsonl'),1,1);
     const listed = output('sessions','--json');
     expect(listed.total).toBe(1);
     expect(listed.sessions.map((row:any)=>row.status)).toEqual(['ready']);
