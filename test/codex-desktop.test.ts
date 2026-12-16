@@ -49,6 +49,8 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
       response({type:'agent_message',author:'worker',recipient:'parent',content:[{type:'encrypted_content',encrypted_content:'opaque-note'},{type:'input_text',text:'Lock order verified'}]}),
       response({type:'function_call',namespace:'functions',name:'exec_command',call_id:'a',arguments:'{"cmd":"pwd"}'}),
       response({type:'function_call_output',call_id:'a',output:'ok'}),
+      response({type:'web_search_call',status:'completed',action:{type:'search',query:'fixture lookup'}}),
+      response({type:'web_search_call',status:'completed',action:{type:'search',queries:['fixture follow-up']}}),
       response({type:'custom_tool_call',namespace:'functions',name:'apply_patch',call_id:'b',input:'*** Begin Patch\n*** Add File: x\n+ok\n*** End Patch'}),
       response({type:'custom_tool_call_output',call_id:'b',output:'Success'}),
       response({type:'message',role:'assistant',content:[{type:'output_text',text:'Done.'}]}),event('task_complete'),
@@ -65,8 +67,8 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
     const run=(cwd:string,...args:string[])=>spawnSync(process.env.AGENT_GO_NODE24??process.execPath,[cli,...args],{cwd,env,encoding:'utf8'});
     const read=(cwd:string,...args:string[])=>{const r=run(cwd,...args);expect(r.stderr).not.toContain('ExperimentalWarning');expect(r.status,r.stderr).toBe(0);return JSON.parse(r.stdout);};
     const humanList=run(main,'sessions','--include-internal');
-    expect(humanList.status).toBe(0);
-    expect(humanList.stdout).toContain('Find the race in the cache');
+    expect(humanList.status,humanList.stderr).toBe(0);
+    expect(humanList.stdout,humanList.stderr).toContain('Find the race in the cache');
     expect(humanList.stdout).toContain('skipped (last turn was aborted)');
     expect(humanList.stderr).toBe('');
     for(const args of [['sessions','--json'],['doctor']])expect(run(main,...args).stderr).toBe('');
@@ -105,7 +107,11 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
       expect(result.compatibilityWarning?.sourceVersion).toBe(version);
       if(target!=='codex'){
         expect(native).not.toContain('external_codex_apps_open_page');
-        expect(readFileSync(join(root,'next-'+target,'source-native.jsonl'),'utf8')).toContain('external_codex_apps_open_page');
+        expect(native).not.toContain('fixture lookup');
+        const archived=readFileSync(join(root,'next-'+target,'source-native.jsonl'),'utf8');
+        expect(archived).toContain('external_codex_apps_open_page');
+        expect(archived).toContain('fixture lookup');
+        expect(archived).toContain('fixture follow-up');
         expect(result.changes.join(' ')).not.toContain('Source registration is unavailable');
         expect(result.handoff?.toolMap.find(tool=>tool.source==='exec_command')?.target).toEqual([target==='claude'?'Bash':'bash']);
       }

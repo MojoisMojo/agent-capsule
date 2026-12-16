@@ -27,6 +27,43 @@ function source(items:RecordValue[],header:RecordValue={}){
     discover:()=>inspectNativeLog('codex',file,root,new Set([root]),true)};
 }
 
+test('Codex web_search_call survives discovery and capture without a separate output',async()=>{
+  const search={type:'web_search_call',status:'completed',action:{type:'search',query:'fixture topic'}};
+  const page={type:'web_search_call',id:'ws_page',action:{type:'open_page',url:'https://example.org'},
+    internal_chat_message_metadata_passthrough:{turn_id:'fixture',create_time:1}};
+  const fixture=source([event('task_started'),response(text('Look it up')),response(search),call,response(page),output,event('task_complete')]);
+  const captured=fixture.capture();
+  expect([...rowsFromFile(captured.nativePath)]).toEqual(fixture.rows);
+  expect([...rowsFromFile(captured.messagesPath)].map(row=>row.role)).toEqual(['user','assistant','toolResult']);
+  const discovered=await fixture.discover();
+  expect(discovered).toMatchObject({firstMessage:'Look it up',completedAtMs:expect.any(Number)});
+  expect(discovered?.skipped).toBeUndefined();
+  const trailing=source([event('task_started'),event('task_complete'),response(search)]);
+  expect((await trailing.discover())?.skipped).toBeDefined();
+  expect(source([call,response(search)]).capture).toThrow('CODEX_UNFLUSHED_TURN');
+});
+
+test('Codex validates hosted search records in covered history and replacement items',async()=>{
+  const search={type:'web_search_call',action:{type:'search',queries:['one','two']}};
+  const fixture=source([event('task_started'),response(search),checkpoint({replacement_history:[
+    text('Current checkpoint'),{type:'web_search_call',action:{type:'find_in_page',pattern:'fixture'}},
+    {type:'web_search_call',encrypted_content:'opaque'},{type:'web_search_call',action:{type:'other'}},
+  ]}),event('task_complete')]);
+  const captured=fixture.capture();
+  expect([...rowsFromFile(captured.nativePath)]).toEqual(fixture.rows);
+  expect([...rowsFromFile(captured.messagesPath)].map(row=>row.content[0].text)).toEqual(['Current checkpoint']);
+  for(const fields of [{id:4},{status:false},{call_id:'unexpected'},{output:'hidden'},{replacement_history:[]},
+    {action:'search'},{action:{type:'search',queries:[5]}},{action:{type:'open_page',url:3}},
+    {action:{type:'find_in_page',pattern:{}}},{action:{type:'other',arguments:'hidden'}},
+    {action:{type:'unknown_call'}},{internal_chat_message_metadata_passthrough:{message:'hidden'}}] as RecordValue[]){
+    const invalid={...search,...fields};
+    expect(source([response(invalid),checkpoint()]).capture).toThrow('CODEX_INVALID_WEB_SEARCH');
+    const replacement=source([checkpoint({replacement_history:[invalid]})]);
+    expect(replacement.capture).toThrow('CODEX_INVALID_WEB_SEARCH');
+    expect((await replacement.discover())?.skipped).toContain('CODEX_INVALID_WEB_SEARCH');
+  }
+});
+
 test('newest complete checkpoint covers historical duplicate outputs in capture and discovery',async()=>{
   const fixture=source([event('task_started'),response(text('Historical 中文')),call,output,output,
     checkpoint(),response(text('Current suffix')),event('task_complete')]);
