@@ -1,0 +1,20 @@
+{
+  "name": "agent-capsule",
+  "owner": {
+    "name": "Agent Capsule Contributors"
+  },
+  "metadata": {
+    "description": "Save, move, share, or attach living agent sessions across harnesses."
+  },
+  "plugins": [
+    {
+      "name": "agent-capsule",
+      "source": "./integrations/claude",
+      "description": "Save, move, share, or attach living agent sessions across Claude Code, Codex, DeepSeek Harness, Pi, and Antigravity.",
+      "version": "1.2.1",
+      "license": "MIT",
+      "homepage": "https://github.com/agentcapsule/agent-capsule",
+      "repository": "https://github.com/agentcapsule/agent-capsule"
+    }
+  ]
+}
