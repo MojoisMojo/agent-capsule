@@ -69,6 +69,23 @@ interface ScanOptions {
   copyTo?:number;
   peripheral?:PeripheralEventLog;
 }
+function recordHumanPreview(row:RecordValue,preview:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>):boolean{
+  if(row.type!=='USER_INPUT'||row.source!=='USER_EXPLICIT'||typeof row.content!=='string')return false;
+  const spoken=humanPreview(antigravityHumanBody(row.content));
+  if(!spoken)return false;
+  const title=sessionTitle(spoken);
+  preview.firstMessage??=title;preview.lastMessage=title;
+  return true;
+}
+function previewFirstHuman(path:string,preview:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>){
+  try{
+    let seen=0;
+    for(const row of jsonLines(fileBuffers(path))){
+      if(++seen>64)break;
+      if(object(row)&&recordHumanPreview(row,preview))return;
+    }
+  }catch{}
+}
 function scan(path:string,count:number,artifacts:ReturnType<typeof conversationArtifacts>,sidecarRoot:string,tools:AntigravityCalls,{preview,emit,copyTo,peripheral}:ScanOptions){
   const state:MirrorState={count:0,lastIndex:-1,completedAtMs:0,human:false,final:false};
   function* bytes(){
@@ -81,6 +98,8 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
       throw new Error('Antigravity transcript contains a malformed, duplicate or missing step');
     state.count++;
     state.lastIndex=Number(row.step_index);
+    // Extract the human preview before step-level capture guards so a blocked step 0 still stays searchable.
+    if(preview)recordHumanPreview(row,preview);
     if(row.status!=='DONE' && row.status!=='ERROR')throw new Error('Antigravity step has not reached a terminal state');
     if(row.truncated_fields!==undefined && (!Array.isArray(row.truncated_fields)||row.truncated_fields.length) ||
        row.media!==undefined && (!Array.isArray(row.media)||row.media.length) || row.has_subtrajectory===true)
@@ -99,11 +118,6 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
       const text=antigravityHumanBody(stringField(row,'content'));
       const spoken=humanPreview(text);
       if(spoken){
-        // A later capture error must not hide an already verified human turn.
-        if(preview){
-          const title=sessionTitle(spoken);
-          preview.firstMessage??=title;preview.lastMessage=title;
-        }
         state.final=false;state.human=true;
         for(const message of desktopMessages([{role:'user',content:[{type:'text',text}],timestamp}]))emit?.(message);
       }
@@ -165,6 +179,7 @@ export async function discoverAntigravity(session:string,workspace:string|undefi
   if(!project || !statSync(project).isDirectory() || workspace && !roots.has(project))return;
   const before=stamp(session);
   const candidate:DiscoveredSession={harness:'antigravity',id,session,workspace:project,nativeCwd:indexed.workspace,
+    ...(indexed.title?{title:indexed.title}:{}),
     updatedAtMs:Number(BigInt(before.mtimeNs)/1000000n),completedAtMs:0,version:antigravityMirrorVersion,
     association:workspace && workspace!==project?'worktree':'cwd'};
   if(indexed.parent_conversation_id || indexed.nesting_depth)candidate.kind='subagent';
@@ -181,7 +196,12 @@ export async function discoverAntigravity(session:string,workspace:string|undefi
     if(files)Object.defineProperty(candidate,Symbol.for('agent-capsule/session-dependencies/v1'),{value:files});
     candidate.completedAtMs=state.completedAtMs;
     return candidate;
-  }catch(error){if(includeSkipped)return {...candidate,skipped:(error as Error).message};}
+  }catch(error){
+    if(includeSkipped){
+      if(!candidate.firstMessage)previewFirstHuman(session,candidate);
+      return {...candidate,skipped:(error as Error).message};
+    }
+  }
   finally{tools.close();}
 }
 

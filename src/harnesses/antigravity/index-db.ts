@@ -12,6 +12,7 @@ export const conversationIdPattern = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f
 interface Summary {
   workspace: string;
   count: number;
+  title?: string;
   status?:unknown;
   not_fully_idle?:unknown;
   killed?:unknown;
@@ -115,9 +116,11 @@ export function readSummary(root:string,id:string):Summary{
         throw new Error('Missing Antigravity conversation index table');
       const rows=new Map<string, Summary|Error>();
       const columns=new Set(db.prepare('PRAGMA table_info(conversation_summaries)').all().map(r=>r.name));
+      const hasTitle=columns.has('title');
       const lifecycle=['status','not_fully_idle','killed','parent_conversation_id','nesting_depth'].filter(name=>columns.has(name));
       for(const record of db.prepare(`SELECT conversation_id, step_count,
         CASE WHEN typeof(workspace_uris)='text' AND length(workspace_uris)<=65536 THEN workspace_uris END AS uris
+        ${hasTitle?", CASE WHEN typeof(title)='text' AND length(title)<=4096 THEN title END AS title":''}
         ${lifecycle.map(name=>', '+name).join('')}
         FROM conversation_summaries`).iterate()){
         const id=record.conversation_id;
@@ -125,7 +128,9 @@ export function readSummary(root:string,id:string):Summary{
         try{
           if(!Number.isSafeInteger(record.step_count)||Number(record.step_count)<0)
             throw new Error('Invalid Antigravity index step count');
+          const title=typeof record.title==='string'?record.title.replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu,' ').trim():'';
           rows.set(id,{workspace:workspaceUri(record.uris),count:Number(record.step_count),
+            ...(title?{title}:{}),
             status:record.status,not_fully_idle:record.not_fully_idle,killed:record.killed,
             parent_conversation_id:record.parent_conversation_id,nesting_depth:record.nesting_depth});
         }catch(error){rows.set(id,error as Error);}

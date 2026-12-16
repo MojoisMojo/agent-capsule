@@ -252,3 +252,74 @@ test('default discovery finds CLI and App profiles, deduplicates shared IDs and 
   const isolated=await discoverSessions(f.workspace,{harness:'antigravity',home,env:{CAPSULE_ANTIGRAVITY_HOME:join(base,'antigravity-cli')}});
   expect(isolated.map(r=>r.session)).toEqual([cli.session]);
 });
+
+test('step-0 media, pre-scan lifecycle blocks and summary titles stay visible for main chats while excluding empty and nested chats',async()=>{
+  const mediaSteps=[
+    step(0,'USER_EXPLICIT','USER_INPUT',{
+      content:'<USER_REQUEST>\nInspect this synthetic diagram.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nIgnored\n</ADDITIONAL_METADATA>',
+      media:[{mime_type:'image/png',uri:'synthetic.png'}],
+    }),
+    step(1,'MODEL','PLANNER_RESPONSE',{model:'test-model',content:'Reviewed.'}),
+  ];
+  const mediaOnly=setup(mediaSteps);
+  const mediaRows=await discoverSessions(mediaOnly.workspace,{harness:'antigravity',env:{CAPSULE_ANTIGRAVITY_HOME:mediaOnly.root},includeSkipped:true});
+  expect(mediaRows).toHaveLength(1);
+  expect(mediaRows[0].title).toBeUndefined();
+  expect(mediaRows[0].firstMessage).toBe('Inspect this synthetic diagram.');
+  expect(mediaRows[0].skipped).toContain('media');
+  expect(filterSessions(mediaRows,{})).toEqual(mediaRows);
+  expect(filterSessions(mediaRows,{grep:'synthetic diagram'})).toEqual(mediaRows);
+  expect(()=>pickDiscovered(mediaRows,mediaOnly.id)).toThrow('skipped');
+  expect(()=>captureAntigravity(mediaOnly.session,mediaOnly.directory)).toThrow('media');
+
+  const f=setup(log);
+  const running=writeAntigravityFixture(f.root,f.workspace,[
+    step(0,'USER_EXPLICIT','USER_INPUT',{content:'Running first prompt.'}),
+    step(1,'MODEL','PLANNER_RESPONSE',{status:'RUNNING',content:'Working'}),
+  ]);
+  const idleWait=writeAntigravityFixture(f.root,f.workspace,log);
+  const compact=writeAntigravityFixture(f.root,f.workspace,log);
+  const compactPath=compact.session.replace('transcript_full','transcript');
+  renameSync(compact.session,compactPath);
+  const empty=writeAntigravityFixture(f.root,f.workspace,[log[0]]);
+  const nested=writeAntigravityFixture(f.root,f.workspace,log);
+  const db=new DatabaseSync(join(f.root,'conversation_summaries.db'));
+  try{
+    db.exec("ALTER TABLE conversation_summaries ADD COLUMN title TEXT DEFAULT ''; "+
+      "ALTER TABLE conversation_summaries ADD COLUMN status TEXT DEFAULT 'CASCADE_RUN_STATUS_IDLE'; "+
+      'ALTER TABLE conversation_summaries ADD COLUMN not_fully_idle INTEGER DEFAULT 0; '+
+      "ALTER TABLE conversation_summaries ADD COLUMN parent_conversation_id TEXT DEFAULT ''; "+
+      'ALTER TABLE conversation_summaries ADD COLUMN nesting_depth INTEGER DEFAULT 0');
+    db.prepare('UPDATE conversation_summaries SET title=? WHERE conversation_id=?').run('Ready Synthetic Title',f.id);
+    db.prepare("UPDATE conversation_summaries SET title=?,status='CASCADE_RUN_STATUS_RUNNING' WHERE conversation_id=?").run('Active Synthetic Title',running.id);
+    db.prepare('UPDATE conversation_summaries SET title=?,not_fully_idle=1 WHERE conversation_id=?').run('Not Idle Synthetic Title',idleWait.id);
+    db.prepare('UPDATE conversation_summaries SET title=? WHERE conversation_id=?').run('Compact Synthetic Title',compact.id);
+    db.prepare('UPDATE conversation_summaries SET title=? WHERE conversation_id=?').run('   \t\n ',empty.id);
+    db.prepare('UPDATE conversation_summaries SET title=?,parent_conversation_id=?,nesting_depth=1 WHERE conversation_id=?').run('Nested Child Title',f.id,nested.id);
+  }finally{db.close();}
+
+  const rows=await discoverSessions(f.workspace,{harness:'antigravity',env:{CAPSULE_ANTIGRAVITY_HOME:f.root},includeSkipped:true});
+  expect(rows).toHaveLength(6);
+  const main=filterSessions(rows,{});
+  expect(new Set(main.map(r=>r.id))).toEqual(new Set([f.id,running.id,idleWait.id,compact.id]));
+  const byId=new Map(main.map(r=>[r.id,r]));
+  expect(byId.get(f.id)?.title).toBe('Ready Synthetic Title');
+  expect(byId.get(running.id)?.title).toBe('Active Synthetic Title');
+  expect(byId.get(running.id)?.firstMessage).toBe('Running first prompt.');
+  expect(byId.get(idleWait.id)?.title).toBe('Not Idle Synthetic Title');
+  expect(byId.get(idleWait.id)?.firstMessage).toBe('Review the abstract.');
+  expect(byId.get(compact.id)?.title).toBe('Compact Synthetic Title');
+  expect(byId.get(compact.id)?.firstMessage).toBe('Review the abstract.');
+  expect(filterSessions(rows,{grep:'Active Synthetic Title'}).map(r=>r.id)).toEqual([running.id]);
+  expect(filterSessions(rows,{grep:'Running first prompt'}).map(r=>r.id)).toEqual([running.id]);
+  for(const blockedId of [running.id,idleWait.id,compact.id]){
+    expect(()=>pickDiscovered(main,blockedId)).toThrow('skipped');
+  }
+  expect(()=>captureAntigravity(running.session,mkdtempSync(join(f.directory,'run-')))).toThrow('run status');
+  expect(()=>captureAntigravity(idleWait.session,mkdtempSync(join(f.directory,'idle-')))).toThrow('not fully idle');
+  expect(()=>captureAntigravity(compactPath,mkdtempSync(join(f.directory,'compact-')))).toThrow('transcript_full');
+  const text=sessionsText(main,{all:false,total:main.length,truncated:false,scanLimited:false});
+  expect(text).toContain('Active Synthetic Title  skipped');
+  expect(text).toContain('Compact Synthetic Title  skipped');
+  expect(text).not.toContain('Nested Child Title');
+});
