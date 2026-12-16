@@ -58,8 +58,10 @@ test('both README handoffs and the linked offline walkthrough run through the in
     for(const name of ['lib','src','examples'])cpSync(join(project,name),join(source,name),{recursive:true});
     symlinkSync(join(project,'node_modules'),join(source,'node_modules'),'dir');
     execFileSync(process.execPath,['link'],{cwd:source,env,stdio:'pipe'});
-    expect(existsSync(join(global,'bin','capsule'))).toBe(true);
-    expect(existsSync(join(global,'bin','cap'))).toBe(true);
+    const {version}=JSON.parse(readFileSync(join(source,'package.json'),'utf8'));
+    for(const bin of ['cap','capsule']){
+      expect(execFileSync(join(global,'bin',bin),['--version'],{cwd:work,env,encoding:'utf8'})).toBe(version+'\n');
+    }
     expect(existsSync(join(global,'bin','agent-go'))).toBe(false);
     expect(existsSync(join(global,'bin','agenti'))).toBe(false);
     for(const page of pages){

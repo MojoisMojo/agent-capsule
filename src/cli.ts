@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import {version} from '../package.json' with {type:'json'};
 import {isHarness,registeredHarnesses,requireReceiver,restorableHarnesses} from './harnesses/catalog.ts';
 import {grab,grabText,recentText} from './chat-pull.ts';
 import {setupCapsule, setupText} from './host-setup.ts';
@@ -73,6 +74,7 @@ try {
   for (const key of ['out','image','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile']) {
     options[key] = { type: 'string' };
   }
+  options.version={type:'boolean',short:'v'};
   options.json={type:'boolean'};
   options.yes={type:'boolean',short:'y'};
   // parseArgs has no optional-value flags. Keep bare --pick for the TTY prompt.
@@ -93,6 +95,12 @@ try {
   const command = commandVerb(verb);
   if (values.help) {
     await printOutput((verb === undefined ? (values.all ? allHelp : mainHelp) : commandHelp(command, !!values.all, process.stdout.columns)).trimEnd());
+    process.exit(0);
+  }
+  if (values.version || command === 'version') {
+    if ((verb !== undefined && command !== 'version') || argument !== undefined)
+      throw new Error('Usage: cap --version [--json]');
+    await printOutput(values.json ? JSON.stringify({version}) : version);
     process.exit(0);
   }
   if (!command) {

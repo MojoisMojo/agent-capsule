@@ -356,6 +356,22 @@ test('help examples run against the same session, archive and local store', () =
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
 
+test('version queries print only the package version and leave Capsule state untouched', () => {
+  const f = fixture();
+  try {
+    const {version} = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    for (const flag of ['--version', '-v', 'version']) {
+      const result = invoke(f.env, f.project, flag);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe(version + '\n');
+      expect(result.stderr).toBe('');
+    }
+    expect(output(f.env, f.project, '--version', '--json')).toEqual({version});
+    expect(invoke(f.env, f.project, 'setup', '--version').status).toBe(1);
+    expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
+  } finally { rmSync(f.work, {recursive: true, force: true}); }
+});
+
 test('command help separates common choices from advanced options without changing aliases', () => {
   const f = fixture();
   try {
@@ -393,7 +409,7 @@ test('command help separates common choices from advanced options without changi
 
 test('command help fits common terminal sizes and keeps commands copyable', () => {
   const commands = [
-    'setup', 'sessions', 'images', 'save', 'load', 'export', 'import', 'move', 'push', 'pull', 'serve',
+    'version', 'setup', 'sessions', 'images', 'save', 'load', 'export', 'import', 'move', 'push', 'pull', 'serve',
     'inspect', 'diff', 'distill', 'audit-share', 'fork', 'doctor', 'plan', 'rebuild', 'store',
     'pack', 'eject', 'sync', 'grab', 'recent', 'bundle', 'clone', 'migrate',
   ];
@@ -451,6 +467,9 @@ Examples:
   cap mv 1 --to dsh
   cap push fix-login --to ../shared
 
+Options:
+  -v, --version [--json]               Print the CLI version and exit
+
 Run "cap --help --all" for inspect, share, and maintenance commands.`;
     const main = spawnSync(process.execPath, [cli, '--help'], {cwd: f.project, env: f.env, encoding: 'utf8'});
     expect(main.status).toBe(0);
@@ -464,6 +483,7 @@ Run "cap --help --all" for inspect, share, and maintenance commands.`;
 
     const all = spawnSync(process.execPath, [cli, '--help', '--all'], {cwd: f.project, env: f.env, encoding: 'utf8'});
     expect(all.status).toBe(0);
+    expect(all.stdout).toContain('-v, --version [--json]');
     for (const group of ['Core workflow:', 'Remote & transfer:', 'Inspect & share:', 'Maintenance & diagnostics:']) {
       expect(all.stdout).toContain(group);
     }
