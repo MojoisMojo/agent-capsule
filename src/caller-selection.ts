@@ -9,6 +9,7 @@ import type {Harness} from './types.ts';
 import {canonicalDirectory, worktreeRoots} from './worktree-roots.ts';
 
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+const ambiguous = 'Cannot uniquely locate the caller: multiple candidates. 找到多个候选会话或分段。';
 const noMatch = 'Cannot uniquely locate the caller in its native session pool. Run this request in the source chat, or pass its session UUID with --caller-id. 无法唯一确认当前会话，请在源会话中执行，或指定该会话的 UUID。';
 
 interface SelectedCaller {
@@ -71,10 +72,10 @@ export function selectCaller(harness:Harness|undefined, suppliedId:string|undefi
     for(const files of groups.values()){
       const fileId=adapter.fileId(files[0])!;
       const file=files.length===1?files[0]:host==='codex'?codexCallerLeaf(files):undefined;
-      if(!file)throw new Error(noMatch);
+      if(!file)throw new Error(ambiguous);
       if (id) {
         matchingFiles++;
-        if (matchingFiles > 1) throw new Error(noMatch);
+        if (matchingFiles > 1) throw new Error(ambiguous);
       }
       const candidate = projectCaller(host,adapter,file,fileId,roots,workspace,args);
       if (!candidate) continue;
@@ -82,12 +83,12 @@ export function selectCaller(harness:Harness|undefined, suppliedId:string|undefi
         const tail = adapter.inspect(file,candidate.caller);
         // Two active matches in this file are also two candidates globally.
         // Skipping the whole file would misattribute the capture to a sibling.
-        if (tail.ambiguous) throw new Error(noMatch);
+        if (tail.ambiguous) throw new Error(ambiguous);
         if (!tail.open || !tail.pendingCallId) continue;
         // The capture pass rechecks this same call before sealing its prefix.
         candidate.caller.expectedCallId = tail.pendingCallId;
       }
-      if (selected) throw new Error(noMatch);
+      if (selected) throw new Error(ambiguous);
       selected = candidate;
     }
   }

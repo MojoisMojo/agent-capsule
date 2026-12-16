@@ -176,6 +176,7 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
     // just because the sibling's current turn also contains a file edit.
     expect(inspectCallerTail(host,pathFor(id),ctx).pendingCallId).toBe('pkg');
     const mixed=run();expect(mixed.status).toBe(1);
+    expect(JSON.parse(mixed.stderr)).toMatchObject({code:'CALLER_WRITE',next:expect.stringContaining('separate')});
     expect(mixed.stderr).toContain('本轮有文件修改');expect(store.readRef('current')).toBe(beforeRejection);
     put(id,direct);
     expect(()=>writeCallerPrefix(host,pathFor(id),mkdtempSync(join(root,'stale-')),{...ctx,expectedCallId:'old'})).toThrow('invocation changed');

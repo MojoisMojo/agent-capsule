@@ -37,7 +37,7 @@ import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
 import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
-import {errorDetail,errorText,type ArchiveAttempt} from './cli-error.ts';
+import {callerError,errorDetail,errorText,type ArchiveAttempt} from './cli-error.ts';
 import {collectStore} from './gc.ts';
 import {defaultAttachDestination,type ConflictAction} from './attach.ts';
 import {distill} from './distill.ts';
@@ -628,6 +628,6 @@ try {
   if (process.stderr.isTTY && !jsonErrors) {
     process.stderr.write(errorText(detail,feedback?.stage,archiveAttempt)+'\n');
     if (interactive) process.stderr.write('\n'+mainHelp);
-  } else process.stderr.write(JSON.stringify({error:detail})+'\n');
+  } else process.stderr.write(JSON.stringify({error:detail,...callerError(detail)})+'\n');
   process.exitCode = 1;
 }

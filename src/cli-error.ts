@@ -8,6 +8,47 @@ export function errorDetail(error:unknown){
   catch{return 'Unterminated private key cannot be safely captured';}
 }
 
+// Keep the scrubbed diagnostic in JSON.error for existing consumers. Both
+// interactive users and agents receive the same reason and recovery step.
+const callerFailures:readonly [RegExp,string,string,string][]=[
+  [/^Cannot uniquely locate the caller: multiple/, 'CALLER_AMBIGUOUS',
+    'Several sessions or rollout segments could be the caller.',
+    'Check the source thread UUID and its rollout files. Do not pick a session by modification time.'],
+  [/^Cannot uniquely locate the caller/, 'CALLER_NOT_FOUND',
+    'No matching active conversation was found in the local session logs.',
+    'Run the save command in the source chat and check that the host uses the same session directory.'],
+  [/^Caller session does not belong/, 'CALLER_WORKSPACE',
+    'The command is running outside the conversation’s workspace.',
+    'Run the command from the project originally opened by this conversation.'],
+  [/^This turn includes a file-changing operation/, 'CALLER_WRITE',
+    'The current turn changed files. Saving now would omit those changes from the conversation.',
+    'Finish this turn and send the save request as a separate message.'],
+  [/^Self-capture needs a preceding completed business turn/, 'CALLER_NO_HISTORY',
+    'There is no completed conversation turn to save.',
+    'Complete one work request before asking to save the conversation.'],
+  [/^Could not identify the running Capsule command/, 'CALLER_COMMAND',
+    'The active conversation log does not show a unique matching Capsule command.',
+    'Run the installed Capsule command directly in the host shell without a script or wrapper.'],
+  [/^Capsule could not verify the other work/, 'CALLER_UNVERIFIED',
+    'Another operation in this turn could not be verified as read-only.',
+    'Finish the turn. Request a save without using other tools in the same turn.'],
+  [/^(Caller session identity changed|Self-capture needs the current host session UUID|Multiple hosts supplied)/, 'CALLER_ID',
+    'The session identifier could not be matched to the source conversation.',
+    'Check the host selection and the session ID supplied by the host. Do not substitute another thread’s ID.'],
+  [/^(The active Capsule invocation changed|Caller transcript changed|Nested Codex caller turn)/, 'CALLER_CHANGED',
+    'The active turn or its log changed during capture.',
+    'Wait for the host to finish writing the turn, then save from the same conversation.'],
+  [/^CODEX_LINEAGE /, 'CODEX_LINEAGE',
+    'Codex rollout history could not be verified.',
+    'Check that the original rollout and all ancestor segments are present and unchanged in the same Codex home.'],
+];
+
+export function callerError(detail:string){
+  for(const [pattern,code,message,next] of callerFailures){
+    if(pattern.test(detail))return {code,message,next};
+  }
+}
+
 export interface ArchiveAttempt {
   path:string;
   saved?:{name:string;image:string};
@@ -17,7 +58,10 @@ export function errorText(detail:string,stage?:Stage,archive?:ArchiveAttempt){
   const lines:string[]=[];
   if(archive?.saved)lines.push('✓ Saved '+displayText(archive.saved.name)+' · '+archive.saved.image.slice(0,12));
   const explain=(message:string,action:string)=>lines.push('✗ '+message,'→ '+action);
-  if(/Session changed (during capture|since selection)|no longer available\. Run cap sessions/i.test(detail)){
+  const caller=callerError(detail);
+  if(caller){
+    explain(caller.message,caller.next);
+  }else if(/Session changed (during capture|since selection)|no longer available\. Run cap sessions/i.test(detail)){
     explain('Session changed since selection.','Wait for the source turn to finish, then run cap sessions and select it again.');
   }else if(/^Ref changed concurrently/.test(detail)){
     explain('The image name changed during this operation.','Check the latest image before updating the name, or choose a different name.');
