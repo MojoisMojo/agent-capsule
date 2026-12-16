@@ -51,7 +51,8 @@
     "README.zh-CN.md",
     "README.en.md",
     "LICENSE",
-    "scripts/check-platform.cjs"
+    "scripts/check-platform.cjs",
+    "scripts/refresh-skills.cjs"
   ],
   "scripts": {
     "build": "bun scripts/build.ts",
@@ -65,6 +66,7 @@
     "capsule": "bun src/cli.ts",
     "cap": "bun src/cli.ts",
     "preinstall": "node scripts/check-platform.cjs",
+    "postinstall": "node scripts/refresh-skills.cjs",
     "version": "node scripts/package-badge.mjs && git add docs/assets/readme/package.svg",
     "release:pack": "node scripts/pack-public.mjs"
   },

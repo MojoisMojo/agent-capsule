@@ -1,10 +1,12 @@
 import { chmodSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import refreshSkills from './refresh-skills.cjs';
 
 const root = join(import.meta.dir, '..');
 const lib = join(root, 'lib');
+const entries = ['cli', 'index', 'native-io', 'host-setup'];
 const result = await Bun.build({
-  root, entrypoints: ['cli', 'index', 'native-io'].map(name => join(root, 'src', name + '.ts')), target: 'node', format: 'esm',
+  root, entrypoints: entries.map(name => join(root, 'src', name + '.ts')), target: 'node', format: 'esm',
   // Resolve shipped dependencies next to the installed package and its licenses.
   packages: 'external', minify: false,
 });
@@ -30,7 +32,7 @@ const launcher = [
 const windowsGuard = readFileSync(join(root, 'scripts/check-platform.cjs'), 'utf8');
 const entry = "#!/bin/sh\n':' //; " + launcher + '\n' + windowsGuard + '\n';
 mkdirSync(lib, {recursive: true});
-const expected = new Set(['cli.js', 'index.js', 'native-io.js']);
+const expected = new Set(entries.map(name => name + '.js'));
 for (const artifact of result.outputs) {
   const name = basename(artifact.path);
   if (!expected.delete(name)) throw new Error('Unexpected build artifact: ' + name);
@@ -38,4 +40,5 @@ for (const artifact of result.outputs) {
 }
 if (expected.size) throw new Error('Missing build artifacts: ' + [...expected].join(', '));
 chmodSync(join(lib, 'cli.js'), 0o755);
-console.log('Built lib/cli.js, lib/index.js and lib/native-io.js');
+console.log('Built ' + entries.map(name => 'lib/' + name + '.js').join(', '));
+await refreshSkills();
