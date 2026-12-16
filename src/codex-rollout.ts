@@ -120,8 +120,18 @@ export function validateCodexRow(row: unknown, first: boolean, resolvedLineage=f
   }
   return p;
 }
-const observedEvents = new Set(('task_started turn_started task_complete turn_complete token_count agent_message user_message agent_reasoning agent_reasoning_raw_content context_compacted exec_command_begin exec_command_end exec_command_output_delta terminal_interaction patch_apply_begin patch_apply_end turn_diff item_started item_completed plan_update warning error stream_error turn_aborted web_search_begin web_search_end mcp_tool_call_begin mcp_tool_call_end view_image_tool_call agent_reasoning_section_break agent_message_delta model_reroute thread_name_updated thread_goal_updated thread_settings_applied').split(' '));
-const activityEvents = new Set(('agent_message agent_message_delta agent_reasoning agent_reasoning_raw_content agent_reasoning_section_break exec_command_begin exec_command_end exec_command_output_delta terminal_interaction patch_apply_begin patch_apply_end turn_diff item_started item_completed plan_update web_search_begin web_search_end mcp_tool_call_begin mcp_tool_call_end view_image_tool_call context_compacted error stream_error').split(' '));
+const activityEvents = new Set([
+  'agent_message','agent_message_delta','agent_reasoning','agent_reasoning_raw_content','agent_reasoning_section_break',
+  'exec_command_begin','exec_command_end','exec_command_output_delta','terminal_interaction',
+  'patch_apply_begin','patch_apply_updated','patch_apply_end','turn_diff','item_started','item_completed','plan_update',
+  'web_search_begin','web_search_end','mcp_tool_call_begin','mcp_tool_call_end','view_image_tool_call',
+  'image_generation_begin','image_generation_end','dynamic_tool_call_request','dynamic_tool_call_response',
+  'collab_agent_spawn_begin','collab_agent_spawn_end','collab_agent_interaction_begin','collab_agent_interaction_end',
+  'collab_waiting_begin','collab_waiting_end','collab_close_begin','collab_close_end','collab_resume_begin','collab_resume_end',
+  'sub_agent_activity','context_compacted','error','stream_error',
+]);
+const observedEvents = new Set([...activityEvents,'task_started','turn_started','task_complete','turn_complete',
+  'token_count','user_message','warning','turn_aborted','model_reroute','thread_name_updated','thread_goal_updated','thread_settings_applied']);
 
 // RawResponseCompletedEvent is per-response usage telemetry, not a turn boundary.
 // Keep its exact protocol shape separate from the permissive observed event list.

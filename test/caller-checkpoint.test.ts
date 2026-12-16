@@ -176,6 +176,11 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
       const shell=response({type:'local_shell_call',id:'local',status:'completed',action:{type:'exec',command:['touch','draft.txt']}});
       writeFileSync(pathFor(id),[...calls.slice(0,-1),shell,calls.at(-1)].map(r=>JSON.stringify(r)+'\n').join(''));
       expect(checkpoint).toThrow('file-changing operation');
+      for(const type of ['DynamicToolCall','CollabAgentToolCall','McpToolCall','ImageGeneration']){
+        const tool=codexRecord('event_msg',{type:'item_completed',item:{type,id:'pending'}});
+        writeFileSync(pathFor(id),[...calls.slice(0,-1),tool,calls.at(-1)].map(r=>JSON.stringify(r)+'\n').join(''));
+        expect(checkpoint).toThrow('read-only');
+      }
       calls.splice(-1,0,response({type:'custom_tool_call',name:'apply_patch',call_id:'patch',input:'recorded only'}));
     }else{
       const last=calls[calls.length-1].message as RecordValue;

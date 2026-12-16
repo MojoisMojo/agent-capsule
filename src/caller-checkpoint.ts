@@ -159,7 +159,9 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number,lineage?:
           turn.human=true;
         }else if(p.type==='exec_command_begin')turn.call(p.call_id,'shell',p);
         else if(p.type==='exec_command_end')turn.result(p.call_id,failedResult(p));
-        else if(p.type==='patch_apply_begin'||p.type==='patch_apply_end')turn.call(p.call_id??'native-file-change','apply_patch',p);
+        else if(p.type==='patch_apply_begin'||p.type==='patch_apply_updated'||p.type==='patch_apply_end')turn.call(p.call_id??'native-file-change','apply_patch',p);
+        else if(p.type==='dynamic_tool_call_request'||p.type==='dynamic_tool_call_response'||p.type==='image_generation_begin'||
+          p.type==='image_generation_end'||String(p.type).startsWith('collab_'))turn.call(p.call_id??p.callId,p.type,p);
         else if(p.type==='turn_diff' && p.unified_diff)turn.call('native-turn-diff','apply_patch',p);
         else if(p.type==='mcp_tool_call_begin'||p.type==='mcp_tool_call_end'){
           const invocation=p.invocation as {server?:string;tool?:string;arguments?:unknown}|undefined;
@@ -168,6 +170,8 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number,lineage?:
         }else if(p.type==='item_started'||p.type==='item_completed'){
           const item=p.item as {type?:string;id?:string;command?:unknown;cwd?:unknown;exit_code?:number}|undefined;
           if(item?.type==='FileChange')turn.call(item.id??'native-file-change','apply_patch',item);
+          if(item?.type && ['DynamicToolCall','CollabAgentToolCall','McpToolCall','ImageGeneration'].includes(item.type))
+            turn.call(item.id,item.type,item);
           if(item?.type==='CommandExecution'){
             const input={command:item.command,cwd:item.cwd};
             turn.call(item.id,Array.isArray(item.command)?'shell':'shell_command',input);

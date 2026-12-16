@@ -64,6 +64,20 @@ test('Codex validates hosted search records in covered history and replacement i
   }
 });
 
+test('Codex legacy tool and collaboration events remain native display records',async()=>{
+  const events=['image_generation_begin','image_generation_end','dynamic_tool_call_request','dynamic_tool_call_response',
+    'patch_apply_updated','collab_agent_spawn_begin','collab_agent_spawn_end','collab_agent_interaction_begin',
+    'collab_agent_interaction_end','collab_waiting_begin','collab_waiting_end','collab_close_begin','collab_close_end',
+    'collab_resume_begin','collab_resume_end','sub_agent_activity'];
+  const history=events.map(type=>codexRecord('event_msg',{type,call_id:'fixture'}));
+  const fixture=source([event('task_started'),response(text('Question')),...history,event('task_complete')]);
+  const data=fixture.capture();
+  expect([...rowsFromFile(data.nativePath)]).toEqual(fixture.rows);
+  expect([...rowsFromFile(data.messagesPath)]).toHaveLength(1);
+  expect((await fixture.discover())?.completedAtMs).toBeGreaterThan(0);
+  expect(source([event('unknown_tool_call_end')]).capture).toThrow('CODEX_UNSUPPORTED_EVENT');
+});
+
 test('newest complete checkpoint covers historical duplicate outputs in capture and discovery',async()=>{
   const fixture=source([event('task_started'),response(text('Historical 中文')),call,output,output,
     checkpoint(),response(text('Current suffix')),event('task_complete')]);
