@@ -441,6 +441,8 @@ function forkActive(store: Store, imageOrRef: string, ref?: string) {
 }
 
 export interface LoadOptions {
+  /** A live host must not reopen the source session under its existing ID. */
+  freshSession?: boolean;
   onViewMessage?: (message:RecordValue)=>void;
   /** The CLI publishes this restore into a receiver-owned session pool. */
   desktop?: {cwd:string; sessionId:string; keepWorkspace:boolean; home:string; timestamp:string; verifyDestination?:()=>void};
@@ -581,7 +583,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     nativeHeader = first.value;
   } finally { probe.return(undefined); }
   const sourceId = getHarnessAdapter(image.harness).sourceId(nativeHeader,sourceHead);
-  const requestedId = desktop?.sessionId ?? (attached ? randomUUID() : image.branch ?? sourceId);
+  const requestedId = desktop?.sessionId ?? (options.freshSession ? receiver.newId() : attached ? randomUUID() : image.branch ?? sourceId);
   const sessionId = receiver.useId(requestedId);
   const state = !crossHarness ? undefined : image.harness==='claude' ? claudeTodoState(messages(),nativeRows) : foldMigrationState(nativeRows,image.harness,image.leafId);
   const handoff: ToolHandoff | undefined = crossHarness ? {

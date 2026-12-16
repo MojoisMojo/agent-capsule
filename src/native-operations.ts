@@ -128,6 +128,7 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       const activate=job.activate;
       let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
       const recovery=load(store,image,destination,target,{...options,
+        freshSession:activate&&target==='dsh',
         ...(activate&&options.attach?{onAttachRollback:(rollback:()=>void,accept:()=>void)=>{undo=rollback;commit=accept;}}:{})});
       if(activate){
         try{if(await bridge.activate(recovery))commit?.();else undo?.();}

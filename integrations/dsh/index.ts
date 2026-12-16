@@ -11,7 +11,7 @@ import { agentEvents, assembleContextFor, installModelSelection, type Agent } fr
 import { brandString } from '@deepseek-ai/dsh-brand';
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands';
 import { createSystemMessage, LlmError, type ReasoningEffortId } from '@deepseek-ai/dsh-llm';
-import { KNOWN_SESSION_EVENT_TYPES, canonicalHeader, SessionLogOffset, type SessionEvent, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session';
+import { KNOWN_SESSION_EVENT_TYPES, SessionLogOffset, type SessionEvent, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session';
 import {renderPrompt} from '@deepseek-ai/dsh-system-prompt';
 import type {} from '@deepseek-ai/dsh-session-persistence';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
@@ -148,7 +148,8 @@ async function prepareImportedCheckpoint(ctx:Context,agent:Agent,recovery:Recove
   if(agent.session.requestHeader())return;
   const selection=agent.model.current();
   if(!selection)throw new Error('Select a target model before opening this imported conversation');
-  const toolSet=await ctx.tools.resolve({agent,modelSelection:selection,signal});
+  // Since 0.3 the prompt service reads the agent's root registry directly.
+  const toolSet=await ctx.tools.resolve?.({agent,modelSelection:selection,signal});
   try{
     const assembly=await ctx.systemPrompt.assemble({...assembleContextFor(agent,signal),modelSelection:selection,toolSet});
     const events=agent.session.snapshotEvents();
@@ -170,7 +171,13 @@ async function prepareImportedCheckpoint(ctx:Context,agent:Agent,recovery:Recove
     const todos=foldMigrationState(()=>events as unknown as RecordValue[],'dsh').todos;
     agent.session.append('turn/start',{turn});
     agent.session.append('step/start',{turn,step:1});
-    agent.session.append('request/header',{reason:'initial',header:canonicalHeader({config,...(defaults?{adapterDefaults:defaults}:{}),tools:assembly.tools})});
+    // DSH v4 omits empty defaults and tools. Its canonicalHeader helper
+    // moved packages in 0.3, so avoid linking either version-specific export.
+    agent.session.append('request/header',{reason:'initial',header:{
+      config,
+      ...(defaults?.reasoningEffort===true||defaults?.maxTokens===true?{adapterDefaults:defaults}:{}),
+      ...(assembly.tools?.length?{tools:assembly.tools}:{}),
+    }});
     if(!systems.length)agent.session.append('system/message',{turn,step:1,message:createSystemMessage(rendered)},{surfaceOp:'append'});
     else for(const [index,seq] of systems.entries()){
       agent.session.append('system/message',{turn,step:1,message:createSystemMessage(index===0?rendered:'')},
@@ -181,7 +188,7 @@ async function prepareImportedCheckpoint(ctx:Context,agent:Agent,recovery:Recove
     agent.session.append('turn/end',{turn,reason:{kind:'completed'}});
     recovery.changes.push('Target DSH envelope initialized through public model preparation and prompt/tool assembly in a closed local checkpoint turn; no model dispatch occurred.');
     await writeFile(join(recovery.directory,'recovery.json'),JSON.stringify(recovery,null,2)+'\n',{mode:0o600});
-  }finally{toolSet.dispose();}
+  }finally{toolSet?.dispose();}
 }
 
 async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, receivingAgent?:Agent): Promise<string> {
@@ -253,6 +260,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
     const text=await chatCommand(rawInput,{
       harness:'dsh',cwd:workspace(agent),id:String(agent.id),session:'dsh:'+agent.id,selections,help:HELP,registerDsh,
       activeTools:async()=>{
+        if(!ctx.tools.resolve)return ctx.tools.getAll(agent).map(tool=>tool.name);
         const selection=agent.model.current();
         if(!selection)return ctx.tools.schemas(agent).filter(tool=>ctx.tools.executable(tool.name,agent)).map(tool=>tool.name);
         const resolved=await ctx.tools.resolve({agent,modelSelection:selection,signal});
