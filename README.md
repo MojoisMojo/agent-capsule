@@ -70,34 +70,38 @@ That is why we built **Agent Capsule**. If `SKILL.md` is a `Dockerfile`, a **`.c
 
 Use macOS or Linux. On Windows, install Capsule and your CLI harnesses inside the same WSL2 distribution. Desktop profiles on the Windows side require a separate handoff. WSL2 has no dedicated test receipt yet.
 
-### Install by Asking Your Agent (Recommended)
+### Option 1: Ask your Agent to install it (Recommended)
 
-Paste this prompt into **DeepSeek Harness Desktop or Web**.
+Paste this prompt into **DeepSeek Harness**, **Codex**, **Claude Code**, **Pi**, or **Antigravity**:
 
-> Use the built-in `plugin_manager` with `action: install_bundle`, `target: agent-capsule` and `enabled: true` to install Capsule here and report the result without running shell commands.
+> Install and configure Agent Capsule by following `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md`, then tell me which clients are ready and give me a first prompt to try in a new chat.
 
-This avoids repeated **Workspace Write** prompts. Wait a few seconds, then try `/cap`.
+Your agent picks the right path for its host automatically (native plugin install in DSH without shell prompts, or non-interactive CLI + `cap setup` + `cap doctor` elsewhere, including `EACCES` and `npmmirror` fallbacks).
 
-Paste this prompt into **Codex**, **Pi**, or **Claude Code**.
+Prefer installing straight inside one client without running `npm` first?
 
-> Install `agent-capsule` globally with `npm install -g agent-capsule`, run `cap setup --json` and `cap doctor --json` to configure Capsule across my installed clients, verify `store.valid`, and report any skipped clients or required restarts.
+- **DeepSeek Harness (Desktop / Web)**: **Plugins → Add Plugin** → `agent-capsule` (once enabled, run `/cap setup` in chat if you also want to connect Codex, Claude Code, or Antigravity).
+- **Pi**: `pi install npm:agent-capsule` (then restart Pi or `/reload`, and run `/cap setup` if you also use other clients).
+- **Claude Code**: `/plugin marketplace add agentcapsule/agent-capsule` then `/plugin install agent-capsule@agent-capsule` ([Claude plugin guide](integrations/claude/README.md)).
+- **Antigravity**: Copy or load the plugin bundle at [integrations/antigravity](integrations/antigravity/README.md).
 
-Non-interactive fallback rules (finding Node.js 22+ or Bun 1.4+, installing into a user-owned `npm` prefix on `EACCES`, and retrying against `npmmirror` on network timeouts) are documented in [INSTALL.md](INSTALL.md). If you cloned this repository to test bleeding-edge commits directly from source, run `bun run dev:install` from the repo root ([local checkout setup](INSTALL.md)).
+### Option 2: Install from the terminal (CLI + all clients)
 
-### Install in a single app
+With **Node.js 22+** (or **Bun 1.4+**) installed, run:
 
-| Where you work | How to enable Capsule |
+```sh
+npm install -g agent-capsule && cap setup && cap doctor
+```
+
+| Where you work | Trigger & notes |
 | --- | --- |
-| DeepSeek Harness Desktop or Web | Open **Plugins → Add Plugin**, enter `agent-capsule`, and enable it in each app you use. |
-| Pi | Run `pi install npm:agent-capsule`, then restart Pi. |
-| Codex | Run `/cap setup` inside DSH or Pi, or run `cap setup --skills` from the CLI. Open a new Codex chat to use `$cap`. |
-| Claude Code | Run `cap setup --skills`, open a new chat and type `/cap`. |
-| Antigravity | From this checkout, run `cap setup --antigravity` and open a new chat to load the skill. |
-| Terminal (CLI) | With Node.js 22+ and npm installed, run `npm install -g agent-capsule`, then `cap setup` and `cap doctor`. |
+| DeepSeek Harness Desktop / Web | `/cap` — if Desktop is open, `cap setup` reports `locked`; quit Desktop once and rerun `cap setup --dsh-desktop`, or add `agent-capsule` under **Plugins → Add Plugin**. Web uses `cap setup --dsh-profile web` (requires `dsh` CLI and `pnpm`). |
+| Pi | `/cap` — registered automatically by `cap setup` (restart Pi once after first install). |
+| Codex | `$cap` — installed into `~/.codex/skills/{capsule,cap}` (open a new Codex chat). |
+| Claude Code | `/cap` — installed into `~/.claude/` via `cap setup` or the native plugin above (open a new chat). |
+| Antigravity | `/cap` — installed via `cap setup --antigravity` or the plugin bundle above (open a new chat or run `/skills reload`). |
 
-Run `cap --version` (or `cap -v`) to check the CLI version. Global npm upgrades and rebuilds of a linked checkout automatically refresh [skills managed by that installation](INSTALL.md#refresh-skills-and-plugins). Manual edits stay intact. Open a new chat to load updated skills. Update separately installed DSH and Pi plugins through their respective clients.
-
-For DSH Desktop, open the app once and quit it fully. `cap setup --dsh-desktop` uses its bundled CLI. Web setup (`cap setup --dsh-profile web`) requires the npm `dsh` CLI and `pnpm`. A running Web app loads the plugin within seconds.
+Run `cap --version` (or `cap -v`) to check the installed CLI version. Global npm upgrades and rebuilds of a linked checkout automatically refresh [skills managed by that installation](INSTALL.md#refresh-skills-and-plugins) while keeping manual edits intact (open a new chat to load updated skills; update separately installed DSH and Pi plugins through their respective clients). For bleeding-edge source testing from a git clone, run `bun run dev:install` ([INSTALL.md](INSTALL.md)).
 
 ## Usage Guide
 

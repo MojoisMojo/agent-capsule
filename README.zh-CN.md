@@ -70,34 +70,38 @@ https://github.com/user-attachments/assets/6635ae79-0a4d-490d-9d07-9dd327295ec6
 
 支持 macOS 与 Linux。Windows 用户请在同一个 WSL2 发行版中安装 Capsule 和命令行客户端；Windows 桌面应用里的会话需要单独交接。WSL2 尚无专项实测记录。
 
-### 一句话让你的 Agent 自动装好（推荐）
+### 方式一：直接让你的 Agent 帮你装（推荐）
 
-把下面这句话粘贴到 **DeepSeek Harness 桌面版或 Web** 的聊天框里。
+把下面这句话发给 **DeepSeek Harness**、**Codex**、**Claude Code**、**Pi** 或 **Antigravity** 里的任意一个 Agent：
 
-> 请用内置的 `plugin_manager`（`action: install_bundle`、`target: agent-capsule`、`enabled: true`）在当前应用里安装并启用 Capsule，告诉我结果，不要运行 Shell 命令。
+> 请按 `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` 帮我安装并配置 Agent Capsule，装完告诉我哪些客户端已经可用，以及新开对话后第一句该怎么试。
 
-这样可以避免反复确认 **Workspace Write** 权限。安装后等几秒，输入 `/cap` 即可。
+Agent 会根据所在客户端自动走最顺手的路线（在 DSH 中直接调插件管理器免 Shell 弹窗安装，在其他客户端自动执行 `npm` 安装 + `cap setup` + `cap doctor`，并内置无写入权限与 `npmmirror` 兜底）。
 
-如果你用的是 **Codex**、**Pi** 或 **Claude Code**，把下面这段话发给 Agent。
+如果你只想先在单个客户端内部直接装上，也可以用各家原生入口：
 
-> 请帮我运行 `npm install -g agent-capsule` 全局安装 Capsule，接着执行 `cap setup --json` 和 `cap doctor --json` 自动接入本机已安装的客户端，确认 `store.valid` 通过后，告诉我哪些客户端被跳过或需要重启。
+- **DeepSeek Harness（桌面版 / Web）**：打开「插件 → 添加插件」输入 `agent-capsule`（装好后在聊天框敲 `/cap setup` 即可顺手打通 Codex / Claude Code / Antigravity）。
+- **Pi**：运行 `pi install npm:agent-capsule` 并重启或 `/reload`（在聊天框敲 `/cap setup` 同样可补齐其他端）。
+- **Claude Code**：执行 `/plugin marketplace add agentcapsule/agent-capsule` 与 `/plugin install agent-capsule@agent-capsule`（详见 [Claude 插件说明](integrations/claude/README.md)）。
+- **Antigravity**：安装或加载插件包 [integrations/antigravity](integrations/antigravity/README.md)。
 
-遇到全局目录没写权限（`EACCES`）、找不到高版本 Node，或国内网络连不上官方 npm 源时，Agent 可直接按 [INSTALL.md](INSTALL.md) 里的免交互兜底方案自动处理。如果你直接 clone 了本仓库源码想尝鲜最新提交，也可以在仓库根目录执行 `bun run dev:install` 把本地代码挂进各个客户端（详见[本机安装说明](INSTALL.md)）。
+### 方式二：在终端安装 CLI 并一键接入
 
-### 只在单个工具里手动开启
+准备好 **Node.js 22+**（或 **Bun 1.4+**）后，在终端执行：
 
-| 常用工具 | 开启方式 |
+```sh
+npm install -g agent-capsule && cap setup && cap doctor
+```
+
+| 常用客户端 | 对话触发词与说明 |
 | --- | --- |
-| DeepSeek Harness 桌面版或 Web | 打开「插件 → 添加插件」，输入 `agent-capsule` 并启用。如果两端都用，分别安装一次。 |
-| Pi | 运行 `pi install npm:agent-capsule`，装完重启一次 Pi。 |
-| Codex | 在 DSH 或 Pi 里输入 `/cap setup`，或者装好 CLI 后运行 `cap setup --skills`，新开一个 Codex 对话就能直接调用 Skill。 |
-| Claude Code | 运行 `cap setup --skills`，新开聊天后输入 `/cap`。 |
-| Antigravity | 在源码版本中运行 `cap setup --antigravity`，新开聊天后即可使用 Skill。 |
-| 终端（CLI） | 准备好 Node.js 22+ 和 npm，运行 `npm install -g agent-capsule`，再跑一遍 `cap setup` 和 `cap doctor`。 |
+| DeepSeek Harness 桌面版 / Web | `/cap` — 若桌面端正在运行，`cap setup` 会提示 `locked`，退出一次重跑 `cap setup --dsh-desktop` 或直接在「插件 → 添加插件」添加即可；Web 版用 `cap setup --dsh-profile web`（需 `dsh` CLI 与 `pnpm`）。 |
+| Pi | `/cap` — `cap setup` 会自动写入扩展配置，首次安装后重启一次 Pi 即可。 |
+| Codex | `$cap` — 自动安装到 `~/.codex/skills/{capsule,cap}`，新开 Codex 对话即可使用。 |
+| Claude Code | `/cap` — 自动安装到 `~/.claude/`（或使用上方原生插件），新开对话即可使用。 |
+| Antigravity | `/cap` — 支持 `cap setup --antigravity` 或上方插件包，新开对话或执行 `/skills reload` 加载。 |
 
-运行 `cap --version` 或 `cap -v` 查看当前 CLI 版本。通过 npm 全局升级，或重新构建已关联的源码目录时，Capsule 会自动刷新[由该安装管理的 Skill](INSTALL.md#refresh-skills-and-plugins)，保留手动修改。新开对话即可加载更新。在 DSH 或 Pi 中单独安装的插件仍需在对应客户端更新。
-
-桌面版请先打开一次并完全退出，再运行 `cap setup --dsh-desktop`，由桌面版自带的 CLI 安装。Web 版用 `cap setup --dsh-profile web`，需要 npm 版 `dsh` 和 `pnpm`。运行中的 Web 版会在几秒内热加载。
+运行 `cap --version`（或 `cap -v`）查看本地 CLI 版本。通过 npm 全局升级或重新构建已关联的源码目录时，Capsule 会自动刷新[由该安装管理的 Skill](INSTALL.md#refresh-skills-and-plugins) 并保留手动修改（新开对话即可加载更新；DSH 与 Pi 中单独安装的插件请在对应客户端更新）。若从 Git 克隆源码直接试用，在仓库根目录运行 `bun run dev:install`（见 [INSTALL.md](INSTALL.md)）。
 
 ## 使用指南
 
