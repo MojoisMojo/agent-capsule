@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import {version} from '../package.json' with {type:'json'};
 import {isHarness,registeredHarnesses,requireReceiver,restorableHarnesses} from './harnesses/catalog.ts';
 import {grab,grabText,recentText} from './chat-pull.ts';
 import {setupCapsule, setupText} from './host-setup.ts';
@@ -36,7 +37,7 @@ import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
 import { save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
-import {errorDetail,errorText,type ArchiveAttempt} from './cli-error.ts';
+import {callerError,errorDetail,errorText,type ArchiveAttempt} from './cli-error.ts';
 import {collectStore} from './gc.ts';
 import {defaultAttachDestination,type ConflictAction} from './attach.ts';
 import {distill} from './distill.ts';
@@ -54,6 +55,7 @@ function printOutput(value:string){
 }
 
 let jsonErrors = process.argv.slice(2).includes('--json');
+let interactive = process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && !process.env.CI;
 let feedback:CliProgress|undefined;
 let archiveAttempt:ArchiveAttempt|undefined;
 try {
@@ -73,6 +75,7 @@ try {
   for (const key of ['out','image','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile']) {
     options[key] = { type: 'string' };
   }
+  options.version={type:'boolean',short:'v'};
   options.json={type:'boolean'};
   options.yes={type:'boolean',short:'y'};
   // parseArgs has no optional-value flags. Keep bare --pick for the TTY prompt.
@@ -88,11 +91,19 @@ try {
   }
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options });
   jsonErrors = Boolean(values.json);
+  const selfCapture=!!values['allow-active-caller-turn'];
+  interactive &&= !jsonErrors && !selfCapture;
   const [verb, argument] = positionals;
   // commit/open remain hidden aliases for the previous transitional names.
   const command = commandVerb(verb);
   if (values.help) {
     await printOutput((verb === undefined ? (values.all ? allHelp : mainHelp) : commandHelp(command, !!values.all, process.stdout.columns)).trimEnd());
+    process.exit(0);
+  }
+  if (values.version || command === 'version') {
+    if ((verb !== undefined && command !== 'version') || argument !== undefined)
+      throw new Error('Usage: cap --version [--json]');
+    await printOutput(values.json ? JSON.stringify({version}) : version);
     process.exit(0);
   }
   if (!command) {
@@ -157,15 +168,16 @@ try {
   }
   if((values.pick || values['strict-single']) && (argument && ['eject','migrate','sync'].includes(command) || values.from))
     throw new Error('Select a saved image or a session to capture');
-  const selfCapture=!!values['allow-active-caller-turn'];
-  const interactive=process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && !values.json && !process.env.CI && !selfCapture;
   if(values.pick && selector===undefined && !interactive)throw new Error('--pick needs an interactive terminal or an explicit session number or ID');
   if(optional('caller-id')&&!selfCapture)throw new Error('--caller-id requires --allow-active-caller-turn');
   if(selfCapture && (!capturesCaller(command)||['eject','move','migrate'].includes(command)&&argument ||
       values.pick||values['strict-single']||values.session||values.view||values.leaf||values.from))
     throw new Error('--allow-active-caller-turn requires capture of the current caller');
   const project = () => {
-    const found = resolveWorkspace(optional('workspace'));
+    // A Codex thread may be rooted in a subdirectory of a larger checkout.
+    // Do not silently widen its capture to the enclosing repository.
+    const codexCaller=selfCapture&&(values.harness==='codex'||!values.harness&&!!process.env.CODEX_THREAD_ID);
+    const found = resolveWorkspace(optional('workspace')??(codexCaller?'.':undefined));
     if (found.ascended && !values.json) console.error('Using project root ' + found.workspace);
     return found.workspace;
   };
@@ -618,6 +630,7 @@ try {
   const detail = errorDetail(error);
   if (process.stderr.isTTY && !jsonErrors) {
     process.stderr.write(errorText(detail,feedback?.stage,archiveAttempt)+'\n');
-  } else process.stderr.write(JSON.stringify({error:detail})+'\n');
+    if (interactive) process.stderr.write('\n'+mainHelp);
+  } else process.stderr.write(JSON.stringify({error:detail,...callerError(detail)})+'\n');
   process.exitCode = 1;
 }

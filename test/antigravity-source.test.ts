@@ -4,7 +4,8 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {antigravitySessionFiles,captureAntigravity,discoverAntigravity} from '../src/harnesses/antigravity/source.ts';
-import {discoverSessions} from '../src/session-discovery.ts';
+import {discoverSessions,pickDiscovered} from '../src/session-discovery.ts';
+import {filterSessions,sessionsText} from '../src/cli-sessions.ts';
 import {Store} from '../src/store.ts';
 import {save,load} from '../src/image.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
@@ -60,6 +61,31 @@ test('a terminal system heartbeat round-trips to the native archive without a ch
   expect(readFileSync(restored.session,'utf8')).not.toContain('QUOTA_STATUS');
   const invalid=setup([...log,{...marker,descriptor:{operation:'history_reset'}}]);
   expect(()=>captureAntigravity(invalid.session,invalid.directory)).toThrow('Unrecognized Antigravity system step');
+});
+
+test('a blocked main chat remains searchable without making it selectable or listing empty or nested chats',async()=>{
+  const f=setup([...log,step(5,'SYSTEM','CHECKPOINT',{})]);
+  writeAntigravityFixture(f.root,f.workspace,[log[0]]);
+  const child=writeAntigravityFixture(f.root,f.workspace,log.slice(0,3));
+  const db=new DatabaseSync(join(f.root,'conversation_summaries.db'));
+  try{
+    db.exec("ALTER TABLE conversation_summaries ADD COLUMN parent_conversation_id TEXT DEFAULT ''");
+    db.prepare('UPDATE conversation_summaries SET parent_conversation_id=? WHERE conversation_id=?').run(f.id,child.id);
+  }finally{db.close();}
+  const options={harness:'antigravity' as const,env:{CAPSULE_ANTIGRAVITY_HOME:f.root}};
+  const rows=await discoverSessions(f.workspace,{...options,includeSkipped:true});
+  expect(rows).toHaveLength(3);
+  const main=filterSessions(rows,{});
+  expect(main.map(row=>row.id)).toEqual([f.id]);
+  expect(filterSessions(rows,{grep:'Review the abstract'})).toEqual(main);
+  expect(filterSessions(rows,{grep:f.id})).toEqual(main);
+  expect(main[0].skipped).toContain('compaction');
+  expect(main[0].completedAtMs).toBe(0);
+  expect(()=>pickDiscovered(main,f.id)).toThrow('skipped');
+  expect(await discoverSessions(f.workspace,options)).toEqual([]);
+  const text=sessionsText(main,{all:false,total:1,truncated:false,scanLimited:false});
+  expect(text).toContain('antigravity ');
+  expect(text).toContain('Review the abstract.  skipped');
 });
 
 test('pending, compact-only, missing outputs, unpaired results and ambiguous parallel results are not capturable',async()=>{
@@ -132,6 +158,22 @@ test('CLI run_command may embed the complete shell sidecar after a repeated time
     expect((await discover())?.skipped).toContain('does not identify');
     expect(()=>captureAntigravity(f.session,mkdtempSync(join(f.directory,'attempt-')))).toThrow('does not identify');
   }
+});
+
+test('a generic tool can inline its exact step output after a single timestamp header',async()=>{
+  const header='Created At: 2026-11-30T12:00:00Z\nCompleted At: 2026-11-30T12:00:01Z\n';
+  const bytes='Synthetic answer ✨\r\n';
+  const f=setup(log.map((row,index)=>index===3?{...row,content:header+bytes}:row));
+  const dir=join(f.root,'brain',f.id,'.system_generated','steps','3');
+  mkdirSync(dir,{recursive:true});
+  const file=join(dir,'output.txt');
+  writeFileSync(file,bytes);
+  const discover=()=>discoverAntigravity(f.session,f.workspace,new Set([f.workspace]),true);
+  expect((await discover())?.skipped).toBeUndefined();
+  const spool=captureAntigravity(f.session,f.directory);
+  expect([...rowsFromFile(spool.messagesPath)].find(m=>m.role==='toolResult')?.content[0].text).toBe(header+bytes);
+  writeFileSync(file,bytes.trimEnd());
+  expect((await discover())?.skipped).toContain('does not identify');
 });
 
 test('native artifact plane survives offline distribution, stays outside the receiver workspace and participates in audit',async()=>{

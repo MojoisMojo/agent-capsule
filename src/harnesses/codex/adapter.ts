@@ -7,7 +7,7 @@ import {captureCodexSpool,codexFromView,codexId,codexSessionPath,inspectCodexRec
 import {inspectCallerTail,writeCallerPrefix} from '../../caller-checkpoint.ts';
 import {codexSessions} from '../session-files.ts';
 import {inspectNativeLog} from '../native-discovery.ts';
-import {captureCodexLineageSpool,codexHasHistoryBase,codexLineageDescriptor} from '../../codex-lineage.ts';
+import {resolveCodexLineage,captureCodexLineageSpool,codexHasHistoryBase,codexLineageDescriptor} from '../../codex-lineage.ts';
 import type {HarnessAdapter} from '../types.ts';
 import type {RecordValue} from '../../types.ts';
 
@@ -16,9 +16,9 @@ export const codexAdapter:HarnessAdapter<'codex'>={
   captureFiles:'single-log',admission:'stream',
   files:home=>codexSessions(join(home,'sessions')),
   discover:(...args)=>inspectNativeLog('codex',...args),
-  parse({session,directory,leafId,original}){
+  parse({session,directory,leafId,original,checkpoint}){
     if(leafId)throw new Error('Codex rollouts have a linear history and do not accept --leaf');
-    if(codexHasHistoryBase(session))return captureCodexLineageSpool(session,directory,original);
+    if(codexHasHistoryBase(session))return captureCodexLineageSpool(session,directory,original,checkpoint?.lineage);
     return captureCodexSpool(session,directory,original);
   },
   validateSegment(bytes,continuation){
@@ -30,14 +30,19 @@ export const codexAdapter:HarnessAdapter<'codex'>={
   },
   caller:{
     nativeId:env=>env.CODEX_THREAD_ID?.trim(),
-    fileId:path=>/-([0-9a-f-]{36})\.jsonl$/i.exec(basename(path))?.[1],
+    fileId:path=>/-([0-9a-f-]{36})(?:_[0-9a-f-]{36})?\.jsonl$/i.exec(basename(path))?.[1],
     header(row){
       const head=row.payload;
       if(row.type!=='session_meta'||!head||Array.isArray(head)||typeof head!=='object'||typeof head.cwd!=='string')throw new Error('Caller session identity changed');
       return {id:head.id,cwd:head.cwd,roots:head.runtime_workspace_roots};
     },
     inspect:(...args)=>inspectCallerTail('codex',...args),
-    checkpoint:(...args)=>writeCallerPrefix('codex',...args),
+    checkpoint(session,directory,caller){
+      if(!codexHasHistoryBase(session))return writeCallerPrefix('codex',session,directory,caller);
+      const lineage=resolveCodexLineage(session);
+      const path=writeCallerPrefix('codex',session,directory,caller,lineage);
+      return {path,lineage,count:lineage.segments.length,sourceStamp:lineage.dependencies[0].stamp};
+    },
   },
   receiver:{
     newId:randomUUID,useId:codexId,

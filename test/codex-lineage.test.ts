@@ -1,3 +1,4 @@
+import {selectCaller} from '../src/caller-selection.ts';
 import {afterEach,beforeEach,expect,test,setSystemTime} from 'bun:test';
 import {randomUUID} from 'node:crypto';
 import {appendFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
@@ -242,4 +243,56 @@ test('Codex desktop publishes parents before the leaf and rolls back only files 
       receiver.newId=newIdFactory;setSystemTime();
     }
   }
+});
+
+
+test('self-capture selects the same-thread leaf and seals only completed frozen history',()=>{
+  const f=fixture();
+  process.env.CODEX_HOME=f.codex;
+  const previous=process.env.CODEX_THREAD_ID;
+  const args=['save','example','--harness','codex','--allow-active-caller-turn'];
+  const live=(start:number)=>[row(start,'event_msg',{type:'task_started'}),
+    row(start+1,'response_item',message('user','CURRENT_SAVE_REQUEST')),
+    row(start+2,'response_item',{type:'function_call',name:'exec_command',call_id:'live',arguments:JSON.stringify({cmd:'cap '+args.join(' ')})})];
+  const leaf=f.session.replace(f.child,f.owner+'_'+randomUUID());
+  rmSync(f.session);
+  const rows=JSON.parse(JSON.stringify(f.childRows).replaceAll(f.child,f.owner));
+  writeFileSync(leaf,wire([...rows,...live(8)]));
+  const select=()=>selectCaller('codex',undefined,f.project,args);
+  try{
+    process.env.CODEX_THREAD_ID=f.owner;
+    expect(select().session).toBe(leaf);
+    delete process.env.CODEX_THREAD_ID;
+    const selected=select();
+    expect(selected.caller.expectedCallId).toBe('live');
+    const capture=()=>save(f.store,{harness:'codex',session:selected.session,workspace:f.project,workspaceMode:'none',activeCaller:selected.caller});
+    const saved=capture();
+    validateDistributionGraph(f.store,saved.image);
+    const restored=load(f.store,saved.image,join(f.root,'restored'),'codex');
+    expect(readFileSync(restored.session,'utf8')).not.toContain('CURRENT_SAVE_REQUEST');
+    expect(readFileSync(restored.session,'utf8')).toContain('Current suffix');
+    expect(restored.codexDependencies).toHaveLength(1);
+    expect(readFileSync(restored.codexDependencies![0].source,'utf8')).not.toContain('PARENT_FUTURE_TAIL');
+    // Rotate again immediately before the save request. The last business
+    // turn now ends in the frozen parent and the new leaf seals just its header.
+    const nextId=randomUUID(),next=leaf.replace(/_[^_]+\.jsonl$/,'_'+nextId+'.jsonl');
+    const parentId=leaf.slice(-42,-6);
+    const rotated=row(8,'session_meta',{...rows[0].payload,history_base:{
+      thread_id:parentId,end_ordinal_exclusive:8,end_byte_offset:Buffer.byteLength(wire(rows))}});
+    writeFileSync(next,wire([rotated,...live(9)]));
+    const current=select();
+    expect(current.session).toBe(next);
+    const rotatedSave=save(f.store,{harness:'codex',session:next,workspace:f.project,workspaceMode:'none',activeCaller:current.caller});
+    validateDistributionGraph(f.store,rotatedSave.image);
+    const again=load(f.store,rotatedSave.image,join(f.root,'rotated'),'codex');
+    expect(again.codexDependencies).toHaveLength(2);
+    expect(readFileSync(again.session,'utf8').trim().split('\n')).toHaveLength(1);
+    rmSync(next);
+    const fork=leaf.replace(/_[^_]+\.jsonl$/,'_'+randomUUID()+'.jsonl');
+    writeFileSync(fork,readFileSync(leaf));
+    process.env.CODEX_THREAD_ID=f.owner;
+    expect(select).toThrow('locate the caller');
+    rmSync(fork);rmSync(f.parent);
+    expect(capture).toThrow('missing physical ancestor');
+  }finally{if(previous===undefined)delete process.env.CODEX_THREAD_ID;else process.env.CODEX_THREAD_ID=previous;}
 });

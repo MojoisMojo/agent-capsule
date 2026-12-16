@@ -28,7 +28,9 @@ Read `brain/<uuid>/.system_generated/logs/transcript_full.jsonl`. The compact `t
 
 ## 3. Turn lifecycle and serialization
 
-Start at logical step zero. Reorder early arrivals in a disk-backed index and reject gaps or duplicate indices. A real parallel fixture appended `0,2,1,3,4,5,6`. A result must match one pending tool by its discriminating type. Ambiguous parallel generic receipts fail. Require a successful terminal planner reply, a human turn, no unresolved calls and a matching indexed count. Foreground self-capture additionally verifies the conversation and native trajectory IDs. The CLI can give them different values for a root chat.
+Start at logical step zero. Reorder early arrivals in a disk-backed index and reject gaps or duplicate indices. A real parallel fixture appended `0,2,1,3,4,5,6`. A result must match one pending tool. For parallel `GENERIC` receipts without a unique type match, see the [native identity checks](#5-tool-calls-and-results). Require a successful terminal planner reply, a human turn, no unresolved calls and a matching indexed count. Foreground self-capture additionally verifies the conversation and native trajectory IDs. The CLI can give them different values for a root chat.
+
+If a later step blocks capture, `cap sessions` retains the human preview and shows the reason. Skipped rows cannot be selected for capture. Nested and empty conversations remain behind `--include-internal`.
 
 **Pending Live Host Verification — compaction and proprietary state.** `SYSTEM/CHECKPOINT` is a known possible step, but the exact replacement range and provider-visible history after compaction remain unverified. The reader rejects the barrier. A Protobuf field number or an apparent summary string does not establish its replay semantics. Run the following in the repository, using a disposable project. The bounded probe reports schema shapes and known enumerations without printing conversation text, IDs or paths. [Probe](../../scripts/probe-antigravity.py)
 
@@ -42,6 +44,8 @@ A complete `<USER_REQUEST>…</USER_REQUEST>` followed by `<ADDITIONAL_METADATA>
 
 ## 5. Tool calls and results
 
+For an ambiguous generic result the [tool reader](../../src/harnesses/antigravity/tool-calls.ts) opens a private snapshot of the matching conversation database and WAL. In step format 0 the planner payload (field 20, repeated field 7) and the result metadata (field 4) contain the same serialized call descriptor. Capsule checks the planner's names and arguments against the mirror, requires distinct native IDs and matches every result in the group by descriptor, step index, status and creation time. A missing, reused or conflicting identity blocks capture. The database and its call IDs stay local.
+
 Tool roster: `edit_file`, `find_by_name`, `grep_search`, `list_dir`, `multi_replace_file_content`, `read_file`, `replace_file_content`, `run_command`, `view_file`, `write_file`, `write_to_file`.
 
 SDK/App `view_file(AbsolutePath)` and CLI `read_file(Path)` are distinct. `write_to_file(TargetFile,CodeContent,Overwrite)` and `write_file(Path,Content,Overwrite)` map when full overwrite semantics agree. `edit_file(Path,Target,Replacement)` replaces all literal matches. Source-specific ranges, artifact writes, daemon flags and live terminal handles keep historical provenance. The [signature checks](../../src/harnesses/antigravity/dialect.ts) specify accepted keys, range and optional flags per operation. CLI `run_command(CommandLine,toolSummary,WaitMsBeforeAsync)` differs from the SDK shape with `Cwd`. The adapter assigns `agy-step-<index>` plus an ordinal for a multi-call planner. It pairs the matching receipt once and preserves failure status separately from output. No historical command executes on import.
@@ -50,7 +54,7 @@ SDK/App `view_file(AbsolutePath)` and CLI `read_file(Path)` are distinct. `write
 
 The full mirror can carry `thinking`, cache/token counts and structured media references. Planner reasoning and counts remain source metadata; the portable reply comes from `content` and typed calls. Nonempty `media`, `truncated_fields` or `has_subtrajectory:true` prevents a claim of complete portable capture. The source can store `logs/media/`, generated documents and `.system_generated/steps/<idx>/output.txt`. External output is accepted only under the checked artifact rules. Preserve supported sidecars in the artifact tree. [Sidecar checks](../../src/harnesses/antigravity/artifacts.ts)
 
-Sidecar capture rejects symlinks and special files and checks file identity again after copying. During active self-capture an artifact with no verified owning step prevents truncation. A compact preview or unrelated output file cannot substitute for the full result. In particular, the shell result's recorded external reference must match the expected step-owned output before its contents enter the view.
+Sidecar capture rejects symlinks and special files and checks file identity again after copying. During active self-capture an artifact with no verified owning step prevents truncation. A compact preview or unrelated output file cannot substitute for the full result. An external reference must name the expected step-owned output. A `GENERIC` receipt can also inline the entire file after one creation and completion timestamp header. Capsule checks the remaining byte length and SHA-256 against that step's file, preserving any second header inside the file.
 
 ## 7. Skills, instructions and subagents
 

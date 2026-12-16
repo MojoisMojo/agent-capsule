@@ -90,10 +90,17 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
       const text=rows(sid,command,prior).map(row=>JSON.stringify(row)+'\n').join('');
       writeFileSync(pathFor(sid),text);return text;
     }
+    // A marker in the parent must not expand the Codex caller's workspace.
+    if(host==='codex')writeFileSync(join(root,'package.json'),'{}');
     const original=put(id,cmd);put(sibling,cmd);
     const ok=run();expect(ok.status,ok.stderr).toBe(0);
     const saved=JSON.parse(ok.stdout),store=new Store(join(capsule,'store'));
     expect(saved.source.session).toBe(pathFor(id));
+    expect(saved.source.workspace).toBe(project);
+    if(host==='codex'){
+      const mismatch=run([...args,'--workspace',root]);
+      expect(JSON.parse(mismatch.stderr).code).toBe('CALLER_WORKSPACE');
+    }
     expect(readFileSync(pathFor(id),'utf8')).toBe(original);
     const restored=load(store,saved.image,join(root,'output'),host);
     const sealed=readFileSync(restored.session,'utf8');
@@ -176,6 +183,7 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
     // just because the sibling's current turn also contains a file edit.
     expect(inspectCallerTail(host,pathFor(id),ctx).pendingCallId).toBe('pkg');
     const mixed=run();expect(mixed.status).toBe(1);
+    expect(JSON.parse(mixed.stderr)).toMatchObject({code:'CALLER_WRITE',next:expect.stringContaining('separate')});
     expect(mixed.stderr).toContain('本轮有文件修改');expect(store.readRef('current')).toBe(beforeRejection);
     put(id,direct);
     expect(()=>writeCallerPrefix(host,pathFor(id),mkdtempSync(join(root,'stale-')),{...ctx,expectedCallId:'old'})).toThrow('invocation changed');
@@ -262,4 +270,38 @@ test('Antigravity CLI foreground caller uses its indexed workspace and excludes 
   expect(antigravityCallerEffects('run_command',{...call,RequestedTerminalID:'another'},ctx)).toEqual(['unknown']);
   expect(antigravityCallerEffects('edit_file',{},ctx)).toEqual(['write']);
   expect(antigravityCallerEffects('read_file',{Path:'fixture.md'},ctx)).toEqual(['read']);
+});
+
+test('static Code Mode bindings preserve exact caller commands and reject unknown effects',()=>{
+  const ctx={workspace:realpathSync(tmpdir()),args:['save','demo','--allow-active-caller-turn']};
+  const effects=(input:string)=>callerEffects('codex','functions.exec',{input},ctx);
+  const cmd='cap '+ctx.args.join(' ');
+  const setup='const name="demo"; const cmd=`cap save ${name} --allow-active-caller-turn`; ';
+  expect(effects(setup+'const opts={cmd}; const result=await tools.exec_command(opts); text(JSON.stringify(result));')).toEqual(['caller']);
+  expect(effects('const run=async cmd=>tools.exec_command({cmd}); text(await run("'+cmd+'"));')).toEqual(['caller']);
+  expect(effects(setup+'const ok=true; if(ok){await tools.exec_command({cmd});}')).toEqual(['caller']);
+  expect(effects('const cmd="touch data"; await tools.exec_command({cmd});')).toEqual(['write']);
+  for(const code of [
+    'let cmd="pwd"; await tools.exec_command({cmd})',
+    'const cmd=process.env.CMD; await tools.exec_command({cmd})',
+    'const cmd=`pwd ${unknown()}`; await tools.exec_command({cmd})',
+    'if(flag) await tools.exec_command({cmd:"pwd"});',
+    'const run=cmd=>{other();return tools.exec_command({cmd})};await run("pwd")',
+    'const tools=1;await tools.exec_command({cmd:"pwd"})',
+    'const result=await tools.exec_command({cmd:"pwd"}); text(JSON.stringify(other()))',
+    'await tools.exec_command({cmd:"pwd",shell:"custom"})',
+    'const opts={cmd:"pwd"};opts.cmd="touch x";await tools.exec_command(opts)',
+    'const cmd="pwd";await tools.exec_command({cmd});sideEffect()',
+  ])expect(effects(code)).toEqual(['unknown']);
+});
+
+test('read-only CLI probes do not authorize output paths, subprocesses or writes',()=>{
+  const ctx={workspace:realpathSync(tmpdir()),args:[]};
+  const effects=(cmd:string)=>callerEffects('codex','exec_command',{cmd},ctx);
+  for(const cmd of ['cap images --json','cap inspect example','cap plan --estimate-cas','cap diff a b','cap audit-share a',
+    'command -v cap','uname -s','du -sh .','df -h .','stat source','cap --version'])
+    expect(effects(cmd)).toEqual(['read']);
+  for(const cmd of ['cap plan > file','cap images -o file','cap inspect foo --store local','cap save test --help > file',
+    'find . -delete','git status --output=file','cap plan && touch file','stat source | tee file','cap export demo'])
+    expect(effects(cmd).some(effect=>effect==='unknown'||effect==='write')).toBe(true);
 });

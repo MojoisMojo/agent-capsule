@@ -64,7 +64,7 @@ function tokens(script:string,cwd:string):Token[]|undefined{
   flush();return out;
 }
 
-const observers=new Set(['cat','pwd','ls','head','tail','wc','echo','printf','grep','egrep','fgrep','basename','dirname','which','true','false','test','[','sort','uniq','cut','tr']);
+const observers=new Set(['cat','pwd','ls','head','tail','wc','echo','printf','grep','egrep','fgrep','basename','dirname','which','true','false','test','[','sort','uniq','cut','tr','stat','du','df','uname','realpath','readlink','whoami','id','sw_vers']);
 const writers=new Set(['rm','mv','cp','touch','mkdir','rmdir','install','chmod','chown','unlink','truncate','dd','patch','apply_patch']);
 function capsuleProgram(program:string){
   if(program==='cap'||program==='capsule'||program===join(capsuleHome(),'bin','cap'))return true;
@@ -88,9 +88,11 @@ function tempLog(path:string,cwd:string,workspace:string){
   }catch{return false;}
 }
 
+const capsuleProbes=new Set(['sessions','doctor','recent','images','inspect','plan','diff','audit-share']);
 function classify(words:string[],ctx:CallerCommandContext,cwd:string):CallerEffect{
   let i=0;
   while(i<words.length){
+    if(words[i]==='command'&&['-v','-V'].includes(words[i+1]))return 'read';
     if(['command','exec','env','/usr/bin/env'].includes(words[i])){i++;continue;}
     // These literal assignments do not change the command, file paths,
     // runtime preload hooks or the native caller identity.
@@ -99,7 +101,13 @@ function classify(words:string[],ctx:CallerCommandContext,cwd:string):CallerEffe
   }
   const program=words[i]??'',args=words.slice(i+1);
   if(capsuleProgram(program)){
-    if(['sessions','doctor','recent','--help','-h'].includes(args[0])||args.includes('--help'))return 'read';
+    if(['--help','-h','--version'].includes(args[0])||
+      args.length===2&&['--help','-h'].includes(args[1]))return 'read';
+    if(capsuleProbes.has(args[0])){
+      // An explicit store can materialize an archive inside the project.
+      if(args.some(arg=>/^(--(?:out|output|into|store|attach)(?:=|$)|-o)/.test(arg)))return 'unknown';
+      return 'read';
+    }
     if(!capturesCaller(args[0]))return 'unknown';
     const exact=canonicalDirectory(cwd)===canonicalDirectory(ctx.workspace) && args.length===ctx.args.length && args.every((v,n)=>v===ctx.args[n]);
     const localOutput=exact?'caller-output':'unknown';
@@ -123,7 +131,8 @@ function classify(words:string[],ctx:CallerCommandContext,cwd:string):CallerEffe
   if(name==='sed')return args.length>=2 && args[0]==='-n' && /^\d+(?:,\d+)?p$/.test(args[1]) &&
     args.slice(2).every(v=>!v.startsWith('-'))?'read':'unknown';
   if(name==='jq')return args.length>0 && args.every(a=>/^-[erMc]+$/.test(a)||/^\.(?:[\w.]+|\[\d+\])*$/.test(a))?'read':'unknown';
-  if(name==='git')return ['status','rev-parse','ls-files'].includes(args[0])?'read':'unknown';
+  if(name==='git')return ['status','rev-parse','ls-files'].includes(args[0])&&
+    !args.some(arg=>/^--output(?:=|$)/.test(arg))?'read':'unknown';
   if(name==='tee'){
     const files=args.filter(a=>a!=='-a' && a!=='--');
     return files.every(f=>tempLog(f,cwd,ctx.workspace)||f==='/dev/null')?'read':'write';

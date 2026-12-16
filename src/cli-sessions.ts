@@ -108,12 +108,13 @@ export function sessionsText(rows: DiscoveredSession[], options: SessionListOpti
   const prefixes=sessionPrefixes(options.candidates??rows);
   const ids=rows.map(row=>prefixes.get(row.id)??row.id);
   const width=ids.reduce((width,id)=>Math.max(width,id.length+2),8);
+  const clientWidth=rows.reduce((width,row)=>Math.max(width,row.harness.length+2),9);
   const lines = [
-    '#   '+'ID'.padEnd(width)+'CLIENT   UPDATED   PROJECT        SUMMARY',
+    '#   '+'ID'.padEnd(width)+'CLIENT'.padEnd(clientWidth)+'UPDATED   PROJECT        SUMMARY',
     ...rows.map((row, index) => [
       String(index + 1).padEnd(4),
       ids[index].padEnd(width),
-      row.harness.padEnd(9),
+      row.harness.padEnd(clientWidth),
       ageText(row.updatedAtMs ?? row.completedAtMs).padEnd(10),
       basename(row.workspace).slice(0, 14).padEnd(15),
       title(row),

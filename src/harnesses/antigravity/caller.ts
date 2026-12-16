@@ -6,20 +6,29 @@ import {CallerTurn,callerTranscriptBytes,type CallerCapture} from '../../caller-
 import {assertStamp,fileBuffers,jsonLines,stamp,writeAll} from '../../session-io.ts';
 import {humanPreview} from '../../desktop-text.ts';
 import type {NativeCaller} from '../types.ts';
-import type {RecordValue} from '../../types.ts';
 import {conversationIdPattern,verifyAntigravityCaller} from './index-db.ts';
 import {antigravityCallerEffects} from './caller-effects.ts';
 import {antigravitySessionId} from './source.ts';
-import {antigravityHumanBody,isResultType,peripheralSystemStep,orderedAntigravitySteps,resultMatches} from './steps.ts';
+import {antigravityHumanBody,isResultType,peripheralSystemStep,orderedAntigravitySteps} from './steps.ts';
+import {AntigravityCalls} from './tool-calls.ts';
 
 function identity(file:string){
-  const id=antigravitySessionId(file);
-  return {id,cwd:verifyAntigravityCaller(resolve(dirname(file),'../../../..'),id,process.env.ANTIGRAVITY_TRAJECTORY_ID?.trim()).workspace};
+  const id=antigravitySessionId(file),root=resolve(dirname(file),'../../../..');
+  return {id,root,cwd:verifyAntigravityCaller(root,id,process.env.ANTIGRAVITY_TRAJECTORY_ID?.trim()).workspace};
 }
 
 function scan(session:string,caller:CallerCapture,fd?:number){
   const header=identity(session);
   if(header.id!==caller.id || header.cwd!==caller.nativeCwd)throw new Error('Antigravity caller identity changed');
+  const tools=new AntigravityCalls(header.root,header.id);
+  try{
+    const turn=scanTurns(session,caller,tools,fd);
+    tools.verify();
+    return turn;
+  }finally{tools.close();}
+}
+
+function scanTurns(session:string,caller:CallerCapture,tools:AntigravityCalls,fd?:number){
   function* bytes(){
     for(const chunk of callerTranscriptBytes(session)){
       if(fd!==undefined)writeAll(fd,chunk);
@@ -27,33 +36,21 @@ function scan(session:string,caller:CallerCapture,fd?:number){
     }
   }
   const turn=new CallerTurn(antigravityCallerEffects,caller);
-  const pending=new Map<string,string>();
   for(const row of orderedAntigravitySteps(jsonLines(bytes()))){
     if(row.has_subtrajectory || row.truncated_fields!==undefined && (!Array.isArray(row.truncated_fields) || row.truncated_fields.length) || !['DONE','ERROR'].includes(String(row.status)))
       throw new Error('Antigravity has an incomplete or nested step. Finish the conversation before capturing it.');
     if(row.source==='USER_EXPLICIT' && row.type==='USER_INPUT'){
-      if(turn.open || pending.size)throw new Error('Antigravity has an unfinished preceding turn');
+      if(turn.open || tools.size)throw new Error('Antigravity has an unfinished preceding turn');
       turn.next();
       turn.human=typeof row.content==='string' && !!humanPreview(antigravityHumanBody(row.content));
     }else if(row.source==='MODEL' && row.type==='PLANNER_RESPONSE'){
-      if(!turn.open || pending.size)throw new Error('Antigravity planner record has no available user turn');
-      const calls=row.tool_calls??[];
-      if(!Array.isArray(calls))throw new Error('Invalid Antigravity planner tool list');
-      for(const [ordinal,item] of calls.entries()){
-        const call=item as RecordValue|null;
-        if(typeof call?.name!=='string' || !call.args || typeof call.args!=='object' || Array.isArray(call.args))throw new Error('Invalid Antigravity caller tool');
-        const id=row.step_index+'-'+ordinal;
-        pending.set(id,call.name);
-        turn.call(id,call.name,call.args);
-      }
+      if(!turn.open || tools.size)throw new Error('Antigravity planner record has no available user turn');
+      const calls=tools.start(row);
+      for(const {id,name,args} of calls)turn.call(id,name,args);
       if(!calls.length && row.status==='DONE' && typeof row.content==='string' && row.content.trim())
         turn.completed(row.step_index+1);
     }else if(row.source==='MODEL' && isResultType(row.type)){
-      const matches=[...pending].filter(([,tool])=>resultMatches(row.type,tool));
-      if(matches.length!==1)throw new Error('Cannot identify the Antigravity tool result unambiguously');
-      const id=matches[0][0];
-      turn.result(id,row.status==='ERROR');
-      pending.delete(id);
+      turn.result(tools.finish(row).id,row.status==='ERROR');
     }else if(row.source!=='SYSTEM' || row.type!=='SYSTEM_MESSAGE' && !peripheralSystemStep(row)){
       throw new Error('Antigravity caller history has an unsupported boundary. Finish this turn before capture.');
     }
@@ -70,7 +67,10 @@ export const antigravityCaller:NativeCaller={
   },
   validId:id=>conversationIdPattern.test(id),
   fileId:antigravitySessionId,
-  header:(_row,file)=>identity(file),
+  header:(_row,file)=>{
+    const {id,cwd}=identity(file);
+    return {id,cwd};
+  },
   inspect(session,caller){
     const turn=scan(session,caller);
     return {open:turn.open,...turn.pendingInvocation()};

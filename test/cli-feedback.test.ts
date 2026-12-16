@@ -7,7 +7,7 @@ import {Store} from '../src/store.ts';
 import {displayText} from '../src/cli-confirm.ts';
 import {progressLine} from '../src/cli-progress.ts';
 import {resultText} from '../src/cli-result.ts';
-import {errorText} from '../src/cli-error.ts';
+import {callerError,errorText} from '../src/cli-error.ts';
 import {progressChannel,type ProgressEvent} from '../src/progress.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
 
@@ -75,11 +75,36 @@ test('a selected session and scope are visible before Enter publishes the image'
   expect(f.store.readRef('demo')).toBeTruthy();
 });
 
+test('interactive failures show the error followed by the main help exactly once',()=>{
+  const f=fixture();
+  const help=f.tty(['--help']).text.replaceAll('\r\n','\n');
+  expect(help).toStartWith('Usage: cap <command>');
+  for(const [args,message] of [
+    [['--bad-option'],'--bad-option'],
+    [['unknown'],'Unknown command unknown'],
+    [['save','1','demo'],'Run cap sessions or cap recent'],
+  ] as const){
+    const run=f.tty([...args]);
+    expect(run.status,run.text).toBe(1);
+    const parts=run.text.replaceAll('\r\n','\n').split('\n\n'+help);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toContain(message);
+    expect(parts[1]).toBe('');
+  }
+  const json=f.tty(['--bad-option','--json']);
+  expect(json.status).toBe(1);
+  expect(JSON.parse(json.text).error).toContain('--bad-option');
+  const ci=f.tty(['unknown'],[],{CI:'true'});
+  expect(ci.status).toBe(1);
+  expect(ci.text).not.toContain('Usage: cap <command>');
+});
+
 test('negative, unrecognized, interrupt and EOF responses never publish or export',()=>{
   const f=fixture(),archive=join(f.root,'demo.capsule');
   for(const answer of ['no\r','maybe\r','\x03','\x04']){
     const run=f.tty(['save','demo','--workspace-mode','skeleton','--include','notes','-o',archive],[[prompt,answer]]);
     expect(run.status,run.text).toBe(130);
+    expect(run.text).not.toContain('Usage: cap <command>');
     expect(run.text).toContain('Scope     skeleton');
     expect(run.text).toContain('Include   notes');
     expect(run.text).toContain(archive);
@@ -292,4 +317,23 @@ test('safety and preflight failures give a next step without revealing diagnosti
   expect(remote).toContain('→ Update Capsule on the receiving host');
   expect(remote).not.toContain('peer diagnostic');
   expect(errorText('problem with a file','workspace')).toContain('Scanning workspace failed');
+});
+
+test('self-capture errors distinguish the failed check and give a concrete action',()=>{
+  for(const [detail,code,action] of [
+    ['Cannot uniquely locate the caller in its native session pool.','CALLER_NOT_FOUND','source chat'],
+    ['Cannot uniquely locate the caller: multiple candidates.','CALLER_AMBIGUOUS','UUID'],
+    ['Caller session does not belong to the current workspace','CALLER_WORKSPACE','project'],
+    ['This turn includes a file-changing operation.','CALLER_WRITE','separate'],
+    ['Self-capture needs a preceding completed business turn.','CALLER_NO_HISTORY','complete'],
+    ['Could not identify the running Capsule command in this conversation.','CALLER_COMMAND','directly'],
+    ['Capsule could not verify the other work in this turn was read-only.','CALLER_UNVERIFIED','other tools'],
+    ['CODEX_LINEAGE missing physical ancestor rollout','CODEX_LINEAGE','ancestor'],
+  ]){
+    const hint=callerError(detail);
+    expect(hint?.code).toBe(code);
+    expect(hint?.next.toLowerCase()).toContain(action.toLowerCase());
+    expect(errorText(detail)).toBe('✗ '+hint!.message+'\n→ '+hint!.next);
+  }
+  expect(callerError('unrelated error')).toBeUndefined();
 });

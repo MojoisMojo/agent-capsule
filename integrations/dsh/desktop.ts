@@ -103,11 +103,16 @@ async function registerDesktopTranscript(ctx:Context,request:DshDirectRequest):P
         if(JSON.stringify(saved.events[event.seq])!==JSON.stringify(event))throw new Error(incomplete);
       }
     }finally{await reader.close();}
+  }else if(ctx.get('sessionData')){
+    // DSH 0.3 projects the seed through a short-lived agent, like its native importer.
+    const data=await ctx.sessionData.create(header,{seed:events,inheritedEventCount:cut});
+    const handle=await ctx.agents.createFromData(data,{mode:'create'});
+    await handle.dispose();
   }else{
     const writer=await ctx.sessionPersistence.create(header,{inheritedEventCount:cut});
     try{await writer.append(events);await writer.flush();}finally{await writer.close();}
   }
-  ctx.get('sessionProjectionCache')?.coldSnapshot(header,cut,events);
+  ctx.get('sessionProjectionCache')?.coldSnapshot?.(header,cut,events);
   await workspace.attachSession(header.id);
   if(!workspace.sessionIds.includes(header.id))throw new Error('Workspace did not acknowledge the imported session');
   // The sidebar intersects workspace membership with its own session list.

@@ -1,6 +1,11 @@
 name: Prepare Capsule release
 on:
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Leave blank to prepare the current main commit
+        type: string
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -26,10 +31,15 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           test "$GITHUB_REF" = "refs/heads/main"
           sha="$(git rev-parse HEAD)"
           test "$sha" = "$GITHUB_SHA"
+          if [[ -n "$EXPECTED_SHA" && "$sha" != "$EXPECTED_SHA" ]]; then
+            echo "::error::main changed after the version PR merged. Review main before preparing another draft."
+            exit 1
+          fi
           tag="v$(node -p 'require("./package.json").version')"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
@@ -61,6 +71,8 @@ jobs:
           lipo "$payload/lib/workspace-stat-darwin" -verify_arch arm64 x86_64
           (cd docs/samples && shasum -a 256 -c SHA256SUMS)
           cp docs/samples/*.capsule "$out/"
+          bun .github/release-notes.ts > "$out/compatibility.md"
+          cat "$out/compatibility.md" >> "$GITHUB_STEP_SUMMARY"
           cd "$out"
           shasum -a 256 *.tgz *.capsule > SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
@@ -122,5 +134,6 @@ jobs:
           RELEASE_SHA: ${{ needs.package.outputs.sha }}
         run: |
           shasum -a 256 -c SHA256SUMS
-          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --draft --generate-notes \
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --draft \
+            --title "Capsule $RELEASE_TAG" --notes-file compatibility.md --generate-notes \
             ./*.tgz ./*.capsule SHA256SUMS

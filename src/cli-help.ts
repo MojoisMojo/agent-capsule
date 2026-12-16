@@ -1,6 +1,9 @@
 // Three help layers: one-screen overview, grouped command list, and per-command
 // usage. Keep the overview free of maintenance vocabulary so a new user can
 // finish the core handoff loop without scanning implementation details.
+const globalOptions = `Options:
+  -v, --version [--json]               Print the CLI version and exit`;
+
 export const mainHelp = `Usage: cap <command> [options]
 
 Core workflow:
@@ -19,12 +22,14 @@ Remote & transfer:
   serve                                Run a local Capsule HTTP registry server
 
 Examples:
-  cap sessions --harness codex
-  cap save 1 fix-login
+  cap save fix-login
   cap export fix-login -o fix-login.capsule
   cap load fix-login.capsule --to pi
+  cap sessions --harness codex
   cap mv 1 --to dsh
   cap push fix-login --to ../shared
+
+${globalOptions}
 
 Run "cap --help --all" for inspect, share, and maintenance commands.
 `;
@@ -60,6 +65,8 @@ Maintenance & diagnostics:
   store gc                             Remove unreferenced objects from local store
   store fsck                           Verify integrity of local store objects
   store unlock <name>                  Clear a stale store lock
+
+${globalOptions}
 
 Run "cap <command> --help" for detailed options of any command.
 `;
@@ -132,6 +139,11 @@ const exportOptions: Row[] = [
 const expectedOption: Row = ['--expected <sha|absent>', 'Require the current digest to match. Use absent to create a new name only.'];
 
 const helpSpecs: Record<string, CommandHelp> = {
+  version: {
+    summary: 'Print the CLI version and exit.',
+    usage: ['cap version [--json]', 'cap --version [--json]'],
+    options: [jsonOption],
+  },
   setup: {
     summary: 'Configure all detected clients, or choose integrations below.',
     usage: ['cap setup [options]'],

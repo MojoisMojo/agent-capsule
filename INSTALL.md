@@ -89,6 +89,15 @@ Give the user a concise status summary:
 2. **Enabled Clients:** List which integrations are live (`$cap` in Codex, `/cap` in DeepSeek Harness and Pi, `/cap` in Claude Code).
 3. **One-Time Restart (if needed):** When `dshDesktop.restartRequired` or `pi.restartRequired` is `true`, remind the user to **restart any already-open DeepSeek Harness Desktop or Pi window once** so `/cap` loads—or, if DSH Desktop was `"locked"`, to quit it once and run `cap setup --dsh-desktop`.
 
+## Refresh skills and plugins
+
+Run `cap --version`, `cap -v`, or `cap version` to print the local CLI version. Scripts can read the `version` field from `cap --version --json`. These commands work offline.
+
+After updating the CLI, refresh the integrations you use.
+
+- Run `cap setup --skills` for Codex and Claude Code or `cap setup --antigravity` for Antigravity. Setup preserves manual edits and reports conflicts. Open a new chat to load the refreshed skill.
+- If you installed a plugin separately through DSH or Pi, update it through that client. `cap setup` can report an existing registration as `already-installed` even when its version differs from the CLI.
+
 ## Test a local checkout
 
 Working from a git clone of this repository (with Bun, npm, and Git installed)? Point your local CLI, DSH Desktop, Pi, and chat Skills straight at the checkout:
