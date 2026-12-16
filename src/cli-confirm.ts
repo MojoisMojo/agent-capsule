@@ -1,21 +1,58 @@
 import {basename} from 'node:path';
-import {createInterface} from 'node:readline';
+import {createInterface,type Key} from 'node:readline';
 import {harnessCatalog,type Harness} from './harnesses/catalog.ts';
 import type {SaveOptions} from './image.ts';
-import {displayText} from './cli-ui.ts';
+import {clip,displayText,pairs,theme,type Display,type Pair} from './cli-ui.ts';
 export {displayText} from './cli-ui.ts';
 import type {DiscoveredSession} from './session-discovery.ts';
 import {assertStamp,stamp} from './session-io.ts';
 import {workspaceFilter} from './workspace-mode.ts';
 
-export class Cancelled extends Error {}
+// Bun can emit separate copies of this module for selection and capture.
+// Keep cancellation recognizable across those copies and SSH error causes.
+const cancelled=Symbol.for('agent-capsule/cli-cancelled');
+class Cancelled extends Error {
+  readonly [cancelled]=true;
+}
+export function isCancelled(error:unknown){
+  return error instanceof Error && cancelled in error;
+}
+
+// Clack owns raw mode and the cursor. Abort through its signal so that
+// interrupted prompts also restore the terminal. Ctrl+D is not a Clack cancel key.
+export async function promptChoice<T>(run:(signal:AbortSignal)=>Promise<T|symbol>,confirmation=false){
+  const controller=new AbortController();
+  const cancel=()=>controller.abort();
+  let typed='';
+  const keypress=(text:string|undefined,key:Key)=>{
+    if(key.ctrl && key.name==='d')return cancel();
+    // Clack otherwise ignores unknown characters and treats a later 'y'
+    // (even in "maybe") as consent. Reject unrecognized input.
+    if(confirmation && !['return','up','down','left','right','escape'].includes(key.name??'')){
+      typed+=(text??'?').toLowerCase();
+      if(!['y','ye','yes','n','no'].includes(typed))cancel();
+    }
+  };
+  const input=process.stdin;
+  const choice=run(controller.signal);
+  input.on('keypress',keypress);
+  input.once('end',cancel);
+  try{
+    const answer=await choice;
+    if(typeof answer==='symbol'||controller.signal.aborted)throw new Cancelled();
+    return answer;
+  }finally{
+    input.off('keypress',keypress);
+    input.off('end',cancel);
+  }
+}
 
 export function terminalAnswer(question:string){
   return new Promise<string>((resolve,reject)=>{
-    const reader=createInterface({input:process.stdin,output:process.stderr});
+    const reader=createInterface({input:process.stdin,output:process.stderr,terminal:false});
     const cancel=()=>{reject(new Cancelled());reader.close();};
-    reader.once('close',()=>reject(new Cancelled()));
-    reader.once('SIGINT',cancel);
+    process.once('SIGINT',cancel);
+    reader.once('close',()=>{process.off('SIGINT',cancel);reject(new Cancelled());});
     reader.question(question,answer=>{resolve(answer.trim());reader.close();});
   });
 }
@@ -27,7 +64,7 @@ export interface Preview {
   destination?:{target:Harness;project?:string;host?:string;existing?:boolean;isolated?:boolean};
 }
 
-export function previewLines(options:SaveOptions,{selected,output,updating,destination}:Preview) {
+export function previewLines(options:SaveOptions,{selected,output,updating,destination}:Preview,view:Display={}) {
   const mode=options.workspaceMode??'full';
   const description={
     full:'conversation + filtered workspace + Git if present',
@@ -35,34 +72,42 @@ export function previewLines(options:SaveOptions,{selected,output,updating,desti
     none:'conversation + available project metadata and skills (no workspace files or Git)',
   };
   const title=displayText(selected?.title||selected?.firstMessage||'').trim();
-  const summary=Array.from(title);
-  const lines=[
-    'Selected  '+harnessCatalog[options.harness].displayName+' · '+displayText(selected?.id??basename(options.session))+
-      (title?' · '+(summary.length>72?summary.slice(0,71).join('')+'…':title):''),
-    'Project   '+displayText(options.workspace),
-    'Scope     '+mode+' · '+description[mode],
+  const rows:Pair[]=[
+    ['Selected',harnessCatalog[options.harness].displayName+' · '+displayText(selected?.id??basename(options.session))+
+      (title?' · '+clip(title,72):'')],
+    ['Project',displayText(options.workspace)],
+    ['Scope',mode+' · '+description[mode]],
   ];
-  if(options.include?.length)lines.push('Include   '+options.include.map(displayText).join(', '));
-  if(options.includeEphemeral && mode!=='none')lines.push('          Include ephemeral files');
-  if(options.resources)lines.push('Resources '+displayText(options.resources));
-  if(options.ref)lines.push('Image     '+displayText(options.ref)+(updating?' (update existing name)':''));
-  if(output)lines.push('Archive   '+displayText(output));
+  if(options.include?.length)rows.push(['Include',options.include.map(displayText).join(', ')]);
+  if(options.includeEphemeral && mode!=='none')rows.push(['','Include ephemeral files']);
+  if(options.resources)rows.push(['Resources',displayText(options.resources)]);
+  if(options.ref)rows.push(['Image',displayText(options.ref)+(updating?' (update existing name)':'')]);
+  if(output)rows.push(['Archive',displayText(output)]);
   if(destination){
     const {target,host,project,existing,isolated}=destination;
     const action=isolated?'isolated restore':options.localHandoff?'reuse source project':
       existing?'keep existing project files':existing===false?'create new project':'restore';
-    lines.push('Target    '+harnessCatalog[target].displayName+' · '+(host?displayText(host)+':':'')+
-      (project?displayText(project)+' · ':'')+action);
+    rows.push(['Target',harnessCatalog[target].displayName+' · '+action]);
+    if(project)rows.push(['Into',(host?displayText(host)+':':'')+displayText(project)]);
   }
-  return lines;
+  return pairs(rows,view.columns??Infinity,theme(view.color).dim);
 }
 
-export async function confirmCapture(options:SaveOptions,preview:Preview) {
+export async function confirmCapture(options:SaveOptions,preview:Preview,view:Display={}) {
   workspaceFilter(options.workspaceMode??'full',options.include);
   const before=options.verifySelection?undefined:stamp(options.session);
-  process.stderr.write(previewLines(options,preview).join('\n')+'\n');
-  const answer=await terminalAnswer((preview.destination?'Move':'Save')+' this session? [Y/n] ');
-  if(!/^(?:y|yes)?$/i.test(answer))throw new Cancelled();
+  const message=(preview.destination?'Move':'Save')+' this session?';
+  const output=process.stderr;
+  if(view.color && output.columns>=40){
+    const {note,confirm}=await import('@clack/prompts');
+    const body=previewLines(options,preview,{...view,columns:output.columns-6}).join('\n');
+    note(body,preview.destination?'Handoff preview':'Capture preview',{output,format:text=>text});
+    if(!await promptChoice(signal=>confirm({message,initialValue:true,output,signal}),true))throw new Cancelled();
+  }else{
+    output.write(previewLines(options,preview,view).join('\n')+'\n');
+    const answer=await terminalAnswer(message+' [Y/n] ');
+    if(!/^(?:y|yes)?$/i.test(answer))throw new Cancelled();
+  }
   if(before)assertStamp(options.session,before);
   options.verifySelection?.();
 }

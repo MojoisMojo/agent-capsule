@@ -1,9 +1,9 @@
 import {afterEach,expect,test} from 'bun:test';
 import {stripVTControlCharacters} from 'node:util';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,utimesSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {dirname,join,resolve} from 'node:path';
 import {Store} from '../src/store.ts';
 import {displayText} from '../src/cli-confirm.ts';
 import {progressLine} from '../src/cli-progress.ts';
@@ -19,10 +19,12 @@ afterEach(()=>{for(const root of roots.splice(0))rmSync(root,{recursive:true,for
 // Write only after each prompt. An unexpected prompt hangs until the timeout
 // instead of consuming input intended for a later step.
 const terminal=String.raw`
-import errno, json, os, pty, sys
+import errno, json, os, pty, sys, termios, fcntl, struct
 actions=json.loads(sys.argv[1])
 pid,fd=pty.fork()
-if not pid: os.execv(sys.argv[2],sys.argv[2:])
+if not pid:
+    fcntl.ioctl(1,termios.TIOCSWINSZ,struct.pack('HHHH',28,100,0,0))
+    os.execv(sys.argv[2],sys.argv[2:])
 pending=b""
 while True:
     try: data=os.read(fd,8192)
@@ -31,6 +33,7 @@ while True:
         raise
     if not data: break
     sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
     if actions:
         pending+=data
         if actions[0][0].encode() in pending:
@@ -52,22 +55,24 @@ function fixture(){
   copyFileSync(join(root,'rollout.jsonl'),file);
   const env={HOME:home,CAPSULE_HOME:capsule,CODEX_HOME:join(home,'.codex'),TMPDIR:root,PATH:process.env.PATH,
     TERM:'xterm',TERM_SESSION_ID:'feedback-test',LANG:'C.UTF-8',GIT_CONFIG_NOSYSTEM:'1'};
-  const tty=(args:string[],actions:string[][]=[],extra:Record<string,string>={})=>{
-    const child=spawnSync(Bun.which('python3')!,['-c',terminal,JSON.stringify(actions),node,cli,...args],
+  const tty=(args:string[],actions:string[][]=[],extra:Record<string,string>={},runtime=node)=>{
+    const scoped=['sessions','save','load','move','mv','plan'].includes(args[0]) && !args.includes('--workspace');
+    const child=spawnSync(Bun.which('python3')!,['-c',terminal,JSON.stringify(actions),runtime,cli,...args,...(scoped?['--workspace',project]:[])],
       {cwd:project,env:{...env,...extra},timeout:8000,encoding:'utf8'});
-    if(child.error)throw child.error;
+    if(child.error)throw new Error(child.error.message+' '+stripVTControlCharacters(child.stdout));
     const raw=child.stdout+child.stderr;
     return {status:child.status,raw,text:stripVTControlCharacters(raw)};
   };
   return {root,project,file,tty,store:new Store(join(capsule,'store'))};
 }
 
-const prompt='[Y/n]';
+const prompt='this session?';
 test('a selected session and scope are visible before Enter publishes the image',()=>{
   const f=fixture();
   expect(f.tty(['sessions']).text).toContain('Review the evidence');
   const run=f.tty(['save','1','demo'],[[prompt,'\r']]);
   expect(run.status,run.text).toBe(0);
+  expect(run.text).toContain('Capture preview');
   expect(run.text).toContain('Selected  Codex');
   expect(run.text).toContain('Review the evidence');
   expect(run.text).toContain('Scope     full');
@@ -105,7 +110,7 @@ test('interactive usage errors give one relevant hint and runtime failures keep 
 
 test('negative, unrecognized, interrupt and EOF responses never publish or export',()=>{
   const f=fixture(),archive=join(f.root,'demo.capsule');
-  for(const answer of ['no\r','maybe\r','\x03','\x04']){
+  for(const answer of ['no\r','maybe\r','oops\r','\x1b[C\r','\x03','\x04']){
     const run=f.tty(['save','demo','--workspace-mode','skeleton','--include','notes','-o',archive],[[prompt,answer]]);
     expect(run.status,run.text).toBe(130);
     expect(run.text).not.toContain('Usage: cap <command>');
@@ -131,11 +136,49 @@ test('move confirms the actual receiving scope and cancels before restore',()=>{
 });
 
 test('the picked session must still match after the confirmation delay',()=>{
-  const f=fixture(),run=f.tty(['save','demo','--pick'],[['ID prefix:','1\r'],[prompt,'y\r',f.file]]);
+  const f=fixture(),run=f.tty(['save','demo','--pick'],[['Select a session','1\r'],[prompt,'y\r',f.file]]);
   expect(run.status,run.text).toBe(1);
   expect(run.text).toContain('Session changed');
   expect(run.text).toContain('run cap sessions');
   expect(f.store.readRef('demo')).toBeNull();
+});
+
+test('the picker accepts arrows, row numbers and ID prefixes without shifting disabled rows',()=>{
+  const f=fixture(), original=readFileSync(f.file,'utf8');
+  utimesSync(f.file,new Date('2025-01-01'),new Date('2025-01-01'));
+  const add=(id:string,day:string,title:string,broken=false)=>{
+    const text=original.replace(/1edcb87b-[0-9a-f-]+/g,id).replaceAll('2025-01-01',day).replaceAll('Review the evidence',title);
+    const file=join(dirname(f.file),'rollout-'+id+'.jsonl');
+    writeFileSync(file,text+(broken?'{invalid\n':''));
+    utimesSync(file,new Date(day),new Date(day));
+  };
+  add('bbbbbbbb-63a7-418e-9262-a4b9ef1cecc9','2025-01-03','First choice');
+  add('aaaaaaaa-63a7-418e-9262-a4b9ef1cecc9','2025-01-02','Blocked',true);
+  for(const runtime of [node,process.execPath]){
+    for(const answer of ['\x1b[B\r','3\r','1edcb8\r']){
+      const run=f.tty(['save','pick','--pick'],[['Select a session',answer],[prompt,'n']],{},runtime);
+      expect(run.status,run.text).toBe(130);
+      expect(run.text).toContain('skipped');
+      expect(run.text.split('Capture preview').at(-1)).toContain('Review the evidence');
+    }
+  }
+  for(const answer of ['\x03','\x04']){
+    const run=f.tty(['save','pick','--pick'],[['Select a session',answer]]);
+    expect(run.status,run.text).toBe(130);
+    expect(run.text).not.toContain(prompt);
+  }
+  expect(f.store.readRef('pick')).toBeNull();
+},20000);
+
+test('plain terminals still ask for selection and consent without cursor controls',()=>{
+  const f=fixture();
+  for(const [key,value] of [['TERM','dumb'],['NO_COLOR','1']]){
+    const run=f.tty(['save','plain','--pick'],[['ID prefix:','1\r'],['[Y/n]','n\r']],{[key]:value});
+    expect(run.status,run.text).toBe(130);
+    expect(run.raw).not.toContain('\x1b');
+    expect(run.text).toContain('Review the evidence');
+  }
+  expect(f.store.readRef('plain')).toBeNull();
 });
 
 test('SSH preflight chooses the scope before asking, without copying a cancelled capture',()=>{

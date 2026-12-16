@@ -13,7 +13,7 @@ import {homedir} from 'node:os';
 import {selectCliSession} from './cli-selection.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller} from './command-verbs.ts';
-import {Cancelled,confirmCapture,type Preview} from './cli-confirm.ts';
+import {isCancelled,confirmCapture,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
 import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
@@ -279,7 +279,7 @@ try {
   const prompt=<T>(operation:()=>Promise<T>)=>feedback?feedback.prompt(operation):operation();
   const confirm=interactive && !values.yes ? async(options:SaveOptions,preview:Preview)=>{
     const previous=options.ref?store.readRef(options.ref):undefined;
-    await prompt(()=>confirmCapture(options,{...preview,selected:selection,updating:!!previous}));
+    await prompt(()=>confirmCapture(options,{...preview,selected:selection,updating:!!previous},err));
     if(options.ref && previous!==store.readRef(options.ref))throw new Error('Ref changed concurrently');
   }:undefined;
   const capture = async (positionalRef?:string, positionalSelector?:string):Promise<SaveOptions> => {
@@ -299,7 +299,7 @@ try {
       workspaceAlias=candidate.workspaceAlias;activeCaller=candidate.caller;
     }else if(session===undefined){
       const select=()=>selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
-        selector:positionalSelector??selector,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
+        selector:positionalSelector??selector,view:err,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
       const selected=watchedSelection?await refreshCliSelection(watchedSelection):await (values.pick && selector===undefined?prompt(select):select());
       workspace=selected.workspace;
       selection=selected;
@@ -601,7 +601,7 @@ try {
   }else await printOutput(JSON.stringify(result,null,2));
 } catch (error) {
   feedback?.stop();
-  if(error instanceof Cancelled || error instanceof Error && error.cause instanceof Cancelled){
+  if(isCancelled(error) || error instanceof Error && isCancelled(error.cause)){
     process.stderr.write('Cancelled.\n');
     process.exit(130);
   }

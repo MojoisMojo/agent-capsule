@@ -122,6 +122,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@clack/prompts": "1.9.0",
     "acorn": "8.17.0",
     "fast-string-width": "3.0.2",
     "fzstd": "0.1.1",
