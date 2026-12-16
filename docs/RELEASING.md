@@ -2,14 +2,14 @@
 
 1. In the upstream repository, open **Actions → Start Capsule release → Run workflow** on `main`. Choose `patch` for fixes, `minor` for backward-compatible features or `major` for breaking changes. From `1.2.0`, these produce `1.2.1`, `1.3.0` and `2.0.0` respectively.
 2. Follow the draft workflow link in the run summary. Review the **Capsule vX.Y.Z** draft, its compatibility matrix, changes and assets. Click **Publish release** when ready.
-3. In **Publish Capsule to npm**, check the tag, channel and archive checksum in the review summary. Approve the `npm` deployment. Stable releases use `latest`. A prerelease suffix or the GitHub prerelease flag selects `next`.
+3. Publishing a GitHub release leaves npm unchanged. To publish the package separately, open **Actions → Publish Capsule to npm → Run workflow**. Select the published tag and choose `latest` for a stable release or `next` for a prerelease. The default is `next`. Check the tag, channel and archive checksum before approving the `npm` deployment.
 
 The [version workflow](../.github/workflows/version.yml) updates the package, badge and both README examples in a PR. It explicitly dispatches [Check Capsule](../.github/workflows/ci.yml) because a bot-created PR can leave the usual PR workflow waiting for approval. It squash-merges only its own checked commit and passes the merge SHA to [Prepare Capsule release](../.github/workflows/release.yml). Ordinary PRs keep their existing review process.
 
 ## Repository setup
 
 - Enable **Allow GitHub Actions to create and approve pull requests** under **Settings → Actions → General** and allow squash merging under **Settings → General**. The workflow uses `GITHUB_TOKEN` and never approves a PR or bypasses branch rules. If a rule requires human review, complete it on the PR.
-- Keep required reviewers on the `npm` environment and configure the npm trusted publisher for `agentcapsule/agent-capsule`, `publish.yml` and the `npm` environment.
+- For npm publishing only, keep required reviewers on the `npm` environment and configure the npm trusted publisher for `agentcapsule/agent-capsule`, `publish.yml` and the `npm` environment.
 
 ## Retry the failed stage
 
