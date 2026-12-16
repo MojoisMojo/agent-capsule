@@ -5,32 +5,33 @@ description: Save this Codex conversation, move sessions between Codex and DSH/P
 
 # Capsule
 
-Launcher: `{{CAP}}`
+Launcher: `~/.capsule/bin/cap`
 
-Run the matching `{{CAP}}` command directly in the current project with `--json`.
+Run the matching `~/.capsule/bin/cap` command directly in the current project with `--json`.
 
 ## Rules
 
-1. **Run directly**: Execute the matching `{{CAP}}` command as one literal shell command (in Desktop code mode, a single `tools.exec_command({ cmd: "..." })` call with a literal string). Do not run `pwd`, `ls`, `mkdir`, `--help`, subshells `$(...)`, or custom shell variables in the same turn as a self-capture.
+1. **Run directly**: Execute the matching `~/.capsule/bin/cap` command as one literal shell command (in Desktop code mode, a single `tools.exec_command({ cmd: "..." })` call with a literal string). Do not run `pwd`, `ls`, `mkdir`, `--help`, subshells `$(...)`, or custom shell variables in the same turn as a self-capture.
 2. **Active turn boundary**: `--allow-active-caller-turn` captures up through the last completed turn (excluding this request). Codex supplies `CODEX_THREAD_ID` automatically. If this turn already edited files, finish the turn first and ask on the next turn.
 3. **Workspace scope (`--workspace-mode`)**:
    - `full` (default): conversation + filtered project files + Git. Use for full project handoff or backup.
    - `skeleton`: conversation + project instructions and skills (add `--include <path>` for specific files). Use for sharing reusable workflows.
    - `none`: conversation and skills only, no project files or Git. Use when the user only wants the chat or is in a large unrelated directory.
-4. **Naming & errors**: Replace `my-work` with a short literal topic slug when the user did not supply a name. If `-o` fails because the file already exists, retry with a new literal filename (e.g. `my-work-2.capsule`). On any non-zero exit, report the exact error reason from `{{CAP}}`—never paraphrase it as “身份校验失败” / auth failure, and never tell the user to blindly retry the same failing command.
+4. **Naming & errors**: Replace `my-work` with a short literal topic slug when the user did not supply a name. If `-o` fails because the file already exists, retry with a new literal filename (e.g. `my-work-2.capsule`). On any non-zero exit, report the exact error reason from `~/.capsule/bin/cap`—never paraphrase it as “身份校验失败” / auth failure, and never tell the user to blindly retry the same failing command.
+5. **Bootstrap if missing**: If `~/.capsule/bin/cap` is not installed yet (for example, when this Skill was installed directly from GitHub or a plugin catalog), check whether `cap` is on `PATH`; if neither exists, install Capsule with `npm install -g agent-capsule --no-fund --no-audit` followed by `cap setup --json` (see `INSTALL.md` for `EACCES` or `npmmirror` fallbacks), then run the matching `~/.capsule/bin/cap` command. Do not run install commands in the same turn as a self-capture.
 
 ## Quick reference
 
 | Intent | Command |
 | --- | --- |
-| Save to local library | `{{CAP}} save <name> --harness codex --allow-active-caller-turn --json` |
-| Save & export `.capsule` to Desktop | `{{CAP}} save <name> --harness codex --allow-active-caller-turn -o "$HOME/Desktop/<name>.capsule" --json` |
-| Move this chat to DSH / Pi / Claude | `{{CAP}} move --harness codex --allow-active-caller-turn --to <dsh\|pi\|claude> --json` |
-| List sessions in this project | `{{CAP}} sessions --json` (add `--harness <id>`, or `-a` for all projects) |
-| Bring another app's session into Codex | `{{CAP}} move <SESSION_ID> --workspace "<PROJECT>" --to codex --json` |
-| Inspect a `.capsule` archive | `{{CAP}} inspect "<file.capsule>" --json` |
-| Attach a `.capsule` to this project | `{{CAP}} load "<file.capsule>" --attach . --to codex --on-conflict fail --json` |
-| Distill & share selected turns | `{{CAP}} distill <IMAGE_ID> --turns 1,3-4 --workspace-mode none --public -o "$HOME/Desktop/<name>.capsule" --json` |
+| Save to local library | `~/.capsule/bin/cap save <name> --harness codex --allow-active-caller-turn --json` |
+| Save & export `.capsule` to Desktop | `~/.capsule/bin/cap save <name> --harness codex --allow-active-caller-turn -o "$HOME/Desktop/<name>.capsule" --json` |
+| Move this chat to DSH / Pi / Claude | `~/.capsule/bin/cap move --harness codex --allow-active-caller-turn --to <dsh\|pi\|claude> --json` |
+| List sessions in this project | `~/.capsule/bin/cap sessions --json` (add `--harness <id>`, or `-a` for all projects) |
+| Bring another app's session into Codex | `~/.capsule/bin/cap move <SESSION_ID> --workspace "<PROJECT>" --to codex --json` |
+| Inspect a `.capsule` archive | `~/.capsule/bin/cap inspect "<file.capsule>" --json` |
+| Attach a `.capsule` to this project | `~/.capsule/bin/cap load "<file.capsule>" --attach . --to codex --on-conflict fail --json` |
+| Distill & share selected turns | `~/.capsule/bin/cap distill <IMAGE_ID> --turns 1,3-4 --workspace-mode none --public -o "$HOME/Desktop/<name>.capsule" --json` |
 
 ## Recipes
 
@@ -39,13 +40,13 @@ Run the matching `{{CAP}}` command directly in the current project with `--json`
 Save to the local Capsule image library (`cap images`):
 
 ```sh
-{{CAP}} save my-work --harness codex --allow-active-caller-turn --json
+~/.capsule/bin/cap save my-work --harness codex --allow-active-caller-turn --json
 ```
 
 Save and export a `.capsule` file to Desktop:
 
 ```sh
-{{CAP}} save my-work --harness codex --allow-active-caller-turn -o "$HOME/Desktop/my-work.capsule" --json
+~/.capsule/bin/cap save my-work --harness codex --allow-active-caller-turn -o "$HOME/Desktop/my-work.capsule" --json
 ```
 
 Add `--workspace-mode skeleton` or `--workspace-mode none` when appropriate. Return the saved image name (`ref`) or the exported `archive` path.
@@ -53,23 +54,23 @@ Add `--workspace-mode skeleton` or `--workspace-mode none` when appropriate. Ret
 ### Move this chat to another app
 
 ```sh
-{{CAP}} move --harness codex --allow-active-caller-turn --to dsh --json
+~/.capsule/bin/cap move --harness codex --allow-active-caller-turn --to dsh --json
 ```
 
 Replace `dsh` with `pi` or `claude` when requested. For DSH, report `restored.registration.status`: `registered` means select the new session in the DSH sidebar; `queued` means open DSH Desktop with the Capsule plugin enabled. Use `--dsh-profile web` or `desktop` only when the user targets a specific profile.
 
 ### Bring a session into Codex
 
-List candidate sessions in the current project (or use `{{CAP}} sessions --json` for all non-Codex sessions, or `{{CAP}} sessions -a --json` across all projects):
+List candidate sessions in the current project (or use `~/.capsule/bin/cap sessions --json` for all non-Codex sessions, or `~/.capsule/bin/cap sessions -a --json` across all projects):
 
 ```sh
-{{CAP}} sessions --harness dsh --json
+~/.capsule/bin/cap sessions --harness dsh --json
 ```
 
 Use `pi` or `claude` for those sources. Pick the latest `ready` matching row (or ask the user if ambiguous), then pass its full `id` and `workspace`:
 
 ```sh
-{{CAP}} move SESSION_ID --workspace "PROJECT" --to codex --json
+~/.capsule/bin/cap move SESSION_ID --workspace "PROJECT" --to codex --json
 ```
 
 Report `restored.sessionId`, `restored.workspace`, and `codex resume <SESSION_ID>` as a direct CLI alternative (reopen the project if the Codex sidebar is stale; the current chat stays open).
@@ -79,13 +80,13 @@ Report `restored.sessionId`, `restored.workspace`, and `codex resume <SESSION_ID
 Inspect an incoming archive when asked:
 
 ```sh
-{{CAP}} inspect "$HOME/Desktop/team-agent.capsule" --json
+~/.capsule/bin/cap inspect "$HOME/Desktop/team-agent.capsule" --json
 ```
 
 Attach a `.capsule` file to the current project:
 
 ```sh
-{{CAP}} load "$HOME/Desktop/team-agent.capsule" --attach . --to codex --on-conflict fail --json
+~/.capsule/bin/cap load "$HOME/Desktop/team-agent.capsule" --attach . --to codex --on-conflict fail --json
 ```
 
 Use `--here` instead of `--attach .` to keep current project files untouched (history only), or `--into <dir>` to create a new workspace. On conflict, report the conflicting path and ask the user before retrying with `--on-conflict backup` or `skip-workspace`. Return the new `restored.sessionId` and `restored.workspace`.
@@ -95,7 +96,7 @@ Use `--here` instead of `--attach .` to keep current project files untouched (hi
 First capture the conversation into the local library using the active-caller `save` recipe (without `-o`) and read its `image` ID. Then distill the selected turns:
 
 ```sh
-{{CAP}} distill IMAGE_ID --turns 1,3-4 --workspace-mode none --public -o "$HOME/Desktop/my-workflow.capsule" --json
+~/.capsule/bin/cap distill IMAGE_ID --turns 1,3-4 --workspace-mode none --public -o "$HOME/Desktop/my-workflow.capsule" --json
 ```
 
 Use `--workspace-mode skeleton --include <path>` to include specific project templates, and `--deny-terms <file>` for user-supplied private terms. If the `--public` audit flags findings, report them and revise the selection before exporting. Return the local archive path; only send it elsewhere when the user asks.
