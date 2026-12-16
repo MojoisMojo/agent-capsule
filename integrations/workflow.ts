@@ -10,10 +10,10 @@ import type {Store} from '../src/store.ts';
 import {workspaceFilter,type WorkspaceMode} from '../src/workspace-mode.ts';
 
 export const workflowHelp=[
-  '/cap pack [name] --workspace-mode full|skeleton|none [--include relative/path] [--include-ephemeral] [--strict-symlinks] [--verify-all | --no-stat-cache]',
-  '/cap distill <source> <new-name> [--leaf id] [--turns 1,3-5] [--max-tool-output-bytes 16384] [--include relative/path]',
-  '/cap load <name> --attach <existing-project> [--into <new-state-dir>] [--on-conflict fail|backup|skip-workspace]',
-  '/cap inspect <name> | /cap diff <left> <right> | /cap audit-share <name> [--deny-terms file]',
+  '/cap save [name] [--workspace-mode full|skeleton|none] [--include <path>] [--include-ephemeral] [--strict-symlinks] [--verify-all]',
+  '/cap distill <source> [new-name] [--leaf <id>] [--turns 1,3-5] [--workspace-mode skeleton|none|full] [--include <path>] [--public -o <file>]',
+  '/cap load <name|file|url> --attach <dir> [--into <new-dir>] [--on-conflict fail|backup|skip-workspace]',
+  '/cap inspect <name|file> | /cap diff <left> <right> | /cap audit-share <name|file> [--deny-terms <file>]',
   '/cap store gc [--prune-incoming] [--dry-run]',
 ].join('\n');
 

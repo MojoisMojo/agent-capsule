@@ -1,27 +1,29 @@
 # Capsule for DeepSeek Harness
 
-Pick up a conversation you started in another tool right inside your current project, or package a workflow you’ve dialed in so teammates can use it too. Once enabled, Capsule adds `/cap` and `/capsule` to the DeepSeek Harness chat bar.
+Save, move, share, or load coding conversations right from the DeepSeek Harness chat bar—using `/cap` (or `/capsule`) and zero model tokens.
 
 ## Enable the plugin
 
-In **DeepSeek Harness Desktop**, open **Plugins → Add Plugin**, enter `agent-capsule`, and enable it in the **desktop** profile. Already installed the CLI (`npm install -g agent-capsule`)? Run `cap setup --dsh-desktop` to wire it up automatically—if Desktop is open and holding the profile lock, quit the app once, rerun `cap setup --dsh-desktop`, and reopen it. For the TUI, add `agent-capsule` to whichever profile you launch:
+In **DeepSeek Harness Desktop**, open **Plugins → Add Plugin**, enter `agent-capsule`, and enable it in the **desktop** profile (or ask in a DSH chat to install and enable `agent-capsule` via `plugin_manager`).
+
+If you installed the standalone CLI (`npm install -g agent-capsule`), you can also configure the plugin or companion skills from a terminal:
 
 ```sh
-dsh plugin --profile tui add agent-capsule
+cap setup --dsh-profile desktop   # or --dsh-profile web
+dsh plugin --profile tui add agent-capsule   # for DSH TUI
 ```
 
-## Pick up work or share a workflow
+## Common commands
 
-| Type in the chat box | What it does |
+| Type in chat | What it does |
 | --- | --- |
-| `/cap recent` | List recent conversations and project folders across your local tools. |
-| `/cap grab 1` | Pull in the top conversation from the list—click the new session in the left sidebar to keep going. |
-| `/cap grab "~/Desktop/reviewer.capsule"` | Attach a shared `.capsule` file into your current project, stopping safely if any file conflicts. |
-| `/cap eject --to codex` | Hand this project and conversation off to a fresh native Codex session. |
-| `/cap export reviewer` | Strip out workspace clutter, check for leaked secrets, and write `~/Desktop/reviewer.capsule`. Skim the kept turns before sending. |
-| `/cap setup` | Install companion chat skills so you can invoke `$cap` in Codex (and `/cap` in Claude Code). |
-| `/cap help` | Show all commands for planning, packing, restoring, and syncing capsules. |
+| `/cap sessions` | List recent sessions in this project (`-a` searches all projects). |
+| `/cap move 1 --to dsh` | Pull in row #1 from the session list; open the new session in the left sidebar to continue. |
+| `/cap load "~/Desktop/reviewer.capsule" --attach .` | Attach a shared `.capsule` file to this project (stops safely on file conflicts). |
+| `/cap move --to codex` | Hand this conversation off to a new Codex session (or `--to pi` / `--to claude`) without moving files. |
+| `/cap save my-work` | Save this conversation to your local image library (add `-o "~/Desktop/my-work.capsule"` or `--workspace-mode skeleton\|none`). |
+| `/cap share reviewer` | Run a secret/path audit and export a clean skeleton workflow to `~/Desktop/reviewer.capsule` for teammates. |
+| `/cap setup` | Install companion `$cap` / `/cap` skills for Codex, Claude Code, and Antigravity. |
+| `/cap help` | Show core commands (`/cap help --all` shows advanced options). |
 
-Grabbing by list number or local folder reuses your existing project directory on disk, so you can keep editing the same files as soon as the session appears in the sidebar. Portable packs automatically skip untracked environments (`node_modules`, `.venv`) and build caches, and list any external symlinks they skipped (pass `--strict-symlinks` if you want external symlinks to abort the pack instead).
-
-Wait for the current turn to finish before packing—Capsule waits for DSH to flush its session log to disk, and the migration itself uses zero model tokens.
+Wait for the current turn to finish before saving or moving—Capsule waits for DSH to flush its session log to disk, and the operation runs locally with zero model tokens. Untracked environments (`node_modules`, `.venv`) and build caches are skipped automatically; pass `--strict-symlinks` if you want external symlinks to abort capture instead of being skipped.

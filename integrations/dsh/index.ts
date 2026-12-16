@@ -1,9 +1,8 @@
 import {retainHostIO,hostCommandError} from '../host-io.ts';
 import {ChatSelections} from '../../src/chat-pull.ts';
-import {chatCommand,chatCommands} from '../chat-command.ts';
+import {chatCommand,chatCommandDescription,chatHelp,chatPrimaryCommands} from '../chat-command.ts';
 import type {RegisterDsh} from '../../src/desktop-restore.ts';
 import {installDesktopImports} from './desktop.ts';
-import {workflowHelp} from '../workflow.ts';
 import {writeFile} from 'node:fs/promises';
 import {isAbsolute,join} from 'node:path';
 import type { Context } from '@deepseek-ai/cordis';
@@ -31,18 +30,7 @@ import {foldMigrationState} from '../../src/migration-state.ts';
 export const name = 'agent-capsule';
 export const inject = ['commands', 'sessions', 'sessionPersistence', 'agents', 'tools', 'systemPrompt', 'llm'];
 
-const HELP = `Capsule — carry your working conversation to another workspace.
-Core: /cap setup · /cap sessions · /cap images · /cap save <ref> [-o file] · /cap load <ref|file|url> · /cap export <ref> -o <file> · /cap share [filename] · /cap import <file.capsule> · /cap move --to <harness>
-Transfer: /cap push <name> <target> · /cap pull <name> <source>
-Inspect: /cap inspect|diff|distill|audit-share|fork · /cap plan · /cap status
-/cap fork <new-ref> <new-directory>
-${workflowHelp}
-Aliases: /capsule, /cap, /go.
-Legacy verbs still accepted: recent, pack, grab, eject, migrate, sync, commit, open.
-Every command accepts --store <directory>. Relative paths use this session's workspace.
-load/move accept --target-tools name,name and --no-tool-rewrite for dialect debugging.
-save defaults to a reference named after this session; export writes a .capsule; load creates a new DSH session.
-No model request is made by these commands.`;
+const HELP = chatHelp('dsh');
 
 function workspace(agent: Agent): string {
   const cwd = agent.session.header.cwd;
@@ -285,8 +273,8 @@ export function apply(ctx: Context): void {
   const registrar=installDesktopImports(ctx);
   const selections=new ChatSelections();
   for (const cmd of ['capsule', 'cap', 'go']) {
-    ctx.commands.register({ name: cmd, description: 'Capsule: sessions | images | save | load | move | export | import | share',
-      input: { hint: chatCommands.join(' | ') },
+    ctx.commands.register({ name: cmd, description: chatCommandDescription,
+      input: { hint: chatPrimaryCommands.join(' | ') },
       handler: invocation => execute(ctx, invocation,selections,registrar()) });
   }
 }

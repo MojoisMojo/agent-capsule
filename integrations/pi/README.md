@@ -10,71 +10,63 @@ Restart Pi once after installing (or run `cap setup --pi` if you installed `agen
 
 ## Pick up a conversation from another tool
 
-Type `/cap` (or `/cap recent`) in the chat to list recent finished conversations across Codex, Claude Code, DeepSeek Harness, and Pi, then grab one by number:
+Type `/cap sessions` (or `/cap sessions -a` across all projects) to list recent conversations from Codex, Claude Code, DeepSeek Harness, and Pi, then move one into Pi by row number or ID:
 
 ```text
-/cap recent
-/cap grab 1
+/cap sessions -a
+/cap move 1 --to pi
 ```
 
-Pi switches straight into the imported session with its tools pointed at that project folder. You can also pass a project folder directly (`/cap grab "~/work/paper draft"`) to pull in its latest finished session from another client, or attach a teammate’s archive to your current project (`/cap grab "~/Desktop/reviewer.capsule"`). If any file in the archive collides with an existing local file, Capsule stops without overwriting anything.
-
-Same-machine grabs work against your original project directory in place. Portable packs automatically skip untracked virtual environments and build caches, and report any external symlinks they skipped.
-
-To share your current workflow with a teammate, run `/cap export reviewer`. Capsule leaves private workspace drafts out by default, runs a secret and path check on the selected turns and project skills, and writes `~/Desktop/reviewer.capsule`—just skim the kept conversation text before sending it out.
-
-Run `/cap setup` once (or `cap setup` from a terminal) to install companion chat skills so you can trigger handoffs with `$cap` in Codex and `/cap` in Claude Code.
-
-## Inspect and pack a full snapshot
-
-Before packing a large repo, run `/cap plan` to preview how many logical bytes and large files (`>= 64 MiB`) will be captured without writing any store objects (add `--resources DIRECTORY` if you want to include an external data folder).
-
-`/cap plan --estimate-cas` goes a step further: it streams files through the sanitizer and content-defined chunker against your store to estimate exact new object bytes. Any `keep`, `rebuild`, `reference`, and `omit` rules you define travel inside the capsule—see [workspace policy](../../docs/WORKSPACE-POLICY.md).
+Pi switches straight into the imported session with its tools pointed at that project folder (or lets you open it later via `/resume`). To attach a teammate’s `.capsule` file to your current project instead, run:
 
 ```text
-/cap pack travel
-/cap status
+/cap load "~/Desktop/reviewer.capsule" --attach .
 ```
 
-`/cap pack` snapshots your workspace, native conversation tree, and active branch (defaulting to the current session ID when you omit a name). Running `/cap pack travel` again records a fast incremental update.
+If any file in the archive collides with an existing local file, Capsule stops without overwriting anything.
 
-## Restore Elsewhere or Hand Off to Another Client
+## Save, export, or share a workflow
+
+Before saving a large repo, run `/cap plan` to preview logical bytes and large files (`>= 64 MiB`) without writing store objects (add `--resources <dir>` for an external data folder). `/cap plan --estimate-cas` estimates new deduplicated object bytes—see [workspace policy](../../docs/WORKSPACE-POLICY.md).
 
 ```text
-/cap open travel /absolute/path/to/trip
-/cap eject --to codex
+/cap save travel
+/cap images
+/cap export travel -o "~/Desktop/travel.capsule"
 ```
 
-`/cap open` materializes a clean copy under `trip/workspace` and switches Pi into the restored session. `/cap eject --to codex` (or `--to dsh`) keeps your current project folder in place, registers a native session in the target client, and prints how to open it.
+`/cap save` snapshots your conversation and workspace into `~/.capsule/store` (defaulting to the current session ID if omitted; pass `--workspace-mode full|skeleton|none` to control file scope). `/cap export` writes a self-contained `.capsule` archive from an existing image.
 
-## Branch Off an Experiment
+To share a clean workflow with teammates, run `/cap share reviewer`: Capsule builds a skeleton image, runs a secret and private-path audit, and writes `~/Desktop/reviewer.capsule`. Skim the kept turns before sending.
+
+## Restore elsewhere or hand off to another client
 
 ```text
-/cap fork experiment /absolute/path/to/experiment
+/cap load travel --into ./trip
+/cap move --to codex
 ```
 
-Snapshots the current conversation under a new session ID and opens the copy in a separate workspace directory so you can explore an alternative approach without touching your main branch of work.
+`/cap load travel --into ./trip` materializes a fresh workspace copy and switches Pi into the restored session (use `--here` to keep current files in place). `/cap move --to codex` (or `--to dsh` / `--to claude`) keeps your project directory in place, registers a native session in the target client, and prints how to open it.
 
-## Sync Across Stores and Machines
+## Branch or distill
 
 ```text
-/cap sync travel /shared/capsule-store
-/cap open travel /absolute/path/to/continued --store /shared/capsule-store
+/cap fork travel --ref experiment
+/cap distill travel --turns 1,3-5 --workspace-mode none --public -o "~/Desktop/lesson.capsule"
 ```
 
-`sync` transfers only missing content-addressed objects and updates the named ref in the destination store. Need to transfer and prepare a ready-to-run workspace + session file in one step? Use `migrate` (adding `--target dsh` or `--target codex` for cross-harness handoffs):
+`fork` creates a child image reference without disrupting your main branch (`--into` / positional `<dir>` opens a copy in a new directory). `distill` extracts selected turns and files into a smaller shareable image.
+
+## Transfer across stores and machines
 
 ```text
-/cap migrate travel /shared/capsule-store /shared/prepared-agent
+/cap push travel --to ./shared-store
+/cap pull travel --from ./shared-store
+/cap load travel --into ./continued
 ```
 
-## Storage Location & Extra Resources
+`push` and `pull` transfer only missing content-addressed objects across local stores, `ssh://` hosts, or HTTP registries (`cap serve`).
 
-Snapshots live in `~/.capsule/store` by default—override per command with `--store DIRECTORY` (quote paths with spaces) or globally via `CAPSULE_STORE`. Pass `--resources` whenever you want an extra dataset or reference folder bundled alongside the workspace:
+## Setup, storage & help
 
-```text
-/cap pack travel --resources /absolute/path/to/project-resources
-/cap help
-```
-
-Every `pack`, `open`, `fork`, `sync`, `eject`, and `migrate` operation is purely local and deterministic, using zero model requests.
+Run `/cap setup` once (or `cap setup` from a terminal) to install companion skills (`$cap` in Codex, `/cap` in Claude Code and Antigravity). Override the store location per command with `--store <dir>` (quote paths with spaces) or globally via `CAPSULE_STORE`. Run `/cap help` (or `/cap help --all`) for the full command reference. Every Capsule operation runs locally and deterministically using zero model tokens.

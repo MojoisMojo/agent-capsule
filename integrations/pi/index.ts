@@ -1,8 +1,6 @@
-import {restorableHarnesses} from '../../src/harnesses/catalog.ts';
 import {retainHostIO,hostCommandError} from '../host-io.ts';
 import {ChatSelections} from '../../src/chat-pull.ts';
-import {chatCommand,chatCommands} from '../chat-command.ts';
-import {workflowHelp} from '../workflow.ts';
+import {chatCommand,chatCommandDescription,chatCommands,chatHelp} from '../chat-command.ts';
 import { existsSync } from 'node:fs';
 import { convertToLlm, VERSION, type ExtensionAPI, type ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import type { CaptureRecords } from '../../src/image.ts';
@@ -11,18 +9,7 @@ import {piUserDisposition,inspectPiEntry} from '../../src/pi-view.ts';
 import type {NativeExtension} from '../../src/harness-compatibility.ts';
 import {assertStamp,stamp} from '../../src/session-io.ts';
 
-const help = [
-  'Core: /cap setup · /cap sessions · /cap images · /cap save <name> [-o file] · /cap load <name|file|url> · /cap export <name> -o <file> · /cap share [filename] · /cap import <file.capsule> · /cap move --to <harness>',
-  'Transfer: /cap push <name> <http-url|ssh://host|path> · /cap pull <name> <http-url|ssh://host|path>',
-  'Inspect: /cap inspect|diff|distill|audit-share|fork · /cap plan · /cap status',
-  `/cap move --to ${restorableHarnesses.join('|')} · /cap fork <name> <new-directory>`,
-  workflowHelp,
-  'Aliases: /capsule, /cap, /go.',
-  'Legacy verbs still accepted: recent, pack, grab, eject, migrate, sync, commit, open.',
-  'Use --store <directory> with any command. Quote paths containing spaces.',
-  'load/move accept --target-tools name,name and --no-tool-rewrite for dialect debugging.',
-  'save defaults to the current session ID; export writes a .capsule; load creates a new session.',
-].join('\n');
+const help = chatHelp('pi');
 
 async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<CaptureRecords> {
   await ctx.waitForIdle();
@@ -101,7 +88,7 @@ export default function agentCapsule(pi: ExtensionAPI): void {
   };
   for (const name of ['capsule', 'cap', 'go']) {
     pi.registerCommand(name, {
-      description: 'Capsule: sessions | images | save | load | move | export | import | share',
+      description: chatCommandDescription,
       getArgumentCompletions: prefix => {
         const matches=chatCommands.filter(name=>name.startsWith(prefix));
         return matches.length?matches.map(name=>({value:name,label:name})):null;

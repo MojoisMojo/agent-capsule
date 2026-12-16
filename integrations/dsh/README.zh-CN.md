@@ -1,27 +1,29 @@
 # 在 DeepSeek Harness 中使用 Capsule
 
-把在别的工具里聊到一半的任务直接接过来继续干，或者把你调顺的工作流打包发给队友。启用插件后，在聊天框输入 `/cap` 或 `/capsule` 就能开始用。
+直接在 DeepSeek Harness 聊天框里用 `/cap`（或 `/capsule`）保存、迁移、分享或挂载编程会话，纯本地执行，消耗 0 个模型 Token。
 
 ## 启用插件
 
-在 **DeepSeek Harness 桌面端**左侧打开「插件 → 添加插件」，输入 `agent-capsule`，并在 **desktop** 配置中启用。如果你已经全局装好了 CLI（`npm install -g agent-capsule`），也可以直接运行 `cap setup --dsh-desktop` 自动接入；要是提示配置正被占用，先退出桌面端，再跑一次 `cap setup --dsh-desktop` 后重新打开即可。如果你平时用 TUI，把它装进对应的配置里就行：
+在 **DeepSeek Harness 桌面端**打开「插件 → 添加插件」，输入 `agent-capsule` 并在 **desktop** 配置中启用（也可以直接在 DSH 对话里让助手调用 `plugin_manager` 安装并启用 `agent-capsule`）。
+
+如果你已经全局安装了命令行工具（`npm install -g agent-capsule`），也可以在终端配置插件或配套 Skill：
 
 ```sh
-dsh plugin --profile tui add agent-capsule
+cap setup --dsh-profile desktop   # Web 端使用 --dsh-profile web
+dsh plugin --profile tui add agent-capsule   # TUI 端使用
 ```
 
-## 接着聊，或打包发给队友
+## 常用命令
 
 | 在聊天框输入 | 会做什么 |
 | --- | --- |
-| `/cap recent` | 列出本机各个工具里最近的对话标题和所在目录。 |
-| `/cap grab 1` | 把列表里的第一条对话连同项目接过来，在左侧栏点开新出现的会话就能接着聊。 |
-| `/cap grab "~/Desktop/reviewer.capsule"` | 把别人发来的胶囊挂进你当前打开的项目；撞上同名文件冲突会直接停下，不会覆盖本地文件。 |
-| `/cap eject --to codex` | 保留原项目目录不动，把当前对话转成一条新的 Codex 会话继续。 |
-| `/cap export reviewer` | 自动剔除杂物、检查有没有漏掉密钥隐私，在桌面上生成 `~/Desktop/reviewer.capsule`。发出去前记得自己再扫一眼对话记录。 |
-| `/cap setup` | 顺手给 Codex 和 Claude Code 装好聊天 Skill，之后在 Codex 里用 `$cap` 就能直接呼出。 |
-| `/cap help` | 查看预检、打包、恢复和跨机同步的全部命令。 |
+| `/cap sessions` | 列出当前项目里最近的会话（加 `-a` 搜索本机所有项目）。 |
+| `/cap move 1 --to dsh` | 把列表里的第 1 条会话接过来，在左侧栏点开新出现的会话即可接着聊。 |
+| `/cap load "~/Desktop/reviewer.capsule" --attach .` | 把别人发来的 `.capsule` 挂进当前项目；遇上同名文件冲突会直接停下，不会覆盖本地文件。 |
+| `/cap move --to codex` | 保留原项目目录不动，把当前对话转成一条新的 Codex 会话继续（也支持 `--to pi` / `--to claude`）。 |
+| `/cap save my-work` | 把当前对话保存到本地镜像库（加 `-o "~/Desktop/my-work.capsule"` 可顺便导出文件，支持 `--workspace-mode full\|skeleton\|none`）。 |
+| `/cap share reviewer` | 自动检查密钥和敏感路径，在桌面上导出精简工作流 `~/Desktop/reviewer.capsule`（发给队友前建议再看一眼保留的对话）。 |
+| `/cap setup` | 顺手给 Codex、Claude Code 和 Antigravity 安装配套的 `$cap` / `/cap` Skill。 |
+| `/cap help` | 查看核心命令列表（`/cap help --all` 查看全部高级选项）。 |
 
-记得等当前这一轮回复跑完再打包——Capsule 会等 DSH 把会话日志完整落盘，整个迁移过程纯本地执行，消耗 0 个模型 Token。
-
-按列表序号或本地目录接过来的对话会直接连着原项目，左侧栏刷出新会话后点开就能继续改同一份代码。打包带走时会自动跳过 `node_modules`、`.venv` 等未纳入版本管理的环境与构建缓存，并提示跳过了哪些指向项目外部的软链接；如果希望遇到外部软链接直接报错停下，加上 `--strict-symlinks` 即可。
+请等当前这一轮回复跑完再保存或迁移——Capsule 会等待 DSH 把会话日志完整落盘，整个过程不消耗模型 Token。打包时会自动跳过 `node_modules`、`.venv` 等未跟踪环境与构建缓存，并提示跳过的外部软链接；如希望遇到外部软链接直接报错停下，可加上 `--strict-symlinks`。

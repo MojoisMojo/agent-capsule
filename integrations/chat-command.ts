@@ -8,12 +8,12 @@ import {commandVerb} from '../src/command-verbs.ts';
 import {resumeCommand,storeDirectory,workspaceReference} from '../src/cli-paths.ts';
 import {resultText} from '../src/cli-result.ts';
 import type {RegisterDsh} from '../src/desktop-restore.ts';
-import {isHarness,requireReceiver,type Harness} from '../src/harnesses/catalog.ts';
+import {isHarness,requireReceiver,restorableHarnesses,type Harness} from '../src/harnesses/catalog.ts';
 import type {CaptureRecords,load} from '../src/image.ts';
 import {resolveWorkspace} from '../src/session-discovery.ts';
 import {assertHash,Store} from '../src/store.ts';
 import {hostIO,hostRequest,skippedLinks,withHostCapture} from './host-io.ts';
-import {workflowFlags,workflowSettings} from './workflow.ts';
+import {workflowFlags,workflowHelp,workflowSettings} from './workflow.ts';
 
 type Recovery=ReturnType<typeof load>;
 interface ChatHost {
@@ -31,8 +31,44 @@ interface ChatHost {
   activate(recovery:Recovery,message:string,attach:boolean):Promise<{accepted:boolean;text:string}>;
 }
 
+export const chatCommandDescription='Save, move, share, or load Capsule sessions';
+export const chatPrimaryCommands=['sessions','images','save','load','move','export','import','share','help'] as const;
 export const chatCommands=['sessions','images','save','load','move','export','import','share','push','pull','setup',
-  'plan','fork','distill','inspect','diff','audit-share','store','status','help','recent','grab','eject','pack','open','sync','migrate'];
+  'plan','fork','distill','inspect','diff','audit-share','store','status','help'];
+
+export function chatHelp(harness:'pi'|'dsh',all=false):string{
+  const lines=[
+    'Capsule — save, move, share, or load sessions (zero model tokens).',
+    'Core workflow:',
+    '  /cap sessions [-a] [--harness <id>] [--grep <text>]',
+    '  /cap images',
+    '  /cap save [name] [-o <file.capsule>] [--workspace-mode full|skeleton|none]',
+    '  /cap load <name|file|url> [--attach .|--here|--into <dir>]',
+    `  /cap move [1|id] --to <${restorableHarnesses.join('|')}>`,
+    '  /cap share [filename]',
+    '  /cap export <name> -o <file.capsule>',
+    '  /cap import <file.capsule>',
+    '  /cap setup',
+    'Transfer & inspect:',
+    '  /cap push <name> --to <target> · /cap pull <name> --from <source>',
+    '  /cap inspect|diff|distill|audit-share|fork · /cap plan · /cap status · /cap store gc',
+  ];
+  if(!all){
+    lines.push('Run "/cap help --all" for advanced options and legacy aliases.');
+    return lines.join('\n');
+  }
+  const target=harness==='dsh'?'DSH':'Pi';
+  lines.push(
+    'Advanced workflow:',
+    workflowHelp,
+    'Options & notes:',
+    '  Use --store <dir> with any command. Quote paths containing spaces.',
+    '  load/move accept --target-tools name,name and --no-tool-rewrite for dialect debugging.',
+    `  save defaults to the current session ID; share exports an audited skeleton archive to Desktop; load creates a new ${target} session.`,
+    '  Aliases: /cap, /capsule, /go. Legacy verbs still accepted: recent, pack, grab, eject, migrate, sync, commit, open.',
+  );
+  return lines.join('\n');
+}
 
 function words(input: string): string[] {
   const result: string[] = [];
@@ -82,7 +118,8 @@ function parse(text:string){
     resources:['plan','save','fork','move'],target:['load','move','migrate'],to:['load','move','migrate','push','sync'],
     from:['move','pull','sync'],host:['move'],image:['move'],harness:['sessions','save','move'],workspace:['sessions','save','move','plan'],
     expected:['push','pull','import'],ref:['save','import','move','push','pull','load','distill','fork'],input:['import'],public:['export','save','push','distill'],
-    ...Object.fromEntries(['all','grep','limit','include-internal'].map(key=>[key,['sessions']])),
+    ...Object.fromEntries(['grep','limit','include-internal'].map(key=>[key,['sessions']])),
+    all:['sessions','help'],
     ...Object.fromEntries(['estimate-cas','large-file-bytes'].map(key=>[key,['plan']])),
     ...Object.fromEntries(['output','out','base'].map(key=>[key,['save','export','distill']])),
     ...Object.fromEntries(['here','in-place','isolated-state'].map(key=>[key,['load','move']])),
@@ -129,7 +166,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     return host.capture(state=>withHostCapture(state,(descriptor,verify)=>run({descriptor,session:host.session,workspace:cwd},verify)));
   };
   switch(action){
-    case 'help':count(0);return host.help;
+    case 'help':count(0);return values.all?chatHelp(harness,true):host.help;
     case 'setup':count(0);return hostRequest('setup',[]);
     case 'recent':count(0);return selections.recent(harness,id,hostIO.recent);
     case 'sessions':{
