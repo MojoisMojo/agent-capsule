@@ -93,10 +93,13 @@ Give the user a concise status summary:
 
 Run `cap --version`, `cap -v`, or `cap version` to print the local CLI version. Scripts can read the `version` field from `cap --version --json`. These commands work offline.
 
-After updating the CLI, refresh the integrations you use.
+After the first setup, a global npm upgrade refreshes the Codex, Claude Code and Antigravity skills and command aliases managed by that CLI. A linked checkout does the same at the end of `bun run build` and `bun run build:cli`, even if the package version stays the same. Open a new chat to load the changes.
 
-- Run `cap setup --skills` for Codex and Claude Code or `cap setup --antigravity` for Antigravity. Setup preserves manual edits and reports conflicts. Open a new chat to load the refreshed skill.
-- If you installed a plugin separately through DSH or Pi, update it through that client. `cap setup` can report an existing registration as `already-installed` even when its version differs from the CLI.
+Capsule checks that the launcher still points to this installation and each file still matches its last installed copy. It skips edited, deleted and redirected files. Installing Capsule as a project dependency leaves skills alone. Set `CAPSULE_AUTO_REFRESH_SKILLS=0` during an upgrade or build to skip automatic refresh.
+
+If npm skips installation scripts, you change the CLI location, or `cap doctor` reports a stale skill, run `cap setup --skills` for Codex and Claude Code or `cap setup --antigravity` for Antigravity. Use the same profile settings as the original setup. Setup reports conflicts with manual edits.
+
+Update plugins installed separately through DSH or Pi in the corresponding client. `cap setup` can report an existing registration as `already-installed` even when its version differs from the CLI.
 
 ## Test a local checkout
 

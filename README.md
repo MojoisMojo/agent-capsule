@@ -95,7 +95,7 @@ Non-interactive fallback rules (finding Node.js 22+ or Bun 1.4+, installing into
 | Antigravity | From this checkout, run `cap setup --antigravity` and open a new chat to load the skill. |
 | Terminal (CLI) | With Node.js 22+ and npm installed, run `npm install -g agent-capsule`, then `cap setup` and `cap doctor`. |
 
-Run `cap --version` (or `cap -v`) to see which CLI version your shell runs. After upgrading the CLI, run `cap setup --skills` to refresh the Codex and Claude Code skills. Update [separately installed plugins](INSTALL.md#refresh-skills-and-plugins) through DSH or Pi.
+Run `cap --version` (or `cap -v`) to check the CLI version. Global npm upgrades and rebuilds of a linked checkout automatically refresh [skills managed by that installation](INSTALL.md#refresh-skills-and-plugins). Manual edits stay intact. Open a new chat to load updated skills. Update separately installed DSH and Pi plugins through their respective clients.
 
 For DSH Desktop, open the app once and quit it fully. `cap setup --dsh-desktop` uses its bundled CLI. Web setup (`cap setup --dsh-profile web`) requires the npm `dsh` CLI and `pnpm`. A running Web app loads the plugin within seconds.
 
