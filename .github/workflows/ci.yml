@@ -40,6 +40,7 @@ jobs:
           bun scripts/check-session-format-docs.ts
           bun scripts/check-public-docs.ts
           bun scripts/check-public-paths.ts
+          bun .github/release-notes.ts
       - name: Test core, CLI, documented examples and session formats
         env:
           AGENT_GO_TEST_TMP: ${{ runner.temp }}

@@ -6,6 +6,12 @@
 
 The [version workflow](../.github/workflows/version.yml) updates the package, badge and both README examples in a PR. It explicitly dispatches [Check Capsule](../.github/workflows/ci.yml) because a bot-created PR can leave the usual PR workflow waiting for approval. It squash-merges only its own checked commit and passes the merge SHA to [Prepare Capsule release](../.github/workflows/release.yml). Ordinary PRs keep their existing review process.
 
+## Updating the compatibility matrix
+
+Add one exact version under the client ID in [compatibility.json](../compatibility.json). Describe what you tested, including whether you used a native client or a fixture. For example, `"0.177.3": "CLI import, listing and resume on Linux"` records just those operations. Use `{}` for a client with no additional checks.
+
+The [release notes](../.github/release-notes.ts) read that file from the release commit. Baseline versions and native import support still come from the adapters and their reference data. These entries only describe test coverage and leave runtime compatibility decisions unchanged.
+
 ## Repository setup
 
 - Enable **Allow GitHub Actions to create and approve pull requests** under **Settings → Actions → General** and allow squash merging under **Settings → General**. The workflow uses `GITHUB_TOKEN` and never approves a PR or bypasses branch rules. If a rule requires human review, complete it on the PR.

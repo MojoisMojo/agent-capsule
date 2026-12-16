@@ -1,0 +1,13 @@
+{
+  "pi": {},
+  "dsh": {},
+  "codex": {
+    "0.177.3": "CLI import, listing and resume on Linux",
+    "0.175.0": "CLI fixtures for paginated history and tool declarations",
+    "0.166.0-alpha.6": "Desktop session format fixtures"
+  },
+  "claude": {
+    "2.0.9": "Transcript-only export to Codex"
+  },
+  "antigravity": {}
+}
