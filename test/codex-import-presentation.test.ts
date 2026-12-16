@@ -4,9 +4,31 @@ import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {codexFromView,codexId,codexRecord} from '../src/codex-rollout.ts';
+import {codexReceiverRows} from '../src/codex-receiver.ts';
 import {save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import type {RecordValue} from '../src/types.ts';
+
+test('paginated Codex imports show each completed WebSearch once and keep native history',()=>{
+  const event=(payload:RecordValue)=>codexRecord('event_msg',payload);
+  const action={type:'search',query:'example topic'};
+  const results=[{type:'url',url:'https://example.org'}];
+  const item=(id:string)=>event({type:'item_completed',item:{type:'WebSearch',id,query:action.query,action,results}});
+  const end=(call_id:string)=>event({type:'web_search_end',call_id,query:action.query,action,results});
+  const history=[event({type:'task_started'}),codexRecord('response_item',{type:'web_search_call',status:'completed',action}),
+    item('one'),end('two'),item('two'),item('three'),end('three'),
+    event({type:'item_completed',item:{type:'WebSearch',id:'bad',query:'bad',action:{type:'unknown'}}}),
+    event({type:'task_complete'})];
+  const restore=(history_mode:string)=>{
+    const header=codexRecord('session_meta',{history_mode});
+    return [...codexReceiverRows([header,...history],join(import.meta.dir,'fixture-home'),[])].slice(1);
+  };
+  const restored=restore('paginated');
+  const isEnd=(row:RecordValue)=>(row.payload as RecordValue).type==='web_search_end';
+  expect(restored.filter(isEnd)).toEqual([end('one'),end('two'),end('three')]);
+  expect(restored.filter(row=>!isEnd(row))).toEqual(history.filter(row=>!isEnd(row)));
+  expect(restore('legacy')).toEqual(history);
+});
 
 test('Codex imports keep provider reasoning while publishing readable thinking to native history',()=>{
   const opaque={type:'reasoning',id:'rs_fixture',summary:[],encrypted_content:'opaque-fixture'};

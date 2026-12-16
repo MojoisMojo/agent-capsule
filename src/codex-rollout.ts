@@ -163,22 +163,26 @@ function validateWebSearchCall(p:RecordValue):void {
     ['id','status','encrypted_content'].some(key=>p[key]!=null && typeof p[key]!=='string') ||
     !validChatMetadata(p.internal_chat_message_metadata_passthrough))
     reject('CODEX_INVALID_WEB_SEARCH','invalid hosted search record');
-  if(action==null)return;
-  if(!record(action))reject('CODEX_INVALID_WEB_SEARCH','expected an action object');
+  if(action!=null && !isCodexWebSearchAction(action))reject('CODEX_INVALID_WEB_SEARCH','invalid action');
+}
+
+export function isCodexWebSearchAction(action:Json|undefined):action is RecordValue {
+  if(!record(action))return false;
   let fields:string[];
   switch(action.type){
     case 'search': fields=['query','queries'];break;
     case 'open_page': fields=['url'];break;
     case 'find_in_page': fields=['url','pattern'];break;
     case 'other': fields=[];break;
-    default: reject('CODEX_INVALID_WEB_SEARCH','unknown action type');
+    default: return false;
   }
   for(const [key,value] of Object.entries(action)){
     if(key==='type')continue;
     if(!fields.includes(key) || value!=null && (key==='queries'
       ? !Array.isArray(value) || !value.every(query=>typeof query==='string')
-      : typeof value!=='string'))reject('CODEX_INVALID_WEB_SEARCH','invalid action fields');
+      : typeof value!=='string'))return false;
   }
+  return true;
 }
 
 // Ignore declarations only when they carry no conversation or history operation.

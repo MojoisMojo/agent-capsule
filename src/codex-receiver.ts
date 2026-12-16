@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {parse} from 'smol-toml';
+import {isCodexWebSearchAction} from './codex-rollout.ts';
 import type {Json,RecordValue} from './types.ts';
 
 function configuredProvider(home:string):string {
@@ -30,6 +31,11 @@ function object(value:Json|undefined):value is RecordValue{
 // database. Codex's file-backed (legacy) Chat view hydrates these event types.
 // The provider-facing response_item and the original completed item both stay.
 function chatEvent(item:RecordValue):RecordValue|undefined{
+  if(item.type==='WebSearch'){
+    const {id,query,action,results}=item;
+    if(typeof id!=='string'||!id||typeof query!=='string'||!isCodexWebSearchAction(action))return;
+    return {type:'web_search_end',call_id:id,query,action,...(Array.isArray(results)?{results}:{})};
+  }
   if(!Array.isArray(item.content))return;
   const parts=item.content.filter(object);
   if(item.type==='AgentMessage'){
@@ -68,8 +74,10 @@ export function* codexReceiverRows(rows:Iterable<RecordValue>,home:string,change
   // within the same turn in either order without retaining the chat text.
   const counts=new Map<string,number>();
   function shouldEmit(event:RecordValue,derived:boolean){
-    if(!['user_message','agent_message'].includes(String(event.type)))return true;
-    const value=[event.message,event.phase??'',event.images??[],event.local_images??[]];
+    if(!['user_message','agent_message','web_search_end'].includes(String(event.type)))return true;
+    const value=event.type==='web_search_end'
+      ? [event.call_id,event.query,event.action,event.results??null]
+      : [event.message,event.phase??'',event.images??[],event.local_images??[]];
     const key=String(event.type)+createHash('sha256').update(JSON.stringify(value)).digest('hex');
     const difference=counts.get(key)??0;
     const next=difference+(derived?1:-1);
