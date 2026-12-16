@@ -2,21 +2,13 @@ import {basename} from 'node:path';
 import {createInterface} from 'node:readline';
 import {harnessCatalog,type Harness} from './harnesses/catalog.ts';
 import type {SaveOptions} from './image.ts';
-import {scrubText} from './paths.ts';
+import {displayText} from './cli-ui.ts';
+export {displayText} from './cli-ui.ts';
 import type {DiscoveredSession} from './session-discovery.ts';
 import {assertStamp,stamp} from './session-io.ts';
 import {workspaceFilter} from './workspace-mode.ts';
 
 export class Cancelled extends Error {}
-
-// Keep untrusted titles and filenames on one line, outside terminal control sequences.
-export function displayText(value:string){
-  try {
-    return scrubText(value).text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,' ')
-      .replace(/(:\/\/)[^/\s@]*:[^/\s@]*@/g,'$1[REDACTED]@')
-      .replace(/(\b(?:api[_-]?key|password|secret|token)\s*[:=]\s*)\S+/gi,'$1[REDACTED]');
-  }catch{return '[REDACTED]';}
-}
 
 export function terminalAnswer(question:string){
   return new Promise<string>((resolve,reject)=>{

@@ -1,0 +1,67 @@
+import {expect,test} from 'bun:test';
+import {stripVTControlCharacters as plain} from 'node:util';
+import {clip,width} from '../src/cli-ui.ts';
+import {renderMainHelp,commandHelp} from '../src/cli-help.ts';
+import {sessionsText} from '../src/cli-sessions.ts';
+import {imagesText} from '../src/cli-images.ts';
+import {welcomeText} from '../src/cli-welcome.ts';
+
+function fits(text:string,columns:number){
+  for(const line of text.split('\n'))expect(width(plain(line)),line).toBeLessThanOrEqual(columns);
+}
+
+test('clip keeps complete graphemes and accounts for the ellipsis',()=>{
+  for(const glyph of ['中','📦','👩‍💻','a\u0301','🇨🇦']){
+    const budget=width(glyph)+1;
+    expect(clip(glyph+'123',budget)).toBe(glyph+'…');
+    expect(clip(glyph+'123',budget-1)).toBe('…');
+    expect(clip(glyph+'123',0)).toBe('');
+  }
+});
+
+test('the overview, command pages and welcome card use the same widths with or without color',()=>{
+  for(const columns of [40,60,80,100,140]){
+    for(const all of [false,true]){
+      const page=renderMainHelp({columns,all,color:true});
+      expect(page).toContain('\x1b');
+      expect(plain(page)).toBe(renderMainHelp({columns,all}));
+      fits(page,columns);
+      expect(plain(commandHelp('save',all,columns,true))).toBe(commandHelp('save',all,columns));
+    }
+    const card=welcomeText({clients:['Codex','Pi'],scanComplete:true,
+      latest:{harness:'codex',title:'终端测试'.repeat(30)+'\n\x1b[2K'}},{columns,color:true});
+    fits(card,columns);
+    expect(card).not.toContain('\x1b[2K');
+  }
+});
+
+test('session columns align across scripts, and narrowing never clips a selector or renumbers a skipped row',()=>{
+  const base={session:'example',nativeCwd:'.',completedAtMs:Date.now(),harness:'codex' as const};
+  const rows=[
+    {...base,id:'abcdef10',workspace:'中文📦',title:'first',skipped:'busy'},
+    {...base,id:'abcdef11',workspace:'sample',title:'second 项目'.repeat(20)},
+  ];
+  const options={all:true,total:2,truncated:false,scanLimited:false};
+  const text=sessionsText(rows,options);
+  expect(text).not.toContain('\x1b');
+  const [header,one,two]=text.split('\n');
+  expect(width(one.split('first')[0])).toBe(header.indexOf('SUMMARY'));
+  expect(width(two.split('second')[0])).toBe(header.indexOf('SUMMARY'));
+  for(const columns of [40,60,80,100]){
+    const rendered=sessionsText(rows,options,{columns,color:true});
+    fits(rendered,columns);
+    expect(plain(rendered)).toContain('abcdef11');
+    expect(plain(rendered)).toContain('skipped');
+    expect(plain(rendered)).toContain('cap save 2');
+  }
+});
+
+test('image sizes are right aligned and share binary units with progress',()=>{
+  const rows=['中文','sample'].map((name,i)=>({name,image:'abc123',updatedAtMs:Date.now(),size:i?2048:32}));
+  const text=imagesText(rows);
+  const [header,one,two]=text.split('\n');
+  expect(width(one.split('abc123')[0])).toBe(header.indexOf('IMAGE'));
+  expect(width(one.split(' B')[0])+2).toBe(width(two.split(' KiB')[0])+4);
+  expect(two).toContain('2.0 KiB');
+  fits(imagesText(rows,{columns:40,color:true}),40);
+});

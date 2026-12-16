@@ -19,7 +19,8 @@ import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
 import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
-import {mainHelp,allHelp,commandHelp} from './cli-help.ts';
+import {terminal,displayText} from './cli-ui.ts';
+import {renderMainHelp,commandHelp} from './cli-help.ts';
 import {querySessions,sessionsText} from './cli-sessions.ts';
 import {listStoredImages,imagesText} from './cli-images.ts';
 import {refreshCliSelection,rememberCliRecent} from './cli-recent.ts';
@@ -93,11 +94,13 @@ try {
   jsonErrors = Boolean(values.json);
   const selfCapture=!!values['allow-active-caller-turn'];
   interactive &&= !jsonErrors && !selfCapture;
+  const out=terminal(process.stdout,jsonErrors||selfCapture);
+  const err=terminal(process.stderr,jsonErrors||selfCapture);
   const [verb, argument] = positionals;
   // commit/open remain hidden aliases for the previous transitional names.
   const command = commandVerb(verb);
   if (values.help) {
-    await printOutput((verb === undefined ? (values.all ? allHelp : mainHelp) : commandHelp(command, !!values.all, process.stdout.columns)).trimEnd());
+    await printOutput((verb === undefined ? renderMainHelp({...out,all:!!values.all}) : commandHelp(command,!!values.all,out.columns,out.color)).trimEnd());
     process.exit(0);
   }
   if (values.version || command === 'version') {
@@ -108,7 +111,7 @@ try {
   }
   if (!command) {
     const card = welcome();
-    console.log(values.json ? JSON.stringify(card) : welcomeText(card));
+    console.log(values.json ? JSON.stringify(card) : welcomeText(card,out));
     process.exit(0);
   }
   if (command === 'transport-stdio') { await serveSSHStdio(); process.exit(0); }
@@ -177,7 +180,7 @@ try {
     // A chat may be rooted in a subdirectory of a larger checkout. Verify
     // its caller against that directory even when a parent has project markers.
     const found = resolveWorkspace(optional('workspace')??(selfCapture?'.':undefined));
-    if (found.ascended && !values.json) console.error('Using project root ' + found.workspace);
+    if (found.ascended && !values.json) console.error('Using project root ' + displayText(found.workspace));
     return found.workspace;
   };
   if(command==='setup'){
@@ -186,7 +189,7 @@ try {
     if(argument)throw new Error('Usage: cap setup');
     const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,
       dshProfile:values['dsh-desktop']?'desktop':requestedDshProfile});
-    console.log(values.json?JSON.stringify(setup):setupText(setup));
+    console.log(values.json?JSON.stringify(setup):setupText(setup,out));
     process.exit(0);
   }
   const workspaceArgs = Array.isArray(values.workspace) ? values.workspace as string[] : [];
@@ -201,7 +204,7 @@ try {
     const all=!!values.all || recent && !workspaceArgs.length;
     const targets=all?[]:workspaceArgs.length?workspaceArgs.map(dir=>resolveWorkspace(dir).workspace):[project()];
     let scanned=0;
-    if(interactive && process.env.TERM!=='dumb'){
+    if(interactive && err.color){
       feedback=new CliProgress(true);
       progress('scan');
     }
@@ -217,7 +220,7 @@ try {
     const multiProject=all||targets.length>1;
     if(values.json)await printOutput(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total,truncated,scanLimited,
       sessions:shown.map((row,index)=>({...row,index:index+1,status:row.skipped?'skipped':'ready'}))},null,2));
-    else await printOutput(sessionsText(shown,{all:multiProject,candidates,total,truncated,scanLimited}));
+    else await printOutput(sessionsText(shown,{all:multiProject,candidates,total,truncated,scanLimited},out));
     process.exit(0);
   }
   const image = () => { if (!argument) throw new Error('Image or ref is required'); return argument; };
@@ -265,7 +268,7 @@ try {
   if (command === 'images') {
     if (argument) throw new Error('Usage: cap images [--store <DIR>] [--json]');
     const rows = listStoredImages(store);
-    await printOutput(values.json ? JSON.stringify({images: rows}, null, 2) : imagesText(rows));
+    await printOutput(values.json ? JSON.stringify({images: rows}, null, 2) : imagesText(rows,out));
     process.exit(0);
   }
   if(command==='grab'){
@@ -348,7 +351,7 @@ try {
   if((here||values['isolated-state'])&&!['load','move','eject','migrate'].includes(command))throw new Error('Desktop restore options apply to load, eject and switch');
   let result: unknown;
   if(interactive && ['pack','save','export','load','import','eject','move','migrate'].includes(command))
-    feedback=new CliProgress(process.env.TERM!=='dumb');
+    feedback=new CliProgress(!!err.color);
   switch (command) {
     case 'doctor': { const report = doctor(store); result = report; if (!report.store.valid) process.exitCode = 1; break; }
     case 'serve': {
@@ -616,7 +619,7 @@ try {
     let metadata;
     // A transient handoff need not retain a named image after publication.
     try{metadata=store.image(output.image);}catch{/* The receiver receipt still describes the result. */}
-    await printOutput(resultText(command,output,{elapsed:feedback.elapsed,image:metadata,
+    await printOutput(resultText(command,output,{...out,elapsed:feedback.elapsed,image:metadata,
       store:optional('store')?store.root:undefined,workspaceHandoff,
       isolated:!!values['isolated-state'],into:optional('into'),attach:optional('attach')}));
   }else await printOutput(JSON.stringify(result,null,2));
@@ -628,8 +631,8 @@ try {
   }
   const detail = errorDetail(error);
   if (process.stderr.isTTY && !jsonErrors) {
-    process.stderr.write(errorText(detail,feedback?.stage,archiveAttempt)+'\n');
-    if (interactive) process.stderr.write('\n'+mainHelp);
+    process.stderr.write(errorText(detail,feedback?.stage,archiveAttempt,terminal(process.stderr,jsonErrors).color)+'\n');
+    if (interactive) process.stderr.write('\n'+renderMainHelp(terminal(process.stderr,false)));
   } else process.stderr.write(JSON.stringify({error:detail,...callerError(detail)})+'\n');
   process.exitCode = 1;
 }

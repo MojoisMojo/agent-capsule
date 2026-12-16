@@ -1,3 +1,4 @@
+import {clip,displayText,table,theme,wrap,type Display} from './cli-ui.ts';
 import {basename} from 'node:path';
 import type {Harness} from './types.ts';
 import {recentSessions,type DiscoveredSession} from './session-discovery.ts';
@@ -66,10 +67,9 @@ export function ageText(ms: number): string {
   return Math.floor(minutes / 1440) + 'd ago';
 }
 
-function title(row: DiscoveredSession): string {
-  const text = (row.title ?? row.firstMessage ?? (row.hasCompactionContext?'Imported context':'')).replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu, ' ').trim();
-  const points = Array.from(text);
-  return points.length > 64 ? points.slice(0, 63).join('') + '…' : text || '—';
+export function sessionTitle(row:DiscoveredSession){
+  const text=row.title??row.firstMessage??(row.hasCompactionContext?'Imported context':'');
+  return displayText(text).replace(/\s+/gu,' ').trim()||'—';
 }
 
 export interface SessionListOptions {
@@ -84,7 +84,7 @@ export interface SessionListOptions {
   scanLimited: boolean;
 }
 
-function sessionPrefixes(candidates:DiscoveredSession[]){
+export function sessionPrefixes(candidates:DiscoveredSession[]){
   // In lexical order, only the two neighbours can share the longest prefix.
   const ids=candidates.map(row=>row.id).sort();
   const prefixes=new Map<string,string>();
@@ -103,27 +103,34 @@ function sessionPrefixes(candidates:DiscoveredSession[]){
   return prefixes;
 }
 
-export function sessionsText(rows: DiscoveredSession[], options: SessionListOptions): string {
-  if (!rows.length) return options.all ? 'No recent main sessions found across workspaces.' : 'No recent main sessions found in this workspace.';
+export function sessionsText(rows:DiscoveredSession[], options:SessionListOptions, view:Display={}):string {
+  if(!rows.length)return options.all?'No recent main sessions found across workspaces.':'No recent main sessions found in this workspace.';
   const prefixes=sessionPrefixes(options.candidates??rows);
-  const ids=rows.map(row=>prefixes.get(row.id)??row.id);
-  const width=ids.reduce((width,id)=>Math.max(width,id.length+2),8);
-  const clientWidth=rows.reduce((width,row)=>Math.max(width,row.harness.length+2),9);
-  const lines = [
-    '#   '+'ID'.padEnd(width)+'CLIENT'.padEnd(clientWidth)+'UPDATED   PROJECT        SUMMARY',
-    ...rows.map((row, index) => [
-      String(index + 1).padEnd(4),
-      ids[index].padEnd(width),
-      row.harness.padEnd(clientWidth),
-      ageText(row.updatedAtMs ?? row.completedAtMs).padEnd(10),
-      basename(row.workspace).slice(0, 14).padEnd(15),
-      title(row),
-      row.skipped?'  skipped ('+row.skipped.replace(/[\p{Cc}\p{Cf}]/gu,' ')+')':'',
-    ].join('')),
-  ];
-  if (options.truncated) {
-    const total = options.scanLimited ? 'at least ' + options.total : String(options.total);
-    lines.push('', `Showing ${rows.length} of ${total} recent sessions${options.all ? ' across workspaces' : ' in this workspace'}. Use --workspace, --grep, or -n to narrow.`);
+  const t=theme(view.color);
+  const dimSkipped=(text:string,i:number)=>rows[i].skipped?t.dim(text):text;
+  const values=rows.map((row,index)=>{
+    const id=displayText(prefixes.get(row.id)??row.id);
+    const title=clip(sessionTitle(row),view.columns??64);
+    const reason=row.skipped?'skipped ('+displayText(row.skipped)+')':'';
+    const summary=!reason?title:view.columns?reason+' · '+title:title+'  '+reason;
+    return [String(index+1),id,row.harness,ageText(row.updatedAtMs??row.completedAtMs),displayText(basename(row.workspace)),summary];
+  });
+  const lines=table([
+    {label:'#',min:2,style:(text,i)=>rows[i].skipped?t.dim(text):t.cmd(text)},
+    {label:'ID',style:t.dim},
+    {label:'CLIENT',style:(text,i)=>rows[i].skipped?t.dim(text):t.client(text)},
+    {label:'UPDATED',style:t.dim},
+    {label:'PROJECT',max:16,style:dimSkipped},
+    {label:'SUMMARY',max:view.columns??Infinity,style:(text,i)=>rows[i].skipped?t.warn(text):text},
+  ],values,view);
+  if(options.truncated){
+    const total=options.scanLimited?'at least '+options.total:String(options.total);
+    const message=`Showing ${rows.length} of ${total} recent sessions${options.all?' across workspaces':' in this workspace'}. Use --workspace, --grep, or -n to narrow.`;
+    lines.push('',...wrap(message,view.columns??Infinity).map(t.dim));
+  }
+  const first=rows.findIndex(row=>!row.skipped)+1;
+  if(view.columns && first){
+    lines.push('',...wrap(`Tip: cap save ${first} <name>  or  cap mv ${first} --to <id>`,view.columns).map(t.cmd));
   }
   return lines.join('\n');
 }

@@ -1,4 +1,4 @@
-import {displayText} from './cli-confirm.ts';
+import {displayText,theme} from './cli-ui.ts';
 import {stageNames} from './cli-progress.ts';
 import type {Stage} from './progress.ts';
 import {scrubText} from './paths.ts';
@@ -54,7 +54,7 @@ export interface ArchiveAttempt {
   saved?:{name:string;image:string};
 }
 
-export function errorText(detail:string,stage?:Stage,archive?:ArchiveAttempt){
+export function errorText(detail:string,stage?:Stage,archive?:ArchiveAttempt,color=false){
   const lines:string[]=[];
   if(archive?.saved)lines.push('✓ Saved '+displayText(archive.saved.name)+' · '+archive.saved.image.slice(0,12));
   const explain=(message:string,action:string)=>lines.push('✗ '+message,'→ '+action);
@@ -88,5 +88,6 @@ export function errorText(detail:string,stage?:Stage,archive?:ArchiveAttempt){
     if(prefix)lines.push('✗ '+prefix);
     lines.push((prefix?'  ':'✗ ')+detail.split('\n').map(displayText).join('\n  '));
   }
-  return lines.join('\n');
+  const t=theme(color);
+  return lines.map(line=>line.startsWith('  ')?line:t.status(line)).join('\n');
 }

@@ -1,7 +1,7 @@
 import {harnessCatalog,isHarness,type Harness} from './harnesses/catalog.ts';
 import {shellWord} from './cli-paths.ts';
 import {byteSize} from './cli-progress.ts';
-import {displayText} from './cli-confirm.ts';
+import {displayText,pairs,theme,type Display,type Pair} from './cli-ui.ts';
 import type {TransferResult} from './ssh.ts';
 import type {StatCacheStats} from './stat-cache.ts';
 import type {Image} from './types.ts';
@@ -23,7 +23,7 @@ interface Result extends Receipt,Partial<Transfer> {
   report?:{skippedExternalSymlinks?:string[]};
   restored?:Receipt;
 }
-interface Context {
+interface Context extends Display {
   elapsed:number;
   image?:Image;
   store?:string;
@@ -63,8 +63,10 @@ export function resultText(command:string,result:Result,context:Context){
   const {image,elapsed}=context;
   const lines:string[]=[];
   const duration=elapsed<100?'<0.1s':(elapsed/1000).toFixed(1)+'s';
-  const detail=(key:string,value:string)=>lines.push('  '+key.padEnd(11)+displayText(value));
-  const heading=(text:string)=>lines.push(displayText(text)+' · '+duration);
+  const t=theme(context.color);
+  const details:Pair[]=[];
+  const detail=(key:string,value:string)=>details.push([key,displayText(value)]);
+  const heading=(text:string)=>lines.push(t.status(displayText(text))+t.dim(' · '+duration));
   const transfer=(label:string,item:Partial<Transfer>)=>{
     if(item.transferredBytes!==undefined && item.transferredObjects!==undefined)
       detail(label,byteSize(item.transferredBytes)+' · '+item.transferredObjects+' objects');
@@ -107,7 +109,8 @@ export function resultText(command:string,result:Result,context:Context){
     if(next && receipt.codexIndex?.status==='indexed' && !receipt.codexIndex.message && displayText(next)===next)
       lines.push('  Codex may take a moment to show this session in the sidebar. You can resume it now.');
   }
+  lines.splice(1,0,...pairs(details,context.columns??Infinity,t.dim));
   // A redacted or flattened path is no longer a valid command to paste.
-  if(next)lines.push(displayText(next)===next?'→ '+next:'  Resume instructions hidden because they contain sensitive or control characters.');
+  if(next)lines.push(displayText(next)===next?t.cmd('→ '+next):'  Resume instructions hidden because they contain sensitive or control characters.');
   return lines.join('\n');
 }

@@ -1,77 +1,60 @@
-// Three help layers: one-screen overview, grouped command list, and per-command
-// usage. Keep the overview free of maintenance vocabulary so a new user can
-// finish the core handoff loop without scanning implementation details.
-const globalOptions = `Options:
-  -v, --version [--json]               Print the CLI version and exit`;
+import {displayText,pairs,theme,wrap,type Display,type Pair as Row} from './cli-ui.ts';
 
-export const mainHelp = `Usage: cap <command> [options]
+// Keep the overview brief. Detailed signatures and less common options
+// belong to the individual command pages below.
+const groups: [string,Row[]][] = [
+  ['Core workflow', [
+    ['setup', 'Configure installed coding agents'],
+    ['sessions [options]', 'List project sessions (-a for all projects)'],
+    ['images', 'List saved session images'],
+    ['save [1|id] <name>', 'Save a session as an image (-o also exports)'],
+    ['load <name|file|url> [--to <id>]', 'Open an image, archive or URL in a client'],
+    ['export <name> -o <file>', 'Write an image to a .capsule file'],
+    ['import <file.capsule>', 'Import an archive as a local image'],
+    ['move, mv [1|id] --to <id>', 'Continue a session in another client'],
+  ]],
+  ['Remote & transfer', [
+    ['push <name> --to <target>', 'Send an image to a registry, SSH or path'],
+    ['pull <name> --from <source>', 'Fetch an image from a registry, SSH or path'],
+    ['serve', 'Run a local Capsule HTTP registry server'],
+  ]],
+  ['Inspect & share', [
+    ['inspect <name|file>', 'Show metadata, turns and included files'],
+    ['diff <left> <right>', 'Compare two images'],
+    ['distill <name>', 'Extract selected turns or project files'],
+    ['audit-share <name|file>', 'Check for secrets and private paths'],
+    ['fork <name>', 'Branch from an existing image'],
+  ]],
+  ['Maintenance & diagnostics', [
+    ['doctor', 'Check integrations and local store health'],
+    ['plan', 'Preview file selection and estimated size'],
+    ['rebuild', 'Rebuild from recovery.json in a sandbox'],
+    ['store gc', 'Remove unreferenced objects'],
+    ['store fsck', 'Verify local store integrity'],
+    ['store unlock <name>', 'Clear a stale store lock'],
+  ]],
+];
+const examples = ['cap save login', 'cap export login -o login.capsule',
+  'cap load login.capsule --to pi', 'cap sessions --harness codex', 'cap mv 1 --to dsh', 'cap push login --to ../shared'];
 
-Core workflow:
-  setup                                Configure installed coding agents and check status
-  sessions [-a] [--harness <id>] [--grep <text>]   List active sessions in this workspace (or all with -a)
-  images                               List saved session images
-  save [1|id] <name> [-o <file.capsule>]  Snapshot a live session into an image, optionally exporting it
-  load <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
-  export <name> -o <file.capsule>      Export an existing image to a .capsule file
-  import <file.capsule>                Import a .capsule file as an image
-  move, mv [1|id] --to <id>            Move a live session directly to another agent
-
-Remote & transfer:
-  push <name> --to <target>            Push an image to an HTTP registry, SSH host, or path
-  pull <name> --from <source>          Pull an image from an HTTP registry, SSH host, or path
-  serve                                Run a local Capsule HTTP registry server
-
-Examples:
-  cap save fix-login
-  cap export fix-login -o fix-login.capsule
-  cap load fix-login.capsule --to pi
-  cap sessions --harness codex
-  cap mv 1 --to dsh
-  cap push fix-login --to ../shared
-
-${globalOptions}
-
-Run "cap --help --all" for inspect, share, and maintenance commands.
-`;
-
-export const allHelp = `Usage: cap <command> [options]
-
-Core workflow:
-  setup                                Configure installed coding agents and check status
-  sessions                             List active sessions (--harness, --workspace, --grep, -a)
-  images                               List saved session images
-  save [1|id] <name>                   Snapshot a live session into an image (-o also exports)
-  load <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
-  export <name> -o <file.capsule>      Export an existing image (--base for delta)
-  import <file.capsule>                Import a .capsule file as an image
-  move, mv [1|id] --to <id>            Move a live session directly to another agent
-
-Remote & transfer:
-  push <name> --to <target>            Push an image to an HTTP registry, SSH host, or path
-  pull <name> --from <source>          Pull an image from an HTTP registry, SSH host, or path
-  serve                                Run a local Capsule HTTP registry server
-
-Inspect & share:
-  inspect <name|file>                  Show image metadata, turns, and included files
-  diff <left> <right>                  Compare two capsule images
-  distill <name>                       Extract selected turns or skeleton workspace for sharing
-  audit-share <name|file>              Scan an image or .capsule for secrets and private paths
-  fork <name>                          Create a new branch reference from an existing image
-
-Maintenance & diagnostics:
-  doctor                               Run detailed integration and store health checks
-  plan                                 Preview captured files and estimated store size
-  rebuild                              Rebuild a session from recovery.json in sandbox mode
-  store gc                             Remove unreferenced objects from local store
-  store fsck                           Verify integrity of local store objects
-  store unlock <name>                  Clear a stale store lock
-
-${globalOptions}
-
-Run "cap <command> --help" for detailed options of any command.
-`;
-
-type Row = [label: string, description: string, ...details: string[]];
+export function renderMainHelp({all=false,columns=80,color}:Display & {all?:boolean}={}){
+  const t=theme(color);
+  const sections=all?groups:groups.slice(0,2);
+  const options:Row[]=[
+    ['-v, --version [--json]','Print the CLI version and exit'],
+  ];
+  const labels=[...sections.flatMap(([,rows])=>rows),...options];
+  const signature=(label:string)=>label.replace(/^(move, mv|\S+)(.*)$/,(_,cmd,args)=>t.cmd(cmd)+t.dim(args));
+  const lines=[t.heading('Usage:')+' '+t.cmd('cap')+' '+t.dim('<command> [options]')];
+  for(const [title,rows] of sections){
+    lines.push('',t.heading(title+':'),...pairs(rows,columns,signature,labels));
+  }
+  if(!all)lines.push('',t.heading('Examples:'),...examples.map(example=>'  '+t.cmd(example)));
+  lines.push('',t.heading('Options:'),...pairs(options,columns,t.cmd,labels),'',
+    ...wrap(all?'Run "cap <command> --help" for detailed options of any command.':
+      'Run "cap --help --all" for inspect, share, and maintenance commands.',columns).map(t.dim));
+  return lines.join('\n')+'\n';
+}
 
 interface CommandHelp {
   summary: string;
@@ -553,62 +536,34 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
 };
 
-export function commandHelp(name: string, all = false, columns = 80): string {
-  const spec = helpSpecs[name];
-  if (!spec) return `No help is available for "${name}".\n\n${mainHelp}`;
-  const width = Math.max(40, columns || 80);
-  const lines: string[] = [];
-
-  function paragraph(text: string, first = '', indent = first) {
-    let prefix = first;
-    let line = '';
-    for (const word of text.split(' ')) {
-      if (line && prefix.length + line.length + 1 + word.length > width) {
-        lines.push(prefix + line);
-        prefix = indent;
-        line = '';
-      }
-      line += (line ? ' ' : '') + word;
-    }
-    lines.push(prefix + line);
+export function commandHelp(name:string, all=false, columns=80, color=false):string {
+  const spec=Object.hasOwn(helpSpecs,name)?helpSpecs[name]:undefined;
+  if(!spec)return 'No help is available for "' + displayText(name) + '".\n\n'+renderMainHelp({columns,color});
+  const t=theme(color);
+  const lines=wrap(`cap ${name} — ${spec.summary}`,columns,'','  ');
+  const labels=[spec.arguments,spec.options,...(all?[spec.advanced,spec.environment]:[])].flatMap(rows=>rows??[]);
+  function table(title:string,rows?:Row[]){
+    if(rows?.length)lines.push('',t.heading(title+':'),...pairs(rows,columns,t.cmd,labels));
   }
 
-  // Keep one description column across sections. Stack long labels and
-  // narrow terminals so a single flag cannot squeeze the entire page.
-  const tables = [spec.arguments, spec.options, ...(all ? [spec.advanced, spec.environment] : [])];
-  const lengths = tables.flatMap(rows => rows?.map(([label]) => label.length) ?? []);
-  const column = 4 + Math.max(0, ...lengths.filter(n => width >= 56 && n <= width - 36));
-  function table(title: string, rows?: Row[]) {
-    if (!rows?.length) return;
-    lines.push('', title + ':');
-    for (const [label, description, ...more] of rows) {
-      const stacked = label.length + 4 > column;
-      const indent = ' '.repeat(stacked ? 4 : column);
-      if (stacked) lines.push('  ' + label);
-      paragraph(description, stacked ? indent : ('  ' + label).padEnd(column), indent);
-      for (const text of more) paragraph(text, indent);
-    }
-  }
-
-  paragraph(`cap ${name} — ${spec.summary}`, '', '  ');
-  lines.push('', 'Usage:');
-  for (const usage of spec.usage) paragraph(usage, '  ', '    ');
-  table('Arguments', spec.arguments);
-  table('Options', spec.options);
-  if (spec.examples?.length) {
+  lines.push('',t.heading('Usage:'));
+  for(const usage of spec.usage)lines.push(...wrap(usage,columns,'  ','    ').map(t.cmd));
+  table('Arguments',spec.arguments);
+  table('Options',spec.options);
+  if(spec.examples?.length){
     // Preserve each command as one line for copying, even in a narrow terminal.
-    const heading = spec.exampleSetup ? `Examples (after ${spec.exampleSetup}):` : 'Examples:';
-    lines.push('', heading, ...spec.examples.map(example => '  ' + example));
+    const heading=spec.exampleSetup?`Examples (after ${spec.exampleSetup}):`:'Examples:';
+    lines.push('',t.heading(heading),...spec.examples.map(example=>'  '+t.cmd(example)));
   }
-  if (all) {
-    table('Advanced options', spec.advanced);
-    table('Environment', spec.environment);
-    if (spec.notes?.length) {
-      lines.push('', 'Notes:');
-      for (const note of spec.notes) paragraph(note, '  ');
+  if(all){
+    table('Advanced options',spec.advanced);
+    table('Environment',spec.environment);
+    if(spec.notes?.length){
+      lines.push('',t.heading('Notes:'));
+      for(const note of spec.notes)lines.push(...wrap(note,columns,'  '));
     }
-  } else if (spec.advanced || spec.environment || spec.notes) {
-    lines.push('', `More: cap ${name} --help --all`);
+  }else if(spec.advanced || spec.environment || spec.notes){
+    lines.push('',t.dim(`More: cap ${name} --help --all`));
   }
-  return lines.join('\n') + '\n';
+  return lines.join('\n')+'\n';
 }

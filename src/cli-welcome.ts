@@ -1,3 +1,5 @@
+import {version} from '../package.json' with {type:'json'};
+import {clip,displayText,pairs,theme,type Display} from './cli-ui.ts';
 // Read the project preview in a short-lived process. A slow network home or a
 // very large history must not hold the initial help screen open.
 import {spawnSync} from 'node:child_process';
@@ -20,13 +22,23 @@ export function welcome() {
     scanComplete:!result || result.status === 0};
 }
 
-export function welcomeText(card:ReturnType<typeof welcome>) {
-  const preview = card.latest ? harnessCatalog[card.latest.harness].displayName + ' · ' + card.latest.title.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0,90)
-    : card.scanComplete ? 'No completed conversation found here.' : 'Run cap sessions to finish searching this project.';
-  return ['Agent Capsule', 'Detected: ' + (card.clients.join(' · ') || 'no local clients yet'), 'This project: ' + preview, '',
-    '  cap setup            Connect your installed clients',
-    '  cap sessions         List recent conversations',
-    '  cap save 1 work      Snapshot session 1 as image "work"',
-    '  cap load work --to dsh  Open image "work" in DeepSeek Harness',
-    '  cap --help           All commands and options'].join('\n');
+export function welcomeText(card:ReturnType<typeof welcome>,view:Display={}) {
+  const t=theme(view.color);
+  const frame=!!view.color;
+  const columns=(view.columns??80)-(frame?3:0);
+  const preview=card.latest?harnessCatalog[card.latest.harness].displayName+' · '+clip(displayText(card.latest.title),90)
+    :card.scanComplete?'No completed conversation found here.':'Run cap sessions to finish searching this project.';
+  const lines=[
+    ...pairs([['Detected:',card.clients.join(' · ')||'no local clients yet'],['This project:',preview]],columns,t.dim),'',
+    ...pairs([
+      ['cap setup','Connect your installed clients'],
+      ['cap sessions','List recent conversations'],
+      ['cap save 1 work','Snapshot session 1 as image "work"'],
+      ['cap load work --to dsh','Open image "work" in DeepSeek Harness'],
+      ['cap --help','Show commands and options'],
+    ],columns,t.cmd),
+  ];
+  if(!frame)return ['Agent Capsule',...lines].join('\n');
+  return [t.dim('┌ ')+t.badge(' Agent Capsule ')+t.dim(' v'+version),
+    ...lines.map(line=>t.dim('│')+line),t.dim('└')].join('\n');
 }

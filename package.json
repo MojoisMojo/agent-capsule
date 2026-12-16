@@ -123,6 +123,7 @@
   "license": "MIT",
   "dependencies": {
     "acorn": "8.17.0",
+    "fast-string-width": "3.0.2",
     "fzstd": "0.1.1",
     "libsql": "0.5.29",
     "smol-toml": "1.9.0",

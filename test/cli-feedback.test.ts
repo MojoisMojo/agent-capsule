@@ -1,4 +1,5 @@
 import {afterEach,expect,test} from 'bun:test';
+import {stripVTControlCharacters} from 'node:util';
 import {spawnSync} from 'node:child_process';
 import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -55,7 +56,8 @@ function fixture(){
     const child=spawnSync(Bun.which('python3')!,['-c',terminal,JSON.stringify(actions),node,cli,...args,'--workspace',project],
       {cwd:project,env:{...env,...extra},timeout:8000,encoding:'utf8'});
     if(child.error)throw child.error;
-    return {status:child.status,text:child.stdout+child.stderr};
+    const raw=child.stdout+child.stderr;
+    return {status:child.status,raw,text:stripVTControlCharacters(raw)};
   };
   return {root,project,file,tty,store:new Store(join(capsule,'store'))};
 }
@@ -93,7 +95,7 @@ test('interactive failures show the error followed by the main help exactly once
   }
   const json=f.tty(['--bad-option','--json']);
   expect(json.status).toBe(1);
-  expect(JSON.parse(json.text).error).toContain('--bad-option');
+  expect(JSON.parse(json.raw).error).toContain('--bad-option');
   const ci=f.tty(['unknown'],[],{CI:'true'});
   expect(ci.status).toBe(1);
   expect(ci.text).not.toContain('Usage: cap <command>');
@@ -156,7 +158,7 @@ test('explicit consent, CI and JSON never wait for confirmation',()=>{
     const run=f.tty(['save','demo',...flag==='CI'?[]:[flag]],[],flag==='CI'?{CI:'true'}:{});
     expect(run.status,run.text).toBe(0);
     expect(run.text).not.toContain(prompt);
-    if(flag==='--json')expect(JSON.parse(run.text).image).toBe(f.store.readRef('demo'));
+    if(flag==='--json')expect(JSON.parse(run.raw).image).toBe(f.store.readRef('demo'));
   }
 },15000);
 
@@ -203,24 +205,24 @@ test('slow session scans clear feedback before listing and keep machine output c
   for(const command of ['sessions','recent']){
     const run=f.tty([command],[],slow);
     expect(run.status,run.text).toBe(0);
-    const last=run.text.lastIndexOf('\x1b[2K');
+    const last=run.raw.lastIndexOf('\x1b[2K');
     expect(run.text).toContain('Scanning sessions');
-    expect(last).toBeGreaterThan(run.text.indexOf('Scanning sessions'));
-    expect(run.text.slice(last)).toContain('Review the evidence');
+    expect(last).toBeGreaterThan(run.raw.indexOf('Scanning sessions'));
+    expect(run.raw.slice(last)).toContain('Review the evidence');
   }
   const json=f.tty(['sessions','--json'],[],slow);
-  expect(JSON.parse(json.text).sessions[0].status).toBe('ready');
-  for(const [key,value] of [['TERM','dumb'],['CI','true']]){
+  expect(JSON.parse(json.raw).sessions[0].status).toBe('ready');
+  for(const [key,value] of [['TERM','dumb'],['CI','true'],['NO_COLOR','1']]){
     const plain=f.tty(['sessions'],[],{...slow,[key]:value});
     expect(plain.status,plain.text).toBe(0);
-    expect(plain.text).not.toContain('\x1b');
+    expect(plain.raw).not.toContain('\x1b');
     expect(plain.text).not.toContain('Scanning sessions');
   }
   const failed=f.tty(['sessions'],[],{...slow,CAPSULE_HOME:f.file});
   expect(failed.status).toBe(1);
   expect(failed.text).toContain('Scanning sessions');
-  expect(failed.text.lastIndexOf('\x1b[2K')).toBeGreaterThan(failed.text.indexOf('Scanning sessions'));
-  expect(failed.text.indexOf('✗')).toBeGreaterThan(failed.text.lastIndexOf('\x1b[2K'));
+  expect(failed.raw.lastIndexOf('\x1b[2K')).toBeGreaterThan(failed.raw.indexOf('Scanning sessions'));
+  expect(failed.raw.indexOf('✗')).toBeGreaterThan(failed.raw.lastIndexOf('\x1b[2K'));
   expect(progressLine({stage:'scan',count:14},1200,80)).toContain('Scanning sessions · 14 files checked · 1.2s');
 },15000);
 
@@ -233,18 +235,18 @@ test('a slow index wait clears the progress line before results and stays silent
   const args=['load','source','--to','codex'];
   const run=f.tty(args,[],slow);
   expect(run.status,run.text).toBe(0);
-  const last=run.text.lastIndexOf('\x1b[2K');
+  const last=run.raw.lastIndexOf('\x1b[2K');
   expect(run.text).toContain('Waiting for Codex indexing');
   expect(last).toBeGreaterThan(run.text.indexOf('Waiting for Codex indexing'));
-  expect(run.text.slice(last)).toContain('codex resume');
-  expect(run.text.slice(last)).toContain('Codex indexing pending');
-  expect(run.text.slice(last)).toContain('may not appear in the sidebar');
-  expect(run.text.slice(last)).toContain('CODEX_HOME=');
+  expect(run.raw.slice(last)).toContain('codex resume');
+  expect(run.raw.slice(last)).toContain('Codex indexing pending');
+  expect(run.raw.slice(last)).toContain('may not appear in the sidebar');
+  expect(run.raw.slice(last)).toContain('CODEX_HOME=');
   const json=f.tty([...args,'--json'],[],slow);
-  expect(json.text).not.toContain('\x1b');
-  expect(JSON.parse(json.text).codexIndex.status).toBe('pending');
+  expect(json.raw).not.toContain('\x1b');
+  expect(JSON.parse(json.raw).codexIndex.status).toBe('pending');
   const plain=f.tty(args,[],{...slow,TERM:'dumb'});
-  expect(plain.text).not.toContain('\x1b');
+  expect(plain.raw).not.toContain('\x1b');
 },15000);
 
 test('an accepted in-place handoff identifies both clients and keeps the resume environment',()=>{
@@ -306,7 +308,7 @@ test('a failed export reports the completed save without replacing the archive',
   expect(conflict.status).toBe(1);
   expect(conflict.text).toContain('Choose an unused directory');
   const json=f.tty(['load','demo','--into',f.project,'--to','pi','--json']);
-  expect(JSON.parse(json.text)).toEqual({error:'Destination already exists'});
+  expect(JSON.parse(json.raw)).toEqual({error:'Destination already exists'});
 });
 
 test('safety and preflight failures give a next step without revealing diagnostic content',()=>{
