@@ -384,3 +384,57 @@ test('self-capture errors distinguish the failed check and give a concrete actio
   }
   expect(callerError('unrelated error')).toBeUndefined();
 });
+
+test('diagnostics, transfer and maintenance summarize the actual receipt in a terminal',()=>{
+  const f=fixture(),archive=join(f.root,'demo.capsule'),peer=join(f.root,'peer');
+  const check=(args:string[],message:string)=>{
+    const run=f.tty(args,[],args[0]==='doctor'?{PATH:f.root}:{});
+    expect(run.status,run.text).toBe(0);
+    expect(run.text,args.join(' ')).toContain(message);
+    expect(run.raw).toContain('\x1b');
+    expect(run.text).not.toContain('"image":');
+  };
+  check(['plan'],'--estimate-cas');
+  check(['plan','--estimate-cas','--large-file-bytes','1'],'Extra storage');
+  check(['save','demo','-o',archive,'-y'],'Saved demo');
+  check(['images'],'demo');
+  check(['doctor'],'not tested');
+  check(['inspect',archive],'History');
+  check(['inspect','demo'],'Image '+f.store.readRef('demo')!.slice(0,12));
+  check(['fork','demo','--ref','child'],'cap load child');
+  check(['diff','demo','child'],'Common ancestor');
+  check(['distill','demo','--turns','1','--ref','lesson'],'1 of 1');
+  check(['push','demo','--to',peer],'Pushed demo');
+  check(['pull','demo','--from',peer,'--ref','copy'],'cap load copy');
+  check(['store','gc','--dry-run'],'dry run');
+  check(['store','fsck'],'Store healthy');
+  check(['store','unlock','absent'],'No lock removed');
+  for(const args of [['doctor'],['inspect',archive],['plan'],['diff','demo','child'],['store','fsck']]){
+    const plain=f.tty(args,[],{NO_COLOR:'1',...(args[0]==='doctor'?{PATH:f.root}:{})});
+    expect(plain.raw).not.toContain('\x1b');
+    expect(plain.text).not.toStartWith('{');
+    for(const ci of [true,false]){
+      const machine=f.tty(ci?args:[...args,'--json'],[],{CI:ci?'true':'',...(args[0]==='doctor'?{PATH:f.root}:{})});
+      expect(machine.status,machine.raw).toBe(0);
+      expect(machine.raw).not.toContain('\x1b');
+      expect(JSON.parse(machine.raw)).toBeObject();
+    }
+  }
+},30000);
+
+test('blocked audits keep their exit status without displaying the matching content',()=>{
+  const f=fixture(),terms=join(f.root,'terms'),archive=join(f.root,'demo.capsule');
+  writeFileSync(terms,'Review the evidence');
+  expect(f.tty(['save','demo','-o',archive,'-y']).status).toBe(0);
+  for(const source of ['demo',archive]){
+    const args=['audit-share',source,'--deny-terms',terms];
+    const run=f.tty(args);
+    expect(run.status,run.text).toBe(1);
+    expect(run.text).toContain('Share audit blocked');
+    expect(run.text).toContain('deny-term');
+    expect(run.text).not.toContain('Review the evidence');
+    const json=f.tty([...args,'--json']);
+    expect(json.status).toBe(1);
+    expect(JSON.parse(json.raw).passed).toBe(false);
+  }
+});

@@ -161,6 +161,8 @@ cap move --to dsh
 ```
 <!-- quickstart:end -->
 
+要自己选会话，运行 `cap save work --pick` 或 `cap mv --to dsh --pick`。用方向键选择，也可以输入编号、ID 前缀或标题搜索。确认前请核对项目和保存范围，按 Ctrl+C 可取消。脚本调用时加 `--json` 获取完整报告。设置 `NO_COLOR=1` 可以使用纯文本提示和输出。
+
 | 想做什么 | 命令 |
 | --- | --- |
 | 换机器前存一份完整的私有快照 | `cap save paper -o ../paper.capsule` |

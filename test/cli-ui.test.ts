@@ -1,3 +1,4 @@
+import {auditText,transferText,gcText} from '../src/cli-render.ts';
 import {expect,test} from 'bun:test';
 import {stripVTControlCharacters as plain} from 'node:util';
 import {clip,width} from '../src/cli-ui.ts';
@@ -64,4 +65,21 @@ test('image sizes are right aligned and share binary units with progress',()=>{
   expect(width(one.split(' B')[0])+2).toBe(width(two.split(' KiB')[0])+4);
   expect(two).toContain('2.0 KiB');
   fits(imagesText(rows,{columns:40,color:true}),40);
+});
+
+test('summaries omit URL auth and queries, preserve totals and distinguish deferred sweeps',()=>{
+  const view={columns:80},image='b'.repeat(64);
+  const receipt={image,transferredBytes:2048,transferredObjects:2,reachableObjects:4};
+  const text=transferText(receipt,view,'pull','https://viewer@registry.invalid/team?sample=hidden','copy','custom store');
+  expect(text).toContain('https://registry.invalid/team');
+  expect(text).not.toMatch(/viewer|hidden/);
+  expect(text).toContain("cap load copy --store 'custom store'");
+  const audit=auditText({image,passed:false,scannedObjects:12,scannedFiles:10,counts:{sample:1001},
+    findings:[{rule:'sample',plane:'workspace',object:image,path:'中文\x1b[2K'}]},view);
+  expect(audit).toContain('Showing 1 of 1001');
+  expect(audit).not.toContain('\x1b');
+  const gc=gcText({dryRun:true,reachableObjects:42,orphanObjects:0,orphanBytes:0,sealBytes:0,
+    expiredIncoming:0,activeUploads:1,objectSweepDeferred:true},view);
+  expect(gc).toContain('Would remove');
+  expect(gc).toContain('Object sweep deferred');
 });

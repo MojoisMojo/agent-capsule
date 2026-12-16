@@ -161,6 +161,8 @@ cap move --to dsh
 ```
 <!-- quickstart:end -->
 
+To choose a session interactively, run `cap save work --pick` or `cap mv --to dsh --pick`. Use the arrow keys or search by number, ID prefix or title. Check the project and scope before confirming. Ctrl+C cancels. For scripts, use `--json` to get the full report. Set `NO_COLOR=1` for plain prompts and output.
+
 | Goal | Command |
 | --- | --- |
 | Save a full private snapshot before switching machines | `cap save paper -o ../paper.capsule` |

@@ -433,7 +433,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     summary: 'Show metadata, tools, turn count and workspace file count.',
     usage: ['cap inspect <name|file> [options]'],
     arguments: [['name|file', 'Local image name, digest or .capsule/.agb archive']],
-    options: [storeOption],
+    options: [storeOption, jsonOption],
     exampleSetup: 'cap save fix-login -o fix-login.capsule',
     examples: ['cap inspect fix-login', 'cap inspect ./fix-login.capsule'],
   },
@@ -444,7 +444,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['left', 'Starting local image name or digest'],
       ['right', 'Second image to check for additions, removals and edits'],
     ],
-    options: [storeOption],
+    options: [storeOption, jsonOption],
     exampleSetup: 'cap fork fix-login --ref experiment',
     examples: ['cap diff fix-login experiment'],
   },
@@ -465,6 +465,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['-o, --output <file>', 'Also write a new .capsule archive'],
     ],
     advanced: [
+      jsonOption,
       ['--leaf <id>', 'Choose the end of the source branch for a Pi image'],
       ['--max-tool-output-bytes <n>', 'Limit retained tool output in bytes (default 16384)'],
       ...exportOptions, storeOption,
@@ -477,6 +478,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     usage: ['cap audit-share <name|file> [options]'],
     arguments: [['name|file', 'Local image name, digest or .capsule/.agb archive']],
     options: [
+      jsonOption,
       ['--deny-terms <file>', 'Also flag terms listed one per line or as a JSON array'],
       storeOption,
     ],
@@ -488,6 +490,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     usage: ['cap fork <name> [--ref <new-name>]'],
     arguments: [['name', 'Parent image name or digest']],
     options: [
+      jsonOption,
       ['--ref <name>', 'Name the child in cap images. Omit to get an unnamed image.'],
       storeOption,
     ],
@@ -503,6 +506,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--estimate-cas', 'Read file contents to estimate extra storage after deduplication'],
     ],
     advanced: [
+      jsonOption,
       ['--large-file-bytes <n>', 'Report files at or above this size (default 64 MiB)'],
       ...scanOptions, storeOption,
     ],
@@ -530,6 +534,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       storeOption,
     ],
     advanced: [
+      jsonOption,
       ['--prune-incoming', 'Also remove abandoned incoming transfers during gc'],
       ['--force-unknown', 'Allow unlock when the lock owner cannot be identified'],
     ],

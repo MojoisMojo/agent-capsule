@@ -19,7 +19,8 @@ import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
 import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
 import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
-import {terminal,displayText} from './cli-ui.ts';
+import * as render from './cli-render.ts';
+import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
 import {querySessions,sessionsText} from './cli-sessions.ts';
 import {listStoredImages,imagesText} from './cli-images.ts';
@@ -32,7 +33,7 @@ import { existsSync, statSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
 import { createBundle, unbundle } from './bundle.ts';
-import {transferImage} from './image-transfer.ts';
+import {transferImage,transferRef} from './image-transfer.ts';
 import { serveRegistry, pullRegistry } from './registry.ts';
 import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
@@ -71,6 +72,10 @@ try {
   interactive &&= !jsonErrors && !selfCapture;
   const out=terminal(process.stdout,jsonErrors||selfCapture);
   const err=terminal(process.stderr,jsonErrors||selfCapture);
+  // Preserve the machine receipt verbatim. Human summaries are built
+  // only for terminals, from the same result and without another scan.
+  const report=<T>(value:T,format:(value:T,view:Display)=>string)=>
+    out.columns?format(value,out):JSON.stringify(value,null,2);
   const [verb, argument] = positionals;
   // commit/open remain hidden aliases for the previous transitional names.
   const command = activeCommand = commandVerb(verb);
@@ -228,15 +233,15 @@ try {
     process.exit(0);
   }
   if (command === 'plan') {
-    await printOutput(JSON.stringify(planWorkspace({ ...capturePolicy, workspaceMode:mode, include, workspace: project(), resources: optional('resources'),
+    await printOutput(report(planWorkspace({ ...capturePolicy, workspaceMode:mode, include, workspace: project(), resources: optional('resources'),
       estimateCAS:!!values['estimate-cas'],store:resolveStorePath(optional('store')),statCache,
-      ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }), null, 2));
+      ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }),render.planText));
     process.exit(0);
   }
   if((command==='audit-share'||command==='inspect') && argument && /\.(?:capsule|agb)$/i.test(argument) && existsSync(argument)){
     const result=await withBundle(argument,optional('store')?new Store(required('store')):undefined,(store,id)=>
       command==='inspect'?inspectImage(store,id):auditShare(store,id,shareOptions));
-    await printOutput(JSON.stringify(result,null,2));
+    await printOutput('passed' in result?report(result,render.auditText):report(result,render.inspectText));
     process.exit('passed' in result && !result.passed?1:0);
   }
   const storePath = storeDirectory(optional('store'));
@@ -326,10 +331,16 @@ try {
   if(here && (values.into||values.attach||values['isolated-state']))throw new CliUsageError('--here needs a live in-place restore');
   if((here||values['isolated-state'])&&!['load','move','eject','migrate'].includes(command))throw new CliUsageError('Desktop restore options apply to load, eject and switch');
   let result: unknown;
+  let rendered:string|undefined;
   if(interactive && ['pack','save','export','load','import','eject','move','migrate'].includes(command))
     feedback=new CliProgress(!!err.color);
   switch (command) {
-    case 'doctor': { const report = doctor(store); result = report; if (!report.store.valid) process.exitCode = 1; break; }
+    case 'doctor': {
+      const checks=doctor(store);
+      if(!checks.store.valid)process.exitCode=1;
+      rendered=report(checks,render.doctorText);
+      break;
+    }
     case 'serve': {
       const port = Number(optional('port') ?? 8787);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new CliUsageError('Invalid TCP port');
@@ -349,7 +360,10 @@ try {
     case 'push':
     case 'pull': {
       const address=required(command==='push'?'to':'from');
-      result=await transferImage(store,command,image(),address,{ref:optional('ref'),expected,...shareOptions});
+      const name=image(),ref=optional('ref');
+      const transfer=await transferImage(store,command,name,address,{ref,expected,...shareOptions});
+      const target=transferRef(name,address,ref)??name;
+      rendered=report(transfer,(receipt,view)=>render.transferText(receipt,view,command,address,target,optional('store')));
       break;
     }
     case 'hub': {
@@ -379,10 +393,17 @@ try {
       break;
     }
     case 'store': {
-      if(argument==='gc')result=collectStore(store,{pruneIncoming:!!values['prune-incoming'],dryRun:!!values['dry-run']});
-      else if(argument==='fsck') {const report=store.fsck();result=report;if(!report.valid)process.exitCode=1;}
-      else if(argument==='unlock') {if(!positionals[2])throw new CliUsageError('Ref name is required');result=store.unlock(positionals[2],!!values['force-unknown']);}
-      else throw new CliUsageError('Use store fsck, store gc or store unlock');
+      if(argument==='gc'){
+        rendered=report(collectStore(store,{pruneIncoming:!!values['prune-incoming'],dryRun:!!values['dry-run']}),render.gcText);
+      }
+      else if(argument==='fsck'){
+        const checks=store.fsck();
+        if(!checks.valid)process.exitCode=1;
+        rendered=report(checks,render.storeText);
+      }else if(argument==='unlock'){
+        if(!positionals[2])throw new CliUsageError('Ref name is required');
+        rendered=report(store.unlock(positionals[2],!!values['force-unknown']),render.unlockText);
+      }else throw new CliUsageError('Use store fsck, store gc or store unlock');
       break;
     }
     case 'save':
@@ -432,11 +453,9 @@ try {
     case 'distill': {
       const distilled = distill(store,image(),{ref:optional('ref'),workspaceMode:mode,include,turns:optional('turns'),leaf:optional('leaf'),maxToolOutputBytes:optional('max-tool-output-bytes')===undefined?undefined:Number(required('max-tool-output-bytes'))});
       const output = optional('output');
-      if (output) {
-        const archive = resolve(output);
-        const bundle = await createBundle(store, distilled.image, archive, optional('base'), shareOptions);
-        result = {...distilled, archive, bundle};
-      } else result = distilled;
+      const archive=output?resolve(output):undefined;
+      const receipt=archive?{...distilled,archive,bundle:await createBundle(store,distilled.image,archive,optional('base'),shareOptions)}:distilled;
+      rendered=report(receipt,(value,view)=>render.derivedText(value,view,optional('ref'),optional('store'),mode));
       break;
     }
     case 'import': {
@@ -467,7 +486,11 @@ try {
       result=received?{...received,...opened,restored:opened}:opened;
       break;
     }
-    case 'fork': result = fork(store, image(), optional('ref')); break;
+    case 'fork': {
+      const ref=optional('ref');
+      rendered=report(fork(store,image(),ref),(value,view)=>render.derivedText(value,view,ref,optional('store')));
+      break;
+    }
     case 'sync': {
       const from = optional('from');
       if (from) {
@@ -583,9 +606,17 @@ try {
       }
       break;
     }
-    case 'inspect': result=inspectImage(store,image());break;
-    case 'diff': if(!positionals[2])throw new CliUsageError('Two image selectors are required');result=diffImages(store,image(),positionals[2]);break;
-    case 'audit-share': {const report=auditShare(store,image(),shareOptions);result=report;if(!report.passed)process.exitCode=1;break;}
+    case 'inspect': rendered=report(inspectImage(store,image()),render.inspectText);break;
+    case 'diff':
+      if(!positionals[2])throw new CliUsageError('Two image selectors are required');
+      rendered=report(diffImages(store,image(),positionals[2]),render.diffText);
+      break;
+    case 'audit-share': {
+      const audit=auditShare(store,image(),shareOptions);
+      if(!audit.passed)process.exitCode=1;
+      rendered=report(audit,render.auditText);
+      break;
+    }
     case 'preflight-external': result=await preflightExternal(store,image(),required('bindings'));break;
     default: throw new CliUsageError(`Unknown command ${command}`);
   }
@@ -598,7 +629,7 @@ try {
     await printOutput(resultText(command,output,{...out,elapsed:feedback.elapsed,image:metadata,
       store:optional('store')?store.root:undefined,workspaceHandoff,
       isolated:!!values['isolated-state'],into:optional('into'),attach:optional('attach')}));
-  }else await printOutput(JSON.stringify(result,null,2));
+  }else await printOutput(rendered??JSON.stringify(result,null,2));
 } catch (error) {
   feedback?.stop();
   if(isCancelled(error) || error instanceof Error && isCancelled(error.cause)){
