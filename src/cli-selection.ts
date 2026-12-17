@@ -10,7 +10,7 @@ import {cliRecentSelection,cliRecentSelections,rememberCliRecent} from './cli-re
 import {ageText,isMainSession,sessionPrefixes,sessionTitle} from './cli-sessions.ts';
 import {assertSessionUnchanged,discoverSessions,pickDiscovered,selectDiscovered,sessionList} from './session-discovery.ts';
 import {worktreeRoots} from './worktree-roots.ts';
-import {harnessCatalog,restorableHarnesses,type Harness} from './harnesses/catalog.ts';
+import {harnessCatalog,harnessId,restorableHarnesses,type Harness} from './harnesses/catalog.ts';
 import {hostLocation} from './host-locations.ts';
 import type {DiscoveredSession} from './session-discovery.ts';
 import type {Collection} from './types.ts';
@@ -24,9 +24,16 @@ interface Selection {
   constrainWorkspace:boolean;
   harness?:Harness;
   selector?:string;
+  nameOrId?:string;
   prompt?:boolean;
   view?:Display;
   strictSingle?:boolean;
+}
+
+// Match the prefix length displayed by sessions, including IDs that end
+// their shortest unique prefix with a dash. Short names stay available.
+export function matchesSessionId(id:string,value?:string){
+  return value!==undefined && (id===value || value.length>=6 && id.startsWith(value));
 }
 
 // A number always belongs to the last list displayed in this terminal. An
@@ -43,6 +50,8 @@ export async function selectCliSession(options:Selection) {
   const rows=await discoverSessions(workspace,{harness,includeSkipped:true});
   // Explicit IDs can also select diagnostic rows shown by --include-internal.
   if(selector!==undefined)return pickDiscovered(rows,selector);
+  if(options.nameOrId && rows.some(row=>matchesSessionId(row.id,options.nameOrId)))
+    return pickDiscovered(rows,options.nameOrId);
   const main=rows.filter(isMainSession).sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
   if(!prompt){
     if(main.length && main.every(row=>row.skipped))throw new Error(sessionList(main));
@@ -106,7 +115,7 @@ export async function chooseReceiver(origin:Harness,interactive:boolean,rich=fal
       return promptChoice<Harness>(signal=>select({message:'Choose a receiving harness',options,output:process.stderr,signal}));
     }
     const answer=await terminalAnswer('Receiving harness ('+installed.join(', ')+'): ');
-    const target=installed.find(name=>name===answer);
+    const target=installed.find(name=>name===harnessId(answer));
     if(target)return target;
   }else if(installed.length===1)return installed[0];
   throw new Error('Choose a receiving harness with cap load <name> <harness>. Installed: '+
@@ -137,7 +146,8 @@ export async function selectMany(options:Selection,limit?:number,recent?:number)
     return rows;
   }
   const main=(await discoverSessions(options.workspace,{harness:options.harness,includeSkipped:true}))
-    .filter(isMainSession).sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
+    .filter(isMainSession).sort((a,b)=>(recent?b.completedAtMs-a.completedAtMs:0) ||
+      (b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
   const ready=main.map((row,i)=>row.skipped?0:i+1).filter(Boolean);
   if(!ready.length)throw new Error(sessionList(main));
   let selected=ready.slice(0,recent);

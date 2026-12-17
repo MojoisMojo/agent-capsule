@@ -1,6 +1,8 @@
 import {expect, test} from 'bun:test';
 import {commandHelp} from '../src/cli-help.ts';
 import {Store} from '../src/store.ts';
+import {treePaths} from '../src/inspect.ts';
+import {auditShare} from '../src/share-audit.ts';
 import {spawn, spawnSync} from 'node:child_process';
 import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -121,6 +123,7 @@ test('session prefixes distinguish scanned IDs before filtering and pagination',
     const [header,...lines]=run();
     expect(lines.map(line=>line.split(/\s+/)[1])).toEqual(['abcdef10','abcdef2','facedb','12345678-']);
     expect(lines.every(line=>line.indexOf('codex')===header.indexOf('HARNESS'))).toBe(true);
+    expect(output(f.env,f.project,'save','12345678-','--json').source.session).toBe(numeric.path);
     expect(run('-n','1')[1]).toContain('abcdef10 ');
     expect(run('--grep','First visible')[1]).toContain('abcdef10 ');
     expect(output(f.env,f.project,'sessions','--json').sessions[0].id).toBe(first.id);
@@ -690,6 +693,23 @@ test('short capture, archive, receiver and local deletion commands share the sam
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },20000);
 
+test('load without an installed origin resolves a single receiver and explains ambiguous choices',()=>{
+  const f=fixture();
+  try{
+    writeSession(f.state,'rollout-demo.jsonl',codexRows({id:'aaaaeeee-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project}),0);
+    output(f.env,f.project,'save','sample','--json');
+    const env={...f.env,PATH:f.other,CODEX_HOME:join(f.work,'absent')};
+    const load=()=>invoke(env,f.project,'load','sample','--isolated-state','--json');
+    expect(load().stderr).toContain('Installed: none');
+    mkdirSync(f.env.PI_CODING_AGENT_DIR,{recursive:true});
+    writeFileSync(join(f.env.PI_CODING_AGENT_DIR,'settings.json'),'{}');
+    expect(JSON.parse(load().stdout).harness).toBe('pi');
+    mkdirSync(f.env.CLAUDE_CONFIG_DIR,{recursive:true});
+    writeFileSync(join(f.env.CLAUDE_CONFIG_DIR,'settings.json'),'{}');
+    expect(load().stderr).toContain('Installed: pi, claude');
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});
+
 test('save detects a Git project and restores an unborn branch with staged content',()=>{
   const f=fixture();
   try{
@@ -775,6 +795,35 @@ test('a collection shares one v1 workspace across three harnesses, archives, GC 
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },30000);
 
+test('collection used mode unions tool paths and share audit visits later session content',()=>{
+  const f=fixture();
+  try{
+    const files=['first.txt','second.txt'];
+    for(const [i,file] of files.entries()){
+      writeFileSync(join(f.project,file),'fixture');
+      const rows=codexRows({id:(i?'bbbbcccc':'aaaabbbb')+'-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project}).trimEnd().split('\n');
+      const item=(payload:object)=>JSON.stringify({timestamp,type:'response_item',payload});
+      rows.splice(-2,0,
+        item({type:'function_call',name:'exec_command',call_id:'read',arguments:JSON.stringify({cmd:'cat '+file})}),
+        item({type:'function_call_output',call_id:'read',output:i?'later fixture output':'initial output'}));
+      writeSession(f.state,'rollout-'+i+'.jsonl',rows.join('\n')+'\n',10000*i);
+    }
+    writeFileSync(join(f.project,'other.txt'),'unused');
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    run('sessions');
+    const saved=run('save','1,2','both','-w','used');
+    const store=new Store(join(f.env.CAPSULE_HOME,'store'));
+    const collection=store.collection(saved.image)!;
+    expect([...treePaths(store,collection.workspace)].map(file=>file.path)).toEqual(['AGENTS.md',...files]);
+    const {findings}=auditShare(store,'both',{denyTerms:['later fixture output']});
+    expect(findings).toContainEqual(expect.objectContaining({object:collection.members[1].image,plane:'native',rule:'deny-term'}));
+    const member=collection.members[1];
+    const broken=store.putJson({...store.image(member.image),native:[]});
+    const invalid=store.putJson({...collection,members:[collection.members[0],{...member,image:broken}]});
+    expect(()=>store.publish('bad',invalid)).toThrow('Invalid distribution image');
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});
+
 test('list counts honor the displayed generation while recent counts select fresh ready sessions',()=>{
   const f=fixture();
   try{
@@ -786,6 +835,9 @@ test('list counts honor the displayed generation while recent counts select fres
     const newer=writeSession(f.state,'rollout-newer.jsonl',codexRows({
       id:'bbbbcccc-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project,
     }).replaceAll('2025-01-01','2025-01-02'),100);
+    // The newer conversation was copied from a backup with an older mtime.
+    const copied=new Date(Date.now()-60000);
+    utimesSync(newer,copied,copied);
     expect(run('save','-n','1','frozen').source.session).toBe(first);
     expect(run('save','-rn','1','fresh').source.session).toBe(newer);
     expect(invoke(f.env,f.project,'save','-n','2','over').status).toBe(1);

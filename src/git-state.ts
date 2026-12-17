@@ -2,6 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {existsSync,lstatSync,mkdirSync,mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {devNull,tmpdir} from 'node:os';
+import {workspacePath} from './workspace-mode.ts';
 import {loadPolicy} from './policy.ts';
 import {restoreTree,snapshotTree,workspaceGit} from './tree.ts';
 import type {Store} from './store.ts';
@@ -60,7 +61,7 @@ export function captureGitState(store:Store,cwd:string,report:Image['redactions'
     }
     // Keep the patches independent. The filtered file tree is authoritative
     // for worktree bytes, including line endings, permissions and redactions.
-    const omit=[...new Set([...exclude,...report.excluded])].filter(p=>p!=='.git');
+    const omit=[...new Set([...exclude.map(workspacePath),...report.excluded])].filter(p=>p!=='.git');
     const paths=omit.map(p=>':(exclude,literal)'+p);
     const diff=['diff','--no-ext-diff','--no-textconv','--no-renames','--binary','--full-index','--no-color'];
     for(const staged of [true,false]){
@@ -84,10 +85,6 @@ export function assertGitDestination(cwd:string,state:GitState){
 
 export function restoreGitState(store:Store,tree:string,state:GitState,workspace:string){
   const {head,branch,format,base}=state;
-  const hash=format==='sha256'?/^[a-f0-9]{64}$/:/^[a-f0-9]{40}$/;
-  if(!['sha1','sha256'].includes(format) || head!==undefined && !hash.test(head) ||
-      base!==undefined && (!head || !hash.test(base)) || !head&&!branch ||
-      branch!==undefined && !branch.startsWith('refs/heads/'))throw new Error('Invalid Git snapshot');
   const data=join(workspace,'..','git-state');
   restoreTree(store,tree,data);
   const file=(name:string)=>{

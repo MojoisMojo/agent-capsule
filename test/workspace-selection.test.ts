@@ -51,14 +51,15 @@ test('used reads tool arguments and patches, includes skills and applies exclusi
     call('read',{path:'ignored'}),call('write',{path:'omitted'}),call('read',{path:'node_modules/generated'}),
   ]}];
   const paths=(workspaceMode:'used'|'skills'|'skeleton')=>{
-    const {image}=saveCapture(store,capture,{...options,workspaceMode,include:['src/extra'],exclude:['omitted']});
+    const {image}=saveCapture(store,capture,{...options,workspaceMode,include:['./src//extra'],exclude:['./omitted/']});
     return [...treePaths(store,store.image(image).workspace)].map(item=>item.path).sort();
   };
   expect(paths('skills')).toEqual([...skills,'src/extra'].sort());
   expect(paths('skeleton')).toEqual(paths('skills'));
   expect(paths('used')).toEqual([...skills,'src/a','src/b','src/c','src/extra'].sort());
   expect(()=>saveCapture(store,capture,{...options,workspaceMode:'git'})).toThrow('-w used');
-  expect(()=>saveCapture(store,capture,{...options,include:['../outside']})).toThrow();
+  for(const path of ['../outside','src/../unused','./.git/config','.',join(root,'outside')])
+    expect(()=>saveCapture(store,capture,{...options,include:[path]})).toThrow();
 });
 
 test('Git restores two local commits, both diffs and filtered untracked files offline, without local settings',async()=>{
@@ -80,6 +81,10 @@ test('Git restores two local commits, both diffs and filtered untracked files of
   const saved=saveCapture(store,capture,{...options,workspaceMode:'git',exclude:['omit.txt']});
   const image=store.image(saved.image);
   expect(image.gitState).toMatchObject({head,base,basis:'upstream',branch:'refs/heads/feature'});
+  for(const change of [{head:'invalid'},{branch:'refs/remotes/other'},{basis:'self-contained'}]){
+    const malformed=store.putJson({...image,gitState:{...image.gitState,...change}});
+    expect(()=>store.publish('malformed',malformed)).toThrow('Invalid Git snapshot');
+  }
   expect([...treePaths(store,image.git!)].map(x=>x.path)).toEqual(['base.bundle','local.bundle','staged.patch','unstaged.patch']);
   for(const id of store.reachable(saved.image))expect(store.get(id).includes(marker)).toBe(false);
   const archive=join(root,'sample.capsule');

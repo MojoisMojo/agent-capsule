@@ -10,7 +10,7 @@ import {desktopRestore,restoreCollection} from './desktop-restore.ts';
 import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
 import { basename, join, resolve } from 'node:path';
 import {homedir} from 'node:os';
-import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession} from './cli-selection.ts';
+import {matchesSessionId,selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession} from './cli-selection.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller} from './command-verbs.ts';
 import {isCancelled,confirmCapture,type Preview} from './cli-confirm.ts';
@@ -319,9 +319,12 @@ try {
       workspace=candidate.workspace;session=candidate.session;selectedHarness=candidate.harness;
       workspaceAlias=candidate.workspaceAlias;activeCaller=candidate.caller;
     }else if(session===undefined){
-      const select=()=>selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
+      const nameOrId=verb==='save' && !row && !positionalSelector && !values.pick && !values['strict-single'] &&
+        positionalRef===argument ? positionalRef : undefined;
+      const select=()=>selectCliSession({workspace,nameOrId,constrainWorkspace:!!values.workspace,harness:selectedHarness,
         selector:positionalSelector??selector,view:err,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
       const selected=row??(watchedSelection?await refreshCliSelection(watchedSelection):await (values.pick && selector===undefined?prompt(select):select()));
+      if(matchesSessionId(selected.id,nameOrId))positionalRef=undefined;
       workspace=selected.workspace;
       selection=selected;
       assertSessionUnchanged(selected);
