@@ -1,8 +1,9 @@
 import {afterEach,expect,test} from 'bun:test';
+import {stripVTControlCharacters} from 'node:util';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,utimesSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {dirname,join,resolve} from 'node:path';
 import {Store} from '../src/store.ts';
 import {displayText} from '../src/cli-confirm.ts';
 import {progressLine} from '../src/cli-progress.ts';
@@ -18,10 +19,12 @@ afterEach(()=>{for(const root of roots.splice(0))rmSync(root,{recursive:true,for
 // Write only after each prompt. An unexpected prompt hangs until the timeout
 // instead of consuming input intended for a later step.
 const terminal=String.raw`
-import errno, json, os, pty, sys
+import errno, json, os, pty, sys, termios, fcntl, struct
 actions=json.loads(sys.argv[1])
 pid,fd=pty.fork()
-if not pid: os.execv(sys.argv[2],sys.argv[2:])
+if not pid:
+    fcntl.ioctl(1,termios.TIOCSWINSZ,struct.pack('HHHH',28,100,0,0))
+    os.execv(sys.argv[2],sys.argv[2:])
 pending=b""
 while True:
     try: data=os.read(fd,8192)
@@ -30,6 +33,7 @@ while True:
         raise
     if not data: break
     sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
     if actions:
         pending+=data
         if actions[0][0].encode() in pending:
@@ -51,21 +55,24 @@ function fixture(){
   copyFileSync(join(root,'rollout.jsonl'),file);
   const env={HOME:home,CAPSULE_HOME:capsule,CODEX_HOME:join(home,'.codex'),TMPDIR:root,PATH:process.env.PATH,
     TERM:'xterm',TERM_SESSION_ID:'feedback-test',LANG:'C.UTF-8',GIT_CONFIG_NOSYSTEM:'1'};
-  const tty=(args:string[],actions:string[][]=[],extra:Record<string,string>={})=>{
-    const child=spawnSync(Bun.which('python3')!,['-c',terminal,JSON.stringify(actions),node,cli,...args,'--workspace',project],
+  const tty=(args:string[],actions:string[][]=[],extra:Record<string,string>={},runtime=node)=>{
+    const scoped=['sessions','save','load','move','mv','plan'].includes(args[0]) && !args.includes('--workspace');
+    const child=spawnSync(Bun.which('python3')!,['-c',terminal,JSON.stringify(actions),runtime,cli,...args,...(scoped?['--workspace',project]:[])],
       {cwd:project,env:{...env,...extra},timeout:8000,encoding:'utf8'});
-    if(child.error)throw child.error;
-    return {status:child.status,text:child.stdout+child.stderr};
+    if(child.error)throw new Error(child.error.message+' '+stripVTControlCharacters(child.stdout));
+    const raw=child.stdout+child.stderr;
+    return {status:child.status,raw,text:stripVTControlCharacters(raw)};
   };
   return {root,project,file,tty,store:new Store(join(capsule,'store'))};
 }
 
-const prompt='[Y/n]';
+const prompt='this session?';
 test('a selected session and scope are visible before Enter publishes the image',()=>{
   const f=fixture();
   expect(f.tty(['sessions']).text).toContain('Review the evidence');
   const run=f.tty(['save','1','demo'],[[prompt,'\r']]);
   expect(run.status,run.text).toBe(0);
+  expect(run.text).toContain('Capture preview');
   expect(run.text).toContain('Selected  Codex');
   expect(run.text).toContain('Review the evidence');
   expect(run.text).toContain('Scope     full');
@@ -75,33 +82,35 @@ test('a selected session and scope are visible before Enter publishes the image'
   expect(f.store.readRef('demo')).toBeTruthy();
 });
 
-test('interactive failures show the error followed by the main help exactly once',()=>{
+test('interactive usage errors give one relevant hint and runtime failures keep their recovery step',()=>{
   const f=fixture();
-  const help=f.tty(['--help']).text.replaceAll('\r\n','\n');
-  expect(help).toStartWith('Usage: cap <command>');
-  for(const [args,message] of [
-    [['--bad-option'],'--bad-option'],
-    [['unknown'],'Unknown command unknown'],
-    [['save','1','demo'],'Run cap sessions or cap recent'],
+  for(const [args,message,hint] of [
+    [['--bad-option'],'--bad-option','cap --help'],
+    [['sav'],'Unknown command sav','Did you mean "cap save"?'],
+    [['save','-v'],'Unknown option -v for cap save','cap save --help'],
+    [['images','--to','pi'],'Unknown option --to for cap images','cap images --help'],
+    [['save','--bad-option'],'--bad-option','cap save --help'],
+    [['save'],'Usage: cap save','cap save --help'],
+    [['save','1','demo'],'Run cap sessions or cap recent','Run cap sessions'],
   ] as const){
     const run=f.tty([...args]);
     expect(run.status,run.text).toBe(1);
-    const parts=run.text.replaceAll('\r\n','\n').split('\n\n'+help);
-    expect(parts).toHaveLength(2);
-    expect(parts[0]).toContain(message);
-    expect(parts[1]).toBe('');
+    expect(run.text).toContain(message);
+    expect(run.text).toContain(hint);
+    expect(run.text).not.toContain('Core workflow:');
+    expect(run.text.trim().split('\n').length).toBeLessThanOrEqual(3);
   }
   const json=f.tty(['--bad-option','--json']);
   expect(json.status).toBe(1);
-  expect(JSON.parse(json.text).error).toContain('--bad-option');
+  expect(JSON.parse(json.raw).error).toContain('--bad-option');
   const ci=f.tty(['unknown'],[],{CI:'true'});
   expect(ci.status).toBe(1);
-  expect(ci.text).not.toContain('Usage: cap <command>');
+  expect(ci.raw).not.toContain('\x1b');
 });
 
 test('negative, unrecognized, interrupt and EOF responses never publish or export',()=>{
   const f=fixture(),archive=join(f.root,'demo.capsule');
-  for(const answer of ['no\r','maybe\r','\x03','\x04']){
+  for(const answer of ['no\r','maybe\r','oops\r','\x1b[C\r','\x03','\x04']){
     const run=f.tty(['save','demo','--workspace-mode','skeleton','--include','notes','-o',archive],[[prompt,answer]]);
     expect(run.status,run.text).toBe(130);
     expect(run.text).not.toContain('Usage: cap <command>');
@@ -110,6 +119,18 @@ test('negative, unrecognized, interrupt and EOF responses never publish or expor
     expect(run.text).toContain(archive);
     expect(f.store.readRef('demo')).toBeNull();
     expect(existsSync(archive)).toBe(false);
+  }
+},15000);
+
+test('pasted confirmation requires a complete affirmative response on both runtimes',()=>{
+  const f=fixture();
+  for(const runtime of [node,process.execPath]){
+    for(const [name,input,accepted] of [['partial','ye',false],['longer','yesterday',false],['complete','YES',true]] as const){
+      const ref=name+(runtime===node?'-node':'-bun');
+      const run=f.tty(['save',ref],[[prompt,input+'\r']],{},runtime);
+      expect(run.status,run.text).toBe(accepted?0:130);
+      expect(!!f.store.readRef(ref)).toBe(accepted);
+    }
   }
 },15000);
 
@@ -127,11 +148,49 @@ test('move confirms the actual receiving scope and cancels before restore',()=>{
 });
 
 test('the picked session must still match after the confirmation delay',()=>{
-  const f=fixture(),run=f.tty(['save','demo','--pick'],[['ID prefix:','1\r'],[prompt,'y\r',f.file]]);
+  const f=fixture(),run=f.tty(['save','demo','--pick'],[['Select a session','1\r'],[prompt,'y\r',f.file]]);
   expect(run.status,run.text).toBe(1);
   expect(run.text).toContain('Session changed');
   expect(run.text).toContain('run cap sessions');
   expect(f.store.readRef('demo')).toBeNull();
+});
+
+test('the picker accepts arrows, row numbers and ID prefixes without shifting disabled rows',()=>{
+  const f=fixture(), original=readFileSync(f.file,'utf8');
+  utimesSync(f.file,new Date('2025-01-01'),new Date('2025-01-01'));
+  const add=(id:string,day:string,title:string,broken=false)=>{
+    const text=original.replace(/1edcb87b-[0-9a-f-]+/g,id).replaceAll('2025-01-01',day).replaceAll('Review the evidence',title);
+    const file=join(dirname(f.file),'rollout-'+id+'.jsonl');
+    writeFileSync(file,text+(broken?'{invalid\n':''));
+    utimesSync(file,new Date(day),new Date(day));
+  };
+  add('bbbbbbbb-63a7-418e-9262-a4b9ef1cecc9','2025-01-03','First choice');
+  add('aaaaaaaa-63a7-418e-9262-a4b9ef1cecc9','2025-01-02','Blocked',true);
+  for(const runtime of [node,process.execPath]){
+    for(const answer of ['\x1b[B\r','3\r','1edcb8\r']){
+      const run=f.tty(['save','pick','--pick'],[['Select a session',answer],[prompt,'n']],{},runtime);
+      expect(run.status,run.text).toBe(130);
+      expect(run.text).toContain('skipped');
+      expect(run.text.split('Capture preview').at(-1)).toContain('Review the evidence');
+    }
+  }
+  for(const answer of ['\x03','\x04']){
+    const run=f.tty(['save','pick','--pick'],[['Select a session',answer]]);
+    expect(run.status,run.text).toBe(130);
+    expect(run.text).not.toContain(prompt);
+  }
+  expect(f.store.readRef('pick')).toBeNull();
+},20000);
+
+test('plain terminals still ask for selection and consent without cursor controls',()=>{
+  const f=fixture();
+  for(const [key,value] of [['TERM','dumb'],['NO_COLOR','1']]){
+    const run=f.tty(['save','plain','--pick'],[['ID prefix:','1\r'],['[Y/n]','n\r']],{[key]:value});
+    expect(run.status,run.text).toBe(130);
+    expect(run.raw).not.toContain('\x1b');
+    expect(run.text).toContain('Review the evidence');
+  }
+  expect(f.store.readRef('plain')).toBeNull();
 });
 
 test('SSH preflight chooses the scope before asking, without copying a cancelled capture',()=>{
@@ -156,13 +215,30 @@ test('explicit consent, CI and JSON never wait for confirmation',()=>{
     const run=f.tty(['save','demo',...flag==='CI'?[]:[flag]],[],flag==='CI'?{CI:'true'}:{});
     expect(run.status,run.text).toBe(0);
     expect(run.text).not.toContain(prompt);
-    if(flag==='--json')expect(JSON.parse(run.text).image).toBe(f.store.readRef('demo'));
+    if(flag==='--json')expect(JSON.parse(run.raw).image).toBe(f.store.readRef('demo'));
   }
 },15000);
 
 test('terminal previews remove injected control characters and redact secrets',()=>{
   const text=displayText('title\n\x1b[2K\u202e https://name:example@host/');
   expect(text).not.toMatch(/[\p{Cc}\p{Cf}]|example/gu);
+});
+
+test('discovery, picker and confirmation keep joined emoji intact even at the excerpt boundary',()=>{
+  const f=fixture(),title='修复界面 👩🏽‍💻';
+  const prefix=title+' '+'a'.repeat(43-Array.from(title).length);
+  const log=readFileSync(f.file,'utf8').replaceAll('Review the evidence',prefix+'👨‍👩‍👦');
+  writeFileSync(f.file,log);
+  expect(JSON.parse(f.tty(['sessions','--json']).raw).sessions[0].firstMessage).toBe(prefix);
+  expect(f.tty(['sessions']).text).toContain(title);
+  for(const plain of [false,true]){
+    const actions=plain?[['ID prefix:','1\r'],['[Y/n]','n\r']]:[['Select a session','界面\r'],[prompt,'n']];
+    const run=f.tty(['save','demo','--pick'],actions,{NO_COLOR:plain?'1':''});
+    expect(run.status,run.text).toBe(130);
+    const [picker,preview]=run.text.split('Selected  Codex');
+    expect(picker).toContain(title);
+    expect(preview).toContain(title);
+  }
 });
 
 test('archive bars use completed objects and actual byte totals, while workspace scans have no percentage',async()=>{
@@ -201,26 +277,26 @@ test('slow session scans clear feedback before listing and keep machine output c
   writeFileSync(join(bin,'git'),'#!'+Bun.which('sh')+'\nsleep 0.35\nexit 1\n',{mode:0o755});
   const slow={PATH:bin+':'+process.env.PATH};
   for(const command of ['sessions','recent']){
-    const run=f.tty([command],[],slow);
+    const run=f.tty([command,'--workspace',f.project],[],slow);
     expect(run.status,run.text).toBe(0);
-    const last=run.text.lastIndexOf('\x1b[2K');
+    const last=run.raw.lastIndexOf('\x1b[2K');
     expect(run.text).toContain('Scanning sessions');
-    expect(last).toBeGreaterThan(run.text.indexOf('Scanning sessions'));
-    expect(run.text.slice(last)).toContain('Review the evidence');
+    expect(last).toBeGreaterThan(run.raw.indexOf('Scanning sessions'));
+    expect(run.raw.slice(last)).toContain('Review the evidence');
   }
   const json=f.tty(['sessions','--json'],[],slow);
-  expect(JSON.parse(json.text).sessions[0].status).toBe('ready');
-  for(const [key,value] of [['TERM','dumb'],['CI','true']]){
+  expect(JSON.parse(json.raw).sessions[0].status).toBe('ready');
+  for(const [key,value] of [['TERM','dumb'],['CI','true'],['NO_COLOR','1']]){
     const plain=f.tty(['sessions'],[],{...slow,[key]:value});
     expect(plain.status,plain.text).toBe(0);
-    expect(plain.text).not.toContain('\x1b');
+    expect(plain.raw).not.toContain('\x1b');
     expect(plain.text).not.toContain('Scanning sessions');
   }
   const failed=f.tty(['sessions'],[],{...slow,CAPSULE_HOME:f.file});
   expect(failed.status).toBe(1);
   expect(failed.text).toContain('Scanning sessions');
-  expect(failed.text.lastIndexOf('\x1b[2K')).toBeGreaterThan(failed.text.indexOf('Scanning sessions'));
-  expect(failed.text.indexOf('✗')).toBeGreaterThan(failed.text.lastIndexOf('\x1b[2K'));
+  expect(failed.raw.lastIndexOf('\x1b[2K')).toBeGreaterThan(failed.raw.indexOf('Scanning sessions'));
+  expect(failed.raw.indexOf('✗')).toBeGreaterThan(failed.raw.lastIndexOf('\x1b[2K'));
   expect(progressLine({stage:'scan',count:14},1200,80)).toContain('Scanning sessions · 14 files checked · 1.2s');
 },15000);
 
@@ -233,18 +309,18 @@ test('a slow index wait clears the progress line before results and stays silent
   const args=['load','source','--to','codex'];
   const run=f.tty(args,[],slow);
   expect(run.status,run.text).toBe(0);
-  const last=run.text.lastIndexOf('\x1b[2K');
+  const last=run.raw.lastIndexOf('\x1b[2K');
   expect(run.text).toContain('Waiting for Codex indexing');
   expect(last).toBeGreaterThan(run.text.indexOf('Waiting for Codex indexing'));
-  expect(run.text.slice(last)).toContain('codex resume');
-  expect(run.text.slice(last)).toContain('Codex indexing pending');
-  expect(run.text.slice(last)).toContain('may not appear in the sidebar');
-  expect(run.text.slice(last)).toContain('CODEX_HOME=');
+  expect(run.raw.slice(last)).toContain('codex resume');
+  expect(run.raw.slice(last)).toContain('Codex indexing pending');
+  expect(run.raw.slice(last)).toContain('may not appear in the sidebar');
+  expect(run.raw.slice(last)).toContain('CODEX_HOME=');
   const json=f.tty([...args,'--json'],[],slow);
-  expect(json.text).not.toContain('\x1b');
-  expect(JSON.parse(json.text).codexIndex.status).toBe('pending');
+  expect(json.raw).not.toContain('\x1b');
+  expect(JSON.parse(json.raw).codexIndex.status).toBe('pending');
   const plain=f.tty(args,[],{...slow,TERM:'dumb'});
-  expect(plain.text).not.toContain('\x1b');
+  expect(plain.raw).not.toContain('\x1b');
 },15000);
 
 test('an accepted in-place handoff identifies both clients and keeps the resume environment',()=>{
@@ -306,7 +382,7 @@ test('a failed export reports the completed save without replacing the archive',
   expect(conflict.status).toBe(1);
   expect(conflict.text).toContain('Choose an unused directory');
   const json=f.tty(['load','demo','--into',f.project,'--to','pi','--json']);
-  expect(JSON.parse(json.text)).toEqual({error:'Destination already exists'});
+  expect(JSON.parse(json.raw)).toEqual({error:'Destination already exists'});
 });
 
 test('safety and preflight failures give a next step without revealing diagnostic content',()=>{
@@ -336,4 +412,58 @@ test('self-capture errors distinguish the failed check and give a concrete actio
     expect(errorText(detail)).toBe('✗ '+hint!.message+'\n→ '+hint!.next);
   }
   expect(callerError('unrelated error')).toBeUndefined();
+});
+
+test('diagnostics, transfer and maintenance summarize the actual receipt in a terminal',()=>{
+  const f=fixture(),archive=join(f.root,'demo.capsule'),peer=join(f.root,'peer');
+  const check=(args:string[],message:string)=>{
+    const run=f.tty(args,[],args[0]==='doctor'?{PATH:f.root}:{});
+    expect(run.status,run.text).toBe(0);
+    expect(run.text,args.join(' ')).toContain(message);
+    expect(run.raw).toContain('\x1b');
+    expect(run.text).not.toContain('"image":');
+  };
+  check(['plan'],'--estimate-cas');
+  check(['plan','--estimate-cas','--large-file-bytes','1'],'Extra storage');
+  check(['save','demo','-o',archive,'-y'],'Saved demo');
+  check(['images'],'demo');
+  check(['doctor'],'not tested');
+  check(['inspect',archive],'History');
+  check(['inspect','demo'],'Image '+f.store.readRef('demo')!.slice(0,12));
+  check(['fork','demo','--ref','child'],'cap load child');
+  check(['diff','demo','child'],'Common ancestor');
+  check(['distill','demo','--turns','1','--ref','lesson'],'1 of 1');
+  check(['push','demo','--to',peer],'Pushed demo');
+  check(['pull','demo','--from',peer,'--ref','copy'],'cap load copy');
+  check(['store','gc','--dry-run'],'dry run');
+  check(['store','fsck'],'Store healthy');
+  check(['store','unlock','absent'],'No lock removed');
+  for(const args of [['doctor'],['inspect',archive],['plan'],['diff','demo','child'],['store','fsck']]){
+    const plain=f.tty(args,[],{NO_COLOR:'1',...(args[0]==='doctor'?{PATH:f.root}:{})});
+    expect(plain.raw).not.toContain('\x1b');
+    expect(plain.text).not.toStartWith('{');
+    for(const ci of [true,false]){
+      const machine=f.tty(ci?args:[...args,'--json'],[],{CI:ci?'true':'',...(args[0]==='doctor'?{PATH:f.root}:{})});
+      expect(machine.status,machine.raw).toBe(0);
+      expect(machine.raw).not.toContain('\x1b');
+      expect(JSON.parse(machine.raw)).toBeObject();
+    }
+  }
+},30000);
+
+test('blocked audits keep their exit status without displaying the matching content',()=>{
+  const f=fixture(),terms=join(f.root,'terms'),archive=join(f.root,'demo.capsule');
+  writeFileSync(terms,'Review the evidence');
+  expect(f.tty(['save','demo','-o',archive,'-y']).status).toBe(0);
+  for(const source of ['demo',archive]){
+    const args=['audit-share',source,'--deny-terms',terms];
+    const run=f.tty(args);
+    expect(run.status,run.text).toBe(1);
+    expect(run.text).toContain('Share audit blocked');
+    expect(run.text).toContain('deny-term');
+    expect(run.text).not.toContain('Review the evidence');
+    const json=f.tty([...args,'--json']);
+    expect(json.status).toBe(1);
+    expect(JSON.parse(json.raw).passed).toBe(false);
+  }
 });

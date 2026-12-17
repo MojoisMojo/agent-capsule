@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {jsonLines,writeAll} from './session-io.ts';
 import {humanPreview} from './desktop-text.ts';
 import {codexHasHistoryBase,codexLineageProjectionRows,resolveCodexLineage,type CodexLineage} from './codex-lineage.ts';
-import {validateCodexRow} from './codex-rollout.ts';
+import {codexLocalShell,validateCodexRow} from './codex-rollout.ts';
 import {ClaudeRateLimitBoundary,claudePeripheralKind,validateClaudeRow} from './claude-checkpoint.ts';
 import {callerEffects,type CallerEffect,type CallerCommandContext} from './caller-tools.ts';
 
@@ -159,7 +159,9 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number,lineage?:
           turn.human=true;
         }else if(p.type==='exec_command_begin')turn.call(p.call_id,'shell',p);
         else if(p.type==='exec_command_end')turn.result(p.call_id,failedResult(p));
-        else if(p.type==='patch_apply_begin'||p.type==='patch_apply_end')turn.call(p.call_id??'native-file-change','apply_patch',p);
+        else if(p.type==='patch_apply_begin'||p.type==='patch_apply_updated'||p.type==='patch_apply_end')turn.call(p.call_id??'native-file-change','apply_patch',p);
+        else if(p.type==='dynamic_tool_call_request'||p.type==='dynamic_tool_call_response'||p.type==='image_generation_begin'||
+          p.type==='image_generation_end'||String(p.type).startsWith('collab_'))turn.call(p.call_id??p.callId,p.type,p);
         else if(p.type==='turn_diff' && p.unified_diff)turn.call('native-turn-diff','apply_patch',p);
         else if(p.type==='mcp_tool_call_begin'||p.type==='mcp_tool_call_end'){
           const invocation=p.invocation as {server?:string;tool?:string;arguments?:unknown}|undefined;
@@ -168,6 +170,8 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number,lineage?:
         }else if(p.type==='item_started'||p.type==='item_completed'){
           const item=p.item as {type?:string;id?:string;command?:unknown;cwd?:unknown;exit_code?:number}|undefined;
           if(item?.type==='FileChange')turn.call(item.id??'native-file-change','apply_patch',item);
+          if(item?.type && ['DynamicToolCall','CollabAgentToolCall','McpToolCall','ImageGeneration'].includes(item.type))
+            turn.call(item.id,item.type,item);
           if(item?.type==='CommandExecution'){
             const input={command:item.command,cwd:item.cwd};
             turn.call(item.id,Array.isArray(item.command)?'shell':'shell_command',input);
@@ -179,13 +183,18 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number,lineage?:
           if(!turn.open)turn.next();
           turn.human=true;
         }
-        if((p.type==='function_call'||p.type==='custom_tool_call') && !turn.open)turn.next();
-        if(p.type==='function_call'||p.type==='custom_tool_call'){
+        if(['function_call','custom_tool_call','local_shell_call','image_generation_call'].includes(String(p.type))&&!turn.open)turn.next();
+        if(p.type==='local_shell_call'){
+          const shell=codexLocalShell(p);
+          turn.call(shell.id,shell.name,shell.args);
+        }else if(p.type==='image_generation_call'){
+          turn.call(p.id??'native-image-generation','image_generation',p);
+        }else if(p.type==='function_call'||p.type==='custom_tool_call'){
           const name=typeof p.namespace==='string'?p.namespace+'.'+p.name:p.name;
           let input=p.input;
           if(p.type==='function_call')try{input=JSON.parse(String(p.arguments));}catch{input=null;}
           turn.call(p.call_id,name,input);
-        }else if(p.type==='function_call_output'||p.type==='custom_tool_call_output')turn.result(p.call_id,failedResult(p.output));
+        }else if(p.type==='custom_tool_call_output'||p.type==='function_call_output'&&p.call_id!=null)turn.result(p.call_id,failedResult(p.output));
       }
     }else {
       validateClaudeRow(row);

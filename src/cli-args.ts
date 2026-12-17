@@ -1,0 +1,102 @@
+import {parseArgs} from 'node:util';
+
+export class CliUsageError extends Error {}
+
+const files=['workspace-mode','include','resources','include-ephemeral','strict-symlinks','verify-all','no-stat-cache'];
+const capture=[...files,'workspace','harness','session','pick','strict-single','allow-active-caller-turn','caller-id',
+  'view','runtime','leaf','parent','ref','yes','store'];
+const restore=['to','target','into','here','in-place','dsh-profile','isolated-state','target-tools','no-tool-rewrite'];
+const share=['public','deny-terms'];
+const archive=['output','out','base',...share];
+const transfer=['ref','expected','store'];
+
+// Validate after parsing so short forms, inline values and -- are interpreted
+// by parseArgs. Legacy and internal commands retain their own validation.
+const flags:Record<string,string[]>={
+  version:['version'],
+  setup:['skills','pi','antigravity','dsh-desktop','dsh-profile'],
+  sessions:['all','limit','harness','workspace','grep','include-internal'],
+  images:['store'],
+  save:[...capture,...archive],
+  load:[...restore,...transfer,'workspace','attach','on-conflict','from'],
+  move:[...capture,...restore,'host','from','image','expected'],
+  export:[...archive,'store'],
+  import:['input',...transfer],
+  push:['to',...transfer,...share],
+  pull:['from',...transfer],
+  serve:['host','port','store'],
+  inspect:['store'],
+  diff:['store'],
+  distill:['turns','workspace-mode','include','ref','leaf','max-tool-output-bytes','output','base',...share,'store'],
+  'audit-share':['deny-terms','store'],
+  fork:['ref','store'],
+  doctor:['store'],
+  plan:[...files,'workspace','estimate-cas','large-file-bytes','store'],
+  rebuild:['recovery','sandbox'],
+  store:['store'],
+};
+
+export function validateFlags(command:string,argument:string|undefined,tokens:ReturnType<typeof parseCliArgs>['tokens']){
+  const allowed=Object.hasOwn(flags,command)?flags[command]:undefined;
+  const maintenance=argument==='gc'?['dry-run','prune-incoming']:argument==='unlock'?['force-unknown']:[];
+  for(const token of tokens){
+    if(token.kind!=='option'||token.name==='json')continue;
+    if(command==='store' && maintenance.includes(token.name))continue;
+    const misplacedVersion=token.name==='version' && command && command!=='version';
+    if(misplacedVersion || (allowed && !allowed.includes(token.name))){
+      throw new CliUsageError(`Unknown option ${token.rawName} for cap ${command}`);
+    }
+  }
+}
+
+export function parseCliArgs(args:string[]){
+  const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean',short:'h' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'}, all:{type:'boolean',short:'a'} };
+  for(const key of ['skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
+  options.include={type:'string',multiple:true};
+  options.output = {type:'string',short:'o'};
+  options.input = {type:'string',short:'i'};
+  options.limit = {type:'string',short:'n'};
+  options['include-internal'] = {type:'boolean'};
+  // sessions may inspect several directories; every other command accepts one.
+  options.workspace = {type:'string',multiple:true};
+  for (const key of ['out','image','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile']) {
+    options[key] = { type: 'string' };
+  }
+  options.version={type:'boolean',short:'v'};
+  options.json={type:'boolean'};
+  options.yes={type:'boolean',short:'y'};
+  // parseArgs has no optional-value flags. Keep bare --pick for the TTY prompt.
+  let selector:string|undefined,seenPick=false;
+  for(let i=0;i<args.length && args[i]!=='--';i++){
+    if(args[i]==='--pick'||args[i].startsWith('--pick=')){
+      if(seenPick)throw new CliUsageError('Choose a single --pick selection');
+      seenPick=true;
+    }
+    if(args[i].startsWith('--pick=')){selector=args[i].slice(7);args[i]='--pick';}
+    else if(args[i]==='--pick' && args[i+1] && !args[i+1].startsWith('-'))selector=args.splice(i+1,1)[0];
+  }
+  try{
+    return {...parseArgs({args,allowPositionals:true,options,tokens:true}),selector};
+  }catch(error){
+    if(!(error instanceof Error))throw error;
+    throw new CliUsageError(error.message);
+  }
+}
+
+// Never suggest an internal transport or a retired spelling.
+export function suggestCommand(verb:string){
+  let best=3, suggestion:string|undefined;
+  for(const name of [...Object.keys(flags),'mv']){
+    if(Math.abs(verb.length-name.length)>2)continue;
+    let row=Array.from({length:name.length+1},(_,i)=>i);
+    for(const c of verb){
+      const next=[row[0]+1];
+      for(let i=0;i<name.length;i++)next.push(Math.min(row[i+1]+1,next[i]+1,row[i]+Number(c!==name[i])));
+      row=next;
+    }
+    const distance=row[name.length];
+    if(distance<best){best=distance;suggestion=name;}
+    else if(distance===best)suggestion=undefined;
+  }
+  return suggestion;
+}

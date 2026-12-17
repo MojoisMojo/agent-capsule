@@ -1,3 +1,5 @@
+import {displayText,table,theme,type Display} from './cli-ui.ts';
+import {byteSize} from './cli-progress.ts';
 import {readdirSync, statSync} from 'node:fs';
 import {basename, join} from 'node:path';
 import type {Store} from './store.ts';
@@ -33,28 +35,17 @@ export function listStoredImages(store: Store): StoredImage[] {
   return rows.sort((a, b) => b.updatedAtMs - a.updatedAtMs || a.name.localeCompare(b.name));
 }
 
-function bytes(value: number): string {
-  if (value < 1024) return value + ' B';
-  if (value < 1024 * 1024) return (value / 1024).toFixed(1) + ' KB';
-  if (value < 1024 * 1024 * 1024) return (value / (1024 * 1024)).toFixed(1) + ' MB';
-  return (value / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
-}
-
-export function imagesText(rows: StoredImage[]): string {
-  if (!rows.length) return 'No saved session images. Use "cap save" or "cap import".';
-  const nameWidth = Math.min(32, Math.max(8, ...rows.map(row => row.name.length)));
-  const lines = [
-    'NAME'.padEnd(nameWidth) + '  IMAGE     UPDATED   SIZE      CLIENT',
-  ];
-  for (const row of rows) {
-    const client = row.harness ? (harnessCatalog[row.harness as keyof typeof harnessCatalog]?.displayName ?? row.harness) : '—';
-    lines.push([
-      row.name.slice(0, nameWidth).padEnd(nameWidth),
-      row.image.slice(0, 6).padEnd(8),
-      ageText(row.updatedAtMs).padEnd(8),
-      bytes(row.size).padEnd(8),
-      client,
-    ].join('  '));
-  }
-  return lines.join('\n');
+export function imagesText(rows:StoredImage[],view:Display={}):string {
+  if(!rows.length)return 'No saved session images. Use "cap save" or "cap import".';
+  const t=theme(view.color);
+  return table([
+    {label:'NAME',min:8,max:32,style:t.cmd},
+    {label:'IMAGE',style:t.dim},
+    {label:'UPDATED',style:t.dim},
+    {label:'SIZE',right:true},
+    {label:'CLIENT',style:(text,i)=>t.client(rows[i].harness??'',text)},
+  ],rows.map(row=>{
+    const client=row.harness?(harnessCatalog[row.harness as keyof typeof harnessCatalog]?.displayName??row.harness):'—';
+    return [displayText(row.name),row.image.slice(0,6),ageText(row.updatedAtMs),byteSize(row.size),displayText(client)];
+  }),view).join('\n');
 }

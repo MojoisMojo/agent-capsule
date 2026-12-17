@@ -19,7 +19,7 @@ test('the welcome card is read-only and recent numbers name the displayed sessio
     const card=run();
     expect(card.status).toBe(0);
     expect(card.stdout.trimEnd().split('\n').length).toBeLessThanOrEqual(10);
-    expect(card.stdout).toContain('This project: Codex');
+    expect(card.stdout).toMatch(/This project:\s+Codex/);
     expect(existsSync(join(home,'.capsule','store'))).toBe(false);
     const help = run('--help').stdout;
     expect(help).toContain('save [1|id] <name>');

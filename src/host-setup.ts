@@ -1,10 +1,11 @@
+import {displayText,pairs,theme,type Display,type Pair} from './cli-ui.ts';
 import {accessSync,constants,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {capsuleHome} from './cli-paths.ts';
 import {hostLocation} from './host-locations.ts';
 import {read,registration,type Registration} from './integration-files.ts';
-import {harnessCatalog,registeredHarnesses,type Harness} from './harnesses/catalog.ts';
+import {harnessCatalog,harnessHome,registeredHarnesses,type Harness} from './harnesses/catalog.ts';
 import {hostIntegrations} from './harnesses/install-registry.ts';
 import type {SkillFile,HostIntegration} from './harnesses/integration-types.ts';
 import {setupCapsuleSkills} from './skill-setup.ts';
@@ -16,6 +17,18 @@ type Integration=(typeof hostIntegrations)[Harness];
 type SetupOptions=Partial<Record<Integration['option'],boolean>> & {developmentCheckout?:boolean;dshProfile?:DshProfile};
 const launcher=()=>join(capsuleHome(),'bin','cap');
 const skillFilePath=(file:SkillFile)=>join(file.root,...file.parts);
+
+// Upgrades must not discover new clients, register plugins, or trust arbitrary
+// destinations from an old receipt. Derive the allowed paths just as setup does.
+export function refreshInstalledSkills(){
+  const command=launcher(),userHome=process.env.HOME || homedir();
+  const files=registeredHarnesses.flatMap(id=>{
+    const integration:HostIntegration=hostIntegrations[id];
+    return integration.kind==='skill'
+      ? integration.files({state:harnessHome(id),userHome,launcher:command}):[];
+  });
+  return setupCapsuleSkills(files,'refresh').installed.length;
+}
 
 export function setupCapsule(options:SetupOptions={}){
   const command=launcher();
@@ -52,20 +65,25 @@ export function setupCapsule(options:SetupOptions={}){
   return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop,dshWeb,pi:hosts.pi,dshProfile};
 }
 
-export function setupText(result:ReturnType<typeof setupCapsule>){
-  const lines:string[]=[];
+export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}){
+  const lines:string[]=[],rows:Pair[]=[];
+  const t=theme(view.color);
   for(const id of registeredHarnesses){
     const config=hostIntegrations[id],name=harnessCatalog[id].displayName;
     const report=(label:string,item:Registration)=>{
       if(item.status==='skipped' && !item.reason)return;
       const hint=item.reason ?? (config.kind==='skill'||item.restartRequired?config.setupHint:'');
-      lines.push([label+' — '+item.status+'.',hint].filter(Boolean).join(' '));
+      if(view.columns){
+        const mark=item.status==='locked'?'!':item.status==='skipped'?'·':'✓';
+        rows.push([t.status(mark)+' '+label,[item.status,displayText(hint)].filter(Boolean).join(' · ')]);
+      }else lines.push([label+' — '+item.status+'.',displayText(hint)].filter(Boolean).join(' '));
     };
     if(id==='dsh'){
       report(name+' Desktop',result.dshDesktop);
       report(name+' Web',result.dshWeb);
     }else report(name,result.hosts[id]);
   }
+  if(view.columns)lines.push(...pairs(rows,view.columns,text=>text));
   return lines.join('\n')||'No supported clients detected.';
 }
 export function integrationStatus(){

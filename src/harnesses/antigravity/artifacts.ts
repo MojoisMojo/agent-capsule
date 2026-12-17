@@ -2,7 +2,8 @@
 // or URI. Materialize only regular files beneath the documented directories.
 import {createHash} from 'node:crypto';
 import {closeSync,constants,fstatSync,lstatSync,mkdirSync,openSync,readdirSync,readSync,realpathSync} from 'node:fs';
-import {dirname,join} from 'node:path';
+import {dirname,isAbsolute,join,relative,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {writeAll} from '../../session-io.ts';
 
 interface Witness {dev:bigint;ino:bigint;size:bigint;mtimeNs:bigint;ctimeNs:bigint}
@@ -25,7 +26,7 @@ export function matchesInlineOutput(path:string,output:string):boolean{
 }
 
 export function conversationArtifacts(conversation:string,staging?:string,closedStepCount?:number) {
-  const root=realpathSync(conversation), outputs=new Map<number,string>();
+  const root=realpathSync(conversation), outputs=new Map<number,string>(), regular=new Set<string>();
   let files=0;
   const visited=new Map<string,Witness>();
   function copy(rel:string) {
@@ -46,6 +47,7 @@ export function conversationArtifacts(conversation:string,staging?:string,closed
     if(closedStepCount!==undefined && !step)
       throw new Error('Finish this turn before capture: a conversation artifact has no verified step owner');
     files++;
+    regular.add(rel.replace(/\\/g,'/'));
     const output=/^\.system_generated\/steps\/(\d+)\/output\.txt$/.exec(rel);
     if(output)outputs.set(Number(output[1]),rel);
     if(!staging)return;
@@ -76,5 +78,26 @@ export function conversationArtifacts(conversation:string,staging?:string,closed
       if(!visited.has(path)&&lstatSync(path,{throwIfNoEntry:false}))throw new Error('Antigravity artifact collection changed during capture');
     }
   };
-  return {files,outputs,verify};
+  const resolveMedia=(uri:string):string=>{
+    let filePath:string;
+    if(uri.startsWith('file://')){
+      let url:URL;
+      try{url=new URL(uri);}catch{throw new Error('Antigravity media URI is invalid');}
+      if((url.host && url.host!=='localhost') || url.search || url.hash)
+        throw new Error('Antigravity media URI must be a local file URI');
+      filePath=fileURLToPath(url);
+    }else if(isAbsolute(uri)){
+      filePath=resolve(uri);
+    }else throw new Error('Antigravity media reference must be a local file inside the conversation');
+    let real:string;
+    try{
+      if(!lstatSync(filePath).isFile())throw new Error('not a regular file');
+      real=realpathSync(filePath);
+    }catch{throw new Error('Antigravity media file is missing or not a regular file');}
+    const rel=relative(root,real).replace(/\\/g,'/');
+    if(!rel || rel==='..' || rel.startsWith('../') || isAbsolute(rel) || !regular.has(rel))
+      throw new Error('Antigravity media file is outside verified conversation artifacts');
+    return rel;
+  };
+  return {files,outputs,resolveMedia,verify};
 }

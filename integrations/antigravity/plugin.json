@@ -1,0 +1,18 @@
+{
+  "name": "agent-capsule",
+  "displayName": "Agent Capsule",
+  "version": "1.2.1",
+  "description": "List Antigravity sessions, save or export conversations as portable .capsule files, move chats to DSH, Codex, Pi, or Claude Code, or attach team capsules.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "List my Antigravity sessions in this project",
+    "Move this chat to DeepSeek Harness",
+    "Save this conversation to my Desktop as a .capsule"
+  ],
+  "author": {
+    "name": "Agent Capsule Contributors",
+    "url": "https://github.com/agentcapsule/agent-capsule"
+  },
+  "homepage": "https://github.com/agentcapsule/agent-capsule",
+  "repository": "https://github.com/agentcapsule/agent-capsule"
+}

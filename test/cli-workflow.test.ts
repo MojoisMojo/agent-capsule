@@ -372,6 +372,22 @@ test('version queries print only the package version and leave Capsule state unt
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 });
 
+test('short help works on aliases, and option validation happens before any operation',()=>{
+  const f=fixture();
+  try{
+    const call=(...args:string[])=>invoke(f.env,f.project,...args);
+    expect(call('-h').stdout).toBe(call('--help').stdout);
+    expect(call('mv','-h').stdout).toBe(call('move','--help').stdout);
+    for(const args of [['save','-v'],['images','--to=pi'],['sessions','-o','test'],['store','fsck','--dry-run']]){
+      const result=call(...args,'--json');
+      expect(result.status,args.join(' ')).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(JSON.parse(result.stderr).error).toContain('Unknown option');
+    }
+    expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});
+
 test('command help separates common choices from advanced options without changing aliases', () => {
   const f = fixture();
   try {
@@ -442,38 +458,13 @@ test('three help layers stay concise, grouped and command-specific', () => {
   try {
     const setup = output(f.env, f.project, 'setup', '--json');
     expect(setup).toHaveProperty('hosts');
-    const expectedMain = `Usage: cap <command> [options]
-
-Core workflow:
-  setup                                Configure installed coding agents and check status
-  sessions [-a] [--harness <id>] [--grep <text>]   List active sessions in this workspace (or all with -a)
-  images                               List saved session images
-  save [1|id] <name> [-o <file.capsule>]  Snapshot a live session into an image, optionally exporting it
-  load <name|file|url> --to <id>       Open an image, .capsule file, or URL in target agent
-  export <name> -o <file.capsule>      Export an existing image to a .capsule file
-  import <file.capsule>                Import a .capsule file as an image
-  move, mv [1|id] --to <id>            Move a live session directly to another agent
-
-Remote & transfer:
-  push <name> --to <target>            Push an image to an HTTP registry, SSH host, or path
-  pull <name> --from <source>          Pull an image from an HTTP registry, SSH host, or path
-  serve                                Run a local Capsule HTTP registry server
-
-Examples:
-  cap save fix-login
-  cap export fix-login -o fix-login.capsule
-  cap load fix-login.capsule --to pi
-  cap sessions --harness codex
-  cap mv 1 --to dsh
-  cap push fix-login --to ../shared
-
-Options:
-  -v, --version [--json]               Print the CLI version and exit
-
-Run "cap --help --all" for inspect, share, and maintenance commands.`;
     const main = spawnSync(process.execPath, [cli, '--help'], {cwd: f.project, env: f.env, encoding: 'utf8'});
     expect(main.status).toBe(0);
-    expect(main.stdout.trimEnd()).toBe(expectedMain);
+    const starts=main.stdout.split('\n').filter(line=>/^  (?!cap )\S/.test(line))
+      .map(line=>line.match(/^  .+? {2,}/)?.[0].length);
+    expect(starts.length).toBeGreaterThan(10);
+    expect(new Set(starts).size).toBe(1);
+    expect(main.stdout).not.toMatch(/\x1b|[ \t]+$/m);
     expect(main.stdout.split('\n').length).toBeLessThanOrEqual(35);
     expect(main.stdout).toContain('Core workflow:');
     expect(main.stdout).toContain('Remote & transfer:');

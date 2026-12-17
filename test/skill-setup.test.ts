@@ -319,3 +319,12 @@ test('every host declares a distinct doctor receipt and an installer matching it
     expect(integration.option).toBeTruthy();
   }
 });
+
+test('raw skill recipes use a runnable default launcher and include self-bootstrap guidance',()=>{
+  for(const host of ['codex','claude','antigravity']){
+    const raw=readFileSync(resolve(import.meta.dir,'../skills',host,'SKILL.md'),'utf8');
+    expect(raw).not.toContain('{{CAP}}');
+    expect(raw).toContain('~/.capsule/bin/cap');
+    expect(raw).toContain('npm install -g agent-capsule');
+  }
+});

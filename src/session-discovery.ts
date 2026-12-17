@@ -3,6 +3,7 @@ import {existsSync,realpathSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {worktreeRoots} from './worktree-roots.ts';
+import {singleLine} from './display-text.ts';
 import {progressTick} from './progress.ts';
 import {assertStamp,SessionChangedError,stamp,type SourceStamp} from './session-io.ts';
 import {getHarnessAdapter} from './harnesses/registry.ts';
@@ -201,5 +202,5 @@ export function sessionList(rows:DiscoveredSession[]):string {
     '['+(i+1)+'] '+row.harness+' '+(row.version??'unknown version')+'  '+age(row.updatedAtMs??row.completedAtMs)+'  '+row.id,
     '   '+(row.skipped?'skipped ('+row.skipped+')':'ready')+'  '+'['+row.association+': '+row.workspace+']',
     '   '+(row.title??row.firstMessage??'—')+(row.lastMessage&&row.lastMessage!==row.firstMessage?' → '+row.lastMessage:''),
-  ].map(line=>line.replace(/[\p{Cc}\p{Cf}]/gu,' ')).join('\n')).join('\n');
+  ].map(singleLine).join('\n')).join('\n');
 }

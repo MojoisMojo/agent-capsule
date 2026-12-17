@@ -11,11 +11,17 @@ interface TransferOptions {
   denyTerms?:string[];
 }
 
+export function transferRef(image:string,endpoint:string,ref?:string){
+  if(ref!==undefined)return ref;
+  if(!/^[a-f0-9]{64}$/.test(image))return image;
+  return /^https?:\/\//.test(endpoint)?'latest':undefined;
+}
+
 // CLI and chat both resolve relative local paths in their calling workspace.
 export async function transferImage(store:Store,direction:'push'|'pull',image:string,endpoint:string,options:TransferOptions){
   const push=direction==='push';
   const {expected}=options;
-  const ref=options.ref??(/^[a-f0-9]{64}$/.test(image)?undefined:image);
+  const ref=transferRef(image,endpoint,options.ref);
   if(/^https?:\/\//.test(endpoint)){
     const name=ref??'latest';
     assertDistributionRef(name);

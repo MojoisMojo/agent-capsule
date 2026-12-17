@@ -38,7 +38,7 @@ function readerFingerprint(harness: string): string {
     'session-cache.ts','harnesses/catalog.ts','harnesses/registry.ts','harnesses/'+harness+'/adapter.ts','harnesses/worker-spool.ts','harness-compatibility.ts','image.ts','adapter.ts','restore-history.ts','pi-linear-spool.ts','pi-view.ts','paths.ts','pem-markers.ts','stream-sanitizer.ts','codex-rollout.ts','desktop-text.ts','worktree-roots.ts','tool-provenance.ts','tool-dialects-catalog.ts',
   ].map(name=>join(dirname(here),name));
   if (harness==='claude' && !here.endsWith('.js')) files.push(...['claude-checkpoint.ts','claude-transcript.ts'].map(name=>join(dirname(here),name)));
-  if (harness==='codex' && !here.endsWith('.js')) files.push(join(dirname(here),'codex-lineage.ts'));
+  if (harness==='codex' && !here.endsWith('.js')) files.push(...['codex-lineage.ts','codex-io.ts','zstd-frames.ts'].map(name=>join(dirname(here),name)));
   if (harness === 'pi' || harness === 'dsh') {
     files.push(fileURLToPath(new URL('capture-worker.js',dist)),fileURLToPath(new URL('projection-'+harness+'.js',dist)));
   }

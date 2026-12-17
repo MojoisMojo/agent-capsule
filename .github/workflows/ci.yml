@@ -46,7 +46,7 @@ jobs:
           AGENT_GO_TEST_TMP: ${{ runner.temp }}
         run: |
           bun test test/core.test.ts test/cli-workflow.test.ts test/launch-entry.test.ts \
-            test/readme.test.ts test/session-format-smoke.test.ts
+            test/readme.test.ts test/skill-refresh.test.ts test/session-format-smoke.test.ts
 
       - name: Run native regressions in the macOS sandbox
         if: inputs.native

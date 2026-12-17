@@ -165,16 +165,22 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
       throw new Error('Choose a session number or ID to capture a different conversation.');
     return host.capture(state=>withHostCapture(state,(descriptor,verify)=>run({descriptor,session:host.session,workspace:cwd},verify)));
   };
+  const withCompanionHint=async(reply:string)=>{
+    if(selections.companionHintShown)return reply;
+    selections.companionHintShown=true;
+    const tip=await hostRequest('onboardingHint',[]);
+    return tip?reply+'\n\n'+tip:reply;
+  };
   switch(action){
     case 'help':count(0);return values.all?chatHelp(harness,true):host.help;
-    case 'setup':count(0);return hostRequest('setup',[]);
-    case 'recent':count(0);return selections.recent(harness,id,hostIO.recent);
+    case 'setup':count(0);selections.companionHintShown=true;return hostRequest('setup',[]);
+    case 'recent':count(0);return withCompanionHint(await selections.recent(harness,id,hostIO.recent));
     case 'sessions':{
       count(0);
       const targets=values.all?[]:values.workspace?.map(value=>resolveWorkspace(path(value)).workspace)??[resolveWorkspace(undefined,cwd).workspace];
       const result=await hostRequest('sessions',[{targets,harness:sourceHarness,limit:values.limit,grep:values.grep,includeInternal:values['include-internal']}]);
       selections.remember(id,result.rows);
-      return result.text;
+      return withCompanionHint(result.text);
     }
     case 'images':count(0);return hostRequest('images',[root]);
     case 'status':{

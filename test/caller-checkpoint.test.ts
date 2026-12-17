@@ -22,6 +22,7 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
     for(const scenario of ['safe','write','wrong-id','unbound','unowned-artifact'] as const){
       const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'caller-agy-'))),project=join(root,'paper');
       try{
+        writeFileSync(join(root,'package.json'),'{}');
         const fixture=antigravityCallerFixture(root,project,scenario);
         if(scenario==='safe'){
           const {restored}=await fixture.run();
@@ -90,17 +91,15 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
       const text=rows(sid,command,prior).map(row=>JSON.stringify(row)+'\n').join('');
       writeFileSync(pathFor(sid),text);return text;
     }
-    // A marker in the parent must not expand the Codex caller's workspace.
-    if(host==='codex')writeFileSync(join(root,'package.json'),'{}');
+    // A marker in the parent must not expand the caller's workspace.
+    writeFileSync(join(root,'package.json'),'{}');
     const original=put(id,cmd);put(sibling,cmd);
     const ok=run();expect(ok.status,ok.stderr).toBe(0);
     const saved=JSON.parse(ok.stdout),store=new Store(join(capsule,'store'));
     expect(saved.source.session).toBe(pathFor(id));
     expect(saved.source.workspace).toBe(project);
-    if(host==='codex'){
-      const mismatch=run([...args,'--workspace',root]);
-      expect(JSON.parse(mismatch.stderr).code).toBe('CALLER_WORKSPACE');
-    }
+    const mismatch=run([...args,'--workspace',root]);
+    expect(JSON.parse(mismatch.stderr).code).toBe('CALLER_WORKSPACE');
     expect(readFileSync(pathFor(id),'utf8')).toBe(original);
     const restored=load(store,saved.image,join(root,'output'),host);
     const sealed=readFileSync(restored.session,'utf8');
@@ -173,6 +172,14 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
     }
     const calls=rows(id,direct);
     if(host==='codex'){
+      const shell=response({type:'local_shell_call',id:'local',status:'completed',action:{type:'exec',command:['touch','draft.txt']}});
+      writeFileSync(pathFor(id),[...calls.slice(0,-1),shell,calls.at(-1)].map(r=>JSON.stringify(r)+'\n').join(''));
+      expect(checkpoint).toThrow('file-changing operation');
+      for(const type of ['DynamicToolCall','CollabAgentToolCall','McpToolCall','ImageGeneration']){
+        const tool=codexRecord('event_msg',{type:'item_completed',item:{type,id:'pending'}});
+        writeFileSync(pathFor(id),[...calls.slice(0,-1),tool,calls.at(-1)].map(r=>JSON.stringify(r)+'\n').join(''));
+        expect(checkpoint).toThrow('read-only');
+      }
       calls.splice(-1,0,response({type:'custom_tool_call',name:'apply_patch',call_id:'patch',input:'recorded only'}));
     }else{
       const last=calls[calls.length-1].message as RecordValue;

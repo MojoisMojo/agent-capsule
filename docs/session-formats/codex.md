@@ -10,7 +10,7 @@
 
 ## 1. Storage layout and workspace indexing
 
-Both platforms use `${CODEX_HOME:-~/.codex}/sessions/YYYY/MM/DD/rollout-<timestamp>-<uuid>.jsonl`. A Desktop conversation can name a managed worktree as `cwd` and the primary checkout in `runtime_workspace_roots`. Capsule matches canonical paths against the project's Git worktree set. The native log is plain JSONL. Capture requires a stable, complete prefix. The app-server's paginated UI has a separate item index. Copying only its provider-facing log into a new profile can yield an empty chat window. [Desktop tests](../../test/codex-desktop.test.ts)
+Both platforms use `${CODEX_HOME:-~/.codex}/sessions/YYYY/MM/DD/rollout-<timestamp>-<uuid>.jsonl`. A Desktop conversation can name a managed worktree as `cwd` and the primary checkout in `runtime_workspace_roots`. Capsule matches canonical paths against the project's Git worktree set. Discovery and capture read plain JSONL and Zstandard archives (`.jsonl.zst` or `.jsonl.zstd`). Frozen ancestor byte offsets refer to decompressed JSONL. The original files stay in place and the receiver gets plain JSONL. Capture requires a stable, complete prefix. The app-server's paginated UI has a separate item index. Copying only its provider-facing log into a new profile can yield an empty chat window. [Desktop tests](../../test/codex-desktop.test.ts)
 
 ## 2. Envelope and event stream
 
@@ -24,9 +24,9 @@ A row has `timestamp`, `type` and `payload`. The first row must be `session_meta
 
 ## 3. Turn lifecycle and serialization
 
-`task_started`/`turn_started` opens a turn, `task_complete`/`turn_complete` or `turn_aborted` closes it. Calls must pair exactly once by `call_id`. Duplicate headers, dangling calls, inherited `history_base` and unknown explicit schema versions fail admission. A `compacted` operation needs usable replacement history or a readable summary. A provider `compaction` item with `encrypted_content` alone cannot supply that replacement. A valid self-capture can truncate a read-only caller tail to a prior completed business turn. `CODEX_THREAD_ID`, workspace and the observed caller chain establish identity. A source edit in that tail prevents truncation. [Checkpoint](../../src/caller-checkpoint.ts)
+`task_started`/`turn_started` opens a turn, `task_complete`/`turn_complete` or `turn_aborted` closes it. Function and custom tool calls must pair exactly once by `call_id`. Duplicate headers, dangling calls, inherited `history_base` and unknown explicit schema versions fail admission. A `compacted` operation needs usable replacement history or a readable summary. A provider `compaction` item with `encrypted_content` alone cannot supply that replacement. A valid self-capture can truncate a read-only caller tail to a prior completed business turn. `CODEX_THREAD_ID`, workspace and the observed caller chain establish identity. A source edit in that tail prevents truncation. [Checkpoint](../../src/caller-checkpoint.ts)
 
-For Desktop import, choose the receiving profile's `model_provider` from `config.toml`, set interactive `source:'cli'`, and rebind affected thread metadata. Paginated histories use the file-backed `legacy` mode with synthesized user/agent UI events from completed items. Keep the original provider items too. Some old shell cards have no corresponding legacy UI card even when their tool history reaches the model.
+For Desktop import, choose the receiving profile's `model_provider` from `config.toml`, set interactive `source:'cli'`, and rebind affected thread metadata. Paginated histories use the file-backed `legacy` mode with synthesized user/agent UI events from completed items. Capsule derives display events for `WebSearch`, `FileChange`, `McpToolCall`, `ImageView` and `ImageGeneration` when the original item supplies the required fields. It pairs matching events within each turn and keeps the original items. A standalone `web_search_call` supplies no display event. Codex decides which command, dynamic tool and image-view cards to display. [Display tests](../../test/codex-import-presentation.test.ts)
 
 A Desktop app-server control at `0.167.0-alpha.4.1` listed, read and resumed an imported synthetic conversation. The pagination regression compares the authored user/agent turns returned by `thread/read(includeTurns:true)` with the expected body as well as looking up its ID in `thread/list`. A sidebar preview alone would miss a lost history body. [App-server regression](../../test/regression-corpus/RC-005-codex-custom-provider-and-paginated-history/read-history.py)
 
@@ -39,6 +39,16 @@ The [ambient catalog](README.md#ambient-catalog) lists each reserved wrapper and
 Tool roster: `apply_patch`, `create_goal`, `exec`, `exec_command`, `followup_task`, `get_goal`, `js`, `js_repl`, `js_reset`, `list_agents`, `request_user_input`, `request_user_input_async`, `send_message`, `shell`, `shell_command`, `sleep`, `spawn_agent`, `tool_search`, `update_goal`, `update_plan`, `view_image`, `wait`, `wait_agent`, `web_search`, `write_stdin`.
 
 `function_call` carries `name`, `call_id` and a JSON **string** `arguments`. `custom_tool_call` carries verbatim `input` instead. Output types are `function_call_output` and `custom_tool_call_output`. For example, `exec_command` uses `cmd` and optional `workdir`, while `write_stdin` addresses a live terminal session. A terminal handle cannot transfer. The patch parser recognizes file operations and hunks in `apply_patch` input. Signatures and supported transactions are detailed in the [dialect spec](../BUILTIN-TOOL-DIALECTS.md) and [patch parser](../../src/codex-patch.ts).
+
+Codex records a provider-hosted web search as a standalone `web_search_call`. Its optional action can be `search` (one query or a list), `open_page`, `find_in_page` or `other`. There is no separate tool output. Codex restores retain the original item, including inside replacement history. Other clients keep it in `source-native.jsonl` and omit it from the portable conversation. [Search and checkpoint tests](../../test/codex-checkpoint-boundary.test.ts)
+
+| Other Responses items | Compatibility |
+| --- | --- |
+| `local_shell_call` | Match its `function_call_output` by `call_id`, falling back to the legacy item ID. Commands with a source user or environment stay bound to the source. |
+| `tool_search_call` and `tool_search_output` | Match client operations by ID and execution mode. Server records can omit the ID. Returned declarations stay in the native archive and grant no tools to the receiver. |
+| `image_generation_call` and named text observations | Preserve hosted image results and notifications with an item ID in native history. Neither completes a pending function call. |
+| `compaction_trigger` and `context_compaction` | Retain provider markers. Only a rollout `compacted` row replaces effective history. |
+| `input_audio` | Preserve the audio URL or file reference. Foreign receivers report media requiring native reloading. |
 
 For recognized `exec`/`js_repl` wrappers, extract the recorded `tools.exec_command` invocation and parse its `chunk_id`, wall time, exit status and `output` frames. Fold supported output into a paired historical tool result. Arbitrary JavaScript, subagent actions and external MCP calls have source-specific meaning. Retain provenance instead of executing the snippet or rendering the script as assistant text. [Wrapper grammar](../../src/codex-shell-trace.ts)
 

@@ -4,9 +4,64 @@ import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {codexFromView,codexId,codexRecord} from '../src/codex-rollout.ts';
+import {codexReceiverRows} from '../src/codex-receiver.ts';
 import {save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import type {RecordValue} from '../src/types.ts';
+
+test('paginated Codex imports show each completed WebSearch once and keep native history',()=>{
+  const event=(payload:RecordValue)=>codexRecord('event_msg',payload);
+  const action={type:'search',query:'example topic'};
+  const results=[{type:'url',url:'https://example.org'}];
+  const item=(id:string)=>event({type:'item_completed',item:{type:'WebSearch',id,query:action.query,action,results}});
+  const end=(call_id:string)=>event({type:'web_search_end',call_id,query:action.query,action,results});
+  const history=[event({type:'task_started'}),codexRecord('response_item',{type:'web_search_call',status:'completed',action}),
+    item('one'),end('two'),item('two'),item('three'),end('three'),
+    event({type:'item_completed',item:{type:'WebSearch',id:'bad',query:'bad',action:{type:'unknown'}}}),
+    event({type:'task_complete'})];
+  const restore=(history_mode:string)=>{
+    const header=codexRecord('session_meta',{history_mode});
+    return [...codexReceiverRows([header,...history],join(import.meta.dir,'fixture-home'),[])].slice(1);
+  };
+  const restored=restore('paginated');
+  const isEnd=(row:RecordValue)=>(row.payload as RecordValue).type==='web_search_end';
+  expect(restored.filter(isEnd)).toEqual([end('one'),end('two'),end('three')]);
+  expect(restored.filter(row=>!isEnd(row))).toEqual(history.filter(row=>!isEnd(row)));
+  expect(restore('legacy')).toEqual(history);
+});
+
+test('paginated Codex imports restore completed tool displays without extra model calls',()=>{
+  const event=(payload:RecordValue)=>codexRecord('event_msg',payload);
+  const item=(value:RecordValue)=>event({type:'item_completed',turn_id:'turn',item:value});
+  const changes={'draft.txt':{type:'add',content:'fixture'}};
+  const duration={secs:0,nanos:5000};
+  const result={content:[{type:'text',text:'fixture result'}],isError:false};
+  const mcp={type:'McpToolCall',tool:'read',server:'fixture',arguments:{},duration};
+  const source=[codexRecord('session_meta',{history_mode:'paginated'}),event({type:'task_started',turn_id:'turn'}),
+    item({type:'CommandExecution',id:'command',command:['pwd'],status:'completed',exit_code:0,duration}),
+    item({type:'DynamicToolCall',id:'dynamic',tool:'fixture',arguments:{},status:'completed',success:true,duration}),
+    item({type:'FileChange',id:'patch',changes,status:'failed',stdout:'',stderr:'declined'}),
+    item({...mcp,id:'lookup',status:'completed',result}),item({...mcp,id:'error',status:'failed',error:{message:'unavailable'}}),
+    item({type:'ImageGeneration',id:'image',status:'completed',result:'AA=='}),
+    item({type:'ImageView',id:'view',path:'fixture.png'}),
+    item({type:'FileChange',id:'unfinished',changes}),item({...mcp,id:'pending',status:'inProgress'}),
+    item({type:'FileChange',id:'unknown',changes:{file:{type:'other'}},status:'completed'}),
+    item({...mcp,id:'missing',status:'completed',result:{}}),
+    event({type:'task_complete',turn_id:'turn'})];
+  const restored=[...codexReceiverRows(source,join(import.meta.dir,'fixture-home'),[])].slice(1);
+  const extra=restored.filter(r=>!source.includes(r));
+  expect(extra).toEqual([
+    event({type:'patch_apply_end',call_id:'patch',turn_id:'turn',changes,status:'failed',stdout:'',stderr:'declined',success:false}),
+    event({type:'mcp_tool_call_end',call_id:'lookup',turn_id:'turn',invocation:{server:'fixture',tool:'read',arguments:{}},duration,result:{Ok:result}}),
+    event({type:'mcp_tool_call_end',call_id:'error',turn_id:'turn',invocation:{server:'fixture',tool:'read',arguments:{}},duration,result:{Err:'unavailable'}}),
+    event({type:'image_generation_end',call_id:'image',status:'completed',result:'AA=='}),
+    event({type:'view_image_tool_call',call_id:'view',path:'fixture.png'}),
+  ]);
+  expect(restored.filter(row=>source.includes(row))).toEqual(source.slice(1));
+  const lookup=event({...extra[1].payload as RecordValue,invocation:{tool:'read',server:'fixture',arguments:{}}});
+  const mixed=[...source.slice(0,-1),extra[0],lookup,...extra.slice(2),source.at(-1)!];
+  expect([...codexReceiverRows(mixed,join(import.meta.dir,'fixture-home'),[])].slice(1)).toEqual(restored);
+});
 
 test('Codex imports keep provider reasoning while publishing readable thinking to native history',()=>{
   const opaque={type:'reasoning',id:'rs_fixture',summary:[],encrypted_content:'opaque-fixture'};

@@ -12,22 +12,28 @@ type Entry = {path:string; text:string; mode:number};
 type Previous = {text:string; mode:number};
 const digest=(text:string)=>createHash('sha256').update(text).digest('hex');
 
-function previous(path:string):Previous|undefined {
+function previous(path:string,refresh=false):Previous|undefined {
   const stat=lstatSync(path,{throwIfNoEntry:false});
   if(!stat)return;
-  if(!stat.isFile() || stat.size>1024*1024)throw new Error('Existing setup file needs attention: '+path);
+  if(!stat.isFile() || stat.size>1024*1024){
+    if(refresh)return;
+    throw new Error('Existing setup file needs attention: '+path);
+  }
   return {text:readFileSync(path,'utf8'),mode:stat.mode & 0o777};
 }
 
 // Respect a user-selected host root. From that root every directory this
 // installer manages must be a real directory, including pre-existing ones.
-function target(root:string,folders:string[],name:string):string {
-  mkdirSync(root,{recursive:true,mode:0o700});
+function target(root:string,folders:string[],name:string,refresh:boolean){
+  if(!refresh)mkdirSync(root,{recursive:true,mode:0o700});
   let path=root;
   for(const folder of folders){
     path=join(path,folder);
-    mkdirSync(path,{recursive:true,mode:0o700});
-    if(!lstatSync(path).isDirectory())throw new Error('Setup directory is a symlink or file: '+path);
+    if(!refresh)mkdirSync(path,{recursive:true,mode:0o700});
+    if(!lstatSync(path,{throwIfNoEntry:false})?.isDirectory()){
+      if(refresh)return;
+      throw new Error('Setup directory is a symlink or file: '+path);
+    }
   }
   return join(path,name);
 }
@@ -41,40 +47,57 @@ function publish(entry:Entry,replace:boolean):void {
   }finally{rmSync(temp,{force:true});}
 }
 
-export function setupCapsuleSkills(files:readonly SkillFile[]){
+export function setupCapsuleSkills(files:readonly SkillFile[],mode:'install'|'refresh'='install'){
+  const refresh=mode==='refresh';
   const root=capsuleHome();
-  const command=target(root,['bin'],'cap');
+  const command=join(root,'bin','cap');
+  const installed:string[]=[],existing:string[]=[];
+  const result={command,installed,existing};
+  const index=join(root,'skill-install.sqlite');
+  const stat=lstatSync(index,{throwIfNoEntry:false});
+  if(refresh && !stat?.isFile())return result;
+  if(stat && !stat.isFile())throw new Error('Unexpected Capsule setup index: '+index);
+  if(!target(root,['bin'],'cap',refresh))return result;
   const cli=fileURLToPath(new URL('../lib/cli.js',import.meta.url));
   accessSync(cli,constants.X_OK);
   // DSH Desktop launches its host as Electron in Node mode. Its installed
   // engine also works from Codex/Claude shells with a minimal PATH.
   const nodeMode=process.versions.electron?'export ELECTRON_RUN_AS_NODE=1\n':'';
-  const launcher='#!/bin/sh\n'+nodeMode+'exec '+shellWord(process.execPath)+' '+shellWord(cli)+' "$@"\n';
-  const entries:Entry[]=[
-    {path:command,text:launcher,mode:0o700},
-  ];
+  const invocation=' '+shellWord(cli)+' "$@"\n';
+  const launcher='#!/bin/sh\n'+nodeMode+'exec '+shellWord(process.execPath)+invocation;
+  const entries:Entry[]=refresh?[]:[{path:command,text:launcher,mode:0o700}];
   for(const {root,parts,text} of files){
     const name=parts.at(-1);
     if(!name)throw new Error('Missing skill file name');
-    entries.push({path:target(root,parts.slice(0,-1),name),text,mode:0o600});
+    const path=target(root,parts.slice(0,-1),name,refresh);
+    if(path)entries.push({path,text,mode:0o600});
   }
-  const index=join(root,'skill-install.sqlite');
-  const stat=lstatSync(index,{throwIfNoEntry:false});
-  if(stat && !stat.isFile())throw new Error('Unexpected Capsule setup index: '+index);
   const db=new DatabaseSync(index);
-  const installed:string[]=[],existing:string[]=[];
   const changed:{entry:Entry;old?:Previous}[]=[];
   try{
     // SQLite releases the installation lock if a desktop process exits. Each
     // file appears atomically, and a retry recognizes exact installed bytes.
-    db.exec('PRAGMA busy_timeout=10000; BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, hash TEXT NOT NULL)');
+    db.exec('PRAGMA busy_timeout=10000; BEGIN IMMEDIATE');
+    if(!refresh)db.exec('CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, hash TEXT NOT NULL)');
     const owned=db.prepare('SELECT hash FROM files WHERE path=?');
+    // Multiple checkouts and plugin installations can share this home. Only
+    // the CLI already selected by setup may refresh its recipes. Keep the
+    // original runtime binding even when the build runs under another runtime.
+    if(refresh){
+      const current=previous(command,true);
+      if(!current?.text.endsWith(invocation) || owned.get(command)?.hash!==digest(current.text))return result;
+    }
     const claim=db.prepare('INSERT OR REPLACE INTO files(path,hash) VALUES (?,?)');
-    const plan=entries.map(entry=>{
-      const old=previous(entry.path);
-      if(old && old.text!==entry.text && owned.get(entry.path)?.hash!==digest(old.text))
+    const plan=entries.flatMap(entry=>{
+      const hash=owned.get(entry.path)?.hash;
+      if(refresh && !hash)return [];
+      const old=previous(entry.path,refresh);
+      if(refresh && (!old || old.text===entry.text))return [];
+      if(old && old.text!==entry.text && hash!==digest(old.text)){
+        if(refresh)return [];
         throw new Error('Capsule setup found an independently edited file: '+entry.path);
-      return {entry,old};
+      }
+      return [{entry,old}];
     });
     for(const item of plan){
       const {entry,old}=item;
@@ -89,7 +112,7 @@ export function setupCapsuleSkills(files:readonly SkillFile[]){
       claim.run(entry.path,digest(entry.text));
     }
     db.exec('COMMIT');
-    return {command,installed,existing};
+    return result;
   }catch(error){
     for(const {entry,old} of changed.reverse()){
       if(previous(entry.path)?.text!==entry.text)continue;

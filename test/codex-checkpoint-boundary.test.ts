@@ -27,6 +27,57 @@ function source(items:RecordValue[],header:RecordValue={}){
     discover:()=>inspectNativeLog('codex',file,root,new Set([root]),true)};
 }
 
+test('Codex web_search_call survives discovery and capture without a separate output',async()=>{
+  const search={type:'web_search_call',status:'completed',action:{type:'search',query:'fixture topic'}};
+  const page={type:'web_search_call',id:'ws_page',action:{type:'open_page',url:'https://example.org'},
+    internal_chat_message_metadata_passthrough:{turn_id:'fixture',create_time:1}};
+  const fixture=source([event('task_started'),response(text('Look it up')),response(search),call,response(page),output,event('task_complete')]);
+  const captured=fixture.capture();
+  expect([...rowsFromFile(captured.nativePath)]).toEqual(fixture.rows);
+  expect([...rowsFromFile(captured.messagesPath)].map(row=>row.role)).toEqual(['user','assistant','toolResult']);
+  const discovered=await fixture.discover();
+  expect(discovered).toMatchObject({firstMessage:'Look it up',completedAtMs:expect.any(Number)});
+  expect(discovered?.skipped).toBeUndefined();
+  const trailing=source([event('task_started'),event('task_complete'),response(search)]);
+  expect((await trailing.discover())?.skipped).toBeDefined();
+  expect(source([call,response(search)]).capture).toThrow('CODEX_UNFLUSHED_TURN');
+});
+
+test('Codex validates hosted search records in covered history and replacement items',async()=>{
+  const search={type:'web_search_call',action:{type:'search',queries:['one','two']}};
+  const fixture=source([event('task_started'),response(search),checkpoint({replacement_history:[
+    text('Current checkpoint'),{type:'web_search_call',action:{type:'find_in_page',pattern:'fixture'}},
+    {type:'web_search_call',encrypted_content:'opaque'},{type:'web_search_call',action:{type:'other'}},
+  ]}),event('task_complete')]);
+  const captured=fixture.capture();
+  expect([...rowsFromFile(captured.nativePath)]).toEqual(fixture.rows);
+  expect([...rowsFromFile(captured.messagesPath)].map(row=>row.content[0].text)).toEqual(['Current checkpoint']);
+  for(const fields of [{id:4},{status:false},{call_id:'unexpected'},{output:'hidden'},{replacement_history:[]},
+    {action:'search'},{action:{type:'search',queries:[5]}},{action:{type:'open_page',url:3}},
+    {action:{type:'find_in_page',pattern:{}}},{action:{type:'other',arguments:'hidden'}},
+    {action:{type:'unknown_call'}},{internal_chat_message_metadata_passthrough:{message:'hidden'}}] as RecordValue[]){
+    const invalid={...search,...fields};
+    expect(source([response(invalid),checkpoint()]).capture).toThrow('CODEX_INVALID_WEB_SEARCH');
+    const replacement=source([checkpoint({replacement_history:[invalid]})]);
+    expect(replacement.capture).toThrow('CODEX_INVALID_WEB_SEARCH');
+    expect((await replacement.discover())?.skipped).toContain('CODEX_INVALID_WEB_SEARCH');
+  }
+});
+
+test('Codex legacy tool and collaboration events remain native display records',async()=>{
+  const events=['image_generation_begin','image_generation_end','dynamic_tool_call_request','dynamic_tool_call_response',
+    'patch_apply_updated','collab_agent_spawn_begin','collab_agent_spawn_end','collab_agent_interaction_begin',
+    'collab_agent_interaction_end','collab_waiting_begin','collab_waiting_end','collab_close_begin','collab_close_end',
+    'collab_resume_begin','collab_resume_end','sub_agent_activity'];
+  const history=events.map(type=>codexRecord('event_msg',{type,call_id:'fixture'}));
+  const fixture=source([event('task_started'),response(text('Question')),...history,event('task_complete')]);
+  const data=fixture.capture();
+  expect([...rowsFromFile(data.nativePath)]).toEqual(fixture.rows);
+  expect([...rowsFromFile(data.messagesPath)]).toHaveLength(1);
+  expect((await fixture.discover())?.completedAtMs).toBeGreaterThan(0);
+  expect(source([event('unknown_tool_call_end')]).capture).toThrow('CODEX_UNSUPPORTED_EVENT');
+});
+
 test('newest complete checkpoint covers historical duplicate outputs in capture and discovery',async()=>{
   const fixture=source([event('task_started'),response(text('Historical 中文')),call,output,output,
     checkpoint(),response(text('Current suffix')),event('task_complete')]);
@@ -60,7 +111,7 @@ test('covered history still validates tool arguments and message structure',asyn
   }
 });
 
-test('only covered native named observations may omit a paired call id',async()=>{
+test('named observations without a paired call id require an identity in current history',async()=>{
   const observation={type:'function_call_output',id:'observation_fixture',name:'notifications',namespace:'fixture',output:'Historical context',
     internal_chat_message_metadata_passthrough:{turn_id:'earlier_turn',create_time:1}};
   const covered=source([event('task_started'),response(observation),checkpoint(),event('task_complete')]);
@@ -72,9 +123,62 @@ test('only covered native named observations may omit a paired call id',async()=
   }
   for(const items of [[checkpoint(),response(observation)],[checkpoint({replacement_history:[observation]})]]){
     const current=source(items);
-    expect(current.capture).toThrow('CODEX_INVALID_FIELD call_id');
-    expect((await current.discover())?.skipped).toContain('CODEX_INVALID_FIELD call_id');
+    const data=current.capture();
+    expect([...rowsFromFile(data.nativePath)]).toEqual(current.rows);
+    expect(readFileSync(data.messagesPath,'utf8')).not.toContain('Historical context');
   }
+  const missing=source([response({...observation,id:null})]);
+  expect(missing.capture).toThrow('CODEX_INVALID_FIELD call_id');
+  expect((await missing.discover())?.skipped).toContain('CODEX_INVALID_FIELD call_id');
+});
+
+test('hosted images, audio and compaction markers retain native history without resetting messages',async()=>{
+  const audio={type:'input_audio',file_id:'fixture_audio'};
+  const fixture=source([event('task_started'),response(text('First question')),
+    response({type:'image_generation_call',id:'img',status:'completed',result:'AA==',revised_prompt:'fixture'}),
+    response({type:'compaction_trigger'}),response({type:'context_compaction',encrypted_content:'opaque'}),
+    response({type:'message',role:'user',content:[audio]}),event('task_complete')]);
+  const data=fixture.capture();
+  expect([...rowsFromFile(data.nativePath)]).toEqual(fixture.rows);
+  expect([...rowsFromFile(data.messagesPath)].map(row=>row.content[0])).toEqual([{type:'text',text:'First question'},audio]);
+  expect((await fixture.discover())?.completedAtMs).toBeGreaterThan(0);
+  for(const item of [{type:'image_generation_call',status:'completed',result:5},{type:'compaction_trigger',replacement_history:[]},
+    {type:'context_compaction',output:'bad'},{type:'message',role:'user',content:[{...audio,audio_url:'ambiguous'}]}] as RecordValue[])
+    expect(source([checkpoint({replacement_history:[item]})]).capture).toThrow();
+});
+
+test('Codex tool search handles client pairs and server records without registering discovered tools',async()=>{
+  const lookup={type:'tool_search_call',call_id:'lookup',execution:'client',arguments:{query:'fixture'}};
+  const found={type:'tool_search_output',call_id:'lookup',execution:'client',status:'completed',
+    tools:[{type:'function',name:'fixture_lookup',parameters:{type:'object'}}]};
+  const fixture=source([event('task_started'),response(text('Discover')),response(lookup),response(found),
+    response({...lookup,execution:'server',call_id:null}),response({...found,execution:'server',call_id:null}),event('task_complete')]);
+  const data=fixture.capture();
+  expect([...rowsFromFile(data.nativePath)]).toEqual(fixture.rows);
+  expect([...rowsFromFile(data.messagesPath)].map(row=>row.role)).toEqual(['user']);
+  expect(readFileSync(data.headerPath,'utf8')).not.toContain('fixture_lookup');
+  expect((await fixture.discover())?.completedAtMs).toBeGreaterThan(0);
+  for(const items of [[lookup],[found],[lookup,lookup,found],[lookup,{...found,execution:'server'}],
+    [lookup,{...found,tools:[{type:'function_call',arguments:'{}'}]}],[lookup,{...found,output:'hidden'}],
+    [{...lookup,call_id:null}],[lookup,{type:'function_call_output',call_id:'lookup',output:'wrong'}],
+    [{type:'function_call',name:'tool_search',call_id:'lookup',arguments:'{}'},found]])
+    expect(source(items.map(response)).capture).toThrow();
+});
+
+test('local shell uses its call ID or legacy ID and requires a real result',async()=>{
+  const shell={type:'local_shell_call',status:'completed',id:'legacy',call_id:null,
+    action:{type:'exec',command:['pwd'],working_directory:'work',timeout_ms:500,user:null,env:null}};
+  const result={type:'function_call_output',call_id:'legacy',output:'fixture result'};
+  const fixture=source([event('task_started'),response(shell),response(result),event('task_complete')]);
+  const data=fixture.capture();
+  expect([...rowsFromFile(data.nativePath)]).toEqual(fixture.rows);
+  const messages=[...rowsFromFile(data.messagesPath)];
+  expect(messages[0].content[0]).toMatchObject({type:'toolCall',name:'shell',id:'legacy',arguments:{command:['pwd'],workdir:'work'}});
+  expect(messages[1]).toMatchObject({role:'toolResult',toolCallId:'legacy'});
+  expect((await fixture.discover())?.completedAtMs).toBeGreaterThan(0);
+  expect(source([response({...shell,call_id:'new'}),response(result)]).capture).toThrow('CODEX_UNPAIRED_OUTPUT');
+  expect(source([response(shell)]).capture).toThrow('CODEX_UNFLUSHED_TURN');
+  expect(source([response({...shell,action:{type:'exec',command:[5]}}),checkpoint()]).capture).toThrow();
 });
 
 test('newest incomplete checkpoint cannot fall back to an older complete checkpoint',async()=>{
