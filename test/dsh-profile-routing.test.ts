@@ -4,6 +4,7 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,r
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {dshImportWriterPath,dshLiveProfiles,dshReceiptPath,importReceipt,selectDshProfile,submitDshImport,watchDshImports,type DshProfile} from '../src/dsh-inbox.ts';
+import {doctorText} from '../src/cli-render.ts';
 import {dshIntegration} from '../src/harnesses/dsh/integration.ts';
 
 const cleanup:(()=>void)[]=[];
@@ -272,6 +273,67 @@ test('conflicting setup profiles fail before changing an initialized Desktop',()
   expect(readFileSync(manifest,'utf8')).toBe(original);
   expect(readdirSync(f.home,{recursive:true})).toEqual(files);
   expect(readdirSync(f.env.HOME)).toEqual([]);
+});
+
+function pluginFixture(f:ReturnType<typeof cliFixture>,profileName:DshProfile,source:string){
+  const profile=join(f.home,'profiles',profileName),plugin=join(profile,'node_modules','agent-capsule');
+  mkdirSync(join(plugin,'lib'),{recursive:true});
+  writeFileSync(join(profile,'package.json'),JSON.stringify({dsh:{profile:{bundles:['agent-capsule']}}}));
+  writeFileSync(join(plugin,'package.json'),JSON.stringify({name:'agent-capsule',version:'1.0.1',dsh:{bundle:{patch:'patch.yml'}}}));
+  writeFileSync(join(plugin,'patch.yml'),'[]\n');
+  const entry=join(plugin,'lib','dsh.js');
+  writeFileSync(entry,source);
+  return entry;
+}
+function dshVersion(f:ReturnType<typeof cliFixture>,version:string){
+  writeFileSync(join(f.bin,'dsh'),`#!${f.node}
+if(process.argv[2]!=='--version')throw new Error('Unexpected DSH command');
+console.log(${JSON.stringify(version)});
+`,{mode:0o755});
+}
+const legacyEntry="import { canonicalHeader as header } from '@deepseek-ai/dsh-session';\n";
+
+test('doctor rejects a registered Web plugin importing the removed DSH session export',()=>{
+  const f=cliFixture();
+  dshVersion(f,'0.3.0-rc.3');
+  const entry=pluginFixture(f,'web',legacyEntry);
+  const report=f.json('doctor');
+  expect(report.store.valid).toBe(true);
+  expect(report.integrations).toMatchObject({dshProfile:'web',dshWebPlugin:false,dshPlugin:false});
+  expect(report.integrations.dshIssues.web).toContain('canonicalHeader');
+  const display=doctorText(report,{columns:100});
+  expect(display).toContain('DSH Web');
+  expect(display).toContain('canonicalHeader');
+  expect(display).not.toContain('→ cap setup');
+  const setup=f.json('setup','--dsh-profile','web');
+  expect(setup.dshWeb.status).toBe('skipped');
+  expect(setup.dshWeb.reason).toBe(report.integrations.dshIssues.web);
+  expect(readFileSync(entry,'utf8')).toBe(legacyEntry);
+  writeFileSync(entry,'');
+  expect(f.json('doctor').integrations.dshWebPlugin).toBe(false);
+});
+
+test('DSH compatibility follows the installed import and the matching runtime, independently per profile',()=>{
+  const f=cliFixture();
+  const entry=pluginFixture(f,'web',legacyEntry);
+  dshVersion(f,'0.2.1-rc.4');
+  expect(f.json('doctor').integrations.dshWebPlugin).toBe(true);
+  pluginFixture(f,'desktop',legacyEntry);
+  dshVersion(f,'0.3.0');
+  writeFileSync(entry,`// canonicalHeader was moved
+import { SessionLogOffset as canonicalHeader } from '@deepseek-ai/dsh-session';
+throw new Error('Doctor must never evaluate plugin code');
+`);
+  const {integrations}=f.json('doctor');
+  expect(integrations.dshWebPlugin).toBe(true);
+  expect(integrations.dshIssues.web).toBeUndefined();
+  expect(integrations.dshIssues.desktop).toContain('Cannot verify');
+  expect(integrations.dshDesktopPlugin).toBe(false);
+  registerBundledCli(f);
+  dshVersion(f,'0.3.0');
+  const bundled=f.json('doctor').integrations;
+  expect(bundled.dshIssues.desktop).toContain('canonicalHeader');
+  expect(bundled.dshWebPlugin).toBe(true);
 });
 
 test('doctor ignores an offline Capsule inbox but recognizes other DSH state',()=>{

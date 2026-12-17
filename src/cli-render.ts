@@ -39,6 +39,7 @@ export function storeText(report:ReturnType<Store['fsck']> & {path?:string},view
 export function doctorText(report:ReturnType<typeof doctor>,view:Display){
   const t=theme(view.color);
   const {runtime,platform,codecs,integrations,store,sandbox}=report;
+  const dshIssue=integrations.dshIssues?.[integrations.dshProfile];
   let ready=0,missing=0;
   const clients=report.harnesses.map(item=>{
     const {name,installed,compatibility,version}=item;
@@ -47,7 +48,8 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
       if(configured)ready++;
       else missing++;
     }
-    const state=installed?(configured?'✓ installed':'! needs setup'):'· not detected';
+    const state=name==='dsh' && dshIssue?'! check plugin':
+      installed?(configured?'✓ installed':'! needs setup'):'· not detected';
     return [harnessCatalog[name].displayName+(name==='dsh'?' ('+integrations.dshProfile+')':''),displayText(version??'—'),compatibility,state];
   });
   const tools=Object.entries(sandbox.tools).map(([name,path])=>name+(path?' found':' missing'));
@@ -61,12 +63,14 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
     {label:'INTEGRATION',style:value=>value.startsWith('·')?t.dim(value):t.status(value)},
   ],clients,view),
     '',...wrap(`${ready} configured · ${missing} need${missing===1?'s':''} setup · ${clients.length-ready-missing} not detected`,view.columns??80)];
-  if(missing){
+  if(missing>(dshIssue?1:0)){
     lines.push(t.status('→ cap setup'));
     const needs=(id:'dsh'|'pi')=>report.harnesses.some(item=>item.name===id&&item.installed&&!(id==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[id].healthField]));
-    if(needs('dsh'))lines.push(t.status('→ For DeepSeek Harness Desktop, quit Desktop once and run "cap setup --dsh-desktop" (or add agent-capsule via Plugins → Add Plugin); for Web, run "cap setup --dsh-profile web".'));
+    if(!dshIssue && needs('dsh'))lines.push(t.status('→ For DeepSeek Harness Desktop, quit Desktop once and run "cap setup --dsh-desktop" (or add agent-capsule via Plugins → Add Plugin); for Web, run "cap setup --dsh-profile web".'));
     if(needs('pi'))lines.push(t.status('→ For Pi, run "cap setup --pi" (or "pi install npm:agent-capsule").'));
   }
+  for(const [profile,reason] of Object.entries(integrations.dshIssues??{}))
+    lines.push(...wrap('DSH '+(profile==='web'?'Web':'Desktop')+' — '+reason,view.columns??80));
   lines.push('',storeText(store,view),'',t.heading('Sandbox'),
     ...details([
       ['Runtime',sandbox.runtimeInstalled?'installed':'not installed'],
