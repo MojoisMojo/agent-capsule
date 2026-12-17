@@ -1,8 +1,6 @@
 name: Publish Capsule to npm
-run-name: Publish ${{ inputs.release_tag || github.ref_name }} to npm (${{ inputs.channel || 'next' }})
+run-name: Publish ${{ inputs.release_tag || github.ref_name }} to npm (${{ inputs.channel }})
 on:
-  push:
-    branches: [dev]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -18,28 +16,16 @@ on:
 permissions:
   contents: read
 env:
-  CHANNEL: ${{ github.event_name == 'push' && 'next' || inputs.channel }}
+  CHANNEL: ${{ inputs.channel }}
 concurrency:
   group: publish-refs/tags/${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
-  preview:
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/dev' && !github.event.deleted &&
-      github.repository == 'agentcapsule/agent-capsule' && github.event.repository.private == false
-    permissions:
-      contents: write
-    uses: ./.github/workflows/release.yml
-
   review:
-    needs: preview
-    # Manual publishing skips preview. A superseded push has no release tag.
-    if: >-
-      !cancelled() && github.repository == 'agentcapsule/agent-capsule' && github.event.repository.private == false &&
-      (github.event_name == 'workflow_dispatch' || (needs.preview.result == 'success' && needs.preview.outputs.tag != ''))
+    if: github.repository == 'agentcapsule/agent-capsule' && github.event.repository.private == false
     env:
-      RELEASE_TAG: ${{ needs.preview.outputs.tag || inputs.release_tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     runs-on: ubuntu-latest
     outputs:
       sha256: ${{ steps.archive.outputs.sha256 }}
@@ -60,11 +46,7 @@ jobs:
             exit 1
           fi
           ref="refs/tags/$RELEASE_TAG"
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            test "$GITHUB_REF" = refs/heads/dev
-            test "$CHANNEL" = next
-            [[ "$package_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-dev\.[1-9][0-9]*$ ]]
-          elif [[ "$GITHUB_REF" != refs/heads/main && "$GITHUB_REF" != "$ref" ]]; then
+          if [[ "$GITHUB_REF" != refs/heads/main && "$GITHUB_REF" != "$ref" ]]; then
             echo "::error::Run on main or on the matching release tag."
             exit 1
           fi
@@ -102,9 +84,6 @@ jobs:
         run: |
           release=$(gh release view "$RELEASE_TAG" --json tagName,isDraft,isPrerelease)
           jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false' <<< "$release" >/dev/null
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            jq -e '.isPrerelease == true' <<< "$release" >/dev/null
-          fi
           if [[ "$RELEASE_TAG" == *-* ]] || jq -e '.isPrerelease' <<< "$release" >/dev/null; then
             if [[ "$CHANNEL" == latest ]]; then
               echo "::error::Prereleases must use next."
@@ -134,9 +113,6 @@ jobs:
     env:
       RELEASE_TAG: ${{ needs.review.outputs.tag }}
       VERSION: ${{ needs.review.outputs.version }}
-    outputs:
-      preview: ${{ steps.npm.outputs.preview }}
-      stable: ${{ steps.npm.outputs.stable }}
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -159,52 +135,4 @@ jobs:
         id: npm
         shell: bash
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            stable=$(npm view agent-capsule dist-tags.latest --prefer-online)
-            [[ "$stable" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-            target="${stable%.*}.$((${stable##*.} + 1))"
-            if [[ "$VERSION" != "$target-dev."* ]]; then
-              echo "::error::The stable release changed. Rerun the full workflow for the new preview series."
-              exit 1
-            fi
-            echo "stable=$stable" >> "$GITHUB_OUTPUT"
-            # An environment approval or a rerun can outlive the dev commit.
-            head=$(git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/dev | cut -f1)
-            if [[ "$head" != "$GITHUB_SHA" ]]; then
-              echo "Skipping npm preview because dev advanced." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-          fi
           npm publish "./agent-capsule-${VERSION}.tgz" --ignore-scripts --provenance --access public --tag "$CHANNEL"
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            echo "preview=${VERSION}" >> "$GITHUB_OUTPUT"
-          fi
-
-  verify-preview:
-    needs: publish
-    if: needs.publish.outputs.preview != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions: {}
-    steps:
-      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
-        with:
-          node-version: '24'
-      - name: Check next and default installs from the registry
-        env:
-          PREVIEW: ${{ needs.publish.outputs.preview }}
-          STABLE: ${{ needs.publish.outputs.stable }}
-        shell: bash
-        run: |
-          for attempt in {1..12}; do
-            next=$(npm view agent-capsule dist-tags.next --prefer-online)
-            if [[ "$next" == "$PREVIEW" ]]; then break; fi
-            sleep 10
-          done
-          test "$next" = "$PREVIEW"
-          test "$(npm view agent-capsule dist-tags.latest --prefer-online)" = "$STABLE"
-          npm install --global --prefix "$RUNNER_TEMP/preview" --no-audit --no-fund agent-capsule@next
-          npm install --global --prefix "$RUNNER_TEMP/default" --no-audit --no-fund agent-capsule
-          test "$("$RUNNER_TEMP/preview/bin/cap" --version)" = "$PREVIEW"
-          test "$("$RUNNER_TEMP/default/bin/cap" --version)" = "$STABLE"
-          echo "Verified npm installs for next ($PREVIEW) and latest ($STABLE)." >> "$GITHUB_STEP_SUMMARY"

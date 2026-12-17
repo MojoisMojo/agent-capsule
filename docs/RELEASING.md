@@ -8,15 +8,7 @@
 
 The [version workflow](../.github/workflows/version.yml) updates the package, badge and both README examples in a PR. It explicitly dispatches [Check Capsule](../.github/workflows/ci.yml) because a bot-created PR can leave the usual PR workflow waiting for approval. It squash-merges only its own checked commit and passes the merge SHA to [Prepare Capsule release](../.github/workflows/release.yml). Ordinary PRs keep their existing review process.
 
-## Automatic previews from `dev`
-
-A push to `dev` in the public upstream repository starts [Publish Capsule to npm](../.github/workflows/publish.yml). It calls the [release workflow](../.github/workflows/release.yml) to build the pushed commit, scan the archive and test installation and sample recovery on Linux and macOS. It creates a GitHub pre-release at that commit and publishes the same verified archive to npm with the `next` tag.
-
-The next patch after npm `latest` sets the target. With `latest` at `1.2.2`, the first three previews are `1.2.3-dev.1`, `1.2.3-dev.2` and `1.2.3-dev.3`. Once `1.2.3` becomes stable, the next preview is `1.2.4-dev.1`. Each series continues from the highest numeric suffix published to npm. Failed attempts leave the number available. The CLI and packaged manifest carry the preview version without a version commit on `dev`.
-
-Install a preview with `npm install -g agent-capsule@next`. To return to the stable version, run `npm install -g agent-capsule@latest`. After publishing, a separate job verifies that `latest` stayed unchanged and checks `cap --version` for both the preview and default installs.
-
-Preview runs share a queue. The workflow checks the current `dev` commit before creating the pre-release and again before publishing to npm. If the branch has moved, the older run skips that step. A GitHub pre-release can therefore exist without an npm version.
+Pushing to `dev` does not create a GitHub release or publish to npm.
 
 ## Publishing an existing release
 
@@ -35,11 +27,10 @@ The [release notes](../.github/release-notes.ts) read that file from the release
 ## Repository setup
 
 - Enable **Allow GitHub Actions to create and approve pull requests** under **Settings → Actions → General** and allow squash merging under **Settings → General**. The workflow uses `GITHUB_TOKEN` and never approves a PR or bypasses branch rules. If a rule requires human review, complete it on the PR.
-- For npm publishing, configure the npm trusted publisher for GitHub Actions with repository `agentcapsule/agent-capsule`, workflow `publish.yml`, **Environment name** `npm` and permission to publish. The publish job uses this environment for OIDC. If deployment branches are restricted, allow `dev` for previews alongside the existing release refs. Required reviewers will pause each preview before npm publishing.
+- For npm publishing, configure the npm trusted publisher for GitHub Actions with repository `agentcapsule/agent-capsule`, workflow `publish.yml`, **Environment name** `npm` and permission to publish. The publish job uses this environment for OIDC. Allow `main` or the selected release tag if you restrict deployment branches or tags.
 
 ## Retry the failed stage
 
-- For a failed preview build, rerun the workflow while the commit is still at the tip of `dev`. A retry of the same commit reuses its published GitHub pre-release and verifies its tag, checksum and package again. If another commit already owns the Git tag for an unpublished npm version, the new Git tag appends `+g<commit>` to preserve the earlier release. The npm version stays the same. If only the install check after publication failed, inspect `npm view agent-capsule dist-tags` and retry the check while the same version is on `next`.
 - If the PR is still open, resolve any failed checks or outstanding reviews. A manual merge needs a manual draft run.
 - If the version is already on `main`, check for an existing draft and verify the current commit. Run **Prepare Capsule release** on `main` with the optional commit field blank. The workflow expects the version tag to be unused. Starting a new bump here would increment the version again.
 - If the GitHub release is public but npm publishing failed, check that the version is still unpublished on npm. Start a new run from `main` with the original release tag and the intended channel. Re-running a failed job keeps the original workflow revision.
