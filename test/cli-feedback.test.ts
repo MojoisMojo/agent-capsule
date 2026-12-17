@@ -75,7 +75,7 @@ test('a selected session and scope are visible before Enter publishes the image'
   expect(run.text).toContain('Capture preview');
   expect(run.text).toContain('Selected  Codex');
   expect(run.text).toContain('Review the evidence');
-  expect(run.text).toContain('Scope     full');
+  expect(run.text).toContain('Scope     used');
   expect(run.text).toContain('Image     demo');
   expect(run.text).toContain('✓ Saved demo');
   expect(run.text).toContain('→ cap load demo');

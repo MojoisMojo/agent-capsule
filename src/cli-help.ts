@@ -87,12 +87,11 @@ const libraryEnv: Row[] = [
 const sourceOption: Row = ['--harness <harness>', 'Source: ' + harnesses];
 const projectOption: Row = ['--workspace <dir>', 'Search this project instead of the current one'];
 const selection: Row = ['1|id', 'Row or ID. Default: latest ready session.'];
-const includeOption: Row = ['-I, --include <path>', 'Add a relative path (skeleton only, repeatable)'];
+const includeOption: Row = ['-I, --include <path>', 'Add a relative path (repeatable)'];
 const modeOption: Row = [
   '-w, --workspace-mode <mode>',
-  'full (default) — Filtered project files and Git',
-  'skeleton — Project instructions and skills',
-  'none — No workspace files or Git history',
+  'git (save default in repos), used (elsewhere)',
+  'none, skills (skeleton), or full',
 ];
 const scanOptions: Row[] = [
   ['--resources <dir>', 'Include resources from an external directory'],
@@ -205,6 +204,8 @@ const helpSpecs: Record<string, CommandHelp> = {
     exampleSetup: 'cap sessions',
     examples: ['cap save 1 fix-login', 'cap save notes -o notes.capsule --workspace-mode skeleton'],
     notes: [
+      'Git includes commit history, local changes and filtered untracked files. Commit authors remain part of Git history. Personal config and hooks are omitted.',
+      'Used includes skills and files referenced by tool calls. Full keeps the filtered workspace and Git metadata. None excludes workspace files and Git.',
       'Run cap plan to preview file selection. Git ignore rules and cache exclusions apply by default.',
       'Skills can travel as resources even with --workspace-mode none.',
       'Use --session with --harness instead of a row number or ID.',

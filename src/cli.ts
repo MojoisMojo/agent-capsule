@@ -48,7 +48,8 @@ import {inspectImage,diffImages} from './inspect.ts';
 import {auditShare,readDenyTerms} from './share-audit.ts';
 import {withBundle} from './bundle-view.ts';
 import {preflightExternal} from './external-services.ts';
-import type {WorkspaceMode} from './workspace-mode.ts';
+import {workspaceGit} from './tree.ts';
+import {workspaceModes,type WorkspaceMode} from './workspace-mode.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
 
@@ -222,7 +223,7 @@ try {
   const capturePolicy = {includeEphemeral: Boolean(values['include-ephemeral']), strictSymlinks: Boolean(values['strict-symlinks'])};
   const shareOptions={public:!!values.public,denyTerms:optional('deny-terms')?readDenyTerms(required('deny-terms')):undefined};
   const mode=optional('workspace-mode') as WorkspaceMode|undefined;
-  if(mode&&!['full','skeleton','none'].includes(mode))throw new CliUsageError('Invalid workspace mode');
+  if(mode&&(!workspaceModes.includes(mode)||command==='distill' && (mode==='git'||mode==='used')))throw new CliUsageError('Invalid workspace mode');
   const exclude=values.exclude as string[]|undefined;
   const include=values.include as string[]|undefined;
   const conflict=optional('on-conflict') as ConflictAction|undefined;
@@ -339,8 +340,10 @@ try {
     const ref=newRef?unusedRef(store,portableName(workspace)+'-'+stamp):
       positionalRef??optional('ref')??(command==='move'?undefined:workspaceReference(values.pick?workspace:requestedWorkspace));
     if(ref!==undefined)assertDistributionRef(ref);
+    const workspaceMode=mode??(verb==='save'?(workspaceGit(workspace)?'git':'used'):undefined);
+    if(workspaceMode==='git' && !workspaceGit(workspace))throw new CliUsageError('Git mode needs a repository. Use -w used or -w full.');
     return {
-      ...capturePolicy,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode:mode,include,exclude,newRef,
+      ...capturePolicy,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
       runtime:optional('runtime'),session:resolve(session),workspace,resources:optional('resources'),ref,
       parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
@@ -488,7 +491,7 @@ try {
           prompt:wizard,view:err},limit,recent));
       }
       const options=await capture(name,source,rows[0]);
-      const summary=wizard?await prompt(()=>customizeCapture(options,rows.length)):undefined;
+      const summary=wizard?await prompt(()=>customizeCapture(options,[options])):undefined;
       await confirm?.(options,{output,summary});
       if(rows.length>1)throw new Error('Multiple sessions require a collection');
       const saved=save(store,options);

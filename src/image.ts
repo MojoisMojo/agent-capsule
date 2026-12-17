@@ -1,4 +1,6 @@
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
+import {assertGitDestination,captureGitState,restoreGitState} from './git-state.ts';
+import {usedWorkspacePaths} from './tool-paths.ts';
 import {progress} from './progress.ts';
 import {requireReceiver} from './harnesses/catalog.ts';
 import {desktopMessages,humanInput} from './desktop-text.ts';
@@ -221,7 +223,10 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   report.count += plane.redactions;
   if(plane.artifactExclusions)report.excluded.push(...plane.artifactExclusions);
   const mode = options.workspaceMode ?? 'full';
-  const include = workspaceFilter(mode,options.include,options.exclude);
+  const used=mode==='used'?usedWorkspacePaths(cwd,(function*(){
+    for(const id of plane.view.messages)yield store.json<RecordValue>(id);
+  })(),alias):[];
+  const include = workspaceFilter(mode,[...options.include??[],...used],options.exclude);
   if (options.localHandoff && mode !== 'none')
     throw new Error('An in-place handoff requires workspace mode none');
   let layout = null;
@@ -274,7 +279,8 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   }
   const startGit=capturedTotals(cache.stats), beforeGitRedactions=report.count, beforeGitExcluded=report.excluded.length;
   if (!reused) cache.witness=checkpoint?.witness;
-  const git = reused ? reused.image.git : mode==='full' ? snapshotGit(store,cwd,report,cache,layout) : undefined;
+  const checkpointGit=mode==='git'?captureGitState(store,cwd,report,options.exclude):undefined;
+  const git = reused ? reused.image.git : mode==='full' ? snapshotGit(store,cwd,report,cache,layout) : checkpointGit?.tree;
   if(reused) {
     report.count+=reused.git.count;
     for(const path of reused.gitExcluded) report.excluded.push(path);
@@ -299,6 +305,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     ...(mode!=='full'?{workspaceMode:mode}:{}),
     ...(plane.nativeExtensions ? {nativeExtensions:plane.nativeExtensions} : {}),
     ...(plane.artifacts?{artifacts:plane.artifacts}:{}),
+    ...(checkpointGit?{gitState:checkpointGit.state}:{}),
     workspace: workspaceId, native:plane.native, ...(git ? { git } : {}), ...(policy ? {policy} : {}),
     view:plane.view,
     ...(parent ? {parent} : {}),
@@ -479,6 +486,11 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   if (!attached && options.onConflict) throw new Error('--on-conflict requires --attach');
   const desktop = options.desktop;
   const cwd = attached ?? desktop?.cwd ?? join(into, 'workspace');
+  if(image.gitState){
+    if(!image.git || image.workspaceMode!=='git')throw new Error('Missing Git state');
+    if(desktop?.keepWorkspace || attached)assertGitDestination(cwd,image.gitState);
+    if(attached && options.onConflict!=='skip-workspace')throw new Error('Restore Git snapshots into a new directory with -d <new-dir>.');
+  }
   const resourceRoot = image.resourceRoot === image.cwd ? cwd : join(into, 'resources');
   const mappings: [string, string][] = [[image.cwd, cwd]];
   if (image.resourceRoot && image.resourceRoot !== image.cwd) mappings.push([image.resourceRoot, resourceRoot]);
@@ -689,7 +701,10 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       || (skillsOnly(path) && (!path.startsWith('skills/') || image.resourceRoot === image.cwd));
     if(!desktop?.keepWorkspace)restoreTree(store, image.workspace, join(staging,'workspace'), image.workflow || attached ? mappings : [],
       directoryModes, attached && !image.workflow ? importedResource : undefined);
-    if (!desktop?.keepWorkspace && !attached && image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
+    if (!desktop?.keepWorkspace && !attached && image.git){
+      if(image.gitState)restoreGitState(store,image.git,image.gitState,join(staging,'workspace'));
+      else restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
+    }
     if(image.artifacts)restoreTree(store,image.artifacts,join(staging,'artifacts'),[],directoryModes);
     if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings, directoryModes);
     if(!desktop?.keepWorkspace)recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached,image.harness);

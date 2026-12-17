@@ -47,6 +47,13 @@ export interface Image {
   resources?: string;
   artifacts?: string;
   git?: string;
+  gitState?: {
+    format:'sha1'|'sha256';
+    head?:string;
+    branch?:string;
+    base?:string;
+    basis:'upstream'|'remote-default'|'self-contained';
+  };
   policy?: string;
   native: string[];
   view: { header: string; messages: string[]; model: string; hiddenUserRows?: number[]; summaryRows?: number[] };

@@ -397,7 +397,7 @@ test('command help separates common choices from advanced options without changi
       return child.stdout;
     };
     const save = help('save');
-    expect(save).toContain('full (default)');
+    expect(save).toContain('git (save default in repos)');
     expect(save).toContain('skeleton');
     expect(save).toContain('none');
     expect(save).toContain('cap save --help --all');
@@ -450,7 +450,7 @@ test('command help fits common terminal sizes and keeps commands copyable', () =
   expect(new Set(starts).size).toBe(1);
   expect(commandHelp('distill', true, 60)).toContain('--max-tool-output-bytes <n>\n    Limit');
   expect(commandHelp('save', false, 140)).toMatch(/^  1\|id .+latest ready session\.$/m);
-  expect(commandHelp('save', false, 40)).toContain('--workspace-mode <mode>\n    full');
+  expect(commandHelp('save', false, 40)).toContain('--workspace-mode <mode>\n    git');
 });
 
 test('three help layers stay concise, grouped and command-specific', () => {
@@ -550,7 +550,7 @@ test('live handoffs skip ordinary files in place, protect existing checkouts and
     symlinkSync(f.other,join(f.project,'external'));
     run('sessions');
     const store=new Store(join(f.env.CAPSULE_HOME,'store'));
-    const control=invoke(f.env,f.project,'save','1','strict','--strict-symlinks');
+    const control=invoke(f.env,f.project,'save','1','strict','-w','full','--strict-symlinks');
     expect(control.stderr).toContain('External symbolic link');
     let first:string|undefined;
     for(const args of [['move','1'],['mv','1','--into',f.project],['eject','--pick','1'],['switch','--pick','1'],['migrate','--pick','1']]){
@@ -670,7 +670,10 @@ test('short capture, archive, receiver and local deletion commands share the sam
     const auto=run('save','-n','1','-w','none');
     expect(auto.name).toMatch(/^project-\d{4}-\d{4}/);
     expect(readFileSync(auto.savedPath,'utf8').trim()).toBe(auto.image);
-    expect(run('save').name).not.toBe(auto.name);
+    const unnamed=run('save');
+    expect(unnamed.name).not.toBe(auto.name);
+    expect(run('inspect',unnamed.name).workspaceMode).toBe('used');
+    fail('save','misplaced','-w','git');
     const saved=run('save','-rn','1','demo.capsule','-w','skeleton','-I','AGENTS.md','-X','CLAUDE.md');
     expect(saved.archive).toBe(join(f.project,'demo.capsule'));
     fail('export','demo');
@@ -686,3 +689,21 @@ test('short capture, archive, receiver and local deletion commands share the sam
     expect(run('inspect','demo-2').id).toBe(saved.image);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },20000);
+
+test('save detects a Git project and restores an unborn branch with staged content',()=>{
+  const f=fixture();
+  try{
+    writeSession(f.state,'rollout-ready.jsonl',codexRows({id:'abcdefff-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project}),0);
+    const git=(cwd:string,...args:string[])=>spawnSync('git',args,{cwd,env:f.env,encoding:'utf8'});
+    expect(git(f.project,'init','-q','-b','topic').status).toBe(0);
+    expect(git(f.project,'add','AGENTS.md').status).toBe(0);
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    const saved=run('save','initial');
+    expect(run('inspect',saved.name).workspaceMode).toBe('git');
+    const project=join(f.work,'destination');
+    const loaded=run('load',saved.name,'pi','-d',project);
+    expect(loaded.workspace).toBe(project);
+    expect(git(project,'status','--porcelain').stdout).toBe(git(f.project,'status','--porcelain').stdout);
+    expect(git(project,'branch','--show-current').stdout.trim()).toBe('topic');
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});
