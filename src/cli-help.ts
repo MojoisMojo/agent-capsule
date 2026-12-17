@@ -37,7 +37,7 @@ const groups: [string,Row[]][] = [
   ]],
 ];
 const examples = ['cap save login', 'cap export login',
-  'cap load login.capsule pi', 'cap sessions codex', 'cap mv 1 dsh', 'cap push login ../shared'];
+  'cap load login.capsule pi', 'cap sessions codex', 'cap mv 1 dsh', 'cap push login ssh://devbox'];
 
 function signatureStyle(t:ReturnType<typeof theme>){
   return (label:string)=>label.replace(/^(\s*)([^<\[]+)?(.*)$/,(_,indent,name,args)=>indent+t.heading(name??'')+t.dim(args));
