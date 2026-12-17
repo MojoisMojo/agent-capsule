@@ -1,17 +1,24 @@
 name: Publish Capsule to npm
+run-name: Publish ${{ inputs.release_tag || github.ref_name }} to npm (${{ inputs.channel }})
 on:
   workflow_dispatch:
     inputs:
+      release_tag:
+        description: Published release tag (e.g. v1.2.2). Required on main, optional on the tag itself.
+        type: string
+        required: false
       channel:
-        description: Select the reviewed release tag as the workflow ref and choose the npm channel
+        description: npm channel
         type: choice
         options: [next, latest]
         default: next
         required: true
 permissions:
   contents: read
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
 concurrency:
-  group: publish-${{ github.ref }}
+  group: publish-refs/tags/${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -21,13 +28,31 @@ jobs:
     outputs:
       sha256: ${{ steps.archive.outputs.sha256 }}
     steps:
-      - name: Require a release tag
+      - name: Resolve the release tag to its commit
+        id: release
         shell: bash
         run: |
-          if [[ "$GITHUB_REF_TYPE" != tag || ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Run this workflow on the reviewed release tag."
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Enter a published release tag such as v1.2.2."
             exit 1
           fi
+          ref="refs/tags/$RELEASE_TAG"
+          if [[ "$GITHUB_REF" != refs/heads/main && "$GITHUB_REF" != "$ref" ]]; then
+            echo "::error::Run on main or on the matching release tag."
+            exit 1
+          fi
+          # Annotated tags advertise the commit separately under the peeled ref.
+          commit=$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}" |
+            awk -v ref="$ref" '
+              $2 == ref       { direct = $1 }
+              $2 == ref "^{}" { peeled = $1 }
+              END { print (peeled ? peeled : direct) }
+            ')
+          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ || ( "$GITHUB_REF" == "$ref" && "$commit" != "$GITHUB_SHA" ) ]]; then
+            echo "::error::The release tag is missing or changed since dispatch."
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
           # Enable this check only if the npm environment must require reviewers.
           # curl -fsS "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/environments/npm" |
           #   jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length > 0))' || {
@@ -39,19 +64,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ steps.release.outputs.commit }}
           CHANNEL: ${{ inputs.channel }}
         shell: bash
         run: |
-          release=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease)
-          jq -e '.isDraft == false' <<< "$release" >/dev/null
-          if [[ "$GITHUB_REF_NAME" == *-* ]] || jq -e '.isPrerelease' <<< "$release" >/dev/null; then
+          release=$(gh release view "$RELEASE_TAG" --json tagName,isDraft,isPrerelease)
+          jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false' <<< "$release" >/dev/null
+          if [[ "$RELEASE_TAG" == *-* ]] || jq -e '.isPrerelease' <<< "$release" >/dev/null; then
             if [[ "$CHANNEL" == latest ]]; then
               echo "::error::Prereleases must use next."
               exit 1
             fi
           fi
-          file="agent-capsule-${GITHUB_REF_NAME#v}.tgz"
-          gh release download "$GITHUB_REF_NAME" --pattern "$file" --pattern SHA256SUMS
+          file="agent-capsule-${RELEASE_TAG#v}.tgz"
+          gh release download "$RELEASE_TAG" --pattern "$file" --pattern SHA256SUMS
           checksum=$(sha256sum "$file")
           grep -Fx "$checksum" SHA256SUMS
           tar -xOzf "$file" package/package.json | node -e '
@@ -59,13 +85,13 @@ jobs:
             const pkg = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
             const env = process.env;
             assert.equal(pkg.name, "agent-capsule");
-            assert.equal("v" + pkg.version, env.GITHUB_REF_NAME);
-            assert.equal(pkg.gitHead, env.GITHUB_SHA);
+            assert.equal("v" + pkg.version, env.RELEASE_TAG);
+            assert.equal(pkg.gitHead, env.RELEASE_SHA);
             assert.equal(pkg.repository.url, "git+" + env.GITHUB_SERVER_URL + "/" + env.GITHUB_REPOSITORY + ".git");
             assert(["next", "latest"].includes(env.CHANNEL));
           '
           echo "sha256=${checksum%% *}" >> "$GITHUB_OUTPUT"
-          echo "Verified npm archive for $CHANNEL \`$checksum\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified $RELEASE_TAG at \`$RELEASE_SHA\` for npm $CHANNEL — \`$checksum\`" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     needs: review
@@ -84,10 +110,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA256: ${{ needs.review.outputs.sha256 }}
         run: |
-          file="agent-capsule-${GITHUB_REF_NAME#v}.tgz"
-          gh release download "$GITHUB_REF_NAME" --pattern "$file"
+          file="agent-capsule-${RELEASE_TAG#v}.tgz"
+          gh release download "$RELEASE_TAG" --pattern "$file"
           echo "$SHA256  $file" | sha256sum -c -
       - name: Publish via npm trusted publishing
         env:
           CHANNEL: ${{ inputs.channel }}
-        run: npm publish "./agent-capsule-${GITHUB_REF_NAME#v}.tgz" --ignore-scripts --provenance --access public --tag "$CHANNEL"
+        run: npm publish "./agent-capsule-${RELEASE_TAG#v}.tgz" --ignore-scripts --provenance --access public --tag "$CHANNEL"
