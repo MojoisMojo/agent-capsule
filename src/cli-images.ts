@@ -39,11 +39,11 @@ export function imagesText(rows:StoredImage[],view:Display={}):string {
   if(!rows.length)return 'No saved session images. Use "cap save" or "cap import".';
   const t=theme(view.color);
   return table([
-    {label:'NAME',min:8,max:32,style:t.cmd},
+    {label:'NAME',min:8,max:32,style:t.heading},
     {label:'IMAGE',style:t.dim},
     {label:'UPDATED',style:t.dim},
     {label:'SIZE',right:true},
-    {label:'CLIENT',style:(text,i)=>t.client(rows[i].harness??'',text)},
+    {label:'HARNESS'},
   ],rows.map(row=>{
     const client=row.harness?(harnessCatalog[row.harness as keyof typeof harnessCatalog]?.displayName??row.harness):'—';
     return [displayText(row.name),row.image.slice(0,6),ageText(row.updatedAtMs),byteSize(row.size),displayText(client)];

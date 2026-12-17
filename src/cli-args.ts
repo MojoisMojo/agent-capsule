@@ -1,8 +1,11 @@
 import {parseArgs} from 'node:util';
 
+import {commandVerb} from './command-verbs.ts';
+import {harnessId} from './harnesses/catalog.ts';
+
 export class CliUsageError extends Error {}
 
-const files=['workspace-mode','include','resources','include-ephemeral','strict-symlinks','verify-all','no-stat-cache'];
+const files=['workspace-mode','include','exclude','resources','include-ephemeral','strict-symlinks','verify-all','no-stat-cache'];
 const capture=[...files,'workspace','harness','session','pick','strict-single','allow-active-caller-turn','caller-id',
   'view','runtime','leaf','parent','ref','yes','store'];
 const restore=['to','target','into','here','in-place','dsh-profile','isolated-state','target-tools','no-tool-rewrite'];
@@ -17,11 +20,12 @@ const flags:Record<string,string[]>={
   setup:['skills','pi','antigravity','dsh-desktop','dsh-profile'],
   sessions:['all','limit','harness','workspace','grep','include-internal'],
   images:['store'],
-  save:[...capture,...archive],
+  save:[...capture,...archive,'force','limit','recent'],
   load:[...restore,...transfer,'workspace','attach','on-conflict','from'],
   move:[...capture,...restore,'host','from','image','expected'],
-  export:[...archive,'store'],
-  import:['input',...transfer],
+  export:[...archive,'store','force'],
+  rm:['store'],
+  import:['input',...transfer,'force'],
   push:['to',...transfer,...share],
   pull:['from',...transfer],
   serve:['host','port','store'],
@@ -37,7 +41,9 @@ const flags:Record<string,string[]>={
 };
 
 export function validateFlags(command:string,argument:string|undefined,tokens:ReturnType<typeof parseCliArgs>['tokens']){
-  const allowed=Object.hasOwn(flags,command)?flags[command]:undefined;
+  const allowed=!command?['version']:Object.hasOwn(flags,command)?flags[command]:undefined;
+  if(!allowed && !['transport-stdio','recent','grab','hub','clone','bundle','pack','sync','eject','migrate','preflight-external'].includes(command))
+    throw new CliUsageError('Unknown command '+command);
   const maintenance=argument==='gc'?['dry-run','prune-incoming']:argument==='unlock'?['force-unknown']:[];
   for(const token of tokens){
     if(token.kind!=='option'||token.name==='json')continue;
@@ -49,10 +55,18 @@ export function validateFlags(command:string,argument:string|undefined,tokens:Re
   }
 }
 
-export function parseCliArgs(args:string[]){
+// Keep the command context even when strict option parsing fails.
+export function cliVerb(args:string[]){
+  return parseArgs({args,options:cliOptions(),strict:false,allowPositionals:true}).positionals[0];
+}
+
+function cliOptions(){
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean',short:'h' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'}, all:{type:'boolean',short:'a'} };
   for(const key of ['skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
-  options.include={type:'string',multiple:true};
+  options.include={type:'string',multiple:true,short:'I'};
+  options.exclude={type:'string',multiple:true,short:'X'};
+  options.force={type:'boolean',short:'f'};
+  options.recent={type:'string'};
   options.output = {type:'string',short:'o'};
   options.input = {type:'string',short:'i'};
   options.limit = {type:'string',short:'n'};
@@ -65,10 +79,24 @@ export function parseCliArgs(args:string[]){
   options.version={type:'boolean',short:'v'};
   options.json={type:'boolean'};
   options.yes={type:'boolean',short:'y'};
+  options['workspace-mode'].short='w';
+  options.into.short='d';
+  return options;
+}
+
+export function parseCliArgs(args:string[]){
+  const options=cliOptions();
+  const verb=cliVerb(args);
+  const command=commandVerb(verb);
+  if(command!=='import'){
+    delete options.input.short;
+    options.pick.short='i';
+  }
   // parseArgs has no optional-value flags. Keep bare --pick for the TTY prompt.
   let selector:string|undefined,seenPick=false;
   for(let i=0;i<args.length && args[i]!=='--';i++){
-    if(args[i]==='--pick'||args[i].startsWith('--pick=')){
+    if(args[i]==='-rn')args[i]='--recent';
+    if(args[i]==='-i' && command!=='import'||args[i]==='--pick'||args[i].startsWith('--pick=')){
       if(seenPick)throw new CliUsageError('Choose a single --pick selection');
       seenPick=true;
     }
@@ -76,7 +104,35 @@ export function parseCliArgs(args:string[]){
     else if(args[i]==='--pick' && args[i+1] && !args[i+1].startsWith('-'))selector=args.splice(i+1,1)[0];
   }
   try{
-    return {...parseArgs({args,allowPositionals:true,options,tokens:true}),selector};
+    const parsed=parseArgs({args,allowPositionals:true,options,tokens:true});
+    const {values,positionals}=parsed;
+    const assign=(flag:string,value:string|undefined)=>{
+      if(value===undefined)return;
+      if(values[flag]!==undefined && values[flag]!==value)throw new CliUsageError('Conflicting --'+flag+' arguments');
+      values[flag]=value;
+    };
+    for(const flag of ['harness','target',...(['load','move','eject','migrate','clone','grab'].includes(command)?['to']:[])]){
+      const value=values[flag];
+      if(typeof value==='string')values[flag]=harnessId(value)??value;
+    }
+    const positionalHarness=(index:number,flag:string)=>{
+      if(positionals.length>index+1)throw new CliUsageError('Too many arguments for cap '+command);
+      const name=positionals[index];
+      if(name===undefined)return;
+      assign(flag,harnessId(name)??name);
+      positionals.pop();
+    };
+    if(command==='sessions')positionalHarness(1,'harness');
+    if(command==='load'||command==='move')positionalHarness(2,'to');
+    if(verb==='mv' && (values.host!==undefined||values.from!==undefined||values.image!==undefined))
+      throw new CliUsageError('cap mv transfers live sessions locally. Use cap push and then cap load on the receiving machine.');
+    if(command==='import'||command==='export'){
+      if(positionals.length>3)throw new CliUsageError('Too many arguments for cap '+command);
+      if(positionals.length===3)assign(command==='import'?'ref':'output',positionals.pop());
+    }
+    if(values.out!==undefined && values.output!==undefined && values.out!==values.output)
+      throw new CliUsageError('Conflicting archive paths');
+    return {...parsed,selector,wizard:parsed.tokens.some(t=>t.kind==='option' && t.rawName==='-i' && t.name==='pick')};
   }catch(error){
     if(!(error instanceof Error))throw error;
     throw new CliUsageError(error.message);

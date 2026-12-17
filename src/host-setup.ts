@@ -75,7 +75,7 @@ export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}
       const hint=item.reason ?? (config.kind==='skill'||item.restartRequired?config.setupHint:'');
       if(view.columns){
         const mark=item.status==='locked'?'!':item.status==='skipped'?'·':'✓';
-        rows.push([t.status(mark)+' '+label,[item.status,displayText(hint)].filter(Boolean).join(' · ')]);
+        rows.push([(mark==='·'?t.dim(mark):t.status(mark))+' '+label,[item.status,displayText(hint)].filter(Boolean).join(' · ')]);
       }else lines.push([label+' — '+item.status+'.',displayText(hint)].filter(Boolean).join(' '));
     };
     if(id==='dsh'){

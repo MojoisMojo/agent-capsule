@@ -17,6 +17,7 @@ export interface PlanOptions {
   workspace: string;
   workspaceMode?:WorkspaceMode;
   include?:string[];
+  exclude?:string[];
   resources?: string;
   largeFileBytes?: number;
   estimateCAS?: boolean;
@@ -29,8 +30,8 @@ export function planWorkspace(options: PlanOptions) {
   const largeFileBytes = options.largeFileBytes ?? 64 * 1024 * 1024;
   if (!Number.isSafeInteger(largeFileBytes) || largeFileBytes < 1) throw new Error('largeFileBytes must be a positive safe integer');
   const mode=options.workspaceMode??'full';
-  const filter=workspaceFilter(mode,options.include);
-  const include=mode==='skeleton'?filter:undefined;
+  const filter=workspaceFilter(mode,options.include,options.exclude);
+  const include=mode==='skeleton'||options.exclude?.length?filter:undefined;
   const resourceFilter=mode==='full'?undefined:skillsOnly;
   const workspace=planTree(options.workspace,largeFileBytes,'workspace',options,include,mode==='none');
   const resources=options.resources?planTree(options.resources,largeFileBytes,'resources',options,resourceFilter):undefined;
@@ -41,6 +42,7 @@ export function planWorkspace(options: PlanOptions) {
   if(canReadSkills)try{workspaceGit(options.workspace);}catch{canReadSkills=false;}
   const projectSkills=canReadSkills?planTree(options.workspace,largeFileBytes,'workspace',options,projectFilter):undefined;
   let cas: {method:string;bytes:number|null;objects?:number;scope:string}={method:'metadata-only',bytes:null,scope:'Run --estimate-cas for a sanitized CDC scan against --store; workspace/resource objects only'};
+  let redactions:number|undefined;
   let statCache: StatCacheStats | undefined;
   if(options.estimateCAS){
     let bytes=0,objects=0;
@@ -60,6 +62,7 @@ export function planWorkspace(options: PlanOptions) {
       if(mode!=='none')snapshotTree(store,options.workspace,report,'workspace',include,cache);
       if(projectSkills?.files.length)snapshotTree(store,options.workspace,report,'workspace',projectFilter,cache);
       if(options.resources)snapshotTree(store,options.resources,report,'resources',resourceFilter,cache);
+      redactions=report.count;
       return cache.stats;
     });
     cas={method:'sanitized-cdc-scan',bytes,objects,scope:'Additional unique workspace/resource tree and file objects; native/Git/policy image overhead separate'};
@@ -71,7 +74,7 @@ export function planWorkspace(options: PlanOptions) {
     byteScope: 'Selected workspace/resource logical file bytes; Git metadata and native session objects are captured separately',
     captureFileIO: 'Capture/restore stream payloads; CDC chunks are bounded at 4MiB. Review policy declarations before saving.',
     excludedDirectoryContents: 'Allocation statistics inspect metadata without opening omitted payloads; allocationIncomplete marks inaccessible omitted subtrees',
-    estimatedAdditionalCAS:cas, ...(statCache ? {statCache} : {}),
+    estimatedAdditionalCAS:cas,redactions, ...(statCache ? {statCache} : {}),
     summary: {workspace: treeSummary(workspace), ...(projectSkills?{projectSkills:treeSummary(projectSkills)}:{}), ...(resources ? {resources: treeSummary(resources)} : {})},
     workspace,...(projectSkills?{projectSkills}:{}),
     ...(resources ? {resources} : {}),

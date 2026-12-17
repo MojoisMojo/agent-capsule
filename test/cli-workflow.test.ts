@@ -120,7 +120,7 @@ test('session prefixes distinguish scanned IDs before filtering and pagination',
     const run=(...args:string[])=>invoke(f.env,f.project,'sessions',...args).stdout.trimEnd().split('\n');
     const [header,...lines]=run();
     expect(lines.map(line=>line.split(/\s+/)[1])).toEqual(['abcdef10','abcdef2','facedb','12345678-']);
-    expect(lines.every(line=>line.indexOf('codex')===header.indexOf('CLIENT'))).toBe(true);
+    expect(lines.every(line=>line.indexOf('codex')===header.indexOf('HARNESS'))).toBe(true);
     expect(run('-n','1')[1]).toContain('abcdef10 ');
     expect(run('--grep','First visible')[1]).toContain('abcdef10 ');
     expect(output(f.env,f.project,'sessions','--json').sessions[0].id).toBe(first.id);
@@ -195,7 +195,7 @@ test('sessions defaults to current-project main sessions and filters helper or e
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
 
-test('import without --ref lists the image, reuses its name and protects existing refs', () => {
+test('import without --ref lists the image, suffixes collisions and protects existing refs', () => {
   const work = realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'capsule-import-')));
   try {
     const env = environment(work);
@@ -204,14 +204,14 @@ test('import without --ref lists the image, reuses its name and protects existin
     const run = (...args: string[]) => output(env, work, ...args, '--store', join(work, 'store'), '--json');
     const original = run('import', other, '--ref', 'tdd-bug-hunter');
     const imported = run('import', sample);
-    expect(imported.ref).toBe('tdd-bug-hunter-' + imported.image.slice(0, 12));
-    expect(run('import', '-i', sample).ref).toBe(imported.ref);
+    expect(imported.ref).toBe('tdd-bug-hunter-2');
+    expect(run('import', '-i', sample).ref).toBe('tdd-bug-hunter-3');
     const images = run('images').images;
-    expect(images).toHaveLength(2);
+    expect(images).toHaveLength(3);
     expect(images).toContainEqual(expect.objectContaining({name: 'tdd-bug-hunter', image: original.image}));
     expect(images).toContainEqual(expect.objectContaining({name: imported.ref, image: imported.image}));
     expect(run('import', other).ref).toBe('safe-refactor-architect');
-    expect(run('images').images).toHaveLength(3);
+    expect(run('images').images).toHaveLength(4);
     const byDigest = join(work, imported.image + '.capsule');
     copyFileSync(sample, byDigest);
     const fallback = run('import', byDigest);
@@ -657,3 +657,32 @@ test('sync watch follows updates to its original numbered pick across a list ref
     }
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },15000);
+
+test('short capture, archive, receiver and local deletion commands share the same ref namespace',()=>{
+  const f=fixture();
+  try{
+    writeSession(f.state,'rollout-demo.jsonl',codexRows({id:'abcdefaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project}),0);
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    const fail=(...args:string[])=>expect(invoke(f.env,f.project,...args).status,args.join(' ')).toBe(1);
+    for(const args of [['--to','dsh'],['--all'],['--store','x'],['--version','--store','x'],['mv','1','pi','--host','peer']])fail(...args);
+    for(const harness of ['ag','deepseek-harness','claude-code'])expect(run('sessions','-a',harness).sessions).toEqual([]);
+    expect(run('sessions','codex').sessions).toHaveLength(1);
+    const auto=run('save','-n','1','-w','none');
+    expect(auto.name).toMatch(/^project-\d{4}-\d{4}/);
+    expect(readFileSync(auto.savedPath,'utf8').trim()).toBe(auto.image);
+    expect(run('save').name).not.toBe(auto.name);
+    const saved=run('save','-rn','1','demo.capsule','-w','skeleton','-I','AGENTS.md','-X','CLAUDE.md');
+    expect(saved.archive).toBe(join(f.project,'demo.capsule'));
+    fail('export','demo');
+    expect(run('export','demo','-f').archive).toBe(saved.archive);
+    expect(run('export','demo','copy.capsule').archive).toBe(join(f.project,'copy.capsule'));
+    expect(run('import','copy.capsule','demo')).toMatchObject({ref:'demo-2',renamedFrom:'demo'});
+    expect(run('import','copy.capsule','demo','-f').ref).toBe('demo');
+    expect(run('load','demo','claude-code','-d',f.other+'-new','--isolated-state').harness).toBe('claude');
+    expect(run('load','demo','--isolated-state').harness).toBe('codex');
+    expect(run('mv','1','pi','--isolated-state').restored.harness).toBe('pi');
+    expect(run('rm','demo').removed).toBe('demo');
+    fail('rm','demo');
+    expect(run('inspect','demo-2').id).toBe(saved.image);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},20000);

@@ -27,6 +27,12 @@ export type ReceiverHarness = {[K in Harness]:(typeof harnessCatalog)[K]['canRec
 export const registeredHarnesses:readonly Harness[] = Object.freeze(Object.keys(harnessCatalog) as Harness[]);
 export const restorableHarnesses:readonly ReceiverHarness[] = Object.freeze(registeredHarnesses.filter((id):id is ReceiverHarness=>harnessCatalog[id].canReceive));
 export function isHarness(value:unknown):value is Harness {return typeof value==='string' && Object.hasOwn(harnessCatalog,value);}
+export function harnessId(value:string):Harness|undefined {
+  if(value==='ag')return 'antigravity';
+  if(value==='claude-code')return 'claude';
+  if(value==='deepseek-harness')return 'dsh';
+  return isHarness(value)?value:undefined;
+}
 export function requireReceiver(value:unknown):asserts value is ReceiverHarness {
   if(!isHarness(value))throw new Error('Unknown target harness');
   if(!harnessCatalog[value].canReceive)throw new Error('CAPSULE_RECEIVER_UNVERIFIED: '+harnessCatalog[value].displayName+' native session import and resume have not been verified. Choose '+restorableHarnesses.join(', ')+'.');

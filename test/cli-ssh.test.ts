@@ -146,7 +146,7 @@ test('unknown bare client names do not publish a Store into the current project'
   const f=fixture();
   for(const name of ['claud','p1'])for(const into of [join(f.root,name+'-new'),f.peer.workspace]){
     const received=f.run(['migrate',f.image,'--to',name,'--into',into]);
-    expect(received.status).toBe(1);expect(received.stderr).toContain('Unknown destination client');
+    expect(received.status).toBe(1);expect(received.stderr).toContain('Unknown destination harness');
     expect(existsSync(join(f.local.workspace,name))).toBe(false);
     expect(f.native(f.local,'pi')).toHaveLength(0);expect(f.native(f.local,'claude')).toHaveLength(0);
   }
@@ -207,7 +207,7 @@ test('move preflights a remote project before capture and keeps ordinary files o
   expect(readFileSync(join(f.peer.workspace,'business.txt'),'utf8')).toBe('peer business file\n');
   expect(readFileSync(join(f.peer.workspace,'.claude/skills/source-review/SKILL.md'),'utf8')).toContain('Synthetic source review');
   writeFileSync(join(f.local.workspace,'business.txt'),'Unrelated change');
-  const retry=run('mv',...args);
+  const retry=run('move',...args);
   expect(retry.restored).toMatchObject({sessionId:first.restored.sessionId,reused:true});
   expect(retry.transferredBytes).toBe(0);
   const legacy=run('migrate','--pick','1','--target','claude','--to',f.endpoint,'--into',f.peer.workspace);
@@ -262,7 +262,7 @@ test('move can send and receive an explicitly named immutable image through SSH'
   const pushed=f.run(['move','--image','source','--host','peer','--to','pi','--into',f.peer.workspace]);
   expect(pushed.status,pushed.stderr).toBe(0);
   expect(JSON.parse(pushed.stdout).image).toBe(f.image);
-  const pulled=f.run(['mv','--image',f.image,'--from',f.endpoint,'--to','claude','--into',f.local.workspace]);
+  const pulled=f.run(['move','--image',f.image,'--from',f.endpoint,'--to','claude','--into',f.local.workspace]);
   expect(pulled.status,pulled.stderr).toBe(0);
   expect(JSON.parse(pulled.stdout).restored).toMatchObject({native:true,workspace:f.local.workspace,harness:'claude'});
   expect(f.native(f.local,'claude')).toHaveLength(1);

@@ -50,6 +50,8 @@ export interface SaveOptions {
   /** Bind the current local project, probing only known instruction and skill paths. */
   localHandoff?: boolean;
   include?: string[];
+  exclude?: string[];
+  newRef?:boolean;
   session: string;
   workspace: string;
   /** Absolute cwd spelling from the admitted native session when it used a workspace symlink. */
@@ -74,7 +76,7 @@ export interface CaptureRecords {
   verifySource?: () => void;
 }
 
-type CaptureOptions = Pick<SaveOptions, 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'include' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
+type CaptureOptions = Pick<SaveOptions, 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'newRef' | 'include' | 'exclude' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
 type CacheResult = 'hit'|'miss'|'off';
 
 export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats; sessionCache: CacheResult; workspaceCache: CacheResult } {
@@ -214,11 +216,12 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const report: Image['redactions'] & {policyManifest?:PolicyManifest;includeEphemeral?:boolean;strictSymlinks?:boolean} = {
     count:0, excluded:[], includeEphemeral:options.includeEphemeral, strictSymlinks:options.strictSymlinks,
   };
+  if(options.newRef && expected)throw new Error('Ref changed concurrently');
   const plane = prepare(expected);
   report.count += plane.redactions;
   if(plane.artifactExclusions)report.excluded.push(...plane.artifactExclusions);
   const mode = options.workspaceMode ?? 'full';
-  const include = workspaceFilter(mode,options.include);
+  const include = workspaceFilter(mode,options.include,options.exclude);
   if (options.localHandoff && mode !== 'none')
     throw new Error('An in-place handoff requires workspace mode none');
   let layout = null;
@@ -233,12 +236,12 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
       plane.notes.push('Session captured without project skills because Git could not verify workspace exclusions.');
     }
   }
-  const checkpoint=options.ref && mode==='full' && !options.strictSymlinks && !options.includeEphemeral && options.statCache!==false && !cache.stats.unavailable
+  const checkpoint=options.ref && mode==='full' && !options.exclude?.length && !options.strictSymlinks && !options.includeEphemeral && options.statCache!==false && !cache.stats.unavailable
     ? WorkspaceCheckpoint.observe(store,cwd,layout,options.ref,expected) : undefined;
   const reused=checkpoint?.read(expected,cache);
   if (!reused) cache.witness=checkpoint?.witness;
   const startWorkspace=capturedTotals(cache.stats);
-  const workspaceId=mode==='none' ? store.putJson({kind:'tree',entries:[]}) : reused?.patch?.id ?? reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'?undefined:include,cache,layout,checkpoint?.gitInventory);
+  const workspaceId=mode==='none' ? store.putJson({kind:'tree',entries:[]}) : reused?.patch?.id ?? reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'&&!options.exclude?.length?undefined:include,cache,layout,checkpoint?.gitInventory);
   if(reused) {
     report.count+=reused.workspace.count+(reused.patch?.redactions ?? 0);
     for(const path of reused.workspaceExcluded) report.excluded.push(path);

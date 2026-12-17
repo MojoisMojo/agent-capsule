@@ -41,8 +41,8 @@ export function progressLine({stage,count,bytes,total}:ProgressEvent,ms:number,c
   const line=width<24?body.slice(0,width):body.slice(0,width-elapsed.length)+elapsed;
   if(!color)return line;
   const t=theme(true);
-  return line.replace(frame,t.cmd(frame)).replace(/\[(=*)(-*)\]/,(_,done,remaining)=>
-    '['+t.cmd('━'.repeat(done.length))+t.dim('─'.repeat(remaining.length))+']').replace(elapsed,t.dim(elapsed));
+  return line.replace(frame,t.accent(frame)).replace(/\[(=*)(-*)\]/,(_,done,remaining)=>
+    '['+t.accent('━'.repeat(done.length))+t.dim('─'.repeat(remaining.length))+']').replace(elapsed,t.dim(elapsed));
 }
 
 const clear='\r\x1b[2K';
@@ -61,7 +61,7 @@ export class CliProgress {
   };
   private readonly interrupt=()=>{this.stop();process.exit(130);};
 
-  constructor(private readonly animate:boolean){
+  constructor(private readonly animate:boolean,private readonly color=false){
     progressChannel.subscribe(this.observe);
     if(animate){
       this.timer=setInterval(()=>this.draw(),100);
@@ -78,7 +78,7 @@ export class CliProgress {
     if(ms<250 || (this.event.stage===this.lastStage && ms-this.lastDraw<100))return;
     this.lastDraw=ms;
     this.lastStage=this.event.stage;
-    process.stderr.write(clear+progressLine(this.event,ms,process.stderr.columns||80,true));
+    process.stderr.write(clear+progressLine(this.event,ms,process.stderr.columns||80,this.color));
     this.visible=true;
   }
   private clear(){

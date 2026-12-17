@@ -245,6 +245,18 @@ export class Store {
     });
   }
 
+  removeRef(name:string) {
+    assertName(name);
+    return withStoreActivity(this.root,()=>this.refTransaction(()=>{
+      const path=join(this.root,'refs',name);
+      if(existsSync(path+'.lock'))throw new Error('Ref is locked');
+      const image=this.readRef(name);
+      if(!image)throw new Error('Unknown local image name: '+name);
+      unlinkSync(path);
+      return {removed:name,image};
+    }));
+  }
+
   unlock(name: string, forceUnknown = false) {
     assertName(name);
     return this.refTransaction(() => {

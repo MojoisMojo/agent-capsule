@@ -90,7 +90,8 @@ test('interactive usage errors give one relevant hint and runtime failures keep 
     [['save','-v'],'Unknown option -v for cap save','cap save --help'],
     [['images','--to','pi'],'Unknown option --to for cap images','cap images --help'],
     [['save','--bad-option'],'--bad-option','cap save --help'],
-    [['save'],'Usage: cap save','cap save --help'],
+    [['-y','save','--bad-option'],'--bad-option','cap save --help'],
+    [['sav','-v'],'Unknown command sav','Did you mean "cap save"?'],
     [['save','1','demo'],'Run cap sessions or cap recent','Run cap sessions'],
   ] as const){
     const run=f.tty([...args]);
@@ -184,7 +185,7 @@ test('the picker accepts arrows, row numbers and ID prefixes without shifting di
 
 test('plain terminals still ask for selection and consent without cursor controls',()=>{
   const f=fixture();
-  for(const [key,value] of [['TERM','dumb'],['NO_COLOR','1']]){
+  for(const [key,value] of [['TERM','dumb']]){
     const run=f.tty(['save','plain','--pick'],[['ID prefix:','1\r'],['[Y/n]','n\r']],{[key]:value});
     expect(run.status,run.text).toBe(130);
     expect(run.raw).not.toContain('\x1b');
@@ -232,7 +233,7 @@ test('discovery, picker and confirmation keep joined emoji intact even at the ex
   expect(JSON.parse(f.tty(['sessions','--json']).raw).sessions[0].firstMessage).toBe(prefix);
   expect(f.tty(['sessions']).text).toContain(title);
   for(const plain of [false,true]){
-    const actions=plain?[['ID prefix:','1\r'],['[Y/n]','n\r']]:[['Select a session','界面\r'],[prompt,'n']];
+    const actions=[['Select a session','界面\r'],[prompt,'n']];
     const run=f.tty(['save','demo','--pick'],actions,{NO_COLOR:plain?'1':''});
     expect(run.status,run.text).toBe(130);
     const [picker,preview]=run.text.split('Selected  Codex');
@@ -286,12 +287,15 @@ test('slow session scans clear feedback before listing and keep machine output c
   }
   const json=f.tty(['sessions','--json'],[],slow);
   expect(JSON.parse(json.raw).sessions[0].status).toBe('ready');
-  for(const [key,value] of [['TERM','dumb'],['CI','true'],['NO_COLOR','1']]){
+  for(const [key,value] of [['TERM','dumb'],['CI','true']]){
     const plain=f.tty(['sessions'],[],{...slow,[key]:value});
     expect(plain.status,plain.text).toBe(0);
     expect(plain.raw).not.toContain('\x1b');
     expect(plain.text).not.toContain('Scanning sessions');
   }
+  const neutral=f.tty(['sessions'],[],{...slow,NO_COLOR:'1'});
+  expect(neutral.text).toContain('Scanning sessions');
+  expect(neutral.raw).not.toMatch(/\x1b\[\d+m/);
   const failed=f.tty(['sessions'],[],{...slow,CAPSULE_HOME:f.file});
   expect(failed.status).toBe(1);
   expect(failed.text).toContain('Scanning sessions');
@@ -467,3 +471,15 @@ test('blocked audits keep their exit status without displaying the matching cont
     expect(JSON.parse(json.raw).passed).toBe(false);
   }
 });
+
+test('NO_COLOR retains the Clack picker, scoped preview and confirmation',()=>{
+  const f=fixture();
+  const run=f.tty(['save','demo','-i'],[
+    ['Select sessions','\t\r'],['Workspace mode','\r'],['Workspace paths','\r'],[prompt,'\t \x1b[D\r'],
+  ],{NO_COLOR:'1'});
+  expect(run.status,run.text).toBe(0);
+  expect(run.text).toContain('Estimate');
+  expect(run.text).toContain('redacted');
+  expect(run.raw).not.toMatch(/\x1b\[(?:3|4)\d+m/);
+  expect(f.store.readRef('demo')).toBeTruthy();
+},12000);
