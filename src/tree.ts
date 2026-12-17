@@ -112,9 +112,9 @@ function omittedAllocation(root:string,decision:PolicyDecision,options:TreeOptio
 }
 
 export function planTree(root: string, largeFileBytes: number, scope: 'workspace' | 'resources', options: TreeOptions = {},
-  include?: (path:string)=>boolean, skip=false) {
+  include?: (path:string)=>boolean, skip=false, selection?:Buffer) {
   const absoluteRoot = resolve(root);
-  const selected = skip?undefined:selectedPaths(absoluteRoot, scope, undefined, undefined, options.includeEphemeral);
+  const selected = skip?undefined:selectedPaths(absoluteRoot, scope, undefined, selection, options.includeEphemeral);
   const files: {path: string; bytes: number}[] = [];
   const excluded: {path: string; reason: string}[] = [];
   const policy = !skip && scope === 'workspace' ? loadPolicy(absoluteRoot) : undefined;

@@ -17,7 +17,7 @@ import type {Collection} from './types.ts';
 import type {SaveOptions} from './image.ts';
 import {planWorkspace} from './plan.ts';
 import {byteSize} from './cli-progress.ts';
-import {workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
+import {deltaInventory,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
 
 interface Selection {
   workspace:string;
@@ -194,7 +194,8 @@ export async function customizeCapture(options:SaveOptions, sessions:SaveOptions
   if(options.workspaceMode!=='none'){
     if(options.workspaceMode==='used')options.include=[...options.include??[],...previewUsedPaths(sessions)];
     const all=planWorkspace({...options,workspaceMode:'full'}).workspace;
-    const filter=workspaceFilter(options.workspaceMode,options.include,options.exclude);
+    const inventory=options.workspaceMode==='git'?deltaInventory(options.workspace,options.includeEphemeral):undefined;
+    const filter=workspaceFilter(options.workspaceMode,options.include,options.exclude,inventory);
     const paths=all.decisions.filter(d=>d.action==='keep').map(d=>d.path);
     if(paths.length){
       const initialValues=paths.filter(filter);

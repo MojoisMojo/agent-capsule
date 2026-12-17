@@ -163,7 +163,7 @@ cap move --to dsh
 
 运行 `cap save -i` 可以搜索会话、按空格多选、调整工作区文件范围，并在确认前查看预估体积和脱敏摘要。按 Ctrl+C 可取消。设置 `NO_COLOR=1` 会关闭颜色，保留交互提示。脚本调用时加 `--json` 获取完整回执。
 
-`cap save` 省略名称时会自动命名并打印保存路径。在 Git 项目根目录默认使用 `-w git`，其他目录默认使用 `-w used`，包含项目说明、技能和工具调用引用的文件。需要按过滤规则完整备份项目时可选 `-w full`。详见[工作区选择与 Git 隐私](docs/WORKSPACE-POLICY.md#choosing-what-to-save)。
+`cap save` 省略名称时会自动命名并打印保存路径。在 Git 项目根目录默认使用 `-w git`，其他目录默认使用 `-w used`，包含项目说明、技能和工具调用引用的文件。Git 模式只保存增量，包括本地提交、暂存和未暂存改动、过滤后的未跟踪文件。将干净的克隆切到保存时的分支和基准提交后，运行 `cap load review pi -d ./review-clone` 即可恢复。恢复到新目录时，Capsule 会尝试从已移除凭据的源仓库地址获取基准提交。若无法获取，请先克隆仓库或执行 `git fetch`。需要独立离线备份时请用 `-w full`。详见[工作区选择与 Git 隐私](docs/WORKSPACE-POLICY.md#choosing-what-to-save)。
 
 | 想做什么 | 命令 |
 | --- | --- |

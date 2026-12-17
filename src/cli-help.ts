@@ -204,7 +204,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     exampleSetup: 'cap sessions',
     examples: ['cap save 1 fix-login', 'cap save notes -o notes.capsule --workspace-mode skeleton'],
     notes: [
-      'Git includes commit history, local changes and filtered untracked files. Commit authors remain part of Git history. Personal config and hooks are omitted.',
+      'Git saves local commits, patches and filtered untracked files. Restore needs the base commit in a clean clone or at the saved origin. Use -w full for offline backups.',
       'Used includes skills and files referenced by tool calls. Full keeps the filtered workspace and Git metadata. None excludes workspace files and Git.',
       'Run cap plan to preview file selection. Git ignore rules and cache exclusions apply by default.',
       'Skills can travel as resources even with --workspace-mode none.',
@@ -217,9 +217,9 @@ const helpSpecs: Record<string, CommandHelp> = {
     arguments: [['name|file|url', 'Local image name or digest, .capsule file or direct HTTP(S) archive URL']],
     options: [
       ['--to <harness>', receivers + ' (prefer installed source)'],
-      ['-d, --into <dir>', 'Create a workspace at an unused path under an existing directory.'],
+      ['-d, --into <dir>', 'Create a workspace or apply a Git delta to a clean clone at its base.'],
       ['-i, --pick', 'Select collection members (default: restore all)'],
-      ['--here', 'Use this project and keep its files.'],
+      ['--here', 'Use this project. Git deltas require a clean matching checkout.'],
       ['--attach <dir>', 'Add files to an existing project. Stop on conflicts.'],
     ],
     advanced: [
