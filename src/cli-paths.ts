@@ -50,7 +50,7 @@ export function workspaceReference(workspace: string): string {
 
 export function restoreDestination(ref: string): string {
   const parent = join(capsuleHome(), 'restores');
-  mkdirSync(parent, { recursive: true, mode: 0o700 });
+  // Only load creates the private parent, after destination preflight.
   return join(parent, portableName(ref) + '-' + randomUUID());
 }
 

@@ -8,11 +8,22 @@ import {treePaths} from '../src/inspect.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
 import {desktopRestore} from '../src/desktop-restore.ts';
 
-const roots:string[]=[];
-afterEach(()=>{for(const root of roots.splice(0))rmSync(root,{force:true,recursive:true});});
+const cleanup:(()=>void)[]=[];
+afterEach(()=>{for(const release of cleanup.splice(0).reverse())release();});
 function fixture(){
   const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'workspace-selection-')));
-  roots.push(root);
+  const home=join(root,'home');
+  const isolated={HOME:home,CAPSULE_HOME:join(home,'.capsule'),PI_CODING_AGENT_DIR:join(home,'.pi','agent')};
+  const previous=Object.keys(isolated).map(key=>[key,process.env[key]] as const);
+  cleanup.push(()=>{
+    for(const [key,value] of previous){
+      if(value===undefined)delete process.env[key];
+      else process.env[key]=value;
+    }
+    rmSync(root,{force:true,recursive:true});
+  });
+  mkdirSync(home);
+  Object.assign(process.env,isolated);
   const workspace=join(root,'project'),session=join(root,'source.jsonl'),store=new Store(join(root,'store'));
   mkdirSync(workspace);
   const put=(file:string,text='fixture\n')=>{
@@ -26,7 +37,7 @@ function fixture(){
   writeFileSync(session,capture.native);
   const options={workspace,session,ref:'sample'};
   const repo=(cwd:string)=>(...args:string[])=>execFileSync('git',['-C',cwd,...args],{
-    encoding:'utf8',env:{PATH:process.env.PATH,HOME:root,GIT_CONFIG_NOSYSTEM:'1'},stdio:['ignore','pipe','pipe']}).trimEnd();
+    encoding:'utf8',env:{PATH:process.env.PATH,HOME:home,GIT_CONFIG_NOSYSTEM:'1'},stdio:['ignore','pipe','pipe']}).trimEnd();
   const git=repo(workspace);
   function commit(message:string){
     git('add','tracked.txt');
@@ -101,6 +112,8 @@ test('Git restores two local commits, both diffs and filtered untracked files of
   for(const path of ['ignored','.env','node_modules','omit.txt','.git/hooks/pre-commit'])expect(existsSync(join(restored.workspace,path))).toBe(false);
   expect(target.fsck().valid).toBe(true);
   await expect(desktopRestore(store,'sample','pi',workspace,undefined,true)).rejects.toThrow('Dirty Git worktree');
+  expect(existsSync(process.env.CAPSULE_HOME!)).toBe(false);
+  expect(existsSync(process.env.PI_CODING_AGENT_DIR!)).toBe(false);
   expect(readFileSync(join(workspace,'tracked.txt'),'utf8')).toBe('working\n');
 });
 
@@ -112,4 +125,6 @@ test('Git with no tracking branch carries reachable HEAD and guards incompatible
   expect(repo(load(store,'sample',join(root,'new')).workspace)('rev-parse','HEAD')).toBe(head);
   git('switch','-qc','unrelated');
   await expect(desktopRestore(store,'sample','pi',workspace,undefined,true)).rejects.toThrow('Incompatible Git branch');
+  expect(existsSync(process.env.CAPSULE_HOME!)).toBe(false);
+  expect(existsSync(process.env.PI_CODING_AGENT_DIR!)).toBe(false);
 });

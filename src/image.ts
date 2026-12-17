@@ -752,7 +752,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     ...(handoff ? {handoff,source:{harness:image.harness,image:id,store:store.root,cwd:image.cwd,
       archive:join(into,'source-native.jsonl'),...(image.leafId?{selectedLeaf:image.leafId}:{})}} : {}),
     ...(image.policy ? {policyManifest:'policy-manifest.json',policyHash:image.policy} : {}) };
-  mkdirSync(dirname(into), { recursive: true });
+  mkdirSync(dirname(into), { recursive: true, mode: 0o700 });
   const staging = join(dirname(into), `.agenti-${randomUUID()}`);
   mkdirSync(staging, { mode: 0o700 });
   const directoryModes: [string,number][] = [];
