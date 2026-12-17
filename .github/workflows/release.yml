@@ -1,19 +1,72 @@
 name: Prepare Capsule release
+run-name: Prepare a ${{ inputs.channel }} draft from ${{ github.ref_name }} (${{ inputs.bump }})
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: Draft type (latest for stable, next for a -dev.N preview)
+        type: choice
+        options: [latest, next]
+        default: latest
+      bump:
+        description: Version change from the selected branch's package.json
+        type: choice
+        options: [current, patch, minor, major]
+        default: current
+      increments:
+        description: How many times to apply patch, minor or major (default 1, leave blank for current)
+        type: string
+        required: false
+      iteration:
+        description: Preview number N for next (leave blank for the next unused number)
+        type: string
+        required: false
       expected_sha:
-        description: Leave blank to prepare the current main commit
+        description: Optional commit guard used by Start Capsule release (normally leave blank)
         type: string
         required: false
 permissions:
   contents: read
 concurrency:
-  group: release-${{ github.ref }}
+  group: capsule-release-draft
   cancel-in-progress: false
 
 jobs:
+  # Reading unpublished drafts requires push access. Keep that token out of the build.
+  reserved:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tags: ${{ steps.list.outputs.tags }}
+    steps:
+      - name: Check the selected source
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          if [[ "$GITHUB_REF" != refs/heads/main && "$GITHUB_REF" != refs/heads/dev ]]; then
+            echo "::error::Select main or dev under Use workflow from."
+            exit 1
+          fi
+          if [[ -n "$EXPECTED_SHA" && "$GITHUB_SHA" != "$EXPECTED_SHA" ]]; then
+            echo "::error::The selected branch changed. Review the commit before preparing another draft."
+            exit 1
+          fi
+      - name: List tags and releases including drafts
+        id: list
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > tags
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' >> tags
+          # Git ref names cannot contain whitespace.
+          tags=$(tr '\r\n' ' ' < tags)
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
   package:
+    needs: reserved
     runs-on: macos-latest
     timeout-minutes: 20
     outputs:
@@ -30,23 +83,16 @@ jobs:
         id: version
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          CHANNEL: ${{ inputs.channel }}
+          BUMP: ${{ inputs.bump }}
+          INCREMENTS: ${{ inputs.increments }}
+          ITERATION: ${{ inputs.iteration }}
+          RESERVED_TAGS: ${{ needs.reserved.outputs.tags }}
         run: |
-          test "$GITHUB_EVENT_NAME" = workflow_dispatch
-          test "$GITHUB_REF" = refs/heads/main
           sha="$(git rev-parse HEAD)"
           test "$sha" = "$GITHUB_SHA"
-          if [[ -n "$EXPECTED_SHA" && "$sha" != "$EXPECTED_SHA" ]]; then
-            echo "::error::main changed after the version PR merged. Review main before preparing another draft."
-            exit 1
-          fi
-          tag="v$(node -p 'require("./package.json").version')"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
-            echo "::error::Tag $tag already exists."
-            exit 1
-          fi
+          tag=$(npm view agent-capsule versions --json --prefer-online | node scripts/release-version.mjs)
+          echo "Preparing $tag from $GITHUB_REF_NAME at $sha" >> "$GITHUB_STEP_SUMMARY"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -55,9 +101,13 @@ jobs:
       - name: Build and check the release
         env:
           CAPSULE_DEV_SETUP_SKIP_DEPS: '1'
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           command -v rg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
           bun install --frozen-lockfile
+          # The CLI embeds package.json. Restore it before packing from a clean checkout.
+          trap 'git restore -- package.json' EXIT
+          npm pkg set "version=${RELEASE_TAG#v}"
           bun run build
           bun run check
       - name: Scan the unpacked npm archive and checksum the release
@@ -66,8 +116,8 @@ jobs:
         run: |
           out="$RUNNER_TEMP/release"
           mkdir "$out" "$RUNNER_TEMP/unpacked"
-          args=(--repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --out "$out")
-          node scripts/pack-public.mjs "${args[@]}" > "$RUNNER_TEMP/pack.json"
+          node scripts/pack-public.mjs --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --release-version "${RELEASE_TAG#v}" --out "$out" > "$RUNNER_TEMP/pack.json"
           test -f "$out/agent-capsule-${RELEASE_TAG#v}.tgz"
           tar -xzf "$out"/agent-capsule-*.tgz -C "$RUNNER_TEMP/unpacked"
           payload="$RUNNER_TEMP/unpacked/package"
@@ -143,6 +193,16 @@ jobs:
           RELEASE_SHA: ${{ needs.package.outputs.sha }}
         run: |
           shasum -a 256 -c SHA256SUMS
-          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --draft \
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" --jq '.[].ref')
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "refs/tags/$RELEASE_TAG" <<< "$refs" || grep -Fxq "$RELEASE_TAG" <<< "$releases"; then
+            echo "::error::$RELEASE_TAG was reserved during the build. Check existing tags and drafts."
+            exit 1
+          fi
+          flags=(--draft)
+          if [[ "$RELEASE_TAG" == *-dev.* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" "${flags[@]}" \
             --title "Capsule $RELEASE_TAG" --notes-file compatibility.md --generate-notes \
             ./*.tgz ./*.capsule SHA256SUMS

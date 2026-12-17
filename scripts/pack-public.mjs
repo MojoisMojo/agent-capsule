@@ -9,12 +9,18 @@ import {parseArgs} from 'node:util';
 
 const root=fileURLToPath(new URL('..',import.meta.url));
 const run=(cmd,args,cwd=root)=>execFileSync(cmd,args,{cwd,encoding:'utf8',maxBuffer:16*1024*1024}).trim();
-const {values}=parseArgs({options:{repository:{type:'string'},out:{type:'string'},'preview-version':{type:'string'}}});
+const {values}=parseArgs({options:{
+  repository:{type:'string'},out:{type:'string'},'release-version':{type:'string'},'preview-version':{type:'string'},
+}});
 const manifest=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
 const preview=values['preview-version'];
-if(preview!==undefined){
-  if(!/^\d+\.\d+\.\d+-dev\.[1-9]\d*$/.test(preview))throw new Error('Invalid preview version');
-  manifest.version=preview;
+const version=values['release-version']??preview;
+if(version!==undefined){
+  if(preview!==undefined && (values['release-version']!==undefined || !preview.includes('-dev.')))
+    throw new Error('Use --preview-version only for a preview and omit --release-version');
+  if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-dev\.[1-9]\d*)?$/.test(version))
+    throw new Error('Invalid release version');
+  manifest.version=version;
 }
 const repository = values.repository ?? 'https://github.com/agentcapsule/agent-capsule';
 if(!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/.test(repository??'') || !values.out)
