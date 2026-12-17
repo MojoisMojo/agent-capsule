@@ -1,15 +1,10 @@
 name: Prepare Capsule release
-run-name: Prepare a ${{ inputs.channel }} draft from ${{ github.ref_name }} (${{ inputs.bump }})
+run-name: Prepare release draft from ${{ github.ref_name }} (${{ inputs.bump }})
 on:
   workflow_dispatch:
     inputs:
-      channel:
-        description: Draft type (latest for stable, next for a -dev.N preview)
-        type: choice
-        options: [latest, next]
-        default: latest
       bump:
-        description: Version change from the selected branch's package.json
+        description: Version change from package.json (main builds stable, dev builds previews)
         type: choice
         options: [current, patch, minor, major]
         default: current
@@ -18,7 +13,7 @@ on:
         type: string
         required: false
       iteration:
-        description: Preview number N for next (leave blank for the next unused number)
+        description: Preview number N on dev only (leave blank for automatic numbering)
         type: string
         required: false
       expected_sha:
@@ -83,7 +78,6 @@ jobs:
         id: version
         shell: bash
         env:
-          CHANNEL: ${{ inputs.channel }}
           BUMP: ${{ inputs.bump }}
           INCREMENTS: ${{ inputs.increments }}
           ITERATION: ${{ inputs.iteration }}
@@ -192,16 +186,20 @@ jobs:
           RELEASE_TAG: ${{ needs.package.outputs.tag }}
           RELEASE_SHA: ${{ needs.package.outputs.sha }}
         run: |
+          if [[ "$GITHUB_REF" == refs/heads/main && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            flags=(--draft)
+          elif [[ "$GITHUB_REF" == refs/heads/dev && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-dev\.[1-9][0-9]*$ ]]; then
+            flags=(--draft --prerelease --latest=false)
+          else
+            echo "::error::Only main can prepare stable releases and only dev can prepare previews."
+            exit 1
+          fi
           shasum -a 256 -c SHA256SUMS
           refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" --jq '.[].ref')
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
           if grep -Fxq "refs/tags/$RELEASE_TAG" <<< "$refs" || grep -Fxq "$RELEASE_TAG" <<< "$releases"; then
             echo "::error::$RELEASE_TAG was reserved during the build. Check existing tags and drafts."
             exit 1
-          fi
-          flags=(--draft)
-          if [[ "$RELEASE_TAG" == *-dev.* ]]; then
-            flags+=(--prerelease --latest=false)
           fi
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" "${flags[@]}" \
             --title "Capsule $RELEASE_TAG" --notes-file compatibility.md --generate-notes \

@@ -1,33 +1,26 @@
 name: Publish Capsule to npm
-run-name: Publish ${{ inputs.release_tag || github.ref_name }} to npm (${{ inputs.channel }})
+run-name: Publish ${{ inputs.release_tag }} to npm from ${{ github.ref_name }}
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Published release tag (e.g. v1.2.2). Required on main, optional on the tag itself.
+        description: Published tag (main for vX.Y.Z to latest, dev for vX.Y.Z-dev.N to next)
         type: string
-        required: false
-      channel:
-        description: npm channel
-        type: choice
-        options: [next, latest]
-        default: next
         required: true
 permissions:
   contents: read
-env:
-  CHANNEL: ${{ inputs.channel }}
 concurrency:
-  group: publish-refs/tags/${{ inputs.release_tag || github.ref_name }}
+  group: publish-refs/tags/${{ inputs.release_tag }}
   cancel-in-progress: false
 
 jobs:
   review:
     if: github.repository == 'agentcapsule/agent-capsule' && github.event.repository.private == false
     env:
-      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
     runs-on: ubuntu-latest
     outputs:
+      channel: ${{ steps.release.outputs.channel }}
       sha256: ${{ steps.archive.outputs.sha256 }}
       tag: ${{ steps.release.outputs.tag }}
       version: ${{ steps.release.outputs.version }}
@@ -36,20 +29,17 @@ jobs:
         id: release
         shell: bash
         run: |
-          # A retry on a different commit may need a distinct Git tag.
+          # Legacy preview retries can have a commit suffix on the Git tag only.
           package_tag=${RELEASE_TAG%%+*}
-          if [[ "$RELEASE_TAG" != "$package_tag" ]]; then
-            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-dev\.[1-9][0-9]*\+g[0-9a-f]{40}$ ]]
-          fi
-          if [[ ! "$package_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
-            echo "::error::Enter a published release tag such as v1.2.2."
+          if [[ "$GITHUB_REF" == refs/heads/main && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            channel=latest
+          elif [[ "$GITHUB_REF" == refs/heads/dev && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-dev\.[1-9][0-9]*(\+g[0-9a-f]{40})?$ ]]; then
+            channel=next
+          else
+            echo "::error::Run on main with a stable tag (vX.Y.Z) or dev with a preview tag (vX.Y.Z-dev.N)."
             exit 1
           fi
           ref="refs/tags/$RELEASE_TAG"
-          if [[ "$GITHUB_REF" != refs/heads/main && "$GITHUB_REF" != "$ref" ]]; then
-            echo "::error::Run on main or on the matching release tag."
-            exit 1
-          fi
           # Annotated tags advertise the commit separately under the peeled ref.
           commit=$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}" |
             awk -v ref="$ref" '
@@ -57,13 +47,14 @@ jobs:
               $2 == ref "^{}" { peeled = $1 }
               END { print (peeled ? peeled : direct) }
             ')
-          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ || ( "$GITHUB_REF" != refs/heads/main && "$commit" != "$GITHUB_SHA" ) ]]; then
-            echo "::error::The release tag is missing or changed since dispatch."
+          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve the published release tag."
             exit 1
           fi
           if [[ "$RELEASE_TAG" != "$package_tag" ]]; then
             test "$RELEASE_TAG" = "$package_tag+g$commit"
           fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "version=${package_tag#v}" >> "$GITHUB_OUTPUT"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
@@ -78,18 +69,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          CHANNEL: ${{ steps.release.outputs.channel }}
           RELEASE_SHA: ${{ steps.release.outputs.commit }}
           VERSION: ${{ steps.release.outputs.version }}
         shell: bash
         run: |
-          release=$(gh release view "$RELEASE_TAG" --json tagName,isDraft,isPrerelease)
-          jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false' <<< "$release" >/dev/null
-          if [[ "$RELEASE_TAG" == *-* ]] || jq -e '.isPrerelease' <<< "$release" >/dev/null; then
-            if [[ "$CHANNEL" == latest ]]; then
-              echo "::error::Prereleases must use next."
-              exit 1
-            fi
-          fi
+          gh release view "$RELEASE_TAG" --json tagName,isDraft,isPrerelease | node -e '
+            const release = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            if (release.tagName !== process.env.RELEASE_TAG || release.isDraft !== false)
+              throw new Error("Select a published GitHub release");
+            if (release.isPrerelease !== (process.env.CHANNEL === "next"))
+              throw new Error("The GitHub pre-release flag does not match the selected branch");
+          '
           file="agent-capsule-${VERSION}.tgz"
           gh release download "$RELEASE_TAG" --pattern "$file" --pattern SHA256SUMS
           checksum=$(sha256sum "$file")
@@ -111,6 +102,7 @@ jobs:
     needs: review
     if: ${{ !cancelled() && needs.review.result == 'success' }}
     env:
+      CHANNEL: ${{ needs.review.outputs.channel }}
       RELEASE_TAG: ${{ needs.review.outputs.tag }}
       VERSION: ${{ needs.review.outputs.version }}
     runs-on: ubuntu-latest

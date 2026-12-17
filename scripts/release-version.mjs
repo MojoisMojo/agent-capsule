@@ -1,11 +1,12 @@
 // The selected branch supplies the base. GitHub and npm share a version namespace.
 import {readFileSync} from 'node:fs';
 
-const {CHANNEL, BUMP, INCREMENTS, ITERATION, RESERVED_TAGS} = process.env;
+const {GITHUB_REF, BUMP, INCREMENTS, ITERATION, RESERVED_TAGS} = process.env;
 const {version} = JSON.parse(readFileSync('package.json', 'utf8'));
 if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
   throw new Error('Expected a stable X.Y.Z version in package.json');
-if (CHANNEL !== 'latest' && CHANNEL !== 'next') throw new Error('Choose latest or next');
+if (GITHUB_REF !== 'refs/heads/main' && GITHUB_REF !== 'refs/heads/dev')
+  throw new Error('Select main for a stable release or dev for a preview');
 
 function positive(value, field) {
   if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))
@@ -34,7 +35,7 @@ for (const tag of RESERVED_TAGS.split(/\s+/)) {
 }
 
 let target = parts.join('.');
-if (CHANNEL === 'next') {
+if (GITHUB_REF === 'refs/heads/dev') {
   const prefix = target + '-dev.';
   let highest = 0;
   for (const existing of taken) {
@@ -44,7 +45,7 @@ if (CHANNEL === 'next') {
   }
   target = prefix + positive(ITERATION || String(highest + 1), 'iteration');
 } else if (ITERATION) {
-  throw new Error('Only next accepts a preview iteration');
+  throw new Error('Only dev accepts a preview iteration');
 }
 if (taken.has(target)) throw new Error('Version ' + target + ' already exists on GitHub or npm');
 console.log('v' + target);

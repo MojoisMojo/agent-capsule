@@ -10,6 +10,7 @@ function workflow(name:string) {
 }
 const release=workflow('release');
 const sha='a'.repeat(40);
+const dev={GITHUB_REF:'refs/heads/dev'};
 const inputs=release.on.workflow_dispatch.inputs;
 const versionStep=release.jobs.package.steps.find((step:{id:string})=>step.id==='version');
 const createStep=release.jobs.release.steps.find((step:{id:string})=>step.id==='create');
@@ -41,7 +42,7 @@ function run(script:string, env:Record<string,string>={}, stubs='') {
       ${script}
     `],{cwd,encoding:'utf8',env:{PATH:process.env.PATH,HOME:cwd,GITHUB_REPOSITORY:'fixture/project',
       GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_REF:'refs/heads/main',GITHUB_SHA:sha,TAG_SHA:sha,GITHUB_OUTPUT:'output',
-      GITHUB_STEP_SUMMARY:'summary',CHECKOUT:sha,CHANNEL:inputs.channel.default,BUMP:inputs.bump.default,
+      GITHUB_STEP_SUMMARY:'summary',CHECKOUT:sha,BUMP:inputs.bump.default,
       RESERVED_TAGS:'',REGISTRY:'[]',...env}});
     return {status:result.status,stdout:result.stdout,outputs:readFileSync(join(cwd,'output'),'utf8')};
   } finally { rmSync(cwd,{recursive:true,force:true}); }
@@ -63,17 +64,15 @@ test('Prepare accepts only main or dev and preserves the Start merge guard',()=>
   expect(JSON.stringify(release)).not.toMatch(/git push|git tag|gh pr |npm publish|pull-requests/);
 });
 
-test('either branch can prepare stable and preview versions from its own manifest',()=>{
-  expect(inputs.channel.options).toEqual(['latest','next']);
+test('main only builds stable versions and dev only builds previews',()=>{
+  expect(inputs.channel).toBeUndefined();
   expect(inputs.bump.options).toEqual(['current','patch','minor','major']);
-  for(const [branch,base,minor] of [['main','2.4.5','2.5.0'],['dev','1.2.2','1.3.0']]){
-    const env={GITHUB_REF:'refs/heads/'+branch,BASE:base,BUMP:'minor'};
-    expect(run(versionStep.run,env).outputs).toBe(`tag=v${minor}\nsha=${sha}\n`);
-    expect(run(versionStep.run,{...env,CHANNEL:'next',ITERATION:'1'}).outputs)
-      .toBe(`tag=v${minor}-dev.1\nsha=${sha}\n`);
-  }
+  const stable=run(versionStep.run,{BASE:'2.4.5',BUMP:'minor',CHANNEL:'next'});
+  expect(stable.outputs).toBe(`tag=v2.5.0\nsha=${sha}\n`);
+  const preview=run(versionStep.run,{...dev,BUMP:'minor',CHANNEL:'latest'});
+  expect(preview.outputs).toBe(`tag=v1.3.0-dev.1\nsha=${sha}\n`);
   expect(run(versionStep.run,{BUMP:'patch',INCREMENTS:'2'}).outputs).toContain('tag=v1.2.4\n');
-  expect(run(versionStep.run,{BUMP:'major',INCREMENTS:'2',CHANNEL:'next',ITERATION:'7'}).outputs)
+  expect(run(versionStep.run,{...dev,BUMP:'major',INCREMENTS:'2',ITERATION:'7'}).outputs)
     .toContain('tag=v3.0.0-dev.7\n');
 });
 
@@ -82,7 +81,7 @@ test('preview numbering considers npm, tags and drafts for the requested series'
   const history=run(list.run,{TAGS:'v1.3.0-dev.9\nv1.4.0-dev.40',RELEASES:'v1.3.0-dev.10'});
   expect(history.status).toBe(0);
   const RESERVED_TAGS=history.outputs.trim().slice('tags='.length);
-  const env={CHANNEL:'next',BUMP:'minor',RESERVED_TAGS};
+  const env={...dev,BUMP:'minor',RESERVED_TAGS};
   expect(run(versionStep.run,env).outputs).toContain('tag=v1.3.0-dev.11\n');
   const REGISTRY=JSON.stringify(['1.3.0-dev.13','1.3.0-dev.15.extra','1.3.0-rc.20','2.0.0-dev.50']);
   expect(run(versionStep.run,{...env,REGISTRY}).outputs).toContain('tag=v1.3.0-dev.14\n');
@@ -96,9 +95,9 @@ test('preview numbering considers npm, tags and drafts for the requested series'
 
 test('invalid version choices and incomplete registry responses fail closed',()=>{
   const invalid:Record<string,string>[]=[
-    {BUMP:'other'}, {CHANNEL:'other'}, {ITERATION:'1'}, {INCREMENTS:'1'}, {REGISTRY:'{}'},
-    {BASE:'1.2.2-dev.1'}, {CHANNEL:'next',ITERATION:'0'}, {CHANNEL:'next',ITERATION:'02'},
-    {CHANNEL:'next',ITERATION:'1\ntag=v9.9.9'}, {BUMP:'patch',INCREMENTS:'-1'},
+    {BUMP:'other'}, {GITHUB_REF:'refs/tags/dev'}, {ITERATION:'1'}, {INCREMENTS:'1'}, {REGISTRY:'{}'},
+    {BASE:'1.2.2-dev.1'}, {...dev,ITERATION:'0'}, {...dev,ITERATION:'02'},
+    {...dev,ITERATION:'1\ntag=v9.9.9'}, {BUMP:'patch',INCREMENTS:'-1'},
     {BUMP:'minor',INCREMENTS:'1.5'}, {BUMP:'major',INCREMENTS:'9007199254740991'},
   ];
   for(const env of invalid){
@@ -116,7 +115,7 @@ test('stable and preview drafts use the tested commit and reject late collisions
   expect(stable.status).toBe(0);
   expect(stable.stdout).toContain(`release create v1.3.0 --repo fixture/project --target ${sha} --draft`);
   expect(stable.stdout).not.toContain('--prerelease');
-  const preview=run(createStep.run,{...env,RELEASE_TAG:'v1.3.0-dev.1'});
+  const preview=run(createStep.run,{...env,...dev,RELEASE_TAG:'v1.3.0-dev.1'});
   expect(preview.status).toBe(0);
   expect(preview.stdout).toContain(`--target ${sha} --draft --prerelease --latest=false`);
   const collisions:Record<string,string>[]=[{REFS:'refs/tags/v1.3.0'},{RELEASES:'v1.3.0'}];
@@ -126,6 +125,19 @@ test('stable and preview drafts use the tested commit and reject late collisions
     expect(result.stdout).not.toContain('release create');
   }
   expect(run(createStep.run,{...env,REFS:'refs/tags/v1.3.0-dev.1'}).status).toBe(0);
+});
+
+test('draft creation rejects cross-branch tags even if the package job supplies one',()=>{
+  const invalid=[
+    {GITHUB_REF:'refs/heads/main',RELEASE_TAG:'v1.3.0-dev.1'},
+    {...dev,RELEASE_TAG:'v1.3.0'},
+    {GITHUB_REF:'refs/tags/main',RELEASE_TAG:'v1.3.0'},
+  ];
+  for(const env of invalid){
+    const result=run(createStep.run,{...env,RELEASE_SHA:sha});
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).not.toContain('release create');
+  }
 });
 
 test('the build, archive and installed CLI use the resolved version',()=>{
@@ -141,7 +153,7 @@ test('the build, archive and installed CLI use the resolved version',()=>{
 });
 
 const publish=workflow('publish');
-const next={CHANNEL:'next', VERSION:'1.2.10-dev.1', RELEASE_TAG:'v1.2.10-dev.1'};
+const next={...dev,CHANNEL:'next', VERSION:'1.2.10-dev.1', RELEASE_TAG:'v1.2.10-dev.1'};
 const latest={CHANNEL:'latest', VERSION:'1.2.9', RELEASE_TAG:'v1.2.9'};
 
 test('draft preparation and npm publishing require dispatch and keep the npm gates',()=>{
@@ -150,31 +162,79 @@ test('draft preparation and npm publishing require dispatch and keep the npm gat
   expect(Object.keys(publish.jobs)).toEqual(['review','publish']);
   expect(publish.jobs.review.if).toContain("github.repository == 'agentcapsule/agent-capsule'");
   expect(publish.jobs.review.if).toContain('github.event.repository.private == false');
-  expect(publish.env.CHANNEL).toBe('${{ inputs.channel }}');
-  const archive=publish.jobs.review.steps.find((step:{id:string})=>step.id==='archive').run;
-  expect(archive).toContain('.isDraft == false');
-  expect(archive).toContain('Prereleases must use next.');
-  expect(archive).toContain('assert.equal(pkg.gitHead, env.RELEASE_SHA)');
+  expect(publish.on.workflow_dispatch.inputs.channel).toBeUndefined();
+  expect(publish.on.workflow_dispatch.inputs.release_tag.required).toBe(true);
+  expect(publish.jobs.review.env.RELEASE_TAG).toBe('${{ inputs.release_tag }}');
+  expect(publish.jobs.review.outputs.channel).toBe('${{ steps.release.outputs.channel }}');
+  expect(publish.jobs.publish.env.CHANNEL).toBe('${{ needs.review.outputs.channel }}');
   expect(publish.jobs.publish.needs).toBe('review');
   expect(publish.jobs.publish.environment).toBe('npm');
   expect(publish.jobs.publish.permissions['id-token']).toBe('write');
 });
 
-test('manual dispatch from main or the matching tag verifies the release commit',()=>{
-  const script=publish.jobs.review.steps.find((step:{id:string})=>step.id==='release').run;
-  const resolve=(env:Record<string,string>)=>run(script,env,
-    'function git() { printf "%s\\trefs/tags/%s\\n" "$TAG_SHA" "$RELEASE_TAG"; }');
-  expect(resolve(next).outputs).toBe(`version=${next.VERSION}\ncommit=${sha}\ntag=${next.RELEASE_TAG}\n`);
-  expect(resolve({...next,RELEASE_TAG:next.RELEASE_TAG+'+g'+sha}).outputs).toContain('version='+next.VERSION+'\n');
-  expect(resolve({...next,RELEASE_TAG:next.RELEASE_TAG+'+g'+'b'.repeat(40)}).status).not.toBe(0);
-  expect(resolve({...next,GITHUB_REF:'refs/tags/'+next.RELEASE_TAG,TAG_SHA:'b'.repeat(40)}).status).not.toBe(0);
-  expect(resolve({...next,GITHUB_REF:'refs/tags/'+latest.RELEASE_TAG}).status).not.toBe(0);
-  expect(resolve({...latest,TAG_SHA:'b'.repeat(40)}).status).toBe(0);
-  expect(resolve({...latest,GITHUB_REF:'refs/tags/v1.2.9'}).status).toBe(0);
-  expect(resolve({...latest,GITHUB_REF:'refs/heads/dev'}).status).not.toBe(0);
+const resolveTag=(env:Record<string,string>)=>run(
+  publish.jobs.review.steps.find((step:{id:string})=>step.id==='release').run,env,
+  'function git() { printf "%s\\trefs/tags/%s\\n" "$TAG_SHA" "$RELEASE_TAG"; }');
+
+test('npm derives the channel from the workflow branch and resolves the archive by its tag',()=>{
+  const commit='b'.repeat(40);
+  for(const env of [latest,next]){
+    const result=resolveTag({...env,CHANNEL:'ignored',TAG_SHA:commit});
+    expect(result.status).toBe(0);
+    expect(result.outputs).toBe(`channel=${env.CHANNEL}\nversion=${env.VERSION}\ncommit=${commit}\ntag=${env.RELEASE_TAG}\n`);
+  }
+  expect(resolveTag({...next,RELEASE_TAG:next.RELEASE_TAG+'+g'+sha}).outputs).toContain('version='+next.VERSION+'\n');
+  expect(resolveTag({...next,RELEASE_TAG:next.RELEASE_TAG+'+g'+commit}).status).not.toBe(0);
+  expect(resolveTag({...latest,TAG_SHA:''}).status).not.toBe(0);
 });
 
-test('manual publishing uses the selected channel and the reviewed tarball',()=>{
+test('npm rejects missing tags, cross-branch tags and dispatches from tags or other branches',()=>{
+  const invalid:Record<string,string>[]=[
+    {...latest,...dev},{...next,GITHUB_REF:'refs/heads/main'},
+    {...latest,GITHUB_REF:'refs/tags/'+latest.RELEASE_TAG},{...next,GITHUB_REF:'refs/tags/'+next.RELEASE_TAG},
+    {...latest,GITHUB_REF:'refs/heads/other'},{...latest,RELEASE_TAG:''},{...next,RELEASE_TAG:'v1.2.10-dev.0'},
+  ];
+  for(const env of invalid){
+    const result=resolveTag(env);
+    expect(result.status).not.toBe(0);
+    expect(result.outputs).toBe('');
+  }
+});
+
+test('npm requires the published release to match the requested tag and preview status before download',()=>{
+  const archive=publish.jobs.review.steps.find((s:{id:string})=>s.id==='archive');
+  expect(archive.env.CHANNEL).toBe('${{ steps.release.outputs.channel }}');
+  const stub=`
+    function gh() {
+      case "$2" in
+        view) echo "$RELEASE" ;;
+        download) echo "download"; echo "checksum  agent-capsule-$VERSION.tgz" > SHA256SUMS ;;
+        *) exit 2 ;;
+      esac
+    }
+    function sha256sum() { echo "checksum  $1"; }
+    function tar() { echo "$MANIFEST"; }
+  `;
+  for(const env of [latest,next]){
+    const valid={tagName:env.RELEASE_TAG,isDraft:false,isPrerelease:env.CHANNEL==='next'};
+    const manifest={name:'agent-capsule',version:env.VERSION,gitHead:sha,repository:{url:'git+https://example.invalid/fixture/project.git'}};
+    const review=(release:typeof valid,archiveManifest=manifest)=>run(archive.run,{
+      ...env,GITHUB_SERVER_URL:'https://example.invalid',RELEASE_SHA:sha,
+      RELEASE:JSON.stringify(release),MANIFEST:JSON.stringify(archiveManifest),
+    },stub);
+    const verified=review(valid);
+    expect(verified.status).toBe(0);
+    expect(verified.outputs).toBe('sha256=checksum\n');
+    expect(review(valid,{...manifest,gitHead:'b'.repeat(40)}).status).not.toBe(0);
+    for(const invalid of [{...valid,isDraft:true},{...valid,isPrerelease:!valid.isPrerelease},{...valid,tagName:'other'}]){
+      const result=review(invalid);
+      expect(result.status).toBe(1);
+      expect(result.stdout).not.toContain('download');
+    }
+  }
+});
+
+test('manual publishing uses the verified channel and reviewed tarball',()=>{
   const script=publish.jobs.publish.steps.find((step:{id:string})=>step.id==='npm').run;
   for(const env of [next,latest]){
     const result=run(script,env);
