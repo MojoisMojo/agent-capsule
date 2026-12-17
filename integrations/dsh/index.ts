@@ -76,7 +76,11 @@ async function capture(ctx: Context, agent: Agent, signal: AbortSignal): Promise
   const selection = !request && boundary?.type === 'turn/end'
     ? events.findLast(event => event.type === 'model/selection') : undefined;
   const config = request?.config ?? (selection?.type === 'model/selection' ? selection.data : undefined);
-  if (!config) throw new Error('Complete a conversation turn before saving its effective prompt');
+  const hasTurn = snapshot.surface.nodes.some(seq => {
+    const message = snapshot.deriveEventMessage(events[seq]);
+    return !!message && message.role !== 'system';
+  });
+  if (!config || !hasTurn) throw new Error('EMPTY_SESSION: No completed conversation turn in this chat yet.');
   const options = {...config,tools:request?.tools};
   const notes: string[] = [];
   const replayNotes = new Set<string>();

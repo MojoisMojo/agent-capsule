@@ -27,6 +27,7 @@ async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<
   const projection = manager.buildSessionProjection();
   const messages = projection.messages.flatMap(original => convertToLlm([original]).map(wire =>
     wire.role==='user' ? {...wire,...piUserDisposition(original)} : wire));
+  if (!messages.length) throw new Error('EMPTY_SESSION: No completed conversation turn in this chat yet.');
   const last = messages.at(-1);
   if (last && (last.role !== 'assistant' || last.content.some(block => block.type === 'toolCall'))) {
     throw new Error('Save after Pi completes the current assistant turn.');
