@@ -13,7 +13,7 @@ const {values}=parseArgs({options:{repository:{type:'string'},out:{type:'string'
 const manifest=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
 const preview=values['preview-version'];
 if(preview!==undefined){
-  if(!/^\d+\.\d+\.\d+-next\.[1-9]\d*\.[1-9]\d*$/.test(preview))throw new Error('Invalid preview version');
+  if(!/^\d+\.\d+\.\d+-dev\.[1-9]\d*$/.test(preview))throw new Error('Invalid preview version');
   manifest.version=preview;
 }
 const repository = values.repository ?? 'https://github.com/agentcapsule/agent-capsule';
