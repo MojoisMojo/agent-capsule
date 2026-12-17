@@ -77,3 +77,25 @@ export function assertDshRestorationFields(event: { type: string; seq: number; d
     }
   }
 }
+
+// The last inherited end-seed marker separates a fork from all its ancestors.
+// A seeded log can itself contain earlier markers. The boundary is a log offset.
+export function dshInheritedCount(seeded:unknown,events:Iterable<{type?:unknown;seq?:unknown;data?:unknown}>){
+  if(!seeded)return 0;
+  let cut:number|undefined;
+  for(const event of events){
+    if(event.type==='session/end-seed' && record(event.data) && event.data.inherited===true && typeof event.seq==='number')
+      cut=event.seq;
+  }
+  if(cut===undefined)throw new Error('Seeded image is missing its inherited history marker');
+  return cut;
+}
+
+export function rebindDshOwner(event:{type?:unknown;seq?:unknown;data?:unknown},cut:number,source:string,target:string){
+  if(typeof event.seq!=='number'||event.seq<cut||!record(event.data)||event.data.sessionId!==source)return;
+  // Older delivery formats retain their original coordinates. Other session
+  // references (e.g. subagent identities and tool inputs) are not ownership.
+  if(event.type==='feedback/message-put'||event.type==='feedback/message-delete'||
+    event.type==='session-log-deepseek/delivery-accepted' && event.data.sessionFormatVersion===4)
+    event.data.sessionId=target;
+}

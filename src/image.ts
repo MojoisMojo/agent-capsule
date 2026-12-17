@@ -1,3 +1,4 @@
+import {dshInheritedCount,rebindDshOwner} from './dsh-admission.ts';
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
 import {assertGitDestination,captureGitState,restoreGitState} from './git-state.ts';
 import {usedWorkspacePaths} from './tool-paths.ts';
@@ -699,6 +700,8 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       }
       return;
     }
+    const rebind=harness==='dsh' && sourceId!==sessionId;
+    const inherited=rebind && nativeHeader.isSeeded ? dshInheritedCount(true,nativeRows()) : 0;
     let first = true;
     let leafFound = false;
     for (const row of nativeRows()) {
@@ -712,6 +715,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
         else row.id = sessionId;
         first = false;
       }
+      else if(rebind)rebindDshOwner(row,inherited,sourceId,sessionId);
       else if (row.id === image.leafId) leafFound = true;
       yield row;
     }

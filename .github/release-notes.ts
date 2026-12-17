@@ -14,7 +14,8 @@ for (const id of Object.keys(compatibility)) {
 }
 
 console.log('## Compatibility matrix\n');
-console.log('| Client | Baseline | Session export | Native session import | Additional versions and checks |');
+console.log('Export and import results apply to the baseline. The last column lists individual checks on other versions (— means none recorded).\n');
+console.log('| Client | Baseline | Session export | Native session import | Checks on other versions |');
 console.log('| --- | --- | --- | --- | --- |');
 for (const id of registeredHarnesses) {
   const {displayName, canReceive} = harnessCatalog[id];

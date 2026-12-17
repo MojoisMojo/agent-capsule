@@ -1,12 +1,12 @@
 import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {basename,join,resolve} from 'node:path';
+import {join,resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {ChatSelections,grabText} from '../src/chat-pull.ts';
 import type {ChatSource} from '../src/chat-handoff.ts';
 import {rowNumbers} from '../src/cli-selection.ts';
-import {commandVerb} from '../src/command-verbs.ts';
-import {portableName,resumeCommand,storeDirectory,workspaceReference} from '../src/cli-paths.ts';
+import {commandVerb,saveUsage} from '../src/command-verbs.ts';
+import {resumeCommand,storeDirectory,workspaceReference} from '../src/cli-paths.ts';
 import {resultText} from '../src/cli-result.ts';
 import type {RegisterDsh} from '../src/desktop-restore.ts';
 import {harnessId,isHarness,requireReceiver,restorableHarnesses,type Harness} from '../src/harnesses/catalog.ts';
@@ -44,7 +44,7 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     'Core workflow:',
     '  /cap sessions [-a] [--harness <id>] [--grep <text>]',
     '  /cap images',
-    '  /cap save [1|1,3|-n N|-rn N] [name] [-o <file.capsule>] [-w git|used|skills|none|full] [-I <path>] [-X <path>]',
+    '  /cap save [1|id|1,3|1-5|-n N|-rn N] [-t <name>] [-o <file.capsule>] [-w git|used|skills|none|full] [-I <path>] [-X <path>]',
     '  /cap load <name|file|url> [<harness>] [-d <dir>|--attach .|--here]',
     `  /cap move [1|id] --to <${restorableHarnesses.join('|')}>`,
     '  /cap rm <name>',
@@ -67,7 +67,7 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     'Options & notes:',
     '  Use --store <dir> with any command. Quote paths containing spaces.',
     '  load/move accept --target-tools name,name and --no-tool-rewrite for dialect debugging.',
-    `  save defaults to the current session ID; share exports an audited skeleton archive to Desktop; load creates a new ${target} session.`,
+    `  save generates a project and time tag by default. Use -t/--tag or --ref to name it. Share exports an audited skeleton archive to Desktop; load creates a new ${target} session.`,
     '  Aliases: /cap, /capsule, /go. Legacy verbs still accepted: recent, pack, grab, eject, migrate, sync, commit, open.',
   );
   return lines.join('\n');
@@ -106,7 +106,8 @@ function words(input: string): string[] {
 
 function parse(text:string){
   const argv=words(text).map(token=>token==='-rn'?'--recent':token);
-  const {positionals:[raw='recent',...args],values}=parseArgs({args:argv,allowPositionals:true,options:{
+  const {positionals:[raw='recent',...args],values,tokens}=parseArgs({args:argv,allowPositionals:true,tokens:true,options:{
+    tag:{type:'string',short:'t'},
     ...workflowFlags,store:{type:'string'},resources:{type:'string'},target:{type:'string'},to:{type:'string'},
     from:{type:'string'},host:{type:'string'},image:{type:'string'},harness:{type:'string'},ref:{type:'string'},expected:{type:'string'},
     workspace:{type:'string',multiple:true},grep:{type:'string'},limit:{type:'string',short:'n'},recent:{type:'string'},
@@ -116,6 +117,11 @@ function parse(text:string){
     here:{type:'boolean'},'in-place':{type:'boolean'},output:{type:'string',short:'o'},out:{type:'string'},
     base:{type:'string'},public:{type:'boolean'},input:{type:'string',short:'i'},
   }});
+  for(const token of tokens){
+    if(token.kind!=='option'||(token.name!=='ref'&&token.name!=='tag'))continue;
+    if(values.ref!==undefined && token.value!==values.ref)throw new Error('Conflicting --tag and --ref names');
+    values.ref=token.value;
+  }
   const verb=commandVerb(raw);
   const legacyTransfer=verb==='migrate'&&args.length===3;
   const action=verb==='pack'?'save':verb==='eject'||verb==='migrate'&&!legacyTransfer?'move':verb;
@@ -195,7 +201,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     case 'status':{
       count(0);
       const names=await hostRequest('status',[root]);
-      return 'Session '+id+'\nWorkspace '+cwd+'\nCapsule images\n'+(names.join('\n')||'No saved images yet. Use /cap save <name>.');
+      return 'Session '+id+'\nWorkspace '+cwd+'\nCapsule images\n'+(names.join('\n')||'No saved images yet. Use /cap save -t <name>.');
     }
     case 'plan':{
       count(0);
@@ -256,46 +262,42 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
       return result.text+skippedLinks(result.skipped);
     }
     case 'save':{
-      count(0,2);
+      const legacy=verb==='pack';
+      if(args.includes('')||args.length>(legacy?2:1))throw new Error(saveUsage('/cap save'));
       const positive=(value:string,label:string)=>{
         if(!/^[1-9]\d*$/.test(value)||!Number.isSafeInteger(Number(value)))throw new Error('Expected a positive '+label);
         return Number(value);
       };
-      const multiArg=args[0] && (/^\d+-\d+$/.test(args[0])||args[0].includes(','));
       const limit=values.limit!==undefined?positive(values.limit,'session count'):undefined;
       const recent=values.recent!==undefined?positive(values.recent,'recent session count'):undefined;
-      if(limit && recent || (limit||recent) && multiArg || (limit||recent) && args.length>1)
-        throw new Error('Choose a single session selector');
-      let refInput=limit||recent?args[0]:args.at(-1);
-      let fileArchive=archive;
-      if(!fileArchive && refInput?.endsWith('.capsule')){
-        fileArchive={output:path(refInput),base:values.base,public:values.public,denyTerms,force:!!values.force};
-        refInput=portableName(basename(refInput,'.capsule'));
-      }
+      const selector=legacy && args.length<2?undefined:args[0];
+      const multiArg=selector && (/^\d+-\d+$/.test(selector)||selector.includes(','));
+      if(limit && recent || (limit||recent) && selector!==undefined)throw new Error('Choose a single session selector');
+      const name=legacy?args.at(-1):undefined;
+      if(name && values.ref && name!==values.ref)throw new Error('Conflicting save names');
+      const ref=name??values.ref;
+      const settings={...capture,ref,newRef:ref===undefined};
       if(limit || recent || multiArg){
-        const ref=refInput??values.ref??portableName(basename(cwd)||'collection');
-        if(values.ref && refInput && values.ref!==refInput)throw new Error('Conflicting save names');
         let rows:DiscoveredSession[]|undefined;
         if(limit || multiArg){
-          const expr=limit?'1-'+limit:args[0];
+          const expr=limit?'1-'+limit:selector!;
           rows=[];
           for(const n of rowNumbers(expr))rows.push(selections.select(id,String(n))!);
         }
-        const saved=await hostRequest('saveMany',[root,workspace??cwd,{rows,recent,harness:sourceHarness,constrainWorkspace:!!workspace},{...capture,ref},fileArchive]);
-        const label=saved.count>1?`${saved.count} sessions in image ${ref}`:`image ${ref}`;
+        const saved=await hostRequest('saveMany',[root,workspace??cwd,{rows,recent,harness:sourceHarness,constrainWorkspace:!!workspace},settings,archive]);
+        const label=saved.count>1?`${saved.count} sessions in image ${saved.ref}`:`image ${saved.ref}`;
         return 'Saved '+label+'\n'+saved.image+'\n'+saved.report.count+' sensitive values removed.'+
-          skippedLinks(saved.report.skippedExternalSymlinks)+(fileArchive?'\n'+fileArchive.output:'');
+          skippedLinks(saved.report.skippedExternalSymlinks)+(archive?'\n'+archive.output:'');
       }
-      const ref=refInput??values.ref??id;
-      if(values.ref && refInput && values.ref!==refInput)throw new Error('Conflicting save names');
       try{
-        const saved=await withSource(args.length===2?args[0]:undefined,(source,verify)=>
-          hostRequest('save',[root,source,{...capture,ref},fileArchive],{verify}));
-        return 'Saved image '+ref+'\n'+saved.image+'\n'+saved.report.count+' sensitive values removed.'+
-          skippedLinks(saved.report.skippedExternalSymlinks)+(fileArchive?'\n'+fileArchive.output:'');
+        const saved=await withSource(selector,(source,verify)=>
+          hostRequest('save',[root,source,settings,archive],{verify}));
+        return 'Saved image '+saved.ref+'\n'+saved.image+'\n'+saved.report.count+' sensitive values removed.'+
+          skippedLinks(saved.report.skippedExternalSymlinks)+(archive?'\n'+archive.output:'');
       }catch(error){
         const detail=error instanceof Error?error.message:String(error);
-        if(args.length<2 && /EMPTY_SESSION:|Complete a conversation turn before saving/i.test(detail)){
+        if(selector!==undefined && detail.includes('No session matches selection'))throw new Error(detail+'. '+saveUsage('/cap save'));
+        if(selector===undefined && /EMPTY_SESSION:|Complete a conversation turn before saving/i.test(detail)){
           const workspaceTarget=resolveWorkspace(undefined,cwd).workspace;
           let candidate=await hostRequest('sessions',[{targets:[workspaceTarget]}]);
           if(!candidate.rows.length)candidate=await hostRequest('sessions',[{targets:[]}]);
@@ -305,7 +307,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
             'This chat is a new session without completed turns, so nothing was saved.',
             'Candidate sessions:',
             candidate.text,
-            'Reply with which session to save and how to pack it — e.g.: /cap save <number> [name] [-w git|used|skills|none|full]',
+            'Reply with which session to save and how to pack it — e.g.: /cap save <number> [-t <name>] [-w git|used|skills|none|full]',
           ].join('\n');
         }
         throw error;

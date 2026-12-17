@@ -1,13 +1,18 @@
 {
   "pi": {},
-  "dsh": {},
+  "dsh": {
+    "0.3.0-rc.3": "Web on Linux saved a selected session and restored it by name and from a `.capsule` file. Both chats resumed with a live model",
+    "0.3.0-rc.2": "Agent plugin save, load and continuation with a mock model"
+  },
   "codex": {
-    "0.177.3": "CLI import, listing and resume on Linux",
+    "0.177.3": "CLI on Linux listed, saved and imported sessions, then resumed a chat with a live model",
     "0.175.0": "CLI fixtures for paginated history and tool declarations",
     "0.166.0-alpha.6": "Desktop session format fixtures"
   },
   "claude": {
-    "2.0.9": "Transcript-only export to Codex"
+    "2.1.348": "CLI on Linux saved the active chat with `--resume` and `stream-json`. Restored chats resumed with a live model",
+    "2.1.341": "CLI listed sessions after setup. Fixtures cover request routing labels and signed reasoning during relocation",
+    "2.0.9": "Transcript-only transfer to Codex, including tool results"
   },
   "antigravity": {}
 }

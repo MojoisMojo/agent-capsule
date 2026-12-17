@@ -10,7 +10,7 @@ import type {Store} from '../src/store.ts';
 import {workspaceFilter,type WorkspaceMode} from '../src/workspace-mode.ts';
 
 export const workflowHelp=[
-  '/cap save [1|id|1,3|-n N|-rn N] [name] [-w git|used|skills|none|full] [-I <path>] [-X <path>] [--include-ephemeral] [--strict-symlinks] [--verify-all]',
+  '/cap save [1|id|1,3|1-5|-n N|-rn N] [-t <name>] [-o <file.capsule>] [-w git|used|skills|none|full] [-I <path>] [-X <path>] [--include-ephemeral] [--strict-symlinks] [--verify-all]',
   '/cap distill <source> [new-name] [--leaf <id>] [--turns 1,3-5] [--workspace-mode skeleton|none|full] [--include <path>] [--public -o <file>]',
   '/cap load <name|file|url> --attach <dir> [--into <new-dir>] [--on-conflict fail|backup|skip-workspace]',
   '/cap inspect <name|file> | /cap diff <left> <right> | /cap audit-share <name|file> [--deny-terms <file>]',

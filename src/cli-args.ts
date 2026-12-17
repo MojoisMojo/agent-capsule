@@ -49,6 +49,7 @@ export function validateFlags(command:string,argument:string|undefined,tokens:Re
   for(const token of tokens){
     if(token.kind!=='option'||token.name==='json')continue;
     if(command==='store' && maintenance.includes(token.name))continue;
+    if(token.name==='tag' && allowed?.includes('ref'))continue;
     const misplacedVersion=token.name==='version' && command && command!=='version';
     if(misplacedVersion || (allowed && !allowed.includes(token.name))){
       throw new CliUsageError(`Unknown option ${token.rawName} for cap ${command}`);
@@ -67,6 +68,7 @@ function cliOptions(){
   options.include={type:'string',multiple:true,short:'I'};
   options.exclude={type:'string',multiple:true,short:'X'};
   options.force={type:'boolean',short:'f'};
+  options.tag={type:'string',short:'t'};
   options.recent={type:'string'};
   options.output = {type:'string',short:'o'};
   options.input = {type:'string',short:'i'};
@@ -112,6 +114,9 @@ export function parseCliArgs(args:string[]){
       if(values[flag]!==undefined && values[flag]!==value)throw new CliUsageError('Conflicting --'+flag+' arguments');
       values[flag]=value;
     };
+    for(const token of parsed.tokens){
+      if(token.kind==='option' && (token.name==='tag'||token.name==='ref'))assign('ref',token.value);
+    }
     for(const flag of ['harness','target',...(['load','move','eject','migrate','clone','grab'].includes(command)?['to']:[])]){
       const value=values[flag];
       if(typeof value==='string')values[flag]=harnessId(value)??value;
@@ -123,6 +128,7 @@ export function parseCliArgs(args:string[]){
       assign(flag,harnessId(name)??name);
       positionals.pop();
     };
+    if(verb==='commit' && positionals.length===3)assign('ref',positionals.pop());
     if(command==='push'||command==='pull'){
       if(positionals.length>3)throw new CliUsageError('Choose a single transfer target');
       if(positionals.length===3)assign(command==='push'?'to':'from',positionals.pop());

@@ -23,7 +23,7 @@ import type { load, RecordValue, Json } from '../../src/index.ts';
 import type { CaptureRecords } from '../../src/image.ts';
 import {recoveredRows} from './recovered-rows.ts';
 import {boundedJson} from '../../src/session-io.ts';
-import {dshUserDisposition,inspectDshEvent} from '../../src/dsh-admission.ts';
+import {dshInheritedCount,dshUserDisposition,inspectDshEvent} from '../../src/dsh-admission.ts';
 import type {NativeExtension} from '../../src/harness-compatibility.ts';
 import {foldMigrationState} from '../../src/migration-state.ts';
 
@@ -197,13 +197,7 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, r
   // A new identity allows opening the same image repeatedly while its source is live.
   const sessionId = brandString<SessionId>(recovery.sessionId);
   const header = { ...sourceHeader, id: sessionId, cwd: recovery.workspace } as SessionHeader;
-  const inherited = header.isSeeded
-    ? events.findLast(event => event.type === 'session/end-seed' && event.data.inherited === true)?.seq
-    : 0;
-  if (inherited === undefined) throw new Error('Seeded image is missing its inherited history marker');
-  const inheritedEventCount = SessionLogOffset(inherited);
-  // The Agent factory validates/snapshots this seed before publishing. Repeating
-  // Session.create here would allocate a second complete restored session.
+  const inheritedEventCount = SessionLogOffset(dshInheritedCount(header.isSeeded,events));
   const presets = ctx.get('agentPresets');
   const selectedPreset = [...events].reverse().find(event => event.type === 'agent-preset/selected');
   const presetId = selectedPreset?.type === 'agent-preset/selected'
@@ -213,6 +207,7 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, r
   const selection=recovery.handoff?receivingAgent?.model.current():undefined;
   const model = selection ?? recovery.model;
   const modelId = selection?.model ?? recovery.model.model ?? recovery.model.modelId;
+  // The agent factory validates the seed. Calling Session.create here would allocate it twice.
   const handle = await ctx.agents.create({
     sessionId, seed: events, inheritedEventCount,
     meta: {
@@ -252,7 +247,9 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
     const text=await chatCommand(rawInput,{
       harness:'dsh',cwd:workspace(agent),id:String(agent.id),session:'dsh:'+agent.id,selections,help:HELP,registerDsh,
       activeTools:async()=>{
-        if(!ctx.tools.resolve)return ctx.tools.getAll(agent).map(tool=>tool.name);
+        // DSH 0.3 exposes the registry directly instead of resolving a tool set.
+        if(!ctx.tools.resolve && 'getAll' in ctx.tools && typeof ctx.tools.getAll==='function')
+          return ctx.tools.getAll(agent).map((tool:{name:string})=>tool.name);
         const selection=agent.model.current();
         if(!selection)return ctx.tools.schemas(agent).filter(tool=>ctx.tools.executable(tool.name,agent)).map(tool=>tool.name);
         const resolved=await ctx.tools.resolve({agent,modelSelection:selection,signal});

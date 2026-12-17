@@ -17,7 +17,7 @@ import {chatCapture,chatHandoff,type ChatSource,type ChatMove,type CaptureSettin
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {readDenyTerms} from './share-audit.ts';
-import {restoreDestination} from './cli-paths.ts';
+import {defaultSaveRef,restoreDestination} from './cli-paths.ts';
 export type {CaptureDescriptor} from './chat-handoff.ts';
 import {setupCapsule,setupText} from './host-setup.ts';
 import {companionSetupHint} from './onboarding-hint.ts';
@@ -83,12 +83,13 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     save:(root:string,source:ChatSource,settings:CaptureSettings,output?:Archive)=>withStoreActivity(root,async()=>{
       const store=new Store(root);
       const {snapshot,options}=await chatCapture(store,checkedSource(source),settings,bridge.verify);
+      if(options.newRef)options.ref=defaultSaveRef(store,options.workspace);
       const saved=snapshot(options);
       if(output){
         try{await archive(store,saved.image,output);}
-        catch(error){throw new Error('Saved '+settings.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
+        catch(error){throw new Error('Saved '+options.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
       }
-      return saved;
+      return {...saved,ref:options.ref};
     }),
     saveMany:(root:string,workspace:string,request:{rows?:DiscoveredSession[];recent?:number;harness?:Harness;constrainWorkspace?:boolean},
       settings:CaptureSettings,output?:Archive)=>withStoreActivity(root,async()=>{
@@ -115,8 +116,9 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
         if(!selected.length)throw new Error('No ready sessions found.');
         for(const row of selected)assertSessionUnchanged(row);
       }else throw new Error('Choose sessions to save.');
+      const ref=settings.ref??defaultSaveRef(store,selected[0].workspace);
       const items:SaveOptions[]=selected.map(row=>({
-        ...settings,harness:row.harness,session:row.session,workspace:row.workspace,
+        ...settings,ref,harness:row.harness,session:row.session,workspace:row.workspace,
         workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
         verifySelection:()=>assertSessionUnchanged(row),
       }));
@@ -127,9 +129,9 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
         : save(store,items[0]);
       if(output){
         try{await archive(store,saved.image,output);}
-        catch(error){throw new Error('Saved '+(settings.ref??saved.image)+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
+        catch(error){throw new Error('Saved '+ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
       }
-      return {...saved,count:selected.length};
+      return {...saved,ref,count:selected.length};
     }),
     rm:(root:string,name:string)=>new Store(root).removeRef(name),
     remote:(action:'ls'|'add'|'rm',name?:string,target?:string)=>

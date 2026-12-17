@@ -4,7 +4,7 @@ import {hasVerifiedGraph, verifiedGraph} from './distribution.ts';
 import {confirmJournalRef,readSeal,inspectGraphSeal} from './graph-seal.ts';
 import {withStoreActivity} from './store-activity.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, renameSync, openSync, closeSync, readSync, writeSync, fstatSync, statSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, renameSync, openSync, closeSync, readSync, writeSync, fstatSync, statSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from './sqlite.ts';
@@ -270,6 +270,17 @@ export class Store {
       unlinkSync(path);
       return {name,removed:true,state:status.state};
     });
+  }
+
+  diagnose():ReturnType<Store['fsck']> & {initialized:boolean} {
+    // A first run has always reported a valid empty store. Preserve that
+    // contract without taking the GC guard, which creates a directory and DB.
+    // Only absence qualifies. Permission errors must still surface.
+    if(!lstatSync(this.root,{throwIfNoEntry:false}))return {
+      initialized:false,valid:true,refs:{},objects:0,unreferenced:0,locks:[],temporaryRefs:[],
+      seal:{status:'absent',bytes:0,objects:0,errors:[]},errors:[],
+    };
+    return {initialized:true,...this.fsck()};
   }
 
   fsck() { return withStoreActivity(this.root,()=>this.fsckActive()); }

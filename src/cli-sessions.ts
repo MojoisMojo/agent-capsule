@@ -132,7 +132,7 @@ export function sessionsText(rows:DiscoveredSession[], options:SessionListOption
   }
   const first=rows.findIndex(row=>!row.skipped)+1;
   if(view.columns && first){
-    lines.push('',...wrap(`Tip: cap save ${first} <name>  or  cap mv ${first} <harness>`,view.columns).map(line=>line.replace('Tip:',t.dim('Tip:'))));
+    lines.push('',...wrap(`Tip: cap save ${first} -t <name>  or  cap mv ${first} <harness>`,view.columns).map(line=>line.replace('Tip:',t.dim('Tip:'))));
   }
   return lines.join('\n');
 }

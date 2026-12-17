@@ -53,7 +53,8 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
     const pool=host==='codex'?join(home,'.codex/sessions/2026/11/27'):join(home,'.claude/projects',claudeProjectDirectory(project));
     mkdirSync(pool,{recursive:true});mkdirSync(project);writeFileSync(join(project,'paper.tex'),'stable business file');
     const pathFor=(sid:string)=>join(pool,host==='codex'?'rollout-2026-11-27T08-00-00-'+sid+'.jsonl':sid+'.jsonl');
-    const args=['pack','current','--harness',host,'--allow-active-caller-turn',...(host==='claude'?['--caller-id',id]:[]),'--json'];
+    const flags=['--harness',host,'--allow-active-caller-turn',...(host==='claude'?['--caller-id',id]:[]),'--json'];
+    const args=['save','-t','current',...flags];
     const launcher=join(capsule,'bin/cap'),cmd=JSON.stringify(launcher)+' '+args.join(' ');
     const response=(p:RecordValue)=>codexRecord('response_item',p);
     const event=(type:string)=>codexRecord('event_msg',{type});
@@ -105,7 +106,7 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
     const sealed=readFileSync(restored.session,'utf8');
     expect(sealed).toContain(end);expect(sealed).not.toContain(meta);
     expect(sealed).not.toContain('--allow-active-caller-turn');
-    const move=['move','--to','pi',...args.slice(2)];
+    const move=['move','--to','pi',...flags];
     const beforeMove=put(id,JSON.stringify(launcher)+' '+move.join(' '));
     const moved=run(move);
     expect(moved.status,moved.stderr).toBe(0);
@@ -162,6 +163,33 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
       put(id,line.replace(JSON.stringify(launcher),'cap'),true);
       expect(checkpoint()).toContain(end);
       expect(inspectCallerTail(host,pathFor(id),ctx).pendingCallId).toBe('pkg');
+    }
+    if(host==='claude'){
+      // The slash request and its expanded skill are flushed before the
+      // executing Bash call in Claude Code 2.1.348.
+      const batch=rows(id,direct);
+      const bash=batch.pop()!,ask=batch.at(-1)!;
+      const head={cwd:project,sessionId:id,version:'2.1.348',timestamp:time,isSidechain:false};
+      Object.assign(ask,head,{message:{role:'user',content:'<command-message>cap</command-message>\n<command-name>/cap</command-name>'}});
+      const skill={...head,type:'user',isMeta:true,uuid:randomUUID(),parentUuid:ask.uuid,message:{role:'user',content:[{type:'text',text:'Save the current chat.'}]}};
+      Object.assign(bash,head,{parentUuid:skill.uuid});
+      const initial=[...batch,skill].map(x=>JSON.stringify(x)+'\n').join('');
+      const line=JSON.stringify(bash)+'\n';
+      writeFileSync(pathFor(id),initial);
+      const writer=Bun.spawn([process.execPath,'-e',
+        "await Bun.sleep(65); require('node:fs').appendFileSync(process.argv[1],process.argv[2])",pathFor(id),line],
+        {cwd:project,env,stdout:'ignore',stderr:'pipe'});
+      const prefix=checkpoint();
+      expect(await writer.exited).toBe(0);
+      expect(prefix).toContain(end);
+      expect(prefix).not.toContain('command-message');
+      expect(prefix).not.toContain('Save the current chat.');
+      const second={...bash,uuid:randomUUID(),parentUuid:bash.uuid,message:{role:'assistant',content:[
+        {type:'tool_use',id:'second',name:'Bash',input:{command:direct}}]}};
+      writeFileSync(pathFor(id),initial+line+JSON.stringify(second)+'\n');
+      expect(checkpoint).toThrow('identify the running');
+      writeFileSync(pathFor(id),initial);
+      expect(checkpoint).toThrow('identify the running');
     }
     const beforeRejection=store.readRef('current');
     for(const shell of ['echo '+JSON.stringify(cmd),'cd '+JSON.stringify(root)+' && '+cmd,
@@ -280,10 +308,10 @@ test('Antigravity CLI foreground caller uses its indexed workspace and excludes 
 });
 
 test('static Code Mode bindings preserve exact caller commands and reject unknown effects',()=>{
-  const ctx={workspace:realpathSync(tmpdir()),args:['save','demo','--allow-active-caller-turn']};
+  const ctx={workspace:realpathSync(tmpdir()),args:['save','-t','demo','--allow-active-caller-turn']};
   const effects=(input:string)=>callerEffects('codex','functions.exec',{input},ctx);
   const cmd='cap '+ctx.args.join(' ');
-  const setup='const name="demo"; const cmd=`cap save ${name} --allow-active-caller-turn`; ';
+  const setup='const name="demo"; const cmd=`cap save -t ${name} --allow-active-caller-turn`; ';
   expect(effects(setup+'const opts={cmd}; const result=await tools.exec_command(opts); text(JSON.stringify(result));')).toEqual(['caller']);
   expect(effects('const run=async cmd=>tools.exec_command({cmd}); text(await run("'+cmd+'"));')).toEqual(['caller']);
   expect(effects(setup+'const ok=true; if(ok){await tools.exec_command({cmd});}')).toEqual(['caller']);
@@ -308,7 +336,7 @@ test('read-only CLI probes do not authorize output paths, subprocesses or writes
   for(const cmd of ['cap images --json','cap inspect example','cap plan --estimate-cas','cap diff a b','cap audit-share a',
     'command -v cap','uname -s','du -sh .','df -h .','stat source','cap --version'])
     expect(effects(cmd)).toEqual(['read']);
-  for(const cmd of ['cap plan > file','cap images -o file','cap inspect foo --store local','cap save test --help > file',
+  for(const cmd of ['cap plan > file','cap images -o file','cap inspect foo --store local','cap save -t test --help > file',
     'find . -delete','git status --output=file','cap plan && touch file','stat source | tee file','cap export demo'])
     expect(effects(cmd).some(effect=>effect==='unknown'||effect==='write')).toBe(true);
 });

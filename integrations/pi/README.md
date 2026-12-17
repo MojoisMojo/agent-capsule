@@ -30,7 +30,7 @@ If any file in the archive collides with an existing local file, Capsule stops w
 Before saving a large repo, run `/cap plan` to preview logical bytes and large files (`>= 64 MiB`) without writing store objects (add `--resources <dir>` for an external data folder). `/cap plan --estimate-cas` estimates new deduplicated object bytes—see [workspace policy](../../docs/WORKSPACE-POLICY.md).
 
 ```text
-/cap save travel
+/cap save -t travel
 /cap images
 /cap export travel -o "~/Desktop/travel.capsule"
 ```

@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {dshImportWriterPath,dshLiveProfiles,dshReceiptPath,importReceipt,selectDshProfile,submitDshImport,watchDshImports,type DshProfile} from '../src/dsh-inbox.ts';
 import {doctorText} from '../src/cli-render.ts';
+import {version} from '../package.json' with {type:'json'};
 import {dshIntegration} from '../src/harnesses/dsh/integration.ts';
 
 const cleanup:(()=>void)[]=[];
@@ -193,13 +194,14 @@ function cliFixture(){
   // This stub records only the installation seam. All CLI dispatch and profile
   // selection below execute the shipped Node entry, never the source CLI.
   const manager=`#!${node}
-import {mkdirSync,writeFileSync,symlinkSync} from 'node:fs';
+import {mkdirSync,rmSync,writeFileSync,symlinkSync} from 'node:fs';
 import {join} from 'node:path';
 const args=process.argv.slice(2);
 if(args.includes('desktop'))writeFileSync(join(process.env.DSH_HOME,'wrong-cli'),'desktop');
 if(args.slice(0,4).join(' ')!=='plugin --profile web add'||!args[4]?.startsWith('link:'))process.exit(2);
 const profile=join(process.env.DSH_HOME,'profiles','web');
 mkdirSync(join(profile,'node_modules'),{recursive:true});
+rmSync(join(profile,'node_modules','agent-capsule'),{recursive:true,force:true});
 symlinkSync(args[4].slice(5),join(profile,'node_modules','agent-capsule'),'dir');
 writeFileSync(join(profile,'package.json'),JSON.stringify({dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app','agent-capsule']}},dependencies:{'agent-capsule':args[4]}}));
 writeFileSync(join(profile,'cordis.patch.yml'),'[]\\n');
@@ -238,14 +240,15 @@ function registerBundledCli(f:ReturnType<typeof cliFixture>){
   const launcher=join(dir,'dsh');
   mkdirSync(dir,{recursive:true});
   writeFileSync(launcher,`#!${f.node}
-import {readFileSync,writeFileSync,mkdirSync,symlinkSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,rmSync,symlinkSync} from 'node:fs';
 import {join} from 'node:path';
 const args=process.argv.slice(2),home=process.env.DSH_HOME;
 writeFileSync(join(home,'desktop-invocation.json'),JSON.stringify(args));
-if(args.join(' ')!=='plugin --profile desktop add agent-capsule')process.exit(2);
+if(args.join(' ')!=='plugin --profile desktop add agent-capsule@${version}')process.exit(2);
 const profile=join(home,'profiles','desktop'),file=join(profile,'package.json');
 const manifest=JSON.parse(readFileSync(file,'utf8'));
-manifest.dsh.profile.bundles.push('agent-capsule');
+if(!manifest.dsh.profile.bundles.includes('agent-capsule'))manifest.dsh.profile.bundles.push('agent-capsule');
+rmSync(join(profile,'node_modules','agent-capsule'),{recursive:true,force:true});
 mkdirSync(join(profile,'node_modules'),{recursive:true});
 symlinkSync(${JSON.stringify(resolve(import.meta.dir,'..'))},join(profile,'node_modules','agent-capsule'),'dir');
 writeFileSync(file,JSON.stringify(manifest));
@@ -275,11 +278,11 @@ test('conflicting setup profiles fail before changing an initialized Desktop',()
   expect(readdirSync(f.env.HOME)).toEqual([]);
 });
 
-function pluginFixture(f:ReturnType<typeof cliFixture>,profileName:DshProfile,source:string){
+function pluginFixture(f:ReturnType<typeof cliFixture>,profileName:DshProfile,source:string,installed='1.0.1'){
   const profile=join(f.home,'profiles',profileName),plugin=join(profile,'node_modules','agent-capsule');
   mkdirSync(join(plugin,'lib'),{recursive:true});
   writeFileSync(join(profile,'package.json'),JSON.stringify({dsh:{profile:{bundles:['agent-capsule']}}}));
-  writeFileSync(join(plugin,'package.json'),JSON.stringify({name:'agent-capsule',version:'1.0.1',dsh:{bundle:{patch:'patch.yml'}}}));
+  writeFileSync(join(plugin,'package.json'),JSON.stringify({name:'agent-capsule',version:installed,dsh:{bundle:{patch:'patch.yml'}}}));
   writeFileSync(join(plugin,'patch.yml'),'[]\n');
   const entry=join(plugin,'lib','dsh.js');
   writeFileSync(entry,source);
@@ -307,10 +310,70 @@ test('doctor rejects a registered Web plugin importing the removed DSH session e
   expect(display).not.toContain('→ cap setup');
   const setup=f.json('setup','--dsh-profile','web');
   expect(setup.dshWeb.status).toBe('skipped');
-  expect(setup.dshWeb.reason).toBe(report.integrations.dshIssues.web);
+  expect(setup.dshWeb.reason).toContain(report.integrations.dshIssues.web);
   expect(readFileSync(entry,'utf8')).toBe(legacyEntry);
   writeFileSync(entry,'');
   expect(f.json('doctor').integrations.dshWebPlugin).toBe(false);
+});
+
+test('Web setup upgrades enabled older plugins even if the previous import failed',()=>{
+  for(const source of [legacyEntry,'export default {};']){
+    const f=cliFixture();
+    pluginFixture(f,'web',source);
+    const receipt=f.json('setup').dshWeb;
+    expect(receipt).toMatchObject({status:'installed',restartRequired:false});
+    expect(receipt.reason).toContain('from 1.0.1 to '+version);
+    expect(JSON.parse(readFileSync(join(f.home,'manager-invocation.json'),'utf8'))[4]).toBe('link:'+realpathSync(join(import.meta.dir,'..')));
+    expect(f.json('doctor').integrations.dshWebPlugin).toBe(true);
+    expect(f.json('setup','--dsh-profile','web').dshWeb.status).toBe('already-installed');
+  }
+});
+
+test('Web skips disabled, same-version and newer packages without invoking the manager',()=>{
+  for(const installed of [version,version+'+local','99.0.0-rc.1','1.0.1']){
+    const f=cliFixture(),entry=pluginFixture(f,'web','export default {};',installed);
+    const profile=join(f.home,'profiles','web'),manifest=join(profile,'package.json');
+    const disabled=installed==='1.0.1';
+    if(disabled)writeFileSync(manifest,JSON.stringify({dependencies:{'agent-capsule':'*'},dsh:{profile:{bundles:[]}}}));
+    const original=readFileSync(manifest,'utf8');
+    const receipt=f.json('setup','--dsh-profile','web').dshWeb;
+    expect(receipt.status).toBe(disabled?'skipped':'already-installed');
+    if(disabled)expect(receipt.reason).toContain('disabled');
+    expect(readFileSync(manifest,'utf8')).toBe(original);
+    expect(readFileSync(entry,'utf8')).toBe('export default {};');
+    expect(existsSync(join(f.home,'manager-invocation.json'))).toBe(false);
+  }
+  const f=cliFixture();
+  pluginFixture(f,'web',legacyEntry);
+  writeFileSync(join(f.home,'profiles','web','cordis.patch.yml'),'- id: agent-capsule\n  disabled: true\n');
+  expect(f.json('setup').dshWeb.reason).toContain('disabled');
+  expect(existsSync(join(f.home,'manager-invocation.json'))).toBe(false);
+});
+
+test('Desktop upgrade waits for lock release and requests the exact CLI version',()=>{
+  const f=cliFixture();
+  const entry=pluginFixture(f,'desktop','export default {};');
+  registerBundledCli(f);
+  const lock=join(f.home,'profiles','desktop','lock');
+  writeFileSync(lock,String(process.pid));
+  expect(f.json('setup','--dsh-desktop').dshDesktop.status).toBe('locked');
+  expect(readFileSync(lock,'utf8')).toBe(String(process.pid));
+  expect(readFileSync(entry,'utf8')).toBe('export default {};');
+  expect(existsSync(join(f.home,'desktop-invocation.json'))).toBe(false);
+  rmSync(lock);
+  const upgraded=f.json('setup','--dsh-desktop').dshDesktop;
+  expect(upgraded).toMatchObject({status:'installed',restartRequired:true});
+  expect(upgraded.reason).toContain('from 1.0.1 to '+version);
+  expect(JSON.parse(readFileSync(join(f.home,'desktop-invocation.json'),'utf8')).at(-1)).toBe('agent-capsule@'+version);
+});
+
+test('a successful manager exit cannot mask a version fallback',()=>{
+  const f=cliFixture();
+  pluginFixture(f,'web','export default {};');
+  writeFileSync(join(f.bin,'dsh'),'#!'+f.node+'\nprocess.exit(0);\n',{mode:0o755});
+  const result=f.json('setup','--dsh-profile','web').dshWeb;
+  expect(result.status).toBe('skipped');
+  expect(result.reason).toContain('found 1.0.1');
 });
 
 test('DSH compatibility follows the installed import and the matching runtime, independently per profile',()=>{
@@ -394,7 +457,7 @@ test('the registered Desktop CLI requires initialization, an unlocked profile an
   const installed=f.json('setup');
   expect(installed.dshDesktop.status).toBe('installed');
   expect(installed.dshWeb.status).toBe('skipped');
-  expect(JSON.parse(readFileSync(called,'utf8'))).toEqual(['plugin','--profile','desktop','add','agent-capsule']);
+  expect(JSON.parse(readFileSync(called,'utf8'))).toEqual(['plugin','--profile','desktop','add','agent-capsule@'+version]);
   expect(f.json('setup','--dsh-desktop').dshDesktop.status).toBe('already-installed');
   expect(f.json('doctor').integrations).toMatchObject({dshDesktopPlugin:true,dshWebPlugin:false});
   expect(existsSync(join(f.home,'profiles','web'))).toBe(false);

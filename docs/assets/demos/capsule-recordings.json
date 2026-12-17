@@ -128,7 +128,7 @@
       "cold": {
         "combinedMs": 31196.79,
         "save": {
-          "displayCommand": "cap save gate --store \"$STORE\"",
+          "displayCommand": "cap save -t gate -w full --store \"$STORE\"",
           "elapsedMs": 16245.85,
           "stdoutSha256": "1e50d00462a59498d78eceb021f3a92c15f775681caecd98300ead6cdb8ac43e",
           "fields": {
@@ -149,7 +149,7 @@
       "unchanged": {
         "combinedMs": 127.13,
         "save": {
-          "displayCommand": "cap save gate --store \"$STORE\"",
+          "displayCommand": "cap save -t gate -w full --store \"$STORE\"",
           "elapsedMs": 93.76,
           "stdoutSha256": "83168ebc934758e156e4a71a6e95380c06a2355ba8d1d7cba81e4452a149f288",
           "fields": {
@@ -170,7 +170,7 @@
       "delta": {
         "combinedMs": 353.31,
         "save": {
-          "displayCommand": "cap save gate --store \"$STORE\"",
+          "displayCommand": "cap save -t gate -w full --store \"$STORE\"",
           "elapsedMs": 305.33,
           "stdoutSha256": "a139e6bf25ce33cd1be70590e818843a799fa735b89fa98a6a730c6af6490914",
           "fields": {
@@ -195,7 +195,7 @@
         "title": "Initial 1 GiB + 5,000-file push",
         "actor": "macOS arm64 · HTTP registry",
         "commands": [
-          "cap save gate --store \"$STORE\"",
+          "cap save -t gate -w full --store \"$STORE\"",
           "cap push gate --ref gate --store \"$STORE\" --to \"$URL\""
         ],
         "output": [
@@ -214,7 +214,7 @@
         "title": "Repeat save + push without edits",
         "actor": "macOS arm64 · stat-cache hit",
         "commands": [
-          "cap save gate --store \"$STORE\"",
+          "cap save -t gate -w full --store \"$STORE\"",
           "cap push gate --ref gate --store \"$STORE\" --to \"$URL\""
         ],
         "output": [
@@ -233,7 +233,7 @@
         "title": "Edit 1 file and append 2 turns",
         "actor": "macOS arm64 · delta push",
         "commands": [
-          "cap save gate --store \"$STORE\"",
+          "cap save -t gate -w full --store \"$STORE\"",
           "cap push gate --ref gate --store \"$STORE\" --to \"$URL\""
         ],
         "output": [

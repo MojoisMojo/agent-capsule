@@ -7,7 +7,7 @@ Suppose you spent forty turns teaching an agent how to review a systems paper—
 Save a finished conversation in Pi, DeepSeek Harness, or via the CLI, then select the specific turns worth passing on:
 
 ```text
-/cap save mentor
+/cap save -t mentor
 /cap distill mentor paper-review --turns 1,3-5 --include styles/review.sty
 /cap inspect paper-review
 /cap diff mentor paper-review

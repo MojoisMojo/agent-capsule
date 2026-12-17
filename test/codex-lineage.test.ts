@@ -250,7 +250,7 @@ test('self-capture selects the same-thread leaf and seals only completed frozen 
   const f=fixture();
   process.env.CODEX_HOME=f.codex;
   const previous=process.env.CODEX_THREAD_ID;
-  const args=['save','example','--harness','codex','--allow-active-caller-turn'];
+  const args=['save','-t','example','--harness','codex','--allow-active-caller-turn'];
   const live=(start:number)=>[row(start,'event_msg',{type:'task_started'}),
     row(start+1,'response_item',message('user','CURRENT_SAVE_REQUEST')),
     row(start+2,'response_item',{type:'function_call',name:'exec_command',call_id:'live',arguments:JSON.stringify({cmd:'cap '+args.join(' ')})})];

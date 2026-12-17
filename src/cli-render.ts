@@ -25,9 +25,10 @@ function list(entries:string[],view:Display,total=entries.length){
   return lines;
 }
 
-export function storeText(report:ReturnType<Store['fsck']> & {path?:string},view:Display){
+export function storeText(report:ReturnType<Store['fsck']> & {path?:string;initialized?:boolean},view:Display){
   const t=theme(view.color);
-  const title=report.valid?t.status('✓ Store healthy'):t.status('✗ Store integrity check failed');
+  const title=report.initialized===false?t.dim('Store not initialized (empty)'):
+    report.valid?t.status('✓ Store healthy'):t.status('✗ Store integrity check failed');
   const rows:Pair[]=[
     ['Objects',`${report.objects} verified · ${report.unreferenced} unreferenced`],
     ['Refs',`${Object.keys(report.refs).length} named · ${report.temporaryRefs.length} temporary · ${report.locks.length} locks`],

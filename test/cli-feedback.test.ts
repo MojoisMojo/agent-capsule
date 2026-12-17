@@ -72,7 +72,7 @@ const prompt='this session?';
 test('a selected session and scope are visible before Enter publishes the image',()=>{
   const f=fixture();
   expect(f.tty(['sessions']).text).toContain('Review the evidence');
-  const run=f.tty(['save','1','demo'],[[prompt,'\r']]);
+  const run=f.tty(['save','1','-t','demo'],[[prompt,'\r']]);
   expect(run.status,run.text).toBe(0);
   expect(run.text).toContain('Capture preview');
   expect(run.text).toContain('Selected  Codex');
@@ -94,7 +94,7 @@ test('interactive usage errors give one relevant hint and runtime failures keep 
     [['save','--bad-option'],'--bad-option','cap save --help'],
     [['-y','save','--bad-option'],'--bad-option','cap save --help'],
     [['sav','-v'],'Unknown command sav','Did you mean "cap save"?'],
-    [['save','1','demo'],'Run cap sessions or cap recent','Run cap sessions'],
+    [['save','1','-t','demo'],'Run cap sessions or cap recent','Run cap sessions'],
   ] as const){
     const run=f.tty([...args]);
     expect(run.status,run.text).toBe(1);
@@ -114,7 +114,7 @@ test('interactive usage errors give one relevant hint and runtime failures keep 
 test('negative, unrecognized, interrupt and EOF responses never publish or export',()=>{
   const f=fixture(),archive=join(f.root,'demo.capsule');
   for(const answer of ['no\r','maybe\r','oops\r','\x1b[C\r','\x03','\x04']){
-    const run=f.tty(['save','demo','--workspace-mode','skeleton','--include','notes','-o',archive],[[prompt,answer]]);
+    const run=f.tty(['save','-t','demo','--workspace-mode','skeleton','--include','notes','-o',archive],[[prompt,answer]]);
     expect(run.status,run.text).toBe(130);
     expect(run.text).not.toContain('Usage: cap <command>');
     expect(run.text).toContain('Scope     skeleton');
@@ -130,7 +130,7 @@ test('pasted confirmation requires a complete affirmative response on both runti
   for(const runtime of [node,process.execPath]){
     for(const [name,input,accepted] of [['partial','ye',false],['longer','yesterday',false],['complete','YES',true]] as const){
       const ref=name+(runtime===node?'-node':'-bun');
-      const run=f.tty(['save',ref],[[prompt,input+'\r']],{},runtime);
+      const run=f.tty(['save','-t',ref],[[prompt,input+'\r']],{},runtime);
       expect(run.status,run.text).toBe(accepted?0:130);
       expect(!!f.store.readRef(ref)).toBe(accepted);
     }
@@ -151,7 +151,7 @@ test('move confirms the actual receiving scope and cancels before restore',()=>{
 });
 
 test('the picked session must still match after the confirmation delay',()=>{
-  const f=fixture(),run=f.tty(['save','demo','--pick'],[['Select a session','1\r'],[prompt,'y\r',f.file]]);
+  const f=fixture(),run=f.tty(['save','-t','demo','--pick'],[['Select a session','1\r'],[prompt,'y\r',f.file]]);
   expect(run.status,run.text).toBe(1);
   expect(run.text).toContain('Session changed');
   expect(run.text).toContain('run cap sessions');
@@ -171,14 +171,14 @@ test('the picker accepts arrows, row numbers and ID prefixes without shifting di
   add('aaaaaaaa-63a7-418e-9262-a4b9ef1cecc9','2025-01-02','Blocked',true);
   for(const runtime of [node,process.execPath]){
     for(const answer of ['\x1b[B\r','3\r','1edcb8\r']){
-      const run=f.tty(['save','pick','--pick'],[['Select a session',answer],[prompt,'n']],{},runtime);
+      const run=f.tty(['save','-t','pick','--pick'],[['Select a session',answer],[prompt,'n']],{},runtime);
       expect(run.status,run.text).toBe(130);
       expect(run.text).toContain('skipped');
       expect(run.text.split('Capture preview').at(-1)).toContain('Review the evidence');
     }
   }
   for(const answer of ['\x03','\x04']){
-    const run=f.tty(['save','pick','--pick'],[['Select a session',answer]]);
+    const run=f.tty(['save','-t','pick','--pick'],[['Select a session',answer]]);
     expect(run.status,run.text).toBe(130);
     expect(run.text).not.toContain(prompt);
   }
@@ -188,7 +188,7 @@ test('the picker accepts arrows, row numbers and ID prefixes without shifting di
 test('plain terminals still ask for selection and consent without cursor controls',()=>{
   const f=fixture();
   for(const [key,value] of [['TERM','dumb']]){
-    const run=f.tty(['save','plain','--pick'],[['ID prefix:','1\r'],['[Y/n]','n\r']],{[key]:value});
+    const run=f.tty(['save','-t','plain','--pick'],[['ID prefix:','1\r'],['[Y/n]','n\r']],{[key]:value});
     expect(run.status,run.text).toBe(130);
     expect(run.raw).not.toContain('\x1b');
     expect(run.text).toContain('Review the evidence');
@@ -215,7 +215,7 @@ test('SSH preflight chooses the scope before asking, without copying a cancelled
 test('explicit consent, CI and JSON never wait for confirmation',()=>{
   const f=fixture();
   for(const flag of ['-y','--yes','--json','CI']){
-    const run=f.tty(['save','demo',...flag==='CI'?[]:[flag]],[],flag==='CI'?{CI:'true'}:{});
+    const run=f.tty(['save','-t','demo',...flag==='CI'?[]:[flag]],[],flag==='CI'?{CI:'true'}:{});
     expect(run.status,run.text).toBe(0);
     expect(run.text).not.toContain(prompt);
     if(flag==='--json')expect(JSON.parse(run.raw).image).toBe(f.store.readRef('demo'));
@@ -236,7 +236,7 @@ test('discovery, picker and confirmation keep joined emoji intact even at the ex
   expect(f.tty(['sessions']).text).toContain(title);
   for(const plain of [false,true]){
     const actions=[['Select a session','界面\r'],[prompt,'n']];
-    const run=f.tty(['save','demo','--pick'],actions,{NO_COLOR:plain?'1':''});
+    const run=f.tty(['save','-t','demo','--pick'],actions,{NO_COLOR:plain?'1':''});
     expect(run.status,run.text).toBe(130);
     const [picker,preview]=run.text.split('Selected  Codex');
     expect(picker).toContain(title);
@@ -246,7 +246,7 @@ test('discovery, picker and confirmation keep joined emoji intact even at the ex
 
 test('archive bars use completed objects and actual byte totals, while workspace scans have no percentage',async()=>{
   const f=fixture(),archive=join(f.root,'test.capsule');
-  const saved=f.tty(['save','source','-y']);
+  const saved=f.tty(['save','-t','source','-y']);
   expect(saved.status,saved.text).toBe(0);
   const events:ProgressEvent[]=[];
   const observe=(event:unknown)=>{if(event)events.push(event as ProgressEvent);};
@@ -310,7 +310,7 @@ test('a slow index wait clears the progress line before results and stays silent
   const f=fixture(),binary=join(f.root,'slow-index');
   writeFileSync(binary,'#!'+Bun.which('sh')+'\nsleep 0.6\nexit 1\n',{mode:0o755});
   const slow={CAPSULE_CODEX_BIN:binary};
-  const saved=f.tty(['save','source','-y']);
+  const saved=f.tty(['save','-t','source','-y']);
   expect(saved.status,saved.text).toBe(0);
   const args=['load','source','--to','codex'];
   const run=f.tty(args,[],slow);
@@ -377,7 +377,7 @@ test('indexed Codex sessions show one sidebar hint next to a usable resume comma
 test('a failed export reports the completed save without replacing the archive',()=>{
   const f=fixture(),archive=join(f.root,'demo.capsule');
   writeFileSync(archive,'original archive');
-  const run=f.tty(['save','demo','-o',archive,'-y']);
+  const run=f.tty(['save','-t','demo','-o',archive,'-y']);
   expect(run.status,run.text).toBe(1);
   expect(run.text).toContain('✓ Saved demo · '+f.store.readRef('demo')!.slice(0,12));
   expect(run.text).toContain('Archive already exists');
@@ -431,7 +431,7 @@ test('diagnostics, transfer and maintenance summarize the actual receipt in a te
   };
   check(['plan'],'--estimate-cas');
   check(['plan','--estimate-cas','--large-file-bytes','1'],'Extra storage');
-  check(['save','demo','-o',archive,'-y'],'Saved demo');
+  check(['save','-t','demo','-o',archive,'-y'],'Saved demo');
   check(['images'],'demo');
   check(['doctor'],'not tested');
   check(['inspect',archive],'History');
@@ -460,7 +460,7 @@ test('diagnostics, transfer and maintenance summarize the actual receipt in a te
 test('blocked audits keep their exit status without displaying the matching content',()=>{
   const f=fixture(),terms=join(f.root,'terms'),archive=join(f.root,'demo.capsule');
   writeFileSync(terms,'Review the evidence');
-  expect(f.tty(['save','demo','-o',archive,'-y']).status).toBe(0);
+  expect(f.tty(['save','-t','demo','-o',archive,'-y']).status).toBe(0);
   for(const source of ['demo',archive]){
     const args=['audit-share',source,'--deny-terms',terms];
     const run=f.tty(args);
@@ -476,7 +476,7 @@ test('blocked audits keep their exit status without displaying the matching cont
 
 test('NO_COLOR retains the Clack picker, scoped preview and confirmation',()=>{
   const f=fixture();
-  const run=f.tty(['save','demo','-i'],[
+  const run=f.tty(['save','-t','demo','-i'],[
     ['Select sessions','\t\r'],['Workspace mode','\r'],['Workspace paths','\r'],[prompt,'\t \x1b[D\r'],
   ],{NO_COLOR:'1'});
   expect(run.status,run.text).toBe(0);
@@ -491,7 +491,7 @@ test('interactive multi-select stores one collection and loads only the checked 
   const second=readFileSync(f.file,'utf8').replace(/1edcb87b-[0-9a-f-]+/g,'accedaaa-63a7-418e-9262-a4b9ef1cecc9')
     .replaceAll('Review the evidence','Review the draft');
   writeFileSync(join(dirname(f.file),'rollout-second.jsonl'),second);
-  const pick=f.tty(['save','set','-i'],[
+  const pick=f.tty(['save','-t','set','-i'],[
     ['Select sessions','\t\x1b[B \r'],['Workspace mode','\r'],['Workspace paths','\r'],['Save these sessions?','\r'],
   ]);
   expect(pick.status,pick.text).toBe(0);

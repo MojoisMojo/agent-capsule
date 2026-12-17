@@ -1,4 +1,5 @@
 import {expect,test} from 'bun:test';
+import {version} from '../package.json' with {type:'json'};
 import {harnessCatalog,registeredHarnesses} from '../src/harnesses/catalog.ts';
 import {dshIntegration} from '../src/harnesses/dsh/integration.ts';
 import {hostIntegrations} from '../src/harnesses/install-registry.ts';
@@ -90,6 +91,59 @@ test('explicit Pi setup alone does not establish client presence',()=>{
   }finally{f.close();}
 });
 
+test('--skills includes detected Antigravity and leaves absent clients’ Gemini directories untouched',()=>{
+  const f=fixture();
+  try{
+    const gemini=join(f.env.HOME,'.gemini');
+    expect(f.call('setup','--skills').antigravity.status).toBe('skipped');
+    expect(existsSync(gemini)).toBe(false);
+    mkdirSync(join(gemini,'antigravity'),{recursive:true});
+    const setup=f.call('setup','--skills');
+    expect(setup.hosts.antigravity.status).toBe('installed');
+    expect(setup.pi.status).toBe('skipped');
+    expect(f.call('doctor').integrations.antigravitySkill).toBe(true);
+    expect(f.call('setup','--skills').antigravity.status).toBe('already-installed');
+  }finally{f.close();}
+});
+
+test('Pi setup compares actual npm and local versions and preserves package filters on upgrade',()=>{
+  const f=fixture();
+  try{
+    const state=join(f.env.HOME,'.pi','agent'),settings=join(state,'settings.json');
+    const dir=join(state,'npm','node_modules','agent-capsule');
+    mkdirSync(join(dir,'lib'),{recursive:true});
+    writeFileSync(join(dir,'lib','pi.js'),'export default {};');
+    const put=(installed:string)=>writeFileSync(join(dir,'package.json'),
+      JSON.stringify({name:'agent-capsule',version:installed,pi:{extensions:['./lib/pi.js']}}));
+    const filters={extensions:['lib/*.js'],skills:[]};
+    for(const source of ['npm:agent-capsule@1.0.1',dir]){
+      const original=JSON.stringify({theme:'dark',packages:['npm:other',{source,...filters}]});
+      writeFileSync(settings,original);
+      for(const current of [version,'1.12.0','99.0.0']){
+        put(current);
+        expect(f.call('setup','--pi').pi.status).toBe('already-installed');
+        expect(readFileSync(settings,'utf8')).toBe(original);
+      }
+      const previous=source===dir?version+'-rc.1':'1.0.1';
+      put(previous);
+      const upgraded=f.call('setup',...source===dir?['--pi']:[]).pi;
+      expect(upgraded).toMatchObject({status:'installed',restartRequired:true});
+      expect(upgraded.reason).toContain('from '+previous+' to '+version);
+      expect(JSON.parse(readFileSync(settings,'utf8'))).toEqual({theme:'dark',packages:['npm:other',
+        {source:resolve(import.meta.dir,'..'),...filters}]});
+      expect(f.call('setup','--pi').pi.status).toBe('already-installed');
+    }
+    put('1.0.1');
+    for(const filter of [{extensions:[]},{autoload:false},{extensions:['!**/pi.js']},{extensions:['-lib/pi.js']}]){
+      const original=JSON.stringify({packages:[{source:dir,...filter}]});
+      writeFileSync(settings,original);
+      expect(f.call('setup','--pi').pi.reason).toContain('disabled');
+      expect(readFileSync(settings,'utf8')).toBe(original);
+      expect(f.call('doctor').integrations.piExtension).toBe(false);
+    }
+  }finally{f.close();}
+});
+
 test('Pi setup respects explicit extension filters on local and npm Capsule entries',()=>{
   const f=fixture();
   try{
@@ -139,11 +193,11 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
       expect(rendered).not.toMatch(/^cap /m);
     }
     // Invoke the shell-quoted launcher copied verbatim from the installed recipe.
-    const call=codex.match(/^(.+) save my-work --harness codex --allow-active-caller-turn -o /m)![1];
+    const call=codex.match(/^(.+) save -t my-work --harness codex --allow-active-caller-turn -o /m)![1];
     for(const verb of ['move --harness codex','move SESSION_ID --workspace','sessions -a --json','load "','inspect "','distill IMAGE_ID']){
       expect(codex).toContain(call+' '+verb);
     }
-    expect(claude).toContain(call+' save my-work --harness claude');
+    expect(claude).toContain(call+' save -t my-work --harness claude');
     expect(codex).toContain('Launcher: `'+call+'`');
     const help=spawnSync('/bin/sh',['-c',call+' --help'],{env:{...f.env,PATH:'/no-command-search'},encoding:'utf8'});
     expect(help.status,help.stderr).toBe(0);expect(help.stdout).toContain('save [1|id]');

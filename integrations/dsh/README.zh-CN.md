@@ -21,7 +21,7 @@ dsh plugin --profile tui add agent-capsule   # TUI 端使用
 | `/cap move 1 --to dsh` | 把列表里的第 1 条会话接过来，在左侧栏点开新出现的会话即可接着聊。 |
 | `/cap load "~/Desktop/reviewer.capsule" --attach .` | 把别人发来的 `.capsule` 挂进当前项目；遇上同名文件冲突会直接停下，不会覆盖本地文件。 |
 | `/cap move --to codex` | 保留原项目目录不动，把当前对话转成一条新的 Codex 会话继续（也支持 `--to pi` / `--to claude`）。 |
-| `/cap save my-work` | 把当前对话保存到本地镜像库（加 `-o "~/Desktop/my-work.capsule"` 可顺便导出文件，支持 `--workspace-mode full\|skeleton\|none`）。 |
+| `/cap save -t my-work` | 把当前对话保存到本地镜像库（加 `-o "~/Desktop/my-work.capsule"` 可顺便导出文件，支持 `--workspace-mode full\|skeleton\|none`）。 |
 | `/cap share reviewer` | 自动检查密钥和敏感路径，在桌面上导出精简工作流 `~/Desktop/reviewer.capsule`（发给队友前建议再看一眼保留的对话）。 |
 | `/cap setup` | 顺手给 Codex、Claude Code 和 Antigravity 安装配套的 `$cap` / `/cap` Skill。 |
 | `/cap help` | 查看核心命令列表（`/cap help --all` 查看全部高级选项）。 |

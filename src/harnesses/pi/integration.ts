@@ -1,8 +1,8 @@
 import {mkdirSync,readFileSync,rmdirSync,rmSync,statSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {isAbsolute,join,resolve} from 'node:path';
+import {isAbsolute,join,posix,relative,resolve} from 'node:path';
 import {executable} from '../../host-locations.ts';
-import {json,name,object,packageRoot,read,registration,writeAtomic,type Registration} from '../../integration-files.ts';
+import {json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
 import type {PluginIntegration} from '../integration-types.ts';
 
 function piPackages(settings:Record<string,any>):unknown[]{
@@ -13,35 +13,65 @@ function piPackages(settings:Record<string,any>):unknown[]{
 function piSource(item:unknown){
   return typeof item==='string'?item:(item as {source?:unknown}|null)?.source;
 }
-function extensionsDisabled(item:unknown){
+function extensionEnabled(item:unknown,directory:string,entry:string){
   const filter=item as {extensions?:unknown;autoload?:boolean}|null;
-  return Array.isArray(filter?.extensions)?filter.extensions.length===0:filter?.autoload===false;
+  const patterns=filter?.extensions;
+  if(!Array.isArray(patterns))return filter?.autoload!==false;
+  if(!patterns.length || !patterns.every(p=>typeof p==='string'))return false;
+  // Pi applies includes, glob exclusions, then exact + and - overrides.
+  const path=resolve(directory,entry).replaceAll('\\','/');
+  const local=relative(directory,resolve(directory,entry)).replaceAll('\\','/');
+  const exact=(p:string)=>[local,path].includes(p.replace(/^\.\//,''));
+  // Early Node 22 releases lack matchesGlob. Leave filtered entries alone
+  // when we cannot establish which paths Pi would load.
+  if(typeof posix.matchesGlob!=='function')return false;
+  const match=(p:string)=>[local,posix.basename(local),path].some(value=>posix.matchesGlob(value,p));
+  if(filter?.autoload===false){
+    let enabled=false;
+    for(const p of patterns){
+      const syntax=p[0],target=p.replace(/^[+!-]/,'');
+      if(syntax==='+'||syntax==='-'?exact(target):match(target))enabled=syntax!=='-' && syntax!=='!';
+    }
+    return enabled;
+  }
+  if(patterns.some(p=>p.startsWith('-')&&exact(p.slice(1))))return false;
+  if(patterns.some(p=>p.startsWith('+')&&exact(p.slice(1))))return true;
+  const includes=patterns.filter(p=>!/^[-+!]/.test(p));
+  return (!includes.length || includes.some(match)) && !patterns.some(p=>p.startsWith('!')&&match(p.slice(1)));
 }
-function isPiExtension(directory:string){
+function piPackage(directory:string){
   try{
     const pkg=JSON.parse(readFileSync(join(directory,'package.json'),'utf8'));
-    return pkg.name===name && Array.isArray(pkg.pi?.extensions) && pkg.pi.extensions.some((entry:unknown)=>
-      typeof entry==='string' && statSync(join(directory,entry),{throwIfNoEntry:false})?.isFile());
-  }catch{return false;}
+    if(pkg.name!==name || !Array.isArray(pkg.pi?.extensions))return;
+    const entries:string[]=pkg.pi.extensions.filter((entry:unknown)=>typeof entry==='string');
+    const available=entries.filter(entry=>statSync(join(directory,entry),{throwIfNoEntry:false})?.isFile());
+    return {directory,entries,available};
+  }catch{return;}
 }
-function isCapsuleNpm(source:unknown){
-  return typeof source==='string' && (source==='npm:'+name || source.startsWith('npm:'+name+'@'));
+function isCapsuleNpm(source:string){
+  return source==='npm:'+name || source.startsWith('npm:'+name+'@');
 }
-function hasPiPackage(items:unknown[],state:string){
-  return items.some(item=>{
-    if(extensionsDisabled(item))return false;
+function installedPackage(state:string,source:string){
+  if(!isCapsuleNpm(source))return piPackage(resolve(state,source));
+  const local=piPackage(join(state,'npm','node_modules',name));
+  if(local)return local;
+  // Pi also recognizes installations made before its per-user npm tree.
+  const npm=executable('npm');
+  if(!npm)return;
+  const global=spawnSync(npm,['root','-g'],{encoding:'utf8',timeout:2000,maxBuffer:8192});
+  const dir=global.stdout?.trim();
+  if(global.status===0 && dir && isAbsolute(dir))return piPackage(join(dir,name));
+}
+function registrations(items:unknown[],state:string,owned:unknown[]=[]){
+  return items.flatMap((item,index)=>{
     const source=piSource(item);
-    if(typeof source!=='string')return false;
-    if(isCapsuleNpm(source)){
-      if(isPiExtension(join(state,'npm','node_modules',name)))return true;
-      // Pi also recognizes installations made before its per-user npm tree.
-      const npm=executable('npm');
-      if(!npm)return false;
-      const global=spawnSync(npm,['root','-g'],{encoding:'utf8',timeout:2000,maxBuffer:8192});
-      const dir=global.stdout?.trim();
-      return global.status===0 && !!dir && isAbsolute(dir) && isPiExtension(join(dir,name));
-    }
-    return isPiExtension(isAbsolute(source)?source:resolve(state,source));
+    if(typeof source!=='string')return [];
+    const pkg=installedPackage(state,source);
+    if(!pkg && !isCapsuleNpm(source) && !owned.includes(source))return [];
+    const target=pkg??piPackage(packageRoot);
+    const enabled=target?.entries.filter(entry=>extensionEnabled(item,target.directory,entry))??[];
+    const ready=pkg?.available.some(entry=>enabled.includes(entry));
+    return [{index,source,pkg,enabled:enabled.length>0,ready}];
   });
 }
 function registerPi(state:string,development:boolean):Registration{
@@ -51,30 +81,29 @@ function registerPi(state:string,development:boolean):Registration{
   try{mkdirSync(lock);}catch(e){if((e as NodeJS.ErrnoException).code==='EEXIST')return registration('locked','Pi settings are locked by another process. Wait a moment and rerun cap setup --pi, or run pi install npm:agent-capsule.');throw e;}
   try{
     const settings=object(JSON.parse(read(path) ?? '{}'),path),items=piPackages(settings);
-    // Only entries installed by this command may be rebound when an npm prefix
-    // moves. A separate receipt avoids interpreting another extension's path
-    // or rewriting a user's package filters. The settings file commits last.
+    // The receipt also identifies a moved CLI whose old directory no
+    // longer exists. Keep unrelated packages and all resource filters intact.
     const receipt=join(state,'.capsule-extension.json'),previous=read(receipt);
     const record=previous===undefined?{}:object(JSON.parse(previous),receipt);
     const ownedSources=[record.source,record.previousSource].filter(source=>typeof source==='string');
-    const disabled=items.some(item=>{
-      if(!extensionsDisabled(item))return false;
-      const source=piSource(item);
-      return typeof source==='string'&&(ownedSources.includes(source)||isCapsuleNpm(source)||isPiExtension(resolve(state,source)));
-    });
-    if(disabled)return registration('skipped','Capsule extensions are disabled in Pi settings. Enable them there to use /cap.');
-    const matches=items.map((item,index)=>{
-      const source=piSource(item);
-      const local=development && typeof source==='string' && !source.startsWith('npm:') && isPiExtension(resolve(state,source));
-      if(typeof source!=='string')return -1;
-      return ownedSources.includes(source) || development && (isCapsuleNpm(source) || local) ? index : -1;
-    }).filter(i=>i!==-1);
-    if(development && matches.length>1)throw new Error('Multiple Capsule entries in Pi settings. Keep one set of package filters and retry.');
-    const oldIndex=matches[0] ?? -1;
-    const oldSource=oldIndex>=0?piSource(items[oldIndex]):undefined;
-    if((oldIndex===-1 && hasPiPackage(items,state)) || (oldIndex>=0 && oldSource===packageRoot))return registration('already-installed');
-    if(oldIndex===-1 && items.some(item=>isCapsuleNpm(piSource(item))))
-      return registration('skipped','An existing Pi npm registration has no verified local extension. Check its requested version with pi list.');
+    const matches=registrations(items,state,ownedSources);
+    if(matches.some(match=>!match.enabled))
+      return registration('skipped','Capsule extensions are disabled in Pi settings. Enable them there to use /cap.');
+    if(matches.length>1)return registration('skipped','Multiple Capsule entries in Pi settings. Keep one set of package filters and retry.');
+    const prior=matches[0],oldIndex=prior?.index??-1,oldSource=prior?.source;
+    const version=prior?.pkg && pluginVersion(prior.pkg.directory);
+    if(prior && !development){
+      if(version && !needsUpgrade(version))return prior.ready?registration('already-installed'):
+        registration('skipped','The installed Capsule extension is incomplete. Check pi list.');
+      if(!version && (prior.pkg || !ownedSources.includes(oldSource)))
+        return registration('skipped','Cannot verify the installed Capsule version. Check pi list.');
+    }
+    if(oldSource===packageRoot && prior?.ready)return registration('already-installed');
+    // Rebind to this exact installation, never to a floating npm spec. An
+    // existing allowlist must also admit the extension at its new path.
+    const target=piPackage(packageRoot);
+    if(!target?.available.some(entry=>extensionEnabled(items[oldIndex],packageRoot,entry)))
+      return registration('skipped','The current Capsule extension is missing or disabled by Pi settings.');
     const next=[...items];
     if(oldIndex===-1)next.push(packageRoot);
     else if(typeof next[oldIndex]==='string')next[oldIndex]=packageRoot;
@@ -85,12 +114,15 @@ function registerPi(state:string,development:boolean):Registration{
       if(previous===undefined)rmSync(receipt);else writeAtomic(receipt,previous);
       throw error;
     }
-    return registration('installed');
+    return registration('installed',version && needsUpgrade(version)?updateMessage(version)+' Run /reload in Pi to load /cap.':undefined);
   }finally{rmdirSync(lock);}
 }
 export const piIntegration={
   setupHint:'Run /reload in Pi to load /cap.',
   kind:'plugin',option:'pi',healthField:'piExtension',defaultMode:'detected',
   install:registerPi,
-  healthy(state:string){return hasPiPackage(piPackages(object(JSON.parse(read(join(state,'settings.json')) ?? '{}'),'Pi settings')),state);},
+  healthy(state:string){
+    const items=piPackages(object(JSON.parse(read(join(state,'settings.json')) ?? '{}'),'Pi settings'));
+    return registrations(items,state).some(({ready})=>ready);
+  },
 } as const satisfies PluginIntegration;

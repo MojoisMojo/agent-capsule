@@ -8,7 +8,7 @@ From the project containing a completed Claude session, run:
 
 ```sh
 cap sessions --harness claude
-cap save checkpoint --harness claude
+cap save -t checkpoint --harness claude
 cap load checkpoint --to claude --into ../continued
 ```
 

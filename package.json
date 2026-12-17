@@ -117,6 +117,7 @@
   "devDependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.83",
     "@types/bun": "latest",
+    "@types/semver": "7.8.0",
     "quickjs-emscripten": "^0.32.0",
     "typescript": "^5.9.3"
   },
@@ -127,6 +128,7 @@
     "fast-string-width": "3.0.2",
     "fzstd": "0.1.1",
     "libsql": "0.5.29",
+    "semver": "7.8.6",
     "smol-toml": "1.9.0",
     "yaml": "2.9.0"
   },

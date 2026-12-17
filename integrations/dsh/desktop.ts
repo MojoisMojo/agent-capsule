@@ -91,6 +91,9 @@ async function registerDesktopTranscript(ctx:Context,request:DshDirectRequest):P
   const events=verified.events as unknown as readonly SessionEvent[];
   const cut=SessionLogOffset(verified.inheritedEventCount);
   const workspace=await ctx.workspaceRegistry.create(cwd);
+  // Cordis permits optional services via get(). Property access instead
+  // requires a declared injection, which would exclude DSH 0.2 hosts.
+  const sessionData=ctx.get('sessionData');
   const existing=await ctx.sessionPersistence.stat(header.id);
   if(existing){
     if(existing.header.cwd!==cwd)throw new Error('Existing session belongs to another workspace');
@@ -103,9 +106,11 @@ async function registerDesktopTranscript(ctx:Context,request:DshDirectRequest):P
         if(JSON.stringify(saved.events[event.seq])!==JSON.stringify(event))throw new Error(incomplete);
       }
     }finally{await reader.close();}
-  }else if(ctx.get('sessionData')){
+  }else if(sessionData){
     // DSH 0.3 projects the seed through a short-lived agent, like its native importer.
-    const data=await ctx.sessionData.create(header,{seed:events,inheritedEventCount:cut});
+    if(!('createFromData' in ctx.agents) || typeof ctx.agents.createFromData!=='function')
+      throw new Error('DSH session data requires a compatible agent registry');
+    const data=await sessionData.create(header,{seed:events,inheritedEventCount:cut});
     const handle=await ctx.agents.createFromData(data,{mode:'create'});
     await handle.dispose();
   }else{

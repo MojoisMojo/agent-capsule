@@ -21,7 +21,7 @@ dsh plugin --profile tui add agent-capsule   # for DSH TUI
 | `/cap move 1 --to dsh` | Pull in row #1 from the session list; open the new session in the left sidebar to continue. |
 | `/cap load "~/Desktop/reviewer.capsule" --attach .` | Attach a shared `.capsule` file to this project (stops safely on file conflicts). |
 | `/cap move --to codex` | Hand this conversation off to a new Codex session (or `--to pi` / `--to claude`) without moving files. |
-| `/cap save my-work` | Save this conversation to your local image library (add `-o "~/Desktop/my-work.capsule"` or `--workspace-mode skeleton\|none`). |
+| `/cap save -t my-work` | Save this conversation to your local image library (add `-o "~/Desktop/my-work.capsule"` or `--workspace-mode skeleton\|none`). |
 | `/cap share reviewer` | Run a secret/path audit and export a clean skeleton workflow to `~/Desktop/reviewer.capsule` for teammates. |
 | `/cap setup` | Install companion `$cap` / `/cap` skills for Codex, Claude Code, and Antigravity. |
 | `/cap help` | Show core commands (`/cap help --all` shows advanced options). |

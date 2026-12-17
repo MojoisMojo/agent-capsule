@@ -63,3 +63,47 @@ test('without a host UUID only one pending invocation in this project can select
     rmSync(root,{recursive:true,force:true});
   }
 });
+
+test('Claude fallback selection requires the exact pending save and never overrides the host session ID',()=>{
+  const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'claude-selection-')));
+  const keys=['HOME','CLAUDE_CONFIG_DIR','CLAUDE_CODE_SESSION_ID','CLAUDE_SESSION_ID'];
+  const previous=keys.map(key=>process.env[key]);
+  try{
+    for(const key of keys)delete process.env[key];
+    process.env.HOME=join(root,'home');
+    process.env.CLAUDE_CONFIG_DIR=join(process.env.HOME,'.claude');
+    const project=join(root,'work'),pool=join(process.env.CLAUDE_CONFIG_DIR,'projects','fixture');
+    mkdirSync(pool,{recursive:true});mkdirSync(project);
+    const args=['save','-t','shipped','--harness','claude','--allow-active-caller-turn','--json'];
+    const select=()=>selectCaller('claude',undefined,project,args);
+    const write=(sessionId:string,command?:string)=>{
+      const head={sessionId,cwd:project,version:'2.1.348',timestamp:new Date().toISOString(),isSidechain:false};
+      const uuid=randomUUID(),meta=randomUUID();
+      const rows=[
+        {...head,uuid,type:'user',parentUuid:null,message:{role:'user',content:'<command-name>/cap</command-name>'}},
+        {...head,uuid:meta,type:'user',parentUuid:uuid,isMeta:true,message:{role:'user',content:'Save this chat.'}},
+        ...command?[{...head,uuid:randomUUID(),type:'assistant',parentUuid:meta,message:{role:'assistant',
+          content:[{type:'tool_use',name:'Bash',id:'save-call',input:{command}}]}}]:[],
+      ];
+      writeFileSync(join(pool,sessionId+'.jsonl'),rows.map(row=>JSON.stringify(row)+'\n').join(''));
+    };
+    const id=randomUUID(),other=randomUUID(),command='cap '+args.join(' ');
+    write(id);write(other,command.replace('shipped','different'));
+    expect(select).toThrow('locate the caller');
+    write(id,command);
+    expect(select().caller.expectedCallId).toBe('save-call');
+    write(other,command);
+    expect(select).toThrow('multiple candidates');
+    // A host ID narrows the search before Bash has flushed. Checkpoint
+    // verification still has to identify the command in this exact file.
+    write(id);
+    process.env.CLAUDE_SESSION_ID=id;
+    expect(select().caller.id).toBe(id);
+    expect(()=>selectCaller('claude',other,project,args)).toThrow('UUID');
+  }finally{
+    for(const [i,key] of keys.entries()){
+      if(previous[i]===undefined)delete process.env[key];else process.env[key]=previous[i];
+    }
+    rmSync(root,{recursive:true,force:true});
+  }
+});

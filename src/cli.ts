@@ -8,17 +8,17 @@ import {selectCaller} from './caller-selection.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {desktopRestore,restoreCollection} from './desktop-restore.ts';
 import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import {homedir} from 'node:os';
-import {matchesSessionId,selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession} from './cli-selection.ts';
+import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession} from './cli-selection.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
-import {commandVerb,capturesCaller} from './command-verbs.ts';
+import {commandVerb,capturesCaller,saveUsage} from './command-verbs.ts';
 import {isCancelled,confirmCapture,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
 import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
 import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
-import { unusedRef, portableName, storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
+import { defaultSaveRef, storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
@@ -260,7 +260,7 @@ try {
     }else throw new CliUsageError('Usage: cap remote add <name> <target> | ls | rm <name>');
     process.exit(0);
   }
-  const storePath = storeDirectory(optional('store'));
+  const storePath = command==='doctor'?resolveStorePath(optional('store')):storeDirectory(optional('store'));
   const store = new Store(storePath);
   if (command === 'images') {
     if (argument) throw new CliUsageError('Usage: cap images [--store <DIR>] [--json]');
@@ -319,12 +319,9 @@ try {
       workspace=candidate.workspace;session=candidate.session;selectedHarness=candidate.harness;
       workspaceAlias=candidate.workspaceAlias;activeCaller=candidate.caller;
     }else if(session===undefined){
-      const nameOrId=verb==='save' && !row && !positionalSelector && !values.pick && !values['strict-single'] &&
-        positionalRef===argument ? positionalRef : undefined;
-      const select=()=>selectCliSession({workspace,nameOrId,constrainWorkspace:!!values.workspace,harness:selectedHarness,
+      const select=()=>selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
         selector:positionalSelector??selector,view:err,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
       const selected=row??(watchedSelection?await refreshCliSelection(watchedSelection):await (values.pick && selector===undefined?prompt(select):select()));
-      if(matchesSessionId(selected.id,nameOrId))positionalRef=undefined;
       workspace=selected.workspace;
       selection=selected;
       assertSessionUnchanged(selected);
@@ -339,8 +336,7 @@ try {
     if(!session || !selectedHarness)throw new CliUsageError('Pass --harness when supplying an explicit --session');
     if(positionalRef && optional('ref') && positionalRef!==optional('ref'))throw new CliUsageError('Conflicting save reference names');
     const newRef=command==='save' && positionalRef===undefined && !optional('ref');
-    const stamp=new Date().toISOString().slice(5,16).replaceAll('-','').replace('T','-').replace(':','');
-    const ref=newRef?unusedRef(store,portableName(workspace)+'-'+stamp):
+    const ref=newRef?defaultSaveRef(store,workspace):
       positionalRef??optional('ref')??(command==='move'?undefined:workspaceReference(values.pick?workspace:requestedWorkspace));
     if(ref!==undefined)assertDistributionRef(ref);
     const workspaceMode=mode??(verb==='save'?(workspaceGit(workspace)?'git':'used'):undefined);
@@ -441,21 +437,9 @@ try {
     case 'export': {
       let output=optional('output')??optional('out');
       const base=optional('base');
-      let name:string|undefined=positionals[2]??argument;
-      let source=positionals[2]!==undefined?argument:undefined;
-      if(command==='save'){
-        if(positionals.length>3)throw new CliUsageError('Usage: cap save [1|id] [name]');
-        if(!source && name && !values.session && !values.pick && !selfCapture && !values.limit && !values.recent &&
-            /^(?:\d+(?:[,-]\d+)*|[a-f\d]{6,}(?:-[a-f\d]+)*)$/i.test(name)){
-          source=name;
-          name=undefined;
-        }
-        if(name?.endsWith('.capsule')){
-          if(output && output!==name)throw new CliUsageError('Conflicting archive paths');
-          output=name;
-          name=optional('ref')??portableName(basename(name,'.capsule'));
-        }
-      }
+      if(command==='save' && (positionals.length>2 || argument===''))throw new CliUsageError(saveUsage());
+      const name=command==='save'?undefined:argument;
+      const source=command==='save'?argument:undefined;
       if(command==='export' && argument)output??=argument+'.capsule';
       if(base!==undefined && !output)throw new CliUsageError('--base requires -o/--out');
       if(command!=='save' && positionals.length>2)throw new CliUsageError('Choose a single image name');
@@ -490,14 +474,18 @@ try {
       const expression=source??selector;
       const multiple=expression && (/^\d+-\d+$/.test(expression)||expression.includes(','));
       if(command==='save' && (wizard || limit || recent || multiple)){
-        if((source && values.pick) || (expression && (limit || recent || wizard)) ||
+        if((source!==undefined && values.pick) || (expression!==undefined && (limit || recent || wizard)) ||
             limit && (recent || wizard) || values.session || selfCapture || values['strict-single'])
           throw new CliUsageError('Choose a single session selector');
         rows=await prompt(()=>selectMany({workspace:project(),harness:harness('harness'),constrainWorkspace:!!values.workspace,
           prompt:wizard,view:err,selector:expression},limit,recent));
         if(rows.some(row=>row.workspace!==rows[0].workspace))throw new CliUsageError('Choose sessions from one workspace per collection');
       }
-      const options=await capture(name,rows.length?undefined:source,rows[0]);
+      const options=await capture(name,rows.length?undefined:source,rows[0]).catch(error=>{
+        if(source!==undefined && error instanceof Error && error.message==='No session matches selection')
+          throw new CliUsageError(error.message+'. '+saveUsage());
+        throw error;
+      });
       const sessions=[options];
       for(const row of rows.slice(1))sessions.push(await capture(options.ref,undefined,row));
       if(rows.length)selection=rows[0];

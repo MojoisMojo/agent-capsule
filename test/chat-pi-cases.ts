@@ -63,11 +63,11 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   const prefix=/^1 +([a-f0-9-]{6,}) +codex .*Review the paper/m.exec(listing)?.[1];
   assert(prefix && paper.id.startsWith(prefix) && !/^[1-9]\d*$/.test(prefix),listing);
   await command('/cap load 1',false);
-  await command('/cap save 1 wrong --harness claude',false);
-  await command('/cap save 1 wrong --workspace .',false);
+  await command('/cap save 1 -t wrong --harness claude',false);
+  await command('/cap save 1 -t wrong --workspace .',false);
   assert.equal(host.session.sessionManager.getSessionId(),original);
   const backup=join(root,'paper backup.capsule');
-  await command('/cap save 1 draft -o "'+backup+'"');
+  await command('/cap save 1 -t draft -o "'+backup+'"');
   await withBundle(backup,undefined,(store,id)=>{
     assert.equal(store.image(id).cwd,source);
     assert.equal(store.image(id).workspaceMode??'full','full');
@@ -82,7 +82,7 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   assert(moved.includes('new project'),moved);
   assert.equal(readFileSync(join(fresh,'main.tex'),'utf8'),readFileSync(join(source,'main.tex'),'utf8'));
   await command('/cap move --image draft --to pi --into "'+fresh+'"');
-  await command('/cap save '+paper.id+' by-id --workspace "'+source+'" --workspace-mode none');
+  await command('/cap save '+paper.id+' -t by-id --workspace "'+source+'" --workspace-mode none');
   const push='/cap push by-id --to "'+join(root,'other store')+'" --expected absent';
   await command(push);
   await command(push,false);
@@ -96,7 +96,7 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   const changed=createCodexSession(student,'This conversation will change.');
   await command('/cap sessions -a --grep "conversation will change"');
   writeFileSync(changed.file,readFileSync(changed.file,'utf8')+'\n');
-  await command('/cap save 1 stale',false);
+  await command('/cap save 1 -t stale',false);
   await command('/cap move 1 --to pi',false);
   assert.doesNotMatch(await command('/cap images'),/stale/);
   const recent = await command('/cap recent');
@@ -121,7 +121,7 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   assert.match(planOutput,/"workspaceMode": "skeleton"/);
   assert.match(planOutput,/main.tex/);
   const active=join(root,'current.capsule');
-  await command('/cap save current -o "'+active+'" --workspace-mode none');
+  await command('/cap save -t current -o "'+active+'" --workspace-mode none');
   await withBundle(active,undefined,(store,id)=>{
     assert.equal(store.image(id).harness,'pi');
     assert.equal(store.image(id).workspaceMode,'none');

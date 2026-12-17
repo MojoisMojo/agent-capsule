@@ -24,16 +24,9 @@ interface Selection {
   constrainWorkspace:boolean;
   harness?:Harness;
   selector?:string;
-  nameOrId?:string;
   prompt?:boolean;
   view?:Display;
   strictSingle?:boolean;
-}
-
-// Match the prefix length displayed by sessions, including IDs that end
-// their shortest unique prefix with a dash. Short names stay available.
-export function matchesSessionId(id:string,value?:string){
-  return value!==undefined && (id===value || value.length>=6 && id.startsWith(value));
 }
 
 // A number always belongs to the last list displayed in this terminal. An
@@ -50,8 +43,6 @@ export async function selectCliSession(options:Selection) {
   const rows=await discoverSessions(workspace,{harness,includeSkipped:true});
   // Explicit IDs can also select diagnostic rows shown by --include-internal.
   if(selector!==undefined)return pickDiscovered(rows,selector);
-  if(options.nameOrId && rows.some(row=>matchesSessionId(row.id,options.nameOrId)))
-    return pickDiscovered(rows,options.nameOrId);
   const main=rows.filter(isMainSession).sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
   if(!prompt){
     if(main.length && main.every(row=>row.skipped))throw new Error(sessionList(main));

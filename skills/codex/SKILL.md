@@ -20,16 +20,16 @@ Run the matching `~/.capsule/bin/cap` command directly in the current project wi
    - `none`: conversation only, no project files or Git. Use when the user only wants the chat or is in a large unrelated directory.
    - `full`: conversation + filtered project files + full offline `.git` history for complete backup or machine migration.
    - File filters: repeat `-I <path>` (`--include`) to add specific files/directories and `-X <path>` (`--exclude`) to omit paths from the selected scope.
-4. **Naming, library shortcuts & errors**: `<name>` is optional on `save` (auto-generates a readable name) and `[file.capsule]` is optional on `export` (defaults to `./<name>.capsule`); `import` auto-suffixes duplicate names (`-2`, `-3`, or pass `-f` to overwrite); `cap rm <name>` deletes a local image name. Replace `my-work` with a short literal topic slug when writing recipes. If `-o` fails because the file already exists, retry with `-f` or a new literal filename (e.g. `my-work-2.capsule`). On any non-zero exit, report the exact error reason from `~/.capsule/bin/cap`—never paraphrase it as “身份校验失败” / auth failure, and never tell the user to blindly retry the same failing command.
+4. **Naming, library shortcuts & errors**. The only positional argument to `save` selects sessions. Name the image with `-t <name>` or `--tag <name>` (`--ref` is an alias). Use the requested name exactly. For example, “save as shipped” means `-t shipped`. If no name was requested, omit the tag to let Capsule name the image from the project and time, even with `-o <file.capsule>`. `export` defaults to `./<name>.capsule`. `import` adds a suffix on collision (`-2`, `-3`, or pass `-f` to overwrite). `cap rm <name>` deletes a local image name. Use a short literal topic slug for unnamed output files. If `-o` fails because the file already exists, retry with `-f` or a new literal filename (e.g. `my-work-2.capsule`). On any non-zero exit, report the exact error reason from `~/.capsule/bin/cap`—never paraphrase it as “身份校验失败” / auth failure, and never tell the user to blindly retry the same failing command.
 5. **Bootstrap if missing**: If `~/.capsule/bin/cap` is not installed yet (for example, when this Skill was installed directly from GitHub or a plugin catalog), check whether `cap` is on `PATH`; if neither exists, install Capsule with `npm install -g agent-capsule --no-fund --no-audit` followed by `cap setup --json` (see `INSTALL.md` for `EACCES` or `npmmirror` fallbacks), then run the matching `~/.capsule/bin/cap` command. Do not run install commands in the same turn as a self-capture.
 
 ## Quick reference
 
 | Intent | Command |
 | --- | --- |
-| Save to local library | `~/.capsule/bin/cap save <name> --harness codex --allow-active-caller-turn --json` |
-| Save & export `.capsule` to Desktop | `~/.capsule/bin/cap save <name> --harness codex --allow-active-caller-turn -o "$HOME/Desktop/<name>.capsule" --json` |
-| Save multiple sessions (by indices or recent) | `~/.capsule/bin/cap save 1,3,5 <name> --json`, `~/.capsule/bin/cap save -n 3 <name> --json`, or `~/.capsule/bin/cap save -rn 3 <name> -w used --json` |
+| Save to local library | `~/.capsule/bin/cap save -t <name> --harness codex --allow-active-caller-turn --json` |
+| Save & export `.capsule` to Desktop | `~/.capsule/bin/cap save -t <name> --harness codex --allow-active-caller-turn -o "$HOME/Desktop/<name>.capsule" --json` |
+| Save multiple sessions (by indices or recent) | `~/.capsule/bin/cap save 1,3,5 -t <name> --json`, `~/.capsule/bin/cap save -n 3 -t <name> --json`, or `~/.capsule/bin/cap save -rn 3 -t <name> -w used --json` |
 | Remove a local image | `~/.capsule/bin/cap rm <name> --json` |
 | Manage remotes & sync across machines | `~/.capsule/bin/cap remote add <alias> ssh://<host> --json`, `~/.capsule/bin/cap remote ls --json`, `~/.capsule/bin/cap push <name> <target> --json`, `~/.capsule/bin/cap pull <name> <target> --json` |
 | Move this chat to DSH / Pi / Claude | `~/.capsule/bin/cap move --harness codex --allow-active-caller-turn --to <dsh\|pi\|claude> --json` |
@@ -46,13 +46,13 @@ Run the matching `~/.capsule/bin/cap` command directly in the current project wi
 Save to the local Capsule image library (`cap images`):
 
 ```sh
-~/.capsule/bin/cap save my-work --harness codex --allow-active-caller-turn --json
+~/.capsule/bin/cap save -t my-work --harness codex --allow-active-caller-turn --json
 ```
 
 Save and export a `.capsule` file to Desktop:
 
 ```sh
-~/.capsule/bin/cap save my-work --harness codex --allow-active-caller-turn -o "$HOME/Desktop/my-work.capsule" --json
+~/.capsule/bin/cap save -t my-work --harness codex --allow-active-caller-turn -o "$HOME/Desktop/my-work.capsule" --json
 ```
 
 Add `-w git`, `-w used`, `-w skills`, `-w none`, or `-w full` (and `-I <path>` / `-X <path>` to refine files) when appropriate. Return the saved image name (`ref`) or the exported `archive` path.
@@ -62,8 +62,8 @@ Add `-w git`, `-w used`, `-w skills`, `-w none`, or `-w full` (and `-I <path>` /
 Package several sessions from the last list (`1,3,5` or `-n 3`) or the most recent completed sessions (`-rn 3`) with a deduplicated workspace:
 
 ```sh
-~/.capsule/bin/cap save 1,3,5 my-batch --json
-~/.capsule/bin/cap save -rn 3 my-batch -w used -I notes.md -X drafts --json
+~/.capsule/bin/cap save 1,3,5 -t my-batch --json
+~/.capsule/bin/cap save -rn 3 -t my-batch -w used -I notes.md -X drafts --json
 ```
 
 Restore a multi-session collection with `cap load <name|file.capsule> <harness>` (pass `--pick 1,3` to restore only selected members). Manage global remotes (`config.json`) or push/pull directly by alias, SSH host, or pathless `ssh://<host>` (uses the remote user's default `cap images` store):

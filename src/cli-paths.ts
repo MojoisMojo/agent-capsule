@@ -44,6 +44,11 @@ export function unusedRef(store:{readRef:(name:string)=>string|null},stem:string
   return name;
 }
 
+export function defaultSaveRef(store:Parameters<typeof unusedRef>[0],workspace:string){
+  const stamp=new Date().toISOString().slice(5,16).replaceAll('-','').replace('T','-').replace(':','');
+  return unusedRef(store,portableName(workspace)+'-'+stamp);
+}
+
 export function workspaceReference(workspace: string): string {
   return portableName(workspace) + '-latest';
 }

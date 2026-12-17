@@ -158,7 +158,7 @@ test('/cap save in an empty chat lists candidate sessions and asks which session
     const release=retainHostIO();
     const selections=new ChatSelections();
     try{
-      const reply=await chatCommand('save',{
+      const run=(text:string)=>chatCommand(text,{
         harness:'dsh',
         id:'empty-chat',
         cwd:project,
@@ -169,10 +169,17 @@ test('/cap save in an empty chat lists candidate sessions and asks which session
         capture:async()=>{throw new Error('EMPTY_SESSION: No completed conversation turn in this chat yet.');},
         activate:async()=>({accepted:true,text:''}),
       });
+      const reply=await run('save');
+      expect(reply).toContain('/cap save <number> [-t <name>]');
       expect(reply).toContain('new session without completed turns');
       expect(reply).toContain('Fix login redirect');
       expect(reply).toContain('-w git|used|skills|none|full');
       expect(selections.select('empty-chat','1')?.id).toBe('11111111-2222-4333-8444-555555555555');
+      expect(await run('save 1')).toMatch(/Saved image project-\d{4}-\d{4}/);
+      expect(await run('save 1 -t picked -w full')).toContain('Saved image picked');
+      expect(await run('save 1 --tag deadbeef --ref deadbeef')).toContain('Saved image deadbeef');
+      await expect(run('save 1 -t one --ref two')).rejects.toThrow('Conflicting');
+      for(const text of ['save demo','save 1 demo'])await expect(run(text)).rejects.toThrow('Use -t <name>');
     }finally{release();}
   }finally{
     for(const [key,value] of Object.entries(previous)){
@@ -228,7 +235,9 @@ test('chatCommand handles remote aliases, multi-session -rn save, default export
 
       expect(await run(`remote add localpeer ${JSON.stringify(peer)}`)).toContain('Added remote localpeer');
       expect(await run('remote ls')).toContain('localpeer');
-      expect(await run('save -rn 2 batch -w skills')).toContain('Saved 2 sessions in image batch');
+      expect(await run('save -rn 2 -o auto.capsule')).toMatch(/Saved 2 sessions in image project-\d{4}-\d{4}/);
+      expect(existsSync(join(project,'auto.capsule'))).toBe(true);
+      expect(await run('save -rn 2 -t batch -w skills')).toContain('Saved 2 sessions in image batch');
       expect(await run('export batch')).toContain(join(project,'batch.capsule'));
       expect(existsSync(join(project,'batch.capsule'))).toBe(true);
       expect(await run('push batch localpeer')).toContain('Pushed batch');

@@ -163,7 +163,7 @@ async function runInstalledCases() {
   host.session.sessionManager.appendCustomEntry('fixture/opaque-memory', { marker: 'opaque-native-state' });
   const originalId = host.session.sessionManager.getSessionId();
   const originalEntries = host.session.sessionManager.getEntries().length;
-  await command('save travel');
+  await command('save -t travel');
   const store = new Store(storePath);
   const image = store.resolve('travel');
   assert.equal(store.image(image).harness, 'pi');

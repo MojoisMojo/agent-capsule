@@ -33,7 +33,7 @@ export function welcomeText(card:ReturnType<typeof welcome>,view:Display={}) {
     ...pairs([
       ['cap setup','Connect your installed harnesses'],
       ['cap sessions','List recent conversations'],
-      ['cap save 1 work','Snapshot session 1 as image "work"'],
+      ['cap save 1 -t work','Snapshot session 1 as image "work"'],
       ['cap load work --to dsh','Open image "work" in DeepSeek Harness'],
       ['cap --help','Show commands and options'],
     ],columns,t.heading),

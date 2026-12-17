@@ -22,6 +22,6 @@ export function doctor(store: Store) {
   const tools = Object.fromEntries(dependencies.map(name => [name, executable(name) ?? null]));
   const runtime = process.versions.bun ? { name:'bun', version:process.versions.bun } : { name:'node', version:process.versions.node };
   return { runtime, integrations:integrationStatus(harnesses.find(h=>h.name==='dsh')), codecs:{sqlite:sqliteBackend,zstd:zstdBackend}, platform:{ os:process.platform, arch:process.arch }, harnesses,
-    store:{ path:store.root, ...store.fsck() }, sandbox:{ runtimeInstalled:sandboxRuntime, tools,
+    store:{ path:store.root, ...store.diagnose() }, sandbox:{ runtimeInstalled:sandboxRuntime, tools,
       dependenciesDetected: sandboxRuntime && dependencies.length > 0 && Object.values(tools).every(Boolean), boundaryTested:false } };
 }

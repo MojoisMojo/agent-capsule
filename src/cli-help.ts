@@ -8,7 +8,7 @@ const groups: [string,Row[]][] = [
     ['sessions [-a] [<harness>]', 'List project sessions (-a for all projects)'],
     ['rm <name>', 'Remove a local image name'],
     ['images', 'List saved session images'],
-    ['save [1|id] [name]', 'Save a session as an image (-o also exports)'],
+    ['save [1|id] [-t name]', 'Save a session as an image (-o also exports)'],
     ['load <name|file> [<harness>]', 'Open an image, archive or URL in a harness'],
     ['export <name> [file.capsule]', 'Write an image to a .capsule file'],
     ['import <file.capsule> [name]', 'Import an archive as a local image'],
@@ -36,7 +36,7 @@ const groups: [string,Row[]][] = [
     ['store unlock <name>', 'Clear a stale store lock'],
   ]],
 ];
-const examples = ['cap save login', 'cap export login',
+const examples = ['cap save -t login', 'cap export login',
   'cap load login.capsule pi', 'cap sessions codex', 'cap mv 1 dsh', 'cap push login ssh://devbox'];
 
 function signatureStyle(t:ReturnType<typeof theme>){
@@ -138,9 +138,9 @@ const helpSpecs: Record<string, CommandHelp> = {
     summary: 'Configure all detected harnesses, or choose integrations below.',
     usage: ['cap setup [options]'],
     options: [
-      ['--skills', 'Install skills without changing plugin registrations'],
+      ['--skills', 'Codex, Claude Code and detected Antigravity skills'],
       ['--dsh-profile <profile>', 'Configure DeepSeek Harness for desktop or web'],
-      ['--pi', 'Install the Pi extension'],
+      ['--pi', 'Install or upgrade the Pi extension'],
       ['--antigravity', 'Install the Antigravity /cap skill'],
     ],
     advanced: [
@@ -149,7 +149,8 @@ const helpSpecs: Record<string, CommandHelp> = {
     ],
     environment: [libraryEnv[0]],
     examples: ['cap setup', 'cap setup --skills --json'],
-    notes: ['With no flags, setup checks detected harnesses, including DSH Desktop and Web independently.'],
+    notes: ['With no flags, setup checks detected harnesses, including DSH Desktop and Web independently.',
+      'Setup upgrades older enabled DSH and Pi plugins to the CLI version. Disabled plugins stay disabled.'],
   },
   sessions: {
     summary: 'List recent main sessions in this project and related worktrees.',
@@ -185,9 +186,10 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
   save: {
     summary: 'Save a session as a local image. Use -o to also write a file.',
-    usage: ['cap save [1|id|1,3|1-5|-n N|-rn N|-i] [name] [options]'],
-    arguments: [selection, ['name', 'Name or .capsule file. Default: project and time.']],
+    usage: ['cap save [1|id|1,3|1-5|-n N|-rn N|-i] [-t <name>] [options]'],
+    arguments: [selection],
     options: [
+      ['-t, --tag <name>', 'Name the image. Default: project and time. Alias: --ref'],
       ['-o, --out <file>', 'Write a .capsule archive to an unused path'],
       sourceOption,
       projectOption,
@@ -202,7 +204,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ...captureOptions, ...exportOptions, storeOption, captureJsonOption],
     environment: libraryEnv,
     exampleSetup: 'cap sessions',
-    examples: ['cap save 1 fix-login', 'cap save notes -o notes.capsule --workspace-mode skeleton'],
+    examples: ['cap save 1 -t fix-login', 'cap save -t notes -o notes.capsule -w skeleton'],
     notes: [
       'Git saves local commits, patches and filtered untracked files. Restore needs the base commit in a clean clone or at the saved origin. Use -w full for offline backups.',
       'Used includes skills and files referenced by tool calls. Full keeps the filtered workspace and Git metadata. None excludes workspace files and Git.',
@@ -235,7 +237,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       expectedOption, ...restoreOptions, storeOption, jsonOption,
     ],
     environment: libraryEnv,
-    exampleSetup: 'cap save fix-login -o fix-login.capsule',
+    exampleSetup: 'cap save -t fix-login -o fix-login.capsule',
     examples: ['cap load fix-login --to claude', 'cap load ./fix-login.capsule --to codex --into ./review'],
     notes: [
       'By default, run from the original project or a related worktree. For a different project, choose --here, --into or --attach.',
@@ -251,7 +253,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     options: [['-o, --out <file>', 'Default ./<name>.capsule'],['-f, --force','Replace an existing archive']],
     advanced: [...exportOptions, storeOption, jsonOption],
     environment: libraryEnv,
-    exampleSetup: 'cap save fix-login',
+    exampleSetup: 'cap save -t fix-login',
     examples: ['cap export fix-login -o fix-login.capsule'],
   },
   import: {
@@ -264,7 +266,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       expectedOption, storeOption, jsonOption,
     ],
     environment: libraryEnv,
-    exampleSetup: 'cap save fix-login -o fix-login.capsule',
+    exampleSetup: 'cap save -t fix-login -o fix-login.capsule',
     examples: ['cap import fix-login.capsule', 'cap import fix-login.capsule --ref copy'],
     notes: ['An incremental archive requires its base image in the same library.'],
   },
@@ -315,7 +317,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       storeOption, jsonOption,
     ],
     environment: [...libraryEnv, ['CAPSULE_REGISTRY_TOKEN', 'Bearer token for HTTP registry access']],
-    exampleSetup: 'cap save fix-login',
+    exampleSetup: 'cap save -t fix-login',
     examples: ['cap push fix-login --to ../shared'],
     notes: ['Use an explicit path such as ./shared for a local directory. Only HTTP registry pushes support --public.'],
   },
@@ -460,7 +462,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     usage: ['cap inspect <name|file> [options]'],
     arguments: [['name|file', 'Local image name, digest or .capsule/.agb archive']],
     options: [storeOption, jsonOption],
-    exampleSetup: 'cap save fix-login -o fix-login.capsule',
+    exampleSetup: 'cap save -t fix-login -o fix-login.capsule',
     examples: ['cap inspect fix-login', 'cap inspect ./fix-login.capsule'],
   },
   diff: {
@@ -496,7 +498,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--max-tool-output-bytes <n>', 'Limit retained tool output in bytes (default 16384)'],
       ...exportOptions, storeOption,
     ],
-    exampleSetup: 'cap save fix-login',
+    exampleSetup: 'cap save -t fix-login',
     examples: ['cap distill fix-login --turns 1 --ref lesson'],
   },
   'audit-share': {
@@ -508,7 +510,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--deny-terms <file>', 'Also flag terms listed one per line or as a JSON array'],
       storeOption,
     ],
-    exampleSetup: 'cap save fix-login -o fix-login.capsule',
+    exampleSetup: 'cap save -t fix-login -o fix-login.capsule',
     examples: ['cap audit-share ./fix-login.capsule'],
   },
   fork: {
@@ -520,7 +522,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--ref <name>', 'Name the child in cap images. Omit to get an unnamed image.'],
       storeOption,
     ],
-    exampleSetup: 'cap save fix-login',
+    exampleSetup: 'cap save -t fix-login',
     examples: ['cap fork fix-login --ref experiment'],
   },
   plan: {

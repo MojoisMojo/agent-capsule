@@ -55,7 +55,7 @@ test('session columns align across scripts, and narrowing never clips a selector
     fits(rendered,columns);
     expect(plain(rendered)).toContain('abcdef11');
     expect(plain(rendered)).toContain('skipped');
-    expect(plain(rendered)).toContain('cap save 2');
+    expect(plain(rendered)).toContain('cap save 2 -t <name>');
   }
 });
 
