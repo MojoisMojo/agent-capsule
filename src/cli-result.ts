@@ -19,6 +19,7 @@ interface Result extends Receipt,Partial<Transfer> {
   ref?:string;
   archive?:string;
   savedPath?:string;
+  sessionCount?:number;
   renamedFrom?:string;
   bundle?:Transfer;
   statCache?:StatCacheStats;
@@ -83,6 +84,7 @@ export function resultText(command:string,result:Result,context:Context){
     const name=result.name??result.ref??result.image;
     const action=command==='save'?'Saved':command==='import'?'Imported':command==='export'?'Exported':'Packed';
     heading('✓ '+action+' '+name+(name===result.image?'':' · '+result.image.slice(0,12)));
+    if(result.sessionCount)detail('Sessions',String(result.sessionCount));
     if(result.savedPath)detail('Saved at',result.savedPath);
     if(result.renamedFrom)detail('Renamed',result.renamedFrom+' already exists, imported as '+name);
     if(image)detail('Scope',(image.workspaceMode??'full')+' · '+client(image.harness));

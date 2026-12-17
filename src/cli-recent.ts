@@ -56,16 +56,32 @@ export async function refreshCliSelection(row:Pick<Selection,'workspace'|'harnes
 }
 
 export async function cliRecentSelection(number:number,cwd=process.cwd()){
+  return (await cliRecentSelections([number],cwd))[0];
+}
+
+export async function cliRecentSelections(numbers:Iterable<number>,cwd=process.cwd()){
   let selections:(Selection|null)[];
   try {selections=JSON.parse(readFileSync(listPath(cwd).file,'utf8'));}
   catch {throw new Error('Run cap sessions or cap recent in this directory first.');}
-  const row=selections[number-1];
-  if(row===null)throw new Error('This session was skipped. Run cap sessions to see why.');
-  if(!row)throw new Error('Choose a number shown by cap sessions or cap recent.');
-  const ready=await refreshCliSelection(row);
-  assertStamp(ready.session,row.fingerprint);
-  const ancestors=freezeSessionSelection(ready).files.slice(1);
-  if(JSON.stringify(ancestors)!==JSON.stringify(row.ancestors??[]))
-    throw new Error('Session changed since selection. Run cap sessions again.');
-  return ready;
+  const batches=new Map<string,DiscoveredSession[]>();
+  const result:DiscoveredSession[]=[];
+  for(const number of numbers){
+    const row=selections[number-1];
+    if(row===null)throw new Error('This session was skipped. Run cap sessions to see why.');
+    if(!row)throw new Error('Choose a number shown by cap sessions or cap recent.');
+    const key=JSON.stringify([row.workspace,row.harness]);
+    let batch=batches.get(key);
+    if(!batch){
+      batch=await discoverSessions(row.workspace,{harness:row.harness});
+      batches.set(key,batch);
+    }
+    const ready=batch.find(candidate=>candidate.session===row.session && candidate.id===row.id && candidate.workspace===row.workspace);
+    if(!ready)throw new Error('This conversation is no longer available. Run cap sessions again.');
+    assertStamp(ready.session,row.fingerprint);
+    const ancestors=freezeSessionSelection(ready).files.slice(1);
+    if(JSON.stringify(ancestors)!==JSON.stringify(row.ancestors??[]))
+      throw new Error('Session changed since selection. Run cap sessions again.');
+    result.push(ready);
+  }
+  return result;
 }

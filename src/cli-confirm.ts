@@ -64,12 +64,13 @@ export function terminalAnswer(question:string){
 export interface Preview {
   selected?:DiscoveredSession;
   summary?:string;
+  members?:DiscoveredSession[];
   output?:string;
   updating?:boolean;
   destination?:{target:Harness;project?:string;host?:string;existing?:boolean;isolated?:boolean};
 }
 
-export function previewLines(options:SaveOptions,{selected,output,updating,destination,summary}:Preview,view:Display={}) {
+export function previewLines(options:SaveOptions,{selected,output,updating,destination,summary,members}:Preview,view:Display={}) {
   const mode=options.workspaceMode??'full';
   const description={
     full:'conversation + filtered workspace + Git if present',
@@ -86,6 +87,10 @@ export function previewLines(options:SaveOptions,{selected,output,updating,desti
     ['Project',displayText(options.workspace)],
     ['Scope',mode+' · '+description[mode]],
   ];
+  if(members){
+    rows.splice(0,1,['Selected',members.length+' sessions'],...members.map((row,i):Pair=>
+      [String(i+1),row.harness+' · '+clip(displayText(row.title??row.firstMessage??row.id),72)]));
+  }
   if(summary)rows.push(['Estimate',summary]);
   if(options.exclude?.length)rows.push(['Exclude',options.exclude.map(displayText).join(', ')]);
   if(options.include?.length)rows.push(['Include',options.include.map(displayText).join(', ')]);
@@ -106,7 +111,7 @@ export function previewLines(options:SaveOptions,{selected,output,updating,desti
 export async function confirmCapture(options:SaveOptions,preview:Preview,view:Display={}) {
   workspaceFilter(options.workspaceMode??'full',options.include,options.exclude);
   const before=options.verifySelection?undefined:stamp(options.session);
-  const message=(preview.destination?'Move':'Save')+' this session?';
+  const message=preview.members?'Save these sessions?':(preview.destination?'Move':'Save')+' this session?';
   const output=process.stderr;
   if(view.rich && output.columns>=40){
     const {note,confirm}=await import('@clack/prompts');

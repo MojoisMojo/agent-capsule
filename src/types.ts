@@ -31,6 +31,29 @@ export interface TreeNode {
 
 export interface HostPlatform { os: string; arch: string }
 
+export interface CollectionMember {
+  image:string;
+  harness:Harness;
+  title:string;
+  updatedAtMs:number;
+}
+
+/** Ordered v1 images with a single, shared workspace snapshot. */
+export interface Collection {
+  kind:'collection';
+  version:1;
+  cwd:string;
+  workspace:string;
+  workspaceMode:import('./workspace-mode.ts').WorkspaceMode;
+  members:CollectionMember[];
+}
+
+export function collectionSummary(collection:Collection){
+  const harnesses:Partial<Record<Harness,number>>={};
+  for(const {harness} of collection.members)harnesses[harness]=(harnesses[harness]??0)+1;
+  return {sessionCount:collection.members.length,harnesses};
+}
+
 export interface Image {
   workspaceMode?: import("./workspace-mode.ts").WorkspaceMode;
   workflow?: {source:string;sourceTurns:number;selectedTurns:number[];foldedToolResults:number};

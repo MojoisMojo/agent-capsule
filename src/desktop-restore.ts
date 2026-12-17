@@ -4,11 +4,13 @@ import {getReceiver} from './harnesses/registry.ts';
 import {submitDshImport,importReceipt,dshReceiptPath,dshImportRoute,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
 import {constants,copyFileSync,cpSync,linkSync,lstatSync,mkdirSync,mkdtempSync,realpathSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {basename,dirname,join,resolve} from 'node:path';
-import {restoreDestination} from './cli-paths.ts';
+import {withStoreActivity} from './store-activity.ts';
+import {validateDistributionGraph} from './distribution.ts';
+import {restoreDestination,resumeCommand} from './cli-paths.ts';
 import {load,type LoadOptions} from './image.ts';
 import {inside} from './paths.ts';
 import type {Store} from './store.ts';
-import type {Harness} from './types.ts';
+import type {CollectionMember,Harness} from './types.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {indexCodexSession} from './codex-index.ts';
 import {registerRestoredHistory} from './restore-history.ts';
@@ -129,4 +131,40 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
     if(undo)undo();else rmSync(directory,{recursive:true,force:true});
     throw error;
   }
+}
+
+// Resolve and admit the entire graph before publishing any native session.
+// Only the first selected member may materialize or overlay project files.
+export function restoreCollection(store:Store,root:string,targets:{member:CollectionMember;target:Harness}[],
+  settings:{project:string;into?:string;here:boolean;isolated:boolean;loadOptions:LoadOptions & {dshProfile?:DshProfile}}){
+  return withStoreActivity(store.root,async()=>{
+    validateDistributionGraph(store,root);
+    const collection=store.collection(root);
+    if(!collection || !targets.length)throw new Error('Choose at least one collection member');
+    const allowed=new Set(collection.members.map(member=>member.image));
+    for(const {member,target} of targets){
+      if(!allowed.delete(member.image))throw new Error('Invalid collection member');
+      getReceiver(target);
+    }
+    const {into,here,isolated,loadOptions}=settings;
+    const directory=isolated?into??restoreDestination(root):undefined;
+    const results=[];
+    let sharedWorkspace:LoadOptions['sharedWorkspace'];
+    for(const {member,target} of targets){
+      const index:number=results.length,start=performance.now();
+      const options=sharedWorkspace?{...loadOptions,attach:undefined,onConflict:undefined,sharedWorkspace}:loadOptions;
+      try{
+        const restored=directory
+          ?load(store,member.image,index?join(directory,'members',String(index+1)):directory,target,options)
+          :await desktopRestore(store,member.image,target,sharedWorkspace?.cwd??settings.project,
+            index?undefined:into,index?true:here,options);
+        sharedWorkspace={tree:collection.workspace,cwd:restored.workspace};
+        results.push({...restored,member,elapsed:performance.now()-start,resume:resumeCommand(restored,member.image,store.root)});
+      }catch(error){
+        throw new Error('Collection member '+(index+1)+' failed ('+index+' restored): '+
+          (error instanceof Error?error.message:String(error)),{cause:error});
+      }
+    }
+    return results;
+  });
 }

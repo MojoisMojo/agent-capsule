@@ -1,4 +1,5 @@
 import {requirePublicShare,type ShareOptions} from './share-audit.ts';
+import {collectionSummary} from './types.ts';
 import {unusedRef} from './cli-paths.ts';
 import {progress} from './progress.ts';
 import {withStoreActivity} from './store-activity.ts';
@@ -47,7 +48,8 @@ async function createBundleActive(store: Store, imageOrRef: string, output: stri
     closeSync(fd);
     try{unlinkSync(temp);}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
   }
-  return {image, base, format, transferredObjects:ids.length, transferredBytes, reachableObjects:graph.size};
+  const collection=store.collection(image);
+  return {image, base, format,...(collection?collectionSummary(collection):{}), transferredObjects:ids.length, transferredBytes, reachableObjects:graph.size};
 }
 
 interface UnbundleOptions {ref?:string;expected?:string|null;expectedImage?:string;autoRef?:boolean;force?:boolean}
@@ -112,6 +114,7 @@ async function unbundleActive(store: Store, input: string, options: UnbundleOpti
       expected=options.force?store.readRef(ref):null;
     }
     const result = publishIncoming(store, image, ref, expected);
-    return {...result, ...(options.autoRef ? {ref,...(requested!==ref?{renamedFrom:requested}:{})} : {}), format, base, transferredBytes, transferredObjects:count};
+    const collection=store.collection(image);
+    return {...result,...(collection?collectionSummary(collection):{}), ...(options.autoRef ? {ref,...(requested!==ref?{renamedFrom:requested}:{})} : {}), format, base, transferredBytes, transferredObjects:count};
   } finally { file.destroy(); }
 }

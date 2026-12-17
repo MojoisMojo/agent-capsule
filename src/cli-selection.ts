@@ -6,13 +6,14 @@ import {workspaceGit} from './tree.ts';
 import {basename} from 'node:path';
 import {clip,displayText,width,type Display} from './cli-ui.ts';
 import {promptChoice,terminalAnswer} from './cli-confirm.ts';
-import {cliRecentSelection,rememberCliRecent} from './cli-recent.ts';
+import {cliRecentSelection,cliRecentSelections,rememberCliRecent} from './cli-recent.ts';
 import {ageText,isMainSession,sessionPrefixes,sessionTitle} from './cli-sessions.ts';
 import {assertSessionUnchanged,discoverSessions,pickDiscovered,selectDiscovered,sessionList} from './session-discovery.ts';
 import {worktreeRoots} from './worktree-roots.ts';
 import {harnessCatalog,restorableHarnesses,type Harness} from './harnesses/catalog.ts';
 import {hostLocation} from './host-locations.ts';
 import type {DiscoveredSession} from './session-discovery.ts';
+import type {Collection} from './types.ts';
 import type {SaveOptions} from './image.ts';
 import {planWorkspace} from './plan.ts';
 import {byteSize} from './cli-progress.ts';
@@ -112,11 +113,28 @@ export async function chooseReceiver(origin:Harness,interactive:boolean,rich=fal
     (installed.join(', ')||'none')+'. Supported: '+restorableHarnesses.join(', ')+'.');
 }
 
+export function* rowNumbers(expression:string){
+  const seen=new Set<number>();
+  for(const part of expression.split(',')){
+    const match=part.match(/^([1-9]\d*)(?:-([1-9]\d*))?$/);
+    if(!match)throw new Error('Expected session numbers or ranges such as 1,3 or 1-5');
+    const start=Number(match[1]),end=Number(match[2]??match[1]);
+    if(!Number.isSafeInteger(end)||end<start)throw new Error('Invalid session range');
+    for(let n=start;n<=end;n++){
+      if(seen.has(n))throw new Error('Duplicate session number');
+      seen.add(n);
+      yield n;
+    }
+  }
+}
+
 export async function selectMany(options:Selection,limit?:number,recent?:number){
-  if(limit){
-    const result=[];
-    for(let n=1;n<=limit;n++)result.push(await selectCliSession({...options,selector:String(n)}));
-    return result;
+  if(limit||options.selector){
+    const rows=await cliRecentSelections(rowNumbers(options.selector??'1-'+limit));
+    const scope=options.constrainWorkspace?worktreeRoots(options.workspace):undefined;
+    if(rows.some(row=>options.harness && row.harness!==options.harness || scope && !scope.has(row.workspace)))
+      throw new Error('Selected rows do not match the requested project or harness');
+    return rows;
   }
   const main=(await discoverSessions(options.workspace,{harness:options.harness,includeSkipped:true}))
     .filter(isMainSession).sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
@@ -181,4 +199,26 @@ export async function customizeCapture(options:SaveOptions, sessions:SaveOptions
   const plan=planWorkspace({...options,estimateCAS:true,statCache:false});
   return sessions.length+' session(s) · '+byteSize(plan.workspace.selectedBytes)+' workspace · '+
     plan.workspace.excluded.length+' paths omitted · '+plan.redactions+' secrets redacted';
+}
+
+export async function selectMembers(collection:Collection,selector:string|undefined,view:Display){
+  const {members}=collection;
+  if(selector!==undefined){
+    const selected=[];
+    for(const n of rowNumbers(selector)){
+      if(!members[n-1])throw new Error('Choose a member shown by cap inspect');
+      selected.push(members[n-1]);
+    }
+    return selected;
+  }
+  const choices=members.map(({title,harness},i)=>({value:i+1,label:(i+1)+'  '+harness+' · '+displayText(title)}));
+  if(!view.rich){
+    process.stderr.write(choices.map(row=>row.label).join('\n')+'\n');
+    return selectMembers(collection,await terminalAnswer('Member numbers or ranges: '),view);
+  }
+  const {autocompleteMultiselect}=await import('@clack/prompts');
+  const selected=await promptChoice<number[]>(signal=>autocompleteMultiselect<number>({
+    message:'Select sessions to restore',output:process.stderr,signal,options:choices,required:true,maxItems:8,
+  }));
+  return selected.map(index=>members[index-1]);
 }

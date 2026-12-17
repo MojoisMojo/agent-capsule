@@ -5,6 +5,7 @@ import {jsonLines, verifiedObjectBuffers} from './session-io.ts';
 import {validateDistributionGraph} from './distribution.ts';
 import {withStoreActivity} from './store-activity.ts';
 import type {Store} from './store.ts';
+import {collectionSummary} from './types.ts';
 import type {Image,TreeNode,RecordValue} from './types.ts';
 
 export function* treePaths(store:Store,tree:string,prefix=''): Generator<{path:string;kind:string;value:string}> {
@@ -96,7 +97,25 @@ function summarize(store:Store,image:Image) {
 
 export function inspectImage(store:Store,selector:string) {
   return withStoreActivity(store.root,()=>{
-    const id=store.resolve(selector), closure=validateDistributionGraph(store,id), image=store.image(id);
+    const id=store.resolve(selector), closure=validateDistributionGraph(store,id);
+    const collection=store.collection(id);
+    if(collection){
+      let turns=0,workspaceFiles=0;
+      const tools:Record<string,number>=Object.create(null);
+      const skills=new Set<string>();
+      const members=collection.members.map(member=>{
+        const image=store.image(member.image);
+        const data=summarize(store,image);
+        turns+=data.turns.length;
+        workspaceFiles=data.workspace.size;
+        for(const path of data.skills.keys())skills.add(path);
+        for(const [name,count] of Object.entries(data.tools))tools[name]=(tools[name]??0)+count;
+        return {...member,turns:data.turns.length,redactions:image.redactions.count};
+      });
+      return {...collection,...collectionSummary(collection),members,id,objects:closure.size,
+        turns,workspaceFiles,tools,skills:[...skills].sort()};
+    }
+    const image=store.image(id);
     const data=summarize(store,image);
     return {...image,id,objects:closure.size,turns:data.turns.length,tools:data.tools,recordedToolMappings:data.conversions,workspaceFiles:data.workspace.size,
       skills:[...data.skills.keys()].sort(),systemPromptDigest:data.systemPromptDigest};
