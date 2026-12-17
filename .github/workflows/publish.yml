@@ -28,7 +28,7 @@ jobs:
             echo "::error::Run this workflow on the reviewed release tag."
             exit 1
           fi
-          # Restore this check together with the publish job's npm environment.
+          # Enable this check only if the npm environment must require reviewers.
           # curl -fsS "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/environments/npm" |
           #   jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length > 0))' || {
           #     echo "::error::Configure required reviewers for the npm environment before publishing."
@@ -70,7 +70,7 @@ jobs:
   publish:
     needs: review
     runs-on: ubuntu-latest
-    # environment: npm
+    environment: npm
     permissions:
       contents: read
       id-token: write
