@@ -1,5 +1,4 @@
-import { spawnSync } from 'node:child_process';
-import {executable,hostLocation} from './host-locations.ts';
+import {executable,hostLocation,hostVersion} from './host-locations.ts';
 import {integrationStatus} from './host-setup.ts';
 import { Store } from './store.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
@@ -13,8 +12,7 @@ export function doctor(store: Store) {
     const {binary:path,app,state,stateDetected,detected}=hostLocation(name);
     const canReceive=harnessCatalog[name].canReceive;
     if (!path) return { name, expected, canReceive, installed:detected, app, state:stateDetected?state:undefined, compatibility:detected?'unverified':'unavailable' };
-    const result = spawnSync(path, ['--version'], { encoding: 'utf8', timeout: 2500, maxBuffer: 32768 });
-    const version = result.status === 0 ? (result.stdout + result.stderr).match(/\b\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?\b/)?.[0] : undefined;
+    const version=hostVersion(path);
     const tier=versionTier(name,version);
     return { name, canReceive, path, app, state:stateDetected?state:undefined, expected, version, installed: true, compatibility: tier==='unsupported' ? 'unverified' : tier, recordValidation:'checked-on-capture' };
   });
@@ -23,7 +21,7 @@ export function doctor(store: Store) {
   try { import.meta.resolve('@anthropic-ai/sandbox-runtime'); sandboxRuntime = true; } catch { /* Optional installation context. */ }
   const tools = Object.fromEntries(dependencies.map(name => [name, executable(name) ?? null]));
   const runtime = process.versions.bun ? { name:'bun', version:process.versions.bun } : { name:'node', version:process.versions.node };
-  return { runtime, integrations:integrationStatus(), codecs:{sqlite:sqliteBackend,zstd:zstdBackend}, platform:{ os:process.platform, arch:process.arch }, harnesses,
+  return { runtime, integrations:integrationStatus(harnesses.find(h=>h.name==='dsh')), codecs:{sqlite:sqliteBackend,zstd:zstdBackend}, platform:{ os:process.platform, arch:process.arch }, harnesses,
     store:{ path:store.root, ...store.fsck() }, sandbox:{ runtimeInstalled:sandboxRuntime, tools,
       dependenciesDetected: sandboxRuntime && dependencies.length > 0 && Object.values(tools).every(Boolean), boundaryTested:false } };
 }

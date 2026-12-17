@@ -9,8 +9,8 @@ import {harnessCatalog,harnessHome,registeredHarnesses,type Harness} from './har
 import {hostIntegrations} from './harnesses/install-registry.ts';
 import type {SkillFile,HostIntegration} from './harnesses/integration-types.ts';
 import {setupCapsuleSkills} from './skill-setup.ts';
-import {detectDshProfiles} from './harnesses/dsh/integration.ts';
-import {dshLiveProfiles,type DshProfile} from './dsh-inbox.ts';
+import {checkDshProfile,detectDshProfiles,type DshVersionProbe} from './harnesses/dsh/integration.ts';
+import type {DshProfile} from './dsh-inbox.ts';
 export {dshDesktopRunning} from './harnesses/dsh/profile-lock.ts';
 
 type Integration=(typeof hostIntegrations)[Harness];
@@ -108,11 +108,12 @@ export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}
   }
   return lines.join('\n')||'No supported clients detected.';
 }
-export function integrationStatus(){
+export function integrationStatus(dshProbe?:DshVersionProbe){
   const path=launcher(),userHome=process.env.HOME || homedir();
   const safe=(check:()=>boolean)=>{try{return check();}catch{return false;}};
   const statuses={} as Record<Integration['healthField'],boolean>;
   for(const id of registeredHarnesses){
+    if(id==='dsh')continue;
     const configuration:HostIntegration=hostIntegrations[id];
     statuses[hostIntegrations[id].healthField]=safe(()=>{
       const {state}=hostLocation(id);
@@ -124,9 +125,18 @@ export function integrationStatus(){
       });
     });
   }
-  const dshHome=hostLocation('dsh').state;
-  const dshWebPlugin=safe(()=>hostIntegrations.dsh.healthy(dshHome,'web'));
-  const profile=dshLiveProfiles(dshHome)[0]??(!statuses.dshDesktopPlugin&&dshWebPlugin?'web':'desktop');
+  const dshHome=hostLocation('dsh').state,targets=detectDshProfiles(dshHome);
+  const issues:Partial<Record<DshProfile,string>>={};
+  const check=(profile:DshProfile)=>safe(()=>{
+    const result=checkDshProfile(dshHome,profile,targets,dshProbe);
+    if(result.reason)issues[profile]=result.reason;
+    return result.configured;
+  });
+  statuses.dshDesktopPlugin=check('desktop');
+  const dshWebPlugin=check('web');
+  // A broken Web-only installation still needs to be identified as Web.
+  const profile=targets.live[0]??(!statuses.dshDesktopPlugin&&(dshWebPlugin||issues.web)?'web':'desktop');
   const dshPlugin=profile==='web'?dshWebPlugin:statuses.dshDesktopPlugin;
-  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,dshWebPlugin,dshProfile:profile,dshPlugin};
+  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,dshWebPlugin,dshProfile:profile,dshPlugin,
+    ...(Object.keys(issues).length?{dshIssues:issues}:{})};
 }

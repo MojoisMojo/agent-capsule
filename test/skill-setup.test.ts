@@ -337,13 +337,13 @@ test('setupText and setup JSON errors give actionable recovery steps for locks a
     mkdirSync(profile,{recursive:true});mkdirSync(pi,{recursive:true});
     writeFileSync(join(profile,'package.json'),JSON.stringify({dsh:{profile:{bundles:[]}},dependencies:{}}));
     writeFileSync(join(profile,'lock'),'999999\n');
-    const staleLock=dshIntegration.install(dsh,false,'desktop',{desktop:true,web:false,bundled:undefined,webCli:undefined});
+    const staleLock=dshIntegration.install(dsh,false,'desktop',{desktop:true,web:false,bundled:undefined,webCli:undefined,live:[]});
     expect(staleLock.status).toBe('locked');
     expect(staleLock.reason).toContain('Do not delete the lock file manually');
     writeFileSync(join(profile,'lock'),String(process.pid)+'\n');
     mkdirSync(join(profile,'.plugin-manager'),{recursive:true});
     writeFileSync(join(profile,'.plugin-manager','run.json'),JSON.stringify({pid:process.pid,grouped:false}));
-    const activeLock=dshIntegration.install(dsh,false,'desktop',{desktop:true,web:false,bundled:undefined,webCli:undefined});
+    const activeLock=dshIntegration.install(dsh,false,'desktop',{desktop:true,web:false,bundled:undefined,webCli:undefined,live:[]});
     expect(activeLock.status).toBe('locked');
     expect(activeLock.reason).toContain('cap setup --dsh-desktop');
     const fakeResult={

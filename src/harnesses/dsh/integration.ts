@@ -1,9 +1,10 @@
 // DesktopProjectManager owns the profile lock. The package manager also records
 // an active installation separately in .plugin-manager/run.json.
 import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,readlinkSync,realpathSync,renameSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {parse} from 'acorn';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {executable,hostLocation,isExecutable} from '../../host-locations.ts';
+import {executable,hostLocation,hostVersion,isExecutable} from '../../host-locations.ts';
 import {dshLiveProfiles,dshProfile,type DshProfile} from '../../dsh-inbox.ts';
 import {dirname,join,resolve,sep} from 'node:path';
 import {isSeq,parseDocument} from 'yaml';
@@ -127,11 +128,40 @@ function linkDevelopmentCheckout(home:string):Registration{
   }finally{closeSync(fd);rmSync(lock);}
 }
 
-function healthyProfile(home:string,profileName:DshProfile){
+// DSH 0.3 moved canonicalHeader out of dsh-session. Inspect the installed
+// entry without executing third-party code or assuming it matches this CLI.
+function importsLegacyHeader(entry:string){
+  const info=lstatSync(entry);
+  // Limit inspection of untrusted profile contents, including pipes and oversized files.
+  if(!info.isFile()||!info.size||info.size>4*1024*1024)return undefined;
+  const source=readFileSync(entry,'utf8');
+  if(!source.includes('canonicalHeader'))return false;
+  const module=parse(source,{sourceType:'module',ecmaVersion:'latest'});
+  return module.body.some(node=>node.type==='ImportDeclaration' && node.source.value==='@deepseek-ai/dsh-session' &&
+    node.specifiers.some(item=>item.type==='ImportSpecifier' &&
+      (item.imported.type==='Identifier'?item.imported.name:item.imported.value)==='canonicalHeader'));
+}
+
+export type DshVersionProbe={path?:string;version?:string};
+type ProfileCheck={configured:boolean;reason?:string};
+export function checkDshProfile(home:string,profileName:DshProfile,targets:ReturnType<typeof detectDshProfiles>,probe?:DshVersionProbe):ProfileCheck{
   const profile=join(home,'profiles',dshProfile(profileName));
-  const manifest=dshManifest(profile,profileName);
+  const manifest=dshManifest(profile,profileName),link=join(profile,'node_modules',name);
   const patch=read(join(profile,'cordis.patch.yml')) ?? '[]\n';
-  return manifest.bundles.includes(name) && installedPackage(join(profile,'node_modules',name)) && patch===ensureEnabled(patch);
+  if(!manifest.bundles.includes(name)||!installedPackage(link)||patch!==ensureEnabled(patch))return {configured:false};
+  let legacy;
+  try{legacy=importsLegacyHeader(join(link,'lib','dsh.js'));}catch{/* Report a read or parse failure below. */}
+  if(legacy===undefined)return {configured:false,reason:'Cannot inspect the Capsule plugin entry. Check agent-capsule in Plugins.'};
+  if(legacy){
+    const binary=profileName==='web'?targets.webCli:targets.bundled;
+    const version=binary && (probe?.path===binary?probe.version:hostVersion(binary));
+    if(!version && !targets.live.includes(profileName))
+      return {configured:false,reason:'Cannot verify this legacy Capsule plugin without the matching DSH runtime. Check /cap sessions in a new chat.'};
+    if(version && !/^0\.[012]\./.test(version))
+      return {configured:false,reason:'The installed Capsule plugin imports canonicalHeader from @deepseek-ai/dsh-session, '+
+        'unavailable in DSH '+version+'. Update agent-capsule in Plugins, then try /cap sessions.'};
+  }
+  return {configured:true};
 }
 // Desktop's Manage dsh Command registers a symlink to its bundled launcher.
 // An npm dsh (even with the same version) rejects the reserved desktop profile.
@@ -148,7 +178,7 @@ export function detectDshProfiles(home:string){
   const desktop=!!(app||bundled||live.includes('desktop')||existsSync(join(home,'profiles','desktop')));
   const webCli=binary&&!registered?binary:undefined;
   const web=!!(webCli||live.includes('web')||existsSync(join(home,'profiles','web')));
-  return {desktop,web,bundled,webCli};
+  return {desktop,web,bundled,webCli,live};
 }
 
 const inApp='Use Plugins → Add Plugin in DSH Desktop to install and enable agent-capsule.';
@@ -158,7 +188,9 @@ function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeo
   const binary=desktop?targets.bundled:targets.webCli;
   if(desktop&&!lstatSync(join(dir,'package.json'),{throwIfNoEntry:false})?.isFile())
     return registration('skipped','Open DSH Desktop once to initialize it. '+inApp);
-  if(healthyProfile(home,profile))return registration('already-installed');
+  const before=checkDshProfile(home,profile,targets);
+  if(before.reason)return registration('skipped',before.reason);
+  if(before.configured)return registration('already-installed');
   if(desktop){
     if(livePackageRun(dir))
       return registration('locked','A DSH plugin installation is still running. Wait for it to finish, then rerun cap setup --dsh-desktop.');
@@ -182,7 +214,9 @@ function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeo
     return registration('skipped',desktop?'Desktop plugin installation failed. Quit DSH Desktop fully and retry cap setup --dsh-desktop, or '+inApp:
       'Web plugin installation failed. Run dsh plugin --profile web add agent-capsule to inspect its diagnostics.');
   }
-  if(!healthyProfile(home,profile))
+  const after=checkDshProfile(home,profile,targets);
+  if(after.reason)return registration('skipped',after.reason);
+  if(!after.configured)
     return registration('skipped','Capsule is not enabled in the DSH '+profile+' profile. Check agent-capsule in Plugins.');
   if(desktop)return registration('installed');
   return registration('installed','Running DSH Web instances hot-load /cap within a few seconds. Otherwise start dsh web.',false);
@@ -197,5 +231,5 @@ export const dshIntegration={
     try{return registerProfile(home,profile,targets);}
     catch{return registration('skipped','Check the DSH '+profile+' profile and enable agent-capsule in Plugins.');}
   },
-  healthy(state:string,profile:DshProfile='desktop'){return healthyProfile(state,profile);},
+  healthy(state:string,profile:DshProfile='desktop'){return checkDshProfile(state,profile,detectDshProfiles(state)).configured;},
 } as const satisfies PluginIntegration;
