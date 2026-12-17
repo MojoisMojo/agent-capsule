@@ -728,6 +728,96 @@ test('save detects a Git project and restores an unborn branch with staged conte
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
 
+test('Git archive needs its base and restores both diffs into an existing clone exactly once',()=>{
+  const f=fixture();
+  try{
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    const git=(cwd:string,...args:string[])=>{
+      const result=spawnSync('git',args,{cwd,env:{...f.env,GIT_CONFIG_NOSYSTEM:'1'},encoding:'utf8'});
+      if(result.status!==0)throw new Error(result.stderr);
+      return result.stdout.trimEnd();
+    };
+    const source=(...args:string[])=>git(f.project,...args);
+    const commit=(label:string)=>source('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm',label);
+    const put=(path:string,text:string)=>writeFileSync(join(f.project,path),text+'\n');
+    source('init','-q','-b','topic');
+    put('tracked','original');source('add','.');commit('base');
+    const base=source('rev-parse','HEAD');
+    const clone=join(f.work,'clone');
+    source('clone','--no-local','-q',f.project,clone);
+    source('update-ref','refs/remotes/origin/topic',base);
+    put('tracked','local');source('add','tracked');commit('local');
+    put('tracked','staged');source('add','tracked');put('tracked','unstaged');put('work.txt','untracked');
+    for(const prefix of ['abcdefff','abcdefee'])
+      writeSession(f.state,'rollout-'+prefix+'.jsonl',codexRows({id:prefix+'-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project}),0);
+    run('sessions');
+    const archive=join(f.work,'review.capsule');
+    const saved=run('save','1,2',archive);
+    const store=new Store(join(f.env.CAPSULE_HOME,'store'));
+    const image=store.image(store.collection(saved.image)!.members[0].image);
+    expect([...treePaths(store,image.workspace)].map(x=>x.path)).toEqual(['work.txt']);
+    expect([...treePaths(store,image.git!)].map(x=>x.path)).toEqual(['local.bundle','staged.patch','unstaged.patch']);
+    expect(run('plan','-w','git').workspace.files.map((file:{path:string})=>file.path)).toEqual(['work.txt']);
+    const receiver=join(f.work,'receiver'),missing=join(f.work,'no-clone');
+    const load=['load',archive,'pi','--store',receiver,'-d'];
+    const failed=invoke(f.env,f.project,...load,missing);
+    expect(failed.status).toBe(1);
+    expect(failed.stderr).toMatch(/Missing Git base.*[Cc]lone or fetch.*-w full/s);
+    expect(existsSync(missing)).toBe(false);
+    expect(existsSync(f.env.PI_CODING_AGENT_DIR)).toBe(false);
+    expect(git(clone,'rev-parse','HEAD')).toBe(base);
+    const loaded=run(...load,clone);
+    expect(loaded.restored.map((item:{workspace:string})=>item.workspace)).toEqual([clone,clone]);
+    expect(git(clone,'rev-parse','HEAD')).toBe(source('rev-parse','HEAD'));
+    expect(git(clone,'diff','--cached')).toBe(source('diff','--cached'));
+    expect(git(clone,'diff')).toBe(source('diff'));
+    expect(readFileSync(join(clone,'work.txt'),'utf8')).toBe('untracked\n');
+    expect(invoke(f.env,f.project,...load,clone).stderr).toContain('Dirty Git worktree');
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},15000);
+
+test('Git loads a clean base from a scrubbed origin when the target is new',async()=>{
+  const f=fixture();
+  const requests:string[]=[];
+  const server=Bun.serve({hostname:'127.0.0.1',port:0,fetch(request){
+    const url=new URL(request.url);
+    requests.push(request.url);
+    if(request.headers.has('authorization') || !/^\/repo\/(?:info\/refs|HEAD|objects\/(?:info\/packs|[a-f0-9]{2}\/[a-f0-9]{38}))$/.test(url.pathname))
+      return new Response(null,{status:404});
+    return new Response(Bun.file(join(f.project,'.git',url.pathname.slice(6))));
+  }});
+  try{
+    writeSession(f.state,'rollout-fetch.jsonl',codexRows({id:'abcdefff-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project}),0);
+    const git=(...args:string[])=>{
+      const result=spawnSync('git',args,{cwd:f.project,env:{...f.env,GIT_CONFIG_NOSYSTEM:'1'},encoding:'utf8'});
+      if(result.status!==0)throw new Error(result.stderr);
+      return result.stdout.trimEnd();
+    };
+    git('init','-q','-b','topic');git('add','.');
+    git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','base');
+    git('update-server-info');
+    const origin=new URL('repo',server.url);
+    origin.username='fixture';origin.search='?private';
+    git('remote','add','origin',origin.href);
+    const saved=output(f.env,f.project,'save','fetchable','--json');
+    const store=new Store(join(f.env.CAPSULE_HOME,'store'));
+    const image=store.image(saved.image);
+    expect(image.gitState?.origins).toEqual([new URL('repo',server.url).href]);
+    expect([...treePaths(store,image.workspace)]).toEqual([]);
+    expect([...treePaths(store,image.git!)].map(x=>x.path)).toEqual(['staged.patch','unstaged.patch']);
+    const into=join(f.work,'fetched');
+    const child=Bun.spawn([process.execPath,cli,'load','fetchable','pi','-d',into,'--json'],
+      {cwd:f.project,env:f.env,stdout:'pipe',stderr:'pipe'});
+    const [status,stderr]=await Promise.all([child.exited,new Response(child.stderr).text()]);
+    expect(status,stderr).toBe(0);
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.join(' ')).not.toContain('private');
+    expect(git('-C',into,'rev-parse','HEAD')).toBe(git('rev-parse','HEAD'));
+    expect(git('-C',into,'status','--porcelain')).toBe('');
+    expect(readFileSync(join(into,'AGENTS.md'),'utf8')).toContain('evidence');
+  }finally{server.stop(true);rmSync(f.work,{recursive:true,force:true});}
+},15000);
+
 test('a collection shares one v1 workspace across three harnesses, archives, GC and selected restores',()=>{
   const f=fixture();
   try{

@@ -50,11 +50,13 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
   const home=harnessHome(host);
   const sessionId=receiver.newId(),timestamp=new Date().toISOString();
   const attached=options.attach;
-  const newProject=!!into&&!attached;
-  if(newProject && lstatSync(resolve(into!),{throwIfNoEntry:false}))throw new Error('Destination already exists');
-  if(!newProject&&!attached&&!here&&!worktreeRoots(project).has(canonicalDirectory(image.cwd)??''))
+  const existing=into && !attached ? lstatSync(resolve(into),{throwIfNoEntry:false}) : undefined;
+  const clone=existing?.isDirectory() && image.gitState ? into : undefined;
+  if(existing && !clone)throw new Error('Destination already exists');
+  const newProject=!!into && !attached && !clone;
+  if(!into&&!attached&&!here&&!worktreeRoots(project).has(canonicalDirectory(image.cwd)??''))
     throw new Error('The capsule belongs to another project. Use --here to bind this directory, or --into an unused directory.');
-  const cwd=newProject?resolve(realpathSync(dirname(resolve(into!))),basename(resolve(into!))):realpathSync(attached??project);
+  const cwd=newProject?resolve(realpathSync(dirname(resolve(into!))),basename(resolve(into!))):realpathSync(clone??attached??project);
   const proof=newProject?undefined:captureReceivingProject(cwd,store.root);
   const verifyDestination=()=>{
     if(proof)return assertReceivingProject(proof,store.root);
@@ -62,7 +64,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
     if(target.existing||target.project!==cwd)throw new Error('Destination changed during restore');
   };
   if(newProject)verifyDestination();
-  else if(image.gitState && !options.sharedWorkspace)assertGitDestination(cwd,image.gitState);
+  if(image.gitState && !options.sharedWorkspace)assertGitDestination(newProject?undefined:cwd,image.gitState);
   const directory=options.attach && into ? resolve(into) : restoreDestination(selector);
   let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
   const restored=load(store,id,directory,host,{...options,desktop:{cwd,home,sessionId,keepWorkspace:!newProject&&!attached,timestamp,verifyDestination},

@@ -552,7 +552,10 @@ try {
       };
       const input = argument ?? workspaceReference(project());
       const into=optional('into')??(values.attach?defaultAttachDestination(required('attach')):undefined);
-      const received=await loadSource(store,input,{cwd:process.cwd(),destination:into,ref:optional('ref'),expected,from:optional('from')});
+      // Git archives can target a clean clone. Validate it against the
+      // admitted image before creating the desktop restore directory.
+      const clone=into && !values['isolated-state'] && !values.attach && existsSync(join(into,'.git'));
+      const received=await loadSource(store,input,{cwd:process.cwd(),destination:clone?undefined:into,ref:optional('ref'),expected,from:optional('from')});
       const root=received?.image??store.resolve(input);
       const collection=store.collection(root);
       if(collection){

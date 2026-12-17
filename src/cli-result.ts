@@ -52,6 +52,7 @@ function workspaceSummary(receipt:Receipt,context:Context){
   if(receipt.reused||receipt.workspaceScope==='unchanged')return 'unchanged';
   if(receipt.workspaceScope==='history-only')return 'existing project files preserved';
   if(context.attach)return 'attached to existing project';
+  if(context.image?.gitState && !context.isolated)return 'Git delta restored';
   if(context.isolated)return 'isolated restore';
   if(receipt.workspaceScope==='workspace'||context.into)return 'new project';
   return 'reused existing project';
@@ -88,6 +89,7 @@ export function resultText(command:string,result:Result,context:Context){
     if(result.savedPath)detail('Saved at',result.savedPath);
     if(result.renamedFrom)detail('Renamed',result.renamedFrom+' already exists, imported as '+name);
     if(image)detail('Scope',(image.workspaceMode??'full')+' · '+client(image.harness));
+    if(image?.gitState?.base)detail('Git base',image.gitState.base);
     const stats=result.statCache;
     if(stats)detail('Files',(stats.hits+stats.misses)+' · '+byteSize(stats.sourceLogicalBytes)+' before deduplication');
     if(result.archive){

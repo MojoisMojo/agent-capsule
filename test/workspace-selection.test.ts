@@ -4,8 +4,10 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlin
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {Store,load,saveCapture,type Capture} from '../src/index.ts';
+import {restoreTree} from '../src/tree.ts';
 import {treePaths} from '../src/inspect.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
+import {planWorkspace} from '../src/plan.ts';
 import {desktopRestore} from '../src/desktop-restore.ts';
 
 const cleanup:(()=>void)[]=[];
@@ -73,11 +75,15 @@ test('used reads tool arguments and patches, includes skills and applies exclusi
     expect(()=>saveCapture(store,capture,{...options,include:[path]})).toThrow();
 });
 
-test('Git restores two local commits, both diffs and filtered untracked files offline, without local settings',async()=>{
+test('Git restores only the local delta into a clean base clone without copying personal settings',async()=>{
   const {root,workspace,store,capture,options,put,git,repo,commit}=fixture();
   git('init','-q','-b','feature');
   put('tracked.txt','initial\n');
+  for(const path of ['AGENTS.md','src/unchanged','src/explicit','protected','excluded'])put(path);
+  git('add','.');
   const base=commit('base');
+  const clone=join(root,'clone');
+  git('clone','-q','--no-local',workspace,clone);
   git('update-ref','refs/remotes/origin/feature',base);
   git('config','remote.origin.fetch','+refs/heads/*:refs/remotes/origin/*');
   git('config','branch.feature.remote','origin');
@@ -85,46 +91,112 @@ test('Git restores two local commits, both diffs and filtered untracked files of
   put('tracked.txt','one\n');commit('one');
   put('tracked.txt','two\n');const head=commit('two');
   put('tracked.txt','staged\n');git('add','tracked.txt');put('tracked.txt','working\n');
-  put('extra.txt');put('omit.txt');put('.env');put('ignored');put('.capsuleignore','ignored\n');put('node_modules/ignored');
+  put('extra.txt');put('omit.txt');put('.env');put('ignored');put('node_modules/ignored');
+  put('protected','omitted-by-policy\n');put('excluded','omitted-by-option\n');
+  put('.capsuleignore','ignored\nprotected\n');
+  put('src/untracked','new data\n');
   const marker='personal-setting-fixture';
   for(const key of ['user.name','user.email','credential.helper','http.extraheader','user.signingkey','gpg.program'])git('config',key,marker);
   put('.git/hooks/pre-commit',marker);
-  const saved=saveCapture(store,capture,{...options,workspaceMode:'git',exclude:['omit.txt']});
+  put('auth.json',marker);git('add','auth.json');
+  const delta={...options,workspaceMode:'git' as const,include:['./src/explicit'],exclude:['omit.txt','excluded']};
+  const saved=saveCapture(store,capture,delta);
   const image=store.image(saved.image);
   expect(image.gitState).toMatchObject({head,base,basis:'upstream',branch:'refs/heads/feature'});
   for(const change of [{head:'invalid'},{branch:'refs/remotes/other'},{basis:'self-contained'}]){
     const malformed=store.putJson({...image,gitState:{...image.gitState,...change}});
     expect(()=>store.publish('malformed',malformed)).toThrow('Invalid Git snapshot');
   }
-  expect([...treePaths(store,image.git!)].map(x=>x.path)).toEqual(['base.bundle','local.bundle','staged.patch','unstaged.patch']);
+  const paths=['.capsuleignore','extra.txt','src/explicit','src/untracked'];
+  expect([...treePaths(store,image.workspace)].map(x=>x.path)).toEqual(paths);
+  expect(planWorkspace({...delta,estimateCAS:true}).workspace.files.map(x=>x.path)).toEqual(paths);
+  expect([...treePaths(store,image.git!)].map(x=>x.path)).toEqual(['local.bundle','staged.patch','unstaged.patch']);
+  expect(image.gitState?.origins).toEqual([]);
+  const payload=join(root,'payload');
+  restoreTree(store,image.git!,payload);
+  const header=readFileSync(join(payload,'local.bundle')).toString('latin1').split('\n\n',1)[0];
+  expect(header).toContain('\n-'+base+' ');
+  expect(header).toContain('\n'+head+' refs/heads/local');
+  expect(()=>repo(clone)('cat-file','-e',head)).toThrow();
   for(const id of store.reachable(saved.image))expect(store.get(id).includes(marker)).toBe(false);
   const archive=join(root,'sample.capsule');
   await createBundle(store,'sample',archive);
   const target=new Store(join(root,'receiver'));
   await unbundle(target,archive,{ref:'copy'});
-  const restored=load(target,'copy',join(root,'restored'));
+  expect(()=>load(target,'copy',join(root,'missing'))).toThrow(/Missing Git base.*[Cc]lone or fetch.*-w full/);
+  expect(existsSync(join(root,'missing'))).toBe(false);
+  expect(repo(clone)('rev-parse','HEAD')).toBe(base);
+  let undo:(()=>void)|undefined;
+  const restored=load(target,'copy',join(root,'restored'),'pi',{attach:clone,onAttachRollback:rollback=>{undo=rollback;}});
+  expect(restored.workspace).toBe(clone);
   const check=repo(restored.workspace);
   expect(check('rev-parse','HEAD')).toBe(head);
   expect(check('branch','--show-current')).toBe('feature');
   expect(check('rev-list','--count',base+'..HEAD')).toBe('2');
-  for(const diff of [[],['--cached']])expect(check('diff',...diff)).toBe(git('diff',...diff));
+  for(const diff of [[],['--cached']])expect(check('diff',...diff)).toBe(git('diff',...diff,'--','tracked.txt'));
+  for(const path of ['protected','excluded','AGENTS.md','src/unchanged','src/explicit'])
+    expect(readFileSync(join(clone,path),'utf8')).toBe('fixture\n');
+  expect(readFileSync(join(clone,'src/untracked'),'utf8')).toBe('new data\n');
   expect(readFileSync(join(restored.workspace,'extra.txt'),'utf8')).toBe('fixture\n');
-  for(const path of ['ignored','.env','node_modules','omit.txt','.git/hooks/pre-commit'])expect(existsSync(join(restored.workspace,path))).toBe(false);
+  for(const path of ['ignored','.env','auth.json','node_modules','omit.txt','.git/hooks/pre-commit'])expect(existsSync(join(restored.workspace,path))).toBe(false);
   expect(target.fsck().valid).toBe(true);
+  expect(undo).toBeDefined();
+  undo!();
+  expect(check('rev-parse','HEAD')).toBe(base);
+  expect(check('status','--porcelain')).toBe('');
+  expect(readFileSync(join(clone,'tracked.txt'),'utf8')).toBe('initial\n');
+  expect(existsSync(join(clone,'src/untracked'))).toBe(false);
   await expect(desktopRestore(store,'sample','pi',workspace,undefined,true)).rejects.toThrow('Dirty Git worktree');
   expect(existsSync(process.env.CAPSULE_HOME!)).toBe(false);
   expect(existsSync(process.env.PI_CODING_AGENT_DIR!)).toBe(false);
   expect(readFileSync(join(workspace,'tracked.txt'),'utf8')).toBe('working\n');
 });
 
-test('Git with no tracking branch carries reachable HEAD and guards incompatible receivers',async()=>{
-  const {root,workspace,store,capture,options,put,git,repo,commit}=fixture();
+test('Git without a tracking branch requires HEAD and guards incompatible receivers',async()=>{
+  const {root,workspace,store,capture,options,put,git,commit}=fixture();
   git('init','-q','-b','topic');put('tracked.txt');const head=commit('initial');
   const saved=saveCapture(store,capture,{...options,workspaceMode:'git'});
-  expect(store.image(saved.image).gitState?.basis).toBe('self-contained');
-  expect(repo(load(store,'sample',join(root,'new')).workspace)('rev-parse','HEAD')).toBe(head);
+  const image=store.image(saved.image);
+  expect(image.gitState).toMatchObject({basis:'head',head,base:head});
+  expect([...treePaths(store,image.git!)].map(x=>x.path)).toEqual(['staged.patch','unstaged.patch']);
+  expect([...treePaths(store,image.workspace)]).toEqual([]);
+  expect(()=>load(store,'sample',join(root,'new'))).toThrow('Missing Git base');
+  await expect(desktopRestore(store,'sample','pi',workspace,join(root,'offline'),false)).rejects.toThrow('Missing Git base');
+  expect(existsSync(process.env.CAPSULE_HOME!)).toBe(false);
   git('switch','-qc','unrelated');
   await expect(desktopRestore(store,'sample','pi',workspace,undefined,true)).rejects.toThrow('Incompatible Git branch');
   expect(existsSync(process.env.CAPSULE_HOME!)).toBe(false);
   expect(existsSync(process.env.PI_CODING_AGENT_DIR!)).toBe(false);
+});
+
+test('Git records only sanitized network origins and rejects unsafe imported remotes',()=>{
+  const {root,store,capture,options,put,git,commit}=fixture();
+  git('init','-q','-b','topic');put('tracked.txt');commit('base');
+  const privateValue='private-fixture';
+  for(const url of [
+    'https://'+privateValue+'@example.invalid/review.git?'+privateValue+'#fragment',
+    privateValue+'@example.invalid:team/review.git',
+    join(root,'local-copy'),'file://'+join(root,'other'),'ext::unsupported',
+  ])git('config','--add','remote.origin.url',url);
+  const image=store.image(saveCapture(store,capture,{...options,workspaceMode:'git'}).image);
+  expect(image.gitState?.origins).toEqual(['https://example.invalid/review.git','ssh://example.invalid/team/review.git']);
+  for(const url of ['file://'+join(root,'other'),'ext::unsupported','https://example.invalid/review.git?query']){
+    const invalid=store.putJson({...image,gitState:{...image.gitState,origins:[url]}});
+    expect(()=>store.publish('bad',invalid)).toThrow('Invalid Git origin');
+  }
+});
+
+test('Git refuses to overwrite an ignored receiver file and leaves the index clean',()=>{
+  const {root,workspace,store,capture,options,put,git,repo,commit}=fixture();
+  git('init','-q','-b','topic');put('tracked.txt');const head=commit('base');
+  const clone=join(root,'clone');
+  git('clone','-q',workspace,clone);
+  put('tracked.txt','staged\n');git('add','tracked.txt');put('extra','incoming\n');
+  writeFileSync(join(clone,'.git/info/exclude'),'extra\n');
+  writeFileSync(join(clone,'extra'),'local\n');
+  saveCapture(store,capture,{...options,workspaceMode:'git'});
+  expect(()=>load(store,'sample',join(root,'failed'),'pi',{attach:clone})).toThrow('overwrite');
+  expect(readFileSync(join(clone,'extra'),'utf8')).toBe('local\n');
+  expect(repo(clone)('status','--porcelain')).toBe('');
+  expect(repo(clone)('rev-parse','HEAD')).toBe(head);
 });

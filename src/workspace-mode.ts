@@ -1,3 +1,5 @@
+import {readGitSelection,workspaceGit} from './tree.ts';
+import {realpathSync} from 'node:fs';
 import {relocateFileNode} from './file-stream.ts';
 import {Store,assertName} from './store.ts';
 import type {TreeNode} from './types.ts';
@@ -17,10 +19,22 @@ export function workspacePath(path:string){
   return parts.join('/');
 }
 
-export function workspaceFilter(mode: WorkspaceMode, include: readonly string[] = [], exclude:readonly string[]=[]) {
+// Use the same NUL-delimited inventory for the Git delta and the tree
+// walk. Only '? ' entries are untracked. Tracked files travel as patches.
+export function deltaInventory(workspace:string,includeEphemeral=false){
+  if(workspaceGit(workspace)?.root!==realpathSync(workspace))
+    throw new Error('Git mode needs a repository root. Use -w used or -w full.');
+  return readGitSelection(workspace,includeEphemeral);
+}
+
+export function workspaceFilter(mode: WorkspaceMode, include: readonly string[] = [], exclude:readonly string[]=[],inventory?:Buffer) {
   if (!workspaceModes.includes(mode)) throw new Error('Unknown workspace mode');
   if (include.length && mode==='none') throw new Error('--include requires workspace files');
-  const roots=new Set([...scaffolding,...include.map(workspacePath)]);
+  const roots=new Set(include.map(workspacePath));
+  if(mode==='git'){
+    for(const entry of inventory?.toString('utf8').split('\0')??[])
+      if(entry.startsWith('? '))roots.add(entry.slice(2));
+  }else for(const path of scaffolding)roots.add(path);
   const omitted=new Set(exclude.map(workspacePath));
   const ancestors=new Set<string>();
   for(const root of roots){
@@ -28,7 +42,7 @@ export function workspaceFilter(mode: WorkspaceMode, include: readonly string[] 
   }
   return (path:string)=>{
     if(mode==='none')return false;
-    let selected=mode==='full'||mode==='git'||ancestors.has(path);
+    let selected=mode==='full'||ancestors.has(path);
     for(let p=path;p;p=p.substring(0,p.lastIndexOf('/'))){
       if(omitted.has(p))return false;
       if(roots.has(p))selected=true;

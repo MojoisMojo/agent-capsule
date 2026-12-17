@@ -15,16 +15,22 @@ On macOS, Capsule ships a compact universal helper binary (`sh scripts/build-wor
 | `none` | An empty workspace tree without Git history. Available project skills may travel separately as resources. |
 | `skills` or `skeleton` | Project instructions and skills, including `AGENTS.md`, `CLAUDE.md`, `skills/` and harness skill directories. |
 | `used` | Everything in `skills` plus existing workspace files identified in the selected sessions’ tool calls. |
-| `git` | Filtered working files, the checked-out branch or detached HEAD, reachable history, staged and unstaged changes, and eligible untracked files. |
+| `git` | A delta from a required base commit. Includes local commits, staged and unstaged patches, eligible untracked files and explicit file selections. |
 | `full` | Filtered project files and the full Git metadata snapshot when present. Reserve this mode for private backups. |
 
 Repeat `-I <path>` or `-X <path>` to include or exclude project-relative files and directories. Exclusions take precedence. Protected paths and project policy still apply. File discovery in `used` recognizes explicit tool arguments, patch headers and simple command arguments. Use `-I` for paths computed by scripts or shell expansions.
 
-In `git` mode Capsule bundles the merge base with the tracking branch separately from the commits unique to HEAD. If there is no tracking branch it tries the default remote branch. Without a usable base it carries the reachable history in one bundle. This makes an offline restore possible and can make the first archive large. The filtered tree supplies working file contents, including unstaged changes. Capsule records both diffs and applies the staged diff to reconstruct the index.
+### Saving and restoring a Git delta
 
-The portable Git snapshot omits local Git configuration, credentials, signing settings, hooks and reflogs. **Commit authors, messages and historical file contents remain in Git objects.** Excluding a path from the current workspace cannot erase it from history. Choose `skills`, `used` or `none` to leave Git history out. Review the retained conversation before sharing.
+Capsule records the branch or detached HEAD, object format, HEAD commit and a base commit. It looks for the tracking branch, then the matching branch on `origin`, then the default branch on `origin`. The merge base with that reference becomes the prerequisite. Without a usable reference, the receiver needs the exact saved HEAD. An unborn branch has no base and can be restored from its patches and files alone.
 
-Use `cap load review pi -d ./review-copy` to recreate a Git snapshot in a new directory. Binding sessions to an existing project keeps its files in place. Capsule rejects dirty Git worktrees and incompatible branches or commits. Use a new directory to restore saved working changes.
+The archive carries only commits after the base in `local.bundle`. If HEAD equals the base there is no bundle. Capsule stores `staged.patch` and `unstaged.patch` separately. The workspace tree contains filtered untracked files and paths requested with `-I`. For example, `cap save review -w git -I README.md -X drafts` explicitly carries the README even if it is tracked. `cap plan -w git` reports the workspace files only. Its byte count excludes the Git objects and patches.
+
+Use `cap load review pi -d ./review-clone` to apply the delta to a clean clone on the saved branch at the base or saved HEAD. Capsule checks the destination before writing, reconstructs the index and working tree separately, and leaves untracked files unstaged. A dirty checkout, a branch or commit mismatch, or a collision with an ignored local file stops the restore. With multiple sessions, the delta is applied once.
+
+For a new directory, Capsule tries to fetch the missing base commit from the recorded origin URLs. Only load archives from sources you trust. A private repository may require a separate authenticated clone. If the base is unavailable, clone or fetch the repository first and check out the base on the saved branch. For a self-contained offline backup, save with `-w full`.
+
+Git mode strips credentials, query strings and fragments from network origin URLs and omits local remote paths, personal Git configuration, signing settings, hooks and reflogs. **Repository names, commit authors, messages and committed file contents can still be private.** Path exclusions affect workspace files and patches. They cannot rewrite local commits. Review the retained conversation and Git changes before sharing.
 
 ## Default Exclusions & Symlinks
 
@@ -32,7 +38,7 @@ Out of the box, `pack` / `save` skips untracked local environments and build out
 
 `.venv`, `venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.next`, `.nuxt`, `dist`, `build`, `target`
 
-Files inside those directories that *are* tracked by Git are still captured along with their parent folders. Pass `--include-ephemeral` if you explicitly want untracked build or environment folders included (`.capsuleignore`, credential redaction, and `.capsule-policy.json` rules still apply). `.git` is always omitted from the workspace file tree because full repository captures snapshot Git state in a dedicated plane.
+In `full` mode, tracked files in these directories are still captured along with their parent folders. Pass `--include-ephemeral` if you explicitly want untracked build or environment folders included (`.capsuleignore`, credential redaction, and `.capsule-policy.json` rules still apply). `.git` is always omitted from the workspace file tree because full repository captures snapshot Git state in a dedicated plane.
 
 Symbolic links pointing outside the workspace root—including chains that escape through an intermediate link—are skipped by default and listed under `report.skippedExternalSymlinks` as well as in the policy manifest. Pruned cache directories aren’t traversed just to inventory internal symlinks (their entries carry `allocationIncomplete`). Pass `--strict-symlinks` during capture to abort on the first escaping symlink; on restore, Capsule always rejects any archive containing an escaping link.
 

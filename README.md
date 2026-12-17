@@ -163,7 +163,7 @@ cap move --to dsh
 
 Run `cap save -i` to search sessions, select several with Space, choose workspace files and review the estimated size and redactions. Ctrl+C cancels. `NO_COLOR=1` keeps the interactive prompts and disables color. Scripts can use `--json` for the full receipt.
 
-`cap save` generates a name and prints the saved path. At a Git project root it defaults to `-w git`. Elsewhere it uses `-w used`, which includes project instructions, skills and files referenced by tool calls. Use `-w full` for a filtered private backup. See [workspace selection and Git privacy](docs/WORKSPACE-POLICY.md#choosing-what-to-save).
+`cap save` generates a name and prints the saved path. At a Git project root it defaults to `-w git`. Elsewhere it uses `-w used`, which includes project instructions, skills and files referenced by tool calls. Git mode saves a delta with local commits, staged and unstaged changes, and filtered untracked files. Restore into a clean clone on the saved branch at the base commit with `cap load review pi -d ./review-clone`. For a new directory Capsule tries to fetch the base from a saved origin URL with credentials removed. If the base is unavailable, clone or fetch first. Use `-w full` for a self-contained offline backup. See [workspace selection and Git privacy](docs/WORKSPACE-POLICY.md#choosing-what-to-save).
 
 | Goal | Command |
 | --- | --- |

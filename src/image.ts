@@ -17,7 +17,7 @@ import {codexReceiverMetadata,codexReceiverRows} from './codex-receiver.ts';
 import {codexHasHistoryBase,codexLineageDescriptor,restoreCodexLineage,storeCodexLineageArtifacts,validateCodexLineageArchive,type CodexSourceDependency,type CodexRestoredDependency} from './codex-lineage.ts';
 import {captureExternalServices} from './external-services.ts';
 import {attachRoot, bootstrapResources, overlay, type ConflictAction,type AttachReceipt} from './attach.ts';
-import {workspaceFilter, metadataChildren, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
+import {deltaInventory,workspaceFilter, metadataChildren, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
 import {platformTransition, appendPlatformNotice} from './platform.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync,realpathSync,rmdirSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -286,7 +286,8 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const used=mode==='used'?usedWorkspacePaths(cwd,(function*(){
     for(const session of planes??[plane])for(const id of session.view.messages)yield store.json<RecordValue>(id);
   })(),alias):[];
-  const include = workspaceFilter(mode,[...options.include??[],...used],options.exclude);
+  const inventory=mode==='git'?deltaInventory(cwd,options.includeEphemeral):undefined;
+  const include = workspaceFilter(mode,[...options.include??[],...used],options.exclude,inventory);
   if (options.localHandoff && mode !== 'none')
     throw new Error('An in-place handoff requires workspace mode none');
   let layout = null;
@@ -306,7 +307,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const reused=checkpoint?.read(expected,cache);
   if (!reused) cache.witness=checkpoint?.witness;
   const startWorkspace=capturedTotals(cache.stats);
-  const workspaceId=mode==='none' ? store.putJson({kind:'tree',entries:[]}) : reused?.patch?.id ?? reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'&&!options.exclude?.length?undefined:include,cache,layout,checkpoint?.gitInventory);
+  const workspaceId=mode==='none' ? store.putJson({kind:'tree',entries:[]}) : reused?.patch?.id ?? reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'&&!options.exclude?.length?undefined:include,cache,layout,inventory??checkpoint?.gitInventory);
   if(reused) {
     report.count+=reused.workspace.count+(reused.patch?.redactions ?? 0);
     for(const path of reused.workspaceExcluded) report.excluded.push(path);
@@ -554,9 +555,10 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const cwd = shared?.cwd ?? attached ?? desktop?.cwd ?? join(into, 'workspace');
   if(image.gitState){
     if(!image.git || image.workspaceMode!=='git')throw new Error('Missing Git state');
-    if(!shared && (keepWorkspace || attached))assertGitDestination(cwd,image.gitState);
-    if(attached && options.onConflict!=='skip-workspace')throw new Error('Restore Git snapshots into a new directory with -d <new-dir>.');
+    if(!shared)assertGitDestination(keepWorkspace || attached?cwd:undefined,image.gitState);
   }
+  const gitTarget=image.gitState && !shared && (keepWorkspace || attached) && options.onConflict!=='skip-workspace'
+    ? cwd : undefined;
   const resourceRoot = image.resourceRoot === image.cwd ? cwd : join(into, 'resources');
   const mappings: [string, string][] = [[image.cwd, cwd]];
   if (image.resourceRoot && image.resourceRoot !== image.cwd) mappings.push([image.resourceRoot, resourceRoot]);
@@ -757,7 +759,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   mkdirSync(staging, { mode: 0o700 });
   const directoryModes: [string,number][] = [];
   let applyingModes = false;
-  let installed:ReturnType<typeof overlay>|undefined;
+  let installed:Pick<ReturnType<typeof overlay>,'rollback'|'release'>|undefined;
   let published=false,activationPending=false;
   let reservation:ReturnType<typeof lstatSync>|undefined;
   try {
@@ -765,15 +767,17 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     // harness context must resolve its captured paths in the receiver's project.
     const importedResource = (path: string) => path === 'AGENTS.md' || path === 'CLAUDE.md'
       || (skillsOnly(path) && (!path.startsWith('skills/') || image.resourceRoot === image.cwd));
-    if(!keepWorkspace)restoreTree(store, image.workspace, join(staging,'workspace'), image.workflow || attached ? mappings : [],
-      directoryModes, attached && !image.workflow ? importedResource : undefined);
-    if (!keepWorkspace && !attached && image.git){
-      if(image.gitState)restoreGitState(store,image.git,image.gitState,join(staging,'workspace'));
-      else restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
+    if(!keepWorkspace && !gitTarget){
+      if(image.gitState && !attached)restoreGitState(store,image,staging);
+      else{
+        restoreTree(store,image.workspace,join(staging,'workspace'),image.workflow || attached ? mappings : [],
+          directoryModes,attached && !image.workflow ? importedResource : undefined);
+        if(!attached && image.git)restoreTree(store,image.git,join(staging,'workspace/.git'),mappings,directoryModes);
+      }
     }
     if(image.artifacts)restoreTree(store,image.artifacts,join(staging,'artifacts'),[],directoryModes);
     if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings, directoryModes);
-    if(!keepWorkspace)recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached,image.harness);
+    if(!keepWorkspace && !gitTarget)recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached,image.harness);
     if (crossHarness) {
       const archive = openSync(join(staging,'source-native.jsonl'),'wx',0o600);
       try {
@@ -816,10 +820,14 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       for (const entry of manifest.entries) if (entry.action === 'reference') verifyReference(keepWorkspace?cwd:join(staging, 'workspace'), entry);
       writeFileSync(join(staging, 'policy-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', {mode:0o600,flag:'wx'});
     }
-    if (attached) {
+    if(gitTarget){
       desktop?.verifyDestination?.();
-      installed=overlay(staging,attached,into,options.onConflict??'fail',recovery.activatedResources,new Map(directoryModes));
-      recovery.attachReceipt=installed.receipt;
+      installed={rollback:restoreGitState(store,image,staging,gitTarget),release:()=>{}};
+    }else if(attached){
+      desktop?.verifyDestination?.();
+      const overlayState=overlay(staging,attached,into,options.onConflict??'fail',recovery.activatedResources,new Map(directoryModes));
+      installed=overlayState;
+      recovery.attachReceipt=overlayState.receipt;
     }
     writeFileSync(join(staging, 'recovery.json'), `${JSON.stringify(recovery, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
     if (existsSync(into)) throw new Error('Destination appeared during restore');
