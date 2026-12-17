@@ -9,8 +9,13 @@ import {parseArgs} from 'node:util';
 
 const root=fileURLToPath(new URL('..',import.meta.url));
 const run=(cmd,args,cwd=root)=>execFileSync(cmd,args,{cwd,encoding:'utf8',maxBuffer:16*1024*1024}).trim();
-const {values}=parseArgs({options:{repository:{type:'string'},out:{type:'string'}}});
+const {values}=parseArgs({options:{repository:{type:'string'},out:{type:'string'},'preview-version':{type:'string'}}});
 const manifest=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
+const preview=values['preview-version'];
+if(preview!==undefined){
+  if(!/^\d+\.\d+\.\d+-next\.[1-9]\d*\.[1-9]\d*$/.test(preview))throw new Error('Invalid preview version');
+  manifest.version=preview;
+}
 const repository = values.repository ?? 'https://github.com/agentcapsule/agent-capsule';
 if(!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/.test(repository??'') || !values.out)
   throw new Error('Use --out DIRECTORY with an optional --repository https://github.com/OWNER/REPO');
