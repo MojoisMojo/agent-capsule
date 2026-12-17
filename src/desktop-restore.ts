@@ -7,6 +7,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {withStoreActivity} from './store-activity.ts';
 import {validateDistributionGraph} from './distribution.ts';
 import {restoreDestination,resumeCommand} from './cli-paths.ts';
+import {assertGitDestination} from './git-state.ts';
 import {load,type LoadOptions} from './image.ts';
 import {inside} from './paths.ts';
 import type {Store} from './store.ts';
@@ -44,7 +45,7 @@ export type RegisterDsh = (request:DshDirectRequest)=>Promise<DshReceipt>;
 
 export async function desktopRestore(store:Store,selector:string,harness:Harness|undefined,project:string,
   into:string|undefined,here:boolean,options:LoadOptions & {registerDsh?:RegisterDsh;dshProfile?:DshProfile;waitForDshReceipt?:boolean}={}) {
-  const image=store.image(store.resolve(selector)),host=harness??image.harness;
+  const id=store.resolve(selector),image=store.image(id),host=harness??image.harness;
   const receiver=getReceiver(host);
   const home=harnessHome(host);
   const sessionId=receiver.newId(),timestamp=new Date().toISOString();
@@ -61,9 +62,10 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
     if(target.existing||target.project!==cwd)throw new Error('Destination changed during restore');
   };
   if(newProject)verifyDestination();
+  else if(image.gitState && !options.sharedWorkspace)assertGitDestination(cwd,image.gitState);
   const directory=options.attach && into ? resolve(into) : restoreDestination(selector);
   let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
-  const restored=load(store,selector,directory,host,{...options,desktop:{cwd,home,sessionId,keepWorkspace:!newProject&&!attached,timestamp,verifyDestination},
+  const restored=load(store,id,directory,host,{...options,desktop:{cwd,home,sessionId,keepWorkspace:!newProject&&!attached,timestamp,verifyDestination},
     onAttachRollback:(rollback,release)=>{undo=rollback;commit=release;}});
   let submitted=false;
   const published:PublishedTranscript[]=[];
