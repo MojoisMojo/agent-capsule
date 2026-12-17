@@ -62,7 +62,8 @@ jobs:
 
   package:
     needs: reserved
-    runs-on: macos-latest
+    # Build both architectures on Intel while ARM runner capacity is constrained.
+    runs-on: macos-26-intel
     timeout-minutes: 20
     outputs:
       tag: ${{ steps.version.outputs.tag }}
@@ -139,7 +140,7 @@ jobs:
       matrix:
         include:
           - {os: ubuntu-latest, node: '22'}
-          - {os: macos-latest, node: '24'}
+          - {os: macos-26-intel, node: '24'}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:

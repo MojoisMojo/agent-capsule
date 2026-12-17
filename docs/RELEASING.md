@@ -25,6 +25,8 @@ Prepare changes the version only in the build and the packaged manifest. It leav
 
 After the archive passes checks and install tests on Linux and macOS, review the **Capsule v…** draft, its target commit, compatibility matrix and assets. **Publish release** creates the Git tag at the tested commit and makes the release public. npm still requires a separate manual run.
 
+Release builds and macOS install tests use `macos-26-intel` to avoid the ARM runner capacity bottleneck. The build still compiles and verifies both `x86_64` and `arm64` slices of the macOS workspace observer. The install test runs on Intel macOS and does not execute the ARM slice.
+
 ## Update the version on `main` through a PR
 
 To commit a stable version change, run **Actions → [Start Capsule release](../.github/workflows/version.yml) → Run workflow** on `main`. Choose `patch`, `minor` or `major`. This updates the package, badge and README examples in a PR, dispatches [Check Capsule](../.github/workflows/ci.yml) and squash-merges the checked commit. It then calls **Prepare Capsule release** on `main` with the merge SHA and the default bump `current`, so the version increments only once.
@@ -56,6 +58,8 @@ The [release notes](../.github/release-notes.ts) read that file from the release
 - For npm publishing, configure the npm trusted publisher for GitHub Actions with repository `agentcapsule/agent-capsule`, workflow `publish.yml`, **Environment name** `npm` and permission to publish. The publish job uses this environment for OIDC. If deployment branches are restricted, allow `main` for stable releases and `dev` for previews.
 
 ## Retry the failed stage
+
+- If GitHub could not allocate a runner, the affected job did not start. A package-job allocation failure means no package was built. After merging a runner or workflow change into the selected branch, start a new **Prepare Capsule release** run. Re-running the old job uses its original workflow and runner label.
 
 - If the PR is still open, resolve any failed checks or outstanding reviews. A manual merge needs a manual draft run.
 - If the version is already on `main`, check for an existing draft and verify the current commit. Run **Prepare Capsule release** on `main` with `current` and the optional fields blank. The workflow expects the version tag to be unused. Starting a new bump here would increment the version again.

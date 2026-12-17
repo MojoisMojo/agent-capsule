@@ -140,6 +140,16 @@ test('draft creation rejects cross-branch tags even if the package job supplies 
   }
 });
 
+test('release uses Intel macOS runners and checks both binary architectures',()=>{
+  expect(release.jobs.package['runs-on']).toBe('macos-26-intel');
+  expect(release.jobs.install.strategy.matrix.include).toEqual([
+    {os:'ubuntu-latest', node:'22'},
+    {os:'macos-26-intel', node:'24'},
+  ]);
+  const scan=release.jobs.package.steps.find((step:{name?:string})=>step.name==='Scan the unpacked npm archive and checksum the release');
+  expect(scan.run).toContain('lipo "$payload/lib/workspace-stat-darwin" -verify_arch arm64 x86_64');
+});
+
 test('the build, archive and installed CLI use the resolved version',()=>{
   const steps=release.jobs.package.steps;
   const build=steps.find((s:{run?:string})=>s.run?.includes('bun run build'));
