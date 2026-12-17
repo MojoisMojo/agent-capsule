@@ -1,6 +1,6 @@
 ---
 name: cap
-description: List Antigravity sessions in this project, save or export the current or an earlier conversation, move a session to DSH/Codex/Pi/Claude, or attach a .capsule file's rules and skills. 支持“把这个项目接过去”“保存当前对话”“把会话存到桌面”“挂载胶囊”。
+description: List Antigravity sessions in this project, save or export the current or earlier conversations (single or multiple sessions), move a session to DSH/Codex/Pi/Claude, sync images across machines via SSH/remotes, or attach a .capsule file's rules and skills. 支持“把这个项目接过去”“保存当前对话”“把会话存到桌面”“打包多个会话”“推到远程机器”“挂载胶囊”。
 ---
 
 # Capsule
@@ -16,10 +16,11 @@ Run the matching `~/.capsule/bin/cap` command directly in the current project wi
 3. **Workspace scope (`-w` / `--workspace-mode`)**: When saving an earlier session or when scope is ambiguous, ask or confirm the mode:
    - `git` (default inside Git repos): conversation + unpushed commits, staged/unstaged diffs, and filtered untracked files (no personal Git config).
    - `used` (default outside Git): conversation + project instructions/skills + workspace files read or edited in the selected session(s).
-   - `skills` (alias `skeleton`): conversation + project instructions and skills (add `--include <path>` for specific files). Use for sharing reusable workflows.
+   - `skills` (alias `skeleton`): conversation + project instructions and skills. Use for sharing reusable workflows.
    - `none`: conversation only, no project files or Git. Use when the user only wants the chat or is in a large unrelated directory.
    - `full`: conversation + filtered project files + full offline `.git` history for complete backup or machine migration.
-4. **Naming & errors**: Replace `my-work` with a short literal topic slug when the user did not supply a name. If `-o` fails because the file already exists, retry with a new literal filename (e.g. `my-work-2.capsule`). On any non-zero exit, report the exact error reason from `~/.capsule/bin/cap`—never paraphrase it as “身份校验失败” / auth failure, and never tell the user to blindly retry the same failing command.
+   - File filters: repeat `-I <path>` (`--include`) to add specific files/directories and `-X <path>` (`--exclude`) to omit paths from the selected scope.
+4. **Naming, library shortcuts & errors**: `<name>` is optional on `save` (auto-generates a readable name) and `[file.capsule]` is optional on `export` (defaults to `./<name>.capsule`); `import` auto-suffixes duplicate names (`-2`, `-3`, or pass `-f` to overwrite); `cap rm <name>` deletes a local image name. Replace `my-work` with a short literal topic slug when writing recipes. If `-o` fails because the file already exists, retry with `-f` or a new literal filename (e.g. `my-work-2.capsule`). On any non-zero exit, report the exact error reason from `~/.capsule/bin/cap`—never paraphrase it as “身份校验失败” / auth failure, and never tell the user to blindly retry the same failing command.
 5. **Bootstrap if missing**: If `~/.capsule/bin/cap` is not installed yet (for example, when this Skill was installed directly from GitHub or a plugin catalog), check whether `cap` is on `PATH`; if neither exists, install Capsule with `npm install -g agent-capsule --no-fund --no-audit` followed by `cap setup --json` (see `INSTALL.md` for `EACCES` or `npmmirror` fallbacks), then run the matching `~/.capsule/bin/cap` command. Do not run install commands in the same turn as a self-capture.
 
 ## Quick reference
@@ -28,6 +29,9 @@ Run the matching `~/.capsule/bin/cap` command directly in the current project wi
 | --- | --- |
 | Save current chat to local library | `~/.capsule/bin/cap save <name> --harness antigravity --allow-active-caller-turn --json` |
 | Save & export current chat to Desktop | `~/.capsule/bin/cap save <name> --harness antigravity --allow-active-caller-turn -o "$HOME/Desktop/<name>.capsule" --json` |
+| Save multiple sessions (by indices or recent) | `~/.capsule/bin/cap save 1,3,5 <name> --json`, `~/.capsule/bin/cap save -n 3 <name> --json`, or `~/.capsule/bin/cap save -rn 3 <name> -w used --json` |
+| Remove a local image | `~/.capsule/bin/cap rm <name> --json` |
+| Manage remotes & sync across machines | `~/.capsule/bin/cap remote add <alias> ssh://<host> --json`, `~/.capsule/bin/cap remote ls --json`, `~/.capsule/bin/cap push <name> <target> --json`, `~/.capsule/bin/cap pull <name> <target> --json` |
 | Move current chat to DSH / Codex / Pi / Claude | `~/.capsule/bin/cap move --harness antigravity --allow-active-caller-turn --to <dsh\|codex\|pi\|claude> --json` |
 | List Antigravity sessions in this project | `~/.capsule/bin/cap sessions --harness antigravity --json` (add `-a` for all projects) |
 | Move or export an earlier session | `~/.capsule/bin/cap move <SESSION_ID> --harness antigravity --to <id> --json` |
@@ -51,7 +55,26 @@ Save and export a `.capsule` file to Desktop:
 ~/.capsule/bin/cap save my-work --harness antigravity --allow-active-caller-turn -o "$HOME/Desktop/my-work.capsule" --json
 ```
 
-Add `--workspace-mode skeleton` or `--workspace-mode none` when appropriate. Return the saved image name (`ref`) or the exported `archive` path.
+Add `-w git`, `-w used`, `-w skills`, `-w none`, or `-w full` (and `-I <path>` / `-X <path>` to refine files) when appropriate. Return the saved image name (`ref`) or the exported `archive` path.
+
+### Save multiple sessions or sync across machines
+
+Package several sessions from the last list (`1,3,5` or `-n 3`) or the most recent completed sessions (`-rn 3`) with a deduplicated workspace:
+
+```sh
+~/.capsule/bin/cap save 1,3,5 my-batch --json
+~/.capsule/bin/cap save -rn 3 my-batch -w used -I notes.md -X drafts --json
+```
+
+Restore a multi-session collection with `cap load <name|file.capsule> <harness>` (pass `--pick 1,3` to restore only selected members). Manage global remotes (`config.json`) or push/pull directly by alias, SSH host, or pathless `ssh://<host>` (uses the remote user's default `cap images` store):
+
+```sh
+~/.capsule/bin/cap remote add <alias> ssh://<host> --json
+~/.capsule/bin/cap remote ls --json
+~/.capsule/bin/cap remote rm <alias> --json
+~/.capsule/bin/cap push <name> <target> --json
+~/.capsule/bin/cap pull <name> <target> --json
+```
 
 ### Move the current chat to another app
 

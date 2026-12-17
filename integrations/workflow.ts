@@ -10,7 +10,7 @@ import type {Store} from '../src/store.ts';
 import {workspaceFilter,type WorkspaceMode} from '../src/workspace-mode.ts';
 
 export const workflowHelp=[
-  '/cap save [1|id] [name] [--workspace-mode git|used|skills|none|full] [--include <path>] [--include-ephemeral] [--strict-symlinks] [--verify-all]',
+  '/cap save [1|id|1,3|-n N|-rn N] [name] [-w git|used|skills|none|full] [-I <path>] [-X <path>] [--include-ephemeral] [--strict-symlinks] [--verify-all]',
   '/cap distill <source> [new-name] [--leaf <id>] [--turns 1,3-5] [--workspace-mode skeleton|none|full] [--include <path>] [--public -o <file>]',
   '/cap load <name|file|url> --attach <dir> [--into <new-dir>] [--on-conflict fail|backup|skip-workspace]',
   '/cap inspect <name|file> | /cap diff <left> <right> | /cap audit-share <name|file> [--deny-terms <file>]',
@@ -19,13 +19,14 @@ export const workflowHelp=[
 
 export const workflowFlags={
   'include-ephemeral':{type:'boolean'}, 'strict-symlinks':{type:'boolean'}, 'verify-all':{type:'boolean'}, 'no-stat-cache':{type:'boolean'},
-  'workspace-mode':{type:'string'}, include:{type:'string',multiple:true}, leaf:{type:'string'},turns:{type:'string'},
-  'max-tool-output-bytes':{type:'string'},attach:{type:'string'},into:{type:'string'},'on-conflict':{type:'string'},
+  'workspace-mode':{type:'string',short:'w'}, include:{type:'string',multiple:true,short:'I'}, exclude:{type:'string',multiple:true,short:'X'},
+  leaf:{type:'string'},turns:{type:'string'},
+  'max-tool-output-bytes':{type:'string'},attach:{type:'string'},into:{type:'string',short:'d'},'on-conflict':{type:'string'},
   'deny-terms':{type:'string'},'prune-incoming':{type:'boolean'},'dry-run':{type:'boolean'},
 } as const;
 type Values=Partial<{
   'include-ephemeral':boolean;'strict-symlinks':boolean;'verify-all':boolean;'no-stat-cache':boolean;
-  'workspace-mode':string;include:string[];leaf:string;turns:string;'max-tool-output-bytes':string;attach:string;into:string;
+  'workspace-mode':string;include:string[];exclude:string[];leaf:string;turns:string;'max-tool-output-bytes':string;attach:string;into:string;
   'on-conflict':string;'deny-terms':string;'prune-incoming':boolean;'dry-run':boolean;
 }>;
 
@@ -33,13 +34,15 @@ export function workflowSettings(command:string,values:Values,path:(text:string)
   const rules:Record<keyof Values,string[]>={
     'include-ephemeral':['save','fork','plan','share','move'], 'strict-symlinks':['save','fork','plan','share','move'],
     'verify-all':['save','fork','move','plan'],'no-stat-cache':['save','fork','move','plan'],
-    'workspace-mode':['save','distill','plan','move'],include:['save','distill','plan','move'],leaf:['distill'],turns:['distill'],'max-tool-output-bytes':['distill'],
+    'workspace-mode':['save','distill','plan','move'],include:['save','distill','plan','move'],exclude:['save','plan','move'],
+    leaf:['distill'],turns:['distill'],'max-tool-output-bytes':['distill'],
     attach:['load'],into:['load','move'],'on-conflict':['load'],'deny-terms':['audit-share','save','export','push','distill'],'prune-incoming':['store'],'dry-run':['store'],
   };
   for(const [key,allowed] of Object.entries(rules))if(values[key as keyof Values]!==undefined&&!allowed.includes(command))throw new Error('--'+key+' requires '+allowed.join(' or '));
   const workspaceMode=(values['workspace-mode']??(command==='distill'?'skeleton':'full')) as WorkspaceMode;
-  workspaceFilter(workspaceMode,values.include);
-  const save={workspaceMode,includeEphemeral:!!values['include-ephemeral'],strictSymlinks:!!values['strict-symlinks'],include:values.include,statCache:!(values['verify-all']||values['no-stat-cache'])};
+  workspaceFilter(workspaceMode,values.include,values.exclude);
+  const save={workspaceMode,includeEphemeral:!!values['include-ephemeral'],strictSymlinks:!!values['strict-symlinks'],
+    include:values.include,exclude:values.exclude,statCache:!(values['verify-all']||values['no-stat-cache'])};
   const onConflict=values['on-conflict'] as ConflictAction|undefined;
   if(onConflict&&!['fail','backup','skip-workspace'].includes(onConflict))throw new Error('Invalid --on-conflict choice');
   if(onConflict&&!values.attach)throw new Error('--on-conflict requires --attach in /cap load');
