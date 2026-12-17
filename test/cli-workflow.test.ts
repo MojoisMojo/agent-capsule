@@ -618,7 +618,8 @@ test('legacy listing, capture, archive and saved handoff routes keep their contr
     expect(invoke(f.env,f.project,'move','1','--image','work','--to','pi').status).toBe(1);
     const empty=join(f.work,'empty');mkdirSync(empty);
     const archive=join(f.work,'legacy.capsule');
-    const exported=output(f.env,empty,'pack','work','-o',archive,'--json');
+    // A project marker above the scratch directory could include the sibling sessions.
+    const exported=output(f.env,empty,'pack','work','-o',archive,'--workspace','.','--json');
     expect(exported).toMatchObject({image:saved.image,ref:'work',archive});
     expect(exported.source).toBeUndefined();
     expect(run('import',archive,'--ref','copy').image).toBe(saved.image);
