@@ -99,10 +99,10 @@ export function usageErrorText(detail:string,command:string,color=false){
   const usage=shortUsage(command);
   const suggestion=detail.startsWith('Unknown command ')?suggestCommand(command):undefined;
   const reason=detail.startsWith('Usage:')?'Invalid arguments for cap '+(usage?command:'version'):detail.split('\n')[0];
-  const lines=[t.err('✗ '+displayText(reason))];
+  const lines=[t.status('✗ '+displayText(reason))];
   if(usage)lines.push(t.dim('  Usage: '+usage));
   const target=usage?'cap '+command:'cap';
   const versionHint=/^Unknown option (-v|--version) for/.test(detail)?' Use "cap --version" for the CLI version.':'';
-  lines.push(t.cmd(suggestion?`→ Did you mean "cap ${suggestion}"?`:`→ Run "${target} --help" for details.${versionHint}`));
+  lines.push(t.status(suggestion?`→ Did you mean "cap ${suggestion}"?`:`→ Run "${target} --help" for details.${versionHint}`));
   return lines.join('\n');
 }

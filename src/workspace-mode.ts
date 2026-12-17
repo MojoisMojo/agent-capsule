@@ -5,15 +5,15 @@ import type {TreeNode} from './types.ts';
 export type WorkspaceMode = 'full'|'skeleton'|'none';
 const scaffolding = ['AGENTS.md','CLAUDE.md','.agents/skills','.pi/skills','.dsh/skills','.claude/skills'];
 
-export function workspaceFilter(mode: WorkspaceMode, include: readonly string[] = []) {
+export function workspaceFilter(mode: WorkspaceMode, include: readonly string[] = [], exclude:readonly string[]=[]) {
   if (!['full','skeleton','none'].includes(mode)) throw new Error('Unknown workspace mode');
-  if (include.length && mode!=='skeleton') throw new Error('--include requires skeleton mode');
-  for (const path of include) for (const part of path.split('/')) {
+  if (include.length && mode==='none') throw new Error('--include requires workspace files');
+  for (const path of [...include,...exclude]) for (const part of path.split('/')) {
     assertName(part);
     if (part.toLowerCase()==='.git') throw new Error('Skeleton paths cannot include Git metadata');
   }
   const paths=[...scaffolding,...include];
-  return (path:string) => mode==='full'||(mode==='skeleton' && paths.some(p=>p===path||path.startsWith(p+'/')||p.startsWith(path+'/')));
+  return (path:string) => !exclude.some(p=>path===p||path.startsWith(p+'/')) && (mode==='full'||(mode==='skeleton' && paths.some(p=>p===path||path.startsWith(p+'/')||p.startsWith(path+'/'))));
 }
 
 export const skillRoots=['skills','.agents/skills','.pi/skills','.dsh/skills','.claude/skills'];

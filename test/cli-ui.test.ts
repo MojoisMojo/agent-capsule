@@ -85,3 +85,15 @@ test('summaries omit URL auth and queries, preserve totals and distinguish defer
   expect(gc).toContain('Would remove');
   expect(gc).toContain('Object sweep deferred');
 });
+
+test('picker matches normalized words across fields without dangling narrow separators',async()=>{
+  const {pickerOptions}=await import('../src/cli-selection.ts');
+  const row={session:'fixture',workspace:'paper',nativeCwd:'.',completedAtMs:1,harness:'claude' as const,
+    title:'Résumé',firstMessage:'Write draft',id:'abcdef12'};
+  for(let columns=40;columns<=50;columns++){
+    const {filter,choices}=pickerOptions([row],columns);
+    expect(filter(' ＣＬＡＵＤＥ  abc draft résumé paper ',choices[0])).toBe(true);
+    expect(filter('draft missing',choices[0])).toBe(false);
+    expect(choices[0].label).not.toMatch(/·\s*$/);
+  }
+});

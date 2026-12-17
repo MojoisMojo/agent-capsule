@@ -28,7 +28,8 @@ export async function promptChoice<T>(run:(signal:AbortSignal)=>Promise<T|symbol
     if(key.ctrl && key.name==='d')return cancel();
     // Clack otherwise ignores unknown characters and treats a later 'y'
     // (even in "maybe") as consent. Reject unrecognized input.
-    if(confirmation && !['return','up','down','left','right','escape'].includes(key.name??'')){
+    if(['up','down','left','right'].includes(key.name??''))typed='';
+    if(confirmation && !['return','up','down','left','right','escape','space','tab'].includes(key.name??'')){
       typed+=(text??'?').toLowerCase();
       if(!['y','ye','yes','n','no'].includes(typed))cancel();
     }
@@ -62,12 +63,13 @@ export function terminalAnswer(question:string){
 
 export interface Preview {
   selected?:DiscoveredSession;
+  summary?:string;
   output?:string;
   updating?:boolean;
   destination?:{target:Harness;project?:string;host?:string;existing?:boolean;isolated?:boolean};
 }
 
-export function previewLines(options:SaveOptions,{selected,output,updating,destination}:Preview,view:Display={}) {
+export function previewLines(options:SaveOptions,{selected,output,updating,destination,summary}:Preview,view:Display={}) {
   const mode=options.workspaceMode??'full';
   const description={
     full:'conversation + filtered workspace + Git if present',
@@ -81,6 +83,8 @@ export function previewLines(options:SaveOptions,{selected,output,updating,desti
     ['Project',displayText(options.workspace)],
     ['Scope',mode+' · '+description[mode]],
   ];
+  if(summary)rows.push(['Estimate',summary]);
+  if(options.exclude?.length)rows.push(['Exclude',options.exclude.map(displayText).join(', ')]);
   if(options.include?.length)rows.push(['Include',options.include.map(displayText).join(', ')]);
   if(options.includeEphemeral && mode!=='none')rows.push(['','Include ephemeral files']);
   if(options.resources)rows.push(['Resources',displayText(options.resources)]);
@@ -97,11 +101,11 @@ export function previewLines(options:SaveOptions,{selected,output,updating,desti
 }
 
 export async function confirmCapture(options:SaveOptions,preview:Preview,view:Display={}) {
-  workspaceFilter(options.workspaceMode??'full',options.include);
+  workspaceFilter(options.workspaceMode??'full',options.include,options.exclude);
   const before=options.verifySelection?undefined:stamp(options.session);
   const message=(preview.destination?'Move':'Save')+' this session?';
   const output=process.stderr;
-  if(view.color && output.columns>=40){
+  if(view.rich && output.columns>=40){
     const {note,confirm}=await import('@clack/prompts');
     const body=previewLines(options,preview,{...view,columns:output.columns-6}).join('\n');
     note(body,preview.destination?'Handoff preview':'Capture preview',{output,format:text=>text});

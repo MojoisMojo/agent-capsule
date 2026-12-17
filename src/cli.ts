@@ -7,10 +7,10 @@ import {dshProfile} from './dsh-inbox.ts';
 import {selectCaller} from './caller-selection.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {desktopRestore} from './desktop-restore.ts';
-import {parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
-import { resolve } from 'node:path';
+import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
+import { basename, join, resolve } from 'node:path';
 import {homedir} from 'node:os';
-import {selectCliSession} from './cli-selection.ts';
+import {chooseReceiver,selectMany,customizeCapture,selectCliSession} from './cli-selection.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller} from './command-verbs.ts';
 import {isCancelled,confirmCapture,type Preview} from './cli-confirm.ts';
@@ -18,7 +18,7 @@ import {CliProgress} from './cli-progress.ts';
 import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
 import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
-import { storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
+import { unusedRef, portableName, storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
@@ -66,7 +66,8 @@ try {
     const [major, minor] = process.versions.bun.split('.').map(Number);
     if (major < 1 || (major === 1 && minor < 4)) throw new Error('Capsule requires Bun >=1.4');
   }
-  const {values,positionals,selector,tokens}=parseCliArgs(process.argv.slice(2));
+  activeCommand=commandVerb(cliVerb(process.argv.slice(2)));
+  const {values,positionals,selector,tokens,wizard}=parseCliArgs(process.argv.slice(2));
   jsonErrors = Boolean(values.json);
   const selfCapture=!!values['allow-active-caller-turn'];
   interactive &&= !jsonErrors && !selfCapture;
@@ -79,6 +80,7 @@ try {
   const [verb, argument] = positionals;
   // commit/open remain hidden aliases for the previous transitional names.
   const command = activeCommand = commandVerb(verb);
+  if (values.help && !verb)validateFlags(command,argument,tokens.filter(t=>t.kind!=='option'||!['help','all'].includes(t.name)));
   if (values.help) {
     await printOutput((verb === undefined ? renderMainHelp({...out,all:!!values.all}) : commandHelp(command,!!values.all,out.columns,out.color)).trimEnd());
     process.exit(0);
@@ -140,10 +142,10 @@ try {
     const isStoreTransfer=command==='eject'||command==='migrate';
     if(isStoreTransfer&&!values.from&&isHarness(to)&&target&&target!==to)throw new CliUsageError('Conflicting --to and --target harness names');
     if(isStoreTransfer&&!values.from&&to&&!isHarness(to)&&!/[\\/]/.test(to)&&to!=='.'&&to!=='..')
-      throw new CliUsageError('Unknown destination client. Choose '+restorableHarnesses.join(', ')+'. For a local Store, use an explicit path such as ./store.');
+      throw new CliUsageError('Unknown destination harness. Choose '+restorableHarnesses.join(', ')+'. For a local Store, use an explicit path such as ./store.');
     if(command==='move' && to && target && to!==target)throw new CliUsageError('Conflicting --to and --target harness names');
     if(command==='move' && to && !isHarness(to))
-      throw new CliUsageError('Unknown destination client. Choose '+restorableHarnesses.join(', ')+'.');
+      throw new CliUsageError('Unknown destination harness. Choose '+restorableHarnesses.join(', ')+'.');
     if(to && (!isStoreTransfer || !target && !values.from && isHarness(to)))requireReceiver(to);
   }
   if (values.pick && values['strict-single']) throw new CliUsageError('Select either --pick or --strict-single');
@@ -185,8 +187,8 @@ try {
     const all=!!values.all || recent && !workspaceArgs.length;
     const targets=all?[]:workspaceArgs.length?workspaceArgs.map(dir=>resolveWorkspace(dir).workspace):[project()];
     let scanned=0;
-    if(interactive && err.color){
-      feedback=new CliProgress(true);
+    if(interactive && err.rich){
+      feedback=new CliProgress(true,err.color);
       progress('scan');
     }
     const {shown,candidates,limit,includeInternal,total,truncated,scanLimited}=await querySessions({
@@ -220,6 +222,7 @@ try {
   const shareOptions={public:!!values.public,denyTerms:optional('deny-terms')?readDenyTerms(required('deny-terms')):undefined};
   const mode=optional('workspace-mode') as WorkspaceMode|undefined;
   if(mode&&!['full','skeleton','none'].includes(mode))throw new CliUsageError('Invalid workspace mode');
+  const exclude=values.exclude as string[]|undefined;
   const include=values.include as string[]|undefined;
   const conflict=optional('on-conflict') as ConflictAction|undefined;
   if(conflict&&!['fail','backup','skip-workspace'].includes(conflict))throw new CliUsageError('Invalid attach conflict action');
@@ -233,7 +236,7 @@ try {
     process.exit(0);
   }
   if (command === 'plan') {
-    await printOutput(report(planWorkspace({ ...capturePolicy, workspaceMode:mode, include, workspace: project(), resources: optional('resources'),
+    await printOutput(report(planWorkspace({ ...capturePolicy, workspaceMode:mode, include, exclude, workspace: project(), resources: optional('resources'),
       estimateCAS:!!values['estimate-cas'],store:resolveStorePath(optional('store')),statCache,
       ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }),render.planText));
     process.exit(0);
@@ -287,7 +290,7 @@ try {
     await prompt(()=>confirmCapture(options,{...preview,selected:selection,updating:!!previous},err));
     if(options.ref && previous!==store.readRef(options.ref))throw new Error('Ref changed concurrently');
   }:undefined;
-  const capture = async (positionalRef?:string, positionalSelector?:string):Promise<SaveOptions> => {
+  const capture = async (positionalRef?:string, positionalSelector?:string, row?:DiscoveredSession):Promise<SaveOptions> => {
     progress('select');
     if(positionalSelector!==undefined && (values.pick || values['strict-single'] || values.session!==undefined || selfCapture))
       throw new CliUsageError('Choose a single session selector');
@@ -305,7 +308,7 @@ try {
     }else if(session===undefined){
       const select=()=>selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
         selector:positionalSelector??selector,view:err,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
-      const selected=watchedSelection?await refreshCliSelection(watchedSelection):await (values.pick && selector===undefined?prompt(select):select());
+      const selected=row??(watchedSelection?await refreshCliSelection(watchedSelection):await (values.pick && selector===undefined?prompt(select):select()));
       workspace=selected.workspace;
       selection=selected;
       assertSessionUnchanged(selected);
@@ -319,10 +322,13 @@ try {
     }
     if(!session || !selectedHarness)throw new CliUsageError('Pass --harness when supplying an explicit --session');
     if(positionalRef && optional('ref') && positionalRef!==optional('ref'))throw new CliUsageError('Conflicting save reference names');
-    const ref=positionalRef??optional('ref')??(command==='move'?undefined:workspaceReference(values.pick?workspace:requestedWorkspace));
+    const newRef=command==='save' && positionalRef===undefined && !optional('ref');
+    const stamp=new Date().toISOString().slice(5,16).replaceAll('-','').replace('T','-').replace(':','');
+    const ref=newRef?unusedRef(store,portableName(workspace)+'-'+stamp):
+      positionalRef??optional('ref')??(command==='move'?undefined:workspaceReference(values.pick?workspace:requestedWorkspace));
     if(ref!==undefined)assertDistributionRef(ref);
     return {
-      ...capturePolicy,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode:mode,include,
+      ...capturePolicy,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode:mode,include,exclude,newRef,
       runtime:optional('runtime'),session:resolve(session),workspace,resources:optional('resources'),ref,
       parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
@@ -332,9 +338,15 @@ try {
   if((here||values['isolated-state'])&&!['load','move','eject','migrate'].includes(command))throw new CliUsageError('Desktop restore options apply to load, eject and switch');
   let result: unknown;
   let rendered:string|undefined;
-  if(interactive && ['pack','save','export','load','import','eject','move','migrate'].includes(command))
-    feedback=new CliProgress(!!err.color);
+  const humanReceipt=out.columns && ['pack','save','export','load','import','eject','move','migrate','push','pull'].includes(command);
+  if(humanReceipt)feedback=new CliProgress(!!err.rich,err.color);
   switch (command) {
+    case 'rm': {
+      if(!argument || positionals.length!==2)throw new CliUsageError('Usage: cap rm <name>');
+      assertDistributionRef(argument);
+      rendered=report(store.removeRef(argument),r=>'Removed local image '+displayText(r.removed));
+      break;
+    }
     case 'doctor': {
       const checks=doctor(store);
       if(!checks.store.valid)process.exitCode=1;
@@ -409,14 +421,28 @@ try {
     case 'save':
     case 'pack':
     case 'export': {
-      const output=optional('output')??optional('out');
+      let output=optional('output')??optional('out');
       const base=optional('base');
+      let name:string|undefined=positionals[2]??argument;
+      let source=positionals[2]!==undefined?argument:undefined;
+      if(command==='save'){
+        if(positionals.length>3)throw new CliUsageError('Usage: cap save [1|id] [name]');
+        if(!source && name && !values.session && !values.pick && !selfCapture && !values.limit && !values.recent &&
+            /^(?:\d+(?:[,-]\d+)*|[a-f\d]{6,}(?:-[a-f\d]+)*)$/i.test(name)){
+          source=name;
+          name=undefined;
+        }
+        if(name?.endsWith('.capsule')){
+          if(output && output!==name)throw new CliUsageError('Conflicting archive paths');
+          output=name;
+          name=optional('ref')??portableName(basename(name,'.capsule'));
+        }
+      }
+      if(command==='export' && argument)output??=argument+'.capsule';
       if(base!==undefined && !output)throw new CliUsageError('--base requires -o/--out');
-      if(command==='save' && (positionals.length>3 || !argument))
-        throw new CliUsageError('Usage: cap save [1|id] <name> [-o <file.capsule>]');
       if(command!=='save' && positionals.length>2)throw new CliUsageError('Choose a single image name');
       if(command==='export' && !argument)throw new CliUsageError('Usage: cap export <name> -o <file.capsule>');
-      if(command==='export' && !output)throw new CliUsageError('Missing -o/--out for cap export');
+      const archiveOptions={...shareOptions,force:!!values.force};
       // Legacy pack NAME -o FILE exports an existing image when the project
       // has no live sessions. Explicit capture requests always stay captures.
       const legacyExport=command==='pack' && output && argument && !selfCapture && !values.pick &&
@@ -428,22 +454,38 @@ try {
         if(stored && (command==='export' || !(await discoverSessions(project())).length)){
           const archive=resolve(output);
           archiveAttempt={path:archive};
-          const bundle=await createBundle(store,argument,archive,base,shareOptions);
+          const bundle=await createBundle(store,argument,archive,base,archiveOptions);
           archiveAttempt=undefined;
           result={...(command==='export'?{name:argument,ref:argument,image:bundle.image,bundle}:
             {...bundle,...(named?{ref:argument}:{})}),archive,openCommand:'cap load '+shellWord(output)};
           break;
         }
       }
-      const options=await capture(positionals[2]??argument,positionals[2]!==undefined?argument:undefined);
-      await confirm?.(options,{output});
+      const count=(flag:string)=>{
+        const value=optional(flag);
+        if(value===undefined)return;
+        if(!/^[1-9]\d*$/.test(value)||!Number.isSafeInteger(Number(value)))throw new CliUsageError('Expected a positive session count');
+        return Number(value);
+      };
+      const limit=count('limit'),recent=count('recent');
+      let rows:DiscoveredSession[]=[];
+      if(command==='save' && (wizard || limit || recent)){
+        if(source || limit && (recent || wizard) || selector || values.session || selfCapture || values['strict-single'])
+          throw new CliUsageError('Choose a single session selector');
+        rows=await prompt(()=>selectMany({workspace:project(),harness:harness('harness'),constrainWorkspace:!!values.workspace,
+          prompt:wizard,view:err},limit,recent));
+      }
+      const options=await capture(name,source,rows[0]);
+      const summary=wizard?await prompt(()=>customizeCapture(options,rows.length)):undefined;
+      await confirm?.(options,{output,summary});
+      if(rows.length>1)throw new Error('Multiple sessions require a collection');
       const saved=save(store,options);
       const ref=options.ref!;
       if(output)archiveAttempt={path:resolve(output),saved:{name:ref,image:saved.image}};
-      const bundle=output?await createBundle(store,saved.image,resolve(output),base,shareOptions):undefined;
+      const bundle=output?await createBundle(store,saved.image,resolve(output),base,archiveOptions):undefined;
       archiveAttempt=undefined;
       const storeFlag=optional('store')?' --store '+shellWord(store.root):'';
-      result={...saved,ref,...(command==='save'?{name:ref}:{}),
+      result={...saved,ref,savedPath:join(store.root,'refs',ref),...(command==='save'?{name:ref}:{}),
         source:{harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,workspace:options.workspace},
         ...(output && bundle?{archive:resolve(output),bundle}:{}),
         openCommand:'cap load '+shellWord(output??ref)+(output?'':storeFlag),
@@ -466,15 +508,16 @@ try {
       if (optional('input') && argument && resolve(argument) !== resolve(optional('input')!)) throw new CliUsageError('Conflicting import inputs');
       const archive = resolve(input);
       if (!existsSync(archive)) throw new Error('Archive not found: ' + archive + '. Use cap load to continue an image.');
-      const imported = await unbundle(store, archive, {ref: optional('ref'), expected, autoRef:true});
-      result = {...imported, archive};
+      const imported = await unbundle(store, archive, {ref: optional('ref'), expected, autoRef:true,force:!!values.force});
+      result = {...imported,archive,savedPath:join(store.root,'refs',imported.ref!)};
       break;
     }
     case 'load': {
       if (values.to && values.target && values.to !== values.target) throw new CliUsageError('Conflicting --to and --target harness names');
-      const selectedTarget = harness('to') ?? harness('target');
+      const requestedTarget = harness('to') ?? harness('target');
       const openImage=async(id:string,destination:string)=>{
         if(workspaceHandoff)return attachAntigravityWorkspace(store,id,required('attach'),destination,conflict);
+        const selectedTarget=requestedTarget??await prompt(()=>chooseReceiver(store.image(store.resolve(id)).harness,!!interactive,err.rich));
         const restored=values['isolated-state']?load(store,id,destination,selectedTarget,loadOptions):
           await desktopRestore(store,id,selectedTarget,project(),optional('into'),here,loadOptions);
         return {...restored,resume:resumeCommand(restored,restored.image,store.root)};
@@ -621,7 +664,7 @@ try {
     default: throw new CliUsageError(`Unknown command ${command}`);
   }
   feedback?.stop();
-  if(feedback){
+  if(feedback && rendered===undefined){
     const output=result as Parameters<typeof resultText>[1];
     let metadata;
     // A transient handoff need not retain a named image after publication.

@@ -5,7 +5,13 @@ import {cliRecentSelection,rememberCliRecent} from './cli-recent.ts';
 import {ageText,isMainSession,sessionPrefixes,sessionTitle} from './cli-sessions.ts';
 import {assertSessionUnchanged,discoverSessions,pickDiscovered,selectDiscovered,sessionList} from './session-discovery.ts';
 import {worktreeRoots} from './worktree-roots.ts';
-import type {Harness} from './types.ts';
+import {harnessCatalog,restorableHarnesses,type Harness} from './harnesses/catalog.ts';
+import {hostLocation} from './host-locations.ts';
+import type {DiscoveredSession} from './session-discovery.ts';
+import type {SaveOptions} from './image.ts';
+import {planWorkspace} from './plan.ts';
+import {byteSize} from './cli-progress.ts';
+import {workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
 
 interface Selection {
   workspace:string;
@@ -42,25 +48,13 @@ export async function selectCliSession(options:Selection) {
   if(first<0)throw new Error(sessionList(main));
   let answer:string;
   const output=process.stderr;
-  if(options.view?.color && output.columns>=40){
+  if(options.view?.rich && output.columns>=40){
     const {autocomplete}=await import('@clack/prompts');
-    const prefixes=sessionPrefixes(rows);
-    const titles=main.map(sessionTitle);
-    const choices=main.map((row,i)=>{
-      const id=displayText(prefixes.get(row.id)??row.id);
-      const start=`${i+1}  ${row.harness} · ${id} · ${ageText(row.updatedAtMs??row.completedAtMs)} · `;
-      const title=row.skipped?'skipped: '+displayText(row.skipped):titles[i];
-      const label=start+clip(title,output.columns-width(start)-7);
-      return {value:i+1,label,disabled:!!row.skipped,hint:displayText(basename(row.workspace))};
-    });
+    const {choices,filter}=pickerOptions(main,output.columns);
     const choice=await promptChoice(signal=>autocomplete<number>({
       message:'Select a session',output,signal,options:choices,initialValue:first+1,maxItems:8,
       placeholder:'Number, ID prefix or title',
-      filter:(query,option)=>{
-        if(/^[1-9]\d*$/.test(query))return Number(query)===option.value;
-        const row=main[option.value-1];
-        return row.id.startsWith(query) || titles[option.value-1].toLowerCase().includes(query.toLowerCase());
-      },
+      filter,
       validate:value=>typeof value==='number' && !main[value-1]?.skipped?undefined:'Choose a ready session.',
     }));
     answer=String(choice);
@@ -72,4 +66,100 @@ export async function selectCliSession(options:Selection) {
   const selected=pickDiscovered(main,answer);
   assertSessionUnchanged(selected);
   return selected;
+}
+
+export function pickerOptions(rows:DiscoveredSession[],columns:number){
+  const prefixes=sessionPrefixes(rows);
+  const normalize=(value:string)=>value.normalize('NFKC').trim().toLowerCase();
+  const terms=rows.map(row=>normalize([row.harness,harnessCatalog[row.harness].displayName,
+    basename(row.workspace),row.id,row.title,row.firstMessage].join(' ')));
+  const choices=rows.map((row,i)=>{
+    const id=displayText(prefixes.get(row.id)??row.id);
+    const start=[(i+1)+'  '+row.harness,id,ageText(row.updatedAtMs??row.completedAtMs)].join(' · ');
+    const budget=columns-7;
+    const title=clip(row.skipped?'skipped: '+displayText(row.skipped):sessionTitle(row),budget-width(start)-3);
+    const label=title?start+' · '+title:clip((i+1)+'  '+row.harness+' · '+id,budget);
+    return {value:i+1,label,disabled:!!row.skipped,hint:displayText(basename(row.workspace))};
+  });
+  function filter(query:string,option:{value:number}){
+    const words=normalize(query);
+    if(/^[1-9]\d*$/.test(words))return Number(words)===option.value;
+    return words.split(/\s+/).every(word=>terms[option.value-1].includes(word));
+  }
+  return {choices,filter};
+}
+
+export async function chooseReceiver(origin:Harness,interactive:boolean,rich=false){
+  const installed=restorableHarnesses.filter(name=>hostLocation(name).detected);
+  const options=installed.map(value=>({value,label:harnessCatalog[value].displayName}));
+  const same=installed.find(id=>id===origin);
+  if(same)return same;
+  if(installed.length && interactive){
+    if(rich){
+      const {select}=await import('@clack/prompts');
+      return promptChoice<Harness>(signal=>select({message:'Choose a receiving harness',options,output:process.stderr,signal}));
+    }
+    const answer=await terminalAnswer('Receiving harness ('+installed.join(', ')+'): ');
+    const target=installed.find(name=>name===answer);
+    if(target)return target;
+  }else if(installed.length===1)return installed[0];
+  throw new Error('Choose a receiving harness with cap load <name> <harness>. Installed: '+
+    (installed.join(', ')||'none')+'. Supported: '+restorableHarnesses.join(', ')+'.');
+}
+
+export async function selectMany(options:Selection,limit?:number,recent?:number){
+  if(limit){
+    const result=[];
+    for(let n=1;n<=limit;n++)result.push(await selectCliSession({...options,selector:String(n)}));
+    return result;
+  }
+  const main=(await discoverSessions(options.workspace,{harness:options.harness,includeSkipped:true}))
+    .filter(isMainSession).sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
+  const ready=main.map((row,i)=>row.skipped?0:i+1).filter(Boolean);
+  if(!ready.length)throw new Error(sessionList(main));
+  let selected=ready.slice(0,recent);
+  if(options.prompt){
+    rememberCliRecent(main);
+    const output=process.stderr;
+    if(!options.view?.rich)throw new Error('-i requires a rich terminal. Use --pick with a number or ID.');
+    const {autocompleteMultiselect}=await import('@clack/prompts');
+    const {choices,filter}=pickerOptions(main,output.columns);
+    selected=await promptChoice<number[]>(signal=>autocompleteMultiselect<number>({
+      message:'Select sessions (Tab or arrows + Space, Enter to continue)',output,signal,options:choices,filter,
+      initialValues:recent?selected:[],required:true,maxItems:8,
+    }));
+  }
+  return selected.map(index=>{
+    const row=main[index-1];
+    if(!row || row.skipped)throw new Error('Choose a ready session');
+    assertSessionUnchanged(row);
+    return row;
+  });
+}
+
+export async function customizeCapture(options:SaveOptions,count:number){
+  const {select,autocompleteMultiselect}=await import('@clack/prompts');
+  const output=process.stderr;
+  const modes:WorkspaceMode[]=['full','skeleton','none'];
+  options.workspaceMode=await promptChoice<WorkspaceMode>(signal=>select<WorkspaceMode>({
+    message:'Workspace mode',signal,output,initialValue:options.workspaceMode??'full',
+    options:modes.map(value=>({value,label:value})),
+  }));
+  if(options.workspaceMode!=='none'){
+    const all=planWorkspace({...options,workspaceMode:'full'}).workspace;
+    const filter=workspaceFilter(options.workspaceMode,options.include,options.exclude);
+    const paths=all.decisions.filter(d=>d.action==='keep').map(d=>d.path);
+    if(paths.length){
+      const initialValues=paths.filter(filter);
+      const chosen=new Set(await promptChoice<string[]>(signal=>autocompleteMultiselect<string>({
+        message:'Workspace paths (uncheck directories to omit subtrees)',output,signal,maxItems:8,
+        options:paths.map(value=>({value,label:displayText(value)})),initialValues,
+      })));
+      options.exclude=[...options.exclude??[],...initialValues.filter(p=>!chosen.has(p))];
+      options.include=[...options.include??[],...[...chosen].filter(p=>!filter(p))];
+    }
+  }
+  const plan=planWorkspace({...options,estimateCAS:true,statCache:false});
+  return count+' session(s) · '+byteSize(plan.workspace.selectedBytes)+' workspace · '+
+    plan.workspace.excluded.length+' paths omitted · '+plan.redactions+' secrets redacted';
 }

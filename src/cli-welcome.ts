@@ -24,21 +24,21 @@ export function welcome() {
 
 export function welcomeText(card:ReturnType<typeof welcome>,view:Display={}) {
   const t=theme(view.color);
-  const frame=!!view.color;
+  const frame=!!view.rich;
   const columns=(view.columns??80)-(frame?3:0);
   const preview=card.latest?harnessCatalog[card.latest.harness].displayName+' · '+clip(displayText(card.latest.title),90)
     :card.scanComplete?'No completed conversation found here.':'Run cap sessions to finish searching this project.';
   const lines=[
-    ...pairs([['Detected:',card.clients.join(' · ')||'no local clients yet'],['This project:',preview]],columns,t.dim),'',
+    ...pairs([['Detected:',card.clients.join(' · ')||'no local harnesses yet'],['This project:',preview]],columns,t.dim),'',
     ...pairs([
-      ['cap setup','Connect your installed clients'],
+      ['cap setup','Connect your installed harnesses'],
       ['cap sessions','List recent conversations'],
       ['cap save 1 work','Snapshot session 1 as image "work"'],
       ['cap load work --to dsh','Open image "work" in DeepSeek Harness'],
       ['cap --help','Show commands and options'],
-    ],columns,t.cmd),
+    ],columns,t.heading),
   ];
   if(!frame)return ['Agent Capsule',...lines].join('\n');
-  return [t.dim('┌ ')+t.badge(' Agent Capsule ')+t.dim(' v'+version),
+  return [t.dim('┌ ')+t.heading('Agent Capsule')+t.dim(' v'+version),
     ...lines.map(line=>t.dim('│')+line),t.dim('└')].join('\n');
 }
