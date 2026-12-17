@@ -57,10 +57,10 @@ function pathField(value: unknown): string {
   return value;
 }
 
-function parseEndpoint(uri: string, allowDefaultStore=false) {
+export function parseEndpoint(uri: string) {
   const endpoint = new URL(uri);
   if (!uri.startsWith('ssh://') || endpoint.protocol !== 'ssh:' || endpoint.password || endpoint.search || endpoint.hash) {
-    throw new Error('Expected ssh://[user@]host[:port]/absolute/store');
+    throw new Error('Expected ssh://[user@]host[:port][/absolute/store]');
   }
   const hostname = endpoint.hostname;
   const literal = hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1,-1) : '';
@@ -68,7 +68,7 @@ function parseEndpoint(uri: string, allowDefaultStore=false) {
   const user = decodeURIComponent(endpoint.username);
   if (user && !/^[a-z0-9_][a-z0-9._-]*$/i.test(user)) throw new Error('Invalid SSH user');
   if (endpoint.port && Number(endpoint.port) < 1) throw new Error('Invalid SSH port');
-  return {host:literal || hostname, user, port:endpoint.port, store:allowDefaultStore && !endpoint.pathname?undefined:pathField(decodeURIComponent(endpoint.pathname))};
+  return {host:literal || hostname, user, port:endpoint.port, store:!endpoint.pathname?undefined:pathField(decodeURIComponent(endpoint.pathname))};
 }
 
 function validateOptions(raw: unknown, remoteHome=false): SSHOptions {
@@ -397,7 +397,7 @@ export async function serveSSHStdio(input: Readable = process.stdin, output: Wri
     const hello = await reader.frame('hello');
     if (typeof hello.protocol !== 'string' || !PROTOCOLS.has(hello.protocol)) throw new Error('Unsupported SSH transport version');
     const handoff=hello.direction==='handoff';
-    const store = new Store(handoff && hello.store===undefined?storePath():pathField(hello.store));
+    const store = new Store(hello.store===undefined?storePath():pathField(hello.store));
     if(handoff){
       if(hello.source!=='live' && hello.source!=='image')throw new Error('Invalid SSH handoff source');
       const options=validateOptions(hello.options,true);
@@ -422,7 +422,7 @@ type SSHRequest={direction:'push'|'pull';selector:string}|{direction:'handoff';s
 async function transferSSH(request:SSHRequest, store: Store, uri: string, options: SSHOptions) {
   progress('connect');
   const {direction,selector}=request;
-  const endpoint = parseEndpoint(uri,direction==='handoff');
+  const endpoint = parseEndpoint(uri);
   options=validateOptions(options,direction==='handoff');
   const override = process.env.CAPSULE_SSH_REMOTE_BIN ?? process.env.AGENT_GO_SSH_REMOTE_BIN;
   // OpenSSH sends its remote command through the login shell. Only the trusted

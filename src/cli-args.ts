@@ -26,6 +26,7 @@ const flags:Record<string,string[]>={
   export:[...archive,'store','force'],
   rm:['store'],
   import:['input',...transfer,'force'],
+  remote:[],
   push:['to',...transfer,...share],
   pull:['from',...transfer],
   serve:['host','port','store'],
@@ -122,6 +123,10 @@ export function parseCliArgs(args:string[]){
       assign(flag,harnessId(name)??name);
       positionals.pop();
     };
+    if(command==='push'||command==='pull'){
+      if(positionals.length>3)throw new CliUsageError('Choose a single transfer target');
+      if(positionals.length===3)assign(command==='push'?'to':'from',positionals.pop());
+    }
     if(command==='sessions')positionalHarness(1,'harness');
     if(command==='load'||command==='move')positionalHarness(2,'to');
     if(verb==='mv' && (values.host!==undefined||values.from!==undefined||values.image!==undefined))
