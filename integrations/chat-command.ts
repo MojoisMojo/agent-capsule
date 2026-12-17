@@ -42,7 +42,7 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     'Core workflow:',
     '  /cap sessions [-a] [--harness <id>] [--grep <text>]',
     '  /cap images',
-    '  /cap save [name] [-o <file.capsule>] [--workspace-mode full|skeleton|none]',
+    '  /cap save [1|id] [name] [-o <file.capsule>] [--workspace-mode git|used|skills|none|full]',
     '  /cap load <name|file|url> [--attach .|--here|--into <dir>]',
     `  /cap move [1|id] --to <${restorableHarnesses.join('|')}>`,
     '  /cap share [filename]',
@@ -220,10 +220,28 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
       count(0,2);
       const ref=args.at(-1)??values.ref??id;
       if(values.ref && values.ref!==ref)throw new Error('Conflicting save names');
-      const saved=await withSource(args.length===2?args[0]:undefined,(source,verify)=>
-        hostRequest('save',[root,source,{...capture,ref},archive],{verify}));
-      return 'Saved image '+ref+'\n'+saved.image+'\n'+saved.report.count+' sensitive values removed.'+
-        skippedLinks(saved.report.skippedExternalSymlinks)+(archive?'\n'+archive.output:'');
+      try{
+        const saved=await withSource(args.length===2?args[0]:undefined,(source,verify)=>
+          hostRequest('save',[root,source,{...capture,ref},archive],{verify}));
+        return 'Saved image '+ref+'\n'+saved.image+'\n'+saved.report.count+' sensitive values removed.'+
+          skippedLinks(saved.report.skippedExternalSymlinks)+(archive?'\n'+archive.output:'');
+      }catch(error){
+        const detail=error instanceof Error?error.message:String(error);
+        if(args.length<2 && /EMPTY_SESSION:|Complete a conversation turn before saving/i.test(detail)){
+          const workspaceTarget=resolveWorkspace(undefined,cwd).workspace;
+          let candidate=await hostRequest('sessions',[{targets:[workspaceTarget]}]);
+          if(!candidate.rows.length)candidate=await hostRequest('sessions',[{targets:[]}]);
+          selections.remember(id,candidate.rows);
+          if(!candidate.rows.length)return 'This chat is a new session without completed turns yet, and no earlier sessions were found to save.';
+          return [
+            'This chat is a new session without completed turns, so nothing was saved.',
+            'Candidate sessions:',
+            candidate.text,
+            'Reply with which session to save and how to pack it — e.g.: /cap save <number> [name] [--workspace-mode git|used|skills|none|full]',
+          ].join('\n');
+        }
+        throw error;
+      }
     }
     case 'grab':case 'pull-workspace':{
       count(1);
