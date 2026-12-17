@@ -13,7 +13,7 @@ import {validatePolicyManifest} from './policy.ts';
 import {validateViewStream,validateNativeStream} from './json-admission.ts';
 import {fileBuffers, MAX_SESSION_RECORD_BYTES} from './session-io.ts';
 import type {TreeNode, FileNode, Image} from './types.ts';
-import {validateHiddenUserRows} from './types.ts';
+import {validateGitState,validateHiddenUserRows} from './types.ts';
 import {codexLineageDescriptor,validateCodexLineageArchive} from './codex-lineage.ts';
 
 export function assertDistributionRef(name: string): void {
@@ -179,6 +179,7 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
         || !Array.isArray(image.notes) || !image.notes.every(note=>typeof note==='string')
         || !image.redactions || !Number.isSafeInteger(image.redactions.count) || image.redactions.count<0 || !Array.isArray(image.redactions.excluded))
       throw new Error('Invalid distribution image');
+    validateGitState(image);
     validateHiddenUserRows(image.view);
     if (image.externalServices !== undefined) validateExternalServices(image.externalServices);
     if (image.platform !== undefined && (!record(image.platform)

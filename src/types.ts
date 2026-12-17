@@ -87,6 +87,22 @@ export interface Image {
   notes: string[];
 }
 
+// The portable Git plane is distinct from the historical full .git tree.
+// Reject inconsistent metadata before admitting a graph or invoking Git.
+export function validateGitState(image:Image){
+  const state=image.gitState;
+  if(state===undefined && image.workspaceMode!=='git')return;
+  if(!state || image.workspaceMode!=='git' || !image.git)throw new Error('Missing Git state');
+  const {head,branch,format,base,basis}=state;
+  const hash=format==='sha256'?/^[a-f0-9]{64}$/:/^[a-f0-9]{40}$/;
+  const validId=(id:unknown)=>typeof id==='string' && hash.test(id);
+  if((format!=='sha1' && format!=='sha256') || head!==undefined && !validId(head) ||
+    base!==undefined && (!head || !validId(base)) || !head && !branch ||
+    (base===undefined?basis!=='self-contained':basis!=='upstream' && basis!=='remote-default') ||
+    branch!==undefined && (typeof branch!=='string' || !/^refs\/heads\/[^\x00-\x20\x7f]+$/.test(branch)))
+    throw new Error('Invalid Git snapshot');
+}
+
 // Positions address the ordered prompt view. Older v1 images omit this field.
 export function validateHiddenUserRows(view:Image['view']):void {
   const assigned=new Set<number>();

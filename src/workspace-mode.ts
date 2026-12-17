@@ -6,15 +6,22 @@ export const workspaceModes=['none','skills','used','git','full','skeleton'] as 
 export type WorkspaceMode = typeof workspaceModes[number];
 const scaffolding = ['AGENTS.md','CLAUDE.md','skills','.agents/skills','.pi/skills','.dsh/skills','.claude/skills'];
 
+export function workspacePath(path:string){
+  if(path.startsWith('/') || /^[a-z]:/i.test(path))throw new Error('Expected a relative workspace path');
+  const parts=path.split('/').filter(part=>part!=='' && part!=='.');
+  if(!parts.length)throw new Error('Expected a workspace file or subdirectory');
+  for(const part of parts){
+    assertName(part);
+    if(part.toLowerCase()==='.git')throw new Error('Workspace paths cannot include Git metadata');
+  }
+  return parts.join('/');
+}
+
 export function workspaceFilter(mode: WorkspaceMode, include: readonly string[] = [], exclude:readonly string[]=[]) {
   if (!workspaceModes.includes(mode)) throw new Error('Unknown workspace mode');
   if (include.length && mode==='none') throw new Error('--include requires workspace files');
-  for (const path of [...include,...exclude]) for (const part of path.split('/')) {
-    assertName(part);
-    if (part.toLowerCase()==='.git') throw new Error('Workspace paths cannot include Git metadata');
-  }
-  const roots=new Set([...scaffolding,...include]);
-  const omitted=new Set(exclude);
+  const roots=new Set([...scaffolding,...include.map(workspacePath)]);
+  const omitted=new Set(exclude.map(workspacePath));
   const ancestors=new Set<string>();
   for(const root of roots){
     for(let i=root.indexOf('/');i>=0;i=root.indexOf('/',i+1))ancestors.add(root.slice(0,i));
