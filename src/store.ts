@@ -8,7 +8,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSyn
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from './sqlite.ts';
-import type { Image, FileNode, TreeNode } from './types.ts';
+import {MAX_SESSION_RECORD_BYTES} from './session-io.ts';
+import type { Collection,Image, FileNode, TreeNode } from './types.ts';
 import {validateHiddenUserRows} from './types.ts';
 
 export function canonical(value: unknown): string {
@@ -306,6 +307,36 @@ export class Store {
     return {valid:errors.length===0,refs,objects,unreferenced,locks,temporaryRefs,seal,errors};
   }
 
+  // Only a root may be a collection. Validate redundant metadata against
+  // the member manifests before using it for display, checkout or admission.
+  collection(id:string):Collection|undefined {
+    const read=(hash:string)=>{
+      if(statSync(this.objectPath(hash)).size>MAX_SESSION_RECORD_BYTES)throw new Error('Distribution JSON object exceeds 64 MiB');
+      return this.json<Image|Collection>(hash);
+    };
+    const root=read(id);
+    if(root?.kind!=='collection')return;
+    if(root.version!==1 || !Array.isArray(root.members) || root.members.length<2 ||
+        typeof root.cwd!=='string'||!root.cwd)throw new Error('Invalid collection manifest');
+    assertHash(root.workspace);
+    const seen=new Set<string>();
+    let shared:string|undefined;
+    for(const member of root.members){
+      if(!member || !isHarness(member.harness) || typeof member.title!=='string' ||
+          !Number.isFinite(member.updatedAtMs) || seen.has(member.image))throw new Error('Invalid or duplicate collection member');
+      assertHash(member.image);
+      seen.add(member.image);
+      const image=read(member.image);
+      if(image.kind!=='image'||image.version!==1||image.workspace!==root.workspace||
+          image.cwd!==root.cwd||image.harness!==member.harness||(image.workspaceMode??'full')!==root.workspaceMode)
+        throw new Error('Collection member does not match its workspace or harness');
+      const planes=canonical([image.git??null,image.gitState??null,image.policy??null,image.resources??null,image.resourceRoot??null]);
+      if(shared!==undefined && planes!==shared)throw new Error('Collection members have incompatible workspace state');
+      shared=planes;
+    }
+    return root;
+  }
+
   image(id: string): Image {
     const image = this.json<Image>(id);
     if (image.kind !== 'image' || image.version !== 1 || !isHarness(image.harness)
@@ -358,7 +389,11 @@ export class Store {
         for (const chunk of file.chunks) visit(chunk, 'blob', next);
       }
     };
-    visit(root, 'image', new Set());
+    const collection=this.collection(root);
+    if(collection){
+      seen.add('collection:'+root);
+      for(const member of collection.members)visit(member.image,'image',new Set([root]));
+    }else visit(root, 'image', new Set());
     return new Set([...seen].map(value => value.slice(value.indexOf(':') + 1)));
   }
 }

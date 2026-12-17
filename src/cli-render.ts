@@ -1,3 +1,4 @@
+import {harnessSummary} from './cli-images.ts';
 import {byteSize} from './cli-progress.ts';
 import {shellWord} from './cli-paths.ts';
 import {displayText,pairs,table,theme,wrap,type Display,type Pair} from './cli-ui.ts';
@@ -93,12 +94,16 @@ export function planText(plan:ReturnType<typeof planWorkspace>,view:Display){
 export function inspectText(report:ReturnType<typeof inspectImage>,view:Display){
   const t=theme(view.color);
   const labels=Object.entries(report.tools).sort(([,a],[,b])=>b-a).map(([tool,count])=>count+' × '+tool);
-  const lines=[t.heading('Image '+short(report.id)),...details([
-    ['Source',harnessCatalog[report.harness].displayName+' · '+displayText(report.harnessVersion)],
+  const collection=report.kind==='collection';
+  const lines=[t.heading((collection?'Collection ':'Image ')+short(report.id)),...details([
+    ['Source',collection?report.sessionCount+' sessions · '+harnessSummary(report.harnesses):
+      harnessCatalog[report.harness].displayName+' · '+displayText(report.harnessVersion)],
     ['Project',displayText(report.cwd)],
     ['Scope',`${report.workspaceMode??'full'} · ${report.workspaceFiles} files`],
     ['History',`${report.turns} turns · ${report.objects} objects`],
   ],view)];
+  if(collection)lines.push('',t.heading('Sessions'),...list(report.members.map((member,i)=>
+    (i+1)+'  '+member.harness+' · '+member.title+' · '+member.turns+' turns'),view));
   if(labels.length)lines.push('',t.heading('Tool calls'),...list(labels,view));
   if(report.skills.length)lines.push('',t.heading('Skill files'),...list(report.skills,view));
   return lines.join('\n');

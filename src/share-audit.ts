@@ -70,7 +70,12 @@ export function auditShare(store:Store,selector:string,options:ShareOptions={}) 
       if(!seenMetadata.has(id)) {seenMetadata.add(id);inspectValue(store.json(id),{plane,object:id});}
     };
     const overlap=Math.max(256,...terms.map(t=>t.length));
-    for(let id:string|undefined=root;id;) {
+    const collection=store.collection(root);
+    if(collection)inspectValue(collection,{plane:'collection',object:root});
+    const heads=collection?.members.map(member=>member.image)??[root];
+    const seenImages=new Set<string>();
+    for(const head of heads)for(let id:string|undefined=head;id&&!seenImages.has(id);) {
+      seenImages.add(id);
       const image:Image=store.image(id);
       if(codexLineageDescriptor(store.json(image.view.header)))add({plane:'artifacts',object:id},'inherited-private-history');
       // A detached provenance digest does not introduce a graph edge.

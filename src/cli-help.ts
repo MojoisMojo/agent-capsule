@@ -185,7 +185,7 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
   save: {
     summary: 'Save a session as a local image. Use -o to also write a file.',
-    usage: ['cap save [1|id|-n N|-rn N|-i] [name] [options]'],
+    usage: ['cap save [1|id|1,3|1-5|-n N|-rn N|-i] [name] [options]'],
     arguments: [selection, ['name', 'Name or .capsule file. Default: project and time.']],
     options: [
       ['-o, --out <file>', 'Write a .capsule archive to an unused path'],
@@ -218,6 +218,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     options: [
       ['--to <harness>', receivers + ' (prefer installed source)'],
       ['-d, --into <dir>', 'Create a workspace at an unused path under an existing directory.'],
+      ['-i, --pick', 'Select collection members (default: restore all)'],
       ['--here', 'Use this project and keep its files.'],
       ['--attach <dir>', 'Add files to an existing project. Stop on conflicts.'],
     ],

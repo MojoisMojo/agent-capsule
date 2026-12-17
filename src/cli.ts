@@ -6,11 +6,11 @@ import {setupCapsule, setupText} from './host-setup.ts';
 import {dshProfile} from './dsh-inbox.ts';
 import {selectCaller} from './caller-selection.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
-import {desktopRestore} from './desktop-restore.ts';
+import {desktopRestore,restoreCollection} from './desktop-restore.ts';
 import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
 import { basename, join, resolve } from 'node:path';
 import {homedir} from 'node:os';
-import {chooseReceiver,selectMany,customizeCapture,selectCliSession} from './cli-selection.ts';
+import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession} from './cli-selection.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller} from './command-verbs.ts';
 import {isCancelled,confirmCapture,type Preview} from './cli-confirm.ts';
@@ -38,7 +38,7 @@ import {transferImage,transferRef} from './image-transfer.ts';
 import { serveRegistry, pullRegistry } from './registry.ts';
 import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
-import { save, load, fork, type SaveOptions } from './image.ts';
+import { save, saveCollection, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
 import {callerError,errorDetail,errorText,usageErrorText,type ArchiveAttempt} from './cli-error.ts';
 import {collectStore} from './gc.ts';
@@ -151,7 +151,7 @@ try {
     if(to && (!isStoreTransfer || !target && !values.from && isHarness(to)))requireReceiver(to);
   }
   if (values.pick && values['strict-single']) throw new CliUsageError('Select either --pick or --strict-single');
-  if ((values.pick || values['strict-single']) && (values.session!==undefined || !['save','move','pack','migrate','eject','sync','grab'].includes(command))) {
+  if ((values.pick || values['strict-single']) && (values.session!==undefined || !['save','move','pack','migrate','eject','sync','grab','load'].includes(command))) {
     throw new CliUsageError('--pick and --strict-single apply to session discovery');
   }
   if((values.pick || values['strict-single']) && (argument && ['eject','migrate','sync'].includes(command) || values.from))
@@ -484,24 +484,33 @@ try {
       };
       const limit=count('limit'),recent=count('recent');
       let rows:DiscoveredSession[]=[];
-      if(command==='save' && (wizard || limit || recent)){
-        if(source || limit && (recent || wizard) || selector || values.session || selfCapture || values['strict-single'])
+      const expression=source??selector;
+      const multiple=expression && (/^\d+-\d+$/.test(expression)||expression.includes(','));
+      if(command==='save' && (wizard || limit || recent || multiple)){
+        if((source && values.pick) || (expression && (limit || recent || wizard)) ||
+            limit && (recent || wizard) || values.session || selfCapture || values['strict-single'])
           throw new CliUsageError('Choose a single session selector');
         rows=await prompt(()=>selectMany({workspace:project(),harness:harness('harness'),constrainWorkspace:!!values.workspace,
-          prompt:wizard,view:err},limit,recent));
+          prompt:wizard,view:err,selector:expression},limit,recent));
+        if(rows.some(row=>row.workspace!==rows[0].workspace))throw new CliUsageError('Choose sessions from one workspace per collection');
       }
-      const options=await capture(name,source,rows[0]);
-      const summary=wizard?await prompt(()=>customizeCapture(options,[options])):undefined;
-      await confirm?.(options,{output,summary});
-      if(rows.length>1)throw new Error('Multiple sessions require a collection');
-      const saved=save(store,options);
+      const options=await capture(name,rows.length?undefined:source,rows[0]);
+      const sessions=[options];
+      for(const row of rows.slice(1))sessions.push(await capture(options.ref,undefined,row));
+      if(rows.length)selection=rows[0];
+      const summary=wizard?await prompt(()=>customizeCapture(options,sessions)):undefined;
+      await confirm?.(options,{output,summary,members:rows.length>1?rows:undefined});
+      const saved=rows.length>1?saveCollection(store,rows.map((row,i)=>({
+        options:sessions[i],title:row.title??row.firstMessage??row.id,updatedAtMs:row.updatedAtMs??row.completedAtMs,
+      }))):save(store,options);
       const ref=options.ref!;
       if(output)archiveAttempt={path:resolve(output),saved:{name:ref,image:saved.image}};
       const bundle=output?await createBundle(store,saved.image,resolve(output),base,archiveOptions):undefined;
       archiveAttempt=undefined;
       const storeFlag=optional('store')?' --store '+shellWord(store.root):'';
       result={...saved,ref,savedPath:join(store.root,'refs',ref),...(command==='save'?{name:ref}:{}),
-        source:{harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,workspace:options.workspace},
+        source:'members' in saved?{workspace:options.workspace}:
+          {harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,workspace:options.workspace},
         ...(output && bundle?{archive:resolve(output),bundle}:{}),
         openCommand:'cap load '+shellWord(output??ref)+(output?'':storeFlag),
         loadCommand:'capsule load '+shellWord(ref)+storeFlag};
@@ -528,6 +537,7 @@ try {
       break;
     }
     case 'load': {
+      const memberSelector=selector;
       if (values.to && values.target && values.to !== values.target) throw new CliUsageError('Conflicting --to and --target harness names');
       const requestedTarget = harness('to') ?? harness('target');
       const openImage=async(id:string,destination:string)=>{
@@ -537,10 +547,30 @@ try {
           await desktopRestore(store,id,selectedTarget,project(),optional('into'),here,loadOptions);
         return {...restored,resume:resumeCommand(restored,restored.image,store.root)};
       };
-      const selector = argument ?? workspaceReference(project());
+      const input = argument ?? workspaceReference(project());
       const into=optional('into')??(values.attach?defaultAttachDestination(required('attach')):undefined);
-      const received=await loadSource(store,selector,{cwd:process.cwd(),destination:into,ref:optional('ref'),expected,from:optional('from')});
-      const opened=await openImage(received?.image??selector,into??restoreDestination(received?.ref??received?.image??selector));
+      const received=await loadSource(store,input,{cwd:process.cwd(),destination:into,ref:optional('ref'),expected,from:optional('from')});
+      const root=received?.image??store.resolve(input);
+      const collection=store.collection(root);
+      if(collection){
+        if(workspaceHandoff)throw new CliUsageError('Antigravity workspace handoff requires a single image');
+        const members=values.pick?await prompt(()=>selectMembers(collection,memberSelector,err)):collection.members;
+        const targets=[];
+        for(const member of members){
+          const target=requestedTarget??await prompt(()=>chooseReceiver(member.harness,!!interactive,err.rich));
+          targets.push({member,target});
+        }
+        const isolated=!!values['isolated-state'];
+        const restored=await restoreCollection(store,root,targets,{project:project(),into,here,isolated,loadOptions});
+        const receipt={...received,image:root,sessionCount:restored.length,restored};
+        rendered=report(receipt,({restored},view)=>restored.map((row,index)=>
+          (index+1)+'/'+restored.length+'  '+displayText(row.member.title)+'\n'+
+          resultText('load',row,{...view,elapsed:row.elapsed,image:store.image(row.image),isolated,
+            workspaceHandoff:false,into:index===0?into:undefined})).join('\n\n'));
+        break;
+      }
+      if(values.pick)throw new CliUsageError('Member selection requires a collection');
+      const opened=await openImage(root,into??restoreDestination(received?.ref??received?.image??input));
       result=received?{...received,...opened,restored:opened}:opened;
       break;
     }

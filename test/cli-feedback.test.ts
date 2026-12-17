@@ -483,3 +483,23 @@ test('NO_COLOR retains the Clack picker, scoped preview and confirmation',()=>{
   expect(run.raw).not.toMatch(/\x1b\[(?:3|4)\d+m/);
   expect(f.store.readRef('demo')).toBeTruthy();
 },12000);
+
+test('interactive multi-select stores one collection and loads only the checked member',()=>{
+  const f=fixture();
+  const second=readFileSync(f.file,'utf8').replace(/1edcb87b-[0-9a-f-]+/g,'accedaaa-63a7-418e-9262-a4b9ef1cecc9')
+    .replaceAll('Review the evidence','Review the draft');
+  writeFileSync(join(dirname(f.file),'rollout-second.jsonl'),second);
+  const pick=f.tty(['save','set','-i'],[
+    ['Select sessions','\t\x1b[B \r'],['Workspace mode','\r'],['Workspace paths','\r'],['Save these sessions?','\r'],
+  ]);
+  expect(pick.status,pick.text).toBe(0);
+  const collection=f.store.collection(f.store.resolve('set'))!;
+  expect(collection.members).toHaveLength(2);
+  expect(f.tty(['inspect','set']).text).toContain('2 sessions');
+  expect(f.tty(['images']).text).toContain('2 sessions');
+  const load=f.tty(['load','set','pi','-i','-d',join(f.root,'copy')],[['Select sessions to restore','\x1b[B \r']]);
+  expect(load.status,load.text).toBe(0);
+  expect(load.text).toContain('1/1');
+  expect(load.text).toContain(collection.members[1].title);
+  expect(load.text).not.toContain('2/2');
+},20000);

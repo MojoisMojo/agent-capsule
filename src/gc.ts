@@ -29,12 +29,16 @@ export function collectStore(store:Store,options:{pruneIncoming?:boolean;dryRun?
   return withExclusiveMaintenance(store.root,()=>{
     const now=Date.now(), reachable=new Set<string>(), activeUploads=new Set<string>();
     const expired:string[]=[], garbage:string[]=[], incoming:string[]=[];
+    // Resolve the entire image or collection before sweeping anything.
+    const markRoot=(root:string)=>{
+      for(const id of store.reachable(root))reachable.add(id);
+    };
     for (const ref of children(join(store.root,'refs'))) {
       const path=join(store.root,'refs',ref);
       if (!lstatSync(path).isFile()) throw new Error('Invalid store reference');
       const root=readFileSync(path,'utf8').trim();
       if(!/^[a-f0-9]{64}$/.test(root))throw new Error('Resolve pending or invalid refs before collection');
-      for (const id of store.reachable(root)) reachable.add(id);
+      markRoot(root);
     }
     for (const kind of ['upload','download'] as const) {
       const directory=join(store.root,'leases',kind);
@@ -44,7 +48,7 @@ export function collectStore(store:Store,options:{pruneIncoming?:boolean;dryRun?
         if (!stat.isFile()) throw new Error('Invalid registry lease');
         if (stat.mtimeMs < now-(kind==='upload'?uploadTTL:pinTTL)) {expired.push(path);continue;}
         if (kind==='upload') activeUploads.add(id);
-        else for(const object of store.reachable(id)) reachable.add(object);
+        else markRoot(id);
       }
     }
     // A negotiated upload may depend on existing objects with no current ref.

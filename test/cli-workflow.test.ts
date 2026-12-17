@@ -707,3 +707,88 @@ test('save detects a Git project and restores an unborn branch with staged conte
     expect(git(project,'branch','--show-current').stdout.trim()).toBe('topic');
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
+
+test('a collection shares one v1 workspace across three harnesses, archives, GC and selected restores',()=>{
+  const f=fixture();
+  try{
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    writeSession(f.state,'rollout-source.jsonl',codexRows({id:'ace00000-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project}),10000);
+    run('sessions');
+    run('mv','1','claude-code');
+    run('mv','1','pi');
+    const list=run('sessions').sessions;
+    expect(list.map((r:{harness:string})=>r.harness).sort()).toEqual(['claude','codex','pi']);
+    const library=new Store(join(f.env.CAPSULE_HOME,'store'));
+    const base=run('save','1-2','pair');
+    const archive=join(f.work,'team.capsule');
+    const saved=run('save','1,2,3',archive);
+    expect(saved).toMatchObject({sessionCount:3,harnesses:{pi:1,claude:1,codex:1}});
+    const collection=library.collection(saved.image)!;
+    expect(collection.members.map(m=>m.harness)).toEqual(list.map((r:{harness:string})=>r.harness));
+    const children=collection.members.map(m=>library.image(m.image));
+    expect(new Set(children.map(child=>child.workspace))).toEqual(new Set([collection.workspace]));
+    expect(children.every(child=>child.kind==='image' && child.version===1)).toBe(true);
+    const graph=library.reachable(saved.image);
+    expect(saved.bundle.transferredObjects).toBe(graph.size);
+    expect(run('save','-n','3','by-list').image).toBe(saved.image);
+    expect(run('save','--recent','3','by-time').sessionCount).toBe(3);
+    expect(run('save','-rn','2','latest-two').sessionCount).toBe(2);
+    expect(run('inspect',archive)).toMatchObject({kind:'collection',sessionCount:3,workspaceFiles:1,turns:3});
+    expect(run('images').images).toContainEqual(expect.objectContaining({name:'team',sessionCount:3,harnesses:saved.harnesses}));
+    const delta=join(f.work,'delta.capsule'),pair=join(f.work,'pair.capsule');
+    run('export','pair',pair);
+    const exported=run('export','team',delta,'--base','pair');
+    const baseGraph=library.reachable(base.image);
+    expect(exported.bundle.transferredObjects).toBe([...graph].filter(id=>!baseGraph.has(id)).length);
+    const fresh=join(f.work,'receiver');
+    const receive=(...args:string[])=>run(...args,'--store',fresh);
+    expect(receive('import',pair).image).toBe(base.image);
+    expect(receive('import',delta,'all').image).toBe(saved.image);
+    receive('rm','pair');
+    receive('store','gc');
+    expect(receive('store','fsck').valid).toBe(true);
+    const target=new Store(fresh);
+    for(const id of graph)expect(existsSync(target.objectPath(id))).toBe(true);
+    const dest=join(f.work,'received');
+    const all=receive('load','all','pi','-d',dest);
+    expect(all.restored).toHaveLength(3);
+    expect(new Set(all.restored.map((r:{session:string})=>r.session)).size).toBe(3);
+    for(const r of all.restored){
+      expect(r.workspace).toBe(dest);
+      expect(r.resume).toContain('--session');
+      expect(existsSync(r.session)).toBe(true);
+    }
+    expect(readFileSync(join(dest,'AGENTS.md'),'utf8')).toContain('evidence');
+    const subset=receive('load',archive,'claude','--pick=3,1','--isolated-state','-d',join(f.work,'isolated'));
+    expect(subset.restored.map((r:{image:string})=>r.image)).toEqual([collection.members[2].image,collection.members[0].image]);
+    expect(subset.restored[0].workspace).toBe(subset.restored[1].workspace);
+    expect(subset.restored.every((r:{session:string})=>existsSync(r.session))).toBe(true);
+    for(const invalid of ['1,1','3-1','1,9','1,0','1,,3']){
+      expect(invoke(f.env,f.project,'save',invalid,'invalid').status).toBe(1);
+      expect(library.readRef('invalid')).toBeNull();
+    }
+    const forged=library.putJson({...collection,members:[collection.members[0],collection.members[0]]});
+    expect(()=>library.publish('bad',forged,null)).toThrow('duplicate');
+    rmSync(target.objectPath(collection.members[1].image));
+    expect(target.fsck().valid).toBe(false);
+    expect(invoke(f.env,f.project,'store','gc','--store',fresh).status).toBe(1);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},30000);
+
+test('list counts honor the displayed generation while recent counts select fresh ready sessions',()=>{
+  const f=fixture();
+  try{
+    const first=writeSession(f.state,'rollout-earlier.jsonl',codexRows({
+      id:'aaaabbbb-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project,
+    }),10000);
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    expect(run('sessions').sessions).toHaveLength(1);
+    const newer=writeSession(f.state,'rollout-newer.jsonl',codexRows({
+      id:'bbbbcccc-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project,
+    }).replaceAll('2025-01-01','2025-01-02'),100);
+    expect(run('save','-n','1','frozen').source.session).toBe(first);
+    expect(run('save','-rn','1','fresh').source.session).toBe(newer);
+    expect(invoke(f.env,f.project,'save','-n','2','over').status).toBe(1);
+    expect(run('save','-rn','2','both').sessionCount).toBe(2);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});

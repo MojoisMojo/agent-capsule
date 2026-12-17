@@ -64,7 +64,8 @@ function validateLinks(links: Map<string, string>): void {
  * subtree context to recheck new link chains, traversal depth and entry limits. */
 function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
   assertHash(root);
-  const parent = seal ? store.image(root).parent : undefined;
+  const collection=store.collection(root);
+  const parent = seal && !collection ? store.image(root).parent : undefined;
   const base = parent ? seal?.graph(parent) : undefined;
   const roles: RoleDetails = new Map();
   const objects = new Set<string>();
@@ -163,9 +164,11 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
     remember(planeRole,tree);
   };
   // Parent links can be very long. Walk history iteratively without using the JS stack.
-  for (let id: string | undefined = root; id !== undefined && id !== base?.root;) {
+  if(collection)verified(root);
+  const heads=collection?.members.map(member=>member.image)??[root];
+  for(const head of heads)for (let id: string | undefined = head; id !== undefined && id !== base?.root;) {
     assertHash(id);
-    if (images.has(id)) throw new Error('Cyclic image history');
+    if (images.has(id)) break; // Members may share a previously admitted parent.
     images.add(id);
     const image: Image = json<Image>(id);
     if (image?.kind !== 'image' || image.version !== 1 || !isHarness(image.harness)

@@ -21,7 +21,7 @@ const flags:Record<string,string[]>={
   sessions:['all','limit','harness','workspace','grep','include-internal'],
   images:['store'],
   save:[...capture,...archive,'force','limit','recent'],
-  load:[...restore,...transfer,'workspace','attach','on-conflict','from'],
+  load:[...restore,...transfer,'pick','workspace','attach','on-conflict','from'],
   move:[...capture,...restore,'host','from','image','expected'],
   export:[...archive,'store','force'],
   rm:['store'],

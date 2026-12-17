@@ -1,9 +1,9 @@
 export { Store, sync } from './store.ts';
-export { save, saveCapture, saveCaptureRecords, load, fork } from './image.ts';
+export { save, saveCollection, saveCapture, saveCaptureRecords, load, fork } from './image.ts';
 export { captureSession } from './adapter.ts';
 export { planWorkspace, type PlanOptions } from './plan.ts';
 export type { SaveOptions } from './image.ts';
-export type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
+export type { Capture, Collection, CollectionMember, Harness, Image, Json, RecordValue } from './types.ts';
 export {distill, type DistillOptions} from './distill.ts';
 export {auditShare, type ShareOptions} from './share-audit.ts';
 export {inspectImage,diffImages} from './inspect.ts';
