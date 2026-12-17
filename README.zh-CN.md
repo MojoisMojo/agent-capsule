@@ -202,7 +202,7 @@ bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
 npm pack --ignore-scripts
 ```
 
-打包完成后会生成 `agent-capsule-1.2.1.tgz`，其中包含生成后的 CLI、Worker 与插件入口。`bun run build` 使用 [runtime-pins.json](runtime-pins.json) 中的固定版本；也可以通过 `CAPSULE_PI_RUNTIME` 和 `CAPSULE_DSH_RUNTIME` 复用已有的干净源码目录。只改 CLI 时可用 `bun run build:cli` 轻量重建（完整可复现流程见[发行工作流](.github/workflows/release.yml)）。
+打包完成后会生成 `agent-capsule-1.2.2.tgz`，其中包含生成后的 CLI、Worker 与插件入口。`bun run build` 使用 [runtime-pins.json](runtime-pins.json) 中的固定版本；也可以通过 `CAPSULE_PI_RUNTIME` 和 `CAPSULE_DSH_RUNTIME` 复用已有的干净源码目录。只改 CLI 时可用 `bun run build:cli` 轻量重建（完整可复现流程见[发行工作流](.github/workflows/release.yml)）。
 
 想把当前源码目录直接挂进本机的 CLI、DSH、Pi 和对话内 Skill 试用，在仓库根目录运行 `bun run dev:install` 即可。第一次从 npm 正式版切到本地源码版时，请先退出 DSH Desktop，装完重开一次桌面端，并在 Pi 里输入 `/reload` 重新加载扩展（详见[本地安装说明](INSTALL.md)）。
 
