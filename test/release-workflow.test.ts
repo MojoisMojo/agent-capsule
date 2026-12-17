@@ -89,3 +89,77 @@ test('only the tested dev head becomes a public prerelease and main stays a draf
   expect(stable.stdout).toContain(`--target ${sha} --draft`);
   expect(stable.stdout).not.toContain('--prerelease');
 });
+
+const publish=workflow('publish');
+const next={CHANNEL:'next', VERSION:'1.2.10-dev.1', RELEASE_TAG:'v1.2.10-dev.1'};
+const latest={...manual, CHANNEL:'latest', VERSION:'1.2.9', RELEASE_TAG:'v1.2.9'};
+
+test('automatic publishing starts only on upstream dev and reuses the release and npm gates',()=>{
+  expect(publish.on.push.branches).toEqual(['dev']);
+  expect(publish.jobs.preview.if).toContain("github.repository == 'agentcapsule/agent-capsule'");
+  expect(publish.jobs.preview.if).toContain('!github.event.deleted');
+  expect(publish.jobs.preview.uses).toBe('./.github/workflows/release.yml');
+  expect(publish.jobs.review.needs).toBe('preview');
+  expect(publish.jobs.review.if).toContain("needs.preview.outputs.tag != ''");
+  expect(publish.env.CHANNEL).toContain("github.event_name == 'push' && 'next'");
+  expect(publish.jobs.publish.needs).toBe('review');
+  expect(publish.jobs.publish.environment).toBe('npm');
+  expect(publish.jobs.publish.permissions['id-token']).toBe('write');
+  expect(publish.jobs['verify-preview'].permissions).toEqual({});
+});
+
+test('tag resolution binds pushes to the dev commit while preserving manual main and tag dispatch',()=>{
+  const script=publish.jobs.review.steps.find((step:{id:string})=>step.id==='release').run;
+  const resolve=(env:Record<string,string>)=>run(script,env,
+    'function git() { printf "%s\\trefs/tags/%s\\n" "$DEV_HEAD" "$RELEASE_TAG"; }');
+  expect(resolve(next).outputs).toBe(`version=${next.VERSION}\ncommit=${sha}\ntag=${next.RELEASE_TAG}\n`);
+  expect(resolve({...next,RELEASE_TAG:next.RELEASE_TAG+'+g'+sha}).outputs).toContain('version='+next.VERSION+'\n');
+  expect(resolve({...next,RELEASE_TAG:next.RELEASE_TAG+'+g'+'b'.repeat(40)}).status).not.toBe(0);
+  expect(resolve({...next,DEV_HEAD:'b'.repeat(40)}).status).not.toBe(0);
+  expect(resolve({...next,CHANNEL:'latest'}).status).not.toBe(0);
+  expect(resolve({...next,RELEASE_TAG:latest.RELEASE_TAG}).status).not.toBe(0);
+  expect(resolve({...latest,DEV_HEAD:'b'.repeat(40)}).status).toBe(0);
+  expect(resolve({...latest,GITHUB_REF:'refs/tags/v1.2.9'}).status).toBe(0);
+  expect(resolve({...latest,GITHUB_REF:'refs/heads/dev'}).status).not.toBe(0);
+});
+
+test('a queued release cannot move next back after dev advances',()=>{
+  const script=publish.jobs.publish.steps.find((step:{id:string})=>step.id==='npm').run;
+  const stubs=`
+    function git() { printf '%s\\trefs/heads/dev\\n' "$DEV_HEAD"; }
+    function npm() {
+      if [[ "$1" == view ]]; then echo 1.2.9; else echo "npm $*"; fi
+    }
+  `;
+  const current=run(script,next,stubs);
+  expect(current.status).toBe(0);
+  expect(current.stdout).toContain('npm publish ./agent-capsule-1.2.10-dev.1.tgz');
+  expect(current.stdout).toContain('--provenance --access public --tag next');
+  expect(current.outputs).toBe('stable=1.2.9\npreview=1.2.10-dev.1\n');
+  const oldSeries=run(script,{...next,VERSION:'1.2.9-dev.5'},stubs);
+  expect(oldSeries.status).not.toBe(0);
+  expect(oldSeries.stdout).not.toContain('npm publish');
+  const stale=run(script,{...next,DEV_HEAD:'b'.repeat(40)},stubs);
+  expect(stale.status).toBe(0);
+  expect(stale.stdout).not.toContain('npm publish');
+  expect(stale.outputs).not.toContain('preview=');
+  const stable=run(script,latest,stubs);
+  expect(stable.stdout).toContain('--tag latest');
+  expect(stable.outputs).toBe('');
+});
+
+test('the post-publish check rejects a changed latest before installing either package',()=>{
+  const script=publish.jobs['verify-preview'].steps.at(-1).run;
+  const result=run(script,{PREVIEW:next.VERSION,STABLE:latest.VERSION,RUNNER_TEMP:'.'},`
+    function npm() {
+      case "$3" in
+        dist-tags.next) echo "$PREVIEW" ;;
+        dist-tags.latest) echo 1.2.10 ;;
+        *) echo "unexpected install" ;;
+      esac
+    }
+    function sleep() { exit 2; }
+  `);
+  expect(result.status).toBe(1);
+  expect(result.stdout).toBe('');
+});
