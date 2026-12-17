@@ -73,6 +73,9 @@ export function previewLines(options:SaveOptions,{selected,output,updating,desti
   const mode=options.workspaceMode??'full';
   const description={
     full:'conversation + filtered workspace + Git if present',
+    git:'commit history, local commits, staged and working changes, filtered untracked files',
+    used:'project instructions, skills and files referenced by tools',
+    skills:'project instructions, skills and selected paths',
     skeleton:'conversation + project instructions, skills and selected paths (no Git)',
     none:'conversation + available project metadata and skills (no workspace files or Git)',
   };

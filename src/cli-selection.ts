@@ -1,3 +1,8 @@
+import {rmSync} from 'node:fs';
+import {captureSessionSpool} from './adapter.ts';
+import {rowsFromFile} from './session-io.ts';
+import {usedWorkspacePaths} from './tool-paths.ts';
+import {workspaceGit} from './tree.ts';
 import {basename} from 'node:path';
 import {clip,displayText,width,type Display} from './cli-ui.ts';
 import {promptChoice,terminalAnswer} from './cli-confirm.ts';
@@ -137,15 +142,29 @@ export async function selectMany(options:Selection,limit?:number,recent?:number)
   });
 }
 
-export async function customizeCapture(options:SaveOptions,count:number){
+export function previewUsedPaths(sessions:SaveOptions[]){
+  const paths=new Set<string>();
+  for(const options of sessions){
+    options.verifySelection?.();
+    const spool=captureSessionSpool(options.harness,options.runtime,options.session,options.leaf);
+    try{
+      for(const path of usedWorkspacePaths(options.workspace,rowsFromFile(spool.messagesPath),options.workspaceAlias))paths.add(path);
+    }finally{rmSync(spool.directory,{force:true,recursive:true});}
+    options.verifySelection?.();
+  }
+  return [...paths];
+}
+
+export async function customizeCapture(options:SaveOptions, sessions:SaveOptions[]){
   const {select,autocompleteMultiselect}=await import('@clack/prompts');
   const output=process.stderr;
-  const modes:WorkspaceMode[]=['full','skeleton','none'];
+  const modes:WorkspaceMode[]=['none','skills','used','git','full'];
   options.workspaceMode=await promptChoice<WorkspaceMode>(signal=>select<WorkspaceMode>({
-    message:'Workspace mode',signal,output,initialValue:options.workspaceMode??'full',
-    options:modes.map(value=>({value,label:value})),
+    message:'Workspace mode',signal,output,initialValue:options.workspaceMode==='skeleton'?'skills':options.workspaceMode??'used',
+    options:modes.map(value=>({value,label:value,disabled:value==='git' && !workspaceGit(options.workspace)})),
   }));
   if(options.workspaceMode!=='none'){
+    if(options.workspaceMode==='used')options.include=[...options.include??[],...previewUsedPaths(sessions)];
     const all=planWorkspace({...options,workspaceMode:'full'}).workspace;
     const filter=workspaceFilter(options.workspaceMode,options.include,options.exclude);
     const paths=all.decisions.filter(d=>d.action==='keep').map(d=>d.path);
@@ -160,6 +179,6 @@ export async function customizeCapture(options:SaveOptions,count:number){
     }
   }
   const plan=planWorkspace({...options,estimateCAS:true,statCache:false});
-  return count+' session(s) · '+byteSize(plan.workspace.selectedBytes)+' workspace · '+
+  return sessions.length+' session(s) · '+byteSize(plan.workspace.selectedBytes)+' workspace · '+
     plan.workspace.excluded.length+' paths omitted · '+plan.redactions+' secrets redacted';
 }

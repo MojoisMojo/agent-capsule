@@ -2,18 +2,32 @@ import {relocateFileNode} from './file-stream.ts';
 import {Store,assertName} from './store.ts';
 import type {TreeNode} from './types.ts';
 
-export type WorkspaceMode = 'full'|'skeleton'|'none';
-const scaffolding = ['AGENTS.md','CLAUDE.md','.agents/skills','.pi/skills','.dsh/skills','.claude/skills'];
+export const workspaceModes=['none','skills','used','git','full','skeleton'] as const;
+export type WorkspaceMode = typeof workspaceModes[number];
+const scaffolding = ['AGENTS.md','CLAUDE.md','skills','.agents/skills','.pi/skills','.dsh/skills','.claude/skills'];
 
 export function workspaceFilter(mode: WorkspaceMode, include: readonly string[] = [], exclude:readonly string[]=[]) {
-  if (!['full','skeleton','none'].includes(mode)) throw new Error('Unknown workspace mode');
+  if (!workspaceModes.includes(mode)) throw new Error('Unknown workspace mode');
   if (include.length && mode==='none') throw new Error('--include requires workspace files');
   for (const path of [...include,...exclude]) for (const part of path.split('/')) {
     assertName(part);
-    if (part.toLowerCase()==='.git') throw new Error('Skeleton paths cannot include Git metadata');
+    if (part.toLowerCase()==='.git') throw new Error('Workspace paths cannot include Git metadata');
   }
-  const paths=[...scaffolding,...include];
-  return (path:string) => !exclude.some(p=>path===p||path.startsWith(p+'/')) && (mode==='full'||(mode==='skeleton' && paths.some(p=>p===path||path.startsWith(p+'/')||p.startsWith(path+'/'))));
+  const roots=new Set([...scaffolding,...include]);
+  const omitted=new Set(exclude);
+  const ancestors=new Set<string>();
+  for(const root of roots){
+    for(let i=root.indexOf('/');i>=0;i=root.indexOf('/',i+1))ancestors.add(root.slice(0,i));
+  }
+  return (path:string)=>{
+    if(mode==='none')return false;
+    let selected=mode==='full'||mode==='git'||ancestors.has(path);
+    for(let p=path;p;p=p.substring(0,p.lastIndexOf('/'))){
+      if(omitted.has(p))return false;
+      if(roots.has(p))selected=true;
+    }
+    return selected;
+  };
 }
 
 export const skillRoots=['skills','.agents/skills','.pi/skills','.dsh/skills','.claude/skills'];

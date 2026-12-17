@@ -31,7 +31,7 @@ export function planWorkspace(options: PlanOptions) {
   if (!Number.isSafeInteger(largeFileBytes) || largeFileBytes < 1) throw new Error('largeFileBytes must be a positive safe integer');
   const mode=options.workspaceMode??'full';
   const filter=workspaceFilter(mode,options.include,options.exclude);
-  const include=mode==='skeleton'||options.exclude?.length?filter:undefined;
+  const include=mode!=='full'||options.exclude?.length?filter:undefined;
   const resourceFilter=mode==='full'?undefined:skillsOnly;
   const workspace=planTree(options.workspace,largeFileBytes,'workspace',options,include,mode==='none');
   const resources=options.resources?planTree(options.resources,largeFileBytes,'resources',options,resourceFilter):undefined;
