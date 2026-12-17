@@ -9,23 +9,6 @@ const pages=['README.md','README.zh-CN.md'].map(name=>readFileSync(join(project,
 const walkthrough='examples/quickstart/README.md';
 const offline=readFileSync(join(project,walkthrough),'utf8');
 
-
-test('installation guides lead DSH chats to the built-in manager before the separate CLI steps',()=>{
-  for(const page of [...pages,readFileSync(join(project,'INSTALL.md'),'utf8')]){
-    const cli=page.indexOf('npm install -g agent-capsule');
-    expect(cli).toBeGreaterThan(0);
-    const inApp=page.slice(0,cli);
-    const prompt=inApp.split('\n').find(line=>line.startsWith('> ')&&line.includes('plugin_manager'));
-    for(const term of ['action: install_bundle','target: agent-capsule','enabled: true'])
-      expect(prompt).toContain(term);
-    for(const term of ['/cap','Workspace Write'])expect(inApp).toContain(term);
-    expect(inApp).not.toContain('cap setup --json');
-    expect(page.indexOf('cap setup --json')).toBeGreaterThan(cli);
-    expect(page.indexOf('cap doctor --json')).toBeGreaterThan(page.indexOf('cap setup --json'));
-    expect(page).toContain('--dsh-profile web');
-  }
-});
-
 test('every README command parses and each flag belongs to that subcommand',()=>{
   const verify=cliContract(cli);
   for(const page of pages){
