@@ -113,7 +113,7 @@ Run `cap --version` (or `cap -v`) to check the installed CLI version. Global npm
 
 <p align="center"><img src="docs/assets/readme/en/usage-dsh-grab.webp" width="920" alt="DSH lists the recent Codex paper review and its project path, with /cap load 1 ready in the composer"></p>
 
-**Export a workflow for a teammate.** Wait for the current turn to finish, then run `/cap save my-reviewer` and `/cap export my-reviewer`. Capsule strips out private workspace clutter, keeps your project instructions and skills, checks for leaked secrets, and writes `~/Desktop/my-reviewer.capsule`. Skim the kept turns before sending the file to make sure no private context stayed in the chat. If you want a full private backup that includes all of your project files, use `cap save` from the CLI below.
+**Export a workflow for a teammate.** Wait for the current turn to finish, then run `/cap save my-reviewer` and `/cap export my-reviewer`. Capsule strips out private workspace clutter, keeps your project instructions and skills, checks for leaked secrets, and writes `~/Desktop/my-reviewer.capsule`. Skim the kept turns before sending the file to make sure no private context stayed in the chat. For a private backup of the filtered project, use `cap save -w full` from the CLI below.
 
 **Attach a teammate’s capsule to your own project.** Open **your own project folder** in DSH and run `/cap load ~/Downloads/team-agent.capsule` in the chat. The imported history shows up as a new session under your project, alongside any bundled skills or instruction files. If a file would collide with something already in your folder, Capsule stops immediately instead of overwriting your work.
 
@@ -161,19 +161,30 @@ cap move --to dsh
 ```
 <!-- quickstart:end -->
 
-To choose a session interactively, run `cap save work --pick` or `cap mv --to dsh --pick`. Use the arrow keys or search by number, ID prefix or title. Check the project and scope before confirming. Ctrl+C cancels. For scripts, use `--json` to get the full report. Set `NO_COLOR=1` for plain prompts and output.
+Run `cap save -i` to search sessions, select several with Space, choose workspace files and review the estimated size and redactions. Ctrl+C cancels. `NO_COLOR=1` keeps the interactive prompts and disables color. Scripts can use `--json` for the full receipt.
+
+`cap save` generates a name and prints the saved path. At a Git project root it defaults to `-w git`. Elsewhere it uses `-w used`, which includes project instructions, skills and files referenced by tool calls. Use `-w full` for a filtered private backup. See [workspace selection and Git privacy](docs/WORKSPACE-POLICY.md#choosing-what-to-save).
 
 | Goal | Command |
 | --- | --- |
-| Save a full private snapshot before switching machines | `cap save paper -o ../paper.capsule` |
-| Attach a copied `.capsule` file into the current project and open in Pi | `cap load ../paper.capsule --attach . --to pi` |
-| Push the `paper` image over SSH, sending only missing chunks | `cap push paper --to ssh://workstation/srv/capsules --ref paper` |
-| Open that synced image inside the project folder on the workstation | `cap load paper --store /srv/capsules --attach . --to pi` |
+| List Codex sessions across all projects | `cap sessions -a codex` |
+| Hand row 1 to Pi on this machine, keeping the project in place | `cap mv 1 pi` |
+| Save rows 1–3 from the last list for one workspace | `cap save -n 3 review` |
+| Save the two most recently completed sessions, including a file and excluding a directory | `cap save -rn 2 notes -w used -I outline.md -X drafts` |
+| Save selected rows with one shared workspace and export the collection | `cap save 1,3 review.capsule` |
+| Choose which collection members to restore into a new directory | `cap load review.capsule pi -i -d ./review-copy` |
+| Save a full private snapshot before switching machines | `cap save paper -w full -o ../paper.capsule` |
+| Attach a copied snapshot to the current project and open in Pi | `cap load ../paper.capsule pi --attach .` |
+| Register the default library on the SSH host named by `SSH_HOST` | `cap remote add backup "ssh://$SSH_HOST"` |
+| Send missing chunks to that library or fetch them back | `cap push paper backup` or `cap pull paper backup` |
+| Open the synced image on the receiving machine | `cap load paper pi -d ./paper-copy` |
 | Distill just turn 1 for sharing, without any workspace files | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
 | Scan a `.capsule` archive for secrets or private paths before sending | `cap audit-share ../lesson.capsule` |
-| Check client integrations and local store health | `cap doctor --json` |
+| Check harness integrations and local store health | `cap doctor --json` |
 
-For SSH sync, install Capsule on both machines and swap `workstation` and `/srv/capsules` for your SSH host and a writable absolute store path. Same-machine handoffs reuse your project directory in place; portable packs bundle project files while skipping untracked virtual environments (`node_modules`, `.venv`) and build caches by default. See the [offline walkthrough](examples/quickstart/README.md) and [workspace policy](docs/WORKSPACE-POLICY.md).
+A range such as `cap save 1-3 review` also uses the last list. `cap load review` restores all members, preferring each original harness when installed and available to receive. `cap export review` writes `./review.capsule`. `cap import review.capsule` adds a suffix like `-2` if the name is taken. Use `-f` to replace the existing archive or name.
+
+For SSH sync, install Capsule on both machines. A pathless SSH URL selects the library shown by the remote user's `cap images`. An explicit URL path selects a different library. Targets can also be an SSH Host entry or an explicit local directory like `./shared`. Use `cap remote ls` to check global aliases and `cap remote rm backup` to remove one. See the [offline walkthrough](examples/quickstart/README.md).
 
 ## Risk Notice & Disclaimer
 

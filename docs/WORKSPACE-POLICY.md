@@ -1,10 +1,30 @@
 # Workspace Policy & Verified Rebuilds
 
-Every capsule carries a versioned policy manifest (`policy-manifest.json`) that records how each path in your workspace was classified—kept, omitted, referenced externally, or marked for deterministic sandbox rebuild—along with the recovery contract needed on the receiving machine.
+A full capture without path overrides carries a versioned policy manifest (`policy-manifest.json`) that records how each path in your workspace was classified—kept, omitted, referenced externally, or marked for deterministic sandbox rebuild—along with the recovery contract needed on the receiving machine.
 
 Capture records physical disk allocation at snapshot time and reuses that sample on later named checkpoints as long as path rules, logical sizes, and the recovery contract haven’t changed. Because filesystems can flush delayed extents after `close()`, run `cap plan` whenever you want a live readout of logical vs. allocated bytes (including sparse files).
 
 On macOS, Capsule ships a compact universal helper binary (`sh scripts/build-workspace-stat.sh` reproduces it from source) that scans directory metadata—names, device/inode pairs, timestamps, modes, and sizes—for fast incremental checkpoints, falling back automatically to the TypeScript walker on other platforms or unsupported filesystem trees.
+
+## Choosing what to save
+
+`cap save` chooses `git` at a Git project root and `used` elsewhere. Multiple sessions from one workspace share a single snapshot. The ordered collection points to an ordinary v1 image for each session.
+
+| Mode | Contents |
+| --- | --- |
+| `none` | An empty workspace tree without Git history. Available project skills may travel separately as resources. |
+| `skills` or `skeleton` | Project instructions and skills, including `AGENTS.md`, `CLAUDE.md`, `skills/` and harness skill directories. |
+| `used` | Everything in `skills` plus existing workspace files identified in the selected sessions’ tool calls. |
+| `git` | Filtered working files, the checked-out branch or detached HEAD, reachable history, staged and unstaged changes, and eligible untracked files. |
+| `full` | Filtered project files and the full Git metadata snapshot when present. Reserve this mode for private backups. |
+
+Repeat `-I <path>` or `-X <path>` to include or exclude project-relative files and directories. Exclusions take precedence. Protected paths and project policy still apply. File discovery in `used` recognizes explicit tool arguments, patch headers and simple command arguments. Use `-I` for paths computed by scripts or shell expansions.
+
+In `git` mode Capsule bundles the merge base with the tracking branch separately from the commits unique to HEAD. If there is no tracking branch it tries the default remote branch. Without a usable base it carries the reachable history in one bundle. This makes an offline restore possible and can make the first archive large. The filtered tree supplies working file contents, including unstaged changes. Capsule records both diffs and applies the staged diff to reconstruct the index.
+
+The portable Git snapshot omits local Git configuration, credentials, signing settings, hooks and reflogs. **Commit authors, messages and historical file contents remain in Git objects.** Excluding a path from the current workspace cannot erase it from history. Choose `skills`, `used` or `none` to leave Git history out. Review the retained conversation before sharing.
+
+Use `cap load review pi -d ./review-copy` to recreate a Git snapshot in a new directory. Binding sessions to an existing project keeps its files in place. Capsule rejects dirty Git worktrees and incompatible branches or commits. Use a new directory to restore saved working changes.
 
 ## Default Exclusions & Symlinks
 
