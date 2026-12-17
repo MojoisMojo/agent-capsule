@@ -113,7 +113,7 @@ npm install -g agent-capsule && cap setup && cap doctor
 
 <p align="center"><img src="docs/assets/readme/zh/usage-dsh-grab.webp" width="920" alt="DSH 显示最近的 Codex 论文会话及项目目录，输入框中已填入 /cap load 1"></p>
 
-**把磨合好的工作流打包发给队友。** 等当前这一轮回复跑完，先输入 `/cap save my-reviewer`，再输入 `/cap export my-reviewer`。它会自动剔除项目里的无关杂物、只带上必要的项目指令和 Skill，顺手检查一遍有没有漏掉密钥等敏感信息，没问题就会在桌面上生成 `~/Desktop/my-reviewer.capsule`。发出去之前，建议自己再扫一眼留下的对话内容，确认没有不想公开的细节。如果是给自己做连带完整代码的跨机备份，用下面的 CLI `save` 命令即可。
+**把磨合好的工作流打包发给队友。** 等当前这一轮回复跑完，先输入 `/cap save my-reviewer`，再输入 `/cap export my-reviewer`。它会自动剔除项目里的无关杂物、只带上必要的项目指令和 Skill，顺手检查一遍有没有漏掉密钥等敏感信息，没问题就会在桌面上生成 `~/Desktop/my-reviewer.capsule`。发出去之前，建议自己再扫一眼留下的对话内容，确认没有不想公开的细节。如果是给自己做连带完整代码的跨机备份，用下面的 CLI 命令 `cap save -w full` 即可。
 
 **把队友发来的胶囊挂进自己的项目。** 先在 DSH 里打开**你自己的项目目录**，在聊天框输入 `/cap load ~/Downloads/team-agent.capsule`。里面的历史对话会变成该项目下的一条新会话，附带的模板和 Skill 也会就地挂好。万一碰到本地已有同名文件，导入会立刻停下，方便你先核对差异，绝不会悄悄覆盖你的文件。
 
@@ -161,19 +161,30 @@ cap move --to dsh
 ```
 <!-- quickstart:end -->
 
-要自己选会话，运行 `cap save work --pick` 或 `cap mv --to dsh --pick`。用方向键选择，也可以输入编号、ID 前缀或标题搜索。确认前请核对项目和保存范围，按 Ctrl+C 可取消。脚本调用时加 `--json` 获取完整报告。设置 `NO_COLOR=1` 可以使用纯文本提示和输出。
+运行 `cap save -i` 可以搜索会话、按空格多选、调整工作区文件范围，并在确认前查看预估体积和脱敏摘要。按 Ctrl+C 可取消。设置 `NO_COLOR=1` 会关闭颜色，保留交互提示。脚本调用时加 `--json` 获取完整回执。
+
+`cap save` 省略名称时会自动命名并打印保存路径。在 Git 项目根目录默认使用 `-w git`，其他目录默认使用 `-w used`，包含项目说明、技能和工具调用引用的文件。需要按过滤规则完整备份项目时可选 `-w full`。详见[工作区选择与 Git 隐私](docs/WORKSPACE-POLICY.md#choosing-what-to-save)。
 
 | 想做什么 | 命令 |
 | --- | --- |
-| 换机器前存一份完整的私有快照 | `cap save paper -o ../paper.capsule` |
-| 把快照拷到目标项目的上一级目录后，挂进当前项目并用 Pi 打开 | `cap load ../paper.capsule --attach . --to pi` |
-| 通过 SSH 增量推送 `paper` 镜像（只传远端缺少的数据块） | `cap push paper --to ssh://workstation/srv/capsules --ref paper` |
-| 登录工作站后，在目标项目目录里打开刚推送过来的镜像 | `cap load paper --store /srv/capsules --attach . --to pi` |
+| 列出所有项目的 Codex 会话 | `cap sessions -a codex` |
+| 把第 1 条会话交给本机 Pi，原地复用项目目录 | `cap mv 1 pi` |
+| 按上一次列表的序号保存同一工作区的前 3 条会话 | `cap save -n 3 review` |
+| 保存最近完成的 2 条会话，额外带上一个文件并排除一个目录 | `cap save -rn 2 notes -w used -I outline.md -X drafts` |
+| 把第 1 条和第 3 条会话保存并导出为共享工作区的胶囊 | `cap save 1,3 review.capsule` |
+| 从胶囊中勾选会话，恢复到新目录 | `cap load review.capsule pi -i -d ./review-copy` |
+| 换机器前存一份完整的私有快照 | `cap save paper -w full -o ../paper.capsule` |
+| 把快照拷到目标项目的上一级目录后，挂进当前项目并用 Pi 打开 | `cap load ../paper.capsule pi --attach .` |
+| 给环境变量 `SSH_HOST` 指定的 SSH 主机的默认镜像库设置别名 | `cap remote add backup "ssh://$SSH_HOST"` |
+| 增量推送或拉回镜像 | `cap push paper backup` 或 `cap pull paper backup` |
+| 在接收端打开刚同步过来的镜像 | `cap load paper pi -d ./paper-copy` |
 | 只挑出第一轮示范对话打包分享，不带任何项目文件 | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
 | 发给别人前单独扫一遍胶囊包里有没有敏感内容 | `cap audit-share ../lesson.capsule` |
 | 检查本机各客户端接入状态与本地存储健康度 | `cap doctor --json` |
 
-走 SSH 同步时，两边机器都要装好 Capsule，把示例里的 `workstation` 和 `/srv/capsules` 换成你自己的 SSH 主机和可写绝对路径即可。本机不同工具间互转会原地复用项目目录；打包带去别的机器时，默认会自动跳过 `node_modules`、`.venv`、构建缓存等未纳入 Git 跟踪的临时目录。详见[免账号离线体验](examples/quickstart/README.md) · [工作区文件策略](docs/WORKSPACE-POLICY.md)。
+`cap save 1-3 review` 也按上一次列表的序号选择会话。`cap load review` 默认恢复所有成员，每条会话优先使用本机已安装且支持接收的原工具。`cap export review` 写入 `./review.capsule`。`cap import review.capsule` 遇到同名镜像时自动追加 `-2` 等后缀。需要替换已有文件或名称时加 `-f`。
+
+走 SSH 同步时，两边机器都要装好 Capsule。SSH 地址省略路径时使用远端同一用户运行 `cap images` 看到的镜像库。显式路径可以指定其他镜像库。目标也可以是 SSH 配置中的 Host 名或 `./shared` 这样的本地目录。用 `cap remote ls` 查看全局别名，用 `cap remote rm backup` 删除别名。另见[免账号离线体验](examples/quickstart/README.md)。
 
 ## 注意事项与免责声明
 
