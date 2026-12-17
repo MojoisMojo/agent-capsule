@@ -267,3 +267,48 @@ test('move can send and receive an explicitly named immutable image through SSH'
   expect(JSON.parse(pulled.stdout).restored).toMatchObject({native:true,workspace:f.local.workspace,harness:'claude'});
   expect(f.native(f.local,'claude')).toHaveLength(1);
 });
+
+test('remote aliases persist across projects, take precedence over SSH Host and reject ambiguous paths',()=>{
+  const f=fixture();
+  mkdirSync(join(f.local.home,'.ssh'));
+  writeFileSync(join(f.local.home,'.ssh','config'),'Host *\n  BatchMode yes\nHost peer local-copy\n');
+  const run=(...args:string[])=>{
+    const result=f.run(args);
+    expect(result.status,result.stderr).toBe(0);
+    return JSON.parse(result.stdout);
+  };
+  const target=join(f.root,'archive');
+  run('remote','add','local-copy','../archive');
+  expect(JSON.parse(f.run(['remote','ls'],f.root).stdout).remotes).toEqual([{name:'local-copy',target}]);
+  expect(run('push','source','local-copy').image).toBe(f.image);
+  expect(new Store(target).readRef('source')).toBe(f.image);
+  expect(run('pull','source','local-copy','--ref','alias-copy').image).toBe(f.image);
+  for(const args of [['remote','add','bad/name','./dir'],['remote','add','bad','bare'],
+    ['remote','add','local-copy','ssh://peer'],['remote','add','bad','ssh://-peer'],
+    ['push','source','typo'],['pull','source','--from','typo'],['pull','source','local-copy','--from','./other']]){
+    expect(f.run(args).status,args.join(' ')).toBe(1);
+  }
+  expect(existsSync(join(f.local.workspace,'typo'))).toBe(false);
+  run('remote','rm','local-copy');
+  expect(run('remote','ls').remotes).toEqual([]);
+  expect(run('push','source','peer').image).toBe(f.image);
+  expect(new Store(join(f.peer.env.CAPSULE_HOME,'store')).readRef('source')).toBe(f.image);
+},15000);
+
+test('pathless SSH uses the receiving cap images library and pulls into an empty store',()=>{
+  const f=fixture();
+  const remote=join(f.root,'remote-library');
+  const env={...f.peer.env,CAPSULE_STORE:remote};
+  writeFileSync(join(f.root,'peer.json'),JSON.stringify(env));
+  const listed=()=>JSON.parse(spawnSync(node,[cli,'images','--json'],{env,encoding:'utf8'}).stdout).images;
+  const push=f.run(['push','source','ssh://peer']);
+  expect(push.status,push.stderr).toBe(0);
+  expect(listed()).toContainEqual(expect.objectContaining({name:'source',image:f.image}));
+  const fresh=join(f.root,'fresh');
+  const pull=f.run(['pull','source','--from','ssh://peer','--store',fresh]);
+  expect(pull.status,pull.stderr).toBe(0);
+  expect(new Store(fresh).readRef('source')).toBe(f.image);
+  expect(f.run(['push','source',f.endpoint,'--ref','specific']).status).toBe(0);
+  expect(listed()).toHaveLength(1);
+  expect(new Store(join(f.peer.env.CAPSULE_HOME,'store')).readRef('specific')).toBe(f.image);
+});

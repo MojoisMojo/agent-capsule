@@ -15,8 +15,9 @@ const groups: [string,Row[]][] = [
     ['move, mv [1|id] <harness>', 'Continue a session in another harness'],
   ]],
   ['Remote & transfer', [
-    ['push <name> --to <target>', 'Send an image to a registry, SSH or path'],
-    ['pull <name> --from <source>', 'Fetch an image from a registry, SSH or path'],
+    ['remote add|ls|rm', 'Manage global transfer targets'],
+    ['push <name> <target>', 'Send an image to a registry, SSH or path'],
+    ['pull <name> <target>', 'Fetch an image from a registry, SSH or path'],
     ['serve', 'Run a local Capsule HTTP registry server'],
   ]],
   ['Inspect & share', [
@@ -290,12 +291,19 @@ const helpSpecs: Record<string, CommandHelp> = {
       'Use --expected for transfers over SSH.',
     ],
   },
+  remote: {
+    summary:'Manage global transfer targets in ~/.capsule/config.json.',
+    usage:['cap remote add <name> <url-or-path>','cap remote ls','cap remote rm <name>'],
+    options:[jsonOption],environment:libraryEnv,
+    notes:['Use ssh://host for the remote default library. Relative paths are resolved when added.'],
+  },
   push: {
     summary: 'Copy a local image to another library or registry.',
-    usage: ['cap push <name> --to <target> [options]'],
+    usage: ['cap push <name> <target> [options]'],
     arguments: [['name', 'Local image name or digest from cap images']],
     options: [
-      ['--to <target>', 'Destination directory, ssh:// endpoint or HTTP(S) registry'],
+      ['ssh://host[/path]', 'Default remote library or explicit library path. Use cap load to restore a project.'],
+      ['--to <target>', 'Alias, SSH Host, user@host, URL or explicit path'],
       ['--ref <name>', 'Set a different image name at the destination'],
     ],
     advanced: [
@@ -311,10 +319,11 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
   pull: {
     summary: 'Copy an image into the local library. Use cap load to open it.',
-    usage: ['cap pull <name> --from <source> [options]'],
+    usage: ['cap pull <name> <target> [options]'],
     arguments: [['name', 'Image name or digest in the source library']],
     options: [
-      ['--from <source>', 'Source directory, ssh:// endpoint or HTTP(S) registry'],
+      ['ssh://host[/path]', 'Default remote library or explicit library path. Use cap load to restore a project.'],
+      ['--from <source>', 'Alias, SSH Host, user@host, URL or explicit path'],
       ['--ref <name>', 'Set a different local image name'],
     ],
     advanced: [expectedOption, storeOption, jsonOption],

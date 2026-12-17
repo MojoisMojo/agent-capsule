@@ -33,6 +33,7 @@ import { existsSync, statSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
 import { createBundle, unbundle } from './bundle.ts';
+import {listRemotes,resolveTarget,updateRemote} from './remotes.ts';
 import {transferImage,transferRef} from './image-transfer.ts';
 import { serveRegistry, pullRegistry } from './registry.ts';
 import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
@@ -247,6 +248,17 @@ try {
     await printOutput('passed' in result?report(result,render.auditText):report(result,render.inspectText));
     process.exit('passed' in result && !result.passed?1:0);
   }
+  if(command==='remote'){
+    const [,,name,target]=positionals;
+    if(argument==='ls' && positionals.length===2){
+      const remotes=listRemotes();
+      await printOutput(jsonErrors?JSON.stringify({remotes}):remotes.map(r=>r.name+'  '+displayText(r.target)).join('\n')||'No remotes configured.');
+    }else if(argument==='add' && positionals.length===4 || argument==='rm' && positionals.length===3){
+      const result=updateRemote(name,target);
+      await printOutput(jsonErrors?JSON.stringify(result):(result.removed?'Removed ':'Added ')+name);
+    }else throw new CliUsageError('Usage: cap remote add <name> <target> | ls | rm <name>');
+    process.exit(0);
+  }
   const storePath = storeDirectory(optional('store'));
   const store = new Store(storePath);
   if (command === 'images') {
@@ -371,7 +383,7 @@ try {
     }
     case 'push':
     case 'pull': {
-      const address=required(command==='push'?'to':'from');
+      const address=resolveTarget(required(command==='push'?'to':'from'));
       const name=image(),ref=optional('ref');
       const transfer=await transferImage(store,command,name,address,{ref,expected,...shareOptions});
       const target=transferRef(name,address,ref)??name;

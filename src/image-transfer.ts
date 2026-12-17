@@ -1,5 +1,4 @@
 import {assertDistributionRef} from './distribution.ts';
-import {restorableHarnesses} from './harnesses/catalog.ts';
 import {pushRegistry,pullRegistry} from './registry.ts';
 import {syncSSH,pullSSH} from './ssh.ts';
 import {Store,sync} from './store.ts';
@@ -32,8 +31,8 @@ export async function transferImage(store:Store,direction:'push'|'pull',image:st
   if(options.public||options.denyTerms)throw new Error('--public and --deny-terms apply to HTTP registry pushes');
   if(endpoint.startsWith('ssh://'))return push?syncSSH(store,endpoint,image,{ref,expected}):pullSSH(store,endpoint,image,{ref,expected});
   if(expected!==undefined&&ref===undefined)throw new Error('--expected requires --ref');
-  if(push&&!/[\\/]/.test(endpoint)&&endpoint!=='.'&&endpoint!=='..')
-    throw new Error('Unknown destination client or path. Choose '+restorableHarnesses.join(', ')+', or use an explicit local path such as ./store.');
+  if(!/[\\/]/.test(endpoint)&&endpoint!=='.'&&endpoint!=='..')
+    throw new Error('Unknown transfer target. Use a remote or an explicit local path such as ./store.');
   const peer=new Store(endpoint);
   const source=push?store:peer,destination=push?peer:store;
   if(expected!==undefined&&destination.readRef(ref!)!==expected)throw new Error('Ref changed concurrently');
