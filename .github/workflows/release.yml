@@ -44,19 +44,35 @@ jobs:
             echo "::error::main changed after the version PR merged. Review main before preparing another draft."
             exit 1
           fi
-          tag="v$(node -p 'require("./package.json").version')"
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             test "$GITHUB_REF" = refs/heads/dev
-            [[ "$tag" =~ ^v([0-9]+\.[0-9]+)\.([0-9]+)$ ]]
-            tag="v${BASH_REMATCH[1]}.$((BASH_REMATCH[2] + 1))-next.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+            # Only successful npm publications consume a number. A stable release
+            # starts a fresh series even before main is merged back into dev.
+            tag=$(npm view agent-capsule dist-tags versions --json --prefer-online | node -e '
+              const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+              const latest = data["dist-tags"].latest;
+              const stable = /^(\d+\.\d+)\.(\d+)$/.exec(latest);
+              if (!stable || !Array.isArray(data.versions) || !data.versions.includes(latest))
+                throw new Error("Cannot determine the current stable npm release");
+              const prefix = stable[1] + "." + (Number(stable[2]) + 1) + "-dev.";
+              let highest = 0;
+              for (const version of data.versions) {
+                if (!version.startsWith(prefix)) continue;
+                const number = version.slice(prefix.length);
+                if (/^[1-9]\d*$/.test(number)) highest = Math.max(highest, Number(number));
+              }
+              if (!Number.isSafeInteger(highest + 1)) throw new Error("Invalid preview counter");
+              console.log("v" + prefix + (highest + 1));
+            ')
           else
             test "$GITHUB_EVENT_NAME" = workflow_dispatch
             test "$GITHUB_REF" = refs/heads/main
+            tag="v$(node -p 'require("./package.json").version')"
             [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
-          fi
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
-            echo "::error::Tag $tag already exists."
-            exit 1
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+              echo "::error::Tag $tag already exists."
+              exit 1
+            fi
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -170,6 +186,18 @@ jobs:
             head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)
             if [[ "$head" != "$RELEASE_SHA" ]]; then
               echo "Skipping preview because dev advanced." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            # A previous run may have created a release before npm failed.
+            # Never move an existing tag to another commit.
+            remote="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+            existing=$(git ls-remote --refs --tags "$remote" "refs/tags/$RELEASE_TAG" | cut -f1)
+            if [[ -n "$existing" && "$existing" != "$RELEASE_SHA" ]]; then
+              RELEASE_TAG="$RELEASE_TAG+g$RELEASE_SHA"
+            fi
+            if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null 2>&1; then
+              echo "Reusing $RELEASE_TAG for archive and commit verification." >> "$GITHUB_STEP_SUMMARY"
+              echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             flags=(--prerelease --latest=false)
