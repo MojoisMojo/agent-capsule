@@ -61,7 +61,12 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
     {label:'INTEGRATION',style:value=>value.startsWith('·')?t.dim(value):t.status(value)},
   ],clients,view),
     '',...wrap(`${ready} configured · ${missing} need${missing===1?'s':''} setup · ${clients.length-ready-missing} not detected`,view.columns??80)];
-  if(missing)lines.push(t.status('→ cap setup'));
+  if(missing){
+    lines.push(t.status('→ cap setup'));
+    const needs=(id:'dsh'|'pi')=>report.harnesses.some(item=>item.name===id&&item.installed&&!(id==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[id].healthField]));
+    if(needs('dsh'))lines.push(t.status('→ For DeepSeek Harness Desktop, quit Desktop once and run "cap setup --dsh-desktop" (or add agent-capsule via Plugins → Add Plugin); for Web, run "cap setup --dsh-profile web".'));
+    if(needs('pi'))lines.push(t.status('→ For Pi, run "cap setup --pi" (or "pi install npm:agent-capsule").'));
+  }
   lines.push('',storeText(store,view),'',t.heading('Sandbox'),
     ...details([
       ['Runtime',sandbox.runtimeInstalled?'installed':'not installed'],

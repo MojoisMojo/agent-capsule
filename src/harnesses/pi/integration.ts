@@ -48,7 +48,7 @@ function registerPi(state:string,development:boolean):Registration{
   mkdirSync(state,{recursive:true,mode:0o700});
   const path=join(state,'settings.json'),lock=path+'.lock';
   // Pi's proper-lockfile uses a sibling directory with realpath:false.
-  try{mkdirSync(lock);}catch(e){if((e as NodeJS.ErrnoException).code==='EEXIST')return registration('locked','Pi settings are being updated. Retry setup.');throw e;}
+  try{mkdirSync(lock);}catch(e){if((e as NodeJS.ErrnoException).code==='EEXIST')return registration('locked','Pi settings are locked by another process. Wait a moment and rerun cap setup --pi, or run pi install npm:agent-capsule.');throw e;}
   try{
     const settings=object(JSON.parse(read(path) ?? '{}'),path),items=piPackages(settings);
     // Only entries installed by this command may be rebound when an npm prefix

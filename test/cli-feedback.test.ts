@@ -8,7 +8,9 @@ import {Store} from '../src/store.ts';
 import {displayText} from '../src/cli-confirm.ts';
 import {progressLine} from '../src/cli-progress.ts';
 import {resultText} from '../src/cli-result.ts';
-import {callerError,errorText} from '../src/cli-error.ts';
+import {callerError,errorText,setupError} from '../src/cli-error.ts';
+import {doctorText} from '../src/cli-render.ts';
+import type {doctor} from '../src/doctor.ts';
 import {progressChannel,type ProgressEvent} from '../src/progress.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
 
@@ -503,3 +505,36 @@ test('interactive multi-select stores one collection and loads only the checked 
   expect(load.text).toContain(collection.members[1].title);
   expect(load.text).not.toContain('2/2');
 },20000);
+
+test('setupError, errorText and doctorText give actionable recovery steps for install errors',()=>{
+  for(const [detail,code,action] of [
+    ['Capsule setup found an independently edited file: ~/.claude/commands/cap.md','SETUP_FILE_CONFLICT','Back up or remove'],
+    ['Setup directory is a symlink or file: ~/.codex/skills','SETUP_DIR_INVALID','real directory'],
+    ['SQLITE_BUSY: database is locked','SETUP_DB_LOCKED','cap setup'],
+    ['EACCES: permission denied, mkdir \'/usr/local/lib/node_modules\'','PERMISSION_DENIED','NPM_CONFIG_PREFIX'],
+  ] as const){
+    const hint=setupError(detail);
+    expect(hint?.code).toBe(code);
+    expect(hint?.next).toContain(action);
+    expect(errorText(detail)).toBe('✗ '+hint!.message+'\n→ '+hint!.next);
+  }
+  const report={
+    runtime:{name:'bun',version:'1.4.5'},
+    integrations:{launcherPath:true,piExtension:false,dshDesktopPlugin:false,dshWebPlugin:false,dshProfile:'desktop',dshPlugin:false,codexSkill:true,claudeSkill:true,antigravitySkill:false},
+    codecs:{sqlite:'node',zstd:'node'},
+    platform:{os:'linux',arch:'x64'},
+    harnesses:[
+      {name:'pi',installed:true,compatibility:'verified',version:'1.5.2'},
+      {name:'dsh',installed:true,compatibility:'verified',version:'0.3.0'},
+      {name:'codex',installed:true,compatibility:'verified',version:'0.1.0'},
+      {name:'claude',installed:true,compatibility:'verified',version:'2.0.0'},
+      {name:'antigravity',installed:false,compatibility:'unavailable'},
+    ],
+    store:{valid:true,objects:0,unreferenced:0,refs:{},temporaryRefs:[],locks:[],errors:[]},
+    sandbox:{runtimeInstalled:false,tools:{},dependenciesDetected:false,boundaryTested:false},
+  } as unknown as ReturnType<typeof doctor>;
+  const doc=doctorText(report,{columns:100});
+  expect(doc).toContain('cap setup --dsh-desktop');
+  expect(doc).toContain('cap setup --dsh-profile web');
+  expect(doc).toContain('cap setup --pi');
+});

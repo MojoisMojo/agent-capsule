@@ -2,6 +2,7 @@ import {expect,test} from 'bun:test';
 import {harnessCatalog,registeredHarnesses} from '../src/harnesses/catalog.ts';
 import {dshIntegration} from '../src/harnesses/dsh/integration.ts';
 import {hostIntegrations} from '../src/harnesses/install-registry.ts';
+import {setupCapsule,setupText} from '../src/host-setup.ts';
 import {spawn,spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -327,4 +328,47 @@ test('raw skill recipes use a runnable default launcher and include self-bootstr
     expect(raw).toContain('~/.capsule/bin/cap');
     expect(raw).toContain('npm install -g agent-capsule');
   }
+});
+
+test('setupText and setup JSON errors give actionable recovery steps for locks and edited files',()=>{
+  const f=fixture();
+  try{
+    const dsh=join(f.root,'dsh'),profile=join(dsh,'profiles','desktop'),pi=join(f.root,'pi');
+    mkdirSync(profile,{recursive:true});mkdirSync(pi,{recursive:true});
+    writeFileSync(join(profile,'package.json'),JSON.stringify({dsh:{profile:{bundles:[]}},dependencies:{}}));
+    writeFileSync(join(profile,'lock'),'999999\n');
+    const staleLock=dshIntegration.install(dsh,false,'desktop',{desktop:true,web:false,bundled:undefined,webCli:undefined});
+    expect(staleLock.status).toBe('locked');
+    expect(staleLock.reason).toContain('Do not delete the lock file manually');
+    writeFileSync(join(profile,'lock'),String(process.pid)+'\n');
+    mkdirSync(join(profile,'.plugin-manager'),{recursive:true});
+    writeFileSync(join(profile,'.plugin-manager','run.json'),JSON.stringify({pid:process.pid,grouped:false}));
+    const activeLock=dshIntegration.install(dsh,false,'desktop',{desktop:true,web:false,bundled:undefined,webCli:undefined});
+    expect(activeLock.status).toBe('locked');
+    expect(activeLock.reason).toContain('cap setup --dsh-desktop');
+    const fakeResult={
+      command:join(f.env.CAPSULE_HOME,'bin','cap'),installed:[],existing:[],
+      hosts:{pi:{status:'locked',restartRequired:false,reason:'Pi settings are locked by another process.'},dsh:activeLock,codex:{status:'skipped',restartRequired:false},claude:{status:'skipped',restartRequired:false},antigravity:{status:'skipped',restartRequired:false}},
+      antigravity:{status:'skipped',restartRequired:false},
+      dshDesktop:staleLock,
+      dshWeb:{status:'skipped',restartRequired:false,reason:'DSH Web setup requires pnpm.'},
+      pi:{status:'locked',restartRequired:false,reason:'Pi settings are locked by another process.'},
+      dshProfile:'desktop',
+    } as ReturnType<typeof setupCapsule>;
+    const rendered=setupText(fakeResult,{columns:100});
+    expect(rendered).toContain('Never delete the lock file manually');
+    expect(rendered).toContain('cap setup --dsh-desktop');
+    expect(rendered).toContain('cap setup --dsh-profile web');
+    expect(rendered).toContain('cap setup --pi');
+    expect(rendered).toContain('cap doctor');
+
+    const conflictDir=join(f.env.CLAUDE_CONFIG_DIR,'commands');
+    mkdirSync(conflictDir,{recursive:true});
+    writeFileSync(join(conflictDir,'cap.md'),'My edited command');
+    const failed=f.setup();
+    expect(failed.status).toBe(1);
+    const body=JSON.parse(failed.stderr);
+    expect(body.code).toBe('SETUP_FILE_CONFLICT');
+    expect(body.next).toContain('cap setup');
+  }finally{f.close();}
 });
