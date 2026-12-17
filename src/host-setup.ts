@@ -66,12 +66,30 @@ export function setupCapsule(options:SetupOptions={}){
 }
 
 export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}){
-  const lines:string[]=[],rows:Pair[]=[];
+  const lines:string[]=[],rows:Pair[]=[],actions:string[]=[];
   const t=theme(view.color);
+  const addAction=(key:'dshDesktop'|'dshWeb'|'pi'|Harness,label:string,item:Registration)=>{
+    if(item.status!=='locked' && !(item.status==='skipped' && item.reason))return;
+    if(key==='dshDesktop'){
+      actions.push(item.status==='locked'
+        ? '→ DeepSeek Harness Desktop: Quit DSH Desktop fully and rerun "cap setup --dsh-desktop" (or use Plugins → Add Plugin). Never delete the lock file manually.'
+        : '→ DeepSeek Harness Desktop: Follow the hint above and rerun "cap setup --dsh-desktop", or use Plugins → Add Plugin.');
+    }else if(key==='dshWeb'){
+      actions.push('→ DeepSeek Harness Web: Follow the hint above and rerun "cap setup --dsh-profile web".');
+    }else if(key==='pi'){
+      actions.push(item.status==='locked'
+        ? '→ Pi: Wait for the settings lock to clear and rerun "cap setup --pi" (or run "pi install npm:agent-capsule").'
+        : '→ Pi: Follow the hint above and rerun "cap setup --pi".');
+    }else{
+      const flag=key==='codex'||key==='claude'?'--skills':'--'+key;
+      actions.push(`→ ${label}: Follow the hint above and rerun "cap setup ${flag}".`);
+    }
+  };
   for(const id of registeredHarnesses){
     const config=hostIntegrations[id],name=harnessCatalog[id].displayName;
-    const report=(label:string,item:Registration)=>{
+    const report=(key:'dshDesktop'|'dshWeb'|Harness,label:string,item:Registration)=>{
       if(item.status==='skipped' && !item.reason)return;
+      addAction(key,label,item);
       const hint=item.reason ?? (config.kind==='skill'||item.restartRequired?config.setupHint:'');
       if(view.columns){
         const mark=item.status==='locked'?'!':item.status==='skipped'?'·':'✓';
@@ -79,11 +97,15 @@ export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}
       }else lines.push([label+' — '+item.status+'.',displayText(hint)].filter(Boolean).join(' '));
     };
     if(id==='dsh'){
-      report(name+' Desktop',result.dshDesktop);
-      report(name+' Web',result.dshWeb);
-    }else report(name,result.hosts[id]);
+      report('dshDesktop',name+' Desktop',result.dshDesktop);
+      report('dshWeb',name+' Web',result.dshWeb);
+    }else report(id,name,result.hosts[id]);
   }
   if(view.columns)lines.push(...pairs(rows,view.columns,text=>text));
+  if(actions.length){
+    if(lines.length)lines.push('');
+    lines.push(...actions.map(t.status),t.status('→ Run "cap doctor" after resolving the items above to verify.'));
+  }
   return lines.join('\n')||'No supported clients detected.';
 }
 export function integrationStatus(){

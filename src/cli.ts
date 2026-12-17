@@ -40,7 +40,7 @@ import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
 import { save, saveCollection, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
-import {callerError,errorDetail,errorText,usageErrorText,type ArchiveAttempt} from './cli-error.ts';
+import {callerError,errorDetail,errorText,setupError,usageErrorText,type ArchiveAttempt} from './cli-error.ts';
 import {collectStore} from './gc.ts';
 import {defaultAttachDestination,type ConflictAction} from './attach.ts';
 import {distill} from './distill.ts';
@@ -736,6 +736,6 @@ try {
     const message=error instanceof CliUsageError ? usageErrorText(detail,activeCommand,err.color)
       :errorText(detail,feedback?.stage,archiveAttempt,err.color);
     process.stderr.write(message+'\n');
-  } else process.stderr.write(JSON.stringify({error:detail,...callerError(detail)})+'\n');
+  } else process.stderr.write(JSON.stringify({error:detail,...callerError(detail),...setupError(detail)})+'\n');
   process.exitCode = 1;
 }

@@ -80,7 +80,7 @@ function linkDevelopmentCheckout(home:string):Registration{
   }
   try{
     writeFileSync(fd,String(process.pid)+'\n');fsyncSync(fd);
-    if(livePackageRun(profile))return registration('locked','A DSH package operation still owns the profile.');
+    if(livePackageRun(profile))return registration('locked','A DSH package operation is still running in this profile. Wait for it to finish, then rerun cap setup --dsh-desktop (or install in-app via Plugins → Add Plugin).');
     const {path,text,manifest,dsh,cfg,bundles,deps}=dshManifest(profile);
     const modules=join(profile,'node_modules'),link=join(modules,name);
     const patchPath=join(profile,'cordis.patch.yml'),patch=read(patchPath),enabled=ensureEnabled(patch ?? '[]\n');
@@ -160,8 +160,12 @@ function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeo
     return registration('skipped','Open DSH Desktop once to initialize it. '+inApp);
   if(healthyProfile(home,profile))return registration('already-installed');
   if(desktop){
-    if(lstatSync(join(dir,'lock'),{throwIfNoEntry:false})||dshLiveProfiles(home).includes('desktop')||livePackageRun(dir))
-      return registration('locked','Quit DSH Desktop fully and retry cap setup --dsh-desktop. '+inApp);
+    if(livePackageRun(dir))
+      return registration('locked','A DSH plugin installation is still running. Wait for it to finish, then rerun cap setup --dsh-desktop.');
+    if(dshLiveProfiles(home).includes('desktop')||dshDesktopRunning(home))
+      return registration('locked','DSH Desktop is running and holds the profile lock. Quit DSH Desktop fully (Cmd+Q / Ctrl+Q) and rerun cap setup --dsh-desktop. '+inApp);
+    if(lstatSync(join(dir,'lock'),{throwIfNoEntry:false}))
+      return registration('locked','DSH Desktop left a profile lock on disk. Do not delete the lock file manually; open and quit DSH Desktop once, then rerun cap setup --dsh-desktop. '+inApp);
     if(!binary)return registration('skipped','Desktop’s bundled dsh command was not found. '+inApp);
   }else{
     if(!binary)return registration('skipped','Install the npm dsh CLI or add agent-capsule in DSH Web via Plugins → Add Plugin.');
@@ -175,7 +179,7 @@ function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeo
       env:{...process.env,DSH_HOME:resolve(home)},stdio:['ignore','pipe','pipe'],timeout:120000,maxBuffer:2*1024**2,
     });
   }catch{
-    return registration('skipped',desktop?'Desktop plugin installation failed. '+inApp:
+    return registration('skipped',desktop?'Desktop plugin installation failed. Quit DSH Desktop fully and retry cap setup --dsh-desktop, or '+inApp:
       'Web plugin installation failed. Run dsh plugin --profile web add agent-capsule to inspect its diagnostics.');
   }
   if(!healthyProfile(home,profile))
