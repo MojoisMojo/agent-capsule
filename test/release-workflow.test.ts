@@ -141,6 +141,46 @@ test('draft creation rejects cross-branch tags even if the package job supplies 
   }
 });
 
+test('macOS native helper keeps the linker default content UUID for both slices',()=>{
+  const root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'workspace-stat-link-'));
+  try {
+    mkdirSync(join(root,'scripts'));
+    mkdirSync(join(root,'src/native'),{recursive:true});
+    mkdirSync(join(root,'lib'));
+    copyFileSync(join(import.meta.dir,'../scripts/build-workspace-stat.sh'),join(root,'scripts/build-workspace-stat.sh'));
+    writeFileSync(join(root,'src/native/workspace-stat-darwin.c'),'int main(void) { return 0; }\n');
+    const compiler=join(root,'clang');
+    const lipo=join(root,'lipo');
+    const log=join(root,'link-log');
+    writeFileSync(compiler,`#!/bin/sh
+set -eu
+arch= output=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    *-no_uuid*|*-random_uuid*) echo 'invalid UUID mode' >&2; exit 1 ;;
+    -arch) shift; arch=$1 ;;
+    -o) shift; output=$1 ;;
+  esac
+  shift
+done
+test -n "$arch" && test -n "$output"
+printf '%s\n' "$arch" >> "$LINK_LOG"
+: > "$output"
+`,{mode:0o755});
+    writeFileSync(lipo,`#!/bin/sh
+set -eu
+test "$1" = -create && test -f "$2" && test -f "$3" && test "$4" = -output
+: > "$5"
+`,{mode:0o755});
+    const result=spawnSync('sh',[join(root,'scripts/build-workspace-stat.sh')],{
+      cwd:root,encoding:'utf8',env:{PATH:process.env.PATH,HOME:root,TMPDIR:root,
+        CC:compiler,SDKROOT:root,LIPO:lipo,LINK_LOG:log},
+    });
+    expect(result.status).toBe(0);
+    expect(readFileSync(log,'utf8')).toBe('x86_64\narm64\n');
+  } finally { rmSync(root,{recursive:true,force:true}); }
+});
+
 test('release uses Intel macOS runners and checks both binary architectures',()=>{
   expect(release.jobs.package['runs-on']).toBe('macos-26-intel');
   expect(release.jobs.install.strategy.matrix.include).toEqual([
@@ -149,6 +189,9 @@ test('release uses Intel macOS runners and checks both binary architectures',()=
   ]);
   const scan=release.jobs.package.steps.find((step:{name?:string})=>step.name==='Scan the unpacked npm archive and checksum the release');
   expect(scan.run).toContain('lipo "$payload/lib/workspace-stat-darwin" -verify_arch arm64 x86_64');
+  expect(scan.run).toContain('xcrun dwarfdump --uuid "$payload/lib/workspace-stat-darwin"');
+  for(const arch of ['arm64','x86_64'])expect(scan.run).toContain(`\\(${arch}\\) `);
+  expect(scan.run).toContain('/usr/bin/arch -x86_64 "$payload/lib/workspace-stat-darwin" "$fixture"');
 });
 
 const arm64=workflow('release-arm64');
