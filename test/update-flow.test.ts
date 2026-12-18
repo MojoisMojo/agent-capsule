@@ -126,6 +126,35 @@ test('automatic setup respects a disabled Web plugin and a locked Desktop profil
   expect(readFileSync(join(web,'package.json'),'utf8')).toBe(disabled);
 });
 
+test('setup offers a CLI update for current skills alongside a disabled DSH profile',()=>{
+  const f=fixture();
+  const web=join(f.home,'.dsh','profiles','web'),manifest=join(web,'package.json');
+  const disabled=JSON.stringify({dependencies:{'agent-capsule':version},dsh:{profile:{bundles:[]}}});
+  mkdirSync(web,{recursive:true});
+  writeFileSync(manifest,disabled);
+  const setup=()=>f.run(['setup'],{FAKE_TTY:'1'},'n\n');
+  expect(setup().stdout).toContain('disabled');
+  expect(existsSync(f.requests)).toBe(false);
+
+  mkdirSync(join(f.home,'.codex','sessions'),{recursive:true});
+  mkdirSync(join(f.home,'.claude','projects'),{recursive:true});
+  expect(f.run(['setup','--json']).status).toBe(0);
+  const current=setup();
+  expect(current.status,current.stderr).toBe(0);
+  expect(current.stdout).toContain('already-installed');
+  expect(current.stdout).toContain('disabled');
+  expect(current.stdout).toContain('999.0.0');
+  expect(current.stderr).toContain('[y/N]');
+  expect(readFileSync(manifest,'utf8')).toBe(disabled);
+
+  // A profile that needs setup but cannot find its manager still needs attention.
+  writeFileSync(manifest,'{}');
+  const incomplete=setup();
+  expect(incomplete.stdout).toContain('Install the npm dsh CLI');
+  expect(incomplete.stdout).not.toContain('999.0.0');
+  expect(incomplete.stderr).not.toContain('[y/N]');
+});
+
 test('npm failure or a different global prefix stops before setup',()=>{
   const f=fixture();
   expect(f.run(['update','-y'],{MODULES:f.home}).status).not.toBe(0);
@@ -196,10 +225,15 @@ console.log(await chatCommand(process.argv[2],{cwd:process.cwd(),harness:'dsh',s
   expect(result.stdout).toContain('Add Plugin: agent-capsule@999.0.0');
   expect(readdirSync(f.home)).toEqual([]);
   mkdirSync(join(f.home,'.codex','sessions'),{recursive:true});
+  const desktop=join(f.home,'.dsh','profiles','desktop');
+  mkdirSync(desktop,{recursive:true});
+  writeFileSync(join(desktop,'package.json'),'{}');
+  writeFileSync(join(desktop,'cordis.patch.yml'),'- id: agent-capsule\n  disabled: true\n');
   expect(chat('setup').stdout).toContain('installed');
   const setup=chat('setup');
   expect(setup.status,setup.stderr).toBe(0);
   expect(setup.stdout).toContain('It does not upgrade the CLI');
+  expect(setup.stdout).toContain('disabled');
   expect(setup.stdout).toContain('/cap update');
   expect(setup.stdout).toContain('agent-capsule@999.0.0');
   expect(existsSync(f.installs)).toBe(false);

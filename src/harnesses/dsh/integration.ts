@@ -143,8 +143,8 @@ function importsLegacyHeader(entry:string){
 
 export type DshVersionProbe={path?:string;version?:string};
 type ProfileCheck={configured:boolean;reason?:string;disabled?:boolean};
-function disabledPlugin(){
-  return registration('skipped','Capsule is disabled in this DSH profile. Enable it in Plugins to use /cap.');
+function disabledPlugin():Registration{
+  return {status:'skipped',disabled:true,restartRequired:false,reason:'Capsule is disabled in this DSH profile. Enable it in Plugins to use /cap.'};
 }
 export function checkDshProfile(home:string,profileName:DshProfile,targets:ReturnType<typeof detectDshProfiles>,probe?:DshVersionProbe):ProfileCheck{
   const profile=join(home,'profiles',dshProfile(profileName));

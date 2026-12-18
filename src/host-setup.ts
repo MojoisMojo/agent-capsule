@@ -70,7 +70,7 @@ export function setupCapsule(options:SetupOptions={}){
 export function integrationsCurrent(result:ReturnType<typeof setupCapsule>){
   const {dsh:legacy,...hosts}=result.hosts;
   const selected=[...Object.values(hosts),result.dshDesktop,result.dshWeb]
-    .filter(item=>item.status!=='skipped'||item.reason);
+    .filter(item=>item.status!=='skipped'||(item.reason&&!item.disabled));
   return selected.length>0 && selected.every(item=>item.status==='already-installed'&&!item.reason);
 }
 

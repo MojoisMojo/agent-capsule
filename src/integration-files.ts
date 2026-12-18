@@ -25,7 +25,7 @@ export function updateMessage(previous:string){
   return 'Updated '+name+' from '+previous+' to '+cliVersion+'.';
 }
 type Status='installed'|'already-installed'|'skipped'|'locked';
-export type Registration={status:Status;restartRequired:boolean;reason?:string};
+export type Registration={status:Status;restartRequired:boolean;reason?:string;disabled?:true};
 export function registration(status:Status,reason?:string,restartRequired=status==='installed'):Registration{
   return {status,restartRequired,...(reason?{reason}:{})};
 }
