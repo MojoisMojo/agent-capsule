@@ -27,6 +27,10 @@ After the archive passes checks and install tests on Linux and macOS, review the
 
 Release builds and macOS install tests use `macos-26-intel` to avoid the ARM runner capacity bottleneck. The build still compiles and verifies both `x86_64` and `arm64` slices of the macOS workspace observer. The install test runs on Intel macOS and does not execute the ARM slice.
 
+[Verify Capsule release on Apple Silicon](../.github/workflows/release-arm64.yml) runs independently after a successful draft workflow from `main` or `dev`. On Ubuntu it checks the candidate archive and fingerprints the native sources, observer integration, build and packaging configuration, installation dependencies and scripts, actual universal binary, and executing verifier workflow. A matching successful verification from this workflow lets it skip the Apple Silicon job. New inputs, a different binary, or the absence of a valid successful verification (including failed or expired verifications) trigger a new job on `macos-26`.
+
+The Apple Silicon job installs the original candidate archive, checks the executable's checksum and both architectures, and runs the ARM64 observer on a synthetic workspace before and after a file change. It records a successful verification as a workflow artifact for up to 90 days. The draft and npm publishing do not depend on this separate workflow. Its result is visible in Actions, and you can rerun a failed verification while the original candidate artifact is available (three days).
+
 ## Update the version on `main` through a PR
 
 To commit a stable version change, run **Actions → [Start Capsule release](../.github/workflows/version.yml) → Run workflow** on `main`. Choose `patch`, `minor` or `major`. This updates the package, badge and README examples in a PR, dispatches [Check Capsule](../.github/workflows/ci.yml) and squash-merges the checked commit. It then calls **Prepare Capsule release** on `main` with the merge SHA and the default bump `current`, so the version increments only once.

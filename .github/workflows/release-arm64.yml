@@ -1,0 +1,183 @@
+name: Verify Capsule release on Apple Silicon
+run-name: Verify ARM64 candidate from release run ${{ github.event.workflow_run.run_number }}
+on:
+  workflow_run:
+    workflows: [Prepare Capsule release]
+    types: [completed]
+    branches: [main, dev]
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    if: >-
+      github.repository == 'agentcapsule/agent-capsule' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.head_branch == 'main' || github.event.workflow_run.head_branch == 'dev')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      required: ${{ steps.history.outputs.required }}
+      fingerprint: ${{ steps.candidate.outputs.fingerprint }}
+      version: ${{ steps.candidate.outputs.version }}
+      archive_sha256: ${{ steps.candidate.outputs.archive_sha256 }}
+      native_sha256: ${{ steps.candidate.outputs.native_sha256 }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: candidate
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/candidate
+      - name: Identify the tested release and native build inputs
+        id: candidate
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          VERIFIER_SHA: ${{ github.workflow_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          candidate="$RUNNER_TEMP/candidate"
+          (cd "$candidate" && sha256sum -c SHA256SUMS)
+          archives=("$candidate"/agent-capsule-*.tgz)
+          test "${#archives[@]}" -eq 1
+          archive="${archives[0]}"
+          test -f "$archive"
+          manifest=$(tar -xOzf "$archive" package/package.json | node -e '
+            const assert = require("node:assert/strict");
+            const pkg = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            assert.equal(pkg.name, "agent-capsule");
+            assert.equal(pkg.gitHead, process.env.SOURCE_SHA);
+            if (process.env.SOURCE_BRANCH === "main") assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+            else if (process.env.SOURCE_BRANCH === "dev") assert.match(pkg.version, /^\d+\.\d+\.\d+-dev\.[1-9]\d*$/);
+            else throw new Error("Unexpected release source branch");
+            console.log(pkg.version);
+            const installFields = ["bin", "dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta",
+              "bundledDependencies", "bundleDependencies", "engines", "os", "cpu", "libc", "scripts"];
+            console.log(JSON.stringify(installFields.map(name => pkg[name])));
+          ')
+          version=${manifest%%$'\n'*}
+          install_inputs=${manifest#*$'\n'}
+          test "$(basename "$archive")" = "agent-capsule-$version.tgz"
+          archive_sha256=$(sha256sum "$archive" | cut -d ' ' -f1)
+          native_sha256=$(tar -xOzf "$archive" package/lib/workspace-stat-darwin | sha256sum | cut -d ' ' -f1)
+          native_inputs=$(git ls-tree -r "$SOURCE_SHA" -- src/native src/workspace-observation.ts \
+            scripts/build-workspace-stat.sh scripts/build.ts scripts/pack-public.mjs scripts/check-platform.cjs \
+            scripts/refresh-skills.cjs bun.lock .github/workflows/release.yml)
+          # workflow_run executes the verifier from the default branch, not the candidate's branch.
+          verifier_blob=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/release-arm64.yml?ref=$VERIFIER_SHA" --jq '.sha')
+          [[ "$verifier_blob" =~ ^[0-9a-f]{40}$ ]]
+          # Include the actual fat binary to catch toolchain changes as well as source changes.
+          fingerprint=$(printf '%s\n%s\n%s\n%s\n' "$native_inputs" "$native_sha256" "$install_inputs" "$verifier_blob" | sha256sum | cut -d ' ' -f1)
+          printf 'version=%s\narchive_sha256=%s\nnative_sha256=%s\nfingerprint=%s\n' \
+            "$version" "$archive_sha256" "$native_sha256" "$fingerprint" >> "$GITHUB_OUTPUT"
+          echo "Checking $version from $SOURCE_BRANCH at $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Look for a successful verification of the same native inputs
+        id: history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FINGERPRINT: ${{ steps.candidate.outputs.fingerprint }}
+        run: |
+          verified_run=
+          if workflow_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-arm64.yml" --jq '.id') &&
+            [[ "$workflow_id" =~ ^[0-9]+$ ]] &&
+            receipt_runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=arm64-verified-$FINGERPRINT&per_page=100" \
+              --jq '.artifacts[] | select(.expired == false and .workflow_run != null) | .workflow_run.id'); then
+            for run_id in $receipt_runs; do
+              [[ "$run_id" =~ ^[0-9]+$ ]] || continue
+              # Only this workflow's successful runs may establish reusable verification.
+              if details=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.workflow_id, .event, .conclusion') &&
+                [[ "$details" == "$workflow_id"$'\n'workflow_run$'\n'success ]]; then
+                verified_run="$run_id"
+                break
+              fi
+            done
+          else
+            echo "::warning::Could not inspect previous ARM64 verification; scheduling a new check."
+          fi
+          if [[ -n "$verified_run" ]]; then
+            echo 'required=false' >> "$GITHUB_OUTPUT"
+            echo "Unchanged native inputs already verified in [run $verified_run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$verified_run)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'required=true' >> "$GITHUB_OUTPUT"
+            echo 'No successful verification for these native inputs and binary; running Apple Silicon verification.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  verify:
+    needs: plan
+    if: needs.plan.outputs.required == 'true'
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: candidate
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/candidate
+      - name: Install the candidate and run the ARM64 workspace observer
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          ARCHIVE_SHA256: ${{ needs.plan.outputs.archive_sha256 }}
+          NATIVE_SHA256: ${{ needs.plan.outputs.native_sha256 }}
+          FINGERPRINT: ${{ needs.plan.outputs.fingerprint }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+          CAPSULE_AUTO_REFRESH_SKILLS: '0'
+        run: |
+          test "$(uname -m)" = arm64
+          node -e 'if (process.platform !== "darwin" || process.arch !== "arm64") process.exit(1)'
+          cd "$RUNNER_TEMP/candidate"
+          shasum -a 256 -c SHA256SUMS
+          archive="agent-capsule-$VERSION.tgz"
+          echo "$ARCHIVE_SHA256  $archive" | shasum -a 256 -c -
+          prefix="$RUNNER_TEMP/arm64-prefix"
+          export HOME="$RUNNER_TEMP/arm64-home"
+          mkdir "$HOME"
+          npm install --global --prefix "$prefix" --no-audit --no-fund "./$archive"
+          test "$("$prefix/bin/cap" --version)" = "$VERSION"
+          observer="$prefix/lib/node_modules/agent-capsule/lib/workspace-stat-darwin"
+          test -x "$observer"
+          echo "$NATIVE_SHA256  $observer" | shasum -a 256 -c -
+          lipo "$observer" -verify_arch arm64 x86_64
+          fixture="$RUNNER_TEMP/arm64-fixture"
+          mkdir -p "$fixture/subdir"
+          printf abc > "$fixture/a.txt"
+          printf de > "$fixture/subdir/b.txt"
+          first=$(/usr/bin/arch -arm64 "$observer" "$fixture")
+          read -r digest files dirs bytes newest <<< "$first"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ && "$files" == 2 && "$dirs" == 2 && "$bytes" == 5 && "$newest" =~ ^[0-9]+$ ]]
+          unchanged=$(/usr/bin/arch -arm64 "$observer" "$fixture")
+          test "$unchanged" = "$first"
+          printf f >> "$fixture/subdir/b.txt"
+          changed=$(/usr/bin/arch -arm64 "$observer" "$fixture")
+          read -r changed_digest files dirs bytes newest <<< "$changed"
+          [[ "$changed_digest" =~ ^[0-9a-f]{64}$ && "$changed_digest" != "$digest" && "$files" == 2 && "$dirs" == 2 && "$bytes" == 6 && "$newest" =~ ^[0-9]+$ ]]
+          printf 'Verified %s on Apple Silicon\nSource %s (run %s)\nArchive SHA256 %s\nNative SHA256 %s\nFingerprint %s\n' \
+            "$VERSION" "$SOURCE_SHA" "$SOURCE_RUN" "$ARCHIVE_SHA256" "$NATIVE_SHA256" "$FINGERPRINT" > "$RUNNER_TEMP/arm64-verification.txt"
+          cat "$RUNNER_TEMP/arm64-verification.txt" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: arm64-verified-${{ needs.plan.outputs.fingerprint }}
+          path: ${{ runner.temp }}/arm64-verification.txt
+          if-no-files-found: error
+          retention-days: 90
