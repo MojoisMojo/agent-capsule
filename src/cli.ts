@@ -52,6 +52,9 @@ import {workspaceGit} from './tree.ts';
 import {workspaceModes,type WorkspaceMode} from './workspace-mode.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
+import {startUpdateNotifier} from './update-notifier.ts';
+
+startUpdateNotifier({version});
 
 // A forced exit can truncate large writes to a pipe in Node.
 function printOutput(value:string){
