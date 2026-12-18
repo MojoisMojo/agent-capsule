@@ -1,33 +1,33 @@
 name: Feature Request
-description: Suggest a new feature or improvement to Agent Capsule.
+description: Suggest a new feature or workflow improvement for Agent Capsule.
 title: "[Feature]: "
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        Search existing issues for similar suggestions. Use invented examples and keep private sessions, credentials and personal paths out of this public request.
+        Search existing issues for similar requests. Use synthetic examples only and keep private sessions, credentials, and local paths out of public issues.
   - type: textarea
     id: problem
     attributes:
       label: Problem or use case
-      description: What are you trying to accomplish? What is difficult with the current workflow?
+      description: What are you trying to accomplish, and what is awkward or missing today?
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
       label: Proposed behavior
-      description: Describe the expected workflow or outcome. A small synthetic example is welcome.
+      description: Describe the desired CLI/chat workflow or behavior. A short synthetic example helps.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
       label: Alternatives or workarounds
-      description: What have you tried, and what limitations did you encounter?
+      description: Anything you have tried and its limitations.
   - type: textarea
     id: context
     attributes:
       label: Additional context
-      description: Include relevant Capsule or harness versions, platforms and links if helpful.
+      description: Relevant Capsule/harness versions, platforms, or links.

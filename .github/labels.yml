@@ -1,5 +1,5 @@
-# Proposed repository label definitions. Existing GitHub labels are retained.
-# Maintainers apply these definitions in GitHub; this file is a reference for triage.
+# Standard repository triage labels (existing GitHub labels are retained).
+# Reference definitions for issue templates and PR triage.
 - name: accessibility
   color: "f143ab"
   description: Barrier affecting people with disabilities

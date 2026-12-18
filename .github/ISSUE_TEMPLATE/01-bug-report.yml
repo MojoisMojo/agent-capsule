@@ -1,40 +1,41 @@
 name: Bug Report
-description: Report a problem with Agent Capsule.
+description: Report a bug or unexpected behavior in Agent Capsule.
 title: "[Bug]: "
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Search existing issues before submitting. This report is public. Remove private paths, credentials, session contents and project data from all logs and attachments. For security vulnerabilities, use [private vulnerability reporting](https://github.com/agentcapsule/agent-capsule/security/advisories/new).
+        Search existing issues before submitting. This report is public—remove private paths, credentials, and real session data. For security vulnerabilities, use [private vulnerability reporting](https://github.com/agentcapsule/agent-capsule/security/advisories/new).
   - type: input
     id: capsule-version
     attributes:
       label: Agent Capsule version
-      description: Run `cap --version`.
+      description: Output of `cap --version`.
+      placeholder: "1.2.3"
     validations:
       required: true
   - type: input
     id: harness
     attributes:
       label: Harness name and version
-      description: List each involved harness and its version, including source and target for migration problems. Enter N/A for a harness-independent issue.
-      placeholder: Codex 0.x to Claude Code 2.x
+      description: List involved harness(es) and versions, including source and target for migrations (or `N/A`).
+      placeholder: "Codex 0.179.0 -> Claude Code 2.1.352, or N/A"
     validations:
       required: true
   - type: input
     id: os
     attributes:
       label: Operating system
-      description: Include the OS version, architecture and environment (if applicable).
-      placeholder: Ubuntu 24.04, x64
+      description: OS version and architecture.
+      placeholder: "Ubuntu 24.04 x64 / macOS 15 arm64 / Windows 11"
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
       label: Steps to reproduce
-      description: Provide the smallest synthetic example and the commands needed to reproduce the issue.
+      description: Minimal synthetic steps and exact commands to reproduce the issue.
     validations:
       required: true
   - type: textarea
@@ -47,21 +48,20 @@ body:
     id: actual
     attributes:
       label: Actual behavior
-      description: Include the error message after removing sensitive details.
+      description: Include the sanitized error message or output.
     validations:
       required: true
   - type: textarea
     id: doctor
     attributes:
-      label: Sanitized cap doctor --json output
-      description: Run `cap doctor --json` and redact all machine-specific paths, usernames, hostnames and private information before pasting. If the command fails, include the sanitized error instead.
-      render: json
+      label: Sanitized `cap doctor --json` output (optional)
+      description: If helpful, run `cap doctor --json` and redact local paths, usernames, and hostnames before pasting.
     validations:
-      required: true
+      required: false
   - type: checkboxes
     id: privacy
     attributes:
       label: Privacy
       options:
-        - label: I have checked that this public report contains no credentials, private sessions, machine-specific absolute paths or private project data.
+        - label: I confirmed this report contains no credentials, real sessions, machine-specific absolute paths, or private project data.
           required: true

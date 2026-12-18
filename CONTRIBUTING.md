@@ -1,34 +1,33 @@
 # Contributing to Agent Capsule
 
-Bug fixes, documentation improvements, new harness integrations and feature proposals are welcome. Search [existing issues](https://github.com/agentcapsule/agent-capsule/issues) before opening a new one. For larger changes, open an issue to discuss the scope before starting work.
+Contributions of bug fixes, documentation improvements, new harness integrations, and feature proposals are welcome. Before starting work, search [existing issues](https://github.com/agentcapsule/agent-capsule/issues) and open an issue to align on scope for larger changes.
 
-## Development environment
+## Quick setup and common commands
 
-You need Git, Node.js 22 or newer and Bun 1.4 or newer. The CI reference uses Node.js 24 and Bun 1.4.5. On Linux, install `bwrap` and `socat` for the sandboxed tests.
-
-From your fork's local checkout, install dependencies and build the generated libraries.
+Requirements: Git, Node.js 22+, and Bun 1.4+ (CI runs Node.js 24 and Bun 1.4.5). On Linux, install `bwrap` and `socat` for sandboxed tests.
 
 ```sh
+# 1. Install dependencies and build lib/
 bun install --frozen-lockfile
 bun run build
-```
 
-The build prepares the Pi and DeepSeek Harness (DSH) source revisions specified in [runtime-pins.json](runtime-pins.json). It fetches and caches them in `.cache/runtimes/`. Run `bun run dev:setup` to prepare those sources and their runtime dependencies separately.
-
-For a source-only build, including when reusing cached runtime checkouts, use the same option as CI to skip installing the upstream runtime dependencies.
-
-```sh
+# Or reuse cached .cache/runtimes/ without reinstalling upstream runtime deps (CI mode)
 CAPSULE_DEV_SETUP_SKIP_DEPS=1 bun run build
+
+# 2. Run the CLI from source
+bun run cap --help
+
+# 3. Run checks and tests
+bun run check          # tsc, doc/format checks, public-path audit, portable corpus
+bun run test           # full test suite
+bun run test:corpus    # full regression corpus with native host tools
 ```
 
-This option still fetches and verifies the pinned sources if needed. Native harness tests may require installed runtime dependencies and additional host tools. Keep enough free disk space for the build caches and test workspaces. The generated `lib/`, `.cache/` and `node_modules/` directories are Git-ignored.
+`bun run build` fetches and caches the Pi and DeepSeek Harness (DSH) source revisions pinned in [runtime-pins.json](runtime-pins.json) under `.cache/runtimes/`. Run `bun run dev:setup` to prepare those sources and their runtime dependencies separately. `lib/`, `.cache/`, and `node_modules/` are Git-ignored.
 
-Run the CLI directly from a checkout with `bun run cap --help`.
+## Branch and pull request workflow
 
-## Branches and pull requests
-
-1. Fork [agentcapsule/agent-capsule](https://github.com/agentcapsule/agent-capsule) and clone your fork. Use `origin` for your fork and `upstream` for the official repository.
-2. Create a focused branch from the latest `upstream/dev`.
+1. Fork [agentcapsule/agent-capsule](https://github.com/agentcapsule/agent-capsule), clone your fork (`origin`), and add `upstream`:
 
    ```sh
    git remote add upstream https://github.com/agentcapsule/agent-capsule.git
@@ -36,28 +35,22 @@ Run the CLI directly from a checkout with `bun run cap --help`.
    git switch -c feat/short-description upstream/dev
    ```
 
-   Add the `upstream` remote only once. Use a descriptive branch name such as `fix/session-discovery` or `docs/install-guide`.
-3. Make focused commits, update documentation affected by your changes and run the checks below.
-4. Push the branch to your fork and open a pull request against `agentcapsule/agent-capsule:dev`.
-5. Describe what changed, link any related issue and include the verification results using the pull request template. Note any limitations you encountered.
+2. Keep commits focused and use Conventional Commits (for example, `fix(dsh): ...`, `feat(cli): ...`, `docs: ...`).
+3. Update user-facing documentation in sync when behavior changes—both [README.md](README.md) and [README.zh-CN.md](README.zh-CN.md), plus [INSTALL.md](INSTALL.md) when setup or upgrade steps are affected.
+4. Rebuild `lib/` and run `bun run check` plus relevant tests before pushing.
+5. Push to your fork and open a pull request targeting `agentcapsule/agent-capsule:dev` (`main` tracks releases). Use the PR template to summarize changes and report exact verification results and limitations.
 
-The [label definitions](.github/labels.yml) cover issue and pull request triage. Issue forms request an initial label, and maintainers apply additional labels based on the issue or pull request. Maintainers create or update the listed labels in GitHub before using them in templates.
+See [labels.yml](.github/labels.yml) for the triage labels used across issues and pull requests.
 
-## Testing and verification
+## Testing and privacy hygiene
 
-- Use **entirely synthetic** sessions, workspaces, IDs, paths, tool calls and outputs in committed tests, fixtures, example transcripts and capsule archives. A real incident may motivate a test, but recreate its structure and failure with invented data. Keep real user sessions, private project files, machine-specific absolute paths, credentials and account information out of commits and public test output.
-- Use the repository's sandboxed test runner and isolated temporary host profiles. The [regression corpus](test/regression-corpus/README.md) explains how to add a reproducible incident and when the native host checks are needed.
-- Rebuild `lib/` locally before validating a change so the packaged entries reflect the current source. Run the required gate before submitting a pull request.
-
-  ```sh
-  CAPSULE_DEV_SETUP_SKIP_DEPS=1 bun run build
-  bun run check
-  ```
-
-  `bun run check` runs the TypeScript check, public documentation and session-format checks, the public-path audit and the portable regression corpus. The public-path audit (`bun scripts/check-public-paths.ts`) must report zero findings. Review the diff for credentials and private content as well.
-- Run additional sandboxed tests covering your change. `bun run test:corpus` runs the full regression corpus with its required native host tools. Report the actual tests and platforms you exercised.
-- Audit any synthetic capsule archive included in a contribution with `cap audit-share ./example.capsule` before sharing it. See [SECURITY.md](SECURITY.md) for the privacy boundary.
+- **Synthetic fixtures only**: Committed tests, fixtures, transcripts, and `.capsule` archives must use entirely synthetic sessions, workspaces, IDs, paths, and tool outputs. Never commit real user sessions, private project files, machine-specific absolute paths, or credentials.
+- **Public-path audit**: `bun run check` enforces `bun scripts/check-public-paths.ts` with zero findings. Always review your diff for leaked paths, tokens, or private content.
+- **Sandboxed execution**: Use the repository's isolated test runners and temp profiles. See the [regression corpus guide](test/regression-corpus/README.md) for reproducing incidents and when native host checks apply.
+- **Archive audit**: Run `cap audit-share ./example.capsule` before sharing any synthetic capsule archive. See [SECURITY.md](SECURITY.md) for privacy boundaries.
 
 ## Adding or adapting a harness
 
-Follow [Adding a harness to Capsule](docs/ADDING-A-HARNESS.md) for the adapter, capability declarations, session format and acceptance tests. Check the [migration matrix](docs/MIGRATION-MATRIX.md) for current support. Update the matching host session-format specification when changing session discovery, capture, sanitization or projection. Document the host versions and capabilities actually verified, including whether native reopen and continuation were exercised.
+See [Adding a harness to Capsule](docs/ADDING-A-HARNESS.md) for adapter interfaces, capability declarations, and acceptance tests, and check the [migration matrix](docs/MIGRATION-MATRIX.md) and [session-format specs](docs/session-formats/README.md) for existing coverage.
+
+When changing session discovery, capture, sanitization, or projection, update the corresponding session-format spec and state the exact harness versions and capabilities verified (including whether native reopen and continuation were exercised).
