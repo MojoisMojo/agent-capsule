@@ -1,9 +1,15 @@
+import {spawnSync} from 'node:child_process';
 import {accessSync, constants, readdirSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {delimiter, join} from 'node:path';
 import {harnessCatalog,harnessHome} from './harnesses/catalog.ts';
 import {read} from './integration-files.ts';
 import type {Harness} from './types.ts';
+
+export function hostVersion(path:string){
+  const result = spawnSync(path, ['--version'], { encoding: 'utf8', timeout: 2500, maxBuffer: 32768 });
+  return result.status === 0 ? (result.stdout + result.stderr).match(/\b\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?\b/)?.[0] : undefined;
+}
 
 export function isExecutable(path:string){
   try{accessSync(path,constants.X_OK);return statSync(path).isFile();}catch{return false;}

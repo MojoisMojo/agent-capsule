@@ -1,4 +1,4 @@
-import {skillsOnly,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
+import {deltaInventory,skillsOnly,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
 import { planTree, snapshotTree, workspaceGit } from './tree.ts';
 import { Store, canonical } from './store.ts';
 import { createHash } from 'node:crypto';
@@ -17,6 +17,7 @@ export interface PlanOptions {
   workspace: string;
   workspaceMode?:WorkspaceMode;
   include?:string[];
+  exclude?:string[];
   resources?: string;
   largeFileBytes?: number;
   estimateCAS?: boolean;
@@ -29,10 +30,11 @@ export function planWorkspace(options: PlanOptions) {
   const largeFileBytes = options.largeFileBytes ?? 64 * 1024 * 1024;
   if (!Number.isSafeInteger(largeFileBytes) || largeFileBytes < 1) throw new Error('largeFileBytes must be a positive safe integer');
   const mode=options.workspaceMode??'full';
-  const filter=workspaceFilter(mode,options.include);
-  const include=mode==='skeleton'?filter:undefined;
+  const inventory=mode==='git'?deltaInventory(options.workspace,options.includeEphemeral):undefined;
+  const filter=workspaceFilter(mode,options.include,options.exclude,inventory);
+  const include=mode!=='full'||options.exclude?.length?filter:undefined;
   const resourceFilter=mode==='full'?undefined:skillsOnly;
-  const workspace=planTree(options.workspace,largeFileBytes,'workspace',options,include,mode==='none');
+  const workspace=planTree(options.workspace,largeFileBytes,'workspace',options,include,mode==='none',inventory);
   const resources=options.resources?planTree(options.resources,largeFileBytes,'resources',options,resourceFilter):undefined;
   // A history-only snapshot can carry project skills as resources. Keep
   // them separate from the empty workspace and respect Git exclusions.
@@ -41,6 +43,7 @@ export function planWorkspace(options: PlanOptions) {
   if(canReadSkills)try{workspaceGit(options.workspace);}catch{canReadSkills=false;}
   const projectSkills=canReadSkills?planTree(options.workspace,largeFileBytes,'workspace',options,projectFilter):undefined;
   let cas: {method:string;bytes:number|null;objects?:number;scope:string}={method:'metadata-only',bytes:null,scope:'Run --estimate-cas for a sanitized CDC scan against --store; workspace/resource objects only'};
+  let redactions:number|undefined;
   let statCache: StatCacheStats | undefined;
   if(options.estimateCAS){
     let bytes=0,objects=0;
@@ -57,9 +60,10 @@ export function planWorkspace(options: PlanOptions) {
     store.putJson=value=>store.put(Buffer.from(canonical(value)));
     statCache = withSourceStatCache(store,options.statCache === false || !options.store ? 'off' : 'estimate', cache => {
       const report={count:0,excluded:[],includeEphemeral:options.includeEphemeral,strictSymlinks:options.strictSymlinks};
-      if(mode!=='none')snapshotTree(store,options.workspace,report,'workspace',include,cache);
+      if(mode!=='none')snapshotTree(store,options.workspace,report,'workspace',include,cache,undefined,inventory);
       if(projectSkills?.files.length)snapshotTree(store,options.workspace,report,'workspace',projectFilter,cache);
       if(options.resources)snapshotTree(store,options.resources,report,'resources',resourceFilter,cache);
+      redactions=report.count;
       return cache.stats;
     });
     cas={method:'sanitized-cdc-scan',bytes,objects,scope:'Additional unique workspace/resource tree and file objects; native/Git/policy image overhead separate'};
@@ -71,7 +75,7 @@ export function planWorkspace(options: PlanOptions) {
     byteScope: 'Selected workspace/resource logical file bytes; Git metadata and native session objects are captured separately',
     captureFileIO: 'Capture/restore stream payloads; CDC chunks are bounded at 4MiB. Review policy declarations before saving.',
     excludedDirectoryContents: 'Allocation statistics inspect metadata without opening omitted payloads; allocationIncomplete marks inaccessible omitted subtrees',
-    estimatedAdditionalCAS:cas, ...(statCache ? {statCache} : {}),
+    estimatedAdditionalCAS:cas,redactions, ...(statCache ? {statCache} : {}),
     summary: {workspace: treeSummary(workspace), ...(projectSkills?{projectSkills:treeSummary(projectSkills)}:{}), ...(resources ? {resources: treeSummary(resources)} : {})},
     workspace,...(projectSkills?{projectSkills}:{}),
     ...(resources ? {resources} : {}),

@@ -1,8 +1,10 @@
 import {requirePublicShare,type ShareOptions} from './share-audit.ts';
+import {collectionSummary} from './types.ts';
+import {unusedRef} from './cli-paths.ts';
 import {progress} from './progress.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {randomUUID} from 'node:crypto';
-import {closeSync, createReadStream, fsyncSync, linkSync, openSync, unlinkSync} from 'node:fs';
+import {closeSync, createReadStream, fsyncSync, linkSync, renameSync, openSync, unlinkSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
 import {countField, FrameReader, hashField, readObject, writeFrame, writeObject} from './binary-frames.ts';
 import {assertDistributionRef, hasVerified, incomingGraph, incomingStore, publishIncoming, validateDistributionGraph} from './distribution.ts';
@@ -13,11 +15,11 @@ export const CAPSULE_MAGIC = Buffer.from('CAPSULE1', 'ascii');
 export const LEGACY_AGB_MAGIC = Buffer.from('AGB1\r\n\x1a\n', 'ascii');
 export type BundleFormat = 'capsule' | 'agb';
 
-export async function createBundle(store: Store, imageOrRef: string, output: string, baseRef?: string, options:ShareOptions & {public?:boolean;format?:BundleFormat}={}) {
+export async function createBundle(store: Store, imageOrRef: string, output: string, baseRef?: string, options:ShareOptions & {force?:boolean;public?:boolean;format?:BundleFormat}={}) {
   return withStoreActivity(store.root,()=> createBundleActive(store,imageOrRef,output,baseRef,options));
 }
 
-async function createBundleActive(store: Store, imageOrRef: string, output: string, baseRef?: string, options:ShareOptions & {public?:boolean;format?:BundleFormat}={}) {
+async function createBundleActive(store: Store, imageOrRef: string, output: string, baseRef?: string, options:ShareOptions & {force?:boolean;public?:boolean;format?:BundleFormat}={}) {
   progress('verify');
   const image = store.resolve(imageOrRef);
   if(options.public)requirePublicShare(store,image,options);
@@ -40,12 +42,17 @@ async function createBundleActive(store: Store, imageOrRef: string, output: stri
       progress('export',index+1,transferredBytes,ids.length);
     }
     fsyncSync(fd);
-    linkSync(temp, output);
-  } finally { closeSync(fd); unlinkSync(temp); }
-  return {image, base, format, transferredObjects:ids.length, transferredBytes, reachableObjects:graph.size};
+    if(options.force)renameSync(temp,output);
+    else linkSync(temp,output);
+  } finally {
+    closeSync(fd);
+    try{unlinkSync(temp);}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
+  }
+  const collection=store.collection(image);
+  return {image, base, format,...(collection?collectionSummary(collection):{}), transferredObjects:ids.length, transferredBytes, reachableObjects:graph.size};
 }
 
-interface UnbundleOptions {ref?:string;expected?:string|null;expectedImage?:string;autoRef?:boolean}
+interface UnbundleOptions {ref?:string;expected?:string|null;expectedImage?:string;autoRef?:boolean;force?:boolean}
 
 export async function unbundle(store: Store, input: string, options: UnbundleOptions = {}) {
   return withStoreActivity(store.root,()=> unbundleActive(store,input,options));
@@ -100,13 +107,14 @@ async function unbundleActive(store: Store, input: string, options: UnbundleOpti
       const suffix = image.slice(0, 12);
       // Keep inferred names shorter than a full digest, which is reserved.
       ref = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(stem) ? stem : 'import-' + suffix;
-      expected = store.readRef(ref);
-      if (expected !== null && expected !== image) {
-        ref += '-' + suffix;
-        expected = store.readRef(ref) === image ? image : null;
-      }
+    }
+    const requested=ref;
+    if(options.autoRef && ref && options.expected===undefined){
+      if(!options.force)ref=unusedRef(store,ref);
+      expected=options.force?store.readRef(ref):null;
     }
     const result = publishIncoming(store, image, ref, expected);
-    return {...result, ...(options.autoRef ? {ref} : {}), format, base, transferredBytes, transferredObjects:count};
+    const collection=store.collection(image);
+    return {...result,...(collection?collectionSummary(collection):{}), ...(options.autoRef ? {ref,...(requested!==ref?{renamedFrom:requested}:{})} : {}), format, base, transferredBytes, transferredObjects:count};
   } finally { file.destroy(); }
 }

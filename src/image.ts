@@ -1,4 +1,7 @@
+import {dshInheritedCount,rebindDshOwner} from './dsh-admission.ts';
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
+import {assertGitDestination,captureGitState,restoreGitState} from './git-state.ts';
+import {usedWorkspacePaths} from './tool-paths.ts';
 import {progress} from './progress.ts';
 import {requireReceiver} from './harnesses/catalog.ts';
 import {desktopMessages,humanInput} from './desktop-text.ts';
@@ -15,7 +18,7 @@ import {codexReceiverMetadata,codexReceiverRows} from './codex-receiver.ts';
 import {codexHasHistoryBase,codexLineageDescriptor,restoreCodexLineage,storeCodexLineageArtifacts,validateCodexLineageArchive,type CodexSourceDependency,type CodexRestoredDependency} from './codex-lineage.ts';
 import {captureExternalServices} from './external-services.ts';
 import {attachRoot, bootstrapResources, overlay, type ConflictAction,type AttachReceipt} from './attach.ts';
-import {workspaceFilter, metadataChildren, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
+import {deltaInventory,workspaceFilter, metadataChildren, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
 import {platformTransition, appendPlatformNotice} from './platform.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync,realpathSync,rmdirSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,8 +32,9 @@ import { convertSessionRows } from './convert-stream.ts';
 import { SessionCheckpoint, type SessionPlane } from './session-cache.ts';
 import { stamp, assertStamp, fileBuffers, jsonLines, rowsFromFile, stringRows, verifiedObjectBuffers, writeAll, writeJsonRows } from './session-io.ts';
 import { validatePolicyManifest, verifyReference, type PolicyManifest } from './policy.ts';
-import { inside, relocate, scrubJson } from './paths.ts';
+import { inside, relocate, scrubJson, scrubText } from './paths.ts';
 import { restoreTree, snapshotGit, snapshotTree, workspaceGit } from './tree.ts';
+import {collectionSummary,type Collection,type CollectionMember} from './types.ts';
 import type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
 import {targetBuiltinTools, type ToolHandoff} from './dialect-stream.ts';
 import {claudeTodoState,foldMigrationState} from './migration-state.ts';
@@ -50,6 +54,8 @@ export interface SaveOptions {
   /** Bind the current local project, probing only known instruction and skill paths. */
   localHandoff?: boolean;
   include?: string[];
+  exclude?: string[];
+  newRef?:boolean;
   session: string;
   workspace: string;
   /** Absolute cwd spelling from the admitted native session when it used a workspace symlink. */
@@ -74,10 +80,16 @@ export interface CaptureRecords {
   verifySource?: () => void;
 }
 
-type CaptureOptions = Pick<SaveOptions, 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'include' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
+type CaptureOptions = Pick<SaveOptions, 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'newRef' | 'include' | 'exclude' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
 type CacheResult = 'hit'|'miss'|'off';
 
 export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats; sessionCache: CacheResult; workspaceCache: CacheResult } {
+  const source=nativeInput(store,options);
+  const result=savePrepared(store,options,source.prepare,source.verify);
+  return {...result,sessionCache:source.remember(result.image)};
+}
+
+function nativeInput(store:Store,options:SaveOptions){
   if(options.harness==='codex' || options.harness==='claude')isolatedCodexDestination(store.root,options.harness==='codex'?'Codex':'Claude');
   const workspace = resolve(options.workspace);
   if (inside(workspace, store.root)) throw new Error('Image store must be outside captured workspace');
@@ -92,7 +104,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
   let reused: string | undefined;
   let contentDigest: string | undefined;
   let dependencies:CodexSourceDependency[]=[];
-  const result = savePrepared(store,options,expected => {
+  const prepare:PrepareSession=expected=>{
     const cached = receipt?.read(expected);
     if (cached) {
       reused = expected!;
@@ -140,18 +152,71 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
       count = plane.redactions;
       return plane;
     } finally { rmSync(spool.directory, { recursive: true, force: true }); }
-  }, () => {
+  };
+  const verify=()=>{
     if(!options.activeCaller)assertStamp(options.session,initial);
     for(const source of dependencies)assertStamp(source.path,source.stamp);
     if (contentDigest && receipt?.racyDigest(observedMs) !== contentDigest) throw new Error('Session changed during capture');
     options.verifySelection?.();
-  });
-  // An optional metadata write cannot turn a completed atomic ref publication
-  // into an apparent failure. The next capture can always re-project the log.
-  if (receipt && count !== undefined && result.image !== reused) {
-    try { receipt.remember(result.image,count,observedMs,contentDigest); } catch { /* Hint discarded. */ }
+  };
+  function remember(image:string):CacheResult {
+    if(receipt && count!==undefined && image!==reused){
+      try{receipt.remember(image,count,observedMs,contentDigest);}catch{/* The ref remains authoritative. */}
+    }
+    return reused?'hit':receipt?'miss':'off';
   }
-  return {...result,sessionCache:reused?'hit':receipt?'miss':'off'};
+  return {prepare,verify,remember};
+}
+
+interface MemberInput {
+  options:SaveOptions;
+  title:string;
+  updatedAtMs:number;
+}
+
+// Prepare native planes before the workspace pass. No member ref is ever
+// published, and the store remains pinned until the collection CAS completes.
+export function saveCollection(store:Store,inputs:MemberInput[]){
+  if(inputs.length<2)throw new Error('A collection requires multiple sessions');
+  const options=inputs[0].options;
+  if(inputs.some(item=>item.options.workspace!==options.workspace))
+    throw new Error('Choose sessions from one workspace per collection');
+  if(inputs.some(item=>item.options.parent || item.options.view || item.options.activeCaller || item.options.leaf))
+    throw new Error('A parent, custom view, active caller or leaf requires a single session');
+  return withStoreActivity(store.root,()=>{
+    const expected=options.ref?store.readRef(options.ref):undefined;
+    if(options.newRef && expected)throw new Error('Ref changed concurrently');
+    const sources=inputs.map(({options})=>nativeInput(store,{...options,ref:undefined}));
+    const verify=()=>sources.forEach(source=>source.verify());
+    const planes=sources.map(source=>source.prepare(undefined));
+    const shared={...options,ref:undefined};
+    const result=withSourceStatCache(store,options.statCache===false?'off':'save',cache=>
+      savePreparedActive(store,shared,cache,()=>planes[0],verify,planes));
+    const first=store.image(result.image);
+    const members=planes.map((plane,index)=>{
+      const {title,updatedAtMs}=inputs[index];
+      const member=withSession(first,plane,planes[0]);
+      validateCodexLineageArchive(store,member);
+      return {image:index?store.putJson(member):result.image,harness:member.harness,
+        title:scrubText(title).text,updatedAtMs} satisfies CollectionMember;
+    });
+    const collection:Collection={kind:'collection',version:1,cwd:first.cwd,workspace:first.workspace,
+      workspaceMode:first.workspaceMode??'full',members};
+    verify();
+    const image=store.putJson(collection);
+    store.collection(image);
+    if(options.ref)store.publish(options.ref,image,expected);
+    else store.validateReachable(image);
+    const report={...result.report,count:result.report.count+planes.slice(1).reduce((n,p)=>n+p.redactions,0)};
+    return {image,members,...collectionSummary(collection),report,statCache:result.statCache,notes:planes.flatMap(p=>p.notes)};
+  });
+}
+
+function withSession(first:Image,plane:SessionPlane,original:SessionPlane):Image{
+  const excluded=[...plane.artifactExclusions??[],...first.redactions.excluded.slice(original.artifactExclusions?.length??0)];
+  return {...first,harness:plane.harness,harnessVersion:plane.harnessVersion,nativeExtensions:plane.nativeExtensions,
+    native:plane.native,view:plane.view,notes:plane.notes,artifacts:plane.artifacts,leafId:plane.leafId,
+    redactions:{...first.redactions,count:first.redactions.count-original.redactions+plane.redactions,excluded}};
 }
 
 export function saveCapture(store: Store, capture: Capture, options: CaptureOptions, sourceBytes?: Buffer) {
@@ -198,7 +263,7 @@ function savePolicy(store: Store, manifest: PolicyManifest, previous?: Image): s
   return store.put(bytes);
 }
 
-function savePreparedActive(store: Store, options: CaptureOptions, cache: SourceStatCache, prepare: PrepareSession, verify: () => void) {
+function savePreparedActive(store: Store, options: CaptureOptions, cache: SourceStatCache, prepare: PrepareSession, verify: () => void, planes?:SessionPlane[]) {
   progress('capture');
   const cwd = resolve(options.workspace);
   const alias = options.workspaceAlias;
@@ -214,11 +279,16 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const report: Image['redactions'] & {policyManifest?:PolicyManifest;includeEphemeral?:boolean;strictSymlinks?:boolean} = {
     count:0, excluded:[], includeEphemeral:options.includeEphemeral, strictSymlinks:options.strictSymlinks,
   };
+  if(options.newRef && expected)throw new Error('Ref changed concurrently');
   const plane = prepare(expected);
   report.count += plane.redactions;
   if(plane.artifactExclusions)report.excluded.push(...plane.artifactExclusions);
   const mode = options.workspaceMode ?? 'full';
-  const include = workspaceFilter(mode,options.include);
+  const used=mode==='used'?usedWorkspacePaths(cwd,(function*(){
+    for(const session of planes??[plane])for(const id of session.view.messages)yield store.json<RecordValue>(id);
+  })(),alias):[];
+  const inventory=mode==='git'?deltaInventory(cwd,options.includeEphemeral):undefined;
+  const include = workspaceFilter(mode,[...options.include??[],...used],options.exclude,inventory);
   if (options.localHandoff && mode !== 'none')
     throw new Error('An in-place handoff requires workspace mode none');
   let layout = null;
@@ -233,12 +303,12 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
       plane.notes.push('Session captured without project skills because Git could not verify workspace exclusions.');
     }
   }
-  const checkpoint=options.ref && mode==='full' && !options.strictSymlinks && !options.includeEphemeral && options.statCache!==false && !cache.stats.unavailable
+  const checkpoint=options.ref && mode==='full' && !options.exclude?.length && !options.strictSymlinks && !options.includeEphemeral && options.statCache!==false && !cache.stats.unavailable
     ? WorkspaceCheckpoint.observe(store,cwd,layout,options.ref,expected) : undefined;
   const reused=checkpoint?.read(expected,cache);
   if (!reused) cache.witness=checkpoint?.witness;
   const startWorkspace=capturedTotals(cache.stats);
-  const workspaceId=mode==='none' ? store.putJson({kind:'tree',entries:[]}) : reused?.patch?.id ?? reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'?undefined:include,cache,layout,checkpoint?.gitInventory);
+  const workspaceId=mode==='none' ? store.putJson({kind:'tree',entries:[]}) : reused?.patch?.id ?? reused?.image.workspace ?? snapshotTree(store,cwd,report,'workspace',mode==='full'&&!options.exclude?.length?undefined:include,cache,layout,inventory??checkpoint?.gitInventory);
   if(reused) {
     report.count+=reused.workspace.count+(reused.patch?.redactions ?? 0);
     for(const path of reused.workspaceExcluded) report.excluded.push(path);
@@ -271,7 +341,8 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   }
   const startGit=capturedTotals(cache.stats), beforeGitRedactions=report.count, beforeGitExcluded=report.excluded.length;
   if (!reused) cache.witness=checkpoint?.witness;
-  const git = reused ? reused.image.git : mode==='full' ? snapshotGit(store,cwd,report,cache,layout) : undefined;
+  const checkpointGit=mode==='git'?captureGitState(store,cwd,report,options.exclude):undefined;
+  const git = reused ? reused.image.git : mode==='full' ? snapshotGit(store,cwd,report,cache,layout) : checkpointGit?.tree;
   if(reused) {
     report.count+=reused.git.count;
     for(const path of reused.gitExcluded) report.excluded.push(path);
@@ -284,11 +355,11 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   progress('verify');
   verify();
   verifyAlias();
-  const previous = expected && mode==='full' ? reused?.image ?? store.image(expected) : undefined;
+  const previous = expected && mode==='full' && !store.collection(expected) ? reused?.image ?? store.image(expected) : undefined;
   const policy = reused ? reused.image.policy : report.policyManifest
     ? savePolicy(store, report.policyManifest, previous?.cwd === cwd ? previous : undefined)
     : undefined;
-  const parent=options.parent && (mode==='full' || options.localHandoff) ? store.resolve(options.parent) : mode==='full' ? expected : undefined;
+  const parent=options.parent && (mode==='full' || options.localHandoff) ? store.resolve(options.parent) : previous ? expected : undefined;
   const image: Image = {
     ...(externalServices?.length ? {externalServices} : {}),
     kind: 'image', version: 1, platform:{os:process.platform, arch:process.arch}, harness:plane.harness, harnessVersion:plane.harnessVersion, cwd,
@@ -296,6 +367,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     ...(mode!=='full'?{workspaceMode:mode}:{}),
     ...(plane.nativeExtensions ? {nativeExtensions:plane.nativeExtensions} : {}),
     ...(plane.artifacts?{artifacts:plane.artifacts}:{}),
+    ...(checkpointGit?{gitState:checkpointGit.state}:{}),
     workspace: workspaceId, native:plane.native, ...(git ? { git } : {}), ...(policy ? {policy} : {}),
     view:plane.view,
     ...(parent ? {parent} : {}),
@@ -441,6 +513,8 @@ function forkActive(store: Store, imageOrRef: string, ref?: string) {
 }
 
 export interface LoadOptions {
+  /** Later members use the workspace already checked out by this collection. */
+  sharedWorkspace?:{cwd:string;tree:string};
   /** A live host must not reopen the source session under its existing ID. */
   freshSession?: boolean;
   onViewMessage?: (message:RecordValue)=>void;
@@ -475,7 +549,17 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const attached = options.attach ? attachRoot(options.attach,into,store.root) : undefined;
   if (!attached && options.onConflict) throw new Error('--on-conflict requires --attach');
   const desktop = options.desktop;
-  const cwd = attached ?? desktop?.cwd ?? join(into, 'workspace');
+  const shared=options.sharedWorkspace;
+  if(shared && (shared.tree!==image.workspace || attached || desktop && (!desktop.keepWorkspace || desktop.cwd!==shared.cwd)))
+    throw new Error('Collection workspace changed during restore');
+  const keepWorkspace=desktop?.keepWorkspace || !!shared;
+  const cwd = shared?.cwd ?? attached ?? desktop?.cwd ?? join(into, 'workspace');
+  if(image.gitState){
+    if(!image.git || image.workspaceMode!=='git')throw new Error('Missing Git state');
+    if(!shared)assertGitDestination(keepWorkspace || attached?cwd:undefined,image.gitState);
+  }
+  const gitTarget=image.gitState && !shared && (keepWorkspace || attached) && options.onConflict!=='skip-workspace'
+    ? cwd : undefined;
   const resourceRoot = image.resourceRoot === image.cwd ? cwd : join(into, 'resources');
   const mappings: [string, string][] = [[image.cwd, cwd]];
   if (image.resourceRoot && image.resourceRoot !== image.cwd) mappings.push([image.resourceRoot, resourceRoot]);
@@ -605,7 +689,8 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       yield* convertSessionRows(head, messages(), model, harness, cwd, sessionId, changes,
         {...options,desktopImportTime:desktop?.timestamp,codexImportedContextOnly,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
           sourceToolProvenance:typeof provenance?.provenance==='string'?provenance.provenance:undefined,
-          sourceArchive:'source-native.jsonl',sourceCwd:image.cwd,sourceHome,pathMappings:mappings,state,handoff});
+          sourceArchive:'source-native.jsonl',artifactRoot:image.artifacts?join(staging,'artifacts'):undefined,
+          sourceCwd:image.cwd,sourceHome,pathMappings:mappings,state,handoff});
       return;
     }
     if (harness==='claude') {
@@ -616,6 +701,8 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       }
       return;
     }
+    const rebind=harness==='dsh' && sourceId!==sessionId;
+    const inherited=rebind && nativeHeader.isSeeded ? dshInheritedCount(true,nativeRows()) : 0;
     let first = true;
     let leafFound = false;
     for (const row of nativeRows()) {
@@ -629,6 +716,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
         else row.id = sessionId;
         first = false;
       }
+      else if(rebind)rebindDshOwner(row,inherited,sourceId,sessionId);
       else if (row.id === image.leafId) leafFound = true;
       yield row;
     }
@@ -671,12 +759,12 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     ...(handoff ? {handoff,source:{harness:image.harness,image:id,store:store.root,cwd:image.cwd,
       archive:join(into,'source-native.jsonl'),...(image.leafId?{selectedLeaf:image.leafId}:{})}} : {}),
     ...(image.policy ? {policyManifest:'policy-manifest.json',policyHash:image.policy} : {}) };
-  mkdirSync(dirname(into), { recursive: true });
+  mkdirSync(dirname(into), { recursive: true, mode: 0o700 });
   const staging = join(dirname(into), `.agenti-${randomUUID()}`);
   mkdirSync(staging, { mode: 0o700 });
   const directoryModes: [string,number][] = [];
   let applyingModes = false;
-  let installed:ReturnType<typeof overlay>|undefined;
+  let installed:Pick<ReturnType<typeof overlay>,'rollback'|'release'>|undefined;
   let published=false,activationPending=false;
   let reservation:ReturnType<typeof lstatSync>|undefined;
   try {
@@ -684,12 +772,17 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     // harness context must resolve its captured paths in the receiver's project.
     const importedResource = (path: string) => path === 'AGENTS.md' || path === 'CLAUDE.md'
       || (skillsOnly(path) && (!path.startsWith('skills/') || image.resourceRoot === image.cwd));
-    if(!desktop?.keepWorkspace)restoreTree(store, image.workspace, join(staging,'workspace'), image.workflow || attached ? mappings : [],
-      directoryModes, attached && !image.workflow ? importedResource : undefined);
-    if (!desktop?.keepWorkspace && !attached && image.git) restoreTree(store, image.git, join(staging, 'workspace/.git'), mappings, directoryModes);
+    if(!keepWorkspace && !gitTarget){
+      if(image.gitState && !attached)restoreGitState(store,image,staging);
+      else{
+        restoreTree(store,image.workspace,join(staging,'workspace'),image.workflow || attached ? mappings : [],
+          directoryModes,attached && !image.workflow ? importedResource : undefined);
+        if(!attached && image.git)restoreTree(store,image.git,join(staging,'workspace/.git'),mappings,directoryModes);
+      }
+    }
     if(image.artifacts)restoreTree(store,image.artifacts,join(staging,'artifacts'),[],directoryModes);
     if (image.resources && image.resourceRoot !== image.cwd) restoreTree(store, image.resources, join(staging, 'resources'), mappings, directoryModes);
-    if(!desktop?.keepWorkspace)recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached,image.harness);
+    if(!keepWorkspace && !gitTarget)recovery.activatedResources=bootstrapResources(image.resources?join(staging,image.resourceRoot===image.cwd?'workspace':'resources'):undefined,join(staging,'workspace'),harness,attached,image.harness);
     if (crossHarness) {
       const archive = openSync(join(staging,'source-native.jsonl'),'wx',0o600);
       try {
@@ -729,13 +822,17 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     } finally {closeSync(view);}
     if (image.policy) {
       const manifest = validatePolicyManifest(store.json(image.policy));
-      for (const entry of manifest.entries) if (entry.action === 'reference') verifyReference(desktop?.keepWorkspace?cwd:join(staging, 'workspace'), entry);
+      for (const entry of manifest.entries) if (entry.action === 'reference') verifyReference(keepWorkspace?cwd:join(staging, 'workspace'), entry);
       writeFileSync(join(staging, 'policy-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', {mode:0o600,flag:'wx'});
     }
-    if (attached) {
+    if(gitTarget){
       desktop?.verifyDestination?.();
-      installed=overlay(staging,attached,into,options.onConflict??'fail',recovery.activatedResources,new Map(directoryModes));
-      recovery.attachReceipt=installed.receipt;
+      installed={rollback:restoreGitState(store,image,staging,gitTarget),release:()=>{}};
+    }else if(attached){
+      desktop?.verifyDestination?.();
+      const overlayState=overlay(staging,attached,into,options.onConflict??'fail',recovery.activatedResources,new Map(directoryModes));
+      installed=overlayState;
+      recovery.attachReceipt=overlayState.receipt;
     }
     writeFileSync(join(staging, 'recovery.json'), `${JSON.stringify(recovery, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
     if (existsSync(into)) throw new Error('Destination appeared during restore');

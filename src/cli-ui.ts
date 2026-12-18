@@ -5,22 +5,21 @@ import {scrubText} from './paths.ts';
 
 // Chat integrations reuse these renderers. Only the CLI opts into terminal
 // layout (columns) and ANSI decoration (color), independently for each stream.
-export interface Display { columns?:number; color?:boolean }
+export interface Display { columns?:number; color?:boolean; rich?:boolean }
 
 export function terminal(stream:NodeJS.WriteStream, machine:boolean):Display {
   if(machine || !stream.isTTY || process.env.CI)return {};
-  return {columns:stream.columns || 80,color:process.env.TERM!=='dumb' && !process.env.NO_COLOR};
+  const rich=process.env.TERM!=='dumb';
+  return {columns:stream.columns || 80,rich,color:rich && !process.env.NO_COLOR};
 }
 
 export function theme(color=false){
   const paint=(format:Parameters<typeof styleText>[0])=>(text:string)=>
     color && text ? styleText(format,text,{validateStream:false}) : text;
-  const ok=paint('green'), warn=paint('yellow'), err=paint('red'), cmd=paint('cyan');
-  const clients=new Map([['codex',ok],['claude',warn],['dsh',paint('magenta')],['pi',paint('blue')]]);
-  return {heading:paint('bold'),dim:paint('dim'),cmd,ok,warn,err,
-    badge:paint(['bgCyan','black','bold']),
-    client:(name:string,label=name)=>(clients.get(name)??cmd)(label),
-    status:(text:string)=>(text.startsWith('✓')?ok:text.startsWith('✗')?err:text.startsWith('!')?warn:cmd)(text)};
+  const ok=paint('green'), warn=paint('yellow'), err=paint('red'), accent=paint('cyan');
+  const marks:Record<string,typeof ok>={'✓':ok,'✗':err,'!':warn,'→':accent,'·':paint('dim')};
+  return {heading:paint('bold'),dim:paint('dim'),accent,ok,warn,err,
+    status:(text:string)=>marks[text[0]]?marks[text[0]](text[0])+text.slice(1):text};
 }
 
 export {width};
@@ -106,14 +105,17 @@ export function table(columns:Column[],rows:string[][],view:Display){
   if(total()>budget){
     return rows.flatMap((row,n)=>[
       ...(n?['']:[]),
-      ...pairs(row.map((value,i)=>[columns[i].label,value]),budget,t.dim),
+      ...row.flatMap((value,i)=>[
+        ...wrap(columns[i].label,budget,'  ').map(t.dim),
+        ...wrap(value,budget,'    ').map(line=>columns[i].style?.(line,n)??line),
+      ]),
     ]);
   }
   function line(row:string[],n:number){
     return row.map((text,i)=>{
       const {style,right}=columns[i];
       const value=clip(text,sizes[i]);
-      const cell=n<0?t.heading(value):style?style(value,n):value;
+      const cell=n<0?t.dim(value):style?style(value,n):value;
       return pad(cell,sizes[i],right);
     }).join('  ').trimEnd();
   }

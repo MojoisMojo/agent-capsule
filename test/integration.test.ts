@@ -39,22 +39,22 @@ for (const harness of ['pi', 'dsh'] as const) {
       const seed = run(harness, 'seed', join(root, 'source'), undefined, { AGENTI_FIXTURE_COMPACT: compact ? '1' : '' });
       const store = join(root, 'images');
       const saveArgs = ['--harness', harness, '--session', seed.session, '--workspace', seed.workspace,
-        '--resources', seed.resources, '--store', store];
-      const saved = cli('save', 'baseline', ...saveArgs);
+        '--resources', seed.resources, '-w', 'full', '--store', store];
+      const saved = cli('save', '-t', 'baseline', ...saveArgs);
       // Both capture implementations must produce the identical whole image. Continue
       // from the checkout-free capture through the real host transport below.
-      const diagnostic = cli('save', 'diagnostic', ...saveArgs, '--runtime', runtimes[harness]!);
+      const diagnostic = cli('save', '-t', 'diagnostic', ...saveArgs, '--runtime', runtimes[harness]!);
       expect(saved.image).toBe(diagnostic.image);
       if (harness === 'dsh') {
         const bytes = readFileSync(seed.session);
         const boundary = bytes.indexOf(10) + 1;
         const compressed = join(root, 'compressed.jsonl.zstd');
         writeFileSync(compressed, Buffer.concat([Buffer.from(Bun.zstdCompressSync(bytes.subarray(0, boundary))), Buffer.from(Bun.zstdCompressSync(bytes.subarray(boundary)))]));
-        const compressedSave = cli('save', 'compressed', '--harness', harness, '--session', compressed,
-          '--workspace', seed.workspace, '--resources', seed.resources, '--store', store);
+        const compressedSave = cli('save', '-t', 'compressed', '--harness', harness, '--session', compressed,
+          '--workspace', seed.workspace, '--resources', seed.resources, '-w', 'full', '--store', store);
         expect(compressedSave.image).toBe(saved.image);
       }
-      const restored = cli('load', saved.image, '--store', store, '--isolated-state', '--into', join(root, 'restored'));
+      const restored = cli('load', saved.image, harness, '--store', store, '--isolated-state', '--into', join(root, 'restored'));
       const sourceRecovery = join(root, 'source-recovery.json');
       writeFileSync(sourceRecovery, JSON.stringify(seed));
       const original = run(harness, 'continue', join(root, 'original-next'), sourceRecovery);
@@ -64,7 +64,7 @@ for (const harness of ['pi', 'dsh'] as const) {
       expect(normalizePayloads(join(root, `original-next/${harness}-continue-payloads.json`), seed.workspace, seed.resources))
         .toEqual(normalizePayloads(join(root, `restored-next/${harness}-continue-payloads.json`), restored.workspace, restored.resources));
       const branch = cli('fork', saved.image, '--store', store, '--ref', 'branch');
-      const forked = cli('load', branch.image, '--store', store, '--isolated-state', '--into', join(root, 'forked'));
+      const forked = cli('load', branch.image, harness, '--store', store, '--isolated-state', '--into', join(root, 'forked'));
       expect(forked.sessionId).not.toBe(seed.sessionId);
       expect(readFileSync(join(forked.workspace, 'counter.txt'), 'utf8')).toBe('first\nsecond\n');
       const branchResult = run(harness, 'continue', join(root, 'branch-next'), join(root, 'forked/recovery.json'));
@@ -85,9 +85,9 @@ describe.skipIf(!runtimes.pi)('Pi branches and continuous sync', () => {
     const rows = readFileSync(seed.session, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     const leaf = rows.find(row => row.type === 'message' && row.message.role === 'assistant' && row.message.stopReason === 'stop').id;
     const store = join(root, 'images');
-    const saved = cli('save', 'selected-leaf', '--harness', 'pi', '--runtime', runtimes.pi!, '--session', seed.session, '--leaf', leaf,
+    const saved = cli('save', '-t', 'selected-leaf', '--harness', 'pi', '--runtime', runtimes.pi!, '--session', seed.session, '--leaf', leaf,
       '--workspace', seed.workspace, '--resources', seed.resources, '--store', store);
-    const restored = cli('load', saved.image, '--store', store, '--isolated-state', '--into', join(root, 'target'));
+    const restored = cli('load', saved.image, 'pi', '--store', store, '--isolated-state', '--into', join(root, 'target'));
     const selected = captureSession('pi', runtimes.pi!, seed.session, leaf);
     const recovered = captureSession('pi', runtimes.pi!, restored.session);
     const normalized = JSON.stringify(recovered.context).split(restored.workspace).join(seed.workspace).split(restored.resources).join(seed.resources);
@@ -122,7 +122,7 @@ describe.skipIf(!runtimes.pi)('Pi branches and continuous sync', () => {
       await waitFor(() => target.resolve('live') !== first);
       const latest = target.resolve('live');
       expect(target.image(latest).parent).toBe(first);
-      const restored = cli('load', latest, '--store', remote, '--isolated-state', '--into', join(root, 'latest'));
+      const restored = cli('load', latest, 'pi', '--store', remote, '--isolated-state', '--into', join(root, 'latest'));
       expect(readFileSync(join(restored.workspace, 'counter.txt'), 'utf8')).toBe('first\nsecond\ncontinued\n');
     } finally {
       child.kill('SIGTERM');
@@ -136,8 +136,8 @@ describe.skipIf(!runtimes.pi || !runtimes.dsh)('cross-harness deterministic impo
     const root = temporary();
     const seed = run(from, 'seed', join(root, 'source'));
     const store = join(root, 'images');
-    const saved = cli('save', 'handoff', '--harness', from, '--runtime', runtimes[from]!, '--session', seed.session,
-      '--workspace', seed.workspace, '--resources', seed.resources, '--store', store);
+    const saved = cli('save', '-t', 'handoff', '--harness', from, '--runtime', runtimes[from]!, '--session', seed.session,
+      '--workspace', seed.workspace, '--resources', seed.resources, '-w', 'full', '--store', store);
     const restored = cli('load', saved.image, '--store', store, '--isolated-state', '--into', join(root, 'target'), '--target', to);
     expect(restored.changes.length).toBeGreaterThan(0);
     const continued = run(to, 'continue', join(root, 'target-next'), join(root, 'target/recovery.json'));

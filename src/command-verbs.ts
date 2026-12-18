@@ -12,3 +12,7 @@ export function commandVerb(verb:string) {
 export function capturesCaller(verb:string){
   return ['save','pack','eject','move','migrate'].includes(commandVerb(verb));
 }
+
+export function saveUsage(command='cap save'){
+  return 'Use -t <name> to name the saved image (e.g. '+command+' -t demo or '+command+' 1 -t demo). Use -o <file.capsule> to export.';
+}

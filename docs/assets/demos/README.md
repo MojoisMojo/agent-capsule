@@ -1,6 +1,6 @@
 # Terminal recordings
 
-The 30-second loops use native tool calls and selected CLI JSON fields. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Capsule launch recordings](capsule-recordings.json)
+The 30-second loops use native tool calls and selected CLI JSON fields. Save examples use current CLI syntax. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Capsule launch recordings](capsule-recordings.json)
 
 ## 4-Harness emergency relay
 
@@ -64,7 +64,7 @@ Measured on a 1 GiB high-entropy file + 5,000 source files + 256 turns. Warm sta
 **Initial 1 GiB + 5,000-file push**
 
 ```sh
-cap save gate --store "$STORE"
+cap save -t gate -w full --store "$STORE"
 cap push gate --ref gate --store "$STORE" --to "$URL"
 ```
 
@@ -78,7 +78,7 @@ cap push gate --ref gate --store "$STORE" --to "$URL"
 **Repeat save + push without edits**
 
 ```sh
-cap save gate --store "$STORE"
+cap save -t gate -w full --store "$STORE"
 cap push gate --ref gate --store "$STORE" --to "$URL"
 ```
 
@@ -92,7 +92,7 @@ cap push gate --ref gate --store "$STORE" --to "$URL"
 **Edit 1 file and append 2 turns**
 
 ```sh
-cap save gate --store "$STORE"
+cap save -t gate -w full --store "$STORE"
 cap push gate --ref gate --store "$STORE" --to "$URL"
 ```
 

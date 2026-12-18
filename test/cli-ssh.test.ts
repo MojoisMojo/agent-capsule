@@ -43,7 +43,7 @@ function fixture(withSkills=false){
     {type:'message',id:'answer',parentId:'user',timestamp,message:{role:'assistant',content:[{type:'text',text:'The synthetic history is available.'}],timestamp:Date.parse(timestamp),stopReason:'stop',api:'openai-completions',provider:'fixture',model:'fixture',usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}}},
   ].map(row=>JSON.stringify(row)).join('\n')+'\n');
   const run=(args:string[],cwd=local.workspace)=>spawnSync(node,[cli,...args,'--json'],{cwd,env:{...local.env,CAPSULE_SSH_REMOTE_BIN:remote},encoding:'utf8',timeout:20000});
-  const saved=run(['save','source','--harness','pi','--session',session,'--workspace',local.workspace]);
+  const saved=run(['save','-t','source','--harness','pi','--session',session,'--workspace',local.workspace]);
   if(saved.status!==0)throw new Error(saved.stderr);
   const image=JSON.parse(saved.stdout).image,endpoint='ssh://peer'+encodeURI(join(peer.env.CAPSULE_HOME,'store'));
   return {root,local,peer,run,image,endpoint,session,native:(host:typeof local,harness:'pi'|'claude')=>[...nativeSessionFiles(harness,host.env,host.home)]};
@@ -146,7 +146,7 @@ test('unknown bare client names do not publish a Store into the current project'
   const f=fixture();
   for(const name of ['claud','p1'])for(const into of [join(f.root,name+'-new'),f.peer.workspace]){
     const received=f.run(['migrate',f.image,'--to',name,'--into',into]);
-    expect(received.status).toBe(1);expect(received.stderr).toContain('Unknown destination client');
+    expect(received.status).toBe(1);expect(received.stderr).toContain('Unknown destination harness');
     expect(existsSync(join(f.local.workspace,name))).toBe(false);
     expect(f.native(f.local,'pi')).toHaveLength(0);expect(f.native(f.local,'claude')).toHaveLength(0);
   }
@@ -207,7 +207,7 @@ test('move preflights a remote project before capture and keeps ordinary files o
   expect(readFileSync(join(f.peer.workspace,'business.txt'),'utf8')).toBe('peer business file\n');
   expect(readFileSync(join(f.peer.workspace,'.claude/skills/source-review/SKILL.md'),'utf8')).toContain('Synthetic source review');
   writeFileSync(join(f.local.workspace,'business.txt'),'Unrelated change');
-  const retry=run('mv',...args);
+  const retry=run('move',...args);
   expect(retry.restored).toMatchObject({sessionId:first.restored.sessionId,reused:true});
   expect(retry.transferredBytes).toBe(0);
   const legacy=run('migrate','--pick','1','--target','claude','--to',f.endpoint,'--into',f.peer.workspace);
@@ -262,8 +262,53 @@ test('move can send and receive an explicitly named immutable image through SSH'
   const pushed=f.run(['move','--image','source','--host','peer','--to','pi','--into',f.peer.workspace]);
   expect(pushed.status,pushed.stderr).toBe(0);
   expect(JSON.parse(pushed.stdout).image).toBe(f.image);
-  const pulled=f.run(['mv','--image',f.image,'--from',f.endpoint,'--to','claude','--into',f.local.workspace]);
+  const pulled=f.run(['move','--image',f.image,'--from',f.endpoint,'--to','claude','--into',f.local.workspace]);
   expect(pulled.status,pulled.stderr).toBe(0);
   expect(JSON.parse(pulled.stdout).restored).toMatchObject({native:true,workspace:f.local.workspace,harness:'claude'});
   expect(f.native(f.local,'claude')).toHaveLength(1);
+});
+
+test('remote aliases persist across projects, take precedence over SSH Host and reject ambiguous paths',()=>{
+  const f=fixture();
+  mkdirSync(join(f.local.home,'.ssh'));
+  writeFileSync(join(f.local.home,'.ssh','config'),'Host *\n  BatchMode yes\nHost peer local-copy\n');
+  const run=(...args:string[])=>{
+    const result=f.run(args);
+    expect(result.status,result.stderr).toBe(0);
+    return JSON.parse(result.stdout);
+  };
+  const target=join(f.root,'archive');
+  run('remote','add','local-copy','../archive');
+  expect(JSON.parse(f.run(['remote','ls'],f.root).stdout).remotes).toEqual([{name:'local-copy',target}]);
+  expect(run('push','source','local-copy').image).toBe(f.image);
+  expect(new Store(target).readRef('source')).toBe(f.image);
+  expect(run('pull','source','local-copy','--ref','alias-copy').image).toBe(f.image);
+  for(const args of [['remote','add','bad/name','./dir'],['remote','add','bad','bare'],
+    ['remote','add','local-copy','ssh://peer'],['remote','add','bad','ssh://-peer'],
+    ['push','source','typo'],['pull','source','--from','typo'],['pull','source','local-copy','--from','./other']]){
+    expect(f.run(args).status,args.join(' ')).toBe(1);
+  }
+  expect(existsSync(join(f.local.workspace,'typo'))).toBe(false);
+  run('remote','rm','local-copy');
+  expect(run('remote','ls').remotes).toEqual([]);
+  expect(run('push','source','peer').image).toBe(f.image);
+  expect(new Store(join(f.peer.env.CAPSULE_HOME,'store')).readRef('source')).toBe(f.image);
+},15000);
+
+test('pathless SSH uses the receiving cap images library and pulls into an empty store',()=>{
+  const f=fixture();
+  const remote=join(f.root,'remote-library');
+  const env={...f.peer.env,CAPSULE_STORE:remote};
+  writeFileSync(join(f.root,'peer.json'),JSON.stringify(env));
+  const listed=()=>JSON.parse(spawnSync(node,[cli,'images','--json'],{env,encoding:'utf8'}).stdout).images;
+  const push=f.run(['push','source','ssh://peer']);
+  expect(push.status,push.stderr).toBe(0);
+  expect(listed()).toContainEqual(expect.objectContaining({name:'source',image:f.image}));
+  const fresh=join(f.root,'fresh');
+  const pull=f.run(['pull','source','--from','ssh://peer','--store',fresh]);
+  expect(pull.status,pull.stderr).toBe(0);
+  expect(new Store(fresh).readRef('source')).toBe(f.image);
+  expect(f.run(['push','source',f.endpoint,'--ref','specific']).status).toBe(0);
+  expect(listed()).toHaveLength(1);
+  expect(new Store(join(f.peer.env.CAPSULE_HOME,'store')).readRef('specific')).toBe(f.image);
 });

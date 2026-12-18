@@ -118,12 +118,12 @@ export function sessionsText(rows:DiscoveredSession[], options:SessionListOption
     return [String(index+1),id,row.harness,ageText(row.updatedAtMs??row.completedAtMs),displayText(basename(row.workspace)),summary];
   });
   const lines=table([
-    {label:'#',min:2,style:(text,i)=>rows[i].skipped?t.dim(text):t.cmd(text)},
+    {label:'#',min:2,style:(text,i)=>rows[i].skipped?t.dim(text):t.heading(text)},
     {label:'ID',style:t.dim},
-    {label:'CLIENT',style:(text,i)=>rows[i].skipped?t.dim(text):t.client(text)},
+    {label:'HARNESS',style:dimSkipped},
     {label:'UPDATED',style:t.dim},
     {label:'PROJECT',max:16,style:dimSkipped},
-    {label:'SUMMARY',max:view.columns??Infinity,style:(text,i)=>rows[i].skipped?t.warn(text):text},
+    {label:'SUMMARY',max:view.columns??Infinity,style:dimSkipped},
   ],values,view);
   if(options.truncated){
     const total=options.scanLimited?'at least '+options.total:String(options.total);
@@ -132,7 +132,7 @@ export function sessionsText(rows:DiscoveredSession[], options:SessionListOption
   }
   const first=rows.findIndex(row=>!row.skipped)+1;
   if(view.columns && first){
-    lines.push('',...wrap(`Tip: cap save ${first} <name>  or  cap mv ${first} --to <id>`,view.columns).map(t.cmd));
+    lines.push('',...wrap(`Tip: cap save ${first} -t <name>  or  cap mv ${first} <harness>`,view.columns).map(line=>line.replace('Tip:',t.dim('Tip:'))));
   }
   return lines.join('\n');
 }

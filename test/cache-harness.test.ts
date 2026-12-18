@@ -60,15 +60,15 @@ for (const harness of ['pi', 'dsh'] as const) {
           locks: [{path: 'project.lock'}, {path: 'build.mjs'}], outputs: [{path: 'cache/generated.bin'}]},
       }]}));
       const store = join(root, 'store');
-      const save = () => command('save', 'cache-example', '--harness', harness, '--runtime', runtime, '--session', seed.session,
-        '--workspace', seed.workspace, '--resources', seed.resources, '--store', store);
+      const save = () => command('save', '-t', 'cache-example', '--harness', harness, '--runtime', runtime, '--session', seed.session,
+        '--workspace', seed.workspace, '--resources', seed.resources, '-w', 'full', '--store', store);
       const saved = await save();
       const imageStore = new Store(store);
       const image = imageStore.image(saved.image);
       const manifest = imageStore.json<PolicyManifest>(image.policy!);
       expect(manifest.rebuilds[0].outputs[0].bytes).toBe(32 * 1024 * 1024);
       const restoredDirectory = join(root, 'restored');
-      const restored = await command('load', saved.image, '--store', store, '--isolated-state', '--into', restoredDirectory);
+      const restored = await command('load', saved.image, harness, '--store', store, '--isolated-state', '--into', restoredDirectory);
       expect(existsSync(join(restored.workspace, 'cache/generated.bin'))).toBe(false);
       const rebuilt = await rebuildFromRecovery(join(restoredDirectory, 'recovery.json'), {sandbox: true, timeoutMs: 20_000});
       expect(rebuilt.status).toBe('verified');
@@ -80,7 +80,7 @@ for (const harness of ['pi', 'dsh'] as const) {
       writeFileSync(join(seed.workspace, '.agentgo-policy.json'), JSON.stringify({version: 1, rules: [{pattern: 'cache/', action: 'omit'}]}));
       const omitted = await save();
       const omittedDirectory = join(root, 'omitted');
-      const negative = await command('load', omitted.image, '--store', store, '--isolated-state', '--into', omittedDirectory);
+      const negative = await command('load', omitted.image, harness, '--store', store, '--isolated-state', '--into', omittedDirectory);
       expect(existsSync(join(negative.workspace, 'cache/generated.bin'))).toBe(false);
       const failed = await run('continue', join(root, 'negative-next'), join(omittedDirectory, 'recovery.json'));
       expect(failed.toolCalls).toHaveLength(1);

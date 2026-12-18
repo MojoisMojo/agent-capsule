@@ -82,7 +82,7 @@ export function cliContract(cli:string){
       // can mention other commands and flags, such as save -o in load help.
       const labels=help.split('\n').filter(line=>line.startsWith('  -'))
         .map(line=>line.trimStart().split(/ {2,}/,1)[0]).join('\n');
-      entry={flags:new Set(labels.match(/(?:--[a-z][a-z-]+|(?<!\w)-[a-z0-9]\b)/g)??[])};
+      entry={flags:new Set(labels.match(/(?:--[a-z][a-z-]+|(?<!\w)-(?:rn|[a-zA-Z0-9])\b)/g)??[])};
       cache.set(key,entry);
     }
     return entry;
@@ -94,7 +94,7 @@ export function cliContract(cli:string){
     if(cmd!=='--help'){
       const helpArgs=['store','bundle','hub'].includes(cmd)?[cmd,sub]:[cmd];
       const {flags}=commandInfo(helpArgs);
-      const used=example.argv.filter(w=>/^-[a-z-]/.test(w)).map(w=>w.split('=')[0]);
+      const used=example.argv.filter(w=>/^-[a-zA-Z-]/.test(w)).map(w=>w.split('=')[0]);
       for(const flag of used){
         assert(flag==='--help'||flags.has(flag)||(flag==='--output'&&flags.has('-o')),'Flag outside command usage at '+where+': '+flag);
       }

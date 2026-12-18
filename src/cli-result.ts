@@ -18,6 +18,9 @@ interface Result extends Receipt,Partial<Transfer> {
   name?:string;
   ref?:string;
   archive?:string;
+  savedPath?:string;
+  sessionCount?:number;
+  renamedFrom?:string;
   bundle?:Transfer;
   statCache?:StatCacheStats;
   report?:{skippedExternalSymlinks?:string[]};
@@ -49,6 +52,7 @@ function workspaceSummary(receipt:Receipt,context:Context){
   if(receipt.reused||receipt.workspaceScope==='unchanged')return 'unchanged';
   if(receipt.workspaceScope==='history-only')return 'existing project files preserved';
   if(context.attach)return 'attached to existing project';
+  if(context.image?.gitState && !context.isolated)return 'Git delta restored';
   if(context.isolated)return 'isolated restore';
   if(receipt.workspaceScope==='workspace'||context.into)return 'new project';
   return 'reused existing project';
@@ -81,7 +85,11 @@ export function resultText(command:string,result:Result,context:Context){
     const name=result.name??result.ref??result.image;
     const action=command==='save'?'Saved':command==='import'?'Imported':command==='export'?'Exported':'Packed';
     heading('✓ '+action+' '+name+(name===result.image?'':' · '+result.image.slice(0,12)));
+    if(result.sessionCount)detail('Sessions',String(result.sessionCount));
+    if(result.savedPath)detail('Saved at',result.savedPath);
+    if(result.renamedFrom)detail('Renamed',result.renamedFrom+' already exists, imported as '+name);
     if(image)detail('Scope',(image.workspaceMode??'full')+' · '+client(image.harness));
+    if(image?.gitState?.base)detail('Git base',image.gitState.base);
     const stats=result.statCache;
     if(stats)detail('Files',(stats.hits+stats.misses)+' · '+byteSize(stats.sourceLogicalBytes)+' before deduplication');
     if(result.archive){
@@ -111,6 +119,6 @@ export function resultText(command:string,result:Result,context:Context){
   }
   lines.splice(1,0,...pairs(details,context.columns??Infinity,t.dim));
   // A redacted or flattened path is no longer a valid command to paste.
-  if(next)lines.push(displayText(next)===next?t.cmd('→ '+next):'  Resume instructions hidden because they contain sensitive or control characters.');
+  if(next)lines.push(displayText(next)===next?t.status('→ '+next):'  Resume instructions hidden because they contain sensitive or control characters.');
   return lines.join('\n');
 }

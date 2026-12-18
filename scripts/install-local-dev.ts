@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,lstatSync,mkdirSync,readFileSync,readlinkSync,realpathSync,renameSync,rmSync,symlinkSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
+import manifest from '../package.json' with {type:'json'};
 import {capsuleHome} from '../src/cli-paths.ts';
 import {hostLocation} from '../src/host-locations.ts';
 
@@ -29,7 +30,7 @@ async function install(){
   const digests=Object.fromEntries(entries.map(file=>[file,createHash('sha256').update(readFileSync(join(root,'lib',file))).digest('hex')]));
   const prefix=command('npm',['prefix','-g']);
   const global=join(prefix,'lib','node_modules',name);
-  const binaries=Object.keys(JSON.parse(readFileSync(join(root,'package.json'),'utf8')).bin);
+  const binaries=Object.keys(manifest.bin);
   const previous=existsSync(join(global,'package.json')) ? JSON.parse(readFileSync(join(global,'package.json'),'utf8')) : undefined;
   if(lstatSync(global,{throwIfNoEntry:false}) && previous?.name!==name)throw new Error('Unrecognized global package at '+global);
   const binDir=join(prefix,'bin');
@@ -79,7 +80,8 @@ async function install(){
   }finally{rmSync(staged,{force:true});}
   if(backup)console.log('Previous global package directory '+backup);
   const hosts=setupCapsule({dshDesktop:true,pi:true,skills:true,antigravity:hostLocation('antigravity').detected,developmentCheckout:true});
-  if(!command(hosts.command,['--help']).includes('Snapshot a live session'))throw new Error('Installed skill launcher did not start Capsule');
+  const {version}=JSON.parse(command(hosts.command,['--version','--json']));
+  if(version!==manifest.version)throw new Error('Installed skill launcher expected Capsule '+manifest.version+', got '+version+'. Run bun run build and retry.');
   console.log('Capsule checkout '+revision+'\nGlobal CLI '+join(prefix,'bin','cap')+'\nSkill launcher '+hosts.command);
   console.log('Codex and Claude skills ready.');
   if(hosts.antigravity.status!=='skipped')console.log('Antigravity /cap skill '+hosts.antigravity.status+'. Open a new chat, or run /skills reload in the CLI.');
@@ -105,7 +107,6 @@ if(import.meta.main){
   try{
     // The last installed checkout may predate a dependency added by git pull.
     // Resolve that before switching any launchers, including on a fresh clone.
-    const manifest=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
     const ready=Object.entries(manifest.dependencies).every(([dependency,version])=>{
       const path=join(root,'node_modules',dependency,'package.json');
       return existsSync(path) && JSON.parse(readFileSync(path,'utf8')).version===version;

@@ -18,9 +18,13 @@ test('every README command parses and each flag belongs to that subcommand',()=>
   }
   for(const command of examples(offline))verify(command);
   const trial=(argv:string[])=>verify({line:1,argv,fenced:true});
+  trial(['save','1','-t','deadbeef']);
+  trial(['save','--tag','20261217']);
   expect(()=>trial(['commit','--ref','ready'])).toThrow('Flag outside command usage');
   expect(()=>trial(['save','--attach','paper'])).toThrow('Flag outside command usage');
   expect(()=>trial(['load','-o','unrelated.capsule'])).toThrow('Flag outside command usage');
+  expect(()=>trial(['load','-rn','2'])).toThrow('Flag outside command usage');
+  expect(()=>trial(['load','-I','notes'])).toThrow('Flag outside command usage');
   expect(()=>trial(['load','--expected'])).toThrow('CLI parser rejected');
   expect(examples('Inline `env LANG=C agent-go inspect checkpoint` and `bun link agent-go`.').map(example => example.argv))
     .toEqual([['inspect', 'checkpoint']]);

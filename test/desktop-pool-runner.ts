@@ -34,6 +34,7 @@ for (const [language,page] of [['en-US','README.md'],['zh-CN','README.zh-CN.md']
 const old='session-11111111-2222-4333-8444-555555555555';
 const logs=join(home,'.codex/sessions/2026/11/26');
 mkdirSync(project,{recursive:true});mkdirSync(logs,{recursive:true});
+writeFileSync(join(project,'package.json'),'{}');
 writeFileSync(join(project,'paper.tex'),'Original manuscript.\n');
 const rows=[codexRecord('session_meta',{id:codexId('desktop'),cwd:project,timestamp:new Date().toISOString(),originator:'Codex Desktop',source:'vscode',cli_version:'0.166.0-alpha.6',model_provider:'custom'}),
   codexRecord('turn_context',{cwd:project,model:'gpt-6-astra'}),
@@ -162,10 +163,10 @@ try{
     // Saving before the first reply must preserve the pending model without
     // manufacturing a request or calling the provider.
     const early=new Store(join(home,'before-resume'));
-    const saved=await ctx.commands.execute(agent.agent,'/cap save draft --workspace-mode none --store '+JSON.stringify(early.root),[],new AbortController().signal);
+    const saved=await ctx.commands.execute(agent.agent,'/cap save -t draft --workspace-mode none --store '+JSON.stringify(early.root),[],new AbortController().signal);
     assert.equal(saved.result.kind,'success',JSON.stringify(saved.result));
     assert.deepEqual(early.json(early.image(early.resolve('draft')).view.model),{provider,model});
-    const disk=await cli('save','before-resume','--session',reg.session,'--harness','dsh','--workspace-mode','none','--store',early.root);
+    const disk=await cli('save','-t','before-resume','--session',reg.session,'--harness','dsh','--workspace-mode','none','--store',early.root);
     assert.deepEqual(early.json(early.image(disk.image).view.model),{provider,model});
     assert.equal(requests.length,0);
     const llm=await source('packages/llm/llm/src/index.ts');
@@ -235,7 +236,7 @@ try{
   assert(!scoped.includes('Revise the external abstract'),scoped);
   const all=await chat('/cap sessions -a --grep "Revise the external abstract" --harness codex');
   assert(all.includes('Revise the external abstract'),all);
-  const numberOne=await chat('/cap save 1 review --workspace-mode none');
+  const numberOne=await chat('/cap save 1 -t review --workspace-mode none');
   assert(numberOne.includes('Saved image review'),numberOne);
   assert.match(await chat('/cap images'),/review/);
   const archived=join(root,'review.capsule');

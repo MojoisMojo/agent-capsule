@@ -1,6 +1,6 @@
 ---
 name: capsule
-description: Save this Claude Code conversation, move sessions between Claude Code and DSH/Pi/Codex, attach a .capsule file, or distill selected turns to share. 支持“保存当前对话”“保存到桌面”“转去 DSH”“接过 DSH/Codex 对话”“挂载胶囊”。
+description: Save this Claude Code conversation, package multiple sessions, move sessions between Claude Code and DSH/Pi/Codex, sync images across machines via SSH/remotes, attach a .capsule file, or distill selected turns to share. 支持“保存当前对话”“保存到桌面”“打包多个会话”“推到远程机器”“转去 DSH”“接过 DSH/Codex 对话”“挂载胶囊”。
 ---
 
 # Capsule
@@ -12,20 +12,26 @@ Run the matching `~/.capsule/bin/cap` command directly in the current project wi
 ## Rules
 
 1. **Run directly**: Execute the matching `~/.capsule/bin/cap` command as one literal shell command. Do not run `pwd`, `ls`, `mkdir`, `--help`, subshells `$(...)`, or custom shell variables in the same turn as a self-capture.
-2. **Active turn boundary**: `--allow-active-caller-turn` captures up through the last completed turn (excluding this request). Pass `--caller-id "${CLAUDE_SESSION_ID}"`; if empty, Capsule falls back to `CLAUDE_CODE_SESSION_ID` or `CLAUDE_SESSION_ID` from the shell environment. If this turn already edited files, finish the turn first and ask on the next turn.
-3. **Workspace scope (`--workspace-mode`)**:
-   - `full` (default): conversation + filtered project files + Git. Use for full project handoff or backup.
-   - `skeleton`: conversation + project instructions and skills (add `--include <path>` for specific files). Use for sharing reusable workflows.
-   - `none`: conversation and skills only, no project files or Git. Use when the user only wants the chat or is in a large unrelated directory.
-4. **Naming & errors**: Replace `my-work` with a short literal topic slug when the user did not supply a name. If `-o` fails because the file already exists, retry with a new literal filename (e.g. `my-work-2.capsule`). On any non-zero exit, report the exact error reason from `~/.capsule/bin/cap`—never paraphrase it as “身份校验失败” / auth failure, and never tell the user to blindly retry the same failing command.
+2. **Current vs new session (`save` / `move`)**: If this conversation already has completed business turns, default to saving or moving the current session up through the last completed turn (`--allow-active-caller-turn`; pass `--caller-id "${CLAUDE_SESSION_ID}"`, or Capsule falls back to `CLAUDE_CODE_SESSION_ID` / `CLAUDE_SESSION_ID`) unless the user specifies an earlier session. If this is a **new or empty session** (no prior completed business turns, or only earlier `/cap` messages) — or if `--allow-active-caller-turn` fails with `CALLER_NO_HISTORY` — **do NOT self-capture this empty chat and NEVER ask the user to retry `save` on the next turn**. Instead, run `~/.capsule/bin/cap sessions --json` (falling back to `~/.capsule/bin/cap sessions -a --json` if empty), show the candidate sessions, and **ask the user**: (1) which earlier session(s) to save, and (2) which workspace scope (`git`, `used`, `skills`, `none`, or `full`) and destination (local library vs `.capsule` file) they want. If the current turn already edited files, finish the turn first and ask on the next turn.
+3. **Workspace scope (`-w` / `--workspace-mode`)**: When saving an earlier session or when scope is ambiguous, ask or confirm the mode:
+   - `git` (default inside Git repos): conversation + unpushed commits, staged/unstaged diffs, and filtered untracked files (no personal Git config).
+   - `used` (default outside Git): conversation + project instructions/skills + workspace files read or edited in the selected session(s).
+   - `skills` (alias `skeleton`): conversation + project instructions and skills. Use for sharing reusable workflows.
+   - `none`: conversation only, no project files or Git. Use when the user only wants the chat or is in a large unrelated directory.
+   - `full`: conversation + filtered project files + full offline `.git` history for complete backup or machine migration.
+   - File filters: repeat `-I <path>` (`--include`) to add specific files/directories and `-X <path>` (`--exclude`) to omit paths from the selected scope.
+4. **Naming, library shortcuts & errors**. The only positional argument to `save` selects sessions. Name the image with `-t <name>` or `--tag <name>` (`--ref` is an alias). Use the requested name exactly. For example, “save as shipped” means `-t shipped`. If no name was requested, omit the tag to let Capsule name the image from the project and time, even with `-o <file.capsule>`. `export` defaults to `./<name>.capsule`. `import` adds a suffix on collision (`-2`, `-3`, or pass `-f` to overwrite). `cap rm <name>` deletes a local image name. Use a short literal topic slug for unnamed output files. If `-o` fails because the file already exists, retry with `-f` or a new literal filename (e.g. `my-work-2.capsule`). On any non-zero exit, report the exact error reason from `~/.capsule/bin/cap`—never paraphrase it as “身份校验失败” / auth failure, and never tell the user to blindly retry the same failing command.
 5. **Bootstrap if missing**: If `~/.capsule/bin/cap` is not installed yet (for example, when this Skill was installed directly from GitHub or a plugin catalog), check whether `cap` is on `PATH`; if neither exists, install Capsule with `npm install -g agent-capsule --no-fund --no-audit` followed by `cap setup --json` (see `INSTALL.md` for `EACCES` or `npmmirror` fallbacks), then run the matching `~/.capsule/bin/cap` command. Do not run install commands in the same turn as a self-capture.
 
 ## Quick reference
 
 | Intent | Command |
 | --- | --- |
-| Save to local library | `~/.capsule/bin/cap save <name> --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" --json` |
-| Save & export `.capsule` to Desktop | `~/.capsule/bin/cap save <name> --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" -o "$HOME/Desktop/<name>.capsule" --json` |
+| Save to local library | `~/.capsule/bin/cap save -t <name> --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" --json` |
+| Save & export `.capsule` to Desktop | `~/.capsule/bin/cap save -t <name> --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" -o "$HOME/Desktop/<name>.capsule" --json` |
+| Save multiple sessions (by indices or recent) | `~/.capsule/bin/cap save 1,3,5 -t <name> --json`, `~/.capsule/bin/cap save -n 3 -t <name> --json`, or `~/.capsule/bin/cap save -rn 3 -t <name> -w used --json` |
+| Remove a local image | `~/.capsule/bin/cap rm <name> --json` |
+| Manage remotes & sync across machines | `~/.capsule/bin/cap remote add <alias> ssh://<host> --json`, `~/.capsule/bin/cap remote ls --json`, `~/.capsule/bin/cap push <name> <target> --json`, `~/.capsule/bin/cap pull <name> <target> --json` |
 | Move this chat to DSH / Pi / Codex | `~/.capsule/bin/cap move --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" --to <dsh\|pi\|codex> --json` |
 | List sessions in this project | `~/.capsule/bin/cap sessions --json` (add `--harness <id>`, or `-a` for all projects) |
 | Bring another app's session into Claude Code | `~/.capsule/bin/cap move <SESSION_ID> --workspace "<PROJECT>" --to claude --json` |
@@ -40,16 +46,35 @@ Run the matching `~/.capsule/bin/cap` command directly in the current project wi
 Save to the local Capsule image library (`cap images`):
 
 ```sh
-~/.capsule/bin/cap save my-work --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" --json
+~/.capsule/bin/cap save -t my-work --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" --json
 ```
 
 Save and export a `.capsule` file to Desktop:
 
 ```sh
-~/.capsule/bin/cap save my-work --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" -o "$HOME/Desktop/my-work.capsule" --json
+~/.capsule/bin/cap save -t my-work --harness claude --allow-active-caller-turn --caller-id "${CLAUDE_SESSION_ID}" -o "$HOME/Desktop/my-work.capsule" --json
 ```
 
-Add `--workspace-mode skeleton` or `--workspace-mode none` when appropriate. Return the saved image name (`ref`) or the exported `archive` path.
+Add `-w git`, `-w used`, `-w skills`, `-w none`, or `-w full` (and `-I <path>` / `-X <path>` to refine files) when appropriate. Return the saved image name (`ref`) or the exported `archive` path.
+
+### Save multiple sessions or sync across machines
+
+Package several sessions from the last list (`1,3,5` or `-n 3`) or the most recent completed sessions (`-rn 3`) with a deduplicated workspace:
+
+```sh
+~/.capsule/bin/cap save 1,3,5 -t my-batch --json
+~/.capsule/bin/cap save -rn 3 -t my-batch -w used -I notes.md -X drafts --json
+```
+
+Restore a multi-session collection with `cap load <name|file.capsule> <harness>` (pass `--pick 1,3` to restore only selected members). Manage global remotes (`config.json`) or push/pull directly by alias, SSH host, or pathless `ssh://<host>` (uses the remote user's default `cap images` store):
+
+```sh
+~/.capsule/bin/cap remote add <alias> ssh://<host> --json
+~/.capsule/bin/cap remote ls --json
+~/.capsule/bin/cap remote rm <alias> --json
+~/.capsule/bin/cap push <name> <target> --json
+~/.capsule/bin/cap pull <name> <target> --json
+```
 
 ### Move this chat to another app
 

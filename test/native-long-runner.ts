@@ -180,7 +180,7 @@ try{
   if(job.stage==='seed'){
     await seed();
     assert.equal(counts().completedTurns,job.rounds+1);
-    await command('save long');
+    await command('save -t long');
   }
   const sourceRef=job.ref??'long';
   const destination=join(root,'loaded');
@@ -190,7 +190,7 @@ try{
   const immediateRequests=modelRequests;
   const targetRequestHeaderReady=harness!=='dsh'||!!rt.agent.session.requestHeader();
   assert(targetRequestHeaderReady,'Native DSH load must establish a target request header without inference');
-  await command('save recaptured');
+  await command('save -t recaptured');
   assert.equal(modelRequests,immediateRequests);
   let strictScannerPassed:boolean|undefined;
   if(harness==='dsh'){

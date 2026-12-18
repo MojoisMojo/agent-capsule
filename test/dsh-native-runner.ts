@@ -135,7 +135,7 @@ try {
   const deepPreflight = await command('/go plan --estimate-cas');
   assert(deepPreflight.text.includes('sanitized-cdc-scan'));
   assert.equal(existsSync(store),false);
-  await command('/go save warm');
+  await command('/go save -t warm');
   const destination = join(root, 'restored');
   await command(`/go load warm ${JSON.stringify(destination)}`);
   const receipt = JSON.parse(readFileSync(join(destination, 'agent-go-session.json'), 'utf8'));
@@ -169,7 +169,7 @@ try {
   assert(claudeCommand.includes(claudeRecovery.sessionId));
 
   agent.inbox.append('next-turn', llm.createUserMessage({ content: [{ type: 'text', text: 'Pending' }], source: { kind: 'user' } }));
-  await command('/go save blocked', 'error');
+  await command('/go save -t blocked', 'error');
   agent.inbox.clear();
   const sourceRequest = adapter.requests.length;
   await prompt(agent, 'Continue the task.');

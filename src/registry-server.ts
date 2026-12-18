@@ -66,7 +66,7 @@ export function serveRegistry(store: Store, options: RegistryServeOptions = {}) 
         if (head === root) { published = true; break; }
         visitedImages.add(head);
         store.verifiedPath(head);
-        head = store.image(head).parent ?? null;
+        head = store.collection(head)?null:store.image(head).parent ?? null;
       }
       if (published) break;
     }

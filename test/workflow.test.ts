@@ -321,3 +321,45 @@ test('cancelling activation preserves concurrent edits and retains the original 
   expect(readFileSync(join(sidecar,'backups','AGENTS.md'),'utf8')).toBe('Original conventions');
   expect(existsSync(join(f.student,'.agent-go-attach.lock'))).toBe(false);
 });
+
+test('DSH v4 restore rebinds only current delivery and feedback ownership and admits the new session',async()=>{
+  const f=fixture(),runtime=process.env.AGENT_GO_DSH_RUNTIME!;
+  const {SessionLogScanner}=await import(pathToFileURL(join(runtime,'packages/session/session-persistence-jsonl/src/format.ts')).href);
+  const {Session}=await import(pathToFileURL(join(runtime,'packages/core/session/src/index.ts')).href);
+  for(const seeded of [false,true]){
+    const id='source-session',parent='parent-session';
+    const messages:RecordValue[]=[{role:'user',content:'Review.'},{role:'assistant',content:[{type:'text',text:'Ready.'}]}];
+    const rows=[...convertSessionRows({},messages,{},'dsh',f.workspace,id,[])];
+    const add=(type:string,data:RecordValue)=>rows.push({type,seq:rows.length-1,time:0,data});
+    const delivery=(sessionId:string,sessionFormatVersion:number)=>add('session-log-deepseek/delivery-accepted',
+      {sessionId,sessionFormatVersion,throughSeq:0});
+    const feedback=(sessionId:string)=>{
+      add('feedback/message-put',{sessionId,item:{messageId:'m',rating:'positive',note:id,version:'v',createdAt:1,updatedAt:1}});
+      add('feedback/message-delete',{sessionId,messageId:'m'});
+    };
+    if(seeded){
+      Object.assign(rows[0],{isSeeded:true,parentSession:parent});
+      delivery(parent,4);feedback(parent);
+      add('session/end-seed',{inherited:true});
+    }
+    delivery(id,3);
+    delivery(id,4);feedback(id);
+    const {image}=saveCaptureRecords(f.store,{native:rows,messages,harness:'dsh',harnessVersion:'fixture',header:{},model:{},notes:[]},f.options);
+    for(const freshSession of [true,false]){
+      const target=load(f.store,image,join(f.root,'replay-'+seeded+'-'+freshSession),'dsh',{freshSession});
+      const bytes=readFileSync(target.session),end=bytes.indexOf(10)+1;
+      const {type,...header}=JSON.parse(bytes.subarray(0,end).toString());
+      expect(header.id===id).toBe(!freshSession);
+      expect(header.parentSession).toBe(seeded?parent:undefined);
+      const scanner=new SessionLogScanner(bytes.subarray(0,end),'strict');
+      scanner.write(bytes.subarray(end));
+      const scanned=scanner.finish();
+      const session=Session.create(header.id,scanned.events,header,scanned.inheritedEventCount);
+      const owned=session.snapshotEvents().filter((event:any)=>event.data.sessionId);
+      expect(owned.map((event:any)=>event.data.sessionId)).toEqual([
+        ...(seeded?[parent,parent,parent]:[]),id,header.id,header.id,header.id,
+      ]);
+      expect(owned.at(-2).data.item.note).toBe(id);
+    }
+  }
+});

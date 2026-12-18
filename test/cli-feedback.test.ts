@@ -8,7 +8,9 @@ import {Store} from '../src/store.ts';
 import {displayText} from '../src/cli-confirm.ts';
 import {progressLine} from '../src/cli-progress.ts';
 import {resultText} from '../src/cli-result.ts';
-import {callerError,errorText} from '../src/cli-error.ts';
+import {callerError,errorText,setupError} from '../src/cli-error.ts';
+import {doctorText} from '../src/cli-render.ts';
+import type {doctor} from '../src/doctor.ts';
 import {progressChannel,type ProgressEvent} from '../src/progress.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
 
@@ -70,12 +72,12 @@ const prompt='this session?';
 test('a selected session and scope are visible before Enter publishes the image',()=>{
   const f=fixture();
   expect(f.tty(['sessions']).text).toContain('Review the evidence');
-  const run=f.tty(['save','1','demo'],[[prompt,'\r']]);
+  const run=f.tty(['save','1','-t','demo'],[[prompt,'\r']]);
   expect(run.status,run.text).toBe(0);
   expect(run.text).toContain('Capture preview');
   expect(run.text).toContain('Selected  Codex');
   expect(run.text).toContain('Review the evidence');
-  expect(run.text).toContain('Scope     full');
+  expect(run.text).toContain('Scope     used');
   expect(run.text).toContain('Image     demo');
   expect(run.text).toContain('✓ Saved demo');
   expect(run.text).toContain('→ cap load demo');
@@ -90,8 +92,9 @@ test('interactive usage errors give one relevant hint and runtime failures keep 
     [['save','-v'],'Unknown option -v for cap save','cap save --help'],
     [['images','--to','pi'],'Unknown option --to for cap images','cap images --help'],
     [['save','--bad-option'],'--bad-option','cap save --help'],
-    [['save'],'Usage: cap save','cap save --help'],
-    [['save','1','demo'],'Run cap sessions or cap recent','Run cap sessions'],
+    [['-y','save','--bad-option'],'--bad-option','cap save --help'],
+    [['sav','-v'],'Unknown command sav','Did you mean "cap save"?'],
+    [['save','1','-t','demo'],'Run cap sessions or cap recent','Run cap sessions'],
   ] as const){
     const run=f.tty([...args]);
     expect(run.status,run.text).toBe(1);
@@ -111,7 +114,7 @@ test('interactive usage errors give one relevant hint and runtime failures keep 
 test('negative, unrecognized, interrupt and EOF responses never publish or export',()=>{
   const f=fixture(),archive=join(f.root,'demo.capsule');
   for(const answer of ['no\r','maybe\r','oops\r','\x1b[C\r','\x03','\x04']){
-    const run=f.tty(['save','demo','--workspace-mode','skeleton','--include','notes','-o',archive],[[prompt,answer]]);
+    const run=f.tty(['save','-t','demo','--workspace-mode','skeleton','--include','notes','-o',archive],[[prompt,answer]]);
     expect(run.status,run.text).toBe(130);
     expect(run.text).not.toContain('Usage: cap <command>');
     expect(run.text).toContain('Scope     skeleton');
@@ -127,7 +130,7 @@ test('pasted confirmation requires a complete affirmative response on both runti
   for(const runtime of [node,process.execPath]){
     for(const [name,input,accepted] of [['partial','ye',false],['longer','yesterday',false],['complete','YES',true]] as const){
       const ref=name+(runtime===node?'-node':'-bun');
-      const run=f.tty(['save',ref],[[prompt,input+'\r']],{},runtime);
+      const run=f.tty(['save','-t',ref],[[prompt,input+'\r']],{},runtime);
       expect(run.status,run.text).toBe(accepted?0:130);
       expect(!!f.store.readRef(ref)).toBe(accepted);
     }
@@ -148,7 +151,7 @@ test('move confirms the actual receiving scope and cancels before restore',()=>{
 });
 
 test('the picked session must still match after the confirmation delay',()=>{
-  const f=fixture(),run=f.tty(['save','demo','--pick'],[['Select a session','1\r'],[prompt,'y\r',f.file]]);
+  const f=fixture(),run=f.tty(['save','-t','demo','--pick'],[['Select a session','1\r'],[prompt,'y\r',f.file]]);
   expect(run.status,run.text).toBe(1);
   expect(run.text).toContain('Session changed');
   expect(run.text).toContain('run cap sessions');
@@ -168,14 +171,14 @@ test('the picker accepts arrows, row numbers and ID prefixes without shifting di
   add('aaaaaaaa-63a7-418e-9262-a4b9ef1cecc9','2025-01-02','Blocked',true);
   for(const runtime of [node,process.execPath]){
     for(const answer of ['\x1b[B\r','3\r','1edcb8\r']){
-      const run=f.tty(['save','pick','--pick'],[['Select a session',answer],[prompt,'n']],{},runtime);
+      const run=f.tty(['save','-t','pick','--pick'],[['Select a session',answer],[prompt,'n']],{},runtime);
       expect(run.status,run.text).toBe(130);
       expect(run.text).toContain('skipped');
       expect(run.text.split('Capture preview').at(-1)).toContain('Review the evidence');
     }
   }
   for(const answer of ['\x03','\x04']){
-    const run=f.tty(['save','pick','--pick'],[['Select a session',answer]]);
+    const run=f.tty(['save','-t','pick','--pick'],[['Select a session',answer]]);
     expect(run.status,run.text).toBe(130);
     expect(run.text).not.toContain(prompt);
   }
@@ -184,8 +187,8 @@ test('the picker accepts arrows, row numbers and ID prefixes without shifting di
 
 test('plain terminals still ask for selection and consent without cursor controls',()=>{
   const f=fixture();
-  for(const [key,value] of [['TERM','dumb'],['NO_COLOR','1']]){
-    const run=f.tty(['save','plain','--pick'],[['ID prefix:','1\r'],['[Y/n]','n\r']],{[key]:value});
+  for(const [key,value] of [['TERM','dumb']]){
+    const run=f.tty(['save','-t','plain','--pick'],[['ID prefix:','1\r'],['[Y/n]','n\r']],{[key]:value});
     expect(run.status,run.text).toBe(130);
     expect(run.raw).not.toContain('\x1b');
     expect(run.text).toContain('Review the evidence');
@@ -212,7 +215,7 @@ test('SSH preflight chooses the scope before asking, without copying a cancelled
 test('explicit consent, CI and JSON never wait for confirmation',()=>{
   const f=fixture();
   for(const flag of ['-y','--yes','--json','CI']){
-    const run=f.tty(['save','demo',...flag==='CI'?[]:[flag]],[],flag==='CI'?{CI:'true'}:{});
+    const run=f.tty(['save','-t','demo',...flag==='CI'?[]:[flag]],[],flag==='CI'?{CI:'true'}:{});
     expect(run.status,run.text).toBe(0);
     expect(run.text).not.toContain(prompt);
     if(flag==='--json')expect(JSON.parse(run.raw).image).toBe(f.store.readRef('demo'));
@@ -232,8 +235,8 @@ test('discovery, picker and confirmation keep joined emoji intact even at the ex
   expect(JSON.parse(f.tty(['sessions','--json']).raw).sessions[0].firstMessage).toBe(prefix);
   expect(f.tty(['sessions']).text).toContain(title);
   for(const plain of [false,true]){
-    const actions=plain?[['ID prefix:','1\r'],['[Y/n]','n\r']]:[['Select a session','界面\r'],[prompt,'n']];
-    const run=f.tty(['save','demo','--pick'],actions,{NO_COLOR:plain?'1':''});
+    const actions=[['Select a session','界面\r'],[prompt,'n']];
+    const run=f.tty(['save','-t','demo','--pick'],actions,{NO_COLOR:plain?'1':''});
     expect(run.status,run.text).toBe(130);
     const [picker,preview]=run.text.split('Selected  Codex');
     expect(picker).toContain(title);
@@ -243,7 +246,7 @@ test('discovery, picker and confirmation keep joined emoji intact even at the ex
 
 test('archive bars use completed objects and actual byte totals, while workspace scans have no percentage',async()=>{
   const f=fixture(),archive=join(f.root,'test.capsule');
-  const saved=f.tty(['save','source','-y']);
+  const saved=f.tty(['save','-t','source','-y']);
   expect(saved.status,saved.text).toBe(0);
   const events:ProgressEvent[]=[];
   const observe=(event:unknown)=>{if(event)events.push(event as ProgressEvent);};
@@ -286,12 +289,15 @@ test('slow session scans clear feedback before listing and keep machine output c
   }
   const json=f.tty(['sessions','--json'],[],slow);
   expect(JSON.parse(json.raw).sessions[0].status).toBe('ready');
-  for(const [key,value] of [['TERM','dumb'],['CI','true'],['NO_COLOR','1']]){
+  for(const [key,value] of [['TERM','dumb'],['CI','true']]){
     const plain=f.tty(['sessions'],[],{...slow,[key]:value});
     expect(plain.status,plain.text).toBe(0);
     expect(plain.raw).not.toContain('\x1b');
     expect(plain.text).not.toContain('Scanning sessions');
   }
+  const neutral=f.tty(['sessions'],[],{...slow,NO_COLOR:'1'});
+  expect(neutral.text).toContain('Scanning sessions');
+  expect(neutral.raw).not.toMatch(/\x1b\[\d+m/);
   const failed=f.tty(['sessions'],[],{...slow,CAPSULE_HOME:f.file});
   expect(failed.status).toBe(1);
   expect(failed.text).toContain('Scanning sessions');
@@ -304,7 +310,7 @@ test('a slow index wait clears the progress line before results and stays silent
   const f=fixture(),binary=join(f.root,'slow-index');
   writeFileSync(binary,'#!'+Bun.which('sh')+'\nsleep 0.6\nexit 1\n',{mode:0o755});
   const slow={CAPSULE_CODEX_BIN:binary};
-  const saved=f.tty(['save','source','-y']);
+  const saved=f.tty(['save','-t','source','-y']);
   expect(saved.status,saved.text).toBe(0);
   const args=['load','source','--to','codex'];
   const run=f.tty(args,[],slow);
@@ -371,7 +377,7 @@ test('indexed Codex sessions show one sidebar hint next to a usable resume comma
 test('a failed export reports the completed save without replacing the archive',()=>{
   const f=fixture(),archive=join(f.root,'demo.capsule');
   writeFileSync(archive,'original archive');
-  const run=f.tty(['save','demo','-o',archive,'-y']);
+  const run=f.tty(['save','-t','demo','-o',archive,'-y']);
   expect(run.status,run.text).toBe(1);
   expect(run.text).toContain('✓ Saved demo · '+f.store.readRef('demo')!.slice(0,12));
   expect(run.text).toContain('Archive already exists');
@@ -425,7 +431,7 @@ test('diagnostics, transfer and maintenance summarize the actual receipt in a te
   };
   check(['plan'],'--estimate-cas');
   check(['plan','--estimate-cas','--large-file-bytes','1'],'Extra storage');
-  check(['save','demo','-o',archive,'-y'],'Saved demo');
+  check(['save','-t','demo','-o',archive,'-y'],'Saved demo');
   check(['images'],'demo');
   check(['doctor'],'not tested');
   check(['inspect',archive],'History');
@@ -454,7 +460,7 @@ test('diagnostics, transfer and maintenance summarize the actual receipt in a te
 test('blocked audits keep their exit status without displaying the matching content',()=>{
   const f=fixture(),terms=join(f.root,'terms'),archive=join(f.root,'demo.capsule');
   writeFileSync(terms,'Review the evidence');
-  expect(f.tty(['save','demo','-o',archive,'-y']).status).toBe(0);
+  expect(f.tty(['save','-t','demo','-o',archive,'-y']).status).toBe(0);
   for(const source of ['demo',archive]){
     const args=['audit-share',source,'--deny-terms',terms];
     const run=f.tty(args);
@@ -466,4 +472,69 @@ test('blocked audits keep their exit status without displaying the matching cont
     expect(json.status).toBe(1);
     expect(JSON.parse(json.raw).passed).toBe(false);
   }
+});
+
+test('NO_COLOR retains the Clack picker, scoped preview and confirmation',()=>{
+  const f=fixture();
+  const run=f.tty(['save','-t','demo','-i'],[
+    ['Select sessions','\t\r'],['Workspace mode','\r'],['Workspace paths','\r'],[prompt,'\t \x1b[D\r'],
+  ],{NO_COLOR:'1'});
+  expect(run.status,run.text).toBe(0);
+  expect(run.text).toContain('Estimate');
+  expect(run.text).toContain('redacted');
+  expect(run.raw).not.toMatch(/\x1b\[(?:3|4)\d+m/);
+  expect(f.store.readRef('demo')).toBeTruthy();
+},12000);
+
+test('interactive multi-select stores one collection and loads only the checked member',()=>{
+  const f=fixture();
+  const second=readFileSync(f.file,'utf8').replace(/1edcb87b-[0-9a-f-]+/g,'accedaaa-63a7-418e-9262-a4b9ef1cecc9')
+    .replaceAll('Review the evidence','Review the draft');
+  writeFileSync(join(dirname(f.file),'rollout-second.jsonl'),second);
+  const pick=f.tty(['save','-t','set','-i'],[
+    ['Select sessions','\t\x1b[B \r'],['Workspace mode','\r'],['Workspace paths','\r'],['Save these sessions?','\r'],
+  ]);
+  expect(pick.status,pick.text).toBe(0);
+  const collection=f.store.collection(f.store.resolve('set'))!;
+  expect(collection.members).toHaveLength(2);
+  expect(f.tty(['inspect','set']).text).toContain('2 sessions');
+  expect(f.tty(['images']).text).toContain('2 sessions');
+  const load=f.tty(['load','set','pi','-i','-d',join(f.root,'copy')],[['Select sessions to restore','\x1b[B \r']]);
+  expect(load.status,load.text).toBe(0);
+  expect(load.text).toContain('1/1');
+  expect(load.text).toContain(collection.members[1].title);
+  expect(load.text).not.toContain('2/2');
+},20000);
+
+test('setupError, errorText and doctorText give actionable recovery steps for install errors',()=>{
+  for(const [detail,code,action] of [
+    ['Capsule setup found an independently edited file: ~/.claude/commands/cap.md','SETUP_FILE_CONFLICT','Back up or remove'],
+    ['Setup directory is a symlink or file: ~/.codex/skills','SETUP_DIR_INVALID','real directory'],
+    ['SQLITE_BUSY: database is locked','SETUP_DB_LOCKED','cap setup'],
+    ['EACCES: permission denied, mkdir \'/usr/local/lib/node_modules\'','PERMISSION_DENIED','NPM_CONFIG_PREFIX'],
+  ] as const){
+    const hint=setupError(detail);
+    expect(hint?.code).toBe(code);
+    expect(hint?.next).toContain(action);
+    expect(errorText(detail)).toBe('✗ '+hint!.message+'\n→ '+hint!.next);
+  }
+  const report={
+    runtime:{name:'bun',version:'1.4.5'},
+    integrations:{launcherPath:true,piExtension:false,dshDesktopPlugin:false,dshWebPlugin:false,dshProfile:'desktop',dshPlugin:false,codexSkill:true,claudeSkill:true,antigravitySkill:false},
+    codecs:{sqlite:'node',zstd:'node'},
+    platform:{os:'linux',arch:'x64'},
+    harnesses:[
+      {name:'pi',installed:true,compatibility:'verified',version:'1.5.2'},
+      {name:'dsh',installed:true,compatibility:'verified',version:'0.3.0'},
+      {name:'codex',installed:true,compatibility:'verified',version:'0.1.0'},
+      {name:'claude',installed:true,compatibility:'verified',version:'2.0.0'},
+      {name:'antigravity',installed:false,compatibility:'unavailable'},
+    ],
+    store:{valid:true,objects:0,unreferenced:0,refs:{},temporaryRefs:[],locks:[],errors:[]},
+    sandbox:{runtimeInstalled:false,tools:{},dependenciesDetected:false,boundaryTested:false},
+  } as unknown as ReturnType<typeof doctor>;
+  const doc=doctorText(report,{columns:100});
+  expect(doc).toContain('cap setup --dsh-desktop');
+  expect(doc).toContain('cap setup --dsh-profile web');
+  expect(doc).toContain('cap setup --pi');
 });

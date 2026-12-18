@@ -84,7 +84,7 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
     expect(list.find((r:any)=>r.id===id)).toMatchObject({workspace:linked,association:'worktree',version,firstMessage:'Find the race in the cache'});
     expect(read(linked,'sessions','--include-internal','--json').sessions.map((r:any)=>r.id)).toEqual(list.map((r:any)=>r.id));
     const index=list.find((r:any)=>r.id===id).index;
-    const saved=read(main,'save',String(index),'desktop','--json');
+    const saved=read(main,'save',String(index),'-t','desktop','-w','full','--json');
     expect(read(main,'pack','desktop','--pick='+id.slice(0,9)).image).toBe(saved.image);
     expect(run(main,'pack','--pick',codexId('broken')).status).toBe(1);
     expect(read(main,'doctor').store.valid).toBe(true);

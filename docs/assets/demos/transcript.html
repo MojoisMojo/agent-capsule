@@ -4,7 +4,7 @@
 *{box-sizing:border-box}body{max-width:800px;margin:0 auto;padding:36px 20px 80px;font:16px/1.55 Inter,-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--fg)}
 a{color:var(--accent)}h1,h2,h3{line-height:1.18}h1{font-size:clamp(2.1rem,7vw,3.5rem);margin:.5em 0}h2{margin:2em 0 .5em;font-size:1.8rem}h3{font-size:1.13rem;margin:1.6em 0 .6em}p{color:var(--muted)}pre{background:var(--panel);border:1px solid var(--rule);padding:13px 16px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}code{font:14px/1.5 'JetBrains Mono',SFMono-Regular,Menlo,monospace}nav{display:flex;flex-wrap:wrap;gap:1em}a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 </style><main>
-<a href="../../index.html">Agent Capsule</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Loop timings are edited for playback. Process wall times include CLI startup.</p>
+<a href="../../index.html">Agent Capsule</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Save examples use current CLI syntax. Loop timings are edited for playback. Process wall times include CLI startup.</p>
 <nav aria-label="Recordings"><a href="#capsule-hero-relay">4-Harness emergency relay</a><a href="#capsule-hot-sync">1 GiB sub-second hot sync</a><a href="#capsule-mentor-distill">Mentor .capsule distillation</a></nav>
 <section id="capsule-hero-relay"><h2>4-Harness emergency relay</h2><p>A Claude Code session hits HTTP 429 mid-task with dirty Git edits. cap eject hands the unanswered request and worktree to Codex CLI, Pi, and DeepSeek Harness with 0 LLM tokens.</p>
 <h3>Rate limit hits mid-task</h3>
@@ -30,19 +30,19 @@ resume: /cap open relay</code></pre>
 </section>
 <section id="capsule-hot-sync"><h2>1 GiB sub-second hot sync</h2><p>Measured on a 1 GiB high-entropy file + 5,000 source files + 256 turns. Warm stat-cache skips unchanged 1 GiB Gear-CDC chunks completely.</p>
 <h3>Initial 1 GiB + 5,000-file push</h3>
-<pre><code>cap save gate --store &quot;$STORE&quot;
+<pre><code>cap save -t gate -w full --store &quot;$STORE&quot;
 cap push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;
 &quot;transferredBytes&quot;: 1076252375
 &quot;transferredObjects&quot;: 11424</code></pre>
 <p>31.20 s · 1 GiB + 5,000 files · Gear-CDC indexed</p>
 <h3>Repeat save + push without edits</h3>
-<pre><code>cap save gate --store &quot;$STORE&quot;
+<pre><code>cap save -t gate -w full --store &quot;$STORE&quot;
 cap push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;
 &quot;transferredBytes&quot;: 0
 &quot;transferredObjects&quot;: 0</code></pre>
 <p>127.1 ms · 0 B uploaded · 0 B large-file re-read</p>
 <h3>Edit 1 file and append 2 turns</h3>
-<pre><code>cap save gate --store &quot;$STORE&quot;
+<pre><code>cap save -t gate -w full --store &quot;$STORE&quot;
 cap push gate --ref gate --store &quot;$STORE&quot; --to &quot;$URL&quot;
 &quot;transferredBytes&quot;: 43486
 &quot;transferredObjects&quot;: 10</code></pre>

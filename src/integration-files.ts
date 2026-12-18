@@ -1,10 +1,29 @@
 import {lstatSync,readFileSync,realpathSync,renameSync,rmSync,writeFileSync} from 'node:fs';
+import semver from 'semver';
+import {version} from '../package.json' with {type:'json'};
 import {randomUUID} from 'node:crypto';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export const name='agent-capsule';
 export const packageRoot=realpathSync(fileURLToPath(new URL('..',import.meta.url)));
+export const cliVersion=version;
+
+// Inspect the package the host will actually load, never a requested range in
+// settings, and never import code from an installed plugin to learn its version.
+export function pluginVersion(directory:string){
+  try{
+    if(realpathSync(directory)===packageRoot)return cliVersion;
+    const pkg=JSON.parse(readFileSync(join(directory,'package.json'),'utf8'));
+    if(pkg.name===name)return semver.valid(pkg.version)??undefined;
+  }catch{/* Missing or unreadable package. */}
+}
+export function needsUpgrade(installed:string){
+  return semver.lt(installed,cliVersion);
+}
+export function updateMessage(previous:string){
+  return 'Updated '+name+' from '+previous+' to '+cliVersion+'.';
+}
 type Status='installed'|'already-installed'|'skipped'|'locked';
 export type Registration={status:Status;restartRequired:boolean;reason?:string};
 export function registration(status:Status,reason?:string,restartRequired=status==='installed'):Registration{

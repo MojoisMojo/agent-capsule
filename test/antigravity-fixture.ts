@@ -17,3 +17,11 @@ export function writeAntigravityFixture(root:string,workspace:string,steps:unkno
   }finally{db.close();}
   return {session,id,root};
 }
+
+// Only synthetic native descriptors; no captured protobuf bytes.
+export function antigravityField(n:number,value:number|string|Buffer):Buffer{
+  const uint=(value:number):Buffer=>value<128?Buffer.from([value]):Buffer.concat([Buffer.from([128+value%128]),uint(Math.floor(value/128))]);
+  if(typeof value==='number')return Buffer.concat([uint(n*8),uint(value)]);
+  const bytes=Buffer.from(value);
+  return Buffer.concat([uint(n*8+2),uint(bytes.length),bytes]);
+}

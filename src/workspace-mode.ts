@@ -1,19 +1,54 @@
+import {readGitSelection,workspaceGit} from './tree.ts';
+import {realpathSync} from 'node:fs';
 import {relocateFileNode} from './file-stream.ts';
 import {Store,assertName} from './store.ts';
 import type {TreeNode} from './types.ts';
 
-export type WorkspaceMode = 'full'|'skeleton'|'none';
-const scaffolding = ['AGENTS.md','CLAUDE.md','.agents/skills','.pi/skills','.dsh/skills','.claude/skills'];
+export const workspaceModes=['none','skills','used','git','full','skeleton'] as const;
+export type WorkspaceMode = typeof workspaceModes[number];
+const scaffolding = ['AGENTS.md','CLAUDE.md','skills','.agents/skills','.pi/skills','.dsh/skills','.claude/skills'];
 
-export function workspaceFilter(mode: WorkspaceMode, include: readonly string[] = []) {
-  if (!['full','skeleton','none'].includes(mode)) throw new Error('Unknown workspace mode');
-  if (include.length && mode!=='skeleton') throw new Error('--include requires skeleton mode');
-  for (const path of include) for (const part of path.split('/')) {
+export function workspacePath(path:string){
+  if(path.startsWith('/') || /^[a-z]:/i.test(path))throw new Error('Expected a relative workspace path');
+  const parts=path.split('/').filter(part=>part!=='' && part!=='.');
+  if(!parts.length)throw new Error('Expected a workspace file or subdirectory');
+  for(const part of parts){
     assertName(part);
-    if (part.toLowerCase()==='.git') throw new Error('Skeleton paths cannot include Git metadata');
+    if(part.toLowerCase()==='.git')throw new Error('Workspace paths cannot include Git metadata');
   }
-  const paths=[...scaffolding,...include];
-  return (path:string) => mode==='full'||(mode==='skeleton' && paths.some(p=>p===path||path.startsWith(p+'/')||p.startsWith(path+'/')));
+  return parts.join('/');
+}
+
+// Use the same NUL-delimited inventory for the Git delta and the tree
+// walk. Only '? ' entries are untracked. Tracked files travel as patches.
+export function deltaInventory(workspace:string,includeEphemeral=false){
+  if(workspaceGit(workspace)?.root!==realpathSync(workspace))
+    throw new Error('Git mode needs a repository root. Use -w used or -w full.');
+  return readGitSelection(workspace,includeEphemeral);
+}
+
+export function workspaceFilter(mode: WorkspaceMode, include: readonly string[] = [], exclude:readonly string[]=[],inventory?:Buffer) {
+  if (!workspaceModes.includes(mode)) throw new Error('Unknown workspace mode');
+  if (include.length && mode==='none') throw new Error('--include requires workspace files');
+  const roots=new Set(include.map(workspacePath));
+  if(mode==='git'){
+    for(const entry of inventory?.toString('utf8').split('\0')??[])
+      if(entry.startsWith('? '))roots.add(entry.slice(2));
+  }else for(const path of scaffolding)roots.add(path);
+  const omitted=new Set(exclude.map(workspacePath));
+  const ancestors=new Set<string>();
+  for(const root of roots){
+    for(let i=root.indexOf('/');i>=0;i=root.indexOf('/',i+1))ancestors.add(root.slice(0,i));
+  }
+  return (path:string)=>{
+    if(mode==='none')return false;
+    let selected=mode==='full'||ancestors.has(path);
+    for(let p=path;p;p=p.substring(0,p.lastIndexOf('/'))){
+      if(omitted.has(p))return false;
+      if(roots.has(p))selected=true;
+    }
+    return selected;
+  };
 }
 
 export const skillRoots=['skills','.agents/skills','.pi/skills','.dsh/skills','.claude/skills'];

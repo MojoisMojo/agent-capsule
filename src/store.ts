@@ -4,12 +4,13 @@ import {hasVerifiedGraph, verifiedGraph} from './distribution.ts';
 import {confirmJournalRef,readSeal,inspectGraphSeal} from './graph-seal.ts';
 import {withStoreActivity} from './store-activity.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, renameSync, openSync, closeSync, readSync, writeSync, fstatSync, statSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, renameSync, openSync, closeSync, readSync, writeSync, fstatSync, statSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from './sqlite.ts';
-import type { Image, FileNode, TreeNode } from './types.ts';
-import {validateHiddenUserRows} from './types.ts';
+import {MAX_SESSION_RECORD_BYTES} from './session-io.ts';
+import type { Collection,Image, FileNode, TreeNode } from './types.ts';
+import {validateGitState,validateHiddenUserRows} from './types.ts';
 
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${Array.from(value, canonical).join(',')}]`;
@@ -86,7 +87,7 @@ export class Store {
     catch (error) {
       // A local image can include a link or legacy native representation that is
       // intentionally ineligible for transport. Preserve the local v1 contract.
-      if ((error as NodeJS.ErrnoException).code) throw error;
+      if ((error as NodeJS.ErrnoException).code || this.collection(id)) throw error;
       this.reachable(id);
     }
   }
@@ -245,6 +246,18 @@ export class Store {
     });
   }
 
+  removeRef(name:string) {
+    assertName(name);
+    return withStoreActivity(this.root,()=>this.refTransaction(()=>{
+      const path=join(this.root,'refs',name);
+      if(existsSync(path+'.lock'))throw new Error('Ref is locked');
+      const image=this.readRef(name);
+      if(!image)throw new Error('Unknown local image name: '+name);
+      unlinkSync(path);
+      return {removed:name,image};
+    }));
+  }
+
   unlock(name: string, forceUnknown = false) {
     assertName(name);
     return this.refTransaction(() => {
@@ -257,6 +270,17 @@ export class Store {
       unlinkSync(path);
       return {name,removed:true,state:status.state};
     });
+  }
+
+  diagnose():ReturnType<Store['fsck']> & {initialized:boolean} {
+    // A first run has always reported a valid empty store. Preserve that
+    // contract without taking the GC guard, which creates a directory and DB.
+    // Only absence qualifies. Permission errors must still surface.
+    if(!lstatSync(this.root,{throwIfNoEntry:false}))return {
+      initialized:false,valid:true,refs:{},objects:0,unreferenced:0,locks:[],temporaryRefs:[],
+      seal:{status:'absent',bytes:0,objects:0,errors:[]},errors:[],
+    };
+    return {initialized:true,...this.fsck()};
   }
 
   fsck() { return withStoreActivity(this.root,()=>this.fsckActive()); }
@@ -294,11 +318,42 @@ export class Store {
     return {valid:errors.length===0,refs,objects,unreferenced,locks,temporaryRefs,seal,errors};
   }
 
+  // Only a root may be a collection. Validate redundant metadata against
+  // the member manifests before using it for display, checkout or admission.
+  collection(id:string):Collection|undefined {
+    const read=(hash:string)=>{
+      if(statSync(this.objectPath(hash)).size>MAX_SESSION_RECORD_BYTES)throw new Error('Distribution JSON object exceeds 64 MiB');
+      return this.json<Image|Collection>(hash);
+    };
+    const root=read(id);
+    if(root?.kind!=='collection')return;
+    if(root.version!==1 || !Array.isArray(root.members) || root.members.length<2 ||
+        typeof root.cwd!=='string'||!root.cwd)throw new Error('Invalid collection manifest');
+    assertHash(root.workspace);
+    const seen=new Set<string>();
+    let shared:string|undefined;
+    for(const member of root.members){
+      if(!member || !isHarness(member.harness) || typeof member.title!=='string' ||
+          !Number.isFinite(member.updatedAtMs) || seen.has(member.image))throw new Error('Invalid or duplicate collection member');
+      assertHash(member.image);
+      seen.add(member.image);
+      const image=read(member.image);
+      if(image.kind!=='image'||image.version!==1||image.workspace!==root.workspace||
+          image.cwd!==root.cwd||image.harness!==member.harness||(image.workspaceMode??'full')!==root.workspaceMode)
+        throw new Error('Collection member does not match its workspace or harness');
+      const planes=canonical([image.git??null,image.gitState??null,image.policy??null,image.resources??null,image.resourceRoot??null]);
+      if(shared!==undefined && planes!==shared)throw new Error('Collection members have incompatible workspace state');
+      shared=planes;
+    }
+    return root;
+  }
+
   image(id: string): Image {
     const image = this.json<Image>(id);
     if (image.kind !== 'image' || image.version !== 1 || !isHarness(image.harness)
       || typeof image.cwd !== 'string' || !Array.isArray(image.native) || !image.view
       || !Array.isArray(image.view.messages)) throw new Error('Unsupported image format');
+    validateGitState(image);
     validateHiddenUserRows(image.view);
     return image;
   }
@@ -346,7 +401,11 @@ export class Store {
         for (const chunk of file.chunks) visit(chunk, 'blob', next);
       }
     };
-    visit(root, 'image', new Set());
+    const collection=this.collection(root);
+    if(collection){
+      seen.add('collection:'+root);
+      for(const member of collection.members)visit(member.image,'image',new Set([root]));
+    }else visit(root, 'image', new Set());
     return new Set([...seen].map(value => value.slice(value.indexOf(':') + 1)));
   }
 }

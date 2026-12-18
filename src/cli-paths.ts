@@ -29,10 +29,24 @@ export function storeDirectory(explicit?: string, cwd = process.cwd()): string {
   return directory;
 }
 
-function portableName(value: string): string {
+export function portableName(value: string): string {
   const stem = basename(value).normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g, '-')
     .replace(/^[^A-Za-z0-9]+|[-.]+$/g, '').slice(0, 88);
   return stem || 'project-' + createHash('sha256').update(value).digest('hex').slice(0, 10);
+}
+
+export function unusedRef(store:{readRef:(name:string)=>string|null},stem:string){
+  let name=stem;
+  for(let n=2;store.readRef(name)!==null;n++){
+    const suffix='-'+n;
+    name=stem.slice(0,128-suffix.length)+suffix;
+  }
+  return name;
+}
+
+export function defaultSaveRef(store:Parameters<typeof unusedRef>[0],workspace:string){
+  const stamp=new Date().toISOString().slice(5,16).replaceAll('-','').replace('T','-').replace(':','');
+  return unusedRef(store,portableName(workspace)+'-'+stamp);
 }
 
 export function workspaceReference(workspace: string): string {
@@ -41,7 +55,7 @@ export function workspaceReference(workspace: string): string {
 
 export function restoreDestination(ref: string): string {
   const parent = join(capsuleHome(), 'restores');
-  mkdirSync(parent, { recursive: true, mode: 0o700 });
+  // Only load creates the private parent, after destination preflight.
   return join(parent, portableName(ref) + '-' + randomUUID());
 }
 

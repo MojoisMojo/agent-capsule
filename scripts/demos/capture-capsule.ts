@@ -352,8 +352,8 @@ try {
     const runSaveAndPush = async (label: string) => {
       const t0 = performance.now();
       const saveRes = await runSync(
-        'cap save gate --store "$STORE"',
-        `cap save gate --store "${syncStore}"`,
+        'cap save -t gate -w full --store "$STORE"',
+        `cap save -t gate -w full --store "${syncStore}"`,
         ['ref', 'createdObjects', 'reusedObjects'],
       );
       const pushRes = await runSync(

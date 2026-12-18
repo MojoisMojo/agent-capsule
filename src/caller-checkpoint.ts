@@ -77,7 +77,7 @@ export class CallerTurn {
     if(!this.closedAt)throw new Error('Self-capture needs a preceding completed business turn. 请先完成至少一轮业务对话。');
     const {pendingCallId:pending}=this.pendingInvocation();
     if(this.caller.expectedCallId && this.caller.expectedCallId!==pending)throw new Error('The active Capsule invocation changed. 当前调用已变化，请重新发起。');
-    if(!this.open)return this.closedAt;
+    if(!this.open && this.host!=='claude')return this.closedAt;
     for(const call of this.calls.values())if(call.effects.has('write'))
       throw new Error('This turn includes a file-changing operation. Finish this turn, then ask Capsule to capture it. 本轮有文件修改操作，请先结束本轮，再让 Capsule 保存。');
     if(!this.human || !pending)
@@ -97,19 +97,31 @@ export class CallerTurn {
 // If the host appends while we read, verify the previously seen prefix, then
 // feed the newly appended bytes through the same state machine. The last stable
 // stat is the checkpoint time. A busy or rewritten transcript can be retried.
-export function* callerTranscriptBytes(path:string):Generator<Buffer>{
+export function* callerTranscriptBytes(path:string,awaitingCall?:()=>boolean):Generator<Buffer>{
   const source=openSync(path,'r');
   try{
     let observed=fstatSync(source,{bigint:true}),offset=0;
     const bytes=Buffer.allocUnsafe(64*1024),digest=createHash('sha256');
     const changed=()=>new Error('Caller transcript changed during self-capture. 请在会话写入完成后重试。');
+    let deadline:number|undefined;
     for(let pass=0;pass<3;pass++){
       while(offset<observed.size){
         const n=readSync(source,bytes,0,Math.min(bytes.length,Number(observed.size)-offset),offset);
         if(!n)throw changed();
         offset+=n;const chunk=bytes.subarray(0,n);digest.update(chunk);yield chunk;
       }
-      const current=statSync(path,{bigint:true});
+      let current=statSync(path,{bigint:true});
+      // Claude can dispatch Bash before its JSONL batch reaches disk. Wait
+      // only at a stable EOF, then verify the prefix and parse appended rows
+      // through the same call/side-effect checks as the first batch.
+      if(current.size===observed.size && awaitingCall?.()){
+        deadline??=performance.now()+500;
+        const signal=new Int32Array(new SharedArrayBuffer(4));
+        while(current.size===observed.size && performance.now()<deadline){
+          Atomics.wait(signal,0,0,20);
+          current=statSync(path,{bigint:true});
+        }
+      }
       if(current.dev!==observed.dev||current.ino!==observed.ino||current.size<observed.size)throw changed();
       if(current.size===observed.size){
         if(current.mtimeNs!==observed.mtimeNs||current.ctimeNs!==observed.ctimeNs)throw changed();
@@ -133,7 +145,15 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number,lineage?:
   let size=0,headerBytes=0,first=true,claudeParent:string|undefined;
   if(host==='codex'&&!lineage&&codexHasHistoryBase(session))lineage=resolveCodexLineage(session);
   const leafStart=lineage?.segments.at(-1)?.scan.start;
-  const rows=lineage?codexLineageProjectionRows(lineage):jsonLines(callerTranscriptBytes(session));
+  let waitingAt:number|undefined;
+  const awaitingCall=host==='claude' && fd!==undefined ? ()=>{
+    if(!turn.open || !turn.human || !turn.closedAt)return false;
+    const pending=turn.pendingInvocation();
+    if(pending.pendingCallId || pending.ambiguous)return false;
+    waitingAt??=turn.closedAt;
+    return true;
+  } : undefined;
+  const rows=lineage?codexLineageProjectionRows(lineage):jsonLines(callerTranscriptBytes(session,awaitingCall));
   for(const entry of rows){
     const row=lineage?entry.row:entry;
     // Replay frozen rows for turn state, never duplicate them in the leaf.
@@ -217,6 +237,7 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number,lineage?:
       }else if((row.type==='attachment' || (claudePeripheralKind(row) && row.uuid && row.parentUuid===claudeParent)) && !row.isSidechain)claudeParent=String(row.uuid);
     }
   }
+  if(waitingAt!==undefined && turn.closedAt!==waitingAt)throw new Error('Caller turn changed while waiting for the active command');
   // A turn already open in a frozen ancestor cannot be removed by
   // truncating the leaf alone. Never archive part of the capture request.
   if(lineage?.openTurn && turn.closedAt===headerBytes)turn.closedAt=0;

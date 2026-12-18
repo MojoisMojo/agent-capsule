@@ -51,6 +51,40 @@ export function callerError(detail:string){
   }
 }
 
+const setupFailures:readonly [RegExp,string,(match:RegExpMatchArray,detail:string)=>string,string][]=[
+  [/^Capsule setup found an independently edited file: (.+)$/, 'SETUP_FILE_CONFLICT',
+    m=>'Existing skill or command file has manual edits: '+displayText(m[1]),
+    'Back up or remove that file, then rerun "cap setup" (or configure another harness individually, e.g. "cap setup --pi", "--dsh-desktop", or "--antigravity").'],
+  [/^Existing setup file needs attention: (.+)$/, 'SETUP_FILE_INVALID',
+    m=>'Existing setup target is not a regular file or is too large: '+displayText(m[1]),
+    'Inspect or remove that file, then rerun "cap setup".'],
+  [/^Setup directory is a symlink or file: (.+)$/, 'SETUP_DIR_INVALID',
+    m=>'Expected a real setup directory, found a file or symlink: '+displayText(m[1]),
+    'Replace it with a real directory, then rerun "cap setup".'],
+  [/^Unexpected Capsule setup index: (.+)$/, 'SETUP_INDEX_INVALID',
+    m=>'Capsule setup index is not a regular file: '+displayText(m[1]),
+    'Move or remove that entry, then rerun "cap setup".'],
+  [/^Setup destination changed: (.+)$/, 'SETUP_CHANGED',
+    m=>'A setup file changed while installation was running: '+displayText(m[1]),
+    'Wait a moment for any concurrent install to finish, then rerun "cap setup".'],
+  [/SQLITE_BUSY|database is locked/i, 'SETUP_DB_LOCKED',
+    ()=>'Capsule setup database is temporarily locked by another process.',
+    'Wait a few seconds for the other setup or refresh to finish, then rerun "cap setup".'],
+  [/^(?:EACCES|EPERM):/, 'PERMISSION_DENIED',
+    ()=>'Permission denied while writing installation or setup files.',
+    'Check directory write permissions (for global npm installs, retry with NPM_CONFIG_PREFIX="$HOME/.local" npm install -g agent-capsule without sudo) and retry.'],
+  [/^(?:Pi settings packages must be an array|Invalid DSH cordis\.patch\.yml|Invalid dsh\.profile\.bundles|Expected an object in )/, 'SETUP_CONFIG_INVALID',
+    (_m,detail)=>'A host configuration file could not be parsed: '+displayText(detail.split('\n')[0]),
+    'Inspect and fix the host configuration file shown above, then rerun "cap setup".'],
+];
+
+export function setupError(detail:string){
+  for(const [pattern,code,format,next] of setupFailures){
+    const match=detail.match(pattern);
+    if(match)return {code,message:format(match,detail),next};
+  }
+}
+
 export interface ArchiveAttempt {
   path:string;
   saved?:{name:string;image:string};
@@ -61,8 +95,11 @@ export function errorText(detail:string,stage?:Stage,archive?:ArchiveAttempt,col
   if(archive?.saved)lines.push('✓ Saved '+displayText(archive.saved.name)+' · '+archive.saved.image.slice(0,12));
   const explain=(message:string,action:string)=>lines.push('✗ '+message,'→ '+action);
   const caller=callerError(detail);
+  const setup=caller?undefined:setupError(detail);
   if(caller){
     explain(caller.message,caller.next);
+  }else if(setup){
+    explain(setup.message,setup.next);
   }else if(/Session changed (during capture|since selection)|no longer available\. Run cap sessions/i.test(detail)){
     explain('Session changed since selection.','Wait for the source turn to finish, then run cap sessions and select it again.');
   }else if(/^Ref changed concurrently/.test(detail)){
@@ -99,10 +136,10 @@ export function usageErrorText(detail:string,command:string,color=false){
   const usage=shortUsage(command);
   const suggestion=detail.startsWith('Unknown command ')?suggestCommand(command):undefined;
   const reason=detail.startsWith('Usage:')?'Invalid arguments for cap '+(usage?command:'version'):detail.split('\n')[0];
-  const lines=[t.err('✗ '+displayText(reason))];
+  const lines=[t.status('✗ '+displayText(reason))];
   if(usage)lines.push(t.dim('  Usage: '+usage));
   const target=usage?'cap '+command:'cap';
   const versionHint=/^Unknown option (-v|--version) for/.test(detail)?' Use "cap --version" for the CLI version.':'';
-  lines.push(t.cmd(suggestion?`→ Did you mean "cap ${suggestion}"?`:`→ Run "${target} --help" for details.${versionHint}`));
+  lines.push(t.status(suggestion?`→ Did you mean "cap ${suggestion}"?`:`→ Run "${target} --help" for details.${versionHint}`));
   return lines.join('\n');
 }

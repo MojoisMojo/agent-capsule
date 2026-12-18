@@ -5,7 +5,7 @@ import {
   lstatSync, readSync, statSync,
 } from 'node:fs';
 import {canonicalDirectory} from '../worktree-roots.ts';
-import {basename,dirname,join,sep} from 'node:path';
+import {basename,dirname,join} from 'node:path';
 import { createZstdDecompress } from '../zstd.ts';
 import {ClaudeTranscript} from '../claude-checkpoint.ts';
 import {claudeProjectDirectory} from '../claude-transcript.ts';
@@ -199,12 +199,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
     function related(path:string|undefined):boolean {
       if(!path)return false;
       if(workspace===undefined)return statSync(path).isDirectory();
-      if(roots.has(path))return true;
-      if(harness!=='codex'||![...roots].some(root=>path.startsWith(root+sep)))return false;
-      // A nested independent checkout belongs to a different project.
-      for(let cursor=path;!roots.has(cursor);cursor=dirname(cursor))
-        if(existsSync(join(cursor,'.git')))return false;
-      return true;
+      return roots.has(path);
     }
     const declared=Array.isArray(runtimeRoots)?runtimeRoots.map(canonicalDirectory).filter(related):[];
     const chosen=related(native)?native:workspace && declared.includes(workspace)?workspace:declared[0];

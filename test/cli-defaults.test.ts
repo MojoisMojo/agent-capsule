@@ -1,6 +1,6 @@
 import {expect, test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
-import {readdirSync,copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
+import {chmodSync,readdirSync,copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {shellWord} from '../src/cli-paths.ts';
@@ -41,7 +41,7 @@ test('a nested project discovers its completed rollout, saves to a private store
     expect(existsSync(join(app, 'store'))).toBe(false);
     // The unlisted open turn cannot be selected by rediscovering a different list.
     expect(invoke('pack','--pick','2').stderr).toContain('number shown');
-    const saved = output('save','project-latest');
+    const saved = output('save','-t','project-latest');
     expect(saved.ref).toBe('project-latest');
     expect(saved.source.session).toBe(join(state,'rollout-complete.jsonl'));
     expect(saved.loadCommand).toBe('capsule load project-latest');
@@ -52,19 +52,19 @@ test('a nested project discovers its completed rollout, saves to a private store
     expect(JSON.parse(originalReceipt).image).toBe(saved.image);
     // A discarded or damaged local hint must force a real capture and recover.
     writeFileSync(receiptFile,'{}');
-    const afterDamage = output('save','project-latest');
+    const afterDamage = output('save','-t','project-latest');
     expect(afterDamage.image).toBe(saved.image);
     expect(JSON.parse(readFileSync(receiptFile,'utf8')).image).toBe(saved.image);
-    const fullyScanned = output('save','project-latest','--no-stat-cache');
+    const fullyScanned = output('save','-t','project-latest','--no-stat-cache');
     expect(fullyScanned.image).toBe(saved.image);
     expect(fullyScanned.statCache.hits).toBe(0);
     expect(fullyScanned.sessionCache).toBe('off');
     await Bun.sleep(1100);
-    output('save','project-latest'); // The first observation may have been in the source timestamp's own tick.
-    expect(output('save','project-latest').sessionCache).toBe('hit');
+    output('save','-t','project-latest'); // The first observation may have been in the source timestamp's own tick.
+    expect(output('save','-t','project-latest').sessionCache).toBe('hit');
     writeFileSync(join(project,'extra.txt'),'A workspace-only change.\n');
-    expect(output('save','project-latest').sessionCache).toBe('hit');
-    expect(output('save','project-latest').sessionCache).toBe('hit');
+    expect(output('save','-t','project-latest').sessionCache).toBe('hit');
+    expect(output('save','-t','project-latest').sessionCache).toBe('hit');
     rmSync(join(project,'extra.txt'));
 
     expect(statSync(join(app,'store')).mode & 0o777).toBe(0o700);
@@ -81,10 +81,41 @@ test('a nested project discovers its completed rollout, saves to a private store
     expect(isolated.piHome).toBeUndefined();
     expect(isolated.resume).not.toContain('PI_CODING_AGENT_DIR=');
     const check = output('doctor');
-    expect(check.store.valid).toBe(true);
+    expect(check.store).toMatchObject({valid:true,initialized:true});
     expect(check.sandbox.boundaryTested).toBe(false);
     expect(invoke('save','--pick').status).toBe(1);
     expect(invoke('load',saved.ref,'--target','pi','--to','codex').status).toBe(1);
-    expect(invoke('save','name','--base','other').status).toBe(1);
+    expect(invoke('save','-t','name','--base','other').status).toBe(1);
   } finally { rmSync(root,{recursive:true,force:true}); }
 },30000);
+
+test('doctor accepts an uninitialized store without writing to a read-only HOME',()=>{
+  const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'doctor-first-run-')));
+  const home=join(root,'home');
+  mkdirSync(home,{mode:0o555});
+  try{
+    const env={HOME:home,TMPDIR:root,PATH:join(root,'empty-path')};
+    const run=(...args:string[])=>spawnSync(process.execPath,[cli,'doctor',...args],{env,cwd:root,encoding:'utf8'});
+    for(const path of [undefined,join(home,'custom-store')]){
+      const args=path?['--store',path]:[];
+      const first=run(...args,'--json');
+      expect(first.status,first.stderr).toBe(0);
+      expect(JSON.parse(first.stdout).store).toMatchObject({
+        path:path??join(home,'.capsule','store'),initialized:false,valid:true,
+        refs:{},objects:0,unreferenced:0,locks:[],temporaryRefs:[],seal:{status:'absent'},errors:[],
+      });
+      expect(run(...args).status).toBe(0);
+      expect(readdirSync(home)).toEqual([]);
+    }
+    // The absence of a store is distinct from damage to an existing store.
+    const store=join(root,'broken');
+    mkdirSync(join(store,'refs'),{recursive:true});
+    writeFileSync(join(store,'refs','bad'),'invalid');
+    const corrupt=run('--store',store,'--json');
+    expect(corrupt.status).toBe(1);
+    expect(JSON.parse(corrupt.stdout).store).toMatchObject({initialized:true,valid:false});
+  }finally{
+    chmodSync(home,0o700);
+    rmSync(root,{recursive:true,force:true});
+  }
+});

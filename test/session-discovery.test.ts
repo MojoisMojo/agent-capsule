@@ -64,6 +64,48 @@ function codexPath(f: ReturnType<typeof fixture>, id: string) {
   return join(f.env.CODEX_HOME, 'sessions', '2025', '01', '01', 'rollout-' + id + '.jsonl');
 }
 
+test('Codex discovery excludes subdirectories unless explicitly selected as the workspace', async () => {
+  const f = fixture();
+  const child = join(f.project, 'package');
+  const nested = join(child, 'src');
+  mkdirSync(nested, {recursive: true});
+  for (const [id, cwd] of [['root', f.project], ['child', child], ['nested', nested]])
+    put(codexPath(f, id), codexRows(cwd, id, 30));
+  for (const includeSkipped of [false, true]) {
+    const options = {...f, harness: 'codex' as const, includeSkipped};
+    expect((await discoverSessions(f.project, options)).map(row => row.id)).toEqual([codexId('root')]);
+    expect((await discoverSessions(child, options)).map(row => row.id)).toEqual([codexId('child')]);
+    expect((await discoverSessions(nested, options)).map(row => row.id)).toEqual([codexId('nested')]);
+  }
+});
+
+test('Codex declared workspace roots require an exact match and still bind a foreign cwd', async () => {
+  const f = fixture();
+  const child = join(f.project, 'package');
+  const foreign = join(f.root, 'foreign');
+  mkdirSync(child); mkdirSync(foreign);
+  const add = (id: string, cwd: string, declared: string[]) => {
+    const rows = codexRows(cwd, id, 30);
+    Object.assign(rows[0].payload, {runtime_workspace_roots: declared});
+    put(codexPath(f, id), rows);
+  };
+  add('child-declared', foreign, [child]);
+  add('root-declared', foreign, [f.project]);
+  add('child-cwd', child, [f.project]);
+  add('root-cwd', f.project, [child]);
+  const matches = await discoverSessions(f.project, {...f, harness: 'codex'});
+  expect(matches.map(row => row.id).sort()).toEqual(['root-declared', 'child-cwd', 'root-cwd'].map(codexId).sort());
+  expect(matches.find(row => row.id === codexId('root-declared'))).toMatchObject({
+    workspace: f.project, nativeCwd: foreign, association: 'runtime_workspace_roots',
+  });
+  expect(matches.find(row => row.id === codexId('child-cwd'))).toMatchObject({
+    workspace: f.project, nativeCwd: child, association: 'runtime_workspace_roots',
+  });
+  expect(matches.find(row => row.id === codexId('root-cwd'))).toMatchObject({
+    workspace: f.project, nativeCwd: f.project, association: 'cwd',
+  });
+});
+
 test('Codex discovers and captures compressed rollouts through the newest checkpoint',async()=>{
   const f=fixture(),rows:any[]=codexRows(f.project,'compressed',30);
   const response=(payload:object)=>({type:'response_item',timestamp:iso(4),payload});

@@ -162,7 +162,7 @@ def transcript(data):
     s = [
         '# Terminal recordings',
         '',
-        'The 30-second loops use native tool calls and selected CLI JSON fields. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Capsule launch recordings](capsule-recordings.json)',
+        'The 30-second loops use native tool calls and selected CLI JSON fields. Save examples use current CLI syntax. Playback time is compressed. Wall times are rounded process measurements, including CLI startup. Byte counters measure CAS object bodies. Each transcript links to its raw-output SHA-256 identifiers in the portable receipts. [Capsule launch recordings](capsule-recordings.json)',
     ]
     for d in data:
         s += ['', f"## {d['name']}", '', d['caption'], '']
@@ -191,7 +191,7 @@ a{color:var(--accent)}h1,h2,h3{line-height:1.18}h1{font-size:clamp(2.1rem,7vw,3.
 """
     out = [
         '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Terminal transcripts · Capsule</title><style>' + style + '</style><main>',
-        '<a href="../../index.html">Agent Capsule</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Loop timings are edited for playback. Process wall times include CLI startup.</p>',
+        '<a href="../../index.html">Agent Capsule</a><h1>Terminal transcripts</h1><p>Recorded commands, selected native tool results and CLI JSON fields. Save examples use current CLI syntax. Loop timings are edited for playback. Process wall times include CLI startup.</p>',
         '<nav aria-label="Recordings">' + ''.join(f'<a href="#{esc(d["anchor"])}">{esc(d["name"])}</a>' for d in data) + '</nav>',
     ]
     for d in data:

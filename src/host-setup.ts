@@ -9,8 +9,8 @@ import {harnessCatalog,harnessHome,registeredHarnesses,type Harness} from './har
 import {hostIntegrations} from './harnesses/install-registry.ts';
 import type {SkillFile,HostIntegration} from './harnesses/integration-types.ts';
 import {setupCapsuleSkills} from './skill-setup.ts';
-import {detectDshProfiles} from './harnesses/dsh/integration.ts';
-import {dshLiveProfiles,type DshProfile} from './dsh-inbox.ts';
+import {checkDshProfile,detectDshProfiles,type DshVersionProbe} from './harnesses/dsh/integration.ts';
+import type {DshProfile} from './dsh-inbox.ts';
 export {dshDesktopRunning} from './harnesses/dsh/profile-lock.ts';
 
 type Integration=(typeof hostIntegrations)[Harness];
@@ -41,7 +41,9 @@ export function setupCapsule(options:SetupOptions={}){
   const configurations=registeredHarnesses.map(id=>{
     const integration:HostIntegration=hostIntegrations[id];
     const {detected,state}=hostLocation(id);
-    const selected=options[hostIntegrations[id].option] || defaults && (integration.defaultMode==='always' || detected);
+    const selected=options[hostIntegrations[id].option] ||
+      options.skills && integration.kind==='skill' && detected ||
+      defaults && (integration.defaultMode==='always' || detected);
     const files=selected && integration.kind==='skill' ? integration.files({userHome,state,launcher:command}):[];
     return {id,integration,state,selected,files};
   });
@@ -66,31 +68,54 @@ export function setupCapsule(options:SetupOptions={}){
 }
 
 export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}){
-  const lines:string[]=[],rows:Pair[]=[];
+  const lines:string[]=[],rows:Pair[]=[],actions:string[]=[];
   const t=theme(view.color);
+  const addAction=(key:'dshDesktop'|'dshWeb'|'pi'|Harness,label:string,item:Registration)=>{
+    if(item.status!=='locked' && !(item.status==='skipped' && item.reason))return;
+    if(key==='dshDesktop'){
+      actions.push(item.status==='locked'
+        ? '→ DeepSeek Harness Desktop: Quit DSH Desktop fully and rerun "cap setup --dsh-desktop" (or use Plugins → Add Plugin). Never delete the lock file manually.'
+        : '→ DeepSeek Harness Desktop: Follow the hint above and rerun "cap setup --dsh-desktop", or use Plugins → Add Plugin.');
+    }else if(key==='dshWeb'){
+      actions.push('→ DeepSeek Harness Web: Follow the hint above and rerun "cap setup --dsh-profile web".');
+    }else if(key==='pi'){
+      actions.push(item.status==='locked'
+        ? '→ Pi: Wait for the settings lock to clear and rerun "cap setup --pi" (or run "pi install npm:agent-capsule").'
+        : '→ Pi: Follow the hint above and rerun "cap setup --pi".');
+    }else{
+      const flag=key==='codex'||key==='claude'?'--skills':'--'+key;
+      actions.push(`→ ${label}: Follow the hint above and rerun "cap setup ${flag}".`);
+    }
+  };
   for(const id of registeredHarnesses){
     const config=hostIntegrations[id],name=harnessCatalog[id].displayName;
-    const report=(label:string,item:Registration)=>{
+    const report=(key:'dshDesktop'|'dshWeb'|Harness,label:string,item:Registration)=>{
       if(item.status==='skipped' && !item.reason)return;
+      addAction(key,label,item);
       const hint=item.reason ?? (config.kind==='skill'||item.restartRequired?config.setupHint:'');
       if(view.columns){
         const mark=item.status==='locked'?'!':item.status==='skipped'?'·':'✓';
-        rows.push([t.status(mark)+' '+label,[item.status,displayText(hint)].filter(Boolean).join(' · ')]);
+        rows.push([(mark==='·'?t.dim(mark):t.status(mark))+' '+label,[item.status,displayText(hint)].filter(Boolean).join(' · ')]);
       }else lines.push([label+' — '+item.status+'.',displayText(hint)].filter(Boolean).join(' '));
     };
     if(id==='dsh'){
-      report(name+' Desktop',result.dshDesktop);
-      report(name+' Web',result.dshWeb);
-    }else report(name,result.hosts[id]);
+      report('dshDesktop',name+' Desktop',result.dshDesktop);
+      report('dshWeb',name+' Web',result.dshWeb);
+    }else report(id,name,result.hosts[id]);
   }
   if(view.columns)lines.push(...pairs(rows,view.columns,text=>text));
+  if(actions.length){
+    if(lines.length)lines.push('');
+    lines.push(...actions.map(t.status),t.status('→ Run "cap doctor" after resolving the items above to verify.'));
+  }
   return lines.join('\n')||'No supported clients detected.';
 }
-export function integrationStatus(){
+export function integrationStatus(dshProbe?:DshVersionProbe){
   const path=launcher(),userHome=process.env.HOME || homedir();
   const safe=(check:()=>boolean)=>{try{return check();}catch{return false;}};
   const statuses={} as Record<Integration['healthField'],boolean>;
   for(const id of registeredHarnesses){
+    if(id==='dsh')continue;
     const configuration:HostIntegration=hostIntegrations[id];
     statuses[hostIntegrations[id].healthField]=safe(()=>{
       const {state}=hostLocation(id);
@@ -102,9 +127,18 @@ export function integrationStatus(){
       });
     });
   }
-  const dshHome=hostLocation('dsh').state;
-  const dshWebPlugin=safe(()=>hostIntegrations.dsh.healthy(dshHome,'web'));
-  const profile=dshLiveProfiles(dshHome)[0]??(!statuses.dshDesktopPlugin&&dshWebPlugin?'web':'desktop');
+  const dshHome=hostLocation('dsh').state,targets=detectDshProfiles(dshHome);
+  const issues:Partial<Record<DshProfile,string>>={};
+  const check=(profile:DshProfile)=>safe(()=>{
+    const result=checkDshProfile(dshHome,profile,targets,dshProbe);
+    if(result.reason)issues[profile]=result.reason;
+    return result.configured;
+  });
+  statuses.dshDesktopPlugin=check('desktop');
+  const dshWebPlugin=check('web');
+  // A broken Web-only installation still needs to be identified as Web.
+  const profile=targets.live[0]??(!statuses.dshDesktopPlugin&&(dshWebPlugin||issues.web)?'web':'desktop');
   const dshPlugin=profile==='web'?dshWebPlugin:statuses.dshDesktopPlugin;
-  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,dshWebPlugin,dshProfile:profile,dshPlugin};
+  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,dshWebPlugin,dshProfile:profile,dshPlugin,
+    ...(Object.keys(issues).length?{dshIssues:issues}:{})};
 }

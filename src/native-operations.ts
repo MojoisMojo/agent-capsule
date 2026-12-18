@@ -3,19 +3,21 @@ import {randomUUID} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {existsSync,readdirSync} from 'node:fs';
-import {fork, load, type LoadOptions} from './image.ts';
-import {recentSessions, type DiscoveredSession} from './session-discovery.ts';
+import {fork, load, save, saveCollection, type LoadOptions, type SaveOptions} from './image.ts';
+import {assertSessionUnchanged, discoverSessions, recentSessions, resolveWorkspace, type DiscoveredSession} from './session-discovery.ts';
 import {Store,sync} from './store.ts';
 import {createBundle,unbundle} from './bundle.ts';
 import {transferImage} from './image-transfer.ts';
 import {grab,exportChat} from './chat-pull.ts';
-import {querySessions,sessionsText} from './cli-sessions.ts';
+import {isMainSession, querySessions, sessionsText, sessionTitle} from './cli-sessions.ts';
+import {listRemotes, updateRemote} from './remotes.ts';
+import {worktreeRoots} from './worktree-roots.ts';
 import {imagesText,listStoredImages} from './cli-images.ts';
 import {chatCapture,chatHandoff,type ChatSource,type ChatMove,type CaptureSettings} from './chat-handoff.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {readDenyTerms} from './share-audit.ts';
-import {restoreDestination} from './cli-paths.ts';
+import {defaultSaveRef,restoreDestination} from './cli-paths.ts';
 export type {CaptureDescriptor} from './chat-handoff.ts';
 import {setupCapsule,setupText} from './host-setup.ts';
 import {companionSetupHint} from './onboarding-hint.ts';
@@ -52,10 +54,10 @@ export type Activate= (recovery:ReturnType<typeof load>)=>Promise<boolean>;
 function checkedSource(source:ChatSource):ChatSource {
   return 'descriptor' in source?source:{...source,selected:checkedRow(source.selected)};
 }
-interface Archive {output:string;base?:string;public?:boolean;denyTerms?:string}
+interface Archive {output:string;base?:string;public?:boolean;denyTerms?:string;force?:boolean}
 async function archive(store:Store,image:string,options:Archive){
   const {output,base,denyTerms}=options;
-  return createBundle(store,image,output,base,{public:options.public,denyTerms:denyTerms?readDenyTerms(denyTerms):undefined});
+  return createBundle(store,image,output,base,{public:options.public,force:options.force,denyTerms:denyTerms?readDenyTerms(denyTerms):undefined});
 }
 
 export function operations(bridge:{verify():void; activate:Activate;registerDsh:NonNullable<HostGrabOptions['registerDsh']>}) {
@@ -81,13 +83,59 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     save:(root:string,source:ChatSource,settings:CaptureSettings,output?:Archive)=>withStoreActivity(root,async()=>{
       const store=new Store(root);
       const {snapshot,options}=await chatCapture(store,checkedSource(source),settings,bridge.verify);
+      if(options.newRef)options.ref=defaultSaveRef(store,options.workspace);
       const saved=snapshot(options);
       if(output){
         try{await archive(store,saved.image,output);}
-        catch(error){throw new Error('Saved '+settings.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
+        catch(error){throw new Error('Saved '+options.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
       }
-      return saved;
+      return {...saved,ref:options.ref};
     }),
+    saveMany:(root:string,workspace:string,request:{rows?:DiscoveredSession[];recent?:number;harness?:Harness;constrainWorkspace?:boolean},
+      settings:CaptureSettings,output?:Archive)=>withStoreActivity(root,async()=>{
+      const store=new Store(root);
+      let selected:DiscoveredSession[];
+      if(request.rows?.length){
+        selected=request.rows.map(row=>{
+          const checked=checkedRow(row);
+          if(!checked)throw new Error('Run /cap sessions and choose a session from that list.');
+          assertSessionUnchanged(checked);
+          return checked;
+        });
+        if(request.harness && selected.some(row=>row.harness!==request.harness))throw new Error('Selected session does not match --harness');
+        if(request.constrainWorkspace){
+          const scope=worktreeRoots(resolveWorkspace(undefined,workspace).workspace);
+          if(selected.some(row=>!scope.has(row.workspace)))throw new Error('Selected session does not belong to the requested project');
+        }
+      }else if(request.recent){
+        const project=resolveWorkspace(undefined,workspace).workspace;
+        const rows=(await discoverSessions(project,{harness:request.harness}))
+          .filter(row=>!row.skipped && isMainSession(row))
+          .sort((a,b)=>b.completedAtMs-a.completedAtMs);
+        selected=rows.slice(0,request.recent);
+        if(!selected.length)throw new Error('No ready sessions found.');
+        for(const row of selected)assertSessionUnchanged(row);
+      }else throw new Error('Choose sessions to save.');
+      const ref=settings.ref??defaultSaveRef(store,selected[0].workspace);
+      const items:SaveOptions[]=selected.map(row=>({
+        ...settings,ref,harness:row.harness,session:row.session,workspace:row.workspace,
+        workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
+        verifySelection:()=>assertSessionUnchanged(row),
+      }));
+      const saved=items.length>1
+        ? saveCollection(store,selected.map((row,i)=>({
+            options:items[i],title:sessionTitle(row),updatedAtMs:row.updatedAtMs??row.completedAtMs,
+          })))
+        : save(store,items[0]);
+      if(output){
+        try{await archive(store,saved.image,output);}
+        catch(error){throw new Error('Saved '+ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
+      }
+      return {...saved,ref,count:selected.length};
+    }),
+    rm:(root:string,name:string)=>new Store(root).removeRef(name),
+    remote:(action:'ls'|'add'|'rm',name?:string,target?:string)=>
+      action==='ls'?listRemotes():updateRemote(name!,action==='add'?target:undefined),
     move:(root:string,source:ChatSource|string,settings:CaptureSettings,job:ChatMove)=>
       chatHandoff(new Store(root),typeof source==='string'?source:checkedSource(source),settings,job,bridge.verify,bridge.registerDsh),
     share:(root:string,source:ChatSource,settings:CaptureSettings,cwd:string,name?:string)=>withStoreActivity(root,async()=>{
@@ -102,8 +150,8 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
         throw new Error('Image not found: '+image+'. Use /cap save first.');
       return archive(store,image,output);
     },
-    import:(root:string,input:string,ref?:string,expected?:string|null)=>
-      unbundle(new Store(root),input,{ref,expected,autoRef:true}),
+    import:(root:string,input:string,ref?:string,expected?:string|null,force=false)=>
+      unbundle(new Store(root),input,{ref,expected,autoRef:true,force}),
     transfer:(root:string,direction:'push'|'pull',image:string,address:string,
       options:{ref?:string;expected?:string|null;public?:boolean;denyTerms?:string})=>
       transferImage(new Store(root),direction,image,address,{...options,denyTerms:options.denyTerms?readDenyTerms(options.denyTerms):undefined}),
