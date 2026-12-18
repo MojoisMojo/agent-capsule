@@ -1,0 +1,33 @@
+name: Feature Request
+description: Suggest a new feature or improvement to Agent Capsule.
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues for similar suggestions. Use invented examples and keep private sessions, credentials and personal paths out of this public request.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to accomplish? What is difficult with the current workflow?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the expected workflow or outcome. A small synthetic example is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds
+      description: What have you tried, and what limitations did you encounter?
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Include relevant Capsule or harness versions, platforms and links if helpful.

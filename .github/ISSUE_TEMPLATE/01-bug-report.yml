@@ -1,0 +1,67 @@
+name: Bug Report
+description: Report a problem with Agent Capsule.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues before submitting. This report is public. Remove private paths, credentials, session contents and project data from all logs and attachments. For security vulnerabilities, use [private vulnerability reporting](https://github.com/agentcapsule/agent-capsule/security/advisories/new).
+  - type: input
+    id: capsule-version
+    attributes:
+      label: Agent Capsule version
+      description: Run `cap --version`.
+    validations:
+      required: true
+  - type: input
+    id: harness
+    attributes:
+      label: Harness name and version
+      description: List each involved harness and its version, including source and target for migration problems. Enter N/A for a harness-independent issue.
+      placeholder: Codex 0.x to Claude Code 2.x
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: Include the OS version, architecture and environment (if applicable).
+      placeholder: Ubuntu 24.04, x64
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Provide the smallest synthetic example and the commands needed to reproduce the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the error message after removing sensitive details.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Sanitized cap doctor --json output
+      description: Run `cap doctor --json` and redact all machine-specific paths, usernames, hostnames and private information before pasting. If the command fails, include the sanitized error instead.
+      render: json
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I have checked that this public report contains no credentials, private sessions, machine-specific absolute paths or private project data.
+          required: true
