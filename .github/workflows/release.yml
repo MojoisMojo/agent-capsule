@@ -119,6 +119,16 @@ jobs:
           bun scripts/check-public-paths.ts --package-json "$RUNNER_TEMP/pack.json" --root "$payload"
           test -x "$payload/lib/workspace-stat-darwin"
           lipo "$payload/lib/workspace-stat-darwin" -verify_arch arm64 x86_64
+          uuids=$(xcrun dwarfdump --uuid "$payload/lib/workspace-stat-darwin")
+          printf '%s\n' "$uuids"
+          grep -Eq '^UUID: [[:xdigit:]-]{36} \(arm64\) ' <<< "$uuids"
+          grep -Eq '^UUID: [[:xdigit:]-]{36} \(x86_64\) ' <<< "$uuids"
+          fixture="$RUNNER_TEMP/workspace-stat-smoke"
+          mkdir "$fixture"
+          printf sample > "$fixture/file.txt"
+          observation=$(/usr/bin/arch -x86_64 "$payload/lib/workspace-stat-darwin" "$fixture")
+          read -r digest files dirs bytes newest <<< "$observation"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ && "$files" == 1 && "$dirs" == 1 && "$bytes" == 6 && "$newest" =~ ^[0-9]+$ ]]
           (cd docs/samples && shasum -a 256 -c SHA256SUMS)
           cp docs/samples/*.capsule "$out/"
           bun .github/release-notes.ts > "$out/compatibility.md"
