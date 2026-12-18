@@ -42,9 +42,9 @@ Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule an
 
 Stable installations follow `latest` and prereleases follow `next`. Pass `--latest` or `--next` to select a channel explicitly. If an older CLI lacks the update command, compare `cap --version --json` with `npm view agent-capsule@latest version` (or `agent-capsule@next` on the prerelease channel).
 
-When an installed copy is behind, tell the user the current and target versions and ask whether to update. After confirmation, for a global CLI run `cap update --yes && cap doctor --json` using the checked channel. Update includes setup and runs it with the newly installed CLI. For older CLIs without this command, install the confirmed exact npm version and run `cap setup --json && cap doctor --json`. Report the version change and any locked or disabled integrations. Use the npm prefix or registry fallbacks below if needed.
+When an installed copy is behind, tell the user the current and target versions and ask whether to update. After confirmation, use the same CLI launcher throughout. For a global CLI run `cap update --yes --expected VERSION && cap doctor --json`, replacing `VERSION` with the confirmed target and passing the checked channel. A changed channel version requires a new confirmation. Update includes setup and runs it with the newly installed CLI. For older CLIs without this command, install the confirmed exact npm version and run `cap setup --json && cap doctor --json`. Report the version change and any locked or disabled integrations. Use the npm prefix or registry fallbacks below if needed.
 
-In a terminal, `cap update` offers to install a newer global CLI and runs setup with the upgraded package. Use `cap update -y` for an already authorized unattended upgrade. Without a TTY or `--yes` it prints the command to run. When integrations are already current, interactive `cap setup` also offers the upgrade. JSON setup, CI and offline setup skip that prompt.
+In a terminal, `cap update` offers to install a newer global CLI and runs setup with the upgraded package. Use `cap update -y` for an already authorized unattended upgrade. In a noninteractive shell, omitting `--yes` prints the command to run. When integrations are already current, interactive `cap setup` also offers the upgrade. JSON setup, CI and offline setup skip that prompt.
 
 For DSH and Pi, `/cap update` checks the running installation without using model tokens. If an older plugin lacks that command, read its installed package version and resolve the desired npm channel as above. Use the exact package and source-specific instructions it returns. DSH's pnpm 24-hour `minimumReleaseAge` can select an older version for a floating spec. Enter the exact reported version, confirm replacement and review install-script approvals. Keep disabled plugins disabled and leave DSH Desktop profile locks to Desktop. For a checkout, update its source to the indicated release and rebuild.
 
@@ -72,6 +72,8 @@ mkdir -p "$HOME/.local"
 NPM_CONFIG_PREFIX="$HOME/.local" npm install -g agent-capsule --no-fund --no-audit
 export PATH="$HOME/.local/bin:$PATH"
 ```
+
+For a later `cap update`, keep the prefix’s `bin/cap` link in place. Capsule uses it to verify the original installation when npm now defaults to another prefix.
 
 ## 3. Install & Wire Up Installed Clients
 
@@ -102,7 +104,7 @@ cap setup --json
 - Installs `~/.gemini/config/skills/cap/SKILL.md` when **Antigravity** is detected (shared by Desktop and CLI; start a new chat or run `/skills reload` to pick up `/cap`).
 
 **If a profile reports `"status": "locked"`:**
-- `dshDesktop.status === "locked"` means DeepSeek Harness Desktop is open or installing a plugin. Leave it alone and let the user know they can either quit DSH Desktop once and run `cap setup --dsh-desktop`, or add `agent-capsule` directly via **Plugins → Add Plugin** inside DSH Desktop.
+- `dshDesktop.status === "locked"` means DeepSeek Harness Desktop is open or installing a plugin. Leave it alone and let the user know they can either quit DSH Desktop once and run `cap setup --dsh-desktop`, or enter `agent-capsule@VERSION` in **Plugins → Add Plugin** inside Desktop, using the exact CLI version and reviewing replacement and script approvals.
 - `pi.status === "locked"` means Pi’s settings file is busy; wait a second and rerun `cap setup --pi --json`.
 - Use `--skills` for Codex, Claude Code and any detected Antigravity installation. Use `--antigravity` for Antigravity alone. Plugin options are `--dsh-desktop`, `--dsh-profile web` and `--pi`. Only install `@anthropic-ai/sandbox-runtime` if the user explicitly asks to run `cap rebuild --sandbox`.
 
@@ -151,6 +153,6 @@ Working from a git clone of this repository (with Bun, npm, and Git installed)? 
 bun run dev:install
 ```
 
-If a recent `git pull` added dependencies, `dev:install` installs the locked packages first (requiring a warm Bun cache or registry access on the first run), links the prebuilt `lib/` entry points globally, wires DSH Desktop, Pi, Codex, Claude Code and detected Antigravity installations to this checkout, and prints the active commit plus bundle digests. Keep the repository at that path while it’s linked; if you edit TypeScript sources under `src/` or `integrations/`, rebuild `lib/` against the pinned upstream runtimes before rerunning `dev:install`.
+If a recent `git pull` added dependencies, `dev:install` installs the locked packages first (requiring a warm Bun cache or registry access on the first run), rebuilds missing CLI or integration entry points, links the CLI globally, connects DSH Desktop, Pi, Codex, Claude Code and detected Antigravity installations to this checkout while respecting disabled plugins, and prints the active commit plus bundle digests. Keep the repository at that path while it’s linked; if you edit TypeScript sources under `src/` or `integrations/`, rebuild `lib/` against the pinned upstream runtimes before rerunning `dev:install`.
 
 When switching DSH Desktop over from an npm-installed plugin for the first time, quit Desktop with **Cmd+Q** beforehand (locked profiles exit with code `2` so you can safely retry). After switching, reopen DSH Desktop to reload its JavaScript, and run `/reload` inside Pi.

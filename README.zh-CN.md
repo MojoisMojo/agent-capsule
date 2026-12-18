@@ -80,7 +80,7 @@ Agent 会根据所在客户端自动走合适路线：先检查当前安装状�
 
 如果你只想先在单个客户端内部直接装上，也可以用各家原生入口：
 
-- **DeepSeek Harness（桌面版 / Web）**：打开「插件 → 添加插件」输入 `agent-capsule`（装好后在聊天框敲 `/cap setup` 即可顺手打通 Codex / Claude Code / Antigravity）。
+- **DeepSeek Harness（桌面版 / Web）**：用 `npm view agent-capsule@latest version` 查询稳定版，在「插件 → 添加插件」输入 `agent-capsule@版本号`，将版本号换成查询结果。启用插件后，可用 `/cap setup` 接入其他客户端，用 `/cap update` 获取精确升级指引。
 - **Pi**：运行 `pi install npm:agent-capsule` 并重启或 `/reload`（在聊天框敲 `/cap setup` 同样可补齐其他端）。
 - **Claude Code**：执行 `/plugin marketplace add agentcapsule/agent-capsule` 与 `/plugin install agent-capsule@agent-capsule`（详见 [Claude 插件说明](integrations/claude/README.md)）。
 - **Antigravity**：安装或加载插件包 [integrations/antigravity](integrations/antigravity/README.md)。
@@ -103,7 +103,7 @@ npm install -g agent-capsule && cap setup && cap doctor
 
 运行 `cap --version`（或 `cap -v`）查看本地 CLI 版本。全局 npm 升级或重新构建已关联的源码目录时，Capsule 会自动刷新[由该安装管理的 Skill](INSTALL.md#refresh-skills-and-plugins)，保留手动修改。运行 `cap setup --skills` 可配置 Codex、Claude Code 和已检测到的 Antigravity。只配 Antigravity 用 `cap setup --antigravity`。新开对话加载更新。
 
-升级 CLI 后，运行 `cap setup` 将已启用的旧版 DSH 和 Pi 插件升级到 CLI 对应版本。同版或更新版本保持原样，已禁用的插件保持禁用。若 DSH Desktop 提示 `locked`，请完全退出后重跑 `cap setup --dsh-desktop`。若从 Git 克隆源码直接试用，在仓库根目录运行 `bun run dev:install`（见 [INSTALL.md](INSTALL.md)）。
+运行 `cap update` 即可升级全局 CLI，并自动同步已启用的插件和 Skill。`cap update --check` 只检查版本。用 npm 手动升级 CLI 时，再运行 `cap setup`。同版或更新版本保持原样，已禁用的插件保持禁用。若 DSH Desktop 提示 `locked`，请完全退出后重跑 `cap setup --dsh-desktop`。若从 Git 克隆源码直接试用，在仓库根目录运行 `bun run dev:install`（见 [INSTALL.md](INSTALL.md)）。
 
 ## 使用指南
 

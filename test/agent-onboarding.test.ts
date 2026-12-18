@@ -126,11 +126,11 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
     expect(text).toContain('cap rm <name>');
     expect(text).toContain('cap update --check --json');
     expect(text).toContain('ask the user whether to update');
-    expect(text).toContain('After confirmation, run `cap update --yes && cap doctor --json`');
+    expect(text).toContain('~/.capsule/bin/cap update --yes --expected VERSION && ~/.capsule/bin/cap doctor --json');
     expect(text).toContain('Update includes setup');
     expect(text).toContain('syncs integrations to the current CLI version');
     expect(text).toContain('minimumReleaseAge');
-    expect(text).toContain('cap setup --json && cap doctor --json');
+    expect(text).toContain('~/.capsule/bin/cap setup --json && ~/.capsule/bin/cap doctor --json');
     expect(text).toContain('更新 cap');
     expect(text).toContain('agent-capsule@next');
     expect(text).toContain('cap image rename');

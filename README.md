@@ -80,7 +80,7 @@ Your agent picks the right path for its host automatically—inspecting any exis
 
 Prefer installing straight inside one client without running `npm` first?
 
-- **DeepSeek Harness (Desktop / Web)**: **Plugins → Add Plugin** → `agent-capsule` (once enabled, run `/cap setup` in chat if you also want to connect Codex, Claude Code, or Antigravity).
+- **DeepSeek Harness (Desktop / Web)**: Look up the stable version with `npm view agent-capsule@latest version`. Enter `agent-capsule@VERSION` in **Plugins → Add Plugin**, replacing `VERSION` with that number. Once enabled, use `/cap setup` to connect other clients and `/cap update` for exact upgrade instructions.
 - **Pi**: `pi install npm:agent-capsule` (then restart Pi or `/reload`, and run `/cap setup` if you also use other clients).
 - **Claude Code**: `/plugin marketplace add agentcapsule/agent-capsule` then `/plugin install agent-capsule@agent-capsule` ([Claude plugin guide](integrations/claude/README.md)).
 - **Antigravity**: Copy or load the plugin bundle at [integrations/antigravity](integrations/antigravity/README.md).
@@ -103,7 +103,7 @@ npm install -g agent-capsule && cap setup && cap doctor
 
 Run `cap --version` (or `cap -v`) to check the CLI version. Global npm upgrades and linked checkout builds refresh [skills managed by that installation](INSTALL.md#refresh-skills-and-plugins) and preserve manual edits. Run `cap setup --skills` to configure Codex, Claude Code and detected Antigravity installations. Use `cap setup --antigravity` for Antigravity alone. Open a new chat to load updated skills.
 
-After a CLI upgrade, run `cap setup` to update older enabled DSH and Pi plugins to the CLI version. Setup leaves current and newer plugins in place and keeps disabled plugins disabled. If Desktop reports `locked`, quit it fully and rerun `cap setup --dsh-desktop`. To test from a Git clone, run `bun run dev:install` ([INSTALL.md](INSTALL.md)).
+Run `cap update` to upgrade the global CLI and sync enabled plugins and Skills in one step. Use `cap update --check` for a read-only check. If you upgrade the CLI manually with npm, run `cap setup` afterward. Setup leaves current and newer plugins in place and keeps disabled plugins disabled. If Desktop reports `locked`, quit it fully and rerun `cap setup --dsh-desktop`. To test from a Git clone, run `bun run dev:install` ([INSTALL.md](INSTALL.md)).
 
 ## Usage Guide
 
