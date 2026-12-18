@@ -119,8 +119,15 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
     expect(text).toContain('cap push');
     expect(text).toContain('cap pull');
     expect(text).toContain('cap rm <name>');
+    expect(text).toContain('agent-capsule@latest');
+    expect(text).toContain('cap setup --json && cap doctor --json');
+    expect(text).toContain('更新 cap');
+    expect(text).toContain('agent-capsule@next');
     expect(text).not.toContain('or has no earlier completed turn');
   }
+  const installGuide=read('INSTALL.md');
+  expect(installGuide).toContain('User explicitly asked to update/upgrade Agent Capsule');
+  expect(installGuide).toContain('npm install -g agent-capsule@latest --no-fund --no-audit && cap setup --json && cap doctor --json');
 });
 
 test('/cap save in an empty chat lists candidate sessions and asks which session and mode to pack',async()=>{

@@ -1,6 +1,6 @@
 ---
 name: capsule
-description: Save this Claude Code conversation, package multiple sessions, move sessions between Claude Code and DSH/Pi/Codex, sync images across machines via SSH/remotes, attach a .capsule file, or distill selected turns to share. 支持“保存当前对话”“保存到桌面”“打包多个会话”“推到远程机器”“转去 DSH”“接过 DSH/Codex 对话”“挂载胶囊”。
+description: Save this Claude Code conversation, package multiple sessions, move sessions between Claude Code and DSH/Pi/Codex, sync images across machines via SSH/remotes, attach a .capsule file, distill selected turns to share, or update Agent Capsule. 支持“保存当前对话”“保存到桌面”“打包多个会话”“推到远程机器”“转去 DSH”“接过 DSH/Codex 对话”“挂载胶囊”“更新 cap”。
 ---
 
 # Capsule
@@ -21,7 +21,7 @@ Run the matching `~/.capsule/bin/cap` command directly in the current project wi
    - `full`: conversation + filtered project files + full offline `.git` history for complete backup or machine migration.
    - File filters: repeat `-I <path>` (`--include`) to add specific files/directories and `-X <path>` (`--exclude`) to omit paths from the selected scope.
 4. **Naming, library shortcuts & errors**. The only positional argument to `save` selects sessions. Name the image with `-t <name>` or `--tag <name>` (`--ref` is an alias). Use the requested name exactly. For example, “save as shipped” means `-t shipped`. If no name was requested, omit the tag to let Capsule name the image from the project and time, even with `-o <file.capsule>`. `export` defaults to `./<name>.capsule`. `import` adds a suffix on collision (`-2`, `-3`, or pass `-f` to overwrite). `cap rm <name>` deletes a local image name. Use a short literal topic slug for unnamed output files. If `-o` fails because the file already exists, retry with `-f` or a new literal filename (e.g. `my-work-2.capsule`). On any non-zero exit, report the exact error reason from `~/.capsule/bin/cap`—never paraphrase it as “身份校验失败” / auth failure, and never tell the user to blindly retry the same failing command.
-5. **Bootstrap if missing**: If `~/.capsule/bin/cap` is not installed yet (for example, when this Skill was installed directly from GitHub or a plugin catalog), check whether `cap` is on `PATH`; if neither exists, install Capsule with `npm install -g agent-capsule --no-fund --no-audit` followed by `cap setup --json` (see `INSTALL.md` for `EACCES` or `npmmirror` fallbacks), then run the matching `~/.capsule/bin/cap` command. Do not run install commands in the same turn as a self-capture.
+5. **Bootstrap or update**: If `~/.capsule/bin/cap` is not installed yet (for example, when this Skill was installed directly from GitHub or a plugin catalog), check whether `cap` is on `PATH`; if neither exists, install Capsule with `npm install -g agent-capsule --no-fund --no-audit` followed by `cap setup --json` (see `INSTALL.md` for `EACCES` or `npmmirror` fallbacks), then run the matching `~/.capsule/bin/cap` command. When the user asks to **update or upgrade** Agent Capsule, check `~/.capsule/bin/cap --version --json` first, then run `npm install -g agent-capsule@latest --no-fund --no-audit && cap setup --json && cap doctor --json` (use `agent-capsule@next` only if they explicitly asked for the dev prerelease; use `--registry=https://registry.npmmirror.com` if npmjs times out, or `NPM_CONFIG_PREFIX="$HOME/.local"` on `EACCES`). Report old -> new version, any upgraded/locked/disabled clients (never delete a DSH Desktop lock file or re-enable disabled plugins), and remind the user to open a new chat for updated Skills (or reopen DSH Desktop / run `/reload` in Pi when `restartRequired` is `true`). Never run install or update commands in the same turn as a self-capture.
 
 ## Quick reference
 
@@ -38,6 +38,7 @@ Run the matching `~/.capsule/bin/cap` command directly in the current project wi
 | Inspect a `.capsule` archive | `~/.capsule/bin/cap inspect "<file.capsule>" --json` |
 | Attach a `.capsule` to this project | `~/.capsule/bin/cap load "<file.capsule>" --attach . --to claude --on-conflict fail --json` |
 | Distill & share selected turns | `~/.capsule/bin/cap distill <IMAGE_ID> --turns 1,3-4 --workspace-mode none --public -o "$HOME/Desktop/<name>.capsule" --json` |
+| Update Agent Capsule & client integrations | `npm install -g agent-capsule@latest --no-fund --no-audit && cap setup --json && cap doctor --json` |
 
 ## Recipes
 
@@ -125,3 +126,14 @@ First capture the conversation into the local library using the active-caller `s
 ```
 
 Use `--workspace-mode skeleton --include <path>` to include specific project templates, and `--deny-terms <file>` for user-supplied private terms. If the `--public` audit flags findings, report them and revise the selection before exporting. Return the local archive path; only send it elsewhere when the user asks.
+
+### Update Agent Capsule
+
+Check the current CLI version, upgrade to the latest release, and refresh all installed Skills and enabled plugins in one pass:
+
+```sh
+~/.capsule/bin/cap --version --json
+npm install -g agent-capsule@latest --no-fund --no-audit && cap setup --json && cap doctor --json
+```
+
+Use `agent-capsule@next` only when the user explicitly requests the `dev` prerelease. If `registry.npmjs.org` times out, retry with `--registry=https://registry.npmmirror.com`; on `EACCES`, use `NPM_CONFIG_PREFIX="$HOME/.local"`. Report the version change (`old -> new`), keep disabled plugins disabled, never remove a DSH Desktop `lock` file, and remind the user to open a new chat (or reopen DSH Desktop / run `/reload` in Pi if `restartRequired` is `true`).

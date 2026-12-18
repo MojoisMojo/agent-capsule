@@ -1,6 +1,6 @@
 # Agent-Driven Installation Guide (`agent-capsule`)
 
-Read this guide when a user asks you to install or configure **Agent Capsule**. Follow the route that matches the client you are running in.
+Read this guide when a user asks you to install, configure, or update **Agent Capsule**. Follow the route that matches the client you are running in.
 
 Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule and the target CLI installed in that distribution. Native Windows Desktop session pools are outside this installation.
 
@@ -15,6 +15,13 @@ Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule an
 
   2. **Take the first matching branch:**
      - **Disabled or unverified plugin.** If the dependency is present but omitted from `dsh.profile.bundles`, or a profile override disables it, leave it disabled. If you cannot verify a declared plugin, report the uncertainty. Stop without changing the profile in either case.
+     - **User explicitly asked to update/upgrade Agent Capsule:** If only a standalone Web plugin is installed (no global CLI) and the user did not ask for the CLI, guide them to update `agent-capsule` in **Plugins**. Otherwise verify **Node.js 22+**, `npm`, `dsh`, and `pnpm` are available, and run this single combined command (do not split it; use `agent-capsule@next` only if the user explicitly asked for the dev prerelease):
+
+       ```sh
+       npm install -g agent-capsule@latest --no-fund --no-audit && cap setup --json && cap doctor --json
+       ```
+
+       Report the previous and new CLI/plugin versions (leaving disabled plugins disabled and Desktop locks untouched) and verify the Web plugin version matches.
      - **Enabled plugin older than the CLI.** Run `cap setup --dsh-profile web --json && cap doctor --json`. Check the installed version again. If an older CLI left the plugin unchanged, report the mismatch and suggest updating it in **Plugins**.
      - **Other installed plugin.** Leave a current or newer plugin in place. Report any failed health checks. A standalone Web plugin works without the CLI. Only install a CLI separately if the user asks for it or for companion clients.
      - **Plugin absent, compatible CLI installed (`1.2.2+`):** Run `cap setup --json && cap doctor --json`.
@@ -28,10 +35,10 @@ Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule an
 
   4. **Report and verify.** Summarize configured clients and any blockers from the checks above (`dshWeb.status` and `integrations.dshWebPlugin` for Web). Only report a shared skill launcher when `integrations.launcherPath` is `true`. Ask the user to run `/cap sessions` in a new chat—either a session list or an explicit empty result confirms the plugin loaded. Reserve extra plugin queries (such as `list_plugins`) for troubleshooting a failed check; if Web reports a missing `canonicalHeader`, check the plugin’s own version. Upgrade an enabled legacy plugin to `1.2.2` or a newer compatible `1.x` release using the steps above.
 
-- **Running in DeepSeek Harness Desktop?** For Desktop alone, guide the user to **Plugins → Add Plugin** and install `agent-capsule@^1.2.2`. If they also want the global CLI or companion clients, ask them to open Desktop once, quit it completely, run the combined terminal command above, and reopen Desktop, then verify in a new chat with `/cap sessions`.
+- **Running in DeepSeek Harness Desktop?** For Desktop alone, guide the user to **Plugins → Add Plugin** and install `agent-capsule@^1.2.2`. If they also want the global CLI or companion clients, ask them to open Desktop once, quit it completely, run the combined terminal command above, and reopen Desktop, then verify in a new chat with `/cap sessions`. To update an existing installation, update `agent-capsule` in **Plugins** for Desktop alone, or quit Desktop completely, run the update command above, and reopen Desktop.
 
 - **Running in Codex, Claude Code, Pi, Antigravity, or a terminal?**
-  Follow **Steps 1–5** below to install the CLI (if needed), wire up every detected client, verify health, and complete the first-run handshake.
+  Follow **Steps 1–5** below to install or update the CLI, wire up or upgrade every detected client, verify health, and complete the handshake. For an explicit upgrade request, check `cap --version --json` first, then run `npm install -g agent-capsule@latest --no-fund --no-audit && cap setup --json && cap doctor --json` (use `agent-capsule@next` only if the user explicitly asked for the dev prerelease, and apply the `EACCES` / `npmmirror` fallbacks in Steps 2–3 when needed).
 
   *(Native plugin shortcuts also work without a pre-installed CLI: `pi install npm:agent-capsule` in Pi, `/plugin marketplace add agentcapsule/agent-capsule` + `/plugin install agent-capsule@agent-capsule` in Claude Code, copying `integrations/antigravity/` into `~/.gemini/config/plugins/agent-capsule` for Antigravity, or copying `skills/{codex,claude,antigravity}/SKILL.md`—each Skill knows how to bootstrap `agent-capsule` if `cap` is missing.)*
 
