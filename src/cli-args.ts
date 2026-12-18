@@ -17,7 +17,7 @@ const transfer=['ref','expected','store'];
 // by parseArgs. Legacy and internal commands retain their own validation.
 const flags:Record<string,string[]>={
   version:['version'],
-  update:['latest','next','check','yes'],
+  update:['latest','next','check','yes','expected'],
   setup:['skills','pi','antigravity','dsh-desktop','dsh-profile'],
   sessions:['all','limit','harness','workspace','grep','include-internal','pick'],
   images:['store'],

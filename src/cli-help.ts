@@ -138,9 +138,10 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
   update: {
     summary: 'Check for a newer Capsule release. A global CLI can install it and run setup.',
-    usage: ['cap update [--latest|--next] [--check] [-y|--yes] [--json]'],
+    usage: ['cap update [--latest|--next] [--check] [-y|--yes] [--expected <version>] [--json]'],
     options: [
       ['--latest | --next', 'Select the stable or prerelease channel (defaults to the installed channel)'],
+      ['--expected <version>', 'Install only if the channel still points to this exact release'],
       ['--check', 'Only report the available version and upgrade instructions'],
       ['-y, --yes', 'Confirm the global CLI upgrade without prompting'],
       ['--json', 'Return only the check result as JSON'],

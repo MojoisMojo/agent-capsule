@@ -78,7 +78,7 @@ export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}
   const lines:string[]=[],rows:Pair[]=[],actions:string[]=[];
   const t=theme(view.color);
   const addAction=(key:'dshDesktop'|'dshWeb'|'pi'|Harness,label:string,item:Registration)=>{
-    if(item.status!=='locked' && !(item.status==='skipped' && item.reason))return;
+    if(item.disabled || (item.status!=='locked' && !(item.status==='skipped' && item.reason)))return;
     if(key==='dshDesktop'){
       actions.push(item.status==='locked'
         ? '→ DeepSeek Harness Desktop: Quit DSH Desktop fully and rerun "cap setup --dsh-desktop" (or use Plugins → Add Plugin). Never delete the lock file manually.'

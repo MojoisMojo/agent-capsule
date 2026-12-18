@@ -27,7 +27,7 @@ function fixture(scope='global'){
   writeFileSync(preload,`
 import os from 'node:os';
 import cp from 'node:child_process';
-import {appendFileSync,writeFileSync} from 'node:fs';
+import {appendFileSync,readFileSync,writeFileSync} from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 const env=process.env;
 os.networkInterfaces=()=>({fixture:[{internal:false}]});
@@ -37,6 +37,11 @@ cp.execFileSync=(file,args,options)=>{
   if(args.join(' ')==='root -g')return env.MODULES;
   appendFileSync(env.INSTALLS,JSON.stringify(args)+'\\n');
   if(env.FAIL_INSTALL)throw Error('fixture npm failure');
+  if(env.DRY_INSTALL)return;
+  const manifest=new URL('../package.json',env.CLI_URL);
+  const installed=JSON.parse(readFileSync(manifest,'utf8'));
+  installed.version=env.RELEASE;
+  writeFileSync(manifest,JSON.stringify(installed));
   if(env.KEEP_CLI)return;
   writeFileSync(env.CLI,${JSON.stringify("import {writeFileSync} from 'node:fs'; writeFileSync(process.env.SETUP_LOG,JSON.stringify(process.argv.slice(2)));")});
 };
@@ -53,7 +58,7 @@ globalThis.fetch=async url=>{
     return spawnSync(node,['--import',pathToFileURL(preload).href,entry,...args],{
       cwd:root,input:answer,encoding:'utf8',timeout:5000,
       env:{HOME:home,PATH:join(root,'empty-bin'),CAPSULE_HOME:state,RELEASE:'999.0.0',
-        REQUESTS:requests,INSTALLS:installs,SETUP_LOG:setupLog,CLI:cli,MODULES:modules,...extra},
+        REQUESTS:requests,INSTALLS:installs,SETUP_LOG:setupLog,CLI:cli,CLI_URL:pathToFileURL(cli).href,MODULES:modules,...extra},
     });
   }
   return {owner,pkg,lib,home,state,requests,installs,setupLog,run};
@@ -109,6 +114,40 @@ test('global CLI prints a pinned command when piped or declined, and runs the ne
   }
 });
 
+test('a custom npm prefix is reused only when its launcher belongs to this installation',()=>{
+  const f=fixture(join('custom prefix','lib'));
+  const prefix=dirname(f.owner),bin=join(prefix,'bin');
+  mkdirSync(bin);
+  symlinkSync(join(f.pkg,'package.json'),join(bin,'cap'));
+  const otherNpm={MODULES:join(f.home,'other-modules')};
+  expect(f.run(['update','-y'],otherNpm).status).toBe(1);
+  expect(existsSync(f.installs)).toBe(false);
+  rmSync(join(bin,'cap'));
+  symlinkSync(join(f.lib,'cli.js'),join(bin,'cap'));
+  const run=f.run(['update','-y'],otherNpm);
+  expect(run.status,run.stderr).toBe(0);
+  const args=JSON.parse(readFileSync(f.installs,'utf8'));
+  expect(args.slice(args.indexOf('--prefix'),args.indexOf('--prefix')+2)).toEqual(['--prefix',prefix]);
+  expect(JSON.parse(readFileSync(f.setupLog,'utf8'))).toEqual(['setup','--json']);
+});
+
+test('confirmation covers the exact release and setup runs only after npm installs it',()=>{
+  const f=fixture();
+  const checked=JSON.parse(f.run(['update','--json']).stdout);
+  const args=['update','--yes','--expected',checked.targetVersion];
+  const changed=f.run(args,{RELEASE:'999.0.1'});
+  expect(changed.status).toBe(1);
+  expect(changed.stderr).toContain('999.0.1');
+  expect(existsSync(f.installs)).toBe(false);
+  const dry=f.run(args,{DRY_INSTALL:'1'});
+  expect(dry.status).toBe(1);
+  expect(dry.stderr).toContain('did not install');
+  expect(existsSync(f.setupLog)).toBe(false);
+  const installed=f.run(args);
+  expect(installed.status,installed.stderr).toBe(0);
+  expect(JSON.parse(readFileSync(f.setupLog,'utf8'))).toEqual(['setup','--json']);
+});
+
 test('automatic setup respects a disabled Web plugin and a locked Desktop profile',()=>{
   const f=fixture();
   const dsh=join(f.home,'.dsh'),desktop=join(dsh,'profiles','desktop'),web=join(dsh,'profiles','web');
@@ -143,6 +182,7 @@ test('setup offers a CLI update for current skills alongside a disabled DSH prof
   expect(current.status,current.stderr).toBe(0);
   expect(current.stdout).toContain('already-installed');
   expect(current.stdout).toContain('disabled');
+  expect(current.stdout).not.toContain('after resolving');
   expect(current.stdout).toContain('999.0.0');
   expect(current.stderr).toContain('[y/N]');
   expect(readFileSync(manifest,'utf8')).toBe(disabled);
@@ -153,6 +193,26 @@ test('setup offers a CLI update for current skills alongside a disabled DSH prof
   expect(incomplete.stdout).toContain('Install the npm dsh CLI');
   expect(incomplete.stdout).not.toContain('999.0.0');
   expect(incomplete.stderr).not.toContain('[y/N]');
+});
+
+test('a disabled Pi extension coexists with current skills but an unreadable filter still needs attention',()=>{
+  const f=fixture(),pi=join(f.home,'.pi','agent'),settings=join(pi,'settings.json');
+  mkdirSync(pi,{recursive:true});
+  mkdirSync(join(f.home,'.codex','sessions'),{recursive:true});
+  const item={source:'npm:agent-capsule',extensions:[]};
+  const disabled=JSON.stringify({packages:[item]});
+  writeFileSync(settings,disabled);
+  expect(f.run(['setup','--json']).status).toBe(0);
+  const current=f.run(['setup']);
+  expect(current.status,current.stderr).toBe(0);
+  expect(current.stdout).toContain('disabled in Pi settings');
+  expect(current.stdout).toContain('999.0.0');
+  expect(current.stdout).not.toContain('after resolving');
+  expect(readFileSync(settings,'utf8')).toBe(disabled);
+  writeFileSync(settings,JSON.stringify({packages:[{...item,extensions:[false]}]}));
+  const invalid=f.run(['setup']);
+  expect(invalid.stdout).toContain('Cannot verify');
+  expect(invalid.stdout).not.toContain('999.0.0');
 });
 
 test('npm failure or a different global prefix stops before setup',()=>{

@@ -46,7 +46,8 @@ function readJson(file:string):any {
 // A global CLI can be invoked inside either host without being its plugin.
 export function updateInstallSource(root:string,read=readJson,exists=existsSync,env:Environment=process.env):InstallSource {
   if(exists(join(root,'.git')))return 'checkout';
-  for(let dir=dirname(root),depth=0;depth<12;depth++,dir=dirname(dir)){
+  let projectInstall=false;
+  for(let child=root,dir=dirname(root);dir!==child;child=dir,dir=dirname(dir)){
     const manifest=read(join(dir,'package.json'));
     if(Array.isArray(manifest?.dsh?.profile?.bundles)&&manifest.dsh.profile.bundles.includes('agent-capsule'))
       return basename(dir)==='tui'?'dsh-tui':'dsh';
@@ -58,9 +59,9 @@ export function updateInstallSource(root:string,read=readJson,exists=existsSync,
       }))return basename(state)==='.pi'&&(!env.PI_CODING_AGENT_DIR||resolve(env.PI_CODING_AGENT_DIR)!==state)?'pi-project':'pi';
     }
     if(manifest?.dependencies?.['agent-capsule']||manifest?.devDependencies?.['agent-capsule'])return 'project';
-    if(dirname(dir)===dir)break;
+    if(basename(child)==='node_modules' && manifest)projectInstall=true;
   }
-  return 'cli';
+  return projectInstall?'project':'cli';
 }
 
 export function updateHint(source:InstallSource,version:string,channel=updateChannel(version)):string {
@@ -70,9 +71,9 @@ export function updateHint(source:InstallSource,version:string,channel=updateCha
   if(source==='dsh'||source==='dsh-tui')return (source==='dsh-tui'?'Run dsh plugin --profile tui add '+spec:
     'In this DSH profile, use Plugins → Add Plugin: '+spec)+'. Confirm replacement of the old Capsule plugin and review any install-script approval; then reload the plugin. Use this exact version (pnpm 11+ may resolve a bare name or @latest to an older release for 24 hours).';
   if(source==='pi'||source==='pi-project')return 'Run pi install '+(source==='pi-project'?'-l ':'')+'npm:'+spec+', then /reload in Pi. Replace the existing Capsule package entry; keep its resource filters.';
-  if(source==='project')return 'Update this project’s agent-capsule dependency to '+version+' with its package manager.';
+  if(source==='project')return 'Use this project’s package manager to update the dependency providing agent-capsule to '+version+'.';
   if(source==='checkout')return 'Update this checkout to the release for '+version+' from its Git remote, then run bun run build.';
-  return 'Run cap update --'+channel+' --yes to install '+spec+' and sync integrations.';
+  return 'Run cap update --'+channel+' --yes --expected '+version+' to install '+spec+' and sync integrations.';
 }
 
 function cachePath(home:string,channel:UpdateChannel){return join(home,'update-check',channel+'.json');}

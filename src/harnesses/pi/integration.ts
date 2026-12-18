@@ -2,7 +2,7 @@ import {mkdirSync,readFileSync,rmdirSync,rmSync,statSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {isAbsolute,join,posix,relative,resolve} from 'node:path';
 import {executable} from '../../host-locations.ts';
-import {alreadyInstalled,json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
+import {alreadyInstalled,disabledRegistration,json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
 import type {PluginIntegration} from '../integration-types.ts';
 
 function piPackages(settings:Record<string,any>):unknown[]{
@@ -16,15 +16,16 @@ function piSource(item:unknown){
 function extensionEnabled(item:unknown,directory:string,entry:string){
   const filter=item as {extensions?:unknown;autoload?:boolean}|null;
   const patterns=filter?.extensions;
-  if(!Array.isArray(patterns))return filter?.autoload!==false;
-  if(!patterns.length || !patterns.every(p=>typeof p==='string'))return false;
+  if(patterns===undefined)return filter?.autoload!==false;
+  if(!Array.isArray(patterns) || !patterns.every(p=>typeof p==='string'))return;
+  if(!patterns.length)return false;
   // Pi applies includes, glob exclusions, then exact + and - overrides.
   const path=resolve(directory,entry).replaceAll('\\','/');
   const local=relative(directory,resolve(directory,entry)).replaceAll('\\','/');
   const exact=(p:string)=>[local,path].includes(p.replace(/^\.\//,''));
   // Early Node 22 releases lack matchesGlob. Leave filtered entries alone
   // when we cannot establish which paths Pi would load.
-  if(typeof posix.matchesGlob!=='function')return false;
+  if(typeof posix.matchesGlob!=='function')return;
   const match=(p:string)=>[local,posix.basename(local),path].some(value=>posix.matchesGlob(value,p));
   if(filter?.autoload===false){
     let enabled=false;
@@ -69,9 +70,10 @@ function registrations(items:unknown[],state:string,owned:unknown[]=[]){
     const pkg=installedPackage(state,source);
     if(!pkg && !isCapsuleNpm(source) && !owned.includes(source))return [];
     const target=pkg??piPackage(packageRoot);
-    const enabled=target?.entries.filter(entry=>extensionEnabled(item,target.directory,entry))??[];
-    const ready=pkg?.available.some(entry=>enabled.includes(entry));
-    return [{index,source,pkg,enabled:enabled.length>0,ready}];
+    const entries=target?.entries.map(entry=>({entry,enabled:extensionEnabled(item,target.directory,entry)}))??[];
+    const disabled=entries.length>0 && entries.every(entry=>entry.enabled===false);
+    const ready=entries.some(({entry,enabled})=>enabled && pkg?.available.includes(entry));
+    return [{index,source,pkg,disabled,enabled:entries.some(entry=>entry.enabled),ready}];
   });
 }
 function registerPi(state:string,development:boolean):Registration{
@@ -87,10 +89,11 @@ function registerPi(state:string,development:boolean):Registration{
     const record=previous===undefined?{}:object(JSON.parse(previous),receipt);
     const ownedSources=[record.source,record.previousSource].filter(source=>typeof source==='string');
     const matches=registrations(items,state,ownedSources);
-    if(matches.some(match=>!match.enabled))
-      return registration('skipped','Capsule extensions are disabled in Pi settings. Enable them there to use /cap.');
     if(matches.length>1)return registration('skipped','Multiple Capsule entries in Pi settings. Keep one set of package filters and retry.');
-    const prior=matches[0],oldIndex=prior?.index??-1,oldSource=prior?.source;
+    const prior=matches[0];
+    if(prior?.disabled)return disabledRegistration('Capsule extensions are disabled in Pi settings. Enable them there to use /cap.');
+    if(prior && !prior.enabled)return registration('skipped','Cannot verify which Capsule extensions Pi settings enable. Check pi list.');
+    const oldIndex=prior?.index??-1,oldSource=prior?.source;
     const version=prior?.pkg && pluginVersion(prior.pkg.directory);
     if(prior && !development){
       if(version && !needsUpgrade(version))return prior.ready?alreadyInstalled(version):

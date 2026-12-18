@@ -221,6 +221,9 @@ test('installation provenance follows package ancestors including pnpm, custom D
     })).toBe(expected);
   }
   expect(classify(['project','node_modules','agent-capsule'],{
+    [join(root,'project','package.json')]:{name:'app',dependencies:{tool:'1.0.0'}},
+  })).toBe('project');
+  expect(classify(['project','node_modules','agent-capsule'],{
     [join(root,'project','package.json')]:{devDependencies:{'agent-capsule':'1.0.0'}},
   })).toBe('project');
 });

@@ -173,10 +173,15 @@ try {
   };
   if(command==='update'){
     if(argument!==undefined || values.latest && values.next)
-      throw new CliUsageError('Usage: cap update [--latest|--next] [--check] [-y|--yes] [--json]');
+      throw new CliUsageError('Usage: cap update [--latest|--next] [--check] [-y|--yes] [--expected <version>] [--json]');
     const result=await checkUpdate({channel:values.latest?'latest':values.next?'next':undefined});
     if(values.json || values.check)await printOutput(values.json?JSON.stringify(result):updateText(result));
-    else await offerUpdate(result,!!interactive,!!values.yes,printOutput);
+    else {
+      const expected=optional('expected');
+      if(expected!==undefined && result.updateAvailable!==null && result.targetVersion!==expected)
+        throw new Error('The '+result.channel+' channel now points to '+result.targetVersion+'. Run cap update --check and confirm the version again.');
+      await offerUpdate(result,!!interactive,!!values.yes,printOutput);
+    }
     process.exit(result.updateAvailable===null?1:0);
   }
   if(command==='setup'){
