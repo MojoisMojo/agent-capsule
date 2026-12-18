@@ -1,5 +1,6 @@
 import {expect, test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -138,6 +139,157 @@ test('draft creation rejects cross-branch tags even if the package job supplies 
     expect(result.status).not.toBe(0);
     expect(result.stdout).not.toContain('release create');
   }
+});
+
+test('release uses Intel macOS runners and checks both binary architectures',()=>{
+  expect(release.jobs.package['runs-on']).toBe('macos-26-intel');
+  expect(release.jobs.install.strategy.matrix.include).toEqual([
+    {os:'ubuntu-latest', node:'22'},
+    {os:'macos-26-intel', node:'24'},
+  ]);
+  const scan=release.jobs.package.steps.find((step:{name?:string})=>step.name==='Scan the unpacked npm archive and checksum the release');
+  expect(scan.run).toContain('lipo "$payload/lib/workspace-stat-darwin" -verify_arch arm64 x86_64');
+});
+
+const arm64=workflow('release-arm64');
+const armCandidate=arm64.jobs.plan.steps.find((step:{id?:string})=>step.id==='candidate');
+const armHistory=arm64.jobs.plan.steps.find((step:{id?:string})=>step.id==='history');
+
+test('Apple Silicon verification is independent of the release and reads the original candidate',()=>{
+  expect(arm64.on.workflow_run).toEqual({workflows:['Prepare Capsule release'],types:['completed'],branches:['main','dev']});
+  expect(arm64.permissions).toEqual({contents:'read',actions:'read'});
+  expect(arm64.jobs.plan.if).toContain("github.event.workflow_run.head_repository.full_name == github.repository");
+  expect(arm64.jobs.plan.if).toContain("github.event.workflow_run.conclusion == 'success'");
+  expect(arm64.jobs.plan.if).toContain("github.event.workflow.path == '.github/workflows/release.yml'");
+  expect(armCandidate.env.VERIFIER_SHA).toBe('${{ github.workflow_sha }}');
+  expect(arm64.jobs.plan.if).toContain("github.event.workflow_run.event == 'workflow_dispatch'");
+  expect(arm64.jobs.verify.if).toBe("needs.plan.outputs.required == 'true'");
+  expect(arm64.jobs.verify['runs-on']).toBe('macos-26');
+  for(const job of [arm64.jobs.plan,arm64.jobs.verify]){
+    const download=job.steps.find((step:{uses?:string})=>step.uses?.startsWith('actions/download-artifact@'));
+    expect(download.with.name).toBe('candidate');
+    expect(download.with['run-id']).toBe('${{ github.event.workflow_run.id }}');
+  }
+  const native=arm64.jobs.verify.steps.find((step:{name?:string})=>step.name==='Install the candidate and run the ARM64 workspace observer');
+  expect(native.run).toContain('npm install --global --prefix "$prefix"');
+  expect(native.run).toContain('ARCHIVE_SHA256');
+  expect(native.run).toContain('NATIVE_SHA256');
+  expect(native.run).toContain('/usr/bin/arch -arm64 "$observer"');
+  expect(native.run).toContain('"$changed_digest" != "$digest"');
+  expect(arm64.jobs.verify.steps.at(-1).with.name).toBe('arm64-verified-${{ needs.plan.outputs.fingerprint }}');
+  expect(release.jobs.release.needs).toEqual(['package','install']);
+  expect(JSON.stringify(arm64)).not.toMatch(/npm publish|gh release create|git push/);
+});
+
+test('native fingerprint changes only with relevant inputs or a different packaged binary',()=>{
+  const root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'arm64-candidate-'));
+  const repo=join(root,'repo');
+  const payload=join(root,'payload');
+  const candidate=join(root,'candidate');
+  try {
+    mkdirSync(join(repo,'src/native'),{recursive:true});
+    mkdirSync(join(repo,'scripts'));
+    mkdirSync(join(payload,'package/lib'),{recursive:true});
+    mkdirSync(candidate);
+    const fixtureEnv={PATH:process.env.PATH,HOME:root,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'};
+    const command=(cmd:string,args:string[],cwd=repo)=>{
+      const result=spawnSync(cmd,args,{cwd,encoding:'utf8',env:fixtureEnv});
+      if(result.status!==0)throw new Error(`${cmd} failed: ${result.stderr}`);
+      return result.stdout.trim();
+    };
+    command('git',['init','-q']);
+    const commit=()=>{
+      command('git',['add','--all']);
+      command('git',['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture']);
+      return command('git',['rev-parse','HEAD']);
+    };
+    writeFileSync(join(repo,'src/native/observer.c'),'int main(void) { return 0; }\n');
+    writeFileSync(join(repo,'scripts/build-workspace-stat.sh'),'build fixture\n');
+    writeFileSync(join(repo,'README.md'),'initial notes\n');
+    const inspect=(source:string,version:string,binary:string,branch='main',manifestSha=source,verifierBlob='b'.repeat(40),dependencies:Record<string,string>={})=>{
+      rmSync(candidate,{recursive:true,force:true});
+      mkdirSync(candidate);
+      writeFileSync(join(payload,'package/package.json'),JSON.stringify({name:'agent-capsule',version,gitHead:manifestSha,dependencies}));
+      writeFileSync(join(payload,'package/lib/workspace-stat-darwin'),binary);
+      const file=`agent-capsule-${version}.tgz`;
+      const archive=join(candidate,file);
+      command('tar',['-czf',archive,'-C',payload,'package']);
+      const digest=createHash('sha256').update(readFileSync(archive)).digest('hex');
+      writeFileSync(join(candidate,'SHA256SUMS'),`${digest}  ${file}\n`);
+      const output=join(root,'outputs');
+      writeFileSync(output,'');
+      const stubs=`
+        function sha256sum() { shasum -a 256 "$@"; }
+        function gh() {
+          [[ "$*" == 'api repos/fixture/project/contents/.github/workflows/release-arm64.yml?ref='$VERIFIER_SHA' --jq .sha' ]] && printf '%s\n' "$VERIFIER_BLOB"
+        }
+      `;
+      const result=spawnSync('bash',['-eo','pipefail','-c',`${stubs}\n${armCandidate.run}`],{
+        cwd:repo,encoding:'utf8',env:{...fixtureEnv,RUNNER_TEMP:root,GITHUB_REPOSITORY:'fixture/project',
+          SOURCE_SHA:source,SOURCE_BRANCH:branch,VERIFIER_SHA:sha,VERIFIER_BLOB:verifierBlob,
+          GITHUB_OUTPUT:output,GITHUB_STEP_SUMMARY:join(root,'summary')},
+      });
+      const values=Object.fromEntries(readFileSync(output,'utf8').trim().split('\n').filter(Boolean).map(line=>line.split('=')));
+      return {status:result.status,values,stderr:result.stderr};
+    };
+    const first=inspect(commit(),'1.2.3','fixture-binary');
+    expect(first.status).toBe(0);
+    expect(first.values.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    writeFileSync(join(repo,'README.md'),'changed notes\n');
+    writeFileSync(join(repo,'src/cli.ts'),'export const fixture = true;\n');
+    const documentation=inspect(commit(),'1.2.4','fixture-binary');
+    expect(documentation.status).toBe(0);
+    expect(documentation.values.fingerprint).toBe(first.values.fingerprint);
+    expect(documentation.values.archive_sha256).not.toBe(first.values.archive_sha256);
+    writeFileSync(join(repo,'src/native/observer.c'),'int main(void) { return 1; }\n');
+    const native=inspect(commit(),'1.2.5','fixture-binary');
+    expect(native.status).toBe(0);
+    expect(native.values.fingerprint).not.toBe(documentation.values.fingerprint);
+    writeFileSync(join(repo,'scripts/build-workspace-stat.sh'),'updated toolchain fixture\n');
+    const source=commit();
+    const toolchain=inspect(source,'1.2.6-dev.1','fixture-binary','dev');
+    expect(toolchain.status).toBe(0);
+    expect(toolchain.values.fingerprint).not.toBe(native.values.fingerprint);
+    const newBinary=inspect(source,'1.2.6-dev.2','changed-binary','dev');
+    expect(newBinary.status).toBe(0);
+    expect(newBinary.values.fingerprint).not.toBe(toolchain.values.fingerprint);
+    const updatedVerifier=inspect(source,'1.2.6-dev.2','changed-binary','dev',source,'c'.repeat(40));
+    expect(updatedVerifier.status).toBe(0);
+    expect(updatedVerifier.values.fingerprint).not.toBe(newBinary.values.fingerprint);
+    const nativeDependency=inspect(source,'1.2.6-dev.2','changed-binary','dev',source,'c'.repeat(40),{libsql:'0.5.29'});
+    expect(nativeDependency.status).toBe(0);
+    expect(nativeDependency.values.fingerprint).not.toBe(updatedVerifier.values.fingerprint);
+    expect(inspect(source,'1.2.6-dev.2','changed-binary','dev',source,'invalid').status).not.toBe(0);
+    expect(inspect(source,'1.2.7','fixture-binary','dev').status).not.toBe(0);
+    expect(inspect(source,'1.2.7','fixture-binary','main',sha).status).not.toBe(0);
+  } finally { rmSync(root,{recursive:true,force:true}); }
+});
+
+test('missing or failed verification retries; only a successful run of this workflow can skip ARM64',()=>{
+  const stub=`
+    function gh() {
+      case "$*" in
+        "api "*/actions/workflows/release-arm64.yml" --jq "*)
+          [[ "$LOOKUP" != failed ]] && echo 7 ;;
+        "api --paginate "*/actions/artifacts?name=*) printf '%s\n' "$RECEIPTS" ;;
+        "api "*/actions/runs/11" --jq "*) printf '7\nworkflow_run\nfailure\n' ;;
+        "api "*/actions/runs/12" --jq "*) printf '8\nworkflow_run\nsuccess\n' ;;
+        "api "*/actions/runs/13" --jq "*) printf '7\nworkflow_run\nsuccess\n' ;;
+        "api "*/actions/runs/14" --jq "*) printf '7\npull_request\nsuccess\n' ;;
+        *) exit 2 ;;
+      esac
+    }
+  `;
+  const required=(receipts:string,lookup='ok')=>run(armHistory.run,{
+    FINGERPRINT:sha,RECEIPTS:receipts,LOOKUP:lookup,GITHUB_SERVER_URL:'https://example.invalid',
+  },stub);
+  for(const receipts of ['', '11', '12', '14', '11\n12\n14']){
+    const result=required(receipts);
+    expect(result.status).toBe(0);
+    expect(result.outputs).toBe('required=true\n');
+  }
+  expect(required('13','failed').outputs).toBe('required=true\n');
+  expect(required('11\n13').outputs).toBe('required=false\n');
 });
 
 test('the build, archive and installed CLI use the resolved version',()=>{
