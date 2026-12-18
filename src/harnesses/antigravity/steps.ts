@@ -46,6 +46,10 @@ export function resultMatches(type:unknown,tool:string) {
 }
 export const isResultType=(type:unknown)=>type==='GENERIC'||type==='VIEW_FILE'||type==='CODE_ACTION'||type==='RUN_COMMAND';
 
+// Desktop can leave this mirror label stale after its native receipt completes.
+// Capture must verify the matching native call before projecting it as DONE.
+export const staleGenericStep=(row:RecordValue)=>row.source==='MODEL'&&row.type==='GENERIC'&&row.status==='RUNNING';
+
 // SDK and CLI mirrors wrap the human request and additional metadata. CLI
 // 1.5.20 can append a settings-change block on the first turn. Require the
 // entire envelope so user-authored inline examples and trailing prose survive.

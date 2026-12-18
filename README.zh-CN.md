@@ -154,7 +154,7 @@ npm install -g agent-capsule && cap setup && cap doctor
 
 ### CLI 核心命令速查
 
-在项目目录下执行下面两行，就能列出当前项目（及关联 Git worktree）下的所有会话，并把刚聊完的最新一条直接转交给 DSH：
+在项目目录下执行下面两行，就能列出当前工作区及关联 Git worktree 根目录的近期主会话，并把刚聊完的最新一条直接转交给 DSH：
 
 <!-- quickstart:begin -->
 ```sh
@@ -162,6 +162,8 @@ cap sessions
 cap move --to dsh
 ```
 <!-- quickstart:end -->
+
+Codex、Claude Code、DeepSeek Harness、Pi 和 Antigravity 的 `cap sessions` 默认统一仅匹配解析后的工作区及其关联 worktree 根目录，不递归匹配子目录。需要查看某个子目录时，显式使用 `cap sessions --workspace ./subproject`；跨项目查找则使用 `cap sessions --all`。
 
 在 `cap save` 和 `/cap save` 中，位置参数只用来按列表序号、范围或 ID 选择会话。用 `-t` 或 `--tag` 命名镜像（也可用 `--ref`）。例如，`/cap save 1` 保存列表中的第一条会话，`/cap save 1 -t picked -w full` 会一并保存过滤后的完整工作区。省略名称时按项目名和时间自动命名，即使指定了 `-o` 导出路径也一样。
 

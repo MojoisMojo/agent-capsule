@@ -350,13 +350,98 @@ test('Web skips disabled, same-version and newer packages without invoking the m
   expect(existsSync(join(f.home,'manager-invocation.json'))).toBe(false);
 });
 
+for(const guard of ['lock','running','listener'] as const){
+  test('Desktop setup leaves current and newer plugins unchanged with '+guard,async()=>{
+    for(const installed of [version,'99.0.0']){
+      const f=cliFixture(),entry=pluginFixture(f,'desktop','export default {};',installed);
+      registerBundledCli(f);
+      const profile=join(f.home,'profiles','desktop'),manifest=join(profile,'package.json'),lock=join(profile,'lock');
+      const original=readFileSync(manifest,'utf8'),lockText=guard==='running'?String(process.pid):'stale';
+      const stop=guard==='listener'?listener(f.home,'desktop'):undefined;
+      if(!stop)writeFileSync(lock,lockText);
+      for(const args of [[],['--dsh-desktop']]){
+        expect((await f.liveJson('setup',...args)).dshDesktop.status).toBe('already-installed');
+        expect(existsSync(join(f.home,'desktop-invocation.json'))).toBe(false);
+        expect(readFileSync(manifest,'utf8')).toBe(original);
+        expect(readFileSync(entry,'utf8')).toBe('export default {};');
+        if(!stop)expect(readFileSync(lock,'utf8')).toBe(lockText);
+      }
+      stop?.();
+    }
+  });
+}
+
+test('Desktop setup preserves disabled plugins even with a profile lock',()=>{
+  for(const disabledBy of ['manifest','patch']){
+    const f=cliFixture(),entry=pluginFixture(f,'desktop','export default {};');
+    registerBundledCli(f);
+    const profile=join(f.home,'profiles','desktop'),manifest=join(profile,'package.json'),lock=join(profile,'lock');
+    const patch=join(profile,'cordis.patch.yml');
+    if(disabledBy==='manifest')writeFileSync(manifest,JSON.stringify({dependencies:{'agent-capsule':'*'},dsh:{profile:{bundles:[]}}}));
+    else writeFileSync(patch,'- id: agent-capsule\n  disabled: true\n');
+    const original=readFileSync(manifest,'utf8');
+    writeFileSync(lock,String(process.pid));
+    for(const args of [[],['--dsh-desktop']]){
+      const receipt=f.json('setup',...args).dshDesktop;
+      expect(receipt.status).toBe('skipped');
+      expect(receipt.reason).toContain('disabled');
+      expect(existsSync(join(f.home,'desktop-invocation.json'))).toBe(false);
+      expect(readFileSync(manifest,'utf8')).toBe(original);
+      expect(readFileSync(entry,'utf8')).toBe('export default {};');
+      expect(readFileSync(lock,'utf8')).toBe(String(process.pid));
+      if(disabledBy==='patch')expect(readFileSync(patch,'utf8')).toBe('- id: agent-capsule\n  disabled: true\n');
+    }
+  }
+});
+
+test('Desktop setup reports unverifiable plugins before checking the profile lock',()=>{
+  for(const problem of ['entry','version']){
+    const f=cliFixture();
+    pluginFixture(f,'desktop',problem==='entry'?'':'export default {};',problem==='version'?'unknown':version);
+    registerBundledCli(f);
+    const lock=join(f.home,'profiles','desktop','lock');
+    writeFileSync(lock,'stale');
+    for(const args of [[],['--dsh-desktop']]){
+      const receipt=f.json('setup',...args).dshDesktop;
+      expect(receipt.status).toBe('skipped');
+      expect(receipt.reason).toContain(problem==='entry'?'Cannot inspect':'Cannot verify');
+      expect(existsSync(join(f.home,'desktop-invocation.json'))).toBe(false);
+      expect(readFileSync(lock,'utf8')).toBe('stale');
+    }
+  }
+});
+
+for(const profileName of ['desktop','web'] as const){
+  test(profileName+' setup checks active package operations before reading plugin state',()=>{
+    for(const state of ['current','disabled','malformed']){
+      const f=cliFixture();
+      pluginFixture(f,profileName,'export default {};',version);
+      if(profileName==='desktop')registerBundledCli(f);
+      const profile=join(f.home,'profiles',profileName),manifest=join(profile,'package.json');
+      if(state==='disabled')writeFileSync(manifest,JSON.stringify({dependencies:{'agent-capsule':'*'},dsh:{profile:{bundles:[]}}}));
+      if(state==='malformed')writeFileSync(manifest,'{');
+      const original=readFileSync(manifest,'utf8'),run=join(profile,'.plugin-manager','run.json');
+      mkdirSync(join(profile,'.plugin-manager'));
+      const active=JSON.stringify({pid:process.pid,grouped:false});
+      writeFileSync(run,active);
+      const receipt=f.json('setup','--dsh-profile',profileName)[profileName==='desktop'?'dshDesktop':'dshWeb'];
+      expect(receipt.status).toBe('locked');
+      expect(receipt.reason).toContain('installation is still running');
+      expect(readFileSync(manifest,'utf8')).toBe(original);
+      expect(readFileSync(run,'utf8')).toBe(active);
+      expect(existsSync(join(f.home,'desktop-invocation.json'))).toBe(false);
+      expect(existsSync(join(f.home,'manager-invocation.json'))).toBe(false);
+    }
+  });
+}
+
 test('Desktop upgrade waits for lock release and requests the exact CLI version',()=>{
   const f=cliFixture();
   const entry=pluginFixture(f,'desktop','export default {};');
   registerBundledCli(f);
   const lock=join(f.home,'profiles','desktop','lock');
   writeFileSync(lock,String(process.pid));
-  expect(f.json('setup','--dsh-desktop').dshDesktop.status).toBe('locked');
+  for(const args of [[],['--dsh-desktop']])expect(f.json('setup',...args).dshDesktop.status).toBe('locked');
   expect(readFileSync(lock,'utf8')).toBe(String(process.pid));
   expect(readFileSync(entry,'utf8')).toBe('export default {};');
   expect(existsSync(join(f.home,'desktop-invocation.json'))).toBe(false);
@@ -448,7 +533,7 @@ test('the registered Desktop CLI requires initialization, an unlocked profile an
   const {profile,manifest}=desktopFixture(f),lock=join(profile,'lock');
   const original=readFileSync(manifest,'utf8');
   writeFileSync(lock,'stale');
-  expect(f.json('setup','--dsh-desktop').dshDesktop.status).toBe('locked');
+  for(const args of [[],['--dsh-desktop']])expect(f.json('setup',...args).dshDesktop.status).toBe('locked');
   expect(readFileSync(lock,'utf8')).toBe('stale');rmSync(lock);
   const stop=listener(f.home,'desktop');
   expect(f.json('setup','--dsh-profile','desktop').dshDesktop.status).toBe('locked');

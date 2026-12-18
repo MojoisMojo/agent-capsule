@@ -195,10 +195,6 @@ function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeo
   if(desktop){
     if(livePackageRun(dir))
       return registration('locked','A DSH plugin installation is still running. Wait for it to finish, then rerun cap setup --dsh-desktop.');
-    if(dshLiveProfiles(home).includes('desktop')||dshDesktopRunning(home))
-      return registration('locked','DSH Desktop is running and holds the profile lock. Quit DSH Desktop fully (Cmd+Q / Ctrl+Q) and rerun cap setup --dsh-desktop. '+inApp);
-    if(lstatSync(join(dir,'lock'),{throwIfNoEntry:false}))
-      return registration('locked','DSH Desktop left a profile lock on disk. Do not delete the lock file manually; open and quit DSH Desktop once, then rerun cap setup --dsh-desktop. '+inApp);
   }else if(livePackageRun(dir)){
     return registration('locked','A DSH plugin installation is still running. Wait for it to finish, then rerun cap setup --dsh-profile web.');
   }
@@ -216,6 +212,12 @@ function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeo
       return registration('skipped','Cannot verify the installed Capsule package or version. Check agent-capsule in Plugins.');
   }
   if(desktop){
+    // Read-only outcomes above do not need Desktop to release its profile.
+    // Installation and upgrades must still leave lock ownership to DSH.
+    if(dshLiveProfiles(home).includes('desktop')||dshDesktopRunning(home))
+      return registration('locked','DSH Desktop is running and holds the profile lock. Quit DSH Desktop fully (Cmd+Q / Ctrl+Q) and rerun cap setup --dsh-desktop. '+inApp);
+    if(lstatSync(join(dir,'lock'),{throwIfNoEntry:false}))
+      return registration('locked','DSH Desktop left a profile lock on disk. Do not delete the lock file manually; open and quit DSH Desktop once, then rerun cap setup --dsh-desktop. '+inApp);
     if(!binary)return registration('skipped','Desktop’s bundled dsh command was not found. '+inApp);
   }else{
     if(!binary)return registration('skipped','Install the npm dsh CLI or add agent-capsule in DSH Web via Plugins → Add Plugin.');

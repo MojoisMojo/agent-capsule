@@ -8,11 +8,28 @@ import {writeAll} from '../../session-io.ts';
 
 interface Witness {dev:bigint;ino:bigint;size:bigint;mtimeNs:bigint;ctimeNs:bigint}
 const same=(a:Witness,b:Witness)=>a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs;
+const timestampHeader=/^Created At: [0-9T:.+Z-]{20,40}\nCompleted At: [0-9T:.+Z-]{20,40}\n/;
+
+// Only the host's leading truncation envelope promises an external result.
+// Paths quoted in the output itself are ordinary text, even if they exist.
+export function externalOutputReference(output:string):string|undefined{
+  const header=timestampHeader.exec(output)?.[0];
+  if(header){
+    const body=output.slice(header.length);
+    const prefix="The tool's output was truncated due to being too long. You can find the full output in a file at ";
+    if(body.startsWith(prefix)){
+      const line=body.slice(prefix.length).split('\n',1)[0];
+      // The host terminates the URI with sentence punctuation.
+      return /^(file:\/\/\S+\/output\.txt)\.$/.exec(line)?.[1]??'';
+    }
+  }
+  return /^Read (\.system_generated\/steps\/\d+\/output\.txt) for the complete output\.$/.exec(output)?.[1];
+}
 
 // The mirror prepends one header to the exact step output. Some older shell
 // sidecars themselves start with another copy of the header. Keep that copy.
 export function matchesInlineOutput(path:string,output:string):boolean{
-  const header=/^Created At: [0-9T:.+Z-]{20,40}\nCompleted At: [0-9T:.+Z-]{20,40}\n/.exec(output)?.[0];
+  const header=timestampHeader.exec(output)?.[0];
   if(!header)return false;
   const expected=output.slice(header.length);
   const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
@@ -99,5 +116,14 @@ export function conversationArtifacts(conversation:string,staging?:string,closed
       throw new Error('Antigravity media file is outside verified conversation artifacts');
     return rel;
   };
-  return {files,outputs,resolveMedia,verify};
+  const resolveOutput=(uri:string,index:number)=>{
+    const expected=outputs.get(index);
+    if(!expected)throw new Error('Antigravity result points to a missing or mismatched external output');
+    let actual:string;
+    try{actual=uri===expected?expected:resolveMedia(uri);}
+    catch{throw new Error('Antigravity result points to a missing or mismatched external output');}
+    if(actual!==expected)throw new Error('Antigravity result points to a missing or mismatched external output');
+    return expected;
+  };
+  return {files,outputs,resolveMedia,resolveOutput,verify};
 }

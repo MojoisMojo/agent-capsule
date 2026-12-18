@@ -37,7 +37,8 @@ function scanTurns(session:string,caller:CallerCapture,tools:AntigravityCalls,fd
   }
   const turn=new CallerTurn(antigravityCallerEffects,caller);
   for(const row of orderedAntigravitySteps(jsonLines(bytes()))){
-    if(row.has_subtrajectory || row.truncated_fields!==undefined && (!Array.isArray(row.truncated_fields) || row.truncated_fields.length) || !['DONE','ERROR'].includes(String(row.status)))
+    const status=tools.terminal(row).status;
+    if(row.has_subtrajectory || row.truncated_fields!==undefined && (!Array.isArray(row.truncated_fields) || row.truncated_fields.length))
       throw new Error('Antigravity has an incomplete or nested step. Finish the conversation before capturing it.');
     if(row.source==='USER_EXPLICIT' && row.type==='USER_INPUT'){
       if(turn.open || tools.size)throw new Error('Antigravity has an unfinished preceding turn');
@@ -50,7 +51,7 @@ function scanTurns(session:string,caller:CallerCapture,tools:AntigravityCalls,fd
       if(!calls.length && row.status==='DONE' && typeof row.content==='string' && row.content.trim())
         turn.completed(row.step_index+1);
     }else if(row.source==='MODEL' && isResultType(row.type)){
-      turn.result(tools.finish(row).id,row.status==='ERROR');
+      turn.result(tools.finish({...row,status}).id,status==='ERROR');
     }else if(row.source!=='SYSTEM' || row.type!=='SYSTEM_MESSAGE' && !peripheralSystemStep(row)){
       throw new Error('Antigravity caller history has an unsupported boundary. Finish this turn before capture.');
     }

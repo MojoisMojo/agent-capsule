@@ -3,7 +3,7 @@ import {antigravityCaller} from './caller.ts';
 import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import {conversationIdPattern} from './index-db.ts';
-import {isResultType,peripheralSystemStep,orderedAntigravitySteps} from './steps.ts';
+import {isResultType,peripheralSystemStep,orderedAntigravitySteps,staleGenericStep} from './steps.ts';
 import {jsonLines} from '../../session-io.ts';
 import {antigravitySessionFiles,discoverAntigravity,captureAntigravity} from './source.ts';
 import type {HarnessAdapter} from '../types.ts';
@@ -26,7 +26,9 @@ export const antigravityAdapter:HarnessAdapter<'antigravity'>={
       if(!row || !Number.isSafeInteger(row.step_index) || row.step_index<0 ||
         previous!==undefined && row.step_index!==previous+1 ||
         typeof row.created_at!=='string' || !Number.isFinite(Date.parse(row.created_at)) ||
-        (row.status!=='DONE' && row.status!=='ERROR') || !(
+        // The source capture verifies stale labels against the local DB. The
+        // immutable native archive retains the original mirror bytes offline.
+        (row.status!=='DONE' && row.status!=='ERROR' && !staleGenericStep(row)) || !(
           row.source==='USER_EXPLICIT' && row.type==='USER_INPUT' ||
           row.source==='MODEL' && (row.type==='PLANNER_RESPONSE'||isResultType(row.type)) ||
           row.source==='SYSTEM' && (row.type==='SYSTEM_MESSAGE'||row.type==='ERROR_MESSAGE'||peripheralSystemStep(row))

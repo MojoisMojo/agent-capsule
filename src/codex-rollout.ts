@@ -761,7 +761,9 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
     const content:Json=typeof message.content==='string'?[{type:'text',text:message.content}]:message.content;
     if(!Array.isArray(content))reject('CODEX_INVALID_MESSAGE',role);
     const summary=role==='user' && message.capsuleCompactionContext===true;
-    const submitted=role==='user' && !summary?humanInput(content):'';
+    const images=content.filter(part=>record(part)&&part.type==='image'&&typeof part.data==='string'&&typeof part.mimeType==='string') as RecordValue[];
+    const imageInput=(part:RecordValue):RecordValue=>({type:'input_image',image_url:'data:'+field(part,'mimeType')+';base64,'+field(part,'data')});
+    const submitted=role==='user' && !summary&&(humanInput(content)||images.length>0);
     if(submitted&&desktopTime&&importedContextOnly)reject('CODEX_IMPORTED_CONTEXT','source preflight does not match its submitted human input');
     if(desktopTime && submitted){
       if(turn)yield row('event_msg',{type:'task_complete',turn_id:turn,last_agent_message:null});
@@ -772,7 +774,9 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
       const id=field(message,'toolCallId'), kind=pending.get(id);
       if(!kind)reject('CODEX_UNPAIRED_OUTPUT',id);
       pending.delete(id);
-      const output=content.map(block=>record(block)&&block.type==='text'?String(block.text):JSON.stringify(block)).join('\n');
+      const output=images.length?content.map(block=>record(block)&&block.type==='image'?imageInput(block):
+        {type:'input_text',text:record(block)&&block.type==='text'?String(block.text):JSON.stringify(block)}):
+        content.map(block=>record(block)&&block.type==='text'?String(block.text):JSON.stringify(block)).join('\n');
       yield row('response_item',{type:kind+'_output',call_id:id,output});continue;
     }
     let texts:Json[]=[];
@@ -789,6 +793,7 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
     for(const block of content) {
       if(!record(block))reject('CODEX_INVALID_CONTENT','expected object');
       if(block.type==='text')texts.push({type:role==='assistant'?'output_text':'input_text',text:field(block,'text')});
+      else if(block.type==='image'&&role==='user')texts.push(imageInput(block));
       else if(block.type==='toolCall') {
         yield* flush();
         const name=field(block,'name'),id=field(block,'id'),args=block.arguments;
@@ -814,7 +819,8 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
       const text=content.filter(part=>record(part)&&part.type==='text').map(part=>(part as RecordValue).text).join('\n');
       if(text)yield row('event_msg',{type:'agent_message',message:text});
     }
-    if(submitted)yield row('event_msg',{type:'user_message',message:content.flatMap(part=>record(part) && part.type==='text' ? [humanInput(part.text)].filter(Boolean):[]).join('\n'),local_images:[],text_elements:[]});
+    if(submitted)yield row('event_msg',{type:'user_message',message:content.flatMap(part=>record(part) && part.type==='text' ? [humanInput(part.text)].filter(Boolean):[]).join('\n'),
+      ...(images.length?{images:images.map(part=>imageInput(part).image_url)}:{}),local_images:[],text_elements:[]});
   }
   if(turn)yield row('event_msg',{type:'task_complete',turn_id:turn,last_agent_message:null});
   if(pending.size)reject('CODEX_UNFLUSHED_TURN','unresolved imported call');

@@ -154,7 +154,7 @@ To use a shared workflow **inside** Antigravity, run `cap load team.capsule --to
 
 ### CLI quick reference
 
-Run these two commands inside any project folder to list its sessions (including linked Git worktrees) and hand the latest finished one off to DSH:
+Run these two commands inside any project folder to list recent main sessions at the workspace and linked Git worktree roots, and hand the latest finished one off to DSH:
 
 <!-- quickstart:begin -->
 ```sh
@@ -162,6 +162,8 @@ cap sessions
 cap move --to dsh
 ```
 <!-- quickstart:end -->
+
+For Codex, Claude Code, DeepSeek Harness, Pi and Antigravity, `cap sessions` matches only the resolved workspace and its linked worktree roots by default. It does not search subdirectories. Use `cap sessions --workspace ./subproject` to select a subdirectory explicitly, or `cap sessions --all` to search across projects.
 
 Run `cap save -i` to search sessions, select several with Space, choose workspace files and review the estimated size and redactions. Ctrl+C cancels. `NO_COLOR=1` keeps the interactive prompts and disables color. Scripts can use `--json` for the full receipt.
 

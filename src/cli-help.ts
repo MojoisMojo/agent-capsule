@@ -153,14 +153,14 @@ const helpSpecs: Record<string, CommandHelp> = {
       'Setup upgrades older enabled DSH and Pi plugins to the CLI version. Disabled plugins stay disabled.'],
   },
   sessions: {
-    summary: 'List recent main sessions in this project and related worktrees.',
+    summary: 'List recent main sessions at this workspace and linked worktree roots.',
     usage: ['cap sessions [-a] [<harness>]'],
     options: [
       ['-a, --all', 'Search all projects instead of the current project'],
       sourceOption,
       ['--grep <text>', 'Search title, first/last message, project, harness or ID'],
       ['-n, --limit <count>', 'Show at most this many rows (default 10, or 20 with -a)'],
-      ['--workspace <dir>', 'Search one project (repeatable, incompatible with -a)'],
+      ['--workspace <dir>', 'Search one workspace and its worktree roots (repeatable, incompatible with -a)'],
     ],
     advanced: [
       ['--include-internal', 'Also show subagents, sidebar helpers and empty sessions'],
@@ -169,6 +169,8 @@ const helpSpecs: Record<string, CommandHelp> = {
     environment: [['CAPSULE_HOME', 'Stores session list numbering (default ~/.capsule)']],
     examples: ['cap sessions', 'cap sessions -a -n 50', 'cap sessions --harness codex --grep login'],
     notes: [
+      'All clients match only the workspace and linked Git worktree roots; subdirectories are not searched.',
+      'Use --workspace <dir> to select a subdirectory, or --all to search all projects.',
       'Search ignores case. Use row numbers with save or move in the same terminal. Each new list replaces the numbering.',
       'Skipped sessions stay visible with the reason capture is blocked.',
     ],

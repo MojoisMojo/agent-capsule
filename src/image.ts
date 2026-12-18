@@ -689,7 +689,8 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       yield* convertSessionRows(head, messages(), model, harness, cwd, sessionId, changes,
         {...options,desktopImportTime:desktop?.timestamp,codexImportedContextOnly,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
           sourceToolProvenance:typeof provenance?.provenance==='string'?provenance.provenance:undefined,
-          sourceArchive:'source-native.jsonl',sourceCwd:image.cwd,sourceHome,pathMappings:mappings,state,handoff});
+          sourceArchive:'source-native.jsonl',artifactRoot:image.artifacts?join(staging,'artifacts'):undefined,
+          sourceCwd:image.cwd,sourceHome,pathMappings:mappings,state,handoff});
       return;
     }
     if (harness==='claude') {

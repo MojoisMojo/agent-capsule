@@ -11,7 +11,7 @@ import type {RecordValue} from '../../types.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
 import {antigravityHumanBody,isResultType,peripheralSystemStep,orderedAntigravitySteps} from './steps.ts';
 import {AntigravityCalls} from './tool-calls.ts';
-import {conversationArtifacts,matchesInlineOutput} from './artifacts.ts';
+import {conversationArtifacts,externalOutputReference,matchesInlineOutput} from './artifacts.ts';
 import {assertAntigravityCaptureState,conversationIdPattern,readSummary,recheckAntigravitySummary} from './index-db.ts';
 
 const mirror=['.system_generated','logs','transcript_full.jsonl'];
@@ -41,6 +41,22 @@ export function* antigravitySessionFiles(home:string,_includeSkipped:boolean):Ge
       else if(_includeSkipped){
         const compact=join(dirname(path),'transcript.jsonl');
         if(existsSync(compact)&&realpathSync(compact)===join(realpathSync(home),'brain',entry.name,...mirror.slice(0,-1),'transcript.jsonl'))yield compact;
+        else{
+          // A chunk is a discovery witness, never a complete capture source.
+          for(const name of ['transcript_full','transcript']){
+            const chunks=join(dirname(path),'chunks',name);
+            if(!lstatSync(chunks,{throwIfNoEntry:false})?.isDirectory() || realpathSync(chunks)!==join(realpathSync(home),'brain',entry.name,...mirror.slice(0,-1),'chunks',name))continue;
+            let first:string|undefined;
+            const entries=opendirSync(chunks);
+            try{
+              for(let chunk=entries.readSync();chunk;chunk=entries.readSync()){
+                if(chunk.isFile()&&/^(0|[1-9]\d*)\.jsonl$/.test(chunk.name)&&
+                  (first===undefined||Number(chunk.name.slice(0,-6))<Number(first.slice(0,-6))))first=chunk.name;
+              }
+            }finally{entries.closeSync();}
+            if(first){yield join(chunks,first);break;}
+          }
+        }
       }
     }
   }finally{dir.closeSync();}
@@ -113,7 +129,7 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
     state.lastIndex=Number(row.step_index);
     // Extract the human preview before step-level capture guards so a blocked step 0 still stays searchable.
     if(preview)recordHumanPreview(row,preview);
-    if(row.status!=='DONE' && row.status!=='ERROR')throw new Error('Antigravity step has not reached a terminal state');
+    const status=tools.terminal(row).status;
     if(row.truncated_fields!==undefined && (!Array.isArray(row.truncated_fields)||row.truncated_fields.length) || row.has_subtrajectory===true)
       throw new Error('Antigravity step references truncated data or a child trajectory');
     const timestamp=Date.parse(row.created_at);
@@ -155,15 +171,19 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
       continue;
     }
     if(isResultType(row.type)&&row.source==='MODEL'){
-      const call=tools.finish(row);
+      const call=tools.finish({...row,status});
       const media=mediaBlocks(row,artifacts);
-      let output=typeof row.content==='string'?row.content:row.status==='ERROR'?stringField(row,'error'):media.length?'':stringField(row,'content');
+      let output=typeof row.content==='string'?row.content:status==='ERROR'?stringField(row,'error'):media.length?'':stringField(row,'content');
+      const reference=externalOutputReference(output);
       const external=artifacts.outputs.get(state.lastIndex);
+      if(reference!==undefined){
+        artifacts.resolveOutput(reference,state.lastIndex);
+      }
       if(external){
         // The recorded step and its named file must agree before replacing a
         // preview. A sibling file alone does not identify a promised result.
         const full=join(sidecarRoot,external);
-        if(!output.includes(external)){
+        if(reference===undefined){
           if(row.type!=='GENERIC' || !matchesInlineOutput(full,output))
             throw new Error('Antigravity result does not identify its external output file');
         }else if(emit){
@@ -171,12 +191,10 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
           output=new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(full));
           if(Buffer.byteLength(JSON.stringify(output))>MAX_SESSION_RECORD_BYTES-1024)throw new Error('Antigravity output exceeds the projected message record bound');
         }
-      }else if(output.includes('.system_generated/steps/') && output.includes('/output.txt')){
-        throw new Error('Antigravity result points to a missing or mismatched external output');
       }
       const content:RecordValue[]=[...(output||!media.length?[{type:'text',text:output}]:[]),...media];
       emit?.({role:'toolResult',toolName:call.name,toolCallId:call.id,timestamp,
-        isError:row.status==='ERROR',content});
+        isError:status==='ERROR',content});
       state.final=false;continue;
     }
     throw new Error('Unrecognized Antigravity transcript step');
@@ -187,12 +205,15 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
 }
 
 export async function discoverAntigravity(session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean):Promise<DiscoveredSession|undefined>{
+  const chunk=/^(0|[1-9]\d*)\.jsonl$/.test(basename(session))&&['transcript_full','transcript'].includes(basename(dirname(session)))&&basename(dirname(dirname(session)))==='chunks';
   const compact=basename(session)==='transcript.jsonl';
-  const {id,root,conversation}=compact?(()=>{
-    const conversation=dirname(dirname(dirname(session))),brain=dirname(conversation);
+  const {id,root,conversation}=compact||chunk?(()=>{
+    const logs=chunk?dirname(dirname(dirname(session))):dirname(session);
+    const conversation=dirname(dirname(logs)),brain=dirname(conversation);
+    const suffix=chunk?['chunks',basename(dirname(session)),basename(session)]:['transcript.jsonl'];
     if(basename(brain)!=='brain'||!conversationIdPattern.test(basename(conversation))||
-       realpathSync(session)!==join(realpathSync(dirname(brain)),'brain',basename(conversation),...mirror.slice(0,-1),'transcript.jsonl'))
-      throw new Error('Invalid compact Antigravity transcript path');
+       !lstatSync(session).isFile()||realpathSync(session)!==join(realpathSync(dirname(brain)),'brain',basename(conversation),...mirror.slice(0,-1),...suffix))
+      throw new Error('Invalid partial Antigravity transcript path');
     return {id:basename(conversation),root:dirname(brain),conversation};
   })():nativePath(session);
   const indexed=readSummary(root,id),project=canonicalDirectory(indexed.workspace);
@@ -205,6 +226,9 @@ export async function discoverAntigravity(session:string,workspace:string|undefi
   if(indexed.parent_conversation_id || indexed.nesting_depth)candidate.kind='subagent';
   const tools=new AntigravityCalls(root,id);
   try{
+    if(chunk){
+      throw new Error('Only Antigravity transcript chunks exist; a full transcript is required for complete migration');
+    }
     if(compact)throw new Error('Only the compact Antigravity transcript exists; a full transcript is required');
     assertAntigravityCaptureState(indexed,false);
     const artifacts=conversationArtifacts(conversation);
@@ -219,6 +243,7 @@ export async function discoverAntigravity(session:string,workspace:string|undefi
   }catch(error){
     if(includeSkipped){
       if(!candidate.firstMessage)previewFirstHuman(session,candidate);
+      if(chunk&&!candidate.firstMessage&&indexed.count>0)candidate.title??='Antigravity conversation (chunk-only)';
       return {...candidate,skipped:(error as Error).message};
     }
   }

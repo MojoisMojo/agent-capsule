@@ -1,5 +1,6 @@
 import {expect, test} from 'bun:test';
 import {commandHelp} from '../src/cli-help.ts';
+import {codexId} from '../src/codex-rollout.ts';
 import {Store} from '../src/store.ts';
 import {treePaths} from '../src/inspect.ts';
 import {auditShare} from '../src/share-audit.ts';
@@ -195,6 +196,48 @@ test('sessions defaults to current-project main sessions and filters helper or e
 
     const explicitCurrent = output(f.env, f.project, 'sessions', '--workspace', f.project, '--json');
     expect(explicitCurrent.total).toBe(1);
+  } finally { rmSync(f.work, {recursive: true, force: true}); }
+}, 30_000);
+
+test('sessions matches workspace and worktree roots without recursing into their subdirectories', () => {
+  const f = fixture();
+  try {
+    const linked = join(f.project, 'linked-checkout');
+    const child = join(f.project, 'package');
+    const nested = join(child, 'src');
+    const linkedChild = join(linked, 'package');
+    const independent = join(f.project, 'independent');
+    const git = (cwd: string, ...args: string[]) => {
+      const result = spawnSync('git', ['-C', cwd, ...args], {env: f.env, encoding: 'utf8'});
+      expect(result.status, result.stderr).toBe(0);
+    };
+    git(f.project, 'init');
+    git(f.project, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.org',
+      'commit', '--no-gpg-sign', '--allow-empty', '-m', 'base');
+    git(f.project, 'worktree', 'add', '--detach', linked);
+    for (const path of [nested, linkedChild, independent]) mkdirSync(path, {recursive: true});
+    git(independent, 'init');
+    const locations = [f.project, linked, child, nested, linkedChild, independent, f.other];
+    for (const [index, cwd] of locations.entries())
+      writeSession(f.state, 'rollout-scope-' + index + '.jsonl', codexRows({
+        id: codexId('scope-' + index), cwd, user: 'Synthetic scope conversation',
+      }), index * 1000);
+
+    for (const entry of [cli, join(root, 'lib/cli.js')]) {
+      const list = (cwd: string, ...args: string[]) => {
+        const result = spawnSync(process.execPath, [entry, 'sessions', '--harness', 'codex', '--json', ...args],
+          {cwd, env: f.env, encoding: 'utf8'});
+        expect(result.status, result.stderr).toBe(0);
+        return JSON.parse(result.stdout).sessions.map((row: {workspace: string}) => row.workspace);
+      };
+      expect(list(f.project)).toEqual([f.project, linked]);
+      expect(list(linked)).toEqual([f.project, linked]);
+      expect(list(child)).toEqual([f.project, linked]);
+      expect(list(f.project, '--include-internal')).toEqual([f.project, linked]);
+      expect(list(f.project, '--workspace', child)).toEqual([child]);
+      expect(list(f.project, '--workspace', linkedChild)).toEqual([linkedChild]);
+      expect(list(f.project, '--all')).toEqual(locations);
+    }
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
 

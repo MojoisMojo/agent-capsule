@@ -4,7 +4,7 @@ import {MAX_SESSION_RECORD_BYTES} from '../../session-io.ts';
 import {sqliteBlob} from '../../sqlite.ts';
 import type {RecordValue} from '../../types.ts';
 import {openAntigravityTrajectory} from './index-db.ts';
-import {resultMatches} from './steps.ts';
+import {resultMatches,staleGenericStep} from './steps.ts';
 
 const ambiguous=()=>new Error('Parallel Antigravity tool results need unique native call identities');
 
@@ -95,10 +95,32 @@ function nativeCalls(snapshot:Snapshot,index:number,calls:ToolCall[]){
 export class AntigravityCalls {
   private snapshot?:Snapshot;
   private planner=-1;
+  private calls:ToolCall[]=[];
   private pending:ToolCall[]=[];
   private resolve?:(row:RecordValue)=>ToolCall|undefined;
   constructor(private root:string,private id:string){}
   get size(){return this.pending.length;}
+  terminal(row:RecordValue):RecordValue{
+    if(row.status==='DONE'||row.status==='ERROR')return row;
+    const unfinished=()=>new Error('Antigravity step has no verified terminal native result; finish the session before capturing it');
+    if(!staleGenericStep(row))throw unfinished();
+    try{
+      this.snapshot??=openAntigravityTrajectory(this.root,this.id);
+      // Only DONE (3) is established as a successful receipt. Other states,
+      // including 6, cannot repair a RUNNING mirror.
+      const rows=this.snapshot.db.prepare(`SELECT status FROM steps WHERE idx=? AND step_type=132
+        AND step_format=0 AND has_subtrajectory=0 LIMIT 2`).all(Number(row.step_index));
+      if(rows.length!==1||rows[0].status!==3)throw unfinished();
+      const completed={...row,status:'DONE'};
+      this.resolve??=nativeCalls(this.snapshot,this.planner,this.calls);
+      const call=this.resolve(completed);
+      if(!call||!this.pending.includes(call))throw unfinished();
+      return completed;
+    }catch{
+      // Native SQLite/protobuf errors can contain private source values.
+      throw unfinished();
+    }
+  }
   start(row:RecordValue){
     if(this.size)throw new Error('Antigravity tool call has no result before the next model response');
     const calls=row.tool_calls??[];
@@ -112,6 +134,7 @@ export class AntigravityCalls {
       const id='agy-step-'+this.planner+(calls.length===1?'':'-'+ordinal);
       return {id,name:call.name,args:call.args};
     });
+    this.calls=this.pending;
     return this.pending;
   }
   finish(row:RecordValue){
@@ -122,7 +145,7 @@ export class AntigravityCalls {
       if(row.type!=='GENERIC')throw ambiguous();
       try{
         this.snapshot??=openAntigravityTrajectory(this.root,this.id);
-        this.resolve??=nativeCalls(this.snapshot,this.planner,this.pending);
+        this.resolve??=nativeCalls(this.snapshot,this.planner,this.calls);
         const matched=this.resolve(row);
         if(!matched || !candidates.includes(matched))throw ambiguous();
         call=matched;

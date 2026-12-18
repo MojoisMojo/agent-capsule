@@ -6,6 +6,8 @@ import type {Harness, Json, RecordValue} from './types.ts';
 import type {MigrationState} from './migration-state.ts';
 import {declarationIsNative} from './tool-provenance.ts';
 import {relocateBuiltinPaths,type ToolPathBindings} from './tool-paths.ts';
+import {codexArtifactMedia} from './artifact-media.ts';
+import {MAX_SESSION_RECORD_BYTES} from './session-io.ts';
 
 export interface ToolHandoff {
   version: 1;
@@ -19,7 +21,8 @@ export interface ToolHandoff {
   toolMap: {source: string; target: string[]; category: string}[];
   state?: MigrationState;
   notice?: string;
-  unavailableMedia?: {type:string;sha256:string;archive:string}[];
+  unavailableMedia?: {type:string;sha256:string;archive:string;reason?:string}[];
+  readableMedia?: {type:string;mimeType:string;sha256:string;archive:string}[];
 }
 
 export interface ConversionOptions extends ToolPathBindings {
@@ -35,6 +38,7 @@ export interface ConversionOptions extends ToolPathBindings {
   state?: MigrationState;
   handoff?: ToolHandoff;
   sourceArchive?: string;
+  artifactRoot?:string;
 }
 
 export function targetBuiltinTools(harness: Harness, declared?: readonly string[]): string[] {
@@ -73,20 +77,33 @@ export function* rewriteToolMessages(messages: Iterable<RecordValue>, source: Ha
   };
   for (const original of messages) {
     let unavailableMedia = false;
+    let projectedMedia=false,mediaBytes=0;
     const sourceContent = Array.isArray(original.content) ? original.content.map(block=>{
       if (!block || typeof block!=='object' || Array.isArray(block)) return block;
       const type = String(block.type);
       const accepted = type==='text' || (original.role==='assistant' && ['thinking','toolCall'].includes(type));
       if (accepted) return block;
+      const artifact=source==='antigravity'&&target==='codex'&&options.artifactRoot
+        ?codexArtifactMedia(block,original.role,options.artifactRoot):undefined;
+      if(artifact?.image){
+        mediaBytes+=artifact.image.data.length;
+        if(mediaBytes<=MAX_SESSION_RECORD_BYTES/2){
+          projectedMedia=true;
+          if(options.handoff)(options.handoff.readableMedia??=[]).push({type,mimeType:artifact.image.mimeType,sha256:artifact.sha256!,archive:artifact.archive});
+          if(artifact.image.mimeType!==block.mimeType)changes.push(`Image encoding normalized to ${artifact.image.mimeType}; original media metadata retained in the source archive.`);
+          return artifact.image;
+        }
+        artifact.reason='Images in this message exceed the supported inline size';
+      }
       unavailableMedia = true;
       const hash = createHash('sha256').update(JSON.stringify(block)).digest('hex');
-      const archive = options.sourceArchive??'the original source native capture';
-      options.handoff?.unavailableMedia?.push({type,sha256:hash,archive});
+      const archive = artifact?.archive??options.sourceArchive??'the original source native capture';
+      options.handoff?.unavailableMedia?.push({type,sha256:hash,archive,...(artifact?.reason?{reason:artifact.reason}:{})});
       changes.push(`Unsupported ${source} content block ${type} retained in ${archive}, SHA-256 ${hash}; target-native reloading required.`);
-      return {type:'text',text:`[Imported ${source} ${type} content requires target-native reloading. Original source block is retained in ${archive}. SHA-256 ${hash}.]`};
+      return {type:'text',text:`[Imported ${source} ${type} content requires target-native reloading. Retained in ${archive}. ${artifact?.reason?artifact.reason+'. ':''}SHA-256 ${hash}.]`};
     }) : original.content;
-    const message: RecordValue = unavailableMedia ? {...original,content:sourceContent,
-      ...(original.role==='toolResult'?{isError:true}:{})} : original;
+    const message: RecordValue = unavailableMedia||projectedMedia ? {...original,content:sourceContent,
+      ...(unavailableMedia&&original.role==='toolResult'?{isError:true}:{})} : original;
     if (message.role === 'system') {
       if (!sourceNames && Array.isArray(message.toolsAdded)) for (const declaration of message.toolsAdded) {
         if (!declaration || typeof declaration!=='object' || Array.isArray(declaration) || typeof declaration.name!=='string') continue;
@@ -215,8 +232,9 @@ export function handoffNotice(handoff: ToolHandoff): string {
       'This checkpoint list preserves the recorded statuses. Continue the pending work using the target host tools.');
   }
   if (handoff.unavailableMedia?.length) {
-    text.push('Source media payloads require target-native reloading. Their original blocks and SHA-256 references remain in the source native archive.');
+    text.push('Some source media payloads require target-native reloading. See unavailableMedia for their archive locations and SHA-256 references.');
   }
+  if(handoff.readableMedia?.length)text.push('Supported images are embedded in the target model input. Their files remain archived separately; see readableMedia.');
   handoff.notice = text.join('\n');
   return handoff.notice;
 }

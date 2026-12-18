@@ -237,7 +237,7 @@ test('two hosts setting up the same home concurrently publish one complete set',
   }finally{f.close();}
 });
 
-test('one-prompt setup preserves user settings, reports effective integrations and respects both host locks',()=>{
+test('one-prompt setup preserves disabled plugins and user settings while respecting package locks',()=>{
   const f=fixture();
   try{
     const pi=join(f.env.HOME,'.pi/agent'),dsh=join(f.env.HOME,'.dsh'),profile=join(dsh,'profiles/desktop');
@@ -255,7 +255,10 @@ test('one-prompt setup preserves user settings, reports effective integrations a
     writeFileSync(patch,'# personal configuration\n- id: agent-capsule\n  disabled: true\n');
     writeFileSync(join(profile,'lock'),String(process.pid));mkdirSync(join(pi,'settings.json.lock'));
     const blocked=call('setup');
-    expect(blocked.dshDesktop.status).toBe('locked');expect(blocked.pi.status).toBe('locked');
+    expect(blocked.dshDesktop.status).toBe('skipped');
+    expect(blocked.dshDesktop.reason).toContain('disabled');
+    expect(readFileSync(join(profile,'lock'),'utf8')).toBe(String(process.pid));
+    expect(blocked.pi.status).toBe('locked');
     rmSync(join(profile,'lock'));mkdirSync(join(profile,'.plugin-manager'));
     writeFileSync(join(profile,'.plugin-manager/run.json'),JSON.stringify({pid:process.pid,grouped:false}));
     expect(call('setup','--dsh-desktop').dshDesktop.status).toBe('locked');
