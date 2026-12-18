@@ -14,7 +14,7 @@ import {claudeThreadTitle,claudeVisibility} from './claude-checkpoint.ts';
 import {insertCodexReceiverContext,inspectCodexReceiverCheckpoint,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
-import {codexReceiverMetadata,codexReceiverRows} from './codex-receiver.ts';
+import {codexReceiverMetadata,codexReceiverRows,repairCodexReasoningRows} from './codex-receiver.ts';
 import {codexHasHistoryBase,codexLineageDescriptor,restoreCodexLineage,storeCodexLineageArtifacts,validateCodexLineageArchive,type CodexSourceDependency,type CodexRestoredDependency} from './codex-lineage.ts';
 import {captureExternalServices} from './external-services.ts';
 import {attachRoot, bootstrapResources, overlay, type ConflictAction,type AttachReceipt} from './attach.ts';
@@ -32,7 +32,7 @@ import { convertSessionRows } from './convert-stream.ts';
 import { SessionCheckpoint, type SessionPlane } from './session-cache.ts';
 import { stamp, assertStamp, fileBuffers, jsonLines, rowsFromFile, stringRows, verifiedObjectBuffers, writeAll, writeJsonRows } from './session-io.ts';
 import { validatePolicyManifest, verifyReference, type PolicyManifest } from './policy.ts';
-import { inside, relocate, scrubJson, scrubText } from './paths.ts';
+import { inside, relocate, scrubJson, scrubCodexRecord, scrubText } from './paths.ts';
 import { restoreTree, snapshotGit, snapshotTree, workspaceGit } from './tree.ts';
 import {collectionSummary,type Collection,type CollectionMember} from './types.ts';
 import type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
@@ -412,7 +412,7 @@ function writeSessionPlane(store: Store, capture: CaptureRecords, options: Captu
     bytes = 0;
   };
   function scrub(value:Json):Json {
-    const result=scrubJson(value);
+    const result=(capture.harness==='codex'?scrubCodexRecord:scrubJson)(value);
     redactions+=result.count;
     return result.value;
   }
@@ -482,7 +482,7 @@ function writeSessionPlane(store: Store, capture: CaptureRecords, options: Captu
       const {capsuleHostContext,capsuleCompactionContext,...wire}=input;
       input=wire;
     }
-    const clean = scrubJson(input);
+    const clean = (capture.harness==='codex'?scrubCodexRecord:scrubJson)(input);
     redactions += clean.count;
     provenance.visit(clean.value);
     viewMessages.push(putView(clean.value));
@@ -798,10 +798,11 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
       :receiverContext?appendPlatformNotice(restoredRows(),platform.notice,harness,id,state?.todos):restoredRows();
     // Insert before expanding paginated display events, which can change the
     // source row positions of the already verified completed boundary.
-    const rows = harness==='codex' && desktop ? codexReceiverRows(contextualRows,desktop.home,changes) : contextualRows;
+    const repairedRows=harness==='codex'?repairCodexReasoningRows(contextualRows,changes):contextualRows;
+    const rows = harness==='codex' && desktop ? codexReceiverRows(repairedRows,desktop.home,changes) : repairedRows;
     if(lineage&&harness==='codex'){
       const dependencies=restoreCodexLineage(store,image,join(staging,'state','codex'),stagedSession,sessionId,mappings,
-        desktop?row=>codexReceiverMetadata(row,desktop.home,changes):undefined);
+        desktop?row=>codexReceiverMetadata(row,desktop.home,changes):undefined,changes);
       for(const source of dependencies)recovery.codexDependencies!.push({...source,source:join(into,relative(staging,source.source))});
       if(receiverContext)changes.push('Preserved paginated rollout ordinals; receiver context remains in recovery notes.');
     }else{

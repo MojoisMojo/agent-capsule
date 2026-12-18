@@ -266,3 +266,60 @@ test('invalid newest checkpoint metadata remains an identified discovery rejecti
   expect(invalid.capture).toThrow('CODEX_INVALID_COMPACTION');
   expect(await invalid.discover()).toMatchObject({id:codexId('boundary'),skipped:expect.stringContaining('CODEX_INVALID_COMPACTION')});
 });
+
+
+test('Codex latest reasoning tokens remain byte-exact while ordinary credential strings are sanitized',async()=>{
+  const {Store}=await import('../src/store.ts');
+  const {save,load}=await import('../src/image.ts');
+  const {scrubJson,scrubCodexRecord}=await import('../src/paths.ts');
+  const bytes=Buffer.alloc(89);
+  bytes[0]=128;
+  const base=bytes.toString('base64url');
+  // Construct a well-formed, fictional ciphertext with an accidental key
+  // pattern in its encoding. No real key or provider-generated token is used.
+  const lookalike='s'+'k-'+'Q'.repeat(24);
+  const encrypted=base.slice(0,20)+'-'+lookalike+base.slice(20+lookalike.length+1)+'=';
+  const reasoning={type:'reasoning',summary:[{type:'summary_text',text:'Synthetic reasoning'}],encrypted_content:encrypted};
+  const fixture=source([event('task_started'),response(text('Review the example.')),
+    response(reasoning),codexRecord('world_state',{full:true,state:{}}),
+    codexRecord('token_usage_record',{total_token_usage:{}}),event('thread_settings_applied'),
+    response({type:'message',role:'assistant',content:[{type:'output_text',text:'Synthetic answer.'}]}),
+    event('task_complete')],{cli_version:'0.179.0'});
+  const outside=mkdtempSync(join(tmpdir(),'codex-encrypted-'));roots.push(outside);
+  const store=new Store(join(outside,'store'));
+  const saved=save(store,{harness:'codex',session:fixture.file,workspace:fixture.root,workspaceMode:'none',statCache:false});
+  expect((await fixture.discover())?.skipped).toBeUndefined();
+  const image=store.image(saved.image);
+  expect(image.view.messages.map(id=>store.json<RecordValue>(id)).some(row=>JSON.stringify(row).includes(encrypted))).toBe(true);
+  const restored=load(store,saved.image,join(outside,'restored'),'codex');
+  expect([...rowsFromFile(restored.session)].find(row=>row.payload?.type==='reasoning')?.payload.encrypted_content).toBe(encrypted);
+  expect(scrubCodexRecord({type:'response_item',payload:{type:'reasoning',encrypted_content:'plain '+lookalike}}).value)
+    .toEqual({type:'response_item',payload:{type:'reasoning',encrypted_content:'plain [REDACTED]'}});
+  expect(scrubCodexRecord({type:'response_item',payload:{type:'message',content:[reasoning]}}).count).toBe(1);
+  expect(scrubCodexRecord({type:'compacted',payload:{replacement_history:[reasoning]}}).count).toBe(0);
+  expect(scrubJson(reasoning).count).toBe(1);
+});
+
+
+test('legacy redacted Codex ciphertext is omitted from receiver rows while archived reasoning is retained',async()=>{
+  const {Store}=await import('../src/store.ts');
+  const {save,load}=await import('../src/image.ts');
+  const outside=mkdtempSync(join(tmpdir(),'codex-redacted-'));roots.push(outside);
+  const store=new Store(join(outside,'store'));
+  const damaged={type:'reasoning',summary:[{type:'summary_text',text:'Historical thinking'}],
+    encrypted_content:'gAAAA-synthetic-[REDACTED]='};
+  const good={type:'message',role:'assistant',content:[{type:'output_text',text:'Answer retained.'}]};
+  for(const compacted of [false,true]){
+    const fixture=source([event('task_started'),response(text('Question')),response(damaged),
+      ...(compacted?[checkpoint({replacement_history:[text('Question'),damaged,good]})]:[response(good)]),
+      event('task_complete')],{cli_version:'0.179.0'});
+    const saved=save(store,{harness:'codex',session:fixture.file,workspace:fixture.root,workspaceMode:'none'});
+    const restored=load(store,saved.image,join(outside,'restored-'+compacted),'codex');
+    const rows=[...rowsFromFile(restored.session)];
+    expect(JSON.stringify(rows)).not.toContain(damaged.encrypted_content);
+    expect(JSON.stringify(rows)).toContain('Answer retained.');
+    expect(restored.changes.filter(note=>note.includes('previously redacted Codex reasoning'))).toHaveLength(1);
+    const image=store.image(saved.image);
+    expect(image.native.some(id=>store.get(id).toString().includes(damaged.encrypted_content))).toBe(true);
+  }
+});

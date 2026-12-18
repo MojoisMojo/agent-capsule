@@ -1,6 +1,6 @@
 import { isAbsolute, relative, resolve, sep, dirname, join } from 'node:path';
 import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
-import type { Json } from './types.ts';
+import type { Json, RecordValue } from './types.ts';
 import {quotedPemMarker} from './pem-markers.ts';
 
 export function inside(root: string, path: string): boolean {
@@ -120,7 +120,37 @@ export function scrubText(text: string): { text: string; count: number } {
   return {text:clean+text.slice(cursor),count};
 }
 
-export function scrubJson(value: Json): { value: Json; count: number } {
+// Codex opaque reasoning items carry a Fernet token. A literal key-like
+// substring can occur inside that opaque ciphertext encoding.
+// Restrict this exception to the validated Codex session plane.
+function codexReasoningCiphertext(value:Json):boolean {
+  if(typeof value!=='string' || !/^gAAAA[A-Za-z0-9_-]+={0,2}$/.test(value))return false;
+  const bytes=Buffer.from(value,'base64url');
+  return bytes.length>=73 && bytes[0]===128 && (bytes.length-57)%16===0 &&
+    bytes.toString('base64url')===value.replace(/=+$/,'');
+}
+
+function jsonRecord(value:Json|undefined):value is RecordValue {
+  return !!value && typeof value==='object' && !Array.isArray(value);
+}
+
+export function scrubCodexRecord(value:Json):{value:Json;count:number} {
+  const reasoning=new Set<RecordValue>();
+  function admit(item:Json|undefined){
+    if(jsonRecord(item) && item.type==='reasoning' && codexReasoningCiphertext(item.encrypted_content))
+      reasoning.add(item);
+  }
+  if(jsonRecord(value)){
+    if(value.type==='response_item')admit(value.payload);
+    if(value.type==='compacted' && jsonRecord(value.payload) && Array.isArray(value.payload.replacement_history))
+      for(const item of value.payload.replacement_history)admit(item);
+    if(value.role==='assistant' && Array.isArray(value.content))
+      for(const part of value.content)if(jsonRecord(part) && part.type==='thinking')admit(part.codexReasoning);
+  }
+  return scrubJson(value,reasoning);
+}
+
+export function scrubJson(value: Json, reasoning?:ReadonlySet<RecordValue>): { value: Json; count: number } {
   if (typeof value === 'string') {
     const result = scrubText(value);
     return { value: result.text, count: result.count };
@@ -128,12 +158,14 @@ export function scrubJson(value: Json): { value: Json; count: number } {
   if (value === null || typeof value !== 'object') return { value, count: 0 };
   let count = 0;
   const entries = Object.entries(value).map(([key, item]) => {
+    if(key==='encrypted_content' && !Array.isArray(value) && reasoning?.has(value))
+      return [key,item];
     if (/^(api[_-]?key|access[_-]?token|refresh[_-]?token|password|authorization|secret)$/i.test(key)
       && typeof item === 'string' && item.length > 0) {
       count++;
       return [key, '[REDACTED]'];
     }
-    const result = scrubJson(item);
+    const result = scrubJson(item,reasoning);
     count += result.count;
     return [key, result.value];
   });
