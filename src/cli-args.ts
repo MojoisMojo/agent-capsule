@@ -18,8 +18,9 @@ const transfer=['ref','expected','store'];
 const flags:Record<string,string[]>={
   version:['version'],
   setup:['skills','pi','antigravity','dsh-desktop','dsh-profile'],
-  sessions:['all','limit','harness','workspace','grep','include-internal'],
+  sessions:['all','limit','harness','workspace','grep','include-internal','pick'],
   images:['store'],
+  image:['store','force'],
   save:[...capture,...archive,'force','limit','recent'],
   load:[...restore,...transfer,'pick','workspace','attach','on-conflict','from'],
   move:[...capture,...restore,'host','from','image','expected'],

@@ -2,7 +2,7 @@ import {basename} from 'node:path';
 import {createInterface,type Key} from 'node:readline';
 import {harnessCatalog,type Harness} from './harnesses/catalog.ts';
 import type {SaveOptions} from './image.ts';
-import {clip,displayText,pairs,theme,type Display,type Pair} from './cli-ui.ts';
+import {clip,displayText,pairs,theme,wrap,type Display,type Pair} from './cli-ui.ts';
 export {displayText} from './cli-ui.ts';
 import type {DiscoveredSession} from './session-discovery.ts';
 import {assertStamp,stamp} from './session-io.ts';
@@ -67,10 +67,13 @@ export interface Preview {
   members?:DiscoveredSession[];
   output?:string;
   updating?:boolean;
+  fallbackRef?:string;
   destination?:{target:Harness;project?:string;host?:string;existing?:boolean;isolated?:boolean};
 }
 
-export function previewLines(options:SaveOptions,{selected,output,updating,destination,summary,members}:Preview,view:Display={}) {
+export type ConfirmDecision = 'save' | 'overwrite' | 'rename';
+
+export function previewLines(options:SaveOptions,{selected,output,updating,fallbackRef,destination,summary,members}:Preview,view:Display={}) {
   const mode=options.workspaceMode??'full';
   const description={
     full:'conversation + filtered workspace + Git if present',
@@ -96,7 +99,7 @@ export function previewLines(options:SaveOptions,{selected,output,updating,desti
   if(options.include?.length)rows.push(['Include',options.include.map(displayText).join(', ')]);
   if(options.includeEphemeral && mode!=='none')rows.push(['','Include ephemeral files']);
   if(options.resources)rows.push(['Resources',displayText(options.resources)]);
-  if(options.ref)rows.push(['Image',displayText(options.ref)+(updating?' (update existing name)':'')]);
+  if(options.ref)rows.push(['Image',displayText(options.ref)]);
   if(output)rows.push(['Archive',displayText(output)]);
   if(destination){
     const {target,host,project,existing,isolated}=destination;
@@ -105,24 +108,57 @@ export function previewLines(options:SaveOptions,{selected,output,updating,desti
     rows.push(['Target',harnessCatalog[target].displayName+' · '+action]);
     if(project)rows.push(['Into',(host?displayText(host)+':':'')+displayText(project)]);
   }
-  return pairs(rows,view.columns??Infinity,theme(view.color).dim);
+  const t=theme(view.color);
+  const lines=pairs(rows,view.columns??Infinity,t.dim);
+  if(updating && options.ref){
+    const warning='! Warning: image "'+displayText(options.ref)+'" already exists'+
+      (fallbackRef?' — default saves as "'+displayText(fallbackRef)+'"':'');
+    lines.push(...wrap(warning,view.columns??Infinity).map(t.warn));
+  }
+  return lines;
 }
 
-export async function confirmCapture(options:SaveOptions,preview:Preview,view:Display={}) {
+export async function confirmCapture(options:SaveOptions,preview:Preview,view:Display={}):Promise<ConfirmDecision> {
   workspaceFilter(options.workspaceMode??'full',options.include,options.exclude);
   const before=options.verifySelection?undefined:stamp(options.session);
   const message=preview.members?'Save these sessions?':(preview.destination?'Move':'Save')+' this session?';
   const output=process.stderr;
+  const conflict=Boolean(preview.updating && options.ref && preview.fallbackRef && !preview.destination);
+  let decision:ConfirmDecision='save';
   if(view.rich && output.columns>=40){
-    const {note,confirm}=await import('@clack/prompts');
+    const {note,confirm,select}=await import('@clack/prompts');
     const body=previewLines(options,preview,{...view,columns:output.columns-6}).join('\n');
     note(body,preview.destination?'Handoff preview':'Capture preview',{output,format:text=>text});
-    if(!await promptChoice(signal=>confirm({message,initialValue:true,output,signal}),true))throw new Cancelled();
+    if(conflict){
+      const existing=displayText(options.ref!), fallback=displayText(preview.fallbackRef!);
+      const choice=await promptChoice<'rename'|'overwrite'|'cancel'>(signal=>select({
+        message:'Image "'+existing+'" already exists',
+        initialValue:'rename',
+        output,
+        signal,
+        options:[
+          {value:'rename',label:'Save as "'+fallback+'" (keep existing)'},
+          {value:'overwrite',label:'Overwrite "'+existing+'"'},
+          {value:'cancel',label:'Cancel'},
+        ],
+      }));
+      if(choice==='cancel')throw new Cancelled();
+      decision=choice;
+    }else if(!await promptChoice(signal=>confirm({message,initialValue:true,output,signal}),true))throw new Cancelled();
   }else{
     output.write(previewLines(options,preview,view).join('\n')+'\n');
-    const answer=await terminalAnswer(message+' [Y/n] ');
-    if(!/^(?:y|yes)?$/i.test(answer))throw new Cancelled();
+    if(conflict){
+      const existing=displayText(options.ref!), fallback=displayText(preview.fallbackRef!);
+      const answer=await terminalAnswer('Image "'+existing+'" already exists. Save as "'+fallback+'" [S], overwrite [o], or cancel [c]? ');
+      if(/^(?:s|save)?$/i.test(answer))decision='rename';
+      else if(/^(?:o|overwrite)$/i.test(answer))decision='overwrite';
+      else throw new Cancelled();
+    }else{
+      const answer=await terminalAnswer(message+' [Y/n] ');
+      if(!/^(?:y|yes)?$/i.test(answer))throw new Cancelled();
+    }
   }
   if(before)assertStamp(options.session,before);
   options.verifySelection?.();
+  return decision;
 }

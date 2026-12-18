@@ -6,6 +6,7 @@ import {existsSync,readdirSync} from 'node:fs';
 import {fork, load, save, saveCollection, type LoadOptions, type SaveOptions} from './image.ts';
 import {assertSessionUnchanged, discoverSessions, recentSessions, resolveWorkspace, type DiscoveredSession} from './session-discovery.ts';
 import {Store,sync} from './store.ts';
+import {assertDistributionRef} from './distribution.ts';
 import {createBundle,unbundle} from './bundle.ts';
 import {transferImage} from './image-transfer.ts';
 import {grab,exportChat} from './chat-pull.ts';
@@ -134,6 +135,11 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       return {...saved,ref,count:selected.length};
     }),
     rm:(root:string,name:string)=>new Store(root).removeRef(name),
+    rename:(root:string,from:string,to:string,force=false)=>{
+      assertDistributionRef(from);
+      assertDistributionRef(to);
+      return new Store(root).renameRef(from,to,force);
+    },
     remote:(action:'ls'|'add'|'rm',name?:string,target?:string)=>
       action==='ls'?listRemotes():updateRemote(name!,action==='add'?target:undefined),
     move:(root:string,source:ChatSource|string,settings:CaptureSettings,job:ChatMove)=>

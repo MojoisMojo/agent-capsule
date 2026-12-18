@@ -10,7 +10,7 @@ import {desktopRestore,restoreCollection} from './desktop-restore.ts';
 import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
 import { join, resolve } from 'node:path';
 import {homedir} from 'node:os';
-import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession} from './cli-selection.ts';
+import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive} from './cli-selection.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller,saveUsage} from './command-verbs.ts';
 import {isCancelled,confirmCapture,type Preview} from './cli-confirm.ts';
@@ -18,11 +18,11 @@ import {CliProgress} from './cli-progress.ts';
 import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
 import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
-import { defaultSaveRef, storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
+import { defaultSaveRef, unusedRef, storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
-import {querySessions,sessionsText} from './cli-sessions.ts';
+import {querySessions,sessionsText,selectedSessionsText} from './cli-sessions.ts';
 import {listStoredImages,imagesText} from './cli-images.ts';
 import {refreshCliSelection,rememberCliRecent} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
@@ -154,7 +154,7 @@ try {
     if(to && (!isStoreTransfer || !target && !values.from && isHarness(to)))requireReceiver(to);
   }
   if (values.pick && values['strict-single']) throw new CliUsageError('Select either --pick or --strict-single');
-  if ((values.pick || values['strict-single']) && (values.session!==undefined || !['save','move','pack','migrate','eject','sync','grab','load'].includes(command))) {
+  if ((values.pick || values['strict-single']) && (values.session!==undefined || !['sessions','save','move','pack','migrate','eject','sync','grab','load'].includes(command))) {
     throw new CliUsageError('--pick and --strict-single apply to session discovery');
   }
   if((values.pick || values['strict-single']) && (argument && ['eject','migrate','sync'].includes(command) || values.from))
@@ -186,8 +186,9 @@ try {
   if (command === 'sessions' || command==='recent') {
     const recent=command==='recent';
     if(recent && argument)throw new CliUsageError('Usage: cap recent [--json]');
-    if (argument) throw new CliUsageError('Usage: cap sessions [-a] [--harness <id>] [--workspace <DIR>] [--grep <text>] [-n <count>] [--include-internal]');
+    if (argument || (command==='sessions' && selector!==undefined)) throw new CliUsageError('Usage: cap sessions [-a] [--harness <id>] [--workspace <DIR>] [--grep <text>] [-n <count>] [--include-internal] [-i]');
     if (values.all && workspaceArgs.length) throw new CliUsageError('Use either -a or --workspace, not both');
+    if (values.pick && (values.json || !interactive)) throw new CliUsageError('-i requires an interactive terminal');
     const harnessFilter=harness('harness');
     const all=!!values.all || recent && !workspaceArgs.length;
     const targets=all?[]:workspaceArgs.length?workspaceArgs.map(dir=>resolveWorkspace(dir).workspace):[project()];
@@ -197,7 +198,7 @@ try {
       progress('scan');
     }
     const {shown,candidates,limit,includeInternal,total,truncated,scanLimited}=await querySessions({
-      targets,harness:harnessFilter,recent,limit:optional('limit'),grep:optional('grep'),includeInternal:!!values['include-internal'],
+      targets,harness:harnessFilter,recent,limit:optional('limit')??(values.pick?'50':undefined),grep:optional('grep'),includeInternal:!!values['include-internal'],
     },feedback?()=>progress('scan',++scanned):undefined);
     rememberCliRecent(shown);
     feedback?.stop();
@@ -206,6 +207,17 @@ try {
       process.exit(0);
     }
     const multiProject=all||targets.length>1;
+    if(values.pick){
+      if(!shown.some(row=>!row.skipped)){
+        await printOutput(sessionsText(shown,{all:multiProject,candidates,total,truncated,scanLimited},out));
+        process.exit(0);
+      }
+      const {filtered,selected}=await browseSessionsInteractive(shown,err);
+      await printOutput(selected.length
+        ? selectedSessionsText(selected,candidates,out)
+        : sessionsText(filtered,{all:multiProject,candidates,total:filtered.length,truncated:false,scanLimited},out));
+      process.exit(0);
+    }
     if(values.json)await printOutput(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total,truncated,scanLimited,
       sessions:shown.map((row,index)=>({...row,index:index+1,status:row.skipped?'skipped':'ready'}))},null,2));
     else await printOutput(sessionsText(shown,{all:multiProject,candidates,total,truncated,scanLimited},out));
@@ -301,10 +313,20 @@ try {
   let watchedSelection:DiscoveredSession|undefined;
   let selection:DiscoveredSession|undefined;
   const prompt=<T>(operation:()=>Promise<T>)=>feedback?feedback.prompt(operation):operation();
-  const confirm=interactive && !values.yes ? async(options:SaveOptions,preview:Preview)=>{
+  const confirm=interactive && !values.yes ? async(options:SaveOptions,preview:Preview):Promise<{renamedFrom?:string}>=>{
     const previous=options.ref?store.readRef(options.ref):undefined;
-    await prompt(()=>confirmCapture(options,{...preview,selected:selection,updating:!!previous},err));
+    const fallbackRef=previous&&options.ref&&!preview.destination?unusedRef(store,options.ref):undefined;
+    const decision=await prompt(()=>confirmCapture(options,{...preview,selected:selection,updating:!!previous,fallbackRef},err));
+    if(decision==='rename' && fallbackRef){
+      const renamedFrom=options.ref!;
+      if(store.readRef(fallbackRef)!==null)throw new Error('Ref changed concurrently');
+      options.ref=fallbackRef;
+      options.newRef=true;
+      return {renamedFrom};
+    }
+    if(decision==='overwrite')options.newRef=false;
     if(options.ref && previous!==store.readRef(options.ref))throw new Error('Ref changed concurrently');
+    return {};
   }:undefined;
   const capture = async (positionalRef?:string, positionalSelector?:string, row?:DiscoveredSession):Promise<SaveOptions> => {
     progress('select');
@@ -363,6 +385,31 @@ try {
       assertDistributionRef(argument);
       rendered=report(store.removeRef(argument),r=>'Removed local image '+displayText(r.removed));
       break;
+    }
+    case 'image': {
+      if(!argument || argument==='ls'){
+        if(positionals.length>2)throw new CliUsageError('Usage: cap image ls [--store <DIR>] [--json]');
+        if(values.force)throw new CliUsageError('Unknown option --force for cap image ls');
+        const rows=listStoredImages(store);
+        await printOutput(values.json?JSON.stringify({images:rows},null,2):imagesText(rows,out));
+        process.exit(0);
+      }
+      if(argument==='rm'){
+        if(positionals.length!==3||!positionals[2])throw new CliUsageError('Usage: cap image rm <name> [--store <DIR>] [--json]');
+        if(values.force)throw new CliUsageError('Unknown option --force for cap image rm');
+        assertDistributionRef(positionals[2]);
+        rendered=report(store.removeRef(positionals[2]),r=>'Removed local image '+displayText(r.removed));
+        break;
+      }
+      if(argument==='rename'){
+        if(positionals.length!==4||!positionals[2]||!positionals[3])throw new CliUsageError('Usage: cap image rename <old> <new> [-f] [--store <DIR>] [--json]');
+        assertDistributionRef(positionals[2]);
+        assertDistributionRef(positionals[3]);
+        rendered=report(store.renameRef(positionals[2],positionals[3],!!values.force),
+          r=>'Renamed local image '+displayText(r.from)+' → '+displayText(r.to)+(r.overwritten?' (overwrote existing)':''));
+        break;
+      }
+      throw new CliUsageError('Usage: cap image ls | rm <name> | rename <old> <new> [-f]');
     }
     case 'doctor': {
       const checks=doctor(store);
@@ -493,7 +540,8 @@ try {
       for(const row of rows.slice(1))sessions.push(await capture(options.ref,undefined,row));
       if(rows.length)selection=rows[0];
       const summary=wizard?await prompt(()=>customizeCapture(options,sessions)):undefined;
-      await confirm?.(options,{output,summary,members:rows.length>1?rows:undefined});
+      const confirmed=await confirm?.(options,{output,summary,members:rows.length>1?rows:undefined});
+      for(const item of sessions){item.ref=options.ref;item.newRef=options.newRef;}
       const saved=rows.length>1?saveCollection(store,rows.map((row,i)=>({
         options:sessions[i],title:row.title??row.firstMessage??row.id,updatedAtMs:row.updatedAtMs??row.completedAtMs,
       }))):save(store,options);
@@ -502,7 +550,7 @@ try {
       const bundle=output?await createBundle(store,saved.image,resolve(output),base,archiveOptions):undefined;
       archiveAttempt=undefined;
       const storeFlag=optional('store')?' --store '+shellWord(store.root):'';
-      result={...saved,ref,savedPath:join(store.root,'refs',ref),...(command==='save'?{name:ref}:{}),
+      result={...saved,ref,...(confirmed?.renamedFrom?{renamedFrom:confirmed.renamedFrom}:{}),savedPath:join(store.root,'refs',ref),...(command==='save'?{name:ref}:{}),
         source:'members' in saved?{workspace:options.workspace}:
           {harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,workspace:options.workspace},
         ...(output && bundle?{archive:resolve(output),bundle}:{}),
@@ -653,7 +701,7 @@ try {
       if(!host && !from && target && (!to || isHarness(to))){
         const source=savedImage??await capture(undefined,move?argument:undefined);
         result=await localHandoff(store,source,{target,into:values.into===undefined?undefined:required('into'),isolated:!native,
-          confirm:confirm && ((capture,project,existing)=>confirm(capture,{destination:{target,project,existing,isolated:!native}})),
+          confirm:confirm && (async(capture,project,existing)=>{await confirm(capture,{destination:{target,project,existing,isolated:!native}});}),
           here:here||typeof source==='string'&&values.workspace?project():undefined,ref,loadOptions});
         break;
       }

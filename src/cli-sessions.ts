@@ -105,26 +105,32 @@ export function sessionPrefixes(candidates:DiscoveredSession[]){
   return prefixes;
 }
 
-export function sessionsText(rows:DiscoveredSession[], options:SessionListOptions, view:Display={}):string {
-  if(!rows.length)return options.all?'No recent main sessions found across workspaces.':'No recent main sessions found in this workspace.';
-  const prefixes=sessionPrefixes(options.candidates??rows);
+function sessionRowsTable(entries:{index:number;row:DiscoveredSession}[],candidates:DiscoveredSession[],view:Display){
+  const prefixes=sessionPrefixes(candidates);
   const t=theme(view.color);
-  const dimSkipped=(text:string,i:number)=>rows[i].skipped?t.dim(text):text;
-  const values=rows.map((row,index)=>{
+  const dimSkipped=(text:string,i:number)=>entries[i].row.skipped?t.dim(text):text;
+  const values=entries.map(({index,row})=>{
     const id=displayText(prefixes.get(row.id)??row.id);
     const title=clip(sessionTitle(row),view.columns??64);
     const reason=row.skipped?'skipped ('+displayText(row.skipped)+')':'';
     const summary=!reason?title:view.columns?reason+' · '+title:title+'  '+reason;
-    return [String(index+1),id,row.harness,ageText(row.updatedAtMs??row.completedAtMs),displayText(basename(row.workspace)),summary];
+    return [String(index),id,row.harness,ageText(row.updatedAtMs??row.completedAtMs),displayText(basename(row.workspace)),summary];
   });
-  const lines=table([
-    {label:'#',min:2,style:(text,i)=>rows[i].skipped?t.dim(text):t.heading(text)},
+  return table([
+    {label:'#',min:2,style:(text,i)=>entries[i].row.skipped?t.dim(text):t.heading(text)},
     {label:'ID',style:t.dim},
     {label:'HARNESS',style:dimSkipped},
     {label:'UPDATED',style:t.dim},
     {label:'PROJECT',max:16,style:dimSkipped},
     {label:'SUMMARY',max:view.columns??Infinity,style:dimSkipped},
   ],values,view);
+}
+
+export function sessionsText(rows:DiscoveredSession[], options:SessionListOptions, view:Display={}):string {
+  if(!rows.length)return options.all?'No recent main sessions found across workspaces.':'No recent main sessions found in this workspace.';
+  const t=theme(view.color);
+  const entries=rows.map((row,index)=>({index:index+1,row}));
+  const lines=sessionRowsTable(entries,options.candidates??rows,view);
   if(options.truncated){
     const total=options.scanLimited?'at least '+options.total:String(options.total);
     const message=`Showing ${rows.length} of ${total} recent sessions${options.all?' across workspaces':' in this workspace'}. Use --workspace, --grep, or -n to narrow.`;
@@ -134,5 +140,14 @@ export function sessionsText(rows:DiscoveredSession[], options:SessionListOption
   if(view.columns && first){
     lines.push('',...wrap(`Tip: cap save ${first} -t <name>  or  cap mv ${first} <harness>`,view.columns).map(line=>line.replace('Tip:',t.dim('Tip:'))));
   }
+  return lines.join('\n');
+}
+
+export function selectedSessionsText(selected:{index:number;row:DiscoveredSession}[],candidates:DiscoveredSession[],view:Display={}):string {
+  const t=theme(view.color);
+  const lines=sessionRowsTable(selected,candidates,view);
+  const indices=selected.map(item=>item.index).join(',');
+  const next='cap save '+indices+' -t <name>'+(selected.length===1?'  or  cap mv '+indices+' <harness>':'');
+  lines.push('',t.status('→ '+next));
   return lines.join('\n');
 }

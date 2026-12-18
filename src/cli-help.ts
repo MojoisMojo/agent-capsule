@@ -8,6 +8,7 @@ const groups: [string,Row[]][] = [
     ['sessions [-a] [<harness>]', 'List project sessions (-a for all projects)'],
     ['rm <name>', 'Remove a local image name'],
     ['images', 'List saved session images'],
+    ['image ls|rm|rename', 'List, remove or rename local images'],
     ['save [1|id] [-t name]', 'Save a session as an image (-o also exports)'],
     ['load <name|file> [<harness>]', 'Open an image, archive or URL in a harness'],
     ['export <name> [file.capsule]', 'Write an image to a .capsule file'],
@@ -154,13 +155,14 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
   sessions: {
     summary: 'List recent main sessions at this workspace and linked worktree roots.',
-    usage: ['cap sessions [-a] [<harness>]'],
+    usage: ['cap sessions [-a] [<harness>] [-i]'],
     options: [
       ['-a, --all', 'Search all projects instead of the current project'],
       sourceOption,
       ['--grep <text>', 'Search title, first/last message, project, harness or ID'],
       ['-n, --limit <count>', 'Show at most this many rows (default 10, or 20 with -a)'],
       ['--workspace <dir>', 'Search one workspace and its worktree roots (repeatable, incompatible with -a)'],
+      ['-i, --pick', 'Interactively filter and select sessions in a terminal'],
     ],
     advanced: [
       ['--include-internal', 'Also show subagents, sidebar helpers and empty sessions'],
@@ -185,6 +187,23 @@ const helpSpecs: Record<string, CommandHelp> = {
     options: [storeOption, jsonOption],
     environment: libraryEnv,
     examples: ['cap images', 'cap images --json'],
+  },
+  image: {
+    summary: 'Manage named local images (ls, rm, rename).',
+    usage: ['cap image ls', 'cap image rm <name>', 'cap image rename <old> <new> [-f]'],
+    arguments: [
+      ['ls', 'List saved local images (same as cap images)'],
+      ['rm <name>', 'Remove a local image name (same as cap rm <name>)'],
+      ['rename <old> <new>', 'Rename a local image reference without copying objects'],
+    ],
+    options: [
+      ['-f, --force', 'Overwrite <new> if an image with that name already exists (rename only)'],
+      storeOption,
+      jsonOption,
+    ],
+    environment: libraryEnv,
+    examples: ['cap image ls', 'cap image rename draft-1 shipped', 'cap image rm old-draft'],
+    notes: ['cap images and cap rm <name> remain top-level shortcuts.'],
   },
   save: {
     summary: 'Save a session as a local image. Use -o to also write a file.',
