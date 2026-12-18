@@ -8,7 +8,7 @@ import {executable,hostLocation,hostVersion,isExecutable} from '../../host-locat
 import {dshLiveProfiles,dshProfile,type DshProfile} from '../../dsh-inbox.ts';
 import {dirname,join,resolve,sep} from 'node:path';
 import {isSeq,parseDocument} from 'yaml';
-import {cliVersion,json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
+import {alreadyInstalled,cliVersion,json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
 import type {PluginIntegration} from '../integration-types.ts';
 import {alive,dshDesktopRunning} from './profile-lock.ts';
 
@@ -207,7 +207,7 @@ function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeo
   const upgrade=previous!==undefined && needsUpgrade(previous);
   if(!upgrade){
     if(before.reason)return registration('skipped',before.reason);
-    if(before.configured && previous)return registration('already-installed');
+    if(before.configured && previous)return alreadyInstalled(previous);
     if(lstatSync(link,{throwIfNoEntry:false}))
       return registration('skipped','Cannot verify the installed Capsule package or version. Check agent-capsule in Plugins.');
   }

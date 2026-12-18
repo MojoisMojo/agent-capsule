@@ -59,7 +59,7 @@ function fixture(){
   const sessions=join(home,'.codex/sessions/2025/01/01'),file=join(sessions,'rollout-example.jsonl');
   mkdirSync(sessions,{recursive:true});
   copyFileSync(join(root,'rollout.jsonl'),file);
-  const env={HOME:home,CAPSULE_HOME:capsule,CODEX_HOME:join(home,'.codex'),TMPDIR:root,PATH:process.env.PATH,
+  const env={HOME:home,CAPSULE_NO_UPDATE_CHECK:'1',CAPSULE_HOME:capsule,CODEX_HOME:join(home,'.codex'),TMPDIR:root,PATH:process.env.PATH,
     TERM:'xterm',TERM_SESSION_ID:'feedback-test',LANG:'C.UTF-8',GIT_CONFIG_NOSYSTEM:'1'};
   const tty=(args:string[],actions:string[][]=[],extra:Record<string,string>={},runtime=node)=>{
     const scoped=['sessions','save','load','move','mv','plan'].includes(args[0]) && !args.includes('--workspace');

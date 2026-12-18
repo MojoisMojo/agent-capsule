@@ -6,6 +6,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import semver from 'semver';
 import {capsuleHome} from './cli-paths.ts';
+import {cliVersion,packageRoot} from './integration-files.ts';
 
 export type UpdateChannel='latest'|'next';
 export const updateInterval=24*60*60*1000;
@@ -62,7 +63,7 @@ export function updateInstallSource(root:string,read=readJson,exists=existsSync,
   return 'cli';
 }
 
-export function updateHint(source:InstallSource,version:string):string {
+export function updateHint(source:InstallSource,version:string,channel=updateChannel(version)):string {
   // Only validated semver can enter a command or terminal output, even from cache.
   if(!semver.valid(version)||semver.valid(version)!==version)return '';
   const spec='agent-capsule@'+version;
@@ -70,8 +71,8 @@ export function updateHint(source:InstallSource,version:string):string {
     'In this DSH profile, use Plugins → Add Plugin: '+spec)+'. Confirm replacement of the old Capsule plugin and review any install-script approval; then reload the plugin. Use this exact version (pnpm 11+ may resolve a bare name or @latest to an older release for 24 hours).';
   if(source==='pi'||source==='pi-project')return 'Run pi install '+(source==='pi-project'?'-l ':'')+'npm:'+spec+', then /reload in Pi. Replace the existing Capsule package entry; keep its resource filters.';
   if(source==='project')return 'Update this project’s agent-capsule dependency to '+version+' with its package manager.';
-  if(source==='checkout')return 'Update this checkout from its Git remote and rebuild.';
-  return 'Run npm install -g '+spec+', then cap setup to refresh enabled plugins and skills.';
+  if(source==='checkout')return 'Update this checkout to the release for '+version+' from its Git remote, then run bun run build.';
+  return 'Run cap update --'+channel+' --yes to install '+spec+' and sync integrations.';
 }
 
 function cachePath(home:string,channel:UpdateChannel){return join(home,'update-check',channel+'.json');}
@@ -91,9 +92,66 @@ function writeCache(home:string,value:Cache){
   }finally{rmSync(temporary,{force:true});}
 }
 
+type RegistryOptions={request?:(url:string,init:RequestInit)=>Promise<Response>;timeoutMs?:number};
+async function registryVersion(channel:UpdateChannel,options:RegistryOptions){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),options.timeoutMs??requestTimeout);
+  try{
+    const response=await (options.request??fetch)('https://registry.npmjs.org/agent-capsule/'+channel,
+      {signal:controller.signal,redirect:'error',headers:{accept:'application/json'}});
+    if(!response.ok||!response.body)return;
+    const reader=response.body.getReader();
+    const chunks:Uint8Array[]=[];
+    let length=0;
+    try{
+      while(true){
+        const {done,value}=await reader.read();
+        if(done)break;
+        length+=value.length;
+        if(length>64*1024)return;
+        chunks.push(value);
+      }
+    }finally{await reader.cancel();}
+    const metadata=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if(metadata?.name!=='agent-capsule'||typeof metadata.version!=='string'||
+      semver.valid(metadata.version)!==metadata.version||channel==='latest'&&semver.prerelease(metadata.version))return;
+    return metadata.version as string;
+  }catch{return;}finally{clearTimeout(timer);}
+}
+
+export async function checkUpdate(options:RegistryOptions & {channel?:UpdateChannel;automatic?:boolean;
+  env?:Environment;online?:()=>boolean;home?:string}={}){
+  const channel=options.channel??updateChannel(cliVersion)!;
+  const env=options.env??process.env;
+  const source=updateInstallSource(packageRoot,readJson,existsSync,env);
+  const result={currentVersion:cliVersion,channel,source};
+  // An explicit check also works in CI. All checks honor the offline switches.
+  if(!updateNetworkAllowed(options.automatic?env:{...env,CI:undefined},options.online))
+    return {...result,updateAvailable:null,reason:'Update checks are disabled or offline.'} as const;
+  let targetVersion:string|undefined;
+  if(options.automatic){
+    const home=options.home??capsuleHome();
+    await refreshUpdateCache({...options,home,channel,env});
+    const cache=cached(home,channel,Date.now());
+    if(fresh(cache,Date.now()))targetVersion=cache?.version;
+  }else targetVersion=await registryVersion(channel,options);
+  if(!targetVersion)return {...result,updateAvailable:null,reason:'Could not verify the npm release.'} as const;
+  const updateAvailable=semver.gt(targetVersion,cliVersion);
+  return {...result,targetVersion,updateAvailable,guidance:updateAvailable?updateHint(source,targetVersion,channel):undefined};
+}
+
+export const setupUpdateNotice='Setup syncs integrations to the current Capsule version. It does not upgrade the CLI.';
+export type UpdateResult=Awaited<ReturnType<typeof checkUpdate>>;
+export function updateText(result:UpdateResult,showGuidance=true){
+  const current='Capsule '+result.currentVersion+' ('+result.channel+')';
+  if(result.updateAvailable===null)return current+'. '+result.reason;
+  if(!result.updateAvailable)return current+' is up to date (published '+result.targetVersion+').';
+  return current+' → '+result.targetVersion+' available.'+(showGuidance?'\n'+result.guidance:'');
+}
+
 /** A detached worker owns the network and cache writes, including on fast exits. */
 export async function refreshUpdateCache(options:{home:string;channel:UpdateChannel;env?:Environment;
-  now?:()=>number;online?:()=>boolean;request?:(url:string,init:RequestInit)=>Promise<Response>;timeoutMs?:number}) {
+  now?:()=>number;online?:()=>boolean} & RegistryOptions) {
   const {home,channel}=options,now=options.now??Date.now;
   const lock=cachePath(home,channel)+'.lock';
   let locked=false;
@@ -112,29 +170,8 @@ export async function refreshUpdateCache(options:{home:string;channel:UpdateChan
     // Rate-limit unsuccessful checks too, without retaining a stale notice.
     const result:Cache={channel,checkedAt:now()};
     writeCache(home,result);
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),options.timeoutMs??requestTimeout);
-    try{
-      const response=await (options.request??fetch)('https://registry.npmjs.org/agent-capsule/'+channel,
-        {signal:controller.signal,redirect:'error',headers:{accept:'application/json'}});
-      if(!response.ok||!response.body)return;
-      const reader=response.body.getReader();
-      const chunks:Uint8Array[]=[];
-      let length=0;
-      try{
-        while(true){
-          const {done,value}=await reader.read();
-          if(done)break;
-          length+=value.length;
-          if(length>64*1024)return;
-          chunks.push(value);
-        }
-      }finally{await reader.cancel();}
-      const metadata=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      if(metadata?.name!=='agent-capsule'||typeof metadata.version!=='string'||
-        semver.valid(metadata.version)!==metadata.version||channel==='latest'&&semver.prerelease(metadata.version))return;
-      writeCache(home,{...result,version:metadata.version});
-    }finally{clearTimeout(timer);}
+    const version=await registryVersion(channel,options);
+    if(version)writeCache(home,{...result,version});
   }catch{/* Updates are optional, including on unwritable homes and offline hosts. */}
   finally{if(locked)try{rmSync(lock,{recursive:true,force:true});}catch{}}
 }
@@ -167,8 +204,8 @@ export function startUpdateNotifier(options:{version:string;args?:string[];env?:
       return;
     }
     if(!cache?.version||!semver.gt(cache.version,options.version))return;
-    const source=(options.source??(()=>updateInstallSource(resolve(fileURLToPath(new URL('..',import.meta.url))))))();
-    const message='Capsule update available: '+options.version+' → '+cache.version+' ('+channel+').\n'+updateHint(source,cache.version)+'\n';
+    const source=(options.source??(()=>updateInstallSource(packageRoot)))();
+    const message='Capsule update available: '+options.version+' → '+cache.version+' ('+channel+').\n'+updateHint(source,cache.version,channel)+'\n';
     // Keep prompts/progress intact, and never mix notices into a failed receipt.
     (options.onExit??(callback=>{process.once('exit',callback);}))(code=>{
       if(code===0)try{(options.write??(text=>{process.stderr.write(text);}))('\n'+message);}catch{}

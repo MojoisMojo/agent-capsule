@@ -4,7 +4,8 @@ import {displayText,pairs,theme,wrap,type Display,type Pair as Row} from './cli-
 // belong to the individual command pages below.
 const groups: [string,Row[]][] = [
   ['Core workflow', [
-    ['setup', 'Configure installed coding agents'],
+    ['setup', 'Sync integrations to this Capsule version'],
+    ['update', 'Check for a release and upgrade Capsule'],
     ['sessions [-a] [<harness>]', 'List project sessions (-a for all projects)'],
     ['rm <name>', 'Remove a local image name'],
     ['images', 'List saved session images'],
@@ -134,6 +135,17 @@ const helpSpecs: Record<string, CommandHelp> = {
     summary: 'Print the CLI version and exit.',
     usage: ['cap version [--json]', 'cap --version [--json]'],
     options: [jsonOption],
+  },
+  update: {
+    summary: 'Check for a newer Capsule release. A global CLI can install it and run setup.',
+    usage: ['cap update [--latest|--next] [--check] [-y|--yes] [--json]'],
+    options: [
+      ['--latest | --next', 'Select the stable or prerelease channel (defaults to the installed channel)'],
+      ['--check', 'Only report the available version and upgrade instructions'],
+      ['-y, --yes', 'Confirm the global CLI upgrade without prompting'],
+      ['--json', 'Return only the check result as JSON'],
+    ],
+    notes: ['Without a terminal, pass --yes to install. Plugin installations and checkouts receive instructions.'],
   },
   setup: {
     summary: 'Configure all detected harnesses, or choose integrations below.',

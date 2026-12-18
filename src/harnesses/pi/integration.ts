@@ -2,7 +2,7 @@ import {mkdirSync,readFileSync,rmdirSync,rmSync,statSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {isAbsolute,join,posix,relative,resolve} from 'node:path';
 import {executable} from '../../host-locations.ts';
-import {json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
+import {alreadyInstalled,json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
 import type {PluginIntegration} from '../integration-types.ts';
 
 function piPackages(settings:Record<string,any>):unknown[]{
@@ -93,7 +93,7 @@ function registerPi(state:string,development:boolean):Registration{
     const prior=matches[0],oldIndex=prior?.index??-1,oldSource=prior?.source;
     const version=prior?.pkg && pluginVersion(prior.pkg.directory);
     if(prior && !development){
-      if(version && !needsUpgrade(version))return prior.ready?registration('already-installed'):
+      if(version && !needsUpgrade(version))return prior.ready?alreadyInstalled(version):
         registration('skipped','The installed Capsule extension is incomplete. Check pi list.');
       if(!version && (prior.pkg || !ownedSources.includes(oldSource)))
         return registration('skipped','Cannot verify the installed Capsule version. Check pi list.');

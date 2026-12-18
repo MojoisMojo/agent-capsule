@@ -17,6 +17,7 @@ const transfer=['ref','expected','store'];
 // by parseArgs. Legacy and internal commands retain their own validation.
 const flags:Record<string,string[]>={
   version:['version'],
+  update:['latest','next','check','yes'],
   setup:['skills','pi','antigravity','dsh-desktop','dsh-profile'],
   sessions:['all','limit','harness','workspace','grep','include-internal','pick'],
   images:['store'],
@@ -65,7 +66,7 @@ export function cliVerb(args:string[]){
 
 function cliOptions(){
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean',short:'h' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'}, all:{type:'boolean',short:'a'} };
-  for(const key of ['skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
+  for(const key of ['latest','next','check','skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true,short:'I'};
   options.exclude={type:'string',multiple:true,short:'X'};
   options.force={type:'boolean',short:'f'};

@@ -20,7 +20,8 @@ import {withStoreActivity} from './store-activity.ts';
 import {readDenyTerms} from './share-audit.ts';
 import {defaultSaveRef,restoreDestination} from './cli-paths.ts';
 export type {CaptureDescriptor} from './chat-handoff.ts';
-import {setupCapsule,setupText} from './host-setup.ts';
+import {checkUpdate,setupUpdateNotice,updateText} from './update-notifier.ts';
+import {integrationsCurrent,setupCapsule,setupText} from './host-setup.ts';
 import {companionSetupHint} from './onboarding-hint.ts';
 import {planWorkspace} from './plan.ts';
 import {nativeSSHTransfer} from './ssh.ts';
@@ -73,7 +74,13 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     grab:(root:string,input:string,target:Harness,cwd:string,options:Omit<HostGrabOptions,'registerDsh'>,direct:boolean)=>
       grab(new Store(root),input,target,cwd,{...options,selected:checkedRow(options.selected),...(direct?{registerDsh:bridge.registerDsh}:{})}),
     plan:planWorkspace,
-    setup:()=>setupText(setupCapsule()),
+    update:async()=>updateText(await checkUpdate()),
+    setup:async()=>{
+      const setup=setupCapsule(),text=setupText(setup);
+      if(!integrationsCurrent(setup))return text;
+      const result=await checkUpdate({automatic:true});
+      return result.updateAvailable?text+'\n'+setupUpdateNotice+'\n/cap update — '+updateText(result):text;
+    },
     onboardingHint:()=>companionSetupHint(),
     status:(root:string)=>{
       const store=new Store(root);

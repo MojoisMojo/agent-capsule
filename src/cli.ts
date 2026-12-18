@@ -2,7 +2,7 @@
 import {version} from '../package.json' with {type:'json'};
 import {isHarness,registeredHarnesses,requireReceiver,restorableHarnesses} from './harnesses/catalog.ts';
 import {grab,grabText,recentText} from './chat-pull.ts';
-import {setupCapsule, setupText} from './host-setup.ts';
+import {integrationsCurrent,setupCapsule,setupText} from './host-setup.ts';
 import {dshProfile} from './dsh-inbox.ts';
 import {selectCaller} from './caller-selection.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
@@ -52,9 +52,8 @@ import {workspaceGit} from './tree.ts';
 import {workspaceModes,type WorkspaceMode} from './workspace-mode.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
-import {startUpdateNotifier} from './update-notifier.ts';
-
-startUpdateNotifier({version});
+import {offerUpdate} from './cli-update.ts';
+import {checkUpdate,setupUpdateNotice,startUpdateNotifier,updateText} from './update-notifier.ts';
 
 // A forced exit can truncate large writes to a pipe in Node.
 function printOutput(value:string){
@@ -85,6 +84,7 @@ try {
   const [verb, argument] = positionals;
   // commit/open remain hidden aliases for the previous transitional names.
   const command = activeCommand = commandVerb(verb);
+  if(command!=='update' && command!=='setup')startUpdateNotifier({version});
   if (values.help && !verb)validateFlags(command,argument,tokens.filter(t=>t.kind!=='option'||!['help','all'].includes(t.name)));
   if (values.help) {
     await printOutput((verb === undefined ? renderMainHelp({...out,all:!!values.all}) : commandHelp(command,!!values.all,out.columns,out.color)).trimEnd());
@@ -171,13 +171,28 @@ try {
     if (found.ascended && !values.json) console.error('Using project root ' + displayText(found.workspace));
     return found.workspace;
   };
+  if(command==='update'){
+    if(argument!==undefined || values.latest && values.next)
+      throw new CliUsageError('Usage: cap update [--latest|--next] [--check] [-y|--yes] [--json]');
+    const result=await checkUpdate({channel:values.latest?'latest':values.next?'next':undefined});
+    if(values.json || values.check)await printOutput(values.json?JSON.stringify(result):updateText(result));
+    else await offerUpdate(result,!!interactive,!!values.yes,printOutput);
+    process.exit(result.updateAvailable===null?1:0);
+  }
   if(command==='setup'){
     if(values['dsh-desktop']&&requestedDshProfile)
       throw new CliUsageError('Choose either --dsh-desktop or --dsh-profile '+requestedDshProfile+'.');
     if(argument)throw new CliUsageError('Usage: cap setup');
     const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,
       dshProfile:values['dsh-desktop']?'desktop':requestedDshProfile});
-    console.log(values.json?JSON.stringify(setup):setupText(setup,out));
+    await printOutput(values.json?JSON.stringify(setup):setupText(setup,out));
+    if(!values.json && integrationsCurrent(setup)){
+      const result=await checkUpdate({automatic:true});
+      if(result.updateAvailable){
+        await printOutput(setupUpdateNotice);
+        await offerUpdate(result,!!interactive,false,printOutput);
+      }
+    }
     process.exit(0);
   }
   const workspaceArgs = Array.isArray(values.workspace) ? values.workspace as string[] : [];

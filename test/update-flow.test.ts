@@ -1,0 +1,206 @@
+import {afterEach,expect,test} from 'bun:test';
+import {spawnSync} from 'node:child_process';
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname,join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {version} from '../package.json';
+
+const repo=resolve(import.meta.dir,'..');
+const scratch:string[]=[];
+afterEach(()=>{for(const root of scratch.splice(0))rmSync(root,{recursive:true,force:true});});
+
+// Run the shipped entry in a synthetic installation. The preload is inherited
+// by its native chat worker. The mock npm replaces the CLI with a setup stub.
+function fixture(scope='global'){
+  const root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'cap-update-flow-'));
+  scratch.push(root);
+  const owner=join(root,scope),modules=join(owner,'node_modules'),pkg=join(modules,'agent-capsule');
+  const lib=join(pkg,'lib'),cli=join(lib,'cli.js'),home=join(root,'user'),state=join(home,'.capsule');
+  const requests=join(root,'registry.log'),installs=join(root,'npm.log'),setupLog=join(root,'setup.log');
+  const preload=join(root,'registry.mjs');
+  mkdirSync(lib,{recursive:true});mkdirSync(home);
+  copyFileSync(join(repo,'lib','cli.js'),cli);
+  copyFileSync(join(repo,'package.json'),join(pkg,'package.json'));
+  symlinkSync(join(repo,'node_modules'),join(pkg,'node_modules'),'dir');
+  symlinkSync(join(repo,'skills'),join(pkg,'skills'),'dir');
+  writeFileSync(preload,`
+import os from 'node:os';
+import cp from 'node:child_process';
+import {appendFileSync,writeFileSync} from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
+const env=process.env;
+os.networkInterfaces=()=>({fixture:[{internal:false}]});
+const exec=cp.execFileSync;
+cp.execFileSync=(file,args,options)=>{
+  if(file!=='npm')return exec(file,args,options);
+  if(args.join(' ')==='root -g')return env.MODULES;
+  appendFileSync(env.INSTALLS,JSON.stringify(args)+'\\n');
+  if(env.FAIL_INSTALL)throw Error('fixture npm failure');
+  if(env.KEEP_CLI)return;
+  writeFileSync(env.CLI,${JSON.stringify("import {writeFileSync} from 'node:fs'; writeFileSync(process.env.SETUP_LOG,JSON.stringify(process.argv.slice(2)));")});
+};
+syncBuiltinESMExports();
+if(env.FAKE_TTY)for(const stream of [process.stdin,process.stdout,process.stderr])
+  Object.defineProperty(stream,'isTTY',{value:true});
+globalThis.fetch=async url=>{
+  appendFileSync(env.REQUESTS,String(url)+'\\n');
+  return Response.json({name:'agent-capsule',version:env.RELEASE});
+};
+`);
+  const node=process.env.CAPSULE_NODE24??Bun.which('node')!;
+  function run(args:string[],extra:Record<string,string>={},answer='',entry=cli){
+    return spawnSync(node,['--import',pathToFileURL(preload).href,entry,...args],{
+      cwd:root,input:answer,encoding:'utf8',timeout:5000,
+      env:{HOME:home,PATH:join(root,'empty-bin'),CAPSULE_HOME:state,RELEASE:'999.0.0',
+        REQUESTS:requests,INSTALLS:installs,SETUP_LOG:setupLog,CLI:cli,MODULES:modules,...extra},
+    });
+  }
+  return {owner,pkg,lib,home,state,requests,installs,setupLog,run};
+}
+
+test('cap update reads the selected registry channel without installing, prompting or caching',()=>{
+  const f=fixture();
+  for(const args of [['--latest','--json','-y'],['--next','--check','--json','--yes']]){
+    const result=f.run(['update',...args],{FAKE_TTY:'1',CI:'1'});
+    expect(result.status,result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({currentVersion:version,targetVersion:'999.0.0',
+      channel:args[0].slice(2),source:'cli',updateAvailable:true});
+  }
+  const check=f.run(['update','--check','-y'],{FAKE_TTY:'1'});
+  expect(check.status,check.stderr).toBe(0);
+  expect(check.stdout).toContain('agent-capsule@999.0.0');
+  const channel=version.includes('-')?'next':'latest';
+  expect(readFileSync(f.requests,'utf8').trim().split('\n').map(url=>url.split('/').pop())).toEqual(['latest','next',channel]);
+  expect(f.run(['update','--latest','--next']).status).not.toBe(0);
+  expect(f.run(['update','extra']).status).not.toBe(0);
+  expect(existsSync(f.installs)).toBe(false);
+  expect(readdirSync(f.home)).toEqual([]);
+});
+
+test('up to date, unreachable and offline have distinct results and never install',()=>{
+  const f=fixture();
+  const current=f.run(['update','-y','--json'],{RELEASE:version});
+  expect(JSON.parse(current.stdout).updateAvailable).toBe(false);
+  const invalid=f.run(['update','--json'],{RELEASE:'invalid'});
+  expect(invalid.status).toBe(1);
+  expect(JSON.parse(invalid.stdout).updateAvailable).toBeNull();
+  const before=readFileSync(f.requests,'utf8');
+  const offline=f.run(['update','-y'],{CAPSULE_OFFLINE:'1'});
+  expect(offline.stdout).toContain('offline');
+  expect(readFileSync(f.requests,'utf8')).toBe(before);
+  expect(existsSync(f.installs)).toBe(false);
+});
+
+test('global CLI prints a pinned command when piped or declined, and runs the newly installed setup on consent',()=>{
+  for(const yes of [false,true]){
+    const f=fixture();
+    const piped=f.run(['update']);
+    expect(piped.status,piped.stderr).toBe(0);
+    expect(piped.stdout).toContain('cap update --'+(version.includes('-')?'next':'latest')+' --yes');
+    expect(piped.stdout).not.toContain('cap setup');
+    const declined=f.run(['update'],{FAKE_TTY:'1'},'n\n');
+    expect(declined.stderr).toContain('[y/N]');
+    expect(existsSync(f.installs)).toBe(false);
+    const accepted=yes?f.run(['update','--yes']):f.run(['update'],{FAKE_TTY:'1'},'yes\n');
+    expect(accepted.status,accepted.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(f.installs,'utf8'))).toEqual(['install','-g','agent-capsule@999.0.0','--no-fund','--no-audit']);
+    expect(JSON.parse(readFileSync(f.setupLog,'utf8'))).toEqual(yes?['setup','--json']:['setup']);
+  }
+});
+
+test('automatic setup respects a disabled Web plugin and a locked Desktop profile',()=>{
+  const f=fixture();
+  const dsh=join(f.home,'.dsh'),desktop=join(dsh,'profiles','desktop'),web=join(dsh,'profiles','web');
+  for(const dir of [desktop,web])mkdirSync(dir,{recursive:true});
+  const disabled=JSON.stringify({dependencies:{'agent-capsule':version},dsh:{profile:{bundles:[]}}});
+  writeFileSync(join(web,'package.json'),disabled);
+  writeFileSync(join(desktop,'package.json'),'{}');
+  writeFileSync(join(desktop,'lock'),'fixture-lock');
+  const updated=f.run(['update','--yes'],{KEEP_CLI:'1',DSH_HOME:dsh});
+  expect(updated.status,updated.stderr).toBe(0);
+  const receipt=JSON.parse(updated.stdout.trim().split('\n').at(-1)!);
+  expect(receipt.dshDesktop.status).toBe('locked');
+  expect(receipt.dshWeb.reason).toContain('disabled');
+  expect(readFileSync(join(desktop,'lock'),'utf8')).toBe('fixture-lock');
+  expect(readFileSync(join(web,'package.json'),'utf8')).toBe(disabled);
+});
+
+test('npm failure or a different global prefix stops before setup',()=>{
+  const f=fixture();
+  expect(f.run(['update','-y'],{MODULES:f.home}).status).not.toBe(0);
+  expect(existsSync(f.installs)).toBe(false);
+  expect(f.run(['update','-y'],{FAIL_INSTALL:'1'}).status).not.toBe(0);
+  expect(existsSync(f.setupLog)).toBe(false);
+});
+
+test('setup offers an update only after selected integrations are current and reuses the confirmed version',()=>{
+  const f=fixture();
+  const setup=['setup','--skills'];
+  expect(f.run(setup).stdout).toContain('installed');
+  expect(f.run([...setup,'--json']).status).toBe(0);
+  expect(f.run(setup,{CI:'1'}).stdout).not.toContain('upgrade the CLI');
+  expect(f.run(setup,{CAPSULE_OFFLINE:'1'}).stdout).not.toContain('upgrade the CLI');
+  expect(existsSync(f.requests)).toBe(false);
+  const piped=f.run(setup);
+  expect(piped.status,piped.stderr).toBe(0);
+  expect(piped.stdout).toContain('It does not upgrade the CLI');
+  expect(piped.stdout).toContain('agent-capsule@999.0.0');
+  expect(f.run(setup,{FAKE_TTY:'1'},'\n').stderr).toContain('[y/N]');
+  expect(existsSync(f.installs)).toBe(false);
+  const accepted=f.run(setup,{FAKE_TTY:'1'},'y\n');
+  expect(accepted.status,accepted.stderr).toBe(0);
+  expect(readFileSync(f.requests,'utf8').trim().split('\n')).toHaveLength(1);
+  expect(JSON.parse(readFileSync(f.setupLog,'utf8'))).toEqual(['setup']);
+});
+
+for(const source of ['checkout','project','dsh','dsh-tui','pi','pi-project']){
+  test(source+' installations give exact instructions even with --yes',()=>{
+    const scope=source==='dsh-tui'?'tui':source==='pi-project'?join('.pi','npm'):source==='pi'?join('agent','npm'):source;
+    const f=fixture(scope);
+    if(source==='checkout')mkdirSync(join(f.pkg,'.git'));
+    else if(source.startsWith('pi'))
+      writeFileSync(join(dirname(f.owner),'settings.json'),JSON.stringify({packages:['npm:agent-capsule']}));
+    else writeFileSync(join(f.owner,'package.json'),JSON.stringify({dependencies:{'agent-capsule':version},
+      ...(source==='project'?{}:{dsh:{profile:{bundles:['agent-capsule']}}})}));
+    const result=f.run(['update','-y']);
+    expect(result.status,result.stderr).toBe(0);
+    expect(result.stdout).toContain('999.0.0');
+    const hint=result.stdout.split('\n')[1];
+    expect(hint).toContain(source==='checkout'?'checkout':source==='project'?'dependency':
+      source==='dsh'?'Add Plugin: agent-capsule@999.0.0':source==='dsh-tui'?'--profile tui add agent-capsule@999.0.0':
+      source==='pi'?'pi install npm:agent-capsule@999.0.0':'pi install -l npm:agent-capsule@999.0.0');
+    if(source.startsWith('dsh')){
+      expect(hint).toContain('replacement');expect(hint).toContain('approval');expect(hint).toContain('24 hours');
+    }
+    expect(existsSync(f.installs)).toBe(false);
+  });
+}
+
+test('/cap update and /cap setup report the plugin release through the native worker without model calls',async()=>{
+  const f=fixture('web'),entry=join(f.lib,'chat-command.js');
+  copyFileSync(join(repo,'lib','native-io.js'),join(f.lib,'native-io.js'));
+  writeFileSync(join(f.owner,'package.json'),JSON.stringify({dsh:{profile:{bundles:['agent-capsule']}}}));
+  const bundle=await Bun.build({entrypoints:[join(repo,'integrations/chat-command.ts')],packages:'external',target:'node'});
+  expect(bundle.success).toBe(true);
+  writeFileSync(entry,await bundle.outputs[0].text());
+  const runner=join(f.lib,'chat.mjs');
+  writeFileSync(runner,`
+import {chatCommand} from './chat-command.js';
+console.log(await chatCommand(process.argv[2],{cwd:process.cwd(),harness:'dsh',selections:{}}));
+`);
+  const chat=(command:string)=>f.run([command],{},'',runner);
+  const result=chat('update');
+  expect(result.status,result.stderr).toBe(0);
+  expect(result.stdout).toContain(version);
+  expect(result.stdout).toContain('Add Plugin: agent-capsule@999.0.0');
+  expect(readdirSync(f.home)).toEqual([]);
+  mkdirSync(join(f.home,'.codex','sessions'),{recursive:true});
+  expect(chat('setup').stdout).toContain('installed');
+  const setup=chat('setup');
+  expect(setup.status,setup.stderr).toBe(0);
+  expect(setup.stdout).toContain('It does not upgrade the CLI');
+  expect(setup.stdout).toContain('/cap update');
+  expect(setup.stdout).toContain('agent-capsule@999.0.0');
+  expect(existsSync(f.installs)).toBe(false);
+});

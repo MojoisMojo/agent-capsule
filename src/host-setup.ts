@@ -67,6 +67,13 @@ export function setupCapsule(options:SetupOptions={}){
   return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop,dshWeb,pi:hosts.pi,dshProfile};
 }
 
+export function integrationsCurrent(result:ReturnType<typeof setupCapsule>){
+  const {dsh:legacy,...hosts}=result.hosts;
+  const selected=[...Object.values(hosts),result.dshDesktop,result.dshWeb]
+    .filter(item=>item.status!=='skipped'||item.reason);
+  return selected.length>0 && selected.every(item=>item.status==='already-installed'&&!item.reason);
+}
+
 export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}){
   const lines:string[]=[],rows:Pair[]=[],actions:string[]=[];
   const t=theme(view.color);

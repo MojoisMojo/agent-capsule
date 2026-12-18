@@ -34,8 +34,8 @@ interface ChatHost {
 }
 
 export const chatCommandDescription='Save, move, share, or load Capsule sessions';
-export const chatPrimaryCommands=['sessions','images','image','save','load','move','export','import','rm','remote','share','help'] as const;
-export const chatCommands=['sessions','images','image','save','load','move','export','import','rm','remote','share','push','pull','setup',
+export const chatPrimaryCommands=['sessions','images','image','save','load','move','export','import','rm','remote','share','update','help'] as const;
+export const chatCommands=['sessions','images','image','save','load','move','export','import','rm','remote','share','push','pull','setup','update',
   'plan','fork','distill','inspect','diff','audit-share','store','status','help'];
 
 export function chatHelp(harness:'pi'|'dsh',all=false):string{
@@ -51,7 +51,7 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     '  /cap share [filename]',
     '  /cap export <name> [file.capsule] [-f]',
     '  /cap import <file.capsule> [name] [-f]',
-    '  /cap setup',
+    '  /cap setup · /cap update',
     'Transfer & inspect:',
     '  /cap remote add|ls|rm · /cap push <name> <target> · /cap pull <name> <target>',
     '  /cap inspect|diff|distill|audit-share|fork · /cap plan · /cap status · /cap store gc',
@@ -159,6 +159,10 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   const {action,verb,args,values}=parse(text);
   const {cwd,id,harness,selections,registerDsh}=host;
   const path=(value:string)=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value);
+  if(action==='update'){
+    if(args.length)throw new Error('Usage: /cap update');
+    return hostRequest('update',[]);
+  }
   const root=storeDirectory(values.store?path(values.store):undefined,cwd);
   const settings=workflowSettings(action,values,path);
   const workspace=values.workspace?.[0]?path(values.workspace[0]):undefined;

@@ -125,7 +125,7 @@ test('only fresh, newer cached versions print, on successful exit and to stderr 
     f.exits[0](1);
     expect(f.write).not.toHaveBeenCalled();
     f.exits[0](0);
-    expect(f.write.mock.calls.flat().join('')).toContain('npm install -g agent-capsule@2.0.0');
+    expect(f.write.mock.calls.flat().join('')).toContain('cap update --latest --yes');
     f.advance(updateInterval);f.start();
     expect(f.launch).toHaveBeenCalledWith(f.home,'latest');
     expect(f.exits).toHaveLength(1);
@@ -226,7 +226,7 @@ test('installation provenance follows package ancestors including pnpm, custom D
 });
 
 test('upgrade hints pin fresh releases and preserve host approval and replacement steps',()=>{
-  expect(updateHint('cli','2.0.0-dev.1')).toContain('npm install -g agent-capsule@2.0.0-dev.1');
+  expect(updateHint('cli','2.0.0-dev.1')).toContain('cap update --next --yes');
   const dsh=updateHint('dsh','2.0.0');
   expect(dsh).toContain('Plugins → Add Plugin: agent-capsule@2.0.0');
   expect(dsh).toContain('replacement');expect(dsh).toContain('install-script approval');
