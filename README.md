@@ -236,3 +236,8 @@ Third-party product names belong to their respective owners and are used only to
 ## Acknowledgments
 
 Thanks to the DeepSeek Harness, Pi, Codex, and Claude Code teams for building the environments our agents live in every day—and to the labmates, students, and colleagues who threw their real papers, repos, and pipelines at early builds and told us every place it felt rough.
+
+<p align="center">
+  Scan with WeChat to join the Agent Capsule user group.<br>
+  <img src="docs/assets/readme/wechat-group.png" width="240" alt="QR code for the Agent Capsule WeChat group">
+</p>

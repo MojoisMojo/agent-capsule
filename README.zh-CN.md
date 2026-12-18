@@ -236,3 +236,8 @@ npm pack --ignore-scripts
 ## 致谢
 
 感谢 DeepSeek Harness、Pi、Codex 与 Claude Code 团队打造了这些趁手的日常工作环境，也衷心感谢拿着自己的真实论文、代码库和科研管线陪我们反复内测、一路挑刺和打磨体验的同学们与同事们。
+
+<p align="center">
+  欢迎用微信扫码加入 Agent Capsule 用户交流群。<br>
+  <img src="docs/assets/readme/wechat-group.png" width="240" alt="Agent Capsule 微信用户群二维码">
+</p>
