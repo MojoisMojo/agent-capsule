@@ -219,7 +219,7 @@ bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"
 npm pack --ignore-scripts
 ```
 
-This writes `agent-capsule-1.2.2.tgz` with the generated CLI, worker, and plugin entries under `lib/`. `bun run build` uses the revisions in [runtime-pins.json](runtime-pins.json); set `CAPSULE_PI_RUNTIME` and `CAPSULE_DSH_RUNTIME` to reuse explicit clean checkouts. For CLI-only iteration, `bun run build:cli` rebuilds just the CLI entry points (see the full reproducible steps in the [release workflow](.github/workflows/release.yml)).
+This writes `agent-capsule-1.2.3.tgz` with the generated CLI, worker, and plugin entries under `lib/`. `bun run build` uses the revisions in [runtime-pins.json](runtime-pins.json); set `CAPSULE_PI_RUNTIME` and `CAPSULE_DSH_RUNTIME` to reuse explicit clean checkouts. For CLI-only iteration, `bun run build:cli` rebuilds just the CLI entry points (see the full reproducible steps in the [release workflow](.github/workflows/release.yml)).
 
 To point your local CLI, DSH Desktop, Pi, and chat Skills directly at this git checkout, run `bun run dev:install`. Quit DSH Desktop once before switching over from an npm-installed plugin, then reopen Desktop and run `/reload` in Pi ([local checkout setup](INSTALL.md)).
 
