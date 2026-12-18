@@ -55,7 +55,7 @@ export interface HarnessAdapter<H extends Harness=Harness> {
   id:H;
   dialect:ToolDialect;
   visibleMessages(rows:Iterable<RecordValue>):Iterable<RecordValue>;
-  files(home:string,includeSkipped:boolean):Iterable<string>;
+  files(home:string,includeSkipped:boolean,context?:{env:NodeJS.ProcessEnv;userHome:string;workspace:string}):Iterable<string>;
   discover(session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean):Promise<DiscoveredSession|undefined>;
   parse(input:ParseInput):CaptureSpool;
   captureFiles:'single-log'|'sidecars';

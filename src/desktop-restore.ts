@@ -1,4 +1,6 @@
 import {harnessHome} from './harnesses/catalog.ts';
+import {piSessionDirectory} from './harnesses/pi/session-dir.ts';
+import {homedir} from 'node:os';
 import {progress} from './progress.ts';
 import {getReceiver} from './harnesses/registry.ts';
 import {submitDshImport,importReceipt,dshReceiptPath,dshImportRoute,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
@@ -57,6 +59,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
   if(!into&&!attached&&!here&&!worktreeRoots(project).has(canonicalDirectory(image.cwd)??''))
     throw new Error('The capsule belongs to another project. Use --here to bind this directory, or --into an unused directory.');
   const cwd=newProject?resolve(realpathSync(dirname(resolve(into!))),basename(resolve(into!))):realpathSync(clone??attached??project);
+  const piDirectory=host==='pi'?piSessionDirectory(home,process.env,process.env.HOME??homedir(),cwd):undefined;
   const proof=newProject?undefined:captureReceivingProject(cwd,store.root);
   const verifyDestination=()=>{
     if(proof)return assertReceivingProject(proof,store.root);
@@ -114,10 +117,11 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
       registerRestoredHistory(result);
       return result;
     }
-    const destination=join(home,receiver.desktop.path({cwd,sessionId,timestamp}));
+    const relative=receiver.desktop.path({cwd,sessionId,timestamp});
+    const destination=piDirectory?join(piDirectory,basename(relative)):join(home,relative);
     if(host==='codex')for(const dependency of restored.codexDependencies??[])
       published.push(publishTranscript(dependency.source,join(home,dependency.relative),home));
-    published.push(publishTranscript(restored.session,destination,home));
+    published.push(publishTranscript(restored.session,destination,piDirectory??home));
     restored.session=destination;
     if(host==='codex')progress('index');
     const result=host==='codex' ? {...restored,codexIndex:await indexCodexSession(home,sessionId,cwd,restored.codexTitle)} : restored;

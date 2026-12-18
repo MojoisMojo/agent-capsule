@@ -358,3 +358,21 @@ test('an unbounded picker snapshot retains older conversations and explains skip
     for(const [key,value] of previous)if(value===undefined)delete process.env[key];else process.env[key]=value;
   }
 });
+
+
+test('Pi custom session directories follow environment and settings precedence and keep historical buckets',async()=>{
+  const f=fixture();
+  const global=join(f.root,'global'),project=join(f.project,'custom'),override=join(f.home,'override');
+  const paths=[global,project,override].map((dir,index)=>put(join(dir,'session.jsonl'),
+    [piHeader(f.project,'custom-'+index),piUser('u',null),piAnswer('a','u',10+index)]));
+  put(join(project,'foreign.jsonl'),[piHeader(f.root,'foreign'),piUser('u',null),piAnswer('a','u',100)]);
+  const standard=put(piPath(f,'standard'),[piHeader(f.project,'standard'),piUser('u',null),piAnswer('a','u',2)]);
+  writeFileSync(join(f.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({sessionDir:global}));
+  const discover=(env:NodeJS.ProcessEnv=f.env)=>discoverSessions(f.project,{...f,env,harness:'pi'});
+  expect((await discover()).map(row=>row.session)).toEqual([paths[0],standard]);
+  mkdirSync(join(f.project,'.pi'));
+  writeFileSync(join(f.project,'.pi','settings.json'),JSON.stringify({sessionDir:'custom'}));
+  expect((await discover()).map(row=>row.session)).toEqual([paths[1],standard]);
+  expect((await discover({...f.env,PI_CODING_AGENT_SESSION_DIR:'~/override'})).map(row=>row.session)).toEqual([paths[2],standard]);
+  expect((await discover({...f.env,PI_CODING_AGENT_SESSION_DIR:dirname(standard)})).map(row=>row.session)).toEqual([standard]);
+});

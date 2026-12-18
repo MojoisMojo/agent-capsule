@@ -2,9 +2,9 @@
 
 | Version and provenance | Value |
 | --- | --- |
-| Spec Revision | 1.0.0 |
-| Last Verified Date | 2026-12-08 |
-| Analyzed Harness Version | `0.2.2-rc.3` · `39163dd30f703a79079e2d2446545cff3c453738` · Desktop and CLI/TUI · JSONL v4, Zstandard frames |
+| Spec Revision | 1.1.0 |
+| Last Verified Date | 2026-12-18 |
+| Analyzed Harness Version | `0.2.2-rc.3` · `39163dd30f703a79079e2d2446545cff3c453738` · Desktop and CLI/TUI · JSONL v4, Zstandard frames · Web and CLI `0.3.0-rc.3` (latest audit) |
 | Verification Status | Production Verified |
 | Capsule Adapter Entrypoints | [Discovery](../../src/harnesses/native-discovery.ts) · [Decoder](../../src/worker.ts) · [Projector](../../src/harnesses/dsh/project.ts) · [Dialects](../../src/tool-dialects.ts) · [Desktop registration](../../src/dsh-inbox.ts) |
 
@@ -15,6 +15,8 @@ Desktop uses `${DSH_HOME:-~/.dsh}/sessions/<project-key>/session-<uuid>/session.
 Compressed captures require complete RFC 8878 frames, including the length of any skippable frame. A complete first frame does not establish a complete file. An idle pool can contain a `session.lock` file. The Desktop plugin watches the import queue and registers the host-owned workspace and session through the running registry. A disk receipt distinguishes queued from registered. Writing a log alone cannot update a running sidebar. [Frame validation](../../src/zstd-frames.ts) · [Pool test](../../test/desktop-pool.test.ts)
 
 The Desktop inventory includes `storages/workspace.json` and `storages/session_projcache/sessions/<session-id>.json`. Both are host-owned. Capsule stages a session log and `request.json` and atomically renames the job under `capsule-imports/pending/` in the DSH home. The plugin publishes its result under `capsule-imports/receipts/`. A transient profile PID lock and long-lived queue listener have different lifetimes. A failed job is retained for diagnosis. [Profile lock](../../src/harnesses/dsh/profile-lock.ts)
+
+The npm latest tag on 2026-12-18 was 0.3.0-rc.3 (next: 0.3.0-rc.4). The default base bundle uses `session-persistence-jsonl` with `dshHomePath('sessions')`; the runtime also offers an alternate SQLite persistence backend. Capsule supports the default JSONL v4 logs. The new session store and persisted session-data services are used by the plugin in this release. Plugin capture and load use the native agent factory and projection APIs, and no longer import the removed `canonicalHeader` export. The isolated native smoke uses a mock model for save, load and continuation and then discovers and saves the persisted JSONL through the CLI. The default Web setup targets the Web profile; Desktop uses its own bundled launcher and profile lock. [Native smoke](../../test/dsh-agent-smoke.mjs)
 
 ## 2. Envelope and event stream
 
@@ -155,4 +157,5 @@ The plugin implements `/cap` in the host command dispatcher. Project instruction
 | Harness Version | Schema change observed | Capsule handling |
 | --- | --- | --- |
 | `0.2.2-rc.3` | Released v4 event log, mutable surface and framed Desktop persistence | Pin upstream codec and check native pool enumeration, strict replay and encoder continuation |
+| `0.3.0-rc.3` | Session-store and persisted session-data services; default JSONL v4 persistence | Native plugin save, load, continuation and CLI discovery/save verified with a mock model |
 | Other valid producer labels | Exact layout cannot be inferred from semver | Validate actual header, events, frame completeness and closed checkpoint |

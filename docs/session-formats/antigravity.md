@@ -2,9 +2,9 @@
 
 | Version and provenance | Value |
 | --- | --- |
-| Spec Revision | 1.0.0 |
-| Last Verified Date | 2026-12-08 |
-| Analyzed Harness Version | `agy 1.5.20` · Google SDK `0.1.24` · Desktop schema inventory · `desktop-transcript-full/1` (Capsule reader profile) |
+| Spec Revision | 1.1.0 |
+| Last Verified Date | 2026-12-18 |
+| Analyzed Harness Version | `agy 1.5.20` · Google SDK `0.1.24` · Desktop schema inventory · `desktop-transcript-full/1` (Capsule reader profile) · CLI `1.6.0`; Hub `2.42.0` (latest release listing) |
 | Verification Status | Partial / Preview |
 | Capsule Adapter Entrypoints | [Discovery and reader](../../src/harnesses/antigravity/source.ts) · [Index](../../src/harnesses/antigravity/index-db.ts) · [Projection and ordering](../../src/harnesses/antigravity/steps.ts) · [Dialect](../../src/harnesses/antigravity/dialect.ts) · [Workspace attachment](../../src/harnesses/antigravity/attach.ts) |
 
@@ -28,7 +28,7 @@ Read `brain/<uuid>/.system_generated/logs/transcript_full.jsonl`. The compact `t
 
 ## 3. Turn lifecycle and serialization
 
-Start at logical step zero. Reorder early arrivals in a disk-backed index and reject gaps or duplicate indices. A real parallel fixture appended `0,2,1,3,4,5,6`. A result must match one pending tool. For parallel `GENERIC` receipts without a unique type match, see the [native identity checks](#5-tool-calls-and-results). Require a successful terminal planner reply, a human turn, no unresolved calls and a matching indexed count. Foreground self-capture additionally verifies the conversation and native trajectory IDs. The CLI can give them different values for a root chat.
+Start at logical step zero. Reorder early arrivals in a disk-backed index and reject gaps or duplicate indices. A real parallel fixture appended `0,2,1,3,4,5,6`. A result must match one pending tool. For parallel `GENERIC` receipts without a unique type match, see the [native identity checks](#5-tool-calls-and-results). Require a successful terminal planner reply, a human turn, no unresolved calls and a matching indexed count. A GENERIC receipt whose mirror is RUNNING can be admitted only when the corresponding native step is terminal and its root, index, status and call descriptor match; capture freezes that database dependency. A chunk-only mirror is reported as skipped. Foreground self-capture additionally verifies the conversation and native trajectory IDs. The CLI can give them different values for a root chat.
 
 If a later step blocks capture, `cap sessions` retains the human preview and shows the reason. Skipped rows cannot be selected for capture. Nested and empty conversations remain behind `--include-internal`.
 
@@ -37,6 +37,8 @@ If a later step blocks capture, `cap sessions` retains the human preview and sho
 ```sh
 python3 scripts/probe-antigravity.py --workspace "$PWD"
 ```
+
+The official 2026-12-18 CLI release manifest lists 1.6.0, and the Hub changelog/download lists 2.42.0. The Linux CLI's version, empty-profile `conversations list` and `--resume` / `--conversation` help were checked. The CLI now advertises `conversations compact`; its replacement history remains unverified. Local full mirrors were inspected by shape and the native index still uses the SQLite trajectory/catalog design above. The checked source-only fixes use the DB to disambiguate completed generic receipts whose mirror is stale at RUNNING, and preserve verified media and external step output. A full live 2.42.0 Hub conversation and a live 1.6.0 model continuation were outside the recorded verification. [CLI download](https://antigravity.google/download/) · [Hub changelog](https://antigravity.google/changelog/) · [Compatibility fixtures](../../test/antigravity-codex-compat.test.ts)
 
 ## 4. Ambient context and human input
 
@@ -52,13 +54,13 @@ SDK/App `view_file(AbsolutePath)` and CLI `read_file(Path)` are distinct. `write
 
 ## 6. Reasoning, media and artifacts
 
-The full mirror can carry `thinking`, cache/token counts and structured media references. Planner reasoning and counts remain source metadata; the portable reply comes from `content` and typed calls. Nonempty `truncated_fields` or `has_subtrajectory:true` prevents a claim of complete portable capture. Structured `media` references are admitted when they resolve to verified regular files inside the conversation artifact tree (such as `.user_uploaded/` or `.system_generated/logs/media/`), preserved in the artifact plane and projected as portable media blocks recorded under `unavailableMedia` on cross-harness handoff. The source can store `logs/media/`, generated documents and `.system_generated/steps/<idx>/output.txt`. External output is accepted only under the checked artifact rules. Preserve supported sidecars in the artifact tree. [Sidecar checks](../../src/harnesses/antigravity/artifacts.ts)
+The full mirror can carry `thinking`, cache/token counts and structured media references. Planner reasoning and counts remain source metadata; the portable reply comes from `content` and typed calls. Nonempty `truncated_fields` or `has_subtrajectory:true` prevents a claim of complete portable capture. Structured `media` references are admitted when they resolve to verified regular files inside the conversation artifact tree (such as `.user_uploaded/` or `.system_generated/logs/media/`), preserved in the artifact plane and projected as portable media blocks. Codex receives verified supported image bytes in native input image records; other unsupported media appears in the handoff report. The source can store `logs/media/`, generated documents and `.system_generated/steps/<idx>/output.txt`. External output is accepted only under the checked artifact rules. Preserve supported sidecars in the artifact tree. [Sidecar checks](../../src/harnesses/antigravity/artifacts.ts)
 
 Sidecar capture rejects symlinks and special files and checks file identity again after copying. During active self-capture an artifact with no verified owning step prevents truncation. A compact preview or unrelated output file cannot substitute for the full result. An external reference must name the expected step-owned output. A `GENERIC` receipt can also inline the entire file after one creation and completion timestamp header. Capsule checks the remaining byte length and SHA-256 against that step's file, preserving any second header inside the file.
 
 ## 7. Skills, instructions and subagents
 
-`cap setup` writes `~/.gemini/config/skills/cap/SKILL.md`. A new chat or CLI `/skills reload` loads it. Inbound `--attach` places eligible skill directories and rules under `.agents/skills/` and `.agents/rules/` in the chosen project. It stages an `always_on` rule containing up to six recent authored excerpts, bounded to 1,200 UTF-16 code units each before the ellipsis. Project resources take priority over separately captured user resources. A full foreign chat, source system instructions and child jobs do not become native Antigravity turns. [Setup](../../src/harnesses/antigravity/integration.ts) · [Receiver experiment](../../benchmark/capabilities/antigravity-workspace-attach.json)
+`cap setup` writes `~/.gemini/config/skills/cap/SKILL.md`. A new chat or CLI `/skills reload` loads it. The current official skills reference confirms that this shared global location takes precedence over the cross-tool global skills directory. [Skill locations](https://antigravity.google/docs/skills) Inbound `--attach` places eligible skill directories and rules under `.agents/skills/` and `.agents/rules/` in the chosen project. It stages an `always_on` rule containing up to six recent authored excerpts, bounded to 1,200 UTF-16 code units each before the ellipsis. Project resources take priority over separately captured user resources. A full foreign chat, source system instructions and child jobs do not become native Antigravity turns. [Setup](../../src/harnesses/antigravity/integration.ts) · [Receiver experiment](../../benchmark/capabilities/antigravity-workspace-attach.json)
 
 ## 8. Mapping to and from the Capsule image
 
@@ -78,3 +80,4 @@ A separate **closed-profile backup control** listed and resumed a native convers
 | SDK `0.1.24` | Full mirror appends parallel typed receipts out of logical order | Sort by `step_index`, require unambiguous pairing |
 | CLI `1.5.20` | Distinct conversation/trajectory IDs, CLI tool schemas and optional settings packet | Validate root identity, caller and human envelope on macOS and Linux |
 | Desktop schema inventory | Indexed SQLite/WAL and Protobuf trajectory with full JSONL mirror | Read supported mirrors. Passive foreign-history writer and checkpoint replay are Pending Live Host Verification |
+| CLI `1.6.0` / Hub `2.42.0` | CLI version, list and resume options confirmed; Hub release listing and local mirror shapes checked | Keep source-only full-mirror compatibility, verify stale receipts in the native DB and bound media to verified artifacts |

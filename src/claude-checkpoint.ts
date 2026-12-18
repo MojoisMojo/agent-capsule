@@ -63,12 +63,12 @@ export function claudePeripheralKind(row:RecordValue):string|undefined {
         typeof row.commandRun.command==='string' && typeof row.commandRun.args==='string'))return row.subtype;
     }
   }
-  // Claude 2.1.341 records these standalone route classifications without
+  // Claude 2.1.341 and 2.1.352 record standalone route classifications without
   // request bodies or ancestry. Admit only the observed field/enum pairs;
   // additions that could carry conversation or history still fail closed.
   if(row.type==='api-request-route'){
     const known=row.provider==='unrecorded' && row.credential==='unrecorded' ||
-      row.provider==='customEndpoint' && row.credential==='token';
+      row.provider==='customEndpoint' && (row.credential==='token' || row.credential==='key');
     return known && Object.keys(row).every(key=>['type','sessionId','provider','credential'].includes(key))
       ? row.type : undefined;
   }
