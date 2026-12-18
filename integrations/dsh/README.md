@@ -4,7 +4,7 @@ Save, move, share, or load coding conversations right from the DeepSeek Harness 
 
 ## Enable the plugin
 
-Look up the stable release with `npm view agent-capsule@latest version`. In DSH Desktop or Web, enter `agent-capsule@VERSION` in **Plugins → Add Plugin**, substituting that exact version. When upgrading, confirm replacement, review any install-script approval, then reload. Pinning the version avoids pnpm’s 24-hour release cooldown.
+Check the latest version with `npm view agent-capsule@latest version`, then enter `agent-capsule@<version>` in **Plugins → Add Plugin** for DSH Desktop or Web (confirming replacement, script approvals, and reload when upgrading; pinning the version avoids pnpm’s 24-hour cooldown).
 
 If you installed the standalone CLI (`npm install -g agent-capsule`), you can also configure the plugin or companion skills from a terminal:
 

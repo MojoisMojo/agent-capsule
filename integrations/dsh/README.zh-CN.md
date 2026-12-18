@@ -4,7 +4,7 @@
 
 ## 启用插件
 
-先运行 `npm view agent-capsule@latest version` 查询稳定版本号。在 DSH Desktop 或 Web 的「插件 → 添加插件」中输入 `agent-capsule@VERSION`，将 `VERSION` 换成该版本号。升级时确认替换并审阅安装脚本审批，再重新加载插件。精确版本可避开 pnpm 的 24 小时冷却期。
+先用 `npm view agent-capsule@latest version` 查出版本号，然后在 DSH Desktop 或 Web 的「插件 → 添加插件」输入 `agent-capsule@<版本号>`（升级时确认替换、审阅脚本审批并重载；指定精确版本可避开 pnpm 的 24 小时冷却期）。
 
 如果你已经全局安装了命令行工具（`npm install -g agent-capsule`），也可以在终端配置插件或配套 Skill：
 

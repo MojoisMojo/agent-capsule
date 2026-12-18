@@ -69,8 +69,8 @@ export function updateHint(source:InstallSource,version:string,channel=updateCha
   if(!semver.valid(version)||semver.valid(version)!==version)return '';
   const spec='agent-capsule@'+version;
   if(source==='dsh'||source==='dsh-tui')return (source==='dsh-tui'?'Run dsh plugin --profile tui add '+spec:
-    'In this DSH profile, use Plugins → Add Plugin: '+spec)+'. Confirm replacement of the old Capsule plugin and review any install-script approval; then reload the plugin. Use this exact version (pnpm 11+ may resolve a bare name or @latest to an older release for 24 hours).';
-  if(source==='pi'||source==='pi-project')return 'Run pi install '+(source==='pi-project'?'-l ':'')+'npm:'+spec+', then /reload in Pi. Replace the existing Capsule package entry; keep its resource filters.';
+    'In DSH, open Plugins → Add Plugin: '+spec)+'. Confirm replacement, review install-script approval, and reload (exact version avoids pnpm’s 24 hours cooldown).';
+  if(source==='pi'||source==='pi-project')return 'Run pi install '+(source==='pi-project'?'-l ':'')+'npm:'+spec+' (keeping your resource filters), then /reload.';
   if(source==='project')return 'Use this project’s package manager to update the dependency providing agent-capsule to '+version+'.';
   if(source==='checkout')return 'Update this checkout to the release for '+version+' from its Git remote, then run bun run build.';
   return 'Run cap update --'+channel+' --yes --expected '+version+' to install '+spec+' and sync integrations.';

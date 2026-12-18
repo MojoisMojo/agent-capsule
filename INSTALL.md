@@ -15,8 +15,8 @@ Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule an
 
   2. **Take the first matching branch:**
      - **Disabled or unverified plugin.** If the dependency is present but omitted from `dsh.profile.bundles`, or a profile override disables it, leave it disabled. If you cannot verify a declared plugin, report the uncertainty. Stop without changing the profile in either case.
-     - **User explicitly asked to update/upgrade Agent Capsule.** For a standalone Web plugin, run `/cap update`. After confirmation, enter the exact reported `agent-capsule@<version>` in **Plugins → Add Plugin**, confirm replacement, review install-script approvals, and reload. With a global CLI, follow the upgrade steps below and verify the Web plugin version.
-     - **Enabled plugin older than the CLI.** Run `cap setup --dsh-profile web --json && cap doctor --json`. Check the installed version again. If an older CLI left the plugin unchanged, report the mismatch and follow the exact-version plugin steps above.
+     - **User explicitly asked to update/upgrade Agent Capsule.** For a standalone Web plugin, run `/cap update`, confirm the target version, then add the exact `agent-capsule@<version>` under **Plugins → Add Plugin** (confirming replacement, script approvals, and reload). With a global CLI, follow **Updating Capsule** below and verify the Web plugin version.
+     - **Enabled plugin older than the CLI.** Run `cap setup --dsh-profile web --json && cap doctor --json`. If an older CLI left the plugin unchanged, report the mismatch and follow the exact-version plugin steps above.
      - **Other installed plugin.** Leave a current or newer plugin in place. Report any failed health checks. A standalone Web plugin works without the CLI. Only install a CLI separately if the user asks for it or for companion clients.
      - **Plugin absent, compatible CLI installed (`1.2.2+`):** Run `cap setup --json && cap doctor --json`.
      - **Both absent:** Verify **Node.js 22+**, `npm`, `dsh`, and `pnpm` are available, then run this single combined command (do not split it):
@@ -29,7 +29,7 @@ Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule an
 
   4. **Report and verify.** Summarize configured clients and any blockers from the checks above (`dshWeb.status` and `integrations.dshWebPlugin` for Web). Only report a shared skill launcher when `integrations.launcherPath` is `true`. Ask the user to run `/cap sessions` in a new chat—either a session list or an explicit empty result confirms the plugin loaded. Reserve extra plugin queries (such as `list_plugins`) for troubleshooting a failed check; if Web reports a missing `canonicalHeader`, check the plugin’s own version. Upgrade an enabled legacy plugin to `1.2.2` or a newer compatible `1.x` release using the steps above.
 
-- **Running in DeepSeek Harness Desktop?** For Desktop alone, guide the user to **Plugins → Add Plugin** and install `agent-capsule@<version>` using the exact published version from the desired npm channel. If they also want the global CLI or companion clients, ask them to open Desktop once, quit it completely, follow the CLI installation steps below, and reopen Desktop, then verify in a new chat with `/cap sessions`. To update an existing installation, use **Plugins → Add Plugin** with the exact `agent-capsule@<version>` for Desktop alone, confirm replacement and review install-script approvals, or quit Desktop completely, follow the global CLI upgrade steps below, and reopen Desktop.
+- **Running in DeepSeek Harness Desktop?** For Desktop alone, open **Plugins → Add Plugin** and install or update using the exact `agent-capsule@<version>` from npm (confirming replacement and install-script approvals when updating). To also wire up the global CLI or companion clients, open Desktop once, quit it completely, follow the CLI install or **Updating Capsule** steps below, then reopen Desktop and verify with `/cap sessions` in a new chat.
 
 - **Running in Codex, Claude Code, Pi, Antigravity, or a terminal?**
   Follow **Steps 1–5** below for initial installation. For installed copies, follow **Updating Capsule** below. For a standalone Pi plugin, `/cap update` gives the exact package and scope. Preserve resource filters and run `/reload`.
@@ -38,15 +38,12 @@ Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule an
 
 ## Updating Capsule
 
-`cap setup` synchronizes enabled plugins and Skills to the running CLI version. A successful setup can still leave the CLI behind the published release. `cap update --check --json` returns the current version, channel, installation source, and whether a newer release is available. A failed or offline check returns `updateAvailable: null`. Both `--check` and `--json` are read-only, including with `--yes`.
+`cap setup` syncs enabled plugins and Skills to the running CLI version—it does not upgrade Capsule itself.
 
-Stable installations follow `latest` and prereleases follow `next`. Pass `--latest` or `--next` to select a channel explicitly. If an older CLI lacks the update command, compare `cap --version --json` with `npm view agent-capsule@latest version` (or `agent-capsule@next` on the prerelease channel).
-
-When an installed copy is behind, tell the user the current and target versions and ask whether to update. After confirmation, use the same CLI launcher throughout. For a global CLI run `cap update --yes --expected VERSION && cap doctor --json`, replacing `VERSION` with the confirmed target and passing the checked channel. A changed channel version requires a new confirmation. Update includes setup and runs it with the newly installed CLI. For older CLIs without this command, install the confirmed exact npm version and run `cap setup --json && cap doctor --json`. Report the version change and any locked or disabled integrations. Use the npm prefix or registry fallbacks below if needed.
-
-In a terminal, `cap update` offers to install a newer global CLI and runs setup with the upgraded package. Use `cap update -y` for an already authorized unattended upgrade. In a noninteractive shell, omitting `--yes` prints the command to run. When integrations are already current, interactive `cap setup` also offers the upgrade. JSON setup, CI and offline setup skip that prompt.
-
-For DSH and Pi, `/cap update` checks the running installation without using model tokens. If an older plugin lacks that command, read its installed package version and resolve the desired npm channel as above. Use the exact package and source-specific instructions it returns. DSH's pnpm 24-hour `minimumReleaseAge` can select an older version for a floating spec. Enter the exact reported version, confirm replacement and review install-script approvals. Keep disabled plugins disabled and leave DSH Desktop profile locks to Desktop. For a checkout, update its source to the indicated release and rebuild.
+- **Check for updates:** Run `cap update --check --json` (pass `--latest` or `--next` to select a channel; `--check` and `--json` are always read-only, even with `--yes`). For older CLIs without `cap update`, compare `cap --version --json` against `npm view agent-capsule@latest version` (or `@next`).
+- **Confirm first:** When Capsule is behind, show the current and target versions and ask whether to update. Keep disabled plugins and DSH Desktop lock files untouched.
+- **Global CLI:** Run `cap update --yes --expected VERSION && cap doctor --json` with the same launcher and channel flag (`cap update` installs the release and runs setup with the new CLI; pass `-y` in non-interactive shells, and fall back to `cap setup --json && cap doctor --json` after a manual npm install on older CLIs). When integrations are already current, interactive `cap setup` also offers to upgrade.
+- **DSH / Pi plugin or checkout:** Run `/cap update` inside chat. For DSH, enter the exact `agent-capsule@<version>` to avoid pnpm's 24-hour `minimumReleaseAge` window, confirm replacement, approve install scripts, and reload; for Pi, update the package while preserving resource filters and `/reload`; for a checkout, pull the release and rebuild.
 
 ## 1. Ground Rules for Agents
 
@@ -131,19 +128,13 @@ Give the user a concise 4-point summary so they know exactly how to start:
 
 ## Refresh skills and plugins
 
-Run `cap --version`, `cap -v`, or `cap version` to print the local CLI version. Scripts can read the `version` field from `cap --version --json`. These commands work offline.
+Run `cap --version` (`cap -v`) to print the local version (`--json` exposes the `version` field).
 
-Other interactive CLI runs check npm for updates in a detached background process, at most once every 24 hours per channel. Stable installations check `latest`; prereleases check `next`. The result is cached under `~/.capsule/update-check/` (or `CAPSULE_HOME`, including the legacy home fallback). A newer cached version is shown on stderr after a successful command; the first check becomes visible on a later invocation. These background checks never delay command completion, and failures are silent. `--json`, redirected/non-TTY streams, `CI`, `CAPSULE_NO_UPDATE_CHECK=1`, and offline mode suppress both requests and notices. Set `CAPSULE_OFFLINE=1` (or npm's `npm_config_offline=true`) for offline use; hosts without an external network interface also skip checks without probing the network.
+Interactive CLI runs check npm in the background at most once every 24 hours per channel (`latest` for stable, `next` for prereleases), caching results under `~/.capsule/update-check/`. Newer releases appear on stderr after a successful command; `--json`, non-TTY streams, `CI`, `CAPSULE_NO_UPDATE_CHECK=1`, `CAPSULE_OFFLINE=1` (`npm_config_offline=true`), and offline hosts suppress checks and notices. Hints follow the active installation source (see [Updating Capsule](#updating-capsule)).
 
-The upgrade hint follows the running package's installation: global CLI, DSH profile, Pi package, project dependency, or Git checkout. DSH hints specify `agent-capsule@<version>` in **Plugins → Add Plugin** (or `dsh plugin --profile tui add agent-capsule@<version>` for TUI). Keep the exact version: pnpm 11+ can resolve a bare package name or `@latest` to an older release during its 24-hour `minimumReleaseAge` window. Confirm replacement of the old Capsule plugin and review installation-script approvals in DSH. Pi hints use `pi install npm:agent-capsule@<version>` (`-l` for project packages), replacing the existing entry while preserving its resource filters, followed by `/reload`. Plugin packages linked to a CLI or checkout are updated at that source.
+Global npm upgrades and linked checkout builds refresh Skills and command aliases managed by that installation (skipping manually edited, deleted, or redirected files; set `CAPSULE_AUTO_REFRESH_SKILLS=0` to disable). Run `cap setup --skills` (or `--antigravity`) if skills need re-syncing, and open a new chat to load updates.
 
-After the first setup, a global npm upgrade refreshes the Codex, Claude Code and Antigravity skills and command aliases managed by that CLI. A linked checkout does the same at the end of `bun run build` and `bun run build:cli`, even if the package version stays the same. Open a new chat to load the changes.
-
-Capsule checks that the launcher still points to this installation and each file still matches its last installed copy. It skips edited, deleted and redirected files. Installing Capsule as a project dependency leaves skills alone. Set `CAPSULE_AUTO_REFRESH_SKILLS=0` during an upgrade or build to skip automatic refresh.
-
-If npm skips installation scripts, you change the CLI location, or `cap doctor` reports a stale skill, run `cap setup --skills` for Codex, Claude Code and detected Antigravity installations. Use `cap setup --antigravity` to configure only Antigravity. Use the same profile settings as the original setup. Setup reports conflicts with manual edits.
-
-The setup step built into `cap update` updates older enabled DSH and Pi plugins. Run `cap setup` separately if you installed the CLI with npm by hand. Setup compares the installed package version with the CLI. Desktop requests that exact version through its bundled CLI. Web and Pi use the local CLI package. An upgrade returns `installed` with both versions in `reason`. Current and newer compatible plugins return `already-installed`. Disabled plugins stay disabled. If Desktop reports `locked`, quit Desktop fully and rerun `cap setup --dsh-desktop`. Never remove a profile lock by hand.
+`cap update` automatically syncs enabled DSH and Pi plugins; run `cap setup` separately after a manual npm upgrade. Setup upgrades older enabled plugins, leaves current/newer or disabled plugins alone, and asks you to quit Desktop if its profile is `locked`. Never remove a profile lock by hand.
 
 ## Test a local checkout
 
