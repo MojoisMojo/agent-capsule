@@ -292,6 +292,24 @@ test('missing or failed verification retries; only a successful run of this work
   expect(required('11\n13').outputs).toBe('required=false\n');
 });
 
+test('macOS release reaches its build and checks with ripgrep missing and Homebrew unavailable',()=>{
+  const build=release.jobs.package.steps.find((step:{name?:string})=>step.name==='Build and check the release');
+  const result=run(build.run,{RELEASE_TAG:'v1.2.3'},`
+    function command() {
+      [[ "$*" == '-v rg' ]] && return 1
+      builtin command "$@"
+    }
+    function brew() { echo 'Homebrew attempted'; return 124; }
+    function bun() { echo "bun $*"; }
+    function git() { [[ "$*" == 'restore -- package.json' ]]; }
+  `);
+  expect(result.status).toBe(0);
+  expect(result.stdout).not.toContain('Homebrew attempted');
+  expect(result.stdout).toContain('bun install --frozen-lockfile');
+  expect(result.stdout).toContain('bun run build');
+  expect(result.stdout).toContain('bun run check');
+});
+
 test('the build, archive and installed CLI use the resolved version',()=>{
   const steps=release.jobs.package.steps;
   const build=steps.find((s:{run?:string})=>s.run?.includes('bun run build'));

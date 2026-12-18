@@ -98,7 +98,7 @@ jobs:
           CAPSULE_DEV_SETUP_SKIP_DEPS: '1'
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
-          command -v rg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
+          # The macOS Seatbelt sandbox does not need ripgrep.
           bun install --frozen-lockfile
           # The CLI embeds package.json. Restore it before packing from a clean checkout.
           trap 'git restore -- package.json' EXIT
