@@ -2,9 +2,11 @@ import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import {validateVersionedLog} from '../native-json.ts';
 import {randomUUID} from 'node:crypto';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {captureLinearPi} from '../../pi-linear-spool.ts';
-import {bucketSessions} from '../session-files.ts';
+import {bucketSessions,entries} from '../session-files.ts';
+import {piSessionDirectory} from './session-dir.ts';
+import {canonicalDirectory} from '../../worktree-roots.ts';
 import {inspectNativeLog} from '../native-discovery.ts';
 import {captureWorkerSpool} from '../worker-spool.ts';
 import {projectPi} from './project.ts';
@@ -14,7 +16,19 @@ import type {HarnessAdapter} from '../types.ts';
 export const piAdapter:HarnessAdapter<'pi'>={
   id:'pi', dialect:harnessDialects.pi, visibleMessages:desktopMessages,
   captureFiles:'single-log',admission:'segment',
-  files:home=>bucketSessions(join(home,'sessions'),'pi'),
+  *files(home,_includeSkipped,context){
+    const standard=bucketSessions(join(home,'sessions'),'pi');
+    if(!context){yield* standard;return;}
+    const custom=piSessionDirectory(home,context.env,context.userHome,context.workspace);
+    if(!custom){yield* standard;return;}
+    const canonical=canonicalDirectory(custom);
+    if(canonical){
+      for(const entry of entries(custom)){
+        if(entry.isFile() && entry.name.endsWith('.jsonl'))yield join(custom,entry.name);
+      }
+    }
+    for(const path of standard)if(!canonical || canonicalDirectory(dirname(path))!==canonical)yield path;
+  },
   discover:(...args)=>inspectNativeLog('pi',...args),
   parse({session,directory,leafId,runtime}){
     if(!runtime && !leafId && !session.endsWith('.zstd')){

@@ -9,7 +9,8 @@ import {tmpdir} from 'node:os';
 import {captureCodexSpool,codexId,completeCodexCompaction,CodexRolloutError,validateCodexRow} from './codex-rollout.ts';
 import {codexBuffers,compressedRollout} from './codex-io.ts';
 import {assertStamp,fileBuffers,jsonLines,stamp,verifiedObjectBuffers,writeAll,type SourceStamp} from './session-io.ts';
-import {relocate,scrubJson} from './paths.ts';
+import {relocate,scrubCodexRecord} from './paths.ts';
+import {repairCodexReasoningRow} from './codex-receiver.ts';
 import {canonical,type Store} from './store.ts';
 import type {CaptureSpool} from './session-spool.ts';
 import type {FileNode,Image,Json,RecordValue,TreeNode} from './types.ts';
@@ -211,7 +212,7 @@ export function captureCodexLineageSpool(session:string,directory:string,origina
         const parent=segments.at(-1);if(!parent)return fail('missing staged frozen ancestor');
         row.payload.history_base={...(row.payload.history_base as RecordValue),end_byte_offset:parent.bytes};
       }
-      const clean=scrubJson(row);redactions+=clean.count;const line=JSON.stringify(clean.value)+'\n';
+      const clean=scrubCodexRecord(row);redactions+=clean.count;const line=JSON.stringify(clean.value)+'\n';
       bytes+=Buffer.byteLength(line);hash.update(line);writeAll(fd,line);
     }}finally{closeSync(fd);}
     segments.push({physical:source.physical,owner:source.owner,file,bytes,end:source.scan.end,hash:hash.digest('hex')});
@@ -301,7 +302,7 @@ export function storeCodexLineageArtifacts(store:Store,spool:CaptureSpool,otherA
 }
 
 export interface CodexRestoredDependency {source:string;relative:string}
-export function restoreCodexLineage(store:Store,image:Image,root:string,sessionPath:string,sessionId:string,mappings:[string,string][],bindHeader?:(row:RecordValue)=>RecordValue):CodexRestoredDependency[] {
+export function restoreCodexLineage(store:Store,image:Image,root:string,sessionPath:string,sessionId:string,mappings:[string,string][],bindHeader?:(row:RecordValue)=>RecordValue,changes:string[]=[]):CodexRestoredDependency[] {
   const descriptor=validateCodexLineageArchive(store,image);if(!descriptor)return fail('missing native lineage descriptor');
   const physical=new Map(descriptor.segments.map(segment=>[segment.physical,segment.physical===descriptor.leaf?sessionId:codexId('lineage/'+sessionId+'/'+segment.physical)]));
   const owners=new Map<string,string>([[descriptor.segments.at(-1)!.owner,sessionId]]);
@@ -324,7 +325,8 @@ export function restoreCodexLineage(store:Store,image:Image,root:string,sessionP
         if(base)p.history_base={...base,thread_id:physical.get(base.thread_id)!,end_byte_offset:parentBytes} as unknown as Json;
         row={...row,payload:p};if(!segment.file&&bindHeader)row=bindHeader(row);first=false;
       }
-      const line=JSON.stringify(row)+'\n';writeAll(fd,line);length+=Buffer.byteLength(line);
+      const repaired=repairCodexReasoningRow(row,changes);if(!repaired)continue;
+      const line=JSON.stringify(repaired)+'\n';writeAll(fd,line);length+=Buffer.byteLength(line);
     }}finally{closeSync(fd);}
     parentBytes=length;if(segment.file)dependencies.push({source:target,relative});
   }

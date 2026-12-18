@@ -7,7 +7,7 @@ import {codexRecord} from '../src/codex-rollout.ts';
 import {load,save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {doctor} from '../src/doctor.ts';
-import type {Harness} from '../src/types.ts';
+import type {Harness,RecordValue} from '../src/types.ts';
 import {versionTier,type NativeExtension} from '../src/harness-compatibility.ts';
 
 interface Mutation {
@@ -120,3 +120,32 @@ for (const mutation of cases) {
     } finally {rmSync(root,{recursive:true,force:true});}
   });
 }
+
+
+test('Pi 1.10 nested tool receipts retain their metadata without introducing extra calls on migration',()=>{
+  const root=mkdtempSync(join(tmpdir(),'pi-nested-receipts-'));
+  try{
+    const workspace=join(root,'project'),session=join(root,'source.jsonl'),store=new Store(join(root,'store'));
+    mkdirSync(workspace);
+    const messages:RecordValue[]=[
+      {role:'user',content:'Review the example.'},
+      {role:'assistant',content:[{type:'toolCall',id:'outer',name:'codemode',arguments:{code:'Read the fixture'}}]},
+      {role:'toolResult',toolCallId:'outer',toolName:'codemode',content:[{type:'text',text:'Synthetic output.'}],isError:false},
+      {role:'assistant',content:'Synthetic answer.'},
+    ];
+    const rows=[...convertSessionRows({},messages,{},'pi',workspace,'nested-receipts',[])];
+    const receipt=rows.map(row=>row.message as RecordValue|undefined).find(message=>message?.role==='toolResult')!;
+    const nested={complete:true,calls:[{id:'inner',name:'read',arguments:{path:'example.txt'},status:'ok',durationMs:12}]};
+    receipt.nestedCalls=nested;
+    writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
+    const saved=save(store,{harness:'pi',session,workspace,workspaceMode:'none'});
+    const native=load(store,saved.image,join(root,'native'),'pi');
+    expect(readFileSync(native.session,'utf8')).toContain(JSON.stringify(nested));
+    const foreign=load(store,saved.image,join(root,'foreign'),'codex');
+    const archived=readFileSync(join(foreign.directory,'source-native.jsonl'),'utf8');
+    expect(archived).toContain(JSON.stringify(nested));
+    const items=readFileSync(foreign.session,'utf8').split('\n').filter(Boolean).map(line=>JSON.parse(line).payload);
+    expect(items.filter(item=>item?.type==='function_call' || item?.type==='custom_tool_call')).toHaveLength(1);
+    expect(items.filter(item=>item?.type==='function_call_output' || item?.type==='custom_tool_call_output')).toHaveLength(1);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});

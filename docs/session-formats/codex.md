@@ -2,9 +2,9 @@
 
 | Version and provenance | Value |
 | --- | --- |
-| Spec Revision | 1.0.0 |
-| Last Verified Date | 2026-12-08 |
-| Analyzed Harness Version | `0.135.0` · `4daceea869704f9f35e0a3949fc34711ef978a4e` · CLI Responses rollout and Desktop app-server · `0.166.0-alpha.6` Desktop schema |
+| Spec Revision | 1.1.0 |
+| Last Verified Date | 2026-12-18 |
+| Analyzed Harness Version | `0.135.0` · `4daceea869704f9f35e0a3949fc34711ef978a4e` · CLI Responses rollout and Desktop app-server · `0.166.0-alpha.6` Desktop schema · CLI `0.179.0` (latest audit) |
 | Verification Status | Production Verified |
 | Capsule Adapter Entrypoints | [Reader and projector](../../src/codex-rollout.ts) · [Discovery](../../src/harnesses/codex/adapter.ts) · [Calls](../../src/codex-calls.ts) · [Dialect](../../src/dialect-stream.ts) · [Desktop receiver](../../src/codex-receiver.ts) |
 
@@ -56,6 +56,10 @@ For recognized `exec`/`js_repl` wrappers, extract the recorded `tools.exec_comma
 
 `reasoning.summary` or `reasoning.content` supplies text. The source item rides on `codexReasoning` for native reconstruction. Opaque ciphertext stays scoped to the source provider. An `input_image` retains its typed payload in the view. Foreign serializers differ in which image representations they admit. Selection of a distillation window precedes validation of selected media. Provider counts record historical usage. Reading a rollout requires no inference.
 
+The 0.179.0 Linux CLI was exercised against a scripted loopback Responses endpoint with a native shell tool and a restored continuation. The next request contained the tool receipt and preceding assistant reply. The official app-server also listed and resumed imported synthetic histories. The rollout remains JSONL with the same lifecycle, response items, tool ID pairs and peripheral settings, item and usage events. The installed version can be checked by `codex --version`; `cap setup --skills` installs the skill and `cap doctor` reports the detected version against the pinned baseline.
+
+Opaque `reasoning.encrypted_content` uses an observed Fernet token encoding. A credential-like substring in such a structurally valid token can occur by chance. Capsule preserves the token byte-for-byte in validated native reasoning items and their projected reasoning block, including compaction replacement history and frozen ancestor segments. Other JSON fields use normal credential scrubbing. If an older capsule contains a token with a redaction marker, restore omits the affected reasoning item and records a recovery note. For paginated ancestors a warning occupies the original ordinal, and aligned replacement metadata is filtered with its item. The source capsule is preserved. [Synthetic regressions](../../test/codex-checkpoint-boundary.test.ts) · [Lineage regression](../../test/codex-lineage.test.ts)
+
 ## 7. Skills, instructions and subagents
 
 Codex can inject `AGENTS.md`, installed skills, permission context and dynamic registrations. `$cap` invokes an installed skill. Neither a mention nor a previous dynamic tool definition installs executable code into a receiver. Rollouts can carry `parent_thread_id` or inter-agent deliveries. A self-contained rollout and an externally inherited thread prefix have different admission outcomes. [Source skill](../../skills/codex/SKILL.md)
@@ -76,4 +80,5 @@ Codex can inject `AGENTS.md`, installed skills, permission context and dynamic r
 | `0.116.0` | Earlier CLI rollouts compared in compatibility fixtures | Validate the concrete record shape |
 | `0.135.0` | Pinned CLI Responses rollout | Native replay checked at provider boundary |
 | Desktop through `0.166.0-alpha.6` in audited sample | Extra declarations, inter-agent metadata, skill/UI packets and paginated histories | Preserve native rows, project validated semantic events, hydrate readable chat |
+| CLI `0.179.0` | Same rollout and app-server resume contract in native loopback tests; opaque reasoning can contain key-like ciphertext | Preserve valid encrypted reasoning, omit previously damaged reasoning from the receiver with an audit note |
 | Other valid semver | A peripheral event may arrive before a parser update | Archive safe metadata and record it. Reject unrecognized history operations |

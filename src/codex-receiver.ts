@@ -28,6 +28,42 @@ function object(value:Json|undefined):value is RecordValue{
   return !!value && typeof value==='object' && !Array.isArray(value);
 }
 
+// Earlier sanitizers could insert a credential marker into a Fernet token.
+// Codex rejects that token on continuation. Keep the archived source intact
+// and omit the affected opaque reasoning item only in the receiver rollout.
+function corruptedReasoning(item:Json|undefined):boolean {
+  return object(item) && item.type==='reasoning' && typeof item.encrypted_content==='string' &&
+    /^gAAAA[A-Za-z0-9_-]*(?:\[REDACTED\][A-Za-z0-9_-]*)+={0,2}$/.test(item.encrypted_content);
+}
+
+export function repairCodexReasoningRow(row:RecordValue,changes:string[]):RecordValue|undefined {
+  const payload=row.payload;
+  const note='Omitted previously redacted Codex reasoning ciphertext from the receiver history. The saved image retains the original reasoning record.';
+  if(row.type==='response_item' && corruptedReasoning(payload)){
+    if(!changes.includes(note))changes.push(note);
+    // Frozen paginated ancestors require continuous row ordinals. Keep a
+    // native warning in that slot; it has no model-history contribution.
+    return row.ordinal===undefined?undefined:{...row,type:'event_msg',payload:{type:'warning',message:note}};
+  }
+  if(row.type==='compacted' && object(payload) && Array.isArray(payload.replacement_history)){
+    const items=payload.replacement_history.filter(item=>!corruptedReasoning(item));
+    if(items.length!==payload.replacement_history.length){
+      if(!items.length)throw new Error('Cannot restore a Codex checkpoint containing only damaged reasoning');
+      if(!changes.includes(note))changes.push(note);
+      const metadata=payload.replacement_history_metadata;
+      const retained=Array.isArray(metadata)?metadata.filter((_,index)=>!corruptedReasoning((payload.replacement_history as Json[])[index])):undefined;
+      return {...row,payload:{...payload,replacement_history:items,...(retained?{replacement_history_metadata:retained}:{})}};
+    }
+  }
+  return row;
+}
+export function* repairCodexReasoningRows(rows:Iterable<RecordValue>,changes:string[]){
+  for(const row of rows){
+    const repaired=repairCodexReasoningRow(row,changes);
+    if(repaired)yield repaired;
+  }
+}
+
 const toolDisplays=new Set(['web_search_end','patch_apply_end','mcp_tool_call_end','image_generation_end','view_image_tool_call']);
 
 function fileChange(change:Json):boolean {

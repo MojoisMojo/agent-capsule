@@ -2,15 +2,17 @@
 
 | Version and provenance | Value |
 | --- | --- |
-| Spec Revision | 1.0.0 |
-| Last Verified Date | 2026-12-08 |
-| Analyzed Harness Version | `1.5.2` · `90ed3e3b14b58c48193a467e4d5af035570ce56d` · coding-agent TUI, extension and SDK · JSONL v3 |
+| Spec Revision | 1.1.0 |
+| Last Verified Date | 2026-12-18 |
+| Analyzed Harness Version | `1.5.2` · `90ed3e3b14b58c48193a467e4d5af035570ce56d` · coding-agent TUI, extension and SDK · JSONL v3 · `1.10.0` (latest audit) |
 | Verification Status | Production Verified |
 | Capsule Adapter Entrypoints | [Discovery](../../src/harnesses/pi/adapter.ts) · [Linear reader](../../src/pi-linear-spool.ts) · [Tree projector](../../src/worker.ts) · [Receiver](../../src/harnesses/pi/project.ts) · [Dialects](../../src/tool-dialects.ts) · [Restore](../../src/desktop-restore.ts) |
 
 ## 1. Storage layout and workspace indexing
 
 On macOS and Linux, the native destination is `${PI_CODING_AGENT_DIR:-~/.pi/agent}/sessions/<cwd-key>/<timestamp>_<id>.jsonl`. Capsule removes the first path separator, replaces remaining slash, backslash and colon with hyphens and wraps the result in `--`. Timestamps in filenames replace colons and dots with hyphens. `cwd` in the first record identifies the project. Discovery also resolves linked Git worktrees. An encoded directory alone is insufficient evidence of identity. There is no pagination database or compression requirement for this destination. Capture reads a private snapshot. The extension waits for idle before using the current session manager.
+
+Pi 1.10.0 also supports a flat custom session directory: `--session-dir` takes precedence over `PI_CODING_AGENT_SESSION_DIR`, followed by project `.pi/settings.json` and agent `settings.json` property `sessionDir`. Relative settings paths resolve from the workspace. Capsule discovers JSONL files directly in the configured directory and still considers older bucketed logs; it checks each header's actual cwd. Native restoration publishes into the receiving configured flat directory when present. If the directory was supplied only through Pi's command-line flag, expose it as `PI_CODING_AGENT_SESSION_DIR` to a separate Capsule CLI invocation. Pi's extension uses the running session manager for current-chat capture. The 1.10.0 native extension was loaded and its save, load and continuation executed with a loopback model. Pi 1.8 and later open an explicit session file while resolving the storage directory for subsequent sessions from the configured/default location. [Discovery tests](../../test/session-discovery.test.ts) · [Restore tests](../../test/receiving-project.test.ts)
 
 ## 2. Envelope and event stream
 
@@ -35,7 +37,7 @@ The Pi resource loader builds system context from project instructions, skills a
 
 Tool roster: `bash`, `edit`, `find`, `grep`, `ls`, `powershell`, `read`, `write`.
 
-Default coding tools are `read`, `bash`, `edit` and `write`. The other names are optional. Assistant content uses `{type:'toolCall',id,name,arguments}` with an object-valued `arguments`. A `toolResult` message has `toolCallId`, `toolName`, `content` and `isError`. Preserve multiple calls and their identities separately. A read takes `path` and optional `offset`/`limit`. Its result is raw text plus any clipping footer. An edit takes `path` and `edits:[{oldText,newText}]`. Compound edits need all matches validated together. Full writes take `path,content`. The bash result combines stdout and stderr and marks a non-zero exit as an error. The receiver stores tool nodes in its tool UI, separately from assistant text. [Remaining signatures and output conventions](../BUILTIN-TOOL-DIALECTS.md)
+Default coding tools are `read`, `bash`, `edit` and `write`. The other names are optional. Assistant content uses `{type:'toolCall',id,name,arguments}` with an object-valued `arguments`. A `toolResult` message has `toolCallId`, `toolName`, `content` and `isError`. Preserve multiple calls and their identities separately. A tool result can carry `nestedCalls:{complete,calls}` with bounded child call IDs, names, arguments or byte counts, statuses and durations. These are historical metadata for its one outer call, without independent result records or model-visible child calls. The native archive preserves them. [Synthetic regression](../../test/schema-drift.test.ts) A read takes `path` and optional `offset`/`limit`. Its result is raw text plus any clipping footer. An edit takes `path` and `edits:[{oldText,newText}]`. Compound edits need all matches validated together. Full writes take `path,content`. The bash result combines stdout and stderr and marks a non-zero exit as an error. The receiver stores tool nodes in its tool UI, separately from assistant text. [Remaining signatures and output conventions](../BUILTIN-TOOL-DIALECTS.md)
 
 | Tool | Accepted input at this pin |
 | --- | --- |
@@ -69,4 +71,5 @@ An assistant message carries provider, API, model, stop reason, usage and ordere
 | Harness Version | Schema change observed | Capsule handling |
 | --- | --- | --- |
 | `1.5.2` | v3 append tree with entry-level context edits, branch and compaction semantics | Project against pinned APIs and check the next native request, including JSON property order |
+| `1.10.0` | JSONL v3 remains; flat custom storage, revised session-directory behavior, optional nested call receipts | Discover and restore configured flat directories; retain nested tool metadata and paired outer call |
 | Other producer versions | A valid label may still produce an incompatible tree | Check native header, selected-leaf ancestry and projection before claiming compatibility |
