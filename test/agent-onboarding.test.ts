@@ -124,7 +124,12 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
     expect(text).toContain('cap push');
     expect(text).toContain('cap pull');
     expect(text).toContain('cap rm <name>');
-    expect(text).toContain('agent-capsule@latest');
+    expect(text).toContain('cap update --check --json');
+    expect(text).toContain('ask the user whether to update');
+    expect(text).toContain('After confirmation, run `cap update --yes && cap doctor --json`');
+    expect(text).toContain('Update includes setup');
+    expect(text).toContain('syncs integrations to the current CLI version');
+    expect(text).toContain('minimumReleaseAge');
     expect(text).toContain('cap setup --json && cap doctor --json');
     expect(text).toContain('更新 cap');
     expect(text).toContain('agent-capsule@next');
@@ -142,7 +147,9 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
   expect(read('integrations/claude/commands/cap.md')).toContain('AskUserQuestion');
   const installGuide=read('INSTALL.md');
   expect(installGuide).toContain('User explicitly asked to update/upgrade Agent Capsule');
-  expect(installGuide).toContain('npm install -g agent-capsule@latest --no-fund --no-audit && cap setup --json && cap doctor --json');
+  expect(installGuide).toContain('cap setup --json && cap doctor --json');
+  expect(installGuide).toContain('ask whether to update');
+  expect(installGuide).toContain('cap update --check --json');
 });
 
 test('/cap save in an empty chat lists candidate sessions and asks which session and mode to pack',async()=>{
