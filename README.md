@@ -74,7 +74,7 @@ Use macOS or Linux. On Windows, install Capsule and your CLI harnesses inside th
 
 Paste this prompt into **DeepSeek Harness**, **Codex**, **Claude Code**, **Pi**, or **Antigravity**:
 
-> Install and configure Agent Capsule by following `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md`, then tell me which clients are ready and give me a first prompt to try in a new chat.
+> Follow `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` to set up Agent Capsule. If it’s already installed, check for updates and ask me before upgrading. Otherwise, install it. Then tell me which clients are ready and what to try in a new chat.
 
 Your agent picks the right path for its host automatically—inspecting any existing setup first, running the CLI + `cap setup` + `cap doctor` flow (with `EACCES` and `npmmirror` fallbacks, and a one-time approval prompt if DSH Web’s sandbox restricts global writes), or guiding you through DSH Desktop’s Plugins menu.
 

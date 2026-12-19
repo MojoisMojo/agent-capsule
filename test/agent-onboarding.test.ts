@@ -146,7 +146,9 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
   expect(read('integrations/antigravity/skills/cap/SKILL.md')).toBe(read('skills/antigravity/SKILL.md'));
   expect(read('integrations/claude/commands/cap.md')).toContain('AskUserQuestion');
   const installGuide=read('INSTALL.md');
-  expect(installGuide).toContain('User explicitly asked to update/upgrade Agent Capsule');
+  expect(installGuide).toContain('check for updates or upgrade an existing installation');
+  expect(installGuide).toContain('installed `agent-capsule/package.json`');
+  expect(installGuide).toContain('agent-capsule@VERSION');
   expect(installGuide).toContain('cap setup --json && cap doctor --json');
   expect(installGuide).toContain('ask whether to update');
   expect(installGuide).toContain('cap update --check --json');

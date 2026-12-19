@@ -74,7 +74,7 @@ https://github.com/user-attachments/assets/6635ae79-0a4d-490d-9d07-9dd327295ec6
 
 把下面这句话发给 **DeepSeek Harness**、**Codex**、**Claude Code**、**Pi** 或 **Antigravity** 里的任意一个 Agent：
 
-> 请按 `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` 帮我安装并配置 Agent Capsule，装完告诉我哪些客户端已经可用，以及新开对话后第一句该怎么试。
+> 请按 `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` 帮我配置 Agent Capsule。没装就帮我安装。如果已经装过，先检查有没有新版，等我确认后再升级。完成后告诉我哪些客户端可以用，以及新开对话怎么试。
 
 Agent 会根据所在客户端自动走合适路线：先检查当前安装状态，按需执行 `npm` 安装 + `cap setup` + `cap doctor`（DSH Web 若受沙箱限制会发起一次性授权，其他客户端内置无写入权限与 `npmmirror` 兜底），或在 DSH 桌面端引导通过「插件 → 添加插件」安装。
 
