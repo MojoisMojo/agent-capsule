@@ -4,13 +4,13 @@ Save, move, share, or load coding conversations right from the DeepSeek Harness 
 
 ## Enable the plugin
 
-In **DeepSeek Harness Desktop**, open **Plugins → Add Plugin**, enter `agent-capsule`, and enable it in the **desktop** profile (or ask in a DSH chat to install and enable `agent-capsule` via `plugin_manager`).
+Check the latest version with `npm view agent-capsule@latest version`, then enter `agent-capsule@<version>` in **Plugins → Add Plugin** for DSH Desktop or Web (confirming replacement, script approvals, and reload when upgrading; pinning the version avoids pnpm’s 24-hour cooldown).
 
 If you installed the standalone CLI (`npm install -g agent-capsule`), you can also configure the plugin or companion skills from a terminal:
 
 ```sh
 cap setup --dsh-profile desktop   # or --dsh-profile web
-dsh plugin --profile tui add agent-capsule   # for DSH TUI
+dsh plugin --profile tui add agent-capsule@VERSION   # for DSH TUI
 ```
 
 ## Common commands
@@ -24,6 +24,7 @@ dsh plugin --profile tui add agent-capsule   # for DSH TUI
 | `/cap save -t my-work` | Save this conversation to your local image library (add `-o "~/Desktop/my-work.capsule"` or `--workspace-mode skeleton\|none`). |
 | `/cap share reviewer` | Run a secret/path audit and export a clean skeleton workflow to `~/Desktop/reviewer.capsule` for teammates. |
 | `/cap setup` | Install companion `$cap` / `/cap` skills for Codex, Claude Code, and Antigravity. |
+| `/cap update` | Check the installed version and get upgrade instructions for this installation. |
 | `/cap help` | Show core commands (`/cap help --all` shows advanced options). |
 
 Wait for the current turn to finish before saving or moving—Capsule waits for DSH to flush its session log to disk, and the operation runs locally with zero model tokens. Untracked environments (`node_modules`, `.venv`) and build caches are skipped automatically; pass `--strict-symlinks` if you want external symlinks to abort capture instead of being skipped.

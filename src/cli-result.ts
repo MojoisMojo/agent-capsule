@@ -87,7 +87,7 @@ export function resultText(command:string,result:Result,context:Context){
     heading('✓ '+action+' '+name+(name===result.image?'':' · '+result.image.slice(0,12)));
     if(result.sessionCount)detail('Sessions',String(result.sessionCount));
     if(result.savedPath)detail('Saved at',result.savedPath);
-    if(result.renamedFrom)detail('Renamed',result.renamedFrom+' already exists, imported as '+name);
+    if(result.renamedFrom)detail('Renamed',result.renamedFrom+(command==='import'?' already exists, imported as ':' already exists, saved as ')+name);
     if(image)detail('Scope',(image.workspaceMode??'full')+' · '+client(image.harness));
     if(image?.gitState?.base)detail('Git base',image.gitState.base);
     const stats=result.statCache;

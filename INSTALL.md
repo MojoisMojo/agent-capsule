@@ -1,6 +1,6 @@
 # Agent-Driven Installation Guide (`agent-capsule`)
 
-Read this guide when a user asks you to install or configure **Agent Capsule**. Follow the route that matches the client you are running in.
+Read this guide when a user asks you to install, configure, or update **Agent Capsule**. Follow the route that matches the client you are running in.
 
 Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule and the target CLI installed in that distribution. Native Windows Desktop session pools are outside this installation.
 
@@ -9,13 +9,14 @@ Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule an
 - **Running in DeepSeek Harness Web?** Keep Web running, and inspect both the CLI and the active Web profile **before making any writes**—they can be on different versions, or only one may be installed.
 
   1. **Check current state (read-only first).**
-     - Locate `cap` and check the global `agent-capsule` npm package. If `cap` is installed, run `cap --version --json` and `cap doctor --json`.
+     - Locate `cap` and check the global `agent-capsule` npm package. If `cap` is installed, check its version as described in **Updating Capsule** and run `cap doctor --json`.
      - Independently inspect `$DSH_PROFILE_DIR` (normally `$DSH_HOME/profiles/web`): read the `agent-capsule` dependency and `dsh.profile.bundles` in `package.json`, plus the installed version in `node_modules/agent-capsule/package.json`.
      - Prefer read-only checks under current permissions. Only if those checks are inconclusive, call `plugin_manager` with `list_bundles` (if available). Never assume a clean slate when a check fails.
 
   2. **Take the first matching branch:**
      - **Disabled or unverified plugin.** If the dependency is present but omitted from `dsh.profile.bundles`, or a profile override disables it, leave it disabled. If you cannot verify a declared plugin, report the uncertainty. Stop without changing the profile in either case.
-     - **Enabled plugin older than the CLI.** Run `cap setup --dsh-profile web --json && cap doctor --json`. Check the installed version again. If an older CLI left the plugin unchanged, report the mismatch and suggest updating it in **Plugins**.
+     - **User asked to check for updates or upgrade an existing installation.** Follow **Updating Capsule** below for the global CLI or standalone Web plugin. After an upgrade, verify the Web plugin version. If the version is current and the user requested setup, continue with the matching step below.
+     - **Enabled plugin older than the CLI.** Run `cap setup --dsh-profile web --json && cap doctor --json`. If an older CLI left the plugin unchanged, report the mismatch and follow the DSH plugin steps in **Updating Capsule**.
      - **Other installed plugin.** Leave a current or newer plugin in place. Report any failed health checks. A standalone Web plugin works without the CLI. Only install a CLI separately if the user asks for it or for companion clients.
      - **Plugin absent, compatible CLI installed (`1.2.2+`):** Run `cap setup --json && cap doctor --json`.
      - **Both absent:** Verify **Node.js 22+**, `npm`, `dsh`, and `pnpm` are available, then run this single combined command (do not split it):
@@ -28,12 +29,21 @@ Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule an
 
   4. **Report and verify.** Summarize configured clients and any blockers from the checks above (`dshWeb.status` and `integrations.dshWebPlugin` for Web). Only report a shared skill launcher when `integrations.launcherPath` is `true`. Ask the user to run `/cap sessions` in a new chat—either a session list or an explicit empty result confirms the plugin loaded. Reserve extra plugin queries (such as `list_plugins`) for troubleshooting a failed check; if Web reports a missing `canonicalHeader`, check the plugin’s own version. Upgrade an enabled legacy plugin to `1.2.2` or a newer compatible `1.x` release using the steps above.
 
-- **Running in DeepSeek Harness Desktop?** For Desktop alone, guide the user to **Plugins → Add Plugin** and install `agent-capsule@^1.2.2`. If they also want the global CLI or companion clients, ask them to open Desktop once, quit it completely, run the combined terminal command above, and reopen Desktop, then verify in a new chat with `/cap sessions`.
+- **Running in DeepSeek Harness Desktop?** For Desktop alone, open **Plugins → Add Plugin** and install or update using the exact `agent-capsule@<version>` from npm (confirming replacement and install-script approvals when updating). To also wire up the global CLI or companion clients, open Desktop once, quit it completely, follow the CLI install or **Updating Capsule** steps below, then reopen Desktop and verify with `/cap sessions` in a new chat.
 
 - **Running in Codex, Claude Code, Pi, Antigravity, or a terminal?**
-  Follow **Steps 1–5** below to install the CLI (if needed), wire up every detected client, verify health, and complete the first-run handshake.
+  Follow **Steps 1–5** below for initial installation. For installed copies, follow **Updating Capsule** below. For a standalone Pi plugin, `/cap update` gives the exact package and scope. Preserve resource filters and run `/reload`.
 
   *(Native plugin shortcuts also work without a pre-installed CLI: `pi install npm:agent-capsule` in Pi, `/plugin marketplace add agentcapsule/agent-capsule` + `/plugin install agent-capsule@agent-capsule` in Claude Code, copying `integrations/antigravity/` into `~/.gemini/config/plugins/agent-capsule` for Antigravity, or copying `skills/{codex,claude,antigravity}/SKILL.md`—each Skill knows how to bootstrap `agent-capsule` if `cap` is missing.)*
+
+## Updating Capsule
+
+`cap setup` syncs enabled plugins and Skills to the running CLI version—it does not upgrade Capsule itself.
+
+- **Check for updates:** Run `cap update --check --json` (pass `--latest` or `--next` to select a channel; `--check` and `--json` are always read-only, even with `--yes`). For an older CLI or plugin without an update command, read the version from the installed `agent-capsule/package.json` belonging to that launcher or host profile. This works with 1.1.0, which also lacks `cap --version`. Compare it with `npm view agent-capsule@latest version` (use `@next` for a prerelease).
+- **Confirm first:** When Capsule is behind, show the current and target versions and ask whether to update. Keep disabled plugins and DSH Desktop lock files untouched.
+- **Global CLI:** After confirmation, run `cap update --yes --expected VERSION && cap doctor --json` with the same launcher and channel flag. Update runs setup automatically. For a legacy global CLI, run `npm install -g --prefix "PREFIX" agent-capsule@VERSION --no-fund --no-audit`, substituting its original npm prefix and the confirmed exact version. Then run `cap setup --json && cap doctor --json` with that prefix’s upgraded CLI.
+- **DSH / Pi plugin or checkout:** In a plugin with `/cap update`, use it to check the running installation. For an older plugin, use the installed and published versions from the check above. For DSH, enter the exact `agent-capsule@<version>` to avoid pnpm's 24-hour `minimumReleaseAge` window, confirm replacement, approve install scripts, and reload; for Pi, update the package while preserving resource filters and `/reload`; for a checkout, pull the release and rebuild.
 
 ## 1. Ground Rules for Agents
 
@@ -59,6 +69,8 @@ mkdir -p "$HOME/.local"
 NPM_CONFIG_PREFIX="$HOME/.local" npm install -g agent-capsule --no-fund --no-audit
 export PATH="$HOME/.local/bin:$PATH"
 ```
+
+For a later `cap update`, keep the prefix’s `bin/cap` link in place. Capsule uses it to verify the original installation when npm now defaults to another prefix.
 
 ## 3. Install & Wire Up Installed Clients
 
@@ -89,7 +101,7 @@ cap setup --json
 - Installs `~/.gemini/config/skills/cap/SKILL.md` when **Antigravity** is detected (shared by Desktop and CLI; start a new chat or run `/skills reload` to pick up `/cap`).
 
 **If a profile reports `"status": "locked"`:**
-- `dshDesktop.status === "locked"` means DeepSeek Harness Desktop is open or installing a plugin. Leave it alone and let the user know they can either quit DSH Desktop once and run `cap setup --dsh-desktop`, or add `agent-capsule` directly via **Plugins → Add Plugin** inside DSH Desktop.
+- `dshDesktop.status === "locked"` means DeepSeek Harness Desktop is open or installing a plugin. Leave it alone and let the user know they can either quit DSH Desktop once and run `cap setup --dsh-desktop`, or enter `agent-capsule@VERSION` in **Plugins → Add Plugin** inside Desktop, using the exact CLI version and reviewing replacement and script approvals.
 - `pi.status === "locked"` means Pi’s settings file is busy; wait a second and rerun `cap setup --pi --json`.
 - Use `--skills` for Codex, Claude Code and any detected Antigravity installation. Use `--antigravity` for Antigravity alone. Plugin options are `--dsh-desktop`, `--dsh-profile web` and `--pi`. Only install `@anthropic-ai/sandbox-runtime` if the user explicitly asks to run `cap rebuild --sandbox`.
 
@@ -116,15 +128,13 @@ Give the user a concise 4-point summary so they know exactly how to start:
 
 ## Refresh skills and plugins
 
-Run `cap --version`, `cap -v`, or `cap version` to print the local CLI version. Scripts can read the `version` field from `cap --version --json`. These commands work offline.
+Run `cap --version` (`cap -v`) to print the local version (`--json` exposes the `version` field).
 
-After the first setup, a global npm upgrade refreshes the Codex, Claude Code and Antigravity skills and command aliases managed by that CLI. A linked checkout does the same at the end of `bun run build` and `bun run build:cli`, even if the package version stays the same. Open a new chat to load the changes.
+Interactive CLI runs check npm in the background at most once every 24 hours per channel (`latest` for stable, `next` for prereleases), caching results under `~/.capsule/update-check/`. Newer releases appear on stderr after a successful command; `--json`, non-TTY streams, `CI`, `CAPSULE_NO_UPDATE_CHECK=1`, `CAPSULE_OFFLINE=1` (`npm_config_offline=true`), and offline hosts suppress checks and notices. Hints follow the active installation source (see [Updating Capsule](#updating-capsule)).
 
-Capsule checks that the launcher still points to this installation and each file still matches its last installed copy. It skips edited, deleted and redirected files. Installing Capsule as a project dependency leaves skills alone. Set `CAPSULE_AUTO_REFRESH_SKILLS=0` during an upgrade or build to skip automatic refresh.
+Global npm upgrades and linked checkout builds refresh Skills and command aliases managed by that installation (skipping manually edited, deleted, or redirected files; set `CAPSULE_AUTO_REFRESH_SKILLS=0` to disable). Run `cap setup --skills` (or `--antigravity`) if skills need re-syncing, and open a new chat to load updates.
 
-If npm skips installation scripts, you change the CLI location, or `cap doctor` reports a stale skill, run `cap setup --skills` for Codex, Claude Code and detected Antigravity installations. Use `cap setup --antigravity` to configure only Antigravity. Use the same profile settings as the original setup. Setup reports conflicts with manual edits.
-
-Run `cap setup` after a CLI upgrade to update older enabled DSH and Pi plugins. Setup compares the installed package version with the CLI. Desktop requests that exact version through its bundled CLI. Web and Pi use the local CLI package. An upgrade returns `installed` with both versions in `reason`. Current and newer compatible plugins return `already-installed`. Disabled plugins stay disabled. If Desktop reports `locked`, quit Desktop fully and rerun `cap setup --dsh-desktop`. Never remove a profile lock by hand.
+`cap update` automatically syncs enabled DSH and Pi plugins; run `cap setup` separately after a manual npm upgrade. Setup upgrades older enabled plugins, leaves current/newer or disabled plugins alone, and asks you to quit Desktop if its profile is `locked`. Never remove a profile lock by hand.
 
 ## Test a local checkout
 
@@ -134,6 +144,6 @@ Working from a git clone of this repository (with Bun, npm, and Git installed)? 
 bun run dev:install
 ```
 
-If a recent `git pull` added dependencies, `dev:install` installs the locked packages first (requiring a warm Bun cache or registry access on the first run), links the prebuilt `lib/` entry points globally, wires DSH Desktop, Pi, Codex, Claude Code and detected Antigravity installations to this checkout, and prints the active commit plus bundle digests. Keep the repository at that path while it’s linked; if you edit TypeScript sources under `src/` or `integrations/`, rebuild `lib/` against the pinned upstream runtimes before rerunning `dev:install`.
+If a recent `git pull` added dependencies, `dev:install` installs the locked packages first (requiring a warm Bun cache or registry access on the first run), rebuilds missing CLI or integration entry points, links the CLI globally, connects DSH Desktop, Pi, Codex, Claude Code and detected Antigravity installations to this checkout while respecting disabled plugins, and prints the active commit plus bundle digests. Keep the repository at that path while it’s linked; if you edit TypeScript sources under `src/` or `integrations/`, rebuild `lib/` against the pinned upstream runtimes before rerunning `dev:install`.
 
 When switching DSH Desktop over from an npm-installed plugin for the first time, quit Desktop with **Cmd+Q** beforehand (locked profiles exit with code `2` so you can safely retry). After switching, reopen DSH Desktop to reload its JavaScript, and run `/reload` inside Pi.

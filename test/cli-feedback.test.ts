@@ -13,6 +13,10 @@ import {doctorText} from '../src/cli-render.ts';
 import type {doctor} from '../src/doctor.ts';
 import {progressChannel,type ProgressEvent} from '../src/progress.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
+import {claudeProjectDirectory} from '../src/claude-transcript.ts';
+import {listStoredImages} from '../src/cli-images.ts';
+import {canonical} from '../src/store.ts';
+import {createHash,randomUUID} from 'node:crypto';
 
 const cli=resolve(import.meta.dir,'../lib/cli.js'),node=process.env.CAPSULE_NODE24??Bun.which('node')!;
 const roots:string[]=[];
@@ -55,7 +59,7 @@ function fixture(){
   const sessions=join(home,'.codex/sessions/2025/01/01'),file=join(sessions,'rollout-example.jsonl');
   mkdirSync(sessions,{recursive:true});
   copyFileSync(join(root,'rollout.jsonl'),file);
-  const env={HOME:home,CAPSULE_HOME:capsule,CODEX_HOME:join(home,'.codex'),TMPDIR:root,PATH:process.env.PATH,
+  const env={HOME:home,CAPSULE_NO_UPDATE_CHECK:'1',CAPSULE_HOME:capsule,CODEX_HOME:join(home,'.codex'),TMPDIR:root,PATH:process.env.PATH,
     TERM:'xterm',TERM_SESSION_ID:'feedback-test',LANG:'C.UTF-8',GIT_CONFIG_NOSYSTEM:'1'};
   const tty=(args:string[],actions:string[][]=[],extra:Record<string,string>={},runtime=node)=>{
     const scoped=['sessions','save','load','move','mv','plan'].includes(args[0]) && !args.includes('--workspace');
@@ -538,3 +542,88 @@ test('setupError, errorText and doctorText give actionable recovery steps for in
   expect(doc).toContain('cap setup --dsh-profile web');
   expect(doc).toContain('cap setup --pi');
 });
+
+test('interactive save prompts for tag/name when omitted and guards existing names with keep/overwrite/cancel',()=>{
+  const f=fixture();
+  // 1. Omitted -t: pressing Enter uses auto-generated default name
+  const auto=f.tty(['save','-i'],[
+    ['Select sessions','\t\r'],['Workspace mode','\r'],['Workspace paths','\r'],
+    ['Image name / tag','\r'],[prompt,'\r'],
+  ]);
+  expect(auto.status,auto.text).toBe(0);
+  expect(auto.text).toContain('✓ Saved project-');
+  expect(listStoredImages(f.store).some(item=>/^project-\d{4}-\d{4}$/.test(item.name))).toBe(true);
+
+  // 2. Omitted -t: typing custom tag saves under that custom name
+  const custom=f.tty(['save','-i'],[
+    ['Select sessions','\t\r'],['Workspace mode','\r'],['Workspace paths','\r'],
+    ['Image name / tag','named-run\r'],[prompt,'\r'],
+  ]);
+  expect(custom.status,custom.text).toBe(0);
+  const original=f.store.readRef('named-run');
+  expect(original).toBeTruthy();
+
+  // 3. Conflict: default (Enter) saves as suffixed name and preserves existing
+  const suffixed=f.tty(['save','-i'],[
+    ['Select sessions','\t\r'],['Workspace mode','\r'],['Workspace paths','\r'],
+    ['Image name / tag','named-run\r'],['Save as "named-run-2"','\r'],
+  ]);
+  expect(suffixed.status,suffixed.text).toBe(0);
+  expect(suffixed.text).toContain('! Warning: image "named-run" already exists');
+  expect(suffixed.text).toContain('named-run-2');
+  expect(suffixed.text).toContain('Renamed');
+  expect(f.store.readRef('named-run')).toBe(original);
+  expect(f.store.readRef('named-run-2')).toBeTruthy();
+
+  // 4. Conflict via -t: Cancel (3rd option) aborts with exit 130 without touching store
+  const cancelled=f.tty(['save','1','-t','named-run'],[['Cancel','\x1b[B\x1b[B\r']]);
+  expect(cancelled.status,cancelled.text).toBe(130);
+  expect(f.store.readRef('named-run')).toBe(original);
+
+  // 5. Conflict via -t: Overwrite (2nd option) updates the existing ref
+  writeFileSync(join(f.project,'notes.txt'),'updated note');
+  const overwritten=f.tty(['save','1','-t','named-run','-w','full'],[['Overwrite "named-run"','\x1b[B\r']]);
+  expect(overwritten.status,overwritten.text).toBe(0);
+  expect(f.store.readRef('named-run')).not.toBe(original);
+},25000);
+
+test('multi-harness save -i and sessions -i support interactive harness filtering and @harness search',()=>{
+  const f=fixture();
+  const claudeId=randomUUID(),u1=randomUUID(),a1=randomUUID(),reqId=randomUUID();
+  const claudePool=join(f.root,'home','.claude','projects',claudeProjectDirectory(f.project));
+  mkdirSync(claudePool,{recursive:true});
+  const ts=new Date(Date.now()-1000).toISOString();
+  const hash=(v:unknown)=>createHash('sha256').update(canonical(v as never)).digest('hex');
+  const userMsg={role:'user',content:[{type:'text',text:'Claude release checklist'}]};
+  const shape={system:[],tools:[]},params={model:'fixture',max_tokens:100};
+  writeFileSync(join(claudePool,claudeId+'.jsonl'),[
+    {type:'user',uuid:u1,parentUuid:null,sessionId:claudeId,cwd:f.project,version:'2.1.332',timestamp:ts,isSidechain:false,message:userMsg},
+    {type:'api-request-shape',sessionId:claudeId,shape,shapeHash:hash(shape)},
+    {type:'api-request-blob',sessionId:claudeId,message:userMsg,hash:hash(userMsg)},
+    {type:'api-request',sessionId:claudeId,id:reqId,shapeHash:hash(shape),params,keep:0,tail:[hash(userMsg)],cacheControl:[],
+      requestDigest:hash({...params,...shape,messages:[userMsg]})},
+    {type:'assistant',uuid:a1,parentUuid:u1,sessionId:claudeId,cwd:f.project,version:'2.1.332',timestamp:ts,isSidechain:false,
+      requestRef:reqId,apiBlockIndex:0,message:{id:'m1',role:'assistant',stop_reason:'end_turn',content:[{type:'text',text:'Checked release checklist'}]}},
+  ].map(row=>JSON.stringify(row)).join('\n')+'\n');
+
+  // Filter harness narrows to Codex (3rd option: All, Claude Code, Codex) in save -i
+  const picked=f.tty(['save','-t','codex-only','-i'],[
+    ['Filter harness','\x1b[B\x1b[B\r'],
+    ['Select sessions','\t\r'],
+    ['Workspace mode','\r'],
+    ['Workspace paths','\r'],
+    [prompt,'\r'],
+  ]);
+  expect(picked.status,picked.text).toBe(0);
+  expect(picked.text).toContain('Selected  Codex');
+  expect(f.store.readRef('codex-only')).toBeTruthy();
+
+  // sessions -i keeps All, filters via @claude, selects and prints cap save tip
+  const browsed=f.tty(['sessions','-i'],[
+    ['Filter harness','\r'],
+    ['Select sessions','@claude\t\r'],
+  ]);
+  expect(browsed.status,browsed.text).toBe(0);
+  expect(browsed.text).toContain('Claude release checklist');
+  expect(browsed.text).toContain('→ cap save 1 -t <name>');
+},20000);

@@ -10,7 +10,7 @@ import {hostLocation} from '../src/host-locations.ts';
 
 const root=realpathSync(resolve(import.meta.dir,'..'));
 const name='agent-capsule';
-const entries=['cli.js','pi.js','dsh.js','native-io.js'];
+const entries=['cli.js','pi.js','dsh.js','native-io.js','host-setup.js','update-check.js'];
 function command(program:string,args:string[]){
   return execFileSync(program,args,{cwd:root,encoding:'utf8',stdio:['ignore','pipe','inherit']}).trim();
 }
@@ -88,12 +88,14 @@ async function install(){
   const dsh=hostLocation('dsh').state;
   const running=dshDesktopRunning(dsh);
   if(hosts.dshDesktop.status==='locked')console.error('DSH Desktop locked. '+hosts.dshDesktop.reason+' Rerun bun run dev:install.');
+  else if(hosts.dshDesktop.disabled)console.log(hosts.dshDesktop.reason);
   else{
     verify(join(dsh,'profiles/desktop/node_modules',name,'lib/dsh.js'),join(root,'lib/dsh.js'));
     console.log('DSH Desktop plugin '+hosts.dshDesktop.status+'. '+(hosts.dshDesktop.reason??''));
     console.log(running?'DSH Desktop is running. Press Cmd+Q and reopen it to load this build.':'DSH Desktop is stopped. Open it to load this build.');
   }
   if(hosts.pi.status==='locked')console.error('Pi settings locked. Close the concurrent install and rerun bun run dev:install.');
+  else if(hosts.pi.disabled)console.log(hosts.pi.reason);
   else{
     const settings=JSON.parse(readFileSync(join(hostLocation('pi').state,'settings.json'),'utf8'));
     if(!settings.packages?.some((item:string|{source:string})=>(typeof item==='string'?item:item.source)===root))

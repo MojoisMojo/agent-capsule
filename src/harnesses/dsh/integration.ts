@@ -8,7 +8,7 @@ import {executable,hostLocation,hostVersion,isExecutable} from '../../host-locat
 import {dshLiveProfiles,dshProfile,type DshProfile} from '../../dsh-inbox.ts';
 import {dirname,join,resolve,sep} from 'node:path';
 import {isSeq,parseDocument} from 'yaml';
-import {cliVersion,json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
+import {alreadyInstalled,cliVersion,disabledRegistration,json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
 import type {PluginIntegration} from '../integration-types.ts';
 import {alive,dshDesktopRunning} from './profile-lock.ts';
 
@@ -143,8 +143,8 @@ function importsLegacyHeader(entry:string){
 
 export type DshVersionProbe={path?:string;version?:string};
 type ProfileCheck={configured:boolean;reason?:string;disabled?:boolean};
-function disabledPlugin(){
-  return registration('skipped','Capsule is disabled in this DSH profile. Enable it in Plugins to use /cap.');
+function disabledPlugin():Registration{
+  return disabledRegistration('Capsule is disabled in this DSH profile. Enable it in Plugins to use /cap.');
 }
 export function checkDshProfile(home:string,profileName:DshProfile,targets:ReturnType<typeof detectDshProfiles>,probe?:DshVersionProbe):ProfileCheck{
   const profile=join(home,'profiles',dshProfile(profileName));
@@ -185,7 +185,7 @@ export function detectDshProfiles(home:string){
   return {desktop,web,bundled,webCli,live};
 }
 
-const inApp='Use Plugins → Add Plugin in DSH Desktop to install and enable agent-capsule.';
+const inApp='Use Plugins → Add Plugin in DSH Desktop with '+name+'@'+cliVersion+'. Confirm replacement and review any install-script approval.';
 function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeof detectDshProfiles>):Registration{
   const dir=join(home,'profiles',profile);
   const desktop=profile==='desktop';
@@ -207,7 +207,7 @@ function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeo
   const upgrade=previous!==undefined && needsUpgrade(previous);
   if(!upgrade){
     if(before.reason)return registration('skipped',before.reason);
-    if(before.configured && previous)return registration('already-installed');
+    if(before.configured && previous)return alreadyInstalled(previous);
     if(lstatSync(link,{throwIfNoEntry:false}))
       return registration('skipped','Cannot verify the installed Capsule package or version. Check agent-capsule in Plugins.');
   }
@@ -220,7 +220,7 @@ function registerProfile(home:string,profile:DshProfile,targets:ReturnType<typeo
       return registration('locked','DSH Desktop left a profile lock on disk. Do not delete the lock file manually; open and quit DSH Desktop once, then rerun cap setup --dsh-desktop. '+inApp);
     if(!binary)return registration('skipped','Desktop’s bundled dsh command was not found. '+inApp);
   }else{
-    if(!binary)return registration('skipped','Install the npm dsh CLI or add agent-capsule in DSH Web via Plugins → Add Plugin.');
+    if(!binary)return registration('skipped','Install the npm dsh CLI or use Plugins → Add Plugin in DSH Web with '+name+'@'+cliVersion+'. Confirm replacement and review any install-script approval.');
     if(!executable('pnpm'))
       return registration('skipped','DSH Web setup requires pnpm. Run npm install -g pnpm, then rerun cap setup --dsh-profile web.');
   }

@@ -103,7 +103,7 @@ function classify(words:string[],ctx:CallerCommandContext,cwd:string):CallerEffe
   if(capsuleProgram(program)){
     if(['--help','-h','--version'].includes(args[0])||
       args.length===2&&['--help','-h'].includes(args[1]))return 'read';
-    if(capsuleProbes.has(args[0])){
+    if(capsuleProbes.has(args[0]) || args[0]==='image' && args[1]==='ls'){
       // An explicit store can materialize an archive inside the project.
       if(args.some(arg=>/^(--(?:out|output|into|store|attach)(?:=|$)|-o)/.test(arg)))return 'unknown';
       return 'read';
@@ -172,7 +172,7 @@ export function shellEffects(command:unknown,ctx:CallerCommandContext,workdir?:u
   finish();return effects.length?effects:['unknown'];
 }
 
-const readTools=new Set(['read','read_file','view','view_image','grep','glob','ls']);
+const readTools=new Set(['read','read_file','view','view_image','grep','glob','ls','askuserquestion','request_user_input']);
 const writeTools=new Set(['apply_patch','write','write_file','edit','edit_file','multiedit','notebookedit']);
 export function callerEffects(host:'codex'|'claude',tool:unknown,input:unknown,ctx:CallerCommandContext):CallerEffect[]{
   const name=typeof tool==='string'?tool.replace(/^(?:functions|mcp__node_repl)\./,'').toLowerCase():'';

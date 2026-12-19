@@ -25,9 +25,15 @@ export function updateMessage(previous:string){
   return 'Updated '+name+' from '+previous+' to '+cliVersion+'.';
 }
 type Status='installed'|'already-installed'|'skipped'|'locked';
-export type Registration={status:Status;restartRequired:boolean;reason?:string};
+export type Registration={status:Status;restartRequired:boolean;reason?:string;disabled?:true};
 export function registration(status:Status,reason?:string,restartRequired=status==='installed'):Registration{
   return {status,restartRequired,...(reason?{reason}:{})};
+}
+export function disabledRegistration(reason:string):Registration{
+  return {status:'skipped',disabled:true,restartRequired:false,reason};
+}
+export function alreadyInstalled(version:string){
+  return registration('already-installed',semver.gt(version,cliVersion)?'Installed plugin '+version+' is newer than the CLI.':undefined);
 }
 export function read(path:string):string|undefined{
   const info=lstatSync(path,{throwIfNoEntry:false});

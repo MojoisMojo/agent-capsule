@@ -103,7 +103,12 @@ test('companionSetupHint reports detected skill hosts without Capsule skills and
 });
 
 test('skill recipes guide agents to list sessions and ask scope in new chats instead of retrying self-capture',()=>{
-  for(const path of ['skills/codex/SKILL.md','skills/claude/SKILL.md','skills/antigravity/SKILL.md']){
+  const popups={
+    'skills/codex/SKILL.md':'request_user_input',
+    'skills/claude/SKILL.md':'AskUserQuestion',
+    'skills/antigravity/SKILL.md':'ask_question',
+  } as const;
+  for(const [path,popup] of Object.entries(popups)){
     const text=read(path);
     expect(text).toContain('CALLER_NO_HISTORY');
     expect(text).toContain('do NOT self-capture this empty chat');
@@ -119,8 +124,34 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
     expect(text).toContain('cap push');
     expect(text).toContain('cap pull');
     expect(text).toContain('cap rm <name>');
+    expect(text).toContain('cap update --check --json');
+    expect(text).toContain('ask the user whether to update');
+    expect(text).toContain('~/.capsule/bin/cap update --yes --expected VERSION && ~/.capsule/bin/cap doctor --json');
+    expect(text).toContain('Update includes setup');
+    expect(text).toContain('syncs integrations to the current CLI version');
+    expect(text).toContain('minimumReleaseAge');
+    expect(text).toContain('~/.capsule/bin/cap setup --json && ~/.capsule/bin/cap doctor --json');
+    expect(text).toContain('更新 cap');
+    expect(text).toContain('agent-capsule@next');
+    expect(text).toContain('cap image rename');
+    expect(text).toContain('--grep');
+    expect(text).toContain('cap save -i');
+    expect(text).toContain('verbatim original title');
+    expect(text).toContain('Never quote internal rule phrases');
+    expect(text).toContain('Desktop');
+    expect(text).toContain(popup);
     expect(text).not.toContain('or has no earlier completed turn');
   }
+  expect(read('integrations/claude/skills/capsule/SKILL.md')).toBe(read('skills/claude/SKILL.md'));
+  expect(read('integrations/antigravity/skills/cap/SKILL.md')).toBe(read('skills/antigravity/SKILL.md'));
+  expect(read('integrations/claude/commands/cap.md')).toContain('AskUserQuestion');
+  const installGuide=read('INSTALL.md');
+  expect(installGuide).toContain('check for updates or upgrade an existing installation');
+  expect(installGuide).toContain('installed `agent-capsule/package.json`');
+  expect(installGuide).toContain('agent-capsule@VERSION');
+  expect(installGuide).toContain('cap setup --json && cap doctor --json');
+  expect(installGuide).toContain('ask whether to update');
+  expect(installGuide).toContain('cap update --check --json');
 });
 
 test('/cap save in an empty chat lists candidate sessions and asks which session and mode to pack',async()=>{
@@ -242,7 +273,9 @@ test('chatCommand handles remote aliases, multi-session -rn save, default export
       expect(existsSync(join(project,'batch.capsule'))).toBe(true);
       expect(await run('push batch localpeer')).toContain('Pushed batch');
       await expect(run('push batch typo-target')).rejects.toThrow('Unknown target');
-      expect(await run('rm batch')).toBe('Removed local image batch');
+      expect(await run('image ls')).toContain('batch');
+      expect(await run('image rename batch renamed-batch')).toBe('Renamed local image batch -> renamed-batch');
+      expect(await run('image rm renamed-batch')).toBe('Removed local image renamed-batch');
       expect(await run('remote rm localpeer')).toBe('Removed remote localpeer');
     }finally{release();}
   }finally{

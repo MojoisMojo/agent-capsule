@@ -305,6 +305,7 @@ test('Antigravity CLI foreground caller uses its indexed workspace and excludes 
   expect(antigravityCallerEffects('run_command',{...call,RequestedTerminalID:'another'},ctx)).toEqual(['unknown']);
   expect(antigravityCallerEffects('edit_file',{},ctx)).toEqual(['write']);
   expect(antigravityCallerEffects('read_file',{Path:'fixture.md'},ctx)).toEqual(['read']);
+  expect(antigravityCallerEffects('ask_question',{questions:[]},ctx)).toEqual(['read']);
 });
 
 test('static Code Mode bindings preserve exact caller commands and reject unknown effects',()=>{
@@ -333,10 +334,13 @@ test('static Code Mode bindings preserve exact caller commands and reject unknow
 test('read-only CLI probes do not authorize output paths, subprocesses or writes',()=>{
   const ctx={workspace:realpathSync(tmpdir()),args:[]};
   const effects=(cmd:string)=>callerEffects('codex','exec_command',{cmd},ctx);
-  for(const cmd of ['cap images --json','cap inspect example','cap plan --estimate-cas','cap diff a b','cap audit-share a',
+  for(const cmd of ['cap images --json','cap image ls --json','cap inspect example','cap plan --estimate-cas','cap diff a b','cap audit-share a',
     'command -v cap','uname -s','du -sh .','df -h .','stat source','cap --version'])
     expect(effects(cmd)).toEqual(['read']);
-  for(const cmd of ['cap plan > file','cap images -o file','cap inspect foo --store local','cap save -t test --help > file',
+  for(const cmd of ['cap plan > file','cap images -o file','cap image ls --store local','cap image rm demo','cap image rename a b','cap inspect foo --store local','cap save -t test --help > file',
     'find . -delete','git status --output=file','cap plan && touch file','stat source | tee file','cap export demo'])
     expect(effects(cmd).some(effect=>effect==='unknown'||effect==='write')).toBe(true);
+  expect(callerEffects('claude','AskUserQuestion',{questions:[]},ctx)).toEqual(['read']);
+  expect(callerEffects('codex','request_user_input',{questions:[]},ctx)).toEqual(['read']);
+  expect(callerEffects('codex','functions.request_user_input',{questions:[]},ctx)).toEqual(['read']);
 });

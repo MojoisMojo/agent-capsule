@@ -67,11 +67,18 @@ export function setupCapsule(options:SetupOptions={}){
   return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop,dshWeb,pi:hosts.pi,dshProfile};
 }
 
+export function integrationsCurrent(result:ReturnType<typeof setupCapsule>){
+  const {dsh:legacy,...hosts}=result.hosts;
+  const selected=[...Object.values(hosts),result.dshDesktop,result.dshWeb]
+    .filter(item=>item.status!=='skipped'||(item.reason&&!item.disabled));
+  return selected.length>0 && selected.every(item=>item.status==='already-installed'&&!item.reason);
+}
+
 export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}){
   const lines:string[]=[],rows:Pair[]=[],actions:string[]=[];
   const t=theme(view.color);
   const addAction=(key:'dshDesktop'|'dshWeb'|'pi'|Harness,label:string,item:Registration)=>{
-    if(item.status!=='locked' && !(item.status==='skipped' && item.reason))return;
+    if(item.disabled || (item.status!=='locked' && !(item.status==='skipped' && item.reason)))return;
     if(key==='dshDesktop'){
       actions.push(item.status==='locked'
         ? '→ DeepSeek Harness Desktop: Quit DSH Desktop fully and rerun "cap setup --dsh-desktop" (or use Plugins → Add Plugin). Never delete the lock file manually.'

@@ -258,6 +258,30 @@ export class Store {
     }));
   }
 
+  renameRef(from:string,to:string,force=false) {
+    assertName(from);
+    assertName(to);
+    if(from===to)throw new Error('Choose a different destination image name');
+    return withStoreActivity(this.root,()=>this.refTransaction(()=>{
+      const fromPath=join(this.root,'refs',from);
+      const toPath=join(this.root,'refs',to);
+      if(existsSync(fromPath+'.lock')||existsSync(toPath+'.lock'))throw new Error('Ref is locked');
+      const image=this.readRef(from);
+      if(!image)throw new Error('Unknown local image name: '+from);
+      const existing=this.readRef(to);
+      if(existing&&!force)throw new Error('Local image already exists: '+to+'. Use -f to overwrite.');
+      const temp=join(this.root,'refs',`${to}.${randomUUID()}.tmp`);
+      try{
+        writeFileSync(temp,`${image}\n`,{flag:'wx',mode:0o600});
+        renameSync(temp,toPath);
+        unlinkSync(fromPath);
+        return {from,to,image,overwritten:!!existing};
+      }finally{
+        if(existsSync(temp))unlinkSync(temp);
+      }
+    }));
+  }
+
   unlock(name: string, forceUnknown = false) {
     assertName(name);
     return this.refTransaction(() => {
