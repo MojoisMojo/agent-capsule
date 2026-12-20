@@ -8,6 +8,7 @@ import {inspectNativeLog} from '../native-discovery.ts';
 import {captureWorkerSpool} from '../worker-spool.ts';
 import {encodeId,projectKey} from '../layout.ts';
 import {projectDsh} from './project.ts';
+import {assertDshJsonlCurrent} from './storage.ts';
 import type {HarnessAdapter} from '../types.ts';
 
 export const dshAdapter:HarnessAdapter<'dsh'>={
@@ -15,6 +16,7 @@ export const dshAdapter:HarnessAdapter<'dsh'>={
   captureFiles:'single-log',admission:'segment',
   files:(home,includeSkipped)=>bucketSessions(join(home,'sessions'),'dsh',includeSkipped),
   discover:(...args)=>inspectNativeLog('dsh',...args),
+  assertSourceCurrent:assertDshJsonlCurrent,
   parse:({session,directory,leafId,runtime})=>captureWorkerSpool('dsh',session,directory,leafId,runtime),
   validateSegment:(bytes,continuation)=>validateVersionedLog(bytes,4,continuation),
   sourceId(first){if(!first.id)throw new Error('Image has no native session header');return String(first.id);},

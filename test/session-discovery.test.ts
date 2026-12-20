@@ -1,4 +1,6 @@
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {DatabaseSync} from '../src/sqlite.ts';
 import {worktreeRoots} from '../src/worktree-roots.ts';
 import {completeFrames} from '../src/zstd-frames.ts';
 import {captureSessionSpool} from '../src/adapter.ts';
@@ -200,6 +202,60 @@ test('DSH skips foreign compressed histories without aborting the current projec
     expect(result.status,result.stderr).toBe(0);
     expect(JSON.parse(result.stdout).sessions.map((row:any)=>[row.id,row.status])).toEqual([['current','ready']]);
   }
+});
+
+test('DSH SQLite migration invalidates only the retained log for that session, even after selection', async () => {
+  const f=fixture(),root=join(f.env.DSH_HOME,'sessions'),bucket=join(root,piBucket(f.project));
+  const id='migrated',segments=join(root,'.segments'),database=join(segments,'sessions.sqlite');
+  const file=put(join(bucket,id,'session.v4.jsonl.zstd'),dshRows(f.project,id,50),true);
+  put(join(bucket,'local','session.v4.jsonl'),dshRows(f.project,'local',20));
+  const discover=(includeSkipped=false)=>discoverSessions(f.project,{...f,harness:'dsh',includeSkipped});
+  const selected=selectDiscovered(await discover());
+  expect(selected.session).toBe(file);
+  mkdirSync(segments);
+  const db=new DatabaseSync(database);
+  try {
+    db.exec('PRAGMA journal_mode=WAL; CREATE TABLE sessions(session_id TEXT UNIQUE)');
+    db.prepare('INSERT INTO sessions VALUES (?)').run(id);
+    // The database commit precedes the routing marker. JSONL remains byte-identical.
+    expect((await discover()).map(row=>row.id)).toEqual(['local']);
+    expect(()=>assertSessionUnchanged(selected)).toThrow(/SQLite/);
+    expect((await discover(true)).find(row=>row.id===id)?.skipped).toContain('/cap save');
+    expect(()=>captureSessionSpool('dsh',undefined,file)).toThrow(/SQLite/);
+  } finally { db.close(); }
+  writeFileSync(join(segments,createHash('sha256').update(id).digest('hex')+'.json'),JSON.stringify({id,database}));
+  renameSync(database,database+'.offline');
+  expect((await discover()).map(row=>row.id)).toEqual(['local']);
+  writeFileSync(database,'not a database');
+  expect((await discover(true)).every(row=>row.skipped?.includes('SQLite'))).toBe(true);
+});
+
+test('DSH migration blocks default, remembered, ID and cached explicit saves of the old log',()=>{
+  const f=fixture(),root=join(f.env.DSH_HOME,'sessions'),id='session-retained';
+  const rows=dshRows(f.project,id,50);
+  const file=put(join(root,piBucket(f.project),id,'session.v4.jsonl'),[rows[0],rows[1],
+    {type:'user/message',seq:1,time:2,surfaceOp:'append',data:{id:'prompt',role:'user',source:{kind:'user'},content:[{type:'text',text:'First task'}]}},
+    {...rows[2],seq:2}]);
+  const cli=(...args:string[])=>spawnSync(process.execPath,[join(import.meta.dir,'../lib/cli.js'),...args,'--workspace',f.project,'--json'],{
+    encoding:'utf8',cwd:f.project,env:{...process.env,...f.env,HOME:f.home,CAPSULE_HOME:join(f.root,'home')}});
+  const list=cli('sessions','--harness','dsh');
+  expect(list.status,list.stderr).toBe(0);
+  expect(JSON.parse(list.stdout).sessions[0]).toMatchObject({id,status:'ready'});
+  const save=(...args:string[])=>cli('save',...args,'--harness','dsh','-w','none','-t','before');
+  const first=save('--session',file);
+  expect(first.status,first.stderr).toBe(0);
+  const segments=join(root,'.segments');
+  mkdirSync(segments);
+  writeFileSync(join(segments,createHash('sha256').update(id).digest('hex')+'.json'),
+    JSON.stringify({id,database:join(segments,'sessions.sqlite')}));
+  for(const args of [[],['1'],[id],['--session',file]]){
+    const result=save(...args);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr+result.stdout).toMatch(args[0]==='1'?/no longer available/:/SQLite/);
+  }
+  const after=cli('sessions','--harness','dsh');
+  expect(after.status,after.stderr).toBe(0);
+  expect(JSON.parse(after.stdout).sessions[0]).toMatchObject({id,status:'skipped'});
 });
 
 test('DSH only considers an unambiguous current generation with a matching completed turn', async () => {

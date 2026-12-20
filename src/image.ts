@@ -155,6 +155,7 @@ function nativeInput(store:Store,options:SaveOptions){
   };
   const verify=()=>{
     if(!options.activeCaller)assertStamp(options.session,initial);
+    adapter.assertSourceCurrent?.(options.session);
     for(const source of dependencies)assertStamp(source.path,source.stamp);
     if (contentDigest && receipt?.racyDigest(observedMs) !== contentDigest) throw new Error('Session changed during capture');
     options.verifySelection?.();

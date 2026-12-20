@@ -14,6 +14,7 @@ export function captureSessionSpool(harness: Harness, runtime: string | undefine
   const directory=mkdtempSync(join(tmpdir(),'agent-go-capture-'));
   try {
     const original=resolve(session);
+    adapter.assertSourceCurrent?.(original);
     const input=caller ? adapter.caller!.checkpoint(original,directory,caller) : original;
     const checkpoint=typeof input==='string'?undefined:input;
     const selected=typeof input==='string'?input:input.path;

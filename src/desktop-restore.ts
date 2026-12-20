@@ -144,7 +144,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
 // Resolve and admit the entire graph before publishing any native session.
 // Only the first selected member may materialize or overlay project files.
 export function restoreCollection(store:Store,root:string,targets:{member:CollectionMember;target:Harness}[],
-  settings:{project:string;into?:string;here:boolean;isolated:boolean;loadOptions:LoadOptions & {dshProfile?:DshProfile}}){
+  settings:{project:string;into?:string;here:boolean;isolated:boolean;loadOptions:LoadOptions & {dshProfile?:DshProfile;registerDsh?:RegisterDsh}}){
   return withStoreActivity(store.root,async()=>{
     validateDistributionGraph(store,root);
     const collection=store.collection(root);

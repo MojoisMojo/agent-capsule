@@ -8,6 +8,7 @@ import {rowNumbers} from '../src/cli-selection.ts';
 import {commandVerb,saveUsage} from '../src/command-verbs.ts';
 import {resumeCommand,storeDirectory,workspaceReference} from '../src/cli-paths.ts';
 import {resultText} from '../src/cli-result.ts';
+import {displayText} from '../src/cli-ui.ts';
 import type {RegisterDsh} from '../src/desktop-restore.ts';
 import {harnessId,isHarness,requireReceiver,restorableHarnesses,type Harness} from '../src/harnesses/catalog.ts';
 import type {CaptureRecords,load} from '../src/image.ts';
@@ -462,6 +463,10 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   };
   const restored=await hostRequest('open',[storeRoot,selector,cwd,target,{...loadOptions,attach,onConflict},
     {into,here,isolated:recoveryOnly,activate,direct,ref:values.ref}],{activate:show,registerDsh});
+  if(Array.isArray(restored))return restored.map((row,index)=>
+    (index+1)+'/'+restored.length+'  '+displayText(row.member.title)+'\n'+
+    resultText('load',row,{elapsed:row.elapsed,isolated:isolated||legacy,workspaceHandoff:false,
+      into:index===0?into:undefined,attach:index===0?attach:undefined})).join('\n\n');
   if(!recoveryOnly&&activate&&target==='pi'&&!('registration' in restored))await show(restored);
   if(activated!==undefined)return activated;
   return summary({...restored,resume:resumeCommand(restored,restored.image,storeRoot)});

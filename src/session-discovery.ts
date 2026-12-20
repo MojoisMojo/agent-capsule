@@ -58,6 +58,7 @@ export function assertSessionProofUnchanged(proof:SessionSelectionProof):void {
 
 export function assertSessionUnchanged(candidate: DiscoveredSession): void {
   assertSessionProofUnchanged(freezeSessionSelection(candidate));
+  getHarnessAdapter(candidate.harness).assertSourceCurrent?.(candidate.session,candidate.id);
 }
 
 // A listed session or one of its ancestors may be rotated while other

@@ -25,7 +25,7 @@ import {integrationsCurrent,setupCapsule,setupText} from './host-setup.ts';
 import {companionSetupHint} from './onboarding-hint.ts';
 import {planWorkspace} from './plan.ts';
 import {nativeSSHTransfer} from './ssh.ts';
-import {desktopRestore} from './desktop-restore.ts';
+import {desktopRestore,restoreCollection} from './desktop-restore.ts';
 import {runWorkflowCommand} from '../integrations/workflow.ts';
 import type {Harness} from './types.ts';
 
@@ -184,9 +184,17 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       job:{into?:string;here:boolean;isolated:boolean;activate:boolean;direct:boolean;ref?:string})=>withStoreActivity(root,async()=>{
       const store=new Store(root);
       const received=await loadSource(store,selector,{cwd,destination:job.into,ref:job.ref});
-      const image=received?.image??selector;
-      if(!job.isolated)return desktopRestore(store,image,target,cwd,job.into,job.here,
-        {...options,...(job.direct?{registerDsh:bridge.registerDsh}:{})});
+      const image=received?.image??store.resolve(selector);
+      const collection=store.collection(image);
+      const loadOptions={...options,...(job.direct?{registerDsh:bridge.registerDsh}:{})};
+      if(collection){
+        // A single Pi attach stages a switch with rollback. A batch registers
+        // all members in the requested host and leaves the current chat open.
+        const isolated=job.isolated && !(job.activate && options.attach);
+        return restoreCollection(store,image,collection.members.map(member=>({member,target})),
+          {project:cwd,into:job.into,here:job.here,isolated,loadOptions});
+      }
+      if(!job.isolated)return desktopRestore(store,image,target,cwd,job.into,job.here,loadOptions);
       const destination=job.into??restoreDestination(image);
       const activate=job.activate;
       let undo:(()=>void)|undefined,commit:(()=>void)|undefined;

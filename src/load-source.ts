@@ -1,5 +1,6 @@
 import {existsSync,statSync} from 'node:fs';
-import {resolve} from 'node:path';
+import {homedir} from 'node:os';
+import {join,resolve} from 'node:path';
 import {unbundle} from './bundle.ts';
 import {pullHub} from './static-hub.ts';
 import type {Store} from './store.ts';
@@ -15,7 +16,7 @@ export async function loadSource(store:Store,selector:string,options:{
 }){
   const url=/^https?:\/\//.test(selector);
   const {cwd,destination,ref,expected}=options;
-  const file=resolve(cwd,selector);
+  const file=selector.startsWith('~/')?join(process.env.HOME||homedir(),selector.slice(2)):resolve(cwd,selector);
   if(!url){
     if(hasStoredRef(store,selector) || /^[a-f0-9]{64}$/.test(selector) && existsSync(store.objectPath(selector)))return;
     if(!/\.(?:capsule|agb)$/i.test(selector) && !(existsSync(file)&&statSync(file).isFile()))return;

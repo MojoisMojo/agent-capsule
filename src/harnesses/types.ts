@@ -58,6 +58,8 @@ export interface HarnessAdapter<H extends Harness=Harness> {
   files(home:string,includeSkipped:boolean,context?:{env:NodeJS.ProcessEnv;userHome:string;workspace:string}):Iterable<string>;
   discover(session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean):Promise<DiscoveredSession|undefined>;
   parse(input:ParseInput):CaptureSpool;
+  // A host can move a session to another backend without changing the old file.
+  assertSourceCurrent?(session:string,id?:string):void;
   captureFiles:'single-log'|'sidecars';
   admission:'segment'|'stream';
   // Bind native workspace/identity to the capture even if a host supplies its own prompt view.
