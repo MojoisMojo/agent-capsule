@@ -1,24 +1,47 @@
 {
   "pi": {
-    "1.10.0": "Linux native extension save, load and mock-model continuation; fixtures cover configured session directories and nested tool receipts; isolated Linux setup and doctor"
+    "baseline": "1.10.0",
+    "checks": {
+      "1.10.0": "The Linux extension saved, loaded and continued a chat with a mock model. Fixtures covered custom session directories and nested tool results. Setup and doctor ran in an isolated profile.",
+      "1.5.2": "Native JSONL v3 replay checked branch and compaction history against the next model request."
+    }
   },
   "dsh": {
-    "0.3.0-rc.3": "Web on Linux saved a selected session and restored it by name and from a `.capsule` file. Both chats resumed with a live model; native mock-model plugin save, load, continuation and offline JSONL discovery/save; isolated Web plugin-manager setup and doctor",
-    "0.3.0-rc.2": "Agent plugin save, load and continuation with a mock model"
+    "baseline": "0.3.0-rc.4",
+    "checks": {
+      "0.3.0-rc.4": "Linux plugin save, export, load and continuation with a mock model on JSONL and SQLite. Offline CLI discovery and save covered JSONL only.",
+      "0.3.0-rc.3": "On Linux, Web saved a selected session and restored it by name and from a `.capsule` file. Both chats resumed with a live model. Additional checks covered plugin save, load and mock continuation, offline JSONL discovery and save, Web plugin installation and doctor in an isolated profile.",
+      "0.3.0-rc.2": "Agent plugin save, load and continuation with a mock model.",
+      "0.2.2-rc.3": "Native pool listing, JSONL v4 replay and continuation with the pinned event codec."
+    }
   },
   "codex": {
-    "0.179.0": "Linux CLI discovery, save and resumed import with native shell tool history against a loopback provider; app-server listing and resume; reasoning ciphertext fixtures; isolated Linux setup and doctor",
-    "0.177.3": "CLI on Linux listed, saved and imported sessions, then resumed a chat with a live model",
-    "0.175.0": "CLI fixtures for paginated history and tool declarations",
-    "0.166.0-alpha.6": "Desktop session format fixtures"
+    "baseline": "0.179.0",
+    "checks": {
+      "0.179.0": "The Linux CLI found, saved and resumed an imported session with shell tool history against a local mock provider. Checks also covered app-server listing and resume, reasoning ciphertext fixtures, and isolated setup and doctor.",
+      "0.177.3": "CLI on Linux listed, saved and imported sessions, then resumed a chat with a live model.",
+      "0.175.0": "CLI fixtures for paginated history and tool declarations.",
+      "0.166.0-alpha.6": "Desktop session format fixtures.",
+      "0.135.0": "Native CLI rollout replay and next request checked at the provider boundary."
+    }
   },
   "claude": {
-    "2.1.352": "Linux CLI discovery, save and resumed import including a native Read result against a loopback Messages provider; custom endpoint routing fixture; isolated Linux setup and doctor",
-    "2.1.348": "CLI on Linux saved the active chat with `--resume` and `stream-json`. Restored chats resumed with a live model",
-    "2.1.341": "CLI listed sessions after setup. Fixtures cover request routing labels and signed reasoning during relocation",
-    "2.0.9": "Transcript-only transfer to Codex, including tool results"
+    "baseline": "2.1.353",
+    "checks": {
+      "2.1.353": "Linux CLI discovery, save and isolated restore. The official CLI resumed with the original prompt and reply at a local mock endpoint. Setup and doctor also checked.",
+      "2.1.352": "The Linux CLI found, saved and resumed an imported session with a native Read result against a local mock Messages endpoint. Checks also covered a custom endpoint routing fixture and isolated setup and doctor.",
+      "2.1.348": "CLI on Linux saved the active chat with `--resume` and `stream-json`. Restored chats resumed with a live model.",
+      "2.1.341": "CLI listed sessions after setup. Fixtures cover request routing labels and signed reasoning during relocation.",
+      "2.1.332": "Official CLI replay checked the next request and file writing with a local mock provider.",
+      "2.0.9": "Transcript-only transfer to Codex, including tool results."
+    }
   },
   "antigravity": {
-    "1.6.0": "Linux CLI version, empty-profile conversations list and resume options; synthetic full-mirror capture and Codex media transfer; isolated Linux setup and doctor"
+    "baseline": "1.6.1",
+    "checks": {
+      "1.6.1": "Linux CLI version, empty conversation list, resume option, skill setup and doctor. No live conversation tested.",
+      "1.6.0": "Linux CLI version, empty conversation list and resume options. Synthetic tests covered full transcript capture and media transfer to Codex. Setup and doctor ran in an isolated profile.",
+      "1.5.20": "Native CLI foreground capture and transfer to Pi on macOS with a local mock provider."
+    }
   }
 }

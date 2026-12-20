@@ -52,9 +52,9 @@ Install a preview with `npm install -g agent-capsule@next`. To return to the sta
 
 ## Updating the compatibility matrix
 
-Add one exact version under the client ID in [compatibility.json](../compatibility.json). Describe what you tested, including whether you used a native client or a fixture. For example, `"0.177.3": "CLI import, listing and resume on Linux"` records just those operations. Use `{}` for a client with no additional checks.
+Before preparing a draft, check each client's latest release. Use the npm `latest` tag for Pi, DeepSeek Harness, Codex and Claude Code, and the official CLI release manifest for Antigravity. Record the exact version and what you tested under that client's `checks` in [compatibility.json](../compatibility.json). Identify the platform, native client or fixture, and any limits on the result.
 
-The [release notes](../.github/release-notes.ts) read that file from the release commit. Baseline versions and native import support still come from the adapters and their reference data. These entries only describe test coverage and leave runtime compatibility decisions unchanged.
+Set `baseline` to that version and keep the previous entries in `checks`. The [release notes](../.github/release-notes.ts) list the other versions newest first and include the scope of each check below the table. The draft uses the release commit's data, so the same commit always renders the same versions. The Antigravity SDK version comes from its recorded probe. The runtime readers and `cap doctor` keep their own version references.
 
 ## Repository setup
 

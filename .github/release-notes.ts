@@ -1,7 +1,6 @@
-import {verifiedVersions} from '../src/harness-compatibility.ts';
+import semver from 'semver';
 import {harnessCatalog, isHarness, registeredHarnesses} from '../src/harnesses/catalog.ts';
 import sdk from '../benchmark/capabilities/antigravity-active-caller.json';
-import cli from '../benchmark/capabilities/antigravity-cli-caller.json';
 import manifest from '../package.json';
 import compatibility from '../compatibility.json';
 
@@ -13,28 +12,38 @@ for (const id of Object.keys(compatibility)) {
   if (!isHarness(id)) throw new Error(`Unknown client in compatibility.json: ${id}`);
 }
 
+const details: string[] = [];
 console.log('## Compatibility matrix\n');
-console.log('Export and import results apply to the baseline. The last column lists individual checks on other versions (— means none recorded).\n');
-console.log('| Client | Baseline | Session export | Native session import | Checks on other versions |');
+console.log('Baseline shows the latest client release at the time of review. Export and import describe Capsule’s capabilities. Expand the checks below for the scope tested on each version.\n');
+console.log('| Client | Baseline | Session export | Native session import | Other tested versions |');
 console.log('| --- | --- | --- | --- | --- |');
 for (const id of registeredHarnesses) {
   const {displayName, canReceive} = harnessCatalog[id];
   const client = id === 'dsh' ? displayName + ' (Desktop and Web)' : displayName;
-  const version = id === 'antigravity' ? `SDK ${sdk.sdk} · agy ${cli.agyVersion}` :
-    id === 'codex' ? 'CLI ' + verifiedVersions.codex : verifiedVersions[id];
-  const source = id === 'antigravity' ? 'Full transcripts only' : 'Yes';
-  const checks = compatibility[id];
-  if (!checks || typeof checks !== 'object' || Array.isArray(checks)) {
-    throw new Error(`Expected a version map for ${id} in compatibility.json`);
+  const {baseline, checks} = compatibility[id];
+  if (!checks || typeof checks !== 'object' || Array.isArray(checks) ||
+      typeof baseline !== 'string' || !Object.hasOwn(checks, baseline)) {
+    throw new Error(`Missing baseline checks for ${id} in compatibility.json`);
   }
-  const additional = Object.entries(checks).map(([release, scope]) => {
-    if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(release) ||
+  const entries = Object.entries(checks);
+  for (const [release, scope] of entries) {
+    if (semver.valid(release) !== release ||
         typeof scope !== 'string' || !scope.trim() || /[|\r\n]/.test(scope)) {
       throw new Error(`Invalid version or check description for ${id} ${release} in compatibility.json`);
     }
-    return `\`${release}\` ${scope.trim()}`;
-  }).join('<br>');
+  }
+  entries.sort(([a], [b]) => semver.rcompare(a, b));
+  const additional = entries.filter(([v]) => v !== baseline).map(([v]) => `\`${v}\``).join(', ');
+  const version = id === 'antigravity' ? `agy ${baseline} · SDK ${sdk.sdk}` :
+    id === 'codex' ? 'CLI ' + baseline : baseline;
+  const source = id === 'antigravity' ? 'Full transcripts only' : id === 'dsh' ? 'In chat or offline from JSONL' : 'Yes';
   console.log(`| ${client} | ${version} | ${source} | ${canReceive ? 'Yes' : 'No'} | ${additional || '—'} |`);
+  details.push(`**${client}**`, '', ...entries.map(([v, scope]) => `- \`${v}\` — ${scope.trim()}`));
+  if (id === 'antigravity') details.push(`- SDK \`${sdk.sdk}\` — Foreground session capture and transfer to Pi on macOS.`);
+  details.push('');
 }
+console.log('\n<details>\n<summary>Compatibility checks by version</summary>\n');
+console.log(details.join('\n'));
+console.log('</details>');
 console.log(`\nThe Capsule CLI requires Node.js ${manifest.engines.node}.\n`);
 console.log(`[Session formats](${docs}/session-formats/README.md) · [Migration results by route](${docs}/MIGRATION-MATRIX.md)\n`);
