@@ -269,16 +269,22 @@ export class Store {
       const image=this.readRef(from);
       if(!image)throw new Error('Unknown local image name: '+from);
       const existing=this.readRef(to);
-      if(existing&&!force)throw new Error('Local image already exists: '+to+'. Use -f to overwrite.');
-      const temp=join(this.root,'refs',`${to}.${randomUUID()}.tmp`);
-      try{
-        writeFileSync(temp,`${image}\n`,{flag:'wx',mode:0o600});
-        renameSync(temp,toPath);
-        unlinkSync(fromPath);
-        return {from,to,image,overwritten:!!existing};
-      }finally{
-        if(existsSync(temp))unlinkSync(temp);
+      let overwritten=!!existing;
+      if(existing){
+        // A case-insensitive lookup can return the source itself. Compare
+        // directory entries, since two distinct refs may hold the same ID.
+        const source=lstatSync(fromPath,{bigint:true}),target=lstatSync(toPath,{bigint:true});
+        if(source.ino!==0n && source.dev===target.dev && source.ino===target.ino){
+          // POSIX rename between hard links silently leaves both names in place.
+          if(source.nlink!==1n)throw new Error('Cannot rename between linked image references');
+          overwritten=false;
+        }
+        if(overwritten&&!force)throw new Error('Local image already exists: '+to+'. Use -f to overwrite.');
       }
+      // Both names live in the same directory under the ref transaction.
+      // A separate unlink would remove the new ref on case-insensitive volumes.
+      renameSync(fromPath,toPath);
+      return {from,to,image,overwritten};
     }));
   }
 
