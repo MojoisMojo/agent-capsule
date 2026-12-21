@@ -1,0 +1,57 @@
+name: Harness Compatibility Request
+description: Request support for a new harness, version update, or migration capability.
+title: "[Harness]: "
+labels: [harness]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [migration matrix](https://github.com/agentcapsule/agent-capsule/blob/main/docs/MIGRATION-MATRIX.md) for current support, or [Adding a harness to Capsule](https://github.com/agentcapsule/agent-capsule/blob/main/docs/ADDING-A-HARNESS.md) for implementation details. Use only synthetic examples here.
+  - type: input
+    id: harness
+    attributes:
+      label: Harness name and version
+      description: Specify the harness, version, and variant (CLI, Desktop, or Web) if applicable.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and architecture
+      placeholder: "macOS 15 arm64"
+    validations:
+      required: true
+  - type: dropdown
+    id: capability
+    attributes:
+      label: Requested capabilities
+      description: Select all relevant capabilities.
+      multiple: true
+      options:
+        - Session discovery and source capture
+        - Native receiving and conversation continuation
+        - Historical tool call translation
+        - In-chat Skill or plugin integration
+        - Active session capture
+        - Workspace handoff
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: Requested workflow and current behavior
+      description: Describe what should work, what happens today, and source/target harness versions if applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Public references and synthetic evidence
+      description: Link upstream docs, session-format specs, or minimal synthetic examples (include the last working version for regressions).
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed real session files, credentials, machine-specific absolute paths, and private project data from this request.
+          required: true

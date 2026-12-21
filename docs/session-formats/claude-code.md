@@ -2,9 +2,9 @@
 
 | Version and provenance | Value |
 | --- | --- |
-| Spec Revision | 1.0.0 |
-| Last Verified Date | 2026-12-08 |
-| Analyzed Harness Version | `2.1.332` · official Claude Code CLI and in-chat skill · project JSONL and Messages request archive |
+| Spec Revision | 1.1.0 |
+| Last Verified Date | 2026-12-18 |
+| Analyzed Harness Version | `2.1.332` · official Claude Code CLI and in-chat skill · project JSONL and Messages request archive · CLI `2.1.352` (latest audit) |
 | Verification Status | Partial / Preview |
 | Capsule Adapter Entrypoints | [Checkpoint reader](../../src/claude-checkpoint.ts) · [Request archive](../../src/claude-transcript.ts) · [Discovery](../../src/harnesses/claude/adapter.ts) · [Projector](../../src/claude-import.ts) · [Dialect](../../src/dialect-stream.ts) · [Restore](../../src/desktop-restore.ts) |
 
@@ -27,6 +27,8 @@ Native rows have several independent identities. A graph node has `uuid,parentUu
 Use main-chain ancestry and the completed assistant leaf. Rows for thinking, text and tool use sharing a provider message ID must be grouped in API block order before verifying its digest. An `end_turn` or other supported terminal checkpoint must agree with queue and pending calls. A user row may be a tool result. `system/compact_boundary` and `isCompactSummary` identify compacted context, subject to the reader's structural checks. In a transcript-only capture, attachments without the requisite request archive are refused. An open caller can checkpoint the preceding closed turn only after caller identity and prior effects are checked. Completed read-only skill discovery and retries are covered. [Checkpoint tests](../../test/claude-checkpoint.test.ts)
 
 A compact boundary has `parentUuid:null`, an existing main-chain `logicalParentUuid` and `compactMetadata.trigger` equal to `manual` or `auto`. The current reader refuses a non-current Claude leaf without a native fork. For an archived request, resolve `shapeHash`, verify that `keep` is within the `base` request, then resolve `tail` and recompute `requestDigest` over `params`, shape and the assembled messages. A cut or withheld request cannot prove the effective prefix.
+
+Claude 2.1.352 retains the project-bound transcript, archived request shape and block references in a native loopback integration test. A new `api-request-route` classification uses `provider:"customEndpoint", credential:"key"` for an API-key-configured custom endpoint. It joins the previously observed `customEndpoint/token` and `unrecorded/unrecorded` pairs. The credential field is a categorical label. The four-field row (`type`, `sessionId`, `provider`, `credential`) stays in the native archive; any extra payload or unknown label is rejected. A restored chat resumed with the official CLI against the loopback Messages endpoint, and its next request retained the original Read tool result and reply. The skill and `--resume <uuid>` contract continue to use the receiving profile. [Route fixture](../../test/claude-checkpoint.test.ts)
 
 ## 4. Ambient context and human input
 
@@ -63,4 +65,5 @@ The official 2.1.332 replay exercised native continuation, next-request construc
 | --- | --- | --- |
 | `2.0.9` | Synthetic transcript-only compatibility fixture | Structural checkpoint validation with a smaller provable context |
 | `2.1.332` | Native request archive and grouped streamed blocks | Next-request equality checked in the official CLI with a loopback provider |
+| `2.1.352` | Custom endpoint key classification in request routing; official CLI request archive and resume | Keep the enumerated routing row peripheral and validate its exact shape |
 | Other valid producer versions | Record grammar may evolve within a project | Validate each row. Preserve recognized peripheral metadata and reject ambiguous semantic boundaries |

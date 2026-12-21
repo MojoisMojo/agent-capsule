@@ -58,6 +58,7 @@ export function assertSessionProofUnchanged(proof:SessionSelectionProof):void {
 
 export function assertSessionUnchanged(candidate: DiscoveredSession): void {
   assertSessionProofUnchanged(freezeSessionSelection(candidate));
+  getHarnessAdapter(candidate.harness).assertSourceCurrent?.(candidate.session,candidate.id);
 }
 
 // A listed session or one of its ancestors may be rotated while other
@@ -82,9 +83,9 @@ export function resolveWorkspace(explicit?: string, cwd = process.cwd()): {works
   return { workspace: nearest ?? start, ascended: !!nearest && nearest !== start };
 }
 
-export function* nativeSessionFiles(harness:Harness,env:NodeJS.ProcessEnv,home:string,includeSkipped=false):Iterable<string> {
+export function* nativeSessionFiles(harness:Harness,env:NodeJS.ProcessEnv,home:string,includeSkipped=false,workspace=process.cwd()):Iterable<string> {
   const adapter=getHarnessAdapter(harness);
-  for(const root of harnessHomes(harness,env,home))yield* adapter.files(root,includeSkipped);
+  for(const root of harnessHomes(harness,env,home))yield* adapter.files(root,includeSkipped,{env,userHome:home,workspace});
 }
 
 async function discoverSession(harness:Harness,session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean) {
@@ -110,7 +111,7 @@ export async function discoverSessions(workspace: string, options: DiscoveryOpti
   const result: DiscoveredSession[] = [];
   const harnesses = options.harness ? [options.harness] : registeredHarnesses;
   for (const harness of harnesses) {
-    for (const path of nativeSessionFiles(harness, env, home,!!options.includeSkipped)) {
+    for (const path of nativeSessionFiles(harness, env, home,!!options.includeSkipped,root)) {
       try {
         const candidate = await discoverSession(harness, path, root, related, !!options.includeSkipped);
         if (candidate) result.push(candidate);
@@ -148,7 +149,7 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
   for(const harness of registeredHarnesses){
     if(harness===scope?.excludeHarness || scope?.harness && harness!==scope.harness)continue;
     try {
-      for (const file of nativeSessionFiles(harness, process.env, process.env.HOME ?? homedir(), !!options.includeSkipped)) {
+      for (const file of nativeSessionFiles(harness, process.env, process.env.HOME ?? homedir(), !!options.includeSkipped,scope?.workspace??process.cwd())) {
         progressTick();
         const info = statSync(file, {throwIfNoEntry: false});
         if (info?.isFile()) files.push({harness, file, modified: info.mtimeMs});

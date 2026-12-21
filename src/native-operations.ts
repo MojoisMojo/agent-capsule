@@ -6,6 +6,7 @@ import {existsSync,readdirSync} from 'node:fs';
 import {fork, load, save, saveCollection, type LoadOptions, type SaveOptions} from './image.ts';
 import {assertSessionUnchanged, discoverSessions, recentSessions, resolveWorkspace, type DiscoveredSession} from './session-discovery.ts';
 import {Store,sync} from './store.ts';
+import {assertDistributionRef} from './distribution.ts';
 import {createBundle,unbundle} from './bundle.ts';
 import {transferImage} from './image-transfer.ts';
 import {grab,exportChat} from './chat-pull.ts';
@@ -19,11 +20,12 @@ import {withStoreActivity} from './store-activity.ts';
 import {readDenyTerms} from './share-audit.ts';
 import {defaultSaveRef,restoreDestination} from './cli-paths.ts';
 export type {CaptureDescriptor} from './chat-handoff.ts';
-import {setupCapsule,setupText} from './host-setup.ts';
+import {checkUpdate,setupUpdateNotice,updateText} from './update-notifier.ts';
+import {integrationsCurrent,setupCapsule,setupText} from './host-setup.ts';
 import {companionSetupHint} from './onboarding-hint.ts';
 import {planWorkspace} from './plan.ts';
 import {nativeSSHTransfer} from './ssh.ts';
-import {desktopRestore} from './desktop-restore.ts';
+import {desktopRestore,restoreCollection} from './desktop-restore.ts';
 import {runWorkflowCommand} from '../integrations/workflow.ts';
 import type {Harness} from './types.ts';
 
@@ -72,7 +74,13 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     grab:(root:string,input:string,target:Harness,cwd:string,options:Omit<HostGrabOptions,'registerDsh'>,direct:boolean)=>
       grab(new Store(root),input,target,cwd,{...options,selected:checkedRow(options.selected),...(direct?{registerDsh:bridge.registerDsh}:{})}),
     plan:planWorkspace,
-    setup:()=>setupText(setupCapsule()),
+    update:async()=>updateText(await checkUpdate()),
+    setup:async()=>{
+      const setup=setupCapsule(),text=setupText(setup);
+      if(!integrationsCurrent(setup))return text;
+      const result=await checkUpdate({automatic:true});
+      return result.updateAvailable?text+'\n'+setupUpdateNotice+'\n/cap update — '+updateText(result):text;
+    },
     onboardingHint:()=>companionSetupHint(),
     status:(root:string)=>{
       const store=new Store(root);
@@ -134,6 +142,11 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       return {...saved,ref,count:selected.length};
     }),
     rm:(root:string,name:string)=>new Store(root).removeRef(name),
+    rename:(root:string,from:string,to:string,force=false)=>{
+      assertDistributionRef(from);
+      assertDistributionRef(to);
+      return new Store(root).renameRef(from,to,force);
+    },
     remote:(action:'ls'|'add'|'rm',name?:string,target?:string)=>
       action==='ls'?listRemotes():updateRemote(name!,action==='add'?target:undefined),
     move:(root:string,source:ChatSource|string,settings:CaptureSettings,job:ChatMove)=>
@@ -171,9 +184,17 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       job:{into?:string;here:boolean;isolated:boolean;activate:boolean;direct:boolean;ref?:string})=>withStoreActivity(root,async()=>{
       const store=new Store(root);
       const received=await loadSource(store,selector,{cwd,destination:job.into,ref:job.ref});
-      const image=received?.image??selector;
-      if(!job.isolated)return desktopRestore(store,image,target,cwd,job.into,job.here,
-        {...options,...(job.direct?{registerDsh:bridge.registerDsh}:{})});
+      const image=received?.image??store.resolve(selector);
+      const collection=store.collection(image);
+      const loadOptions={...options,...(job.direct?{registerDsh:bridge.registerDsh}:{})};
+      if(collection){
+        // A single Pi attach stages a switch with rollback. A batch registers
+        // all members in the requested host and leaves the current chat open.
+        const isolated=job.isolated && !(job.activate && options.attach);
+        return restoreCollection(store,image,collection.members.map(member=>({member,target})),
+          {project:cwd,into:job.into,here:job.here,isolated,loadOptions});
+      }
+      if(!job.isolated)return desktopRestore(store,image,target,cwd,job.into,job.here,loadOptions);
       const destination=job.into??restoreDestination(image);
       const activate=job.activate;
       let undo:(()=>void)|undefined,commit:(()=>void)|undefined;

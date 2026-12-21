@@ -97,3 +97,23 @@ test('picker matches normalized words across fields without dangling narrow sepa
     expect(choices[0].label).not.toMatch(/·\s*$/);
   }
 });
+
+test('picker supports @<harness> exact and alias filters without treating h: as harness syntax',async()=>{
+  const {pickerOptions}=await import('../src/cli-selection.ts');
+  const rows=[
+    {session:'s1',workspace:'paper',nativeCwd:'.',completedAtMs:3,harness:'codex' as const,title:'Release draft',firstMessage:'Release draft',id:'1111aaaa'},
+    {session:'s2',workspace:'paper',nativeCwd:'.',completedAtMs:2,harness:'claude' as const,title:'Discuss codex draft',firstMessage:'Discuss codex draft',id:'2222bbbb'},
+    {session:'s3',workspace:'paper',nativeCwd:'.',completedAtMs:1,harness:'antigravity' as const,title:'Plan UI',firstMessage:'Plan UI',id:'3333cccc'},
+  ];
+  const {filter,choices}=pickerOptions(rows,100);
+  expect(filter('@codex',choices[0])).toBe(true);
+  expect(filter('@codex',choices[1])).toBe(false);
+  expect(filter('@claude-code draft',choices[1])).toBe(true);
+  expect(filter('@claude-code draft',choices[0])).toBe(false);
+  expect(filter('@ag',choices[2])).toBe(true);
+  expect(filter('@ag',choices[0])).toBe(false);
+  expect(filter('@co',choices[0])).toBe(true);
+  expect(filter('@co',choices[1])).toBe(false);
+  expect(filter('@codex draft',choices[0])).toBe(true);
+  expect(filter('h:codex',choices[0])).toBe(false);
+});

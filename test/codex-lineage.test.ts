@@ -296,3 +296,26 @@ test('self-capture selects the same-thread leaf and seals only completed frozen 
     expect(capture).toThrow('missing physical ancestor');
   }finally{if(previous===undefined)delete process.env.CODEX_THREAD_ID;else process.env.CODEX_THREAD_ID=previous;}
 });
+
+
+test('legacy damaged reasoning repair retains frozen ordinals and replacement metadata on re-save',()=>{
+  const f=fixture();
+  const damaged={type:'reasoning',summary:[{type:'summary_text',text:'Synthetic historical reasoning'}],
+    encrypted_content:'gAAAA-synthetic-[REDACTED]='};
+  const parentRows=[...rowsFromFile(f.parent)];
+  parentRows[3].payload=damaged;
+  writeFileSync(f.parent,wire(parentRows));
+  f.base.end_byte_offset=Buffer.byteLength(wire(parentRows.slice(0,4)));
+  const checkpoint=(f.childRows[1] as RecordValue).payload as RecordValue;
+  checkpoint.replacement_history=[message('user','Current checkpoint'),damaged,message('assistant','Checkpoint answer')];
+  checkpoint.replacement_history_metadata=[{history_sequence:1},{history_sequence:2},{history_sequence:3}];
+  writeFileSync(f.session,wire(f.childRows));
+  const saved=f.capture(),restored=load(f.store,saved.image,join(f.root,'repaired-lineage'),'codex');
+  const ancestor=[...rowsFromFile(restored.codexDependencies![0].source)];
+  expect(ancestor.map(row=>row.ordinal)).toEqual([0,1,2,3]);
+  expect(ancestor.at(-1)?.payload.type).toBe('warning');
+  const replacement=[...rowsFromFile(restored.session)].find(row=>row.type==='compacted')!.payload;
+  expect(replacement.replacement_history_metadata).toEqual([{history_sequence:1},{history_sequence:3}]);
+  expect(JSON.stringify(replacement)).not.toContain(damaged.encrypted_content);
+  expect(save(f.store,{harness:'codex',session:restored.session,workspace:restored.workspace,workspaceMode:'none'}).image).toHaveLength(64);
+});

@@ -74,13 +74,13 @@ https://github.com/user-attachments/assets/6635ae79-0a4d-490d-9d07-9dd327295ec6
 
 把下面这句话发给 **DeepSeek Harness**、**Codex**、**Claude Code**、**Pi** 或 **Antigravity** 里的任意一个 Agent：
 
-> 请按 `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` 帮我安装并配置 Agent Capsule，装完告诉我哪些客户端已经可用，以及新开对话后第一句该怎么试。
+> 请按 `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` 帮我配置 Agent Capsule。没装就帮我安装。如果已经装过，先检查有没有新版，等我确认后再升级。完成后告诉我哪些客户端可以用，以及新开对话怎么试。
 
 Agent 会根据所在客户端自动走合适路线：先检查当前安装状态，按需执行 `npm` 安装 + `cap setup` + `cap doctor`（DSH Web 若受沙箱限制会发起一次性授权，其他客户端内置无写入权限与 `npmmirror` 兜底），或在 DSH 桌面端引导通过「插件 → 添加插件」安装。
 
 如果你只想先在单个客户端内部直接装上，也可以用各家原生入口：
 
-- **DeepSeek Harness（桌面版 / Web）**：打开「插件 → 添加插件」输入 `agent-capsule`（装好后在聊天框敲 `/cap setup` 即可顺手打通 Codex / Claude Code / Antigravity）。
+- **DeepSeek Harness（桌面版 / Web）**：先用 `npm view agent-capsule@latest version` 查出版本号，在「插件 → 添加插件」输入 `agent-capsule@<版本号>`（装好后敲 `/cap setup` 可接入其他端，日后升级用 `/cap update` 查看精确步骤）。
 - **Pi**：运行 `pi install npm:agent-capsule` 并重启或 `/reload`（在聊天框敲 `/cap setup` 同样可补齐其他端）。
 - **Claude Code**：执行 `/plugin marketplace add agentcapsule/agent-capsule` 与 `/plugin install agent-capsule@agent-capsule`（详见 [Claude 插件说明](integrations/claude/README.md)）。
 - **Antigravity**：安装或加载插件包 [integrations/antigravity](integrations/antigravity/README.md)。
@@ -103,7 +103,7 @@ npm install -g agent-capsule && cap setup && cap doctor
 
 运行 `cap --version`（或 `cap -v`）查看本地 CLI 版本。全局 npm 升级或重新构建已关联的源码目录时，Capsule 会自动刷新[由该安装管理的 Skill](INSTALL.md#refresh-skills-and-plugins)，保留手动修改。运行 `cap setup --skills` 可配置 Codex、Claude Code 和已检测到的 Antigravity。只配 Antigravity 用 `cap setup --antigravity`。新开对话加载更新。
 
-升级 CLI 后，运行 `cap setup` 将已启用的旧版 DSH 和 Pi 插件升级到 CLI 对应版本。同版或更新版本保持原样，已禁用的插件保持禁用。若 DSH Desktop 提示 `locked`，请完全退出后重跑 `cap setup --dsh-desktop`。若从 Git 克隆源码直接试用，在仓库根目录运行 `bun run dev:install`（见 [INSTALL.md](INSTALL.md)）。
+运行 `cap update` 即可一站升级全局 CLI 并同步已启用的插件和 Skill（只查版本用 `cap update --check`）。手动用 npm 升级后，补跑 `cap setup` 即可更新旧插件（已禁用的插件保持不动）。若 DSH Desktop 提示 `locked`，完全退出后重跑 `cap setup --dsh-desktop`。从 Git 源码试用运行 `bun run dev:install`（见 [INSTALL.md](INSTALL.md)）。
 
 ## 使用指南
 

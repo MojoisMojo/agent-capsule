@@ -1,0 +1,67 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Agent Capsule.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues before submitting. This report is public—remove private paths, credentials, and real session data. For security vulnerabilities, use [private vulnerability reporting](https://github.com/agentcapsule/agent-capsule/security/advisories/new).
+  - type: input
+    id: capsule-version
+    attributes:
+      label: Agent Capsule version
+      description: Output of `cap --version`.
+      placeholder: "1.2.3"
+    validations:
+      required: true
+  - type: input
+    id: harness
+    attributes:
+      label: Harness name and version
+      description: List involved harness(es) and versions, including source and target for migrations (or `N/A`).
+      placeholder: "Codex 0.179.0 -> Claude Code 2.1.352, or N/A"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: OS version and architecture.
+      placeholder: "Ubuntu 24.04 x64 / macOS 15 arm64 / Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Minimal synthetic steps and exact commands to reproduce the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the sanitized error message or output.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Sanitized `cap doctor --json` output (optional)
+      description: If helpful, run `cap doctor --json` and redact local paths, usernames, and hostnames before pasting.
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I confirmed this report contains no credentials, real sessions, machine-specific absolute paths, or private project data.
+          required: true

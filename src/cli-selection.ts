@@ -18,6 +18,7 @@ import type {SaveOptions} from './image.ts';
 import {planWorkspace} from './plan.ts';
 import {byteSize} from './cli-progress.ts';
 import {deltaInventory,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
+import {assertDistributionRef} from './distribution.ts';
 
 interface Selection {
   workspace:string;
@@ -59,7 +60,7 @@ export async function selectCliSession(options:Selection) {
     const {choices,filter}=pickerOptions(main,output.columns);
     const choice=await promptChoice(signal=>autocomplete<number>({
       message:'Select a session',output,signal,options:choices,initialValue:first+1,maxItems:8,
-      placeholder:'Number, ID prefix or title',
+      placeholder:'Number, ID, title, or @harness',
       filter,
       validate:value=>typeof value==='number' && !main[value-1]?.skipped?undefined:'Choose a ready session.',
     }));
@@ -73,6 +74,14 @@ export async function selectCliSession(options:Selection) {
   assertSessionUnchanged(selected);
   return selected;
 }
+
+const harnessAliases:Record<Harness,readonly string[]>={
+  pi:['pi'],
+  dsh:['dsh','deepseek-harness'],
+  codex:['codex'],
+  claude:['claude','claude-code'],
+  antigravity:['antigravity','ag'],
+};
 
 export function pickerOptions(rows:DiscoveredSession[],columns:number){
   const prefixes=sessionPrefixes(rows);
@@ -89,10 +98,43 @@ export function pickerOptions(rows:DiscoveredSession[],columns:number){
   });
   function filter(query:string,option:{value:number}){
     const words=normalize(query);
+    if(!words)return true;
     if(/^[1-9]\d*$/.test(words))return Number(words)===option.value;
-    return words.split(/\s+/).every(word=>terms[option.value-1].includes(word));
+    const row=rows[option.value-1];
+    return words.split(/\s+/).filter(Boolean).every(word=>{
+      if(word.startsWith('@')&&word.length>1){
+        const raw=word.slice(1);
+        const exact=harnessId(raw);
+        if(exact)return row.harness===exact;
+        return harnessAliases[row.harness].some(alias=>alias.startsWith(raw))||
+          normalize(harnessCatalog[row.harness].displayName).startsWith(raw);
+      }
+      return terms[option.value-1].includes(word);
+    });
   }
   return {choices,filter};
+}
+
+export async function filterByHarnessPrompt(rows:DiscoveredSession[],view?:Display){
+  const counts=new Map<Harness,number>();
+  for(const row of rows)counts.set(row.harness,(counts.get(row.harness)??0)+1);
+  if(counts.size<2||!view?.rich)return rows;
+  const {select}=await import('@clack/prompts');
+  const chosen=await promptChoice<Harness|'all'>(signal=>select<Harness|'all'>({
+    message:'Filter harness',
+    output:process.stderr,
+    signal,
+    initialValue:'all',
+    options:[
+      {value:'all',label:`All (${rows.length})`},
+      ...[...counts.entries()].map(([value,count])=>({
+        value,
+        label:`${harnessCatalog[value].displayName} (${count})`,
+        hint:value,
+      })),
+    ],
+  }));
+  return chosen==='all'?rows:rows.filter(row=>row.harness===chosen);
 }
 
 export async function chooseReceiver(origin:Harness,interactive:boolean,rich=false){
@@ -136,23 +178,33 @@ export async function selectMany(options:Selection,limit?:number,recent?:number)
       throw new Error('Selected rows do not match the requested project or harness');
     return rows;
   }
-  const main=(await discoverSessions(options.workspace,{harness:options.harness,includeSkipped:true}))
+  let main=(await discoverSessions(options.workspace,{harness:options.harness,includeSkipped:true}))
     .filter(isMainSession).sort((a,b)=>(recent?b.completedAtMs-a.completedAtMs:0) ||
       (b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
-  const ready=main.map((row,i)=>row.skipped?0:i+1).filter(Boolean);
-  if(!ready.length)throw new Error(sessionList(main));
-  let selected=ready.slice(0,recent);
   if(options.prompt){
-    rememberCliRecent(main);
     const output=process.stderr;
     if(!options.view?.rich)throw new Error('-i requires a rich terminal. Use --pick with a number or ID.');
+    if(!options.harness)main=await filterByHarnessPrompt(main,options.view);
+    const ready=main.map((row,i)=>row.skipped?0:i+1).filter(Boolean);
+    if(!ready.length)throw new Error(sessionList(main));
+    rememberCliRecent(main);
     const {autocompleteMultiselect}=await import('@clack/prompts');
     const {choices,filter}=pickerOptions(main,output.columns);
-    selected=await promptChoice<number[]>(signal=>autocompleteMultiselect<number>({
+    const selected=await promptChoice<number[]>(signal=>autocompleteMultiselect<number>({
       message:'Select sessions (Tab or arrows + Space, Enter to continue)',output,signal,options:choices,filter,
-      initialValues:recent?selected:[],required:true,maxItems:8,
+      placeholder:'Title, project, ID, or @harness',
+      initialValues:recent?ready.slice(0,recent):[],required:true,maxItems:8,
     }));
+    return selected.map(index=>{
+      const row=main[index-1];
+      if(!row || row.skipped)throw new Error('Choose a ready session');
+      assertSessionUnchanged(row);
+      return row;
+    });
   }
+  const ready=main.map((row,i)=>row.skipped?0:i+1).filter(Boolean);
+  if(!ready.length)throw new Error(sessionList(main));
+  const selected=ready.slice(0,recent);
   return selected.map(index=>{
     const row=main[index-1];
     if(!row || row.skipped)throw new Error('Choose a ready session');
@@ -198,9 +250,53 @@ export async function customizeCapture(options:SaveOptions, sessions:SaveOptions
       options.include=[...options.include??[],...[...chosen].filter(p=>!filter(p))];
     }
   }
+  if(options.newRef){
+    const {text}=await import('@clack/prompts');
+    const fallback=options.ref??'';
+    const entered=await promptChoice<string>(signal=>text({
+      message:'Image name / tag (Enter for default)',
+      output,
+      signal,
+      placeholder:fallback,
+      defaultValue:fallback,
+      validate:value=>{
+        const trimmed=(value??'').trim();
+        if(!trimmed||trimmed===fallback)return undefined;
+        try{assertDistributionRef(trimmed);return undefined;}
+        catch{return 'Use letters, numbers, ".", "_" or "-" (max 128 chars; not a 64-hex hash or .lock/.tmp)';}
+      },
+    }));
+    const trimmed=entered.trim();
+    if(trimmed&&trimmed!==fallback){
+      options.ref=trimmed;
+      options.newRef=false;
+      for(const item of sessions){item.ref=trimmed;item.newRef=false;}
+    }
+  }
   const plan=planWorkspace({...options,estimateCAS:true,statCache:false});
   return sessions.length+' session(s) · '+byteSize(plan.workspace.selectedBytes)+' workspace · '+
     plan.workspace.excluded.length+' paths omitted · '+plan.redactions+' secrets redacted';
+}
+
+export async function browseSessionsInteractive(rows:DiscoveredSession[],view:Display){
+  const output=process.stderr;
+  if(!view.rich)throw new Error('-i requires a rich terminal.');
+  const filtered=await filterByHarnessPrompt(rows,view);
+  rememberCliRecent(filtered);
+  if(!filtered.some(row=>!row.skipped))return {filtered,selected:[]};
+  const {autocompleteMultiselect}=await import('@clack/prompts');
+  const {choices,filter}=pickerOptions(filtered,output.columns);
+  const selected=await promptChoice<number[]>(signal=>autocompleteMultiselect<number>({
+    message:'Select sessions (Tab or arrows + Space, Enter to continue)',
+    output,
+    signal,
+    options:choices,
+    filter,
+    placeholder:'Title, project, ID, or @harness',
+    required:true,
+    maxItems:8,
+  }));
+  return {filtered,selected:selected.map(index=>({index,row:filtered[index-1]}))};
 }
 
 export async function selectMembers(collection:Collection,selector:string|undefined,view:Display){

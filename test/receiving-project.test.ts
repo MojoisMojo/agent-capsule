@@ -1,7 +1,7 @@
 import {afterEach,expect,test} from 'bun:test';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {desktopRestore} from '../src/desktop-restore.ts';
 import {convertSessionRows} from '../src/convert-stream.ts';
 import {save} from '../src/image.ts';
@@ -26,7 +26,7 @@ function fixture(){
     {role:'assistant',content:'Synthetic review complete.'}],{},'pi',project,'receiving-proof',[]));
   const store=new Store(join(root,'store'));
   const saved=save(store,{harness:'pi',session,workspace:project,workspaceMode:'none',statCache:false});
-  return {root,project,store,image:saved.image};
+  return {root,project,session,store,image:saved.image};
 }
 
 test('native imports reject every other client state tree before publishing a session',async()=>{
@@ -104,4 +104,48 @@ test('a planned destination rejects a new occupant, a rebound alias or a differe
   expect(()=>existing.verify()).toThrow('changed');
   renameSync(parent,parent+'-old');mkdirSync(parent);
   expect(()=>fresh.verify()).toThrow('parent changed');
+});
+
+
+test('Pi native restore publishes to the configured flat session directory and is discoverable',async()=>{
+  const f=fixture(),project=join(f.root,'receiving');mkdirSync(project);
+  const custom=join(project,'session-history');
+  mkdirSync(join(project,'.pi'));
+  writeFileSync(join(project,'.pi','settings.json'),JSON.stringify({sessionDir:'session-history'}));
+  const restored=await desktopRestore(f.store,f.image,'pi',project,undefined,true);
+  expect(dirname(restored.session)).toBe(custom);
+  expect([...nativeSessionFiles('pi',process.env,process.env.HOME!,false,project)]).toEqual([restored.session]);
+  expect(restored.piHome).toBe(process.env.PI_CODING_AGENT_DIR!);
+  expect(save(f.store,{harness:'pi',session:restored.session,workspace:project,workspaceMode:'none'}).image).toHaveLength(64);
+});
+
+test('Pi restore to a new project honors the restored project sessionDir',async()=>{
+  const f=fixture(),target=join(f.root,'new-project');
+  mkdirSync(join(f.project,'.pi'));
+  writeFileSync(join(f.project,'.pi','settings.json'),JSON.stringify({sessionDir:'custom-flat'}));
+  const {image}=save(f.store,{harness:'pi',session:f.session,workspace:f.project,workspaceMode:'full'});
+  const restored=await desktopRestore(f.store,image,'pi',f.project,target,false);
+  expect(existsSync(join(target,'.pi','settings.json'))).toBe(true);
+  expect(dirname(restored.session)).toBe(join(target,'custom-flat'));
+  expect([...nativeSessionFiles('pi',process.env,process.env.HOME!,false,target)]).toEqual([restored.session]);
+});
+
+test('an imported Pi directory cannot redirect writes outside a new project',async()=>{
+  const f=fixture(),target=join(f.root,'new-project'),outside=join(f.root,'outside');
+  mkdirSync(join(f.project,'.pi'));
+  writeFileSync(join(f.project,'.pi','settings.json'),JSON.stringify({sessionDir:'../outside'}));
+  const {image}=save(f.store,{harness:'pi',session:f.session,workspace:f.project,workspaceMode:'full'});
+  await expect(desktopRestore(f.store,image,'pi',f.project,target,false)).rejects.toThrow('sessionDir');
+  expect(existsSync(outside)).toBe(false);
+  expect(existsSync(target)).toBe(false);
+  const override=join(f.root,'chosen');
+  const prior=process.env.PI_CODING_AGENT_SESSION_DIR;
+  process.env.PI_CODING_AGENT_SESSION_DIR=override;
+  try{
+    const restored=await desktopRestore(f.store,image,'pi',f.project,target,false);
+    expect(dirname(restored.session)).toBe(override);
+  }finally{
+    if(prior===undefined)delete process.env.PI_CODING_AGENT_SESSION_DIR;
+    else process.env.PI_CODING_AGENT_SESSION_DIR=prior;
+  }
 });

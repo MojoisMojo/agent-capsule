@@ -8,6 +8,7 @@ import {rowNumbers} from '../src/cli-selection.ts';
 import {commandVerb,saveUsage} from '../src/command-verbs.ts';
 import {resumeCommand,storeDirectory,workspaceReference} from '../src/cli-paths.ts';
 import {resultText} from '../src/cli-result.ts';
+import {displayText} from '../src/cli-ui.ts';
 import type {RegisterDsh} from '../src/desktop-restore.ts';
 import {harnessId,isHarness,requireReceiver,restorableHarnesses,type Harness} from '../src/harnesses/catalog.ts';
 import type {CaptureRecords,load} from '../src/image.ts';
@@ -34,8 +35,8 @@ interface ChatHost {
 }
 
 export const chatCommandDescription='Save, move, share, or load Capsule sessions';
-export const chatPrimaryCommands=['sessions','images','save','load','move','export','import','rm','remote','share','help'] as const;
-export const chatCommands=['sessions','images','save','load','move','export','import','rm','remote','share','push','pull','setup',
+export const chatPrimaryCommands=['sessions','images','image','save','load','move','export','import','rm','remote','share','update','help'] as const;
+export const chatCommands=['sessions','images','image','save','load','move','export','import','rm','remote','share','push','pull','setup','update',
   'plan','fork','distill','inspect','diff','audit-share','store','status','help'];
 
 export function chatHelp(harness:'pi'|'dsh',all=false):string{
@@ -43,7 +44,7 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     'Capsule — save, move, share, or load sessions (zero model tokens).',
     'Core workflow:',
     '  /cap sessions [-a] [--harness <id>] [--grep <text>]',
-    '  /cap images',
+    '  /cap images · /cap image ls|rm|rename <old> <new> [-f]',
     '  /cap save [1|id|1,3|1-5|-n N|-rn N] [-t <name>] [-o <file.capsule>] [-w git|used|skills|none|full] [-I <path>] [-X <path>]',
     '  /cap load <name|file|url> [<harness>] [-d <dir>|--attach .|--here]',
     `  /cap move [1|id] --to <${restorableHarnesses.join('|')}>`,
@@ -51,7 +52,7 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     '  /cap share [filename]',
     '  /cap export <name> [file.capsule] [-f]',
     '  /cap import <file.capsule> [name] [-f]',
-    '  /cap setup',
+    '  /cap setup · /cap update',
     'Transfer & inspect:',
     '  /cap remote add|ls|rm · /cap push <name> <target> · /cap pull <name> <target>',
     '  /cap inspect|diff|distill|audit-share|fork · /cap plan · /cap status · /cap store gc',
@@ -134,7 +135,7 @@ function parse(text:string){
     from:['move','pull','sync'],host:['move'],image:['move'],harness:['sessions','save','move'],workspace:['sessions','save','move','plan'],
     expected:['push','pull','import'],ref:['save','import','move','push','pull','load','distill','fork'],input:['import'],public:['export','save','push','distill'],
     ...Object.fromEntries(['grep','include-internal'].map(key=>[key,['sessions']])),
-    limit:['sessions','save'],recent:['save'],force:['save','export','import'],all:['sessions','help'],
+    limit:['sessions','save'],recent:['save'],force:['save','export','import','image'],all:['sessions','help'],
     ...Object.fromEntries(['estimate-cas','large-file-bytes'].map(key=>[key,['plan']])),
     ...Object.fromEntries(['output','out','base'].map(key=>[key,['save','export','distill']])),
     ...Object.fromEntries(['here','in-place','isolated-state'].map(key=>[key,['load','move']])),
@@ -159,6 +160,10 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   const {action,verb,args,values}=parse(text);
   const {cwd,id,harness,selections,registerDsh}=host;
   const path=(value:string)=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value);
+  if(action==='update'){
+    if(args.length)throw new Error('Usage: /cap update');
+    return hostRequest('update',[]);
+  }
   const root=storeDirectory(values.store?path(values.store):undefined,cwd);
   const settings=workflowSettings(action,values,path);
   const workspace=values.workspace?.[0]?path(values.workspace[0]):undefined;
@@ -198,6 +203,26 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
       return withCompanionHint(result.text);
     }
     case 'images':count(0);return hostRequest('images',[root]);
+    case 'image':{
+      const sub=args[0]??'ls';
+      if(sub==='ls'){
+        count(0,1);
+        if(values.force)throw new Error('--force applies only to /cap image rename');
+        return hostRequest('images',[root]);
+      }
+      if(sub==='rm'){
+        count(2);
+        if(values.force)throw new Error('--force applies only to /cap image rename');
+        const removed=await hostRequest('rm',[root,args[1]]);
+        return 'Removed local image '+removed.removed;
+      }
+      if(sub==='rename'){
+        count(3);
+        const renamed=await hostRequest('rename',[root,args[1],args[2],!!values.force]);
+        return 'Renamed local image '+renamed.from+' -> '+renamed.to+(renamed.overwritten?' (overwrote existing)':'');
+      }
+      throw new Error('Usage: /cap image ls | rm <name> | rename <old> <new> [-f]');
+    }
     case 'status':{
       count(0);
       const names=await hostRequest('status',[root]);
@@ -300,14 +325,18 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
         if(selector===undefined && /EMPTY_SESSION:|Complete a conversation turn before saving/i.test(detail)){
           const workspaceTarget=resolveWorkspace(undefined,cwd).workspace;
           let candidate=await hostRequest('sessions',[{targets:[workspaceTarget]}]);
-          if(!candidate.rows.length)candidate=await hostRequest('sessions',[{targets:[]}]);
+          let scopeNote='this project';
+          if(!candidate.rows.length){
+            candidate=await hostRequest('sessions',[{targets:[]}]);
+            scopeNote='all projects';
+          }
           selections.remember(id,candidate.rows);
           if(!candidate.rows.length)return 'This chat is a new session without completed turns yet, and no earlier sessions were found to save.';
           return [
             'This chat is a new session without completed turns, so nothing was saved.',
-            'Candidate sessions:',
+            `Candidate sessions (${scopeNote}):`,
             candidate.text,
-            'Reply with which session to save and how to pack it — e.g.: /cap save <number> [-t <name>] [-w git|used|skills|none|full]',
+            'Reply with which session to save and how to pack it — e.g.: /cap save <number> [-t <name>] [-w git|used|skills|none|full] (or /cap sessions -n 30 --grep <text> / -a to see more).',
           ].join('\n');
         }
         throw error;
@@ -434,6 +463,10 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   };
   const restored=await hostRequest('open',[storeRoot,selector,cwd,target,{...loadOptions,attach,onConflict},
     {into,here,isolated:recoveryOnly,activate,direct,ref:values.ref}],{activate:show,registerDsh});
+  if(Array.isArray(restored))return restored.map((row,index)=>
+    (index+1)+'/'+restored.length+'  '+displayText(row.member.title)+'\n'+
+    resultText('load',row,{elapsed:row.elapsed,isolated:isolated||legacy,workspaceHandoff:false,
+      into:index===0?into:undefined,attach:index===0?attach:undefined})).join('\n\n');
   if(!recoveryOnly&&activate&&target==='pi'&&!('registration' in restored))await show(restored);
   if(activated!==undefined)return activated;
   return summary({...restored,resume:resumeCommand(restored,restored.image,storeRoot)});

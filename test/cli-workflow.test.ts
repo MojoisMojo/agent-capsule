@@ -988,3 +988,32 @@ test('list counts honor the displayed generation while recent counts select fres
     expect(run('save','-rn','2','-t','both').sessionCount).toBe(2);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
+
+test('cap image ls, rm and rename manage local image refs cleanly',()=>{
+  const f=fixture();
+  try{
+    writeSession(f.state,'rollout-a.jsonl',codexRows({id:'aaaabbbb-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project,user:'First'}),2000);
+    writeSession(f.state,'rollout-b.jsonl',codexRows({id:'bbbbcccc-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project,user:'Second'}),1000);
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    run('sessions');
+    const first=run('save','1','-t','draft-one','-w','none');
+    const second=run('save','2','-t','draft-two','-w','none');
+    expect(run('image','ls').images.map((item:{name:string})=>item.name).sort()).toEqual(['draft-one','draft-two']);
+    expect(invoke(f.env,f.project,'image','ls','--force').status).toBe(1);
+    expect(invoke(f.env,f.project,'image','rm','draft-one','--force').status).toBe(1);
+    expect(invoke(f.env,f.project,'image','rename','draft-one','draft-one').status).toBe(1);
+    expect(invoke(f.env,f.project,'image','rename','missing','shipped').status).toBe(1);
+    expect(invoke(f.env,f.project,'image','rename','draft-one','draft-two').status).toBe(1);
+
+    const renamed=run('image','rename','draft-one','shipped');
+    expect(renamed).toMatchObject({from:'draft-one',to:'shipped',image:first.image,overwritten:false});
+    expect(run('image','ls').images.map((item:{name:string})=>item.name).sort()).toEqual(['draft-two','shipped']);
+
+    const forced=run('image','rename','draft-two','shipped','-f');
+    expect(forced).toMatchObject({from:'draft-two',to:'shipped',image:second.image,overwritten:true});
+    expect(run('image','ls').images.map((item:{name:string})=>item.name)).toEqual(['shipped']);
+
+    expect(run('image','rm','shipped')).toMatchObject({removed:'shipped',image:second.image});
+    expect(run('image','ls').images).toEqual([]);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});

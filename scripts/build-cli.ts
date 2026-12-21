@@ -4,7 +4,7 @@ import refreshSkills from './refresh-skills.cjs';
 
 const root = join(import.meta.dir, '..');
 const lib = join(root, 'lib');
-const entries = ['cli', 'index', 'native-io', 'host-setup'];
+const entries = ['cli', 'index', 'native-io', 'host-setup', 'update-check'];
 const result = await Bun.build({
   root, entrypoints: entries.map(name => join(root, 'src', name + '.ts')), target: 'node', format: 'esm',
   // Resolve shipped dependencies next to the installed package and its licenses.

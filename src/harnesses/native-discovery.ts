@@ -18,6 +18,7 @@ import {codexLineageProjectionRows,resolveCodexLineage} from '../codex-lineage.t
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp } from '../session-io.ts';
 
 import {entries} from './session-files.ts';
+import {assertDshJsonlCurrent} from './dsh/storage.ts';
 import type {DiscoveredSession} from '../session-discovery.ts';
 import type {ReceiverHarness} from './catalog.ts';
 
@@ -294,6 +295,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
             completed = row.data?.reason?.kind === 'completed' ? milliseconds(row.time) : undefined;
           }
         }
+        assertDshJsonlCurrent(session,candidate.id);
       }
       if (harness === 'codex') {
         const local=lineage&&lineage.checkpoint!==null&&lineage.checkpoint===lineage.segments.at(-1)!.scan.checkpoint;

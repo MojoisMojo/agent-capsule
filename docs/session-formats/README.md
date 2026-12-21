@@ -6,11 +6,13 @@ A saved session has at least three readers. The host reads its native history, t
 
 | Harness | Analyzed baseline | Source representation | Logical topology | Historical tools |
 | --- | --- | --- | --- | --- |
-| [DeepSeek Harness](deepseek-harness.md) | 0.2.2-rc.3 · `39163dd` | Released v4 event log | Ordered events with replaceable prompt surface | JSON-string calls, independent trace and result events |
-| [Codex](codex.md) | CLI 0.135.0 · `4daceea` · Desktop 0.166.0-alpha.6 schema | Responses rollout and app events | Linear items with explicit replacement history | Function arguments, raw custom-tool input, patch language |
-| [Pi](pi.md) | 1.5.2 · `90ed3e3` | v3 append-only JSONL | Parent-linked entry tree, selected leaf | In-message tool calls and standalone tool results |
-| [Claude Code](claude-code.md) | 2.1.332 | Project transcript, optional hashed request archive | Parent chain, sidechains, request-prefix references | Messages API tool-use and tool-result blocks |
-| [Antigravity](antigravity.md) | SDK 0.1.24 · agy 1.5.20 | Summary and trajectory databases plus full JSONL mirror | Root trajectory ordered by step index, separate child references | Planner call arrays and typed result steps |
+| [DeepSeek Harness](deepseek-harness.md) | 0.2.2-rc.3 · `39163dd` · 0.3.0-rc.3 audit | Released v4 event log | Ordered events with replaceable prompt surface | JSON-string calls, independent trace and result events |
+| [Codex](codex.md) | CLI 0.135.0 · `4daceea` · Desktop 0.166.0-alpha.6 schema · CLI 0.179.0 audit | Responses rollout and app events | Linear items with explicit replacement history | Function arguments, raw custom-tool input, patch language |
+| [Pi](pi.md) | 1.5.2 · `90ed3e3` · 1.10.0 audit | v3 append-only JSONL | Parent-linked entry tree, selected leaf | In-message tool calls and standalone tool results |
+| [Claude Code](claude-code.md) | 2.1.332 · 2.1.352 audit | Project transcript, optional hashed request archive | Parent chain, sidechains, request-prefix references | Messages API tool-use and tool-result blocks |
+| [Antigravity](antigravity.md) | SDK 0.1.24 · agy 1.5.20 · CLI 1.6.0 / Hub 2.42.0 release listing | Summary and trajectory databases plus full JSONL mirror | Root trajectory ordered by step index, separate child references | Planner call arrays and typed result steps |
+
+The pinned baselines remain the projection and benchmark contract. The 2026-12-18 latest-version checks are recorded independently in [compatibility.json](../../compatibility.json), with scope and evidence on each host page. An isolated Linux profile exercised setup and doctor with all five current CLI binaries, including installation through the DSH Web plugin manager. Desktop plugin activation and live Antigravity model continuation were not exercised in this audit.
 
 ## Compare the five readers
 

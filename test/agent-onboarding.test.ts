@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {companionSetupHint,unconfiguredSkillHosts} from '../src/onboarding-hint.ts';
@@ -103,7 +103,12 @@ test('companionSetupHint reports detected skill hosts without Capsule skills and
 });
 
 test('skill recipes guide agents to list sessions and ask scope in new chats instead of retrying self-capture',()=>{
-  for(const path of ['skills/codex/SKILL.md','skills/claude/SKILL.md','skills/antigravity/SKILL.md']){
+  const popups={
+    'skills/codex/SKILL.md':'request_user_input',
+    'skills/claude/SKILL.md':'AskUserQuestion',
+    'skills/antigravity/SKILL.md':'ask_question',
+  } as const;
+  for(const [path,popup] of Object.entries(popups)){
     const text=read(path);
     expect(text).toContain('CALLER_NO_HISTORY');
     expect(text).toContain('do NOT self-capture this empty chat');
@@ -119,8 +124,34 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
     expect(text).toContain('cap push');
     expect(text).toContain('cap pull');
     expect(text).toContain('cap rm <name>');
+    expect(text).toContain('cap update --check --json');
+    expect(text).toContain('ask the user whether to update');
+    expect(text).toContain('~/.capsule/bin/cap update --yes --expected VERSION && ~/.capsule/bin/cap doctor --json');
+    expect(text).toContain('Update includes setup');
+    expect(text).toContain('syncs integrations to the current CLI version');
+    expect(text).toContain('minimumReleaseAge');
+    expect(text).toContain('~/.capsule/bin/cap setup --json && ~/.capsule/bin/cap doctor --json');
+    expect(text).toContain('更新 cap');
+    expect(text).toContain('agent-capsule@next');
+    expect(text).toContain('cap image rename');
+    expect(text).toContain('--grep');
+    expect(text).toContain('cap save -i');
+    expect(text).toContain('verbatim original title');
+    expect(text).toContain('Never quote internal rule phrases');
+    expect(text).toContain('Desktop');
+    expect(text).toContain(popup);
     expect(text).not.toContain('or has no earlier completed turn');
   }
+  expect(read('integrations/claude/skills/capsule/SKILL.md')).toBe(read('skills/claude/SKILL.md'));
+  expect(read('integrations/antigravity/skills/cap/SKILL.md')).toBe(read('skills/antigravity/SKILL.md'));
+  expect(read('integrations/claude/commands/cap.md')).toContain('AskUserQuestion');
+  const installGuide=read('INSTALL.md');
+  expect(installGuide).toContain('check for updates or upgrade an existing installation');
+  expect(installGuide).toContain('installed `agent-capsule/package.json`');
+  expect(installGuide).toContain('agent-capsule@VERSION');
+  expect(installGuide).toContain('cap setup --json && cap doctor --json');
+  expect(installGuide).toContain('ask whether to update');
+  expect(installGuide).toContain('cap update --check --json');
 });
 
 test('/cap save in an empty chat lists candidate sessions and asks which session and mode to pack',async()=>{
@@ -177,6 +208,10 @@ test('/cap save in an empty chat lists candidate sessions and asks which session
       expect(selections.select('empty-chat','1')?.id).toBe('11111111-2222-4333-8444-555555555555');
       expect(await run('save 1')).toMatch(/Saved image project-\d{4}-\d{4}/);
       expect(await run('save 1 -t picked -w full')).toContain('Saved image picked');
+      const filename='~/picked session.capsule';
+      expect(await run('export picked "../home/picked session.capsule"')).toContain(join(home,'picked session.capsule'));
+      expect(await run('load "'+filename+'" pi --isolated-state -d recovered')).toContain('Restored');
+      expect(readFileSync(join(project,'recovered','workspace','AGENTS.md'),'utf8')).toBe('# Test project\n');
       expect(await run('save 1 --tag deadbeef --ref deadbeef')).toContain('Saved image deadbeef');
       await expect(run('save 1 -t one --ref two')).rejects.toThrow('Conflicting');
       for(const text of ['save demo','save 1 demo'])await expect(run(text)).rejects.toThrow('Use -t <name>');
@@ -190,7 +225,7 @@ test('/cap save in an empty chat lists candidate sessions and asks which session
   }
 });
 
-test('chatCommand handles remote aliases, multi-session -rn save, default export, push and rm',async()=>{
+test('chatCommand saves a multi-session collection, exports, pushes and restores it in DSH and Pi',async()=>{
   const scratch=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'capsule-chat-mainline-')));
   const previous={
     HOME:process.env.HOME,
@@ -226,11 +261,19 @@ test('chatCommand handles remote aliases, multi-session -rn save, default export
     const release=retainHostIO();
     const selections=new ChatSelections();
     try{
-      const run=(text:string)=>chatCommand(text,{
-        harness:'dsh',id:'chat-1',cwd:project,session:'',selections,help:'help',
+      const registrations:string[]=[];
+      let rejectNextPair=false;
+      const run=(text:string,harness:'pi'|'dsh'='dsh')=>chatCommand(text,{
+        harness,id:'chat-1',cwd:project,session:'',selections,help:'help',
         activeTools:async()=>[],
         capture:async()=>{throw new Error('not used');},
-        activate:async()=>({accepted:true,text:''}),
+        activate:async()=>{throw new Error('A collection must not switch the current chat');},
+        registerDsh:harness==='dsh'?async({sessionId,workspace,session})=>{
+          expect(existsSync(session)).toBe(true);
+          if(rejectNextPair && registrations.length===3)throw new Error('registration refused');
+          registrations.push(sessionId);
+          return {sessionId,workspace,status:'registered',profile:'web'};
+        }:undefined,
       });
 
       expect(await run(`remote add localpeer ${JSON.stringify(peer)}`)).toContain('Added remote localpeer');
@@ -242,7 +285,31 @@ test('chatCommand handles remote aliases, multi-session -rn save, default export
       expect(existsSync(join(project,'batch.capsule'))).toBe(true);
       expect(await run('push batch localpeer')).toContain('Pushed batch');
       await expect(run('push batch typo-target')).rejects.toThrow('Unknown target');
-      expect(await run('rm batch')).toBe('Removed local image batch');
+      expect(await run('image ls')).toContain('batch');
+      const direct=await run('load batch');
+      expect(new Set(registrations).size).toBe(2);
+      for(const id of registrations)expect(direct).toContain(id);
+      expect(direct.match(/✓ Ready/g)).toHaveLength(2);
+      expect((await run('load batch --isolated-state -d isolated')).match(/isolated restore/g)).toHaveLength(2);
+      expect(existsSync(join(project,'isolated','members','2','recovery.json'))).toBe(true);
+      expect(registrations).toHaveLength(2);
+      expect(await run('image rename batch renamed-batch')).toBe('Renamed local image batch -> renamed-batch');
+      expect(await run('image rm renamed-batch')).toBe('Removed local image renamed-batch');
+      const pi=await run('load batch.capsule','pi');
+      expect(pi).toContain('1/2');
+      expect(pi).toContain('2/2');
+      const piRoot=join(home,'.pi','agent','sessions');
+      const imported=readdirSync(piRoot,{recursive:true,encoding:'utf8'}).filter(name=>name.endsWith('.jsonl'));
+      expect(imported).toHaveLength(2);
+      const transcripts=imported.map(name=>readFileSync(join(piRoot,name),'utf8')).join('\n');
+      for(const prompt of ['First task','Second task'])expect(transcripts).toContain(prompt);
+      const attached=join(scratch,'attached');
+      mkdirSync(attached);
+      const receipt=await run('load batch.capsule --attach ../attached','pi');
+      expect(receipt.match(/attached to existing project/g)).toHaveLength(1);
+      expect(readFileSync(join(attached,'AGENTS.md'),'utf8')).toBe('# Project\n');
+      rejectNextPair=true;
+      await expect(run('load batch.capsule')).rejects.toThrow('Collection member 2 failed (1 restored): registration refused');
       expect(await run('remote rm localpeer')).toBe('Removed remote localpeer');
     }finally{release();}
   }finally{

@@ -74,13 +74,13 @@ Use macOS or Linux. On Windows, install Capsule and your CLI harnesses inside th
 
 Paste this prompt into **DeepSeek Harness**, **Codex**, **Claude Code**, **Pi**, or **Antigravity**:
 
-> Install and configure Agent Capsule by following `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md`, then tell me which clients are ready and give me a first prompt to try in a new chat.
+> Follow `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` to set up Agent Capsule. If it’s already installed, check for updates and ask me before upgrading. Otherwise, install it. Then tell me which clients are ready and what to try in a new chat.
 
 Your agent picks the right path for its host automatically—inspecting any existing setup first, running the CLI + `cap setup` + `cap doctor` flow (with `EACCES` and `npmmirror` fallbacks, and a one-time approval prompt if DSH Web’s sandbox restricts global writes), or guiding you through DSH Desktop’s Plugins menu.
 
 Prefer installing straight inside one client without running `npm` first?
 
-- **DeepSeek Harness (Desktop / Web)**: **Plugins → Add Plugin** → `agent-capsule` (once enabled, run `/cap setup` in chat if you also want to connect Codex, Claude Code, or Antigravity).
+- **DeepSeek Harness (Desktop / Web)**: Check the latest version with `npm view agent-capsule@latest version`, then enter `agent-capsule@<version>` in **Plugins → Add Plugin** (then run `/cap setup` in chat to wire up other clients, or `/cap update` later for exact upgrade steps).
 - **Pi**: `pi install npm:agent-capsule` (then restart Pi or `/reload`, and run `/cap setup` if you also use other clients).
 - **Claude Code**: `/plugin marketplace add agentcapsule/agent-capsule` then `/plugin install agent-capsule@agent-capsule` ([Claude plugin guide](integrations/claude/README.md)).
 - **Antigravity**: Copy or load the plugin bundle at [integrations/antigravity](integrations/antigravity/README.md).
@@ -103,7 +103,7 @@ npm install -g agent-capsule && cap setup && cap doctor
 
 Run `cap --version` (or `cap -v`) to check the CLI version. Global npm upgrades and linked checkout builds refresh [skills managed by that installation](INSTALL.md#refresh-skills-and-plugins) and preserve manual edits. Run `cap setup --skills` to configure Codex, Claude Code and detected Antigravity installations. Use `cap setup --antigravity` for Antigravity alone. Open a new chat to load updated skills.
 
-After a CLI upgrade, run `cap setup` to update older enabled DSH and Pi plugins to the CLI version. Setup leaves current and newer plugins in place and keeps disabled plugins disabled. If Desktop reports `locked`, quit it fully and rerun `cap setup --dsh-desktop`. To test from a Git clone, run `bun run dev:install` ([INSTALL.md](INSTALL.md)).
+Run `cap update` to upgrade the global CLI and sync enabled plugins and Skills in one step (`cap update --check` only checks). After a manual npm upgrade, run `cap setup` to update older enabled plugins while leaving disabled plugins alone. If Desktop reports `locked`, quit it fully and rerun `cap setup --dsh-desktop`. To test from a Git clone, run `bun run dev:install` ([INSTALL.md](INSTALL.md)).
 
 ## Usage Guide
 

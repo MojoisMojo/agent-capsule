@@ -1,4 +1,6 @@
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {DatabaseSync} from '../src/sqlite.ts';
 import {worktreeRoots} from '../src/worktree-roots.ts';
 import {completeFrames} from '../src/zstd-frames.ts';
 import {captureSessionSpool} from '../src/adapter.ts';
@@ -202,6 +204,60 @@ test('DSH skips foreign compressed histories without aborting the current projec
   }
 });
 
+test('DSH SQLite migration invalidates only the retained log for that session, even after selection', async () => {
+  const f=fixture(),root=join(f.env.DSH_HOME,'sessions'),bucket=join(root,piBucket(f.project));
+  const id='migrated',segments=join(root,'.segments'),database=join(segments,'sessions.sqlite');
+  const file=put(join(bucket,id,'session.v4.jsonl.zstd'),dshRows(f.project,id,50),true);
+  put(join(bucket,'local','session.v4.jsonl'),dshRows(f.project,'local',20));
+  const discover=(includeSkipped=false)=>discoverSessions(f.project,{...f,harness:'dsh',includeSkipped});
+  const selected=selectDiscovered(await discover());
+  expect(selected.session).toBe(file);
+  mkdirSync(segments);
+  const db=new DatabaseSync(database);
+  try {
+    db.exec('PRAGMA journal_mode=WAL; CREATE TABLE sessions(session_id TEXT UNIQUE)');
+    db.prepare('INSERT INTO sessions VALUES (?)').run(id);
+    // The database commit precedes the routing marker. JSONL remains byte-identical.
+    expect((await discover()).map(row=>row.id)).toEqual(['local']);
+    expect(()=>assertSessionUnchanged(selected)).toThrow(/SQLite/);
+    expect((await discover(true)).find(row=>row.id===id)?.skipped).toContain('/cap save');
+    expect(()=>captureSessionSpool('dsh',undefined,file)).toThrow(/SQLite/);
+  } finally { db.close(); }
+  writeFileSync(join(segments,createHash('sha256').update(id).digest('hex')+'.json'),JSON.stringify({id,database}));
+  renameSync(database,database+'.offline');
+  expect((await discover()).map(row=>row.id)).toEqual(['local']);
+  writeFileSync(database,'not a database');
+  expect((await discover(true)).every(row=>row.skipped?.includes('SQLite'))).toBe(true);
+});
+
+test('DSH migration blocks default, remembered, ID and cached explicit saves of the old log',()=>{
+  const f=fixture(),root=join(f.env.DSH_HOME,'sessions'),id='session-retained';
+  const rows=dshRows(f.project,id,50);
+  const file=put(join(root,piBucket(f.project),id,'session.v4.jsonl'),[rows[0],rows[1],
+    {type:'user/message',seq:1,time:2,surfaceOp:'append',data:{id:'prompt',role:'user',source:{kind:'user'},content:[{type:'text',text:'First task'}]}},
+    {...rows[2],seq:2}]);
+  const cli=(...args:string[])=>spawnSync(process.execPath,[join(import.meta.dir,'../lib/cli.js'),...args,'--workspace',f.project,'--json'],{
+    encoding:'utf8',cwd:f.project,env:{...process.env,...f.env,HOME:f.home,CAPSULE_HOME:join(f.root,'home')}});
+  const list=cli('sessions','--harness','dsh');
+  expect(list.status,list.stderr).toBe(0);
+  expect(JSON.parse(list.stdout).sessions[0]).toMatchObject({id,status:'ready'});
+  const save=(...args:string[])=>cli('save',...args,'--harness','dsh','-w','none','-t','before');
+  const first=save('--session',file);
+  expect(first.status,first.stderr).toBe(0);
+  const segments=join(root,'.segments');
+  mkdirSync(segments);
+  writeFileSync(join(segments,createHash('sha256').update(id).digest('hex')+'.json'),
+    JSON.stringify({id,database:join(segments,'sessions.sqlite')}));
+  for(const args of [[],['1'],[id],['--session',file]]){
+    const result=save(...args);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr+result.stdout).toMatch(args[0]==='1'?/no longer available/:/SQLite/);
+  }
+  const after=cli('sessions','--harness','dsh');
+  expect(after.status,after.stderr).toBe(0);
+  expect(JSON.parse(after.stdout).sessions[0]).toMatchObject({id,status:'skipped'});
+});
+
 test('DSH only considers an unambiguous current generation with a matching completed turn', async () => {
   const f = fixture();
   const bucket = join(f.env.DSH_HOME,'sessions',piBucket(f.project));
@@ -357,4 +413,55 @@ test('an unbounded picker snapshot retains older conversations and explains skip
   }finally{
     for(const [key,value] of previous)if(value===undefined)delete process.env[key];else process.env[key]=value;
   }
+});
+
+
+test('Pi discovery resolves the custom sessionDir of each linked worktree',async()=>{
+  const f=fixture(),linked=join(f.root,'linked');
+  for(const args of [['init'],['-c','user.name=Fixture','-c','user.email=fixture@example.org',
+    'commit','--no-gpg-sign','--allow-empty','-m','base'],['worktree','add','--detach',linked]]){
+    const result=spawnSync('git',args,{cwd:f.project,encoding:'utf8'});
+    expect(result.status,result.stderr).toBe(0);
+  }
+  mkdirSync(join(linked,'.pi'));
+  writeFileSync(join(linked,'.pi','settings.json'),JSON.stringify({sessionDir:'custom'}));
+  const path=put(join(linked,'custom','chat.jsonl'),[piHeader(linked,'linked-chat'),piUser('u',null),piAnswer('a','u',10)]);
+  for(const cwd of [linked,f.project]){
+    const rows=await discoverSessions(cwd,{...f,harness:'pi'});
+    expect(rows.map(row=>row.session)).toEqual([path]);
+    expect(rows[0].workspace).toBe(linked);
+  }
+  const run=(...args:string[])=>{
+    const result=spawnSync(process.execPath,[join(import.meta.dir,'../src/cli.ts'),...args,'--json'],{
+      cwd:f.project,env:{...f.env,HOME:f.home,PATH:process.env.PATH},encoding:'utf8',
+    });
+    expect(result.status,result.stderr).toBe(0);
+    return JSON.parse(result.stdout);
+  };
+  expect(run('sessions','pi').sessions).toMatchObject([{workspace:linked,session:path}]);
+  expect(run('save','1','-w','none','-t','linked').source.session).toBe(path);
+  mkdirSync(join(f.project,'.pi'));
+  const alias=join(f.project,'alias');
+  symlinkSync(dirname(path),alias);
+  writeFileSync(join(f.project,'.pi','settings.json'),JSON.stringify({sessionDir:alias}));
+  expect((await discoverSessions(f.project,{...f,harness:'pi'})).map(row=>row.session)).toEqual([path]);
+  const env={...f.env,PI_CODING_AGENT_SESSION_DIR:join(f.root,'override')};
+  expect(await discoverSessions(f.project,{...f,env,harness:'pi'})).toHaveLength(0);
+});
+
+test('Pi custom session directories follow environment and settings precedence and keep historical buckets',async()=>{
+  const f=fixture();
+  const global=join(f.root,'global'),project=join(f.project,'custom'),override=join(f.home,'override');
+  const paths=[global,project,override].map((dir,index)=>put(join(dir,'session.jsonl'),
+    [piHeader(f.project,'custom-'+index),piUser('u',null),piAnswer('a','u',10+index)]));
+  put(join(project,'foreign.jsonl'),[piHeader(f.root,'foreign'),piUser('u',null),piAnswer('a','u',100)]);
+  const standard=put(piPath(f,'standard'),[piHeader(f.project,'standard'),piUser('u',null),piAnswer('a','u',2)]);
+  writeFileSync(join(f.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({sessionDir:global}));
+  const discover=(env:NodeJS.ProcessEnv=f.env)=>discoverSessions(f.project,{...f,env,harness:'pi'});
+  expect((await discover()).map(row=>row.session)).toEqual([paths[0],standard]);
+  mkdirSync(join(f.project,'.pi'));
+  writeFileSync(join(f.project,'.pi','settings.json'),JSON.stringify({sessionDir:'custom'}));
+  expect((await discover()).map(row=>row.session)).toEqual([paths[1],standard]);
+  expect((await discover({...f.env,PI_CODING_AGENT_SESSION_DIR:'~/override'})).map(row=>row.session)).toEqual([paths[2],standard]);
+  expect((await discover({...f.env,PI_CODING_AGENT_SESSION_DIR:dirname(standard)})).map(row=>row.session)).toEqual([standard]);
 });

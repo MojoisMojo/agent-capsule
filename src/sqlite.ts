@@ -25,6 +25,12 @@ export type DatabaseSync = StoreDatabase;
 export const DatabaseSync: new (path: string) => StoreDatabase =
   sqliteBackend === 'node:sqlite' ? native!.DatabaseSync : require('libsql');
 
+// The libsql fallback opens writable handles even when passed readOnly.
+export function openReadOnlyDatabase(path:string):StoreDatabase {
+  if(sqliteBackend!=='node:sqlite')throw new Error('Read-only SQLite is unavailable');
+  return new native!.DatabaseSync(path,{readOnly:true});
+}
+
 // node:sqlite exposes a typed view, while libsql's native reader returns the
 // backing ArrayBuffer. Preserve the boundaries of any sliced typed views.
 export function sqliteBlob(value:unknown):Uint8Array {

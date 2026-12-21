@@ -5,6 +5,9 @@ import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSyn
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parse} from 'yaml';
+import semver from 'semver';
+import compatibility from '../compatibility.json';
+import {harnessCatalog,registeredHarnesses} from '../src/harnesses/catalog.ts';
 
 function workflow(name:string) {
   return parse(readFileSync(join(import.meta.dir, '../.github/workflows', name+'.yml'), 'utf8'));
@@ -15,6 +18,27 @@ const dev={GITHUB_REF:'refs/heads/dev'};
 const inputs=release.on.workflow_dispatch.inputs;
 const versionStep=release.jobs.package.steps.find((step:{id:string})=>step.id==='version');
 const createStep=release.jobs.release.steps.find((step:{id:string})=>step.id==='create');
+
+test('release notes separate the current baseline from historical checks and keep all evidence',()=>{
+  const result=spawnSync(process.execPath,[join(import.meta.dir,'../.github/release-notes.ts')],{
+    encoding:'utf8',env:{...process.env,GITHUB_SERVER_URL:'https://github.com',GITHUB_REPOSITORY:'example/capsule',GITHUB_SHA:sha},
+  });
+  expect(result.status,result.stderr).toBe(0);
+  const [table,details]=result.stdout.split('<details>');
+  const rows=table.split('\n').filter(line=>line.startsWith('| ')).slice(2);
+  expect(rows).toHaveLength(registeredHarnesses.length);
+  for(const id of registeredHarnesses){
+    const {baseline,checks}=compatibility[id];
+    const row=rows.find(line=>line.startsWith('| '+harnessCatalog[id].displayName+' '))!;
+    const [version,other]=[2,5].map(index=>row.split('|')[index].trim());
+    expect(version.split(' ')).toContain(baseline);
+    expect(Object.keys(checks)).toContain(baseline);
+    const expected=Object.keys(checks).filter(v=>v!==baseline);
+    const listed=other==='—'?[]:other.split(', ').map(label=>label.slice(1,-1));
+    expect(listed).toEqual(expected.sort(semver.rcompare));
+    for(const [v,scope] of Object.entries(checks))expect(details).toContain('`'+v+'` — '+scope);
+  }
+});
 
 // Exercise the checked-in shell without contacting GitHub or a registry.
 function run(script:string, env:Record<string,string>={}, stubs='') {
@@ -262,7 +286,9 @@ test('native fingerprint changes only with relevant inputs or a different packag
       const output=join(root,'outputs');
       writeFileSync(output,'');
       const stubs=`
-        function sha256sum() { shasum -a 256 "$@"; }
+        if ! command -v sha256sum >/dev/null; then
+          function sha256sum() { shasum -a 256 "$@"; }
+        fi
         function gh() {
           [[ "$*" == 'api repos/fixture/project/contents/.github/workflows/release-arm64.yml?ref='$VERIFIER_SHA' --jq .sha' ]] && printf '%s\n' "$VERIFIER_BLOB"
         }

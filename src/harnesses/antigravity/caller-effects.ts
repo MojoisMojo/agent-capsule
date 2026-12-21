@@ -3,7 +3,7 @@
 import {shellEffects,type CallerCommandContext,type CallerEffect} from '../../caller-tools.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
 
-const readTools=new Set(['read_file','view_file','grep_search','find_by_name','list_dir']);
+const readTools=new Set(['read_file','view_file','grep_search','find_by_name','list_dir','ask_question']);
 const writeTools=new Set(['write_file','edit_file','write_to_file','replace_file_content','multi_replace_file_content']);
 const sdkFields=new Set(['CommandLine','Cwd','WaitMsBeforeAsync','RunPersistent','RequestedTerminalID']);
 const cliFields=new Set(['CommandLine','toolSummary','WaitMsBeforeAsync','IsDaemon','NotificationTimeoutSeconds']);
