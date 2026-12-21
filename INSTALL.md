@@ -92,7 +92,7 @@ npm install -g agent-capsule --registry=https://registry.npmmirror.com --no-fund
 cap setup --json
 ```
 
-`cap setup --json` configures detected clients and respects disabled extensions.
+`cap setup --json` configures detected clients and respects disabled extensions. Setup offers a CLI update only in an interactive terminal. In scripts and pipelines, use `cap update --check --json` to check explicitly.
 - Writes a self-contained launcher at `~/.capsule/bin/cap` when installing skills.
 - Installs in-chat skills for **Codex** (`~/.codex/skills/{capsule,cap}/SKILL.md`, triggered with `$cap`) and **Claude Code** (`~/.claude/skills/capsule/SKILL.md` and `~/.claude/commands/cap.md`, triggered with `/cap`).
 - Installs `agent-capsule` in **DSH Desktop** through its bundled CLI. Open Desktop once and quit it fully before setup. If the CLI is missing or Desktop is open, use **Plugins → Add Plugin** in Desktop.
@@ -134,7 +134,7 @@ Interactive CLI runs check npm in the background at most once every 24 hours per
 
 Global npm upgrades and linked checkout builds refresh Skills and command aliases managed by that installation (skipping manually edited, deleted, or redirected files; set `CAPSULE_AUTO_REFRESH_SKILLS=0` to disable). Run `cap setup --skills` (or `--antigravity`) if skills need re-syncing, and open a new chat to load updates.
 
-`cap update` automatically syncs enabled DSH and Pi plugins; run `cap setup` separately after a manual npm upgrade. Setup upgrades older enabled plugins, leaves current/newer or disabled plugins alone, and asks you to quit Desktop if its profile is `locked`. Never remove a profile lock by hand.
+`cap update` automatically syncs enabled DSH and Pi plugins. Run `cap setup` separately after a manual npm upgrade. If Pi was open during the upgrade, run `/reload` in Pi or restart it to load the new extension, even when setup reports `already-installed`. Check `pi.restartRequired` in JSON output. Setup upgrades older enabled plugins, leaves current/newer or disabled plugins alone, and asks you to quit Desktop if its profile is `locked`. Never remove a profile lock by hand.
 
 ## Test a local checkout
 

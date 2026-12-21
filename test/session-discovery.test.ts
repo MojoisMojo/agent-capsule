@@ -416,6 +416,39 @@ test('an unbounded picker snapshot retains older conversations and explains skip
 });
 
 
+test('Pi discovery resolves the custom sessionDir of each linked worktree',async()=>{
+  const f=fixture(),linked=join(f.root,'linked');
+  for(const args of [['init'],['-c','user.name=Fixture','-c','user.email=fixture@example.org',
+    'commit','--no-gpg-sign','--allow-empty','-m','base'],['worktree','add','--detach',linked]]){
+    const result=spawnSync('git',args,{cwd:f.project,encoding:'utf8'});
+    expect(result.status,result.stderr).toBe(0);
+  }
+  mkdirSync(join(linked,'.pi'));
+  writeFileSync(join(linked,'.pi','settings.json'),JSON.stringify({sessionDir:'custom'}));
+  const path=put(join(linked,'custom','chat.jsonl'),[piHeader(linked,'linked-chat'),piUser('u',null),piAnswer('a','u',10)]);
+  for(const cwd of [linked,f.project]){
+    const rows=await discoverSessions(cwd,{...f,harness:'pi'});
+    expect(rows.map(row=>row.session)).toEqual([path]);
+    expect(rows[0].workspace).toBe(linked);
+  }
+  const run=(...args:string[])=>{
+    const result=spawnSync(process.execPath,[join(import.meta.dir,'../src/cli.ts'),...args,'--json'],{
+      cwd:f.project,env:{...f.env,HOME:f.home,PATH:process.env.PATH},encoding:'utf8',
+    });
+    expect(result.status,result.stderr).toBe(0);
+    return JSON.parse(result.stdout);
+  };
+  expect(run('sessions','pi').sessions).toMatchObject([{workspace:linked,session:path}]);
+  expect(run('save','1','-w','none','-t','linked').source.session).toBe(path);
+  mkdirSync(join(f.project,'.pi'));
+  const alias=join(f.project,'alias');
+  symlinkSync(dirname(path),alias);
+  writeFileSync(join(f.project,'.pi','settings.json'),JSON.stringify({sessionDir:alias}));
+  expect((await discoverSessions(f.project,{...f,harness:'pi'})).map(row=>row.session)).toEqual([path]);
+  const env={...f.env,PI_CODING_AGENT_SESSION_DIR:join(f.root,'override')};
+  expect(await discoverSessions(f.project,{...f,env,harness:'pi'})).toHaveLength(0);
+});
+
 test('Pi custom session directories follow environment and settings precedence and keep historical buckets',async()=>{
   const f=fixture();
   const global=join(f.root,'global'),project=join(f.project,'custom'),override=join(f.home,'override');

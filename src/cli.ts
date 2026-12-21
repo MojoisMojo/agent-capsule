@@ -191,11 +191,11 @@ try {
     const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,
       dshProfile:values['dsh-desktop']?'desktop':requestedDshProfile});
     await printOutput(values.json?JSON.stringify(setup):setupText(setup,out));
-    if(!values.json && integrationsCurrent(setup)){
+    if(interactive && integrationsCurrent(setup)){
       const result=await checkUpdate({automatic:true});
       if(result.updateAvailable){
         await printOutput(setupUpdateNotice);
-        await offerUpdate(result,!!interactive,false,printOutput);
+        await offerUpdate(result,true,false,printOutput);
       }
     }
     process.exit(0);

@@ -35,7 +35,7 @@ export async function offerUpdate(result:UpdateResult,interactive:boolean,yes:bo
   try{
     const setupArgs=interactive?['setup']:['setup','--json'];
     execFileSync(process.execPath,[join(target,'lib','cli.js'),...setupArgs],{
-      stdio:'inherit',env:{...process.env,CAPSULE_NO_UPDATE_CHECK:'1'},
+      stdio:'inherit',env:{...process.env,CAPSULE_NO_UPDATE_CHECK:'1',CAPSULE_CLI_UPDATED:'1'},
     });
   }catch{
     throw new Error('Installed Capsule '+result.targetVersion+'. Integration setup failed. Rerun cap setup.');

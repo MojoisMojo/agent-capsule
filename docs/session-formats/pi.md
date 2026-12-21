@@ -2,8 +2,8 @@
 
 | Version and provenance | Value |
 | --- | --- |
-| Spec Revision | 1.1.0 |
-| Last Verified Date | 2026-12-18 |
+| Spec Revision | 1.1.1 |
+| Last Verified Date | 2026-12-21 |
 | Analyzed Harness Version | `1.5.2` · `90ed3e3b14b58c48193a467e4d5af035570ce56d` · coding-agent TUI, extension and SDK · JSONL v3 · `1.10.0` (latest audit) |
 | Verification Status | Production Verified |
 | Capsule Adapter Entrypoints | [Discovery](../../src/harnesses/pi/adapter.ts) · [Linear reader](../../src/pi-linear-spool.ts) · [Tree projector](../../src/worker.ts) · [Receiver](../../src/harnesses/pi/project.ts) · [Dialects](../../src/tool-dialects.ts) · [Restore](../../src/desktop-restore.ts) |
@@ -13,6 +13,10 @@
 On macOS and Linux, the native destination is `${PI_CODING_AGENT_DIR:-~/.pi/agent}/sessions/<cwd-key>/<timestamp>_<id>.jsonl`. Capsule removes the first path separator, replaces remaining slash, backslash and colon with hyphens and wraps the result in `--`. Timestamps in filenames replace colons and dots with hyphens. `cwd` in the first record identifies the project. Discovery also resolves linked Git worktrees. An encoded directory alone is insufficient evidence of identity. There is no pagination database or compression requirement for this destination. Capture reads a private snapshot. The extension waits for idle before using the current session manager.
 
 Pi 1.10.0 also supports a flat custom session directory: `--session-dir` takes precedence over `PI_CODING_AGENT_SESSION_DIR`, followed by project `.pi/settings.json` and agent `settings.json` property `sessionDir`. Relative settings paths resolve from the workspace. Capsule discovers JSONL files directly in the configured directory and still considers older bucketed logs; it checks each header's actual cwd. Native restoration publishes into the receiving configured flat directory when present. If the directory was supplied only through Pi's command-line flag, expose it as `PI_CODING_AGENT_SESSION_DIR` to a separate Capsule CLI invocation. Pi's extension uses the running session manager for current-chat capture. The 1.10.0 native extension was loaded and its save, load and continuation executed with a loopback model. Pi 1.8 and later open an explicit session file while resolving the storage directory for subsequent sessions from the configured/default location. [Discovery tests](../../test/session-discovery.test.ts) · [Restore tests](../../test/receiving-project.test.ts)
+
+Discovery resolves `sessionDir` independently for each linked Git worktree and scans a shared directory once. Each session still belongs to the workspace recorded in its header.
+
+When `cap load --into` creates a project, Capsule reads its restored Pi settings before publishing the session. A project-supplied `sessionDir` must resolve inside that project, including through symbolic links. To use an external directory, set `PI_CODING_AGENT_SESSION_DIR` on the receiving machine. Existing projects retain their local configuration during import.
 
 ## 2. Envelope and event stream
 

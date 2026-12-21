@@ -1,8 +1,8 @@
-import {mkdirSync,readFileSync,rmdirSync,rmSync,statSync} from 'node:fs';
+import {mkdirSync,readFileSync,realpathSync,rmdirSync,rmSync,statSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {isAbsolute,join,posix,relative,resolve} from 'node:path';
 import {executable} from '../../host-locations.ts';
-import {alreadyInstalled,disabledRegistration,json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
+import {alreadyInstalled,cliVersion,disabledRegistration,json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
 import type {PluginIntegration} from '../integration-types.ts';
 
 function piPackages(settings:Record<string,any>):unknown[]{
@@ -95,6 +95,14 @@ function registerPi(state:string,development:boolean):Registration{
     if(prior && !prior.enabled)return registration('skipped','Cannot verify which Capsule extensions Pi settings enable. Check pi list.');
     const oldIndex=prior?.index??-1,oldSource=prior?.source;
     const version=prior?.pkg && pluginVersion(prior.pkg.directory);
+    // npm replaces the extension before setup runs. Its on-disk version alone
+    // cannot tell us what an already-open Pi process has loaded.
+    if(prior?.ready && prior.pkg && realpathSync(prior.pkg.directory)===packageRoot){
+      const changed=record.source===oldSource && record.version!==cliVersion;
+      if(changed)writeAtomic(receipt,json({...record,version:cliVersion}));
+      if(changed || process.env.CAPSULE_CLI_UPDATED==='1')
+        return registration('already-installed','Run /reload or restart any open Pi sessions to load the updated extension.',true);
+    }
     if(prior && !development){
       if(version && !needsUpgrade(version))return prior.ready?alreadyInstalled(version):
         registration('skipped','The installed Capsule extension is incomplete. Check pi list.');
@@ -111,7 +119,7 @@ function registerPi(state:string,development:boolean):Registration{
     if(oldIndex===-1)next.push(packageRoot);
     else if(typeof next[oldIndex]==='string')next[oldIndex]=packageRoot;
     else next[oldIndex]={...object(next[oldIndex],path),source:packageRoot};
-    writeAtomic(receipt,json({source:packageRoot,previousSource:oldSource}));
+    writeAtomic(receipt,json({source:packageRoot,previousSource:oldSource,version:cliVersion}));
     try{writeAtomic(path,json({...settings,packages:next}));}
     catch(error){
       if(previous===undefined)rmSync(receipt);else writeAtomic(receipt,previous);

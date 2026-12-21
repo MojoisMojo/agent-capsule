@@ -59,7 +59,9 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
   if(!into&&!attached&&!here&&!worktreeRoots(project).has(canonicalDirectory(image.cwd)??''))
     throw new Error('The capsule belongs to another project. Use --here to bind this directory, or --into an unused directory.');
   const cwd=newProject?resolve(realpathSync(dirname(resolve(into!))),basename(resolve(into!))):realpathSync(clone??attached??project);
-  const piDirectory=host==='pi'?piSessionDirectory(home,process.env,process.env.HOME??homedir(),cwd):undefined;
+  // Keep local settings for existing targets, before an overlay can edit them.
+  let piDirectory=host==='pi' && !newProject
+    ?piSessionDirectory(home,process.env,process.env.HOME??homedir(),cwd,options.sharedWorkspace?.created):undefined;
   const proof=newProject?undefined:captureReceivingProject(cwd,store.root);
   const verifyDestination=()=>{
     if(proof)return assertReceivingProject(proof,store.root);
@@ -91,6 +93,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
         rmSync(source,{recursive:true,force:true});
       }finally{rmSync(staging,{recursive:true,force:true});}
     }
+    if(newProject && host==='pi')piDirectory=piSessionDirectory(home,process.env,process.env.HOME??homedir(),cwd,true);
     if(receiver.desktop.kind==='plugin'){
       progress('register');
       // The plugin can register and immediately continue before the submitter
@@ -156,6 +159,7 @@ export function restoreCollection(store:Store,root:string,targets:{member:Collec
     }
     const {into,here,isolated,loadOptions}=settings;
     const directory=isolated?into??restoreDestination(root):undefined;
+    const created=!!into && !isolated && !loadOptions.attach && !lstatSync(into,{throwIfNoEntry:false});
     const results=[];
     let sharedWorkspace:LoadOptions['sharedWorkspace'];
     for(const {member,target} of targets){
@@ -166,7 +170,7 @@ export function restoreCollection(store:Store,root:string,targets:{member:Collec
           ?load(store,member.image,index?join(directory,'members',String(index+1)):directory,target,options)
           :await desktopRestore(store,member.image,target,sharedWorkspace?.cwd??settings.project,
             index?undefined:into,index?true:here,options);
-        sharedWorkspace={tree:collection.workspace,cwd:restored.workspace};
+        sharedWorkspace={tree:collection.workspace,cwd:restored.workspace,created};
         results.push({...restored,member,elapsed:performance.now()-start,resume:resumeCommand(restored,member.image,store.root)});
       }catch(error){
         throw new Error('Collection member '+(index+1)+' failed ('+index+' restored): '+

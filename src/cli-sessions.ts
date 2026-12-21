@@ -146,8 +146,20 @@ export function sessionsText(rows:DiscoveredSession[], options:SessionListOption
 export function selectedSessionsText(selected:{index:number;row:DiscoveredSession}[],candidates:DiscoveredSession[],view:Display={}):string {
   const t=theme(view.color);
   const lines=sessionRowsTable(selected,candidates,view);
-  const indices=selected.map(item=>item.index).join(',');
-  const next='cap save '+indices+' -t <name>'+(selected.length===1?'  or  cap mv '+indices+' <harness>':'');
-  lines.push('',t.status('→ '+next));
+  // A collection shares one workspace. Keep the row numbers from this terminal's list.
+  const groups=new Map<string,number[]>();
+  for(const {index,row} of selected){
+    const indices=groups.get(row.workspace);
+    if(indices)indices.push(index);
+    else groups.set(row.workspace,[index]);
+  }
+  lines.push('');
+  if(groups.size>1)lines.push('Save each project separately:');
+  for(const indices of groups.values()){
+    const numbers=indices.join(',');
+    const tag=groups.size===1?' -t <name>':'';
+    const move=selected.length===1?'  or  cap mv '+numbers+' <harness>':'';
+    lines.push(t.status('→ cap save '+numbers+tag+move));
+  }
   return lines.join('\n');
 }

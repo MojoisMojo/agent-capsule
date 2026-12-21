@@ -6,7 +6,7 @@ import {dirname,join} from 'node:path';
 import {captureLinearPi} from '../../pi-linear-spool.ts';
 import {bucketSessions,entries} from '../session-files.ts';
 import {piSessionDirectory} from './session-dir.ts';
-import {canonicalDirectory} from '../../worktree-roots.ts';
+import {canonicalDirectory,worktreeRoots} from '../../worktree-roots.ts';
 import {inspectNativeLog} from '../native-discovery.ts';
 import {captureWorkerSpool} from '../worker-spool.ts';
 import {projectPi} from './project.ts';
@@ -19,15 +19,17 @@ export const piAdapter:HarnessAdapter<'pi'>={
   *files(home,_includeSkipped,context){
     const standard=bucketSessions(join(home,'sessions'),'pi');
     if(!context){yield* standard;return;}
-    const custom=piSessionDirectory(home,context.env,context.userHome,context.workspace);
-    if(!custom){yield* standard;return;}
-    const canonical=canonicalDirectory(custom);
-    if(canonical){
-      for(const entry of entries(custom)){
-        if(entry.isFile() && entry.name.endsWith('.jsonl'))yield join(custom,entry.name);
+    const scanned=new Set<string>();
+    for(const workspace of worktreeRoots(context.workspace)){
+      const custom=piSessionDirectory(home,context.env,context.userHome,workspace);
+      const directory=canonicalDirectory(custom);
+      if(!directory || scanned.has(directory))continue;
+      scanned.add(directory);
+      for(const entry of entries(directory)){
+        if(entry.isFile() && entry.name.endsWith('.jsonl'))yield join(directory,entry.name);
       }
     }
-    for(const path of standard)if(!canonical || canonicalDirectory(dirname(path))!==canonical)yield path;
+    for(const path of standard)if(!scanned.size || !scanned.has(canonicalDirectory(dirname(path))??''))yield path;
   },
   discover:(...args)=>inspectNativeLog('pi',...args),
   parse({session,directory,leafId,runtime}){

@@ -144,7 +144,7 @@ test('plan honors workspace scope and explicit inclusions before estimating stor
   const partial=planWorkspace({workspace,workspaceMode:'skeleton',include:['keep.txt'],estimateCAS:true,store});
   expect(partial.workspace.files.map(f=>f.path)).toEqual(['.agents/skills/sample/SKILL.md','AGENTS.md','keep.txt']);
   expect(partial.estimatedAdditionalCAS.bytes).toBeGreaterThan(0);
-  expect(()=>planWorkspace({workspace,workspaceMode:'none',include:['other.txt']})).toThrow('skeleton');
+  expect(()=>planWorkspace({workspace,workspaceMode:'none',include:['other.txt']})).toThrow('--include requires workspace files');
   expect(existsSync(store)).toBe(false);
 });
 

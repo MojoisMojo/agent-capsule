@@ -286,7 +286,9 @@ test('native fingerprint changes only with relevant inputs or a different packag
       const output=join(root,'outputs');
       writeFileSync(output,'');
       const stubs=`
-        function sha256sum() { shasum -a 256 "$@"; }
+        if ! command -v sha256sum >/dev/null; then
+          function sha256sum() { shasum -a 256 "$@"; }
+        fi
         function gh() {
           [[ "$*" == 'api repos/fixture/project/contents/.github/workflows/release-arm64.yml?ref='$VERIFIER_SHA' --jq .sha' ]] && printf '%s\n' "$VERIFIER_BLOB"
         }

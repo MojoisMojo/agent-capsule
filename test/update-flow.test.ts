@@ -148,6 +148,40 @@ test('confirmation covers the exact release and setup runs only after npm instal
   expect(JSON.parse(readFileSync(f.setupLog,'utf8'))).toEqual(['setup','--json']);
 });
 
+test('updating in place reminds an already linked Pi to reload',()=>{
+  const f=fixture(),pi=join(f.home,'.pi','agent');
+  copyFileSync(join(repo,'lib','pi.js'),join(f.lib,'pi.js'));
+  mkdirSync(join(pi,'sessions'),{recursive:true});
+  expect(f.run(['setup','--pi','--json']).status).toBe(0);
+  const updated=f.run(['update','--yes'],{KEEP_CLI:'1'});
+  expect(updated.status,updated.stderr).toBe(0);
+  const receipt=JSON.parse(updated.stdout.trim().split('\n').at(-1)!);
+  expect(receipt.pi).toMatchObject({status:'already-installed',restartRequired:true});
+  expect(receipt.pi.reason).toContain('/reload');
+  const again=f.run(['setup','--pi','--json']);
+  expect(JSON.parse(again.stdout).pi).toEqual({status:'already-installed',restartRequired:false});
+});
+
+test('Pi setup records an in-place version change once and leaves disabled extensions alone',()=>{
+  const f=fixture(),pi=join(f.home,'.pi','agent'),receipt=join(pi,'.capsule-extension.json');
+  copyFileSync(join(repo,'lib','pi.js'),join(f.lib,'pi.js'));
+  const setup=()=>f.run(['setup','--pi']);
+  expect(setup().status).toBe(0);
+  const record=JSON.parse(readFileSync(receipt,'utf8'));
+  expect(record.version).toBe(version);
+  for(const previous of [undefined,'0.0.1']){
+    writeFileSync(receipt,JSON.stringify({...record,version:previous}));
+    expect(setup().stdout).toContain('/reload');
+    expect(setup().stdout).not.toContain('/reload');
+  }
+  writeFileSync(join(pi,'settings.json'),JSON.stringify({packages:[{source:f.pkg,extensions:[]}]}));
+  writeFileSync(receipt,JSON.stringify({...record,version:'0.0.1'}));
+  const disabled=setup();
+  expect(disabled.stdout).toContain('disabled');
+  expect(disabled.stdout).not.toContain('/reload');
+  expect(JSON.parse(readFileSync(receipt,'utf8')).version).toBe('0.0.1');
+});
+
 test('automatic setup respects a disabled Web plugin and a locked Desktop profile',()=>{
   const f=fixture();
   const dsh=join(f.home,'.dsh'),desktop=join(dsh,'profiles','desktop'),web=join(dsh,'profiles','web');
@@ -203,14 +237,14 @@ test('a disabled Pi extension coexists with current skills but an unreadable fil
   const disabled=JSON.stringify({packages:[item]});
   writeFileSync(settings,disabled);
   expect(f.run(['setup','--json']).status).toBe(0);
-  const current=f.run(['setup']);
+  const current=f.run(['setup'],{FAKE_TTY:'1'},'n\n');
   expect(current.status,current.stderr).toBe(0);
   expect(current.stdout).toContain('disabled in Pi settings');
   expect(current.stdout).toContain('999.0.0');
   expect(current.stdout).not.toContain('after resolving');
   expect(readFileSync(settings,'utf8')).toBe(disabled);
   writeFileSync(settings,JSON.stringify({packages:[{...item,extensions:[false]}]}));
-  const invalid=f.run(['setup']);
+  const invalid=f.run(['setup'],{FAKE_TTY:'1'},'n\n');
   expect(invalid.stdout).toContain('Cannot verify');
   expect(invalid.stdout).not.toContain('999.0.0');
 });
@@ -233,9 +267,12 @@ test('setup offers an update only after selected integrations are current and re
   expect(existsSync(f.requests)).toBe(false);
   const piped=f.run(setup);
   expect(piped.status,piped.stderr).toBe(0);
-  expect(piped.stdout).toContain('It does not upgrade the CLI');
-  expect(piped.stdout).toContain('agent-capsule@999.0.0');
-  expect(f.run(setup,{FAKE_TTY:'1'},'\n').stderr).toContain('[y/N]');
+  expect(existsSync(f.requests)).toBe(false);
+  expect(piped.stdout).not.toContain('agent-capsule@999.0.0');
+  const prompted=f.run(setup,{FAKE_TTY:'1'},'\n');
+  expect(prompted.stdout).toContain('It does not upgrade the CLI');
+  expect(prompted.stdout).toContain('999.0.0 available');
+  expect(prompted.stderr).toContain('[y/N]');
   expect(existsSync(f.installs)).toBe(false);
   const accepted=f.run(setup,{FAKE_TTY:'1'},'y\n');
   expect(accepted.status,accepted.stderr).toBe(0);
