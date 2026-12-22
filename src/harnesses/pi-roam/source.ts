@@ -1,0 +1,119 @@
+import {createHash} from 'node:crypto';
+import {lstatSync,realpathSync} from 'node:fs';
+import {basename,dirname,isAbsolute,join} from 'node:path';
+import {inside} from '../../paths.ts';
+import {SessionChangedError,stamp} from '../../session-io.ts';
+import {entries} from '../session-files.ts';
+import {serverTables,snapshot,workerTables} from './chord.ts';
+import {activeTranscript,check,decode,id} from './durable.ts';
+import {readWorker} from './worker.ts';
+
+const serverPath=(instance:string)=>join(instance,'server','store.sqlite');
+const sessionPattern=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/;
+
+export function* instances(home:string){
+  if(lstatSync(serverPath(home),{throwIfNoEntry:false})){
+    yield realpathSync(home);
+    return;
+  }
+  for(const item of entries(home)){
+    if(!item.isDirectory())continue;
+    const instance=join(home,item.name);
+    if(lstatSync(serverPath(instance),{throwIfNoEntry:false}))yield realpathSync(instance);
+  }
+}
+
+export function locator(path:string){
+  const worker=dirname(path),sessionId=basename(worker),instance=dirname(dirname(worker));
+  check(sessionPattern.test(sessionId) && join(instance,'workers',sessionId,'store.sqlite')===path,'invalid worker locator');
+  return {instance,sessionId};
+}
+
+function selection(instance:string,sessionId:string,key:unknown){
+  check(typeof key==='string' && /^[1-9]\d*$/.test(key) && id(Number(key)),'invalid main conversation');
+  return sessionId+'@'+encodeURIComponent(basename(instance))+':'+key;
+}
+
+export function listMain(instance:string){
+  return snapshot(serverPath(instance),serverTables,({db})=>{
+    const result=[];
+    const rows=db.prepare('SELECT session,main,lastMessageAt FROM "pi.sessions.store:pi.sessions.agents"');
+    for(const row of rows.iterate()){
+      if(typeof row.session!=='string' || !sessionPattern.test(row.session))continue;
+      result.push({session:join(instance,'workers',row.session,'store.sqlite'),
+        id:selection(instance,row.session,row.main),modified:Number(row.lastMessageAt)});
+    }
+    return result;
+  });
+}
+
+function location(json:unknown){
+  check(typeof json==='string','invalid location');
+  if(json==='null')return null;
+  const {machine,folder}=decode(json);
+  check(typeof machine==='string' && machine && typeof folder==='string' && folder && !folder.includes('\0'),'invalid location');
+  return {machine,folder};
+}
+
+function agent(path:string){
+  const {instance,sessionId}=locator(path);
+  return snapshot(serverPath(instance),serverTables,({db,identity})=>{
+    const rows=db.prepare(`SELECT agentThing,session,incarnation,seq,main,location,machine,busy,pending,active,run,wakeAt,
+      lastMessageAt,answeredAt,"$v","location$v","run$v" FROM "pi.sessions.store:pi.sessions.agents" WHERE session=? LIMIT 2`).all(sessionId);
+    check(rows.length===1,'unknown or ambiguous session');
+    const a=rows[0],key=selection(instance,sessionId,a.main);
+    check(a.$v===1 && a['location$v']===1 && a['run$v']===1 && typeof a.agentThing==='string','unsupported agent row');
+    const c=db.prepare(`SELECT location,run,archived,subagent,lastActivityAt,"$v","location$v","run$v"
+      FROM "pi.sessions.store:pi.sessions.conversations" WHERE agentThing=? AND conversation=?`).get(a.agentThing,String(a.main));
+    check(c && c.$v===1 && c['location$v']===1 && c['run$v']===1 && c.archived===0 && c.subagent===0,'invalid main conversation');
+    check(a.busy===0 && a.pending===0 && a.active===0 && a.wakeAt===0 && decode(a.run).kind==='idle' &&
+      decode(c.run).kind==='idle','session is busy or has pending work');
+
+    const setting=db.prepare(`SELECT session,location,machine,name,"$v","location$v"
+      FROM "pi.sessions.store:pi.sessions.settings" WHERE agentThing=? AND conversation=?`).get(a.agentThing,String(a.main));
+    let desired=location(a.location);
+    check(a.machine===(desired?.machine??''),'inconsistent agent location');
+    if(setting){
+      check(setting.session===sessionId && setting.name==='' && setting.$v===1 && setting['location$v']===1,'invalid main settings');
+      const choice=decode(setting.location);
+      check(choice.kind==='set' || choice.kind==='unset','unknown location choice');
+      const own=choice.kind==='set'?location(JSON.stringify(choice.value)):null;
+      check(setting.machine===(own?.machine??''),'inconsistent conversation location');
+      desired=own??desired;
+    }
+    const actual=location(c.location);
+    check(actual?.machine===desired?.machine && actual?.folder===desired?.folder,'location report is stale');
+    const machine=actual && db.prepare(`SELECT kind,archivedAt,"$v" FROM "pi.things.store:pi.things.things"
+      WHERE thing=?`).get(actual.machine);
+    check(!machine || machine.$v===1,'unsupported machine record');
+    const local=machine?.kind==='pi.environments.this-device' && machine.archivedAt===0;
+    const proof=JSON.stringify([identity,a,c,setting,machine]);
+    return {key,main:Number(a.main),actual,local,proof,modified:Number(a.lastMessageAt)};
+  });
+}
+
+function physicalWorkspace(path:string,source:ReturnType<typeof agent>){
+  const folder=source.actual?.folder;
+  if(!source.local || !folder || !isAbsolute(folder) || folder===dirname(folder))return;
+  const {instance}=locator(path);
+  if(inside(folder,instance) || inside(instance,folder))return;
+  try{
+    if(realpathSync(folder)===folder && lstatSync(folder).isDirectory())return folder;
+  }catch{/* The workspace can be unavailable while its history is intact. */}
+}
+
+export function readMain(path:string,full:boolean){
+  const before=agent(path);
+  const workspace=physicalWorkspace(path,before);
+  const generation=()=>JSON.stringify([stamp(path),lstatSync(path+'-wal',{throwIfNoEntry:false})?stamp(path+'-wal'):null]);
+  const initial=generation();
+  const worker=snapshot(path,workerTables,source=>({
+    identity:source.identity,entries:full?readWorker(source,before.main):undefined,
+  }));
+  const after=agent(path);
+  if(before.proof!==after.proof || workspace!==physicalWorkspace(path,after) || initial!==generation())throw new SessionChangedError();
+  const revision=createHash('sha256').update(JSON.stringify([path,before.proof,worker.identity,workspace,initial])).digest('hex');
+  return {id:before.key,revision,workspace,modified:before.modified,
+    machine:before.actual?.machine,folder:before.actual?.folder,
+    transcript:worker.entries && activeTranscript(worker.entries)};
+}
