@@ -590,6 +590,7 @@ function forkActive(store: Store, imageOrRef: string, ref?: string) {
 
 export interface LoadOptions {
   t3Provider?:T3Provider;
+  t3ImportProject?:string;
   /** Later members use the workspace already checked out by this collection. */
   sharedWorkspace?:{cwd:string;tree:string;created?:boolean};
   /** A live host must not reopen the source session under its existing ID. */

@@ -1,3 +1,4 @@
+import {receiveT3} from './harnesses/t3code/receiver.ts';
 import {t3Provider} from './harnesses/t3code/target.ts';
 import {harnessHome} from './harnesses/catalog.ts';
 import {piSessionDirectory} from './harnesses/pi/session-dir.ts';
@@ -46,9 +47,19 @@ export interface DshDirectRequest {
 }
 export type RegisterDsh = (request:DshDirectRequest)=>Promise<DshReceipt>;
 
+type DesktopOptions=LoadOptions & {registerDsh?:RegisterDsh;dshProfile?:DshProfile;waitForDshReceipt?:boolean;liveHandoff?:boolean};
+
 export async function desktopRestore(store:Store,selector:string,harness:Harness|undefined,project:string,
-  into:string|undefined,here:boolean,options:LoadOptions & {registerDsh?:RegisterDsh;dshProfile?:DshProfile;waitForDshReceipt?:boolean}={}) {
+  into:string|undefined,here:boolean,options:DesktopOptions={}) {
   const id=store.resolve(selector),image=store.image(id),requested=harness??image.harness;
+  if(!into&&!options.attach&&!here&&!worktreeRoots(project).has(canonicalDirectory(image.cwd)??''))
+    throw new Error('The capsule belongs to another project. Use --here to bind this directory, or --into an unused directory.');
+  const publish=()=>publishNative(store,id,selector,requested,project,into,options);
+  return requested==='t3code'?receiveT3(store,id,options.attach??into??project,options,publish):publish();
+}
+
+async function publishNative(store:Store,id:string,selector:string,requested:Harness,project:string,into:string|undefined,options:DesktopOptions){
+  const image=store.image(id);
   const host=requested==='t3code'?t3Provider(image.harness,options.t3Provider):requested;
   const receiver=getReceiver(host);
   const home=harnessHome(host);
@@ -58,8 +69,6 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
   const clone=existing?.isDirectory() && image.gitState ? into : undefined;
   if(existing && !clone)throw new Error('Destination already exists');
   const newProject=!!into && !attached && !clone;
-  if(!into&&!attached&&!here&&!worktreeRoots(project).has(canonicalDirectory(image.cwd)??''))
-    throw new Error('The capsule belongs to another project. Use --here to bind this directory, or --into an unused directory.');
   const cwd=newProject?resolve(realpathSync(dirname(resolve(into!))),basename(resolve(into!))):realpathSync(clone??attached??project);
   // Keep local settings for existing targets, before an overlay can edit them.
   let piDirectory=host==='pi' && !newProject

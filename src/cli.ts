@@ -6,6 +6,7 @@ import {integrationsCurrent,setupCapsule,setupText} from './host-setup.ts';
 import {dshProfile} from './dsh-inbox.ts';
 import {selectCaller} from './caller-selection.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
+import {validProjectId} from './harnesses/t3code/claim.ts';
 import {desktopRestore,restoreCollection} from './desktop-restore.ts';
 import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
 import { join, resolve } from 'node:path';
@@ -170,10 +171,13 @@ try {
       throw new CliUsageError('Select a saved image or a session to capture');
   }
   const provider=optional('t3-provider');
-  if(provider!==undefined){
+  if(provider!==undefined&&provider!=='claude'&&provider!=='codex')throw new CliUsageError('Choose --t3-provider claude or codex');
+  const t3ImportProject=optional('t3-import-project');
+  if(provider!==undefined||t3ImportProject!==undefined){
     if(!['load','move'].includes(command)||optional('to')!=='t3code'||values.host||command==='move'&&values.from)
-      throw new CliUsageError('--t3-provider requires a local --to t3code');
-    if(provider!=='claude'&&provider!=='codex')throw new CliUsageError('Choose --t3-provider claude or codex');
+      throw new CliUsageError('T3 options require a local --to t3code');
+    if(t3ImportProject!==undefined&&(!validProjectId(t3ImportProject)||values['isolated-state']))
+      throw new CliUsageError('--t3-import-project requires a project ID and a live receiving profile');
   }
   const requestedDshProfile = optional('dsh-profile') === undefined ? undefined : dshProfile(optional('dsh-profile'));
   if (requestedDshProfile !== undefined) {
@@ -305,7 +309,7 @@ try {
   const conflict=optional('on-conflict') as ConflictAction|undefined;
   if(conflict&&!['fail','backup','skip-workspace'].includes(conflict))throw new CliUsageError('Invalid attach conflict action');
   if((conflict||values.attach)&&(!['load','clone'].includes(command)||!values.attach))throw new CliUsageError('Overlay options require load or clone --attach');
-  const loadOptions = {t3Provider:provider as 'claude'|'codex'|undefined,attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
+  const loadOptions:Parameters<typeof desktopRestore>[6] = {t3ImportProject,t3Provider:provider,attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
     ...(requestedDshProfile?{dshProfile:requestedDshProfile}:{}),
     ...(optional('target-tools')?{availableTargetTools:optional('target-tools')!.split(',').map(name=>name.trim())}:{})};
   if(command==='rebuild') {
@@ -688,11 +692,15 @@ try {
       // Git archives can target a clean clone. Validate it against the
       // admitted image before creating the desktop restore directory.
       const clone=into && !values['isolated-state'] && !values.attach && existsSync(join(into,'.git'));
-      const received=await loadSource(store,input,{cwd:process.cwd(),destination:clone?undefined:into,ref:optional('ref'),expected,from:optional('from')});
+      // A prior native T3 publication can already own --into. Consult the
+      // delivery receipt after admission, before creating another session.
+      const retryT3=requestedTarget==='t3code'&&!values['isolated-state'];
+      const received=await loadSource(store,input,{cwd:process.cwd(),destination:clone||retryT3?undefined:into,ref:optional('ref'),expected,from:optional('from')});
       const root=received?.image??store.resolve(input);
       const collection=store.collection(root);
       if(collection){
         if(workspaceHandoff)throw new CliUsageError('Antigravity workspace handoff requires a single image');
+        if(t3ImportProject)throw new CliUsageError('--t3-import-project requires a single image. Review collection imports in T3 Code.');
         const members=values.pick?await prompt(()=>selectMembers(collection,memberSelector,err)):collection.members;
         const targets=[];
         for(const member of members){

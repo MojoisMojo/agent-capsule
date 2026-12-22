@@ -117,6 +117,7 @@ const captureOptions: Row[] = [
   ['-y, --yes', 'Skip the interactive capture confirmation'],
 ];
 const restoreOptions: Row[] = [
+  ['--t3-import-project <id>', 'Authorize project-wide T3 Code import after a matching single-session scan. Without this flag, only scan.'],
   ['--t3-provider <name>', 'Use claude or codex for local --to t3code. Claude sources default to Claude, all others to Codex.'],
   ['--target <harness>', 'Alias for --to'],
   ['--dsh-profile <profile>', 'Choose desktop or web for --to dsh. By default, use the active profile, Desktop when both listen, or the shared queue when neither listens.'],

@@ -44,7 +44,11 @@ interface Context extends Display {
 
 function sessionStatus(receipt:Receipt){
   const {status,codexIndex,registration}=receipt;
-  if(receipt.t3code)return receipt.t3code.status==='project-imported'?'✓ T3 Code project import reported':'! T3 Code · native session only';
+  if(receipt.t3code){
+    if(receipt.t3code.status==='project-imported')return '✓ T3 Code project import reported';
+    if(receipt.t3code.status==='unconfirmed')return '! T3 Code · project import unconfirmed';
+    return '! T3 Code · native session only';
+  }
   if(registration?.status==='failed')return '✗ Registration failed';
   if(status==='queued'||registration?.status==='queued')return '… Queued for plugin registration';
   if(codexIndex?.status==='unavailable')return '! Imported · Codex indexing unavailable';
