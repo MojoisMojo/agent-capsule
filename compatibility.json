@@ -39,7 +39,7 @@
   "t3code": {
     "baseline": "0.1.17",
     "checks": {
-      "0.1.17": "Server source fd21d9c and synthetic SQLite WAL fixtures. Read-only V2 projection, text transfer and verified single-provider native bridge. No T3 receiver."
+      "0.1.17": "Server source fd21d9c and synthetic SQLite WAL fixtures. Read-only V2 projection, text transfer and verified single-provider native bridge. T3 receives through Claude Code or Codex native sessions. Mock WebSocket tests cover authorized project import, scope checks, retries and offline instructions. T3 chat reuses Claude /cap or Codex $cap skills without a UI plugin. Live T3 resume unverified."
     }
   },
   "antigravity": {
