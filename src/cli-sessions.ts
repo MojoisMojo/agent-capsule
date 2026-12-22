@@ -127,7 +127,12 @@ function sessionRowsTable(entries:{index:number;row:DiscoveredSession}[],candida
 }
 
 export function sessionsText(rows:DiscoveredSession[], options:SessionListOptions, view:Display={}):string {
-  if(!rows.length)return options.all?'No recent main sessions found across workspaces.':'No recent main sessions found in this workspace.';
+  if(!rows.length){
+    if(!options.scanLimited)return options.all?'No recent main sessions found across workspaces.':'No recent main sessions found in this workspace.';
+    const count=options.candidates?.length;
+    const scope=count?`the ${count} sessions checked`:'the sessions checked';
+    return wrap(`No matches among ${scope}. Scan limit reached. Older sessions may be missing. Narrow the search with --workspace or --harness.`,view.columns??Infinity).join('\n');
+  }
   const t=theme(view.color);
   const entries=rows.map((row,index)=>({index:index+1,row}));
   const lines=sessionRowsTable(entries,options.candidates??rows,view);

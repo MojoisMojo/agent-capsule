@@ -59,6 +59,24 @@ test('session columns align across scripts, and narrowing never clips a selector
   }
 });
 
+test('empty session searches report a bounded scan without claiming the entire history was searched',()=>{
+  const candidates=Array.from({length:500},(_,index)=>({
+    session:'example',nativeCwd:'.',workspace:'.',completedAtMs:0,harness:'codex' as const,id:String(index),
+  }));
+  for(const all of [false,true]){
+    const options={all,candidates,total:0,truncated:true,scanLimited:true};
+    const result=sessionsText([],options);
+    expect(result).toContain('500 sessions checked');
+    expect(result).toContain('Older sessions may be missing');
+    expect(result).toContain('--harness');
+    const narrow=sessionsText([],options,{columns:40});
+    fits(narrow,40);
+    expect(narrow.replace(/\s+/g,' ')).toBe(result);
+    const complete=sessionsText([],{all,total:0,truncated:false,scanLimited:false});
+    expect(complete).toBe(all?'No recent main sessions found across workspaces.':'No recent main sessions found in this workspace.');
+  }
+});
+
 test('image sizes are right aligned and share binary units with progress',()=>{
   const rows=['中文','sample'].map((name,i)=>({name,image:'abc123',updatedAtMs:Date.now(),size:i?2048:32}));
   const text=imagesText(rows);
