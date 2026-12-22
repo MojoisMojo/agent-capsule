@@ -430,3 +430,22 @@ test('an older SSH peer cannot trigger a fallback capture without project prefli
     expect(f.native(f.peer,'pi')).toHaveLength(0);
   }finally{f.close();}
 });
+
+test('T3 SSH delivers once to the peer provider and refuses forwarded project authorization',()=>{
+  const f=fixture();
+  try{
+    const push=(loadOptions={})=>f.invoke(f.local,{action:'push',store:f.local.store,endpoint:f.endpoint,selector:f.image,
+      options:{native:true,target:'t3code',into:f.peer.project,loadOptions}});
+    expect(push({t3ImportProject:'demo'}).code).not.toBe(0);
+    expect(f.native(f.peer,'codex')).toHaveLength(0);
+    const first=push();
+    expect(first.code,first.stderr).toBe(0);
+    const receipt=first.result.restored;
+    expect(receipt).toMatchObject({requestedHarness:'t3code',harness:'codex',t3code:{provider:'codex',status:'manual'}});
+    expect(receipt.home).toBe(f.peer.env.CODEX_HOME);
+    const retry=push();
+    expect(retry.code,retry.stderr).toBe(0);
+    expect(retry.result.restored).toMatchObject({sessionId:receipt.sessionId,reused:true,t3code:receipt.t3code});
+    expect(f.native(f.peer,'codex')).toEqual([receipt.session]);
+  }finally{f.close();}
+},15000);

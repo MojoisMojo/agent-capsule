@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {existsSync,mkdirSync,readFileSync,readdirSync,statSync,writeFileSync} from 'node:fs';
 import {join,sep} from 'node:path';
+import {resultText} from '../src/cli-result.ts';
 import {save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {rowsFromFile} from '../src/session-io.ts';
@@ -40,6 +41,9 @@ for(const [source,provider] of [['pi','codex'],['dsh','claude'],['claude','claud
         await f.cli('load',f.image,'--to','t3code',...options);
       expect(r).toMatchObject({workspace:f.cwd,harness:provider,requestedHarness:'t3code',t3code:{provider,status:'manual'}});
       expect(r.t3code.instructions).toContain('import local');
+      const summary=resultText('load',r,{elapsed:1,isolated:false,workspaceHandoff:false});
+      expect(summary).toContain('T3 Code · native session only');
+      expect(summary).toContain(r.t3code.instructions);
       expect(r.resumeArgv).toContain(r.sessionId);
       expect(r.session.startsWith(join(f.root,'.'+provider))).toBe(true);
       expect(JSON.parse(readFileSync(join(r.directory,'recovery.json'),'utf8')).t3code).toEqual(r.t3code);
@@ -174,6 +178,7 @@ test('T3 does not authorize an unrelated, mixed, ambiguous, truncated or stale p
       (c:object)=>({candidates:[{...c,sources:['claudeAgent','codex']}]}),
       (c:object)=>({candidates:[{...c,sources:['pi']}]}),
       (c:object)=>({candidates:[{...c,lastActiveAt:null}]}),
+      (c:object)=>({candidates:[{...c,lastActiveAt:new Date(0).toISOString()}]}),
       (c:object)=>({candidates:[{...c,projectId:'different'}]}),
       (c:object)=>({candidates:[{...c,alreadyImported:false,projectId:undefined}]}),
       (c:object)=>({candidates:[c,c]}),
@@ -267,6 +272,26 @@ test('T3 repeated live handoff reuses the same session after creating a project'
     expect(first.restored.t3code.status).toBe('project-imported');
     expect(again.restored).toMatchObject({reused:true,sessionId:first.restored.sessionId,workspaceScope:'unchanged'});
     expect(mock.calls.map(c=>c.tag)).toEqual(['agentSessions.scan','agentSessions.import']);
+    expect(nativeLogs(f.root,'codex')).toHaveLength(1);
+  }finally{mock.stop();f.close();}
+},10000);
+
+test('T3 archive retry authorizes the existing native publication and preserves local edits',async()=>{
+  const f=fixture(),mock=server(f);
+  try{
+    const archive=join(f.root,'transfer.capsule'),into=join(f.root,'new-project');
+    await f.cli('export',f.image,'-o',archive);
+    mock.controls.scan=c=>({candidates:[{...c,path:into}]});
+    const args=['load',archive,'--to','t3code','--into',into];
+    const first=await f.cli(...args);
+    expect(first.restored.t3code.status).toBe('manual');
+    const local=join(into,'local.txt');
+    writeFileSync(local,'preserve this edit');
+    const second=await f.cli(...args,...authorized);
+    expect(second.restored.t3code.status).toBe('project-imported');
+    expect(second.restored.sessionId).toBe(first.restored.sessionId);
+    expect(readFileSync(local,'utf8')).toBe('preserve this edit');
+    expect(mock.calls.map(c=>c.tag)).toEqual(['agentSessions.scan','agentSessions.scan','agentSessions.import']);
     expect(nativeLogs(f.root,'codex')).toHaveLength(1);
   }finally{mock.stop();f.close();}
 },10000);
