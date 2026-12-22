@@ -10,6 +10,8 @@ import {save} from '../src/image.ts';
 import {validateDistributionGraph} from '../src/distribution.ts';
 import {rowsFromFile} from '../src/session-io.ts';
 import {nativeSurface} from './regression-corpus/native-surface.ts';
+import {drain,inbox} from '../integrations/pi-roam/inbox.ts';
+import {roamTarget} from '../src/harnesses/pi-roam/target.ts';
 
 const cli=join(import.meta.dir,'../src/cli.ts');
 function setup(){
@@ -67,7 +69,6 @@ test('Roam CLI captures a local main, exports and restores a text-only archive t
   expect(archive).toContain('kept summary');
   expect(run('export','draft','-o',join(root,'copy.capsule')).image).toBe(saved.image);
   expect(invoke('save','--harness','pi-roam','--session',worker.path,'-c','full').stderr).toContain('only -c text');
-  expect(invoke('load','draft','--to','pi-roam','--isolated-state').stderr).toContain('CAPSULE_RECEIVER_UNVERIFIED');
   worker.close();server.close();other.close();
   renameSync(join(root,'home','.local'),join(root,'unmounted'));
   for(const host of restorableHarnesses){
@@ -89,6 +90,53 @@ test('Roam CLI captures a local main, exports and restores a text-only archive t
     expect(readFileSync(join(restored.workspace,'read.txt'),'utf8')).toBe('selected file');
   }
 },30000);
+
+test('load queues text once, then returns the allocated Roam session on retry without touching either store',async()=>{
+  const {project,run,env,instance,server,worker}=setup();
+  const snapshot=()=>[server,worker].map(store=>store.db.prepare('SELECT last_seq,next_id FROM chord_meta').get());
+  const before=snapshot();
+  run('save','sample@default:10','-t','handoff');
+  const load=()=>run('load','handoff','--to','pi-roam','--here');
+  const first=load();
+  expect(first.registration).toMatchObject({status:'queued',instance,workspace:project});
+  expect(first.resume).toContain('Queued for Pi Roam');
+  expect(load().registration.key).toBe(first.registration.key);
+  expect(existsSync(first.registrationReceipt)).toBe(false);
+  let creates=0,commits=0;
+  await drain(inbox(env.CAPSULE_HOME,instance),{
+    async create(){creates++;return 'allocated';},
+    async commit(id,job){
+      commits++;
+      expect(id).toBe('allocated');
+      expect(job.lines[0]).toMatchObject({summary:true,role:'user'});
+      expect(JSON.stringify(job)).not.toMatch(/excluded-|toolCall|toolResult|approval|providerCache/);
+      expect(job.lines).toEqual([...rowsFromFile(first.session)]);
+    },
+  });
+  const again=load();
+  expect(again.registration).toMatchObject({status:'registered',sessionId:'allocated',key:first.registration.key});
+  expect(again.sessionId).toBe('allocated');
+  expect(again.resume).toContain('This device');
+  expect(JSON.parse(readFileSync(first.registrationReceipt,'utf8'))).toEqual(again.registration);
+  expect([creates,commits]).toEqual([1,1]);
+  expect(snapshot()).toEqual(before);
+},15000);
+
+test('target selection isolates named Pis and rejects ambiguous or unsafe choices',()=>{
+  const {home,pis,instance,env}=setup();
+  expect(roamTarget(pis,env)).toMatchObject({instance,config:join(home,'.config','pi','server','default')});
+  const custom=join(home,'custom');
+  expect(roamTarget(custom,env)).toMatchObject({instance:custom,config:custom});
+  expect(roamTarget(pis,{...env,CAPSULE_PI_ROAM_INSTANCE:'other'}).instance).toBe(join(pis,'other'));
+  expect(()=>roamTarget(pis,{...env,CAPSULE_PI_ROAM_INSTANCE:'../other'})).toThrow();
+  const alternate=join(home,'pis');
+  for(const name of ['one','two']){
+    mkdirSync(join(alternate,name,'server'),{recursive:true});
+    writeFileSync(join(alternate,name,'server','store.sqlite'),'');
+  }
+  expect(()=>roamTarget(alternate,env)).toThrow('Multiple');
+  expect(existsSync(custom)).toBe(false);
+});
 
 test('remote namesakes cannot capture local files, skills, Git or implicit includes',()=>{
   const {project,run,invoke,store,addSession,root}=setup();
@@ -135,9 +183,9 @@ test('documented input, admission and selected turns exclude injected non-text d
   expect(store.readRef('bad')).toBeNull();
 });
 
-test('doctor reports a read-only source and a stale numeric selection fails without publishing',()=>{
+test('doctor reports a Roam receiver and a stale numeric selection fails without publishing',()=>{
   const {run,invoke,store,worker}=setup();
-  expect(run('doctor').harnesses.find((row:{name:string})=>row.name==='pi-roam')).toMatchObject({installed:true,canReceive:false});
+  expect(run('doctor').harnesses.find((row:{name:string})=>row.name==='pi-roam')).toMatchObject({installed:true,canReceive:true});
   run('sessions','pi-roam');
   worker.db.exec('UPDATE chord_meta SET last_seq=last_seq+1');
   expect(invoke('save','1','-t','stale').status).not.toBe(0);

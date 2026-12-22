@@ -26,7 +26,7 @@ export interface ReceiverLocation {
 export interface NativeReceiver {
   project(input:ProjectionInput):Iterable<RecordValue>;
   sessionPath(location:ReceiverLocation):string;
-  desktop:{kind:'plugin'}|{kind:'file';path(location:ReceiverLocation & {timestamp:string}):string};
+  desktop:{kind:'plugin'}|{kind:'pi-roam'}|{kind:'file';path(location:ReceiverLocation & {timestamp:string}):string};
   newId():string;
   useId(source:string):string;
 }

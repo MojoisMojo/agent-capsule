@@ -674,7 +674,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const crossHarness = harness !== image.harness;
   progress(crossHarness?'convert':'write');
   const hiddenRows=new Set(crossHarness ? image.view.hiddenUserRows : []);
-  const summaries=new Set(crossHarness ? image.view.summaryRows : []);
+  const summaries=new Set(crossHarness || harness==='pi-roam' ? image.view.summaryRows : []);
   function* storedMessages(){
     for(const [index,id] of image.view.messages.entries()){
       const message=store.json<RecordValue>(id);
@@ -760,7 +760,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const sourceId = getHarnessAdapter(image.harness).sourceId(nativeHeader,sourceHead);
   const requestedId = desktop?.sessionId ?? (options.freshSession ? receiver.newId() : attached ? randomUUID() : image.branch ?? sourceId);
   const sessionId = receiver.useId(requestedId);
-  const state = !crossHarness ? undefined : image.harness==='claude' ? claudeTodoState(messages(),nativeRows) : foldMigrationState(nativeRows,image.harness,image.leafId);
+  const state = !crossHarness || harness==='pi-roam' ? undefined : image.harness==='claude' ? claudeTodoState(messages(),nativeRows) : foldMigrationState(nativeRows,image.harness,image.leafId);
   const handoff: ToolHandoff | undefined = crossHarness ? {
     version:1,sourceHarness:image.harness,targetHarness:harness,workspace:cwd,
     rewriteBuiltins:options.rewriteBuiltins!==false,availableTargetTools:targetBuiltinTools(harness,options.availableTargetTools),
@@ -776,7 +776,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const sourceCustomTools = Array.isArray(provenance?.custom) ? provenance.custom.map(String) : undefined;
   if (crossHarness && !provenance) changes.push('Source tool dialect inferred from the pinned harness and each historical argument schema.');
   const restoredRows = function* (): Generator<RecordValue> {
-    if (harness !== image.harness) {
+    if (harness !== image.harness || harness==='pi-roam') {
       yield* convertSessionRows(head, messages(), model, harness, cwd, sessionId, changes,
         {...options,desktopImportTime:desktop?.timestamp,codexImportedContextOnly,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
           sourceToolProvenance:typeof provenance?.provenance==='string'?provenance.provenance:undefined,
@@ -884,7 +884,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     progress(crossHarness?'convert':'write');
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
-    const receiverContext=(platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness);
+    const receiverContext=harness!=='pi-roam' && (platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness);
     const contextualRows=receiverContext&&(codexGeneratedCheckpoint||harness==='codex'&&codexReceiverCheckpoint)
       ?insertCodexReceiverContext(restoredRows(),appendPlatformNotice([],platform.notice,harness,id,state?.todos),codexReceiverCheckpoint)
       :receiverContext?appendPlatformNotice(restoredRows(),platform.notice,harness,id,state?.todos):restoredRows();

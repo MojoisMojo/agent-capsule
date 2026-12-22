@@ -7,6 +7,7 @@ import {shellWord} from '../src/cli-paths.ts';
 import {nativeSessionFiles} from '../src/session-discovery.ts';
 import {projectKey} from '../src/harnesses/layout.ts';
 import {DatabaseSync} from '../src/sqlite.ts';
+import {drain,inbox} from '../integrations/pi-roam/inbox.ts';
 
 const shell=Bun.which('sh')!,python=Bun.which('python3')!;
 const shellHeader='#!'+shell,pythonHeader='#!'+python;
@@ -170,6 +171,24 @@ test('a native SSH publication lock excludes a second process until the existing
     db.close();db=undefined;
     const resumed=f.invoke(f.local,spec);expect(resumed.code,resumed.stderr).toBe(0);expect(resumed.result.restored.reused).toBe(true);expect(f.native(f.peer,'pi')).toHaveLength(1);
   }finally{db?.close();f.close();}
+},30000);
+
+test('native SSH refreshes a queued Roam import from the same instance without a second session',async()=>{
+  const f=fixture();
+  try{
+    const into=join(f.root,'roam-project');
+    const send=()=>f.invoke(f.local,{action:'push',store:f.local.store,endpoint:f.endpoint,selector:f.image,options:{native:true,target:'pi-roam',into}});
+    const first=send();
+    expect(first.code,first.stderr).toBe(0);
+    const queued=first.result.restored;
+    expect(queued.status).toBe('queued');
+    expect(queued.sshResume).toBeUndefined();
+    expect(send().result.restored.registration.key).toBe(queued.registration.key);
+    const queue=inbox(f.peer.env.CAPSULE_HOME,queued.registration.instance);
+    await drain(queue,{create:async()=>'allocated',commit:async()=>{}});
+    expect(send().result.restored).toMatchObject({sessionId:'allocated',reused:true,status:'ready'});
+    expect(readdirSync(queue.pending)).toEqual([]);
+  }finally{f.close();}
 },30000);
 
 test('native SSH queues DSH once and adopts a profile-bound registered receipt without a duplicate job',()=>{

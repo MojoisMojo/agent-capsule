@@ -13,6 +13,10 @@ import {writeAntigravityFixture} from './antigravity-fixture.ts';
 
 for(const target of restorableHarnesses){
   test('Antigravity historical calls respect '+target+' tool roster, binding and original output',()=>{
+    if(target==='pi-roam'){
+      expect(getHarnessAdapter(target).dialect.defaults).toEqual([]);
+      return;
+    }
     const paths=relocateBuiltinPaths('antigravity','view_file',{AbsolutePath:'/source/README.md'},'/receiver',
       {sourceCwd:'/source',pathMappings:[['/source','/receiver']]});
     expect(paths.args.AbsolutePath).toBe('/receiver/README.md');

@@ -4,6 +4,8 @@ import {progress} from './progress.ts';
 import {remoteTransport} from './ssh-remote.ts';
 import {capsuleHome,resumeCommand,shellWord,storePath} from './cli-paths.ts';
 import {desktopRestore} from './desktop-restore.ts';
+import {roamTarget} from './harnesses/pi-roam/target.ts';
+import {acknowledgement,existingTicket,inbox,type Receipt as RoamReceipt} from '../integrations/pi-roam/inbox.ts';
 import {executable,hostLocation} from './host-locations.ts';
 import {inside} from './paths.ts';
 import {withStoreActivity} from './store-activity.ts';
@@ -51,7 +53,7 @@ export interface TransferResult {
     requestedHarness?:'t3code';t3code?:T3Receipt;native?:true;status?:'ready'|'prepared'|'queued'|'pending';home?:string;requestedProject?:string;projectCreated?:boolean;
     workspaceScope?:'history-only'|'workspace'|'unchanged';workspaceMode?:string;reused?:boolean;
     launcher?:{available:boolean;binary?:string;app?:string;message?:string};
-    registration?:DshReceipt;registrationReceipt?:string;codexIndex?:CodexIndexReceipt;sshResume?:string};
+    registration?:DshReceipt|RoamReceipt;registrationReceipt?:string;codexIndex?:CodexIndexReceipt;sshResume?:string};
 }
 
 function pathField(value: unknown): string {
@@ -118,7 +120,7 @@ function nativeProject(store:Store,options:SSHOptions){
 }
 
 type NativeRecovery=Pick<Awaited<ReturnType<typeof desktopRestore>>,'image'|'directory'|'harness'|'workspace'|'session'|'sessionId'|'resources'> & {
-  requestedHarness?:'t3code';t3code?:T3Receipt;codexTitle?:string;codexHome?:string;claudeHome?:string;piHome?:string;registration?:DshReceipt;registrationReceipt?:string;codexIndex?:CodexIndexReceipt;
+  requestedHarness?:'t3code';t3code?:T3Receipt;codexTitle?:string;codexHome?:string;claudeHome?:string;piHome?:string;registration?:DshReceipt|RoamReceipt;registrationReceipt?:string;codexIndex?:CodexIndexReceipt;
 };
 type NativeDestination=ReturnType<typeof nativeProject>;
 interface NativeSSHRecord {
@@ -130,7 +132,7 @@ interface NativeSSHRecord {
 function nativeResult(store:Store,image:string,options:SSHOptions,destination:NativeDestination,recovery:NativeRecovery,reused=false,workspaceMode?:string):NonNullable<TransferResult['restored']> {
   const host=recovery.harness;
   const registration='registration' in recovery?recovery.registration:undefined;
-  if(registration?.status==='failed')throw new Error('Receiving DSH registration failed: '+(registration.error??'unknown error'));
+  if(registration?.status==='failed')throw new Error('Receiving '+(host==='pi-roam'?'Pi Roam':'DSH')+' registration failed: '+(registration.error??'unknown error'));
   if(host==='dsh'&&!['registered','queued'].includes(registration?.status??''))throw new Error('Receiving DSH has not confirmed its registration state');
   const codexIndex='codexIndex' in recovery?recovery.codexIndex as CodexIndexReceipt|undefined:undefined;
   const location=hostLocation(host),available=!!(location.binary||location.app);
@@ -138,21 +140,25 @@ function nativeResult(store:Store,image:string,options:SSHOptions,destination:Na
   const launcher=location.binary?{binary:resolve(location.binary),...(node?{node:resolve(node)}:{})}:undefined;
   const status=registration?.status==='queued'?'queued':host==='codex'&&codexIndex?.status!=='indexed'?'pending':registration?.status==='registered'||available?'ready':'prepared';
   return {image,harness:recovery.harness,...(recovery.t3code?{requestedHarness:recovery.requestedHarness,t3code:recovery.t3code}:{}),workspace:recovery.workspace,session:recovery.session,sessionId:recovery.sessionId,resources:recovery.resources,
-    resume:resumeCommand({...recovery,...(host==='pi'?{piHome:harnessHome(host)}:{})},image,store.root,launcher),recovery:join(recovery.directory,'recovery.json'),native:true,status,home:physical(harnessHome(host)),
+    resume:resumeCommand({...recovery,...(host==='pi'?{piHome:harnessHome(host)}:{})},image,store.root,launcher),recovery:join(recovery.directory,'recovery.json'),native:true,status,home:nativeHome(host),
     requestedProject:options.into,projectCreated:!reused&&!destination.existing,workspaceScope:reused?'unchanged':destination.existing?'history-only':'workspace',workspaceMode:workspaceMode??store.image(image).workspaceMode??'full',reused,
     launcher:{available,binary:launcher?.binary,app:location.app,...(!available?{message:host==='dsh'?'Open the receiving DeepSeek Harness interface and its Capsule plugin to continue.':harnessCatalog[host].displayName+' launcher was not found on the receiving host. The conversation is prepared; install the client to continue.'}:{})},
     ...(registration?{registration}:{}),...('registrationReceipt' in recovery?{registrationReceipt:recovery.registrationReceipt}:{}),...(codexIndex?{codexIndex}:{})};
 }
 
+function nativeHome(host:Harness){return host==='pi-roam'?roamTarget().instance:physical(harnessHome(host));}
 function writeNativeRecord(file:string,record:NativeSSHRecord){writeAtomic(file,JSON.stringify(record,null,2)+'\n');chmodSync(file,0o600);}
 function assertNativeRecovery(record:NativeSSHRecord,recovery:NativeRecovery){
   if(recovery.image!==record.image||recovery.harness!==record.host||recovery.workspace!==record.project||typeof recovery.session!=='string'||typeof recovery.sessionId!=='string')throw new Error('Native SSH recovery does not match its image and destination');
   const registration='registration' in recovery?recovery.registration:undefined;
-  if(record.host==='dsh'&&registration&&((record.profile!=='any'&&(registration.profile??'desktop')!==record.profile)||registration.sessionId!==recovery.sessionId||registration.workspace!==record.project))throw new Error('Native SSH recovery does not match its receiving DSH profile');
+  if(record.host==='dsh'&&registration&&('key' in registration||(record.profile!=='any'&&(registration.profile??'desktop')!==record.profile)||registration.sessionId!==recovery.sessionId||registration.workspace!==record.project))throw new Error('Native SSH recovery does not match its receiving DSH profile');
+  if(record.host==='pi-roam'&&(!registration||!('key' in registration)||registration.instance!==record.home||
+    registration.workspace!==record.project||(registration.sessionId??registration.key)!==recovery.sessionId))
+    throw new Error('Native SSH recovery does not match its Pi Roam instance');
 }
 function nativeRecoveryPublished(record:NativeSSHRecord,recovery:NativeRecovery):boolean {
   assertNativeRecovery(record,recovery);
-  if(record.host==='dsh')return 'registration' in recovery&&!!recovery.registration&&['registered','queued'].includes(recovery.registration.status);
+  if(record.host==='dsh'||record.host==='pi-roam')return !!recovery.registration&&['registered','queued'].includes(recovery.registration.status);
   return inside(record.home,physical(recovery.session))&&lstatSync(recovery.session,{throwIfNoEntry:false})?.isFile()===true;
 }
 function interruptedNativeRecovery(record:NativeSSHRecord):NativeRecovery|undefined {
@@ -176,13 +182,21 @@ async function refreshNativeRecovery(record:NativeSSHRecord,store:Store):Promise
     if(record.projectProof.project!==record.project)throw new Error('Native SSH project identity does not match its destination');
     assertReceivingProject(record.projectProof,store.root);
   }
-  if(record.host==='dsh'){
+  if(record.host==='pi-roam'){
+    const old=recovery.registration as RoamReceipt;
+    const job=existingTicket(inbox(capsuleHome(),record.home),old.key,record.project);
+    const registration=await acknowledgement(job,0);
+    if(job.receipt!==recovery.registrationReceipt||old.sessionId && old.sessionId!==registration.sessionId)
+      throw new Error('Pi Roam registration changed');
+    recovery={...recovery,registration,sessionId:registration.sessionId??job.key};
+  }else if(record.host==='dsh'){
     const file='registrationReceipt' in recovery?recovery.registrationReceipt:undefined;
     if(typeof file==='string'){
       if(!inside(record.home,physical(file)))throw new Error('Native SSH registration receipt escaped its receiving profile');
-      const previous=recovery.registration?.profile;
+      const prior=recovery.registration as DshReceipt|undefined;
+      const previous=prior?.profile;
       const registration=await importReceipt(join(dirname(dirname(file)),'pending',recovery.sessionId),recovery.sessionId,record.project,
-        {wait:false,destination:recovery.registration?.shared?'any':previous});
+        {wait:false,destination:prior?.shared?'any':previous});
       if(registration.status==='failed'||previous!==undefined&&previous!=='any'&&registration.profile!==previous)throw new Error('Receiving DSH registration needs review before retrying');
       recovery={...recovery,...(registration.session?{session:registration.session}:{}),registration};
     }
@@ -199,7 +213,7 @@ async function restoreNative(store:Store,image:string,options:SSHOptions,destina
   if(options.receiverDshProfile&&host!=='dsh')throw new Error('A receiving DSH profile requires native DSH migration');
   // Retrying an automatic delivery must find the same job even if a listener
   // started or stopped after the first attempt.
-  const home=physical(harnessHome(host)),profile=host==='dsh'?options.receiverDshProfile??'any':undefined;
+  const home=nativeHome(host),profile=host==='dsh'?options.receiverDshProfile??'any':undefined;
   // A live retry after creating the project captures history only. Bind it
   // to the same conversation generation even though its workspace graph changed.
   // Saved-image transfers retain their original digest-based ledger keys.
@@ -239,7 +253,7 @@ async function restoreNative(store:Store,image:string,options:SSHOptions,destina
     try{
       recovery=await desktopRestore(store,image,requested,destination.existing?destination.project:dirname(destination.project),destination.existing?undefined:destination.project,true,
         {...options.loadOptions,...(destination.existing?{attach:destination.project,onConflict:options.loadOptions?.onConflict??'skip-workspace'}:{}),dshProfile:options.receiverDshProfile,waitForDshReceipt:false});
-    }catch(error){record.phase=host==='dsh'?'needs-review':'failed';record.error=String(error);writeNativeRecord(file,record);throw error;}
+    }catch(error){record.phase=host==='dsh'||host==='pi-roam'?'needs-review':'failed';record.error=String(error);writeNativeRecord(file,record);throw error;}
     assertNativeRecovery(record,recovery);const result=nativeResult(store,image,options,destination,recovery);
     record.projectProof??=captureReceivingProject(destination.project,store.root);
     record.recovery=recovery;record.phase='complete';writeNativeRecord(file,record);return result;
@@ -477,7 +491,7 @@ async function transferSSH(request:SSHRequest, store: Store, uri: string, option
     if(options.native){
       if(result.restored?.native!==true||!['ready','prepared','queued','pending'].includes(result.restored.status??''))
         throw new Error('The SSH receiver returned only an isolated restore. Update Capsule on the receiving host before requesting native migration.');
-      if(direction!=='pull'&&result.restored.resume&&result.restored.harness!=='dsh')
+      if(direction!=='pull'&&result.restored.resume&&result.restored.harness!=='dsh'&&result.restored.harness!=='pi-roam')
         result.restored.sshResume=['ssh','-t',...(endpoint.port?['-p',endpoint.port]:[]),...(endpoint.user?['-l',endpoint.user]:[]),'--',endpoint.host,result.restored.resume].map(shellWord).join(' ');
     }
     return {...result,wire:{sentBytes:written,receivedBytes:reader.receivedBytes,

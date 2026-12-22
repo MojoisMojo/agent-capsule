@@ -78,8 +78,8 @@ interface CommandHelp {
   notes?: string[];
 }
 
-const harnesses = 'pi, pi-roam (source only), dsh/deepseek-harness, codex, claude/claude-code, ag/antigravity, t3code';
-const receivers = 'pi, dsh/deepseek-harness, codex, claude/claude-code, t3code';
+const harnesses = 'pi, pi-roam, dsh/deepseek-harness, codex, claude/claude-code, ag/antigravity, t3code';
+const receivers = 'pi, pi-roam (text), dsh/deepseek-harness, codex, claude/claude-code, t3code';
 const storeOption: Row = ['--store <dir>', 'Override the default local image library'];
 const jsonOption: Row = ['--json', 'Print machine-readable JSON'];
 const captureJsonOption: Row = ['--json', 'Print JSON and skip interactive confirmation'];

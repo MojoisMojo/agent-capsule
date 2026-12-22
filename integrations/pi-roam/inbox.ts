@@ -67,6 +67,13 @@ type Inbox=ReturnType<typeof inbox>;
 const ticket=(queue:Inbox,key:string)=>({key,instance:queue.instance,listener:queue.listener,
   request:join(queue.pending,key+'.json'),receipt:join(queue.receipts,key+'.json')});
 
+export function existingTicket(queue:Inbox,key:string,workspace:string){
+  if(!keyPattern.test(key))throw new Error('Invalid Pi Roam registration ID');
+  const job=ticket(queue,key);
+  if(!read(job.receipt) && !read(job.request))throw new Error('Missing Pi Roam registration');
+  return {...job,workspace};
+}
+
 export function enqueue(queue:Inbox,image:string,workspace:string,rows:unknown){
   if(!keyPattern.test(image))throw new Error('Invalid Capsule image ID');
   const job:Request={version:1,image,instance:queue.instance,workspace,identity:folderIdentity(workspace),lines:history(rows)};

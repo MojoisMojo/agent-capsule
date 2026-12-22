@@ -52,6 +52,13 @@ for (const source of hosts) for (const target of hosts) {
       const restored=load(store,image,destination,target);
       requireReceiver(native);
       expect(restored.harness).toBe(native);
+      if(native==='pi-roam'){
+        expect([...rowsFromFile(restored.session)]).toEqual([
+          {role:'user',text:question},{role:'assistant',text:answer},
+          {role:'user',text:followup},{role:'assistant',text:finalAnswer},
+        ]);
+        return;
+      }
       if(source===native){
         const observed=nativeSurface(native,rowsFromFile(restored.session));
         expect(observed.conversation.some(m=>m.role==='assistant' && m.text===answer)).toBe(true);

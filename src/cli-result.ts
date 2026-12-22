@@ -134,7 +134,7 @@ export function resultText(command:string,result:Result,context:Context){
   }else{
     const from=client(receipt.source?.harness??image?.harness),to=client(receipt.harness);
     heading(sessionStatus(receipt)+' · '+(from && from!==to?from+' → ':'')+(to??'session'));
-    if(receipt.sessionId)detail('Session',receipt.sessionId+(receipt.reused?' (reused)':''));
+    if(receipt.sessionId)detail(receipt.harness==='pi-roam'&&receipt.registration?.status==='queued'?'Import':'Session',receipt.sessionId+(receipt.reused?' (reused)':''));
     if(receipt.workspace)detail('Project',receipt.workspace);
     const mode=receipt.workspaceMode??(image && (image.workspaceMode??'full'));
     detail('Workspace',workspaceSummary(receipt,context)+(mode?' · image scope '+mode:''));

@@ -14,7 +14,10 @@ export function nativeSurface(host:NativeReceiverHarness, rows:Iterable<RecordVa
   const result = (id:Json,value:Json) => results.push({id:String(id),text:textOf(value)});
   for (const row of rows) {
     let msg:RecordValue;
-    if (host==='dsh') {
+    if (host==='pi-roam'){
+      conversation.push({role:String(row.role),text:String(row.text)});
+      continue;
+    } else if (host==='dsh') {
       const data=row.data as RecordValue;
       if(row.type==='tool/call'){call(data.callId,data.name);continue;}
       if(row.type==='tool/result'){const item=data.message as RecordValue; result(item.toolCallId,item.content);continue;}

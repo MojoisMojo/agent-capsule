@@ -37,6 +37,10 @@ for(const target of restorableHarnesses.filter(host=>host!=='codex')){
       const surface=nativeSurface(native,rowsFromFile(restored.session));
       expect(surface.conversation.filter(m=>m.role==='assistant').map(m=>m.text))
         .toEqual(['我先查看控制台状态。',answer,'没有运行测试。']);
+      if(target==='pi-roam'){
+        expect(readFileSync(restored.session,'utf8')).not.toMatch(/console-online|verified-path|toolCall|toolResult/);
+        return;
+      }
       const shells=surface.calls.filter(c=>c.name===(native==='claude'?'Bash':'bash'));
       expect(shells).toHaveLength(2);
       const results=shells.map(c=>surface.results.find(r=>r.id===c.id)?.text);

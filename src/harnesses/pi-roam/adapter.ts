@@ -10,6 +10,7 @@ import type {SaveOptions} from '../../image.ts';
 import {check} from './durable.ts';
 import {instances,listMain,readMain} from './source.ts';
 import {roamHeader,roamSourceId,validateRoam} from './archive.ts';
+import {roamReceiver} from './receiver.ts';
 
 type Main=ReturnType<typeof readMain>;
 const historyNotice='Pi Roam history-only (-w none). The machine is remote or its local folder could not be verified.';
@@ -43,7 +44,7 @@ export function roamOptions(options:SaveOptions):SaveOptions {
 
 export const piRoamAdapter:HarnessAdapter<'pi-roam'>={
   id:'pi-roam',dialect:harnessDialects['pi-roam'],visibleMessages:desktopMessages,
-  captureFiles:'sidecars',admission:'stream',caller:null,receiver:null,
+  captureFiles:'sidecars',admission:'stream',caller:null,receiver:roamReceiver,
   *files(home,includeSkipped){
     for(const instance of instances(home)){
       try{

@@ -10,7 +10,10 @@ import {constants,copyFileSync,cpSync,linkSync,lstatSync,mkdirSync,mkdtempSync,r
 import {basename,dirname,join,resolve} from 'node:path';
 import {withStoreActivity} from './store-activity.ts';
 import {validateDistributionGraph} from './distribution.ts';
-import {restoreDestination,resumeCommand} from './cli-paths.ts';
+import {capsuleHome,restoreDestination,resumeCommand} from './cli-paths.ts';
+import {roamTarget} from './harnesses/pi-roam/target.ts';
+import {acknowledgement,enqueue,inbox} from '../integrations/pi-roam/inbox.ts';
+import {rowsFromFile} from './session-io.ts';
 import {assertGitDestination} from './git-state.ts';
 import {load,type LoadOptions} from './image.ts';
 import {inside} from './paths.ts';
@@ -63,6 +66,7 @@ async function publishNative(store:Store,id:string,selector:string,requested:Har
   const host=requested==='t3code'?t3Provider(image.harness,options.t3Provider):requested;
   const receiver=getReceiver(host);
   const home=harnessHome(host);
+  const roam=host==='pi-roam'?roamTarget(home):undefined;
   const sessionId=receiver.newId(),timestamp=new Date().toISOString();
   const attached=options.attach;
   const existing=into && !attached ? lstatSync(resolve(into),{throwIfNoEntry:false}) : undefined;
@@ -70,6 +74,8 @@ async function publishNative(store:Store,id:string,selector:string,requested:Har
   if(existing && !clone)throw new Error('Destination already exists');
   const newProject=!!into && !attached && !clone;
   const cwd=newProject?resolve(realpathSync(dirname(resolve(into!))),basename(resolve(into!))):realpathSync(clone??attached??project);
+  if(roam && [roam.config,roam.instance].some(root=>inside(root,cwd)||inside(cwd,root)))
+    throw new Error('Choose a project separate from the Pi Roam instance');
   // Keep local settings for existing targets, before an overlay can edit them.
   let piDirectory=host==='pi' && !newProject
     ?piSessionDirectory(home,process.env,process.env.HOME??homedir(),cwd,options.sharedWorkspace?.created):undefined;
@@ -105,6 +111,20 @@ async function publishNative(store:Store,id:string,selector:string,requested:Har
       }finally{rmSync(staging,{recursive:true,force:true});}
     }
     if(newProject && host==='pi')piDirectory=piSessionDirectory(home,process.env,process.env.HOME??homedir(),cwd,true);
+    if(receiver.desktop.kind==='pi-roam'){
+      progress('register');
+      if(proof)assertReceivingProject(proof,store.root);
+      else{
+        const current=captureReceivingProject(cwd,store.root);
+        if(current.dev!==String(workspaceInode?.dev)||current.ino!==String(workspaceInode?.ino))throw new Error('Pi Roam project changed');
+      }
+      const job=enqueue(inbox(capsuleHome(),roam!.instance),id,cwd,[...rowsFromFile(restored.session)]);
+      submitted=true;commit?.();
+      const registration=await acknowledgement(job);
+      const result={...restored,sessionId:registration.sessionId??job.key,registration,registrationReceipt:job.receipt};
+      writeFileSync(join(directory,'recovery.json'),JSON.stringify(result,null,2)+'\n',{mode:0o600});
+      return result;
+    }
     if(receiver.desktop.kind==='plugin'){
       progress('register');
       // The plugin can register and immediately continue before the submitter

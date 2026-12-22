@@ -27,6 +27,10 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
   const rewriting = crossHarness && options.rewriteBuiltins !== false;
   const unsigned=crossHarness && (target==='claude'||options.sourceHarness==='claude') ? unsignedHandoff(sourceMessages,changes,target!=='claude') : sourceMessages;
   const visible=crossHarness?getHarnessAdapter(options.sourceHarness!).visibleMessages(unsigned):unsigned;
+  if(target==='pi-roam'){
+    yield* receiver.project({messages:visible,model,cwd,sessionId,changes,options,crossHarness});
+    return;
+  }
   const projected = options.sourceHarness==='codex'?groupCodexCalls(visible):visible;
   const input = rewriting ? rewriteToolMessages(projected,options.sourceHarness!,target,cwd,changes,{...options,handoff}) : projected;
   // A source-only call in a parallel group can become a readable assistant note.

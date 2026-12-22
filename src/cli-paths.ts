@@ -69,6 +69,13 @@ type Restored = { harness: Harness; workspace: string; session: string; sessionI
 export function resumeCommand(result: Restored, image: string, store: string,launcher?:{binary:string;node?:string}): string {
   const program=launcher?shellWord(launcher.binary):result.harness;
   const runtime=launcher?.node&&['pi','claude'].includes(result.harness)?'PATH='+shellWord(dirname(launcher.node))+':"$PATH" ':'';
+  if(result.harness==='pi-roam'){
+    const receipt=result.registration;
+    if(!receipt)return 'Isolated Pi Roam history at '+shellWord(result.session)+'. Load without --isolated-state to register it.';
+    if(receipt.status==='failed')throw new Error('Pi Roam import failed: '+receipt.error);
+    if(receipt.status==='queued')return 'Queued for Pi Roam. Start the instance with the Capsule plugin (cap setup --pi-roam). Registration receipt: '+result.registrationReceipt;
+    return 'Open Pi Roam session '+result.sessionId+' on This device in '+shellWord(result.workspace)+'. Send a message when ready.';
+  }
   if(result.registration){
     if(result.registration.status==='failed')throw new Error('DSH import failed: '+result.registration.error);
     const profile=result.registration.profile==='web'?'Web':result.registration.profile==='any'?'Desktop or Web':'Desktop';
