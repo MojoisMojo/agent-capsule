@@ -1,4 +1,5 @@
 import {missingWorkspaceNote,previousTurnNote,questionsOnlyNote,unansweredNote} from './save-boundary.ts';
+import {selectRoamText} from './harnesses/pi-roam/archive.ts';
 import type {SaveContent} from './save-options.ts';
 import {codexLineageDescriptor} from './codex-lineage.ts';
 import {desktopMessages} from './desktop-text.ts';
@@ -132,7 +133,8 @@ export function* authoredMessages(store:Store,image:Conversation,db:DatabaseSync
     }
     case 'pi': yield* piBranch(store,image,db,leaf); return;
     case 'dsh': for(const {message} of dshAuthoredView(store,image,db))yield message; return;
-    case 't3code': yield* visibleMessages(store,image);return;
+    case 't3code':
+    case 'pi-roam': yield* visibleMessages(store,image); return;
     case 'antigravity':
       // The mirror reader emits only USER_EXPLICIT inputs and model/tool output.
       for(const id of image.view.messages)yield store.json<RecordValue>(id);
@@ -342,6 +344,13 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
   return {native,workflow,view:{header:store.put(Buffer.from(JSON.stringify(header))),model:store.put(Buffer.from(JSON.stringify(model))),messages}};
 }
 
+// File references from text-only adapters stay in memory and are scoped to selected turns.
+export function* referenceMessages(references:{turn:number;path:string}[],turns?:string){
+  const ranges=turnSelection(turns);
+  for(const {turn,path} of references)if(!ranges.length || ranges.some(r=>turn>=r.first && turn<=r.last))
+    yield {role:'assistant',content:[{type:'toolCall',arguments:{path}}]};
+}
+
 export function* selectedMessages(messages:Iterable<RecordValue>,turns?:string){
   if(turns===undefined){yield* messages;return;}
   const ranges=turnSelection(turns);
@@ -399,6 +408,7 @@ export function projectChat(store:Store,source:string,image:Image,content:SaveCo
     if(content.chat!=='text')throw new Error('T3 Code logical threads support only -c text');
     if(!content.turns&&!leaf&&!share)return {...image,parent:undefined};
   }
+  if(image.harness==='pi-roam')return selectRoamText(store,image,turnSelection(content.turns));
   if(content.chat==='full'&&content.turns===undefined&&!leaf)return image;
   const selected=withTrajectory(db=>selectedChat(store,source,image,{content,turns:content.turns,leaf,share,protectText},db));
   const notices=[missingWorkspaceNote,previousTurnNote,questionsOnlyNote];

@@ -52,11 +52,11 @@ function create(path:string,worker:boolean){
   return {db,put,close,path};
 }
 
-export function fixture(){
+export function fixture(workspace?:string){
   const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'roam-')));
   cleanup.push(()=>rmSync(root,{recursive:true,force:true}));
-  const home=join(root,'home'),project=join(root,'project'),pis=join(home,'.local','share','pi','pis');
-  mkdirSync(project);
+  const home=join(root,'home'),project=workspace??join(root,'project'),pis=join(home,'.local','share','pi','pis');
+  if(!workspace)mkdirSync(project);
   const instance=join(pis,'default');
   const server=create(join(instance,'server','store.sqlite'),false);
   function addSession(session:string,local=true,folder=project){

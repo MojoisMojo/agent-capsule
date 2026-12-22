@@ -34,7 +34,7 @@ export interface DiscoveredSession {
   questionsOnly?: boolean;
   unanswered?: boolean;
   updatedAtMs?: number;
-  association?: 'cwd' | 'worktree' | 'runtime_workspace_roots';
+  association?: 'history-only' | 'cwd' | 'worktree' | 'runtime_workspace_roots';
   /** Sessions a host explicitly marks as a subagent or sidebar helper. */
   kind?: 'subagent' | 'sidebar';
 }
@@ -145,15 +145,15 @@ async function discoverSession(harness:Harness,source:string|IndexedSession,work
   return row;
 }
 
-export async function discoverSessions(workspace: string, options: DiscoveryOptions = {}): Promise<DiscoveredSession[]> {
+export async function discoverSessions(workspace: string|undefined, options: DiscoveryOptions = {}): Promise<DiscoveredSession[]> {
   const env = options.env ?? process.env;
   const home = options.home ?? env.HOME ?? homedir();
-  const root = sessionSearchRoot(workspace);
-  const related=worktreeRoots(root);
+  const root = workspace===undefined?undefined:sessionSearchRoot(workspace);
+  const related=root?worktreeRoots(root):new Set<string>();
   const result: DiscoveredSession[] = [];
   const harnesses = options.harness ? [options.harness] : registeredHarnesses;
   for (const harness of harnesses) {
-    for (const path of nativeSessionSources(harness, env, home,!!options.includeSkipped,root,!!options.harness)) {
+    for (const path of nativeSessionSources(harness, env, home,!!options.includeSkipped,root??process.cwd(),!!options.harness)) {
       // Resolve list numbers only among files the host still enumerates.
       // Mirrored stores need the usual cross-profile duplicate check.
       if(options.selectedPaths && !usesMultipleStateDirs(harness) && !options.selectedPaths.has(typeof path==='string'?path:path.session))continue;

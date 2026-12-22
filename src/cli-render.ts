@@ -48,6 +48,7 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
       else if(installed)unavailable++;
       return [harnessCatalog[name].displayName,'—',compatibility,installed?'receive via Claude or Codex':'· not detected'];
     }
+    if(name==='pi-roam')return [harnessCatalog[name].displayName,'—',compatibility,installed?'read only':'· not detected'];
     const configured=name==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[name].healthField];
     if(installed){
       if(configured)ready++;

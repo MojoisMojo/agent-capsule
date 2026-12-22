@@ -26,6 +26,7 @@ const dshBuiltins = new Set([
 
 const claudeDefault=['Read','Write','Edit','Bash','ToolSearch','Skill'];
 export const harnessDialects:Record<Harness,ToolDialect>={
+  'pi-roam':{defaults:[],names:[],pathFields:()=>[]},
   pi:{defaults:['read','bash','edit','write'],names:[...piBuiltins],
     pathFields:name=>['read','write','edit','grep','find','ls'].includes(name)?['path']:[]},
   dsh:{defaults:['read','read_image','write','edit','bash','grep','glob','todo_write','working_directory'],names:[...dshBuiltins],

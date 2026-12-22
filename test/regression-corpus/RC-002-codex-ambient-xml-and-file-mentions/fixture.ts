@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {writeJsonRows} from '../../../src/session-io.ts';
+import {fixture as roamFixture} from '../../pi-roam-fixture.ts';
 import {writeAntigravityFixture} from '../../antigravity-fixture.ts';
 import type {Harness,NativeReceiverHarness} from '../../../src/harnesses/catalog.ts';
 import type {RecordValue} from '../../../src/types.ts';
@@ -22,6 +23,17 @@ export function sourceNative(host: Harness, cwd: string): RecordValue[] {
 }
 
 export function writeNativeFixture(host:Harness,root:string,cwd:string):string {
+  if(host==='pi-roam'){
+    const {worker,server}=roamFixture(cwd);
+    worker.db.exec('DELETE FROM "pi.harness.durable:entries" WHERE conversation_id=10; DELETE FROM "pi.harness.durable:entry_heads" WHERE conversation_id=10');
+    worker.append(13,10,{kind:'pi.reset',head:13});
+    worker.append(14,10,{kind:'pi.user',model:[{role:'user',content:question}]});
+    worker.append(15,10,worker.answer(answer));
+    worker.append(16,10,{kind:'pi.user',model:[{role:'user',content:followup}]});
+    worker.append(17,10,worker.answer(finalAnswer));
+    worker.close();server.close();
+    return worker.path;
+  }
   const rows=sourceNative(host,cwd);
   if(host==='antigravity')return writeAntigravityFixture(join(root,host),cwd,rows).session;
   const path=join(root,host==='dsh'?'session.v4.jsonl':'session.jsonl');

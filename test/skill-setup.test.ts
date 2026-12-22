@@ -399,6 +399,7 @@ test('selecting multiple Skill hosts preflights all files before publishing the 
 test('every host declares a distinct doctor receipt and an installer matching its catalog',()=>{
   const healthFields=new Set<string>();
   for(const id of registeredHarnesses){
+    if(id==='pi-roam'){expect(harnessCatalog[id].setup).toBe('none');expect(id in hostIntegrations).toBe(false);continue;}
     const integration=hostIntegrations[id];
     expect(healthFields.has(integration.healthField)).toBe(false);
     healthFields.add(integration.healthField);

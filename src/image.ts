@@ -20,7 +20,8 @@ import {codexReceiverMetadata,codexReceiverRows,repairCodexReasoningRows} from '
 import {codexHasHistoryBase,codexLineageDescriptor,restoreCodexLineage,storeCodexLineageArtifacts,validateCodexLineageArchive,type CodexSourceDependency,type CodexRestoredDependency} from './codex-lineage.ts';
 import {captureExternalServices} from './external-services.ts';
 import {attachRoot, bootstrapResources, overlay, type ConflictAction,type AttachReceipt} from './attach.ts';
-import {withEvidence} from './save-chat.ts';
+import {roamOptions} from './harnesses/pi-roam/adapter.ts';
+import {referenceMessages,withEvidence} from './save-chat.ts';
 import {finishContent,savedTitle} from './save-content.ts';
 import {captureSkills,readSkills} from './save-skills.ts';
 import {defaultWorkspaceMode,type SaveContent} from './save-options.ts';
@@ -93,11 +94,12 @@ export interface CaptureRecords {
   verifySource?: () => void;
 }
 
-type CaptureOptions = Pick<SaveOptions, 'protectText' | 'share' | 'content' | 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'workspaceMissing' | 'newRef' | 'include' | 'exclude' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
+type CaptureOptions = Pick<SaveOptions, 'protectText' | 'share' | 'record' | 'content' | 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'workspaceMissing' | 'newRef' | 'include' | 'exclude' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
 type CacheResult = 'hit'|'miss'|'off';
 
 // A deleted project's recorded path is retained only for matching and relocation.
 export function sessionSaveOptions(options:SaveOptions):SaveOptions {
+  if(options.record?.historyOnly)return options;
   if(!workspaceMissing(options.workspace)){
     if(options.workspaceMissing)throw new Error('Project directory changed since selection. Run cap sessions again.');
     return options;
@@ -116,6 +118,7 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
 }
 
 function sourceOptions(options:SaveOptions):SaveOptions{
+  if(options.harness==='pi-roam')return roamOptions(options);
   if(options.harness!=='t3code')return options;
   const thread=selectedThread(options.session,options.record);
   const bridge=options.record?.bridge;
@@ -176,6 +179,7 @@ function nativeInput(store:Store,options:SaveOptions){
       for(const source of dependencies)assertStamp(source.path,source.stamp);
       const plane = writeSessionPlane(store,{...spool,native:rowsFromFile(spool.nativePath),header,messages,
         model:JSON.parse(readFileSync(spool.modelPath,'utf8'))},options);
+      if(spool.workspaceReferences)plane.workspaceReferences=spool.workspaceReferences;
       if(spool.artifactsPath){
         if(spool.sourceDependencies){
           const report={count:0,excluded:[] as string[]};
@@ -226,6 +230,10 @@ interface MemberInput {
 export function saveCollection(store:Store,inputs:MemberInput[]){
   if(inputs.length<2)throw new Error('A collection requires multiple sessions');
   inputs=inputs.map(item=>({...item,options:sessionSaveOptions(sourceOptions(item.options))}));
+  if(inputs.some(item=>item.options.harness==='pi-roam')){
+    if(inputs.some(item=>item.options.record?.historyOnly || item.options.content?.chat!=='text'))
+      throw new Error('Pi Roam collections require local sessions and -c text');
+  }
   const options=inputs[0].options;
   if(inputs.some(item=>item.options.harness==='t3code')&&inputs.some(({options:other})=>
     other.content?.chat!==options.content?.chat||other.workspaceMode!==options.workspaceMode||
@@ -326,7 +334,8 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
       throw new Error('Native session cwd alias does not resolve to the captured workspace');
   };
   verifyAlias();
-  const externalServices = options.workspaceMissing?undefined:captureExternalServices(cwd);
+  const historyOnly=options.workspaceMissing || options.record?.historyOnly===true;
+  const externalServices = historyOnly?undefined:captureExternalServices(cwd);
   const expected = options.ref ? store.readRef(options.ref) : undefined;
   if (inside(cwd, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
@@ -341,15 +350,17 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const mode = options.workspaceMode ?? (options.content?defaultWorkspaceMode(cwd):'full');
   const evidence=<T>(read:(messages:Iterable<RecordValue>)=>T)=>
     (planes??[plane]).map(session=>withEvidence(store,session,options,read));
-  const used=mode==='used'?evidence(rows=>usedWorkspacePaths(cwd,rows,alias)).flat():[];
+  const used=mode==='used'?(planes??[plane]).flatMap(session=>session.workspaceReferences
+    ? usedWorkspacePaths(cwd,referenceMessages(session.workspaceReferences,options.content?.turns),alias)
+    : withEvidence(store,session,options,rows=>usedWorkspacePaths(cwd,rows,alias))):[];
   const inventory=mode==='git'?deltaInventory(cwd,options.includeEphemeral):undefined;
   const include = workspaceFilter(mode,[...options.include??[],...used],options.exclude,inventory,!!options.content);
   if (options.localHandoff && mode !== 'none')
     throw new Error('An in-place handoff requires workspace mode none');
   let layout = null;
   if(mode!=='none')progress('workspace');
-  let canSelectProjectSkills = !options.workspaceMissing;
-  if (!options.localHandoff && !options.workspaceMissing) {
+  let canSelectProjectSkills = !historyOnly;
+  if (!options.localHandoff && !historyOnly) {
     try { layout = workspaceGit(cwd); }
     catch (error) {
       if (mode !== 'none'||options.include?.length) throw error;

@@ -1,5 +1,6 @@
 import {getHarnessAdapter} from './harnesses/registry.ts';
 import {t3Format,validateT3Stream} from './harnesses/t3code/format.ts';
+import {validateRoam} from './harnesses/pi-roam/archive.ts';
 import {isHarness} from './harnesses/catalog.ts';
 import {nativeExtensions} from './harness-compatibility.ts';
 import {withStoreActivity} from './store-activity.ts';
@@ -215,6 +216,11 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
     if(image.harness==='t3code'){
       const messages=function*(){for(const message of image.view.messages)yield json<RecordValue>(message);};
       validateT3Stream(native(),messages());
+      id=image.parent;
+      continue;
+    }
+    if(image.harness==='pi-roam'){
+      validateRoam(native(),false,{store,image});
       id=image.parent;
       continue;
     }

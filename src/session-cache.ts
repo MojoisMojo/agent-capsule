@@ -16,6 +16,7 @@ export interface SessionPlane {
   harnessVersion: string;
   nativeExtensions?: import('./harness-compatibility.ts').NativeExtension[];
   notes: string[];
+  workspaceReferences?:{turn:number;path:string}[];
   leafId?: string;
   view: Image['view'];
   native: string[];

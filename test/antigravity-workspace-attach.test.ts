@@ -26,7 +26,7 @@ function fixture(host:typeof registeredHarnesses[number]){
   writeFileSync(join(project,'private-draft.tex'),'Leave in source.');
   const input=host==='t3code'?t3Input(root,project,[followup,finalAnswer]):{session:writeNativeFixture(host,root,project)};
   const store=new Store(join(root,'store'));
-  const {image}=save(store,{harness:host,workspace:project,...input,...(host==='t3code'?{workspaceMode:'all' as const}:{}),statCache:false});
+  const {image}=save(store,{harness:host,workspace:project,...input,workspaceMode:host==='t3code'||host==='pi-roam'?'all':undefined,statCache:false});
   return {root,target,receipt,store,image};
 }
 

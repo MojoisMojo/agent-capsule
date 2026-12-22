@@ -37,6 +37,7 @@ for (const id of registeredHarnesses) {
   const version = id === 'antigravity' ? `agy ${baseline} · SDK ${sdk.sdk}` :
     id === 'codex' ? 'CLI ' + baseline : baseline;
   const source = id === 't3code' ? 'Idle thread text or verified native log' :
+    id === 'pi-roam' ? 'Idle main conversation text' :
     id === 'antigravity' ? 'Full transcripts only' : id === 'dsh' ? 'In chat or offline from JSONL' : 'Yes';
   const receiver = id === 't3code' ? 'Via Claude Code or Codex' : canReceive ? 'Yes' : 'No';
   console.log(`| ${client} | ${version} | ${source} | ${receiver} | ${additional || '—'} |`);

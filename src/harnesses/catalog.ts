@@ -20,6 +20,7 @@ export const harnessCatalog = {
   codex:{displayName:'Codex',homeVariable:'CODEX_HOME',defaultHome:'.codex',binaryNames:['codex'],appNames:['Codex.app'],setup:'skill',canReceive:true},
   claude:{displayName:'Claude Code',homeVariable:'CLAUDE_CONFIG_DIR',defaultHome:'.claude',binaryNames:['claude'],appNames:[],setup:'skill',canReceive:true},
   t3code:{displayName:'T3 Code',homeVariable:'T3CODE_HOME',defaultHome:'.t3',binaryNames:['t3','t3code'],appNames:['T3 Code.app'],setup:'none',canReceive:true},
+  'pi-roam':{displayName:'Pi Roam',homeVariable:'CAPSULE_PI_ROAM_HOME',defaultHome:'.local/share/pi/pis',binaryNames:['pi-roam'],appNames:['Pi Roam.app'],setup:'none',canReceive:false},
   antigravity:{displayName:'Antigravity',homeVariable:'CAPSULE_ANTIGRAVITY_HOME',defaultHome:'.gemini/antigravity',binaryNames:['agy','antigravity'],appNames:['Antigravity.app','Antigravity IDE.app'],alternateStateDirs:['.gemini/antigravity-cli','.gemini/antigravity-ide'],setup:'skill',canReceive:false},
 } as const satisfies Record<string,HostMetadata>;
 
@@ -41,9 +42,16 @@ export function requireReceiver(value:unknown):asserts value is ReceiverHarness 
 }
 export function harnessHome(host:Harness,env:NodeJS.ProcessEnv=process.env,home:string=env.HOME||homedir()):string {
   const spec=harnessCatalog[host], configured=env[spec.homeVariable]?.trim();
+  if(!configured && host==='pi-roam')return piRoamHome(env,home);
   if(!configured)return join(home,spec.defaultHome);
   if(configured==='~')return home;
   return configured.startsWith('~/')?join(home,configured.slice(2)):resolve(configured);
+}
+
+export function piRoamHome(env:NodeJS.ProcessEnv,home:string,platform=process.platform){
+  if(platform==='darwin')return join(home,'Library','Application Support','Pi','pis');
+  const data=env.XDG_DATA_HOME;
+  return data?.startsWith('/')?join(data,'pi','pis'):join(home,harnessCatalog['pi-roam'].defaultHome);
 }
 
 // One product can expose separate local stores through Desktop, CLI and IDE.

@@ -42,6 +42,12 @@
       "0.1.17": "Server source fd21d9c and synthetic SQLite WAL fixtures. Read-only V2 projection, text transfer and verified single-provider native bridge. T3 receives through Claude Code or Codex native sessions. Mock WebSocket tests cover authorized project import, scope checks, retries and offline instructions. T3 chat reuses Claude /cap or Codex $cap skills without a UI plugin. Live T3 resume unverified."
     }
   },
+  "pi-roam": {
+    "baseline": "1.11.0",
+    "checks": {
+      "1.11.0": "Source-only preview against the Chord 4 and Durable definitions at d9f5a45. Synthetic SQLite fixtures cover idle main conversations, text export, local and remote locations and conversion to Pi, Codex, Claude Code and DSH. No live Roam runtime verified."
+    }
+  },
   "antigravity": {
     "baseline": "1.6.1",
     "checks": {

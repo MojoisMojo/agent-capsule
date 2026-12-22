@@ -1,0 +1,135 @@
+import {expect,test} from 'bun:test';
+import {spawnSync} from 'node:child_process';
+import {existsSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {fixture} from './pi-roam-fixture.ts';
+import {piRoamHome,restorableHarnesses} from '../src/harnesses/catalog.ts';
+import {assertSessionUnchanged,discoverSessions} from '../src/session-discovery.ts';
+import {Store} from '../src/store.ts';
+import {save} from '../src/image.ts';
+import {validateDistributionGraph} from '../src/distribution.ts';
+import {rowsFromFile} from '../src/session-io.ts';
+import {nativeSurface} from './regression-corpus/native-surface.ts';
+
+const cli=join(import.meta.dir,'../src/cli.ts');
+function setup(){
+  const f=fixture();
+  const {home,root,project}=f;
+  const env={HOME:home,PATH:process.env.PATH,TMPDIR:root,CAPSULE_HOME:join(home,'.capsule'),CAPSULE_PI_ROAM_HOME:f.pis};
+  function invoke(...args:string[]){
+    return spawnSync(process.execPath,[cli,...args,'--json'],{env,cwd:project,encoding:'utf8',timeout:15000});
+  }
+  function run(...args:string[]){
+    const child=invoke(...args);
+    expect(child.status,child.stderr).toBe(0);
+    return JSON.parse(child.stdout);
+  }
+  const store=new Store(join(env.CAPSULE_HOME,'store'));
+  return {...f,env,run,invoke,store};
+}
+
+test('explicit profile, XDG and macOS defaults separate same-ID instances, pin main and location',async()=>{
+  const {home,root,project,pis,instance,server,env}=setup();
+  expect(piRoamHome({},home,'linux')).toBe(pis);
+  expect(piRoamHome({XDG_DATA_HOME:root},home,'linux')).toBe(join(root,'pi','pis'));
+  expect(piRoamHome({},home,'darwin')).toBe(join(home,'Library','Application Support','Pi','pis'));
+  const second=fixture(project);
+  second.worker.close();second.server.close();
+  renameSync(second.instance,join(pis,'other'));
+  const rows=await discoverSessions(project,{harness:'pi-roam',env});
+  expect(rows.map(r=>r.id)).toEqual(['sample@default:10','sample@other:10']);
+  expect((await discoverSessions(project,{harness:'pi-roam',env:{...env,CAPSULE_PI_ROAM_HOME:instance}}))).toHaveLength(1);
+  server.db.exec('UPDATE "pi.sessions.store:pi.sessions.agents" SET main=1');
+  expect(()=>assertSessionUnchanged(rows[0])).toThrow('changed');
+  server.db.exec('UPDATE "pi.sessions.store:pi.sessions.agents" SET main=10');
+  server.db.prepare('UPDATE "pi.sessions.store:pi.sessions.conversations" SET location=?').run('null');
+  expect(()=>assertSessionUnchanged(rows[0])).toThrow('changed');
+  expect(()=>assertSessionUnchanged(rows[1])).not.toThrow();
+});
+
+test('Roam CLI captures a local main, exports and restores a text-only archive to every receiver',()=>{
+  const {project,root,run,invoke,store,worker,server,addSession}=setup();
+  const other=addSession('sibling');
+  writeFileSync(join(project,'read.txt'),'selected file');
+  writeFileSync(join(project,'unrelated.txt'),'excluded-local');
+  const found=run('sessions','pi-roam','--grep','sample').sessions;
+  expect(found).toHaveLength(1);
+  expect(found[0]).toMatchObject({id:'sample@default:10',status:'ready',firstMessage:'inherited'});
+  const file=join(root,'draft.capsule');
+  const saved=run('save','1','-t','draft','-o',file);
+  const image=store.image(saved.image);
+  expect(image).toMatchObject({harness:'pi-roam',workspaceMode:'used',content:{chat:'text'},view:{summaryRows:[0]}});
+  expect(store.json(image.workspace)).toMatchObject({entries:[{name:'read.txt'}]});
+  const archive=[...validateDistributionGraph(store,saved.image)].map(key=>readFileSync(store.objectPath(key),'utf8')).join('');
+  expect(archive).not.toMatch(/excluded-|sibling|toolCall|toolResult|approval|providerCache/);
+  expect(archive).toContain('kept summary');
+  expect(run('export','draft','-o',join(root,'copy.capsule')).image).toBe(saved.image);
+  expect(invoke('save','--harness','pi-roam','--session',worker.path,'-c','full').stderr).toContain('only -c text');
+  expect(invoke('load','draft','--to','pi-roam','--isolated-state').stderr).toContain('CAPSULE_RECEIVER_UNVERIFIED');
+  worker.close();server.close();other.close();
+  renameSync(join(root,'home','.local'),join(root,'unmounted'));
+  for(const host of restorableHarnesses){
+    const restored=run('load',file,'--store',join(root,'store-'+host),'--to',host,'--isolated-state','--into',join(root,'receive-'+host));
+    const native=host==='t3code'?'codex':host;
+    expect(restored.harness).toBe(native);
+    if(host==='t3code')expect(restored.t3code).toMatchObject({status:'isolated',provider:'codex'});
+    const surface=nativeSurface(native,rowsFromFile(restored.session));
+    const text=surface.conversation.map(row=>row.text).join(' ');
+    expect(text).toContain('inherited');
+    expect(text).toContain('question sample');
+    expect(text).toContain('final answer');
+    expect(text).not.toContain('excluded-');
+    expect(surface.calls).toHaveLength(0);
+    expect(surface.results).toHaveLength(0);
+    expect(readFileSync(join(restored.workspace,'read.txt'),'utf8')).toBe('selected file');
+  }
+},30000);
+
+test('remote namesakes cannot capture local files, skills, Git or implicit includes',()=>{
+  const {project,run,invoke,store,addSession,root}=setup();
+  const remote=addSession('remote',false);
+  for(const path of ['AGENTS.md','read.txt','extra.txt'])writeFileSync(join(project,path),'excluded-local');
+  const listing=run('sessions','pi-roam','--grep','remote');
+  expect(listing.sessions[0].association).toBe('history-only');
+  const saved=run('save','1','-t','remote');
+  const image=store.image(saved.image);
+  expect(image).toMatchObject({workspaceMode:'none',content:{chat:'text',skills:'none'}});
+  expect(saved.notes.join(' ')).toContain('history-only');
+  expect(store.json(image.workspace)).toEqual({kind:'tree',entries:[]});
+  expect(image.resources??image.git??image.gitState).toBeUndefined();
+  expect(run('sessions','pi-roam','--dir',project).sessions).toHaveLength(1);
+  const explicit=['save','--harness','pi-roam','--session',remote.path];
+  for(const args of [['-w','all'],['-s','local'],['-I','extra.txt'],['--resources',project]]){
+    expect(invoke(...explicit,...args).status).not.toBe(0);
+  }
+  expect(run(...explicit,'--share','-t','shared','-o',join(root,'text.capsule')).notes.join(' ')).toContain('history-only');
+  expect(run('save','--from','remote','-t','derived').image).toBeTruthy();
+  expect(existsSync(remote.path+'-journal')).toBe(false);
+},30000);
+
+test('documented input, admission and selected turns exclude injected non-text data',()=>{
+  const {worker,project,store}=setup();
+  const doc=readFileSync(join(import.meta.dir,'../docs/session-formats/pi-roam.md'),'utf8');
+  const example=JSON.parse(doc.split('```json\n')[1].split('\n')[0]);
+  worker.append(14,10,example);
+  const {image:key}=save(store,{harness:'pi-roam',workspace:project,session:worker.path,
+    content:{chat:'text',skills:'none',paths:'mask',turns:'2'}});
+  const image=store.image(key);
+  expect(image.view.messages).toHaveLength(2);
+  expect(store.json(image.view.messages[0])).toMatchObject({content:[{text:'Which tests passed?'}]});
+  const poison=store.putJson({role:'user',content:[{type:'toolCall'}]});
+  const bad=store.putJson({...image,view:{...image.view,messages:[poison,...image.view.messages.slice(1)]}});
+  expect(()=>validateDistributionGraph(store,bad)).toThrow('invalid text archive');
+  worker.db.exec('UPDATE chord_store_schema SET version=99');
+  expect(()=>save(store,{harness:'pi-roam',workspace:project,session:worker.path,ref:'bad'})).toThrow('schema');
+  expect(store.readRef('bad')).toBeNull();
+});
+
+test('doctor reports a read-only source and a stale numeric selection fails without publishing',()=>{
+  const {run,invoke,store,worker}=setup();
+  expect(run('doctor').harnesses.find((row:{name:string})=>row.name==='pi-roam')).toMatchObject({installed:true,canReceive:false});
+  run('sessions','pi-roam');
+  worker.db.exec('UPDATE chord_meta SET last_seq=last_seq+1');
+  expect(invoke('save','1','-t','stale').status).not.toBe(0);
+  expect(store.readRef('stale')).toBeNull();
+});

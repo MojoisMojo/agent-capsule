@@ -24,6 +24,9 @@ function harnessCheck(name:Harness) {
     return {name,expected,canReceive,installed:detected,path,app,state:stateDetected?state:undefined,
       compatibility:probe?.schema??'unavailable',...probe};
   }
+  if(name==='pi-roam')return {name,expected,canReceive,installed:detected,path,app,state:stateDetected?state:undefined,
+    version:undefined,compatibility:detected && sqliteBackend==='node:sqlite'?'source-only':'unavailable',
+    recordValidation:'Chord 4 checked on capture'};
   if (!path) return { name, expected, canReceive, installed:detected, app, state:stateDetected?state:undefined, compatibility:detected?'unverified':'unavailable' };
   const version=hostVersion(path);
   const tier=versionTier(name,version);

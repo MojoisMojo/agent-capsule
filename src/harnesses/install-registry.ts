@@ -10,4 +10,5 @@ import {piIntegration} from './pi/integration.ts';
 export const hostIntegrations={
   t3code:{kind:'none',option:'t3code',healthField:'t3codeSource',setupHint:'',defaultMode:'detected'} as const,
   pi:piIntegration,dsh:dshIntegration,codex:codexIntegration,claude:claudeIntegration,antigravity:antigravityIntegration,
-} satisfies Record<Harness,HostIntegration>;
+} satisfies Partial<Record<Harness,HostIntegration>>;
+export const installableHarnesses=Object.keys(hostIntegrations) as (keyof typeof hostIntegrations)[];

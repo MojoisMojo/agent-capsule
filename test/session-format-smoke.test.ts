@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createBundle, unbundle} from '../src/bundle.ts';
 import {rewriteClaudeArchive} from '../src/claude-transcript.ts';
-import {registeredHarnesses, type Harness} from '../src/harnesses/catalog.ts';
+import {registeredHarnesses} from '../src/harnesses/catalog.ts';
 import {save, load} from '../src/image.ts';
 import {rowsFromFile, writeJsonRows} from '../src/session-io.ts';
 import {Store} from '../src/store.ts';
@@ -16,11 +16,15 @@ import {validateNativeStream} from '../src/json-admission.ts';
 import {t3Input} from './t3code-fixture.ts';
 import {writeAntigravityFixture} from './antigravity-fixture.ts';
 
-const pages = {pi:'pi', codex:'codex', claude:'claude-code', dsh:'deepseek-harness', antigravity:'antigravity',t3code:'t3code'} satisfies Record<Harness,string>;
+// These examples require lossless native JSONL. The Chord example and
+// text-only archive have a separate round trip in pi-roam.test.ts.
+const logs=registeredHarnesses.filter(host=>host!=='pi-roam');
+type LogHost=typeof logs[number];
+const pages = {pi:'pi', codex:'codex', claude:'claude-code', dsh:'deepseek-harness', antigravity:'antigravity',t3code:'t3code'} satisfies Record<LogHost,string>;
 
 // Section 2 shows a native prefix or a user record. Complete that literal
 // example with a frozen, host-specific transcript that includes a shell call.
-function completeExample(host:Harness, cwd:string):RecordValue[] {
+function completeExample(host:LogHost, cwd:string):RecordValue[] {
   const doc = readFileSync(join(import.meta.dir,'../docs/session-formats',pages[host]+'.md'),'utf8');
   const block = /^## 2\.[^\n]*\n([\s\S]*?)(?=^## 3\.)/m.exec(doc)?.[1];
   const lines = /^`{3}jsonl?\r?\n([\s\S]*?)\r?\n`{3}$/m.exec(block??'')?.[1];
@@ -75,7 +79,7 @@ function readWire(file:string) {
   return {image:header.image as string,objects};
 }
 
-for (const host of registeredHarnesses) {
+for (const host of logs) {
   test(host+' documented example survives native capture, offline distribution and receiver projection',async()=>{
     const root=realpathSync(mkdtempSync(join(tmpdir(),'capsule-format-')));
     try {
@@ -152,9 +156,9 @@ const invalidSamples = {
   },
   claude(rows) { rows[0].message={role:'user',content:'Changed after sealing the request'}; return /missing message|digest/i; },
   antigravity(rows) { rows[1].step_index=rows[0].step_index; return /duplicate|step index|gap between indexed steps/i; },
-} satisfies Record<Harness,(rows:RecordValue[])=>RegExp>;
+} satisfies Record<LogHost,(rows:RecordValue[])=>RegExp>;
 
-for (const host of registeredHarnesses) {
+for (const host of logs) {
   test(host+' rejects an invalid native history before publishing the image ref',()=>{
     const root=realpathSync(mkdtempSync(join(tmpdir(),'capsule-invalid-')));
     try {

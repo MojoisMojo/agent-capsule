@@ -61,11 +61,16 @@ for (const source of hosts) for (const target of hosts) {
         return;
       }
       const archive=readFileSync(join(restored.directory,'source-native.jsonl'),'utf8');
-      if(source==='t3code'){
-        expect(archive).toContain('"type":"thread"');
-        const chat=nativeSurface(native,rowsFromFile(restored.session));
-        expect(chat.conversation.map(m=>m.text)).toEqual([question,answer,followup,finalAnswer]);
-        expect(chat.calls).toEqual([]);
+      if(source==='pi-roam'||source==='t3code'){
+        if(source==='t3code')expect(archive).toContain('"type":"thread"');
+        expect(archive).not.toContain(ambient);
+        const projected=nativeSurface(native,rowsFromFile(restored.session));
+        expect(projected.conversation).toEqual([
+          {role:'user',text:question},{role:'assistant',text:answer},
+          {role:'user',text:followup},{role:'assistant',text:finalAnswer},
+        ]);
+        expect(projected.calls).toHaveLength(0);
+        expect(projected.results).toHaveLength(0);
         return;
       }
       expect(archive).toContain(ambient);

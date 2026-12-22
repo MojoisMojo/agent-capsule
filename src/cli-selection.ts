@@ -1,7 +1,7 @@
 import {rmSync} from 'node:fs';
 import {captureSessionSpool} from './adapter.ts';
 import {rowsFromFile} from './session-io.ts';
-import {selectedMessages} from './save-chat.ts';
+import {referenceMessages,selectedMessages} from './save-chat.ts';
 import {usedWorkspacePaths} from './tool-paths.ts';
 import {basename} from 'node:path';
 import {clip,displayText,width,type Display} from './cli-ui.ts';
@@ -63,7 +63,8 @@ export async function selectCliSession(options:Selection) {
       throw new Error('Selected session does not belong to the requested project');
     return selected;
   }
-  const rows=await discoverSessions(workspace,{harness,includeSkipped:true});
+  const globalRoam=!options.constrainWorkspace && (harness==='pi-roam' || !harness && selector && /@[^@]+:[1-9]\d*$/.test(selector));
+  const rows=await discoverSessions(globalRoam?undefined:workspace,{harness:globalRoam?'pi-roam':harness,includeSkipped:true});
   // Explicit IDs can also select diagnostic rows shown by --include-internal.
   if(selector!==undefined)return pickDiscovered(rows,selector);
   const main=rows.filter(isMainSession).sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
@@ -99,6 +100,7 @@ export async function selectCliSession(options:Selection) {
 
 const harnessAliases:Record<Harness,readonly string[]>={
   pi:['pi'],
+  'pi-roam':['pi-roam'],
   dsh:['dsh','deepseek-harness'],
   codex:['codex'],
   claude:['claude','claude-code'],
@@ -229,7 +231,9 @@ export function previewUsedPaths(sessions:SaveOptions[]){
     const spool=captureSessionSpool(bridge?.harness??options.harness,options.runtime,bridge?.session??options.session,
       options.leaf,undefined,bridge?undefined:options.record);
     try{
-      for(const path of usedWorkspacePaths(options.workspace,selectedMessages(rowsFromFile(spool.messagesPath),options.content?.turns),options.workspaceAlias))paths.add(path);
+      for(const path of usedWorkspacePaths(options.workspace,spool.workspaceReferences
+        ?referenceMessages(spool.workspaceReferences,options.content?.turns)
+        :selectedMessages(rowsFromFile(spool.messagesPath),options.content?.turns),options.workspaceAlias))paths.add(path);
     }finally{rmSync(spool.directory,{force:true,recursive:true});}
     options.verifySelection?.();
   }
@@ -244,7 +248,7 @@ export async function customizeCapture(options:SaveOptions, sessions:SaveOptions
       options:modes.map(value=>({value,label:value,disabled:value==='git'&&defaultWorkspaceMode(options.workspace)!=='git'})),
     })) as Promise<T>;
   const content=options.content!;
-  const textOnly=sessions.some(item=>item.harness==='t3code'&&!item.record?.bridge);
+  const textOnly=sessions.some(item=>item.harness==='pi-roam'||(item.harness==='t3code'&&!item.record?.bridge));
   const historyOnly=options.workspaceMissing || sessions.some(item=>item.record?.historyOnly);
   content.chat=textOnly?'text':await choose('Chat depth',chatModes,content.chat);
   options.workspaceMode=historyOnly?'none':await choose('Workspace mode',fileModes,options.workspaceMode as typeof fileModes[number]);

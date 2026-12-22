@@ -16,7 +16,7 @@ import cli from '../benchmark/capabilities/antigravity-cli-caller.json';
 
 const root = resolve(import.meta.dir, '..');
 const filenames = {
-  t3code:'t3code',dsh:'deepseek-harness', pi:'pi', claude:'claude-code', codex:'codex', antigravity:'antigravity',
+  t3code:'t3code',dsh:'deepseek-harness', pi:'pi', claude:'claude-code', codex:'codex', antigravity:'antigravity','pi-roam':'pi-roam',
 } satisfies Record<Harness, string>;
 
 const pins: Partial<Record<Harness, {revision:string}>> = projectionSources;
@@ -47,7 +47,7 @@ function catalogue(doc:string, label:string):string[] {
 
 export function checkHost(host:Harness, doc:string):void {
   const versions:string[] = host==='t3code'?[compatibility.t3code.baseline,t3Format]:host==='antigravity' ? [sdk.sdk, cli.agyVersion, antigravityMirrorVersion] :
-    [verifiedVersions[host]];
+    host==='pi-roam'?[compatibility['pi-roam'].baseline,'d9f5a45']:[verifiedVersions[host]];
   const pin = pins[host];
   if (pin) versions.push(pin.revision);
   if (host==='codex') versions.push(codex.pin.revision);

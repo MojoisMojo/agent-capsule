@@ -5,6 +5,9 @@ import {grab,grabText} from './chat-pull.ts';
 import {integrationsCurrent,setupCapsule,setupText} from './host-setup.ts';
 import {dshProfile} from './dsh-inbox.ts';
 import {selectCaller} from './caller-selection.ts';
+import {readMain} from './harnesses/pi-roam/source.ts';
+import {roamOptions} from './harnesses/pi-roam/adapter.ts';
+import {portableWorkspace} from './save-chat.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {validProjectId} from './harnesses/t3code/claim.ts';
 import {desktopRestore,restoreCollection} from './desktop-restore.ts';
@@ -261,7 +264,7 @@ try {
     if (values.all && workspaceArgs.length) throw new CliUsageError('Use either -a or --dir, not both');
     if (values.pick && (values.json || !interactive)) throw new CliUsageError('-i requires an interactive terminal');
     const harnessFilter=harness('harness');
-    const all=!!values.all;
+    const all=!!values.all || harnessFilter==='pi-roam' && !workspaceArgs.length;
     const targets=all?[]:workspaceArgs.length?workspaceArgs.map(sessionSearchRoot):[project()];
     let scanned=0;
     if(interactive && err.rich){
@@ -428,27 +431,37 @@ try {
         console.error(`Selected ${selectedHarness} session ${selected.id} in ${workspace}`);
     }
     if(!session || !selectedHarness)throw new CliUsageError('Pass --harness when supplying an explicit --session');
+    if(selectedHarness==='pi-roam' && !record){
+      const source=readMain(resolve(session),false);
+      workspace=source.workspace??portableWorkspace;
+      if(values.dir && workspace!==requestedWorkspace)throw new CliUsageError('Pi Roam workspace does not match --dir');
+      record={harness:'pi-roam',id:source.id,revision:source.revision,historyOnly:!source.workspace};
+    }
     if(positionalRef && optional('ref') && positionalRef!==optional('ref'))throw new CliUsageError('Conflicting save reference names');
     const newRef=command==='save' && positionalRef===undefined && !optional('ref');
     const ref=newRef?defaultSaveRef(store,workspace):
       positionalRef??optional('ref')??(command==='move'?undefined:workspaceReference(values.pick?workspace:requestedWorkspace));
     if(ref!==undefined)assertDistributionRef(ref);
-    const missing=selection?.workspaceMissing || command==='save' && workspaceMissing(workspace);
+    const missing=selection?.workspaceMissing || command==='save' && !record?.historyOnly && workspaceMissing(workspace);
     if(missing && command!=='save')throw new CliUsageError('The original project directory is missing. Use cap save to capture its history.');
     if(missing && values.skills && settings.content.skills!=='none')throw new CliUsageError('The original project directory is missing. Omit --skills or use -s none.');
+    const roam=selectedHarness==='pi-roam';
     const logical=selectedHarness==='t3code'&&!record?.bridge;
-    const workspaceMode=record?.historyOnly?'none':mode??(command==='save' && !missing?defaultWorkspaceMode(workspace):undefined);
+    const historyOnly=!!record?.historyOnly;
+    if(roam && historyOnly && mode && mode!=='none')throw new CliUsageError('Pi Roam history-only requires -w none');
+    const workspaceMode=historyOnly?'none':mode??(command==='save' && !missing?defaultWorkspaceMode(workspace):undefined);
     const content={...settings.content};
-    if(logical&&!values.chat)content.chat='text';
-    if(record?.historyOnly)content.skills='none';
+    if((logical||roam)&&!values.chat)content.chat='text';
+    if(historyOnly&&(!roam||!values.skills))content.skills='none';
     if(workspaceMode==='git' && !workspaceGit(workspace))throw new CliUsageError('Git mode needs a repository. Use -w used or -w all.');
     const options:SaveOptions={
-      ...capturePolicy,share:settings.share,protectText:settings.protectText,content:command==='save'?content:undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,
-      include:record?.historyOnly?undefined:include,exclude,newRef,
-      runtime:optional('runtime'),session:resolve(session),record,workspace,resources:record?.historyOnly?undefined:optional('resources'),ref,
+      ...capturePolicy,share:settings.share,protectText:settings.protectText,content:command==='save'||roam?content:undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,
+      include:historyOnly&&!roam?undefined:include,exclude,newRef,
+      runtime:optional('runtime'),session:resolve(session),record,workspace,resources:historyOnly&&!roam?undefined:optional('resources'),ref,
       parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
-    return missing?sessionSaveOptions({...options,workspaceMissing:true}):options;
+    const captureOptions=roam?roamOptions(options):options;
+    return missing?sessionSaveOptions({...captureOptions,workspaceMissing:true}):captureOptions;
   };
   const here=!!(values.here||values['in-place']);
   if(here && (values.into||values.attach||values['isolated-state']))throw new CliUsageError('--here needs a live in-place restore');
@@ -608,7 +621,16 @@ try {
         if(argument!==undefined||values.pick||values['strict-single']||values.session||values.dir||values.harness||values.recent||values.limit||
           values.view||values.runtime||values.resources||forceScan||values['include-ephemeral']||values['strict-symlinks'])
           throw new CliUsageError('Choose --from <image> or a live session');
-        const saved=await deriveWithReview(store,required('from'),{...settings,ref:optional('ref'),include,exclude,leaf:optional('leaf')},review());
+        const from=required('from'),root=store.resolve(from);
+        const original=store.image(store.collection(root)?.members[0].image??root);
+        if(original.harness==='pi-roam'){
+          if(!values.chat)settings.content.chat='text';
+          if(original.workspaceMode==='none' && !original.resources){
+            settings.workspaceMode??='none';
+            if(!values.skills)settings.content.skills='none';
+          }
+        }
+        const saved=await deriveWithReview(store,root,{...settings,ref:optional('ref'),include,exclude,leaf:optional('leaf')},review());
         const archive=output?resolve(output):undefined;
         if(archive)archiveAttempt={path:archive,saved:{name:saved.ref,image:saved.image}};
         const bundle=archive?await createBundle(store,saved.image,archive,base,{force:!!values.force}):undefined;
