@@ -49,6 +49,7 @@ import {hasRestoredHistory,registerRestoredHistory} from './restore-history.ts';
 
 export interface SaveOptions {
   content?:SaveContent;
+  implicitChat?:boolean;
   share?:boolean;
   protectText?:boolean;
   includeEphemeral?:boolean;
@@ -122,9 +123,9 @@ function sourceOptions(options:SaveOptions):SaveOptions{
     return {...options,harness:bridge.harness,session:bridge.session,record:undefined,
       verifySelection:()=>{selectedThread(options.session,options.record);options.verifySelection?.();}};
   }
-  if(options.view||options.leaf||options.content&&options.content.chat!=='text')
+  if(options.view||options.leaf||options.content&&!options.implicitChat&&options.content.chat!=='text')
     throw new Error('T3 Code logical threads support only -c text without --view or --leaf');
-  const content:SaveContent=options.content??{chat:'text',skills:'local',paths:'keep'};
+  const content:SaveContent={skills:'local',paths:'keep',...options.content,chat:'text'};
   if(!thread.historyOnly)return {...options,content};
   return {...options,content:{...content,skills:'none'},workspaceMode:'none',include:[],resources:undefined,localHandoff:false};
 }
@@ -225,9 +226,9 @@ export function saveCollection(store:Store,inputs:MemberInput[]){
   if(inputs.length<2)throw new Error('A collection requires multiple sessions');
   inputs=inputs.map(item=>({...item,options:sessionSaveOptions(sourceOptions(item.options))}));
   const options=inputs[0].options;
-  if(inputs.some(item=>item.options.harness==='t3code'&&
-    (item.options.content?.chat!==options.content?.chat||item.options.workspaceMode!==options.workspaceMode||
-    item.options.content?.skills!==options.content?.skills)))
+  if(inputs.some(item=>item.options.harness==='t3code')&&inputs.some(({options:other})=>
+    other.content?.chat!==options.content?.chat||other.workspaceMode!==options.workspaceMode||
+    other.content?.skills!==options.content?.skills||!!other.record?.historyOnly!==!!options.record?.historyOnly))
     throw new Error('Save T3 Code threads with matching -c text and workspace settings');
   if(inputs.some(item=>item.options.workspace!==options.workspace))
     throw new Error('Choose sessions from one workspace per collection');

@@ -2,6 +2,7 @@ import {test,expect} from 'bun:test';
 import {spawnSync} from 'node:child_process';
 import {mkdirSync,readFileSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {validateDistributionGraph} from '../src/distribution.ts';
 import {readThread} from '../src/harnesses/t3code/database.ts';
 import {save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
@@ -35,6 +36,11 @@ test('T3 sessions, numbered save, export and isolated text transfer to all four 
     const saved=cli(f,'save','1','-t','demo');
     const store=new Store(join(f.env.CAPSULE_HOME,'store')),image=store.image(saved.image);
     expect(image.content?.chat).toBe('text');
+    const fake=store.putJson({role:'assistant',content:[{type:'toolCall',name:'read'}]});
+    const mismatched=store.putJson({...image,view:{...image.view,messages:[image.view.messages[0],fake]}});
+    expect(()=>validateDistributionGraph(store,mismatched)).toThrow('context view');
+    const unknown=store.putJson({...image,harnessVersion:'t3-thread-v2'});
+    expect(()=>validateDistributionGraph(store,unknown)).toThrow('projection format');
     const archive=join(f.root,'test.capsule');
     cli(f,'export','demo','-o',archive);
     expect(()=>cli(f,'save','thread-a','-c','calls')).toThrow('only -c text');
@@ -49,6 +55,9 @@ test('T3 sessions, numbered save, export and isolated text transfer to all four 
     }
     const subset=cli(f,'save','thread-a','-c','text','--turns','2','-t','subset','-o',join(f.root,'subset.capsule'));
     expect(store.image(subset.image).view.messages).toHaveLength(2);
+    const derived=cli(f,'save','--from','demo','-t','derived');
+    expect(store.image(derived.image).content?.chat).toBe('text');
+    expect(()=>cli(f,'save','--from','demo','-c','full')).toThrow('only -c text');
   }finally{f.close();}
 },20000);
 
@@ -67,6 +76,10 @@ test('T3 revision covers attachments, ignores external links and rolls back stal
     const saved=save(store,{...row,record:row.record,workspace:f.cwd});
     expect(saved.notes.join(' ')).toContain('omitted 2');
     expect(store.image(saved.image).artifacts).toBeTruthy();
+    const shared=cli(f,'save','thread-a','--dir',f.cwd,'--share','-t','public');
+    const sharedStore=new Store(join(f.env.CAPSULE_HOME,'store'));
+    expect(sharedStore.image(shared.image).artifacts).toBeUndefined();
+    expect(shared.notes.join(' ')).toContain('omits activity');
     writeFileSync(file,'edited');
     expect(()=>assertSessionUnchanged(row)).toThrow('changed');
     expect(()=>save(store,{...row,record:row.record,ref:'stale'})).toThrow();
@@ -86,5 +99,47 @@ test('T3 task folder forces history-only even with explicit file settings',()=>{
     expect(image.resources).toBeUndefined();
     expect(store.json<{entries:unknown[]}>(image.workspace).entries).toEqual([]);
     expect(saved.notes.join(' ')).toContain('task folder');
+  }finally{f.close();}
+});
+
+test('T3 saves the linked checkout and its changes when selected from the main project',()=>{
+  const f=t3Fixture();
+  try{
+    const git=(...args:string[])=>{
+      const result=spawnSync('git',['-C',f.cwd,...args],{env:{PATH:process.env.PATH,...f.env},encoding:'utf8'});
+      expect(result.status,result.stderr).toBe(0);
+      return result.stdout.trim();
+    };
+    git('init');
+    writeFileSync(join(f.cwd,'example.txt'),'base');
+    git('add','example.txt');
+    git('-c','user.name=Fixture','-c','user.email=fixture@example.org','commit','--no-gpg-sign','-m','base');
+    const worktreePath=join(f.root,'checkout');
+    git('worktree','add','--detach',worktreePath);
+    writeFileSync(join(worktreePath,'example.txt'),'checkout edit');
+    writeFileSync(join(f.cwd,'example.txt'),'main edit');
+    f.add('linked',{worktreePath});
+    expect(cli(f,'sessions','t3code','--dir',f.cwd).sessions[0]).toMatchObject({id:'linked',workspace:worktreePath});
+    const saved=cli(f,'save','1','-t','linked');
+    const store=new Store(join(f.env.CAPSULE_HOME,'store')),image=store.image(saved.image);
+    expect(image.cwd).toBe(worktreePath);
+    expect(image.workspaceMode).toBe('git');
+    expect(image.gitState?.head).toBe(git('rev-parse','HEAD'));
+    const receiver=join(f.root,'receiver');
+    git('worktree','add','--detach',receiver);
+    cli(f,'load','linked','--to','codex','--isolated-state','--attach',receiver,'--into',join(f.root,'isolated'));
+    expect(readFileSync(join(receiver,'example.txt'),'utf8')).toBe('checkout edit');
+    expect(readFileSync(join(f.cwd,'example.txt'),'utf8')).toBe('main edit');
+  }finally{f.close();}
+},15000);
+
+test('T3 incompatible projections give a diagnostic without blocking all-client discovery',async()=>{
+  const f=t3Fixture();
+  try{
+    f.add();
+    f.db.exec('UPDATE '+projection+'metadata SET schema_version=77');
+    expect(()=>cli(f,'sessions','t3code')).toThrow('unsupported thread-projections version');
+    expect(cli(f,'doctor').harnesses.find((h:{name:string})=>h.name==='t3code').reason).toContain('version');
+    expect(await discoverSessions(f.cwd,{env:f.env})).toEqual([]);
   }finally{f.close();}
 });

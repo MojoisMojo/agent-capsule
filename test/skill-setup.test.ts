@@ -301,8 +301,11 @@ test('one-prompt setup preserves disabled plugins and user settings while respec
     expect(again.pi.status).toBe('already-installed');expect(call('setup','--skills').pi.status).toBe('skipped');
     const doctor=call('doctor');
     expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:false,dshWebPlugin:false,piExtension:true,dshProfile:'desktop',dshPlugin:false});
-    expect(doctor.harnesses.filter((h:{name:string})=>h.name!=='antigravity').every((h:{installed:boolean})=>h.installed)).toBe(true);
-    expect(doctor.harnesses.find((h:{name:string})=>h.name==='antigravity').installed).toBe(false);
+    for(const name of registeredHarnesses){
+      const present=['pi','dsh','claude','codex'].includes(name);
+      expect(doctor.harnesses.find((h:{name:string})=>h.name===name).installed).toBe(present);
+    }
+    expect(again.hosts.t3code.status).toBe('skipped');
     expect(readFileSync(join(f.env.CODEX_HOME,'skills/cap/SKILL.md'),'utf8')).toContain('Launcher: `');
   }finally{f.close();}
 });

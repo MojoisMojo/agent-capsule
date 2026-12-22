@@ -397,14 +397,15 @@ function reduceMessage(row:RecordValue,depth:'text'|'calls'):RecordValue|undefin
 export function projectChat(store:Store,source:string,image:Image,content:SaveContent,leaf?:string,share=false,protectText?:ProjectionOptions['protectText']):Image {
   if(image.harness==='t3code'){
     if(content.chat!=='text')throw new Error('T3 Code logical threads support only -c text');
-    if(!content.turns&&!leaf)return {...image,parent:undefined};
+    if(!content.turns&&!leaf&&!share)return {...image,parent:undefined};
   }
   if(content.chat==='full'&&content.turns===undefined&&!leaf)return image;
   const selected=withTrajectory(db=>selectedChat(store,source,image,{content,turns:content.turns,leaf,share,protectText},db));
   const notices=[missingWorkspaceNote,previousTurnNote,questionsOnlyNote];
   if(selected.workflow.selectedTurns.at(-1)===selected.workflow.sourceTurns)notices.push(unansweredNote);
   return {...image,...selected,leafId:undefined,artifacts:undefined,nativeExtensions:undefined,
-    notes:notices.filter(note=>image.notes.includes(note)),parent:undefined,branch:undefined,externalServices:undefined};
+    notes:image.harness==='t3code'?[...image.notes,'Text selection omits activity records and attachment files.']:notices.filter(note=>image.notes.includes(note)),
+    parent:undefined,branch:undefined,externalServices:undefined};
 }
 
 export function portableMappings(image:Image){

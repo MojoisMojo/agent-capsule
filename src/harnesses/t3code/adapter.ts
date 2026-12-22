@@ -3,16 +3,16 @@ import {closeSync,constants,fstatSync,lstatSync,mkdirSync,openSync,readFileSync,
 import {dirname,extname,join} from 'node:path';
 import {desktopMessages} from '../../desktop-text.ts';
 import {singleLine} from '../../display-text.ts';
-import {jsonLines,MAX_SESSION_RECORD_BYTES,SessionChangedError,stamp,writeJsonRows} from '../../session-io.ts';
+import {MAX_SESSION_RECORD_BYTES,SessionChangedError,stamp,writeJsonRows} from '../../session-io.ts';
 import type {CaptureSpool} from '../../session-spool.ts';
 import type {RecordValue} from '../../types.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import type {HarnessAdapter,IndexedSession,SessionRecord} from '../types.ts';
 import {checkBridge,nativeLookup} from './bridge.ts';
+import {t3Format,threadId,validateT3Stream} from './format.ts';
 import {databasePath,listT3,readThread,type Attachment,type Thread} from './database.ts';
 
-export const t3Format='t3-thread-v1';
 const imageSuffix=new Map([['image/png','.png'],['image/jpeg','.jpg'],['image/webp','.webp'],['image/gif','.gif']]);
 function filename(file:Attachment){
   const ext=extname(file.name).toLowerCase();
@@ -49,12 +49,14 @@ export function selectedThread(path:string,record?:SessionRecord){
 
 function stageMedia(path:string,thread:Thread,spool:CaptureSpool){
   const files=new Map<string,string>();
+  const written=new Set<string>();
   let missing=0,total=0;
   for(const message of thread.messages)for(const file of message.attachments){
     const name=filename(file);
     if(files.has(name))continue;
     const found=attachment(path,file);
-    if(!found||(total+=file.sizeBytes)>128*1024*1024){missing++;continue;}
+    if(!found||total+file.sizeBytes>128*1024*1024){missing++;continue;}
+    total+=file.sizeBytes;
     const fd=openSync(found.source,constants.O_RDONLY|constants.O_NOFOLLOW);
     try{
       const info=fstatSync(fd);
@@ -65,8 +67,8 @@ function stageMedia(path:string,thread:Thread,spool:CaptureSpool){
       const relative='attachments/'+digest+extname(name);
       const root=spool.artifactsPath??=join(spool.directory,'artifacts');
       mkdirSync(join(root,'attachments'),{recursive:true,mode:0o700});
-      if(!files.has(relative))writeFileSync(join(root,relative),bytes,{mode:0o600,flag:'wx'});
-      files.set(relative,relative);
+      if(!written.has(relative))writeFileSync(join(root,relative),bytes,{mode:0o600,flag:'wx'});
+      written.add(relative);
       files.set(name,relative);
     }finally{closeSync(fd);}
   }
@@ -88,7 +90,7 @@ function capture(path:string,directory:string,thread:Thread){
   const messages=thread.messages.map(m=>{
     const attachments=m.attachments.map(file=>({name:file.name,type:file.type,
       artifact:media.get(filename(file))??null}));
-    const labels=attachments.map(file=>'[Attachment: '+file.name+(file.artifact?' · '+file.artifact:' · unavailable')+']');
+    const labels=attachments.map(file=>'[Attachment: '+file.name+(file.artifact?'':' · unavailable')+']');
     return {type:'message',role:m.role,text:[m.text,...labels].filter(Boolean).join('\n'),attachments};
   });
   writeJsonRows(spool.nativePath,[{type:'thread',version:1,id:thread.id},...messages,
@@ -97,28 +99,6 @@ function capture(path:string,directory:string,thread:Thread){
   writeJsonRows(spool.headerPath,[{capsuleT3:{id:thread.id,cwd:thread.cwd}}]);
   writeJsonRows(spool.modelPath,[{}]);
   return spool;
-}
-
-function threadId(row:RecordValue){
-  if(!row||row.type!=='thread'||row.version!==1||typeof row.id!=='string'||!row.id)
-    throw new Error('Invalid T3 Code thread header');
-  return row.id;
-}
-
-function validate(bytes:Iterable<Uint8Array>){
-  let first=true,last='',activity=false;
-  for(const row of jsonLines(bytes)){
-    if(first){threadId(row);first=false;continue;}
-    if(row?.type==='message'&&!activity&&typeof row.text==='string'&&row.text.trim()&&
-      (row.role==='user'||row.role==='assistant'&&last)&&Array.isArray(row.attachments)&&
-      row.attachments.every((a:RecordValue)=>a&&typeof a.name==='string'&&(a.type==='image'||a.type==='file')&&
-        (a.artifact===null||typeof a.artifact==='string'&&/^attachments\/[a-f0-9]{64}\.[a-z0-9]{1,10}$/.test(a.artifact)))){
-      last=row.role;
-    }else if(row?.type==='activity'&&typeof row.kind==='string'&&typeof row.status==='string'&&Number.isSafeInteger(row.ordinal)){
-      activity=true;
-    }else throw new Error('Invalid T3 Code thread record');
-  }
-  if(last!=='assistant')throw new Error('Incomplete T3 Code thread');
 }
 
 interface Candidate extends IndexedSession {cwd:string;lookup?:ReturnType<typeof nativeLookup>}
@@ -156,6 +136,7 @@ export const t3codeAdapter:HarnessAdapter<'t3code'>={
     // The lightweight index supplies only identity and sort order. Seal the
     // actual thread generation before the discovery layer freezes its proof.
     record.revision=thread.revision;
+    if(thread.historyOnly)record.historyOnly=true;
     const bridge=await (indexed as Candidate).lookup?.(session,thread);
     if(bridge)record.bridge=bridge;
     const users=thread.messages.filter(m=>m.role==='user');
@@ -178,5 +159,5 @@ export const t3codeAdapter:HarnessAdapter<'t3code'>={
       throw new Error('T3 Code workspace mismatch');
     return {capsuleT3:native};
   },
-  validateSegment:validate,sourceId:threadId,
+  validateSegment:bytes=>validateT3Stream(bytes),sourceId:threadId,
 };

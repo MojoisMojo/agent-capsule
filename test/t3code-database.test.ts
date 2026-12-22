@@ -65,3 +65,34 @@ test('T3 uses checkout cwd and treats task folders as history-only',()=>{
     expect(()=>readThread(f.session,'branch')).toThrow('changed');
   }finally{f.close();}
 });
+
+test('T3 honors inherited membership, rollback, activity positions and project deletion',()=>{
+  const f=t3Fixture();
+  try{
+    f.add();
+    f.db.exec(`
+      INSERT INTO ${projection}runs VALUES('thread-a','rolled',2,'rolled_back',NULL,'codex',NULL,'{}');
+      INSERT INTO ${projection}messages VALUES('thread-a','old','rolled','user',0,'before','{"text":"undone"}');
+      INSERT INTO ${projection}messages VALUES('thread-a','notice',NULL,'user',0,'before','{"text":"hidden","notification":{}}');
+      INSERT INTO ${projection}turn_items VALUES('thread-a','edit','thread-a-run',10,'file_change','completed','{}');
+      INSERT INTO ${projection}turn_items VALUES('thread-a','search','thread-a-run',1,'file_search','completed','{}');
+      INSERT INTO orchestration_v2_turn_item_positions VALUES('thread-a','search',15);
+      ALTER TABLE ${projection}threads ADD COLUMN fork_run_ids_json TEXT;`);
+    const row=readThread(f.session,'thread-a');
+    expect(row.messages.map(m=>m.text)).toEqual(['A question','An answer']);
+    expect(row.activities.map(a=>a.type)).toEqual(['file_change','file_search']);
+    f.db.exec("UPDATE "+projection+"threads SET fork_run_ids_json='[\"other\"]'");
+    expect(()=>readThread(f.session,'thread-a')).toThrow('inherited');
+    f.db.exec("UPDATE projection_projects SET deleted_at='deleted'");
+    expect(listT3(f.session)).toEqual([]);
+  }finally{f.close();}
+});
+
+test('T3 recognizes checkouts nested below the resolved task folder path',()=>{
+  const f=t3Fixture();
+  try{
+    f.add();
+    f.db.prepare('INSERT INTO task_folders VALUES(?,?,?)').run('alias',f.root,'[{},{}]');
+    expect(readThread(f.session,'thread-a').historyOnly).toBe(true);
+  }finally{f.close();}
+});

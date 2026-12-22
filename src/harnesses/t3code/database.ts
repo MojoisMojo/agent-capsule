@@ -1,7 +1,9 @@
 import {createHash} from 'node:crypto';
 import {lstatSync} from 'node:fs';
-import {dirname,join,isAbsolute} from 'node:path';
+import {dirname,join,isAbsolute,resolve} from 'node:path';
 import {openReadOnlyDatabase,type DatabaseSync} from '../../sqlite.ts';
+import {canonicalDirectory} from '../../worktree-roots.ts';
+import {activityKinds,activityStatuses} from './format.ts';
 import {SessionChangedError} from '../../session-io.ts';
 
 export const databasePath=(home:string)=>join(home,'userdata','statev2.sqlite');
@@ -24,7 +26,7 @@ const optional={
 type Row=Record<string,unknown>;
 function invalid(reason:string):never {throw new Error('T3 Code: '+reason);}
 function checkSchema(db:DatabaseSync){
-  const tables=new Set<string>();
+  const tables=new Map<string,Set<unknown>>();
   for(const [name,fields] of Object.entries({...required,...optional})){
     const row=db.prepare('SELECT type,sql FROM sqlite_schema WHERE name=?').get(name);
     if(!row && Object.hasOwn(optional,name))continue;
@@ -34,7 +36,7 @@ function checkSchema(db:DatabaseSync){
     const columns=new Set(db.prepare('PRAGMA table_info('+name+')').all().map(col=>col.name));
     for(const field of fields.split(' '))if(!columns.has(field))
       invalid('unsupported projection schema, missing '+name+'.'+field);
-    tables.add(name);
+    tables.set(name,columns);
   }
   if(tables.has(prefix+'metadata')){
     const meta=db.prepare("SELECT schema_version FROM orchestration_v2_projection_metadata WHERE projection_name='thread-projections'").get();
@@ -43,7 +45,7 @@ function checkSchema(db:DatabaseSync){
   return tables;
 }
 
-function read<T>(path:string,fn:(db:DatabaseSync,tables:Set<string>)=>T):T {
+function read<T>(path:string,fn:(db:DatabaseSync,tables:ReturnType<typeof checkSchema>)=>T):T {
   if(!lstatSync(dirname(path)).isDirectory()||!lstatSync(path).isFile())invalid('invalid database path');
   const db=openReadOnlyDatabase(path);
   try{
@@ -79,14 +81,17 @@ export function listT3(path:string){
   if(!lstatSync(path,{throwIfNoEntry:false}))return [];
   return read(path,db=>{
     const rows:{id:string;modified:number;cwd:string}[]=[];
+    let malformed=false;
     for(const row of db.prepare(threadSQL).iterate()){
       try{
         const data=payload(row);
         const cwd=field(data.worktreePath??row.workspace_root);
         const modified=Date.parse(field(row.updated_at));
-        if(isAbsolute(cwd)&&Number.isFinite(modified))rows.push({id:field(row.thread_id),modified,cwd});
-      }catch{/* A damaged header cannot be attributed to a project. */}
+        if(!isAbsolute(cwd)||!Number.isFinite(modified))invalid('invalid thread header');
+        rows.push({id:field(row.thread_id),modified,cwd});
+      }catch{malformed=true;} // A bad header cannot be attributed to a project.
     }
+    if(malformed&&!rows.length)invalid('no readable thread headers, check projection JSON and workspace paths');
     return rows;
   });
 }
@@ -126,6 +131,21 @@ function binding(thread:Row,data:Row,providers:Row[],runs:Row[],turns:Row[]):Nat
   return {driver,harness:driver==='codex'?'codex':'claude',id:ref.nativeId,instance};
 }
 
+// T3 also associates a checkout inside a task folder with its containing
+// folder. Follow the same lookup for both the lexical and resolved path.
+function taskFolder(db:DatabaseSync,cwd:string){
+  const query=db.prepare('SELECT root,real_root,repositories_json FROM task_folders WHERE root=? OR real_root=?');
+  const paths=new Set([resolve(cwd),canonicalDirectory(cwd)]);
+  for(const start of paths){
+    if(!start)continue;
+    for(let path=start; ;path=dirname(path)){
+      const folder=query.get(path,path);
+      if(folder)return folder;
+      if(path===dirname(path))break;
+    }
+  }
+}
+
 // Read one logical thread. No global DB mtime or event sequence is part of its
 // revision: unrelated WAL commits must not invalidate a numbered selection.
 export function readThread(path:string,id:string){
@@ -140,10 +160,17 @@ export function readThread(path:string,id:string){
     if(data.forkedFrom||lineage?.parentThreadId||lineage?.sideChatContextThreadId||lineage?.relationshipToParent||
       lineage?.sideChat||lineage?.workflowStep||lineage?.rootThreadId!==undefined&&lineage.rootThreadId!==id)
       invalid('inherited thread history is not supported');
+    if(tables.get(prefix+'threads')?.has('fork_run_ids_json')){
+      const membership=db.prepare('SELECT fork_run_ids_json FROM orchestration_v2_projection_threads WHERE thread_id=?').get(id);
+      if(membership?.fork_run_ids_json!=null){
+        const inherited=parse(membership.fork_run_ids_json);
+        if(!Array.isArray(inherited)||inherited.length)invalid('inherited thread history is not supported');
+      }
+    }
     const digest=createHash('sha256');
     const add=(row:Row)=>digest.update(JSON.stringify(row)).update('\n');
     add(thread);
-    let budget=32*1024*1024,count=0;
+    let budget=32*1024*1024-Buffer.byteLength(String(thread.payload_json)),count=0;
     function* select(table:string,columns:string,order='rowid'){
       const sql='SELECT '+columns+' FROM '+prefix+table+' WHERE thread_id=? ORDER BY '+order;
       for(const row of db.prepare(sql).iterate(id)){
@@ -160,7 +187,7 @@ export function readThread(path:string,id:string){
       if(r.status!==undefined&&r.status!==status||r.threadId!==undefined&&r.threadId!==id||
          r.id!==undefined&&r.id!==run.run_id||r.providerInstanceId!==undefined&&r.providerInstanceId!==run.provider_instance_id||
          r.providerThreadId!==undefined&&r.providerThreadId!==run.provider_thread_id)invalid('inconsistent run payload');
-      if(status!=='rolled_back'&&(!terminal.has(status)||!run.completed_at))invalid('active or unfinished run');
+      if(status!=='rolled_back'&&(!terminal.has(status)||!run.completed_at||r.completedAt===null))invalid('active or unfinished run');
       statuses.set(field(run.run_id),status);
     }
     if(!runs.some(r=>terminal.has(String(r.status))))invalid('no completed run');
@@ -194,6 +221,7 @@ export function readThread(path:string,id:string){
       if(rolledBack(row)||row.role==='system'||m.notification||m.delegatedCompletion||m.idleCompaction||m.workflowScript||m.hidden)continue;
       if(row.role!=='user'&&row.role!=='assistant'||typeof m.text!=='string'||m.role!==undefined&&m.role!==row.role||
         m.threadId!==undefined&&m.threadId!==id||m.id!==undefined&&m.id!==row.message_id||
+        m.runId!==undefined&&m.runId!==row.run_id||
         m.attachments!==undefined&&!Array.isArray(m.attachments))invalid('invalid message payload');
       const attachments=(m.attachments??[]).map(media);
       if(m.text.trim()||attachments.length)messages.push({role:row.role,text:m.text,attachments});
@@ -205,17 +233,21 @@ export function readThread(path:string,id:string){
     for(const row of select('turn_items','turn_item_id,run_id,type,status,payload_json,'+pos+' AS position','position,turn_item_id')){
       const item=payload(row);
       if(rolledBack(row))continue;
-      if(item.type!==undefined&&item.type!==row.type||typeof row.position!=='number'||!Number.isSafeInteger(row.position))
+      if(item.type!==undefined&&item.type!==row.type||item.status!==undefined&&item.status!==row.status||
+        item.threadId!==undefined&&item.threadId!==id||item.id!==undefined&&item.id!==row.turn_item_id||
+        typeof row.position!=='number'||!Number.isSafeInteger(row.position)||row.position<0)
         invalid('invalid turn item');
       // Never expose hidden reasoning, tool arguments or output as conversation text.
-      if(['command_execution','file_change','file_search','mcp_tool_call','dynamic_tool_call','web_search','plan'].includes(field(row.type)))
-        activities.push({type:row.type as string,status:field(row.status),ordinal:row.position});
+      const type=field(row.type),status=field(row.status);
+      if(!activityStatuses.has(status))invalid('active or unknown turn item');
+      if(activityKinds.has(type))activities.push({type,status,ordinal:row.position});
     }
     let historyOnly=false;
     if(tables.has('task_folders')){
-      const folder=db.prepare('SELECT repositories_json FROM task_folders WHERE root=? OR real_root=?').get(cwd,cwd);
+      const folder=taskFolder(db,cwd);
       if(folder){
-        if(!Array.isArray(parse(folder.repositories_json)))invalid('invalid task folder');
+        const repositories=parse(folder.repositories_json);
+        if(!Array.isArray(repositories)||!repositories.every(object))invalid('invalid task folder');
         historyOnly=true;
         add(folder);
       }

@@ -1,4 +1,5 @@
 import {getHarnessAdapter} from './harnesses/registry.ts';
+import {t3Format,validateT3Stream} from './harnesses/t3code/format.ts';
 import {isHarness} from './harnesses/catalog.ts';
 import {nativeExtensions} from './harness-compatibility.ts';
 import {withStoreActivity} from './store-activity.ts';
@@ -12,7 +13,7 @@ import {Store, assertHash, assertName} from './store.ts';
 import {validatePolicyManifest} from './policy.ts';
 import {validateViewStream,validateNativeStream} from './json-admission.ts';
 import {fileBuffers, MAX_SESSION_RECORD_BYTES} from './session-io.ts';
-import type {TreeNode, FileNode, Image} from './types.ts';
+import type {TreeNode, FileNode, Image, RecordValue} from './types.ts';
 import {validateGitState,validateHiddenUserRows} from './types.ts';
 import {codexLineageDescriptor,validateCodexLineageArchive} from './codex-lineage.ts';
 
@@ -179,7 +180,8 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
         || !Array.isArray(image.notes) || !image.notes.every(note=>typeof note==='string')
         || !image.redactions || !Number.isSafeInteger(image.redactions.count) || image.redactions.count<0 || !Array.isArray(image.redactions.excluded))
       throw new Error('Invalid distribution image');
-    if(image.harness==='t3code'&&(image.harnessVersion!=='t3-thread-v1'||image.content?.chat!=='text'))
+    if(image.harness==='t3code'&&(image.harnessVersion!==t3Format||image.content?.chat!=='text'||
+      image.view.hiddenUserRows!==undefined||image.view.summaryRows!==undefined||image.leafId!==undefined))
       throw new Error('Unsupported T3 Code projection format');
     validateGitState(image);
     validateHiddenUserRows(image.view);
@@ -206,6 +208,15 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
       for (const id of page) assertHash(id);
       const inherited = base && seal?.inheritedRoleIds(base.root, 'view', page);
       for (const id of page) view(id, inherited);
+    }
+    const native = function* () {
+      for (const segment of image.native) { verified(segment); yield* fileBuffers(store.objectPath(segment)); }
+    };
+    if(image.harness==='t3code'){
+      const messages=function*(){for(const message of image.view.messages)yield json<RecordValue>(message);};
+      validateT3Stream(native(),messages());
+      id=image.parent;
+      continue;
     }
     if(codexLineageDescriptor(store.json(image.view.header))){
       for(const segment of image.native)verified(segment);
@@ -242,12 +253,7 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
         // The original continuous decoder is the compatibility oracle.
       }
     }
-    if (!individuallyAdmitted) {
-      const native = function* () {
-        for (const segment of image.native) { verified(segment); yield* fileBuffers(store.objectPath(segment)); }
-      };
-      validateNativeStream(native(),image.harness);
-    }
+    if (!individuallyAdmitted) validateNativeStream(native(),image.harness);
     id = image.parent;
   }
   return { root, base:base?.root, size: (base?.size ?? 0) + objects.size, added:objects, roles };

@@ -40,11 +40,12 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
   const t=theme(view.color);
   const {runtime,platform,codecs,integrations,store,sandbox}=report;
   const dshIssue=integrations.dshIssues?.[integrations.dshProfile];
-  let ready=0,missing=0;
+  let ready=0,missing=0,unavailable=0;
   const clients=report.harnesses.map(item=>{
     const {name,installed,compatibility,version}=item;
     if(name==='t3code'){
-      if(installed)ready++;
+      if(compatibility==='compatible')ready++;
+      else if(installed)unavailable++;
       return [harnessCatalog[name].displayName,'—',compatibility,installed?'read only':'· not detected'];
     }
     const configured=name==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[name].healthField];
@@ -66,7 +67,9 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
     {label:'VERSION',max:20},{label:'COMPATIBILITY'},
     {label:'INTEGRATION',style:value=>value.startsWith('·')?t.dim(value):t.status(value)},
   ],clients,view),
-    '',...wrap(`${ready} configured · ${missing} need${missing===1?'s':''} setup · ${clients.length-ready-missing} not detected`,view.columns??80)];
+    '',...wrap(`${ready} configured · ${missing} need${missing===1?'s':''} setup · ${clients.length-ready-missing-unavailable} not detected${unavailable?` · ${unavailable} unavailable`:''}`,view.columns??80)];
+  for(const client of report.harnesses)if(client.name==='t3code'&&'reason' in client&&client.reason)
+    lines.push(...wrap(displayText(client.reason),view.columns??80));
   if(missing>(dshIssue?1:0)){
     lines.push(t.status('→ cap setup'));
     const needs=(id:'dsh'|'pi')=>report.harnesses.some(item=>item.name===id&&item.installed&&!(id==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[id].healthField]));

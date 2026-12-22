@@ -36,6 +36,7 @@ export interface NativePrefix {path:string;count:number;sourceStamp:SourceStamp;
 // A database can contain many independently changing conversations.
 export interface SessionRecord {
   harness:Harness;id:string;revision:string;
+  historyOnly?:boolean;
   bridge?:import('./t3code/bridge.ts').NativeBridge;
 }
 export interface IndexedSession {session:string;record:SessionRecord;modified:number}

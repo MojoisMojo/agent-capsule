@@ -126,6 +126,7 @@ interface FromOptions {
   protectText?:boolean;
   share?:boolean;
   content:SaveContent;
+  implicitChat?:boolean;
   workspaceMode?:WorkspaceMode;
   ref?:string;
   leaf?:string;
@@ -178,7 +179,8 @@ export function saveFromImage(store:Store,selector:string,options:FromOptions){
       const original=store.image(source);
       const input:Image={
         ...original,workspace,workspaceMode:mode,resources,resourceRoot:resources?resourceRoot:undefined,
-        globalSkills:globalSkills?.length?globalSkills:undefined,content:options.content,derivedFrom:source,
+        globalSkills:globalSkills?.length?globalSkills:undefined,derivedFrom:source,
+        content:original.harness==='t3code'&&options.implicitChat?{...options.content,chat:'text'}:options.content,
         ...git,
         parent:undefined,branch:undefined,policy:undefined,externalServices:undefined,
         redactions:{count:original.redactions.count,excluded:[]},
