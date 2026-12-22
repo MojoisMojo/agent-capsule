@@ -358,6 +358,7 @@ try {
     let session=optional('session');
     let workspaceAlias:string|undefined;
     let verifySelection:(()=>void)|undefined;
+    let record:SaveOptions['record'];
     let activeCaller;
     if(selfCapture){
       const candidate=selectCaller(selectedHarness,optional('caller-id'),workspace,process.argv.slice(2));
@@ -375,6 +376,7 @@ try {
       verifySelection=()=>assertSessionUnchanged(selected);
       selectedHarness=selected.harness;
       session=selected.session;
+      record=selected.record;
       if (!values.json && !process.stdout.isTTY && !['save','move'].includes(command))
         console.error(`Selected ${selectedHarness} session ${selected.id} in ${workspace}`);
     }
@@ -388,7 +390,7 @@ try {
     if(workspaceMode==='git' && !workspaceGit(workspace))throw new CliUsageError('Git mode needs a repository. Use -w used or -w full.');
     return {
       ...capturePolicy,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
-      runtime:optional('runtime'),session:resolve(session),workspace,resources:optional('resources'),ref,
+      runtime:optional('runtime'),session:resolve(session),record,workspace,resources:optional('resources'),ref,
       parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
   };
@@ -572,7 +574,7 @@ try {
       const storeFlag=optional('store')?' --store '+shellWord(store.root):'';
       result={...saved,ref,...(confirmed?.renamedFrom?{renamedFrom:confirmed.renamedFrom}:{}),savedPath:join(store.root,'refs',ref),...(command==='save'?{name:ref}:{}),
         source:'members' in saved?{workspace:options.workspace}:
-          {harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,workspace:options.workspace},
+          {harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,...(options.record?{id:options.record.id}:{}),workspace:options.workspace},
         ...(output && bundle?{archive:resolve(output),bundle}:{}),
         openCommand:'cap load '+shellWord(output??ref)+(output?'':storeFlag),
         loadCommand:'capsule load '+shellWord(ref)+storeFlag};
@@ -665,7 +667,7 @@ try {
         if (captureOptions) {
           if (values.watch && !optional('session')) captureOptions = await capture();
           const state = statSync(captureOptions.session, { bigint: true });
-          const checkpoint = `${captureOptions.session}:${state.ino}:${state.size}:${state.mtimeNs}:${state.ctimeNs}`;
+          const checkpoint = captureOptions.record?.revision ?? `${captureOptions.session}:${state.ino}:${state.size}:${state.mtimeNs}:${state.ctimeNs}`;
           if (!values.watch || checkpoint !== lastCheckpoint) {
             save(store, captureOptions);
             lastCheckpoint = checkpoint;

@@ -2,15 +2,15 @@ import {createHash,randomUUID} from 'node:crypto';
 import {fstatSync,mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {capsuleHome} from './cli-paths.ts';
-import {assertSessionProofUnchanged,discoverSessions,freezeSessionSelection,markChangedDuringScan,type DiscoveredSession,type SessionSelectionProof} from './session-discovery.ts';
-import {assertStamp,type SourceStamp} from './session-io.ts';
+import {assertSessionProofUnchanged,discoverSessions,freezeSessionSelection,markChangedDuringScan,type DiscoveredSession,type SelectionStamp,type SessionSelectionProof} from './session-discovery.ts';
+import {SessionChangedError} from './session-io.ts';
 
 interface Selection {
   id:string;
   harness:DiscoveredSession['harness'];
   workspace:string;
   session:string;
-  fingerprint:SourceStamp;
+  fingerprint:SelectionStamp;
   ancestors?:SessionSelectionProof['files'];
 }
 
@@ -77,8 +77,9 @@ export async function cliRecentSelections(numbers:Iterable<number>,cwd=process.c
     }
     const ready=batch.find(candidate=>candidate.session===row.session && candidate.id===row.id && candidate.workspace===row.workspace);
     if(!ready)throw new Error('This conversation is no longer available. Run cap sessions again.');
-    assertStamp(ready.session,row.fingerprint);
-    const ancestors=freezeSessionSelection(ready).files.slice(1);
+    const [source,...ancestors]=freezeSessionSelection(ready).files;
+    if(JSON.stringify(source.stamp)!==JSON.stringify(row.fingerprint))throw new SessionChangedError();
+    assertSessionProofUnchanged({version:1,files:[source]});
     if(JSON.stringify(ancestors)!==JSON.stringify(row.ancestors??[]))
       throw new Error('Session changed since selection. Run cap sessions again.');
     result.push(ready);

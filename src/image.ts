@@ -45,6 +45,7 @@ export interface SaveOptions {
   includeEphemeral?:boolean;
   strictSymlinks?:boolean;
   activeCaller?:CallerCapture;
+  record?:import('./harnesses/types.ts').SessionRecord;
   /** Verify an auto-selected session still matches the closed generation the caller inspected. */
   verifySelection?: () => void;
   statCache?: boolean;
@@ -95,10 +96,10 @@ function nativeInput(store:Store,options:SaveOptions){
   if (inside(workspace, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
   const observedMs = Date.now();
-  const initial = stamp(options.session);
+  const initial = options.record?undefined:stamp(options.session);
   const adapter=getHarnessAdapter(options.harness);
   const inherited=options.harness==='codex'&&codexHasHistoryBase(options.session);
-  const receipt = !inherited && !hasRestoredHistory(options.session,options.harness) && adapter.captureFiles==='single-log' && options.ref && !options.activeCaller && options.statCache !== false && !options.runtime && !options.view
+  const receipt = initial && !inherited && !hasRestoredHistory(options.session,options.harness) && adapter.captureFiles==='single-log' && options.ref && !options.activeCaller && options.statCache !== false && !options.runtime && !options.view
     ? new SessionCheckpoint(store,options,initial) : undefined;
   let count: number | undefined;
   let reused: string | undefined;
@@ -112,7 +113,7 @@ function nativeInput(store:Store,options:SaveOptions){
       return cached;
     }
     contentDigest = receipt?.racyDigest(observedMs);
-    const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf,options.activeCaller);
+    const spool = captureSessionSpool(options.harness, options.runtime, options.session, options.leaf,options.activeCaller,options.record);
     dependencies=spool.sourceDependencies??[];
     try {
       let header: RecordValue = JSON.parse(readFileSync(spool.headerPath, 'utf8'));
@@ -129,7 +130,7 @@ function nativeInput(store:Store,options:SaveOptions){
       }
       // Self-capture adapted an immutable staged prefix. The host can append
       // telemetry to the original transcript while its workspace is saved.
-      if(!options.activeCaller)assertStamp(options.session,spool.sourceStamp);
+      if(initial && !options.activeCaller)assertStamp(options.session,spool.sourceStamp);
       for(const source of dependencies)assertStamp(source.path,source.stamp);
       const plane = writeSessionPlane(store,{...spool,native:rowsFromFile(spool.nativePath),header,messages,
         model:JSON.parse(readFileSync(spool.modelPath,'utf8'))},options);
@@ -154,8 +155,11 @@ function nativeInput(store:Store,options:SaveOptions){
     } finally { rmSync(spool.directory, { recursive: true, force: true }); }
   };
   const verify=()=>{
-    if(!options.activeCaller)assertStamp(options.session,initial);
-    adapter.assertSourceCurrent?.(options.session);
+    if(options.record)adapter.assertRecord!(options.session,options.record);
+    else{
+      if(!options.activeCaller)assertStamp(options.session,initial!);
+      adapter.assertSourceCurrent?.(options.session);
+    }
     for(const source of dependencies)assertStamp(source.path,source.stamp);
     if (contentDigest && receipt?.racyDigest(observedMs) !== contentDigest) throw new Error('Session changed during capture');
     options.verifySelection?.();

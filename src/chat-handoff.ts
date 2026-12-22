@@ -34,7 +34,7 @@ export async function chatCapture(store:Store,source:ChatSource,settings:Capture
   if(source.workspace && !worktreeRoots(workspace).has(row.workspace))
     throw new Error('Selected session does not belong to the requested project');
   assertSessionUnchanged(row);
-  const options:SaveOptions={...settings,harness:row.harness,session:row.session,workspace:row.workspace,
+  const options:SaveOptions={...settings,harness:row.harness,session:row.session,record:row.record,workspace:row.workspace,
     workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
     verifySelection:()=>assertSessionUnchanged(row)};
   return {options,snapshot:(capture:SaveOptions)=>save(store,capture)};

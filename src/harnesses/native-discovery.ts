@@ -18,6 +18,8 @@ import {codexLineageProjectionRows,resolveCodexLineage} from '../codex-lineage.t
 import { assertStamp, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp } from '../session-io.ts';
 
 import {entries} from './session-files.ts';
+import type {IndexedSession} from './types.ts';
+import {sqliteRows} from './dsh/sqlite.ts';
 import {assertDshJsonlCurrent} from './dsh/storage.ts';
 import type {DiscoveredSession} from '../session-discovery.ts';
 import type {ReceiverHarness} from './catalog.ts';
@@ -191,9 +193,9 @@ function verifyContinuation(session:string,source:ClaudeTranscript){
   }
 }
 
-export async function inspectNativeLog(harness: ReceiverHarness, session: string, workspace: string|undefined, roots:Set<string>, includeSkipped:boolean): Promise<DiscoveredSession | undefined> {
-  const before = stamp(session);
-  const updatedAtMs=Number(BigInt(before.mtimeNs)/1000000n);
+export async function inspectNativeLog(harness: ReceiverHarness, session: string, workspace: string|undefined, roots:Set<string>, includeSkipped:boolean,indexed?:IndexedSession): Promise<DiscoveredSession | undefined> {
+  const before = indexed?undefined:stamp(session);
+  const updatedAtMs=indexed?.modified??Number(BigInt(before!.mtimeNs)/1000000n);
   let entry:DiscoveredSession|undefined;
   function match(cwd:unknown,id:unknown,version:unknown,runtimeRoots:unknown=[]) {
     const native=canonicalDirectory(cwd);
@@ -213,7 +215,8 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
   function finish(completed:number|undefined) {
     if(!entry)return;
     if(completed===undefined)throw new Error('open turn or no completed checkpoint');
-    assertStamp(session,before);entry.completedAtMs=completed;return entry;
+    if(before)assertStamp(session,before);
+    entry.completedAtMs=completed;return entry;
   }
   try{
     if (harness==='claude') {
@@ -249,7 +252,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
       return finish(last && quota.closed(last) && !queued?milliseconds(last.timestamp):undefined);
     }
     let covered = false;
-    const rows = harness === 'codex'
+    const rows = indexed?sqliteRows(session,indexed.record):harness === 'codex'
       ? (function*(){for(const item of codexProjectionRows(session)){covered=item.covered;yield item.row;}})()
       : session.endsWith('.zstd') ? compressedRows(session) : rowsFromFile(session);
     let completed: number | undefined;
@@ -279,7 +282,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
       else if (first.type !== 'session' || first.version !== (harness === 'pi' ? 3 : 4))throw new Error('unsupported session format');
       if (harness === 'pi') completed = piCompletion(session,candidate);
       if (harness === 'dsh') {
-        if(includeSkipped && [...entries(dirname(session))].filter(file=>file.isFile() && /^session\.v(\d+)\.jsonl(?:\.zstd)?$/.test(file.name) && Number(file.name.split('.')[1].slice(1))>=4).length>1)
+        if(!indexed && includeSkipped && [...entries(dirname(session))].filter(file=>file.isFile() && /^session\.v(\d+)\.jsonl(?:\.zstd)?$/.test(file.name) && Number(file.name.split('.')[1].slice(1))>=4).length>1)
           throw new Error('ambiguous or newer DSH session generation');
         let active: number | undefined;
         for await (const row of rows) {
@@ -295,7 +298,7 @@ export async function inspectNativeLog(harness: ReceiverHarness, session: string
             completed = row.data?.reason?.kind === 'completed' ? milliseconds(row.time) : undefined;
           }
         }
-        assertDshJsonlCurrent(session,candidate.id);
+        if(!indexed)assertDshJsonlCurrent(session,candidate.id);
       }
       if (harness === 'codex') {
         const local=lineage&&lineage.checkpoint!==null&&lineage.checkpoint===lineage.segments.at(-1)!.scan.checkpoint;

@@ -126,7 +126,7 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       }else throw new Error('Choose sessions to save.');
       const ref=settings.ref??defaultSaveRef(store,selected[0].workspace);
       const items:SaveOptions[]=selected.map(row=>({
-        ...settings,ref,harness:row.harness,session:row.session,workspace:row.workspace,
+        ...settings,ref,harness:row.harness,session:row.session,record:row.record,workspace:row.workspace,
         workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
         verifySelection:()=>assertSessionUnchanged(row),
       }));

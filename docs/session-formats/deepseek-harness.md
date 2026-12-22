@@ -2,9 +2,9 @@
 
 | Version and provenance | Value |
 | --- | --- |
-| Spec Revision | 1.1.0 |
-| Last Verified Date | 2026-12-18 |
-| Analyzed Harness Version | `0.2.2-rc.3` · `39163dd30f703a79079e2d2446545cff3c453738` · Desktop and CLI/TUI · JSONL v4, Zstandard frames · Web and CLI `0.3.0-rc.3` (latest audit) |
+| Spec Revision | 1.2.0 |
+| Last Verified Date | 2026-12-21 |
+| Analyzed Harness Version | `0.2.2-rc.3` · `39163dd30f703a79079e2d2446545cff3c453738` · Desktop and CLI/TUI · JSONL v4, Zstandard frames · Web and CLI `0.3.0-rc.4` (latest audit) |
 | Verification Status | Production Verified |
 | Capsule Adapter Entrypoints | [Discovery](../../src/harnesses/native-discovery.ts) · [Decoder](../../src/worker.ts) · [Projector](../../src/harnesses/dsh/project.ts) · [Dialects](../../src/tool-dialects.ts) · [Desktop registration](../../src/dsh-inbox.ts) |
 
@@ -16,7 +16,13 @@ Compressed captures require complete RFC 8878 frames, including the length of an
 
 The Desktop inventory includes `storages/workspace.json` and `storages/session_projcache/sessions/<session-id>.json`. Both are host-owned. Capsule stages a session log and `request.json` and atomically renames the job under `capsule-imports/pending/` in the DSH home. The plugin publishes its result under `capsule-imports/receipts/`. A transient profile PID lock and long-lived queue listener have different lifetimes. A failed job is retained for diagnosis. [Profile lock](../../src/harnesses/dsh/profile-lock.ts)
 
-The npm latest tag on 2026-12-18 was 0.3.0-rc.3 (next: 0.3.0-rc.4). The default base bundle uses `session-persistence-jsonl` with `dshHomePath('sessions')`; the runtime also offers an alternate SQLite persistence backend. Capsule supports the default JSONL v4 logs. The new session store and persisted session-data services are used by the plugin in this release. Plugin capture and load use the native agent factory and projection APIs, and no longer import the removed `canonicalHeader` export. The isolated native smoke uses a mock model for save, load and continuation and then discovers and saves the persisted JSONL through the CLI. The default Web setup targets the Web profile; Desktop uses its own bundled launcher and profile lock. [Native smoke](../../test/dsh-agent-smoke.mjs)
+DSH 0.3.0-rc.4 defaults to `session-persistence-jsonl` with `dshHomePath('sessions')`. The optional `session-persistence-sqlite` provider imports a JSONL session on first open and retains its original file. The plugin uses the native agent factory, session store, persisted session-data services and projection APIs. The [native smoke test](../../test/dsh-agent-smoke.mjs) exercises JSONL capture and continuation. [Offline SQLite tests](../../test/dsh-sqlite.test.ts) cover selection, export and restore after migration. Web setup targets the Web profile. Desktop uses its bundled launcher and profile lock.
+
+The offline CLI discovers JSONL v4 and rc.4 SQLite sessions under the same sessions root. Run `cap sessions --harness dsh`, then `cap save <number-or-id>`. A SQLite database contains many conversations, so selecting the database path alone cannot identify a chat. The reader requires read-only SQLite and Zstandard support, verified with Node 24.22.3.
+
+For SQLite schema version 3 the [reader](../../src/harnesses/dsh/sqlite.ts) checks the application ID, opens a read transaction and reads one session in sequence order. The provider's `session_events` view resolves shared fork prefixes. The v4 reader preserves rc.4 `side` and `rewind` origins in the native header while validating common fields through the older pinned decoder. JSON text, Zstandard event payloads and checksummed cold archives feed the existing v4 reader. The CLI verifies the selected session's header, append-only segment identity, event count and archive metadata again before publishing. It skips incomplete turns and refuses unreadable histories. No DSH profile code runs during discovery.
+
+After migration, DSH retains the previous JSONL. Capsule excludes the retained copy even if the database commit precedes the routing record. A published routing record must match both the ID and database path. An explicit path, a cached save or an old list number cannot silently select it. Other JSONL sessions stay eligible when their routing can be verified. [Storage checks](../../src/harnesses/dsh/storage.ts) · [Migration tests](../../test/session-discovery.test.ts)
 
 ## 2. Envelope and event stream
 
@@ -158,4 +164,5 @@ The plugin implements `/cap` in the host command dispatcher. Project instruction
 | --- | --- | --- |
 | `0.2.2-rc.3` | Released v4 event log, mutable surface and framed Desktop persistence | Pin upstream codec and check native pool enumeration, strict replay and encoder continuation |
 | `0.3.0-rc.3` | Session-store and persisted session-data services; default JSONL v4 persistence | Native plugin save, load, continuation and CLI discovery/save verified with a mock model |
+| `0.3.0-rc.4` | JSONL v4 by default, optional SQLite and retained JSONL after migration | Verify both plugin and offline paths, including the second turn after migration |
 | Other valid producer labels | Exact layout cannot be inferred from semver | Validate actual header, events, frame completeness and closed checkpoint |

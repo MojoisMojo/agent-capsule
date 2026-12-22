@@ -33,7 +33,12 @@ export interface NativeReceiver {
 
 export interface NativePrefix {path:string;count:number;sourceStamp:SourceStamp;lineage?:import('../codex-lineage.ts').CodexLineage}
 
+// A database can contain many independently changing conversations.
+export interface SessionRecord {harness:Harness;id:string;revision:string}
+export interface IndexedSession {session:string;record:SessionRecord;modified:number}
+
 export interface ParseInput {
+  record?:SessionRecord;
   checkpoint?:NativePrefix;
   session:string;
   directory:string;
@@ -55,8 +60,9 @@ export interface HarnessAdapter<H extends Harness=Harness> {
   id:H;
   dialect:ToolDialect;
   visibleMessages(rows:Iterable<RecordValue>):Iterable<RecordValue>;
-  files(home:string,includeSkipped:boolean,context?:{env:NodeJS.ProcessEnv;userHome:string;workspace:string}):Iterable<string>;
-  discover(session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean):Promise<DiscoveredSession|undefined>;
+  files(home:string,includeSkipped:boolean,context?:{env:NodeJS.ProcessEnv;userHome:string;workspace:string}):Iterable<string|IndexedSession>;
+  discover(session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean,indexed?:IndexedSession):Promise<DiscoveredSession|undefined>;
+  assertRecord?(session:string,record:SessionRecord):void;
   parse(input:ParseInput):CaptureSpool;
   // A host can move a session to another backend without changing the old file.
   assertSourceCurrent?(session:string,id?:string):void;

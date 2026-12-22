@@ -2,7 +2,9 @@ import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import {validateVersionedLog} from '../native-json.ts';
 import {randomUUID} from 'node:crypto';
-import {join} from 'node:path';
+import {basename,dirname,join} from 'node:path';
+import {writeJsonRows} from '../../session-io.ts';
+import {assertSqliteSession,sqliteRows,sqliteSessions} from './sqlite.ts';
 import {bucketSessions} from '../session-files.ts';
 import {inspectNativeLog} from '../native-discovery.ts';
 import {captureWorkerSpool} from '../worker-spool.ts';
@@ -14,10 +16,26 @@ import type {HarnessAdapter} from '../types.ts';
 export const dshAdapter:HarnessAdapter<'dsh'>={
   id:'dsh', dialect:harnessDialects.dsh, visibleMessages:desktopMessages,
   captureFiles:'single-log',admission:'segment',
-  files:(home,includeSkipped)=>bucketSessions(join(home,'sessions'),'dsh',includeSkipped),
+  *files(home,includeSkipped){
+    const root=join(home,'sessions');
+    const indexed=sqliteSessions(root);
+    const migrated=new Set(indexed.map(row=>encodeId(row.record.id)));
+    yield* indexed;
+    for(const file of bucketSessions(root,'dsh',includeSkipped)){
+      if(!migrated.has(basename(dirname(file))))yield file;
+    }
+  },
   discover:(...args)=>inspectNativeLog('dsh',...args),
+  assertRecord:assertSqliteSession,
   assertSourceCurrent:assertDshJsonlCurrent,
-  parse:({session,directory,leafId,runtime})=>captureWorkerSpool('dsh',session,directory,leafId,runtime),
+  parse({session,directory,leafId,runtime,record}){
+    if(record){
+      const staged=join(directory,'session.v4.jsonl');
+      writeJsonRows(staged,sqliteRows(session,record));
+      session=staged;
+    }
+    return captureWorkerSpool('dsh',session,directory,leafId,runtime);
+  },
   validateSegment:(bytes,continuation)=>validateVersionedLog(bytes,4,continuation),
   sourceId(first){if(!first.id)throw new Error('Image has no native session header');return String(first.id);},
   caller:null,

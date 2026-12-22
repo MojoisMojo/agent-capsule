@@ -98,7 +98,7 @@ async function grabActive(store:Store,input:string,target:Harness,current:string
     assertSessionUnchanged(row);
     workspace=destination?.project??row.workspace;
     attach=workspace!==row.workspace;
-    image=save(store,{harness:row.harness,workspace:row.workspace,session:row.session,workspaceMode:'none',localHandoff:!attach,statCache:false,
+    image=save(store,{harness:row.harness,workspace:row.workspace,session:row.session,record:row.record,workspaceMode:'none',localHandoff:!attach,statCache:false,
       workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
       verifySelection:()=>assertSessionUnchanged(row)}).image;
   }

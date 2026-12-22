@@ -217,7 +217,7 @@ export function previewUsedPaths(sessions:SaveOptions[]){
   const paths=new Set<string>();
   for(const options of sessions){
     options.verifySelection?.();
-    const spool=captureSessionSpool(options.harness,options.runtime,options.session,options.leaf);
+    const spool=captureSessionSpool(options.harness,options.runtime,options.session,options.leaf,undefined,options.record);
     try{
       for(const path of usedWorkspacePaths(options.workspace,rowsFromFile(spool.messagesPath),options.workspaceAlias))paths.add(path);
     }finally{rmSync(spool.directory,{force:true,recursive:true});}
