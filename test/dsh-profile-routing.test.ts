@@ -275,7 +275,8 @@ test('conflicting setup profiles fail before changing an initialized Desktop',()
   expect(JSON.parse(result.stderr).error).toBe('Choose either --dsh-desktop or --dsh-profile web.');
   expect(readFileSync(manifest,'utf8')).toBe(original);
   expect(readdirSync(f.home,{recursive:true})).toEqual(files);
-  expect(readdirSync(f.env.HOME)).toEqual([]);
+  expect(readdirSync(f.env.HOME)).toEqual(['capsule']);
+  expect(readdirSync(f.env.CAPSULE_HOME)).toEqual(['logs']);
 });
 
 function pluginFixture(f:ReturnType<typeof cliFixture>,profileName:DshProfile,source:string,installed='1.0.1'){
@@ -582,7 +583,7 @@ test('invalid profile flags fail in the shipped CLI before opening an archive or
   for(const sample of cases){
     const child=f.run(...sample.args,'--json');
     expect(child.status).toBe(1);expect(child.stdout).toBe('');expect(JSON.parse(child.stderr).error).toContain(sample.message);
-    expect(existsSync(target)).toBe(false);expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
+    expect(existsSync(target)).toBe(false);expect(readdirSync(f.env.CAPSULE_HOME)).toEqual(['logs']);
     expect(readdirSync(f.home)).toEqual([]);
   }
 },15000);

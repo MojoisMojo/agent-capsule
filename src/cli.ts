@@ -26,7 +26,8 @@ import {querySessions,sessionsText,selectedSessionsText} from './cli-sessions.ts
 import {listStoredImages,imagesText} from './cli-images.ts';
 import {refreshCliSelection,rememberCliRecent} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
-import { doctor } from './doctor.ts';
+import { doctor, doctorReport } from './doctor.ts';
+import {startCliLog,type CommandLog} from './run-log.ts';
 import { setTimeout } from 'node:timers/promises';
 import {handoffCapture,localHandoff} from './cli-handoff.ts';
 import { existsSync, statSync } from 'node:fs';
@@ -64,13 +65,16 @@ let activeCommand=commandVerb(process.argv[2]);
 let jsonErrors = process.argv.slice(2).includes('--json');
 let interactive = process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && !process.env.CI;
 let feedback:CliProgress|undefined;
+let runLog:CommandLog|undefined;
 let archiveAttempt:ArchiveAttempt|undefined;
 try {
+  activeCommand=commandVerb(cliVerb(process.argv.slice(2)));
+  runLog=startCliLog(activeCommand,process.argv.includes('--version')||process.argv.includes('-v')?'version':
+    process.argv.includes('--help')||process.argv.includes('-h')?'help':'welcome');
   if (process.versions.bun) {
     const [major, minor] = process.versions.bun.split('.').map(Number);
     if (major < 1 || (major === 1 && minor < 4)) throw new Error('Capsule requires Bun >=1.4');
   }
-  activeCommand=commandVerb(cliVerb(process.argv.slice(2)));
   const {values,positionals,selector,tokens,wizard}=parseCliArgs(process.argv.slice(2));
   jsonErrors = Boolean(values.json);
   const selfCapture=!!values['allow-active-caller-turn'];
@@ -427,9 +431,21 @@ try {
       throw new CliUsageError('Usage: cap image ls | rm <name> | rename <old> <new> [-f]');
     }
     case 'doctor': {
-      const checks=doctor(store);
-      if(!checks.store.valid)process.exitCode=1;
-      rendered=report(checks,render.doctorText);
+      const includeLogs=!!(values.report||values.log);
+      if(includeLogs&&values.json)throw new CliUsageError('Use either --json or --report');
+      const limit=Number(optional('limit')??30);
+      if(values.limit!==undefined&&(!includeLogs||!Number.isInteger(limit)||limit<1||limit>200))
+        throw new CliUsageError('--limit requires --report or --log and a count from 1 to 200');
+      progress('verify');
+      if(includeLogs){
+        const diagnostics=doctorReport(store,limit,runLog.invocation);
+        if(!diagnostics.valid){process.exitCode=1;runLog.failed(new Error('Diagnostic check failed'),'DOCTOR_CHECK_FAILED');}
+        rendered=diagnostics.text;
+      }else{
+        const checks=doctor(store);
+        if(!checks.store.valid){process.exitCode=1;runLog.failed(new Error('Store integrity check failed'),'STORE_INVALID');}
+        rendered=report(checks,render.doctorText);
+      }
       break;
     }
     case 'serve': {
@@ -758,12 +774,15 @@ try {
       isolated:!!values['isolated-state'],into:optional('into'),attach:optional('attach')}));
   }else await printOutput(rendered??JSON.stringify(result,null,2));
 } catch (error) {
+  runLog??=startCliLog(activeCommand,'welcome');
   feedback?.stop();
   if(isCancelled(error) || error instanceof Error && isCancelled(error.cause)){
+    runLog.failed(error,'CANCELLED');
     process.stderr.write('Cancelled.\n');
     process.exit(130);
   }
   const detail = errorDetail(error);
+  runLog.failed(error,error instanceof CliUsageError?'CLI_USAGE':callerError(detail)?.code??setupError(detail)?.code);
   if (process.stderr.isTTY && !jsonErrors) {
     const err=terminal(process.stderr,process.argv.includes('--allow-active-caller-turn'));
     const message=error instanceof CliUsageError ? usageErrorText(detail,activeCommand,err.color)

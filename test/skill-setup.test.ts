@@ -5,7 +5,7 @@ import {dshIntegration} from '../src/harnesses/dsh/integration.ts';
 import {hostIntegrations} from '../src/harnesses/install-registry.ts';
 import {setupCapsule,setupText} from '../src/host-setup.ts';
 import {spawn,spawnSync} from 'node:child_process';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 
 const cli=resolve(import.meta.dir,'../src/cli.ts');
@@ -29,7 +29,8 @@ test('default setup skips missing clients and Capsule-only files do not establis
     const {CODEX_HOME:codex,CLAUDE_CONFIG_DIR:claude}=f.env;
     const absent=f.call('setup');
     expect(absent.installed).toEqual([]);
-    for(const dir of [codex,claude,f.env.CAPSULE_HOME])expect(existsSync(dir)).toBe(false);
+    for(const dir of [codex,claude])expect(existsSync(dir)).toBe(false);
+    expect(readdirSync(f.env.CAPSULE_HOME)).toEqual(['logs']);
     const explicit=f.call('setup','--skills');
     expect(explicit.installed).toHaveLength(5);
     const report=f.call('doctor');

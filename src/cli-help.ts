@@ -443,7 +443,8 @@ const helpSpecs: Record<string, CommandHelp> = {
   doctor: {
     summary: 'Check harness versions, integrations and local image integrity.',
     usage: ['cap doctor [options]'],
-    options: [storeOption, jsonOption],
+    options: [['--report, --log','Print diagnostics and recent logs for a bug report'],
+      ['-n, --limit <count>','Log entries and errors per report (default 30, max 200)'],storeOption, jsonOption],
   },
   inspect: {
     summary: 'Show metadata, tools, turn count and workspace file count.',

@@ -80,7 +80,8 @@ test('cap update reads the selected registry channel without installing, prompti
   expect(f.run(['update','--latest','--next']).status).not.toBe(0);
   expect(f.run(['update','extra']).status).not.toBe(0);
   expect(existsSync(f.installs)).toBe(false);
-  expect(readdirSync(f.home)).toEqual([]);
+  expect(readdirSync(f.home)).toEqual(['.capsule']);
+  expect(readdirSync(f.state)).toEqual(['logs']);
 });
 
 test('up to date, unreachable and offline have distinct results and never install',()=>{

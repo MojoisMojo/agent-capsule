@@ -14,11 +14,14 @@ export function hostVersion(path:string){
 export function isExecutable(path:string){
   try{accessSync(path,constants.X_OK);return statSync(path).isFile();}catch{return false;}
 }
-export function executable(name:string):string|undefined {
+export function* executableLocations(name:string):IterableIterator<string> {
   for(const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)){
     const file=join(dir,name);
-    if(isExecutable(file))return file;
+    if(isExecutable(file))yield file;
   }
+}
+export function executable(name:string):string|undefined {
+  return executableLocations(name).next().value;
 }
 
 // Only discount the single package written by --pi when our receipt matches.

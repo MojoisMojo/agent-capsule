@@ -6,6 +6,7 @@ import {ChatSelections,grabText} from '../src/chat-pull.ts';
 import type {ChatSource} from '../src/chat-handoff.ts';
 import {rowNumbers} from '../src/cli-selection.ts';
 import {commandVerb,saveUsage} from '../src/command-verbs.ts';
+import {activeRunLog} from '../src/run-log.ts';
 import {resumeCommand,storeDirectory,workspaceReference} from '../src/cli-paths.ts';
 import {resultText} from '../src/cli-result.ts';
 import {displayText} from '../src/cli-ui.ts';
@@ -159,6 +160,7 @@ function parse(text:string){
 export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   const start=Date.now();
   const {action,verb,args,values}=parse(text);
+  activeRunLog()?.identify(verb);
   const {cwd,id,harness,selections,registerDsh}=host;
   const path=(value:string)=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value);
   if(action==='update'){

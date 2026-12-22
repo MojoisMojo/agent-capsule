@@ -1,4 +1,5 @@
 import {retainHostIO,hostCommandError} from '../host-io.ts';
+import {activeRunLog,logPluginCommand} from '../../src/run-log.ts';
 import {ChatSelections} from '../../src/chat-pull.ts';
 import {chatCommand,chatCommandDescription,chatCommands,chatHelp} from '../chat-command.ts';
 import { existsSync } from 'node:fs';
@@ -61,28 +62,33 @@ export default function agentCapsule(pi: ExtensionAPI): void {
   pi.on('session_start',()=>{release??=retainHostIO();});
   pi.on('session_shutdown',()=>{release?.();release=undefined;});
   const handler = async (text: string, ctx: ExtensionCommandContext) => {
-    release??=retainHostIO();
     try {
-      const manager=ctx.sessionManager;
-      const message=await chatCommand(text,{
-        harness:'pi',cwd:ctx.cwd,id:manager.getSessionId(),session:manager.getSessionFile()??'',selections,help,
-        activeTools:async()=>pi.getActiveTools(),
-        capture:async run=>run(await capture(pi,ctx)),
-        ready:async()=>{
-          await ctx.waitForIdle();
-          if(ctx.hasPendingMessages())throw new Error('Wait for queued messages before switching sessions.');
-        },
-        notify:message=>ctx.ui.notify(message,'info'),
-        activate:async(restored,message,attach)=>{
-          const result=await ctx.switchSession(restored.session,{
-            withSession:async fresh=>{fresh.ui.notify(message,'info');},
-          });
-          if(result.cancelled)ctx.ui.notify(attach?'Session switch cancelled. Attach rolled back.':
-            'Switch cancelled. The imported session is available in /resume.','warning');
-          return {accepted:!result.cancelled,text:''};
-        },
+      await logPluginCommand('pi',text,async()=>{
+        release??=retainHostIO();
+        const manager=ctx.sessionManager,log=activeRunLog();
+        const message=await chatCommand(text,{
+          harness:'pi',cwd:ctx.cwd,id:manager.getSessionId(),session:manager.getSessionFile()??'',selections,help,
+          activeTools:async()=>pi.getActiveTools(),
+          capture:async run=>run(await capture(pi,ctx)),
+          ready:async()=>{
+            await ctx.waitForIdle();
+            if(ctx.hasPendingMessages())throw new Error('Wait for queued messages before switching sessions.');
+          },
+          notify:message=>ctx.ui.notify(message,'info'),
+          activate:async(restored,message,attach)=>{
+            const result=await ctx.switchSession(restored.session,{
+              withSession:async fresh=>{fresh.ui.notify(message,'info');},
+            });
+            if(result.cancelled){
+              log?.cancel();
+              ctx.ui.notify(attach?'Session switch cancelled. Attach rolled back.':
+                'Switch cancelled. The imported session is available in /resume.','warning');
+            }
+            return {accepted:!result.cancelled,text:''};
+          },
+        });
+        if(message)ctx.ui.notify(message,'info');
       });
-      if(message)ctx.ui.notify(message,'info');
     } catch(error){
       ctx.ui.notify(hostCommandError(text.trim().split(/\s+/)[0]||'command',error),'error');
     }

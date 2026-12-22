@@ -11,6 +11,8 @@ import type {Activate,HostGrabOptions,NativeOperations,CaptureDescriptor} from '
 import type {CaptureRecords} from '../src/image.ts';
 import type {Harness,Json} from '../src/types.ts';
 import {boundedJson} from '../src/session-io.ts';
+import {activeRunLog,attachWorkerDiagnostic} from '../src/run-log.ts';
+import {isStage} from '../src/progress.ts';
 
 type Hooks={verify?:()=>void;activate?:Activate;registerDsh?:HostGrabOptions['registerDsh']};
 let current:Worker|undefined;
@@ -52,6 +54,8 @@ function connection(){
   return worker;
 }
 export function hostRequest<K extends keyof NativeOperations>(op:K,args:Parameters<NativeOperations[K]>,hooks:Hooks={}):Promise<Awaited<ReturnType<NativeOperations[K]>>> {
+  const log=activeRunLog();
+  log?.advance('worker');
   const worker=connection(),jobs=active.get(worker)!;
   const {port1,port2}=new MessageChannel();
   return new Promise((resolve,reject)=>{
@@ -63,7 +67,20 @@ export function hostRequest<K extends keyof NativeOperations>(op:K,args:Paramete
     const fail=(error:Error)=>{finish();reject(error);};
     jobs.add(fail);worker.ref();
     port1.on('message',async message=>{
-      if(message.done){finish();if(message.ok)resolve(message.result);else reject(verifyError??new Error(message.error));return;}
+      if(isStage(message.stage)){log?.advance(message.stage);return;}
+      if(message.done){
+        finish();
+        if(message.ok)resolve(message.result);
+        else{
+          const error=new Error(message.error);
+          if(message.diagnostic){
+            log?.observedError(message.diagnostic);
+            attachWorkerDiagnostic(error,message.diagnostic);
+          }
+          reject(verifyError??error);
+        }
+        return;
+      }
       if(message.action==='verify'){
         try{hooks.verify?.();Atomics.store(message.latch,0,1);}catch(error){verifyError=error;Atomics.store(message.latch,0,2);}
         Atomics.notify(message.latch,0);return;

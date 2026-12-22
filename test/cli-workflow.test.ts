@@ -5,7 +5,7 @@ import {Store} from '../src/store.ts';
 import {treePaths} from '../src/inspect.ts';
 import {auditShare} from '../src/share-audit.ts';
 import {spawn, spawnSync} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {createInterface} from 'node:readline';
 import {once} from 'node:events';
@@ -402,7 +402,7 @@ test('help examples run against the same session, archive and local store', () =
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
 
-test('version queries print only the package version and leave Capsule state untouched', () => {
+test('version queries print only the package version and leave only diagnostic logs', () => {
   const f = fixture();
   try {
     const {version} = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -414,7 +414,7 @@ test('version queries print only the package version and leave Capsule state unt
     }
     expect(output(f.env, f.project, '--version', '--json')).toEqual({version});
     expect(invoke(f.env, f.project, 'setup', '--version').status).toBe(1);
-    expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
+    expect(readdirSync(f.env.CAPSULE_HOME)).toEqual(['logs']);
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 });
 
@@ -430,7 +430,7 @@ test('short help works on aliases, and option validation happens before any oper
       expect(result.stdout).toBe('');
       expect(JSON.parse(result.stderr).error).toContain('Unknown option');
     }
-    expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
+    expect(readdirSync(f.env.CAPSULE_HOME)).toEqual(['logs']);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
 
