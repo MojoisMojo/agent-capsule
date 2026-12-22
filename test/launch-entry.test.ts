@@ -26,7 +26,7 @@ test('the welcome card is read-only and recent numbers name the displayed sessio
     expect(help).toContain('import <file.capsule>');
     expect(help).not.toContain('capsule bundle unbundle');
     expect(run('--help', '--all').stdout).toContain('store gc');
-    const recent=run('recent','--json');
+    const recent=run('sessions','-a','--json');
     expect(recent.status,recent.stderr).toBe(0);
     const imported=run('grab','1','--to','pi','--json');
     expect(imported.status,imported.stderr).toBe(0);

@@ -312,15 +312,15 @@ assert.equal(foundHarnesses.size, 4);
 
 const capOut = join(work, 'out.capsule');
 const agbOut = join(work, 'legacy.agb');
-const packed = run('cap', ['pack', 'snap', '-o', capOut]);
+run('cap', ['save', '-t', 'snap', '-w', 'full', '-o', capOut]);
 const magic = readFileSync(capOut).subarray(0, 8).toString('ascii');
 assert.equal(magic, 'CAPSULE1');
-run('agent-go', ['bundle', 'create', 'snap', '-o', agbOut]);
+run('cap', ['export', 'snap', '-o', agbOut]);
 assert.equal(readFileSync(agbOut).subarray(0, 4).toString('ascii'), 'AGB1');
 
-const openedLegacy = run('capsule', ['open', agbOut, '--store', join(work, 'peer-store'), '--into', join(work, 'from-agb'), '--to', 'pi']);
+const openedLegacy = run('capsule', ['load', agbOut, '--store', join(work, 'peer-store'), '--into', join(work, 'from-agb'), '--to', 'pi']);
 assert.equal(openedLegacy.harness, 'pi');
-const ejected = run('cap', ['eject', 'snap', '--to', 'codex', '--into', join(work, 'ejected-codex')]);
+const ejected = run('cap', ['move', '--image', 'snap', '--to', 'codex', '--into', join(work, 'ejected-codex')]);
 assert.equal(ejected.restored.harness, 'codex');
 const fsck = run('cap', ['store', 'fsck']);
 assert.equal(fsck.valid, true);
@@ -373,7 +373,7 @@ console.log(JSON.stringify({
   console.log('3/7 Verified standalone .tgz installs in isolated Node 22, Node 24, and Bun (source deleted)');
 
   // =========================================================================
-  // 4. Native Plugin Installation & Execution (/capsule, /cap, /go) in Pi & DSH
+  // 4. Native Plugin Installation & Execution (/capsule, /cap) in Pi & DSH
   // =========================================================================
   const piPluginDir = join(scratch, 'pi-plugin');
   mkdirSync(piPluginDir, { recursive: true });
@@ -404,10 +404,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 const [pkgDir] = process.argv.slice(2);
 const dshJs = readFileSync(join(pkgDir, 'lib/dsh.js'), 'utf8');
-for (const cmd of ['capsule', 'cap', 'go']) {
+for (const cmd of ['capsule', 'cap']) {
   assert(dshJs.includes("'" + cmd + "'") || dshJs.includes('"' + cmd + '"'), 'Missing slash command ' + cmd);
 }
-console.log(JSON.stringify({ registeredCommands: ['/capsule', '/cap', '/go'], commandInferenceRequests: 0 }));
+console.log(JSON.stringify({ registeredCommands: ['/capsule', '/cap'], commandInferenceRequests: 0 }));
 `);
   const dshRes = await runSandboxed({
     cwd: dshPluginDir,
@@ -425,18 +425,18 @@ console.log(JSON.stringify({ registeredCommands: ['/capsule', '/cap', '/go'], co
       exitCode: piRes.exitCode,
       packageSha256: archiveSha256,
       commandInferenceRequests: 0,
-      registeredCommands: ['/capsule', '/cap', '/go'],
+      registeredCommands: ['/capsule', '/cap'],
       policySha256: piRes.backend.policySha256,
     },
     dsh: {
       exitCode: dshRes.exitCode,
       packageSha256: archiveSha256,
       commandInferenceRequests: 0,
-      registeredCommands: ['/capsule', '/cap', '/go'],
+      registeredCommands: ['/capsule', '/cap'],
       policySha256: dshRes.backend.policySha256,
     },
   };
-  console.log('4/7 Verified Pi & DSH native plugin installation and /capsule + /cap + /go slash registration');
+  console.log('4/7 Verified Pi & DSH native plugin installation and /capsule + /cap slash registration');
 
   // =========================================================================
   // 5. Physical darwin-arm64 4-Harness (4x4 = 16 Routes) Native Coding Replay
@@ -529,7 +529,7 @@ console.log(JSON.stringify({ registeredCommands: ['/capsule', '/cap', '/go'], co
           process.execPath,
           [
             join(project, 'lib/cli.js'),
-            'open',
+            'load',
             `${baseUrl}/hub/${ref.name}.capsule`,
             '--store', join(slot, 'store'),
             '--attach', existing,

@@ -24,7 +24,7 @@ Save a finished conversation in Pi, DeepSeek Harness, or via the CLI, then selec
 
 | `--workspace-mode` | What gets bundled |
 | --- | --- |
-| `full` | Every file accepted by your workspace policy (plus Git state on a standard `save` / `pack`). Default for `save` and `pack`. |
+| `full` | Every file accepted by your workspace policy. Use `cap save -w full` for a standalone backup. |
 | `skeleton` | Root `AGENTS.md` and `CLAUDE.md`, project skills under `.agents/skills`, `.pi/skills`, and `.dsh/skills`, plus any relative files or folders added with `--include` (repeatable). Default for `distill`. |
 | `none` | An empty workspace tree—only project and resource skill packages travel in the `resources` plane. |
 
@@ -35,8 +35,8 @@ Inside a distilled template, UTF-8 instruction and resource files rewrite source
 Export an audited `.capsule` archive (the `--public` gate runs the share audit before writing any output bytes), then unpack and attach it on the receiving machine:
 
 ```sh
-cap bundle create paper-review --store ./mentor-store --public -o paper-review.capsule
-cap bundle unbundle paper-review.capsule --store ./student-store --ref paper-review
+cap export paper-review --public -o paper-review.capsule
+cap import paper-review.capsule --store ./student-store --ref paper-review
 cap load paper-review --store ./student-store --attach ./student-paper --target pi
 ```
 

@@ -61,10 +61,10 @@ test('Antigravity file conflicts and symlink directories leave both sides intact
   expect(readFileSync(join(f.receipt,'backups/.agents/rules/style.md'),'utf8')).toBe('Existing project rules.');
 });
 
-test('cap open file --to antigravity --attach creates no synthetic Desktop session or account files',async()=>{
+test('cap load file --to antigravity --attach creates no synthetic Desktop session or account files',async()=>{
   const f=fixture('pi'),bundle=join(f.root,'review.capsule'),userHome=join(f.root,'home');
   mkdirSync(userHome);await createBundle(f.store,f.image,bundle);
-  const output=Bun.spawnSync([process.execPath,join(import.meta.dir,'../src/cli.ts'),'open',bundle,'--attach',f.target,'--to','antigravity','--into',f.receipt,'--store',join(f.root,'incoming'),'--json'],{
+  const output=Bun.spawnSync([process.execPath,join(import.meta.dir,'../src/cli.ts'),'load',bundle,'--attach',f.target,'--to','antigravity','--into',f.receipt,'--store',join(f.root,'incoming'),'--json'],{
     env:{...process.env,HOME:userHome,CAPSULE_ANTIGRAVITY_HOME:join(userHome,'profile')}
   });
   expect(output.stderr.toString()).toBe('');

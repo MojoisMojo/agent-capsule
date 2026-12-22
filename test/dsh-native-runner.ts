@@ -107,7 +107,7 @@ try {
   const agent = original.agent;
   assert(ctx.commands.list(agent).some((command: any) => command.name === 'capsule'));
   assert(ctx.commands.list(agent).some((command: any) => command.name === 'cap'));
-  assert(ctx.commands.list(agent).some((command: any) => command.name === 'go'));
+  assert(!ctx.commands.list(agent).some((command: any) => command.name === 'go'));
   async function prompt(target: any, text: string) {
     target.followup(llm.createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }));
     await target.whenIdle();
@@ -128,30 +128,30 @@ try {
     return result.result;
   }
   await prompt(agent, 'Prepare the task.');
-  await command('/go help');
-  await command('/go status');
-  const preflight = await command('/go plan');
+  await command('/cap help');
+  await command('/cap status');
+  const preflight = await command('/cap plan');
   assert(preflight.text.includes('file preflight'));
-  const deepPreflight = await command('/go plan --estimate-cas');
+  const deepPreflight = await command('/cap plan --estimate-cas');
   assert(deepPreflight.text.includes('sanitized-cdc-scan'));
   assert.equal(existsSync(store),false);
-  await command('/go save -t warm');
+  await command('/cap save -t warm');
   const destination = join(root, 'restored');
-  await command(`/go load warm ${JSON.stringify(destination)}`);
+  await command(`/cap load warm ${JSON.stringify(destination)}`);
   const receipt = JSON.parse(readFileSync(join(destination, 'agent-go-session.json'), 'utf8'));
   const restored = ctx.agents.get(receipt.sessionId);
   assert(restored && restored.id !== agent.id);
   assert.equal(restored.session.header.cwd, join(destination, 'workspace'));
   assert.equal(readFileSync(join(destination, 'workspace/counter.txt'), 'utf8'), 'prepared\n');
   const savedRequests = adapter.requests.length;
-  const failed = await command(`/go load warm ${JSON.stringify(destination)}`, 'error');
+  const failed = await command(`/cap load warm ${JSON.stringify(destination)}`, 'error');
   assert(failed.text.includes('Destination already exists'));
   assert.equal(adapter.requests.length, savedRequests);
-  await command(`/go fork child ${JSON.stringify(join(root, 'forked'))}`);
-  await command(`/go sync warm ${JSON.stringify(join(root, 'target-store'))}`);
-  await command(`/go sync warm ${JSON.stringify(join(root, 'target-store'))}`);
-  await command(`/go migrate warm ${JSON.stringify(join(root, 'target-store'))} ${JSON.stringify(join(root, 'migrated'))}`);
-  const shortcut = await command('/go migrate --target codex');
+  await command(`/cap fork child ${JSON.stringify(join(root, 'forked'))}`);
+  await command(`/cap sync warm ${JSON.stringify(join(root, 'target-store'))}`);
+  await command(`/cap sync warm ${JSON.stringify(join(root, 'target-store'))}`);
+  await command(`/cap migrate warm ${JSON.stringify(join(root, 'target-store'))} ${JSON.stringify(join(root, 'migrated'))}`);
+  const shortcut = await command('/cap migrate --target codex');
   assert.match(shortcut.text,/CODEX_HOME=.* codex resume [\da-f-]{36}/);
   const restoredFolders = readdirSync(join(root,'agent-go-home','restores'));
   assert.equal(restoredFolders.length,1);
@@ -159,7 +159,7 @@ try {
   assert.equal(codex.harness,'codex');
   assert(existsSync(codex.session));
   assert(shortcut.text.includes(codex.sessionId));
-  const claudeCommand=(await command('/go migrate --target claude')).text;
+  const claudeCommand=(await command('/cap migrate --target claude')).text;
   assert.match(claudeCommand,/CLAUDE_CONFIG_DIR=.* claude --resume [\da-f-]{36}/);
   const newFolders=readdirSync(join(root,'agent-go-home','restores')).filter(name=>!restoredFolders.includes(name));
   assert.equal(newFolders.length,1);
@@ -169,7 +169,7 @@ try {
   assert(claudeCommand.includes(claudeRecovery.sessionId));
 
   agent.inbox.append('next-turn', llm.createUserMessage({ content: [{ type: 'text', text: 'Pending' }], source: { kind: 'user' } }));
-  await command('/go save -t blocked', 'error');
+  await command('/cap save -t blocked', 'error');
   agent.inbox.clear();
   const sourceRequest = adapter.requests.length;
   await prompt(agent, 'Continue the task.');

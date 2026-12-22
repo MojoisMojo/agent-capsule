@@ -92,7 +92,7 @@ async function grabActive(store:Store,input:string,target:Harness,current:string
       const chosen=options.pick
         ? pickDiscovered((await discoverSessions(root)).filter(r=>r.harness!==target || r.id!==options.currentId),options.pick)
         : (await recentSessions(undefined,1,{workspace:root,excludeHarness:target}))[0];
-      if(!chosen)throw new Error('No completed conversation from another harness in this project. Use /cap recent to choose a session.');
+      if(!chosen)throw new Error('No completed conversation from another harness in this project. Use /cap sessions -a to choose a session.');
       return chosen;
     })();
     assertSessionUnchanged(row);

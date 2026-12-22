@@ -65,7 +65,7 @@ export function shellWord(value: string): string {
 
 type Restored = { harness: Harness; workspace: string; session: string; sessionId: string; codexHome?: string; claudeHome?:string; piHome?:string; registration?:{status:string;error?:string;profile?:string;notice?:string};registrationReceipt?:string;attachReceipt?:unknown };
 
-// DSH activates imported files through the installed /cap (/capsule or /go) command in the receiving host.
+// DSH activates imported files through the installed /cap (or /capsule) command in the receiving host.
 export function resumeCommand(result: Restored, image: string, store: string,launcher?:{binary:string;node?:string}): string {
   const program=launcher?shellWord(launcher.binary):result.harness;
   const runtime=launcher?.node&&['pi','claude'].includes(result.harness)?'PATH='+shellWord(dirname(launcher.node))+':"$PATH" ':'';

@@ -171,7 +171,7 @@ try {
   }
 
   // =========================================================================
-  // 1. DEMO HERO RELAY: Claude Code 429 -> cap eject --to codex -> Pi -> DSH
+  // 1. DEMO HERO RELAY: Claude Code 429 -> cap move --to codex -> Pi -> DSH
   // =========================================================================
   const relayDir = join(root, 'relay');
   const relayHome = join(relayDir, 'home');
@@ -199,27 +199,27 @@ try {
   });
 
   const packRelay = await runRelay(
-    'cap pack relay --store "$STORE"',
-    `cap pack relay --store "${relayStore}"`,
+    'cap save -t relay -w full --store "$STORE"',
+    `cap save -t relay -w full --store "${relayStore}"`,
     ['ref', 'createdObjects', 'reusedObjects'],
   );
   const ejectCodex = await runRelay(
-    'cap eject --to codex --into "$CODEX_OUT" --store "$STORE"',
-    `cap eject --to codex --into "${join(relayDir, 'to-codex')}" --store "${relayStore}"`,
+    'cap move --to codex --into "$CODEX_OUT" --store "$STORE"',
+    `cap move --to codex --into "${join(relayDir, 'to-codex')}" --store "${relayStore}"`,
     ['image'],
   );
   assert.equal(ejectCodex.output.restored.harness, 'codex');
 
   const ejectPi = await runRelay(
-    'cap eject relay --to pi --into "$PI_OUT" --store "$STORE"',
-    `cap eject relay --to pi --into "${join(relayDir, 'to-pi')}" --store "${relayStore}"`,
+    'cap move --image relay --to pi --into "$PI_OUT" --store "$STORE"',
+    `cap move --image relay --to pi --into "${join(relayDir, 'to-pi')}" --store "${relayStore}"`,
     ['image'],
   );
   assert.equal(ejectPi.output.restored.harness, 'pi');
 
   const ejectDsh = await runRelay(
-    'cap eject relay --to dsh --into "$DSH_OUT" --store "$STORE"',
-    `cap eject relay --to dsh --into "${join(relayDir, 'to-dsh')}" --store "${relayStore}"`,
+    'cap move --image relay --to dsh --into "$DSH_OUT" --store "$STORE"',
+    `cap move --image relay --to dsh --into "${join(relayDir, 'to-dsh')}" --store "${relayStore}"`,
     ['image'],
   );
   assert.equal(ejectDsh.output.restored.harness, 'dsh');
@@ -230,7 +230,7 @@ try {
     anchor: 'capsule-hero-relay',
     name: '4-Harness emergency relay',
     os: `macOS ${process.arch} · srt verified`,
-    caption: 'A Claude Code session hits HTTP 429 mid-task with dirty Git edits. cap eject hands the unanswered request and worktree to Codex CLI, Pi, and DeepSeek Harness with 0 LLM tokens.',
+    caption: 'A Claude Code session hits HTTP 429 mid-task with dirty Git edits. cap move hands the unanswered request and worktree to Codex CLI, Pi, and DeepSeek Harness with 0 LLM tokens.',
     receipts: {
       migrationModelCalls: 0,
       pack: packRelay.receipt,
@@ -297,11 +297,11 @@ try {
         commands: [ejectDsh.receipt.displayCommand],
         output: [
           '"harness": "dsh"',
-          'resume: /cap open relay',
+          'resume: /cap load relay',
         ],
         compact: [
           '"harness": "dsh"',
-          'resume: /cap open relay',
+          'resume: /cap load relay',
         ],
         metric: `${Math.round(ejectDsh.receipt.elapsedMs)} ms`,
         detail: '4 harnesses · 0 migration tokens',
@@ -499,8 +499,8 @@ try {
   });
 
   const saveMentor = await runMentor(
-    'cap pack mentor --store cas --resources ./captured',
-    `cap pack mentor --store "${join(mentorDir, 'cas')}" --resources "${capturedRes}"`,
+    'cap save -t mentor -w full --store cas --resources ./captured',
+    `cap save -t mentor -w full --store "${join(mentorDir, 'cas')}" --resources "${capturedRes}"`,
     ['ref', 'createdObjects'],
     mentorWork,
   );
@@ -522,8 +522,8 @@ try {
   assert.deepEqual(auditMentor.output.findings, []);
 
   const openMentor = await runMentor(
-    'cap open review.capsule --store student-cas --attach ./my-paper --to pi --into receipt',
-    `cap open review.capsule --store student-cas --attach ./my-paper --to pi --into receipt`,
+    'cap load review.capsule --store student-cas --attach ./my-paper --to pi --into receipt',
+    `cap load review.capsule --store student-cas --attach ./my-paper --to pi --into receipt`,
     ['harness', 'activatedResources'],
   );
   assert.equal(readFileSync(join(studentWork, 'paper.tex'), 'utf8'), studentTex);
@@ -550,7 +550,7 @@ try {
         tag: 'MENTOR / PI',
         title: 'Pack the live review session',
         actor: 'Pi slash command',
-        commands: ['/cap pack mentor --store ../cas --resources ../captured'],
+        commands: ['/cap save -t mentor -w full --store ../cas --resources ../captured'],
         output: [
           '"ref": "mentor"',
           '3 turns · 2 teaching rules + 1 private note',

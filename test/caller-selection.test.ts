@@ -17,7 +17,7 @@ test('without a host UUID only one pending invocation in this project can select
     const project=join(root,'paper'),other=join(root,'other');
     const pool=join(process.env.CODEX_HOME,'sessions/2026/11/30');
     mkdirSync(pool,{recursive:true});mkdirSync(project);mkdirSync(other);
-    const args=['eject','--harness','codex','--allow-active-caller-turn','--to','dsh','--json'];
+    const args=['move','--harness','codex','--allow-active-caller-turn','--to','dsh','--json'];
     const time=new Date().toISOString();
     const write=(id:string,cwd:string,tool:string|null,callId='live')=>{
       const message=(role:string,text:string)=>codexRecord('response_item',{type:'message',role,content:[{type:role==='user'?'input_text':'output_text',text}]});

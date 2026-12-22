@@ -98,7 +98,7 @@ test('single local migrations receive history and missing skills in an existing 
   const original=readFileSync(f.session);
   for(const args of [
     ['migrate',f.image,'--to','pi','--into',project],
-    ['eject',f.image,'--target','claude','--into',project],
+    ['move','--image',f.image,'--target','claude','--into',project],
     ['migrate','--harness','pi','--session',f.session,'--workspace',f.local.workspace,'--to','pi','--into',project],
   ]){
     const received=f.run(args);expect(received.status,received.stderr).toBe(0);

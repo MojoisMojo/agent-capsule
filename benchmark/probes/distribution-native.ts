@@ -49,12 +49,12 @@ if(job.stage==='install'){
     }
     host=await openHost(job,cwd,'http://127.0.0.1:'+address.port);
     let commands=0;
-    async function command(line:string){const prior=payloads.length;await host!.command('/go '+line+' --store '+JSON.stringify(job.store));assert.equal(prior,payloads.length);commands++;}
+    async function command(line:string){const prior=payloads.length;await host!.command('/cap '+line+' --store '+JSON.stringify(job.store));assert.equal(prior,payloads.length);commands++;}
     const store=new Store(job.store);let notice:string|undefined;
     if(job.stage==='seed'){
-      script.push({text:'TRAVEL-83 checkpoint ready.'});await host.prompt(first);await command('save base');
+      script.push({text:'TRAVEL-83 checkpoint ready.'});await host.prompt(first);await command('save -t base');
       for(let i=0;i<extra.length;i++){script.push({text:'Pending review recorded '+i+'.'});await host.prompt(extra[i]);}
-      await command('save travel');assert.deepEqual(store.image(store.resolve('travel')).platform,{os:process.platform,arch:process.arch});
+      await command('save -t travel');assert.deepEqual(store.image(store.resolve('travel')).platform,{os:process.platform,arch:process.arch});
     }else{
       const destination=join(job.root,'restored');await command('load travel '+JSON.stringify(destination));host.activate(destination);
       assert.equal(host.cwd(),join(destination,'workspace'));

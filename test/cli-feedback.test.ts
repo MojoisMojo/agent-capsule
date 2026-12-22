@@ -101,7 +101,7 @@ test('interactive usage errors give one relevant hint and runtime failures keep 
     [['save','--bad-option'],'--bad-option','cap save --help'],
     [['-y','save','--bad-option'],'--bad-option','cap save --help'],
     [['sav','-v'],'Unknown command sav','Did you mean "cap save"?'],
-    [['save','1','-t','demo'],'Run cap sessions or cap recent','Run cap sessions'],
+    [['save','1','-t','demo'],'Run cap sessions','in this directory first'],
   ] as const){
     const run=f.tty([...args]);
     expect(run.status,run.text).toBe(1);
@@ -286,14 +286,12 @@ test('slow session scans clear feedback before listing and keep machine output c
   // Delay project discovery without depending on the size of a real history.
   writeFileSync(join(bin,'git'),'#!'+Bun.which('sh')+'\nsleep 0.35\nexit 1\n',{mode:0o755});
   const slow={PATH:bin+':'+process.env.PATH};
-  for(const command of ['sessions','recent']){
-    const run=f.tty([command,'--workspace',f.project],[],slow);
-    expect(run.status,run.text).toBe(0);
-    const last=run.raw.lastIndexOf('\x1b[2K');
-    expect(run.text).toContain('Scanning sessions');
-    expect(last).toBeGreaterThan(run.raw.indexOf('Scanning sessions'));
-    expect(run.raw.slice(last)).toContain('Review the evidence');
-  }
+  const run=f.tty(['sessions','--workspace',f.project],[],slow);
+  expect(run.status,run.text).toBe(0);
+  const last=run.raw.lastIndexOf('\x1b[2K');
+  expect(run.text).toContain('Scanning sessions');
+  expect(last).toBeGreaterThan(run.raw.indexOf('Scanning sessions'));
+  expect(run.raw.slice(last)).toContain('Review the evidence');
   const json=f.tty(['sessions','--json'],[],slow);
   expect(JSON.parse(json.raw).sessions[0].status).toBe('ready');
   for(const [key,value] of [['TERM','dumb'],['CI','true']]){

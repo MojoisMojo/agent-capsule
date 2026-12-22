@@ -233,7 +233,7 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
 },50000);
 
 test('handoff aliases only identify the exact pending caller',()=>{
-  for(const verb of ['move','mv','eject','switch','migrate']){
+  for(const verb of ['move','mv','migrate']){
     const args=[verb,'--harness','codex','--allow-active-caller-turn','--to','pi','--json'];
     const ctx={args,workspace:realpathSync(tmpdir())};
     const effects=(cmd:string)=>callerEffects('codex','exec_command',{cmd},ctx);
@@ -244,7 +244,7 @@ test('handoff aliases only identify the exact pending caller',()=>{
 });
 
 test('classifies the effects of an observed JS and shell call without executing it',()=>{
-  const ctx={args:['eject','--to','dsh','--allow-active-caller-turn'],workspace:realpathSync(tmpdir())};
+  const ctx={args:['move','--to','dsh','--allow-active-caller-turn'],workspace:realpathSync(tmpdir())};
   const cmd='cap '+ctx.args.join(' ');
   const effects=(code:string)=>callerEffects('codex','js_repl',{code},ctx);
   expect(effects('await tools.exec_command({cmd:'+JSON.stringify(cmd+' 2>&1')+'})')).toEqual(['caller']);
@@ -279,7 +279,7 @@ test('file redirects and tee permit private temporary logs outside the project o
   const project=join(base,'project'),log=join(base,'capture.log');
   try{
     mkdirSync(project);writeFileSync(log,'');writeFileSync(join(project,'existing'),'');
-    const ctx={workspace:project,args:['pack','--allow-active-caller-turn']};
+    const ctx={workspace:project,args:['save','--allow-active-caller-turn']};
     const run=(command:string)=>callerEffects('claude','Bash',{command},ctx);
     const pack='cap '+ctx.args.join(' ');
     expect(run(pack+' 2>&1 | tee '+log)).toEqual(['caller','read']);
@@ -297,7 +297,7 @@ test('file redirects and tee permit private temporary logs outside the project o
 
 test('Antigravity CLI foreground caller uses its indexed workspace and excludes daemon or write calls', async()=>{
   const {antigravityCallerEffects}=await import('../src/harnesses/antigravity/caller-effects.ts');
-  const args=['eject','--harness','antigravity','--to','pi','--allow-active-caller-turn'];
+  const args=['move','--harness','antigravity','--to','pi','--allow-active-caller-turn'];
   const ctx={args,workspace:process.cwd()};
   const call={toolSummary:'Move this conversation',CommandLine:'cap '+args.join(' ')};
   expect(antigravityCallerEffects('run_command',call,ctx)).toEqual(['caller']);

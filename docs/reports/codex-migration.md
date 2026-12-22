@@ -51,7 +51,7 @@ A closed DSH v4 log can still contain a history that its provider cannot seriali
 
 The regression imports a synthetic Desktop rollout through the real plugin into an initialized workspace. It reads DSH Chat’s own user and assistant projections, resumes the session, changes prompt sections and models, then checks the native tool’s file write. The pinned DeepSeek adapter sends real Messages requests to a scripted loopback endpoint. The test also submits an invalid history to that encoder and verifies its original error. [Desktop integration](../../test/desktop-pool-runner.ts) · [Provider and Chat assertions](../../test/deepseek-messages-host.ts)
 
-For a conversation previously imported by an older build, install the updated plugin and import the original Codex session again. In DSH Desktop, use `/cap recent` and `/cap grab <number>`. The new session has its own identity, so the previous import remains available to compare or recover later edits.
+For a conversation previously imported by an older build, install the updated plugin and import the original Codex session again. In DSH Desktop, use `/cap sessions -a` and `/cap grab <number>`. The new session has its own identity, so the previous import remains available to compare or recover later edits.
 
 ## Capture and resume
 

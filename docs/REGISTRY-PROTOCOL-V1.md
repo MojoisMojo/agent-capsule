@@ -49,7 +49,7 @@ Standard status codes apply: `400` (malformed data), `401` (missing/bad token), 
 
 ## Serverless SSH Transport
 
-With `agent-capsule` installed on both machines, `cap sync` and `cap eject` stream directly over OpenSSH without running a background registry daemon: the client spawns `ssh` (no PTY) and invokes `capsule transport-stdio` on the remote host (override the remote binary path via `CAPSULE_SSH_REMOTE_BIN` for non-interactive shells with minimal `PATH`). Standard `~/.ssh/config`, keys, and host-key checks apply.
+With `agent-capsule` installed on both machines, `cap sync` and `cap move` stream directly over OpenSSH without running a background registry daemon: the client spawns `ssh` (no PTY) and invokes `capsule transport-stdio` on the remote host (override the remote binary path via `CAPSULE_SSH_REMOTE_BIN` for non-interactive shells with minimal `PATH`). Standard `~/.ssh/config`, keys, and host-key checks apply.
 
 Frames use a 4-byte unsigned big-endian length prefix followed by `≤ 131,072` bytes of UTF-8 JSON on `stdout` (raw object bytes immediately follow an `object` header frame; `stderr` is reserved for human diagnostics):
 

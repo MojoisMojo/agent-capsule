@@ -48,7 +48,7 @@ The Antigravity adapter demonstrates how a native source and a workspace handoff
 Open an existing project and attach a trusted capsule. This also works with a local image ref.
 
 ```bash
-cap open reviewer.capsule --to antigravity --attach . --json
+cap load reviewer.capsule --to antigravity --attach . --json
 ```
 
 The receipt identifies the project, the files installed and a `contextRule`. Open the project in Antigravity and start a conversation. The new chat loads the excerpt as an always-on project rule. The rule contains excerpts from up to six recent user and assistant messages, each limited to 1,200 UTF-16 code units. The source archive retains the full history. The attachment also installs captured skill packages under `.agents/skills/`, copies captured `.agents/rules/*.md` with their activation settings and translates project instruction files into namespaced, always-on rules. To include an existing modular rules directory or `GEMINI.md` when distilling a skeleton, select those paths with `--include`. [Google’s rule discovery and activation modes](https://antigravity.google/docs/rules/) · [Workspace skills](https://antigravity.google/docs/skills/)

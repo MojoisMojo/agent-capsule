@@ -112,7 +112,7 @@ test.skipIf(!process.env.CAPSULE_CODEX_BIN)('a published Codex import is visible
     if(!node)throw new Error('This installed-entry gate requires Node >=22');
     const launched=spawnSync('python3',['-c',
       'import json,subprocess,sys; p=subprocess.run(sys.argv[1:],capture_output=True,text=True,timeout=25); print(json.dumps(dict(code=p.returncode,stdout=p.stdout,stderr=p.stderr)))',
-      node,join(import.meta.dir,'../lib/cli.js'),'open',captured.image,
+      node,join(import.meta.dir,'../lib/cli.js'),'load',captured.image,
       '--store',store.root,'--attach',project,'--to','codex','--json'],{env:process.env,encoding:'utf8',timeout:30000});
     expect(launched.status,launched.stderr).toBe(0);
     const opened=JSON.parse(launched.stdout);

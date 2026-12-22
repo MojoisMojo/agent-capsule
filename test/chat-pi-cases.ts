@@ -99,7 +99,11 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   await command('/cap save 1 -t stale',false);
   await command('/cap move 1 --to pi',false);
   assert.doesNotMatch(await command('/cap images'),/stale/);
-  const recent = await command('/cap recent');
+  for(const verb of ['commit','open','pack','switch','eject','recent']){
+    const error=await command('/cap '+verb,false);
+    assert(error.includes('Unknown command /cap '+verb),error);
+  }
+  const recent = await command('/cap');
   const selection = /\[(\d+)\] Codex .*Review the paper in two passes/.exec(recent);
   assert(selection, recent);
 

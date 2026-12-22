@@ -81,7 +81,7 @@ export function resultText(command:string,result:Result,context:Context){
     detail('Project',receipt.workspace!);
     detail('Receipt',receipt.directory+'/recovery.json');
     next=receipt.resume;
-  }else if(['pack','save','export','import'].includes(command)){
+  }else if(['save','export','import'].includes(command)){
     const name=result.name??result.ref??result.image;
     const action=command==='save'?'Saved':command==='import'?'Imported':command==='export'?'Exported':'Packed';
     heading('✓ '+action+' '+name+(name===result.image?'':' · '+result.image.slice(0,12)));

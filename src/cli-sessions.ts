@@ -26,17 +26,17 @@ export function filterSessions(rows: DiscoveredSession[], filter: SessionFilter,
 // Keep the original discovery rows (including their selection proofs) until
 // the caller has bound the displayed numbers to its own terminal or chat.
 export async function querySessions(options:{
-  targets:string[]; harness?:Harness; recent?:boolean; grep?:string; limit?:string; includeInternal?:boolean;
+  targets:string[]; harness?:Harness; grep?:string; limit?:string; includeInternal?:boolean;
 },onScanned?:()=>void){
-  const {targets,harness:harnessFilter,recent=false}=options;
+  const {targets,harness:harnessFilter}=options;
   const all=!targets.length;
-  const limit=options.limit===undefined?(recent?12:all?20:10):Number(options.limit);
+  const limit=options.limit===undefined?(all?20:10):Number(options.limit);
   if(!Number.isInteger(limit)||limit<1)throw new Error('-n count must be a positive integer');
   // Scan newest files first and stop after a bounded number of valid rows.
   // This keeps a large native history directory responsive.
-  const scanCap=recent&&!options.grep?Math.min(limit,500):500;
+  const scanCap=500;
   const scope=(workspace:string)=>({workspace,...(harnessFilter?{harness:harnessFilter}:{})});
-  const scanOptions={includeSkipped:!recent,onScanned};
+  const scanOptions={includeSkipped:true,onScanned};
   let candidates:DiscoveredSession[];
   let scanLimited=false;
   if(all){
@@ -55,7 +55,7 @@ export async function querySessions(options:{
     }
     candidates=[...threads.values()].sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
   }
-  const includeInternal=recent||!!options.includeInternal;
+  const includeInternal=!!options.includeInternal;
   const rows=filterSessions(candidates,{grep:options.grep},includeInternal);
   const shown=rows.slice(0,limit);
   return {shown,candidates,limit,includeInternal,total:rows.length,truncated:rows.length>shown.length||scanLimited,scanLimited};

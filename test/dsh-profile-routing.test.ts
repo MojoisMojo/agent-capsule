@@ -597,7 +597,7 @@ test('shipped CLI load uses the shared inbox after web setup and explains the du
     {type:'message',id:'assistant',parentId:'user',timestamp:'2026-01-01T00:00:02Z',message:{role:'assistant',stopReason:'stop',content:[{type:'text',text:'SYNTHETIC_WEB_ROUTE recorded.'}]}},
   ];
   writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
-  f.json('pack','synthetic-route','--harness','pi','--session',session,'--workspace',f.project,'-o',archive);
+  f.json('save','-t','synthetic-route','-w','full','--harness','pi','--session',session,'--workspace',f.project,'-o',archive);
   const restored=f.json('load',archive,'--attach',target,'--to','dsh');
   expect(restored.registration).toMatchObject({status:'queued',profile:'any',workspace:target});
   const queue=join(f.home,'capsule-imports','pending'),jobs=readdirSync(queue);

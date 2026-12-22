@@ -101,7 +101,7 @@ def main():
             filename.write_text(CHECK_CALLER)
             command = shlex.join([sys.executable, str(filename)])
         else:
-            command = shlex.join([str(root/'capsule/bin/cap'), 'eject', '--harness',
+            command = shlex.join([str(root/'capsule/bin/cap'), 'move', '--harness',
                                  'antigravity', '--to', 'pi', '--allow-active-caller-turn', '--json'])
         settings['permissions'] = {'allow': ['command('+command+')']}
         call = {'name': 'run_command', 'args': {'CommandLine': command,

@@ -61,7 +61,7 @@ test('shipped starters reproduce and attach through a read-only static origin on
       const project=join(root,'download-'+name);
       mkdirSync(project);
       writeFileSync(join(project,'draft.txt'),'First draft\n');
-      await command('open',download,'--attach',project,'--to','codex','--json');
+      await command('load',download,'--attach',project,'--to','codex','--json');
       expect(readFileSync(join(project,'draft.txt'),'utf8')).toBe('First draft\n');
       expect(existsSync(join(project,'.agents','skills',skill,'worksheet.md'))).toBe(true);
       for(const target of ['pi','dsh','codex','claude']){

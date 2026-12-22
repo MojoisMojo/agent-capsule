@@ -88,7 +88,7 @@ function tempLog(path:string,cwd:string,workspace:string){
   }catch{return false;}
 }
 
-const capsuleProbes=new Set(['sessions','doctor','recent','images','inspect','plan','diff','audit-share']);
+const capsuleProbes=new Set(['sessions','doctor','images','inspect','plan','diff','audit-share']);
 function classify(words:string[],ctx:CallerCommandContext,cwd:string):CallerEffect{
   let i=0;
   while(i<words.length){

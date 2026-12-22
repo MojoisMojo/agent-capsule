@@ -24,7 +24,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port:0,async fetch(request){
   const body=await request.json();
   modelRequests++;
   const item=plan.shift();
-  assert(item!==undefined,'A native /go command unexpectedly requested inference');
+  assert(item!==undefined,'A native /cap command unexpectedly requested inference');
   if(typeof item!=='string')assert(validateCall(body,{id:`call-${modelRequests}`,function:{name:item.name,arguments:JSON.stringify(item.args)}}).schemaValid);
   const base={id:`response-${modelRequests}`,object:'chat.completion.chunk',created:1,model:'native-long'};
   const delta=typeof item==='string'?{role:'assistant',content:item}:{role:'assistant',tool_calls:[{index:0,id:`call-${modelRequests}`,type:'function',function:{name:item.name,arguments:JSON.stringify(item.args)}}]};
@@ -63,12 +63,12 @@ async function bindPi(){
     },newSession:()=>{throw new Error('Unexpected newSession');},fork:()=>{throw new Error('Unexpected fork');},
     navigateTree:()=>{throw new Error('Unexpected tree navigation');},reload:()=>{throw new Error('Unexpected reload');}},
     onError:(error:any)=>{throw new Error(JSON.stringify(error));}});
-  assert(session.extensionRunner.getRegisteredCommands().some((command:any)=>command.name==='go'));
+  assert(session.extensionRunner.getRegisteredCommands().some((command:any)=>command.name==='cap'));
 }
 async function open(session?:string){
   rt=await createNativeRuntime(options(initialCwd,session));
   if(harness==='pi')await bindPi();
-  else assert(rt.ctx.commands.list(rt.agent).some((command:any)=>command.name==='go'));
+  else assert(rt.ctx.commands.list(rt.agent).some((command:any)=>command.name==='cap'));
 }
 function sessionPath(){return harness==='pi'?rt.sessionManager.getSessionFile():rt.sessionFile;}
 function counts(){
@@ -88,10 +88,10 @@ async function command(text:string,expected='success'){
   const previous=notifications.length;
   let kind='success';
   if(harness==='pi'){
-    await rt.rawSession.prompt(`/go ${text} --store ${JSON.stringify(store)}`);
+    await rt.rawSession.prompt(`/cap ${text} --store ${JSON.stringify(store)}`);
     if(notifications.slice(previous).some(item=>item.type==='error'))kind='error';
   }else{
-    const result=await rt.ctx.commands.execute(rt.agent,`/go ${text} --store ${JSON.stringify(store)}`,[],new AbortController().signal);
+    const result=await rt.ctx.commands.execute(rt.agent,`/cap ${text} --store ${JSON.stringify(store)}`,[],new AbortController().signal);
     kind=result?.result.kind;
   }
   assert.equal(kind,expected,JSON.stringify(notifications.slice(previous)));

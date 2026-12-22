@@ -62,13 +62,13 @@ export async function cliRecentSelection(number:number,cwd=process.cwd()){
 export async function cliRecentSelections(numbers:Iterable<number>,cwd=process.cwd()){
   let selections:(Selection|null)[];
   try {selections=JSON.parse(readFileSync(listPath(cwd).file,'utf8'));}
-  catch {throw new Error('Run cap sessions or cap recent in this directory first.');}
+  catch {throw new Error('Run cap sessions in this directory first.');}
   const batches=new Map<string,DiscoveredSession[]>();
   const result:DiscoveredSession[]=[];
   for(const number of numbers){
     const row=selections[number-1];
     if(row===null)throw new Error('This session was skipped. Run cap sessions to see why.');
-    if(!row)throw new Error('Choose a number shown by cap sessions or cap recent.');
+    if(!row)throw new Error('Choose a number shown by cap sessions.');
     const key=JSON.stringify([row.workspace,row.harness]);
     let batch=batches.get(key);
     if(!batch){

@@ -273,7 +273,7 @@ export function apply(ctx: Context): void {
   ctx.effect(retainHostIO);
   const registrar=installDesktopImports(ctx);
   const selections=new ChatSelections();
-  for (const cmd of ['capsule', 'cap', 'go']) {
+  for (const cmd of ['capsule', 'cap']) {
     ctx.commands.register({ name: cmd, description: chatCommandDescription,
       input: { hint: chatPrimaryCommands.join(' | ') },
       handler: invocation => execute(ctx, invocation,selections,registrar()) });

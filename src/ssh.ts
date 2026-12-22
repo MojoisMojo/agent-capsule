@@ -504,7 +504,7 @@ export function pullSSH(target: Store, uri: string, imageOrRef: string, options:
   return transferSSH({direction:'pull',selector:imageOrRef},target,uri,options);
 }
 
-/** Native /go commands have access to the source roster only; the remote host owns its roster. */
+/** Native /cap commands have access to the source roster only; the remote host owns its roster. */
 export async function nativeSSHTransfer(store: Store, image: string, endpoint: string, into?: string, target?: Harness, loadOptions?: LoadOptions) {
   if (!endpoint.startsWith('ssh://')) throw new Error('Use an ssh:// endpoint or a local store directory');
   const ref = /^[a-f0-9]{64}$/.test(image) ? undefined : image;

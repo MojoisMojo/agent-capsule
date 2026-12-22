@@ -87,7 +87,7 @@ export default function agentCapsule(pi: ExtensionAPI): void {
       ctx.ui.notify(hostCommandError(text.trim().split(/\s+/)[0]||'command',error),'error');
     }
   };
-  for (const name of ['capsule', 'cap', 'go']) {
+  for (const name of ['capsule', 'cap']) {
     pi.registerCommand(name, {
       description: chatCommandDescription,
       getArgumentCompletions: prefix => {

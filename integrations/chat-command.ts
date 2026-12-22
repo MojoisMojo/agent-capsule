@@ -58,7 +58,7 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     '  /cap inspect|diff|distill|audit-share|fork · /cap plan · /cap status · /cap store gc',
   ];
   if(!all){
-    lines.push('Run "/cap help --all" for advanced options and legacy aliases.');
+    lines.push('Run "/cap help --all" for advanced options.');
     return lines.join('\n');
   }
   const target=harness==='dsh'?'DSH':'Pi';
@@ -69,7 +69,7 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     '  Use --store <dir> with any command. Quote paths containing spaces.',
     '  load/move accept --target-tools name,name and --no-tool-rewrite for dialect debugging.',
     `  save generates a project and time tag by default. Use -t/--tag or --ref to name it. Share exports an audited skeleton archive to Desktop; load creates a new ${target} session.`,
-    '  Aliases: /cap, /capsule, /go. Legacy verbs still accepted: recent, pack, grab, eject, migrate, sync, commit, open.',
+    '  Aliases: /cap, /capsule. Additional commands: grab, migrate, sync.',
   );
   return lines.join('\n');
 }
@@ -107,7 +107,7 @@ function words(input: string): string[] {
 
 function parse(text:string){
   const argv=words(text).map(token=>token==='-rn'?'--recent':token);
-  const {positionals:[raw='recent',...args],values,tokens}=parseArgs({args:argv,allowPositionals:true,tokens:true,options:{
+  const {positionals:[raw='',...args],values,tokens}=parseArgs({args:argv,allowPositionals:true,tokens:true,options:{
     tag:{type:'string',short:'t'},
     ...workflowFlags,store:{type:'string'},resources:{type:'string'},target:{type:'string'},to:{type:'string'},
     from:{type:'string'},host:{type:'string'},image:{type:'string'},harness:{type:'string'},ref:{type:'string'},expected:{type:'string'},
@@ -124,8 +124,9 @@ function parse(text:string){
     values.ref=token.value;
   }
   const verb=commandVerb(raw);
-  const legacyTransfer=verb==='migrate'&&args.length===3;
-  const action=verb==='pack'?'save':verb==='eject'||verb==='migrate'&&!legacyTransfer?'move':verb;
+  const action=verb==='migrate'&&args.length!==3?'move':verb;
+  if(action && !chatCommands.includes(action) && !['grab','pull-workspace','migrate','sync'].includes(action))
+    throw new Error('Unknown command /cap '+displayText(raw)+'. Run /cap help.');
   for(const flag of ['harness','to','target'] as const){
     const value=values[flag];
     if(typeof value==='string')values[flag]=harnessId(value)??value;
@@ -194,7 +195,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   switch(action){
     case 'help':count(0);return values.all?chatHelp(harness,true):host.help;
     case 'setup':count(0);selections.companionHintShown=true;return hostRequest('setup',[]);
-    case 'recent':count(0);return withCompanionHint(await selections.recent(harness,id,hostIO.recent));
+    case '':count(0);return withCompanionHint(await selections.recent(harness,id,hostIO.recent));
     case 'sessions':{
       count(0);
       const targets=values.all?[]:values.workspace?.map(value=>resolveWorkspace(path(value)).workspace)??[resolveWorkspace(undefined,cwd).workspace];
@@ -287,21 +288,17 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
       return result.text+skippedLinks(result.skipped);
     }
     case 'save':{
-      const legacy=verb==='pack';
-      if(args.includes('')||args.length>(legacy?2:1))throw new Error(saveUsage('/cap save'));
+      if(args.includes('')||args.length>1)throw new Error(saveUsage('/cap save'));
       const positive=(value:string,label:string)=>{
         if(!/^[1-9]\d*$/.test(value)||!Number.isSafeInteger(Number(value)))throw new Error('Expected a positive '+label);
         return Number(value);
       };
       const limit=values.limit!==undefined?positive(values.limit,'session count'):undefined;
       const recent=values.recent!==undefined?positive(values.recent,'recent session count'):undefined;
-      const selector=legacy && args.length<2?undefined:args[0];
+      const selector=args[0];
       const multiArg=selector && (/^\d+-\d+$/.test(selector)||selector.includes(','));
       if(limit && recent || (limit||recent) && selector!==undefined)throw new Error('Choose a single session selector');
-      const name=legacy?args.at(-1):undefined;
-      if(name && values.ref && name!==values.ref)throw new Error('Conflicting save names');
-      const ref=name??values.ref;
-      const settings={...capture,ref,newRef:ref===undefined};
+      const settings={...capture,newRef:values.ref===undefined};
       if(limit || recent || multiArg){
         let rows:DiscoveredSession[]|undefined;
         if(limit || multiArg){

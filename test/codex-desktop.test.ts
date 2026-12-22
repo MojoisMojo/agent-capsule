@@ -85,12 +85,12 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
     expect(read(linked,'sessions','--include-internal','--json').sessions.map((r:any)=>r.id)).toEqual(list.map((r:any)=>r.id));
     const index=list.find((r:any)=>r.id===id).index;
     const saved=read(main,'save',String(index),'-t','desktop','-w','full','--json');
-    expect(read(main,'pack','desktop','--pick='+id.slice(0,9)).image).toBe(saved.image);
-    expect(run(main,'pack','--pick',codexId('broken')).status).toBe(1);
+    expect(read(main,'save','-w','full','-t','desktop','--pick='+id.slice(0,9)).image).toBe(saved.image);
+    expect(run(main,'save','--pick',codexId('broken')).status).toBe(1);
     expect(read(main,'doctor').store.valid).toBe(true);
     const store=new Store(join(env.CAPSULE_HOME,'store'));
     const prior=store.readRef('main-latest');
-    const relay=read(main,'eject','--to','pi','--pick',id,'--json');
+    const relay=read(main,'move','--to','pi','--pick',id,'--json');
     const local=store.image(relay.image);
     expect(relay.restored.workspace).toBe(linked);
     expect(local.workspaceMode).toBe('none');
@@ -98,7 +98,7 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
     expect(local.git).toBeUndefined();
     expect(store.readRef('main-latest')).toBe(prior);
     expect(readFileSync(join(linked,'only-linked.txt'),'utf8')).toBe('working tree bytes');
-    const declared=read(main,'pack','declared','--pick',codexId('declared'));
+    const declared=read(main,'save','-t','declared','-w','full','--pick',codexId('declared'));
     expect(declared.source.workspace).toBe(main);
     const rebound=load(store,declared.image,join(root,'declared-codex'),'codex');
     const first=JSON.parse(readFileSync(rebound.session,'utf8').split('\n')[0]).payload;

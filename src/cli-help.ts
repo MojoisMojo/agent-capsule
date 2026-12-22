@@ -386,38 +386,6 @@ const helpSpecs: Record<string, CommandHelp> = {
     examples: ['cap serve', 'cap serve --port 0'],
   },
   // Compatibility commands stay out of both overviews.
-  pack: {
-    summary: 'Legacy capture command. Use cap save or cap export.',
-    usage: ['cap pack [name] [-o <file.capsule>] [options]'],
-    arguments: [['name', 'Image name (defaults to the project name with -latest)']],
-    options: [
-      ['-o, --out <file>', 'Export the image to a new archive'],
-      sourceOption, projectOption, modeOption, includeOption,
-    ],
-    advanced: [
-      ['--ref <name>', 'Specify the image name when omitted from the command'],
-      ...captureOptions, ...exportOptions, storeOption, jsonOption,
-    ],
-    notes: ['With a name, -o and no live sessions, pack can export an existing image. Use cap export to request that explicitly.'],
-  },
-  eject: {
-    summary: 'Legacy handoff command. Use cap move.',
-    usage: ['cap eject [image] --to <harness> [options]', 'cap eject <image> --from <ssh-url> --into <dir> [options]'],
-    options: [
-      ['--to <target>', 'Receiving harness, SSH endpoint or local library directory'],
-      ['-d, --into <dir>', 'Destination project (required for SSH and library transfers)'],
-      ['--from <ssh-url>', 'Pull an image over SSH before restoring it locally'],
-      sourceOption,
-    ],
-    advanced: [
-      ['--target <harness>', 'Receiving harness for a library or SSH transfer: ' + receivers],
-      ['--ref <name>', 'Choose the destination image name'],
-      expectedOption, ...captureOptions, storeOption, jsonOption,
-      ['--isolated-state', 'Restore separately from the normal harness profile'],
-      ['--target-tools <names>', 'Map tools to this comma-separated list of target names'],
-      ['--no-tool-rewrite', 'Preserve original tool names across harnesses'],
-    ],
-  },
   sync: {
     summary: 'Legacy library transfer. Use cap push or cap pull.',
     usage: ['cap sync [name] --to <target> [options]', 'cap sync <name> --from <ssh-url> [options]'],
@@ -439,20 +407,6 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--pick <id>', 'Select a session by ID in the specified project'],
     ],
     advanced: [storeOption, jsonOption],
-  },
-  recent: {
-    summary: 'List the last 12 sessions across projects. Prefer cap sessions -a.',
-    usage: ['cap recent [options]'],
-    options: [['-n, --limit <count>', 'Change how many sessions are shown'], jsonOption],
-  },
-  bundle: {
-    summary: 'Legacy archive commands. Use cap export or cap import.',
-    usage: ['cap bundle create <name> -o <file.capsule> [options]', 'cap bundle unbundle <file.capsule> [options]'],
-    options: [
-      ['-o, --output <file>', 'Write a new archive with create'],
-      ['--ref <name>', 'Name the image imported by unbundle'],
-    ],
-    advanced: [...exportOptions, expectedOption, storeOption, jsonOption],
   },
   clone: {
     summary: 'Legacy restore command. Use cap pull followed by cap load.',

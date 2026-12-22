@@ -36,7 +36,7 @@ subprocess.run([bun, cli, 'setup', '--antigravity', '--json'], cwd=project, chec
 # maintainer's Git checkout. Use an empty independent repository for that case.
 subprocess.run(['git','init','-q',str(project)], check=True)
 launcher = root / 'capsule/bin/cap'
-command = shlex.join([str(launcher), 'eject', '--harness', 'antigravity', '--to', 'pi',
+command = shlex.join([str(launcher), 'move', '--harness', 'antigravity', '--to', 'pi',
                       '--allow-active-caller-turn', '--json'])
 business, control = 'Remember synthetic project APRICOT-47.', 'Move this synthetic conversation to Pi.'
 requests, roles = [], []

@@ -1,4 +1,4 @@
-// Native /go command and resource activation using an already installed release tarball.
+// Native /cap command and resource activation using an already installed release tarball.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
@@ -28,8 +28,8 @@ try{
   replies.push('The author-year convention is established.');
   await host.prompt('Retain the author-year review convention.');
   const before=requests.length;assert.equal(before,1);
-  const command=(text:string)=>host.command('/go '+text+' --store '+JSON.stringify(job.store));
-  await command('save mentor --resources '+JSON.stringify(resources));
+  const command=(text:string)=>host.command('/cap '+text+' --store '+JSON.stringify(job.store));
+  await command('save -t mentor --resources '+JSON.stringify(resources));
   await command('distill mentor share --turns 1');
   await command('inspect share');await command('diff mentor share');await command('audit-share share');
   await command('load share --attach '+JSON.stringify(output)+' --into '+JSON.stringify(sidecar));

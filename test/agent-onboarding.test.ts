@@ -200,6 +200,9 @@ test('/cap save in an empty chat lists candidate sessions and asks which session
         capture:async()=>{throw new Error('EMPTY_SESSION: No completed conversation turn in this chat yet.');},
         activate:async()=>({accepted:true,text:''}),
       });
+      for(const verb of ['commit','open','pack','switch','eject','recent']){
+        await expect(run(verb)).rejects.toThrow('Unknown command /cap '+verb);
+      }
       const reply=await run('save');
       expect(reply).toContain('/cap save <number> [-t <name>]');
       expect(reply).toContain('new session without completed turns');

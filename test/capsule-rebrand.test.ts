@@ -82,7 +82,7 @@ test('CAPSULE1 (43 41 50 53 55 4c 45 31) and legacy AGB1 dual-magic bundles enco
   expect(auditShare(recvA, 'from-capsule').passed).toBe(true);
 });
 
-test('capsule pack, open (.capsule, .agb, Hub URL, ref), distill -o and eject --to work end-to-end', async () => {
+test('capsule save, load (.capsule, .agb, Hub URL, ref), distill -o and move --to work end-to-end', async () => {
   const root = tempDir();
   const home = join(root, 'home');
   const repo = join(root, 'repo');
@@ -104,9 +104,9 @@ test('capsule pack, open (.capsule, .agb, Hub URL, ref), distill -o and eject --
     return JSON.parse(child.stdout);
   };
 
-  // 1. capsule pack -o direct .capsule export
+  // 1. capsule save -o direct .capsule export
   const archive = join(root, 'exported.capsule');
-  const packed = runCli('pack', 'ckpt', '-o', archive);
+  const packed = runCli('save', '-t', 'ckpt', '-w', 'full', '-o', archive);
   expect(packed.ref).toBe('ckpt');
   expect(existsSync(archive)).toBe(true);
   expect(readFileSync(archive).subarray(0, 8).equals(CAPSULE_MAGIC)).toBe(true);
@@ -119,16 +119,16 @@ test('capsule pack, open (.capsule, .agb, Hub URL, ref), distill -o and eject --
   expect(readFileSync(distilledArchive).subarray(0, 8).equals(CAPSULE_MAGIC)).toBe(true);
   expect(runCli('audit-share', distilledArchive).passed).toBe(true);
 
-  // 3. capsule open <file.capsule> --attach <existing-project> --to claude in one step
+  // 3. capsule load <file.capsule> --attach <existing-project> --to claude in one step
   const cleanHome = join(root, 'clean-receiver');
   const cleanEnv = { HOME: home, TMPDIR: root, PATH: process.env.PATH, CAPSULE_HOME: cleanHome };
   const student = join(root, 'student-paper');
   mkdirSync(student);
   writeFileSync(join(student, 'draft.md'), '# Original draft\n');
-  const openedChild = spawnSync(process.execPath, [cli, 'open', distilledArchive, '--attach', student, '--to', 'claude'], {
+  const openedChild = spawnSync(process.execPath, [cli, 'load', distilledArchive, '--attach', student, '--to', 'claude'], {
     cwd: student, env: cleanEnv, encoding: 'utf8',
   });
-  if (openedChild.status !== 0) throw new Error(`open failed: ${openedChild.stderr || openedChild.stdout}`);
+  if (openedChild.status !== 0) throw new Error(`load failed: ${openedChild.stderr || openedChild.stdout}`);
   const openedFile = JSON.parse(openedChild.stdout);
   expect(openedFile.harness).toBe('claude');
   expect(openedFile.workspace).toBe(student);
@@ -136,7 +136,7 @@ test('capsule pack, open (.capsule, .agb, Hub URL, ref), distill -o and eject --
   expect(existsSync(join(student, 'CLAUDE.md'))).toBe(true);
   expect(openedFile.resume).toContain('claude --resume');
 
-  // 4. capsule open <https://.../hub/systems-paper-reviewer.capsule> over HTTP static server
+  // 4. capsule load <https://.../hub/systems-paper-reviewer.capsule> over HTTP static server
   const hubDir = resolve(project, 'test/fixtures/hub');
   const server = createServer((req, res) => {
     const file = join(hubDir, (req.url ?? '').replace(/^\/hub\//, ''));
@@ -152,7 +152,7 @@ test('capsule pack, open (.capsule, .agb, Hub URL, ref), distill -o and eject --
     writeFileSync(join(attachUrlDir, 'main.tex'), '\\section{Intro}\n');
     const execFileAsync = promisify(execFile);
     const urlOut = await execFileAsync(process.execPath, [
-      cli, 'open', `http://127.0.0.1:${addr.port}/hub/systems-paper-reviewer.capsule`, '--attach', attachUrlDir, '--to', 'codex',
+      cli, 'load', `http://127.0.0.1:${addr.port}/hub/systems-paper-reviewer.capsule`, '--attach', attachUrlDir, '--to', 'codex',
     ], { cwd: attachUrlDir, env: { ...cleanEnv, CAPSULE_HOME: join(root, 'url-home') }, encoding: 'utf8' });
     const parsedUrl = JSON.parse(urlOut.stdout);
     expect(parsedUrl.harness).toBe('codex');
@@ -164,11 +164,11 @@ test('capsule pack, open (.capsule, .agb, Hub URL, ref), distill -o and eject --
     await new Promise<void>(done => server.close(() => done()));
   }
 
-  // 5. capsule eject --to pi / dsh
-  const ejectedPi = runCli('eject', '--to', 'pi');
+  // 5. capsule move --to pi / dsh
+  const ejectedPi = runCli('move', '--to', 'pi');
   expect(ejectedPi.restored.harness).toBe('pi');
   expect(ejectedPi.resume).toContain('pi --session ');
-  const ejectedDsh = runCli('eject', 'ckpt', '--to', 'dsh');
+  const ejectedDsh = runCli('move', '--image', 'ckpt', '--to', 'dsh');
   expect(ejectedDsh.restored.harness).toBe('dsh');
   expect(ejectedDsh.restored.registration.status).toBe('queued');
   expect(ejectedDsh.resume).toContain('Capsule Desktop or Web plugin');
@@ -277,7 +277,7 @@ test('home, store, policy, external service and registry headers prioritize Caps
   }
 });
 
-test('Pi extension and DSH plugin register /capsule, /cap and legacy /go slash commands', async () => {
+test('Pi extension and DSH plugin register /capsule and /cap without the old /go alias', async () => {
   mock.module('@earendil-works/pi-coding-agent', () => ({
     convertToLlm: (items: unknown) => items,
     VERSION: '1.5.2',
@@ -288,11 +288,11 @@ test('Pi extension and DSH plugin register /capsule, /cap and legacy /go slash c
     on() {},
     registerCommand(name: string) { piRegistered.push(name); },
   });
-  expect(piRegistered).toEqual(['capsule', 'cap', 'go']);
+  expect(piRegistered).toEqual(['capsule', 'cap']);
 
   const dshJs = readFileSync(join(project, 'lib/dsh.js'), 'utf8');
   expect(dshJs).toContain('var name = "agent-capsule"');
-  expect(dshJs).toContain('for (const cmd of ["capsule", "cap", "go"])');
+  expect(dshJs).toContain('for (const cmd of ["capsule", "cap"])');
   const cordisPatch = readFileSync(join(project, 'integrations/dsh/cordis.patch.yml'), 'utf8');
   expect(cordisPatch).toContain('id: agent-capsule');
   expect(cordisPatch).toContain('name: agent-capsule/dsh');

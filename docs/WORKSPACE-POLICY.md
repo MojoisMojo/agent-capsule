@@ -34,7 +34,7 @@ Git mode strips credentials, query strings and fragments from network origin URL
 
 ## Default Exclusions & Symlinks
 
-Out of the box, `pack` / `save` skips untracked local environments and build outputs at any directory depth—even outside a Git repository:
+Out of the box, `save` skips untracked local environments and build outputs at any directory depth—even outside a Git repository:
 
 `.venv`, `venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.next`, `.nuxt`, `dist`, `build`, `target`
 

@@ -45,7 +45,7 @@ const flags:Record<string,string[]>={
 
 export function validateFlags(command:string,argument:string|undefined,tokens:ReturnType<typeof parseCliArgs>['tokens']){
   const allowed=!command?['version']:Object.hasOwn(flags,command)?flags[command]:undefined;
-  if(!allowed && !['transport-stdio','recent','grab','hub','clone','bundle','pack','sync','eject','migrate','preflight-external'].includes(command))
+  if(!allowed && !['transport-stdio','grab','hub','clone','sync','migrate','preflight-external'].includes(command))
     throw new CliUsageError('Unknown command '+command);
   const maintenance=argument==='gc'?['dry-run','prune-incoming']:argument==='unlock'?['force-unknown']:[];
   for(const token of tokens){
@@ -119,7 +119,7 @@ export function parseCliArgs(args:string[]){
     for(const token of parsed.tokens){
       if(token.kind==='option' && (token.name==='tag'||token.name==='ref'))assign('ref',token.value);
     }
-    for(const flag of ['harness','target',...(['load','move','eject','migrate','clone','grab'].includes(command)?['to']:[])]){
+    for(const flag of ['harness','target',...(['load','move','migrate','clone','grab'].includes(command)?['to']:[])]){
       const value=values[flag];
       if(typeof value==='string')values[flag]=harnessId(value)??value;
     }
@@ -130,7 +130,6 @@ export function parseCliArgs(args:string[]){
       assign(flag,harnessId(name)??name);
       positionals.pop();
     };
-    if(verb==='commit' && positionals.length===3)assign('ref',positionals.pop());
     if(command==='push'||command==='pull'){
       if(positionals.length>3)throw new CliUsageError('Choose a single transfer target');
       if(positionals.length===3)assign(command==='push'?'to':'from',positionals.pop());
