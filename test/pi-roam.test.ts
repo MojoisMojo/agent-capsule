@@ -216,6 +216,11 @@ test('setup installs Roam alone, runs the five CLI actions and detects a modifie
   const loaded=JSON.parse(action('load',saved.ref));
   expect(loaded.registration).toMatchObject({status:'queued',instance});
   expect(loaded.workspace.startsWith(join(home,'Capsule Projects'))).toBe(true);
+  const edit=join(loaded.workspace,'edit.txt');
+  writeFileSync(edit,'keep this edit');
+  const retry=JSON.parse(action('load',saved.image));
+  expect(retry.registration).toEqual(loaded.registration);
+  expect(readFileSync(edit,'utf8')).toBe('keep this edit');
   const worker=join(directory,'worker.ts');
   writeFileSync(worker,'// independent edit');
   expect(run('doctor').integrations.piRoamPlugin).toBe(false);

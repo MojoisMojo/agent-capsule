@@ -84,7 +84,7 @@ Open the command palette and search for Capsule. These owner actions call the lo
 | Save | Takes a full ID from Sessions and saves a text image |
 | Inspect | Shows details for a local Capsule name or image ID |
 | Export | Writes a new archive under the Capsule home's `exports` directory |
-| Load | Opens a local name or image ID in a new folder under `~/Capsule Projects` |
+| Load | Opens a local name or image ID under `~/Capsule Projects`. The same image and Pi reuse the existing project and registration. |
 
 ### Registration and recovery
 
