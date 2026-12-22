@@ -13,6 +13,12 @@ const invalid='invalid text archive';
 export function roamSourceId(first:RecordValue,header:RecordValue){
   check(first.type==='pi-roam' && first.version===1 && typeof first.id==='string' && /^[0-9a-f]{64}$/.test(first.id) &&
     typeof first.historyOnly==='boolean' && Object.keys(first).length===4 && isDeepStrictEqual(first,header.capsulePiRoam),invalid);
+  check(Object.keys(header).every(key=>key==='capsulePiRoam' || key==='agentGoEnvironment'),invalid);
+  if(header.agentGoEnvironment!==undefined){
+    const env=object(header.agentGoEnvironment);
+    check(env.version===1 && (env.home===undefined || !first.historyOnly && typeof env.home==='string') &&
+      Object.keys(env).every(key=>key==='version' || key==='home'),invalid);
+  }
   return first.id;
 }
 
@@ -28,7 +34,8 @@ export function validateRoam(bytes:Iterable<Uint8Array>,continuation:boolean,arc
     check(image.content?.chat==='text' && !image.artifacts && !image.nativeExtensions && !image.view.hiddenUserRows &&
       !image.leafId && !image.parent && isDeepStrictEqual(archive.store.json(image.view.model),{}),invalid);
     if(first.historyOnly)check(image.workspaceMode==='none' && image.content.skills==='none' && !image.resources &&
-      !image.git && !image.gitState && isDeepStrictEqual(archive.store.json(image.workspace),{kind:'tree',entries:[]}),invalid);
+      !image.git && !image.gitState && !image.externalServices && !image.globalSkills && !image.resourceRoot &&
+      isDeepStrictEqual(archive.store.json(image.workspace),{kind:'tree',entries:[]}),invalid);
   }
   let count=0,answered=false,summary=false;
   for(const value of rows){
@@ -57,7 +64,7 @@ export function selectRoamText(store:Store,image:Image,ranges:{first:number;last
   if(!ranges.length)return image;
   const header=store.json<RecordValue>(image.view.header);
   const messages:string[]=[];
-  let turn=0;
+  let turn=0,answered=false;
   const summary=image.view.summaryRows?.includes(0) && ranges.some(range=>range.first===1);
   function* rows(){
     yield header.capsulePiRoam;
@@ -69,6 +76,7 @@ export function selectRoamText(store:Store,image:Image,ranges:{first:number;last
       }
       if(row.role==='user')turn++;
       if(ranges.some(range=>turn>=range.first && turn<=range.last)){
+        answered=row.role==='assistant';
         messages.push(key);
         yield row;
       }
@@ -76,5 +84,6 @@ export function selectRoamText(store:Store,image:Image,ranges:{first:number;last
   }
   const native=storeSessionRows(store,rows());
   check(!ranges.some(range=>range.last>turn),'turn selection outside the conversation');
+  check(answered,'selected turns end without an answer');
   return {...image,native,view:{...image.view,messages,summaryRows:summary?[0]:undefined}};
 }

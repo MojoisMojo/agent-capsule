@@ -36,7 +36,7 @@ export function roamOptions(options:SaveOptions):SaveOptions {
   if(historyOnly)check(!options.include?.length && (!options.workspaceMode || options.workspaceMode==='none') &&
     (!options.content || options.content.skills==='none'),'history-only requires -w none -s none without includes');
   else check(resolve(options.workspace)===source.workspace,'workspace does not match the local machine');
-  return {...options,workspace:workspaceOf(source),record:selected(source),
+  return {...options,session:resolve(options.session),workspace:workspaceOf(source),record:selected(source),
     workspaceMode:historyOnly?'none':options.workspaceMode,
     content:options.content??{chat:'text',skills:historyOnly?'none':'local',paths:'keep'}};
 }
@@ -59,9 +59,8 @@ export const piRoamAdapter:HarnessAdapter<'pi-roam'>={
     const base={harness:'pi-roam' as const,session,version:'Chord 4',completedAtMs:indexed?.modified??0};
     try{
       check(indexed?.record.revision!=='unsupported','unsupported or unreadable server store');
-      const source=readMain(session,true);
+      const source=readMain(session,true,workspace?roots:undefined);
       check(!indexed || indexed.record.id===source.id,'main changed during scan');
-      if(workspace && (!source.workspace || !roots.has(source.workspace)))return;
       if(indexed)Object.assign(indexed.record,selected(source));
       const inputs=source.transcript!.messages.filter(row=>row.role==='user' && !row.capsuleCompactionContext);
       const preview=(index:number)=>scrubText(humanPreview(inputs.at(index)?.content)).text.slice(0,300);
@@ -70,7 +69,7 @@ export const piRoamAdapter:HarnessAdapter<'pi-roam'>={
         completedAtMs:source.modified,firstMessage,lastMessage:preview(-1),
         title:source.workspace?undefined:'History only · '+firstMessage,
         hasCompactionContext:!!source.transcript!.messages[0]?.capsuleCompactionContext,
-        association:!source.workspace?'history-only':source.workspace===workspace?'cwd':'worktree'};
+        association:!source.workspace?'history-only':!workspace || source.workspace===workspace?'cwd':'worktree'};
     }catch(error){
       if(!includeSkipped || !indexed || workspace)return;
       return {...base,id:indexed.record.id,workspace:portableWorkspace,nativeCwd:portableWorkspace,
@@ -92,7 +91,8 @@ export const piRoamAdapter:HarnessAdapter<'pi-roam'>={
     const header=roamHeader(source.id,!source.workspace);
     writeJsonRows(nativePath,[header,...messages]);
     writeJsonRows(messagesPath,messages);
-    writeFileSync(headerPath,JSON.stringify({capsulePiRoam:header}),{mode:0o600});
+    writeFileSync(headerPath,JSON.stringify({capsulePiRoam:header,
+      ...(!source.workspace?{agentGoEnvironment:{version:1}}:{})}),{mode:0o600});
     writeFileSync(modelPath,'{}',{mode:0o600});
     return {version:1,harness:'pi-roam',harnessVersion:'Chord 4',directory,nativePath,messagesPath,headerPath,modelPath,
       sourceStamp:stamp(session),workspaceReferences:source.workspace?paths:[],

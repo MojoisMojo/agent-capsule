@@ -9,16 +9,17 @@ const invalid='inconsistent worker records';
 
 // Both documents checkpoint a fresh base on settling. A remaining delta
 // can describe live progress, so never infer idle from an earlier base.
-function idleDocuments({db,seq}:Snapshot,conversation:number){
-  const query=db.prepare(`SELECT d.revision,d.version,d.history,r.version AS stored,r.kind,r.seq,r.content
+function idleDocuments({db,seq,next}:Snapshot,conversation:number){
+  const query=db.prepare(`SELECT d.id,d.created_at,d.revision,d.version,d.history,r.version AS stored,r.kind,r.seq,r.content
     FROM chord_documents d JOIN chord_revisions r ON r.document_id=d.id
+    JOIN "pi.harness.durable:record_ids" i ON i.id=d.id AND i.record_type='document' AND i."$v"=1
     WHERE d.owner='pi.harness.durable' AND d.namespace=? AND d.kind=? AND d.key=''
-      AND d.retired_at IS NULL AND r.seq=(SELECT max(seq) FROM chord_revisions WHERE document_id=d.id)`);
+      AND d.retired_at IS NULL AND d.fingerprint='' AND r.seq=(SELECT max(seq) FROM chord_revisions WHERE document_id=d.id)`);
   function latest(kind:string,version:number){
     const rows=query.all('conversation:'+conversation,kind);
     const row=rows[0];
-    check(rows.length===1 && id(row.revision) && row.history==='latest' && row.version===version &&
-      row.stored===version && id(row.seq)<=seq,'unsupported worker document');
+    check(rows.length===1 && id(row.id)<next && id(row.revision) && row.history==='latest' && row.version===version &&
+      row.stored===version && id(row.created_at)<=id(row.seq) && id(row.seq)<=seq,'unsupported worker document');
     check(row.kind==='base',busy);
     return decode(row.content);
   }
@@ -34,29 +35,35 @@ function record(row:Row|undefined,version:number){
   return value;
 }
 
-function idleWork({db}:Snapshot,main:number,entries:Map<number,string>){
+function idleWork({db,next}:Snapshot,main:number,entries:Map<number,string>){
   // A pending approval or a background wake in this worker can still
   // change main. Never read task arguments, results or submission payloads.
-  const tasks=db.prepare(`SELECT id,conversation_id,kind,status,background,abort_requested,"$v","record$v",
+  const tasks=db.prepare(`SELECT t.id,conversation_id,kind,status,background,abort_requested,t."$v","record$v",
+    i.record_type,i."$v" AS claim,
     json_extract(record,'$.id') AS rid,json_extract(record,'$.conversationId') AS cid,
     json_extract(record,'$.kind') AS taskKind,json_extract(record,'$.state.status') AS state,
     json_extract(record,'$.background') AS bg,json_extract(record,'$.abortRequested') AS abort
-    FROM "pi.harness.durable:tasks"`);
+    FROM "pi.harness.durable:tasks" t LEFT JOIN "pi.harness.durable:record_ids" i ON i.id=t.id`);
   for(const task of tasks.iterate()){
-    check(task.$v===2 && task['record$v']===1 && task.id===task.rid && task.cid===task.conversation_id &&
+    check(task.claim===1 && task.record_type==='task' && id(task.id)<next && task.$v===2 && task['record$v']===1 &&
+      task.id===task.rid && task.cid===task.conversation_id &&
       task.taskKind===task.kind && task.bg===task.background && task.abort===task.abort_requested,invalid);
     check(task.status==='terminal' && task.state==='terminal',busy);
   }
-  const submissions=db.prepare(`SELECT id,conversation_id,request_id,status,"$v","record$v",record
-    FROM "pi.harness.durable:submissions"`);
+  const submissions=db.prepare(`SELECT s.id,conversation_id,request_id,status,s."$v","record$v",i.record_type,i."$v" AS claim,
+    json_extract(record,'$.id') AS rid,json_extract(record,'$.conversationId') AS cid,
+    json_extract(record,'$.requestId') AS request,json_extract(record,'$.status') AS state,
+    json_extract(record,'$.type') AS type,json_extract(record,'$.entry') AS entry,json_extract(record,'$.answer') AS answer
+    FROM "pi.harness.durable:submissions" s LEFT JOIN "pi.harness.durable:record_ids" i ON i.id=s.id`);
   for(const row of submissions.iterate()){
-    const value=record(row,2);
-    check(row.request_id===(value.requestId??'') && row.status===value.status,invalid);
-    check(value.status==='done' || value.status==='unanswered' && row.conversation_id!==main,busy);
+    check(row.claim===1 && row.record_type==='submission' && id(row.id)<next && row.$v===2 && row['record$v']===1 &&
+      row.id===row.rid && row.cid===row.conversation_id && row.request_id===(row.request??'') && row.status===row.state,invalid);
+    check(row.status==='done' || row.status==='unanswered' && row.conversation_id!==main,busy);
     if(row.conversation_id!==main)continue;
-    check(['input','continue','write'].includes(String(value.type)),invalid);
-    if(value.type!=='continue')check(entries.has(id(value.entry)),invalid);
-    if(value.type!=='write')check(entries.get(id(value.answer))==='pi.assistant',invalid);
+    check(['input','continue','write'].includes(String(row.type)),invalid);
+    if(row.type!=='continue')check(entries.has(id(row.entry)),invalid);
+    if(row.type!=='write')check(entries.get(id(row.answer))==='pi.assistant',invalid);
+    if(row.type==='input')check(id(row.answer)>id(row.entry),invalid);
   }
 }
 

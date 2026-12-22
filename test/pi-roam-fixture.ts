@@ -1,16 +1,13 @@
-import {afterEach} from 'bun:test';
+import {onTestFinished} from 'bun:test';
 import {mkdirSync,mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {DatabaseSync} from '../src/sqlite.ts';
 import definitions from './fixtures/pi-roam-schema.json';
 
-const cleanup:(()=>void)[]=[];
-afterEach(()=>{for(const dispose of cleanup.splice(0).reverse())dispose();});
-
 // Chord 4 definition metadata from the Pi Roam reset manifest at d9f5a45.
 // All content and database files are synthesized for each case.
-function create(path:string,worker:boolean){
+function create(path:string,worker:boolean,cleanup:(()=>void)[]){
   mkdirSync(dirname(path),{recursive:true});
   const db=new DatabaseSync(path);
   let closed=false;
@@ -54,19 +51,24 @@ function create(path:string,worker:boolean){
 
 export function fixture(workspace?:string){
   const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'roam-')));
-  cleanup.push(()=>rmSync(root,{recursive:true,force:true}));
+  const cleanup:(()=>void)[]=[];
+  onTestFinished(()=>{
+    try{for(const close of cleanup)close();}
+    finally{rmSync(root,{recursive:true,force:true});}
+  });
   const home=join(root,'home'),project=workspace??join(root,'project'),pis=join(home,'.local','share','pi','pis');
   if(!workspace)mkdirSync(project);
   const instance=join(pis,'default');
-  const server=create(join(instance,'server','store.sqlite'),false);
+  const server=create(join(instance,'server','store.sqlite'),false,cleanup);
   function addSession(session:string,local=true,folder=project){
     const machine=local?'here':'elsewhere',location={machine,folder},run={kind:'idle'},agentThing='thing-'+session;
     server.put('pi.things.things',{thing:machine,kind:local?'pi.environments.this-device':'pi.ssh.machine',name:'This device'});
     server.put('pi.sessions.agents',{agentThing,session,main:'10',machine,location,run,lastMessageAt:100,answeredAt:100,seq:2});
     server.put('pi.sessions.conversations',{agentThing,conversation:'10',location,run,lastActivityAt:100});
-    const worker=create(join(instance,'workers',session,'store.sqlite'),true);
+    const worker=create(join(instance,'workers',session,'store.sqlite'),true,cleanup);
     const {db,put}=worker;
     for(const [key,kind,version,content] of [[11,'pi.live',4,'{}'],[12,'pi.inbox',1,'{"items":[]}']] as const){
+      put('record_ids',{id:key,record_type:'document'});
       db.prepare("INSERT INTO chord_documents VALUES(?,'pi.harness.durable','conversation:10',?,'','latest',1,NULL,NULL,1,?,'',NULL)").run(key,kind,version);
       db.prepare("INSERT INTO chord_revisions VALUES(?,1,'base',?,?)").run(key,version,content);
     }
@@ -94,6 +96,8 @@ export function fixture(workspace?:string){
       name:'read',arguments:{path:'read.txt',extra:'excluded-argument'}}],stopReason:'toolUse'}]});
     append(16,10,{kind:'pi.tool-result',model:[{role:'toolResult',toolCallId:'read',content:'excluded-result'}]});
     append(17,10,answer('final answer'));
+    put('record_ids',{id:18,record_type:'task'});
+    put('record_ids',{id:19,record_type:'submission'});
     put('tasks',{id:18,conversation_id:10,kind:'generation',status:'terminal',record:{id:18,conversationId:10,kind:'generation',
       background:false,abortRequested:false,state:{status:'terminal',outcome:'excluded-task'}}});
     put('submissions',{id:19,conversation_id:10,status:'done',record:{id:19,conversationId:10,status:'done',type:'input',entry:14,answer:17}});

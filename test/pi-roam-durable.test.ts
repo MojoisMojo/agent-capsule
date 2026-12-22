@@ -46,4 +46,6 @@ test('Roam exports only authored words and completed answers, with temporary wor
   expect(()=>activeTranscript(rows.filter(e=>e.id!==4))).toThrow('tool round');
   expect(()=>activeTranscript(rows.slice(0,-1))).toThrow('incomplete');
   expect(()=>activeTranscript([{...sent,kind:'pi.things.request'},answer(3,'done')])).toThrow('unsupported');
+  const edit={id:7,kind:'edit',edits:[{target:2,action:'replace',messages:sent.model}]};
+  expect(activeTranscript([...rows,edit])).toEqual(activeTranscript(rows));
 });

@@ -98,7 +98,7 @@ export function snapshot<T>(path:string,tables:typeof serverTables|typeof worker
   try{
     db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=200; BEGIN');
     const meta=validate(db,tables);
-    const identity=[before.dev,before.ino,meta.seq,meta.next].join(':');
+    const identity=[before.dev,before.ino].join(':');
     const result=read({db,...meta,identity});
     db.exec('COMMIT');
     const after=stamp(path);

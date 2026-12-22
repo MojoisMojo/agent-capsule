@@ -62,4 +62,4 @@ The versioned text stream contains a header and user or assistant text blocks. A
 
 ## 9. Verification
 
-[Synthetic Chord fixtures](../../test/pi-roam-fixture.ts) cover WAL, schema drift, task and submission state, forks, reset, compaction and machine selection. The [CLI tests](../../test/pi-roam.test.ts) cover archive transport and receiver output. Live Roam server operation and model continuation remain unverified.
+[Synthetic Chord fixtures](../../test/pi-roam-fixture.ts) cover WAL, schema drift, task and submission state, forks, reset, compaction and machine selection. The [CLI tests](../../test/pi-roam.test.ts) cover archive transport and receiver output. A separate Node CLI smoke test read a synthetic worker written by Durable StoreStorage and a synthetic server built from the Chord reset definitions at d9f5a45. Live Roam server operation and model continuation remain unverified.

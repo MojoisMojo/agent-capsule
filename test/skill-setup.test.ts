@@ -306,6 +306,7 @@ test('one-prompt setup preserves disabled plugins and user settings while respec
       expect(doctor.harnesses.find((h:{name:string})=>h.name===name).installed).toBe(present);
     }
     expect(again.hosts.t3code.status).toBe('skipped');
+    expect(doctor.harnesses.find((h:{name:string})=>h.name==='pi-roam')).toMatchObject({installed:false,canReceive:false});
     expect(readFileSync(join(f.env.CODEX_HOME,'skills/cap/SKILL.md'),'utf8')).toContain('Launcher: `');
   }finally{f.close();}
 });

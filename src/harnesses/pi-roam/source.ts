@@ -40,8 +40,12 @@ export function listMain(instance:string){
     const rows=db.prepare('SELECT session,main,lastMessageAt FROM "pi.sessions.store:pi.sessions.agents"');
     for(const row of rows.iterate()){
       if(typeof row.session!=='string' || !sessionPattern.test(row.session))continue;
+      // A broken main is diagnosed on discovery without dropping its siblings.
+      let key:string;
+      try{key=selection(instance,row.session,row.main);}
+      catch{key=row.session+'@'+encodeURIComponent(basename(instance))+':unknown';}
       result.push({session:join(instance,'workers',row.session,'store.sqlite'),
-        id:selection(instance,row.session,row.main),modified:Number(row.lastMessageAt)});
+        id:key,modified:Number(row.lastMessageAt)});
     }
     return result;
   });
@@ -87,6 +91,8 @@ function agent(path:string){
       WHERE thing=?`).get(actual.machine);
     check(!machine || machine.$v===1,'unsupported machine record');
     const local=machine?.kind==='pi.environments.this-device' && machine.archivedAt===0;
+    // Other sessions share this store. Bind the report fence and selected
+    // rows, since unrelated commits also advance the store-wide sequence.
     const proof=JSON.stringify([identity,a,c,setting,machine]);
     return {key,main:Number(a.main),actual,local,proof,modified:Number(a.lastMessageAt)};
   });
@@ -98,21 +104,25 @@ function physicalWorkspace(path:string,source:ReturnType<typeof agent>){
   const {instance}=locator(path);
   if(inside(folder,instance) || inside(instance,folder))return;
   try{
-    if(realpathSync(folder)===folder && lstatSync(folder).isDirectory())return folder;
+    if(realpathSync(folder)!==folder)return;
+    const info=lstatSync(folder,{bigint:true});
+    if(info.isDirectory())return {folder,identity:info.dev+':'+info.ino};
   }catch{/* The workspace can be unavailable while its history is intact. */}
 }
 
-export function readMain(path:string,full:boolean){
+export function readMain(path:string,full:boolean,roots?:Set<string>){
   const before=agent(path);
-  const workspace=physicalWorkspace(path,before);
+  const directory=physicalWorkspace(path,before),workspace=directory?.folder;
+  if(roots)check(workspace && roots.has(workspace),'outside selected workspace');
   const generation=()=>JSON.stringify([stamp(path),lstatSync(path+'-wal',{throwIfNoEntry:false})?stamp(path+'-wal'):null]);
   const initial=generation();
   const worker=snapshot(path,workerTables,source=>({
-    identity:source.identity,entries:full?readWorker(source,before.main):undefined,
+    identity:[source.identity,source.seq,source.next],entries:full?readWorker(source,before.main):undefined,
   }));
   const after=agent(path);
-  if(before.proof!==after.proof || workspace!==physicalWorkspace(path,after) || initial!==generation())throw new SessionChangedError();
-  const revision=createHash('sha256').update(JSON.stringify([path,before.proof,worker.identity,workspace,initial])).digest('hex');
+  if(before.proof!==after.proof || directory?.identity!==physicalWorkspace(path,after)?.identity ||
+    initial!==generation())throw new SessionChangedError();
+  const revision=createHash('sha256').update(JSON.stringify([path,before.proof,worker.identity,directory,initial])).digest('hex');
   return {id:before.key,revision,workspace,modified:before.modified,
     machine:before.actual?.machine,folder:before.actual?.folder,
     transcript:worker.entries && activeTranscript(worker.entries)};

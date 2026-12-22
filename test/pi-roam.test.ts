@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
-import {spawnSync} from 'node:child_process';
-import {existsSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
+import {execFileSync,spawnSync} from 'node:child_process';
+import {existsSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fixture} from './pi-roam-fixture.ts';
 import {piRoamHome,restorableHarnesses} from '../src/harnesses/catalog.ts';
@@ -38,6 +38,8 @@ test('explicit profile, XDG and macOS defaults separate same-ID instances, pin m
   renameSync(second.instance,join(pis,'other'));
   const rows=await discoverSessions(project,{harness:'pi-roam',env});
   expect(rows.map(r=>r.id)).toEqual(['sample@default:10','sample@other:10']);
+  server.db.exec('UPDATE chord_meta SET last_seq=last_seq+1');
+  expect(()=>assertSessionUnchanged(rows[0])).not.toThrow();
   expect((await discoverSessions(project,{harness:'pi-roam',env:{...env,CAPSULE_PI_ROAM_HOME:instance}}))).toHaveLength(1);
   server.db.exec('UPDATE "pi.sessions.store:pi.sessions.agents" SET main=1');
   expect(()=>assertSessionUnchanged(rows[0])).toThrow('changed');
@@ -74,6 +76,9 @@ test('Roam CLI captures a local main, exports and restores a text-only archive t
     expect(restored.harness).toBe(native);
     if(host==='t3code')expect(restored.t3code).toMatchObject({status:'isolated',provider:'codex'});
     const surface=nativeSurface(native,rowsFromFile(restored.session));
+    const output=readFileSync(restored.session,'utf8');
+    expect(output.match(/kept summary/g),host).toHaveLength(1);
+    expect(output.indexOf('kept summary'),host).toBeLessThan(output.indexOf('inherited'));
     const text=surface.conversation.map(row=>row.text).join(' ');
     expect(text).toContain('inherited');
     expect(text).toContain('question sample');
@@ -99,9 +104,11 @@ test('remote namesakes cannot capture local files, skills, Git or implicit inclu
   expect(image.resources??image.git??image.gitState).toBeUndefined();
   expect(run('sessions','pi-roam','--dir',project).sessions).toHaveLength(1);
   const explicit=['save','--harness','pi-roam','--session',remote.path];
-  for(const args of [['-w','all'],['-s','local'],['-I','extra.txt'],['--resources',project]]){
+  for(const args of [['-w','all'],['-w','git'],['-s','local'],['-I','extra.txt'],['--resources',project]]){
     expect(invoke(...explicit,...args).status).not.toBe(0);
+    expect(invoke('save','--from','remote',...args).status).not.toBe(0);
   }
+  expect(run('save',listing.sessions[0].id,'-t','by-id').notes.join(' ')).toContain('history-only');
   expect(run(...explicit,'--share','-t','shared','-o',join(root,'text.capsule')).notes.join(' ')).toContain('history-only');
   expect(run('save','--from','remote','-t','derived').image).toBeTruthy();
   expect(existsSync(remote.path+'-journal')).toBe(false);
@@ -120,6 +127,9 @@ test('documented input, admission and selected turns exclude injected non-text d
   const poison=store.putJson({role:'user',content:[{type:'toolCall'}]});
   const bad=store.putJson({...image,view:{...image.view,messages:[poison,...image.view.messages.slice(1)]}});
   expect(()=>validateDistributionGraph(store,bad)).toThrow('invalid text archive');
+  const header=store.putJson({...store.json<object>(image.view.header),tools:[]});
+  const extra=store.putJson({...image,view:{...image.view,header}});
+  expect(()=>validateDistributionGraph(store,extra)).toThrow('invalid text archive');
   worker.db.exec('UPDATE chord_store_schema SET version=99');
   expect(()=>save(store,{harness:'pi-roam',workspace:project,session:worker.path,ref:'bad'})).toThrow('schema');
   expect(store.readRef('bad')).toBeNull();
@@ -132,4 +142,35 @@ test('doctor reports a read-only source and a stale numeric selection fails with
   worker.db.exec('UPDATE chord_meta SET last_seq=last_seq+1');
   expect(invoke('save','1','-t','stale').status).not.toBe(0);
   expect(store.readRef('stale')).toBeNull();
+});
+
+test('a damaged sibling stays isolated and a replacement project invalidates the selected local directory',()=>{
+  const {run,invoke,store,project,server,addSession}=setup();
+  addSession('broken');
+  server.db.exec(`UPDATE "pi.sessions.store:pi.sessions.agents" SET main='invalid' WHERE session='broken'`);
+  const rows=run('sessions','pi-roam').sessions;
+  const ready=rows.find((row:{status:string})=>row.status==='ready');
+  expect(ready).toMatchObject({id:'sample@default:10',association:'cwd'});
+  expect(rows).toHaveLength(2);
+  renameSync(project,project+'-old');
+  mkdirSync(project);
+  expect(invoke('save',String(ready.index),'-t','swapped').status).not.toBe(0);
+  expect(store.readRef('swapped')).toBeNull();
+});
+
+test('only a verified local folder gets the Git default and project rules',()=>{
+  const {run,project,store,env,worker}=setup();
+  const git=(...args:string[])=>execFileSync('git',args,{cwd:project,env:{...env,GIT_CONFIG_NOSYSTEM:'1'}});
+  git('init','-q','-b','fixture');
+  writeFileSync(join(project,'read.txt'),'base\n');
+  git('add','read.txt');
+  git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','sample');
+  writeFileSync(join(project,'read.txt'),'working change\n');
+  writeFileSync(join(project,'AGENTS.md'),'Project rules');
+  const saved=run('save','--harness','pi-roam','--session',worker.path,'-t','git-project');
+  const image=store.image(saved.image);
+  expect(image.workspaceMode).toBe('git');
+  expect(image.gitState).toBeDefined();
+  expect(image.resources).toBeDefined();
+  expect(()=>validateDistributionGraph(store,saved.image)).not.toThrow();
 });

@@ -131,7 +131,7 @@ export function activeTranscript(entries:RecordValue[]):Transcript {
         check(['stop','length','toolUse'].includes(String(message.stopReason)),'unsupported assistant state');
       }
       const blocks=parts(message);
-      const visible=entry.kind==='pi.harness.input' && !replacement?said(entry,blocks):blocks;
+      const visible=entry.kind==='pi.harness.input'?said(entry,blocks):blocks;
       const content:RecordValue[]=[];
       const summary=entry.kind==='pi.compaction' || entry.kind==='pi.reset';
       if(role==='user' && !summary){turn++;answered=false;}

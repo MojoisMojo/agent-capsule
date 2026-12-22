@@ -104,6 +104,8 @@ export function sessionPrefixes(candidates:DiscoveredSession[]){
     const digits=id.match(/^[1-9]\d*/)?.[0].length??0;
     prefixes.set(id,id.slice(0,Math.max(length,digits+1)));
   }
+  // A Roam session ID alone cannot select an instance and its current main.
+  for(const row of candidates)if(row.harness==='pi-roam')prefixes.set(row.id,row.id);
   return prefixes;
 }
 

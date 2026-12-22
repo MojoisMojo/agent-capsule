@@ -139,6 +139,15 @@ export function saveFromImage(store:Store,selector:string,options:FromOptions){
     const root=store.resolve(selector),collection=store.collection(root);
     const sources=collection?.members.map(member=>member.image)??[root];
     const first=store.image(sources[0]);
+    if(first.harness==='pi-roam'){
+      if(options.leaf)throw new Error('Pi Roam: leaf selection is unavailable');
+      const header=store.json<RecordValue>(first.view.header).capsulePiRoam as RecordValue;
+      if(header.historyOnly){
+        if(options.include?.length || options.workspaceMode && options.workspaceMode!=='none' || options.content.skills!=='none')
+          throw new Error('Pi Roam history-only requires -w none -s none without includes');
+        options={...options,workspaceMode:'none'};
+      }
+    }
     const ref=options.ref??defaultSaveRef(store,first.cwd);
     assertDistributionRef(ref);
     const expected=options.expectedRef!==undefined?options.expectedRef:options.ref?store.readRef(ref):null;
