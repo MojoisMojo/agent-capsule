@@ -26,16 +26,20 @@ const optional={
 type Row=Record<string,unknown>;
 function invalid(reason:string):never {throw new Error('T3 Code: '+reason);}
 function checkSchema(db:DatabaseSync){
-  const tables=new Map<string,Set<unknown>>();
+  const tables=new Map<string,Map<unknown,unknown>>();
+  const integerColumns=new Set(['ordinal','streaming','schema_version']);
   for(const [name,fields] of Object.entries({...required,...optional})){
     const row=db.prepare('SELECT type,sql FROM sqlite_schema WHERE name=?').get(name);
     if(!row && Object.hasOwn(optional,name))continue;
     if(row?.type!=='table'||!/^CREATE TABLE\b/i.test(String(row.sql)))
       invalid('unsupported projection schema, expected table '+name);
     // Only compile names from the constant schema above. Reject generated columns.
-    const columns=new Set(db.prepare('PRAGMA table_info('+name+')').all().map(col=>col.name));
-    for(const field of fields.split(' '))if(!columns.has(field))
-      invalid('unsupported projection schema, missing '+name+'.'+field);
+    const columns=new Map(db.prepare('PRAGMA table_info('+name+')').all().map(col=>[col.name,col.type]));
+    for(const field of fields.split(' ')){
+      if(!columns.has(field))invalid('unsupported projection schema, missing '+name+'.'+field);
+      const expected=integerColumns.has(field)?'INTEGER':'TEXT';
+      if(String(columns.get(field)).toUpperCase()!==expected)invalid('unsupported column type for '+name+'.'+field);
+    }
     tables.set(name,columns);
   }
   if(tables.has(prefix+'metadata')){
@@ -156,6 +160,7 @@ export function readThread(path:string,id:string){
     if(!isAbsolute(cwd)||data.id!==undefined&&data.id!==id||data.projectId!==undefined&&data.projectId!==thread.project_id)invalid('invalid thread identity or workspace');
     const lineage=data.lineage;
     if(lineage!==undefined&&!object(lineage))invalid('invalid lineage');
+    if(data.historyOrigin!==undefined&&!['native','v1_import'].includes(field(data.historyOrigin)))invalid('unknown thread history origin');
     if(data.deletedAt||data.rollbackRequestId)invalid('active rollback or deleted thread');
     if(data.forkedFrom||lineage?.parentThreadId||lineage?.sideChatContextThreadId||lineage?.relationshipToParent||
       lineage?.sideChat||lineage?.workflowStep||lineage?.rootThreadId!==undefined&&lineage.rootThreadId!==id)
@@ -187,7 +192,7 @@ export function readThread(path:string,id:string){
       if(r.status!==undefined&&r.status!==status||r.threadId!==undefined&&r.threadId!==id||
          r.id!==undefined&&r.id!==run.run_id||r.providerInstanceId!==undefined&&r.providerInstanceId!==run.provider_instance_id||
          r.providerThreadId!==undefined&&r.providerThreadId!==run.provider_thread_id)invalid('inconsistent run payload');
-      if(status!=='rolled_back'&&(!terminal.has(status)||!run.completed_at||r.completedAt===null))invalid('active or unfinished run');
+      if(status!=='rolled_back'&&(!terminal.has(status)||typeof run.completed_at!=='string'||!run.completed_at||r.completedAt===null))invalid('active or unfinished run');
       statuses.set(field(run.run_id),status);
     }
     if(!runs.some(r=>terminal.has(String(r.status))))invalid('no completed run');
@@ -202,7 +207,8 @@ export function readThread(path:string,id:string){
     const turns=[...select('provider_turns','provider_thread_id,status,completed_at,payload_json')];
     for(const row of turns){
       const turn=payload(row);
-      if(!terminal.has(field(row.status))||!row.completed_at||turn.completedAt===null||turn.status!==undefined&&turn.status!==row.status)
+      if(!terminal.has(field(row.status))||typeof row.completed_at!=='string'||!row.completed_at||turn.completedAt===null||
+         turn.status!==undefined&&turn.status!==row.status)
         invalid('unfinished provider turn');
     }
     if(tables.has(prefix+'runtime_requests'))for(const row of select('runtime_requests','status'))
@@ -217,6 +223,7 @@ export function readThread(path:string,id:string){
     };
     for(const row of select('messages','message_id,run_id,role,streaming,created_at,payload_json','created_at,message_id')){
       const m=payload(row);
+      field(row.message_id);field(row.created_at);
       if(row.streaming!==0||m.streaming!==undefined&&m.streaming!==false)invalid('streaming message');
       if(rolledBack(row)||row.role==='system'||m.notification||m.delegatedCompletion||m.idleCompaction||m.workflowScript||m.hidden)continue;
       if(row.role!=='user'&&row.role!=='assistant'||typeof m.text!=='string'||m.role!==undefined&&m.role!==row.role||
@@ -254,7 +261,7 @@ export function readThread(path:string,id:string){
     }
     const native=historyOnly?undefined:binding(thread,data,providers,runs,turns);
     return {id,title:field(thread.title),cwd,modified:Date.parse(field(thread.updated_at)),historyOnly,native,
-      messages,activities,revision:digest.digest('hex')};
+      imported:data.historyOrigin==='v1_import'||!!data.handoff,messages,activities,revision:digest.digest('hex')};
   });
 }
 export type Thread=ReturnType<typeof readThread>;

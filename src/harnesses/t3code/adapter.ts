@@ -13,12 +13,15 @@ import {checkBridge,nativeLookup} from './bridge.ts';
 import {t3Format,threadId,validateT3Stream} from './format.ts';
 import {databasePath,listT3,readThread,type Attachment,type Thread} from './database.ts';
 
-const imageSuffix=new Map([['image/png','.png'],['image/jpeg','.jpg'],['image/webp','.webp'],['image/gif','.gif']]);
+const imageSuffix=new Map([['image/png','.png'],['image/jpeg','.jpg'],['image/jpg','.jpg'],['image/webp','.webp'],
+  ['image/gif','.gif'],['image/avif','.avif'],['image/bmp','.bmp'],['image/heic','.heic'],['image/heif','.heif'],
+  ['image/svg+xml','.svg'],['image/tiff','.tiff']]);
+const imageExtensions=new Set([...imageSuffix.values(),'.jpeg','.ico']);
 function filename(file:Attachment){
   const ext=extname(file.name).toLowerCase();
-  const suffix=file.type==='image'?imageSuffix.get(file.mimeType.toLowerCase()):
+  const suffix=file.type==='image'?imageSuffix.get(file.mimeType.toLowerCase())??(imageExtensions.has(ext)?ext:'.bin'):
     /^\.[a-z0-9]{1,10}$/.test(ext)&&ext!=='.part'?ext:'.bin';
-  return file.id+(suffix??'.bin');
+  return file.id+suffix;
 }
 
 // Never use a display name or a provider-supplied path to open an attachment.
@@ -85,6 +88,7 @@ function capture(path:string,directory:string,thread:Thread){
     memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'bounded-linear',
       metadata:'surface positions, validator coordinates and v1 object identifiers'},
   };
+  if(thread.imported)spool.notes.push('T3 Code imported history. Only messages retained in this thread are included.');
   if(thread.historyOnly)spool.notes.push('T3 Code task folder: conversation only, workspace and skills omitted.');
   const media=stageMedia(path,thread,spool);
   const messages=thread.messages.map(m=>{

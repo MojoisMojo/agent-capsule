@@ -428,11 +428,14 @@ try {
     if(missing && values.skills && settings.content.skills!=='none')throw new CliUsageError('The original project directory is missing. Omit --skills or use -s none.');
     const logical=selectedHarness==='t3code'&&!record?.bridge;
     const workspaceMode=record?.historyOnly?'none':mode??(command==='save' && !missing?defaultWorkspaceMode(workspace):undefined);
-    const content=logical&&!values.chat?{...settings.content,chat:'text' as const}:settings.content;
+    const content={...settings.content};
+    if(logical&&!values.chat)content.chat='text';
+    if(record?.historyOnly)content.skills='none';
     if(workspaceMode==='git' && !workspaceGit(workspace))throw new CliUsageError('Git mode needs a repository. Use -w used or -w all.');
     const options:SaveOptions={
-      ...capturePolicy,share:settings.share,protectText:settings.protectText,content:command==='save'?content:undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
-      runtime:optional('runtime'),session:resolve(session),record,workspace,resources:optional('resources'),ref,
+      ...capturePolicy,share:settings.share,protectText:settings.protectText,content:command==='save'?content:undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,
+      include:record?.historyOnly?undefined:include,exclude,newRef,
+      runtime:optional('runtime'),session:resolve(session),record,workspace,resources:record?.historyOnly?undefined:optional('resources'),ref,
       parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
     return missing?sessionSaveOptions({...options,workspaceMissing:true}):options;

@@ -226,7 +226,8 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--include-internal', 'Also show subagents, sidebar helpers and empty sessions'],
       jsonOption,
     ],
-    environment: [['CAPSULE_HOME', 'Stores session list numbering (default ~/.capsule)']],
+    environment: [['CAPSULE_HOME', 'Stores session list numbering (default ~/.capsule)'],
+      ['T3CODE_HOME','T3 Code profile root (default ~/.t3)']],
     examples: ['cap sessions', 'cap sessions -a -n 50', 'cap sessions --harness codex --grep login'],
     notes: [
       'All clients match only the workspace and linked Git worktree roots; subdirectories are not searched.',
@@ -298,7 +299,8 @@ const helpSpecs: Record<string, CommandHelp> = {
       'Local saves normally run without confirmation. With --share, Capsule checks the final contents and groups warnings and name conflicts into one choice.',
       'Without --turns, text shares keep answered exchanges. Default --share masks personal home names, repository links and long hex IDs in chat. Explicit -p uses only that path mode.',
       'Use cap audit <name|file> for details. Review the text before sending it.',
-      'Use --session with --harness instead of a row number or ID.',
+      'Use --session with --harness to select a native log file. For T3 Code, select a thread by number or ID.',
+      'T3 Code uses text history unless a complete Claude or Codex log is verified. Task folders omit files and skills.',
     ],
   },
   load: {

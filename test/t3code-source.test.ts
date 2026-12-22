@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {test,expect} from 'bun:test';
 import {spawnSync} from 'node:child_process';
 import {mkdirSync,readFileSync,symlinkSync,writeFileSync} from 'node:fs';
@@ -70,14 +71,25 @@ test('T3 revision covers attachments, ignores external links and rolls back stal
     writeFileSync(file,'sample');
     symlinkSync(file,join(dir,'outside.txt'));
     const attachments=['attached','outside','absent'].map(id=>({type:'file',id,name:'demo.txt',sizeBytes:6,mimeType:'text/plain'}));
+    writeFileSync(join(dir,'photo.jpg'),'fixture');
+    attachments.push({type:'image',id:'photo',name:'image.jpeg',sizeBytes:7,mimeType:'image/jpeg'});
     f.db.prepare("UPDATE "+projection+"messages SET payload_json=? WHERE role='user'").run(JSON.stringify({text:'Read',attachments}));
     const [row]=await discoverSessions(f.cwd,{env:f.env,harness:'t3code'});
     const store=new Store(join(f.root,'store'));
     const saved=save(store,{...row,record:row.record,workspace:f.cwd});
     expect(saved.notes.join(' ')).toContain('omitted 2');
     expect(store.image(saved.image).artifacts).toBeTruthy();
+    const archive=join(f.root,'media.capsule');
+    cli(f,'save','thread-a','--dir',f.cwd,'-t','media','-o',archive);
+    const restored=cli(f,'load',archive,'--to','claude','--isolated-state','--into',join(f.root,'reader'));
+    for(const [content,ext] of [['sample','.txt'],['fixture','.jpg']]){
+      const name=createHash('sha256').update(content).digest('hex')+ext;
+      expect(readFileSync(join(restored.directory,'artifacts','attachments',name),'utf8')).toBe(content);
+    }
     const shared=cli(f,'save','thread-a','--dir',f.cwd,'--share','-t','public');
     const sharedStore=new Store(join(f.env.CAPSULE_HOME,'store'));
+    const offline=cli(f,'save','--from','media','--share','-t','detached');
+    expect(sharedStore.image(offline.image).artifacts).toBeUndefined();
     expect(sharedStore.image(shared.image).artifacts).toBeUndefined();
     expect(shared.notes.join(' ')).toContain('omits activity');
     writeFileSync(file,'edited');

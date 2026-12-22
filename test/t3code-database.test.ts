@@ -34,6 +34,9 @@ test('T3 gates unfinished, deleted, malformed and inherited threads',()=>{
     f.db.exec("UPDATE "+projection+"runs SET status='completed'");
     for(const [change,reason] of [
       ['UPDATE '+projection+'provider_turns SET completed_at=NULL','provider turn'],
+      ["UPDATE "+projection+"provider_threads SET status='active'",'active provider'],
+      ["UPDATE "+projection+"provider_threads SET payload_json='{\"pendingBackgroundTasks\":[{}]}'",'active provider'],
+      ["UPDATE "+projection+"messages SET payload_json='{\"text\":\"ok\",\"attachments\":[{\"id\":\"../invalid\"}]}'",'attachment'],
       ["INSERT INTO "+projection+"runtime_requests VALUES('thread-a','pending')",'pending'],
       ["UPDATE "+projection+"messages SET payload_json='{'",'malformed'],
       ["UPDATE "+projection+"threads SET payload_json='{\"forkedFrom\":{}}'",'inherited'],
@@ -44,6 +47,8 @@ test('T3 gates unfinished, deleted, malformed and inherited threads',()=>{
       f.db.exec('BEGIN; '+change+'; COMMIT');
       expect(()=>readThread(f.session,'thread-a')).toThrow(reason);
       if(reason==='provider turn')f.db.exec("UPDATE "+projection+"provider_turns SET completed_at='done'");
+      if(reason==='active provider')f.db.exec("UPDATE "+projection+"provider_threads SET status='idle',payload_json='{}'");
+      if(reason==='attachment')f.db.exec("UPDATE "+projection+"messages SET payload_json='{\"text\":\"ok\"}'");
       if(reason==='pending')f.db.exec('DELETE FROM '+projection+'runtime_requests');
       if(reason==='malformed')f.db.exec("UPDATE "+projection+"messages SET payload_json='{\"text\":\"ok\"}'");
       if(reason==='inherited')f.db.exec("UPDATE "+projection+"threads SET payload_json='{}'");
@@ -94,5 +99,17 @@ test('T3 recognizes checkouts nested below the resolved task folder path',()=>{
     f.add();
     f.db.prepare('INSERT INTO task_folders VALUES(?,?,?)').run('alias',f.root,'[{},{}]');
     expect(readThread(f.session,'thread-a').historyOnly).toBe(true);
+  }finally{f.close();}
+});
+
+test('T3 rejects changed column types and malformed workspace headers',()=>{
+  const f=t3Fixture();
+  try{
+    f.add('bad',{worktreePath:42});
+    expect(()=>listT3(f.session)).toThrow('thread headers');
+    f.add('good');
+    expect(listT3(f.session).map(r=>r.id)).toEqual(['good']);
+    f.db.exec('ALTER TABLE '+projection+'messages DROP COLUMN streaming; ALTER TABLE '+projection+'messages ADD COLUMN streaming BLOB');
+    expect(()=>listT3(f.session)).toThrow('unsupported column type');
   }finally{f.close();}
 });
