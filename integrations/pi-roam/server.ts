@@ -33,11 +33,11 @@ export default defineFacet(host=>{
           },ctx);
           return sessionOf(made.workspace);
         },
-        async commit(sessionId,{key,lines,workspace}){
+        async commit(sessionId,{key,lines,workspace,identity}){
           const local=await machine();
           await server.host.root(async root=>{
             const worker=await root.get(ImportHistory,{session:sessionId as SessionId});
-            await worker.install({key,lines,workspace,machine:local},root);
+            await worker.install({key,lines,workspace,identity,machine:local},root);
           },ctx);
         },
       },ctx.abortSignal!);

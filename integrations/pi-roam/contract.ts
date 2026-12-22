@@ -9,7 +9,7 @@ export const Capsule=capsulePlugin.remote('actions',{
 export const ImportHistory=capsulePlugin.remote('history',{
   version:1,params:{session:SessionId},hostAddress:({session})=>Session({session}),admission:obj({}),state:{},
   methods:{install:method(obj({
-    key:str({min:64,max:64}),machine:str({min:1}),workspace:str({min:1,max:4096}),
+    key:str({min:64,max:64}),machine:str({min:1}),workspace:str({min:1,max:4096}),identity:str({min:1}),
     lines:arr(obj({role:oneOf('user','assistant'),text:str({min:1}),summary:opt(lit(true))})),
   }))},
 });

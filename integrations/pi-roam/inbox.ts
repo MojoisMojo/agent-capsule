@@ -22,7 +22,7 @@ function privateDir(path:string){
   return path;
 }
 
-function folderIdentity(path:string){
+export function folderIdentity(path:string){
   const stat=lstatSync(path,{bigint:true});
   if(!isAbsolute(path)||dirname(path)===path||!stat.isDirectory()||realpathSync(path)!==path)
     throw new Error('Capsule requires a physical project directory');
