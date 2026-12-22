@@ -102,6 +102,7 @@ export function resultText(command:string,result:Result,context:Context){
     if(result.savedPath)detail('Saved at',result.savedPath);
     if(result.renamedFrom)detail('Renamed',result.renamedFrom+(command==='import'?' already exists, imported as ':' already exists, saved as ')+name);
     if(image)detail('Scope',(image.workspaceMode??'full')+' · '+client(image.harness));
+    if(image?.harness==='t3code')for(const note of image.notes)detail('Source',note);
     if(image?.gitState?.base)detail('Git base',image.gitState.base);
     const stats=result.statCache;
     if(stats)detail('Files',(stats.hits+stats.misses)+' · '+byteSize(stats.sourceLogicalBytes)+' before deduplication');

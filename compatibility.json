@@ -36,6 +36,12 @@
       "2.0.9": "Transcript-only transfer to Codex, including tool results."
     }
   },
+  "t3code": {
+    "baseline": "0.1.17",
+    "checks": {
+      "0.1.17": "Server source fd21d9c and synthetic SQLite WAL fixtures. Read-only V2 projection, text transfer and verified single-provider native bridge. No T3 receiver."
+    }
+  },
   "antigravity": {
     "baseline": "1.6.1",
     "checks": {

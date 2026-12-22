@@ -28,4 +28,4 @@ export interface PluginIntegration extends Integration {
   install(state:string,development:boolean):Registration;
   healthy(state:string):boolean;
 }
-export type HostIntegration=SkillIntegration|PluginIntegration;
+export type HostIntegration=SkillIntegration|PluginIntegration|(Integration & {kind:'none'});

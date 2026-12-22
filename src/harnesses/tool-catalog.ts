@@ -36,6 +36,7 @@ export const harnessDialects:Record<Harness,ToolDialect>={
     pathFields:name=>name==='view_image'?['path']:['exec_command','shell_command','shell'].includes(name)?['workdir']:[]},
   claude:{defaults:claudeDefault,names:[...claudeDefault,'Glob','Grep','MultiEdit','LS','TodoWrite','Agent','Task','TaskCreate','TaskUpdate','TaskList','ListAgents','ReportFindings','ScheduleWakeup','Workflow'],
     pathFields:name=>['Read','Edit','MultiEdit','Write'].includes(name)?['file_path']:['LS','Glob','Grep'].includes(name)?['path']:[]},
+  t3code:{defaults:[],names:[],pathFields:()=>[]},
   antigravity:{defaults:[],names:antigravityTools,normalize:normalizeAntigravityTool,
     pathFields:name=>Object.hasOwn(antigravityPathFields,name)?[antigravityPathFields[name as keyof typeof antigravityPathFields]]:[]},
 };

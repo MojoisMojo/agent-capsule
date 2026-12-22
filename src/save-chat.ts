@@ -132,6 +132,7 @@ export function* authoredMessages(store:Store,image:Conversation,db:DatabaseSync
     }
     case 'pi': yield* piBranch(store,image,db,leaf); return;
     case 'dsh': for(const {message} of dshAuthoredView(store,image,db))yield message; return;
+    case 't3code': yield* visibleMessages(store,image);return;
     case 'antigravity':
       // The mirror reader emits only USER_EXPLICIT inputs and model/tool output.
       for(const id of image.view.messages)yield store.json<RecordValue>(id);
@@ -291,6 +292,14 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
   const seed=createHash('sha256').update(JSON.stringify([source,selectedTurns,options.leaf??image.leafId??null,limit,...(depth?[depth]:[])])).digest('hex');
   const session=uuid(seed);
   function* nativeRows() {
+    if(image.harness==='t3code'){
+      yield {type:'thread',version:1,id:session};
+      for(const row of messagesFor()){
+        const text=(row.content as RecordValue[]).map(part=>part.text).join('\n');
+        yield {type:'message',role:row.role,text,attachments:[]};
+      }
+      return;
+    }
     if(image.harness==='antigravity'){
       let step_index=0;
       for(const message of messagesFor()){
@@ -386,6 +395,10 @@ function reduceMessage(row:RecordValue,depth:'text'|'calls'):RecordValue|undefin
 }
 
 export function projectChat(store:Store,source:string,image:Image,content:SaveContent,leaf?:string,share=false,protectText?:ProjectionOptions['protectText']):Image {
+  if(image.harness==='t3code'){
+    if(content.chat!=='text')throw new Error('T3 Code logical threads support only -c text');
+    if(!content.turns&&!leaf)return {...image,parent:undefined};
+  }
   if(content.chat==='full'&&content.turns===undefined&&!leaf)return image;
   const selected=withTrajectory(db=>selectedChat(store,source,image,{content,turns:content.turns,leaf,share,protectText},db));
   const notices=[missingWorkspaceNote,previousTurnNote,questionsOnlyNote];

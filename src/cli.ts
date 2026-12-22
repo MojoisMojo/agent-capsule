@@ -429,7 +429,7 @@ try {
     const workspaceMode=mode??(command==='save' && !missing?defaultWorkspaceMode(workspace):undefined);
     if(workspaceMode==='git' && !workspaceGit(workspace))throw new CliUsageError('Git mode needs a repository. Use -w used or -w all.');
     const options:SaveOptions={
-      ...capturePolicy,share:settings.share,protectText:settings.protectText,content:command==='save'?settings.content:undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
+      ...capturePolicy,share:settings.share,protectText:settings.protectText,content:command==='save'?(selectedHarness==='t3code'&&!values.chat?{...settings.content,chat:'text'}:settings.content):undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
       runtime:optional('runtime'),session:resolve(session),record,workspace,resources:optional('resources'),ref,
       parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };

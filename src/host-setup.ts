@@ -60,7 +60,7 @@ export function setupCapsule(options:SetupOptions={}){
   const hosts={} as Record<Harness,Registration>;
   for(const {id,integration,state,selected,files} of configurations){
     if(id==='dsh'){hosts.dsh=dshProfile==='web'?dshWeb:dshDesktop;continue;}
-    if(!selected){hosts[id]=registration('skipped');continue;}
+    if(!selected||integration.kind==='none'){hosts[id]=registration('skipped');continue;}
     hosts[id]=integration.kind==='plugin'
       ? integration.install(state,!!options.developmentCheckout)
       : registration(files.some(file=>skills.installed.includes(skillFilePath(file)))?'installed':'already-installed');
@@ -126,6 +126,7 @@ export function integrationStatus(dshProbe?:DshVersionProbe){
   for(const id of registeredHarnesses){
     if(id==='dsh')continue;
     const configuration:HostIntegration=hostIntegrations[id];
+    if(configuration.kind==='none')continue;
     statuses[hostIntegrations[id].healthField]=safe(()=>{
       const {state}=hostLocation(id);
       if(configuration.kind==='plugin')return configuration.healthy(state);

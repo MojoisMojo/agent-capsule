@@ -14,7 +14,7 @@ import cli from '../benchmark/capabilities/antigravity-cli-caller.json';
 
 const root = resolve(import.meta.dir, '..');
 const filenames = {
-  dsh:'deepseek-harness', pi:'pi', claude:'claude-code', codex:'codex', antigravity:'antigravity',
+  t3code:'t3code',dsh:'deepseek-harness', pi:'pi', claude:'claude-code', codex:'codex', antigravity:'antigravity',
 } satisfies Record<Harness, string>;
 
 const pins: Partial<Record<Harness, {revision:string}>> = projectionSources;
@@ -44,7 +44,7 @@ function catalogue(doc:string, label:string):string[] {
 }
 
 export function checkHost(host:Harness, doc:string):void {
-  const versions:string[] = host==='antigravity' ? [sdk.sdk, cli.agyVersion, antigravityMirrorVersion] :
+  const versions:string[] = host==='t3code'?['0.1.17','t3-thread-v1']:host==='antigravity' ? [sdk.sdk, cli.agyVersion, antigravityMirrorVersion] :
     [verifiedVersions[host]];
   const pin = pins[host];
   if (pin) versions.push(pin.revision);
@@ -98,7 +98,8 @@ if (import.meta.main) {
   checkAmbient(index, read('src/desktop-text.ts'));
   for (const host of registeredHarnesses) {
     const filename = filenames[host]+'.md';
-    if (!index.includes(']('+filename+')')) throw new Error('Missing registry link: '+host);
+    const linked=host==='t3code'?read('docs/ADDING-A-HARNESS.md').includes('](session-formats/'+filename+')'):index.includes(']('+filename+')');
+    if (!linked) throw new Error('Missing registry link: '+host);
     checkHost(host,read(dir+filename));
   }
   console.log('Session format specifications match '+registeredHarnesses.length+' registered harnesses.');

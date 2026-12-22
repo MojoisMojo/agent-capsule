@@ -1,3 +1,4 @@
+import {databasePath,probeT3} from './harnesses/t3code/database.ts';
 import {executable,executableLocations,hostLocation,hostVersion} from './host-locations.ts';
 import {integrationStatus} from './host-setup.ts';
 import { Store } from './store.ts';
@@ -18,6 +19,11 @@ function harnessCheck(name:Harness) {
   const expected=verifiedVersions[name as keyof typeof verifiedVersions];
   const {binary:path,app,state,stateDetected,detected}=hostLocation(name);
   const canReceive=harnessCatalog[name].canReceive;
+  if(name==='t3code'){
+    const probe=stateDetected?probeT3(databasePath(state)):undefined;
+    return {name,expected,canReceive,installed:detected,path,app,state:stateDetected?state:undefined,
+      compatibility:probe?.schema??'unavailable',...probe};
+  }
   if (!path) return { name, expected, canReceive, installed:detected, app, state:stateDetected?state:undefined, compatibility:detected?'unverified':'unavailable' };
   const version=hostVersion(path);
   const tier=versionTier(name,version);

@@ -30,6 +30,7 @@ import { lstatSync,realpathSync,rmdirSync, chmodSync, closeSync, existsSync, mkd
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { Store, canonical } from './store.ts';
+import {selectedThread} from './harnesses/t3code/adapter.ts';
 import { captureSessionSpool } from './adapter.ts';
 import {applyMessagePositions} from './session-spool.ts';
 import { spoolContextFile } from './context-spool.ts';
@@ -106,10 +107,20 @@ export function sessionSaveOptions(options:SaveOptions):SaveOptions {
 }
 
 export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats; sessionCache: CacheResult; workspaceCache: CacheResult } {
-  options=sessionSaveOptions(options);
+  options=sessionSaveOptions(sourceOptions(options));
   const source=nativeInput(store,options);
   const result=savePrepared(store,options,source.prepare,source.verify);
   return {...result,sessionCache:source.remember(result.image)};
+}
+
+function sourceOptions(options:SaveOptions):SaveOptions{
+  if(options.harness!=='t3code')return options;
+  const thread=selectedThread(options.session,options.record);
+  if(options.view||options.leaf||options.content&&options.content.chat!=='text')
+    throw new Error('T3 Code logical threads support only -c text without --view or --leaf');
+  const content:SaveContent=options.content??{chat:'text',skills:'local',paths:'keep'};
+  if(!thread.historyOnly)return {...options,content};
+  return {...options,content:{...content,skills:'none'},workspaceMode:'none',include:[],resources:undefined,localHandoff:false};
 }
 
 function nativeInput(store:Store,options:SaveOptions){
@@ -206,8 +217,12 @@ interface MemberInput {
 // published, and the store remains pinned until the collection CAS completes.
 export function saveCollection(store:Store,inputs:MemberInput[]){
   if(inputs.length<2)throw new Error('A collection requires multiple sessions');
-  inputs=inputs.map(item=>({...item,options:sessionSaveOptions(item.options)}));
+  inputs=inputs.map(item=>({...item,options:sessionSaveOptions(sourceOptions(item.options))}));
   const options=inputs[0].options;
+  if(inputs.some(item=>item.options.harness==='t3code'&&
+    (item.options.content?.chat!==options.content?.chat||item.options.workspaceMode!==options.workspaceMode||
+    item.options.content?.skills!==options.content?.skills)))
+    throw new Error('Save T3 Code threads with matching -c text and workspace settings');
   if(inputs.some(item=>item.options.workspace!==options.workspace))
     throw new Error('Choose sessions from one workspace per collection');
   if(inputs.some(item=>item.options.parent || item.options.view || item.options.activeCaller || item.options.leaf))

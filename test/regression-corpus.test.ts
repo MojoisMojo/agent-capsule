@@ -7,6 +7,7 @@ import {load,save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {rowsFromFile,writeJsonRows} from '../src/session-io.ts';
 import {registeredHarnesses,restorableHarnesses} from '../src/harnesses/catalog.ts';
+import {t3Input} from './t3code-fixture.ts';
 import {writeNativeFixture} from './regression-corpus/RC-002-codex-ambient-xml-and-file-mentions/fixture.ts';
 import {nativeSurface} from './regression-corpus/native-surface.ts';
 import {writeComplexRollout} from './regression-corpus/RC-004-dsh-deepseek-system-update-resume/fixture.ts';
@@ -48,13 +49,14 @@ for(const host of registeredHarnesses){
   test('RC-001/007 '+host+' in-place move leaves unreadable workspace and unavailable Git untouched',()=>{
     const root=fresh(),project=join(root,'project'),blocked=join(project,'business');
     try{
-      const env=gitEnvironment(root,'missing');
+      const env:NodeJS.ProcessEnv=gitEnvironment(root,'missing');
       mkdirSync(blocked,{recursive:true});
       writeFileSync(join(blocked,'data.bin'),'private fixture');
       writeFileSync(join(project,'.git'),'gitdir: missing-fixture-git-dir\n');
       chmodSync(blocked,0);
-      const session=writeNativeFixture(host,root,project);
-      const restored=success(['move','--session',session,'--harness',host,'--to','pi'],project,env).restored;
+      const args=host==='t3code'?[]:['--session',writeNativeFixture(host,root,project)];
+      if(host==='t3code'){t3Input(root,project);env.T3CODE_HOME=join(root,'profile');}
+      const restored=success(['move',...args,'--harness',host,'--to','pi'],project,env).restored;
       const store=new Store(join(root,'home','.capsule','store'));
       const image=store.image(restored.image);
       expect([image.harness,image.workspaceMode,restored.workspace]).toEqual([host,'none',project]);

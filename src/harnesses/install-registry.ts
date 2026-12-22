@@ -8,5 +8,6 @@ import {piIntegration} from './pi/integration.ts';
 
 // Keep installers out of the capture/restore registry and its workers.
 export const hostIntegrations={
+  t3code:{kind:'none',option:'t3code',healthField:'t3codeSource',setupHint:'',defaultMode:'detected'} as const,
   pi:piIntegration,dsh:dshIntegration,codex:codexIntegration,claude:claudeIntegration,antigravity:antigravityIntegration,
 } satisfies Record<Harness,HostIntegration>;

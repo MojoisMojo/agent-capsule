@@ -179,6 +179,8 @@ function examine(store: Store, root: string, seal?: SealReader): GraphDelta {
         || !Array.isArray(image.notes) || !image.notes.every(note=>typeof note==='string')
         || !image.redactions || !Number.isSafeInteger(image.redactions.count) || image.redactions.count<0 || !Array.isArray(image.redactions.excluded))
       throw new Error('Invalid distribution image');
+    if(image.harness==='t3code'&&(image.harnessVersion!=='t3-thread-v1'||image.content?.chat!=='text'))
+      throw new Error('Unsupported T3 Code projection format');
     validateGitState(image);
     validateHiddenUserRows(image.view);
     if (image.externalServices !== undefined) validateExternalServices(image.externalServices);

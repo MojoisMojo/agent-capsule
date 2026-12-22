@@ -41,6 +41,7 @@ function capsuleOnlyPiSettings(state:string){
 // Explicit integration installs and offline DSH imports can precede the client.
 function hasClientState(name:Harness,state:string){
   if(!statSync(state,{throwIfNoEntry:false})?.isDirectory())return false;
+  if(name==='t3code')return !!statSync(join(state,'userdata','statev2.sqlite'),{throwIfNoEntry:false})?.isFile();
   if(name!=='codex'&&name!=='claude'&&name!=='dsh'&&name!=='pi')return true;
   try{
     return readdirSync(state,{withFileTypes:true}).some(entry=>{

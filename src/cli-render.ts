@@ -43,6 +43,10 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
   let ready=0,missing=0;
   const clients=report.harnesses.map(item=>{
     const {name,installed,compatibility,version}=item;
+    if(name==='t3code'){
+      if(installed)ready++;
+      return [harnessCatalog[name].displayName,'—',compatibility,installed?'read only':'· not detected'];
+    }
     const configured=name==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[name].healthField];
     if(installed){
       if(configured)ready++;

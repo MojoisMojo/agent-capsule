@@ -1,5 +1,7 @@
 # Adding a harness to Capsule
 
+For a read-only database source without a setup plugin, see the [T3 Code session format](session-formats/t3code.md).
+
 The [session format specifications](session-formats/README.md) describe what each host persists, displays and sends to its provider. Whenever you change session discovery, ambient block sanitization, tool dialect translation or host session projection in `src/`, verify and update the corresponding host specification in the same commit.
 
 A source reader can ship before a native receiver. The four existing native receivers are Pi, DeepSeek Harness, Codex and Claude Code. Antigravity contributes discovery, capture, historical tool translation, a chat Skill and a separately verified workspace handoff. Active capture has its own SDK shell and checkpoint tests. Native Desktop receive remains gated on workspace registration and request-level continuation.

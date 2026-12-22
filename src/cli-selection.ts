@@ -102,6 +102,7 @@ const harnessAliases:Record<Harness,readonly string[]>={
   dsh:['dsh','deepseek-harness'],
   codex:['codex'],
   claude:['claude','claude-code'],
+  t3code:['t3code'],
   antigravity:['antigravity','ag'],
 };
 

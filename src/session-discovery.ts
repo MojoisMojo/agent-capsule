@@ -114,9 +114,9 @@ export function* nativeSessionFiles(harness:Harness,env:NodeJS.ProcessEnv,home:s
     if(typeof source==='string')yield source;
 }
 
-function* nativeSessionSources(harness:Harness,env:NodeJS.ProcessEnv,home:string,includeSkipped:boolean,workspace:string) {
+function* nativeSessionSources(harness:Harness,env:NodeJS.ProcessEnv,home:string,includeSkipped:boolean,workspace:string,explicit=false) {
   const adapter=getHarnessAdapter(harness);
-  for(const root of harnessHomes(harness,env,home))yield* adapter.files(root,includeSkipped,{env,userHome:home,workspace});
+  for(const root of harnessHomes(harness,env,home))yield* adapter.files(root,includeSkipped,{env,userHome:home,workspace,explicit});
 }
 
 async function discoverSession(harness:Harness,source:string|IndexedSession,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean) {
@@ -151,7 +151,7 @@ export async function discoverSessions(workspace: string, options: DiscoveryOpti
   const result: DiscoveredSession[] = [];
   const harnesses = options.harness ? [options.harness] : registeredHarnesses;
   for (const harness of harnesses) {
-    for (const path of nativeSessionSources(harness, env, home,!!options.includeSkipped,root)) {
+    for (const path of nativeSessionSources(harness, env, home,!!options.includeSkipped,root,!!options.harness)) {
       // Resolve list numbers only among files the host still enumerates.
       // Mirrored stores need the usual cross-profile duplicate check.
       if(options.selectedPaths && !usesMultipleStateDirs(harness) && !options.selectedPaths.has(typeof path==='string'?path:path.session))continue;
@@ -192,7 +192,7 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
   for(const harness of registeredHarnesses){
     if(harness===scope?.excludeHarness || scope?.harness && harness!==scope.harness)continue;
     try {
-      for (const file of nativeSessionSources(harness, process.env, process.env.HOME ?? homedir(), !!options.includeSkipped,scope?.workspace??process.cwd())) {
+      for (const file of nativeSessionSources(harness, process.env, process.env.HOME ?? homedir(), !!options.includeSkipped,scope?.workspace??process.cwd(),!!scope?.harness)) {
         progressTick();
         if(typeof file!=='string'){files.push({harness,file,modified:file.modified});continue;}
         const info = statSync(file, {throwIfNoEntry: false});

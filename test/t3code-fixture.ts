@@ -1,13 +1,13 @@
 import {mkdirSync,mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {snapshot} from '../src/harnesses/t3code/adapter.ts';
 import {DatabaseSync} from '../src/sqlite.ts';
 
 export const projection='orchestration_v2_projection_';
-export function t3Fixture(){
-  const root=realpathSync(mkdtempSync(join(tmpdir(),'capsule-t3-')));
-  const home=join(root,'profile'),directory=join(home,'userdata'),cwd=join(root,'project');
-  mkdirSync(cwd);mkdirSync(directory,{recursive:true});
+export function t3Fixture(root=realpathSync(mkdtempSync(join(tmpdir(),'capsule-t3-'))),cwd=join(root,'project')){
+  const home=join(root,'profile'),directory=join(home,'userdata');
+  mkdirSync(cwd,{recursive:true});mkdirSync(directory,{recursive:true});
   const session=join(directory,'statev2.sqlite'),db=new DatabaseSync(session);
   db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE projection_projects(project_id TEXT PRIMARY KEY,workspace_root TEXT,deleted_at TEXT);
@@ -38,4 +38,12 @@ export function t3Fixture(){
   }
   const env={HOME:root,T3CODE_HOME:home,CAPSULE_HOME:join(root,'capsule')};
   return {root,cwd,session,home,directory,db,env,add,close(){db.close();rmSync(root,{recursive:true,force:true});}};
+}
+
+// For cross-harness matrices that start from a concrete source on disk.
+export function t3Input(root:string,cwd:string,texts?:string[]){
+  const f=t3Fixture(root,cwd);
+  try{f.add('thread-a',{},texts);}finally{f.db.close();}
+  const {id,revision}=snapshot(f.session,'thread-a');
+  return {session:f.session,record:{harness:'t3code' as const,id,revision}};
 }

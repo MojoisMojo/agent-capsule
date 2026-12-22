@@ -10,6 +10,7 @@ import type {RecordValue} from '../src/types.ts';
 import {harnessCatalog,registeredHarnesses as hosts,requireReceiver} from '../src/harnesses/catalog.ts';
 import {getHarnessAdapter} from '../src/harnesses/registry.ts';
 import {antigravityHumanBody} from '../src/harnesses/antigravity/steps.ts';
+import {t3Input} from './t3code-fixture.ts';
 import {nativeSurface} from './regression-corpus/native-surface.ts';
 import {writeNativeFixture,ambient,question,answer,followup,finalAnswer,toolId,resultText,shellName} from './regression-corpus/RC-002-codex-ambient-xml-and-file-mentions/fixture.ts';
 
@@ -29,14 +30,17 @@ for (const source of hosts) for (const target of hosts) {
     try {
       const cwd=join(dir,'project');
       mkdirSync(cwd);
-      const session=writeNativeFixture(source,dir,cwd);
+      const input=source==='t3code'?t3Input(dir,cwd,[question,answer,followup,finalAnswer]):{session:writeNativeFixture(source,dir,cwd)};
+      const {session}=input;
       if(source===target){
-        const discovered=await getHarnessAdapter(source).discover(session,cwd,new Set([cwd]),true);
+        const adapter=getHarnessAdapter(source);
+        const indexed=source==='t3code'?[...adapter.files(join(dir,'profile'),false)][0]:undefined;
+        const discovered=await adapter.discover(session,cwd,new Set([cwd]),true,typeof indexed==='string'?undefined:indexed);
         expect(discovered?.firstMessage).toBe(question);
         expect(discovered?.lastMessage).toBe(followup);
       }
       const store=new Store(join(dir,'store'));
-      const {image}=save(store,{harness:source,workspace:cwd,session,statCache:false});
+      const {image}=save(store,{harness:source,workspace:cwd,...input,statCache:false});
       const destination=join(dir,'receiver');
       if(!harnessCatalog[target].canReceive){
         expect(()=>load(store,image,destination,target)).toThrow('CAPSULE_RECEIVER_UNVERIFIED');
@@ -54,6 +58,13 @@ for (const source of hosts) for (const target of hosts) {
         return;
       }
       const archive=readFileSync(join(restored.directory,'source-native.jsonl'),'utf8');
+      if(source==='t3code'){
+        expect(archive).toContain('"type":"thread"');
+        const chat=nativeSurface(target,rowsFromFile(restored.session));
+        expect(chat.conversation.map(m=>m.text)).toEqual([question,answer,followup,finalAnswer]);
+        expect(chat.calls).toEqual([]);
+        return;
+      }
       expect(archive).toContain(ambient);
       expect(archive).toContain('<external_browser_tabs>');
       expect([...rowsFromFile(join(restored.directory,'source-native.jsonl'))]).toEqual([...rowsFromFile(session)]);
