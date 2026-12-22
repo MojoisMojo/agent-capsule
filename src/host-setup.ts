@@ -66,7 +66,7 @@ export function setupCapsule(options:SetupOptions={}){
       : registration(files.some(file=>skills.installed.includes(skillFilePath(file)))?'installed':'already-installed');
   }
   // Keep the original named receipts for callers of the v1 CLI.
-  return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop,dshWeb,pi:hosts.pi,dshProfile};
+  return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop,dshWeb,pi:hosts.pi,piRoam:hosts['pi-roam'],dshProfile};
 }
 
 export function integrationsCurrent(result:ReturnType<typeof setupCapsule>){

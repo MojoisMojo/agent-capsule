@@ -48,7 +48,6 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
       else if(installed)unavailable++;
       return [harnessCatalog[name].displayName,'—',compatibility,installed?'receive via Claude or Codex':'· not detected'];
     }
-    if(name==='pi-roam')return [harnessCatalog[name].displayName,'—',compatibility,installed?'read only':'· not detected'];
     const configured=name==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[name].healthField];
     if(installed){
       if(configured)ready++;
@@ -73,7 +72,8 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
     lines.push(...wrap(displayText(client.reason),view.columns??80));
   if(missing>(dshIssue?1:0)){
     lines.push(t.status('→ cap setup'));
-    const needs=(id:'dsh'|'pi')=>report.harnesses.some(item=>item.name===id&&item.installed&&!(id==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[id].healthField]));
+    const needs=(id:'dsh'|'pi'|'pi-roam')=>report.harnesses.some(item=>item.name===id&&item.installed&&!(id==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[id].healthField]));
+    if(needs('pi-roam'))lines.push(t.status('→ For Pi Roam, run "cap setup --pi-roam" and apply or restart the selected Pi.'));
     if(!dshIssue && needs('dsh'))lines.push(t.status('→ For DeepSeek Harness Desktop, quit Desktop once and run "cap setup --dsh-desktop" (or add agent-capsule via Plugins → Add Plugin); for Web, run "cap setup --dsh-profile web".'));
     if(needs('pi'))lines.push(t.status('→ For Pi, run "cap setup --pi" (or "pi install npm:agent-capsule").'));
   }

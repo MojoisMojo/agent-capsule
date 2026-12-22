@@ -300,13 +300,13 @@ test('one-prompt setup preserves disabled plugins and user settings while respec
     expect(again.dshDesktop.status).toBe('skipped');
     expect(again.pi.status).toBe('already-installed');expect(call('setup','--skills').pi.status).toBe('skipped');
     const doctor=call('doctor');
-    expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:false,dshWebPlugin:false,piExtension:true,dshProfile:'desktop',dshPlugin:false});
+    expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:false,dshWebPlugin:false,piExtension:true,piRoamPlugin:false,dshProfile:'desktop',dshPlugin:false});
     for(const name of registeredHarnesses){
       const present=['pi','dsh','claude','codex'].includes(name);
       expect(doctor.harnesses.find((h:{name:string})=>h.name===name).installed).toBe(present);
     }
     expect(again.hosts.t3code.status).toBe('skipped');
-    expect(doctor.harnesses.find((h:{name:string})=>h.name==='pi-roam')).toMatchObject({installed:false,canReceive:false});
+    expect(doctor.harnesses.find((h:{name:string})=>h.name==='pi-roam')).toMatchObject({installed:false,canReceive:true});
     expect(readFileSync(join(f.env.CODEX_HOME,'skills/cap/SKILL.md'),'utf8')).toContain('Launcher: `');
   }finally{f.close();}
 });
@@ -400,7 +400,6 @@ test('selecting multiple Skill hosts preflights all files before publishing the 
 test('every host declares a distinct doctor receipt and an installer matching its catalog',()=>{
   const healthFields=new Set<string>();
   for(const id of registeredHarnesses){
-    if(id==='pi-roam'){expect(harnessCatalog[id].setup).toBe('none');expect(id in hostIntegrations).toBe(false);continue;}
     const integration=hostIntegrations[id];
     expect(healthFields.has(integration.healthField)).toBe(false);
     healthFields.add(integration.healthField);
@@ -436,7 +435,8 @@ test('setupText and setup JSON errors give actionable recovery steps for locks a
     expect(activeLock.reason).toContain('cap setup --dsh-desktop');
     const fakeResult={
       command:join(f.env.CAPSULE_HOME,'bin','cap'),installed:[],existing:[],
-      hosts:{t3code:{status:'skipped',restartRequired:false},pi:{status:'locked',restartRequired:false,reason:'Pi settings are locked by another process.'},dsh:activeLock,codex:{status:'skipped',restartRequired:false},claude:{status:'skipped',restartRequired:false},antigravity:{status:'skipped',restartRequired:false}},
+      hosts:{t3code:{status:'skipped',restartRequired:false},pi:{status:'locked',restartRequired:false,reason:'Pi settings are locked by another process.'},dsh:activeLock,codex:{status:'skipped',restartRequired:false},claude:{status:'skipped',restartRequired:false},antigravity:{status:'skipped',restartRequired:false},'pi-roam':{status:'skipped',restartRequired:false}},
+      piRoam:{status:'skipped',restartRequired:false},
       antigravity:{status:'skipped',restartRequired:false},
       dshDesktop:staleLock,
       dshWeb:{status:'skipped',restartRequired:false,reason:'DSH Web setup requires pnpm.'},

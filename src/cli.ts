@@ -244,7 +244,7 @@ try {
     if(values['dsh-desktop']&&requestedDshProfile)
       throw new CliUsageError('Choose either --dsh-desktop or --dsh-profile '+requestedDshProfile+'.');
     if(argument)throw new CliUsageError('Usage: cap setup');
-    const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,
+    const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,piRoam:!!values['pi-roam'],
       dshProfile:values['dsh-desktop']?'desktop':requestedDshProfile});
     await printOutput(values.json?JSON.stringify(setup):setupText(setup,out));
     if(process.platform!=='win32' && interactive && integrationsCurrent(setup)){

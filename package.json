@@ -48,6 +48,7 @@
     "integrations/dsh/cordis.patch.yml",
     "integrations/dsh/README.md",
     "integrations/dsh/README.zh-CN.md",
+    "integrations/pi-roam",
     "locale",
     "INSTALL.md",
     "README.md",

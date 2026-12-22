@@ -157,6 +157,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--skills', 'Codex, Claude Code and detected Antigravity skills'],
       ['--dsh-profile <profile>', 'Configure DeepSeek Harness for desktop or web'],
       ['--pi', 'Install or upgrade the Pi extension'],
+      ['--pi-roam', 'Install the Pi Roam command palette and text receiver plugin'],
       ['--antigravity', 'Install the Antigravity /cap skill'],
     ],
     advanced: [

@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {existsSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,readFileSync,renameSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fixture} from './pi-roam-fixture.ts';
 import {piRoamHome,restorableHarnesses} from '../src/harnesses/catalog.ts';
@@ -190,6 +190,47 @@ test('doctor reports a Roam receiver and a stale numeric selection fails without
   worker.db.exec('UPDATE chord_meta SET last_seq=last_seq+1');
   expect(invoke('save','1','-t','stale').status).not.toBe(0);
   expect(store.readRef('stale')).toBeNull();
+});
+
+test('setup installs Roam alone, runs the five CLI actions and detects a modified plugin without overwriting it',()=>{
+  const {home,run,env,instance}=setup();
+  const before=run('doctor');
+  expect(before.integrations.piRoamPlugin).toBe(false);
+  expect(existsSync(join(env.CAPSULE_HOME,'pi-roam-inbox'))).toBe(false);
+  const setupResult=run('setup','--pi-roam');
+  const directory=join(home,'.config','pi','server','default','plugins','agentcapsule.capsule');
+  expect(setupResult.hosts['pi-roam']).toEqual(setupResult.piRoam);
+  expect(setupResult.piRoam).toMatchObject({status:'installed',instance,directory,restartRequired:true});
+  expect(setupResult.pi.status).toBe('skipped');
+  expect(existsSync(join(home,'.pi'))).toBe(false);
+  expect(run('setup','--pi-roam').piRoam.status).toBe('already-installed');
+  expect(run('doctor').integrations).toMatchObject({piRoamPlugin:true,launcherPath:true});
+  const action=(name:string,value='')=>execFileSync(process.execPath,['--eval',
+    'import {runAction} from "./actions.ts";console.log(await runAction(process.env.INSTANCE,process.env.ACTION,process.env.VALUE))'],
+    {env:{...env,INSTANCE:instance,ACTION:name,VALUE:value},cwd:directory,encoding:'utf8',timeout:15000});
+  const id=action('sessions').split(' ')[0];
+  expect(id).toBe('sample@default:10');
+  const saved=JSON.parse(action('save',id));
+  expect(JSON.parse(action('inspect',saved.ref))).toBeTruthy();
+  expect(JSON.parse(action('export',saved.ref)).image).toEqual(saved.image);
+  const loaded=JSON.parse(action('load',saved.ref));
+  expect(loaded.registration).toMatchObject({status:'queued',instance});
+  expect(loaded.workspace.startsWith(join(home,'Capsule Projects'))).toBe(true);
+  const worker=join(directory,'worker.ts');
+  writeFileSync(worker,'// independent edit');
+  expect(run('doctor').integrations.piRoamPlugin).toBe(false);
+  expect(run('setup','--pi-roam').piRoam).toMatchObject({status:'skipped',reason:expect.stringContaining('independently edited')});
+  expect(readFileSync(worker,'utf8')).toBe('// independent edit');
+},30000);
+
+test('setup discovers a named Roam Pi and refuses a redirected plugin directory',()=>{
+  const {home,run,root}=setup();
+  const config=join(home,'.config','pi','server','default');
+  mkdirSync(config,{recursive:true});
+  symlinkSync(root,join(config,'plugins'));
+  expect(run('setup').piRoam.status).toBe('skipped');
+  expect(existsSync(join(root,'agentcapsule.capsule'))).toBe(false);
+  expect(run('doctor').integrations.piRoamPlugin).toBe(false);
 });
 
 test('a damaged sibling stays isolated and a replacement project invalidates the selected local directory',()=>{

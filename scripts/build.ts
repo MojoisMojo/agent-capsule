@@ -28,6 +28,15 @@ const imageDefaults = ['DEFAULT_REQUEST_IMAGE_PIXEL_BUDGET', 'DEFAULT_REQUEST_IM
 // Native entries embed the generated Pi projector for ordinary linear captures.
 await import('./build-capture.ts');
 
+// The Roam host compiles the published sources. Check every facet here
+// without bundling the host SDK or React into the CLI distribution.
+const roam=await Bun.build({
+  entrypoints:['server.ts','worker.ts','web.tsx'].map(file=>join(root,'integrations/pi-roam',file)),
+  target:'node',format:'esm',packages:'external',
+});
+if(!roam.success)throw new AggregateError(roam.logs,'Pi Roam facet build failed');
+console.log('Checked Pi Roam plugin facets');
+
 for (const harness of ['pi', 'dsh']) {
   const result = await Bun.build({
     root,
