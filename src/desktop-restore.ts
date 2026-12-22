@@ -1,3 +1,4 @@
+import {t3Provider} from './harnesses/t3code/target.ts';
 import {harnessHome} from './harnesses/catalog.ts';
 import {piSessionDirectory} from './harnesses/pi/session-dir.ts';
 import {homedir} from 'node:os';
@@ -47,7 +48,8 @@ export type RegisterDsh = (request:DshDirectRequest)=>Promise<DshReceipt>;
 
 export async function desktopRestore(store:Store,selector:string,harness:Harness|undefined,project:string,
   into:string|undefined,here:boolean,options:LoadOptions & {registerDsh?:RegisterDsh;dshProfile?:DshProfile;waitForDshReceipt?:boolean}={}) {
-  const id=store.resolve(selector),image=store.image(id),host=harness??image.harness;
+  const id=store.resolve(selector),image=store.image(id),requested=harness??image.harness;
+  const host=requested==='t3code'?t3Provider(image.harness,options.t3Provider):requested;
   const receiver=getReceiver(host);
   const home=harnessHome(host);
   const sessionId=receiver.newId(),timestamp=new Date().toISOString();
@@ -72,7 +74,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
   if(image.gitState && !options.sharedWorkspace)assertGitDestination(newProject?undefined:cwd,image.gitState);
   const directory=options.attach && into ? resolve(into) : restoreDestination(selector);
   let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
-  const restored=load(store,id,directory,host,{...options,desktop:{cwd,home,sessionId,keepWorkspace:!newProject&&!attached,timestamp,verifyDestination},
+  const restored=load(store,id,directory,requested,{...options,desktop:{cwd,home,sessionId,keepWorkspace:!newProject&&!attached,timestamp,verifyDestination},
     onAttachRollback:(rollback,release)=>{undo=rollback;commit=release;}});
   let submitted=false;
   const published:PublishedTranscript[]=[];

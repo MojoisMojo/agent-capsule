@@ -79,7 +79,7 @@ interface CommandHelp {
 }
 
 const harnesses = 'pi, dsh/deepseek-harness, codex, claude/claude-code, ag/antigravity, t3code';
-const receivers = 'pi, dsh/deepseek-harness, codex, claude/claude-code';
+const receivers = 'pi, dsh/deepseek-harness, codex, claude/claude-code, t3code';
 const storeOption: Row = ['--store <dir>', 'Override the default local image library'];
 const jsonOption: Row = ['--json', 'Print machine-readable JSON'];
 const captureJsonOption: Row = ['--json', 'Print JSON and skip interactive confirmation'];
@@ -117,6 +117,7 @@ const captureOptions: Row[] = [
   ['-y, --yes', 'Skip the interactive capture confirmation'],
 ];
 const restoreOptions: Row[] = [
+  ['--t3-provider <name>', 'Use claude or codex for local --to t3code. Claude sources default to Claude, all others to Codex.'],
   ['--target <harness>', 'Alias for --to'],
   ['--dsh-profile <profile>', 'Choose desktop or web for --to dsh. By default, use the active profile, Desktop when both listen, or the shared queue when neither listens.'],
   ['--isolated-state', 'Keep the session outside the normal harness profile'],

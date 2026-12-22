@@ -3,6 +3,7 @@ import {homedir} from 'node:os';
 import {basename,dirname,join,resolve} from 'node:path';
 import {capsuleHome} from './cli-paths.ts';
 import {harnessHomes,registeredHarnesses} from './harnesses/catalog.ts';
+import {worktreeRoots} from './worktree-roots.ts';
 import {inside} from './paths.ts';
 
 export function physicalPath(path:string):string {
@@ -32,7 +33,15 @@ export function receivingProject(path:string,store:string):{project:string;exist
     }
   }
   const home=process.env.HOME??homedir();
-  const protectedRoots=[store,capsuleHome(),join(home,'.gemini'),...registeredHarnesses.flatMap(host=>harnessHomes(host,process.env,home))].map(physicalPath);
+  // T3 creates linked checkouts inside its profile. Only an existing checkout
+  // listed by Git is a project. Keep userdata, the container and other profiles protected.
+  const profiles=registeredHarnesses.flatMap(host=>harnessHomes(host,process.env,home).filter(path=>{
+    if(host!=='t3code'||!existing)return true;
+    const parent=join(physicalPath(path),'worktrees');
+    if(project===parent||!inside(parent,project)||!lstatSync(join(project,'.git'),{throwIfNoEntry:false})?.isFile())return true;
+    return ![...worktreeRoots(project)].some(other=>other!==project&&worktreeRoots(other).has(project));
+  }));
+  const protectedRoots=[store,capsuleHome(),join(home,'.gemini'),...profiles].map(physicalPath);
   if(protectedRoots.some(root=>inside(root,project)||inside(project,root)))
     throw new Error('Choose a destination project separate from receiving profiles and the Capsule store');
   try{accessSync(existing?project:dirname(project),constants.R_OK|constants.W_OK|constants.X_OK);}

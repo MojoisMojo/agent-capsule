@@ -13,9 +13,9 @@ export function getHarnessAdapter<H extends Harness>(host:H):(typeof adapters)[H
   if(!isHarness(host))throw new Error('Unknown source harness');
   return adapters[host];
 }
-export function getReceiver(host:Harness) {
+export function getReceiver(host:Harness,source?:Harness) {
   requireReceiver(host);
-  return adapters[host].receiver;
+  return adapters[host==='t3code'?t3codeAdapter.receiver.via(source):host].receiver;
 }
 export {registeredHarnesses,restorableHarnesses,requireReceiver} from './catalog.ts';
 export type {HarnessAdapter,NativeReceiver} from './types.ts';

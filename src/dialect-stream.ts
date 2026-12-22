@@ -1,3 +1,4 @@
+import {t3Provider} from './harnesses/t3code/target.ts';
 import {codexShellResults} from './codex-shell-trace.ts';
 import {codexBuiltinName} from './codex-builtins.ts';
 import {createHash} from 'node:crypto';
@@ -66,6 +67,7 @@ function archivedName(name:string){
 /** Translate one message body at a time and retain only unresolved tool calls. */
 export function* rewriteToolMessages(messages: Iterable<RecordValue>, source: Harness, target: Harness,
   cwd: string, changes: string[], options: ConversionOptions): Generator<RecordValue> {
+  if(target==='t3code')target=t3Provider(source);
   const pending = new Map<string,{mapping: BuiltinCallMapping; ids: string[]; validationError?:string}>();
   const targetNames = targetBuiltinTools(target,options.availableTargetTools);
   const sourceNames = options.sourceBuiltinTools && options.sourceToolProvenance!=='schema-inferred'

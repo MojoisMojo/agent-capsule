@@ -11,7 +11,7 @@ export class CliUsageError extends Error {}
 const files=['workspace','include','exclude','resources','include-ephemeral','strict-symlinks','verify-all','no-stat-cache'];
 const capture=[...files,'dir','harness','session','pick','strict-single','allow-active-caller-turn','caller-id',
   'view','runtime','leaf','ref','yes','store'];
-const restore=['to','target','into','here','in-place','dsh-profile','isolated-state','target-tools','no-tool-rewrite'];
+const restore=['to','target','into','here','in-place','dsh-profile','t3-provider','isolated-state','target-tools','no-tool-rewrite'];
 const archive=['output','out','base'];
 const transfer=['ref','expected','store'];
 
@@ -90,7 +90,7 @@ function cliOptions(){
   options['include-internal'] = {type:'boolean'};
   // sessions may inspect several directories; every other command accepts one.
   options.dir = {type:'string',multiple:true};
-  for (const key of ['out','image','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile']) {
+  for (const key of ['out','image','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile','t3-provider']) {
     options[key] = { type: 'string' };
   }
   options.version={type:'boolean',short:'v'};

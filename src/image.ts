@@ -1,3 +1,4 @@
+import {t3Delivery,t3Provider,type T3Provider} from './harnesses/t3code/target.ts';
 import {dshInheritedCount,rebindDshOwner} from './dsh-admission.ts';
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
 import {assertGitDestination,captureGitState,restoreGitState} from './git-state.ts';
@@ -588,6 +589,7 @@ function forkActive(store: Store, imageOrRef: string, ref?: string) {
 }
 
 export interface LoadOptions {
+  t3Provider?:T3Provider;
   /** Later members use the workspace already checked out by this collection. */
   sharedWorkspace?:{cwd:string;tree:string;created?:boolean};
   /** A live host must not reopen the source session under its existing ID. */
@@ -614,7 +616,9 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const image = store.image(id);
   const into = resolve(destination);
   if (existsSync(into)) throw new Error('Destination already exists');
-  const harness = target ?? image.harness;
+  const requested=target??image.harness;
+  const provider=requested==='t3code'?t3Provider(image.harness,options.t3Provider):undefined;
+  const harness=provider??requested;
   const receiver=getReceiver(harness);
   if(harness==='codex'||harness==='claude') {
     const host=harness==='codex'?'Codex':'Claude';
@@ -822,6 +826,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   };
   const codexTitle=harness==='codex' && image.harness==='claude' ? claudeThreadTitle(nativeRows(),sourceId) : undefined;
   const recovery = { ...(codexTitle?{codexTitle}:{}), image: id, directory:into, harness, platform, workspace: cwd,
+    ...t3Delivery(provider,!!desktop),
     ...(compatibility.tier!=='unsupported' ? {compatibility} : {}),
     ...(compatibility.tier==='compatible-structural' ? {compatibilityWarning:compatibility} : {}),
     ...(image.artifacts?{artifacts:join(into,'artifacts')} : {}),

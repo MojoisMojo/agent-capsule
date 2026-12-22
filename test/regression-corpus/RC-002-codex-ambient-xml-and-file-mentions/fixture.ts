@@ -2,10 +2,10 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {writeJsonRows} from '../../../src/session-io.ts';
 import {writeAntigravityFixture} from '../../antigravity-fixture.ts';
-import type {Harness,ReceiverHarness} from '../../../src/harnesses/catalog.ts';
+import type {Harness,NativeReceiverHarness} from '../../../src/harnesses/catalog.ts';
 import type {RecordValue} from '../../../src/types.ts';
 
-export const shellName:Record<ReceiverHarness,string> = {codex:'exec_command', dsh:'bash', pi:'bash', claude:'Bash'};
+export const shellName:Record<NativeReceiverHarness,string> = {codex:'exec_command', dsh:'bash', pi:'bash', claude:'Bash'};
 export const question = '启动控制台。';
 export const answer = '已启动并打开原版控制台，本地页面正常。未启动测试任务。';
 export const followup = '请保留示例占位符 <API_TOKEN>。';

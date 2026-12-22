@@ -31,11 +31,13 @@ for(const target of restorableHarnesses.filter(host=>host!=='codex')){
       const answer=writeComplexRollout(dir,cwd);
       const store=new Store(join(dir,'store'));
       const {image}=save(store,{harness:'codex',workspace:cwd,session:join(dir,'rollout-deepseek-fixture.jsonl')});
-      const restored=load(store,image,join(dir,'receiver'),target);
-      const surface=nativeSurface(target,rowsFromFile(restored.session));
+      const restored=load(store,image,join(dir,'receiver'),target,target==='t3code'?{t3Provider:'claude'}:{});
+      const native=target==='t3code'?'claude':target;
+      expect(restored.harness).toBe(native);
+      const surface=nativeSurface(native,rowsFromFile(restored.session));
       expect(surface.conversation.filter(m=>m.role==='assistant').map(m=>m.text))
         .toEqual(['我先查看控制台状态。',answer,'没有运行测试。']);
-      const shells=surface.calls.filter(c=>c.name===(target==='claude'?'Bash':'bash'));
+      const shells=surface.calls.filter(c=>c.name===(native==='claude'?'Bash':'bash'));
       expect(shells).toHaveLength(2);
       const results=shells.map(c=>surface.results.find(r=>r.id===c.id)?.text);
       expect(results).toEqual(['console-online\nlocal-status-ok\n','verified-path']);

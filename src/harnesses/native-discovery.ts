@@ -23,7 +23,7 @@ import type {IndexedSession} from './types.ts';
 import {sqliteRows} from './dsh/sqlite.ts';
 import {assertDshJsonlCurrent} from './dsh/storage.ts';
 import type {DiscoveredSession} from '../session-discovery.ts';
-import type {ReceiverHarness} from './catalog.ts';
+import type {NativeReceiverHarness} from './catalog.ts';
 
 async function* compressedRows(path: string): AsyncGenerator<any> {
   // A foreign project stops at the header. Closing a composed stream there
@@ -139,7 +139,7 @@ export function verifyContinuation(session:string,source:ClaudeTranscript){
   }
 }
 
-export async function inspectNativeLog(harness: ReceiverHarness, session: string, workspace: string|undefined, roots:Set<string>, includeSkipped:boolean,indexed?:IndexedSession): Promise<DiscoveredSession | undefined> {
+export async function inspectNativeLog(harness: NativeReceiverHarness, session: string, workspace: string|undefined, roots:Set<string>, includeSkipped:boolean,indexed?:IndexedSession): Promise<DiscoveredSession | undefined> {
   const before = indexed?undefined:stamp(session);
   const updatedAtMs=indexed?.modified??Number(BigInt(before!.mtimeNs)/1000000n);
   let entry:DiscoveredSession|undefined;

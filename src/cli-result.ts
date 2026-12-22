@@ -44,6 +44,7 @@ interface Context extends Display {
 
 function sessionStatus(receipt:Receipt){
   const {status,codexIndex,registration}=receipt;
+  if(receipt.t3code)return receipt.t3code.status==='project-imported'?'✓ T3 Code project import reported':'! T3 Code · native session only';
   if(registration?.status==='failed')return '✗ Registration failed';
   if(status==='queued'||registration?.status==='queued')return '… Queued for plugin registration';
   if(codexIndex?.status==='unavailable')return '! Imported · Codex indexing unavailable';
@@ -133,6 +134,13 @@ export function resultText(command:string,result:Result,context:Context){
     const mode=receipt.workspaceMode??(image && (image.workspaceMode??'full'));
     detail('Workspace',workspaceSummary(receipt,context)+(mode?' · image scope '+mode:''));
     transfer('Transferred',result);
+    if(receipt.t3code){
+      const t3=receipt.t3code;
+      if(t3.projectId)detail('T3 project',t3.projectId);
+      if(t3.workspaceRoot)detail('T3 root',t3.workspaceRoot);
+      if(t3.importedCount!==undefined)detail('T3 project totals',t3.importedCount+' imported, '+t3.skippedCount+' skipped');
+      lines.push('  '+displayText(t3.reason),'  '+displayText(t3.instructions));
+    }
     if(receipt.launcher?.message)lines.push('  '+displayText(receipt.launcher.message));
     if(receipt.codexIndex?.message)lines.push('  '+displayText(receipt.codexIndex.message));
     if(receipt.status==='pending'||receipt.codexIndex && receipt.codexIndex.status!=='indexed')

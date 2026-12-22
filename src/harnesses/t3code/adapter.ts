@@ -9,6 +9,7 @@ import type {RecordValue} from '../../types.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import type {HarnessAdapter,IndexedSession,SessionRecord} from '../types.ts';
+import {t3Provider} from './target.ts';
 import {checkBridge,nativeLookup} from './bridge.ts';
 import {t3Format,threadId,validateT3Stream} from './format.ts';
 import {databasePath,listT3,readThread,type Attachment,type Thread} from './database.ts';
@@ -108,7 +109,7 @@ function capture(path:string,directory:string,thread:Thread){
 interface Candidate extends IndexedSession {cwd:string;lookup?:ReturnType<typeof nativeLookup>}
 export const t3codeAdapter:HarnessAdapter<'t3code'>={
   id:'t3code',dialect:harnessDialects.t3code,visibleMessages:desktopMessages,
-  captureFiles:'sidecars',admission:'stream',caller:null,receiver:null,
+  captureFiles:'sidecars',admission:'stream',caller:null,receiver:{via:t3Provider},
   *files(home,_includeSkipped,context){
     const session=databasePath(home);
     let rows;

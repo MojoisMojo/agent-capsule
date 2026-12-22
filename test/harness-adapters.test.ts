@@ -32,7 +32,8 @@ for(const target of restorableHarnesses){
       expect(mapped.category).toBe('semantic');
       expect(mapped.sourceName).toBe(name);
       expect(mapped.calls).toHaveLength(1);
-      expect(getHarnessAdapter(target).dialect.defaults).toContain(mapped.calls[0].name);
+      expect(mapped.target).toBe(target==='t3code'?'codex':target);
+      expect(getHarnessAdapter(mapped.target).dialect.defaults).toContain(mapped.calls[0].name);
       const output=[{type:'text',text:'Source result with punctuation: 1: abc'}];
       expect(translateBuiltinResult(mapped,output).content).toEqual(output);
       expect(translateBuiltinCall('antigravity',target,name,args,{availableTargetTools:[]}).calls).toEqual([]);

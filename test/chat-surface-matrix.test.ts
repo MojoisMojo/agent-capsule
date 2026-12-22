@@ -25,7 +25,8 @@ test('RC-002 Antigravity CLI preserves quoted tags and trailing user prose',()=>
 });
 
 for (const source of hosts) for (const target of hosts) {
-  test(`RC-002 ${source} → ${target} ${harnessCatalog[target].canReceive ? (source===target ? "native round trip" : "clean chat projection") : "unverified receiver rejection"}`,async()=>{
+  const native=target==='t3code'?(source==='claude'?'claude':'codex'):target;
+  test(`RC-002 ${source} → ${target} ${harnessCatalog[target].canReceive ? (source===native ? "native round trip" : "clean chat projection") : "unverified receiver rejection"}`,async()=>{
     const dir=realpathSync(mkdtempSync(join(tmpdir(),'capsule-chat-matrix-')));
     try {
       const cwd=join(dir,'project');
@@ -49,18 +50,20 @@ for (const source of hosts) for (const target of hosts) {
       }
       requireReceiver(target);
       const restored=load(store,image,destination,target);
-      if(source===target){
-        const observed=nativeSurface(target,rowsFromFile(restored.session));
+      requireReceiver(native);
+      expect(restored.harness).toBe(native);
+      if(source===native){
+        const observed=nativeSurface(native,rowsFromFile(restored.session));
         expect(observed.conversation.some(m=>m.role==='assistant' && m.text===answer)).toBe(true);
         expect(observed.conversation.at(-1)).toEqual({role:'assistant',text:finalAnswer});
         expect(observed.results).toEqual([{id:toolId,text:resultText}]);
-        expect(observed.calls).toEqual([{id:toolId,name:shellName[target]}]);
+        expect(observed.calls).toEqual([{id:toolId,name:shellName[native]}]);
         return;
       }
       const archive=readFileSync(join(restored.directory,'source-native.jsonl'),'utf8');
       if(source==='t3code'){
         expect(archive).toContain('"type":"thread"');
-        const chat=nativeSurface(target,rowsFromFile(restored.session));
+        const chat=nativeSurface(native,rowsFromFile(restored.session));
         expect(chat.conversation.map(m=>m.text)).toEqual([question,answer,followup,finalAnswer]);
         expect(chat.calls).toEqual([]);
         return;
@@ -74,13 +77,13 @@ for (const source of hosts) for (const target of hosts) {
         expect(projectedText).not.toContain(wrapper);
       }
       expect(projectedText).toContain(followup);
-      const observed=nativeSurface(target,rowsFromFile(restored.session));
+      const observed=nativeSurface(native,rowsFromFile(restored.session));
       expect(observed.conversation).toEqual([
         {role:'user',text:question},{role:'assistant',text:answer},
         {role:'user',text:followup},{role:'assistant',text:finalAnswer},
       ]);
       const expectedId=source==='antigravity'?'agy-step-5':toolId;
-      expect(observed.calls).toEqual([{id:expectedId,name:shellName[target]}]);
+      expect(observed.calls).toEqual([{id:expectedId,name:shellName[native]}]);
       expect(observed.results.map(r=>r.id)).toEqual([expectedId]);
       expect(observed.results[0].text).toContain(resultText);
     } finally {rmSync(dir,{recursive:true,force:true});}

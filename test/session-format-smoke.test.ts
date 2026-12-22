@@ -120,7 +120,9 @@ for (const host of registeredHarnesses) {
       if(host==='t3code'){
         expect(chat.conversation.at(-1)).toEqual({role:'assistant',text:finalAnswer});
         expect(chat.calls).toEqual([]);
-        expect(()=>load(receiver,image,join(root,'native-receiver'),host)).toThrow('CAPSULE_RECEIVER_UNVERIFIED');
+        const t3=load(receiver,image,join(root,'native-receiver'),host);
+        expect(t3.t3code).toMatchObject({provider:'codex',status:'isolated'});
+        expect(nativeSurface('codex',rowsFromFile(t3.session)).conversation).toEqual(chat.conversation);
         return;
       }
       if(host!=='dsh') expect(chat.conversation).toContainEqual({role:'user',text:'Check the table.'});

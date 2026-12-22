@@ -169,6 +169,12 @@ try {
       values.workspace || values.include || values['include-ephemeral'] || values['allow-active-caller-turn'])
       throw new CliUsageError('Select a saved image or a session to capture');
   }
+  const provider=optional('t3-provider');
+  if(provider!==undefined){
+    if(!['load','move'].includes(command)||optional('to')!=='t3code'||values.host||command==='move'&&values.from)
+      throw new CliUsageError('--t3-provider requires a local --to t3code');
+    if(provider!=='claude'&&provider!=='codex')throw new CliUsageError('Choose --t3-provider claude or codex');
+  }
   const requestedDshProfile = optional('dsh-profile') === undefined ? undefined : dshProfile(optional('dsh-profile'));
   if (requestedDshProfile !== undefined) {
     const to=optional('to');
@@ -299,7 +305,7 @@ try {
   const conflict=optional('on-conflict') as ConflictAction|undefined;
   if(conflict&&!['fail','backup','skip-workspace'].includes(conflict))throw new CliUsageError('Invalid attach conflict action');
   if((conflict||values.attach)&&(!['load','clone'].includes(command)||!values.attach))throw new CliUsageError('Overlay options require load or clone --attach');
-  const loadOptions = {attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
+  const loadOptions = {t3Provider:provider as 'claude'|'codex'|undefined,attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
     ...(requestedDshProfile?{dshProfile:requestedDshProfile}:{}),
     ...(optional('target-tools')?{availableTargetTools:optional('target-tools')!.split(',').map(name=>name.trim())}:{})};
   if(command==='rebuild') {

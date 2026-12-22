@@ -33,7 +33,7 @@ test('T3 sessions, numbered save, export and isolated text transfer to all four 
     f.db.exec("UPDATE "+projection+"runs SET status='waiting' WHERE thread_id='thread-b'");
     expect(readThread(f.session,'thread-a').activities).toHaveLength(1);
     expect(cli(f,'sessions','t3code').sessions.map((s:{id:string})=>s.id)).toEqual(['thread-a']);
-    expect(cli(f,'doctor').harnesses.find((h:{name:string})=>h.name==='t3code')).toMatchObject({canReceive:false,schema:'compatible'});
+    expect(cli(f,'doctor').harnesses.find((h:{name:string})=>h.name==='t3code')).toMatchObject({canReceive:true,schema:'compatible'});
     const saved=cli(f,'save','1','-t','demo');
     const store=new Store(join(f.env.CAPSULE_HOME,'store')),image=store.image(saved.image);
     expect(image.content?.chat).toBe('text');
@@ -45,7 +45,9 @@ test('T3 sessions, numbered save, export and isolated text transfer to all four 
     const archive=join(f.root,'test.capsule');
     cli(f,'export','demo','-o',archive);
     expect(()=>cli(f,'save','thread-a','-c','calls')).toThrow('only -c text');
-    expect(()=>cli(f,'load','demo','--to','t3code')).toThrow('CAPSULE_RECEIVER_UNVERIFIED');
+    const native=cli(f,'load','demo','--to','t3code','--isolated-state');
+    expect(native).toMatchObject({harness:'codex',requestedHarness:'t3code',t3code:{status:'isolated'}});
+    expect(nativeSurface('codex',rowsFromFile(native.session)).conversation.map(m=>m.text)).toEqual(['One','First','Two','Second']);
     for(const target of ['claude','codex','pi','dsh'] as const){
       const restored=cli(f,'load',archive,'--to',target,'--isolated-state','--into',join(f.root,target));
       expect(nativeSurface(target,rowsFromFile(restored.session)).conversation.map(m=>m.text)).toEqual(['One','First','Two','Second']);

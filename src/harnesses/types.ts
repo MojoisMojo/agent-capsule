@@ -77,5 +77,5 @@ export interface HarnessAdapter<H extends Harness=Harness> {
   validateSegment(bytes:Iterable<Uint8Array>,continuation:boolean):void;
   sourceId(first:RecordValue,header:RecordValue):string;
   caller:NativeCaller|null;
-  receiver:H extends ReceiverHarness?NativeReceiver:null;
+  receiver:H extends 't3code'?{via:typeof import('./t3code/target.ts').t3Provider}:H extends ReceiverHarness?NativeReceiver:null;
 }

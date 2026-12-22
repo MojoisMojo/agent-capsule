@@ -46,7 +46,7 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
     if(name==='t3code'){
       if(compatibility==='compatible')ready++;
       else if(installed)unavailable++;
-      return [harnessCatalog[name].displayName,'—',compatibility,installed?'read only':'· not detected'];
+      return [harnessCatalog[name].displayName,'—',compatibility,installed?'receive via Claude or Codex':'· not detected'];
     }
     const configured=name==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[name].healthField];
     if(installed){

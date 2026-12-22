@@ -1,10 +1,10 @@
-import type {ReceiverHarness} from '../../src/harnesses/catalog.ts';
+import type {NativeReceiverHarness} from '../../src/harnesses/catalog.ts';
 import type {Json,RecordValue} from '../../src/types.ts';
 
 // Read the target transcript itself. In particular, Claude tool results have
 // role user, DSH repeats tool IDs in lifecycle events, and Codex has an echo
 // event stream alongside response_item. Only the chat lane counts as a bubble.
-export function nativeSurface(host:ReceiverHarness, rows:Iterable<RecordValue>) {
+export function nativeSurface(host:NativeReceiverHarness, rows:Iterable<RecordValue>) {
   const conversation: {role:string,text:string}[] = [];
   const calls: {id:string,name:string}[] = [];
   const results: {id:string,text:string}[] = [];
