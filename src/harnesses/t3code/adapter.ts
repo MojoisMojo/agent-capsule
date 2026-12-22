@@ -9,6 +9,7 @@ import type {RecordValue} from '../../types.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import type {HarnessAdapter,IndexedSession,SessionRecord} from '../types.ts';
+import {checkBridge,nativeLookup} from './bridge.ts';
 import {databasePath,listT3,readThread,type Attachment,type Thread} from './database.ts';
 
 export const t3Format='t3-thread-v1';
@@ -42,6 +43,7 @@ export function selectedThread(path:string,record?:SessionRecord){
   if(record?.harness!=='t3code')throw new Error('Select a T3 Code thread with cap sessions t3code and cap save <id>');
   const thread=snapshot(path,record.id);
   if(thread.revision!==record.revision)throw new SessionChangedError();
+  if(record.bridge)checkBridge(path,thread,record.bridge);
   return thread;
 }
 
@@ -119,7 +121,7 @@ function validate(bytes:Iterable<Uint8Array>){
   if(last!=='assistant')throw new Error('Incomplete T3 Code thread');
 }
 
-interface Candidate extends IndexedSession {cwd:string}
+interface Candidate extends IndexedSession {cwd:string;lookup?:ReturnType<typeof nativeLookup>}
 export const t3codeAdapter:HarnessAdapter<'t3code'>={
   id:'t3code',dialect:harnessDialects.t3code,visibleMessages:desktopMessages,
   captureFiles:'sidecars',admission:'stream',caller:null,receiver:null,
@@ -132,8 +134,9 @@ export const t3codeAdapter:HarnessAdapter<'t3code'>={
       if(context?.explicit===false)return;
       throw error;
     }
+    const lookup=context&&nativeLookup(context.env,context.userHome);
     for(const {id,modified,cwd} of rows){
-      yield {session,modified,cwd,record:{harness:'t3code',id,revision:''}} satisfies Candidate;
+      yield {session,modified,cwd,lookup,record:{harness:'t3code',id,revision:''}} satisfies Candidate;
     }
   },
   async discover(session,workspace,roots,includeSkipped,indexed){
@@ -153,10 +156,13 @@ export const t3codeAdapter:HarnessAdapter<'t3code'>={
     // The lightweight index supplies only identity and sort order. Seal the
     // actual thread generation before the discovery layer freezes its proof.
     record.revision=thread.revision;
+    const bridge=await (indexed as Candidate).lookup?.(session,thread);
+    if(bridge)record.bridge=bridge;
     const users=thread.messages.filter(m=>m.role==='user');
     return {harness:'t3code',workspace:cwd,nativeCwd:thread.cwd,session,id:record.id,version:t3Format,
+      ...(bridge?{nativeProvider:bridge.harness,nativeId:bridge.id}:{}),
       association:workspace&&workspace!==cwd?'worktree':'cwd',updatedAtMs:thread.modified,completedAtMs:thread.modified,
-      title:(thread.historyOnly?'[Task folder · history only] ':'')+singleLine(thread.title),
+      title:(bridge?'[T3 → '+bridge.harness+'] ':thread.historyOnly?'[Task folder · history only] ':'')+singleLine(thread.title),
       firstMessage:singleLine(users[0].text),lastMessage:singleLine(users.at(-1)!.text)};
   },
   assertRecord(path,record){

@@ -429,7 +429,7 @@ try {
     const workspaceMode=mode??(command==='save' && !missing?defaultWorkspaceMode(workspace):undefined);
     if(workspaceMode==='git' && !workspaceGit(workspace))throw new CliUsageError('Git mode needs a repository. Use -w used or -w all.');
     const options:SaveOptions={
-      ...capturePolicy,share:settings.share,protectText:settings.protectText,content:command==='save'?(selectedHarness==='t3code'&&!values.chat?{...settings.content,chat:'text'}:settings.content):undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
+      ...capturePolicy,share:settings.share,protectText:settings.protectText,content:command==='save'?(selectedHarness==='t3code'&&!record?.bridge&&!values.chat?{...settings.content,chat:'text'}:settings.content):undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
       runtime:optional('runtime'),session:resolve(session),record,workspace,resources:optional('resources'),ref,
       parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
@@ -643,7 +643,7 @@ try {
       const storeFlag=optional('store')?' --store '+shellWord(store.root):'';
       result={...saved,estimate:summary,...(confirmed?.renamedFrom?{renamedFrom:confirmed.renamedFrom}:{}),savedPath:join(store.root,'refs',ref),name:ref,
         source:'members' in saved?{workspace:options.workspace}:
-          {harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,...(options.record?{id:options.record.id}:{}),workspace:options.workspace},
+          {harness:options.harness,...(options.record?.bridge?{nativeProvider:options.record.bridge.harness}:{}),version:store.image(saved.image).harnessVersion,session:options.session,...(options.record?{id:options.record.id}:{}),workspace:options.workspace},
         ...(output && bundle?{archive:resolve(output),bundle}:{}),
         openCommand:'cap load '+shellWord(output??ref)+(output?'':storeFlag),
         loadCommand:'capsule load '+shellWord(ref)+storeFlag};

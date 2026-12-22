@@ -8,8 +8,8 @@ export const databasePath=(home:string)=>join(home,'userdata','statev2.sqlite');
 const prefix='orchestration_v2_projection_';
 const required={
   projection_projects:'project_id workspace_root deleted_at',
-  [prefix+'threads']:'thread_id project_id title active_provider_thread_id updated_at deleted_at payload_json',
-  [prefix+'runs']:'thread_id run_id ordinal status provider_thread_id completed_at',
+  [prefix+'threads']:'thread_id project_id title active_provider_thread_id provider_instance_id updated_at deleted_at payload_json',
+  [prefix+'runs']:'thread_id run_id ordinal status provider_thread_id provider_instance_id completed_at payload_json',
   [prefix+'provider_threads']:'thread_id provider_thread_id owner_node_id status driver provider_instance_id payload_json',
   [prefix+'provider_turns']:'thread_id provider_thread_id status completed_at payload_json',
   [prefix+'messages']:'thread_id message_id run_id role streaming created_at payload_json',
@@ -71,7 +71,7 @@ function field(value:unknown){
   if(typeof value!=='string'||!value.trim()||value.includes('\0'))invalid('invalid projection string');
   return value;
 }
-const threadSQL=`SELECT t.thread_id,t.title,t.updated_at,t.active_provider_thread_id,t.payload_json,p.workspace_root
+const threadSQL=`SELECT t.thread_id,t.project_id,t.title,t.updated_at,t.active_provider_thread_id,t.provider_instance_id,t.payload_json,p.workspace_root
  FROM orchestration_v2_projection_threads t JOIN projection_projects p ON t.project_id=p.project_id
  WHERE t.deleted_at IS NULL AND p.deleted_at IS NULL`;
 
@@ -100,25 +100,30 @@ function media(item:unknown):Attachment {
 }
 export interface Message {role:'user'|'assistant';text:string;attachments:Attachment[]}
 export interface Activity {type:string;status:string;ordinal:number}
-export interface NativeBinding {harness:'claude'|'codex';id:string;instance:string}
+export interface NativeBinding {driver:string;harness:'claude'|'codex';id:string;instance:string}
 const terminal=new Set(['completed','failed','cancelled','interrupted']);
 function binding(thread:Row,data:Row,providers:Row[],runs:Row[],turns:Row[]):NativeBinding|undefined {
   if(providers.length!==1||data.handoff||data.delegatedFrom||data.historyOrigin&&data.historyOrigin!=='native')return;
   const provider=providers[0],pt=payload(provider),ref=pt.nativeThreadRef;
-  const driver=provider.driver;
+  const driver=provider.driver,instance=provider.provider_instance_id;
+  if(typeof instance!=='string'||!instance.trim()||thread.provider_instance_id!==instance||
+     data.activeProviderThreadId!==undefined&&data.activeProviderThreadId!==provider.provider_thread_id||
+     pt.id!==undefined&&pt.id!==provider.provider_thread_id||pt.appThreadId!==undefined&&pt.appThreadId!==thread.thread_id||
+     pt.driver!==undefined&&pt.driver!==driver||pt.ownerNodeId!=null)return;
   if(provider.owner_node_id!==null||provider.provider_thread_id!==thread.active_provider_thread_id||
      driver!=='claudeAgent'&&driver!=='claude'&&driver!=='codex'||
      !object(ref)||ref.strength!=='strong'||ref.driver!==driver||typeof ref.nativeId!=='string'||!ref.nativeId||
      pt.forkedFrom||pt.handoffIds!==undefined&&(!Array.isArray(pt.handoffIds)||pt.handoffIds.length)||
      pt.providerInstanceId!==undefined&&pt.providerInstanceId!==provider.provider_instance_id||
      data.providerInstanceId!==undefined&&data.providerInstanceId!==provider.provider_instance_id||
-     runs.some(r=>r.provider_thread_id!==provider.provider_thread_id||r.status!=='completed'))return;
+     runs.some(r=>r.provider_thread_id!==provider.provider_thread_id||r.provider_instance_id!==instance||r.status!=='completed'))return;
   for(const row of turns){
     const turn=payload(row),native=turn.nativeThreadRef;
     if(row.provider_thread_id!==provider.provider_thread_id||turn.promptDropped||
+      turn.providerThreadId!==undefined&&turn.providerThreadId!==provider.provider_thread_id||
       native!==undefined&&(!object(native)||native.nativeId!==ref.nativeId||native.driver!==driver||native.strength!=='strong'))return;
   }
-  return {harness:driver==='codex'?'codex':'claude',id:ref.nativeId,instance:field(provider.provider_instance_id)};
+  return {driver,harness:driver==='codex'?'codex':'claude',id:ref.nativeId,instance};
 }
 
 // Read one logical thread. No global DB mtime or event sequence is part of its
@@ -128,10 +133,12 @@ export function readThread(path:string,id:string){
     const thread=db.prepare(threadSQL+' AND t.thread_id=?').get(id);
     if(!thread)throw new SessionChangedError();
     const data=payload(thread),cwd=field(data.worktreePath??thread.workspace_root);
-    if(!isAbsolute(cwd)||data.id!==undefined&&data.id!==id)invalid('invalid thread identity or workspace');
+    if(!isAbsolute(cwd)||data.id!==undefined&&data.id!==id||data.projectId!==undefined&&data.projectId!==thread.project_id)invalid('invalid thread identity or workspace');
     const lineage=data.lineage;
     if(lineage!==undefined&&!object(lineage))invalid('invalid lineage');
-    if(data.forkedFrom||lineage?.parentThreadId||lineage?.sideChatContextThreadId)
+    if(data.deletedAt||data.rollbackRequestId)invalid('active rollback or deleted thread');
+    if(data.forkedFrom||lineage?.parentThreadId||lineage?.sideChatContextThreadId||lineage?.relationshipToParent||
+      lineage?.sideChat||lineage?.workflowStep||lineage?.rootThreadId!==undefined&&lineage.rootThreadId!==id)
       invalid('inherited thread history is not supported');
     const digest=createHash('sha256');
     const add=(row:Row)=>digest.update(JSON.stringify(row)).update('\n');
@@ -146,10 +153,13 @@ export function readThread(path:string,id:string){
         yield row;
       }
     }
-    const runs=[...select('runs','run_id,ordinal,status,completed_at,provider_thread_id','ordinal')];
+    const runs=[...select('runs','run_id,ordinal,status,completed_at,provider_thread_id,provider_instance_id,payload_json','ordinal')];
     const statuses=new Map<string,string>();
     for(const run of runs){
-      const status=field(run.status);
+      const status=field(run.status),r=payload(run);
+      if(r.status!==undefined&&r.status!==status||r.threadId!==undefined&&r.threadId!==id||
+         r.id!==undefined&&r.id!==run.run_id||r.providerInstanceId!==undefined&&r.providerInstanceId!==run.provider_instance_id||
+         r.providerThreadId!==undefined&&r.providerThreadId!==run.provider_thread_id)invalid('inconsistent run payload');
       if(status!=='rolled_back'&&(!terminal.has(status)||!run.completed_at))invalid('active or unfinished run');
       statuses.set(field(run.run_id),status);
     }
@@ -158,13 +168,14 @@ export function readThread(path:string,id:string){
     for(const row of providers){
       const pt=payload(row);
       if(!['not_loaded','idle','archived','closed','error'].includes(field(row.status))||
+        pt.status!==undefined&&pt.status!==row.status||
         pt.pendingBackgroundTasks!==undefined&&(!Array.isArray(pt.pendingBackgroundTasks)||pt.pendingBackgroundTasks.length))
         invalid('active provider thread');
     }
     const turns=[...select('provider_turns','provider_thread_id,status,completed_at,payload_json')];
     for(const row of turns){
       const turn=payload(row);
-      if(!terminal.has(field(row.status))||!row.completed_at||turn.status!==undefined&&turn.status!==row.status)
+      if(!terminal.has(field(row.status))||!row.completed_at||turn.completedAt===null||turn.status!==undefined&&turn.status!==row.status)
         invalid('unfinished provider turn');
     }
     if(tables.has(prefix+'runtime_requests'))for(const row of select('runtime_requests','status'))

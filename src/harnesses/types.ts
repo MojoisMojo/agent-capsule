@@ -34,7 +34,10 @@ export interface NativeReceiver {
 export interface NativePrefix {path:string;count:number;sourceStamp:SourceStamp;lineage?:import('../codex-lineage.ts').CodexLineage}
 
 // A database can contain many independently changing conversations.
-export interface SessionRecord {harness:Harness;id:string;revision:string}
+export interface SessionRecord {
+  harness:Harness;id:string;revision:string;
+  bridge?:import('./t3code/bridge.ts').NativeBridge;
+}
 export interface IndexedSession {session:string;record:SessionRecord;modified:number}
 
 export interface ParseInput {

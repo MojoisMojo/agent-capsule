@@ -15,6 +15,8 @@ export interface DiscoveredSession {
   harness: Harness;
   session: string;
   record?: SessionRecord;
+  nativeProvider?:'claude'|'codex';
+  nativeId?:string;
   workspace: string;
   nativeCwd: string;
   completedAtMs: number;
@@ -170,7 +172,14 @@ export async function discoverSessions(workspace: string, options: DiscoveryOpti
   const sorted=result.sort((a, b) => Number(!!a.skipped)-Number(!!b.skipped) || b.completedAtMs - a.completedAtMs || compare(a.harness, b.harness) ||
     compare(a.id, b.id) || compare(a.session, b.session));
   const seen=new Set<string>();
-  return sorted.filter(row=>remember(row,seen));
+  return linkedSessions(sorted.filter(row=>remember(row,seen)));
+}
+
+// Collapse only the exact native file verified by the T3 bridge. Identical
+// UUIDs in other profiles and unverified provider fragments remain selectable.
+function linkedSessions(rows:DiscoveredSession[]){
+  const linked=new Set(rows.flatMap(row=>!row.skipped&&row.record?.bridge?[row.record.bridge.session]:[]));
+  return rows.filter(row=>row.harness==='t3code'||!linked.has(row.session));
 }
 
 // Mirrored Desktop/CLI copies of an ID in the same project refer to one
@@ -220,7 +229,7 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
     result.push(session);
     if(result.length>=limit)break;
   }
-  return result;
+  return linkedSessions(result);
 }
 
 export function selectDiscovered(sessions: DiscoveredSession[], strictSingle = false): DiscoveredSession {
@@ -237,7 +246,7 @@ export function selectDiscovered(sessions: DiscoveredSession[], strictSingle = f
 
 export function pickDiscovered(rows:DiscoveredSession[],selector:string):DiscoveredSession {
   const matches=/^[1-9]\d*$/.test(selector)&&Number(selector)<=rows.length?[rows[Number(selector)-1]]:
-    rows.filter(row=>selector && row.id.startsWith(selector));
+    rows.filter(row=>selector && (row.id.startsWith(selector)||row.nativeId?.startsWith(selector)));
   if(matches.length!==1)throw new Error(matches.length?'Ambiguous session ID prefix':'No session matches selection');
   if(matches[0].skipped)throw new Error('Session skipped: '+matches[0].skipped);
   return matches[0];

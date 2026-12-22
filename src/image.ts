@@ -116,6 +116,12 @@ export function save(store: Store, options: SaveOptions): { image: string; repor
 function sourceOptions(options:SaveOptions):SaveOptions{
   if(options.harness!=='t3code')return options;
   const thread=selectedThread(options.session,options.record);
+  const bridge=options.record?.bridge;
+  if(bridge){
+    if(realpathSync(thread.cwd)!==realpathSync(options.workspace))throw new Error('T3 Code workspace mismatch');
+    return {...options,harness:bridge.harness,session:bridge.session,record:undefined,
+      verifySelection:()=>{selectedThread(options.session,options.record);options.verifySelection?.();}};
+  }
   if(options.view||options.leaf||options.content&&options.content.chat!=='text')
     throw new Error('T3 Code logical threads support only -c text without --view or --leaf');
   const content:SaveContent=options.content??{chat:'text',skills:'local',paths:'keep'};

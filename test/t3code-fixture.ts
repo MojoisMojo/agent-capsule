@@ -13,8 +13,8 @@ export function t3Fixture(root=realpathSync(mkdtempSync(join(tmpdir(),'capsule-t
     CREATE TABLE projection_projects(project_id TEXT PRIMARY KEY,workspace_root TEXT,deleted_at TEXT);
     CREATE TABLE orchestration_v2_projection_metadata(projection_name TEXT,schema_version INTEGER);
     INSERT INTO orchestration_v2_projection_metadata VALUES('thread-projections',2);
-    CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT PRIMARY KEY,project_id TEXT,title TEXT,active_provider_thread_id TEXT,updated_at TEXT,deleted_at TEXT,payload_json TEXT);
-    CREATE TABLE orchestration_v2_projection_runs(thread_id TEXT,run_id TEXT,ordinal INTEGER,status TEXT,provider_thread_id TEXT,completed_at TEXT);
+    CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT PRIMARY KEY,project_id TEXT,title TEXT,active_provider_thread_id TEXT,provider_instance_id TEXT,updated_at TEXT,deleted_at TEXT,payload_json TEXT);
+    CREATE TABLE orchestration_v2_projection_runs(thread_id TEXT,run_id TEXT,ordinal INTEGER,status TEXT,provider_thread_id TEXT,provider_instance_id TEXT,completed_at TEXT,payload_json TEXT);
     CREATE TABLE orchestration_v2_projection_provider_threads(thread_id TEXT,provider_thread_id TEXT,owner_node_id TEXT,status TEXT,driver TEXT,provider_instance_id TEXT,payload_json TEXT);
     CREATE TABLE orchestration_v2_projection_provider_turns(thread_id TEXT,provider_thread_id TEXT,status TEXT,completed_at TEXT,payload_json TEXT);
     CREATE TABLE orchestration_v2_projection_messages(thread_id TEXT,message_id TEXT,run_id TEXT,role TEXT,streaming INTEGER,created_at TEXT,payload_json TEXT);
@@ -26,9 +26,9 @@ export function t3Fixture(root=realpathSync(mkdtempSync(join(tmpdir(),'capsule-t
   const at='2026-01-01T00:00:00.000Z';
   function add(id='thread-a',info:object={},texts=['A question','An answer']){
     const provider=id+'-provider',run=id+'-run';
-    db.prepare('INSERT INTO '+projection+'threads VALUES(?,?,?,?,?,NULL,?)')
-      .run(id,'demo','Demo',provider,at,JSON.stringify({worktreePath:null,...info}));
-    db.prepare('INSERT INTO '+projection+'runs VALUES(?,?,1,?,?,?)').run(id,run,'completed',provider,at);
+    db.prepare('INSERT INTO '+projection+'threads VALUES(?,?,?,?,?,?,NULL,?)')
+      .run(id,'demo','Demo',provider,'codex',at,JSON.stringify({worktreePath:null,...info}));
+    db.prepare('INSERT INTO '+projection+'runs VALUES(?,?,1,?,?,?,?,?)').run(id,run,'completed',provider,'codex',at,'{}');
     db.prepare('INSERT INTO '+projection+'provider_threads VALUES(?,?,NULL,?,?,?,?)').run(id,provider,'idle','codex','codex','{}');
     db.prepare('INSERT INTO '+projection+'provider_turns VALUES(?,?,?,?,?)').run(id,provider,'completed',at,'{}');
     for(const [i,text] of texts.entries()){
