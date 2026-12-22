@@ -3,14 +3,14 @@
 | Field | Value |
 | --- | --- |
 | Analyzed Harness Version | 1.11.0 · d9f5a45 · Chord 4 |
-| Spec Revision | 1.0.0 |
+| Spec Revision | 1.1.0 |
 | Last Verified Date | 2026-12-22 |
 | Verification Status | Partial / Preview |
-| Capsule Adapter Entrypoints | [Discovery and capture](../../src/harnesses/pi-roam/adapter.ts), [Chord](../../src/harnesses/pi-roam/chord.ts), [Durable](../../src/harnesses/pi-roam/durable.ts), [archive](../../src/harnesses/pi-roam/archive.ts) |
+| Capsule Adapter Entrypoints | [Discovery and capture](../../src/harnesses/pi-roam/adapter.ts), [Chord](../../src/harnesses/pi-roam/chord.ts), [Durable](../../src/harnesses/pi-roam/durable.ts), [archive](../../src/harnesses/pi-roam/archive.ts), [receiver](../../src/harnesses/pi-roam/receiver.ts), [plugin](../../integrations/pi-roam/plugin.json) |
 
 ## 1. Scope
 
-This reader exports the active text of a stationary main conversation. Classic Pi JSONL v3 has a [separate adapter](pi.md). Pi Roam has no Capsule installer or receiver. Capture reads local storage without launching Roam or invoking its plugins.
+This adapter exports the active text of a stationary main conversation. Capture reads local storage without launching Roam or invoking its plugins. Imports use the Agent Capsule plugin to create a private session on This device. Classic Pi JSONL v3 has a [separate adapter](pi.md).
 
 ## 2. Record example
 
@@ -60,6 +60,48 @@ Only a verified physical folder on the live This device machine is eligible for 
 
 The versioned text stream contains a header and user or assistant text blocks. Admission compares those blocks and the summary position with the receiver view. Use `--to pi`, `--to codex`, `--to claude` or `--to dsh`. Higher chat depths are unavailable.
 
+### Setup and commands
+
+Pi Roam 1.11.0 requires Node.js 26.15.1 or newer. For a named Pi, select its name for setup and load. In the example below, replace `work` with your Pi name and use a fresh destination directory.
+
+```sh
+export CAPSULE_PI_ROAM_INSTANCE=work
+cap setup --pi-roam
+pi-roam apply --pi work
+cap doctor
+cap load draft.capsule --to pi-roam --into ./restored-project
+```
+
+If the server is stopped, start it when ready instead of running apply. With no explicit selection, Capsule uses the sole discovered instance or the Pi named `default`. Multiple instances without a default require a selection. For a Pi started with `--dir`, point `CAPSULE_PI_ROAM_HOME` at that directory and omit the name. Keep the same selection for setup, doctor and load.
+
+Named instances load the plugin under `$XDG_CONFIG_HOME/pi/server/<name>/plugins` on Linux (default `~/.config/pi/server/<name>/plugins`) or `~/.config/pi/server/<name>/plugins` on macOS. A custom Pi uses its own `plugins` folder. Setup also installs the local Capsule launcher and protects independently edited files. Doctor's `integrations.piRoamPlugin` checks installed files and the launcher. Apply or restart to activate a changed plugin.
+
+Open the command palette and search for Capsule. These owner actions call the local CLI directly and consume no model tokens.
+
+| Command | Input and result |
+| --- | --- |
+| Sessions | Lists main conversation IDs and previews for this instance |
+| Save | Takes a full ID from Sessions and saves a text image |
+| Inspect | Shows details for a local Capsule name or image ID |
+| Export | Writes a new archive under the Capsule home's `exports` directory |
+| Load | Opens a local name or image ID in a new folder under `~/Capsule Projects` |
+
+### Registration and recovery
+
+The CLI materializes the project first. Use `--here` to bind an existing project. The [inbox](../../integrations/pi-roam/inbox.ts) atomically publishes a private request under `~/.capsule/pi-roam-inbox/` (or the selected Capsule home), scoped to the canonical instance directory. A key binds the image, instance, physical project path, filesystem identity and text. Repeating the same load with `--here` reuses that registration. A different project gets a separate session. `--isolated-state` produces a local text file only.
+
+The [server](../../integrations/pi-roam/server.ts) consumes the queue on startup and while live. It resolves the actual This device machine, creates a private workspace through Roam and records the allocated session ID before contacting the [worker](../../integrations/pi-roam/worker.ts). The worker accepts only the server principal. It checks the root main, folder identity, location, empty history, activity, task state and pending input. A single Durable `conversation.commit` appends a display-only import key, an optional summary reset and fresh user and assistant text entries. The input is bounded to 10,000 rows and 8 MiB of text and must end with an answer. The plugin never submits a prompt or imports executable calls, approvals, provider state, credentials or earlier tasks. Roam owns both stores and all sequence allocation.
+
+| Receipt | Meaning |
+| --- | --- |
+| `queued` | The server is offline or has yet to acknowledge the request. The import key identifies the request. Check the JSON file at `registrationReceipt` after the plugin starts. |
+| `registered` | The receipt contains the real Roam session ID. Open the session and send a message when ready. |
+| `failed` | Check the error and the destination. A retry after worker failure uses the original allocation. |
+
+The import marker makes a lost worker reply safe to retry. If the server stops after requesting a session but before recording its ID, Capsule cannot tell whether Roam created it. It blocks automatic reallocation. Check the instance for a session titled `Capsule` followed by the first 12 characters of the import key before choosing a new destination.
+
 ## 9. Verification
 
-[Synthetic Chord fixtures](../../test/pi-roam-fixture.ts) cover WAL, schema drift, task and submission state, forks, reset, compaction and machine selection. The [CLI tests](../../test/pi-roam.test.ts) cover archive transport and receiver output. A separate Node CLI smoke test read a synthetic worker written by Durable StoreStorage and a synthetic server built from the Chord reset definitions at d9f5a45. Live Roam server operation and model continuation remain unverified.
+[Synthetic Chord fixtures](../../test/pi-roam-fixture.ts) cover WAL, schema drift, task and submission state, forks, reset, compaction and machine selection. [CLI tests](../../test/pi-roam.test.ts) cover setup, doctor, archive transport and receiver output. [Inbox tests](../../test/pi-roam-plugin.test.ts) cover retries and invalid destinations. The [page tests](../../integrations/pi-roam/test/commands.tsx) exercise all five commands with the official page test host.
+
+An isolated Linux smoke test used Roam 1.11.0 and Node 26.15.1 with synthetic history. It covered plugin installation, offline consumption on startup, online registration, restart, lost receipt recovery and recapture. Imported sessions were idle with zero tasks and zero submissions. Sending a subsequent message to a model remains unverified.

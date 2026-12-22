@@ -45,7 +45,7 @@
   "pi-roam": {
     "baseline": "1.11.0",
     "checks": {
-      "1.11.0": "Source-only preview against the Chord 4 and Durable definitions at d9f5a45. Synthetic SQLite fixtures cover idle main conversations, text export, local and remote locations and conversion to Pi, Codex, Claude Code and DSH. No live Roam runtime verified."
+      "1.11.0": "Text preview for Chord 4 and Durable at d9f5a45. Synthetic fixtures cover idle main conversations, local and remote locations, and handoff to Pi, Codex, Claude Code and DSH. An isolated Linux Roam server and workers on Node 26.15.1 verified online registration, offline startup consumption, restart, duplicate suppression and idle recapture. All five palette actions passed the official page harness. Model continuation was not tested."
     }
   },
   "antigravity": {
