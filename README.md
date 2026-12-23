@@ -201,7 +201,15 @@ In both `cap save` and `/cap save`, the optional positional argument selects ses
 
 A range such as `cap save 1-3 -t review` also uses the last list. `cap load review` restores all members, preferring each original harness when installed and available to receive. `cap export review` writes `./review.capsule`. `cap import review.capsule` adds a suffix like `-2` if the name is taken. Use `-f` to replace the existing archive or name.
 
-For SSH sync, install Capsule on both machines. A pathless SSH URL selects the library shown by the remote user's `cap images`. An explicit URL path selects a different library. Targets can also be an SSH Host entry or an explicit local directory like `./shared`. Use `cap remote ls` to check global aliases and `cap remote rm backup` to remove one. See the [offline walkthrough](examples/quickstart/README.md).
+`cap push paper --to backup` can send the first image to an empty SSH host. `cap pull paper --from backup` fetches an existing image. If the remote host only has a session, save it there first with `cap save -t paper`.
+
+If Capsule is missing, both commands ask before installing the same CLI version, adding `cap` and `capsule` to the login `PATH` and running `cap setup --json` for detected clients. Scripts and `--json` can preauthorize this with `cap push paper --to backup --install-remote` or `cap pull paper --from backup --install-remote`. Existing installations are reused as they are.
+
+The installer prefers its private Node.js and npm, then Node.js 22+ with npm on the SSH host. If neither pair works, it downloads and verifies Node.js 24 LTS with npm from nodejs.org on supported Linux and macOS hosts (x64 and arm64). The host needs access to the npm registry.
+
+Log in again to run `cap images` or `cap update`. The installer appends a command directory to your login profile. Your usual `node` and `npm` stay unchanged. To use Capsule immediately or avoid a name conflict, run `~/.local/share/agent-capsule/ssh/commands/cap`. See [SSH installation and recovery](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport).
+
+A pathless SSH URL selects the library shown by the remote user's `cap images`. An explicit URL path selects a different library. Targets can also be an SSH Host entry or an explicit local directory like `./shared`. Use `cap remote ls` to check global aliases and `cap remote rm backup` to remove one. See the [offline walkthrough](examples/quickstart/README.md).
 
 ## Risk Notice & Disclaimer
 

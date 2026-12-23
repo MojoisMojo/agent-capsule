@@ -13,7 +13,7 @@ import {homedir} from 'node:os';
 import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive} from './cli-selection.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller,saveUsage} from './command-verbs.ts';
-import {isCancelled,confirmCapture,type Preview} from './cli-confirm.ts';
+import {isCancelled,confirmCapture,confirmRemoteInstall,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
 import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
@@ -470,7 +470,10 @@ try {
     case 'pull': {
       const address=resolveTarget(required(command==='push'?'to':'from'));
       const name=image(),ref=optional('ref');
-      const transfer=await transferImage(store,command,name,address,{ref,expected});
+      const ssh=address.startsWith('ssh://');
+      if(values['install-remote'] && !ssh)throw new CliUsageError('--install-remote requires an SSH target');
+      const installRemote=values['install-remote']?true:ssh && interactive?()=>prompt(()=>confirmRemoteInstall(address)):undefined;
+      const transfer=await transferImage(store,command,name,address,{ref,expected,installRemote});
       const target=transferRef(name,address,ref)??name;
       rendered=report(transfer,(receipt,view)=>render.transferText(receipt,view,command,address,target,optional('store')));
       break;

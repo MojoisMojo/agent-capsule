@@ -1,19 +1,30 @@
 import {execFileSync} from 'node:child_process';
 import {existsSync,readFileSync,realpathSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {homedir} from 'node:os';
+import {delimiter,join,resolve} from 'node:path';
 import {terminalAnswer} from './cli-confirm.ts';
 import {name,packageRoot} from './integration-files.ts';
+import {remotePrefix} from './ssh-login.ts';
 import {updateText,type UpdateResult} from './update-notifier.ts';
 
 function npmInstallLocation(){
+  // Skill launchers bind Node by absolute path and can have an empty PATH.
+  // Only the SSH package that owns the npm bin link may use its private npm.
+  const prefix=resolve(packageRoot,'../../..'),bin=join(prefix,'bin','cap');
+  const ownsBin=packageRoot===join(prefix,'lib','node_modules',name) &&
+    existsSync(bin) && realpathSync(bin)===join(packageRoot,'lib','cli.js');
+  const ssh=join(homedir(),remotePrefix),tools=join(prefix,'runtime','bin');
+  const node=join(tools,'node'),npm=join(tools,'npm');
+  if(ownsBin && existsSync(ssh) && realpathSync(ssh)===prefix &&
+    existsSync(node) && realpathSync(node)===process.execPath && existsSync(npm)){
+    const env={...process.env,PATH:[tools,process.env.PATH].filter(Boolean).join(delimiter)};
+    return {target:packageRoot,prefixArgs:['--prefix',prefix],npm,env};
+  }
   const modules=execFileSync('npm',['root','-g'],{encoding:'utf8'}).trim();
   const target=join(modules,name);
   if(existsSync(target) && realpathSync(target)===packageRoot)return {target,prefixArgs:[] as string[]};
   // A one-off npm --prefix install keeps its own bin link after PATH changes.
-  const prefix=resolve(packageRoot,'../../..'),bin=join(prefix,'bin','cap');
-  if(packageRoot===join(prefix,'lib','node_modules',name) &&
-    existsSync(bin) && realpathSync(bin)===join(packageRoot,'lib','cli.js'))
-    return {target:packageRoot,prefixArgs:['--prefix',prefix]};
+  if(ownsBin)return {target:packageRoot,prefixArgs:['--prefix',prefix]};
   throw new Error('The active npm global prefix does not own this CLI. Select its npm and rerun cap update.');
 }
 
@@ -25,8 +36,8 @@ export async function offerUpdate(result:UpdateResult,interactive:boolean,yes:bo
     const answer=await terminalAnswer('Install Capsule '+result.targetVersion+' and sync integrations now? [y/N] ');
     if(!/^(y|yes)$/i.test(answer))return;
   }
-  const {target,prefixArgs}=npmInstallLocation();
-  execFileSync('npm',['install','-g',name+'@'+result.targetVersion,'--no-fund','--no-audit',...prefixArgs],{stdio:'inherit'});
+  const {target,prefixArgs,npm='npm',env=process.env}=npmInstallLocation();
+  execFileSync(npm,['install','-g',name+'@'+result.targetVersion,'--no-fund','--no-audit',...prefixArgs],{stdio:'inherit',env});
   // npm can exit successfully in dry-run mode. Read the newly installed
   // manifest from disk before starting setup in a second process.
   const installed=JSON.parse(readFileSync(join(target,'package.json'),'utf8'));
@@ -35,7 +46,7 @@ export async function offerUpdate(result:UpdateResult,interactive:boolean,yes:bo
   try{
     const setupArgs=interactive?['setup']:['setup','--json'];
     execFileSync(process.execPath,[join(target,'lib','cli.js'),...setupArgs],{
-      stdio:'inherit',env:{...process.env,CAPSULE_NO_UPDATE_CHECK:'1',CAPSULE_CLI_UPDATED:'1'},
+      stdio:'inherit',env:{...env,CAPSULE_NO_UPDATE_CHECK:'1',CAPSULE_CLI_UPDATED:'1'},
     });
   }catch{
     throw new Error('Installed Capsule '+result.targetVersion+'. Integration setup failed. Rerun cap setup.');

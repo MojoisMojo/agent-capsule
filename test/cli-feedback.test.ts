@@ -1,10 +1,11 @@
 import {afterEach,expect,test} from 'bun:test';
 import {stripVTControlCharacters} from 'node:util';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,utimesSync,writeFileSync} from 'node:fs';
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,utimesSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {Store} from '../src/store.ts';
+import {version} from '../package.json' with {type:'json'};
 import {displayText} from '../src/cli-confirm.ts';
 import {progressLine} from '../src/cli-progress.ts';
 import {resultText} from '../src/cli-result.ts';
@@ -44,7 +45,9 @@ while True:
         pending+=data
         if actions[0][0].encode() in pending:
             prompt,answer,*change=actions.pop(0)
-            if change:
+            if len(change)==2:
+                with open(change[0],'w') as f: f.write(change[1]+'\n')
+            elif change:
                 with open(change[0],'a') as f: f.write('\n')
             os.write(fd,answer.encode())
             pending=b""
@@ -69,7 +72,7 @@ function fixture(){
     const raw=child.stdout+child.stderr;
     return {status:child.status,raw,text:stripVTControlCharacters(raw)};
   };
-  return {root,project,file,tty,store:new Store(join(capsule,'store'))};
+  return {root,project,file,env,tty,store:new Store(join(capsule,'store'))};
 }
 
 // Long temporary paths may wrap across rows of the 100-column preview box.
@@ -218,6 +221,195 @@ test('SSH preflight chooses the scope before asking, without copying a cancelled
     if(mode==='full')mkdirSync(dest);
   }
 });
+
+// The remote shell has its own HOME and PATH. Only the installer is a stub.
+// Run the packaged transport over the same pipes npm would inherit.
+function sshTransferFixture(direction:'push'|'pull'='pull'){
+  const f=fixture(),home=join(f.root,'remote home'),bin=join(home,'bin'),log=join(home,'npm.log');
+  const sh=Bun.which('sh')!,peer=new Store(join(home,'.capsule','store'));
+  const source=direction==='push'?f.store:peer;
+  const skill=join(home,'.codex','skills','cap','SKILL.md');
+  mkdirSync(join(home,'.codex','sessions'),{recursive:true});
+  mkdirSync(bin,{recursive:true});
+  const seed=f.tty(['save','-t','demo','-y','--store',source.root]);
+  expect(seed.status,seed.text).toBe(0);
+  symlinkSync(node,join(bin,'node'));
+  writeFileSync(join(bin,'ssh'),'#!'+sh+`
+[ "$1" = -T ] && [ "$2" = -- ] && [ "$3" = peer ] && [ "$#" = 4 ] || exit 97
+export HOME="$PEER" PATH="$PEER/bin" CAPSULE_HOME="$PEER/.capsule" CODEX_HOME="$PEER/.codex"
+if [ -n "$LATE_EXIT" ]; then
+  exec 1>&-
+  "$LATE_EXIT" 0.05
+  "$SHELL_BIN" -c "$4"
+  status=$?
+  echo 'SSH connection closed' >&2
+  exit "$status"
+fi
+exec "$SHELL_BIN" -c "$4"
+`,{mode:0o755});
+  writeFileSync(join(bin,'npm'),'#!'+node+`
+const fs=require('node:fs'),args=process.argv.slice(2);
+if(args[0]==='--version')process.exit(0);
+fs.appendFileSync(process.env.HOME+'/npm.log',JSON.stringify(args)+'\\n');
+if(process.env.FAIL_NPM || fs.readFileSync(0).length)process.exit(2);
+console.log('installer output');
+const bin=args[args.indexOf('--prefix')+1]+'/bin';
+fs.mkdirSync(bin,{recursive:true});
+fs.symlinkSync(process.env.CAP_CLI,bin+'/capsule');
+`,{mode:0o755});
+  const env={...f.env,PATH:bin,PEER:home,SHELL_BIN:sh,CAP_CLI:cli};
+  const args=[direction,'demo',direction==='push'?'--to':'--from','ssh://peer'];
+  const run=(args:string[],extra:Record<string,string>={})=>spawnSync(node,[cli,...args],{
+    cwd:f.project,env:{...env,...extra},encoding:'utf8',timeout:8000});
+  return {...f,home,bin,env,log,args,run,peer,skill,image:source.readRef('demo')};
+}
+
+test('SSH pull asks before installing, defaults to no, and reuses the user installation',()=>{
+  const f=sshTransferFixture();
+  const declined=f.tty(f.args,[['[y/N]','\r']],f.env);
+  expect(declined.status,declined.text).toBe(130);
+  expect(declined.text).toContain('peer');
+  expect(declined.text).toContain('agent-capsule@'+version);
+  expect(declined.text).toContain('private Node.js and npm');
+  expect(declined.text).toContain('login PATH');
+  expect(declined.text).toContain('cap setup');
+  expect(existsSync(f.log)).toBe(false);
+  expect(existsSync(f.skill)).toBe(false);
+  const accepted=f.tty(f.args,[['[y/N]','yes\r']],f.env);
+  expect(accepted.status,accepted.text).toBe(0);
+  expect(f.store.readRef('demo')).toBe(f.image);
+  expect(readFileSync(f.skill,'utf8')).toContain(join(f.home,'.capsule','bin','cap'));
+  expect(existsSync(join(f.env.CODEX_HOME,'skills'))).toBe(false);
+  const again=f.tty(f.args,[],f.env);
+  expect(again.status,again.text).toBe(0);
+  expect(again.text).not.toContain('[y/N]');
+  expect(JSON.parse(readFileSync(f.log,'utf8'))).toEqual(['install','-g','--prefix',
+    join(f.home,'.local/share/agent-capsule/ssh'),'--ignore-scripts','--no-audit','--no-fund','agent-capsule@'+version]);
+},15000);
+
+test('scripted SSH pull requires explicit installation and keeps npm output out of the protocol',()=>{
+  const f=sshTransferFixture();
+  const piped=f.run(f.args,{LATE_EXIT:Bun.which('sleep')!});
+  expect(piped.status,piped.stderr).toBe(1);
+  expect(JSON.parse(piped.stderr).error).toContain('--install-remote');
+  for(const run of [f.tty([...f.args,'--json'],[],f.env),f.tty(f.args,[],{...f.env,CI:'1'})]){
+    expect(run.status,run.text).toBe(1);
+    expect(run.text).not.toContain('[y/N]');
+  }
+  expect(existsSync(f.log)).toBe(false);
+  const install=[...f.args,'--install-remote','--json'];
+  const ok=f.run(install);
+  expect(ok.status,ok.stderr).toBe(0);
+  expect(JSON.parse(ok.stdout).image).toBe(f.image);
+  expect(ok.stderr).toBe('');
+  const missing=f.run(['pull','absent','ssh://peer','--install-remote','--json']);
+  expect(missing.status).toBe(1);
+  expect(JSON.parse(missing.stderr).error).toContain('absent');
+  expect(readFileSync(f.log,'utf8').trim().split('\n')).toHaveLength(1);
+},15000);
+
+test('SSH push asks before installing on an empty host and keeps the selected image across confirmation',()=>{
+  const f=sshTransferFixture('push');
+  const declined=f.tty(f.args,[['[y/N]','n\r']],f.env);
+  expect(declined.status,declined.text).toBe(130);
+  expect(existsSync(f.log)).toBe(false);
+  expect(existsSync(f.peer.root)).toBe(false);
+
+  const saved=f.tty(['save','-t','other','-w','none','-y']);
+  expect(saved.status,saved.text).toBe(0);
+  const other=f.store.readRef('other')!;
+  expect(other).not.toBe(f.image);
+  const accepted=f.tty(f.args,[['[y/N]','yes\r',join(f.store.root,'refs','demo'),other]],f.env);
+  expect(accepted.status,accepted.text).toBe(0);
+  expect(f.store.readRef('demo')).toBe(other);
+  expect(f.peer.readRef('demo')).toBe(f.image);
+  const pulled=f.run(['pull','demo','ssh://peer','--ref','copy','--json']);
+  expect(pulled.status,pulled.stderr).toBe(0);
+  expect(f.store.readRef('copy')).toBe(f.image);
+  expect(readFileSync(f.log,'utf8').trim().split('\n')).toHaveLength(1);
+},15000);
+
+test('scripted SSH push installs only for a valid local image and explicit consent',()=>{
+  const f=sshTransferFixture('push');
+  for(const missing of ['absent','0'.repeat(64)]){
+    const run=f.run(['push',missing,'ssh://peer','--install-remote','--json']);
+    expect(run.status,run.stderr).toBe(1);
+    expect(run.stderr).not.toContain('--install-remote');
+  }
+  const pi=join(f.home,'.pi','agent');
+  mkdirSync(join(pi,'sessions'),{recursive:true});
+  const args=[...f.args,'--ref','backup','--json'];
+  const blocked=f.run(args);
+  expect(blocked.status).toBe(1);
+  expect(JSON.parse(blocked.stderr).error).toContain('cap push, add --install-remote');
+  expect(existsSync(f.log)).toBe(false);
+  expect(existsSync(f.peer.root)).toBe(false);
+  const pushed=f.run([...args,'--install-remote','--expected','absent']);
+  expect(pushed.status,pushed.stderr).toBe(0);
+  expect(JSON.parse(pushed.stdout).image).toBe(f.image);
+  expect(pushed.stderr).toBe('');
+  expect(f.peer.readRef('backup')).toBe(f.image);
+  expect(f.peer.readRef('demo')).toBeNull();
+  expect(existsSync(f.skill)).toBe(true);
+  expect(JSON.parse(readFileSync(join(pi,'settings.json'),'utf8')).packages).toHaveLength(1);
+  // A new client appearing later must not trigger setup on an existing CLI.
+  mkdirSync(join(f.home,'.claude','projects'),{recursive:true});
+  const again=f.run([...args,'--install-remote']);
+  expect(again.status,again.stderr).toBe(0);
+  expect(JSON.parse(again.stdout).transferredObjects).toBe(0);
+  expect(existsSync(join(f.home,'.claude','commands','cap.md'))).toBe(false);
+  expect(readFileSync(f.log,'utf8').trim().split('\n')).toHaveLength(1);
+},15000);
+
+test('SSH setup failure preserves custom skills, stops the transfer and explains how to finish setup',()=>{
+  const f=sshTransferFixture('push');
+  mkdirSync(dirname(f.skill),{recursive:true});
+  writeFileSync(f.skill,'User-owned skill');
+  const failed=f.run([...f.args,'--install-remote','--json']);
+  expect(failed.status,failed.stderr).toBe(1);
+  expect(failed.stdout).toBe('');
+  const {error}=JSON.parse(failed.stderr);
+  expect(error).toContain('independently edited file');
+  expect(error).toContain('installed but setup failed');
+  expect(error).toContain('commands/capsule setup');
+  expect(readFileSync(f.skill,'utf8')).toBe('User-owned skill');
+  expect(existsSync(f.peer.root)).toBe(false);
+});
+
+test('SSH installation respects existing launchers, explicit overrides and failures',()=>{
+  const f=sshTransferFixture(),install=[...f.args,'--install-remote'];
+  for(const args of [['move','demo','--host','peer'],['sync','demo','--to','ssh://peer'],
+    ...['push','pull'].flatMap(verb=>[[verb,'demo','./shared'],[verb,'demo','https://example.invalid']])]){
+    const run=f.run([...args,'--install-remote']);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('--install-remote');
+  }
+  const override=f.run(install,{CAPSULE_SSH_REMOTE_BIN:join(f.home,'missing')});
+  expect(override.status).toBe(1);
+  expect(override.stderr).toContain('missing');
+  const broken=join(f.bin,'capsule');
+  writeFileSync(broken,'#!'+Bun.which('sh')+'\necho "broken launcher" >&2\nexit 127\n',{mode:0o755});
+  expect(f.run(install).stderr).toContain('broken launcher');
+  rmSync(broken);
+  const launcher=join(f.home,'.capsule','bin','cap');
+  mkdirSync(dirname(launcher),{recursive:true});
+  symlinkSync(cli,launcher);
+  const exists=f.run(install);
+  expect(exists.status,exists.stderr).toBe(0);
+  expect(existsSync(f.log)).toBe(false);
+  expect(existsSync(f.skill)).toBe(false);
+  rmSync(launcher);
+  const failed=f.run(install,{FAIL_NPM:'1'});
+  expect(failed.status).toBe(1);
+  expect(failed.stderr).toContain('installation failed');
+  rmSync(join(f.bin,'npm'));
+  expect(f.run(install).stderr).toContain('Node.js 22+ and npm');
+  writeFileSync(join(f.bin,'ssh'),'#!'+Bun.which('sh')+'\necho "Permission denied" >&2\nexit 255\n',{mode:0o755});
+  const denied=f.tty(f.args,[],f.env);
+  expect(denied.status,denied.text).toBe(1);
+  expect(denied.text).toContain('Permission denied');
+  expect(denied.text).not.toContain('[y/N]');
+},15000);
 
 test('explicit consent, CI and JSON never wait for confirmation',()=>{
   const f=fixture();

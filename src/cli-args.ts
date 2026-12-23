@@ -29,8 +29,8 @@ const flags:Record<string,string[]>={
   rm:['store'],
   import:['input',...transfer,'force'],
   remote:[],
-  push:['to',...transfer],
-  pull:['from',...transfer],
+  push:['to','install-remote',...transfer],
+  pull:['from','install-remote',...transfer],
   serve:['host','port','store'],
   inspect:['store'],
   diff:['store'],
@@ -53,7 +53,7 @@ export function validateFlags(command:string,argument:string|undefined,tokens:Re
     if(command==='store' && maintenance.includes(token.name))continue;
     if(token.name==='tag' && allowed?.includes('ref'))continue;
     const misplacedVersion=token.name==='version' && command && command!=='version';
-    if(misplacedVersion || (allowed && !allowed.includes(token.name))){
+    if(misplacedVersion || (token.name==='install-remote' && !allowed) || (allowed && !allowed.includes(token.name))){
       throw new CliUsageError(`Unknown option ${token.rawName} for cap ${command}`);
     }
   }
@@ -69,6 +69,7 @@ function cliOptions(){
   for(const key of ['report','log','latest','next','check','skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
   options.include={type:'string',multiple:true,short:'I'};
   options.exclude={type:'string',multiple:true,short:'X'};
+  options['install-remote']={type:'boolean'};
   options.force={type:'boolean',short:'f'};
   options.tag={type:'string',short:'t'};
   options.recent={type:'string'};

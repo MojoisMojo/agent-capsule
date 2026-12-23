@@ -4,6 +4,7 @@ import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,r
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {remotePrefix} from '../src/ssh-login.ts';
 import {version} from '../package.json';
 
 const repo=resolve(import.meta.dir,'..');
@@ -19,7 +20,7 @@ function fixture(scope='global'){
   const lib=join(pkg,'lib'),cli=join(lib,'cli.js'),home=join(root,'user'),state=join(home,'.capsule');
   const requests=join(root,'registry.log'),installs=join(root,'npm.log'),setupLog=join(root,'setup.log');
   const preload=join(root,'registry.mjs');
-  mkdirSync(lib,{recursive:true});mkdirSync(home);
+  mkdirSync(lib,{recursive:true});mkdirSync(home,{recursive:true});
   copyFileSync(join(repo,'lib','cli.js'),cli);
   copyFileSync(join(repo,'package.json'),join(pkg,'package.json'));
   symlinkSync(join(repo,'node_modules'),join(pkg,'node_modules'),'dir');
@@ -34,6 +35,7 @@ os.networkInterfaces=()=>({fixture:[{internal:false}]});
 const exec=cp.execFileSync;
 cp.execFileSync=(file,args,options)=>{
   if(file!=='npm')return exec(file,args,options);
+  if(env.NO_GLOBAL_NPM)throw Error('Unexpected system npm');
   if(args.join(' ')==='root -g')return env.MODULES;
   appendFileSync(env.INSTALLS,JSON.stringify(args)+'\\n');
   if(env.FAIL_INSTALL)throw Error('fixture npm failure');
@@ -130,6 +132,52 @@ test('a custom npm prefix is reused only when its launcher belongs to this insta
   const args=JSON.parse(readFileSync(f.installs,'utf8'));
   expect(args.slice(args.indexOf('--prefix'),args.indexOf('--prefix')+2)).toEqual(['--prefix',prefix]);
   expect(JSON.parse(readFileSync(f.setupLog,'utf8'))).toEqual(['setup','--json']);
+});
+
+test('SSH updates use the owned private npm and prefix even with no system Node or npm on PATH',()=>{
+  const f=fixture(join('user',remotePrefix,'lib'));
+  const prefix=dirname(f.owner),tools=join(prefix,'runtime','bin');
+  mkdirSync(tools,{recursive:true});
+  mkdirSync(join(prefix,'bin'));
+  symlinkSync(join(f.lib,'cli.js'),join(prefix,'bin','cap'));
+  symlinkSync(process.env.CAPSULE_NODE24??Bun.which('node')!,join(tools,'node'));
+  writeFileSync(join(tools,'npm'),'#!'+Bun.which('sh')+`
+exec node -e '
+  const fs=require("node:fs"),env=process.env;
+  fs.writeFileSync(env.INSTALLS,JSON.stringify(process.argv.slice(1)));
+  const manifest=new URL("../package.json",env.CLI_URL);
+  const installed=JSON.parse(fs.readFileSync(manifest,"utf8"));
+  installed.version=env.RELEASE;
+  fs.writeFileSync(manifest,JSON.stringify(installed));
+' -- "$@"
+`,{mode:0o700});
+  const updated=f.run(['update','--yes'],{NO_GLOBAL_NPM:'1'});
+  expect(updated.status,updated.stderr).toBe(0);
+  expect(JSON.parse(readFileSync(f.installs,'utf8'))).toEqual([
+    'install','-g','agent-capsule@999.0.0','--no-fund','--no-audit','--prefix',prefix,
+  ]);
+  expect(JSON.parse(updated.stdout.trim().split('\n').at(-1)!)).toHaveProperty('installed');
+});
+
+test('SSH updates keep the system npm when the private Node failed selection',()=>{
+  const f=fixture(join('user',remotePrefix,'lib'));
+  const prefix=dirname(f.owner),tools=join(prefix,'runtime','bin');
+  mkdirSync(join(prefix,'bin'));
+  symlinkSync(join(f.lib,'cli.js'),join(prefix,'bin','cap'));
+  mkdirSync(tools,{recursive:true});
+  for(const bin of ['node','npm'])writeFileSync(join(tools,bin),'#!'+Bun.which('sh')+'\nexit 8\n',{mode:0o700});
+  const updated=f.run(['update','-y'],{MODULES:join(f.home,'other-modules')});
+  expect(updated.status,updated.stderr).toBe(0);
+  expect(JSON.parse(readFileSync(f.installs,'utf8')).slice(-2)).toEqual(['--prefix',prefix]);
+});
+
+test('a separate global npm install ignores the SSH runtime in the same home',()=>{
+  const f=fixture(),tools=join(f.home,remotePrefix,'runtime','bin');
+  mkdirSync(tools,{recursive:true});
+  for(const bin of ['node','npm'])writeFileSync(join(tools,bin),'#!'+Bun.which('sh')+'\nexit 8\n',{mode:0o700});
+  const updated=f.run(['update','-y']);
+  expect(updated.status,updated.stderr).toBe(0);
+  expect(JSON.parse(readFileSync(f.installs,'utf8'))).not.toContain('--prefix');
 });
 
 test('confirmation covers the exact release and setup runs only after npm installs it',()=>{

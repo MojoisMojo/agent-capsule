@@ -1,6 +1,7 @@
 import {assertDistributionRef} from './distribution.ts';
 import {pushRegistry,pullRegistry} from './registry.ts';
 import {syncSSH,pullSSH} from './ssh.ts';
+import type {RemoteInstall} from './ssh-remote.ts';
 import {Store,sync} from './store.ts';
 
 interface TransferOptions {
@@ -8,6 +9,7 @@ interface TransferOptions {
   expected?:string|null;
   public?:boolean;
   denyTerms?:string[];
+  installRemote?:RemoteInstall;
 }
 
 export function transferRef(image:string,endpoint:string,ref?:string){
@@ -29,7 +31,10 @@ export async function transferImage(store:Store,direction:'push'|'pull',image:st
       pullRegistry(store,image,endpoint,name,{token,expected});
   }
   if(options.public||options.denyTerms)throw new Error('--public and --deny-terms apply to HTTP registry pushes');
-  if(endpoint.startsWith('ssh://'))return push?syncSSH(store,endpoint,image,{ref,expected}):pullSSH(store,endpoint,image,{ref,expected});
+  if(endpoint.startsWith('ssh://')){
+    const transfer=push?syncSSH:pullSSH;
+    return transfer(store,endpoint,image,{ref,expected},options.installRemote);
+  }
   if(expected!==undefined&&ref===undefined)throw new Error('--expected requires --ref');
   if(!/[\\/]/.test(endpoint)&&endpoint!=='.'&&endpoint!=='..')
     throw new Error('Unknown transfer target. Use a remote or an explicit local path such as ./store.');

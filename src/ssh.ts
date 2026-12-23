@@ -1,5 +1,6 @@
 import {harnessCatalog,harnessHome,requireReceiver} from './harnesses/catalog.ts';
 import {progress} from './progress.ts';
+import {remoteTransport,missingRemote,type RemoteInstall} from './ssh-remote.ts';
 import {capsuleHome,resumeCommand,shellWord,storePath} from './cli-paths.ts';
 import {desktopRestore} from './desktop-restore.ts';
 import {executable,hostLocation} from './host-locations.ts';
@@ -15,7 +16,7 @@ import {homedir} from 'node:os';
 import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
 import type {Readable, Writable} from 'node:stream';
 import {countField, FrameReader, hashField, readObject, type WriteBytes, writeFrame, writeObject} from './binary-frames.ts';
-import {assertDistributionRef, hasVerified, hasVerifiedGraph, incomingStore, publishIncoming, verifiedGraph} from './distribution.ts';
+import {assertDistributionRef, hasVerified, hasVerifiedGraph, incomingStore, publishIncoming, verifiedGraph, type VerifiedGraph} from './distribution.ts';
 import {load, type LoadOptions} from './image.ts';
 import {Store} from './store.ts';
 import type {Harness} from './types.ts';
@@ -248,14 +249,13 @@ function hashList(value: unknown, limit: number) {
   return value.map(hashField);
 }
 
-async function sendGraph(source: Store, imageOrRef: string, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
-  return withStoreActivity(source.root,()=> sendGraphActive(source,imageOrRef,reader,write));
+function outgoingGraph(source:Store,imageOrRef:string){
+  progress('verify');
+  return verifiedGraph(source,source.resolve(imageOrRef));
 }
 
-async function sendGraphActive(source: Store, imageOrRef: string, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
-  progress('verify');
-  const image = source.resolve(imageOrRef);
-  const graph = verifiedGraph(source,image);
+async function sendGraphActive(source: Store, graph: VerifiedGraph, reader: FrameReader, write: WriteBytes): Promise<TransferResult> {
+  const image = graph.root;
   progress('send',0,0);
   await writeFrame(write, {op:'image', image, count:graph.size, delta:1, protocol:PROTOCOL});
   let transferredObjects = 0, transferredBytes = 0;
@@ -407,7 +407,8 @@ export async function serveSSHStdio(input: Readable = process.stdin, output: Wri
     }else if (hello.direction === 'push') {
       await receiveGraph(store, validateOptions(hello.options), reader, write);
     } else if (hello.direction === 'pull' && typeof hello.selector === 'string') {
-      await sendGraph(store, hello.selector, reader, write);
+      const selector=hello.selector;
+      await withStoreActivity(store.root,()=>sendGraphActive(store,outgoingGraph(store,selector),reader,write));
     } else throw new Error('Invalid SSH operation');
   } catch (error) {
     try { await writeFrame(write, {op:'error', message:String(error instanceof Error ? error.message : error).slice(0,4096)}); }
@@ -417,20 +418,20 @@ export async function serveSSHStdio(input: Readable = process.stdin, output: Wri
 }
 
 type HandoffSelector=string|((existing:boolean)=>string|Promise<string>);
-type SSHRequest={direction:'push'|'pull';selector:string}|{direction:'handoff';selector:HandoffSelector};
+type SSHRequest={direction:'push';selector:VerifiedGraph}|{direction:'pull';selector:string}|{direction:'handoff';selector:HandoffSelector};
 
-async function transferSSH(request:SSHRequest, store: Store, uri: string, options: SSHOptions) {
+class MissingRemote extends Error {}
+
+async function transferSSH(request:SSHRequest, store: Store, uri: string, options: SSHOptions, install=false) {
   progress('connect');
   const {direction,selector}=request;
   const endpoint = parseEndpoint(uri);
   options=validateOptions(options,direction==='handoff');
   const override = process.env.CAPSULE_SSH_REMOTE_BIN ?? process.env.AGENT_GO_SSH_REMOTE_BIN;
-  // OpenSSH sends its remote command through the login shell. Only the trusted
-  // binary name appears here. No store, ref, or output path is interpolated.
   if (override) pathField(override);
   const remoteCommand = override
     ? "exec '" + override.replaceAll("'", "'\\''") + "' transport-stdio"
-    : 'if command -v capsule >/dev/null 2>&1; then exec capsule transport-stdio; else exec agent-go transport-stdio; fi';
+    : remoteTransport(install);
   const args = ['-T', ...(endpoint.port ? ['-p', endpoint.port] : []), ...(endpoint.user ? ['-l', endpoint.user] : []),
     '--', endpoint.host, remoteCommand];
   const child = spawn('ssh', args, {stdio:['pipe','pipe','pipe']});
@@ -461,11 +462,11 @@ async function transferSSH(request:SSHRequest, store: Store, uri: string, option
       if(typeof existing!=='boolean')throw new Error('Invalid SSH destination receipt');
       result=await withStoreActivity(store.root,async()=>{
         const image=typeof selector==='string'?selector:await selector(existing);
-        return sendGraphActive(store,image,reader,write);
+        return sendGraphActive(store,outgoingGraph(store,image),reader,write);
       });
     }else if(direction==='push'){
       await writeFrame(write,{...hello,options});
-      result=await sendGraph(store,selector,reader,write);
+      result=await sendGraphActive(store,selector,reader,write);
     }else{
       await writeFrame(write,{...hello,selector});
       result=await receiveGraph(store,options,reader,write);
@@ -484,8 +485,15 @@ async function transferSSH(request:SSHRequest, store: Store, uri: string, option
   } catch (error) {
     child.stdin.destroy();
     child.stdout.destroy();
-    child.kill();
-    await closed;
+    // OpenSSH can close stdout before forwarding stderr and the exit status.
+    // Give a failed launch time to finish, but still bound cleanup on a stuck peer.
+    const launching=!override && !reader.receivedBytes;
+    const stop=launching?setTimeout(()=>child.kill(),1000):undefined;
+    if(!launching)child.kill();
+    const code=await closed;
+    clearTimeout(stop);
+    if(launching && code===127 && diagnostic.split(/\r?\n/).includes(missingRemote))
+      throw new MissingRemote('Capsule was not found on the SSH host. Install agent-capsule or set CAPSULE_SSH_REMOTE_BIN.');
     throw new Error([error instanceof Error ? error.message : String(error), diagnostic.trim()].filter(Boolean).join(': '),{cause:error});
   }
 }
@@ -496,12 +504,31 @@ export function handoffSSH(source:Store,host:string,selector:HandoffSelector,opt
   return transferSSH({direction:'handoff',selector},source,uri,{...options,native:true});
 }
 
-export function syncSSH(source: Store, uri: string, imageOrRef: string, options: SSHOptions = {}) {
-  return transferSSH({direction:'push',selector:imageOrRef},source,uri,options);
+async function withRemoteInstall(direction:'push'|'pull',installRemote:RemoteInstall|undefined,
+  run:(install:boolean)=>ReturnType<typeof transferSSH>){
+  try{return await run(installRemote===true);}
+  catch(error){
+    if(!(error instanceof MissingRemote))throw error;
+    if(typeof installRemote!=='function')throw new Error(error.message+' For cap '+direction+', add --install-remote to allow installation (including private Node.js and npm if needed), login PATH setup and cap setup.');
+    await installRemote();
+    return run(true);
+  }
 }
 
-export function pullSSH(target: Store, uri: string, imageOrRef: string, options: SSHOptions = {}) {
-  return transferSSH({direction:'pull',selector:imageOrRef},target,uri,options);
+export function syncSSH(source: Store, uri: string, imageOrRef: string, options: SSHOptions = {}, installRemote?:RemoteInstall) {
+  // Validate the source before any install. Pin the image across confirmation,
+  // but release the store guard while waiting for the user's answer.
+  let selector=imageOrRef;
+  return withRemoteInstall('push',installRemote,install=>withStoreActivity(source.root,()=>{
+    const graph=outgoingGraph(source,selector);
+    selector=graph.root;
+    return transferSSH({direction:'push',selector:graph},source,uri,options,install);
+  }));
+}
+
+export function pullSSH(target: Store, uri: string, imageOrRef: string, options: SSHOptions = {}, installRemote?:RemoteInstall) {
+  return withRemoteInstall('pull',installRemote,install=>
+    transferSSH({direction:'pull',selector:imageOrRef},target,uri,options,install));
 }
 
 /** Native /cap commands have access to the source roster only; the remote host owns its roster. */
