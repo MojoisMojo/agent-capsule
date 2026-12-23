@@ -36,7 +36,7 @@ The angle-bracket values above denote fields to substitute. Object bodies can co
 | `resources`, `resourceRoot`, `git`, `artifacts`, `policy` | Optional edges to resource, Git and artifact trees, or a policy manifest. `resourceRoot` is the original path used to rebind resources. The working tree and Git administrative state have separate roots. |
 | `parent`, `branch`, `leafId` | Optional lineage. `parent` references another *image*. Branch identity and a host's selected history leaf are inline values. |
 | `platform`, `nativeExtensions`, `externalServices` | Optional source OS/architecture, observed compatible native features and declared service dependencies. Reauthorization and live service state belong to the receiver. |
-| `workflow` | Optional distillation provenance with source, original turn count, selected turns and folded tool-result count. This information describes selection; it does not pull discarded private history into the closure. |
+| `workflow` | Optional sharing provenance with source, original turn count, selected turns and folded tool-result count. This information describes selection; it does not pull discarded private history into the closure. |
 | `redactions`, `notes` | Redaction count, excluded paths, optional skipped external symlinks, and capture notes. Restore-time changes are written separately in `recovery.json`. |
 
 The store uses SHA-256 of the exact stored bytes. Its writer canonicalizes structural JSON by sorting object keys while retaining array order. The capture path serializes **view** objects with ordinary `JSON.stringify` to preserve observable property order in prompts and tool schemas. A reader verifies the stored bytes before parsing. Reformatting JSON and hashing the result can change an object ID. [Manifest types](../src/types.ts) · [Capture and restore](../src/image.ts) · [Store encoding](../src/store.ts)
@@ -55,7 +55,7 @@ A full bundle contains each distinct object reachable from the root, including r
 
 The importer checks the signature, frame counts, payload SHA-256 values and inventory. It stages immutable data, checks the reconstructed graph (including native admission for the declared harness), then optionally publishes a ref with a compare-and-swap check. A correctly hashed but malformed tree, a missing reachable object, or an unexpected extra object invalidates the transfer. Staged data may remain available for retry. An unsuccessful import cannot advance the named ref to an incomplete graph. Bundle creation stages a sibling temporary file and refuses to overwrite an existing output. [Graph validation](../src/distribution.ts) · [Registry and SSH transport](REGISTRY-PROTOCOL-V1.md)
 
-Object hashes let a recipient verify byte integrity. They establish neither publisher identity nor permission to share a conversation. A full image may include private source, history and reachable ancestors. For sharing, select the intended workspace and turns, distill, and audit the resulting reachable graph. [Workflow sharing](WORKFLOW-SHARING.md)
+Object hashes let a recipient verify byte integrity. They establish neither publisher identity nor permission to share a conversation. A full image may include private source, history and reachable ancestors. For sharing, derive an image with `cap save --from ... --share` selecting the intended turns and content, and run `cap audit` on the resulting reachable graph. [Workflow sharing](WORKFLOW-SHARING.md)
 
 ## 5. Conformance checks
 

@@ -20,5 +20,5 @@
 - [ ] Branch is based on `upstream/dev` and targets `dev`.
 - [ ] Rebuilt `lib/` locally where applicable (`bun run build` or `CAPSULE_DEV_SETUP_SKIP_DEPS=1 bun run build`).
 - [ ] `bun run check` passes with zero findings from `bun scripts/check-public-paths.ts`.
-- [ ] Relevant sandboxed tests pass using strictly synthetic data; diff and any `.capsule` fixtures contain no absolute paths, credentials, or real sessions (and pass `cap audit-share`).
+- [ ] Relevant sandboxed tests pass using strictly synthetic data; diff and any `.capsule` fixtures contain no absolute paths, credentials, or real sessions (and pass `cap audit`).
 - [ ] Affected docs (`README.md`, `README.zh-CN.md`, `INSTALL.md`, session-format specs) are updated where applicable.

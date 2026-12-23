@@ -35,8 +35,8 @@ Session workers communicate with the CLI over a bounded `1 MiB` stdout descripto
 Workspace rules in `.capsuleignore` and `.capsule-policy.json` (`keep`, `rebuild`, `reference`, `omit`) record rule provenance and logical/physical byte counts per entry; see [workspace policy](WORKSPACE-POLICY.md).
 
 ```sh
-cap plan --workspace /path/to/project
-cap plan --workspace /path/to/project --estimate-cas --store /path/to/images
+cap plan --dir /path/to/project
+cap plan --dir /path/to/project --estimate-cas --store /path/to/images
 cap rebuild --recovery /path/to/restored/recovery.json --sandbox
 cap store fsck --store /path/to/images
 cap store unlock saved-name --store /path/to/images

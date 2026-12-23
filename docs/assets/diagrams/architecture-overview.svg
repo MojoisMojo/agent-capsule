@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="580" viewBox="0 0 1120 580" role="img" aria-labelledby="title desc">
   <title id="title">Capsule Architecture: Capture, SHA-256 CAS Graph, and 4-Harness Compiler</title>
-  <desc id="desc">Capsule seals a running session via cap pack into four content-addressed logical planes (L0 System and Skills, L1 Git-aware Workspace with Gear CDC, L2 Memory and Policy, L3 Dual Native/Prompt-View Session Plane), then restores native logs on the same harness or AST-rewrites tool calls and signed thinking across Claude Code, Codex CLI, DeepSeek Harness, and Pi with 0 LLM tokens.</desc>
+  <desc id="desc">Capsule seals a running session via cap save into four content-addressed logical planes (L0 System and Skills, L1 Git-aware Workspace with Gear CDC, L2 Memory and Policy, L3 Dual Native/Prompt-View Session Plane), then restores native logs on the same harness or AST-rewrites tool calls and signed thinking across Claude Code, Codex CLI, DeepSeek Harness, and Pi with 0 LLM tokens.</desc>
   <style>
     :root {
       --bg: #0B0F17;
@@ -78,12 +78,12 @@
   <rect x="28" y="248" width="248" height="196" rx="10" class="box"/>
   <rect x="28" y="264" width="4" height="164" rx="2" fill="var(--brand)"/>
   <text x="46" y="278" class="tiny mono" fill="var(--brand)">LIVE CHECKPOINT</text>
-  <text x="46" y="306" class="mono name" fill="var(--brand)">cap pack / /cap pack</text>
+  <text x="46" y="306" class="mono name" fill="var(--brand)">cap save / /cap save</text>
   <text x="46" y="330" class="sub">Live state (= docker commit)</text>
   <text x="46" y="352" class="sub">Turns, tools, skills &amp; dirty Git</text>
   <path d="M46 372H256" class="rule"/>
   <text x="46" y="396" class="mono tiny">cap push ≈ git push (CAS delta)</text>
-  <text x="46" y="418" class="mono tiny">cap pack -o work.capsule</text>
+  <text x="46" y="418" class="mono tiny">cap save -o work.capsule</text>
 
   <!-- Arrow Left -> Center -->
   <path d="M276 346H314" class="flow" marker-end="url(#arch-arrow)"/>
@@ -141,7 +141,7 @@
   <!-- Bottom Target Dock Strip -->
   <rect x="28" y="468" width="1064" height="84" rx="10" class="box"/>
   <text x="48" y="504" class="mono name" fill="var(--brand)">0 MODEL TOKENS</text>
-  <text x="48" y="528" class="tiny">During pack, sync &amp; open</text>
+  <text x="48" y="528" class="tiny">During save, sync &amp; load</text>
   <path d="M268 484V536M474 484V536M680 484V536M886 484V536" class="rule"/>
   <text x="371" y="516" text-anchor="middle" class="subhead">Claude Code</text>
   <text x="577" y="516" text-anchor="middle" class="subhead">Codex CLI</text>

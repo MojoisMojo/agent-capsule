@@ -108,4 +108,4 @@ cap store gc --store DIR --dry-run --prune-incoming
 
 Drop `--dry-run` to prune unreachable objects and stale incoming directories under an OS store lock. Named refs retain their full ancestor and object closures, active uploads hold a renewable `1`-hour lease on staged objects, and download inventories pin roots for `10` minutes between requests.
 
-Passing `--public` on `push`, `distill`, or `bundle create` runs the share audit across the entire reachable image *before* opening a network socket or writing an output file. Lastly, writers can append `?confirm=<root>` to `GET /refs/{name}` to verify in a single round trip (`verified: true`, `confirmedCount`) that a remote ref already points to a sealed copy of `<root>`.
+Before pushing or exporting a public image, derive a shareable image with `cap save --share` and run `cap audit <name|file>` to inspect its reachable contents. Lastly, writers can append `?confirm=<root>` to `GET /refs/{name}` to verify in a single round trip (`verified: true`, `confirmedCount`) that a remote ref already points to a sealed copy of `<root>`.

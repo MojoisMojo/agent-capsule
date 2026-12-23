@@ -118,6 +118,8 @@ Check that the JSON output shows:
 - `integrations.piExtension: true` (when the Pi extension is enabled)
 - `integrations.antigravitySkill: true` (when Antigravity was configured)
 
+Runtime command logs rotate under `~/.capsule/logs/` (home paths are folded to `~`, and recognized secrets and chat bodies are filtered). When filing a bug report, run `cap doctor --report` (alias `--log`, optionally `-n <count>`) to print environment diagnostics alongside recent log entries.
+
 ## 5. First-Run Handshake (Report Back)
 
 Give the user a concise 4-point summary so they know exactly how to start:

@@ -115,7 +115,7 @@ npm install -g agent-capsule && cap setup && cap doctor
 
 <p align="center"><img src="docs/assets/readme/zh/usage-dsh-grab.webp" width="920" alt="DSH 显示最近的 Codex 论文会话及项目目录，输入框中已填入 /cap load 1"></p>
 
-**把磨合好的工作流打包发给队友。** 等当前这一轮回复跑完，输入 `/cap save --share -t my-reviewer -o "~/Desktop/my-reviewer.capsule"`。如需检查有没有漏掉密钥等敏感信息，可输入 `/cap audit "~/Desktop/my-reviewer.capsule"`。发出去之前，建议自己再扫一眼留下的对话内容，确认没有不想公开的细节。如果是给自己做连带完整代码的跨机备份，用下面的 CLI 命令 `cap save -w all` 即可。
+**把磨合好的工作流打包发给队友。** 等当前这一轮回复跑完，输入 `/cap save --share -t my-reviewer -o "~/Desktop/my-reviewer.capsule"`。默认分享会保留有回复的对话，在副本里遮盖个人主目录、Git 远端地址和长十六进制标识，再自动审计。终端会把剩余风险和重名选项放在一起，最多确认一次。聊天命令在回执中提示风险。输入 `/cap audit "~/Desktop/my-reviewer.capsule"` 可看详情。发出去之前，建议自己再扫一眼留下的对话内容，确认没有不想公开的细节。如果是给自己做连带完整代码的跨机备份，用下面的 CLI 命令 `cap save -w all` 即可。
 
 **把队友发来的胶囊挂进自己的项目。** 先在 DSH 里打开**你自己的项目目录**，在聊天框输入 `/cap load ~/Downloads/team-agent.capsule`。里面的历史对话会变成该项目下的一条新会话，附带的模板和 Skill 也会就地挂好。万一碰到本地已有同名文件，导入会立刻停下，方便你先核对差异，绝不会悄悄覆盖你的文件。
 
@@ -180,7 +180,7 @@ Codex、Claude Code、DeepSeek Harness、Pi 和 Antigravity 的 `cap sessions` �
 
 运行 `cap save -i` 可以搜索会话、按空格多选、调整工作区文件范围，并在确认前查看预估体积和脱敏摘要。按 Ctrl+C 可取消。设置 `NO_COLOR=1` 会关闭颜色，保留交互提示。脚本调用时加 `--json` 获取完整回执。
 
-`cap save` 省略名称时会自动命名并打印保存路径。在 Git 项目根目录默认使用 `-w git`，其他目录默认使用 `-w used`，包含项目说明、技能和工具调用引用的文件。Git 模式只保存增量，包括本地提交、暂存和未暂存改动、过滤后的未跟踪文件。将干净的克隆切到保存时的分支和基准提交后，运行 `cap load review pi -d ./review-clone` 即可恢复。恢复到新目录时，Capsule 会尝试从已移除凭据的源仓库地址获取基准提交。若无法获取，请先克隆仓库或执行 `git fetch`。需要独立离线备份时请用 `-w all`。详见[工作区选择与 Git 隐私](docs/WORKSPACE-POLICY.md#choosing-what-to-save)。
+`cap save` 省略名称时会自动命名并打印保存路径。在 Git 项目根目录默认使用 `-w git`，其他目录默认使用 `-w used`，包含工具调用引用的文件（项目说明和技能由 `-s` 独立控制，默认为 `local`）。Git 模式只保存增量，包括本地提交、暂存和未暂存改动、过滤后的未跟踪文件。将干净的克隆切到保存时的分支和基准提交后，运行 `cap load review pi -d ./review-clone` 即可恢复。恢复到新目录时，Capsule 会尝试从已移除凭据的源仓库地址获取基准提交。若无法获取，请先克隆仓库或执行 `git fetch`。需要独立离线备份时请用 `-w all`。详见[工作区选择与 Git 隐私](docs/WORKSPACE-POLICY.md#choosing-what-to-save)。
 
 | 想做什么 | 命令 |
 | --- | --- |
@@ -250,16 +250,16 @@ npm pack --ignore-scripts
 | `benchmark/` | Context-Bench 评测题、迁移场景与能力矩阵实测证据 |
 | `docs/` | 底层协议规范、实测报告与 README 插画资源 |
 | `examples/` | 免账号离线快速体验脚本与工作流示例 |
-| `integrations/` | DSH 与 Pi 的原生聊天插件入口 |
+| `integrations/` | DSH 与 Pi 的原生聊天插件入口，以及 Claude Code 与 Antigravity 插件包 |
 | `lib/` | 构建生成的 CLI、Worker、上下文投影与插件产物（Git 忽略；包含在 npm 包中） |
 | `scripts/` | 构建、沙箱测试、隐私检查与发版脚本 |
-| `skills/` | Codex 与 Claude Code 使用的会话内 Capsule Skill |
+| `skills/` | Codex、Claude Code 与 Antigravity 使用的会话内 Capsule Skill |
 | `src/` | 内容寻址存储、会话发现、跨端工具方言转换、分享与恢复核心引擎 |
 | `test/` | 核心引擎、CLI、原生插件与文档契约回归测试 |
 
 ## 参与贡献
 
-欢迎提 Issue、适配新的客户端、修 Bug 或顺手改进文档。反馈问题时请附上你的操作系统、对应客户端版本和复现步骤；可以先跑一下 `cap doctor` 自查环境，贴出诊断日志前记得删掉个人目录路径和私密对话内容。
+欢迎提 Issue、适配新的客户端、修 Bug 或顺手改进文档。反馈问题时请附上你的操作系统、对应客户端版本和复现步骤；可以先跑一下 `cap doctor --report` 输出环境诊断与最近日志（路径会折叠为 `~` 并过滤已识别密钥与对话正文，贴出前仍建议自查）。
 
 提交 Pull Request 前，请确保通过 `bun run check` 类型检查以及改动涉及的沙箱测试。如果随 PR 提交示例工作流，请使用合成数据或确认可公开的对话记录，并提前跑通 `audit` 检查。
 

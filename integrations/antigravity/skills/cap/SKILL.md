@@ -35,11 +35,12 @@ Run the matching `~/.capsule/bin/cap` command directly in the current project wi
 | List, rename, or remove local images | `~/.capsule/bin/cap image ls --json`, `~/.capsule/bin/cap image rename <old> <new> --json`, `~/.capsule/bin/cap rm <name> --json` (or `cap image rm <name>`) |
 | Manage remotes & sync across machines | `~/.capsule/bin/cap remote add <alias> ssh://<host> --json`, `~/.capsule/bin/cap remote ls --json`, `~/.capsule/bin/cap push <name> <target> --json`, `~/.capsule/bin/cap pull <name> <target> --json` |
 | Move current chat to DSH / Codex / Pi / Claude | `~/.capsule/bin/cap move --harness antigravity --allow-active-caller-turn --to <dsh\|codex\|pi\|claude> --json` |
-| List or filter sessions | `~/.capsule/bin/cap sessions --harness antigravity --json` (add `--grep <text>`, `-n 30`, or `-a` for all projects) |
+| List or filter sessions | `~/.capsule/bin/cap sessions --harness antigravity --json` (add `--grep <text>`, `-n 30`, `--dir "<OLD_PROJECT>"` for a deleted project, or `-a` for all projects) |
 | Move or export an earlier session | `~/.capsule/bin/cap move <SESSION_ID> --harness antigravity --to <id> --json` |
 | Inspect a `.capsule` archive | `~/.capsule/bin/cap inspect "<file.capsule>" --json` |
 | Attach rules & skills from a `.capsule` | `~/.capsule/bin/cap load "<file.capsule>" --to antigravity --attach . --on-conflict fail --json` |
 | Save & share selected turns | `~/.capsule/bin/cap save --share --from <IMAGE_ID> --turns 1,3-4 -o "$HOME/Desktop/<name>.capsule" --json` |
+| Print diagnostics & recent logs for a bug report | `~/.capsule/bin/cap doctor --report --json` |
 | Check for a Capsule update | `~/.capsule/bin/cap update --check --json` |
 
 ## Recipes
@@ -79,6 +80,8 @@ Restore a multi-session collection with `cap load <name|file.capsule> <harness>`
 ~/.capsule/bin/cap pull <name> <target> --json
 ```
 
+`cap push` can send the first image to an empty SSH host. `cap pull` requires an image saved on that host. If Capsule is missing, retry with `--install-remote` only with the user's permission. Explain that this installs the matching CLI version, adds `cap` and `capsule` to the user's login `PATH` and runs `cap setup --json`. If Node.js 22+ or npm is unavailable, the installer downloads a private copy of both for Capsule. The host needs access to the npm registry and, for that download, nodejs.org.
+
 ### Move the current chat to another app
 
 ```sh
@@ -89,7 +92,7 @@ Use `--to codex`, `--to pi`, or `--to claude` when requested. Report the receivi
 
 ### Move or export an earlier session
 
-List Antigravity sessions in this project:
+List Antigravity sessions in this project (pass `--dir "<OLD_PROJECT>"` or `-a` to find deleted projects; rows marked `project missing` save history only, and `last completed turn`, `unanswered question`, or `Q&A only` rows can also be saved by number):
 
 ```sh
 ~/.capsule/bin/cap sessions --harness antigravity --json
@@ -123,7 +126,7 @@ Attach a trusted `.capsule` to the current project:
 
 Use the archive path supplied by the user. Antigravity `--attach .` installs captured skills and rules into the workspace and stages a short conversation excerpt as a workspace rule (`contextRule` in JSON); it does not create a native Antigravity session. Tell the user to open a new chat in the project to load it. If a rule or skill conflicts, report the file and ask the user before retrying with `--on-conflict backup`.
 
-### Distill and share selected turns
+### Save and share selected turns
 
 First capture the conversation into the local library using the active-caller `save` recipe (without `-o`) and read its `image` ID. Then save the selected turns with the sharing preset.
 
@@ -131,7 +134,7 @@ First capture the conversation into the local library using the active-caller `s
 ~/.capsule/bin/cap save --share --from IMAGE_ID --turns 1,3-4 -o "$HOME/Desktop/my-workflow.capsule" --json
 ```
 
-Use `-w none -I <path>` to add specific templates. Run `~/.capsule/bin/cap audit <name|file> --deny-terms <file> --json` for an optional check against private terms. Return the local archive path; ask before sharing a private archive.
+Without `--turns`, default `--share` keeps answered exchanges, masks personal home names, Git remotes, and long hex IDs in the copied chat, and audits the final contents. If `shareReview` in the JSON receipt reports warnings or omitted turns, tell the user and run `~/.capsule/bin/cap audit <name|file> --deny-terms <file> --json` for details. Use `-w none -I <path>` to add specific templates. Logs rotate under `~/.capsule/logs/`; use `cap doctor --report` when diagnosing failures. Return the local archive path; ask before sharing a private archive.
 
 ### Update Agent Capsule
 

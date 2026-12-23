@@ -101,7 +101,7 @@
   <!-- ==================== CENTER BRIDGE ==================== -->
   <path d="M524 244H592" stroke="var(--edge-teal)" stroke-width="2.2" fill="none" marker-end="url(#arrow-evolve)"/>
   <rect x="530" y="206" width="60" height="26" rx="13" fill="var(--brand-soft)" stroke="var(--edge-teal)"/>
-  <text x="560" y="223" text-anchor="middle" class="mono eyebrow" fill="var(--brand)" style="font-size:11px;letter-spacing:0">cap pack</text>
+  <text x="560" y="223" text-anchor="middle" class="mono eyebrow" fill="var(--brand)" style="font-size:11px;letter-spacing:0">cap save</text>
 
   <!-- ==================== RIGHT CARD: WORKFLOW.capsule ==================== -->
   <rect x="598" y="78" width="494" height="332" rx="12" fill="var(--panel-right)" stroke="var(--edge-teal)" stroke-width="2"/>
@@ -135,5 +135,5 @@
   <rect x="632" y="357" width="24" height="24" rx="6" fill="var(--brand-soft)"/>
   <text x="644" y="374" text-anchor="middle" class="mono row-title" fill="var(--brand)">✓</text>
   <text x="668" y="365" class="row-title">0 LLM Tokens to Open or Fork</text>
-  <text x="668" y="384" class="row-desc">Deterministic SHA-256 Merkle archive audited by cap audit-share</text>
+  <text x="668" y="384" class="row-desc">Deterministic SHA-256 Merkle archive audited by cap audit</text>
 </svg>

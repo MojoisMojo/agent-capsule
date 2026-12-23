@@ -12,11 +12,12 @@ On macOS, Capsule ships a compact universal helper binary (`sh scripts/build-wor
 
 | Mode | Contents |
 | --- | --- |
-| `none` | An empty workspace tree without Git history. Available project skills may travel separately as resources. |
-| `skills` or `skeleton` | Project instructions and skills, including `AGENTS.md`, `CLAUDE.md`, `skills/` and harness skill directories. |
-| `used` | Everything in `skills` plus existing workspace files identified in the selected sessions’ tool calls. |
+| `none` | An empty workspace tree without Git history (explicit `-I` paths are still included). |
+| `used` | Existing workspace files identified in the selected sessions’ tool calls. |
 | `git` | A delta from a required base commit. Includes local commits, staged and unstaged patches, eligible untracked files and explicit file selections. |
-| `full` | Filtered project files and the full Git metadata snapshot when present. Reserve this mode for private backups. |
+| `all` | Filtered project files and the full Git metadata snapshot when present. Reserve this mode for private backups. |
+
+Project instructions and skills are selected independently with `-s none|local|auto` (default `local`), conversation detail with `-c text|calls|full` (default `full`), and path handling with `-p keep|remap|mask` (default `keep`). The `--share` preset combines `-c text -w none -s auto -p remap`.
 
 Repeat `-I <path>` or `-X <path>` to include or exclude project-relative files and directories. Exclusions take precedence. Protected paths and project policy still apply. File discovery in `used` recognizes explicit tool arguments, patch headers and simple command arguments. Use `-I` for paths computed by scripts or shell expansions.
 
@@ -24,11 +25,11 @@ Repeat `-I <path>` or `-X <path>` to include or exclude project-relative files a
 
 Capsule records the branch or detached HEAD, object format, HEAD commit and a base commit. It looks for the tracking branch, then the matching branch on `origin`, then the default branch on `origin`. The merge base with that reference becomes the prerequisite. Without a usable reference, the receiver needs the exact saved HEAD. An unborn branch has no base and can be restored from its patches and files alone.
 
-The archive carries only commits after the base in `local.bundle`. If HEAD equals the base there is no bundle. Capsule stores `staged.patch` and `unstaged.patch` separately. The workspace tree contains filtered untracked files and paths requested with `-I`. For example, `cap save -t review -w git -I README.md -X drafts` explicitly carries the README even if it is tracked. `cap plan -w git` reports the workspace files only. Its byte count excludes the Git objects and patches.
+The archive carries only commits after the base in `local.bundle`. If HEAD equals the base there is no bundle. Capsule stores `staged.patch` and `unstaged.patch` separately. The workspace tree contains filtered untracked files and paths requested with `-I`. For example, `cap save -t review -w git -I README.md -X drafts` explicitly carries the README even if it is tracked. With `-X`, `-s none`, or path rewriting, Git mode saves patches against `HEAD` and omits `local.bundle`; restore needs that exact `HEAD`. `cap plan -w git` reports the workspace files only. Its byte count excludes the Git objects and patches.
 
 Use `cap load review pi -d ./review-clone` to apply the delta to a clean clone on the saved branch at the base or saved HEAD. Capsule checks the destination before writing, reconstructs the index and working tree separately, and leaves untracked files unstaged. A dirty checkout, a branch or commit mismatch, or a collision with an ignored local file stops the restore. With multiple sessions, the delta is applied once.
 
-For a new directory, Capsule tries to fetch the missing base commit from the recorded origin URLs. Only load archives from sources you trust. A private repository may require a separate authenticated clone. If the base is unavailable, clone or fetch the repository first and check out the base on the saved branch. For a self-contained offline backup, save with `-w full`.
+For a new directory, Capsule tries to fetch the missing base commit from the recorded origin URLs. Only load archives from sources you trust. A private repository may require a separate authenticated clone. If the base is unavailable, clone or fetch the repository first and check out the base on the saved branch. For a self-contained offline backup, save with `-w all`.
 
 Git mode strips credentials, query strings and fragments from network origin URLs and omits local remote paths, personal Git configuration, signing settings, hooks and reflogs. **Repository names, commit authors, messages and committed file contents can still be private.** Path exclusions affect workspace files and patches. They cannot rewrite local commits. Review the retained conversation and Git changes before sharing.
 
@@ -38,7 +39,7 @@ Out of the box, `save` skips untracked local environments and build outputs at a
 
 `.venv`, `venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.next`, `.nuxt`, `dist`, `build`, `target`
 
-In `full` mode, tracked files in these directories are still captured along with their parent folders. Pass `--include-ephemeral` if you explicitly want untracked build or environment folders included (`.capsuleignore`, credential redaction, and `.capsule-policy.json` rules still apply). `.git` is always omitted from the workspace file tree because full repository captures snapshot Git state in a dedicated plane.
+In `all` mode, tracked files in these directories are still captured along with their parent folders. Pass `--include-ephemeral` if you explicitly want untracked build or environment folders included (`.capsuleignore`, credential redaction, and `.capsule-policy.json` rules still apply). `.git` is always omitted from the workspace file tree because full repository captures snapshot Git state in a dedicated plane.
 
 Symbolic links pointing outside the workspace root—including chains that escape through an intermediate link—are skipped by default and listed under `report.skippedExternalSymlinks` as well as in the policy manifest. Pruned cache directories aren’t traversed just to inventory internal symlinks (their entries carry `allocationIncomplete`). Pass `--strict-symlinks` during capture to abort on the first escaping symlink; on restore, Capsule always rejects any archive containing an escaping link.
 

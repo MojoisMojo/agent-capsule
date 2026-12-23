@@ -47,7 +47,7 @@ See [labels.yml](.github/labels.yml) for the triage labels used across issues an
 - **Synthetic fixtures only**: Committed tests, fixtures, transcripts, and `.capsule` archives must use entirely synthetic sessions, workspaces, IDs, paths, and tool outputs. Never commit real user sessions, private project files, machine-specific absolute paths, or credentials.
 - **Public-path audit**: `bun run check` enforces `bun scripts/check-public-paths.ts` with zero findings. Always review your diff for leaked paths, tokens, or private content.
 - **Sandboxed execution**: Use the repository's isolated test runners and temp profiles. See the [regression corpus guide](test/regression-corpus/README.md) for reproducing incidents and when native host checks apply.
-- **Archive audit**: Run `cap audit-share ./example.capsule` before sharing any synthetic capsule archive. See [SECURITY.md](SECURITY.md) for privacy boundaries.
+- **Archive audit**: Run `cap audit ./example.capsule` before sharing any synthetic capsule archive. See [SECURITY.md](SECURITY.md) for privacy boundaries.
 
 ## Adding or adapting a harness
 

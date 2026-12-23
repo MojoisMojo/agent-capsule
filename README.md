@@ -115,7 +115,7 @@ Run `cap update` to upgrade the global CLI and sync enabled plugins and Skills i
 
 <p align="center"><img src="docs/assets/readme/en/usage-dsh-grab.webp" width="920" alt="DSH lists the recent Codex paper review and its project path, with /cap load 1 ready in the composer"></p>
 
-**Export a workflow for a teammate.** Wait for the current turn to finish, then run `/cap save --share -t my-reviewer -o "~/Desktop/my-reviewer.capsule"`. To check for leaked secrets, run `/cap audit "~/Desktop/my-reviewer.capsule"`. Skim the kept turns before sending the file to make sure no private context stayed in the chat. For a private backup of the filtered project, use `cap save -w all` from the CLI below.
+**Export a workflow for a teammate.** Wait for the current turn to finish, then run `/cap save --share -t my-reviewer -o "~/Desktop/my-reviewer.capsule"`. By default, sharing keeps answered exchanges, masks home directory names, Git remotes and long hex IDs in the copy, then audits it. The CLI groups warnings and name conflicts into one decision. Chat commands show warnings in the receipt. Run `/cap audit "~/Desktop/my-reviewer.capsule"` for details. Skim the kept turns before sending the file to make sure no private context stayed in the chat. For a private backup of the filtered project, use `cap save -w all` from the CLI below.
 
 **Attach a teammate’s capsule to your own project.** Open **your own project folder** in DSH and run `/cap load ~/Downloads/team-agent.capsule` in the chat. The imported history shows up as a new session under your project, alongside any bundled skills or instruction files. If a file would collide with something already in your folder, Capsule stops immediately instead of overwriting your work.
 
@@ -131,7 +131,7 @@ Open Codex inside your project directory and mention `$cap`, `$capsule`, or Caps
 | --- | --- |
 | **“$cap move this conversation and workspace to DeepSeek Harness.”** | Capsule snapshots everything up through the last finished turn, leaving your handoff message out of the history. If DSH Desktop is running with the plugin enabled, click the new session under the same project in DSH’s sidebar; if the reply says **queued**, launch DSH with the plugin enabled and it will appear automatically. |
 | **“$capsule bring my latest Pi conversation for this project into Codex.”** | The Skill finds the latest finished session for this folder in Pi (or DeepSeek Harness, if you ask for DSH) and brings it in as a new Codex thread in the same project. |
-| **“Use Capsule to save this conversation to my Desktop.”** | Writes a full private snapshot—conversation plus project files—to `~/Desktop/my-work.capsule` by default. If you plan to send it to someone else, ask Capsule to distill the teaching turns and run a share audit first. |
+| **“Use Capsule to save this conversation to my Desktop.”** | Writes a full private snapshot—conversation plus project files—to `~/Desktop/my-work.capsule` by default. If you plan to send it to someone else, ask Capsule to save with `--share` (selecting the teaching turns) and review the audit warnings first. |
 | **“$cap attach ~/Desktop/team-agent.capsule to this project.”** | Attaches the capsule into your current folder and creates a fresh Codex conversation. If any bundled file conflicts with an existing local file, Capsule names the path and aborts without touching your files. |
 
 **Where to pick up in Codex.** In Codex Desktop, open the project and click the newly imported thread in the session list (reopen the project if the sidebar hasn’t refreshed yet). In the CLI, run `codex resume SESSION_ID` from the project folder using the ID printed in the reply. Your original Codex chat stays untouched.
@@ -180,7 +180,7 @@ Run `cap save -i` to search sessions, select several with Space, choose workspac
 
 In both `cap save` and `/cap save`, the optional positional argument selects sessions by list number, range or ID. Use `-t` or `--tag` to name the image (`--ref` also works). For example, `/cap save 1` saves the first listed session and `/cap save 1 -t picked -w all` includes the full filtered workspace. Without a tag, Capsule generates a name from the project and time, even when you specify an archive with `-o`.
 
-`cap save` prints the saved path. At a Git project root it defaults to `-w git`. Elsewhere it uses `-w used`, which includes project instructions, skills and files referenced by tool calls. Git mode saves a delta with local commits, staged and unstaged changes, and filtered untracked files. Restore into a clean clone on the saved branch at the base commit with `cap load review pi -d ./review-clone`. For a new directory Capsule tries to fetch the base from a saved origin URL with credentials removed. If the base is unavailable, clone or fetch first. Use `-w all` for a self-contained offline backup. See [workspace selection and Git privacy](docs/WORKSPACE-POLICY.md#choosing-what-to-save).
+`cap save` prints the saved path. At a Git project root it defaults to `-w git`. Elsewhere it uses `-w used`, which includes files referenced by tool calls (project instructions and skills are selected independently with `-s`, defaulting to `local`). Git mode saves a delta with local commits, staged and unstaged changes, and filtered untracked files. Restore into a clean clone on the saved branch at the base commit with `cap load review pi -d ./review-clone`. For a new directory Capsule tries to fetch the base from a saved origin URL with credentials removed. If the base is unavailable, clone or fetch first. Use `-w all` for a self-contained offline backup. See [workspace selection and Git privacy](docs/WORKSPACE-POLICY.md#choosing-what-to-save).
 
 | Goal | Command |
 | --- | --- |
@@ -250,16 +250,16 @@ To point your local CLI, DSH Desktop, Pi, and chat Skills directly at this git c
 | `benchmark/` | Context-Bench tasks, migration scenarios, and capability matrix receipts |
 | `docs/` | Protocol specs, validation reports, and README artwork |
 | `examples/` | Account-free offline quickstart and starter workflows |
-| `integrations/` | Native chat plugins for DeepSeek Harness and Pi |
+| `integrations/` | Native chat plugins for DeepSeek Harness and Pi, plus Claude Code and Antigravity plugin bundles |
 | `lib/` | Generated CLI, workers, context projectors, and plugin entry points (Git-ignored; included in npm packages) |
 | `scripts/` | Build, sandbox test, public-path audit, and release scripts |
-| `skills/` | In-chat Capsule Skill for Codex and Claude Code |
+| `skills/` | In-chat Capsule Skills for Codex, Claude Code, and Antigravity |
 | `src/` | Content-addressed store, session discovery, dialect translation, sharing, and recovery engine |
 | `test/` | Engine, CLI, native plugin, and documentation contract tests |
 
 ## Contributing
 
-Bug reports, new harness adapters, fixes, and doc improvements are all welcome. When opening an issue, include your OS, client version, and reproduction steps—`cap doctor` gives a quick environment summary (strip out personal paths and private chat text before pasting).
+Bug reports, new harness adapters, fixes, and doc improvements are all welcome. When opening an issue, include your OS, client version, and reproduction steps—`cap doctor --report` prints an environment summary and recent logs (home paths are folded to `~` and recognized secrets and chat text are filtered; review the output before pasting).
 
 Before sending a pull request, run `bun run check` and the sandboxed tests covering your change. Any example capsules or transcripts included in a PR must use synthetic or explicitly shareable conversations and pass `cap audit <file>`.
 
