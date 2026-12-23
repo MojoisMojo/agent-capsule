@@ -33,7 +33,7 @@ function setup(){
 
 test('explicit profile, XDG and macOS defaults separate same-ID instances, pin main and location',async()=>{
   const {home,root,project,pis,instance,server,env}=setup();
-  expect(piRoamHome({},home,'linux')).toBe(pis);
+  expect(piRoamHome({},home,'linux')).toBe(join(home,'.local','share','pi','pis'));
   expect(piRoamHome({XDG_DATA_HOME:root},home,'linux')).toBe(join(root,'pi','pis'));
   expect(piRoamHome({},home,'darwin')).toBe(join(home,'Library','Application Support','Pi','pis'));
   const second=fixture(project);
@@ -53,7 +53,7 @@ test('explicit profile, XDG and macOS defaults separate same-ID instances, pin m
 });
 
 test('Roam CLI captures a local main, exports and restores a text-only archive to every receiver',()=>{
-  const {project,root,run,invoke,store,worker,server,addSession}=setup();
+  const {project,root,pis,run,invoke,store,worker,server,addSession}=setup();
   const other=addSession('sibling');
   writeFileSync(join(project,'read.txt'),'selected file');
   writeFileSync(join(project,'unrelated.txt'),'excluded-local');
@@ -71,7 +71,7 @@ test('Roam CLI captures a local main, exports and restores a text-only archive t
   expect(run('export','draft','-o',join(root,'copy.capsule')).image).toBe(saved.image);
   expect(invoke('save','--harness','pi-roam','--session',worker.path,'-c','full').stderr).toContain('only -c text');
   worker.close();server.close();other.close();
-  renameSync(join(root,'home','.local'),join(root,'unmounted'));
+  renameSync(pis,join(root,'unmounted'));
   for(const host of restorableHarnesses){
     const restored=run('load',file,'--store',join(root,'store-'+host),'--to',host,'--isolated-state','--into',join(root,'receive-'+host));
     const native=host==='t3code'?'codex':host;

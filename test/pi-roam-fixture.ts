@@ -2,6 +2,7 @@ import {onTestFinished} from 'bun:test';
 import {mkdirSync,mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
+import {piRoamHome} from '../src/harnesses/catalog.ts';
 import {DatabaseSync} from '../src/sqlite.ts';
 import definitions from './fixtures/pi-roam-schema.json';
 
@@ -56,7 +57,7 @@ export function fixture(workspace?:string){
     try{for(const close of cleanup)close();}
     finally{rmSync(root,{recursive:true,force:true});}
   });
-  const home=join(root,'home'),project=workspace??join(root,'project'),pis=join(home,'.local','share','pi','pis');
+  const home=join(root,'home'),project=workspace??join(root,'project'),pis=piRoamHome({},home);
   if(!workspace)mkdirSync(project);
   const instance=join(pis,'default');
   const server=create(join(instance,'server','store.sqlite'),false,cleanup);

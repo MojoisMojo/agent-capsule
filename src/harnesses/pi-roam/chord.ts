@@ -1,7 +1,6 @@
 import {lstatSync,realpathSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
-import {openReadOnlyDatabase,type DatabaseSync} from '../../sqlite.ts';
-import {stamp,SessionChangedError} from '../../session-io.ts';
+import type {DatabaseSync} from '../../sqlite.ts';
+import {readSnapshot} from '../../sqlite-snapshot.ts';
 import {check,decode,object} from './durable.ts';
 
 // Roam 1.11 reset manifest. Owner names are part of the on-disk identity.
@@ -84,26 +83,5 @@ export type Snapshot={db:DatabaseSync;seq:number;next:number;identity:string};
 
 export function snapshot<T>(path:string,tables:typeof serverTables|typeof workerTables,read:(snapshot:Snapshot)=>T):T {
   check(realpathSync(path)===path && lstatSync(path).isFile(),'invalid database path');
-  const sidecar=(suffix:string)=>{
-    const file=lstatSync(path+suffix,{throwIfNoEntry:false});
-    check(!file || file.isFile(),'invalid database sidecar');
-    return !!file;
-  };
-  const before=stamp(path),wal=sidecar('-wal');
-  check(!sidecar('-journal') && (!wal || sidecar('-shm')),'database recovery required');
-  // Opening a checkpointed WAL database normally can create WAL/SHM files
-  // even on a read-only handle. Never use immutable while a WAL is present.
-  const file=wal?path:pathToFileURL(path).href+'?immutable=1';
-  const db=openReadOnlyDatabase(file);
-  try{
-    db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=200; BEGIN');
-    const meta=validate(db,tables);
-    const identity=[before.dev,before.ino].join(':');
-    const result=read({db,...meta,identity});
-    db.exec('COMMIT');
-    const after=stamp(path);
-    if(before.dev!==after.dev || before.ino!==after.ino || wal!==sidecar('-wal') ||
-       !wal && (sidecar('-journal') || JSON.stringify(before)!==JSON.stringify(after)))throw new SessionChangedError();
-    return result;
-  }finally{db.close();}
+  return readSnapshot(path,(db,identity)=>read({db,...validate(db,tables),identity}));
 }
