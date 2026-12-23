@@ -17,6 +17,9 @@ test('capability views are generated from intact evidence and retain all dimensi
 });
 
 test('capability checker rejects evidence changes and expanded route/platform claims', () => {
+  const relabeled = source();
+  relabeled.harnesses[0].id = 't3code';
+  expect(() => validateMatrix(relabeled)).toThrow('measured v1 adapters');
   const changed = source();
   changed.evidence.replay.sha256 = '0'.repeat(64);
   expect(() => validateMatrix(changed)).toThrow('Changed evidence');
