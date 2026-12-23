@@ -223,6 +223,12 @@ export class ClaudeTranscript {
 export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string>, emit:(r:RecordValue)=>void) {
   const role=wire.role;
   if(role==='system'){
+    // Claude Code 2.1.352 records the effort setting as a separate empty
+    // system message. Keep it in the verified archive, outside the chat view.
+    const config=wire.output_config;
+    if(Array.isArray(wire.content) && wire.content.length===0 &&
+      Object.keys(wire).length===3 && record(config) && Object.keys(config).length===1 &&
+      typeof config.effort==='string' && ['low','medium','high','xhigh','max'].includes(config.effort))return;
     const parts=typeof wire.content==='string' ? [{type:'text',text:wire.content}] : wire.content;
     if(Object.keys(wire).some(key=>!['role','content'].includes(key)) || !Array.isArray(parts) ||
       parts.some(block=>!record(block) || block.type!=='text' || typeof block.text!=='string' ||

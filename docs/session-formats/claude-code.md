@@ -20,7 +20,7 @@ Native rows have several independent identities. A graph node has `uuid,parentUu
 {"type":"user","uuid":"00000000-0000-4000-8000-000000000002","parentUuid":null,"sessionId":"00000000-0000-4000-8000-000000000001","cwd":"/work/demo","version":"2.1.332","isSidechain":false,"message":{"role":"user","content":"Check the table."}}
 ```
 
-`api-request-shape` binds system and tool arrays. `api-request-blob` addresses effective messages by digest. `api-request` references a base request, retained prefix, suffix and request shape. `attachment` is a chain node. Other observed rows include `queue-operation`, `atis-latch`, `cost-state`, `mode`, `tools-used`, `last-prompt` and `custom-title`. Capsule verifies archive references and recomputes hashes after sanctioned path replacements.
+`api-request-shape` binds system and tool arrays. `api-request-blob` addresses effective messages by digest. `api-request` references a base request, retained prefix, suffix and request shape. `attachment` is a chain node. Other observed rows include `queue-operation`, `atis-latch`, `cost-state`, `mode`, `tools-used`, `last-prompt` and `custom-title`. Capsule verifies archive references and recomputes hashes after sanctioned path replacements. Claude Code 2.1.352 can include an empty system message carrying only `output_config.effort`. The native archive retains this setting. The portable conversation omits the empty message and rejects additional fields or content on that record.
 
 ## 3. Turn lifecycle and serialization
 

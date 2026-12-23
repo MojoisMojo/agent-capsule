@@ -370,9 +370,10 @@ test('Claude request archives preserve text-only system wire context without adm
     const shape=rows.find(row=>row.type==='api-request-shape')!.shape as RecordValue;
     const user=rows.find(row=>row.type==='api-request-blob')!.message;
     const system={role:'system',content:[{type:'text',text:'Synthetic provider system context.'}]};
-    rows.splice(3,0,{type:'api-request-blob',sessionId:uid,message:system,hash:hash(system)});
-    request.tail=[hash(system),hash(user)];
-    request.requestDigest=hash({...request.params as RecordValue,...shape,messages:[system,user]});
+    const effort={role:'system',content:[],output_config:{effort:'medium'}};
+    rows.splice(3,0,...[effort,system].map(message=>({type:'api-request-blob',sessionId:uid,message,hash:hash(message)})));
+    request.tail=[hash(effort),hash(system),hash(user)];
+    request.requestDigest=hash({...request.params as RecordValue,...shape,messages:[effort,system,user]});
     writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
     const saved=save(store,{harness:'claude',workspace,session});
     const messages=store.image(saved.image).view.messages.map(id=>store.json<RecordValue>(id));
@@ -381,14 +382,21 @@ test('Claude request archives preserve text-only system wire context without adm
     expect(messages.filter(row=>row.role==='user')).toHaveLength(1);
     const restored=load(store,saved.image,join(root,'receiver'),'pi');
     expect(readFileSync(restored.session,'utf8')).toContain('Synthetic provider system context.');
-    for(const unsafe of [
+    const invalidMessages:RecordValue[]=[
       {role:'developer',content:'Unobserved role'},
       {...system,history:[]},
+      {...system,output_config:effort.output_config},
+      {...effort,history:[]},
+      {...effort,output_config:{effort:'medium',history:[]}},
+      {...effort,output_config:{effort:['medium']}},
+      {...effort,output_config:{effort:'unknown'}},
+      {...effort,content:[{type:'tool_use',id:'call',name:'Read',input:{}}]},
       {role:'system',content:[{type:'thinking',thinking:'hidden'}]},
       {role:'system',content:[{type:'tool_use',id:'call',name:'Read',input:{}}]},
       {role:'system',content:[{type:'tool_result',tool_use_id:'call',content:'result'}]},
       {role:'system',content:[{type:'text',text:'context',replacement_history:[]}]},
-    ]){
+    ];
+    for(const unsafe of invalidMessages){
       const output:RecordValue[]=[];
       expect(()=>projectClaudeMessage(unsafe,new Map(),row=>output.push(row))).toThrow();
       expect(output).toEqual([]);
