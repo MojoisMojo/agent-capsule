@@ -1,6 +1,6 @@
 # Adding a harness to Capsule
 
-For a read-only database source without a setup plugin, see the [T3 Code session format](session-formats/t3code.md).
+[T3 Code](session-formats/t3code.md) reads database projections and delegates incoming sessions to the Claude Code or Codex receiver.
 
 The [session format specifications](session-formats/README.md) describe what each host persists, displays and sends to its provider. Whenever you change session discovery, ambient block sanitization, tool dialect translation or host session projection in `src/`, verify and update the corresponding host specification in the same commit.
 

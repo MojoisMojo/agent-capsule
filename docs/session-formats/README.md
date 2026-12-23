@@ -11,8 +11,11 @@ A saved session has at least three readers. The host reads its native history, t
 | [Pi](pi.md) | 1.5.2 · `90ed3e3` · 1.10.0 audit | v3 append-only JSONL | Parent-linked entry tree, selected leaf | In-message tool calls and standalone tool results |
 | [Claude Code](claude-code.md) | 2.1.332 · 2.1.352 audit | Project transcript, optional hashed request archive | Parent chain, sidechains, request-prefix references | Messages API tool-use and tool-result blocks |
 | [Antigravity](antigravity.md) | SDK 0.1.24 · agy 1.5.20 · CLI 1.6.0 / Hub 2.42.0 release listing | Summary and trajectory databases plus full JSONL mirror | Root trajectory ordered by step index, separate child references | Planner call arrays and typed result steps |
+| [T3 Code](t3code.md) | Server 0.1.17 · `fd21d9c` | SQLite V2 projections or a verified Claude Code or Codex log | Idle logical thread bound to a checkout or task folder | A verified native log keeps its tools. Logical threads transfer text. |
 
-The pinned baselines remain the projection and benchmark contract. The 2026-12-18 latest-version checks are recorded independently in [compatibility.json](../../compatibility.json), with scope and evidence on each host page. An isolated Linux profile exercised setup and doctor with all five current CLI binaries, including installation through the DSH Web plugin manager. Desktop plugin activation and live Antigravity model continuation were not exercised in this audit.
+The pinned baselines remain the projection and benchmark contract. The 2026-12-18 latest-version checks are recorded independently in [compatibility.json](../../compatibility.json), with scope and evidence on each host page. An isolated Linux profile exercised setup and doctor with the five CLI binaries available for that audit, including installation through the DSH Web plugin manager. Desktop plugin activation and live Antigravity model continuation were not exercised in this audit.
+
+T3 Code receives history through a Claude Code or Codex session. A local T3 project import requires explicit authorization. See [T3 Code import and receipts](t3code.md#receive-in-t3-code).
 
 ## Compare the five readers
 
@@ -25,7 +28,7 @@ The pinned baselines remain the projection and benchmark contract. The 2026-12-1
 | Reasoning | Reasoning blocks and provider replay metadata | Summary/content and opaque Responses fields | Typed thinking and signature metadata | Signed thinking and redacted blocks | Source planner metadata retained in mirror |
 | How to continue | Running plugin registers and refreshes sidebar | Interactive rollout, receiver provider, file-backed history | Switch session through extension or open native file | Resume project-bound UUID in Claude | Source export to four hosts. Incoming project attachment seeds a new chat |
 
-For all five clients, scoped discovery matches canonical workspace and linked Git worktree roots exactly; it does not recursively match subdirectories. Use `cap sessions --dir ./subproject` to select a subdirectory or `cap sessions --all` to search across projects. Capture uses the session's actual project binding. A logical project match does not make two worktrees' dirty files interchangeable. [Worktree lookup](../../src/worktree-roots.ts) · [Host registry](../../src/harnesses/registry.ts) · [Measured routes](../MIGRATION-MATRIX.md)
+For the five readers above, scoped discovery matches canonical workspace and linked Git worktree roots exactly; it does not recursively match subdirectories. Use `cap sessions --dir ./subproject` to select a subdirectory or `cap sessions --all` to search across projects. Capture uses the session's actual project binding. A logical project match does not make two worktrees' dirty files interchangeable. [Worktree lookup](../../src/worktree-roots.ts) · [Host registry](../../src/harnesses/registry.ts) · [Measured routes](../MIGRATION-MATRIX.md)
 
 ## Ambient catalog
 
@@ -43,7 +46,7 @@ For byte framing, manifest fields and full versus delta archives, see the [Capsu
 
 In v1, `native[]` addresses ordered source segments. `view.header`, `view.messages[]` and `view.model` address the portable request view. Optional `hiddenUserRows` and `summaryRows` preserve visibility distinctions. The image names its producer, cwd and optional leaf. It can reference workspace, resources, Git, artifacts and policy trees, external service declarations, parent and branch, plus redaction and workflow-selection metadata. The order of message arrays and observable JSON property order matter to native request comparisons. [Image schema](../../src/types.ts) · [Image lifecycle](../../src/image.ts)
 
-All five source profiles can represent supported human text, assistant text, paired historical tool I/O and the associated project at a closed checkpoint. Full, skeleton and session-only workspace modes select different closures. Native fidelity refers to the admitted, sanitized source representation. Credential redaction, path relocation, distillation and identity changes deliberately change bytes. In particular, an Antigravity native segment contains mirror rows, not a backup of its private trajectory database. The recovery log records receiver changes. Comparing the rendered bubbles alone cannot prove request fidelity.
+The five profiles in the comparison table can represent supported human text, assistant text, paired historical tool I/O and the associated project at a closed checkpoint. Choose project files with `-w none|used|git|all` and skills separately with `-s none|local|auto`. Native fidelity refers to the admitted, sanitized source representation. Credential redaction, path relocation, distillation and identity changes deliberately change bytes. In particular, an Antigravity native segment contains mirror rows, not a backup of its private trajectory database. The recovery log records receiver changes. Comparing the rendered bubbles alone cannot prove request fidelity.
 
 **V2 design questions.** Three additions would make transfer claims easier to test across providers:
 
