@@ -31,6 +31,8 @@ Other pinned entry types are `model_change`, `thinking_level_change`, `usage`, `
 
 ## 3. Turn lifecycle and serialization
 
+For a pending or aborted turn, follow the active parent chain to the latest assistant message with `stopReason: "stop"` and no tool call. A running follow-up stops at that entry. For a first pending turn or a stopped reply, append just the submitted user text from this ancestry. Sibling branches and partial responses cannot supply the question. Explicit leaf selection retains its own branch semantics.
+
 Select a leaf and walk its parents before assembling the prompt. A `compaction` has a summary and `firstKeptEntryId`. A `context_edit` can change the contribution of earlier entries. A branch summary belongs to a path. Reading the last N physical lines cannot reconstruct any of these operations reliably. The linear fast path hands complex trees to the indexed projector. Built-in upstream operations include `projectContextEntry`, `convertToLlm` and `getCurrentSystemMessage`. Capture needs a completed assistant checkpoint. After import, every synthesized entry (including `session_info`) becomes the parent of the next one.
 
 ## 4. Ambient context and human input

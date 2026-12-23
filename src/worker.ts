@@ -1,3 +1,4 @@
+import {trimTurnSnapshot} from './harnesses/turn-boundary.ts';
 // Runs in the selected harness's module-resolution environment. Only a small
 // descriptor crosses stdout; native and projected records are spooled to disk.
 import { closeSync, createReadStream, createWriteStream, openSync } from 'node:fs';
@@ -55,6 +56,7 @@ const spool: CaptureSpool = {
     metadata: 'surface positions, validator coordinates and v1 object identifiers',
   },
 };
-await projectSession(spool, runtime);
+const unanswered=trimTurnSnapshot(spool);
+await projectSession(spool, runtime, unanswered);
 assertStamp(path, before);
 process.stdout.write(JSON.stringify(spool));

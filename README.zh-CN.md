@@ -165,6 +165,17 @@ cap move --to dsh
 
 Codex、Claude Code、DeepSeek Harness、Pi 和 Antigravity 的 `cap sessions` 默认统一仅匹配解析后的工作区及其关联 worktree 根目录，不递归匹配子目录。需要查看某个子目录时，显式使用 `cap sessions --dir ./subproject`；跨项目查找则使用 `cap sessions --all`。
 
+原项目已删除时，用 `cap sessions --dir ./old-project` 精确查找。忘了路径可以用 `cap sessions --all`。Capsule 只查各客户端的会话目录和索引，每个查询范围最多检查最近 500 条候选。归档会话不参与搜索。找到后按列表编号保存，例如第一行用 `cap save 1`。
+
+| 列表标记 | 保存内容 |
+| --- | --- |
+| `project missing` | 只存会话历史，省去项目文件、技能和 Git 历史，原目录保持删除状态。 |
+| `last completed turn` | 新一轮还在运行，保留到上一轮完整回复。工作区文件以保存时的状态为准。 |
+| `unanswered question` | 首轮未答完或确认已停止时，保留最后一次已提交的提问和之前可核实的对话，省去该轮的部分回答和工具记录。 |
+| `Q&A only` | Antigravity 仅保留可核实的文字问答，省去工具过程、附件和完整原生日志。 |
+
+仅有标题或排队中的草稿，无法确认用户已提交提问。标有 `skipped` 的记录会显示跳过原因。
+
 在 `cap save` 和 `/cap save` 中，位置参数只用来按列表序号、范围或 ID 选择会话。用 `-t` 或 `--tag` 命名镜像（也可用 `--ref`）。例如，`/cap save 1` 保存列表中的第一条会话，`/cap save 1 -t picked -w all` 会一并保存过滤后的完整工作区。省略名称时按项目名和时间自动命名，即使指定了 `-o` 导出路径也一样。
 
 运行 `cap save -i` 可以搜索会话、按空格多选、调整工作区文件范围，并在确认前查看预估体积和脱敏摘要。按 Ctrl+C 可取消。设置 `NO_COLOR=1` 会关闭颜色，保留交互提示。脚本调用时加 `--json` 获取完整回执。

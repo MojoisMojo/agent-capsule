@@ -33,7 +33,7 @@ function dshModelSelection(data: Record<string, unknown> | undefined) {
   return { provider, model, ...(typeof reasoningEffort === 'string' && reasoningEffort ? { reasoningEffort } : {}) };
 }
 
-export async function projectSession(spool: CaptureSpool, runtime?: string): Promise<void> {
+export async function projectSession(spool: CaptureSpool, runtime?: string, unanswered=false): Promise<void> {
   const db = new DatabaseSync(join(spool.directory, 'projection.sqlite'));
   db.exec(`
     PRAGMA cache_size=-2048;
@@ -129,7 +129,7 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
         const edit = hasEdits ? findEdit.get(entry.id) : undefined;
         view.project(entry,edit ? JSON.parse(String(edit.body)) : undefined);
       }
-      view.finish(spool);
+      view.finish(spool,unanswered);
     } else {
       if (spool.leafId) throw new Error('Explicit leaf selection applies to Pi sessions');
       if (header?.type !== 'session' || header.version !== 4)

@@ -1,3 +1,4 @@
+import {rowsFromFile} from '../src/session-io.ts';
 import {afterEach,expect,test} from 'bun:test';
 import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -37,10 +38,13 @@ test('idle, partially idle, killed and future index metadata gate both capture a
   const idle=readSummary(f.root,f.id);
   expect((await listing())?.skipped).toBeUndefined();
   expect(capture().harness).toBe('antigravity');
+  for(const state of ["status='CASCADE_RUN_STATUS_BUSY'","status='CASCADE_RUN_STATUS_RUNNING'","status='CASCADE_RUN_STATUS_IDLE',not_fully_idle=1"]){
+    f.sql('UPDATE conversation_summaries SET '+state);
+    expect((await listing())?.questionsOnly).toBe(true);
+    expect(capture().notes.join(' ')).toContain('Q&A only');
+    expect(()=>recheckAntigravitySummary(f.root,f.id,idle)).toThrow();
+  }
   for(const [state,reason] of [
-    ["status='CASCADE_RUN_STATUS_BUSY',not_fully_idle=0,killed=0",'run status'],
-    ["status='CASCADE_RUN_STATUS_RUNNING',not_fully_idle=0,killed=0",'run status'],
-    ["status='CASCADE_RUN_STATUS_IDLE',not_fully_idle=1,killed=0",'not fully idle'],
     ["status='CASCADE_RUN_STATUS_IDLE',not_fully_idle=0,killed=1",'killed'],
     ["status='CASCADE_RUN_STATUS_FUTURE',not_fully_idle=0,killed=0",'run status'],
     ["status=NULL,not_fully_idle=0,killed=0",'run status'],
@@ -72,4 +76,14 @@ test('a caller-verified business prefix can be taken from busy history; killed a
   f.sql("UPDATE conversation_summaries SET status='CASCADE_RUN_STATUS_BUSY',killed=1");
   expect(capture).toThrow('killed');
   expect(()=>recheckAntigravitySummary(f.root,f.id,busy,closed.length)).toThrow('killed');
+});
+
+test('a busy mirror keeps its last completed reply and excludes the unanswered request',async()=>{
+  const f=fixture(true);
+  f.sql("ALTER TABLE conversation_summaries ADD COLUMN status TEXT DEFAULT 'CASCADE_RUN_STATUS_BUSY'");
+  const row=await discoverAntigravity(f.session,f.project,new Set([f.project]),true);
+  expect(row).toMatchObject({previousTurn:true,questionsOnly:true,lastMessage:closed[0].content,completedAtMs:Date.parse(closed[1].created_at)});
+  const data=captureAntigravity(f.session,mkdtempSync(join(f.base,'spool-')));
+  expect([...rowsFromFile(data.nativePath)].map(row=>row.content)).toEqual(closed.map(row=>row.content));
+  expect([...rowsFromFile(data.messagesPath)].map(row=>row.role)).toEqual(['user','assistant']);
 });

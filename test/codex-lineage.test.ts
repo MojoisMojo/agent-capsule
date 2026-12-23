@@ -120,6 +120,29 @@ test('a change between discovery and listing only blocks that session number',as
   expect(()=>assertSessionUnchanged(child)).toThrow('Session changed');
 });
 
+test('an open fork can append during listing, but cannot replace listed bytes or its frozen parent',async()=>{
+  const f=fixture();
+  process.env.CODEX_HOME=f.codex;
+  appendFileSync(f.session,wire([row(8,'event_msg',{type:'task_started'})]));
+  const discover=async()=>(await f.discover()).find(item=>item.id===f.child)!;
+  const child=await discover();
+  expect(child.previousTurn).toBe(true);
+  appendFileSync(f.session,wire([row(9,'event_msg',{type:'token_count'})]));
+  rememberCliRecent([child],f.project);
+  expect(child.skipped).toBeUndefined();
+  expect((await cliRecentSelection(1,f.project)).id).toBe(f.child);
+  expect(()=>assertSessionUnchanged(child)).toThrow('Session changed');
+  const original=readFileSync(f.session,'utf8');
+  writeFileSync(f.session,original.replace('Current suffix','Changed suffix')+wire([row(10,'event_msg',{type:'token_count'})]));
+  rememberCliRecent([child],f.project);
+  expect(child.skipped).toBe('changed during scan');
+  const fresh=await discover();
+  appendFileSync(f.parent,wire([row(6,'event_msg',{type:'token_count'})]));
+  appendFileSync(f.session,wire([row(11,'event_msg',{type:'token_count'})]));
+  rememberCliRecent([fresh],f.project);
+  expect(fresh.skipped).toBe('changed during scan');
+});
+
 test('a changed or missing parent blocks the listed child without exposing a path',async()=>{
   const f=fixture();
   process.env.CODEX_HOME=f.codex;
@@ -189,7 +212,7 @@ test('recursive frozen archive closure keeps physical identities and recomputes 
   expect(f.store.json<any>(f.store.image(again.image).view.header).agentGoCodexLineage.segments.length).toBe(3);
 });
 
-test('local replacement checkpoints cannot authorize aborted or unanswered inherited leaves',async()=>{
+test('local replacement checkpoints cannot authorize unfinished inherited turns',async()=>{
   for(const kind of ['aborted','user-leaf','tool-leaf']){
     const f=fixture();
     if(kind==='aborted')f.childRows[f.childRows.length-1]=row(7,'event_msg',{type:'turn_aborted'});
@@ -197,6 +220,12 @@ test('local replacement checkpoints cannot authorize aborted or unanswered inher
     if(kind==='tool-leaf')f.childRows.push(row(8,'response_item',{type:'function_call',call_id:'late',name:'exec_command',arguments:'{"cmd":"pwd"}'}),
       row(9,'response_item',{type:'function_call_output',call_id:'late',output:'Completed tool without a turn completion'}));
     writeFileSync(f.session,wire(f.childRows));
+    if(kind==='user-leaf'){
+      const saved=f.capture();
+      expect(saved.notes.join(' ')).toContain('last completed turn');
+      expect(validateDistributionGraph(f.store,saved.image).size).toBeGreaterThan(0);
+      continue;
+    }
     expect(f.capture).toThrow(kind==='aborted'?'aborted':'completed checkpoint');
     expect((await f.discover()).find(item=>item.id===f.child)?.skipped).toBeDefined();
   }

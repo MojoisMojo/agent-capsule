@@ -74,7 +74,7 @@ test('Claude checkpoint restores its rewritten archive, refuses broken history, 
     expect(JSON.stringify(verified)).toContain('opaque-test-only');
     for(const mutator of [
       (items:RecordValue[])=>{items.at(-1)!.parentUuid=randomUUID();},
-      (items:RecordValue[])=>{items.push({...items[1],parentUuid:items.at(-1)!.uuid,uuid:randomUUID()});},
+      (items:RecordValue[])=>{items.push({...items[1],parentUuid:randomUUID(),uuid:randomUUID()});},
       (items:RecordValue[])=>{items[4].requestDigest='0'.repeat(64);},
     ]) {
       const broken=structuredClone(rows);mutator(broken);put(broken);
@@ -562,3 +562,56 @@ test.skipIf(!process.env.CAPSULE_CODEX_BIN)('Codex lists the Claude name in a fr
     expect(JSON.parse(probe.stdout)).toEqual({indexed:true,name});
   }finally{rmSync(root,{recursive:true,force:true});}
 },60000);
+
+test('Claude saves a linked completed request before a queued, unanswered or streaming follow-up',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'claude-previous-'));
+  try{
+    const cwd=join(root,'work'),cfg=join(root,'config'),dir=join(cfg,'projects',claudeProjectDirectory(cwd));
+    mkdirSync(cwd);mkdirSync(dir,{recursive:true});
+    const session=join(dir,uid+'.jsonl'),store=new Store(join(root,'store')),rows=checkpoint(cwd);
+    const pending={...rows[1],uuid:randomUUID(),parentUuid:rows.at(-1)!.uuid,message:{role:'user',content:'Next question'}};
+    const partial={...rows.at(-1)!,uuid:randomUUID(),parentUuid:pending.uuid,
+      message:{role:'assistant',id:'stream',content:[{type:'text',text:'Partial reply'}],stop_reason:null}};
+    const options={workspace:cwd,harness:'claude' as const,session,workspaceMode:'none' as const};
+    for(const tail of [[{type:'queue-operation',operation:'enqueue',sessionId:uid,content:'Next question'}],[pending],[pending,partial]]){
+      writeFileSync(session,[...rows,...tail].map(r=>JSON.stringify(r)+'\n').join(''));
+      const [found]=await discoverSessions(cwd,{harness:'claude',env:{CLAUDE_CONFIG_DIR:cfg}});
+      expect(found).toMatchObject({previousTurn:true,completedAtMs:Date.parse(String(rows.at(-1)!.timestamp))});
+      expect(found.lastMessage).toBe(found.firstMessage);
+      const saved=save(store,options),restore=load(store,saved.image,join(root,randomUUID()),'codex');
+      expect([...rowsFromFile(join(restore.directory,'source-native.jsonl'))]).toEqual(rows);
+      expect(readFileSync(restore.session,'utf8')).not.toMatch(/Next question|Partial reply/);
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('Claude saves submitted text before a first partial answer or an interrupted follow-up in a removed project',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'claude-interrupt-'));
+  try{
+    const workspace=join(root,'deleted'),cfg=join(root,'cfg'),dir=join(cfg,'projects',claudeProjectDirectory(workspace));
+    mkdirSync(dir,{recursive:true});
+    const session=join(dir,uid+'.jsonl'),store=new Store(join(root,'store')),rows=checkpoint(workspace);
+    const submit='Retain this exact question.';
+    for(const prior of [[],rows]){
+      const pending={...rows[1],uuid:randomUUID(),parentUuid:prior.at(-1)?.uuid??null,
+        message:{role:'user',content:[{type:'text',text:submit},{type:'text',text:'Second line.'}]}};
+      const partial={...rows.at(-1)!,uuid:randomUUID(),parentUuid:pending.uuid,
+        message:{role:'assistant',id:'stream',content:[{type:'text',text:'Discard partial'}],stop_reason:null}};
+      const stop={...pending,uuid:randomUUID(),parentUuid:partial.uuid,
+        message:{role:'user',content:[{type:'text',text:'[Request interrupted by user]'}]}};
+      const input=[...prior,pending,partial,...(prior.length?[stop]:[])];
+      writeFileSync(session,input.map(row=>JSON.stringify(row)+'\n').join(''));
+      const [found]=await discoverSessions(workspace,{harness:'claude',env:{CLAUDE_CONFIG_DIR:cfg}});
+      expect(found).toMatchObject({unanswered:true,workspaceMissing:true,lastMessage:submit+' Second line.'});
+      const saved=save(store,{session,workspace,harness:'claude'});
+      const restored=load(store,saved.image,join(root,randomUUID()),'codex');
+      const archive=[...rowsFromFile(join(restored.directory,'source-native.jsonl'))];
+      expect(archive.slice(0,-1)).toEqual(prior);
+      expect(archive.at(-1)?.message.content).toBe(submit+'\nSecond line.');
+      const view=store.image(saved.image).view.messages.map(id=>store.json<any>(id));
+      expect(view.at(-1).role).toBe('user');
+      expect(view.at(-1).content[0].text).toBe(submit+'\nSecond line.');
+      expect(readFileSync(restored.session,'utf8')).not.toMatch(/Discard partial|Request interrupted/);
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
+});

@@ -7,12 +7,15 @@ import {DatabaseSync} from '../../sqlite.ts';
 import {peripheralMetadata} from '../../harness-compatibility.ts';
 import type {RecordValue} from '../../types.ts';
 
+// Only known gaps in mirror fidelity allow a second, text-only pass.
+export class IncompleteMirror extends Error {}
+
 export function* orderedAntigravitySteps(rows:Iterable<RecordValue>):Generator<RecordValue & {step_index:number}>{
   let next=0,pending=0,dir:string|undefined,db:InstanceType<typeof DatabaseSync>|undefined;
   try{
     for(const row of rows){
       if(!row||!Number.isSafeInteger(row.step_index)||Number(row.step_index)<next)
-        throw new Error('Invalid Antigravity step index (duplicate, missing or out of range)');
+        throw new IncompleteMirror('Invalid Antigravity step index (duplicate, missing or out of range)');
       const idx=Number(row.step_index);
       if(idx>next){
         if(!db){

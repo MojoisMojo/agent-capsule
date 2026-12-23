@@ -6,7 +6,8 @@ import {progress} from './progress.ts';
 import {requireReceiver} from './harnesses/catalog.ts';
 import {desktopMessages,humanInput} from './desktop-text.ts';
 import type {CallerCapture} from './caller-checkpoint.ts';
-import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
+import {missingWorkspaceNote} from './save-boundary.ts';
+import {canonicalDirectory,worktreeRoots,workspaceMissing} from './worktree-roots.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
 import {relocateClaudeRow,rewriteClaudeArchive} from './claude-transcript.ts';
@@ -57,6 +58,7 @@ export interface SaveOptions {
   harness: Harness;
   runtime?: string;
   workspaceMode?: WorkspaceMode;
+  workspaceMissing?:boolean;
   /** Bind the current local project, probing only known instruction and skill paths. */
   localHandoff?: boolean;
   include?: string[];
@@ -86,10 +88,23 @@ export interface CaptureRecords {
   verifySource?: () => void;
 }
 
-type CaptureOptions = Pick<SaveOptions, 'content' | 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'newRef' | 'include' | 'exclude' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
+type CaptureOptions = Pick<SaveOptions, 'content' | 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'workspaceMissing' | 'newRef' | 'include' | 'exclude' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
 type CacheResult = 'hit'|'miss'|'off';
 
+// A deleted project's recorded path is retained only for matching and relocation.
+export function sessionSaveOptions(options:SaveOptions):SaveOptions {
+  if(!workspaceMissing(options.workspace)){
+    if(options.workspaceMissing)throw new Error('Project directory changed since selection. Run cap sessions again.');
+    return options;
+  }
+  if(options.workspaceMode && options.workspaceMode!=='none' || options.include?.length || options.resources || options.localHandoff || options.activeCaller || options.parent || options.view)
+    throw new Error('The original project directory is missing. Save history only with -w none, without includes or resources.');
+  return {...options,workspaceMissing:true,workspaceMode:'none',statCache:false,
+    content:options.content?{...options.content,skills:'none'}:undefined};
+}
+
 export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats; sessionCache: CacheResult; workspaceCache: CacheResult } {
+  options=sessionSaveOptions(options);
   const source=nativeInput(store,options);
   const result=savePrepared(store,options,source.prepare,source.verify);
   return {...result,sessionCache:source.remember(result.image)};
@@ -189,6 +204,7 @@ interface MemberInput {
 // published, and the store remains pinned until the collection CAS completes.
 export function saveCollection(store:Store,inputs:MemberInput[]){
   if(inputs.length<2)throw new Error('A collection requires multiple sessions');
+  inputs=inputs.map(item=>({...item,options:sessionSaveOptions(item.options)}));
   const options=inputs[0].options;
   if(inputs.some(item=>item.options.workspace!==options.workspace))
     throw new Error('Choose sessions from one workspace per collection');
@@ -285,7 +301,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
       throw new Error('Native session cwd alias does not resolve to the captured workspace');
   };
   verifyAlias();
-  const externalServices = captureExternalServices(cwd);
+  const externalServices = options.workspaceMissing?undefined:captureExternalServices(cwd);
   const expected = options.ref ? store.readRef(options.ref) : undefined;
   if (inside(cwd, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
@@ -294,6 +310,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   };
   if(options.newRef && expected)throw new Error('Ref changed concurrently');
   const plane = prepare(expected);
+  if(options.workspaceMissing)for(const item of planes??[plane])item.notes.push(missingWorkspaceNote);
   report.count += plane.redactions;
   if(plane.artifactExclusions)report.excluded.push(...plane.artifactExclusions);
   const mode = options.workspaceMode ?? (options.content?defaultWorkspaceMode(cwd):'full');
@@ -306,8 +323,8 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     throw new Error('An in-place handoff requires workspace mode none');
   let layout = null;
   if(mode!=='none')progress('workspace');
-  let canSelectProjectSkills = true;
-  if (!options.localHandoff) {
+  let canSelectProjectSkills = !options.workspaceMissing;
+  if (!options.localHandoff && !options.workspaceMissing) {
     try { layout = workspaceGit(cwd); }
     catch (error) {
       if (mode !== 'none'||options.include?.length) throw error;

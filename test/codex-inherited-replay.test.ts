@@ -86,7 +86,7 @@ test('unpaired current observations and unfinished inherited tools remain explic
     expect((await f.discover()).find(row=>row.id===f.childId)?.skipped).toBeDefined();
   }
 });
-test('inherited explicit save rejects aborted turns and conversation leaves without a completed checkpoint',async()=>{
+test('inherited save trims a pending question and rejects leaves without a safe turn boundary',async()=>{
   for(const kind of ['aborted','no-completion','user-leaf','tool-leaf']){
     const f=fixture(false);
     if(kind==='aborted')f.rows[f.rows.length-1]=event('turn_aborted');
@@ -97,7 +97,79 @@ test('inherited explicit save rejects aborted turns and conversation leaves with
     if(kind==='user-leaf')f.rows.push(response(text('user','A new unanswered prompt')));
     if(kind==='tool-leaf')f.rows.push(call('late-pair'),output('late-pair'));
     f.write();
+    if(kind==='user-leaf'){
+      const saved=f.capture();
+      expect(saved.notes.join(' ')).toContain('last completed turn');
+      expect(validateDistributionGraph(f.store,saved.image).size).toBeGreaterThan(0);
+      continue;
+    }
     expect(f.capture).toThrow(kind==='aborted'?'aborted':'completed checkpoint');
     expect((await f.discover()).find(row=>row.id===f.childId)?.skipped).toBeDefined();
+  }
+});
+
+test('an open inherited turn cannot replace the frozen answer with its new compaction',async()=>{
+  const f=fixture(true),end=f.rows.length;
+  f.rows.push(event('task_started'),response(text('user','Unfinished question')),codexRecord('compacted',{
+    window_number:2,replacement_history:[text('user','Unfinished summary')],resume_metadata:{},
+  }));
+  f.write();
+  const candidate=(await f.discover()).find(row=>row.id===f.childId);
+  expect(candidate?.previousTurn).toBe(true);
+  expect(candidate?.skipped).toBeUndefined();
+  const saved=f.capture(),image=f.store.image(saved.image);
+  expect(validateDistributionGraph(f.store,saved.image).size).toBeGreaterThan(0);
+  const restored=load(f.store,saved.image,join(f.root,'previous'),'codex');
+  const native=readFileSync(restored.session,'utf8');
+  expect(native.trim().split('\n')).toHaveLength(end);
+  expect(native).not.toContain('Unfinished');
+  expect(f.store.json<any>(image.view.messages.at(-1)!).content[0].text).toBe('Child answer');
+});
+
+test('the first pending user message on a fork can retain a fully closed parent cutoff',async()=>{
+  const f=fixture(false);
+  const parent=f.prefix;
+  parent.push(output('cross-cutoff'),response(text('assistant','Completed parent')),event('task_complete'));
+  parent.forEach((item,i)=>{item.ordinal=i;});
+  writeFileSync(f.parent,wire(parent));
+  f.base.end_byte_offset=Buffer.byteLength(wire(parent));
+  f.base.end_ordinal_exclusive=parent.length;
+  f.rows.splice(1,f.rows.length-1,event('thread_settings_applied'),response(text('user','Pending fork input')));
+  f.write();
+  const child=(await f.discover()).find(item=>item.id===f.childId);
+  expect(child?.previousTurn).toBe(true);
+  expect(child?.skipped).toBeUndefined();
+  const saved=f.capture(),image=f.store.image(saved.image);
+  expect(f.store.json<any>(image.view.messages.at(-1)!).content[0].text).toBe('Completed parent');
+  expect(validateDistributionGraph(f.store,saved.image).size).toBeGreaterThan(0);
+  const restored=load(f.store,saved.image,join(f.root,'fork'),'codex');
+  expect(readFileSync(restored.session,'utf8')).not.toContain('Pending fork input');
+});
+
+test('a canceled fork appends just the submitted question after the verified prefix with a local or inherited compaction',async()=>{
+  for(const local of [false,true]){
+    const f=fixture(true);
+    if(local)f.rows.splice(-2,0,codexRecord('compacted',{window_number:2,replacement_history:[
+      text('user','Local question'),text('assistant','Local answer')],resume_metadata:{}}));
+    const end=f.rows.length;
+    f.rows.push(event('task_started'),response(text('user','Stopped question')),call('omit-this'),event('turn_aborted'));
+    f.write();
+    if(local){
+      writeFileSync(f.session+'.zst',zstdCompressSync(readFileSync(f.session)));
+      rmSync(f.session);
+    }
+    const row=(await f.discover()).find(r=>r.id===f.childId)!;
+    expect(row).toMatchObject({unanswered:true,lastMessage:'Stopped question'});
+    expect(row.skipped).toBeUndefined();
+    const saved=save(f.store,{harness:'codex',session:row.session,workspace:f.project,workspaceMode:'none'});
+    expect(saved.notes.join(' ')).toContain('last submitted question');
+    const image=f.store.image(saved.image);
+    expect(f.store.json<any>(image.view.messages.at(-1)!).content[0].text).toBe('Stopped question');
+    expect(validateDistributionGraph(f.store,saved.image).size).toBeGreaterThan(0);
+    const restored=load(f.store,saved.image,join(f.root,'restored'),'codex');
+    const native=readFileSync(restored.session,'utf8');
+    expect(native.trim().split('\n')).toHaveLength(end+2);
+    expect(native).toContain('Stopped question');
+    expect(native).not.toContain('omit-this');
   }
 });

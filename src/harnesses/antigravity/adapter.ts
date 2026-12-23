@@ -1,4 +1,4 @@
-import {realpathSync} from 'node:fs';
+import {sameSessionDirectory} from '../../worktree-roots.ts';
 import {antigravityCaller} from './caller.ts';
 import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
@@ -14,7 +14,7 @@ export const antigravityAdapter:HarnessAdapter<'antigravity'>={
   captureFiles:'sidecars',admission:'stream',
   nativeHeader(header,workspace){
     const native=header.capsuleAntigravity;
-    if(!native || typeof native!=='object' || Array.isArray(native) || typeof native.workspace!=='string' || realpathSync(native.workspace)!==realpathSync(workspace))
+    if(!native || typeof native!=='object' || Array.isArray(native) || typeof native.workspace!=='string' || !sameSessionDirectory(native.workspace,workspace))
       throw new Error('Antigravity transcript workspace must match the captured workspace');
     return {capsuleAntigravity:native};
   },

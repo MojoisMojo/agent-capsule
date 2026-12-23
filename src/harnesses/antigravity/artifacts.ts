@@ -1,3 +1,4 @@
+import {IncompleteMirror} from './steps.ts';
 // Data owned by one conversation. Never discover arbitrary paths from a prompt
 // or URI. Materialize only regular files beneath the documented directories.
 import {createHash} from 'node:crypto';
@@ -118,11 +119,11 @@ export function conversationArtifacts(conversation:string,staging?:string,closed
   };
   const resolveOutput=(uri:string,index:number)=>{
     const expected=outputs.get(index);
-    if(!expected)throw new Error('Antigravity result points to a missing or mismatched external output');
+    if(!expected)throw new IncompleteMirror('Antigravity result points to a missing or mismatched external output');
     let actual:string;
     try{actual=uri===expected?expected:resolveMedia(uri);}
-    catch{throw new Error('Antigravity result points to a missing or mismatched external output');}
-    if(actual!==expected)throw new Error('Antigravity result points to a missing or mismatched external output');
+    catch{throw new IncompleteMirror('Antigravity result points to a missing or mismatched external output');}
+    if(actual!==expected)throw new IncompleteMirror('Antigravity result points to a missing or mismatched external output');
     return expected;
   };
   return {files,outputs,resolveMedia,resolveOutput,verify};

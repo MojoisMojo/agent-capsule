@@ -47,11 +47,12 @@ export async function querySessions(options:{
     scanLimited=batches.some(batch=>batch.length===scanCap);
     // Files arrive newest first. A newer, unfinished copy must not
     // hide a ready checkpoint of the same thread in the same project.
+    const quality=(row:DiscoveredSession)=>row.skipped?0:row.unanswered && !row.completedAtMs?1:2;
     const threads=new Map<string,DiscoveredSession>();
     for(const batch of batches)for(const row of batch){
       const key=JSON.stringify([row.harness,row.workspace,row.id]);
       const current=threads.get(key);
-      if(!current || (current.skipped && !row.skipped))threads.set(key,row);
+      if(!current || quality(row)>quality(current))threads.set(key,row);
     }
     candidates=[...threads.values()].sort((a,b)=>(b.updatedAtMs??b.completedAtMs)-(a.updatedAtMs??a.completedAtMs));
   }
@@ -71,7 +72,8 @@ export function ageText(ms: number): string {
 
 export function sessionTitle(row:DiscoveredSession){
   const text=row.title??row.firstMessage??(row.hasCompactionContext?'Imported context':'');
-  return displayText(text).replace(/\s+/gu,' ').trim()||'—';
+  const title=displayText(text).replace(/\s+/gu,' ').trim()||'—';
+  return [row.workspaceMissing?'project missing':'',row.questionsOnly?'Q&A only':'',row.unanswered?'unanswered question':'',row.previousTurn?'last completed turn':'',title].filter(Boolean).join(' · ');
 }
 
 export interface SessionListOptions {

@@ -171,7 +171,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       sourceOption,
       ['--grep <text>', 'Search title, first/last message, project, harness or ID'],
       ['-n, --limit <count>', 'Show at most this many rows (default 10, or 20 with -a)'],
-      ['--dir <dir>', 'Search one workspace and its worktree roots (repeatable, incompatible with -a)'],
+      ['--dir <dir>', 'Match project paths, even after deletion (repeatable)'],
       ['-i, --pick', 'Interactively filter and select sessions in a terminal'],
     ],
     advanced: [
@@ -182,9 +182,9 @@ const helpSpecs: Record<string, CommandHelp> = {
     examples: ['cap sessions', 'cap sessions -a -n 50', 'cap sessions --harness codex --grep login'],
     notes: [
       'All clients match only the workspace and linked Git worktree roots; subdirectories are not searched.',
-      'Use --dir <dir> to select a subdirectory, or --all to search all projects.',
+      'Use --dir <dir> for an exact path, including a deleted project, or --all to search client histories.',
       'Search ignores case. Use row numbers with save or move in the same terminal. Each new list replaces the numbering.',
-      'Skipped sessions stay visible with the reason capture is blocked.',
+      'Running follow-ups use the last completed reply. A first or stopped turn can retain its submitted question. Skipped rows show the reason.',
     ],
   },
   rm: {
@@ -227,7 +227,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['-p, --paths <mode>', 'keep (default), remap project and home, mask personal'],
       ['--turns <list>', 'One-based turns and ranges such as 1,3-5'],
       ['-I, --include <path>', 'Add files even with -w none. Use -X to exclude.'],
-      ['--dir <dir>', 'Search this project'],
+      ['--dir <dir>', 'Match a current or deleted project'],
     ],
     advanced: [
       ['--from <image>', 'Derive from saved content only, by local name or digest'],

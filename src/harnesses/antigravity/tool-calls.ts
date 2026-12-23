@@ -4,7 +4,7 @@ import {MAX_SESSION_RECORD_BYTES} from '../../session-io.ts';
 import {sqliteBlob} from '../../sqlite.ts';
 import type {RecordValue} from '../../types.ts';
 import {openAntigravityTrajectory} from './index-db.ts';
-import {resultMatches,staleGenericStep} from './steps.ts';
+import {IncompleteMirror,resultMatches,staleGenericStep} from './steps.ts';
 
 const ambiguous=()=>new Error('Parallel Antigravity tool results need unique native call identities');
 
@@ -102,7 +102,7 @@ export class AntigravityCalls {
   get size(){return this.pending.length;}
   terminal(row:RecordValue):RecordValue{
     if(row.status==='DONE'||row.status==='ERROR')return row;
-    const unfinished=()=>new Error('Antigravity step has no verified terminal native result; finish the session before capturing it');
+    const unfinished=()=>new IncompleteMirror('Antigravity step has no verified terminal native result; finish the session before capturing it');
     if(!staleGenericStep(row))throw unfinished();
     try{
       this.snapshot??=openAntigravityTrajectory(this.root,this.id);

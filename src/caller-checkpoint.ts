@@ -173,7 +173,7 @@ function scan(host:Host,session:string,caller:CallerCapture,fd?:number,lineage?:
           turn.next();
         }else if(p.type==='task_complete'||p.type==='turn_complete'){
           if(turn.open && turn.human)turn.completed(size);else turn.open=false;
-        }else if(p.type==='turn_aborted'){turn.open=false;turn.closedAt=0;}
+        }else if(p.type==='turn_aborted')turn.open=false;
         else if(p.type==='user_message' && humanPreview(p.message) || p.type==='item_completed' && (p.item as any)?.type==='UserMessage'){
           if(!turn.open)turn.next();
           turn.human=true;

@@ -1061,3 +1061,72 @@ test('save owns content selection while audit and archive transfers preserve the
     }
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },20000);
+
+test('deleted workspaces are found by recorded directory and save history without borrowing the current project',()=>{
+  const f=fixture();
+  try{
+    const id=codexId('removed');
+    writeSession(f.state,'rollout-old.jsonl',codexRows({cwd:f.other,id}),1000);
+    writeSession(f.state,'rollout-child.jsonl',codexRows({cwd:join(f.other,'child'),id:codexId('child')}),2000);
+    const archived=join(f.env.CODEX_HOME,'archived_sessions');
+    mkdirSync(archived);
+    writeSession(archived,'rollout-archive.jsonl',codexRows({cwd:f.other,id:codexId('archived')}),0);
+    rmSync(f.other,{recursive:true});
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    expect(run('sessions').total).toBe(0);
+    expect(run('sessions','--all').total).toBe(2);
+    const list=run('sessions','--dir',f.other);
+    expect(list.sessions).toHaveLength(1);
+    expect(list.sessions[0]).toMatchObject({id,workspace:f.other,workspaceMissing:true,status:'ready'});
+    const saved=run('save','1','-t','removed');
+    const store=new Store(join(f.env.CAPSULE_HOME,'store'));
+    const image=store.image(saved.image);
+    expect(image).toMatchObject({cwd:f.other,workspaceMode:'none',content:{skills:'none'}});
+    expect(image.notes.join(' ')).toContain('original project directory');
+    expect(image.resources).toBeUndefined();
+    expect(image.git).toBeUndefined();
+    expect([...treePaths(store,image.workspace)]).toEqual([]);
+    expect(run('save',id,'--dir',f.other,'-t','by-id').image).toBe(saved.image);
+    const restored=run('load','removed','codex','--isolated-state','--into',join(f.work,'restored'));
+    expect(readFileSync(restored.session,'utf8')).toContain('I will check the evidence');
+    expect(invoke(f.env,f.project,'save','1','-w','all').status).not.toBe(0);
+    expect(existsSync(f.other)).toBe(false);
+    mkdirSync(f.other);
+    writeFileSync(join(f.other,'AGENTS.md'),'unrelated project');
+    expect(invoke(f.env,f.project,'save','1','-t','stale').status).not.toBe(0);
+    expect(store.readRef('stale')).toBeNull();
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},20000);
+
+test('first Codex questions survive active and stopped replies even after deleting the project',()=>{
+  const f=fixture();
+  try{
+    const user='  A longer question than the preview limit, with the important part here.\nKeep this line too.';
+    const rows=codexRows({cwd:f.other,id:codexId('first'),user}).trimEnd().split('\n');
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    rmSync(f.other,{recursive:true});
+    for(const state of ['prompt','active','stopped']){
+      const input=rows.slice(0,state==='prompt'?4:5);
+      if(state==='stopped')input.push(JSON.stringify({timestamp,type:'event_msg',payload:{type:'turn_aborted'}}));
+      const file=writeSession(f.state,'rollout-first.jsonl',input.join('\n')+'\n',0);
+      const before=readFileSync(file);
+      const list=run('sessions','--dir',f.other);
+      expect(list.sessions[0]).toMatchObject({unanswered:true,completedAtMs:0,workspaceMissing:true,status:'ready'});
+      const saved=run('save','1','-t',state);
+      const store=new Store(join(f.env.CAPSULE_HOME,'store'));
+      const image=store.image(saved.image);
+      expect(image.view.messages.map(id=>store.json<any>(id).content[0].text)).toEqual([user]);
+      const restored=run('load',state,'codex','--isolated-state','--into',join(f.work,state));
+      const native=readFileSync(restored.session,'utf8');
+      expect(native).toContain('Keep this line too.');
+      expect(native).not.toMatch(/I will check|task_complete|turn_aborted/);
+      const shared=run('save','1','--share','-t',state+'-share');
+      const reduced=store.image(shared.image);
+      expect(reduced.notes.join(' ')).toContain('last submitted question');
+      expect(reduced.notes.join(' ')).toContain('original project directory');
+      expect(reduced.view.messages.map(id=>store.json<any>(id).content[0].text)).toEqual([user]);
+      expect([...store.reachable(shared.image)].map(id=>store.get(id).toString()).join('\n')).not.toContain(f.other);
+      expect(readFileSync(file)).toEqual(before);
+    }
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},20000);

@@ -17,7 +17,7 @@ import {isCancelled,confirmCapture,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
 import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
-import { resolveWorkspace, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
+import { sessionSearchRoot, resolveWorkspace, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
 import { defaultSaveRef, unusedRef, storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
@@ -39,7 +39,7 @@ import {transferImage,transferRef} from './image-transfer.ts';
 import { serveRegistry, pullRegistry } from './registry.ts';
 import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
-import { save, saveCollection, load, fork, type SaveOptions } from './image.ts';
+import { sessionSaveOptions, save, saveCollection, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
 import {callerError,errorDetail,errorText,setupError,usageErrorText,type ArchiveAttempt} from './cli-error.ts';
 import {collectStore} from './gc.ts';
@@ -51,6 +51,7 @@ import {auditShare,readDenyTerms} from './share-audit.ts';
 import {withBundle} from './bundle-view.ts';
 import {preflightExternal} from './external-services.ts';
 import {workspaceGit} from './tree.ts';
+import {workspaceMissing} from './worktree-roots.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
 import {offerUpdate} from './cli-update.ts';
@@ -170,6 +171,7 @@ try {
   const project = () => {
     // A chat may be rooted in a subdirectory of a larger checkout. Verify
     // its caller against that directory even when a parent has project markers.
+    if(command==='save' && !selfCapture && optional('dir'))return sessionSearchRoot(optional('dir')!);
     const found = resolveWorkspace(optional('dir')??(selfCapture?'.':undefined));
     if (found.ascended && !values.json) console.error('Using project root ' + displayText(found.workspace));
     return found.workspace;
@@ -212,7 +214,7 @@ try {
     if (values.pick && (values.json || !interactive)) throw new CliUsageError('-i requires an interactive terminal');
     const harnessFilter=harness('harness');
     const all=!!values.all;
-    const targets=all?[]:workspaceArgs.length?workspaceArgs.map(dir=>resolveWorkspace(dir).workspace):[project()];
+    const targets=all?[]:workspaceArgs.length?workspaceArgs.map(sessionSearchRoot):[project()];
     let scanned=0;
     if(interactive && err.rich){
       feedback=new CliProgress(true,err.color);
@@ -365,7 +367,7 @@ try {
       workspace=selected.workspace;
       selection=selected;
       assertSessionUnchanged(selected);
-      workspaceAlias=selected.association!=='runtime_workspace_roots' && selected.nativeCwd!==workspace?selected.nativeCwd:undefined;
+      workspaceAlias=!selected.workspaceMissing && selected.association!=='runtime_workspace_roots' && selected.nativeCwd!==workspace?selected.nativeCwd:undefined;
       verifySelection=()=>assertSessionUnchanged(selected);
       selectedHarness=selected.harness;
       session=selected.session;
@@ -379,13 +381,17 @@ try {
     const ref=newRef?defaultSaveRef(store,workspace):
       positionalRef??optional('ref')??(command==='move'?undefined:workspaceReference(values.pick?workspace:requestedWorkspace));
     if(ref!==undefined)assertDistributionRef(ref);
-    const workspaceMode=mode??(command==='save'?defaultWorkspaceMode(workspace):undefined);
+    const missing=selection?.workspaceMissing || command==='save' && workspaceMissing(workspace);
+    if(missing && command!=='save')throw new CliUsageError('The original project directory is missing. Use cap save to capture its history.');
+    if(missing && values.skills && settings.content.skills!=='none')throw new CliUsageError('The original project directory is missing. Omit --skills or use -s none.');
+    const workspaceMode=mode??(command==='save' && !missing?defaultWorkspaceMode(workspace):undefined);
     if(workspaceMode==='git' && !workspaceGit(workspace))throw new CliUsageError('Git mode needs a repository. Use -w used or -w all.');
-    return {
+    const options:SaveOptions={
       ...capturePolicy,content:command==='save'?settings.content:undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
       runtime:optional('runtime'),session:resolve(session),record,workspace,resources:optional('resources'),ref,
       parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
+    return missing?sessionSaveOptions({...options,workspaceMissing:true}):options;
   };
   const here=!!(values.here||values['in-place']);
   if(here && (values.into||values.attach||values['isolated-state']))throw new CliUsageError('--here needs a live in-place restore');

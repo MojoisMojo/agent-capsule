@@ -236,8 +236,8 @@ export async function customizeCapture(options:SaveOptions, sessions:SaveOptions
     })) as Promise<T>;
   const content=options.content!;
   content.chat=await choose('Chat depth',chatModes,content.chat);
-  options.workspaceMode=await choose('Workspace mode',fileModes,options.workspaceMode as typeof fileModes[number]);
-  content.skills=await choose('Skills and rules',skillModes,content.skills);
+  options.workspaceMode=options.workspaceMissing?'none':await choose('Workspace mode',fileModes,options.workspaceMode as typeof fileModes[number]);
+  if(!options.workspaceMissing)content.skills=await choose('Skills and rules',skillModes,content.skills);
   content.paths=await choose('Personal paths',pathModes,content.paths);
   if(options.workspaceMode!=='none'){
     if(options.workspaceMode==='used')options.include=[...options.include??[],...previewUsedPaths(sessions)];
@@ -278,6 +278,7 @@ export async function customizeCapture(options:SaveOptions, sessions:SaveOptions
       for(const item of sessions){item.ref=trimmed;item.newRef=false;}
     }
   }
+  if(options.workspaceMissing)return 'Original project missing. Saving conversation history only.';
   const plan=planWorkspace({...options,estimateCAS:true,statCache:false});
   return sessions.length+' session(s) · '+byteSize(plan.workspace.selectedBytes)+' workspace · '+
     plan.workspace.excluded.length+' paths omitted · '+plan.redactions+' secrets redacted';

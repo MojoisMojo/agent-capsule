@@ -165,6 +165,17 @@ cap move --to dsh
 
 For Codex, Claude Code, DeepSeek Harness, Pi and Antigravity, `cap sessions` matches only the resolved workspace and its linked worktree roots by default. It does not search subdirectories. Use `cap sessions --dir ./subproject` to select a subdirectory explicitly, or `cap sessions --all` to search across projects.
 
+If the project was deleted, pass its recorded path to `cap sessions --dir ./old-project` or find it with `cap sessions --all`. Capsule searches client session stores and indexes. It excludes archived conversations and checks up to 500 recent candidates per search scope. Save the displayed number with `cap save 1` for the first row.
+
+| List label | What gets saved |
+| --- | --- |
+| `project missing` | Session history without project files, skills or Git history. The directory stays deleted. |
+| `last completed turn` | The last complete reply and earlier history while the next turn runs. Workspace files reflect save time. |
+| `unanswered question` | The submitted question on a first unfinished turn or after a confirmed stop, plus any verified earlier turns. Partial replies and tools from the unfinished turn are omitted. |
+| `Q&A only` | Antigravity text exchanges recovered without tools, attachments or the full native transcript. |
+
+A title or queued draft alone cannot establish a submitted question. The list shows a reason when a conversation is `skipped`.
+
 Run `cap save -i` to search sessions, select several with Space, choose workspace files and review the estimated size and redactions. Ctrl+C cancels. `NO_COLOR=1` keeps the interactive prompts and disables color. Scripts can use `--json` for the full receipt.
 
 In both `cap save` and `/cap save`, the optional positional argument selects sessions by list number, range or ID. Use `-t` or `--tag` to name the image (`--ref` also works). For example, `/cap save 1` saves the first listed session and `/cap save 1 -t picked -w all` includes the full filtered workspace. Without a tag, Capsule generates a name from the project and time, even when you specify an archive with `-o`.

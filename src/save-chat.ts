@@ -1,3 +1,4 @@
+import {missingWorkspaceNote,previousTurnNote,questionsOnlyNote,unansweredNote} from './save-boundary.ts';
 import type {SaveContent} from './save-options.ts';
 import {codexLineageDescriptor} from './codex-lineage.ts';
 import {desktopMessages} from './desktop-text.ts';
@@ -161,7 +162,7 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
   const selectedTurns:number[]=[],messages:string[]=[];
   db.exec('CREATE TABLE teaching(seq INTEGER PRIMARY KEY,turn INTEGER NOT NULL,body TEXT NOT NULL); CREATE INDEX teaching_turn ON teaching(turn,seq)');
   const insert=db.prepare('INSERT INTO teaching VALUES(?,?,?)');
-  let turn=0,keep=false,terminal=false,folded=0;
+  let turn=0,keep=false,terminal=false,folded=0,lastQuestion=false;
   const pending=new Map<string,RecordValue>();
   const complete=()=>{if(keep&&(!terminal||pending.size))throw new Error('Selected turn is not a closed user/assistant/tool checkpoint');};
   for(const row of desktopMessages(input)) {
@@ -172,6 +173,9 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
       if(keep)selectedTurns.push(turn);
     }
     if(!keep)continue;
+    lastQuestion=row.role==='user' && (typeof row.content==='string'?!!row.content.trim():
+      Array.isArray(row.content) && !!row.content.length && row.content.every(item=>item && typeof item==='object' && !Array.isArray(item) &&
+        item.type==='text' && typeof item.text==='string' && !!item.text.trim()));
     if(!depth && image.harness==='codex' && row.teachingMedia)throw new Error('CODEX_TEACHING_MEDIA choose a text-only teaching checkpoint');
     let message=mappings.length?relocate(row,mappings) as RecordValue:row;
     if(message.role==='assistant'){
@@ -201,7 +205,10 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
     const body=JSON.stringify(message);
     insert.run(messages.length,turn,body);messages.push(store.put(Buffer.from(body)));
   }
-  complete();
+  // Only a final, text-only user row may stand alone. Never relax the
+  // intermediate turn checks, tool pairing or the authored-message filter.
+  const unanswered=!!depth && keep && lastQuestion && !pending.size && image.notes.includes(unansweredNote);
+  if(!unanswered)complete();
   if(!messages.length||!selectedTurns.length||ranges.some(range=>range.last>turn))throw new Error('Turn selection lies outside the teaching session');
   const messagesFor=(turn?:number)=> (function*(){
     const rows=turn===undefined?db.prepare('SELECT body FROM teaching ORDER BY seq').iterate():
@@ -240,6 +247,7 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
         const data=row.data as RecordValue;
         const message=(row.type==='user/message'?data:data.message) as RecordValue|undefined;
         if(message && typeof message.id==='string')message.id=uuid(message.id);
+        if(unanswered && turn===selectedTurns.at(-1) && row.type==='turn/end')data.reason={kind:'interrupted'};
         yield {...row,seq:sequence++,data:'turn' in data?{...data,turn:i+1}:data};
         if(i===0&&row.type==='step/start'&&data.step===1)
           yield {type:'request/header',seq:sequence++,time:0,data:{reason:'initial',header:{config:{provider:model.provider??'import',model:model.modelId??model.model??'import'}}}};
@@ -302,8 +310,10 @@ function reduceMessage(row:RecordValue,depth:'text'|'calls'):RecordValue|undefin
 export function projectChat(store:Store,source:string,image:Image,content:SaveContent,leaf?:string):Image {
   if(content.chat==='full'&&content.turns===undefined&&!leaf)return image;
   const selected=withTrajectory(db=>selectedChat(store,source,image,{content,turns:content.turns,leaf},db));
+  const notices=[missingWorkspaceNote,previousTurnNote,questionsOnlyNote];
+  if(selected.workflow.selectedTurns.at(-1)===selected.workflow.sourceTurns)notices.push(unansweredNote);
   return {...image,...selected,leafId:undefined,artifacts:undefined,nativeExtensions:undefined,
-    notes:[],parent:undefined,branch:undefined,externalServices:undefined};
+    notes:notices.filter(note=>image.notes.includes(note)),parent:undefined,branch:undefined,externalServices:undefined};
 }
 
 export function portableMappings(image:Image){

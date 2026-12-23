@@ -323,3 +323,40 @@ test('legacy redacted Codex ciphertext is omitted from receiver rows while archi
     expect(image.native.some(id=>store.get(id).toString().includes(damaged.encrypted_content))).toBe(true);
   }
 });
+
+test('a live Codex follow-up keeps the previous answer and a stopped one also keeps its question',async()=>{
+  const complete=[event('task_started'),response(text('Question')),response({
+    type:'message',role:'assistant',content:[{type:'output_text',text:'Answer'}],
+  }),event('task_complete')];
+  for(const tail of [[],[event('turn_aborted')]]){
+    const f=source([...complete,event('task_started'),response(text('Not yet answered')),call,checkpoint(),...tail]);
+    const found=await f.discover();
+    expect(found?.skipped).toBeUndefined();
+    const stopped=tail.length>0;
+    expect(found).toMatchObject(stopped?{unanswered:true,lastMessage:'Not yet answered'}:{previousTurn:true,lastMessage:'Question'});
+    const data=f.capture();
+    expect(data.notes.join(' ')).toContain(stopped?'last submitted question':'last completed turn');
+    const native=[...rowsFromFile(data.nativePath)];
+    expect(native.slice(0,1+complete.length)).toEqual(f.rows.slice(0,1+complete.length));
+    expect(JSON.stringify(native)).not.toMatch(/custom_tool_call|Current checkpoint/);
+    expect([...rowsFromFile(data.messagesPath)].map(row=>row.content[0].text))
+      .toEqual(['Question','Answer',...(stopped?['Not yet answered']:[])]);
+  }
+});
+
+test('unanswered Codex capture uses submitted text once and omits caller context, partial tools and abort markers',async()=>{
+  const prompt='Please keep this.\nAnd the next line.';
+  const submitted=codexRecord('event_msg',{type:'user_message',message:prompt});
+  const f=source([event('task_started'),response(text('<environment_context>private</environment_context>')),
+    response(text('Injected content')),submitted,call,event('turn_aborted'),response(text('<turn_aborted>interrupted</turn_aborted>'))],
+    {base_instructions:{text:'private system prompt'},dynamic_tools:[{name:'private_tool'}]});
+  expect(await f.discover()).toMatchObject({unanswered:true,completedAtMs:0,firstMessage:'Please keep this. And the next line.'});
+  const spool=f.capture();
+  expect([...rowsFromFile(spool.messagesPath)].map(row=>row.content[0].text)).toEqual([prompt]);
+  expect(readFileSync(spool.nativePath,'utf8')).not.toMatch(/Injected|interrupted|private|fixture_tool/);
+  expect(readFileSync(spool.headerPath,'utf8')).not.toContain('private');
+  for(const rows of [[event('task_started'),response(text('<environment_context>hidden</environment_context>'))],
+    [event('task_started'),response(text('untrusted')),response({type:'message',role:'bogus',content:[]})]]){
+    expect((await source(rows).discover())?.skipped).toBeDefined();
+  }
+});

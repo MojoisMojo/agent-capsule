@@ -1,3 +1,4 @@
+import {previousTurnNote,questionsOnlyNote,unansweredNote,missingWorkspaceNote} from './save-boundary.ts';
 import {harnessCatalog,isHarness,type Harness} from './harnesses/catalog.ts';
 import {shellWord} from './cli-paths.ts';
 import {byteSize} from './cli-progress.ts';
@@ -20,6 +21,7 @@ interface Result extends Receipt,Partial<Transfer> {
   archive?:string;
   savedPath?:string;
   sessionCount?:number;
+  notes?:string[];
   renamedFrom?:string;
   bundle?:Transfer;
   statCache?:StatCacheStats;
@@ -116,6 +118,9 @@ export function resultText(command:string,result:Result,context:Context){
     if(receipt.registration?.status!=='failed')next=receipt.sshResume??receipt.resume??result.resume;
     if(next && receipt.codexIndex?.status==='indexed' && !receipt.codexIndex.message && displayText(next)===next)
       lines.push('  Codex may take a moment to show this session in the sidebar. You can resume it now.');
+  }
+  for(const note of [previousTurnNote,questionsOnlyNote,unansweredNote,missingWorkspaceNote]){
+    if(image?.notes?.includes(note)||result.notes?.includes(note))detail('History',note);
   }
   lines.splice(1,0,...pairs(details,context.columns??Infinity,t.dim));
   // A redacted or flattened path is no longer a valid command to paste.

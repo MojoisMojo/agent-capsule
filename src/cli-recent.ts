@@ -1,9 +1,10 @@
+import {savedBoundary} from './save-boundary.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import {fstatSync,mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {capsuleHome} from './cli-paths.ts';
 import {assertSessionProofUnchanged,discoverSessions,freezeSessionSelection,markChangedDuringScan,type DiscoveredSession,type SelectionStamp,type SessionSelectionProof} from './session-discovery.ts';
-import {SessionChangedError} from './session-io.ts';
+import {prefixDigest,SessionChangedError,stamp} from './session-io.ts';
 
 interface Selection {
   id:string;
@@ -11,7 +12,17 @@ interface Selection {
   workspace:string;
   session:string;
   fingerprint:SelectionStamp;
+  workspaceMissing?:boolean;
+  previous?:{end:number|string;digest:string};
   ancestors?:SessionSelectionProof['files'];
+}
+
+// Only an append to the same file can preserve the original selection.
+function listedStamp(path:string,before:SelectionStamp,after:SelectionStamp,digest:string){
+  if(!('size' in before)||!('size' in after)||before.dev!==after.dev||before.ino!==after.ino||
+    Number(after.size)<=Number(before.size))return before;
+  if(prefixDigest(path,Number(before.size))!==digest)throw new SessionChangedError();
+  return after;
 }
 
 function listPath(cwd:string) {
@@ -29,13 +40,20 @@ export function rememberCliRecent(rows:DiscoveredSession[],cwd=process.cwd()) {
     if(row.skipped)return null;
     const {id,harness,workspace,session}=row;
     const proof=freezeSessionSelection(row);
-    try{assertSessionProofUnchanged(proof);}
+    const [source,...ancestors]=proof.files;
+    const fingerprint=source.stamp,end=savedBoundary(row);
+    const previous=end!==undefined && source.prefixHash?{end,digest:source.prefixHash}:undefined;
+    try{
+      // Check the latest file, but remember the original bytes. Selection
+      // will re-read the log and require the same completed turn or submitted question.
+      if(previous)source.stamp=listedStamp(session,fingerprint,stamp(session),previous.digest);
+      assertSessionProofUnchanged(proof);
+    }
     catch(error){
       markChangedDuringScan(row,error);
       return null;
     }
-    const [source,...ancestors]=proof.files;
-    return {id,harness,workspace,session,fingerprint:source.stamp,...(ancestors.length?{ancestors}:{})};
+    return {id,harness,workspace,session,fingerprint,workspaceMissing:row.workspaceMissing,previous,...(ancestors.length?{ancestors}:{})};
   });
   const {file,directory}=listPath(cwd);
   mkdirSync(directory,{recursive:true,mode:0o700});
@@ -65,20 +83,27 @@ export async function cliRecentSelections(numbers:Iterable<number>,cwd=process.c
   catch {throw new Error('Run cap sessions in this directory first.');}
   const batches=new Map<string,DiscoveredSession[]>();
   const result:DiscoveredSession[]=[];
-  for(const number of numbers){
+  const requested=Array.from(numbers,number=>{
     const row=selections[number-1];
     if(row===null)throw new Error('This session was skipped. Run cap sessions to see why.');
     if(!row)throw new Error('Choose a number shown by cap sessions.');
+    return row;
+  });
+  const selectedPaths=new Set(requested.map(row=>row.session));
+  for(const row of requested){
     const key=JSON.stringify([row.workspace,row.harness]);
     let batch=batches.get(key);
     if(!batch){
-      batch=await discoverSessions(row.workspace,{harness:row.harness});
+      batch=await discoverSessions(row.workspace,{harness:row.harness,selectedPaths});
       batches.set(key,batch);
     }
     const ready=batch.find(candidate=>candidate.session===row.session && candidate.id===row.id && candidate.workspace===row.workspace);
     if(!ready)throw new Error('This conversation is no longer available. Run cap sessions again.');
     const [source,...ancestors]=freezeSessionSelection(ready).files;
-    if(JSON.stringify(source.stamp)!==JSON.stringify(row.fingerprint))throw new SessionChangedError();
+    if(!!row.workspaceMissing!==!!ready.workspaceMissing)throw new SessionChangedError();
+    if(row.previous && savedBoundary(ready)!==row.previous.end)throw new SessionChangedError();
+    const expected=row.previous?listedStamp(ready.session,row.fingerprint,source.stamp,row.previous.digest):row.fingerprint;
+    if(JSON.stringify(source.stamp)!==JSON.stringify(expected))throw new SessionChangedError();
     assertSessionProofUnchanged({version:1,files:[source]});
     if(JSON.stringify(ancestors)!==JSON.stringify(row.ancestors??[]))
       throw new Error('Session changed since selection. Run cap sessions again.');

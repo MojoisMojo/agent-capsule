@@ -86,8 +86,11 @@ test('unfinished, foreign, stale and malformed native steps never authorize a ru
     "UPDATE steps SET step_payload=CAST(replace(CAST(step_payload AS TEXT),'example.txt','foreign.txt') AS BLOB) WHERE idx=1",
   ]){
     const f=fixture(),db=native(f);db.update(db=>db.exec(sql));
-    expect((await f.discover())[0].skipped).toContain('terminal');
-    expect(f.capture).toThrow('terminal');
+    expect((await f.discover())[0].questionsOnly).toBe(true);
+    const spool=f.capture();
+    expect(spool.notes.join(' ')).toContain('terminal');
+    expect([...rowsFromFile(spool.messagesPath)].map(row=>row.role)).toEqual(['user','assistant']);
+    expect(readFileSync(spool.nativePath,'utf8')).not.toContain('Synthetic file contents.');
   }
 });
 
@@ -135,8 +138,11 @@ test('only an explicit output envelope resolves the exact owned artifact',async(
       const messages=[...rowsFromFile(f.capture().messagesPath)];
       expect(messages[2].content[0].text).toBe(mode==='valid'?mention:f.rows[2].content);
     }else{
-      expect((await f.discover())[0].skipped).toBeDefined();
-      expect(f.capture).toThrow();
+      expect((await f.discover())[0].questionsOnly).toBe(true);
+      const recovered=f.capture();
+      expect(recovered.artifactsPath).toBeUndefined();
+      expect(readFileSync(recovered.nativePath,'utf8')).not.toContain(uri);
+      expect([...rowsFromFile(recovered.messagesPath)].map(row=>row.role)).toEqual(['user','assistant']);
     }
   }
 });

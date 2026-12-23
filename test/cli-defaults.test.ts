@@ -119,3 +119,41 @@ test('doctor accepts an uninitialized store without writing to a read-only HOME'
     rmSync(root,{recursive:true,force:true});
   }
 });
+
+test('numbered saves follow an appending open turn only while the same completed prefix survives',()=>{
+  const root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'active-number-')));
+  try{
+    const home=join(root,'home'),cwd=join(root,'project'),directory=join(home,'.codex','sessions','2025','01','01');
+    const env={HOME:home,TMPDIR:root,PATH:process.env.PATH,CODEX_HOME:join(home,'.codex'),CAPSULE_HOME:join(home,'.capsule')};
+    expect(spawnSync(process.execPath,[setup,root],{env}).status).toBe(0);
+    mkdirSync(directory,{recursive:true});
+    const original=readFileSync(join(root,'rollout.jsonl'),'utf8'),file=join(directory,'rollout-active.jsonl');
+    const event=(type:string,message?:string)=>JSON.stringify({type:'event_msg',timestamp:new Date(0).toISOString(),payload:{type,message}})+'\n';
+    const open=original+event('task_started')+event('user_message','Unanswered question');
+    const invoke=(...args:string[])=>spawnSync(process.execPath,[cli,...args],{cwd,env,encoding:'utf8'});
+    writeFileSync(file,open);
+    const list=invoke('sessions','--json');
+    expect(JSON.parse(list.stdout).sessions[0]).toMatchObject({previousTurn:true,status:'ready'});
+    writeFileSync(file,event('token_count'),{flag:'a'});
+    const saved=invoke('save','1','-t','previous','-w','none','--json');
+    expect(saved.status,saved.stderr).toBe(0);
+    expect(JSON.parse(saved.stdout).notes.join(' ')).toContain('last completed turn');
+    const loaded=invoke('load','previous','--to','codex','--isolated-state','--into',join(root,'copy'),'--json');
+    expect(loaded.status,loaded.stderr).toBe(0);
+    expect(readFileSync(JSON.parse(loaded.stdout).session,'utf8')).not.toContain('Unanswered question');
+    writeFileSync(file,open.replace('evidence','contents')+event('token_count'));
+    expect(invoke('save','1','-t','rewritten').status).not.toBe(0);
+    writeFileSync(file,open+event('task_complete')+event('task_started'));
+    expect(invoke('save','1','-t','advanced').status).not.toBe(0);
+
+    const first=original.split('\n')[0]+'\n'+event('task_started')+event('user_message','First question');
+    writeFileSync(file,first);
+    expect(JSON.parse(invoke('sessions','--json').stdout).sessions[0]).toMatchObject({unanswered:true,status:'ready'});
+    writeFileSync(file,event('token_count'),{flag:'a'});
+    const prompt=invoke('save','1','-w','none','-t','prompt','--json');
+    expect(prompt.status,prompt.stderr).toBe(0);
+    expect(JSON.parse(prompt.stdout).notes.join(' ')).toContain('last submitted question');
+    writeFileSync(file,event('user_message','Another question'),{flag:'a'});
+    expect(invoke('save','1','-t','new-question').status).not.toBe(0);
+  }finally{rmSync(root,{recursive:true,force:true});}
+},15000);

@@ -146,9 +146,9 @@ export function readSummary(root:string,id:string):Summary{
   return row;
 }
 
-export function recheckAntigravitySummary(root:string,id:string,previous:Summary,prefixCount?:number){
+export function recheckAntigravitySummary(root:string,id:string,previous:Summary,prefixCount?:number,questionsOnly=false){
   const current=readSummary(root,id);
-  assertAntigravityCaptureState(current,prefixCount!==undefined);
+  assertAntigravityCaptureState(current,questionsOnly||prefixCount!==undefined);
   if(current.workspace!==previous.workspace ||
     (prefixCount===undefined?current.count!==previous.count:current.count<prefixCount))
     throw new Error('Antigravity index changed during capture, retry after flush');

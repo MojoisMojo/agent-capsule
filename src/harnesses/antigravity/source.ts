@@ -8,12 +8,15 @@ import type {DiscoveredSession} from '../../session-discovery.ts';
 import {assertStamp,fileBuffers,jsonLines,MAX_SESSION_RECORD_BYTES,stamp,writeAll} from '../../session-io.ts';
 import {openMessageOutput,type CaptureSpool} from '../../session-spool.ts';
 import type {RecordValue} from '../../types.ts';
-import {canonicalDirectory} from '../../worktree-roots.ts';
-import {antigravityHumanBody,isResultType,peripheralSystemStep,orderedAntigravitySteps} from './steps.ts';
+import {sessionDirectory,workspaceMissing} from '../../worktree-roots.ts';
+import {markPreviousTurn,markUnanswered,previousTurnNote,questionsOnlyNote,unansweredNote} from '../../save-boundary.ts';
+import {recoverQuestions} from './questions.ts';
+import {IncompleteMirror,antigravityHumanBody,isResultType,peripheralSystemStep,orderedAntigravitySteps} from './steps.ts';
 import {AntigravityCalls} from './tool-calls.ts';
 import {conversationArtifacts,externalOutputReference,matchesInlineOutput} from './artifacts.ts';
 import {assertAntigravityCaptureState,conversationIdPattern,readSummary,recheckAntigravitySummary} from './index-db.ts';
 
+const questionsVersion='desktop-questions-and-answers/1';
 const mirror=['.system_generated','logs','transcript_full.jsonl'];
 export const antigravityMirrorVersion='desktop-transcript-full/1';
 
@@ -136,7 +139,7 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
     if(row.source==='SYSTEM'){
       if(row.media!==undefined && (!Array.isArray(row.media)||row.media.length))
         throw new Error('Antigravity system step references unsupported media');
-      if(row.type==='CHECKPOINT')throw new Error('Antigravity checkpoint needs a native compaction boundary');
+      if(row.type==='CHECKPOINT')throw new IncompleteMirror('Antigravity checkpoint needs a native compaction boundary');
       if(row.type!=='SYSTEM_MESSAGE' && row.type!=='ERROR_MESSAGE'){
         if(!peripheralSystemStep(row))throw new Error('Unrecognized Antigravity system step');
         peripheral?.record(String(row.type));
@@ -185,11 +188,11 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
         const full=join(sidecarRoot,external);
         if(reference===undefined){
           if(row.type!=='GENERIC' || !matchesInlineOutput(full,output))
-            throw new Error('Antigravity result does not identify its external output file');
+            throw new IncompleteMirror('Antigravity result does not identify its external output file');
         }else if(emit){
-          if(statSync(full).size>MAX_SESSION_RECORD_BYTES/2)throw new Error('Antigravity output exceeds the projected message record bound');
+          if(statSync(full).size>MAX_SESSION_RECORD_BYTES/2)throw new IncompleteMirror('Antigravity output exceeds the projected message record bound');
           output=new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(full));
-          if(Buffer.byteLength(JSON.stringify(output))>MAX_SESSION_RECORD_BYTES-1024)throw new Error('Antigravity output exceeds the projected message record bound');
+          if(Buffer.byteLength(JSON.stringify(output))>MAX_SESSION_RECORD_BYTES-1024)throw new IncompleteMirror('Antigravity output exceeds the projected message record bound');
         }
       }
       const content:RecordValue[]=[...(output||!media.length?[{type:'text',text:output}]:[]),...media];
@@ -199,46 +202,66 @@ function scan(path:string,count:number,artifacts:ReturnType<typeof conversationA
     }
     throw new Error('Unrecognized Antigravity transcript step');
   }
-  if(state.count!==count)throw new Error('Antigravity full transcript and indexed step count disagree');
-  if(!state.final || tools.size || !state.human)throw new Error('Antigravity conversation has no complete terminal model reply');
+  if(state.count!==count)throw new IncompleteMirror('Antigravity full transcript and indexed step count disagree');
+  if(!state.final || tools.size || !state.human)throw new IncompleteMirror('Antigravity conversation has no complete terminal model reply');
   return state;
+}
+
+// Check fidelity before staging attachments. Discovery and capture use the
+// same decision, and a failed full scan cannot leak partial tool records.
+function planMirror(session:string,indexed:ReturnType<typeof readSummary>,preview?:DiscoveredSession){
+  const {root,id,conversation}=nativePath(session);
+  assertAntigravityCaptureState(indexed,true);
+  const tools=new AntigravityCalls(root,id);
+  try{
+    try{assertAntigravityCaptureState(indexed,false);}
+    catch(error){return {fallback:error as Error};}
+    const artifacts=conversationArtifacts(conversation);
+    const state=scan(session,indexed.count,artifacts,conversation,tools,{preview});
+    artifacts.verify();
+    return {state,files:tools.verify()};
+  }catch(error){
+    if(!(error instanceof IncompleteMirror))throw error;
+    return {fallback:error};
+  }finally{tools.close();}
 }
 
 export async function discoverAntigravity(session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean):Promise<DiscoveredSession|undefined>{
   const chunk=/^(0|[1-9]\d*)\.jsonl$/.test(basename(session))&&['transcript_full','transcript'].includes(basename(dirname(session)))&&basename(dirname(dirname(session)))==='chunks';
   const compact=basename(session)==='transcript.jsonl';
-  const {id,root,conversation}=compact||chunk?(()=>{
+  const {id,root}=compact||chunk?(()=>{
     const logs=chunk?dirname(dirname(dirname(session))):dirname(session);
     const conversation=dirname(dirname(logs)),brain=dirname(conversation);
     const suffix=chunk?['chunks',basename(dirname(session)),basename(session)]:['transcript.jsonl'];
     if(basename(brain)!=='brain'||!conversationIdPattern.test(basename(conversation))||
        !lstatSync(session).isFile()||realpathSync(session)!==join(realpathSync(dirname(brain)),'brain',basename(conversation),...mirror.slice(0,-1),...suffix))
       throw new Error('Invalid partial Antigravity transcript path');
-    return {id:basename(conversation),root:dirname(brain),conversation};
+    return {id:basename(conversation),root:dirname(brain)};
   })():nativePath(session);
-  const indexed=readSummary(root,id),project=canonicalDirectory(indexed.workspace);
-  if(!project || !statSync(project).isDirectory() || workspace && !roots.has(project))return;
+  const indexed=readSummary(root,id),project=sessionDirectory(indexed.workspace);
+  if(!project || workspace && !roots.has(project))return;
   const before=stamp(session);
   const candidate:DiscoveredSession={harness:'antigravity',id,session,workspace:project,nativeCwd:indexed.workspace,
+    ...(workspaceMissing(project)?{workspaceMissing:true}:{}),
     ...(indexed.title?{title:indexed.title}:{}),
     updatedAtMs:Number(BigInt(before.mtimeNs)/1000000n),completedAtMs:0,version:antigravityMirrorVersion,
     association:workspace && workspace!==project?'worktree':'cwd'};
   if(indexed.parent_conversation_id || indexed.nesting_depth)candidate.kind='subagent';
-  const tools=new AntigravityCalls(root,id);
   try{
-    if(chunk){
-      throw new Error('Only Antigravity transcript chunks exist; a full transcript is required for complete migration');
-    }
+    if(chunk)throw new Error('Only Antigravity transcript chunks exist; a full transcript is required for complete migration');
     if(compact)throw new Error('Only the compact Antigravity transcript exists; a full transcript is required');
-    assertAntigravityCaptureState(indexed,false);
-    const artifacts=conversationArtifacts(conversation);
-    const state=scan(session,indexed.count,artifacts,conversation,tools,{preview:candidate});
-    artifacts.verify();
+    const plan=planMirror(session,indexed,candidate);
+    if(plan.fallback){
+      const {cutoff,position,...recovered}=recoverQuestions(session,indexed.count,plan.fallback);
+      Object.assign(candidate,recovered,{version:questionsVersion});
+      if(candidate.unanswered)markUnanswered(candidate,position);
+      else if(cutoff!==undefined)markPreviousTurn(candidate,cutoff);
+    }else{
+      if(plan.files)Object.defineProperty(candidate,Symbol.for('agent-capsule/session-dependencies/v1'),{value:plan.files});
+      candidate.completedAtMs=plan.state.completedAtMs;
+    }
     assertStamp(session,before);
-    recheckAntigravitySummary(root,id,indexed);
-    const files=tools.verify();
-    if(files)Object.defineProperty(candidate,Symbol.for('agent-capsule/session-dependencies/v1'),{value:files});
-    candidate.completedAtMs=state.completedAtMs;
+    recheckAntigravitySummary(root,id,indexed,undefined,!!plan.fallback);
     return candidate;
   }catch(error){
     if(includeSkipped){
@@ -247,36 +270,47 @@ export async function discoverAntigravity(session:string,workspace:string|undefi
       return {...candidate,skipped:(error as Error).message};
     }
   }
-  finally{tools.close();}
 }
 
 export function captureAntigravity(session:string,directory:string,leafId?:string,checkpoint?:{path:string;count:number}):CaptureSpool{
   if(leafId)throw new Error('Antigravity text mirror does not declare an alternate leaf');
   const {id,root,conversation}=nativePath(session), indexed=readSummary(root,id);
-  assertAntigravityCaptureState(indexed,!!checkpoint);
+  if(checkpoint)assertAntigravityCaptureState(indexed,true);
   const input=checkpoint?.path??session;
   if(checkpoint && (!Number.isSafeInteger(checkpoint.count) || checkpoint.count<1 || checkpoint.count>indexed.count ||
     !lstatSync(input).isFile() || dirname(realpathSync(input))!==realpathSync(directory)))
     throw new Error('Antigravity caller checkpoint must be a verified private prefix of its indexed source');
   const sourceStamp=stamp(input);
+  const fallback=checkpoint?undefined:planMirror(session,indexed).fallback;
   const staged=join(directory,'artifacts');
-  const artifacts=conversationArtifacts(conversation,staged,checkpoint?.count);
-  const spool:CaptureSpool={version:1,harness:'antigravity',harnessVersion:antigravityMirrorVersion,directory,sourceStamp,...(artifacts.files?{artifactsPath:staged}:{}),
+  const artifacts=fallback?undefined:conversationArtifacts(conversation,staged,checkpoint?.count);
+  const spool:CaptureSpool={version:1,harness:'antigravity',harnessVersion:fallback?questionsVersion:antigravityMirrorVersion,directory,sourceStamp,...(artifacts?.files?{artifactsPath:staged}:{}),
     nativePath:join(directory,'native.jsonl'),messagesPath:join(directory,'messages.jsonl'),headerPath:join(directory,'header.json'),
     modelPath:join(directory,'model.json'),notes:['Captured the complete Desktop transcript mirror. The host retains its binary trajectory and provider-specific reasoning state.'],
     memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'bounded-linear',metadata:'surface positions, validator coordinates and v1 object identifiers'}};
   const sink=openMessageOutput(spool),fd=openSync(spool.nativePath,'wx',0o600);
   const tools=new AntigravityCalls(root,id);
   try{
-    const peripheral=new PeripheralEventLog();
-    const state=scan(input,checkpoint?.count??indexed.count,artifacts,staged,tools,{emit:row=>sink.emit(row),copyTo:fd,peripheral});
-    if(peripheral.present){spool.nativeExtensions=['ignorable-event'];spool.notes.push(...peripheral.notes());}
-    artifacts.verify();
+    let model:string|undefined;
+    if(fallback){
+      const result=recoverQuestions(input,indexed.count,fallback,(native,message)=>{
+        writeAll(fd,JSON.stringify(native)+'\n');
+        sink.emit(message);
+      });
+      spool.notes=[...(result.questionsOnly?[questionsOnlyNote]:[]),...('unanswered' in result?[unansweredNote]:[]),fallback.message];
+      if(result.cutoff!==undefined)spool.notes.push(previousTurnNote);
+    }else{
+      const peripheral=new PeripheralEventLog();
+      const state=scan(input,checkpoint?.count??indexed.count,artifacts!,staged,tools,{emit:row=>sink.emit(row),copyTo:fd,peripheral});
+      model=state.model;
+      if(peripheral.present){spool.nativeExtensions=['ignorable-event'];spool.notes.push(...peripheral.notes());}
+      artifacts!.verify();
+      tools.verify();
+    }
     assertStamp(input,sourceStamp);
-    recheckAntigravitySummary(root,id,indexed,checkpoint?.count);
-    tools.verify();
+    recheckAntigravitySummary(root,id,indexed,checkpoint?.count,!!fallback);
     writeFileSync(spool.headerPath,JSON.stringify({systemPrompt:'',capsuleAntigravity:{id,workspace:indexed.workspace}}),{mode:0o600,flag:'wx'});
-    writeFileSync(spool.modelPath,JSON.stringify(state.model?{modelId:state.model}:{}),{mode:0o600,flag:'wx'});
+    writeFileSync(spool.modelPath,JSON.stringify(model?{modelId:model}:{}),{mode:0o600,flag:'wx'});
   }finally{tools.close();closeSync(fd);sink.close();}
   return spool;
 }

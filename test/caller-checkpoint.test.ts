@@ -117,6 +117,15 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
     expect(received).toContain(end);
     expect(received).not.toContain(meta);
     expect(readFileSync(pathFor(id),'utf8')).toBe(beforeMove);
+    if(host==='codex'){
+      const interrupted=rows(id,cmd);
+      interrupted.splice(5,0,event('task_started'),response(message('user','Canceled question')),event('turn_aborted'));
+      writeFileSync(pathFor(id),interrupted.map(row=>JSON.stringify(row)+'\n').join(''));
+      const previous=run();
+      expect(previous.status,previous.stderr).toBe(0);
+      const recovered=load(store,JSON.parse(previous.stdout).image,join(root,'previous'),host);
+      expect(readFileSync(recovered.session,'utf8')).not.toContain('Canceled question');
+    }
     const loading:RecordValue[]=rows(id,cmd);
     const tail=loading.pop()!;
     if(host==='codex'){

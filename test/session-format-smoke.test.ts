@@ -131,14 +131,14 @@ for (const host of registeredHarnesses) {
 
 const invalidSamples = {
   pi(rows) { rows[0].version=99; return /version|format|header/i; },
-  dsh(rows) { rows.pop(); return /turn|checkpoint/i; },
+  dsh(rows) { rows.at(-1)!.data={turn:-1,reason:{kind:'completed'}}; return /unpaired turn end/i; },
   codex(rows) {
     rows.push({type:'response_item',timestamp:'2000-01-01T00:01:00Z',
       payload:{type:'function_call_output',call_id:'missing-call',output:'orphan'}});
     return /unpaired|orphan/i;
   },
   claude(rows) { rows[0].message={role:'user',content:'Changed after sealing the request'}; return /missing message|digest/i; },
-  antigravity(rows) { rows[1].step_index=rows[0].step_index; return /duplicate|step index/i; },
+  antigravity(rows) { rows[1].step_index=rows[0].step_index; return /duplicate|step index|gap between indexed steps/i; },
 } satisfies Record<Harness,(rows:RecordValue[])=>RegExp>;
 
 for (const host of registeredHarnesses) {
