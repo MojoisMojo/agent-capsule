@@ -162,7 +162,7 @@ try{
       const images=[];
       for(const [index,branch]of seed.branches.entries()){
         const saved=await cli(`${from}-save-${index}`,'save','--harness',from,'--runtime',runtimes[from]!,
-          '--session',branch.session,'--workspace',seed.workspace,'--resources',seed.resources,'--store',store,'--ref',branch.label,
+          '--session',branch.session,'--dir',seed.workspace,'--resources',seed.resources,'--store',store,'--ref',branch.label,
           ...(branch.leaf?['--leaf',branch.leaf]:[]));
         images.push(saved.image);
       }

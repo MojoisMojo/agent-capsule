@@ -8,7 +8,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {captureCodexSpool,codexId,completeCodexCompaction,CodexRolloutError,validateCodexRow} from './codex-rollout.ts';
 import {codexBuffers,compressedRollout} from './codex-io.ts';
-import {assertStamp,fileBuffers,jsonLines,stamp,verifiedObjectBuffers,writeAll,type SourceStamp} from './session-io.ts';
+import {assertStamp,fileBuffers,jsonLines,stamp,storeSessionRows,verifiedObjectBuffers,writeAll,type SourceStamp} from './session-io.ts';
 import {relocate,scrubCodexRecord} from './paths.ts';
 import {repairCodexReasoningRow} from './codex-receiver.ts';
 import {canonical,type Store} from './store.ts';
@@ -299,6 +299,36 @@ export function storeCodexLineageArtifacts(store:Store,spool:CaptureSpool,otherA
   const directory=store.putJson({kind:'tree',mode:0o700,entries});
   const other=otherArtifacts?store.json<TreeNode>(otherArtifacts).entries:[];
   return store.putJson({kind:'tree',mode:0o700,entries:[...other,{name:'codex-lineage',kind:'tree',id:directory}]});
+}
+
+// Recompute the entire pointer chain in parent-first order. Replacing text in
+// individual artifact files would invalidate the next segment's byte cutoff.
+export function rewriteCodexLineage(store:Store,image:Image,map:(row:RecordValue)=>RecordValue){
+  const descriptor=validateCodexLineageArchive(store,image);
+  if(!descriptor)return;
+  const entries:TreeNode['entries']=[];
+  const add=(name:string,chunks:string[])=>entries.push({name,kind:'file',id:store.putJson({kind:'file',mode:0o600,chunks})});
+  let parentBytes=0,native:string[]=[];
+  for(const segment of descriptor.segments){
+    const source=segment.file?artifact(store,image,segment.file):codexNativeBytes(store,image);
+    function* projected(){
+      for(const original of jsonLines(source)){
+        const row=map(original);
+        if(row.type==='session_meta'&&object(row.payload)&&object(row.payload.history_base))
+          row.payload.history_base.end_byte_offset=parentBytes;
+        yield row;
+      }
+    }
+    const hash=createHash('sha256');
+    let bytes=0;
+    const chunks=storeSessionRows(store,projected(),line=>{hash.update(line);bytes+=Buffer.byteLength(line);});
+    segment.hash=hash.digest('hex');
+    segment.bytes=parentBytes=bytes;
+    if(segment.file)add(segment.file,chunks);
+    else native=chunks;
+  }
+  add('manifest.json',[store.put(Buffer.from(JSON.stringify(descriptor)+'\n'))]);
+  return {native,descriptor,directory:store.putJson({kind:'tree',mode:0o700,entries})};
 }
 
 export interface CodexRestoredDependency {source:string;relative:string}

@@ -131,14 +131,14 @@ export function sessionsText(rows:DiscoveredSession[], options:SessionListOption
     if(!options.scanLimited)return options.all?'No recent main sessions found across workspaces.':'No recent main sessions found in this workspace.';
     const count=options.candidates?.length;
     const scope=count?`the ${count} sessions checked`:'the sessions checked';
-    return wrap(`No matches among ${scope}. Scan limit reached. Older sessions may be missing. Narrow the search with --workspace or --harness.`,view.columns??Infinity).join('\n');
+    return wrap(`No matches among ${scope}. Scan limit reached. Older sessions may be missing. Narrow the search with --dir or --harness.`,view.columns??Infinity).join('\n');
   }
   const t=theme(view.color);
   const entries=rows.map((row,index)=>({index:index+1,row}));
   const lines=sessionRowsTable(entries,options.candidates??rows,view);
   if(options.truncated){
     const total=options.scanLimited?'at least '+options.total:String(options.total);
-    const message=`Showing ${rows.length} of ${total} recent sessions${options.all?' across workspaces':' in this workspace'}. Use --workspace, --grep, or -n to narrow.`;
+    const message=`Showing ${rows.length} of ${total} recent sessions${options.all?' across workspaces':' in this workspace'}. Use --dir, --grep, or -n to narrow.`;
     lines.push('',...wrap(message,view.columns??Infinity).map(t.dim));
   }
   const first=rows.findIndex(row=>!row.skipped)+1;

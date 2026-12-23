@@ -1,14 +1,13 @@
 import {harnessCatalog,requireReceiver} from './harnesses/catalog.ts';
 import {humanPreview,sessionTitle} from './desktop-text.ts';
-import {existsSync,mkdirSync,realpathSync,statSync} from 'node:fs';
+import {existsSync,realpathSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,join,resolve} from 'node:path';
-import {createBundle,unbundle} from './bundle.ts';
+import {unbundle} from './bundle.ts';
 import {restoreDestination} from './cli-paths.ts';
 import {desktopRestore,type RegisterDsh} from './desktop-restore.ts';
 import type {DshProfile} from './dsh-inbox.ts';
 import {assertReceivingProject,captureReceivingProject} from './receiving-project.ts';
-import {distill} from './distill.ts';
 import {save} from './image.ts';
 import {pullHub} from './static-hub.ts';
 import {assertSessionUnchanged,discoverSessions,pickDiscovered,recentSessions,type DiscoveredSession} from './session-discovery.ts';
@@ -128,14 +127,4 @@ export function grabText(result:Awaited<ReturnType<typeof grab>>){
   }
   return zh()?project+' 已接入 '+harnessCatalog[restored.harness].displayName+'，含 '+turns+' 条用户消息。':
     project+' is ready in '+harnessCatalog[restored.harness].displayName+' · '+turns+' user messages.';
-}
-
-export async function exportChat(store:Store,image:string,project:string,filename?:string){
-  const supplied=filename??(basename(project)||'conversation')+'-'+new Date().toISOString().replace(/[:.]/g,'-');
-  if(!supplied.trim() || /[/\\\p{Cc}]/u.test(supplied) || supplied==='.' || supplied==='..')throw new Error('Choose a filename on your Desktop');
-  const desktop=join(userHome(),'Desktop'),path=join(desktop,supplied.endsWith('.capsule')?supplied:supplied+'.capsule');
-  const template=distill(store,image,{workspaceMode:'skeleton'});
-  mkdirSync(desktop,{recursive:true,mode:0o700});
-  await createBundle(store,template.image,path,undefined,{public:true,format:'capsule'});
-  return (zh()?'分享审计通过，已导出 ':'Share audit passed. Exported ')+readablePath(path);
 }

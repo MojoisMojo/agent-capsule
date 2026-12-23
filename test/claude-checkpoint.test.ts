@@ -227,7 +227,7 @@ test('a manual compact boundary must link to both the old history and the new su
 });
 
 test('a Claude teaching capsule drops provider context, signed reasoning and private siblings',async()=>{
-  const {distill}=await import('../src/distill.ts');
+  const {legacyTemplate}=await import('../scripts/legacy-template.ts');
   const {auditShare}=await import('../src/share-audit.ts');
   const dir=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'claude-share-'));
   try{
@@ -239,7 +239,7 @@ test('a Claude teaching capsule drops provider context, signed reasoning and pri
     writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
     const store=new Store(join(dir,'store'));
     const source=save(store,{workspace:cwd,session,harness:'claude'});
-    const template=distill(store,source.image,{workspaceMode:'none',turns:'1'});
+    const template=legacyTemplate(store,source.image,{workspaceMode:'none',turns:'1'});
     expect(template.selectedTurns).toEqual([1]);
     const restored=load(store,template.image,join(dir,'target'),'claude');
     const text=readFileSync(restored.session,'utf8');

@@ -99,7 +99,7 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
     const saved=JSON.parse(ok.stdout),store=new Store(join(capsule,'store'));
     expect(saved.source.session).toBe(pathFor(id));
     expect(saved.source.workspace).toBe(project);
-    const mismatch=run([...args,'--workspace',root]);
+    const mismatch=run([...args,'--dir',root]);
     expect(JSON.parse(mismatch.stderr).code).toBe('CALLER_WORKSPACE');
     expect(readFileSync(pathFor(id),'utf8')).toBe(original);
     const restored=load(store,saved.image,join(root,'output'),host);
@@ -334,7 +334,7 @@ test('static Code Mode bindings preserve exact caller commands and reject unknow
 test('read-only CLI probes do not authorize output paths, subprocesses or writes',()=>{
   const ctx={workspace:realpathSync(tmpdir()),args:[]};
   const effects=(cmd:string)=>callerEffects('codex','exec_command',{cmd},ctx);
-  for(const cmd of ['cap images --json','cap image ls --json','cap inspect example','cap plan --estimate-cas','cap diff a b','cap audit-share a',
+  for(const cmd of ['cap images --json','cap image ls --json','cap inspect example','cap plan --estimate-cas','cap diff a b','cap audit a',
     'command -v cap','uname -s','du -sh .','df -h .','stat source','cap --version'])
     expect(effects(cmd)).toEqual(['read']);
   for(const cmd of ['cap plan > file','cap images -o file','cap image ls --store local','cap image rm demo','cap image rename a b','cap inspect foo --store local','cap save -t test --help > file',

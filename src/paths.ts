@@ -171,3 +171,12 @@ export function scrubJson(value: Json, reasoning?:ReadonlySet<RecordValue>): { v
   });
   return { value: Array.isArray(value) ? entries.map(([, item]) => item) as Json[] : Object.fromEntries(entries), count };
 }
+
+// Match personal paths in prose, file URIs and serialized shell arguments.
+// Keep ordinary URLs and the portable project binding usable on restore.
+export function maskPersonalPaths(text:string){
+  // Treat unrecognized absolute roots as personal too (custom mount points,
+  // network homes, secondary drives). Do not consume URL paths or relative files.
+  return text.replace(/(^|file:\/\/|[\s"'(=:\[<,~\x60])(?:[a-z]:[\\/]+|\\{2,}|\/(?!\/|(?:agent-go\/(?:workspace|resources)|usr|bin|sbin|etc|dev|proc|sys|lib(?:64)?)(?:\/|$|\s|["']))|(?:\$HOME|\$\{HOME\})\/)[^\s"'<>),;\]}\x60]+/gim,
+    (_,prefix:string)=>(prefix==='~'?'':prefix)+'[masked]');
+}

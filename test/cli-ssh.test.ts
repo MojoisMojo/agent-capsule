@@ -43,7 +43,7 @@ function fixture(withSkills=false){
     {type:'message',id:'answer',parentId:'user',timestamp,message:{role:'assistant',content:[{type:'text',text:'The synthetic history is available.'}],timestamp:Date.parse(timestamp),stopReason:'stop',api:'openai-completions',provider:'fixture',model:'fixture',usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}}},
   ].map(row=>JSON.stringify(row)).join('\n')+'\n');
   const run=(args:string[],cwd=local.workspace)=>spawnSync(node,[cli,...args,'--json'],{cwd,env:{...local.env,CAPSULE_SSH_REMOTE_BIN:remote},encoding:'utf8',timeout:20000});
-  const saved=run(['save','-t','source','--harness','pi','--session',session,'--workspace',local.workspace]);
+  const saved=run(['save','-t','source','--harness','pi','--session',session,'--dir',local.workspace]);
   if(saved.status!==0)throw new Error(saved.stderr);
   const image=JSON.parse(saved.stdout).image,endpoint='ssh://peer'+encodeURI(join(peer.env.CAPSULE_HOME,'store'));
   return {root,local,peer,run,image,endpoint,session,native:(host:typeof local,harness:'pi'|'claude')=>[...nativeSessionFiles(harness,host.env,host.home)]};
@@ -99,7 +99,7 @@ test('single local migrations receive history and missing skills in an existing 
   for(const args of [
     ['migrate',f.image,'--to','pi','--into',project],
     ['move','--image',f.image,'--target','claude','--into',project],
-    ['migrate','--harness','pi','--session',f.session,'--workspace',f.local.workspace,'--to','pi','--into',project],
+    ['migrate','--harness','pi','--session',f.session,'--dir',f.local.workspace,'--to','pi','--into',project],
   ]){
     const received=f.run(args);expect(received.status,received.stderr).toBe(0);
     const result=JSON.parse(received.stdout);expect(result.restored.workspace).toBe(project);
@@ -128,7 +128,7 @@ test('fresh cross-project migration respects Git-ignored project skills',()=>{
   const ignored=join(f.local.workspace,'.agents/skills/private-review');mkdirSync(ignored,{recursive:true});
   writeFileSync(join(ignored,'SKILL.md'),'# Synthetic ignored local notes\n');
   writeFileSync(join(f.local.workspace,'.gitignore'),'.agents/skills/private-review/\n');
-  const received=f.run(['migrate','--harness','pi','--session',f.session,'--workspace',f.local.workspace,'--to','pi','--into',project]);
+  const received=f.run(['migrate','--harness','pi','--session',f.session,'--dir',f.local.workspace,'--to','pi','--into',project]);
   expect(received.status,received.stderr).toBe(0);
   expect(existsSync(join(project,'.agents/skills/source-review/SKILL.md'))).toBe(true);
   expect(existsSync(join(project,'.agents/skills/private-review'))).toBe(false);
@@ -194,7 +194,7 @@ test('move preflights a remote project before capture and keeps ordinary files o
   mkdirSync(sessions,{recursive:true});
   writeFileSync(join(sessions,'example.jsonl'),readFileSync(f.session));
   const run=(...args:string[])=>{const cli=f.run(args);expect(cli.status,cli.stderr).toBe(0);return JSON.parse(cli.stdout);};
-  expect(run('sessions','--workspace',f.local.workspace).sessions).toHaveLength(1);
+  expect(run('sessions','--dir',f.local.workspace).sessions).toHaveLength(1);
   const args=['1','--to','claude','--host','peer','--into',f.peer.workspace];
   const first=run('move',...args);
   expect(first.restored).toMatchObject({workspace:f.peer.workspace,workspaceScope:'history-only',workspaceMode:'none',native:true});
@@ -214,14 +214,14 @@ test('move preflights a remote project before capture and keeps ordinary files o
   expect(legacy.restored).toMatchObject({sessionId:first.restored.sessionId,reused:true});
   expect(f.native(f.peer,'claude')).toHaveLength(1);
   expect(run('images').images).toHaveLength(1);
-  expect(f.run(['move',...args,'--workspace-mode','full']).status).toBe(1);
+  expect(f.run(['move',...args,'--workspace','all']).status).toBe(1);
   expect(f.native(f.local,'claude')).toHaveLength(0);
 },30000);
 
 test('a fresh remote move copies the workspace once and reuses the session after a history-only retry',()=>{
   const f=fixture();
   const into='~/new project',project=join(f.peer.home,'new project');
-  const args=['move','--workspace',f.local.workspace,'--session',f.session,'--harness','pi','--to','pi','--host',f.endpoint,'--into',into];
+  const args=['move','--dir',f.local.workspace,'--session',f.session,'--harness','pi','--to','pi','--host',f.endpoint,'--into',into];
   const run=()=>{const cli=f.run(args);expect(cli.status,cli.stderr).toBe(0);return JSON.parse(cli.stdout);};
   const first=run();
   expect(first.restored).toMatchObject({workspace:project,workspaceMode:'full',projectCreated:true,reused:false});
@@ -242,7 +242,7 @@ test('a fresh remote move copies the workspace once and reuses the session after
 
 test('invalid remote destinations and conflicting switches fail before capturing a new ref',()=>{
   const f=fixture();
-  const args=['move','--workspace',f.local.workspace,'--session',f.session,'--harness','pi','--to','pi','--ref','blocked'];
+  const args=['move','--dir',f.local.workspace,'--session',f.session,'--harness','pi','--to','pi','--ref','blocked'];
   const store=new Store(join(f.local.env.CAPSULE_HOME,'store'));
   for(const extra of [
     ['--host','peer','--into',f.peer.env.CODEX_HOME],['--host','peer','--into',join(f.root,'absent','nested')],

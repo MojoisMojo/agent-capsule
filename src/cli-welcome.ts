@@ -11,7 +11,7 @@ export function welcome() {
   const clients = registeredHarnesses.filter(name => hostLocation(name).detected)
     .map(name => harnessCatalog[name].displayName);
   const {workspace} = resolveWorkspace();
-  const result = clients.length ? spawnSync(process.execPath, [process.argv[1], 'sessions', '--workspace', workspace, '--json'], {
+  const result = clients.length ? spawnSync(process.execPath, [process.argv[1], 'sessions', '--dir', workspace, '--json'], {
     encoding:'utf8', timeout:800, maxBuffer:512 * 1024, killSignal:'SIGKILL',
   }) : undefined;
   let latest: DiscoveredSession | undefined;

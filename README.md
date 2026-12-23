@@ -115,7 +115,7 @@ Run `cap update` to upgrade the global CLI and sync enabled plugins and Skills i
 
 <p align="center"><img src="docs/assets/readme/en/usage-dsh-grab.webp" width="920" alt="DSH lists the recent Codex paper review and its project path, with /cap load 1 ready in the composer"></p>
 
-**Export a workflow for a teammate.** Wait for the current turn to finish, then run `/cap save -t my-reviewer` and `/cap export my-reviewer`. Capsule strips out private workspace clutter, keeps your project instructions and skills, checks for leaked secrets, and writes `~/Desktop/my-reviewer.capsule`. Skim the kept turns before sending the file to make sure no private context stayed in the chat. For a private backup of the filtered project, use `cap save -w full` from the CLI below.
+**Export a workflow for a teammate.** Wait for the current turn to finish, then run `/cap save --share -t my-reviewer -o "~/Desktop/my-reviewer.capsule"`. To check for leaked secrets, run `/cap audit "~/Desktop/my-reviewer.capsule"`. Skim the kept turns before sending the file to make sure no private context stayed in the chat. For a private backup of the filtered project, use `cap save -w all` from the CLI below.
 
 **Attach a teammate’s capsule to your own project.** Open **your own project folder** in DSH and run `/cap load ~/Downloads/team-agent.capsule` in the chat. The imported history shows up as a new session under your project, alongside any bundled skills or instruction files. If a file would collide with something already in your folder, Capsule stops immediately instead of overwriting your work.
 
@@ -163,13 +163,13 @@ cap move --to dsh
 ```
 <!-- quickstart:end -->
 
-For Codex, Claude Code, DeepSeek Harness, Pi and Antigravity, `cap sessions` matches only the resolved workspace and its linked worktree roots by default. It does not search subdirectories. Use `cap sessions --workspace ./subproject` to select a subdirectory explicitly, or `cap sessions --all` to search across projects.
+For Codex, Claude Code, DeepSeek Harness, Pi and Antigravity, `cap sessions` matches only the resolved workspace and its linked worktree roots by default. It does not search subdirectories. Use `cap sessions --dir ./subproject` to select a subdirectory explicitly, or `cap sessions --all` to search across projects.
 
 Run `cap save -i` to search sessions, select several with Space, choose workspace files and review the estimated size and redactions. Ctrl+C cancels. `NO_COLOR=1` keeps the interactive prompts and disables color. Scripts can use `--json` for the full receipt.
 
-In both `cap save` and `/cap save`, the optional positional argument selects sessions by list number, range or ID. Use `-t` or `--tag` to name the image (`--ref` also works). For example, `/cap save 1` saves the first listed session and `/cap save 1 -t picked -w full` includes the full filtered workspace. Without a tag, Capsule generates a name from the project and time, even when you specify an archive with `-o`.
+In both `cap save` and `/cap save`, the optional positional argument selects sessions by list number, range or ID. Use `-t` or `--tag` to name the image (`--ref` also works). For example, `/cap save 1` saves the first listed session and `/cap save 1 -t picked -w all` includes the full filtered workspace. Without a tag, Capsule generates a name from the project and time, even when you specify an archive with `-o`.
 
-`cap save` prints the saved path. At a Git project root it defaults to `-w git`. Elsewhere it uses `-w used`, which includes project instructions, skills and files referenced by tool calls. Git mode saves a delta with local commits, staged and unstaged changes, and filtered untracked files. Restore into a clean clone on the saved branch at the base commit with `cap load review pi -d ./review-clone`. For a new directory Capsule tries to fetch the base from a saved origin URL with credentials removed. If the base is unavailable, clone or fetch first. Use `-w full` for a self-contained offline backup. See [workspace selection and Git privacy](docs/WORKSPACE-POLICY.md#choosing-what-to-save).
+`cap save` prints the saved path. At a Git project root it defaults to `-w git`. Elsewhere it uses `-w used`, which includes project instructions, skills and files referenced by tool calls. Git mode saves a delta with local commits, staged and unstaged changes, and filtered untracked files. Restore into a clean clone on the saved branch at the base commit with `cap load review pi -d ./review-clone`. For a new directory Capsule tries to fetch the base from a saved origin URL with credentials removed. If the base is unavailable, clone or fetch first. Use `-w all` for a self-contained offline backup. See [workspace selection and Git privacy](docs/WORKSPACE-POLICY.md#choosing-what-to-save).
 
 | Goal | Command |
 | --- | --- |
@@ -179,13 +179,13 @@ In both `cap save` and `/cap save`, the optional positional argument selects ses
 | Save the two most recently completed sessions, including a file and excluding a directory | `cap save -rn 2 -t notes -w used -I outline.md -X drafts` |
 | Save selected rows with one shared workspace and export the collection | `cap save 1,3 -t review -o review.capsule` |
 | Choose which collection members to restore into a new directory | `cap load review.capsule pi -i -d ./review-copy` |
-| Save a full private snapshot before switching machines | `cap save -t paper -w full -o ../paper.capsule` |
+| Save a full private snapshot before switching machines | `cap save -t paper -w all -o ../paper.capsule` |
 | Attach a copied snapshot to the current project and open in Pi | `cap load ../paper.capsule pi --attach .` |
 | Register the default library on the SSH host named by `SSH_HOST` | `cap remote add backup "ssh://$SSH_HOST"` |
 | Send missing chunks to that library or fetch them back | `cap push paper backup` or `cap pull paper backup` |
 | Open the synced image on the receiving machine | `cap load paper pi -d ./paper-copy` |
-| Distill just turn 1 for sharing, without any workspace files | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
-| Scan a `.capsule` archive for secrets or private paths before sending | `cap audit-share ../lesson.capsule` |
+| Distill just turn 1 for sharing, without any workspace files | `cap save --from paper --share --turns 1 -o ../lesson.capsule` |
+| Scan a `.capsule` archive for secrets or private paths before sending | `cap audit ../lesson.capsule` |
 | Check harness integrations and local store health | `cap doctor --json` |
 
 A range such as `cap save 1-3 -t review` also uses the last list. `cap load review` restores all members, preferring each original harness when installed and available to receive. `cap export review` writes `./review.capsule`. `cap import review.capsule` adds a suffix like `-2` if the name is taken. Use `-f` to replace the existing archive or name.
@@ -195,12 +195,12 @@ For SSH sync, install Capsule on both machines. A pathless SSH URL selects the l
 ## Risk Notice & Disclaimer
 
 - **Independent open-source project.** Agent Capsule is community-built and is not affiliated with or endorsed by OpenAI, DeepSeek, Anthropic, or Pi. Client updates may change how sessions are stored on disk.
-- **Review before you share.** Transcripts, tool output, and workspace snapshots often contain private code, unpublished drafts, local paths, or credentials. Keep full private snapshots for yourself. Before sending a capsule to someone else, use `distill` to pick specific teaching turns, leave private files out, run `audit-share`, and read through the kept conversation yourself. For example, when everything you want to pass along happened in turn 1:
+- **Review before you share.** Transcripts, tool output, and workspace snapshots often contain private code, unpublished drafts, local paths, or credentials. Keep full private snapshots for yourself. Before sending a capsule to someone else, use `save --share` to pick specific teaching turns, leave private files out, run `audit`, and read through the kept conversation yourself. For example, when everything you want to pass along happened in turn 1:
 
 ```sh
 cap save -t mentor
-cap distill mentor --turns 1 --workspace-mode none --public -o ../lesson.capsule
-cap audit-share ../lesson.capsule
+cap save --from mentor --share --turns 1 -o ../lesson.capsule
+cap audit ../lesson.capsule
 ```
 
 - **Protect uncommitted local work.** Attaching a capsule aborts on file conflicts by default so existing files aren’t overwritten. Even so, check `git status` and commit or back up uncommitted changes (including untracked files) before importing into an important repo or manuscript folder. Provided “as is” under the MIT License—see [sharing and conflict handling](docs/WORKFLOW-SHARING.md).
@@ -242,7 +242,7 @@ To point your local CLI, DSH Desktop, Pi, and chat Skills directly at this git c
 
 Bug reports, new harness adapters, fixes, and doc improvements are all welcome. When opening an issue, include your OS, client version, and reproduction steps—`cap doctor` gives a quick environment summary (strip out personal paths and private chat text before pasting).
 
-Before sending a pull request, run `bun run check` and the sandboxed tests covering your change. Any example capsules or transcripts included in a PR must use synthetic or explicitly shareable conversations and pass `cap audit-share`.
+Before sending a pull request, run `bun run check` and the sandboxed tests covering your change. Any example capsules or transcripts included in a PR must use synthetic or explicitly shareable conversations and pass `cap audit <file>`.
 
 ## License & Scope
 

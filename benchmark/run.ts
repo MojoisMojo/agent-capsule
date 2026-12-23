@@ -159,7 +159,7 @@ if (import.meta.main) {
         writeFileSync(sourceRecovery, JSON.stringify(source));
         const store = join(directory, `${from}-images`);
         const saved = await cli('save', '--harness', from, '--runtime', runtimes[from]!, '--session', source.session,
-          '--workspace', source.workspace, '--resources', source.resources, '--store', store);
+          '--dir', source.workspace, '--resources', source.resources, '--store', store);
         const targets: { to: Harness; into: string; recovery: any }[] = [];
         for (const to of ['pi', 'dsh'] as const) {
           const into = join(directory, `${from}-to-${to}`);

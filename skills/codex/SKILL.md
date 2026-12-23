@@ -1,6 +1,6 @@
 ---
 name: capsule
-description: Save this Codex conversation, package multiple sessions, move sessions between Codex and DSH/Pi/Claude, sync images across machines via SSH/remotes, attach a .capsule file, distill selected turns to share, or update Agent Capsule. 支持“保存当前对话”“保存到桌面”“打包多个会话”“推到远程机器”“转去 DSH”“接过 DSH/Pi 对话”“挂载胶囊”“更新 cap”。
+description: Save this Codex conversation, package multiple sessions, move sessions between Codex and DSH/Pi/Claude, sync images across machines via SSH/remotes, attach a .capsule file, save selected turns to share, or update Agent Capsule. 支持“保存当前对话”“保存到桌面”“打包多个会话”“推到远程机器”“转去 DSH”“接过 DSH/Pi 对话”“挂载胶囊”“更新 cap”。
 ---
 
 # Capsule
@@ -14,13 +14,13 @@ Run the matching `~/.capsule/bin/cap` command directly in the current project wi
 1. **Run directly**: Execute the matching `~/.capsule/bin/cap` command as one literal shell command (in Desktop code mode, a single `tools.exec_command({ cmd: "..." })` call with a literal string). Read-only Capsule checks (`cap images --json`, `cap image ls --json`, `cap plan --json`, `cap sessions --json`) and the host's native single-turn confirmation popup tool (`request_user_input`) are allowed in the same turn before a self-capture; do not run file writes, `pwd`, `ls`, `mkdir`, `--help`, subshells `$(...)`, or custom shell variables in the same turn as a self-capture.
 2. **Current vs new session (`save` / `move`)**:
    - **Non-empty chat**: If this conversation already has completed business turns, default to saving or moving this single current session up through the last completed turn (`--allow-active-caller-turn`; Codex supplies `CODEX_THREAD_ID` automatically) unless the user specifies an earlier session. If `request_user_input` is available, check `~/.capsule/bin/cap images --json` when a tag was given and show one lightweight **Capture preview** confirmation popup in the **same turn** (current session, project, workspace scope, tag/archive, and overwrite vs auto-suffix choice if that image name already exists), then immediately execute `cap save` in the same turn. Otherwise, save directly and report the receipt without adding an extra turn.
-   - **New or empty session**: If this is a **new or empty session** (no prior completed business turns, or only earlier `$cap`/`/cap` messages) — or if `--allow-active-caller-turn` fails with `CALLER_NO_HISTORY` — **do NOT self-capture this empty chat and NEVER ask the user to retry `save` on the next turn**. Never quote internal rule phrases or error codes (`do NOT self-capture`, `CALLER_NO_HISTORY`) verbatim to the user; explain naturally that this is a new chat without completed turns yet. Run `~/.capsule/bin/cap sessions --json` (adding `--harness <id>` / `--grep <text>` if the user hinted, falling back to `~/.capsule/bin/cap sessions -a --json` if empty), show the candidate sessions (`#`, `HARNESS`, `UPDATED`, `ID` prefix, and the **verbatim original title / `firstMessage`** — truncate if long, never translate or paraphrase titles; if `skipped` rows are hidden, note that row numbers match the original list), state whether the list is from the **current project** or all projects (`-a`), and **ask the user**: (1) which earlier session(s) to save (when `truncated` is `true` or many sessions exist, mention showing more via `-n 30` / `--grep` / `--harness` / `-a`, pasting/dragging a session link or ID from Desktop, or running `cap save -i` in terminal for interactive search & multi-select), and (2) which workspace scope (`git`, `used`, `skills`, `none`, or `full`) and destination (local library vs `.capsule` file) they want — letting them reply with just row number(s) to accept defaults. If the current turn already edited files, finish the turn first and ask on the next turn.
-3. **Workspace scope (`-w` / `--workspace-mode`)**: When saving an earlier session or when scope is ambiguous, ask or confirm the mode:
+   - **New or empty session**: If this is a **new or empty session** (no prior completed business turns, or only earlier `$cap`/`/cap` messages) — or if `--allow-active-caller-turn` fails with `CALLER_NO_HISTORY` — **do NOT self-capture this empty chat and NEVER ask the user to retry `save` on the next turn**. Never quote internal rule phrases or error codes (`do NOT self-capture`, `CALLER_NO_HISTORY`) verbatim to the user; explain naturally that this is a new chat without completed turns yet. Run `~/.capsule/bin/cap sessions --json` (adding `--harness <id>` / `--grep <text>` if the user hinted, falling back to `~/.capsule/bin/cap sessions -a --json` if empty), show the candidate sessions (`#`, `HARNESS`, `UPDATED`, `ID` prefix, and the **verbatim original title / `firstMessage`** — truncate if long, never translate or paraphrase titles; if `skipped` rows are hidden, note that row numbers match the original list), state whether the list is from the **current project** or all projects (`-a`), and **ask the user**: (1) which earlier session(s) to save (when `truncated` is `true` or many sessions exist, mention showing more via `-n 30` / `--grep` / `--harness` / `-a`, pasting/dragging a session link or ID from Desktop, or running `cap save -i` in terminal for interactive search & multi-select), and (2) which workspace scope (`git`, `used`, `none`, or `all`) and destination (local library vs `.capsule` file) they want — letting them reply with just row number(s) to accept defaults. If the current turn already edited files, finish the turn first and ask on the next turn.
+3. **Workspace scope (`-w` / `--workspace`)**: When saving an earlier session or when scope is ambiguous, ask or confirm the mode:
    - `git` (default inside Git repos): conversation + unpushed commits, staged/unstaged diffs, and filtered untracked files (no personal Git config).
-   - `used` (default outside Git): conversation + project instructions/skills + workspace files read or edited in the selected session(s).
-   - `skills` (alias `skeleton`): conversation + project instructions and skills. Use for sharing reusable workflows.
-   - `none`: conversation only, no project files or Git. Use when the user only wants the chat or is in a large unrelated directory.
-   - `full`: conversation + filtered project files + full offline `.git` history for complete backup or machine migration.
+   - `used` (default outside Git): conversation + workspace files read or edited in the selected session(s).
+   - `none` keeps only explicit includes. Use `-w none -s none` for the conversation alone.
+   - `all` keeps all allowed project files.
+   - Select `-c text|calls|full`, `-s none|local|auto` and `-p keep|remap|mask` independently. Defaults are full, local and keep. The `--share` preset starts with text, no workspace, auto skills and remapped paths.
    - File filters: repeat `-I <path>` (`--include`) to add specific files/directories and `-X <path>` (`--exclude`) to omit paths from the selected scope.
 4. **Naming, image management & errors**. The only positional argument to `save` selects sessions. Name the image with `-t <name>` or `--tag <name>` (`--ref` is an alias). Use the requested name exactly. For example, “save as shipped” means `-t shipped`. If no name was requested, omit the tag to let Capsule name the image from the project and time, even with `-o <file.capsule>`. If a requested tag already exists in `cap images --json`, confirm before overwriting or omit `-t` / choose a suffixed name to keep the existing image. `export` defaults to `./<name>.capsule`. `import` adds a suffix on collision (`-2`, `-3`, or pass `-f` to overwrite). `cap image ls`, `cap image rm <name>` (alias `cap rm <name>`), and `cap image rename <old> <new> [-f]` manage local images. Use a short literal topic slug for unnamed output files. If `-o` fails because the file already exists, retry with `-f` or a new literal filename (e.g. `my-work-2.capsule`). After saving, return a concise receipt matching `cap save -i` (`ref`, short digest, session count, saved/archive path, and next `cap load ...` command). On any non-zero exit, report the exact error reason from `~/.capsule/bin/cap`—never paraphrase it as “身份校验失败” / auth failure, and never tell the user to blindly retry the same failing command.
 5. **Bootstrap or update**: If `~/.capsule/bin/cap` is not installed yet (for example, when this Skill was installed directly from GitHub or a plugin catalog), check whether `cap` is on `PATH`; if neither exists, install Capsule with `npm install -g agent-capsule --no-fund --no-audit` followed by `cap setup --json` (see `INSTALL.md` for `EACCES` or `npmmirror` fallbacks), then run the matching `~/.capsule/bin/cap` command. Once installed, `cap setup` only syncs integrations to the current CLI version—use **Update Agent Capsule** below to check for newer releases and ask the user before upgrading (in a separate turn from self-capture).
@@ -36,10 +36,10 @@ Run the matching `~/.capsule/bin/cap` command directly in the current project wi
 | Manage remotes & sync across machines | `~/.capsule/bin/cap remote add <alias> ssh://<host> --json`, `~/.capsule/bin/cap remote ls --json`, `~/.capsule/bin/cap push <name> <target> --json`, `~/.capsule/bin/cap pull <name> <target> --json` |
 | Move this chat to DSH / Pi / Claude | `~/.capsule/bin/cap move --harness codex --allow-active-caller-turn --to <dsh\|pi\|claude> --json` |
 | List or filter sessions | `~/.capsule/bin/cap sessions --json` (add `--harness <id>`, `--grep <text>`, `-n 30`, or `-a` for all projects) |
-| Bring another app's session into Codex | `~/.capsule/bin/cap move <SESSION_ID> --workspace "<PROJECT>" --to codex --json` |
+| Bring another app's session into Codex | `~/.capsule/bin/cap move <SESSION_ID> --dir "<PROJECT>" --to codex --json` |
 | Inspect a `.capsule` archive | `~/.capsule/bin/cap inspect "<file.capsule>" --json` |
 | Attach a `.capsule` to this project | `~/.capsule/bin/cap load "<file.capsule>" --attach . --to codex --on-conflict fail --json` |
-| Distill & share selected turns | `~/.capsule/bin/cap distill <IMAGE_ID> --turns 1,3-4 --workspace-mode none --public -o "$HOME/Desktop/<name>.capsule" --json` |
+| Save & share selected turns | `~/.capsule/bin/cap save --share --from <IMAGE_ID> --turns 1,3-4 -o "$HOME/Desktop/<name>.capsule" --json` |
 | Check for a Capsule update | `~/.capsule/bin/cap update --check --json` |
 
 ## Recipes
@@ -58,7 +58,7 @@ Save and export a `.capsule` file to Desktop:
 ~/.capsule/bin/cap save -t my-work --harness codex --allow-active-caller-turn -o "$HOME/Desktop/my-work.capsule" --json
 ```
 
-Add `-w git`, `-w used`, `-w skills`, `-w none`, or `-w full` (and `-I <path>` / `-X <path>` to refine files) when appropriate. Return the saved image name (`ref`) or the exported `archive` path.
+Add `-w git`, `-w used`, `-w none`, or `-w all` (and `-I <path>` / `-X <path>` to refine files) when appropriate. Return the saved image name (`ref`) or the exported `archive` path.
 
 ### Save multiple sessions or sync across machines
 
@@ -98,7 +98,7 @@ List candidate sessions in the current project (or use `~/.capsule/bin/cap sessi
 Use `pi` or `claude` for those sources. Pick the latest `ready` matching row (or ask the user if ambiguous), then pass its full `id` and `workspace`:
 
 ```sh
-~/.capsule/bin/cap move SESSION_ID --workspace "PROJECT" --to codex --json
+~/.capsule/bin/cap move SESSION_ID --dir "PROJECT" --to codex --json
 ```
 
 Report `restored.sessionId`, `restored.workspace`, and `codex resume <SESSION_ID>` as a direct CLI alternative (reopen the project if the Codex sidebar is stale; the current chat stays open).
@@ -121,13 +121,13 @@ Use `--here` instead of `--attach .` to keep current project files untouched (hi
 
 ### Distill and share selected turns
 
-First capture the conversation into the local library using the active-caller `save` recipe (without `-o`) and read its `image` ID. Then distill the selected turns:
+First capture the conversation into the local library using the active-caller `save` recipe (without `-o`) and read its `image` ID. Then save the selected turns with the sharing preset.
 
 ```sh
-~/.capsule/bin/cap distill IMAGE_ID --turns 1,3-4 --workspace-mode none --public -o "$HOME/Desktop/my-workflow.capsule" --json
+~/.capsule/bin/cap save --share --from IMAGE_ID --turns 1,3-4 -o "$HOME/Desktop/my-workflow.capsule" --json
 ```
 
-Use `--workspace-mode skeleton --include <path>` to include specific project templates, and `--deny-terms <file>` for user-supplied private terms. If the `--public` audit flags findings, report them and revise the selection before exporting. Return the local archive path; only send it elsewhere when the user asks.
+Use `-w none -I <path>` to add specific templates. Run `~/.capsule/bin/cap audit <name|file> --deny-terms <file> --json` for an optional check against private terms. Return the local archive path; only send it elsewhere when the user asks.
 
 ### Update Agent Capsule
 

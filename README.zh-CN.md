@@ -115,7 +115,7 @@ npm install -g agent-capsule && cap setup && cap doctor
 
 <p align="center"><img src="docs/assets/readme/zh/usage-dsh-grab.webp" width="920" alt="DSH 显示最近的 Codex 论文会话及项目目录，输入框中已填入 /cap load 1"></p>
 
-**把磨合好的工作流打包发给队友。** 等当前这一轮回复跑完，先输入 `/cap save -t my-reviewer`，再输入 `/cap export my-reviewer`。它会自动剔除项目里的无关杂物、只带上必要的项目指令和 Skill，顺手检查一遍有没有漏掉密钥等敏感信息，没问题就会在桌面上生成 `~/Desktop/my-reviewer.capsule`。发出去之前，建议自己再扫一眼留下的对话内容，确认没有不想公开的细节。如果是给自己做连带完整代码的跨机备份，用下面的 CLI 命令 `cap save -w full` 即可。
+**把磨合好的工作流打包发给队友。** 等当前这一轮回复跑完，输入 `/cap save --share -t my-reviewer -o "~/Desktop/my-reviewer.capsule"`。如需检查有没有漏掉密钥等敏感信息，可输入 `/cap audit "~/Desktop/my-reviewer.capsule"`。发出去之前，建议自己再扫一眼留下的对话内容，确认没有不想公开的细节。如果是给自己做连带完整代码的跨机备份，用下面的 CLI 命令 `cap save -w all` 即可。
 
 **把队友发来的胶囊挂进自己的项目。** 先在 DSH 里打开**你自己的项目目录**，在聊天框输入 `/cap load ~/Downloads/team-agent.capsule`。里面的历史对话会变成该项目下的一条新会话，附带的模板和 Skill 也会就地挂好。万一碰到本地已有同名文件，导入会立刻停下，方便你先核对差异，绝不会悄悄覆盖你的文件。
 
@@ -163,13 +163,13 @@ cap move --to dsh
 ```
 <!-- quickstart:end -->
 
-Codex、Claude Code、DeepSeek Harness、Pi 和 Antigravity 的 `cap sessions` 默认统一仅匹配解析后的工作区及其关联 worktree 根目录，不递归匹配子目录。需要查看某个子目录时，显式使用 `cap sessions --workspace ./subproject`；跨项目查找则使用 `cap sessions --all`。
+Codex、Claude Code、DeepSeek Harness、Pi 和 Antigravity 的 `cap sessions` 默认统一仅匹配解析后的工作区及其关联 worktree 根目录，不递归匹配子目录。需要查看某个子目录时，显式使用 `cap sessions --dir ./subproject`；跨项目查找则使用 `cap sessions --all`。
 
-在 `cap save` 和 `/cap save` 中，位置参数只用来按列表序号、范围或 ID 选择会话。用 `-t` 或 `--tag` 命名镜像（也可用 `--ref`）。例如，`/cap save 1` 保存列表中的第一条会话，`/cap save 1 -t picked -w full` 会一并保存过滤后的完整工作区。省略名称时按项目名和时间自动命名，即使指定了 `-o` 导出路径也一样。
+在 `cap save` 和 `/cap save` 中，位置参数只用来按列表序号、范围或 ID 选择会话。用 `-t` 或 `--tag` 命名镜像（也可用 `--ref`）。例如，`/cap save 1` 保存列表中的第一条会话，`/cap save 1 -t picked -w all` 会一并保存过滤后的完整工作区。省略名称时按项目名和时间自动命名，即使指定了 `-o` 导出路径也一样。
 
 运行 `cap save -i` 可以搜索会话、按空格多选、调整工作区文件范围，并在确认前查看预估体积和脱敏摘要。按 Ctrl+C 可取消。设置 `NO_COLOR=1` 会关闭颜色，保留交互提示。脚本调用时加 `--json` 获取完整回执。
 
-`cap save` 省略名称时会自动命名并打印保存路径。在 Git 项目根目录默认使用 `-w git`，其他目录默认使用 `-w used`，包含项目说明、技能和工具调用引用的文件。Git 模式只保存增量，包括本地提交、暂存和未暂存改动、过滤后的未跟踪文件。将干净的克隆切到保存时的分支和基准提交后，运行 `cap load review pi -d ./review-clone` 即可恢复。恢复到新目录时，Capsule 会尝试从已移除凭据的源仓库地址获取基准提交。若无法获取，请先克隆仓库或执行 `git fetch`。需要独立离线备份时请用 `-w full`。详见[工作区选择与 Git 隐私](docs/WORKSPACE-POLICY.md#choosing-what-to-save)。
+`cap save` 省略名称时会自动命名并打印保存路径。在 Git 项目根目录默认使用 `-w git`，其他目录默认使用 `-w used`，包含项目说明、技能和工具调用引用的文件。Git 模式只保存增量，包括本地提交、暂存和未暂存改动、过滤后的未跟踪文件。将干净的克隆切到保存时的分支和基准提交后，运行 `cap load review pi -d ./review-clone` 即可恢复。恢复到新目录时，Capsule 会尝试从已移除凭据的源仓库地址获取基准提交。若无法获取，请先克隆仓库或执行 `git fetch`。需要独立离线备份时请用 `-w all`。详见[工作区选择与 Git 隐私](docs/WORKSPACE-POLICY.md#choosing-what-to-save)。
 
 | 想做什么 | 命令 |
 | --- | --- |
@@ -179,13 +179,13 @@ Codex、Claude Code、DeepSeek Harness、Pi 和 Antigravity 的 `cap sessions` �
 | 保存最近完成的 2 条会话，额外带上一个文件并排除一个目录 | `cap save -rn 2 -t notes -w used -I outline.md -X drafts` |
 | 把第 1 条和第 3 条会话保存并导出为共享工作区的胶囊 | `cap save 1,3 -t review -o review.capsule` |
 | 从胶囊中勾选会话，恢复到新目录 | `cap load review.capsule pi -i -d ./review-copy` |
-| 换机器前存一份完整的私有快照 | `cap save -t paper -w full -o ../paper.capsule` |
+| 换机器前存一份完整的私有快照 | `cap save -t paper -w all -o ../paper.capsule` |
 | 把快照拷到目标项目的上一级目录后，挂进当前项目并用 Pi 打开 | `cap load ../paper.capsule pi --attach .` |
 | 给环境变量 `SSH_HOST` 指定的 SSH 主机的默认镜像库设置别名 | `cap remote add backup "ssh://$SSH_HOST"` |
 | 增量推送或拉回镜像 | `cap push paper backup` 或 `cap pull paper backup` |
 | 在接收端打开刚同步过来的镜像 | `cap load paper pi -d ./paper-copy` |
-| 只挑出第一轮示范对话打包分享，不带任何项目文件 | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
-| 发给别人前单独扫一遍胶囊包里有没有敏感内容 | `cap audit-share ../lesson.capsule` |
+| 只挑出第一轮示范对话打包分享，不带任何项目文件 | `cap save --from paper --share --turns 1 -o ../lesson.capsule` |
+| 发给别人前单独扫一遍胶囊包里有没有敏感内容 | `cap audit ../lesson.capsule` |
 | 检查本机各客户端接入状态与本地存储健康度 | `cap doctor --json` |
 
 `cap save 1-3 -t review` 也按上一次列表的序号选择会话。`cap load review` 默认恢复所有成员，每条会话优先使用本机已安装且支持接收的原工具。`cap export review` 写入 `./review.capsule`。`cap import review.capsule` 遇到同名镜像时自动追加 `-2` 等后缀。需要替换已有文件或名称时加 `-f`。
@@ -195,12 +195,12 @@ Codex、Claude Code、DeepSeek Harness、Pi 和 Antigravity 的 `cap sessions` �
 ## 注意事项与免责声明
 
 - **社区独立项目**：Agent Capsule 是独立的社区开源项目，与 OpenAI、DeepSeek、Anthropic 及 Pi 官方没有任何隶属或背书关系。各家客户端后续升级时，本地会话的落盘格式可能会有所调整。
-- **分享前先脱敏**：对话记录、工具输出和代码快照里很可能夹着未公开源码、初稿、本机路径甚至密钥。完整快照只留给自己备份；发给别人前，请用 `distill` 挑出要示范的轮次、剔除私有文件，再用 `audit-share` 扫一遍打出来的包，最后人工过一眼对话正文。比如你想分享的经验都在第一轮，且不需要附带任何项目文件：
+- **分享前先脱敏**：对话记录、工具输出和代码快照里很可能夹着未公开源码、初稿、本机路径甚至密钥。完整快照只留给自己备份；发给别人前，请用 `save --share` 挑出要示范的轮次、剔除私有文件，再用 `audit` 扫一遍打出来的包，最后人工过一眼对话正文。比如你想分享的经验都在第一轮，且不需要附带任何项目文件：
 
 ```sh
 cap save -t mentor
-cap distill mentor --turns 1 --workspace-mode none --public -o ../lesson.capsule
-cap audit-share ../lesson.capsule
+cap save --from mentor --share --turns 1 -o ../lesson.capsule
+cap audit ../lesson.capsule
 ```
 
 - **留心本地未提交的改动**：往现有目录挂载胶囊时，一旦遇到同名文件冲突默认会直接中止，防止误覆盖你的代码。在往重要仓库或论文目录导入前，建议先跑一下 `git status`，把还没提交的改动（包括未跟踪的新文件）提交或备份好。本软件基于 MIT 许可证按现状提供，不附带额外担保。详见[工作流分享与冲突处理](docs/WORKFLOW-SHARING.md)。
@@ -242,7 +242,7 @@ npm pack --ignore-scripts
 
 欢迎提 Issue、适配新的客户端、修 Bug 或顺手改进文档。反馈问题时请附上你的操作系统、对应客户端版本和复现步骤；可以先跑一下 `cap doctor` 自查环境，贴出诊断日志前记得删掉个人目录路径和私密对话内容。
 
-提交 Pull Request 前，请确保通过 `bun run check` 类型检查以及改动涉及的沙箱测试。如果随 PR 提交示例工作流，请使用合成数据或确认可公开的对话记录，并提前跑通 `audit-share` 检查。
+提交 Pull Request 前，请确保通过 `bun run check` 类型检查以及改动涉及的沙箱测试。如果随 PR 提交示例工作流，请使用合成数据或确认可公开的对话记录，并提前跑通 `audit` 检查。
 
 ## 许可证与授权范围
 

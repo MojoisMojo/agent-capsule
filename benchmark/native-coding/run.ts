@@ -234,7 +234,7 @@ try{
           const seed=await runtime(task,from,'seed',join(directory,'source'));
           const store=join(directory,'images');
           const beforeRequests=[...trials.values()].reduce((sum,trial)=>sum+trial.requests.length,0);
-          const saved=await cli(directory,'save','--harness',from,...(four?[]:['--runtime',runtimePath(from)]),'--session',seed.result.session,'--workspace',seed.result.workspace,'--resources',seed.result.resources,'--store',store);
+          const saved=await cli(directory,'save','--harness',from,...(four?[]:['--runtime',runtimePath(from)]),'--session',seed.result.session,'--dir',seed.result.workspace,'--resources',seed.result.resources,'--store',store);
           const targets=[];
           for(const to of targetsAvailable){
             const into=join(directory,`to-${to}`);

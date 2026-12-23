@@ -30,8 +30,8 @@ try{
   const before=requests.length;assert.equal(before,1);
   const command=(text:string)=>host.command('/cap '+text+' --store '+JSON.stringify(job.store));
   await command('save -t mentor --resources '+JSON.stringify(resources));
-  await command('distill mentor share --turns 1');
-  await command('inspect share');await command('diff mentor share');await command('audit-share share');
+  await command('save --share --from mentor -t share --turns 1');
+  await command('inspect share');await command('diff mentor share');await command('audit share');
   await command('load share --attach '+JSON.stringify(output)+' --into '+JSON.stringify(sidecar));
   host.activate(sidecar);assert.equal(host.cwd(),output);assert.equal(requests.length,before);
   const receipt=JSON.parse(readFileSync(join(sidecar,'recovery.json'),'utf8'));assert(receipt.activatedResources.includes('.agents/skills/citations'));

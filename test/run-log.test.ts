@@ -77,6 +77,8 @@ test('logs rotate by bytes, retain a bounded number of private files and tolerat
   expect(recent.every(entry=>Number.isFinite(entry.elapsedMs)&&!!Date.parse(entry.timestamp))).toBe(true);
   const next=new CommandLog('cli','doctor',sink);next.finish(0);
   expect(sink.recent(1).recent[0]).toMatchObject({command:'doctor',phase:'finish',status:'ok'});
+  new CommandLog('cli','audit',sink).finish(0);
+  expect(sink.recent(1).recent[0].command).toBe('audit');
 });
 
 test('concurrent plugin commands associate phases with their own invocations and hide raw input',async()=>{

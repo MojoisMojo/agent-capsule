@@ -79,7 +79,11 @@ export function auditShare(store:Store,selector:string,options:ShareOptions={}) 
       const image:Image=store.image(id);
       if(codexLineageDescriptor(store.json(image.view.header)))add({plane:'artifacts',object:id},'inherited-private-history');
       // A detached provenance digest does not introduce a graph edge.
-      const {workflow,...manifest}=image;
+      const {workflow,derivedFrom,...manifest}=image;
+      if(derivedFrom!==undefined){
+        if(typeof derivedFrom!=='string'||!/^[a-f0-9]{64}$/.test(derivedFrom))add({plane:'lineage',object:id},'invalid-source-digest');
+        else terms.forEach((term,i)=>{if(derivedFrom.includes(term))add({plane:'lineage',object:id!},'deny-term',i+1);});
+      }
       inspectValue(manifest,{plane:'image',object:id});
       if(workflow){
         const {source,...rest}=workflow;

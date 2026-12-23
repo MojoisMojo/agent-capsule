@@ -55,6 +55,9 @@ export function collectionSummary(collection:Collection){
 }
 
 export interface Image {
+  content?: import('./save-options.ts').SaveContent;
+  globalSkills?: string[];
+  derivedFrom?: string;
   workspaceMode?: import("./workspace-mode.ts").WorkspaceMode;
   workflow?: {source:string;sourceTurns:number;selectedTurns:number[];foldedToolResults:number};
   externalServices?: import('./external-services.ts').ExternalService[];

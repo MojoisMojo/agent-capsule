@@ -38,8 +38,8 @@ for (const harness of ['pi', 'dsh'] as const) {
       const root = temporary();
       const seed = run(harness, 'seed', join(root, 'source'), undefined, { AGENTI_FIXTURE_COMPACT: compact ? '1' : '' });
       const store = join(root, 'images');
-      const saveArgs = ['--harness', harness, '--session', seed.session, '--workspace', seed.workspace,
-        '--resources', seed.resources, '-w', 'full', '--store', store];
+      const saveArgs = ['--harness', harness, '--session', seed.session, '--dir', seed.workspace,
+        '--resources', seed.resources, '-w', 'all', '--store', store];
       const saved = cli('save', '-t', 'baseline', ...saveArgs);
       // Both capture implementations must produce the identical whole image. Continue
       // from the checkout-free capture through the real host transport below.
@@ -51,7 +51,7 @@ for (const harness of ['pi', 'dsh'] as const) {
         const compressed = join(root, 'compressed.jsonl.zstd');
         writeFileSync(compressed, Buffer.concat([Buffer.from(Bun.zstdCompressSync(bytes.subarray(0, boundary))), Buffer.from(Bun.zstdCompressSync(bytes.subarray(boundary)))]));
         const compressedSave = cli('save', '-t', 'compressed', '--harness', harness, '--session', compressed,
-          '--workspace', seed.workspace, '--resources', seed.resources, '-w', 'full', '--store', store);
+          '--dir', seed.workspace, '--resources', seed.resources, '-w', 'all', '--store', store);
         expect(compressedSave.image).toBe(saved.image);
       }
       const restored = cli('load', saved.image, harness, '--store', store, '--isolated-state', '--into', join(root, 'restored'));
@@ -86,7 +86,7 @@ describe.skipIf(!runtimes.pi)('Pi branches and continuous sync', () => {
     const leaf = rows.find(row => row.type === 'message' && row.message.role === 'assistant' && row.message.stopReason === 'stop').id;
     const store = join(root, 'images');
     const saved = cli('save', '-t', 'selected-leaf', '--harness', 'pi', '--runtime', runtimes.pi!, '--session', seed.session, '--leaf', leaf,
-      '--workspace', seed.workspace, '--resources', seed.resources, '--store', store);
+      '--dir', seed.workspace, '--resources', seed.resources, '--store', store);
     const restored = cli('load', saved.image, 'pi', '--store', store, '--isolated-state', '--into', join(root, 'target'));
     const selected = captureSession('pi', runtimes.pi!, seed.session, leaf);
     const recovered = captureSession('pi', runtimes.pi!, restored.session);
@@ -101,10 +101,12 @@ describe.skipIf(!runtimes.pi)('Pi branches and continuous sync', () => {
     const store = join(root, 'images');
     const remote = join(root, 'remote');
     const args = ['--harness', 'pi', '--runtime', runtimes.pi!, '--session', seed.session,
-      '--workspace', seed.workspace, '--resources', seed.resources, '--store', store, '--to', remote];
+      '--dir', seed.workspace, '--resources', seed.resources, '--store', store, '--to', remote];
     const migration = cli('migrate', ...args, '--into', join(root, 'migrated'));
     expect(readFileSync(join(migration.restored.workspace, 'counter.txt'), 'utf8')).toBe('first\nsecond\n');
-    const child = Bun.spawn([process.execPath, cliPath, 'sync', ...args, '--ref', 'live', '--watch', '--interval', '100'], { stdout: 'pipe', stderr: 'pipe' });
+    const capture=()=>cli('save',...args.slice(0,-2),'-w','all','-t','live');
+    const initial=capture();
+    const child = Bun.spawn([process.execPath, cliPath, 'sync', 'live', '--store', store, '--to', remote, '--ref', 'live', '--watch', '--interval', '100'], { stdout: 'pipe', stderr: 'pipe' });
     const target = new Store(remote);
     const waitFor = async (condition: () => boolean) => {
       const until = Date.now() + 10000;
@@ -116,12 +118,15 @@ describe.skipIf(!runtimes.pi)('Pi branches and continuous sync', () => {
     try {
       await waitFor(() => target.readRef('live') !== null);
       const first = target.resolve('live');
+      expect(first).toBe(initial.image);
       const recovery = join(root, 'source-recovery.json');
       writeFileSync(recovery, JSON.stringify(seed));
       run('pi', 'continue', join(root, 'source-next'), recovery);
+      expect(target.resolve('live')).toBe(first);
+      const saved=capture();
       await waitFor(() => target.resolve('live') !== first);
       const latest = target.resolve('live');
-      expect(target.image(latest).parent).toBe(first);
+      expect(latest).toBe(saved.image);
       const restored = cli('load', latest, 'pi', '--store', remote, '--isolated-state', '--into', join(root, 'latest'));
       expect(readFileSync(join(restored.workspace, 'counter.txt'), 'utf8')).toBe('first\nsecond\ncontinued\n');
     } finally {
@@ -137,7 +142,7 @@ describe.skipIf(!runtimes.pi || !runtimes.dsh)('cross-harness deterministic impo
     const seed = run(from, 'seed', join(root, 'source'));
     const store = join(root, 'images');
     const saved = cli('save', '-t', 'handoff', '--harness', from, '--runtime', runtimes[from]!, '--session', seed.session,
-      '--workspace', seed.workspace, '--resources', seed.resources, '-w', 'full', '--store', store);
+      '--dir', seed.workspace, '--resources', seed.resources, '-w', 'all', '--store', store);
     const restored = cli('load', saved.image, '--store', store, '--isolated-state', '--into', join(root, 'target'), '--target', to);
     expect(restored.changes.length).toBeGreaterThan(0);
     const continued = run(to, 'continue', join(root, 'target-next'), join(root, 'target/recovery.json'));

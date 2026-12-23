@@ -59,7 +59,7 @@ function fixture(){
   const discover=(includeSkipped=false)=>discoverSessions(project,{harness:'dsh',env,home,includeSkipped});
   const run=(...args:string[])=>spawnSync(process.execPath,[join(import.meta.dir,'../lib/cli.js'),...args,'--json'],{
     env:{...process.env,...env,CAPSULE_NO_UPDATE_CHECK:'1'},cwd:project,encoding:'utf8',timeout:15000});
-  const cli=(...args:string[])=>run(...args,'--workspace',project,'--harness','dsh');
+  const cli=(...args:string[])=>run(...args,'--dir',project,'--harness','dsh');
   return {db,root,project,database,session,add,turn,discover,cli,run};
 }
 

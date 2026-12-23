@@ -49,8 +49,8 @@ export function relocateBuiltinPaths(source:Harness,name:string,args:RecordValue
 
 // Read only arguments of actual tool calls. A path mentioned in user text,
 // tool output or a patch body is not authorization to collect that file.
-export function usedWorkspacePaths(workspace:string,messages:Iterable<RecordValue>,alias?:string){
-  const root=realpathSync(workspace);
+export function usedWorkspacePaths(workspace:string,messages:Iterable<RecordValue>,alias?:string,stored?:ReadonlySet<string>){
+  const root=stored?workspace:realpathSync(workspace);
   const paths=new Set<string>();
   function add(value:string,dir=workspace){
     if(!value || value.includes('\0'))return;
@@ -58,6 +58,12 @@ export function usedWorkspacePaths(workspace:string,messages:Iterable<RecordValu
       const path=value.startsWith('file://')?fileURLToPath(value):value.replace(/^@/,'');
       const absolute=resolve(dir,path);
       if(![workspace,root,alias].some(base=>base && inside(base,absolute)))return;
+      if(stored){
+        const base=alias&&inside(alias,absolute)?alias:root;
+        const path=relative(base,absolute);
+        if(stored.has(path))paths.add(path);
+        return;
+      }
       const actual=realpathSync(absolute);
       if(!inside(root,actual)||!statSync(actual).isFile())return;
       const local=relative(root,actual);

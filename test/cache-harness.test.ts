@@ -61,7 +61,7 @@ for (const harness of ['pi', 'dsh'] as const) {
       }]}));
       const store = join(root, 'store');
       const save = () => command('save', '-t', 'cache-example', '--harness', harness, '--runtime', runtime, '--session', seed.session,
-        '--workspace', seed.workspace, '--resources', seed.resources, '-w', 'full', '--store', store);
+        '--dir', seed.workspace, '--resources', seed.resources, '-w', 'all', '--store', store);
       const saved = await save();
       const imageStore = new Store(store);
       const image = imageStore.image(saved.image);

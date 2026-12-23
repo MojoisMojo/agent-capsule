@@ -163,10 +163,10 @@ try{
     // Saving before the first reply must preserve the pending model without
     // manufacturing a request or calling the provider.
     const early=new Store(join(home,'before-resume'));
-    const saved=await ctx.commands.execute(agent.agent,'/cap save -t draft --workspace-mode none --store '+JSON.stringify(early.root),[],new AbortController().signal);
+    const saved=await ctx.commands.execute(agent.agent,'/cap save -t draft --workspace none --store '+JSON.stringify(early.root),[],new AbortController().signal);
     assert.equal(saved.result.kind,'success',JSON.stringify(saved.result));
     assert.deepEqual(early.json(early.image(early.resolve('draft')).view.model),{provider,model});
-    const disk=await cli('save','-t','before-resume','--session',reg.session,'--harness','dsh','--workspace-mode','none','--store',early.root);
+    const disk=await cli('save','-t','before-resume','--session',reg.session,'--harness','dsh','--workspace','none','--store',early.root);
     assert.deepEqual(early.json(early.image(disk.image).view.model),{provider,model});
     assert.equal(requests.length,0);
     const llm=await source('packages/llm/llm/src/index.ts');
@@ -192,7 +192,7 @@ try{
   assert.equal(await ctx.sessionPersistence.stat(bad),undefined);
   assert(!added.some(row=>row.sessionId===bad),'Reject invalid history before announcing a sidebar entry');
   assert.equal((await ctx.workspaceController.create({path:project})).workspace.sessionIds.length,2);
-  const packed=await cli('save','-w','full','--pick',id);
+  const packed=await cli('save','-w','all','--pick',id);
   assert.equal(packed.source.harness,'dsh');
   for(const host of ['codex','pi','claude']){
     const result=await cli('load',packed.ref,'--to',host);
@@ -236,7 +236,7 @@ try{
   assert(!scoped.includes('Revise the external abstract'),scoped);
   const all=await chat('/cap sessions -a --grep "Revise the external abstract" --harness codex');
   assert(all.includes('Revise the external abstract'),all);
-  const numberOne=await chat('/cap save 1 -t review --workspace-mode none');
+  const numberOne=await chat('/cap save 1 -t review --workspace none');
   assert(numberOne.includes('Saved image review'),numberOne);
   assert.match(await chat('/cap images'),/review/);
   const archived=join(root,'review.capsule');
@@ -293,7 +293,8 @@ try{
   let ejectMs:number;
   const shareAgent=await ctx.agents.resume({resumeSessionId:imported.sessionId});
   try{
-    const share=await ctx.commands.execute(shareAgent.agent,'/cap share reviewer --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
+    mkdirSync(join(home,'Desktop'),{recursive:true});
+    const share=await ctx.commands.execute(shareAgent.agent,'/cap save --share -t reviewer -o '+JSON.stringify(join(home,'Desktop','reviewer.capsule'))+' --store '+JSON.stringify(join(home,'chat-store')),[],new AbortController().signal);
     assert.equal(share.result.kind,'success',JSON.stringify(share.result));
     assert(share.result.text.includes('Skipped 1 external symlink(s), e.g. .agents/skills/paper/external-tool'),share.result.text);
     assert(existsSync(join(home,'Desktop','reviewer.capsule')));

@@ -197,7 +197,7 @@ test('DSH skips foreign compressed histories without aborting the current projec
   }
   // A late stream error can crash the CLI after the row has been skipped.
   for(const runtime of [process.execPath,process.env.AGENT_GO_NODE24].filter((bin):bin is string=>!!bin)){
-    const result=spawnSync(runtime,[join(import.meta.dir,'../lib/cli.js'),'sessions','--workspace',f.project,
+    const result=spawnSync(runtime,[join(import.meta.dir,'../lib/cli.js'),'sessions','--dir',f.project,
       '--harness','dsh','--include-internal','--json'],{encoding:'utf8',env:{...process.env,...f.env,HOME:f.home,CAPSULE_HOME:join(f.root,'store')}});
     expect(result.status,result.stderr).toBe(0);
     expect(JSON.parse(result.stdout).sessions.map((row:any)=>[row.id,row.status])).toEqual([['current','ready']]);
@@ -236,7 +236,7 @@ test('DSH migration blocks default, remembered, ID and cached explicit saves of 
   const file=put(join(root,piBucket(f.project),id,'session.v4.jsonl'),[rows[0],rows[1],
     {type:'user/message',seq:1,time:2,surfaceOp:'append',data:{id:'prompt',role:'user',source:{kind:'user'},content:[{type:'text',text:'First task'}]}},
     {...rows[2],seq:2}]);
-  const cli=(...args:string[])=>spawnSync(process.execPath,[join(import.meta.dir,'../lib/cli.js'),...args,'--workspace',f.project,'--json'],{
+  const cli=(...args:string[])=>spawnSync(process.execPath,[join(import.meta.dir,'../lib/cli.js'),...args,'--dir',f.project,'--json'],{
     encoding:'utf8',cwd:f.project,env:{...process.env,...f.env,HOME:f.home,CAPSULE_HOME:join(f.root,'home')}});
   const list=cli('sessions','--harness','dsh');
   expect(list.status,list.stderr).toBe(0);

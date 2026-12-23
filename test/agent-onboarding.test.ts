@@ -3,8 +3,9 @@ import {existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,realpathSync,r
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {companionSetupHint,unconfiguredSkillHosts} from '../src/onboarding-hint.ts';
+import {Store} from '../src/store.ts';
 import {ChatSelections} from '../src/chat-pull.ts';
-import {chatCommand} from '../integrations/chat-command.ts';
+import {chatCommand,chatHelp} from '../integrations/chat-command.ts';
 import {retainHostIO} from '../integrations/host-io.ts';
 
 const root=resolve(import.meta.dir,'..');
@@ -113,7 +114,7 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
     expect(text).toContain('CALLER_NO_HISTORY');
     expect(text).toContain('do NOT self-capture this empty chat');
     expect(text).toContain('~/.capsule/bin/cap sessions --json');
-    expect(text).toContain('which workspace scope (`git`, `used`, `skills`, `none`, or `full`)');
+    expect(text).toContain('which workspace scope (`git`, `used`, `none`, or `all`)');
     expect(text).toContain('打包多个会话');
     expect(text).toContain('推到远程机器');
     expect(text).toContain('-rn 3');
@@ -189,8 +190,8 @@ test('/cap save in an empty chat lists candidate sessions and asks which session
     const release=retainHostIO();
     const selections=new ChatSelections();
     try{
-      const run=(text:string)=>chatCommand(text,{
-        harness:'dsh',
+      const run=(text:string,harness:'pi'|'dsh'='dsh')=>chatCommand(text,{
+        harness,
         id:'empty-chat',
         cwd:project,
         session:'',
@@ -200,17 +201,33 @@ test('/cap save in an empty chat lists candidate sessions and asks which session
         capture:async()=>{throw new Error('EMPTY_SESSION: No completed conversation turn in this chat yet.');},
         activate:async()=>({accepted:true,text:''}),
       });
-      for(const verb of ['commit','open','pack','switch','eject','recent']){
+      for(const verb of ['commit','open','pack','switch','eject','recent','distill','share','audit-share']){
         await expect(run(verb)).rejects.toThrow('Unknown command /cap '+verb);
       }
       const reply=await run('save');
       expect(reply).toContain('/cap save <number> [-t <name>]');
       expect(reply).toContain('new session without completed turns');
       expect(reply).toContain('Fix login redirect');
-      expect(reply).toContain('-w git|used|skills|none|full');
+      expect(reply).toContain('-w none|used|git|all');
       expect(selections.select('empty-chat','1')?.id).toBe('11111111-2222-4333-8444-555555555555');
       expect(await run('save 1')).toMatch(/Saved image project-\d{4}-\d{4}/);
-      expect(await run('save 1 -t picked -w full')).toContain('Saved image picked');
+      expect(await run('save 1 -t picked -w all')).toContain('Saved image picked');
+      const store=new Store(join(home,'.capsule','store'));
+      const source=store.image(store.resolve('picked'));
+      expect(source.content).toEqual({chat:'full',paths:'keep',skills:'local'});
+      for(const host of ['pi','dsh'] as const){
+        const help=chatHelp(host);
+        for(const word of ['--from','--share','--chat','--skills','--paths','--workspace','--dir','/cap audit'])expect(help).toContain(word);
+        expect(help).not.toMatch(/distill|audit-share|\/cap share/);
+        expect(await run('save --from picked --share -c calls -s none -p keep -w none --turns 1 -t '+host+' -o '+host+'.capsule',host)).toContain('Saved image '+host);
+        const child=store.image(store.resolve(host));
+        expect(child.content).toEqual({chat:'calls',paths:'keep',skills:'none',turns:'1'});
+        expect(child.derivedFrom).toBe(store.resolve('picked'));
+        expect(child.resources).toBeUndefined();
+        expect(await run('audit '+host+'.capsule',host)).toContain('"passed"');
+        await expect(run('save 1 --from picked',host)).rejects.toThrow('live session');
+      }
+      expect(store.resolve('pi')).toBe(store.resolve('dsh'));
       const filename='~/picked session.capsule';
       expect(await run('export picked "../home/picked session.capsule"')).toContain(join(home,'picked session.capsule'));
       expect(await run('load "'+filename+'" pi --isolated-state -d recovered')).toContain('Restored');
@@ -283,7 +300,7 @@ test('chatCommand saves a multi-session collection, exports, pushes and restores
       expect(await run('remote ls')).toContain('localpeer');
       expect(await run('save -rn 2 -o auto.capsule')).toMatch(/Saved 2 sessions in image project-\d{4}-\d{4}/);
       expect(existsSync(join(project,'auto.capsule'))).toBe(true);
-      expect(await run('save -rn 2 -t batch -w skills')).toContain('Saved 2 sessions in image batch');
+      expect(await run('save -rn 2 -t batch -w none -s local')).toContain('Saved 2 sessions in image batch');
       expect(await run('export batch')).toContain(join(project,'batch.capsule'));
       expect(existsSync(join(project,'batch.capsule'))).toBe(true);
       expect(await run('push batch localpeer')).toContain('Pushed batch');

@@ -55,7 +55,7 @@ test('shipped starters reproduce and attach through a read-only static origin on
       expect(readFileSync(download)).toEqual(readFileSync(join(hub,archive)));
       const sums=readFileSync(resolve(import.meta.dir,'../docs/samples/SHA256SUMS'),'utf8').split('\n');
       expect(sums).toContain(descriptor.sha256+'  '+name+'.capsule');
-      const review=JSON.parse((await command('audit-share',download,'--json')).stdout);
+      const review=JSON.parse((await command('audit',download,'--json')).stdout);
       expect(review.passed).toBe(true);
       expect(review.findings).toEqual([]);
       const project=join(root,'download-'+name);

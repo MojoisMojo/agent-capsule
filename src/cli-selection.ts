@@ -1,8 +1,8 @@
 import {rmSync} from 'node:fs';
 import {captureSessionSpool} from './adapter.ts';
 import {rowsFromFile} from './session-io.ts';
+import {selectedMessages} from './save-chat.ts';
 import {usedWorkspacePaths} from './tool-paths.ts';
-import {workspaceGit} from './tree.ts';
 import {basename} from 'node:path';
 import {clip,displayText,width,type Display} from './cli-ui.ts';
 import {promptChoice,terminalAnswer} from './cli-confirm.ts';
@@ -17,7 +17,8 @@ import type {Collection} from './types.ts';
 import type {SaveOptions} from './image.ts';
 import {planWorkspace} from './plan.ts';
 import {byteSize} from './cli-progress.ts';
-import {deltaInventory,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
+import {defaultWorkspaceMode,chatModes,fileModes,pathModes,skillModes} from './save-options.ts';
+import {deltaInventory,isProjectMetadata,workspaceFilter} from './workspace-mode.ts';
 import {assertDistributionRef} from './distribution.ts';
 
 interface Selection {
@@ -219,7 +220,7 @@ export function previewUsedPaths(sessions:SaveOptions[]){
     options.verifySelection?.();
     const spool=captureSessionSpool(options.harness,options.runtime,options.session,options.leaf,undefined,options.record);
     try{
-      for(const path of usedWorkspacePaths(options.workspace,rowsFromFile(spool.messagesPath),options.workspaceAlias))paths.add(path);
+      for(const path of usedWorkspacePaths(options.workspace,selectedMessages(rowsFromFile(spool.messagesPath),options.content?.turns),options.workspaceAlias))paths.add(path);
     }finally{rmSync(spool.directory,{force:true,recursive:true});}
     options.verifySelection?.();
   }
@@ -229,17 +230,21 @@ export function previewUsedPaths(sessions:SaveOptions[]){
 export async function customizeCapture(options:SaveOptions, sessions:SaveOptions[]){
   const {select,autocompleteMultiselect}=await import('@clack/prompts');
   const output=process.stderr;
-  const modes:WorkspaceMode[]=['none','skills','used','git','full'];
-  options.workspaceMode=await promptChoice<WorkspaceMode>(signal=>select<WorkspaceMode>({
-    message:'Workspace mode',signal,output,initialValue:options.workspaceMode==='skeleton'?'skills':options.workspaceMode??'used',
-    options:modes.map(value=>({value,label:value,disabled:value==='git' && !workspaceGit(options.workspace)})),
-  }));
+  const choose=async <T extends string>(message:string,modes:readonly T[],initialValue:T)=>
+    promptChoice<string>(signal=>select<string>({message,signal,output,initialValue,
+      options:modes.map(value=>({value,label:value,disabled:value==='git'&&defaultWorkspaceMode(options.workspace)!=='git'})),
+    })) as Promise<T>;
+  const content=options.content!;
+  content.chat=await choose('Chat depth',chatModes,content.chat);
+  options.workspaceMode=await choose('Workspace mode',fileModes,options.workspaceMode as typeof fileModes[number]);
+  content.skills=await choose('Skills and rules',skillModes,content.skills);
+  content.paths=await choose('Personal paths',pathModes,content.paths);
   if(options.workspaceMode!=='none'){
     if(options.workspaceMode==='used')options.include=[...options.include??[],...previewUsedPaths(sessions)];
     const all=planWorkspace({...options,workspaceMode:'full'}).workspace;
     const inventory=options.workspaceMode==='git'?deltaInventory(options.workspace,options.includeEphemeral):undefined;
-    const filter=workspaceFilter(options.workspaceMode,options.include,options.exclude,inventory);
-    const paths=all.decisions.filter(d=>d.action==='keep').map(d=>d.path);
+    const filter=workspaceFilter(options.workspaceMode,options.include,options.exclude,inventory,true);
+    const paths=all.decisions.filter(d=>d.action==='keep'&&!isProjectMetadata(d.path)).map(d=>d.path);
     if(paths.length){
       const initialValues=paths.filter(filter);
       const chosen=new Set(await promptChoice<string[]>(signal=>autocompleteMultiselect<string>({

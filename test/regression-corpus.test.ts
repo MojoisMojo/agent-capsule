@@ -80,19 +80,19 @@ for(const mode of ['missing','ownership','no-global-config'] as const){
       writeJsonRows(join(state,'rollout-git-fixture.jsonl'),rows);
       expect(success(['sessions'],project,env).sessions.filter((s:any)=>s.status==='ready')).toHaveLength(1);
       expect(success(['doctor'],project,env).store.valid).toBe(true);
-      const {image}=success(['save','-t','checkpoint','--workspace-mode','none'],project,env);
+      const {image}=success(['save','-t','checkpoint','--workspace','none'],project,env);
       const saved=new Store(join(home,'.capsule','store')).image(image);
       expect(saved.workspaceMode).toBe('none');
       expect(success(['load',image,'--to','pi','--here'],project,env).workspace).toBe(project);
       const ejected=success(['move','--harness','codex','--to','pi'],project,env);
       expect(ejected.restored.workspace).toBe(project);
       if(mode==='no-global-config'){
-        const packed=success(['save','-t','full','-w','full','--harness','codex'],project,env);
+        const packed=success(['save','-t','full','-w','all','--harness','codex'],project,env);
         expect(packed.image).toBeTruthy();
         const restored=load(new Store(join(home,'.capsule','store')),packed.image,join(root,'restored'),'codex');
         expect(existsSync(join(restored.workspace,'private-draft.txt'))).toBe(false);
       }else{
-        for(const args of [['save','-t','full','-w','full','--harness','codex'],['plan']]){
+        for(const args of [['save','-t','full','-w','all','--harness','codex'],['plan']]){
           const rejected=run(args,project,env);
           expect(rejected.status).toBe(1);
           expect(JSON.parse(rejected.stderr).error).toMatch(/Git/);
@@ -112,7 +112,7 @@ test('RC-005 rematerializes every paginated item and selects the receiver provid
     writeFileSync(join(codex,'config.toml'),customReceiverConfig);
     const env={...process.env,HOME:home,CODEX_HOME:codex,CAPSULE_HOME:join(home,'.capsule')};
     const rows=paginatedRollout(project), session=join(root,'rollout.jsonl');writeJsonRows(session,rows);
-    const {image}=success(['save','-w','full','--harness','codex','--session',session],project,env);
+    const {image}=success(['save','-w','all','--harness','codex','--session',session],project,env);
     const restored=success(['load',image,'--to','codex','--here'],project,env);
     const output=[...rowsFromFile(restored.session)].map(r=>r.payload as any);
     expect(output[0]).toMatchObject({model_provider:'vault-provider',history_mode:'legacy',source:'cli'});
@@ -136,7 +136,7 @@ test('RC-008 a case-only rename keeps the sole image reachable through the origi
     mkdirSync(project);
     const env=gitEnvironment(root,'no-global-config');
     const session=writeNativeFixture('codex',root,project);
-    const saved=success(['save','--harness','codex','--session',session,'--workspace',project,'-w','none','-t','Demo'],project,env);
+    const saved=success(['save','--harness','codex','--session',session,'--dir',project,'-w','none','-t','Demo'],project,env);
     const before=statSync(saved.savedPath);
     const original=success(['store','fsck'],project,env);
     expect(success(['image','rename','Demo','demo','-f'],project,env).overwritten).toBe(false);

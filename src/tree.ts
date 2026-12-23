@@ -37,8 +37,8 @@ export function workspaceGit(workspace: string): GitLayout | null {
     const [root,directory,common] = paths;
     return {root:realpathSync(root),directory:realpathSync(directory),common:realpathSync(resolve(workspace,common))};
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('Git executable or repository path is unavailable. Fix Git access or use cap save --workspace-mode none to keep the session.');
-    if (existsSync(join(workspace,'.git'))) throw new Error('Unable to read workspace Git metadata. Fix Git access or use cap save --workspace-mode none to keep the session.');
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('Git executable or repository path is unavailable. Fix Git access or use cap save -w none to keep the session.');
+    if (existsSync(join(workspace,'.git'))) throw new Error('Unable to read workspace Git metadata. Fix Git access or use cap save -w none to keep the session.');
     return null;
   }
 }
@@ -168,7 +168,7 @@ export function planTree(root: string, largeFileBytes: number, scope: 'workspace
     largeFiles: files.filter(file => file.bytes >= largeFileBytes)};
 }
 
-export function snapshotTree(store: Store, root: string, report: TreeReport, scope: TreeScope = 'workspace', include?: (path:string)=>boolean, cache?: SourceStatCache, git?: GitLayout | null, selection?:Buffer, children?:(prefix:string)=>string[]|undefined): string {
+export function snapshotTree(store: Store, root: string, report: TreeReport, scope: TreeScope = 'workspace', include?: (path:string)=>boolean, cache?: SourceStatCache, git?: GitLayout | null, selection?:Buffer, children?:(prefix:string)=>string[]|undefined, separate?:(path:string)=>boolean): string {
   let files=0,bytes=0;
   progress(scope);
   const absoluteRoot = resolve(root);
@@ -194,7 +194,7 @@ export function snapshotTree(store: Store, root: string, report: TreeReport, sco
       progressTick();
       const path = join(directory, name);
       const local = (prefix ? prefix + '/' + name : name).replaceAll('\\','/');
-      if (include && !include(local)) continue;
+      if (separate?.(local) || include && !include(local)) continue;
       const before = lstatSync(path, {bigint:true});
       if (allocations && before.isFile()) {
         account(local,{logicalBytes:Number(before.size),physicalBytes:Number(before.blocks)*512,files:1});

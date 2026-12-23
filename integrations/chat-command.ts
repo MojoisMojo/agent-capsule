@@ -36,9 +36,9 @@ interface ChatHost {
 }
 
 export const chatCommandDescription='Save, move, share, or load Capsule sessions';
-export const chatPrimaryCommands=['sessions','images','image','save','load','move','export','import','rm','remote','share','update','help'] as const;
-export const chatCommands=['sessions','images','image','save','load','move','export','import','rm','remote','share','push','pull','setup','update',
-  'plan','fork','distill','inspect','diff','audit-share','store','status','help'];
+export const chatPrimaryCommands=['sessions','images','image','save','load','move','export','import','rm','remote','audit','update','help'] as const;
+export const chatCommands=['sessions','images','image','save','load','move','export','import','rm','remote','push','pull','setup','update',
+  'plan','fork','inspect','diff','audit','store','status','help'];
 
 export function chatHelp(harness:'pi'|'dsh',all=false):string{
   const lines=[
@@ -46,17 +46,17 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     'Core workflow:',
     '  /cap sessions [-a] [--harness <id>] [--grep <text>]',
     '  /cap images · /cap image ls|rm|rename <old> <new> [-f]',
-    '  /cap save [1|id|1,3|1-5|-n N|-rn N] [-t <name>] [-o <file.capsule>] [-w git|used|skills|none|full] [-I <path>] [-X <path>]',
+    workflowHelp.split('\n').slice(0,6).join('\n'),
     '  /cap load <name|file|url> [<harness>] [-d <dir>|--attach .|--here]',
     `  /cap move [1|id] --to <${restorableHarnesses.join('|')}>`,
     '  /cap rm <name>',
-    '  /cap share [filename]',
+    '  /cap audit <name|file> [--deny-terms <file>]',
     '  /cap export <name> [file.capsule] [-f]',
     '  /cap import <file.capsule> [name] [-f]',
     '  /cap setup · /cap update',
     'Transfer & inspect:',
     '  /cap remote add|ls|rm · /cap push <name> <target> · /cap pull <name> <target>',
-    '  /cap inspect|diff|distill|audit-share|fork · /cap plan · /cap status · /cap store gc',
+    '  /cap inspect|diff|audit|fork · /cap plan · /cap status · /cap store gc',
   ];
   if(!all){
     lines.push('Run "/cap help --all" for advanced options.');
@@ -65,11 +65,11 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
   const target=harness==='dsh'?'DSH':'Pi';
   lines.push(
     'Advanced workflow:',
-    workflowHelp,
+    workflowHelp.split('\n').slice(6).join('\n'),
     'Options & notes:',
     '  Use --store <dir> with any command. Quote paths containing spaces.',
     '  load/move accept --target-tools name,name and --no-tool-rewrite for dialect debugging.',
-    `  save generates a project and time tag by default. Use -t/--tag or --ref to name it. Share exports an audited skeleton archive to Desktop; load creates a new ${target} session.`,
+    `  save generates a project and time tag by default. Use -t/--tag or --ref to name it. Use -o to export the saved image. Load creates a new ${target} session.`,
     '  Aliases: /cap, /capsule. Additional commands: grab, migrate, sync.',
   );
   return lines.join('\n');
@@ -112,12 +112,12 @@ function parse(text:string){
     tag:{type:'string',short:'t'},
     ...workflowFlags,store:{type:'string'},resources:{type:'string'},target:{type:'string'},to:{type:'string'},
     from:{type:'string'},host:{type:'string'},image:{type:'string'},harness:{type:'string'},ref:{type:'string'},expected:{type:'string'},
-    workspace:{type:'string',multiple:true},grep:{type:'string'},limit:{type:'string',short:'n'},recent:{type:'string'},
+    dir:{type:'string',multiple:true},grep:{type:'string'},limit:{type:'string',short:'n'},recent:{type:'string'},
     all:{type:'boolean',short:'a'},force:{type:'boolean',short:'f'},
     'include-internal':{type:'boolean'},'estimate-cas':{type:'boolean'},'large-file-bytes':{type:'string'},
     'no-tool-rewrite':{type:'boolean'},'target-tools':{type:'string'},'isolated-state':{type:'boolean'},
     here:{type:'boolean'},'in-place':{type:'boolean'},output:{type:'string',short:'o'},out:{type:'string'},
-    base:{type:'string'},public:{type:'boolean'},input:{type:'string',short:'i'},
+    base:{type:'string'},input:{type:'string',short:'i'},
   }});
   for(const token of tokens){
     if(token.kind!=='option'||(token.name!=='ref'&&token.name!=='tag'))continue;
@@ -134,12 +134,12 @@ function parse(text:string){
   }
   const allowed:Record<string,string[]>={
     resources:['plan','save','fork','move'],target:['load','move','migrate'],to:['load','move','migrate','push','sync'],
-    from:['move','pull','sync'],host:['move'],image:['move'],harness:['sessions','save','move'],workspace:['sessions','save','move','plan'],
-    expected:['push','pull','import'],ref:['save','import','move','push','pull','load','distill','fork'],input:['import'],public:['export','save','push','distill'],
+    from:['save','move','pull','sync'],host:['move'],image:['move'],harness:['sessions','save','move'],dir:['sessions','save','move','plan','load'],
+    expected:['push','pull','import','sync'],ref:['sync','save','import','move','push','pull','load','fork'],input:['import'],
     ...Object.fromEntries(['grep','include-internal'].map(key=>[key,['sessions']])),
     limit:['sessions','save'],recent:['save'],force:['save','export','import','image'],all:['sessions','help'],
     ...Object.fromEntries(['estimate-cas','large-file-bytes'].map(key=>[key,['plan']])),
-    ...Object.fromEntries(['output','out','base'].map(key=>[key,['save','export','distill']])),
+    ...Object.fromEntries(['output','out','base'].map(key=>[key,['save','export']])),
     ...Object.fromEntries(['here','in-place','isolated-state'].map(key=>[key,['load','move']])),
     ...Object.fromEntries(['target-tools','no-tool-rewrite'].map(key=>[key,['load','move','migrate']])),
   };
@@ -148,12 +148,11 @@ function parse(text:string){
     if(allowed[key]&&!allowed[key].includes(action))throw new Error('--'+key+' requires '+allowed[key].join(' or '));
   }
   if(values.to && values.target && values.to!==values.target)throw new Error('Conflicting --to and --target');
-  if(values.workspace && values.workspace.length>1 && action!=='sessions')throw new Error('Only sessions accepts multiple workspaces');
-  if(values.all && values.workspace)throw new Error('Use either -a or --workspace, not both');
+  if(values.dir && values.dir.length>1 && action!=='sessions')throw new Error('Only sessions accepts multiple workspaces');
+  if(values.all && values.dir)throw new Error('Use either -a or --dir, not both');
   if(values.harness!==undefined&&!isHarness(values.harness))throw new Error('Unknown source harness');
   if(values.out&&values.output&&values.out!==values.output)throw new Error('Conflicting output paths');
-  if(values['deny-terms']&&!values.public&&action!=='audit-share')throw new Error('--deny-terms requires --public');
-  if((values.base||values.public&&action!=='push')&&!values.out&&!values.output)throw new Error('Choose an output file with -o');
+  if(values.base&&!values.out&&!values.output)throw new Error('Choose an output file with -o');
   return {action,verb,args,values};
 }
 
@@ -169,13 +168,12 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   }
   const root=storeDirectory(values.store?path(values.store):undefined,cwd);
   const settings=workflowSettings(action,values,path);
-  const workspace=values.workspace?.[0]?path(values.workspace[0]):undefined;
+  const workspace=values.dir?.[0]?path(values.dir[0]):undefined;
   const sourceHarness=isHarness(values.harness)?values.harness:undefined;
   const count=(min:number,max=min)=>{if(args.length<min||args.length>max||args.includes(''))throw new Error(host.help);};
   const resources=values.resources?path(values.resources):undefined;
   const output=values.output??values.out;
-  const denyTerms=values['deny-terms']?path(values['deny-terms']):undefined;
-  const archive=output?{output:path(output),base:values.base,public:values.public,denyTerms,force:!!values.force}:undefined;
+  const archive=output?{output:path(output),base:values.base,force:!!values.force}:undefined;
   const expected=values.expected==='absent'?null:values.expected;
   if(typeof expected==='string')assertHash(expected);
   const capture={...settings.save,resources,ref:values.ref};
@@ -200,7 +198,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     case '':count(0);return withCompanionHint(await selections.recent(harness,id,hostIO.recent));
     case 'sessions':{
       count(0);
-      const targets=values.all?[]:values.workspace?.map(value=>resolveWorkspace(path(value)).workspace)??[resolveWorkspace(undefined,cwd).workspace];
+      const targets=values.all?[]:values.dir?.map(value=>resolveWorkspace(path(value)).workspace)??[resolveWorkspace(undefined,cwd).workspace];
       const result=await hostRequest('sessions',[{targets,harness:sourceHarness,limit:values.limit,grep:values.grep,includeInternal:values['include-internal']}]);
       selections.remember(id,result.rows);
       return withCompanionHint(result.text);
@@ -237,8 +235,8 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
         largeFileBytes:values['large-file-bytes']?Number(values['large-file-bytes']):undefined}]);
       return 'Capsule file preflight\n'+JSON.stringify(plan,null,2);
     }
-    case 'inspect':case 'diff':case 'audit-share':case 'distill':case 'store':
-      return (await hostRequest('workflow',[root,action,args,values,settings.save,cwd]))!;
+    case 'inspect':case 'diff':case 'audit':case 'store':
+      return (await hostRequest('workflow',[root,action,args,values,cwd]))!;
     case 'import':{
       count(values.input?0:1,values.input?1:2);
       const input=values.input??args[0];
@@ -280,16 +278,11 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
       const file=output??args[1]??args[0]+'.capsule';
       const resolved=path(file);
       host.notify?.('⏳ Exporting capsule…');
-      const result=await hostRequest('export',[root,args[0],{output:resolved,base:values.base,public:values.public,denyTerms,force:!!values.force}]);
+      const result=await hostRequest('export',[root,args[0],{output:resolved,base:values.base,force:!!values.force}]);
       return 'Exported '+args[0]+' · '+result.image+'\n'+resolved;
     }
-    case 'share':{
-      count(0,1);
-      host.notify?.('⏳ Exporting capsule…');
-      const result=await withSource(undefined,(source,verify)=>hostRequest('share',[root,source,capture,cwd,args[0]],{verify}));
-      return result.text+skippedLinks(result.skipped);
-    }
     case 'save':{
+      if(archive)host.notify?.('⏳ Exporting capsule…');
       if(args.includes('')||args.length>1)throw new Error(saveUsage('/cap save'));
       const positive=(value:string,label:string)=>{
         if(!/^[1-9]\d*$/.test(value)||!Number.isSafeInteger(Number(value)))throw new Error('Expected a positive '+label);
@@ -301,6 +294,12 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
       const multiArg=selector && (/^\d+-\d+$/.test(selector)||selector.includes(','));
       if(limit && recent || (limit||recent) && selector!==undefined)throw new Error('Choose a single session selector');
       const settings={...capture,newRef:values.ref===undefined};
+      if(values.from!==undefined){
+        if(selector!==undefined||limit||recent||workspace||sourceHarness||resources||values['verify-all']||values['no-stat-cache']||
+          values['include-ephemeral']||values['strict-symlinks'])throw new Error('Choose --from <image> or a live session');
+        const saved=await hostRequest('saveFrom',[root,values.from,settings,archive]);
+        return 'Saved image '+saved.ref+'\n'+saved.image+'\n'+saved.report.count+' sensitive values removed.'+(archive?'\n'+archive.output:'');
+      }
       if(limit || recent || multiArg){
         let rows:DiscoveredSession[]|undefined;
         if(limit || multiArg){
@@ -335,7 +334,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
             'This chat is a new session without completed turns, so nothing was saved.',
             `Candidate sessions (${scopeNote}):`,
             candidate.text,
-            'Reply with which session to save and how to pack it — e.g.: /cap save <number> [-t <name>] [-w git|used|skills|none|full] (or /cap sessions -n 30 --grep <text> / -a to see more).',
+            'Reply with which session to save and how to pack it — e.g.: /cap save <number> [-t <name>] [--share] [-w none|used|git|all] (or /cap sessions -n 30 --grep <text> / -a to see more).',
           ].join('\n');
         }
         throw error;
@@ -366,12 +365,11 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
           const copied=await hostRequest('sync',[root,address,image,ref]);
           return 'Synced '+copied.image+'\n'+copied.transferredObjects+' objects, '+copied.transferredBytes+' bytes\nTarget store '+address;
         }
-        const result=await hostRequest('transfer',[root,'pull',image,address,{ref,expected,public:values.public,denyTerms}]);
+        const result=await hostRequest('transfer',[root,'pull',image,address,{ref,expected}]);
         return 'Pulled '+image+'\nImage '+result.image+'\n'+address;
       }
       const address=endpoint.startsWith('~/')?path(endpoint):resolveTarget(endpoint);
-      if(values.public&&!/^https?:\/\//.test(address))throw new Error('--public applies to HTTP registry pushes');
-      const result=await hostRequest('transfer',[root,action,image,address,{ref,expected,public:values.public,denyTerms}]);
+      const result=await hostRequest('transfer',[root,action,image,address,{ref,expected}]);
       return (action==='push'?'Pushed ':'Pulled ')+image+'\nImage '+result.image+'\n'+address;
     }
   }
@@ -402,7 +400,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     count(0,1);
     const image=verb==='move'?values.image:args[0];
     if(values.image&&(args.length||verb!=='move'))throw new Error('Choose a single handoff source');
-    if(image&&(sourceHarness||resources||values['workspace-mode']||values.include||values['include-ephemeral']||
+    if(image&&(sourceHarness||resources||values.workspace||values.include||values['include-ephemeral']||
       values['strict-symlinks']||values['verify-all']||values['no-stat-cache']))throw new Error('Choose an image or capture options');
     if(values.host&&(values.from||isolated))throw new Error('--host requires a native push to one SSH destination');
     if(values.from&&!image)throw new Error('--from requires a saved image');
@@ -411,7 +409,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     const job={target,host:values.host,from:values.from,into,isolated,direct,loadOptions,
       here:here||image&&workspace?resolveWorkspace(workspace,cwd).workspace:undefined};
     const move=(source:ChatSource|string,verify?:()=>void)=>hostRequest('move',[
-      root,source,{...capture,workspaceMode:values['workspace-mode']?capture.workspaceMode:undefined},job,
+      root,source,{...capture,workspaceMode:values.workspace?capture.workspaceMode:undefined},job,
     ],{verify,registerDsh});
     const result=image?await move(image):await withSource(verb==='move'?args[0]:undefined,move);
     return summary(result);

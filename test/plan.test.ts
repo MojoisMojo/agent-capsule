@@ -72,7 +72,7 @@ test('plan is usable through the CLI without a store, source runtime, or model',
   const {workspace} = fixture();
   writeFileSync(join(workspace,'draft.md'),'draft');
   const cli = resolve(import.meta.dir,'../src/cli.ts');
-  const result = JSON.parse(execFileSync(process.execPath,['--no-env-file',cli,'plan','--workspace',workspace],{encoding:'utf8'}));
+  const result = JSON.parse(execFileSync(process.execPath,['--no-env-file',cli,'plan','--dir',workspace],{encoding:'utf8'}));
   expect(result.workspace.selectedBytes).toBe(5);
   expect(result.payloadContentReads).toBe(0);
 });
@@ -144,7 +144,7 @@ test('plan honors workspace scope and explicit inclusions before estimating stor
   const partial=planWorkspace({workspace,workspaceMode:'skeleton',include:['keep.txt'],estimateCAS:true,store});
   expect(partial.workspace.files.map(f=>f.path)).toEqual(['.agents/skills/sample/SKILL.md','AGENTS.md','keep.txt']);
   expect(partial.estimatedAdditionalCAS.bytes).toBeGreaterThan(0);
-  expect(()=>planWorkspace({workspace,workspaceMode:'none',include:['other.txt']})).toThrow('--include requires workspace files');
+  expect(planWorkspace({workspace,workspaceMode:'none',include:['other.txt']}).workspace.files.map(f=>f.path)).toEqual(['other.txt']);
   expect(existsSync(store)).toBe(false);
 });
 
@@ -153,8 +153,8 @@ test('packaged plan flushes large piped JSON and forwards the requested scope',(
   for(let n=0;n<400;n++)writeFileSync(join(workspace,'source-'+n),'abc');
   const cli=resolve(import.meta.dir,'../lib/cli.js');
   const run=(mode:string)=>execFileSync(process.env.CAPSULE_NODE24??Bun.which('node')??process.execPath,
-    [cli,'plan','--workspace',workspace,'--workspace-mode',mode,'--json'],{encoding:'utf8'});
-  const text=run('full');
+    [cli,'plan','--dir',workspace,'--workspace',mode,'--json'],{encoding:'utf8'});
+  const text=run('all');
   expect(text.length).toBeGreaterThan(65536);
   expect(JSON.parse(text).workspace.files).toHaveLength(400);
   expect(JSON.parse(run('none')).workspace.files).toHaveLength(0);

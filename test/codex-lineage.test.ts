@@ -5,6 +5,8 @@ import {appendFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writ
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {codexId,codexRecord} from '../src/codex-rollout.ts';
+import {saveFromImage} from '../src/save-content.ts';
+import {saveSettings} from '../src/save-options.ts';
 import {save,load} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {discoverSessions,assertSessionUnchanged,freezeSessionSelection,assertSessionProofUnchanged} from '../src/session-discovery.ts';
@@ -14,7 +16,7 @@ import {cliRecentSelection,rememberCliRecent} from '../src/cli-recent.ts';
 import {desktopRestore} from '../src/desktop-restore.ts';
 import {getReceiver} from '../src/harnesses/registry.ts';
 import {auditShare} from '../src/share-audit.ts';
-import {distill} from '../src/distill.ts';
+import {legacyTemplate} from '../scripts/legacy-template.ts';
 import {createHash} from 'node:crypto';
 import {jsonLines,rowsFromFile,fileBuffers} from '../src/session-io.ts';
 import type {RecordValue,TreeNode} from '../src/types.ts';
@@ -86,6 +88,21 @@ test('checkpoint-backed inherited Codex sessions retain a frozen native closure 
   expect(()=>assertSessionUnchanged(selected!)).toThrow('Session changed');
   expect(()=>assertSessionProofUnchanged(proof)).toThrow('Session changed');
   expect(readFileSync(f.session,'utf8')).toBe(before);
+});
+
+test('full save recomputes Codex ancestry pointers when remapping a frozen project',()=>{
+  const f=fixture(),source=f.capture();
+  const derived=saveFromImage(f.store,source.image,saveSettings({paths:'remap',workspace:'none'}));
+  const graph=validateDistributionGraph(f.store,derived.image);
+  const data=[...graph].map(id=>f.store.get(id).toString()).join('\n');
+  expect(data).not.toContain(f.project);
+  expect(data).toContain('Ancestor before the fork');
+  const restored=load(f.store,derived.image,join(f.root,'remapped'),'codex');
+  expect(readFileSync(restored.session,'utf8')).toContain('Current suffix');
+  const share=saveFromImage(f.store,source.image,saveSettings({share:true}));
+  const portable=[...validateDistributionGraph(f.store,share.image)].map(id=>f.store.get(id).toString()).join('\n');
+  expect(portable).not.toContain('Ancestor before the fork');
+  expect(portable).toContain('Current suffix');
 });
 
 test('a change between discovery and listing only blocks that session number',async()=>{
@@ -211,7 +228,7 @@ test('distributed lineage requires verified native and artifact edges and matchi
 test('private inherited context remains auditable and cannot silently become a selected public teaching session',async()=>{
   const f=fixture(),saved=f.capture();
   expect(auditShare(f.store,saved.image).counts['inherited-private-history']).toBe(1);
-  expect(()=>distill(f.store,saved.image)).toThrow('detached teaching session');
+  expect(()=>legacyTemplate(f.store,saved.image)).toThrow('detached teaching session');
   await expect(createBundle(f.store,saved.image,join(f.root,'public.capsule'),undefined,{public:true})).rejects.toThrow('Public sharing blocked');
   expect(existsSync(join(f.root,'public.capsule'))).toBe(false);
 });

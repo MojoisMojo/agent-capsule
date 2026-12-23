@@ -76,12 +76,13 @@ export type ConfirmDecision = 'save' | 'overwrite' | 'rename';
 export function previewLines(options:SaveOptions,{selected,output,updating,fallbackRef,destination,summary,members}:Preview,view:Display={}) {
   const mode=options.workspaceMode??'full';
   const description={
+    all:'all project files allowed by policy',
     full:'conversation + filtered workspace + Git if present',
     git:'local commits, staged and working changes, filtered untracked files (requires Git base)',
-    used:'project instructions, skills and files referenced by tools',
+    used:'files referenced by tools',
     skills:'project instructions, skills and selected paths',
     skeleton:'conversation + project instructions, skills and selected paths (no Git)',
-    none:'conversation + available project metadata and skills (no workspace files or Git)',
+    none:'only explicitly included files',
   };
   const title=displayText(selected?.title||selected?.firstMessage||'').trim();
   const rows:Pair[]=[
@@ -90,6 +91,7 @@ export function previewLines(options:SaveOptions,{selected,output,updating,fallb
     ['Project',displayText(options.workspace)],
     ['Scope',mode+' · '+description[mode]],
   ];
+  if(options.content)rows.push(['Content',options.content.chat+' chat · '+options.content.skills+' skills · '+options.content.paths+' paths']);
   if(members){
     rows.splice(0,1,['Selected',members.length+' sessions'],...members.map((row,i):Pair=>
       [String(i+1),row.harness+' · '+clip(displayText(row.title??row.firstMessage??row.id),72)]));

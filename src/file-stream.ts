@@ -5,7 +5,7 @@ import { TextDecoder } from 'node:util';
 import type { Store } from './store.ts';
 import { sameFileStat, type StatCacheStats } from './stat-cache.ts';
 import type { FileNode, Json } from './types.ts';
-import { scrubJson, scrubText } from './paths.ts';
+import { maskPersonalPaths, scrubJson, scrubText } from './paths.ts';
 import { contentDefinedChunks } from './cdc.ts';
 import { relocateTextChunks, sanitizeText } from './stream-sanitizer.ts';
 
@@ -188,10 +188,28 @@ function* fileChunks(store: Store, file: FileNode): Generator<Buffer> {
   for (const id of file.chunks) yield* verifiedObject(store, id);
 }
 
-export function relocateFileNode(store:Store,id:string,mappings:[string,string][]) {
+function* maskedChunks(input:Iterable<string>){
+  // Keep the final token across chunk boundaries, including split drive names.
+  let token='';
+  for(const chunk of input){
+    const text=token+chunk;
+    let end=text.length;
+    while(end&&!/[\s"'<>]/.test(text[end-1]))end--;
+    if(end)yield maskPersonalPaths(text.slice(0,end));
+    token=text.slice(end);
+    if(token.length>65536){
+      yield maskPersonalPaths(token.slice(0,-4096));
+      token=token.slice(-4096);
+    }
+  }
+  if(token)yield maskPersonalPaths(token);
+}
+
+export function relocateFileNode(store:Store,id:string,mappings:[string,string][],mask=false) {
   const file=store.json<FileNode>(id);
   if(!mappings.length||!utf8(fileChunks(store,file)))return id;
-  const source=encode(relocateTextChunks(decode(fileChunks(store,file)),mappings));
+  const text=relocateTextChunks(decode(fileChunks(store,file)),mappings);
+  const source=encode(mask?maskedChunks(text):text);
   const chunks:string[]=[];
   for(const chunk of contentDefinedChunks(source))chunks.push(store.put(chunk));
   return store.putJson({...file,chunks});

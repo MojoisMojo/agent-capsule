@@ -36,7 +36,7 @@ async function stage(name:string,args:string[]){
 const cli=join(project,'src/cli.ts');
 await stage('seed',[join(import.meta.dir,'git-pack-case.ts'),'seed',root]);
 await stage('save',[cli,'save','--harness','pi','--runtime',runtime,'--session',join(root,'native.jsonl'),
-  '--workspace',join(root,'source'),'--store',join(root,'store'),'--ref','packed']);
+  '--dir',join(root,'source'),'--store',join(root,'store'),'--ref','packed']);
 await stage('sync',[cli,'sync','packed','--store',join(root,'store'),'--to',join(root,'remote'),'--ref','packed']);
 await stage('load',[cli,'load','packed','--store',join(root,'remote'),'--into',join(root,'restored')]);
 await stage('verify',[join(import.meta.dir,'git-pack-case.ts'),'verify',root]);

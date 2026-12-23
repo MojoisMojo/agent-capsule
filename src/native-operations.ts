@@ -9,7 +9,7 @@ import {Store,sync} from './store.ts';
 import {assertDistributionRef} from './distribution.ts';
 import {createBundle,unbundle} from './bundle.ts';
 import {transferImage} from './image-transfer.ts';
-import {grab,exportChat} from './chat-pull.ts';
+import {grab} from './chat-pull.ts';
 import {isMainSession, querySessions, sessionsText, sessionTitle} from './cli-sessions.ts';
 import {listRemotes, updateRemote} from './remotes.ts';
 import {worktreeRoots} from './worktree-roots.ts';
@@ -17,7 +17,7 @@ import {imagesText,listStoredImages} from './cli-images.ts';
 import {chatCapture,chatHandoff,type ChatSource,type ChatMove,type CaptureSettings} from './chat-handoff.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {withStoreActivity} from './store-activity.ts';
-import {readDenyTerms} from './share-audit.ts';
+import {saveFromImage} from './save-content.ts';
 import {defaultSaveRef,restoreDestination} from './cli-paths.ts';
 export type {CaptureDescriptor} from './chat-handoff.ts';
 import {checkUpdate,setupUpdateNotice,updateText} from './update-notifier.ts';
@@ -56,10 +56,10 @@ export type Activate= (recovery:ReturnType<typeof load>)=>Promise<boolean>;
 function checkedSource(source:ChatSource):ChatSource {
   return 'descriptor' in source?source:{...source,selected:checkedRow(source.selected)};
 }
-interface Archive {output:string;base?:string;public?:boolean;denyTerms?:string;force?:boolean}
+interface Archive {output:string;base?:string;force?:boolean}
 async function archive(store:Store,image:string,options:Archive){
-  const {output,base,denyTerms}=options;
-  return createBundle(store,image,output,base,{public:options.public,force:options.force,denyTerms:denyTerms?readDenyTerms(denyTerms):undefined});
+  const {output,base}=options;
+  return createBundle(store,image,output,base,{force:options.force});
 }
 
 export function operations(bridge:{verify():void; activate:Activate;registerDsh:NonNullable<HostGrabOptions['registerDsh']>}) {
@@ -151,11 +151,15 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       action==='ls'?listRemotes():updateRemote(name!,action==='add'?target:undefined),
     move:(root:string,source:ChatSource|string,settings:CaptureSettings,job:ChatMove)=>
       chatHandoff(new Store(root),typeof source==='string'?source:checkedSource(source),settings,job,bridge.verify,bridge.registerDsh),
-    share:(root:string,source:ChatSource,settings:CaptureSettings,cwd:string,name?:string)=>withStoreActivity(root,async()=>{
+    saveFrom:(root:string,selector:string,settings:CaptureSettings,output?:Archive)=>withStoreActivity(root,async()=>{
+      if(!settings.content)throw new Error('Missing save settings');
       const store=new Store(root);
-      const {snapshot,options}=await chatCapture(store,checkedSource(source),{...settings,workspaceMode:'skeleton'},bridge.verify);
-      const saved=snapshot(options);
-      return {text:await exportChat(store,saved.image,cwd,name),skipped:saved.report.skippedExternalSymlinks};
+      const saved=saveFromImage(store,selector,{...settings,content:settings.content});
+      if(output){
+        try{await archive(store,saved.image,output);}
+        catch(error){throw new Error('Saved '+saved.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
+      }
+      return saved;
     }),
     export:(root:string,image:string,output:Archive)=>{
       const store=new Store(root);
@@ -166,10 +170,10 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     import:(root:string,input:string,ref?:string,expected?:string|null,force=false)=>
       unbundle(new Store(root),input,{ref,expected,autoRef:true,force}),
     transfer:(root:string,direction:'push'|'pull',image:string,address:string,
-      options:{ref?:string;expected?:string|null;public?:boolean;denyTerms?:string})=>
-      transferImage(new Store(root),direction,image,address,{...options,denyTerms:options.denyTerms?readDenyTerms(options.denyTerms):undefined}),
-    workflow:(root:string,command:string,args:string[],values:Parameters<typeof runWorkflowCommand>[3],save:Parameters<typeof runWorkflowCommand>[4],cwd:string)=>
-      runWorkflowCommand(new Store(root),command,args,values,save,value=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value)),
+      options:{ref?:string;expected?:string|null})=>
+      transferImage(new Store(root),direction,image,address,options),
+    workflow:(root:string,command:string,args:string[],values:Parameters<typeof runWorkflowCommand>[3],cwd:string)=>
+      runWorkflowCommand(new Store(root),command,args,values,value=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value)),
     fork:(root:string,image:string,ref?:string,exclusive=false)=>{
       const store=new Store(root);
       if(!exclusive)return fork(store,image,ref);

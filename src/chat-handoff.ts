@@ -14,7 +14,7 @@ export type CaptureDescriptor=Omit<CaptureRecords,'verifySource'|'native'|'messa
 export type ChatSource=
   | {descriptor:CaptureDescriptor;session:string;workspace:string}
   | {selector:string;selected?:DiscoveredSession;cwd:string;workspace?:string;harness?:Harness};
-export type CaptureSettings=Pick<SaveOptions,'workspaceMode'|'include'|'exclude'|'includeEphemeral'|'strictSymlinks'|'statCache'|'resources'|'ref'|'newRef'>;
+export type CaptureSettings=Pick<SaveOptions,'content'|'leaf'|'workspaceMode'|'include'|'exclude'|'includeEphemeral'|'strictSymlinks'|'statCache'|'resources'|'ref'|'newRef'>;
 
 export async function chatCapture(store:Store,source:ChatSource,settings:CaptureSettings,verify:()=>void){
   if(settings.ref!==undefined)assertDistributionRef(settings.ref);

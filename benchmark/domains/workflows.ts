@@ -209,8 +209,8 @@ async function office() {
   let removedDocumentObjects: string[] | undefined;
   const student = join(root, "student");
   if (profile === "office-attach") {
-    const { distill } = await import("../../src/distill.ts");
-    const distilled = await distill(sourceStore, image, {
+    const { legacyTemplate } = await import("../../scripts/legacy-template.ts");
+    const distilled = await legacyTemplate(sourceStore, image, {
       workspaceMode: "skeleton",
       ref: "template",
       include: [dirname(scriptPath)],

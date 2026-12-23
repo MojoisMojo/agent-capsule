@@ -1,7 +1,22 @@
 import { createHash } from 'node:crypto';
 import { closeSync, fstatSync, openSync, readSync, statSync, writeSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
+import type {Store} from './store.ts';
 import {progressTick} from './progress.ts';
+
+// Native v1 objects end at record boundaries, even for large individual rows.
+export function storeSessionRows(store:Store,rows:Iterable<unknown>,observe?:(line:string)=>void){
+  const native:string[]=[];
+  let segment='',bytes=0;
+  for(const row of rows){
+    const line=JSON.stringify(row)+'\n',size=Buffer.byteLength(line);
+    observe?.(line);
+    if(segment && bytes+size>1024*1024){native.push(store.put(Buffer.from(segment)));segment='';bytes=0;}
+    segment+=line;bytes+=size;
+  }
+  if(segment)native.push(store.put(Buffer.from(segment)));
+  return native;
+}
 
 export const MAX_SESSION_RECORD_BYTES = 64 * 1024 * 1024;
 export interface SourceStamp {

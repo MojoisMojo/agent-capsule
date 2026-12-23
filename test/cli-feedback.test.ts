@@ -62,8 +62,8 @@ function fixture(){
   const env={HOME:home,CAPSULE_NO_UPDATE_CHECK:'1',CAPSULE_HOME:capsule,CODEX_HOME:join(home,'.codex'),TMPDIR:root,PATH:process.env.PATH,
     TERM:'xterm',TERM_SESSION_ID:'feedback-test',LANG:'C.UTF-8',GIT_CONFIG_NOSYSTEM:'1'};
   const tty=(args:string[],actions:string[][]=[],extra:Record<string,string>={},runtime=node)=>{
-    const scoped=['sessions','save','load','move','mv','plan'].includes(args[0]) && !args.includes('--workspace') && !args.includes('-a');
-    const child=spawnSync(Bun.which('python3')!,['-c',terminal,JSON.stringify(actions),runtime,cli,...args,...(scoped?['--workspace',project]:[])],
+    const scoped=['sessions','save','load','move','mv','plan'].includes(args[0]) && !args.includes('--from') && !args.includes('--dir') && !args.includes('-a');
+    const child=spawnSync(Bun.which('python3')!,['-c',terminal,JSON.stringify(actions),runtime,cli,...args,...(scoped?['--dir',project]:[])],
       {cwd:project,env:{...env,...extra},timeout:8000,encoding:'utf8'});
     if(child.error)throw new Error(child.error.message+' '+stripVTControlCharacters(child.stdout));
     const raw=child.stdout+child.stderr;
@@ -121,10 +121,10 @@ test('interactive usage errors give one relevant hint and runtime failures keep 
 test('negative, unrecognized, interrupt and EOF responses never publish or export',()=>{
   const f=fixture(),archive=join(f.root,'demo.capsule');
   for(const answer of ['no\r','maybe\r','oops\r','\x1b[C\r','\x03','\x04']){
-    const run=f.tty(['save','-t','demo','--workspace-mode','skeleton','--include','notes','-o',archive],[[prompt,answer]]);
+    const run=f.tty(['save','-t','demo','--workspace','none','--include','notes','-o',archive],[[prompt,answer]]);
     expect(run.status,run.text).toBe(130);
     expect(run.text).not.toContain('Usage: cap <command>');
-    expect(run.text).toContain('Scope     skeleton');
+    expect(run.text).toContain('Scope     none');
     expect(run.text).toContain('Include   notes');
     expect(unwrapPreview(run.text)).toContain(archive);
     expect(f.store.readRef('demo')).toBeNull();
@@ -286,7 +286,7 @@ test('slow session scans clear feedback before listing and keep machine output c
   // Delay project discovery without depending on the size of a real history.
   writeFileSync(join(bin,'git'),'#!'+Bun.which('sh')+'\nsleep 0.35\nexit 1\n',{mode:0o755});
   const slow={PATH:bin+':'+process.env.PATH};
-  const run=f.tty(['sessions','--workspace',f.project],[],slow);
+  const run=f.tty(['sessions','--dir',f.project],[],slow);
   expect(run.status,run.text).toBe(0);
   const last=run.raw.lastIndexOf('\x1b[2K');
   expect(run.text).toContain('Scanning sessions');
@@ -443,7 +443,7 @@ test('diagnostics, transfer and maintenance summarize the actual receipt in a te
   check(['inspect','demo'],'Image '+f.store.readRef('demo')!.slice(0,12));
   check(['fork','demo','--ref','child'],'cap load child');
   check(['diff','demo','child'],'Common ancestor');
-  check(['distill','demo','--turns','1','--ref','lesson'],'1 of 1');
+  check(['save','--from','demo','--share','--turns','1','--ref','lesson'],'Saved lesson');
   check(['push','demo','--to',peer],'Pushed demo');
   check(['pull','demo','--from',peer,'--ref','copy'],'cap load copy');
   check(['store','gc','--dry-run'],'dry run');
@@ -467,7 +467,7 @@ test('blocked audits keep their exit status without displaying the matching cont
   writeFileSync(terms,'Review the evidence');
   expect(f.tty(['save','-t','demo','-o',archive,'-y']).status).toBe(0);
   for(const source of ['demo',archive]){
-    const args=['audit-share',source,'--deny-terms',terms];
+    const args=['audit',source,'--deny-terms',terms];
     const run=f.tty(args);
     expect(run.status,run.text).toBe(1);
     expect(run.text).toContain('Share audit blocked');
@@ -482,7 +482,7 @@ test('blocked audits keep their exit status without displaying the matching cont
 test('NO_COLOR retains the Clack picker, scoped preview and confirmation',()=>{
   const f=fixture();
   const run=f.tty(['save','-t','demo','-i'],[
-    ['Select sessions','\t\r'],['Workspace mode','\r'],['Workspace paths','\r'],[prompt,'\t \x1b[D\r'],
+    ['Select sessions','\t\r'],['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],['Workspace paths','\r'],[prompt,'\t \x1b[D\r'],
   ],{NO_COLOR:'1'});
   expect(run.status,run.text).toBe(0);
   expect(run.text).toContain('Estimate');
@@ -518,7 +518,7 @@ test('interactive multi-select stores one collection and loads only the checked 
     .replaceAll('Review the evidence','Review the draft');
   writeFileSync(join(dirname(f.file),'rollout-second.jsonl'),second);
   const pick=f.tty(['save','-t','set','-i'],[
-    ['Select sessions','\t\x1b[B \r'],['Workspace mode','\r'],['Workspace paths','\r'],['Save these sessions?','\r'],
+    ['Select sessions','\t\x1b[B \r'],['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],['Workspace paths','\r'],['Save these sessions?','\r'],
   ]);
   expect(pick.status,pick.text).toBe(0);
   const collection=f.store.collection(f.store.resolve('set'))!;
@@ -569,7 +569,7 @@ test('interactive save prompts for tag/name when omitted and guards existing nam
   const f=fixture();
   // 1. Omitted -t: pressing Enter uses auto-generated default name
   const auto=f.tty(['save','-i'],[
-    ['Select sessions','\t\r'],['Workspace mode','\r'],['Workspace paths','\r'],
+    ['Select sessions','\t\r'],['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],['Workspace paths','\r'],
     ['Image name / tag','\r'],[prompt,'\r'],
   ]);
   expect(auto.status,auto.text).toBe(0);
@@ -578,7 +578,7 @@ test('interactive save prompts for tag/name when omitted and guards existing nam
 
   // 2. Omitted -t: typing custom tag saves under that custom name
   const custom=f.tty(['save','-i'],[
-    ['Select sessions','\t\r'],['Workspace mode','\r'],['Workspace paths','\r'],
+    ['Select sessions','\t\r'],['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],['Workspace paths','\r'],
     ['Image name / tag','named-run\r'],[prompt,'\r'],
   ]);
   expect(custom.status,custom.text).toBe(0);
@@ -587,7 +587,7 @@ test('interactive save prompts for tag/name when omitted and guards existing nam
 
   // 3. Conflict: default (Enter) saves as suffixed name and preserves existing
   const suffixed=f.tty(['save','-i'],[
-    ['Select sessions','\t\r'],['Workspace mode','\r'],['Workspace paths','\r'],
+    ['Select sessions','\t\r'],['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],['Workspace paths','\r'],
     ['Image name / tag','named-run\r'],['Save as "named-run-2"','\r'],
   ]);
   expect(suffixed.status,suffixed.text).toBe(0);
@@ -604,7 +604,7 @@ test('interactive save prompts for tag/name when omitted and guards existing nam
 
   // 5. Conflict via -t: Overwrite (2nd option) updates the existing ref
   writeFileSync(join(f.project,'notes.txt'),'updated note');
-  const overwritten=f.tty(['save','1','-t','named-run','-w','full'],[['Overwrite "named-run"','\x1b[B\r']]);
+  const overwritten=f.tty(['save','1','-t','named-run','-w','all'],[['Overwrite "named-run"','\x1b[B\r']]);
   expect(overwritten.status,overwritten.text).toBe(0);
   expect(f.store.readRef('named-run')).not.toBe(original);
 },25000);
@@ -632,7 +632,7 @@ test('multi-harness save -i and sessions -i support interactive harness filterin
   const picked=f.tty(['save','-t','codex-only','-i'],[
     ['Filter harness','\x1b[B\x1b[B\r'],
     ['Select sessions','\t\r'],
-    ['Workspace mode','\r'],
+    ['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],
     ['Workspace paths','\r'],
     [prompt,'\r'],
   ]);
