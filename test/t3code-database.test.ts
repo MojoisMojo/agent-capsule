@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {mkdirSync,readFileSync} from 'node:fs';
+import {mkdirSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {listT3,readThread} from '../src/harnesses/t3code/database.ts';
 import {t3Fixture,projection} from './t3code-fixture.ts';
@@ -21,6 +21,25 @@ test('T3 projection is a read-only WAL snapshot with thread-local revisions',()=
     f.db.exec('COMMIT');
     expect(()=>readThread(f.session,'thread-a')).toThrow('streaming');
   }finally{f.close();}
+});
+
+test('T3 reads a closed WAL database without creating sidecars and refuses recovery',()=>{
+  const f=t3Fixture();
+  try{
+    f.add();
+    f.db.close();
+    const files=()=>readdirSync(f.directory).sort();
+    const before=files();
+    expect(before).toEqual(['statev2.sqlite']);
+    expect(listT3(f.session).map(r=>r.id)).toEqual(['thread-a']);
+    expect(readThread(f.session,'thread-a').messages).toHaveLength(2);
+    expect(files()).toEqual(before);
+    for(const suffix of ['-journal','-wal']){
+      writeFileSync(f.session+suffix,'');
+      expect(()=>listT3(f.session)).toThrow('recovery');
+      rmSync(f.session+suffix);
+    }
+  }finally{rmSync(f.root,{recursive:true,force:true});}
 });
 
 test('T3 gates unfinished, deleted, malformed and inherited threads',()=>{

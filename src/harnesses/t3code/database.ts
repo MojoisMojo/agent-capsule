@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
 import {lstatSync} from 'node:fs';
 import {dirname,join,isAbsolute,resolve} from 'node:path';
-import {openReadOnlyDatabase,type DatabaseSync} from '../../sqlite.ts';
+import type {DatabaseSync} from '../../sqlite.ts';
+import {readSnapshot} from '../../sqlite-snapshot.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
 import {activityKinds,activityStatuses} from './format.ts';
 import {SessionChangedError} from '../../session-io.ts';
@@ -51,11 +52,7 @@ function checkSchema(db:DatabaseSync){
 
 function read<T>(path:string,fn:(db:DatabaseSync,tables:ReturnType<typeof checkSchema>)=>T):T {
   if(!lstatSync(dirname(path)).isDirectory()||!lstatSync(path).isFile())invalid('invalid database path');
-  const db=openReadOnlyDatabase(path);
-  try{
-    db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=250; BEGIN');
-    return fn(db,checkSchema(db));
-  }finally{db.close();} // Closing the read transaction also releases the WAL snapshot.
+  return readSnapshot(path,db=>fn(db,checkSchema(db)));
 }
 
 export function probeT3(path:string){
