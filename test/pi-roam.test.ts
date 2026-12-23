@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {existsSync,mkdirSync,readFileSync,renameSync,symlinkSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,readdirSync,readFileSync,renameSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fixture} from './pi-roam-fixture.ts';
 import {piRoamHome,restorableHarnesses} from '../src/harnesses/catalog.ts';
@@ -12,6 +12,7 @@ import {rowsFromFile} from '../src/session-io.ts';
 import {nativeSurface} from './regression-corpus/native-surface.ts';
 import {drain,inbox} from '../integrations/pi-roam/inbox.ts';
 import {roamTarget} from '../src/harnesses/pi-roam/target.ts';
+import {files} from '../package.json';
 
 const cli=join(import.meta.dir,'../src/cli.ts');
 function setup(){
@@ -201,6 +202,8 @@ test('setup installs Roam alone, runs the five CLI actions and detects a modifie
   const directory=join(home,'.config','pi','server','default','plugins','agentcapsule.capsule');
   expect(setupResult.hosts['pi-roam']).toEqual(setupResult.piRoam);
   expect(setupResult.piRoam).toMatchObject({status:'installed',instance,directory,restartRequired:true});
+  const published=files.filter(path=>path.startsWith('integrations/pi-roam/')).sort();
+  expect(published).toEqual(readdirSync(directory).sort().map(name=>'integrations/pi-roam/'+name));
   expect(setupResult.pi.status).toBe('skipped');
   expect(existsSync(join(home,'.pi'))).toBe(false);
   expect(run('setup','--pi-roam').piRoam.status).toBe('already-installed');
