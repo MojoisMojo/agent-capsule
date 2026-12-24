@@ -10,12 +10,13 @@ import {roamOptions} from './harnesses/pi-roam/adapter.ts';
 import {portableWorkspace} from './save-chat.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {validProjectId} from './harnesses/t3code/claim.ts';
-import {desktopRestore,restoreCollection} from './desktop-restore.ts';
+import {desktopRestore} from './desktop-restore.ts';
 import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
 import { join, resolve } from 'node:path';
 import {homedir} from 'node:os';
 import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive,selectRecallHosts} from './cli-selection.ts';
-import {hasStoredRef,loadSource} from './load-source.ts';
+import {hasStoredRef} from './load-source.ts';
+import {prepareLoad} from './operations/load.ts';
 import {commandVerb,capturesCaller,saveUsage} from './command-verbs.ts';
 import {isCancelled,confirmCapture,confirmShare,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
@@ -739,12 +740,11 @@ try {
       // A prior native T3 publication can already own --into. Consult the
       // delivery receipt after admission, before creating another session.
       const retryT3=requestedTarget==='t3code'&&!values['isolated-state'];
-      const received=await loadSource(store,input,{cwd:process.cwd(),destination:clone||retryT3?undefined:into,ref:optional('ref'),expected,from:optional('from')});
-      const root=received?.image??store.resolve(input);
-      const collection=store.collection(root);
-      if(collection){
+      const prepared=await prepareLoad(store,input,{cwd:process.cwd(),destination:clone||retryT3?undefined:into,ref:optional('ref'),expected,from:optional('from')});
+      if(prepared.kind==='collection'){
         if(workspaceHandoff)throw new CliUsageError('Antigravity workspace handoff requires a single image');
         if(t3ImportProject)throw new CliUsageError('--t3-import-project requires a single image. Review collection imports in T3 Code.');
+        const {collection}=prepared;
         const members=values.pick?await prompt(()=>selectMembers(collection,memberSelector,err)):collection.members;
         const targets=[];
         for(const member of members){
@@ -752,8 +752,7 @@ try {
           targets.push({member,target});
         }
         const isolated=!!values['isolated-state'];
-        const restored=await restoreCollection(store,root,targets,{project:project(),into,here,isolated,loadOptions});
-        const receipt={...received,image:root,sessionCount:restored.length,restored};
+        const receipt=await prepared.restore(targets,{project:project(),into,here,isolated,loadOptions});
         rendered=report(receipt,({restored},view)=>restored.map((row,index)=>
           (index+1)+'/'+restored.length+'  '+displayText(row.member.title)+'\n'+
           resultText('load',row,{...view,elapsed:row.elapsed,image:store.image(row.image),isolated,
@@ -761,6 +760,7 @@ try {
         break;
       }
       if(values.pick)throw new CliUsageError('Member selection requires a collection');
+      const {root,received}=prepared;
       const opened=await openImage(root,into??restoreDestination(received?.ref??received?.image??input));
       result=received?{...received,...opened,restored:opened}:opened;
       break;

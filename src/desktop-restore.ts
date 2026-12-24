@@ -175,10 +175,18 @@ async function publishNative(store:Store,id:string,selector:string,requested:Har
   }
 }
 
+export interface CollectionTarget {member:CollectionMember;target:Harness}
+export interface CollectionSettings {
+  project:string;
+  into?:string;
+  here:boolean;
+  isolated:boolean;
+  loadOptions:LoadOptions & {dshProfile?:DshProfile;registerDsh?:RegisterDsh};
+}
+
 // Resolve and admit the entire graph before publishing any native session.
 // Only the first selected member may materialize or overlay project files.
-export function restoreCollection(store:Store,root:string,targets:{member:CollectionMember;target:Harness}[],
-  settings:{project:string;into?:string;here:boolean;isolated:boolean;loadOptions:LoadOptions & {dshProfile?:DshProfile;registerDsh?:RegisterDsh}}){
+export function restoreCollection(store:Store,root:string,targets:CollectionTarget[],settings:CollectionSettings){
   return withStoreActivity(store.root,async()=>{
     validateDistributionGraph(store,root);
     const collection=store.collection(root);

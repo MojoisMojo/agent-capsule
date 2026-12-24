@@ -3,6 +3,8 @@ import {commandHelp} from '../src/cli-help.ts';
 import {codexId} from '../src/codex-rollout.ts';
 import {Store} from '../src/store.ts';
 import {restoreCollection} from '../src/desktop-restore.ts';
+import {prepareLoad} from '../src/operations/load.ts';
+import {collectStore} from '../src/gc.ts';
 import {treePaths} from '../src/inspect.ts';
 import {auditShare} from '../src/share-audit.ts';
 import {spawn, spawnSync} from 'node:child_process';
@@ -953,7 +955,7 @@ test('a collection shares one v1 workspace across three harnesses, archives, GC 
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },30000);
 
-test('collection restore checks every selection and receiver before writing the first member',async()=>{
+function collectionFixture(){
   const f=fixture();
   try{
     for(const n of [1,2])writeSession(f.state,'rollout-'+n+'.jsonl',codexRows({
@@ -962,16 +964,38 @@ test('collection restore checks every selection and receiver before writing the 
     const store=new Store(join(f.env.CAPSULE_HOME,'store'));
     output(f.env,f.project,'sessions','--json');
     const {image}=output(f.env,f.project,'save','1,2','-t','pair','--json');
-    const [a,b]=store.collection(image)!.members;
     const into=join(f.work,'isolated');
     const settings={project:f.project,into,isolated:true,here:false,loadOptions:{}};
+    return {f,store,image,settings};
+  }catch(error){rmSync(f.work,{recursive:true,force:true});throw error;}
+}
+
+test('collection restore checks every selection and receiver before writing the first member',async()=>{
+  const {f,store,image,settings}=collectionFixture();
+  try{
+    const [a,b]=store.collection(image)!.members;
     const first={member:a,target:'pi' as const};
     const restore=(targets:Parameters<typeof restoreCollection>[2])=>restoreCollection(store,image,targets,settings);
     await expect(restore([])).rejects.toThrow('Choose at least one collection member');
     await expect(restore([first,first])).rejects.toThrow('Invalid collection member');
     await expect(restore([first,{member:{...b,image},target:'pi'}])).rejects.toThrow('Invalid collection member');
     await expect(restore([first,{member:b,target:'antigravity'}])).rejects.toThrow('CAPSULE_RECEIVER_UNVERIFIED');
-    expect(existsSync(into)).toBe(false);
+    expect(existsSync(settings.into)).toBe(false);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});
+
+test('a prepared collection never switches to a replacement root after garbage collection',async()=>{
+  const {f,store,image,settings}=collectionFixture();
+  try{
+    const prepared=await prepareLoad(store,'pair',{cwd:f.project});
+    if(prepared.kind!=='collection')throw new Error('Expected a collection');
+    const replacement=store.putJson({...prepared.collection,members:[...prepared.collection.members].reverse()});
+    store.publish('pair',replacement,image);
+    collectStore(store);
+    expect(existsSync(store.objectPath(image))).toBe(false);
+    expect(store.resolve('pair')).toBe(replacement);
+    await expect(prepared.restore('pi',settings)).rejects.toThrow();
+    expect(existsSync(settings.into)).toBe(false);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
 

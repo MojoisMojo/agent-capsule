@@ -9,11 +9,13 @@ export function hasStoredRef(store:Store,value:string){
   return Boolean(value) && value!=='.' && value!=='..' && !/[/\\\x00-\x1f]/.test(value) && store.readRef(value)!==null;
 }
 
+export interface LoadSourceOptions {
+  cwd:string; destination?:string; ref?:string; expected?:string|null; from?:string;
+}
+
 // A local image name (including a number or a .capsule suffix) takes priority
 // over a file of the same name. A load never selects a conversation by index.
-export async function loadSource(store:Store,selector:string,options:{
-  cwd:string; destination?:string; ref?:string; expected?:string|null; from?:string;
-}){
+export async function loadSource(store:Store,selector:string,options:LoadSourceOptions){
   const url=/^https?:\/\//.test(selector);
   const {cwd,destination,ref,expected}=options;
   const file=selector.startsWith('~/')?join(process.env.HOME||homedir(),selector.slice(2)):resolve(cwd,selector);
