@@ -78,7 +78,10 @@ function assertSelectionStamp(path:string,before:SelectionStamp){
 }
 
 export function assertSessionUnchanged(candidate: DiscoveredSession): void {
-  if(!!candidate.workspaceMissing!==workspaceMissing(candidate.workspace))throw new SessionChangedError();
+  // History-only Roam records use a portable placeholder. Their database
+  // proof verifies the remote binding without probing a local namesake.
+  if(candidate.association!=='history-only' && !!candidate.workspaceMissing!==workspaceMissing(candidate.workspace))
+    throw new SessionChangedError();
   assertSessionProofUnchanged(freezeSessionSelection(candidate));
   if(!candidate.record)getHarnessAdapter(candidate.harness).assertSourceCurrent?.(candidate.session,candidate.id);
 }
