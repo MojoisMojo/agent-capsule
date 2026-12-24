@@ -1,30 +1,45 @@
-import {restoreDestination,resumeCommand} from './cli-paths.ts';
-import {desktopRestore} from './desktop-restore.ts';
-import {load,save,type SaveOptions} from './image.ts';
-import {planReceivingProject} from './receiving-project.ts';
-import {withStoreActivity} from './store-activity.ts';
-import type {Store} from './store.ts';
-import type {Harness} from './types.ts';
+import {restoreDestination,resumeCommand} from '../cli-paths.ts';
+import {desktopRestore,type DesktopOptions} from '../desktop-restore.ts';
+import {load,save,type SaveOptions} from '../image.ts';
+import {planReceivingProject} from '../receiving-project.ts';
+import {handoffSSH,type SSHOptions} from '../ssh.ts';
+import {withStoreActivity} from '../store-activity.ts';
+import type {Store} from '../store.ts';
+import type {Harness} from '../types.ts';
 
 // Only the original local checkout may use the metadata-only fast path.
 // Another project (even on this machine) must apply Git exclusions to skills.
-export function handoffCapture(source:SaveOptions,existing:boolean,inPlace:boolean,explicitRef?:string):SaveOptions {
+function handoffCapture(source:SaveOptions,existing:boolean,inPlace:boolean,explicitRef?:string):SaveOptions {
   if(!existing)return {...source,workspaceMode:source.workspaceMode??'full'};
   if(source.workspaceMode && source.workspaceMode!=='none' || source.include?.length || source.includeEphemeral)
     throw new Error('An existing project only receives history. Choose an unused directory to transfer workspace files.');
   return {...source,workspaceMode:'none',statCache:false,localHandoff:inPlace,ref:explicitRef};
 }
 
-interface LocalHandoff {
+interface HandoffHooks {
+  // Running plugins supply the host's checkpoint instead of rereading a log.
+  capture?:(options:SaveOptions)=>string;
+  confirm?:(capture:SaveOptions,project?:string,existing?:boolean)=>Promise<void>;
+}
+
+interface LocalHandoff extends HandoffHooks {
   target:Harness;
   into?:string;
   here?:string;
   isolated:boolean;
   ref?:string;
-  // Running plugins supply the host's checkpoint instead of rereading a log.
-  capture?:(options:SaveOptions)=>string;
-  confirm?:(capture:SaveOptions,project?:string,existing?:boolean)=>Promise<void>;
-  loadOptions:Parameters<typeof desktopRestore>[6];
+  loadOptions?:DesktopOptions;
+}
+
+// Only the receiving machine knows whether the project already exists.
+// Defer live capture until that decision, and never recapture a saved image.
+export function remoteHandoff(store:Store,host:string,source:SaveOptions|string,options:SSHOptions,hooks:HandoffHooks={}){
+  if(typeof source==='string')return handoffSSH(store,host,source,options);
+  return handoffSSH(store,host,async existing=>{
+    const capture=handoffCapture(source,existing,false,options.ref);
+    await hooks.confirm?.(capture,options.into,existing);
+    return hooks.capture?hooks.capture(capture):save(store,capture).image;
+  },options);
 }
 
 export function localHandoff(store:Store,source:SaveOptions|string,options:LocalHandoff){

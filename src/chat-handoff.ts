@@ -1,12 +1,12 @@
 import {join} from 'node:path';
-import {handoffCapture,localHandoff} from './cli-handoff.ts';
+import {localHandoff,remoteHandoff} from './operations/handoff.ts';
 import {type CaptureRecords,save,saveCaptureRecords,type SaveOptions,type LoadOptions} from './image.ts';
 import {rowsFromFile} from './session-io.ts';
 import {assertSessionUnchanged,discoverSessions,pickDiscovered,resolveWorkspace,type DiscoveredSession} from './session-discovery.ts';
 import {worktreeRoots} from './worktree-roots.ts';
 import type {Store} from './store.ts';
 import type {Harness} from './types.ts';
-import {handoffSSH,pullSSH} from './ssh.ts';
+import {pullSSH} from './ssh.ts';
 import type {RegisterDsh} from './desktop-restore.ts';
 import {assertDistributionRef} from './distribution.ts';
 
@@ -62,10 +62,10 @@ export async function chatHandoff(store:Store,source:ChatSource|string,settings:
   }
   const local={target,here,into,ref,isolated,loadOptions:{...loadOptions,...(job.direct?{registerDsh}:{})}};
   if(typeof source==='string'){
-    return host?handoffSSH(store,host,source,remote):localHandoff(store,source,local);
+    return host?remoteHandoff(store,host,source,remote):localHandoff(store,source,local);
   }
   const {options,snapshot}=await chatCapture(store,source,settings,verify);
   const capture=(input:SaveOptions)=>snapshot(input).image;
-  if(host)return handoffSSH(store,host,async existing=>capture(handoffCapture(options,existing,false,ref)),remote);
+  if(host)return remoteHandoff(store,host,options,remote,{capture});
   return localHandoff(store,options,{...local,capture});
 }

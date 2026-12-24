@@ -42,7 +42,7 @@ import {welcome,welcomeText} from './cli-welcome.ts';
 import { doctor, doctorReport } from './doctor.ts';
 import {startCliLog,type CommandLog} from './run-log.ts';
 import { setTimeout } from 'node:timers/promises';
-import {handoffCapture,localHandoff} from './cli-handoff.ts';
+import {localHandoff,remoteHandoff} from './operations/handoff.ts';
 import { existsSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
@@ -50,7 +50,7 @@ import { createBundle, unbundle } from './bundle.ts';
 import {listRemotes,resolveTarget,updateRemote} from './remotes.ts';
 import {transferImage,transferRef} from './image-transfer.ts';
 import { serveRegistry, pullRegistry } from './registry.ts';
-import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
+import { serveSSHStdio, syncSSH, pullSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
 import { sessionSaveOptions, save, saveCollection, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
@@ -857,15 +857,15 @@ try {
       if(!ssh && expected!==undefined)throw new Error('--expected requires a distribution transport');
       const source=savedImage??await capture(undefined,move?argument:undefined);
       if(ssh && native && typeof source!=='string'){
-        result=await handoffSSH(store,endpoint,async existing=>{
-          const capture=handoffCapture(source,existing,false,ref);
-          await confirm?.(capture,{destination:{target:target??source.harness,project:into,host:endpoint,existing}});
-          return save(store,capture).image;
-        },opts);
+        result=await remoteHandoff(store,endpoint,source,opts,{
+          confirm:confirm && (async(capture,project,existing)=>{
+            await confirm(capture,{destination:{target:target??source.harness,project,host:endpoint,existing}});
+          }),
+        });
       }else{
         if(typeof source!=='string')await confirm?.(source,{destination:{target:target??source.harness,project:into,host:endpoint,isolated:true}});
         const id=typeof source==='string'?source:save(store,source).image;
-        if(host)result=await handoffSSH(store,host,id,opts);
+        if(host)result=await remoteHandoff(store,host,id,opts);
         else if(ssh)result=await syncSSH(store,endpoint,id,opts);
         else{
           const peer=new Store(endpoint);
