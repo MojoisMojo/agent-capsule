@@ -36,7 +36,7 @@ export function checkedIndex(root:string,create=false){
   const file=join(root,indexName);
   if(create && !lstatSync(file,{throwIfNoEntry:false}))writeFileSync(file,'',{flag:'wx',mode:0o600});
   const stat=lstatSync(file,{throwIfNoEntry:false});
-  if(!stat)throw new Error('No history index yet. Run cap recall --local for this device, or cap recall to include SSH hosts.');
+  if(!stat)throw new Error('No history index yet. Run cap recall --local for this device, or cap recall --list-hosts to see SSH choices.');
   if(!stat.isFile() || stat.nlink!==1 || (process.getuid && stat.uid!==process.getuid()))
     throw new Error('Unsafe history index');
   if(create && process.platform!=='win32' && stat.mode&0o077)chmodSync(file,0o600);
@@ -107,7 +107,7 @@ export function beginIndex(root:string,run:string){
     const same=db.prepare('SELECT 1 FROM sessions WHERE harness=? AND sha=? LIMIT 1');
     return {run,add,has:(entry:Entry)=>!!same.get(entry.harness,entry.sha256),
       existing:(entry:Entry)=>exists.get(digest(entry.path))?.sha,
-      close:()=>db.close(),finish(completeSources?:string[]){
+      close:()=>db.close(),finish(completeSources?:string[],local?:{finished:string;status:string}){
       // Keep the last successful snapshot of offline or unselected hosts.
       // A successful rescan retires conversations no longer in that source.
       for(const source of completeSources??[]){
@@ -116,6 +116,12 @@ export function beginIndex(root:string,run:string){
           unlink.run(row.id);
           db.prepare('DELETE FROM sessions WHERE id=?').run(row.id);
         }
+      }
+      // Imports share this index. Only an actual local collection can refresh
+      // its date. Keep this small receipt in the same transaction as the rows.
+      if(local){
+        db.exec('CREATE TABLE IF NOT EXISTS local_scan (id INTEGER PRIMARY KEY,run TEXT,finished TEXT,status TEXT)');
+        db.prepare('INSERT OR REPLACE INTO local_scan VALUES (1,?,?,?)').run(run,local.finished,local.status);
       }
       db.prepare('INSERT OR REPLACE INTO state VALUES (1,?,?)').run(completeSources?run:previous?.run??run,Number(fts));
       db.exec('COMMIT');

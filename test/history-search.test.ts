@@ -5,6 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {collectHistory,SourceError,type Source} from '../src/history/collect.ts';
 import {searchHistory} from '../src/history/search.ts';
+import {historyStatus} from '../src/history/status.ts';
+import {importSessions} from '../src/history/transfer.ts';
 import {digest,type Message} from '../src/history/messages.ts';
 import {DatabaseSync} from '../src/sqlite.ts';
 import type {Session} from '../src/history/read.ts';
@@ -20,6 +22,40 @@ const chat=(name:string,...messages:Message[]):Session=>({
 const local=(...chats:Session[]):Source=>({name:'local',read:()=>chats});
 const search=(query:string,opts:Record<string,unknown>={})=>searchHistory(query?[query]:[],opts,home);
 const root=()=>join(home,'history');
+
+test('status uses the local collection date, not the last chat, index mtime, SSH failure or import date',async()=>{
+  const evening=new Date(2026,5,20,23,55);
+  const midnight=new Date(2026,5,21,0,1);
+  expect(historyStatus(home,evening)).toMatchObject({status:'missing',hasHistory:false,needsRecall:true});
+  expect(existsSync(root())).toBeFalse();
+  setSystemTime(evening);
+  try{
+    await importSessions(home,false,async add=>{add('import:sample',chat('web',user('imported')));});
+    expect(historyStatus(home)).toMatchObject({status:'empty',hasHistory:true,hasLocalHistory:false,lastLocalScanAt:null,needsRecall:true});
+    await collectHistory([{name:'ssh:peer',read(){throw new SourceError('unreachable');}}],home,
+      local(chat('one',user('confidential',null))));
+    const current=historyStatus(home);
+    expect(current).toMatchObject({status:'current',today:'2026-06-20',hasLocalHistory:true,needsRecall:false});
+    expect(JSON.stringify(current)).not.toMatch(/confidential|peer|Demo-app/);
+    setSystemTime(midnight);
+    await importSessions(home,false,async add=>{add('import:sample',chat('web2',user('newer')));});
+    expect(historyStatus(home)).toMatchObject({status:'stale',today:'2026-06-21',lastLocalScanAt:current.lastLocalScanAt,needsRecall:true});
+    const db=new DatabaseSync(join(root(),'index.sqlite'));
+    try{db.exec('DROP TABLE local_scan');}finally{db.close();}
+    expect(historyStatus(home,evening)).toEqual(current);
+    rmSync(join(root(),'manifest.json'));
+    expect(historyStatus(home)).toMatchObject({status:'unknown',hasHistory:true,needsRecall:true});
+  }finally{setSystemTime();}
+});
+
+test('internal chats and failed or partial local scans do not count as a complete daily refresh',async()=>{
+  await collectHistory([],home,local({...chat('one',user('internal')),subagent:true}));
+  expect(historyStatus(home)).toMatchObject({status:'empty',hasHistory:false,needsRecall:true});
+  await collectHistory([],home,local({...chat('two',user('visible')),gaps:['incomplete-log']}));
+  expect(historyStatus(home)).toMatchObject({status:'partial',hasHistory:true,needsRecall:true});
+  await collectHistory([],home,{name:'local',read(){throw new SourceError('interrupted');}});
+  expect(historyStatus(home)).toMatchObject({status:'failed',hasLocalHistory:true,needsRecall:true});
+});
 
 test('indexes UTF-8 messages by date, role and project and verifies literal hits against the JSONL',async()=>{
   const multi=chat('one',user('first','2025-12-31T23:59:59.000Z'),
@@ -107,9 +143,15 @@ test('offline lookup never collects, rejects changed content and validates dates
 });
 
 test('installed CLI reads offline with literal quotes, defaults and pagination',async()=>{
-  await collectHistory([],home,local(chat('one',user('A search query'),user('B search query'))));
   const run=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
     [join(import.meta.dir,'../lib/cli.js'),'history',...args],{cwd:home,env:{HOME:home,CAPSULE_HOME:home,PATH:''},encoding:'utf8'});
+  expect(JSON.parse(run('--status','--json').stdout)).toMatchObject({status:'missing',needsRecall:true});
+  expect(existsSync(root())).toBeFalse();
+  await collectHistory([],home,local(chat('one',user('A search query'),user('B search query'))));
+  expect(JSON.parse(run('--status','--json').stdout)).toMatchObject({status:'current',needsRecall:false});
+  expect(run('--status').stdout).not.toContain('search query');
+  expect(run('--status','--source','local').status).not.toBe(0);
+  expect(run('--status','term').status).not.toBe(0);
   const result=run('search query','-n','1','--json');
   expect(result.status,result.stderr).toBe(0);
   const page=JSON.parse(result.stdout);

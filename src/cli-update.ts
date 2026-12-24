@@ -4,10 +4,10 @@ import {homedir} from 'node:os';
 import {delimiter,join,resolve} from 'node:path';
 import {terminalAnswer} from './cli-confirm.ts';
 import {name,packageRoot} from './integration-files.ts';
-import {remotePrefix} from './ssh-login.ts';
+import {bunInstall,remotePrefix} from './ssh-login.ts';
 import {updateText,type UpdateResult} from './update-notifier.ts';
 
-function npmInstallLocation(){
+function installLocation(){
   // Skill launchers bind Node by absolute path and can have an empty PATH.
   // Only the SSH package that owns the npm bin link may use its private npm.
   const prefix=resolve(packageRoot,'../../..'),bin=join(prefix,'bin','cap');
@@ -15,8 +15,9 @@ function npmInstallLocation(){
     existsSync(bin) && ['cli.js','bin.cjs'].some(file=>realpathSync(bin)===join(packageRoot,'lib',file));
   const ssh=join(homedir(),remotePrefix),tools=join(prefix,'runtime','bin');
   const node=join(tools,'node'),npm=join(tools,'npm');
-  if(ownsBin && existsSync(ssh) && realpathSync(ssh)===prefix &&
-    existsSync(node) && realpathSync(node)===process.execPath && existsSync(npm)){
+  const managed=ownsBin && existsSync(ssh) && realpathSync(ssh)===prefix;
+  if(managed && process.versions.bun)return {target:packageRoot,bunPrefix:prefix};
+  if(managed && existsSync(node) && realpathSync(node)===process.execPath && existsSync(npm)){
     const env={...process.env,PATH:[tools,process.env.PATH].filter(Boolean).join(delimiter)};
     return {target:packageRoot,prefixArgs:['--prefix',prefix],npm,env};
   }
@@ -36,13 +37,19 @@ export async function offerUpdate(result:UpdateResult,interactive:boolean,yes:bo
     const answer=await terminalAnswer('Install Capsule '+result.targetVersion+' and sync integrations now? [y/N] ');
     if(!/^(y|yes)$/i.test(answer))return;
   }
-  const {target,prefixArgs,npm='npm',env=process.env}=npmInstallLocation();
-  execFileSync(npm,['install','-g',name+'@'+result.targetVersion,'--no-fund','--no-audit',...prefixArgs],{stdio:'inherit',env});
+  const {target,prefixArgs,npm='npm',env=process.env,bunPrefix}=installLocation();
+  const spec=name+'@'+result.targetVersion;
+  if(bunPrefix!==undefined){
+    const install=bunInstall(bunPrefix,spec);
+    execFileSync(process.execPath,install.args,{stdio:'inherit',env:install.env});
+  }else{
+    execFileSync(npm,['install','-g',spec,'--no-fund','--no-audit',...prefixArgs],{stdio:'inherit',env});
+  }
   // npm can exit successfully in dry-run mode. Read the newly installed
   // manifest from disk before starting setup in a second process.
   const installed=JSON.parse(readFileSync(join(target,'package.json'),'utf8'));
   if(installed.name!==name || installed.version!==result.targetVersion)
-    throw new Error('npm did not install '+name+'@'+result.targetVersion+'. Check the npm configuration and retry.');
+    throw new Error((bunPrefix?'Bun':'npm')+' did not install '+name+'@'+result.targetVersion+'. Check the npm configuration and retry.');
   try{
     const setupArgs=interactive?['setup']:['setup','--json'];
     execFileSync(process.execPath,[join(target,'lib','cli.js'),...setupArgs],{

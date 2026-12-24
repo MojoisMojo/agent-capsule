@@ -2,6 +2,8 @@ import {logPluginCommand} from '../../src/run-log.ts';
 import {retainHostIO,hostCommandError} from '../host-io.ts';
 import {ChatSelections} from '../../src/chat-pull.ts';
 import {chatCommand,chatCommandDescription,chatHelp,chatPrimaryCommands} from '../chat-command.ts';
+import {capsuleSkill,dshPluginHint} from '../plugin-skill.ts';
+import type {} from '@deepseek-ai/dsh-skill';
 import type {RegisterDsh} from '../../src/desktop-restore.ts';
 import {installDesktopImports} from './desktop.ts';
 import {writeFile} from 'node:fs/promises';
@@ -278,6 +280,15 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
 
 export function apply(ctx: Context): void {
   ctx.effect(retainHostIO);
+  // The commands must also load in minimal hosts without the skills service.
+  ctx.inject(['skills'],child=>{
+    child.skills.register?.(capsuleSkill());
+  });
+  ctx.systemPrompt.context?.({
+    name:'capsule:guide',order:899,interpolate:false,
+    // DSH can provide the registry without enabling the model's skill tool.
+    text:context=>ctx.get('skills')?.register && ctx.tools.get?.('skill',context.agent)?'':dshPluginHint,
+  });
   ctx.systemPrompt.context?.({
     name:'capsule:history',order:900,interpolate:false,
     text:context=>context.agent?historyReceipts.get(context.agent)??'':'',

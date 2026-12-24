@@ -1,35 +1,35 @@
+import {readFileSync} from 'node:fs';
 import {shellWord} from './cli-paths.ts';
-import {installLoginCommands,remotePrefix} from './ssh-login.ts';
+import {remotePrefix} from './ssh-login.ts';
 import {selectRuntime} from './ssh-runtime.ts';
-import {cliVersion,name} from './integration-files.ts';
+import {cliVersion} from './integration-files.ts';
 
-export type RemoteInstall = true | (()=>Promise<void>);
-export const remotePackage=name+'@'+cliVersion;
-export const missingRemote='CAPSULE_SSH_HELPER_MISSING';
+// The first protocol frames or the history reader may already be on stdin.
+// Keep all probes and installer output off both protocol descriptors.
+export function prepareRemote(operation:string){
+  const installer=readFileSync(new URL('../lib/ssh-bootstrap.cjs',import.meta.url),'utf8');
+  // SSH uses the account's login shell. Run globs and functions under sh
+  // even when that shell is zsh with unmatched glob errors enabled.
+  return 'exec /bin/sh -c '+shellWord(`
+prefix="$HOME/${remotePrefix}"
+prepare_capsule() {
+  case "$HOME" in /*) ;; *) echo 'Remote installation needs an absolute HOME.'; return 1 ;; esac
+  export CAPSULE_NO_UPDATE_CHECK=1
+  run_installer() {
+    "$1" -e ${shellWord(installer)} ${shellWord(cliVersion)}
+  }
+  ${selectRuntime}
+}
+${operation}`);
+}
 
-// Only the package shipped with this client determines the install command.
-// Never put a host, store, selector or response from the peer in shell code.
-// The first protocol frames may already be waiting on stdin. Keep npm and
-// setup off the transport pipes and discard the private setup receipt.
+// Only explicit push/pull and selected recall hosts opt into setup. Other
+// operations (including move and sync) retain their existing lookup only.
 export function remoteTransport(install:boolean){
-  const bootstrap=`
-{
-case "$HOME" in /*) ;; *) echo 'Remote installation needs an absolute HOME.'; exit 1 ;; esac
-${selectRuntime}
-if ! npm install -g --prefix "$prefix" --ignore-scripts --no-audit --no-fund ${shellWord(remotePackage)} || [ ! -x "$prefix/bin/capsule" ]; then
-  echo 'Remote Capsule installation failed. Check the npm registry and permissions on the SSH host.' >&2
-  exit 1
-fi
-if ! node -e ${shellWord(installLoginCommands)}; then
-  echo 'Remote Capsule was installed. Check the login profile, add ~/${remotePrefix}/commands to PATH and run cap setup on the SSH host.'
-  exit 1
-fi
-if ! "$prefix/bin/capsule" setup --json >/dev/null; then
-  echo 'Remote Capsule was installed but setup failed. Resolve the error and run ~/${remotePrefix}/commands/capsule setup on the SSH host.' >&2
-  exit 1
-fi
-} </dev/null >&2
-exec "$prefix/bin/capsule" transport-stdio`;
+  if(install)return prepareRemote(`
+prepare_capsule </dev/null >&2 || exit 1
+case "$cli" in bun:*) exec "$engine" "\${cli#bun:}" transport-stdio ;; esac
+exec "$cli" transport-stdio`);
   return `if command -v capsule >/dev/null 2>&1; then exec capsule transport-stdio; fi
 if command -v agent-go >/dev/null 2>&1; then exec agent-go transport-stdio; fi
 prefix="$HOME/${remotePrefix}"
@@ -42,5 +42,6 @@ if [ -n "$HOME" ]; then
     exec "$prefix/bin/capsule" transport-stdio
   fi
 fi
-${install?bootstrap:`echo '${missingRemote}' >&2; exit 127`}`;
+echo 'Capsule was not found on the SSH host. Install agent-capsule or set CAPSULE_SSH_REMOTE_BIN.' >&2
+exit 127`;
 }

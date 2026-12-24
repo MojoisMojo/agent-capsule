@@ -352,6 +352,34 @@ for(const source of ['checkout','project','dsh','dsh-tui','pi','pi-project']){
   });
 }
 
+test('a standalone DSH profile can check history and review selected months without a global CLI',()=>{
+  const f=fixture(join('custom dsh','profiles','web'));
+  const env={DSH_PROFILE_DIR:f.owner,DSH_HOME:dirname(dirname(f.owner))};
+  const entry=join(env.DSH_PROFILE_DIR,'node_modules','agent-capsule','lib','bin.cjs');
+  copyFileSync(join(repo,'lib','bin.cjs'),entry);
+  writeFileSync(join(f.owner,'package.json'),JSON.stringify({dsh:{profile:{bundles:['agent-capsule']}}}));
+  const folder=join(env.DSH_HOME,'sessions','_no-cwd','example');
+  mkdirSync(folder,{recursive:true});
+  const rows=[{type:'session',version:4,id:'example'},...[1,12].map((month,i)=>({
+    type:'user/message',seq:i+1,time:Date.UTC(2026,month-1,10),surfaceOp:'append',
+    data:{role:'user',source:{kind:'user'},content:'Month '+month},
+  }))];
+  writeFileSync(join(folder,'session.v4.jsonl'),rows.map(row=>JSON.stringify(row)+'\n').join(''));
+  const run=(...args:string[])=>{
+    const result=f.run([...args,'--json'],env,'',entry);
+    expect(result.status,result.stderr).toBe(0);
+    return JSON.parse(result.stdout);
+  };
+  expect(run('history','--status')).toMatchObject({status:'missing',needsRecall:true});
+  expect(existsSync(join(f.state,'history'))).toBe(false);
+  expect(run('recall','--local')).toMatchObject({status:'complete',complete:1});
+  expect(run('history','--status')).toMatchObject({status:'current',needsRecall:false});
+  expect(run('history','--source','local','--role','user','--since','2026-01-01','--until','2026-02-01').items)
+    .toMatchObject([{harness:'dsh',text:'Month 1'}]);
+  expect(existsSync(f.installs)).toBe(false);
+  expect(existsSync(f.requests)).toBe(false);
+});
+
 test('/cap update and /cap setup report the plugin release through the native worker without model calls',async()=>{
   const f=fixture('web'),entry=join(f.lib,'chat-command.js');
   copyFileSync(join(repo,'lib','native-io.js'),join(f.lib,'native-io.js'));
@@ -368,7 +396,9 @@ console.log(await chatCommand(process.argv[2],{cwd:process.cwd(),harness:'dsh',s
   const result=chat('update');
   expect(result.status,result.stderr).toBe(0);
   expect(result.stdout).toContain(version);
+  expect(result.stdout).toContain('update this plugin to agent-capsule@999.0.0 with the plugin manager');
   expect(result.stdout).toContain('Add Plugin: agent-capsule@999.0.0');
+  expect(existsSync(f.installs)).toBe(false);
   expect(readdirSync(f.home)).toEqual([]);
   mkdirSync(join(f.home,'.codex','sessions'),{recursive:true});
   const desktop=join(f.home,'.dsh','profiles','desktop');

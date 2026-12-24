@@ -27,7 +27,7 @@ If any file in the archive collides with an existing local file, Capsule stops w
 
 ## Collect conversation history
 
-Run `/cap recall` for this machine and explicit SSH aliases, or `/cap recall --local` for this machine alone. The receipt shows where private plaintext JSONL was written and which sources had gaps. Only a short receipt goes to the next model turn.
+Run `/cap history --status` to check the last local collection. Use `/cap recall` to choose SSH hosts to include alongside this computer or `/cap recall --local` for this computer alone. The receipt shows where private plaintext JSONL was written and which sources had gaps. Only a short receipt goes to the next model turn.
 
 Use `/cap history` to browse, `/cap history "cache" --role user` to search locally and `/cap history --session <id>` to read a result. These commands work offline.
 

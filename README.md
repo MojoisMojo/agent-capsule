@@ -76,7 +76,7 @@ Paste this prompt into **DeepSeek Harness**, **Codex**, **Claude Code**, **Pi**,
 
 > Follow `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` to set up Agent Capsule. If it’s already installed, check for updates and ask me before upgrading. Otherwise, install it. Then tell me which clients are ready and what to try in a new chat.
 
-Your agent checks the existing installation and chooses the setup steps for your client. On native Windows, it uses PowerShell to configure history Skills. In DSH Desktop, it guides you through **Plugins → Add Plugin**.
+Your agent checks the existing installation first. On native Windows, it uses PowerShell to configure history Skills. In DSH Desktop or Web, agents with access to the plugin manager can install the plugin in chat or update it after you confirm. If DSH requires removing the old version first, the agent asks before replacing it.
 
 Prefer installing straight inside one client without running `npm` first?
 
@@ -110,18 +110,6 @@ Run `cap update` to upgrade the global CLI and sync enabled plugins and Skills i
 ## Usage Guide
 
 **Trying Capsule with one client?** Download the four-turn [systems paper reviewer](docs/samples/systems-paper-reviewer.capsule). It carries an example review, a correction and a worksheet. From the project you want to review, run `cap load ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`. Choose `pi` or `dsh` for those clients. [Browse all three starter capsules](docs/index.html#starters)
-
-### Ask your agent for a year in review
-
-After installation, open a new chat in Codex, Claude Code or Antigravity and send this message.
-
-> Use cap to package this computer’s chats so I can look back on them.
-
-Once you get the receipt, continue in the same chat.
-
-> Review my chats month by month and write a report on this year. Use specific conversations to show what I accomplished, which decisions I changed and why. Note any months with missing records. End with a short letter to my future self.
-
-By default, Capsule saves readable, non-archived local conversations in `.capsule/history` and writes an unencrypted `.hcapsule` file in `.capsule/exports`. Keep both folders in your home directory private. To skip the extra file, start with “Use cap to collect chat history on this computer only.”
 
 ### In DeepSeek Harness Desktop
 
@@ -166,6 +154,22 @@ Use this repository build and run `cap setup --antigravity` once. In a new Antig
 
 To use a shared workflow **inside** Antigravity, run `cap load team.capsule --to antigravity --attach .` in your project. Open a new chat there to use its project skills, rules and a bounded excerpt of up to six recent messages. The original sidebar history stays in its source client. The [adapter report](docs/reports/antigravity-migration.md) records the file formats and the checks run so far.
 
+### A year-end letter from your chats
+
+Send the [installation prompt](#installation) and follow any reload instructions. Once Capsule is ready, send the message below as written. If Capsule is already installed, start here. The agent will ask which machines to include if your history needs a refresh.
+
+<details>
+<summary>Show the full “We’ve known each other for a long time” prompt</summary>
+
+> We’ve known each other for a long time. This year you’ve seen many sides of me.
+> As the year draws to a close, what would you like to say to me?
+> Maybe you’ve noticed something I haven’t seen in myself. Maybe there’s something you’d like to remind me of, push back on, affirm, or finally tell me.
+> You don’t have to flatter me, reassure me for the sake of it, or follow a particular structure. Use cap to look beyond our most recent chats and think about who you’ve come to know over the whole year.
+> What you write, how you write it and how long it is are up to you.
+> I’d like to read a letter that’s truly for me, a letter from 2026.
+
+</details>
+
 ### CLI quick reference
 
 Run these two commands inside any project folder to list recent main sessions at the workspace and linked Git worktree roots, and hand the latest finished one off to DSH:
@@ -181,15 +185,15 @@ For Codex, Claude Code, DeepSeek Harness, Pi and Antigravity, `cap sessions` mat
 
 If the project was deleted, pass its recorded path to `cap sessions --dir ./old-project` or find it with `cap sessions --all`. Capsule searches client session stores and indexes. It excludes archived conversations and checks up to 500 recent candidates per search scope. Save the displayed number with `cap save 1` for the first row.
 
-**Collect conversation history across projects.** Run `cap recall` to read non-archived sessions from all five clients on this machine and each explicit OpenSSH `Host` alias. Wildcards add no hosts. Use `cap recall --local` to stay on this machine or `cap recall --host devbox` to include just one remote alongside it. Remote collection needs non-interactive SSH access, a trusted host key and compatible Node.js or Bun. It installs nothing.
+**Collect conversation history across projects.** Run `cap recall` in an interactive terminal to search and select SSH hosts to include alongside this computer. With no hosts selected, with `--json` or without an interactive prompt, the default is just the five clients’ non-archived chats on this computer. Use `cap recall --list-hosts` to list aliases without connecting, `cap recall --local` to skip the picker, `cap recall --host laptop --host devbox` to add two hosts or `cap recall --all-hosts` to add every listed host. Remote collection needs non-interactive SSH access and a trusted host key. Selected hosts automatically install missing runtimes and install or upgrade Capsule to the local version if needed. Newer versions stay in place.
 
 Visible user and assistant text is stored as private **plaintext JSONL** on the machine running the command, normally under `~/.capsule/history/`. This scan has no 500-session limit and creates no images. Check `manifest.json` for the current results and any gaps. Older files can remain when a host is offline. Use `--json` for a receipt without message text.
 
 **Find a past conversation.** Try `cap recall --local` once, then `cap history` to browse or `cap history "cache" --role user` to search your messages. Open a result with `cap history --session SESSION_ID`. Filter by project, client, SSH alias or UTC date range with `--project`, `--harness`, `--source`, `--since` and `--until` (exclusive). Results link to the original JSONL line. The private SQLite index works offline. It retains earlier results for unselected or unavailable hosts and marks them as such. Delegated chats are hidden by default.
 
-In Codex, Claude Code or Antigravity, ask the existing Capsule skill to collect or search past conversations. In Pi and DSH, type `/cap recall --local` and `/cap history "cache"`. No sessions are added to your sidebar.
+In Codex, Claude Code, Antigravity, Pi or DSH, ask “Use cap to collect chats from this computer” or “Use cap to find our earlier discussion about caching.” The Pi and DSH plugins include the CLI and also accept `/cap recall --local` and `/cap history "cache"`. No sessions are added to your sidebar.
 
-**Start with one request.** In Codex, say “$cap collect my chats across all clients”. After the receipt, ask about any past conversation. Add “on this machine only” to skip SSH.
+**Lots of machines?** Ask the agent to list SSH hosts and reply “2,5,9-12” or “All except 3 and 8”. Both include this computer. Reply “0” for this computer alone. Run `cap history --status` to check the last local collection without reading message text.
 
 **Package and look back locally.** Use `cap recall export --index` in a terminal or `cap recall export` for a file only.
 
@@ -234,11 +238,11 @@ A range such as `cap save 1-3 -t review` also uses the last list. `cap load revi
 
 `cap push paper --to backup` can send the first image to an empty SSH host. `cap pull paper --from backup` fetches an existing image. If the remote host only has a session, save it there first with `cap save -t paper`.
 
-If Capsule is missing, both commands ask before installing the same CLI version, adding `cap` and `capsule` to the login `PATH` and running `cap setup --json` for detected clients. Scripts and `--json` can preauthorize this with `cap push paper --to backup --install-remote` or `cap pull paper --from backup --install-remote`. Existing installations are reused as they are.
+**Automatic SSH setup.** Once you choose a host for `recall`, `push` or `pull`, setup proceeds without a second prompt, including in scripts and `--json` mode. If the remote CLI is missing or older, Capsule installs the exact local version and runs `cap setup --json` for detected clients. Equal or newer versions are reused as they are.
 
-The installer prefers its private Node.js and npm, then Node.js 22+ with npm on the SSH host. If neither pair works, it downloads and verifies Node.js 24 LTS with npm from nodejs.org on supported Linux and macOS hosts (x64 and arm64). The host needs access to the npm registry.
+Capsule uses Node.js 22+ with npm or Bun 1.4+ to install from the npm registry. If neither is available, it downloads and verifies a private runtime on supported Linux and macOS hosts, trying Node.js first and then Bun.
 
-Log in again to run `cap images` or `cap update`. The installer appends a command directory to your login profile. Your usual `node` and `npm` stay unchanged. To use Capsule immediately or avoid a name conflict, run `~/.local/share/agent-capsule/ssh/commands/cap`. See [SSH installation and recovery](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport).
+A private install adds `cap` and `capsule` to your login `PATH` without changing the system runtime. Log in again or run `~/.local/share/agent-capsule/ssh/commands/cap` directly. See [SSH installation and recovery](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport).
 
 A pathless SSH URL selects the library shown by the remote user's `cap images`. An explicit URL path selects a different library. Targets can also be an SSH Host entry or an explicit local directory like `./shared`. Use `cap remote ls` to check global aliases and `cap remote rm backup` to remove one. See the [offline walkthrough](examples/quickstart/README.md).
 

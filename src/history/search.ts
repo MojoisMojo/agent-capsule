@@ -7,8 +7,21 @@ import {isHistoryClient} from './options.ts';
 import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
 import {checkedIndex,normalize,terms} from './index.ts';
 import {digest,type Message} from './messages.ts';
+import {historyStatus,historyStatusText} from './status.ts';
 
 type Options=Record<string,unknown>;
+
+export function historyOutput(args:string[],opts:Options,command='cap'){
+  if(opts.status){
+    if(args.length || Object.keys(opts).some(key=>key!=='status'&&key!=='json'))
+      throw new Error('Use '+command+' history --status without search terms or filters.');
+    const info=historyStatus();
+    return opts.json?JSON.stringify(info):historyStatusText(info,command);
+  }
+  const result=searchHistory(args,opts);
+  return opts.json?JSON.stringify(result):searchText(result,command);
+}
+
 function integer(input:unknown,fallback:number,min:number,max:number,flag:string){
   if(input===undefined)return fallback;
   if(!/^\d+$/.test(String(input)) || Number(input)<min || Number(input)>max)
@@ -77,7 +90,7 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
   if(opts.role!==undefined && opts.role!=='user' && opts.role!=='assistant')throw new Error('Use --role user or --role assistant.');
   if(opts.session!==undefined && !/^[a-f0-9]{8,64}$/.test(String(opts.session)))throw new Error('Use a session ID from cap history.');
   const path=join(home,'history');
-  const missing='No local history yet. Run cap recall --local for this device, or cap recall to include SSH hosts.';
+  const missing='No local history yet. Run cap recall --local for this device, or cap recall --list-hosts to see SSH choices.';
   const dir=lstatSync(path,{throwIfNoEntry:false});
   if(!dir)throw new Error(missing);
   if(!dir.isDirectory() || (process.getuid && process.getuid()!==dir.uid))throw new Error('Unsafe history directory');

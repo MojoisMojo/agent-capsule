@@ -1,0 +1,74 @@
+import {lstatSync,realpathSync} from 'node:fs';
+import {join} from 'node:path';
+import {capsuleHome} from '../cli-paths.ts';
+import {readObservation} from '../observation-file.ts';
+import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
+import {checkedIndex,indexName} from './index.ts';
+
+// Use the calendar of the machine running Capsule, including across DST.
+function localDay(date:Date){
+  return [date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+}
+
+// Existing 1.3.0 indexes have only a manifest. Trust a local receipt from
+// that exact run, never a file timestamp or a newer imported conversation.
+function localReceipt(db:DatabaseSync,root:string,run:string){
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_scan'").get()){
+    const row=db.prepare('SELECT finished,status FROM local_scan WHERE id=1 AND run=?').get(run);
+    if(row)return row;
+  }
+  try{
+    const data=readObservation(join(root,'manifest.json'),32*1024*1024);
+    const manifest=data && JSON.parse(data.toString('utf8'));
+    if(manifest?.version===1 && manifest.started===run && manifest.sources?.[0]?.source==='local')
+      return {finished:manifest.finished,status:manifest.sources[0].status};
+  }catch{/* An import-only index or an interrupted scan may have no receipt. */}
+}
+
+type Status='missing'|'empty'|'unknown'|'failed'|'partial'|'stale'|'current';
+
+export function historyStatus(home=capsuleHome(),now=new Date()){
+  const today=localDay(now);
+  let hasHistory=false,hasLocalHistory=false,lastLocalScanAt:string|null=null;
+  const result=(status:Status)=>({status,today,lastLocalScanAt,hasHistory,hasLocalHistory,needsRecall:status!=='current'});
+  const path=join(home,'history');
+  const dir=lstatSync(path,{throwIfNoEntry:false});
+  if(!dir)return result('missing');
+  if(!dir.isDirectory() || (process.getuid && process.getuid()!==dir.uid))throw new Error('Unsafe history directory');
+  const root=realpathSync(path);
+  if(!lstatSync(join(root,indexName),{throwIfNoEntry:false}))return result('missing');
+  const file=checkedIndex(root);
+  const db=sqliteBackend==='node:sqlite'?openReadOnlyDatabase(file):new DatabaseSync(file);
+  try{
+    db.exec('PRAGMA busy_timeout=3000; PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN');
+    if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='state'").get())return result('empty');
+    const state=db.prepare('SELECT version,run FROM state').get();
+    if(!state)return result('empty');
+    if(state.version!==1 || typeof state.run!=='string')throw new Error('Unsupported history index version');
+    // Match normal lookup visibility without opening transcripts or returning
+    // messages, project names, host aliases or even session IDs.
+    const visible='SELECT 1 FROM sessions s WHERE s.agent=0 AND EXISTS (SELECT 1 FROM messages m WHERE m.sid=s.id AND m.side=0)';
+    hasLocalHistory=!!db.prepare(visible+" AND s.source='local' LIMIT 1").get();
+    hasHistory=hasLocalHistory || !!db.prepare(visible+' LIMIT 1').get();
+    const scan=localReceipt(db,root,state.run);
+    if(typeof scan?.finished==='string' && Number.isFinite(Date.parse(scan.finished)))
+      lastLocalScanAt=new Date(scan.finished).toISOString();
+    if(scan?.status==='failed'||scan?.status==='partial')return result(scan.status);
+    if(!hasLocalHistory)return result('empty');
+    if(!lastLocalScanAt||scan?.status!=='complete')return result('unknown');
+    return result(localDay(new Date(lastLocalScanAt))===today?'current':'stale');
+  }finally{db.close();}
+}
+
+export function historyStatusText(info:ReturnType<typeof historyStatus>,command='cap'){
+  const labels={
+    missing:'No history index yet.',empty:'No searchable chats from this computer.',
+    unknown:'Last local collection could not be verified.',failed:'Last local collection failed.',
+    partial:'Last local collection had gaps.',stale:'Local chats have not been refreshed today.',
+    current:'Local chats were collected today.',
+  };
+  return [labels[info.status],...(info.lastLocalScanAt?['Last local scan · '+info.lastLocalScanAt]:[]),
+    ...(info.hasHistory?['Search existing history with '+command+' history.']:[]),
+    ...(info.needsRecall?['Refresh this computer with '+command+' recall --local or see SSH choices with '+command+' recall --list-hosts.']:[]),
+  ].join('\n');
+}

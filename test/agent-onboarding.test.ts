@@ -11,6 +11,58 @@ import {retainHostIO} from '../integrations/host-io.ts';
 const root=resolve(import.meta.dir,'..');
 const read=(relativePath:string)=>readFileSync(join(root,relativePath),'utf8');
 
+test('all skill and plugin entry points check local history before refreshing and let users select SSH hosts',()=>{
+  const guide=read('skills/codex/recall/README.md');
+  for(const dir of ['skills/codex','skills/claude','skills/antigravity','integrations/claude/skills/capsule','integrations/antigravity/skills/cap']){
+    const skill=read(dir+'/SKILL.md');
+    expect(skill).toContain('even from an earlier chat');
+    expect(skill).toContain('history --status --json');
+    expect(skill).toContain('let the user choose SSH hosts');
+    expect(skill).toContain('without a second setup prompt');
+    expect(skill).not.toContain('--install-remote');
+    expect(skill).toContain('Continue the original request after their reply');
+    expect(read(dir+'/recall/README.md')).toBe(guide);
+  }
+  expect(guide).toContain('wait for the answer before collecting');
+  expect(guide).toContain('Ask by default');
+  expect(guide).toContain('1–5 SSH aliases');
+  expect(guide).toMatch(/more than 5 SSH aliases.*ask.*all machines/);
+  expect(guide).toContain('Show every alias');
+  expect(guide).toContain('Newer versions are kept');
+  expect(guide).toContain('without a second setup prompt');
+  expect(guide).toContain('multi_select: true');
+  expect(guide).toContain('temporary Markdown');
+  expect(guide).toContain('Cancel or skip stops collection');
+  expect(guide).toContain('`needsRecall` is false');
+  expect(guide).toContain('Wait for consent before collecting');
+  expect(guide).toContain('continue the original request');
+  expect(guide).toContain('--source ssh:ALIAS');
+  expect(guide).toContain('history "literal phrase" --json');
+  expect(guide).toContain('never zip, tar or script a custom archive');
+  expect(guide).toContain('recall export --index --json');
+  expect(guide).toContain('recall import "chats.hcapsule" --json');
+  expect(guide).toContain('Never apply old numbers to a new list');
+  expect(guide).not.toContain(' recall --json');
+});
+
+test('DSH installation guidance uses current-profile tools and gates live bundle replacement',()=>{
+  const guide=read('INSTALL.md');
+  const steps=guide.split('### Manage the current DSH plugin')[1].split('## Updating Capsule')[0];
+  const calls=[...steps.matchAll(/`(\{"action":.*?\})`/g)].map(match=>JSON.parse(match[1]));
+  expect(calls).toEqual([
+    {action:'list_bundles',limit:100},
+    {action:'install_bundle',target:'agent-capsule@VERSION',enabled:true},
+    {action:'remove_bundle',target:'agent-capsule'},
+  ]);
+  expect(steps).toContain('nextOffset');
+  expect(steps).toContain('Preserve disabled plugins');
+  expect(steps).toContain('ask whether to update');
+  expect(steps).toMatch(/already-installed[\s\S]+explicit approval for replacement[\s\S]+remove_bundle/);
+  expect(steps).toContain('pendingBuilds');
+  expect(steps).toContain('restart-required');
+  expect(guide).toContain('cap setup --dsh-profile web --json && cap doctor --json');
+});
+
 test('Claude Code marketplace and plugin bundle stay aligned with skills/claude',()=>{
   const marketplace=JSON.parse(read('.claude-plugin/marketplace.json'));
   expect(marketplace.name).toBe('agent-capsule');
@@ -132,6 +184,8 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
     expect(text).toContain('Update includes setup');
     expect(text).toContain('syncs integrations to the current CLI version');
     expect(text).toContain('minimumReleaseAge');
+    expect(text).toContain('plugin_manager');
+    expect(text).toContain('INSTALL.md#manage-the-current-dsh-plugin');
     expect(text).toContain('~/.capsule/bin/cap setup --json && ~/.capsule/bin/cap doctor --json');
     expect(text).toContain('更新 cap');
     expect(text).toContain('agent-capsule@next');
@@ -151,7 +205,25 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
   const windows=installGuide.split('## Route by Host')[0];
   expect(windows).toContain('npm.cmd install -g');
   expect(installGuide).toContain('Only report verified clients as ready');
+  expect(installGuide).toContain('Installation alone never authorizes reading chats');
+  expect(installGuide).toContain('cap history --status --json');
+  expect(windows).toContain('& $setup.command history --status --json');
+  expect(installGuide).toContain('Wait for the user\'s choice');
+  expect(installGuide).toContain('Continue the original request without asking the user to repeat it');
+  expect(installGuide).toContain('Save or hand off a coding session');
+  const historyExample=installGuide.split('Collect and review chat history')[1]?.split('\n')[0]??'';
+  for(const client of ['Codex','Claude Code','Antigravity','Pi','DSH'])expect(historyExample).toContain(client);
+  expect(installGuide).toContain('without a leading `/cap`');
   expect(installGuide).toContain('/cap recall export --index');
+  for(const [file,request] of [
+    ['README.md','Use cap to look beyond our most recent chats'],
+    ['README.zh-CN.md','使用 cap 尽可能回顾这一年来你所认识的我'],
+  ]){
+    const example=read(file).split(/^### /m).find(section=>section.includes(request));
+    expect(example).toBeDefined();
+    expect(example).not.toContain('> /cap\n');
+    expect(example).not.toContain('/cap recall');
+  }
   expect(windows).toContain('& $cap setup --skills --json');
   expect(windows).toContain('& $setup.command recall --help');
   expect(installGuide).toContain('check for updates or upgrade an existing installation');
@@ -215,6 +287,8 @@ test('/cap save in an empty chat lists candidate sessions and asks which session
       }
       for(const host of ['pi','dsh'] as const){
         const receipt=await run('recall --local',host);
+        expect(await run('history --status',host)).toContain('Local chats were collected today');
+        await expect(run('history --status --role user',host)).rejects.toThrow('without search terms');
         const directory=join(home,'.capsule','history');
         expect(receipt).toContain(directory);
         expect(receipt).toContain('/cap recall import "<path to JSON>"');

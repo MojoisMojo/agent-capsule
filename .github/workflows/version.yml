@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
         with:
           node-version: '24'
-      - name: Update the package, badge and archive examples
+      - name: Update the package, plugins, badge and archive examples
         id: version
         env:
           BUMP: ${{ inputs.bump }}
@@ -38,12 +38,28 @@ jobs:
           case "$BUMP" in patch|minor|major) ;; *) exit 1 ;; esac
           npm version "$BUMP" --no-git-tag-version --no-package-lock
           version=$(node -p 'require("./package.json").version')
+          # Standalone plugin managers read the Git manifests, outside the npm archive.
+          node - "$version" <<'NODE'
+          const {readFileSync, writeFileSync} = require('node:fs');
+          const version = process.argv[2];
+          const marketplace = '.claude-plugin/marketplace.json';
+          for (const file of [marketplace, 'integrations/claude/.claude-plugin/plugin.json', 'integrations/antigravity/plugin.json']) {
+            const manifest = JSON.parse(readFileSync(file, 'utf8'));
+            const plugins = file === marketplace ? manifest.plugins : [manifest];
+            const matches = plugins.filter(plugin => plugin.name === 'agent-capsule');
+            if (matches.length !== 1) throw new Error('Expected one agent-capsule plugin in ' + file);
+            matches[0].version = version;
+            writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
+          }
+          NODE
           for doc in README.md README.zh-CN.md; do
-            sed -i -E "s/agent-capsule-[0-9][0-9A-Za-z.-]*\.tgz/agent-capsule-$version.tgz/g" "$doc"
+            sed -E "s/agent-capsule-[0-9][0-9A-Za-z.-]*\.tgz/agent-capsule-$version.tgz/g" "$doc" > "$doc.next"
+            mv "$doc.next" "$doc"
             grep -Fq "agent-capsule-$version.tgz" "$doc"
           done
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m "chore: set package version to $version" -- package.json docs/assets/readme/package.svg README.md README.zh-CN.md
+            commit -m "chore: set package version to $version" -- package.json docs/assets/readme/package.svg README.md README.zh-CN.md \
+              .claude-plugin/marketplace.json integrations/claude/.claude-plugin/plugin.json integrations/antigravity/plugin.json
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
       - name: Open a version PR
         id: pr
@@ -60,7 +76,7 @@ jobs:
           fi
           git push origin "HEAD:refs/heads/$branch"
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f base=main -f head="$branch" \
-            -f title="chore: release $TAG" -f body="Update the package version, badge and archive examples for $TAG." --jq .number)
+            -f title="chore: release $TAG" -f body="Update the package, standalone plugins, badge and archive examples for $TAG." --jq .number)
           echo "number=$pr" >> "$GITHUB_OUTPUT"
           echo "[Release PR #$pr]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$pr)" >> "$GITHUB_STEP_SUMMARY"
       - name: Check the version commit

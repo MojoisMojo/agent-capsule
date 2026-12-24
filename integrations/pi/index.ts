@@ -2,6 +2,7 @@ import {retainHostIO,hostCommandError} from '../host-io.ts';
 import {activeRunLog,logPluginCommand} from '../../src/run-log.ts';
 import {ChatSelections} from '../../src/chat-pull.ts';
 import {chatCommand,chatCommandDescription,chatCommands,chatHelp} from '../chat-command.ts';
+import {pluginHint} from '../plugin-skill.ts';
 import { existsSync } from 'node:fs';
 import { convertToLlm, VERSION, type ExtensionAPI, type ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import type { CaptureRecords } from '../../src/image.ts';
@@ -58,6 +59,14 @@ async function capture(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<
 
 export default function agentCapsule(pi: ExtensionAPI): void {
   const selections=new ChatSelections();
+  pi.on('before_agent_start',event=>{
+    const options=event.systemPromptOptions;
+    if(options?.sections && options.forceSystemPrompt===undefined){
+      options.sections['agent-capsule']=pluginHint;
+    }else{
+      return {systemPrompt:event.systemPrompt+'\n\n'+pluginHint};
+    }
+  });
   let release:(()=>void)|undefined;
   pi.on('session_start',()=>{release??=retainHostIO();});
   pi.on('session_shutdown',()=>{release?.();release=undefined;});

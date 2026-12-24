@@ -1,6 +1,6 @@
 import {harnessCatalog,harnessHome,requireReceiver} from './harnesses/catalog.ts';
 import {progress} from './progress.ts';
-import {remoteTransport,missingRemote,type RemoteInstall} from './ssh-remote.ts';
+import {remoteTransport} from './ssh-remote.ts';
 import {capsuleHome,resumeCommand,shellWord,storePath} from './cli-paths.ts';
 import {desktopRestore} from './desktop-restore.ts';
 import {executable,hostLocation} from './host-locations.ts';
@@ -420,8 +420,6 @@ export async function serveSSHStdio(input: Readable = process.stdin, output: Wri
 type HandoffSelector=string|((existing:boolean)=>string|Promise<string>);
 type SSHRequest={direction:'push';selector:VerifiedGraph}|{direction:'pull';selector:string}|{direction:'handoff';selector:HandoffSelector};
 
-class MissingRemote extends Error {}
-
 async function transferSSH(request:SSHRequest, store: Store, uri: string, options: SSHOptions, install=false) {
   progress('connect');
   const {direction,selector}=request;
@@ -490,10 +488,8 @@ async function transferSSH(request:SSHRequest, store: Store, uri: string, option
     const launching=!override && !reader.receivedBytes;
     const stop=launching?setTimeout(()=>child.kill(),1000):undefined;
     if(!launching)child.kill();
-    const code=await closed;
+    await closed;
     clearTimeout(stop);
-    if(launching && code===127 && diagnostic.split(/\r?\n/).includes(missingRemote))
-      throw new MissingRemote('Capsule was not found on the SSH host. Install agent-capsule or set CAPSULE_SSH_REMOTE_BIN.');
     throw new Error([error instanceof Error ? error.message : String(error), diagnostic.trim()].filter(Boolean).join(': '),{cause:error});
   }
 }
@@ -504,31 +500,15 @@ export function handoffSSH(source:Store,host:string,selector:HandoffSelector,opt
   return transferSSH({direction:'handoff',selector},source,uri,{...options,native:true});
 }
 
-async function withRemoteInstall(direction:'push'|'pull',installRemote:RemoteInstall|undefined,
-  run:(install:boolean)=>ReturnType<typeof transferSSH>){
-  try{return await run(installRemote===true);}
-  catch(error){
-    if(!(error instanceof MissingRemote))throw error;
-    if(typeof installRemote!=='function')throw new Error(error.message+' For cap '+direction+', add --install-remote to allow installation (including private Node.js and npm if needed), login PATH setup and cap setup.');
-    await installRemote();
-    return run(true);
-  }
+export function syncSSH(source: Store, uri: string, imageOrRef: string, options: SSHOptions = {}, installRemote=false) {
+  return withStoreActivity(source.root,()=>{
+    const graph=outgoingGraph(source,imageOrRef);
+    return transferSSH({direction:'push',selector:graph},source,uri,options,installRemote);
+  });
 }
 
-export function syncSSH(source: Store, uri: string, imageOrRef: string, options: SSHOptions = {}, installRemote?:RemoteInstall) {
-  // Validate the source before any install. Pin the image across confirmation,
-  // but release the store guard while waiting for the user's answer.
-  let selector=imageOrRef;
-  return withRemoteInstall('push',installRemote,install=>withStoreActivity(source.root,()=>{
-    const graph=outgoingGraph(source,selector);
-    selector=graph.root;
-    return transferSSH({direction:'push',selector:graph},source,uri,options,install);
-  }));
-}
-
-export function pullSSH(target: Store, uri: string, imageOrRef: string, options: SSHOptions = {}, installRemote?:RemoteInstall) {
-  return withRemoteInstall('pull',installRemote,install=>
-    transferSSH({direction:'pull',selector:imageOrRef},target,uri,options,install));
+export function pullSSH(target: Store, uri: string, imageOrRef: string, options: SSHOptions = {}, installRemote=false) {
+  return transferSSH({direction:'pull',selector:imageOrRef},target,uri,options,installRemote);
 }
 
 /** Native /cap commands have access to the source roster only; the remote host owns its roster. */

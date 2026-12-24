@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {parse} from 'yaml';
 import semver from 'semver';
 import compatibility from '../compatibility.json';
@@ -72,6 +72,57 @@ function run(script:string, env:Record<string,string>={}, stubs='') {
     return {status:result.status,stdout:result.stdout,outputs:readFileSync(join(cwd,'output'),'utf8')};
   } finally { rmSync(cwd,{recursive:true,force:true}); }
 }
+
+test('Start commits the npm version to both plugins and only the matching marketplace entry',()=>{
+  const step=workflow('version').jobs.version.steps.find((s:{id?:string})=>s.id==='version');
+  const cwd=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'version-pr-'));
+  const env={PATH:process.env.PATH,HOME:cwd,GIT_CONFIG_NOSYSTEM:'1',BUMP:'patch',GITHUB_OUTPUT:'output'};
+  const write=(file:string,text:string)=>{
+    mkdirSync(dirname(join(cwd,file)),{recursive:true});
+    writeFileSync(join(cwd,file),text);
+  };
+  const git=(...args:string[])=>{
+    const result=spawnSync('git',args,{cwd,env,encoding:'utf8'});
+    expect(result.status,result.stderr).toBe(0);
+    return result.stdout.trim();
+  };
+  const marketplace='.claude-plugin/marketplace.json';
+  const files=['integrations/claude/.claude-plugin/plugin.json','integrations/antigravity/plugin.json'];
+  const plugin={name:'agent-capsule',version:'1.0.0',description:'fixture'};
+  const other={name:'other',version:'9.0.0'};
+  // Only the npm bump is stubbed. Exercise the workflow's actual file edits and Git commit.
+  const bump=()=>spawnSync('bash',['-eo','pipefail','-c',`
+    function npm() { echo '{"version":"2.4.6"}' > package.json; }
+    ${step.run}
+  `],{cwd,env,encoding:'utf8'});
+  try {
+    write('package.json','{"version":"2.4.5"}');
+    write('docs/assets/readme/package.svg','fixture');
+    for(const doc of ['README.md','README.zh-CN.md'])write(doc,'agent-capsule-2.4.5.tgz');
+    for(const file of files)write(file,JSON.stringify(plugin));
+    write(marketplace,JSON.stringify({plugins:[other,plugin]}));
+    git('init','-q');
+    git('add','--all');
+    git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture');
+    const result=bump();
+    expect(result.status,result.stderr).toBe(0);
+    expect(readFileSync(join(cwd,'output'),'utf8')).toBe('tag=v2.4.6\n');
+    const {version}=JSON.parse(git('show','HEAD:package.json'));
+    expect(version).toBe('2.4.6');
+    for(const doc of ['README.md','README.zh-CN.md'])expect(git('show','HEAD:'+doc)).toBe(`agent-capsule-${version}.tgz`);
+    const updated={...plugin,version};
+    expect(JSON.parse(git('show','HEAD:'+marketplace))).toEqual({plugins:[other,updated]});
+    for(const file of files)expect(JSON.parse(git('show','HEAD:'+file))).toEqual(updated);
+    const head=git('rev-parse','HEAD');
+    for(const plugins of [[other],[plugin,plugin]]){
+      write(marketplace,JSON.stringify({plugins}));
+      const invalid=bump();
+      expect(invalid.status).not.toBe(0);
+      expect(invalid.stderr).toContain('Expected one agent-capsule plugin');
+      expect(git('rev-parse','HEAD')).toBe(head);
+    }
+  } finally { rmSync(cwd,{recursive:true,force:true}); }
+});
 
 test('Prepare accepts only main or dev and preserves the Start merge guard',()=>{
   const script=release.jobs.reserved.steps[0].run;

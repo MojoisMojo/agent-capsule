@@ -79,6 +79,34 @@ function fixture(){
 const unwrapPreview=(text:string)=>text.replace(/ *│\r?\n│ +/g,'');
 
 const prompt='this session?';
+test('recall contacts only checked SSH aliases and cancellation precedes collection',()=>{
+  const f=fixture();
+  const bin=join(f.root,'bin'),contacted=join(f.root,'contacted');
+  mkdirSync(bin);
+  mkdirSync(join(f.env.HOME,'.ssh'));
+  writeFileSync(join(f.env.HOME,'.ssh','config'),'Host alpha beta gamma\nHost *\n');
+  writeFileSync(join(bin,'ssh'),'#!'+Bun.which('sh')+'\nwhile [ "$1" != -- ]; do shift; done\necho "$2" >> "$CONTACTED"\nexit 255\n',{mode:0o700});
+  const env={PATH:bin,CONTACTED:contacted};
+  const run=(keys:string,term='xterm')=>f.tty(['recall'],[['Add SSH hosts',keys]],{...env,TERM:term});
+  const cancelled=run('\x03');
+  expect(cancelled.status,cancelled.text).toBe(130);
+  expect(existsSync(join(f.env.CAPSULE_HOME,'history'))).toBeFalse();
+  const empty=run('\r');
+  expect(empty.status,empty.text).toBe(0);
+  expect(empty.text).toContain('This computer');
+  expect(empty.text).toContain('install or upgrade Capsule');
+  const invalid=run('1,99\r','dumb');
+  expect(invalid.status,invalid.text).toBe(1);
+  expect(existsSync(contacted)).toBeFalse();
+  const selected=run('\t\x1b[B\x1b[B\t\r');
+  expect(selected.status,selected.text).toBe(0);
+  expect(readFileSync(contacted,'utf8').trim().split('\n').sort()).toEqual(['alpha','gamma']);
+  writeFileSync(contacted,'');
+  const plain=run('2-3\r','dumb');
+  expect(plain.status,plain.text).toBe(0);
+  expect(readFileSync(contacted,'utf8').trim().split('\n').sort()).toEqual(['beta','gamma']);
+},30000);
+
 test('a private archive shows the selected session and scope before saving',()=>{
   const f=fixture();
   expect(f.tty(['sessions']).text).toContain('Review the evidence');
@@ -237,14 +265,6 @@ function sshTransferFixture(direction:'push'|'pull'='pull'){
   writeFileSync(join(bin,'ssh'),'#!'+sh+`
 [ "$1" = -T ] && [ "$2" = -- ] && [ "$3" = peer ] && [ "$#" = 4 ] || exit 97
 export HOME="$PEER" PATH="$PEER/bin" CAPSULE_HOME="$PEER/.capsule" CODEX_HOME="$PEER/.codex"
-if [ -n "$LATE_EXIT" ]; then
-  exec 1>&-
-  "$LATE_EXIT" 0.05
-  "$SHELL_BIN" -c "$4"
-  status=$?
-  echo 'SSH connection closed' >&2
-  exit "$status"
-fi
 exec "$SHELL_BIN" -c "$4"
 `,{mode:0o755});
   writeFileSync(join(bin,'npm'),'#!'+node+`
@@ -264,19 +284,11 @@ fs.symlinkSync(process.env.CAP_CLI,bin+'/capsule');
   return {...f,home,bin,env,log,args,run,peer,skill,image:source.readRef('demo')};
 }
 
-test('SSH pull asks before installing, defaults to no, and reuses the user installation',()=>{
+test('SSH pull automatically sets up the local version once and never prompts',()=>{
   const f=sshTransferFixture();
-  const declined=f.tty(f.args,[['[y/N]','\r']],f.env);
-  expect(declined.status,declined.text).toBe(130);
-  expect(declined.text).toContain('peer');
-  expect(declined.text).toContain('agent-capsule@'+version);
-  expect(declined.text).toContain('private Node.js and npm');
-  expect(declined.text).toContain('login PATH');
-  expect(declined.text).toContain('cap setup');
-  expect(existsSync(f.log)).toBe(false);
-  expect(existsSync(f.skill)).toBe(false);
-  const accepted=f.tty(f.args,[['[y/N]','yes\r']],f.env);
-  expect(accepted.status,accepted.text).toBe(0);
+  const first=f.tty(f.args,[],f.env);
+  expect(first.status,first.text).toBe(0);
+  expect(first.text).not.toContain('[y/N]');
   expect(f.store.readRef('demo')).toBe(f.image);
   expect(readFileSync(f.skill,'utf8')).toContain(join(f.home,'.capsule','bin','cap'));
   expect(existsSync(join(f.env.CODEX_HOME,'skills'))).toBe(false);
@@ -287,18 +299,9 @@ test('SSH pull asks before installing, defaults to no, and reuses the user insta
     join(f.home,'.local/share/agent-capsule/ssh'),'--ignore-scripts','--no-audit','--no-fund','agent-capsule@'+version]);
 },15000);
 
-test('scripted SSH pull requires explicit installation and keeps npm output out of the protocol',()=>{
+test('scripted SSH pull installs without a flag and keeps npm output out of the protocol',()=>{
   const f=sshTransferFixture();
-  const piped=f.run(f.args,{LATE_EXIT:Bun.which('sleep')!});
-  expect(piped.status,piped.stderr).toBe(1);
-  expect(JSON.parse(piped.stderr).error).toContain('--install-remote');
-  for(const run of [f.tty([...f.args,'--json'],[],f.env),f.tty(f.args,[],{...f.env,CI:'1'})]){
-    expect(run.status,run.text).toBe(1);
-    expect(run.text).not.toContain('[y/N]');
-  }
-  expect(existsSync(f.log)).toBe(false);
-  const install=[...f.args,'--install-remote','--json'];
-  const ok=f.run(install);
+  const ok=f.run([...f.args,'--json']);
   expect(ok.status,ok.stderr).toBe(0);
   expect(JSON.parse(ok.stdout).image).toBe(f.image);
   expect(ok.stderr).toBe('');
@@ -308,20 +311,11 @@ test('scripted SSH pull requires explicit installation and keeps npm output out 
   expect(readFileSync(f.log,'utf8').trim().split('\n')).toHaveLength(1);
 },15000);
 
-test('SSH push asks before installing on an empty host and keeps the selected image across confirmation',()=>{
+test('SSH push installs on an empty host without waiting for input',()=>{
   const f=sshTransferFixture('push');
-  const declined=f.tty(f.args,[['[y/N]','n\r']],f.env);
-  expect(declined.status,declined.text).toBe(130);
-  expect(existsSync(f.log)).toBe(false);
-  expect(existsSync(f.peer.root)).toBe(false);
-
-  const saved=f.tty(['save','-t','other','-w','none','-y']);
-  expect(saved.status,saved.text).toBe(0);
-  const other=f.store.readRef('other')!;
-  expect(other).not.toBe(f.image);
-  const accepted=f.tty(f.args,[['[y/N]','yes\r',join(f.store.root,'refs','demo'),other]],f.env);
+  const accepted=f.tty(f.args,[],f.env);
   expect(accepted.status,accepted.text).toBe(0);
-  expect(f.store.readRef('demo')).toBe(other);
+  expect(accepted.text).not.toContain('[y/N]');
   expect(f.peer.readRef('demo')).toBe(f.image);
   const pulled=f.run(['pull','demo','ssh://peer','--ref','copy','--json']);
   expect(pulled.status,pulled.stderr).toBe(0);
@@ -329,7 +323,7 @@ test('SSH push asks before installing on an empty host and keeps the selected im
   expect(readFileSync(f.log,'utf8').trim().split('\n')).toHaveLength(1);
 },15000);
 
-test('scripted SSH push installs only for a valid local image and explicit consent',()=>{
+test('scripted SSH push installs only for a valid local image',()=>{
   const f=sshTransferFixture('push');
   for(const missing of ['absent','0'.repeat(64)]){
     const run=f.run(['push',missing,'ssh://peer','--install-remote','--json']);
@@ -339,12 +333,9 @@ test('scripted SSH push installs only for a valid local image and explicit conse
   const pi=join(f.home,'.pi','agent');
   mkdirSync(join(pi,'sessions'),{recursive:true});
   const args=[...f.args,'--ref','backup','--json'];
-  const blocked=f.run(args);
-  expect(blocked.status).toBe(1);
-  expect(JSON.parse(blocked.stderr).error).toContain('cap push, add --install-remote');
   expect(existsSync(f.log)).toBe(false);
   expect(existsSync(f.peer.root)).toBe(false);
-  const pushed=f.run([...args,'--install-remote','--expected','absent']);
+  const pushed=f.run([...args,'--expected','absent']);
   expect(pushed.status,pushed.stderr).toBe(0);
   expect(JSON.parse(pushed.stdout).image).toBe(f.image);
   expect(pushed.stderr).toBe('');

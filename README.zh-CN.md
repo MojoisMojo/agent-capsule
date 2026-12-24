@@ -76,7 +76,7 @@ https://github.com/user-attachments/assets/6635ae79-0a4d-490d-9d07-9dd327295ec6
 
 > 请按 `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` 帮我配置 Agent Capsule。没装就帮我安装。如果已经装过，先检查有没有新版，等我确认后再升级。完成后告诉我哪些客户端可以用，以及新开对话怎么试。
 
-Agent 会先检查当前安装状态，再根据所在客户端选择安装方式。原生 Windows 通过 PowerShell 配置历史 Skill。DSH 桌面端会引导你通过「插件 → 添加插件」安装。
+Agent 会先检查当前安装状态。原生 Windows 通过 PowerShell 配置历史 Skill。在 DSH 桌面端或 Web 端，如果当前对话能使用插件管理工具，Agent 可以直接帮你安装插件，或在你确认后更新。部分版本需要先移除旧插件再安装，Agent 会先征得你的同意。
 
 如果你只想先在单个客户端内部直接装上，也可以用各家原生入口：
 
@@ -110,18 +110,6 @@ npm install -g agent-capsule && cap setup && cap doctor
 ## 使用指南
 
 **只装了一个客户端也能试。** 下载四轮对话的[系统论文审稿胶囊](docs/samples/systems-paper-reviewer.capsule)，里面有审稿示范、纠偏过程和工作表。在自己的论文目录运行 `cap load ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`；用 Pi 或 DSH 时，把目标换成 `pi` 或 `dsh`。[另有调试与重构样板](docs/index.html#starters)
-
-### 让 Agent 写一份年终报告
-
-安装后，在 Codex、Claude Code 或 Antigravity 里新开一个对话，发送这句话。
-
-> 用 cap 把这台电脑的聊天都打包，方便我回顾。
-
-收到回执后，在同一个对话里继续问。
-
-> 请逐月回顾我今年的聊天记录，写一份年终报告。结合具体对话，说说我做成了什么，改变过哪些决定，为什么。标出缺少记录的月份，最后给明年的我写一封简短的信。
-
-本机可读的未归档对话默认保存在用户目录下的 `.capsule/history`，未加密的 `.hcapsule` 文件保存在 `.capsule/exports`。请妥善保管这两个目录。无需额外打包时，第一句话改成「用 cap 帮我汇总本机的聊天记录」。
 
 ### 在 DeepSeek Harness 中使用
 
@@ -166,6 +154,22 @@ npm install -g agent-capsule && cap setup && cap doctor
 
 想在 **Antigravity** 里使用团队胶囊？在自己的项目中运行 `cap load team.capsule --to antigravity --attach .`，然后新开聊天，就能使用随包迁入的技能、项目规则和最近最多六条消息的节选。完整历史仍在原客户端的侧栏。[适配报告](docs/reports/antigravity-migration.md)列出了目前可读取的文件和实际验收范围。
 
+### 用聊天记录写一封年终信
+
+先发[安装提示词](#安装)，如果客户端提示重载，按提示操作。装好后直接发送下面这段话。已经装过的用户可以跳过第一步。需要更新历史时，Agent 会先问你要汇总哪些机器。
+
+<details>
+<summary>展开「我们已经认识了很久」完整提示词</summary>
+
+> 我们已经认识了很久，这一年里，你也见过许多不同状态下的我。
+> 我想知道，在今年即将结束的时候，你有什么想对我说的话。
+> 可以是你对我的观察、理解和新发现，可以是我自己尚未意识到的东西，也可以是你想提醒我、反驳我、肯定我，或者一直没有机会告诉我的事情。
+> 不必刻意讨好我，不必为了安慰而安慰，也不必遵循任何固定的结构。请不要局限于我们最近的聊天，使用 cap 尽可能回顾这一年来你所认识的我。
+> 至于写什么、怎么写、写多长，都由你决定。
+> 我想读一封真正写给我的、属于 2026 年的信。
+
+</details>
+
 ### CLI 核心命令速查
 
 在项目目录下执行下面两行，就能列出当前工作区及关联 Git worktree 根目录的近期主会话，并把刚聊完的最新一条直接转交给 DSH：
@@ -181,15 +185,15 @@ Codex、Claude Code、DeepSeek Harness、Pi 和 Antigravity 的 `cap sessions` �
 
 原项目已删除时，用 `cap sessions --dir ./old-project` 精确查找。忘了路径可以用 `cap sessions --all`。Capsule 只查各客户端的会话目录和索引，每个查询范围最多检查最近 500 条候选。归档会话不参与搜索。找到后按列表编号保存，例如第一行用 `cap save 1`。
 
-**跨项目汇总历史会话。** 运行 `cap recall`，会从本机和 OpenSSH 配置中明确列出的每个 `Host` 别名读取五端未归档的会话。通配符不会增加目标。只收本机用 `cap recall --local`，本机加一台远端用 `cap recall --host devbox`。远端需要已信任的主机密钥、非交互式 SSH 登录和兼容的 Node.js 或 Bun，汇总时不会安装软件。
+**跨项目汇总历史会话。** 在交互式终端运行 `cap recall`，可以搜索、多选要随本机一起汇总的 SSH 机器。未选远端、使用 `--json` 或非交互运行时，默认只收本机五端未归档的会话。`cap recall --list-hosts` 只列出 SSH 别名，不连接。用 `cap recall --local` 跳过选机，用 `cap recall --host laptop --host devbox` 加上两台远端，用 `cap recall --all-hosts` 加上所有列出的机器。远端需要已信任的主机密钥和非交互式 SSH 登录。选中后会按需下载私有运行时。远端没装 Capsule 或版本较旧时，会自动安装与本机相同的版本。已有的新版会保留。
 
 用户和助手的可见正文以**明文 JSONL** 保存在执行命令的机器上，通常位于 `~/.capsule/history/`。汇总没有 500 条的限制，也不生成镜像。请妥善保管该目录。远端离线时旧文件可能仍在，本次结果与缺口以 `manifest.json` 为准。加 `--json` 可获取不含正文的回执。
 
 **查找过去的对话。** 第一次可以先用 `cap recall --local` 收集本机记录。运行 `cap history` 浏览，或用 `cap history "缓存" --role user` 查自己说过的话。拿到结果后用 `cap history --session SESSION_ID` 按原顺序阅读。可按项目名、客户端、来源和日期筛选，分别用 `--project`、`--harness`、`--source`、`--since` 和 `--until`（UTC，不含结束日）。结果可定位到 JSONL 行号。私有 SQLite 索引可离线检索，未选中或离线来源的旧记录会标明来自上次采集，默认隐藏子 Agent 任务。
 
-在 Codex、Claude Code 或 Antigravity 里，直接让现有的 Capsule Skill 汇总或查找过去的对话。Pi 和 DSH 里可以输入 `/cap recall --local` 和 `/cap history "缓存"`。历史会话不会出现在客户端侧边栏里。
+在 Codex、Claude Code、Antigravity、Pi 或 DSH 里，直接说「用 cap 汇总本机的聊天记录」或「用 cap 找找我们之前聊过的缓存方案」。Pi 和 DSH 插件自带命令行工具，也可以输入 `/cap recall --local` 和 `/cap history "缓存"`。历史会话不会出现在客户端侧边栏里。
 
-**一句话开始。** 在 Codex 里说「$cap 帮我汇总所有客户端的聊天记录」。收到回执后，直接接着问想回顾的事。只想收本机，就在第一句话里加上「只收本机」。
+**机器多时怎么选？** 让 Agent 列出 SSH 机器，在聊天里直接回复「2,5,9-12」或「除 3 和 8 外全选」。这些选择都包含本机，回复「0」只收本机。随时可用 `cap history --status` 查看上次本机汇总时间，不读取聊天正文。
 
 **打包后直接回顾。** 在终端运行 `cap recall export --index`。只需要文件时用 `cap recall export`。
 
@@ -234,11 +238,11 @@ Codex、Claude Code、DeepSeek Harness、Pi 和 Antigravity 的 `cap sessions` �
 
 `cap push paper --to backup` 可以把本地镜像推送到空的远端镜像库。`cap pull paper --from backup` 拉取远端已保存的镜像。如果远端只有会话，先在远端运行 `cap save -t paper`。
 
-若远端缺少 Capsule，推拉命令会先询问是否安装与本机相同的版本、把 `cap` 和 `capsule` 加入登录时的 `PATH`，并运行 `cap setup --json` 为检测到的客户端配置 Skill 和插件。脚本和 `--json` 模式可用 `cap push paper --to backup --install-remote` 或 `cap pull paper --from backup --install-remote` 预先授权。已有安装会直接复用。
+**SSH 自动安装与升级。** 用 `recall`、`push` 或 `pull` 选定远端后，无需再次确认。远端没装 Capsule 或版本较旧时，会自动安装本机的确切版本，并运行 `cap setup --json` 配置检测到的客户端。远端同版或更新时直接复用。脚本和 `--json` 模式也一样。
 
-安装时优先复用 Capsule 私有的 Node.js 和 npm，其次使用远端已有的 Node.js 22+ 和 npm。两者都不可用时，在支持的 Linux 和 macOS 主机（x64、arm64）上会从 nodejs.org 下载并校验自带 npm 的 Node.js 24 LTS。远端需要能访问 npm 包源。
+安装时优先使用远端已有的 Node.js 22+ 和 npm，其次是 Bun 1.4+。两者都不可用时，在支持的 Linux 和 macOS 上会先尝试下载并校验私有 Node.js，下载不到或无法运行时再尝试私有 Bun。安装 Capsule 需要远端能访问 npm 包源。
 
-重新登录后就能运行 `cap images` 和 `cap update`。安装程序会在用户登录配置中追加命令目录，平时使用的 `node` 和 `npm` 保持不变。想在当前终端立即使用，或遇到同名命令时，可直接运行 `~/.local/share/agent-capsule/ssh/commands/cap`。详见 [SSH 安装和故障恢复](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)。
+私有安装会把 `cap` 和 `capsule` 加入用户登录时的 `PATH`，保留系统运行时。重新登录或直接运行 `~/.local/share/agent-capsule/ssh/commands/cap`。详见 [SSH 安装和故障恢复](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)。
 
 SSH 地址省略路径时使用远端同一用户运行 `cap images` 看到的镜像库。显式路径可以指定其他镜像库。目标也可以是 SSH 配置中的 Host 名或 `./shared` 这样的本地目录。用 `cap remote ls` 查看全局别名，用 `cap remote rm backup` 删除别名。另见[免账号离线体验](examples/quickstart/README.md)。
 

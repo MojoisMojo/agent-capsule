@@ -11,8 +11,9 @@ import {assertDistributionRef} from './distribution.ts';
 import {createBundle,unbundle} from './bundle.ts';
 import {transferImage} from './image-transfer.ts';
 import {collectHistory,historyText,type Receipt} from './history/collect.ts';
-import {searchHistory,searchText} from './history/search.ts';
+import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
+import {listedHosts,hostListText,type RecallScope} from './history/hosts.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
 import {grab} from './chat-pull.ts';
 import {isMainSession, querySessions, sessionsText, sessionTitle} from './cli-sessions.ts';
@@ -83,9 +84,15 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       const receipt=await transferHistory(args,values,cwd);
       return {text:transferText(receipt,'/cap'),notice:receipt.action==='export' && receipt.history?historyNotice(receipt.history):undefined};
     },
-    history:(args:string[],values:Record<string,unknown>)=>searchText(searchHistory(args,values),'/cap'),
-    recall:async(cwd:string,local:boolean,host?:string)=>{
-      const receipt=await collectHistory(local?[]:sshSources(host),undefined,undefined,cwd);
+    history:(args:string[],values:Record<string,unknown>)=>historyOutput(args,values,'/cap'),
+    recall:async(cwd:string,scope:RecallScope)=>{
+      if(scope==='list'||scope==='choose'){
+        const list=listedHosts();
+        if(scope==='list'||list.hosts.length||list.incomplete)
+          return {text:hostListText(list,'/cap'),notice:undefined};
+        scope=[];
+      }
+      const receipt=await collectHistory(sshSources(scope),undefined,undefined,cwd);
       return {text:historyText(receipt,'/cap'),notice:historyNotice(receipt)};
     },
     sessions:async(options:Parameters<typeof querySessions>[0])=>{
@@ -193,7 +200,7 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     import:(root:string,input:string,ref?:string,expected?:string|null,force=false)=>
       unbundle(new Store(root),input,{ref,expected,autoRef:true,force}),
     transfer:(root:string,direction:'push'|'pull',image:string,address:string,
-      options:{ref?:string;expected?:string|null})=>
+      options:{ref?:string;expected?:string|null;installRemote?:boolean})=>
       transferImage(new Store(root),direction,image,address,options),
     workflow:(root:string,command:string,args:string[],values:Parameters<typeof runWorkflowCommand>[3],cwd:string)=>
       runWorkflowCommand(new Store(root),command,args,values,value=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value)),

@@ -5,7 +5,7 @@
   "description": "Collect and search past chats across clients, package local history as .hcapsule, or save and move Antigravity sessions.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Package my local chat history so I can revisit past decisions",
+    "Collect my chat history across machines so I can revisit past decisions",
     "Move this chat to DeepSeek Harness",
     "Save this conversation to my Desktop as a .capsule"
   ],

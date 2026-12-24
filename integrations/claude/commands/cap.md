@@ -9,7 +9,7 @@ Launcher: `~/.capsule/bin/cap`
 
 Run the matching `~/.capsule/bin/cap` command directly in the current project with `--json`.
 
-For past conversations, collecting or packaging chat history, .hcapsule files, and ChatGPT or Gemini exports, follow [the recall instructions](../skills/capsule/recall/README.md). Skip project save and restore for these requests. Include the optional web import tip after a complete or partial collection or export. For follow-up questions use existing local history, even when the user doesn't name Capsule.
+To continue, hand off, save or attach a coding session or `.capsule` archive (even from an earlier chat), use the `sessions`, `move`, `save` and `load` rules below. To collect, package, import or search read-only chat history across projects or machines (including .hcapsule files and ChatGPT or Gemini exports), follow [the recall instructions](../skills/capsule/recall/README.md) instead and skip project save and restore. When a search needs up-to-date history, check `~/.capsule/bin/cap history --status --json`. If a refresh is needed, ask before collecting and let the user choose SSH hosts. Continue the original request after their reply. For follow-up questions use existing local history, even when the user doesn't name Capsule.
 
 ## Rules
 
@@ -82,7 +82,7 @@ Restore a multi-session collection with `cap load <name|file.capsule> <harness>`
 ~/.capsule/bin/cap pull <name> <target> --json
 ```
 
-`cap push` can send the first image to an empty SSH host. `cap pull` requires an image saved on that host. If Capsule is missing, retry with `--install-remote` only with the user's permission. Explain that this installs the matching CLI version, adds `cap` and `capsule` to the user's login `PATH` and runs `cap setup --json`. If Node.js 22+ or npm is unavailable, the installer downloads a private copy of both for Capsule. The host needs access to the npm registry and, for that download, nodejs.org.
+`cap push` can send the first image to an empty SSH host. `cap pull` requires an image saved on that host. When choosing an SSH target, mention that missing or older Capsule installations automatically get the local version and run `cap setup`. Newer versions are kept. Setup may download a private runtime (Node.js first, then Bun) and add login commands to PATH. Once the target is clear, proceed without a second setup prompt.
 
 ### Move this chat to another app
 
@@ -140,7 +140,8 @@ Without `--turns`, default `--share` keeps answered exchanges, masks personal ho
 2. If a newer version is available, show the current and target versions and ask the user whether to update.
 3. After confirmation:
    - **Global CLI**: run `~/.capsule/bin/cap update --yes --expected VERSION && ~/.capsule/bin/cap doctor --json` with the same launcher and channel flag (Update includes setup and refreshes enabled integrations automatically). For older CLIs without `cap update`, check `npm view agent-capsule@latest version` (or `agent-capsule@next`), install that exact version in the same global prefix, and run `~/.capsule/bin/cap setup --json && ~/.capsule/bin/cap doctor --json`.
-   - **DSH / Pi plugin**: follow `/cap update`. In DSH, enter the exact `agent-capsule@<version>` (avoids pnpm's 24h `minimumReleaseAge` window), confirm replacement, approve install scripts, and reload.
+   - **DSH plugin.** `/cap update` checks the running plugin. For a standalone install, have the agent in that DSH profile follow [the plugin manager steps](https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md#manage-the-current-dsh-plugin) using `plugin_manager` if available. Use the confirmed `agent-capsule@VERSION` to avoid pnpm's `minimumReleaseAge` delay. Ask before removing an existing bundle or approving persistent script permissions.
+   - **Pi plugin.** Follow `/cap update`, keep resource filters and run `/reload`.
    - **Git checkout**: pull the target release and rebuild.
 
 Leave disabled plugins and DSH Desktop lock files untouched, and remind the user to open a new chat (or reopen Desktop / run `/reload` in Pi) when integrations change. See `INSTALL.md` for prefix and registry fallbacks.

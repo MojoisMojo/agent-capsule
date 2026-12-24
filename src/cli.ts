@@ -10,10 +10,10 @@ import {desktopRestore,restoreCollection} from './desktop-restore.ts';
 import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
 import { join, resolve } from 'node:path';
 import {homedir} from 'node:os';
-import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive} from './cli-selection.ts';
+import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive,selectRecallHosts} from './cli-selection.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller,saveUsage} from './command-verbs.ts';
-import {isCancelled,confirmCapture,confirmShare,confirmRemoteInstall,type Preview} from './cli-confirm.ts';
+import {isCancelled,confirmCapture,confirmShare,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
 import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
@@ -23,11 +23,11 @@ import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
 import {collectHistory,historyText} from './history/collect.ts';
-import {searchHistory,searchText} from './history/search.ts';
+import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
 import {windowsHelp} from './history/windows.ts';
-import {validHost} from './history/hosts.ts';
+import {configuredHosts,listedHosts,hostListText,recallScope,recallUsage,numberedUsage} from './history/hosts.ts';
 import {querySessions,sessionsText,selectedSessionsText} from './cli-sessions.ts';
 import {listStoredImages,imagesText} from './cli-images.ts';
 import {rememberCliRecent} from './cli-recent.ts';
@@ -140,8 +140,7 @@ try {
     return value;
   };
   if(command==='history'){
-    const result=searchHistory(positionals.slice(1),values);
-    await printOutput(values.json?JSON.stringify(result):searchText(result));
+    await printOutput(historyOutput(positionals.slice(1),values));
     process.exit(0);
   }
   if(command==='recall'){
@@ -150,10 +149,15 @@ try {
       await printOutput(values.json?JSON.stringify(result):transferText(result));
       process.exit(0);
     }
-    const host=optional('host');
-    if(argument!==undefined || host!==undefined && (values.local||!validHost(host)))
-      throw new CliUsageError('Usage: cap recall [--local | --host <alias>] [--json]');
-    const receipt=await collectHistory(values.local?[]:sshSources(host));
+    const scope=recallScope(tokens);
+    if(!scope)throw new CliUsageError('Usage: cap '+recallUsage+' or cap '+numberedUsage+' [--json]');
+    if(scope==='list'){
+      const list=listedHosts();
+      await printOutput(values.json?JSON.stringify(list):hostListText(list));
+      process.exit(0);
+    }
+    const selection=scope==='choose'?(interactive?await selectRecallHosts(configuredHosts(),err):[]):scope;
+    const receipt=await collectHistory(sshSources(selection));
     await printOutput(values.json?JSON.stringify(receipt):historyText(receipt));
     process.exit(receipt.status==='failed'?1:0);
   }
@@ -510,8 +514,7 @@ try {
       const name=image(),ref=optional('ref');
       const ssh=address.startsWith('ssh://');
       if(values['install-remote'] && !ssh)throw new CliUsageError('--install-remote requires an SSH target');
-      const installRemote=values['install-remote']?true:ssh && interactive?()=>prompt(()=>confirmRemoteInstall(address)):undefined;
-      const transfer=await transferImage(store,command,name,address,{ref,expected,installRemote});
+      const transfer=await transferImage(store,command,name,address,{ref,expected});
       const target=transferRef(name,address,ref)??name;
       rendered=report(transfer,(receipt,view)=>render.transferText(receipt,view,command,address,target,optional('store')));
       break;

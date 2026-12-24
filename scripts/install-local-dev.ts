@@ -22,7 +22,7 @@ async function install(){
   const revision=command('git',['rev-parse','HEAD']);
   // lib/ is generated and no longer tracked. A fresh checkout therefore has to
   // build before linking; an existing build is reused as-is for fast iteration.
-  const artifacts=[...entries,'capture-worker.js','projection-pi.js','projection-dsh.js'];
+  const artifacts=[...entries,'history-reader.js','ssh-bootstrap.cjs','capture-worker.js','projection-pi.js','projection-dsh.js'];
   if(artifacts.some(file=>!existsSync(join(root,'lib',file)))){
     console.log('Build artifacts missing; running bun run build first.');
     execFileSync(process.execPath,['scripts/build.ts'],{cwd:root,stdio:'inherit'});

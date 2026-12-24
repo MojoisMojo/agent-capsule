@@ -12,7 +12,7 @@ import {digest,gaps,projectLabel,type Gap} from './messages.ts';
 import {beginIndex,epoch,sessionPath} from './index.ts';
 import {readHistory,type SourceResult,type Session,type Problem,type Reuse} from './read.ts';
 
-const sourceFailures=['unreachable','unknown-host-key','authentication','runtime-missing','timeout','interrupted',
+const sourceFailures=['unreachable','unknown-host-key','authentication','runtime-missing','remote-setup-failed','timeout','interrupted',
   'invalid-stream','ssh-unavailable','ssh-config','reader-unavailable'] as const;
 type Failure=typeof sourceFailures[number];
 export class SourceError extends Error {
@@ -232,9 +232,10 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
     priorSuccess(manifest,sources);
     // A damaged tail is a partial conversation, not an incomplete directory
     // walk. An enumerated source can retire obsolete paths in this case too.
+    const finished=new Date().toISOString();
     current.finish(sources.filter(s=>!Object.keys(s.issues).some(reason=>
-      reason!=='no-visible-text' && !gaps.includes(reason as Gap))).map(s=>s.source));
-    atomic(manifest,JSON.stringify({version:1,started,finished:new Date().toISOString(),
+      reason!=='no-visible-text' && !gaps.includes(reason as Gap))).map(s=>s.source),{finished,status:sources[0].status});
+    atomic(manifest,JSON.stringify({version:1,started,finished,
       status,complete,partial,sources,sessions,failures},null,2)+'\n');
     return {directory:root,machine:hostname(),status,complete,partial,sources};
   });

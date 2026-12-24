@@ -1,4 +1,5 @@
 import {displayText,pairs,theme,wrap,type Display,type Pair as Row} from './cli-ui.ts';
+import {remoteSetupNotice,recallUsage,numberedUsage} from './history/hosts.ts';
 
 // Keep the overview brief. Detailed signatures and less common options
 // belong to the individual command pages below.
@@ -125,8 +126,8 @@ const restoreOptions: Row[] = [
 const exportOptions: Row[] = [
   ['--base <image>', 'Write only the changes with -o. The recipient needs the base image.'],
 ];
-const installRemoteOption: Row = ['--install-remote', 'Install a missing remote CLI, set the login PATH and run cap setup without prompting'];
-const installRemoteNote = 'If Capsule is missing, SSH transfers ask before installing it, adding cap and capsule to the login PATH and configuring detected clients. If Node.js 22+ or npm is missing, Capsule downloads a private copy of both. Scripts and --json must opt in with --install-remote.';
+const installRemoteOption: Row = ['--install-remote', 'Accepted for compatibility. SSH setup is automatic.'];
+
 const expectedOption: Row = ['--expected <sha|absent>', 'Require the current digest to match. Use absent to create a new name only.'];
 
 const helpSpecs: Record<string, CommandHelp> = {
@@ -166,27 +167,34 @@ const helpSpecs: Record<string, CommandHelp> = {
       'Setup upgrades older enabled DSH and Pi plugins to the CLI version. Disabled plugins stay disabled.'],
   },
   recall: {
-    summary: 'Collect non-archived conversations from this machine and explicit SSH aliases into private local JSONL files.',
-    usage: ['cap recall [--local | --host <alias>] [--json]','cap recall export [--index] [-o chats.hcapsule] [--json]',
+    summary: 'Collect chats from this computer. Choose optional SSH hosts in the terminal. With --json or without a prompt, only this computer is selected by default.',
+    usage: ['cap '+recallUsage+' [--json]','cap '+numberedUsage+' [--json]','cap recall export [--index] [-o chats.hcapsule] [--json]',
       'cap recall import <file> [--on-conflict keep-both] [--json]'],
     options: [
       ['--local', 'Read only this machine, without contacting SSH hosts'],
-      ['--host <alias>', 'Include only this SSH host alongside this machine'],
+      ['--list-hosts', 'List configured SSH aliases without connecting or collecting chats'],
+      ['--pick-hosts <numbers>', 'Add selected rows from --list-hosts, such as 2,5,9-12'],
+      ['--except-hosts <numbers>', 'Add all listed hosts except these rows'],
+      ['--list-id <id>', 'Required with numbered choices. Use the listId returned by --list-hosts.'],
+      ['--host <alias>', 'Include this SSH host alongside this machine. Repeat for multiple hosts.'],
+      ['--all-hosts', 'Include every concrete SSH alias in the configuration'],
       ['--index','Also make this export searchable locally. Default file location: the Capsule exports directory'],
       ['-o, --output <file>', 'Export local chats to a new, unencrypted .hcapsule file'],
       ['--on-conflict keep-both','Save a separate copy of changed sessions. Default keeps existing records'],
       jsonOption,
     ],
     environment: [['CAPSULE_HOME', 'History lives under this directory (default ~/.capsule/history)']],
-    examples: ['cap recall --local', 'cap recall --json'],
-    notes: ['Uses non-interactive SSH and runs a temporary reader through Node or Bun. No remote installation.',
+    examples: ['cap recall', 'cap recall --list-hosts --json', 'cap recall --host laptop --host devbox'],
+    notes: ['Collection skips archived chats. Press Enter with no hosts selected for this machine only.',
+      remoteSetupNotice,
       'History is plaintext. The receipt reports unreadable sources and partial sessions without message text.',
       'Import also accepts extracted ChatGPT conversation JSON or a folder of numbered files, and Gemini Apps activity JSON (prompts only).'],
   },
   history: {
     summary:'Browse or search conversations collected by cap recall. Works offline.',
-    usage:['cap history [text] [options]','cap history --session <id> [options]'],
+    usage:['cap history [text] [options]','cap history --session <id> [options]','cap history --status [--json]'],
     options:[
+      ['--status','Check for a local collection today without reading chat text or contacting SSH hosts'],
       ['--session <id>','Read a conversation in original line order'],
       ['--since <YYYY-MM-DD>','Include messages from this UTC date'],
       ['--until <YYYY-MM-DD>','Stop before this UTC date'],
@@ -398,7 +406,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     environment: [...libraryEnv, ['CAPSULE_REGISTRY_TOKEN', 'Bearer token for HTTP registry access']],
     exampleSetup: 'cap save -t fix-login',
     examples: ['cap push fix-login --to ../shared'],
-    notes: [installRemoteNote, 'Use an explicit path such as ./shared for a local directory.'],
+    notes: [remoteSetupNotice, 'Use an explicit path such as ./shared for a local directory.'],
   },
   pull: {
     summary: 'Copy an image into the local library. Use cap load to open it.',
@@ -414,7 +422,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     environment: [...libraryEnv, ['CAPSULE_REGISTRY_TOKEN', 'Bearer token for HTTP registry access']],
     exampleSetup: 'cap push fix-login --to ../shared',
     examples: ['cap pull fix-login --from ../shared --ref copy'],
-    notes: [installRemoteNote, 'Save the source image with cap save first.'],
+    notes: [remoteSetupNotice, 'Save the source image with cap save first.'],
   },
   serve: {
     summary: 'Serve the local image library over HTTP until Ctrl+C.',

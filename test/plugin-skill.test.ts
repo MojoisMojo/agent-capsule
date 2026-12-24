@@ -1,0 +1,61 @@
+import {expect,test} from 'bun:test';
+import {spawnSync} from 'node:child_process';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {capsuleSkill,pluginHint,pluginLauncher} from '../integrations/plugin-skill.ts';
+
+test('a standalone plugin can check, choose and search with its own CLI and no global cap',()=>{
+  const home=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'plugin-guide-'));
+  try{
+    const skill=capsuleSkill();
+    const command=pluginHint.match(/via `([^`]+)`/)?.[1];
+    if(!command)throw new Error('Missing plugin launcher');
+    const guide=readFileSync(resolve(import.meta.dir,'../skills/codex/recall/README.md'),'utf8');
+    expect(skill.content).toContain(guide.replaceAll('~/.capsule/bin/cap',()=>command));
+    for(const instructions of [pluginHint,skill.content]){
+      expect(instructions).toContain(command);
+      expect(instructions).toContain('/cap save');
+      expect(instructions).toContain('/cap move');
+      expect(instructions).not.toContain('--allow-active-caller-turn');
+    }
+    const sh=Bun.which('sh')!;
+    const run=(args:string)=>{
+      const result=spawnSync(sh,['-c',command+' '+args+' --json'],{
+        cwd:home,env:{HOME:home,PATH:home,TMPDIR:home,CAPSULE_NO_UPDATE_CHECK:'1'},encoding:'utf8',timeout:10000});
+      expect(result.status,result.stderr).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    mkdirSync(join(home,'.ssh'));
+    const hosts=Array.from({length:20},(_,i)=>'machine-'+(i+1));
+    writeFileSync(join(home,'.ssh','config'),'Host '+hosts.join(' ')+'\n');
+    expect(run('history --status')).toMatchObject({needsRecall:true,hasHistory:false});
+    const choices=run('recall --list-hosts');
+    // System-wide SSH aliases may follow the disposable user's entries.
+    expect(choices.hosts.slice(0,hosts.length)).toEqual(hosts);
+    expect(choices.listId).toBeTruthy();
+    expect(existsSync(join(home,'.capsule','history'))).toBeFalse();
+    const logs=join(home,'.pi','agent','sessions','--example--');
+    mkdirSync(logs,{recursive:true});
+    writeFileSync(join(logs,'s.jsonl'),[
+      {type:'session',version:3,id:'sample'},
+      {type:'message',id:'m',message:{role:'user',content:'ORCHARD'}},
+    ].map(row=>JSON.stringify(row)).join('\n')+'\n');
+    expect(run('recall --local').complete).toBe(1);
+    expect(run('history ORCHARD').items[0].text).toBe('ORCHARD');
+    expect(existsSync(join(home,'.capsule','bin','cap'))).toBeFalse();
+  }finally{rmSync(home,{recursive:true,force:true});}
+},20000);
+
+test('the desktop launcher keeps Electron in Node mode and quotes package paths',()=>{
+  const dir=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),"Capsule's plugin-"));
+  try{
+    const entry=join(dir,'cli.js');
+    writeFileSync(entry,'console.log(process.env.ELECTRON_RUN_AS_NODE,process.argv[2]);');
+    const command=pluginLauncher(process.execPath,entry,true);
+    const result=spawnSync(Bun.which('sh')!,['-c',command+' history'],{
+      cwd:dir,env:{HOME:dir,PATH:process.env.PATH},encoding:'utf8',timeout:5000});
+    expect(result.status,result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe('1 history');
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});

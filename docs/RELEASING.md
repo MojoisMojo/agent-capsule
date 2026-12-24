@@ -1,5 +1,7 @@
 # Releasing Capsule
 
+For a new stable version, run **[Start Capsule release](../.github/workflows/version.yml)** on `main`. It commits the version for npm and Git-installed plugins together. Use **Prepare Capsule release** on `dev` for previews or on `main` with `current` to retry a draft after the version PR has merged.
+
 ## Prepare a draft from `main` or `dev`
 
 Open **Actions → [Prepare Capsule release](../.github/workflows/release.yml) → Run workflow**. Under **Use workflow from**, select `main` for a stable draft or `dev` for a pre-release draft. GitHub loads the workflow and builds the selected branch at the dispatched commit. Pushing commits to either branch does not start a release.
@@ -21,7 +23,7 @@ These examples assume both branches have `1.2.2` in `package.json`. Blank cells 
 | `dev` | `minor` | | 2 | `v1.3.0-dev.2` |
 | `main` | `minor` | | | `v1.3.0` |
 
-Prepare changes the version only in the build and the packaged manifest. It leaves the source branch unchanged and opens no PR. Repeating the same stable bump from an unchanged branch produces the same version. The workflow rejects versions already in use. Choose another increment or review the existing draft.
+Prepare changes the version only in the build and the packaged manifest. It leaves the source branch and Git-installed plugin versions unchanged and opens no PR. Repeating the same stable bump from an unchanged branch produces the same version. The workflow rejects versions already in use. Choose another increment or review the existing draft.
 
 After the archive passes checks and install tests on Linux and macOS, review the **Capsule v…** draft, its target commit, compatibility matrix and assets. **Publish release** creates the Git tag at the tested commit and makes the release public. npm still requires a separate manual run.
 
@@ -33,7 +35,9 @@ The Apple Silicon job installs the original candidate archive, checks the execut
 
 ## Update the version on `main` through a PR
 
-To commit a stable version change, run **Actions → [Start Capsule release](../.github/workflows/version.yml) → Run workflow** on `main`. Choose `patch`, `minor` or `major`. This updates the package, badge and README examples in a PR, dispatches [Check Capsule](../.github/workflows/ci.yml) and squash-merges the checked commit. It then calls **Prepare Capsule release** on `main` with the merge SHA and the default bump `current`, so the version increments only once.
+Run **Actions → [Start Capsule release](../.github/workflows/version.yml) → Run workflow** on `main`. Choose `patch`, `minor` or `major`. The version PR updates `package.json`, the badge, both README archive examples, the Agent Capsule entry in the Claude Code marketplace, and the Claude Code and Antigravity plugin manifests. Pi and DeepSeek Harness use the npm package version.
+
+The workflow dispatches [Check Capsule](../.github/workflows/ci.yml) and squash-merges the checked commit. It then calls **Prepare Capsule release** on `main` with the merge SHA and the default bump `current`, so the version increments only once.
 
 ## Publish an existing release to npm
 

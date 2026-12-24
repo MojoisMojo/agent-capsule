@@ -4,17 +4,19 @@ import {FrameReader,countField,hashField} from '../binary-frames.ts';
 import {isHarness} from '../harnesses/catalog.ts';
 import {scrubText} from '../paths.ts';
 import {MAX_SESSION_RECORD_BYTES} from '../session-io.ts';
+import {prepareRemote} from '../ssh-remote.ts';
 import {remotePrefix} from '../ssh-login.ts';
 import {SourceError,type Source} from './collect.ts';
-import {configuredHosts,validHost} from './hosts.ts';
+import {configuredHosts,resolveHostSelection,validHost,type RecallScope} from './hosts.ts';
 import {gaps,projectLabel,timestamp,type Message} from './messages.ts';
 import {problems,type Problem,type SourceResult} from './read.ts';
 
-// Use the exact reader shipped with the initiating CLI, even when a remote
-// installation is stale. No remote file, shell profile or plugin is changed.
-const command=[
+// The wire format follows the initiating CLI, even if the host is newer.
+// Keep readable history available if package installation or setup fails.
+const setupFailed='CAPSULE_HISTORY_SETUP_FAILED';
+const readerCommand=[
   'for minimum in 22 20; do',
-  '  for runtime in "$HOME/'+remotePrefix+'/runtime/bin/node" node "$HOME/.bun/bin/bun" bun "$HOME/.local/bin/node" "$HOME"/.nvm/versions/node/*/bin/node; do',
+  '  for runtime in "$HOME/'+remotePrefix+'/runtime/bin/node" node "$HOME/'+remotePrefix+'/bun/bun" "$HOME/.bun/bin/bun" bun "$HOME/.local/bin/node" "$HOME"/.nvm/versions/node/*/bin/node; do',
   '    "$runtime" -e \'process.exit(process.versions.bun || parseInt(process.versions.node)>=Number(process.argv[1]) ? 0 : 1)\' "$minimum" </dev/null >/dev/null 2>&1 || continue',
   '    case "$runtime" in *bun) exec "$runtime" run - ;; *) exec "$runtime" --input-type=module - ;; esac',
   '  done',
@@ -87,6 +89,7 @@ function readerProgram(){
 async function* remoteHistory(host:string):AsyncGenerator<SourceResult>{
   if(!validHost(host))throw new SourceError('ssh-config');
   const program=readerProgram();
+  const command=prepareRemote('prepare_capsule </dev/null >/dev/null 2>&1 || echo '+setupFailed+' >&2\n'+readerCommand);
   const child=spawn('ssh',['-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=8',
     '-oConnectionAttempts=1','-oForwardAgent=no','-oClearAllForwardings=yes','-oForwardX11=no',
     '-oPermitLocalCommand=no','-oRemoteCommand=none','--',host,command],{stdio:'pipe'});
@@ -96,13 +99,18 @@ async function* remoteHistory(host:string):AsyncGenerator<SourceResult>{
     child.on('close',resolve);
   });
   const cancel=()=>{timedOut=true;child.kill('SIGKILL');};
-  const idle=setTimeout(cancel,60000);
+  // The first frame can follow a Node download and npm install.
+  let idle=setTimeout(cancel,5*60*1000);
   const limit=setTimeout(cancel,2*60*60*1000);
   child.stderr.setEncoding('utf8').on('data',chunk=>{diagnostic=(diagnostic+chunk).slice(-4096);});
   child.stdin.on('error',()=>{}); // An unreachable host closes the input early.
   child.stdin.end(program);
   async function* stream(){
-    for await(const chunk of child.stdout){idle.refresh();yield chunk;}
+    for await(const chunk of child.stdout){
+      clearTimeout(idle);
+      idle=setTimeout(cancel,60000);
+      yield chunk;
+    }
   }
   try{
     let failure:unknown;
@@ -118,14 +126,16 @@ async function* remoteHistory(host:string):AsyncGenerator<SourceResult>{
     if(code===255)throw new SourceError('unreachable');
     if(failure instanceof SourceError)throw failure;
     if(code!==0||failure)throw new SourceError('interrupted');
+    if(diagnostic.split(/\r?\n/).includes(setupFailed))throw new SourceError('remote-setup-failed');
   }finally{
     clearTimeout(idle);clearTimeout(limit);
     if(child.exitCode===null && !child.killed)child.kill();
   }
 }
 
-export function sshSources(only?:string):Source[]{
-  const {hosts,incomplete}=only?{hosts:[only],incomplete:false}:configuredHosts();
+export function sshSources(selection:Exclude<RecallScope,'choose'|'list'>):Source[]{
+  const {hosts,incomplete}=selection==='all'?configuredHosts():
+    {hosts:Array.isArray(selection)?selection:resolveHostSelection(selection),incomplete:false};
   const sources:Source[]=hosts.map(host=>({name:'ssh:'+host,read:()=>remoteHistory(host)}));
   if(incomplete)sources.push({name:'ssh-config',read(){throw new SourceError('ssh-config');}});
   return sources;
