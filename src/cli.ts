@@ -17,6 +17,7 @@ import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSessio
 import {hasStoredRef} from './load-source.ts';
 import {prepareLoad} from './operations/load.ts';
 import type {DesktopOptions} from './desktop-restore.ts';
+import {saveSelection,selectedSession} from './operations/save.ts';
 import {commandVerb,capturesCaller,saveUsage} from './command-verbs.ts';
 import {isCancelled,confirmCapture,confirmShare,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
@@ -52,12 +53,12 @@ import {transferImage,transferRef} from './image-transfer.ts';
 import { serveRegistry, pullRegistry } from './registry.ts';
 import { serveSSHStdio, syncSSH, pullSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
-import { sessionSaveOptions, save, saveCollection, load, fork, type SaveOptions } from './image.ts';
+import { sessionSaveOptions, save, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
 import {callerError,errorDetail,errorText,setupError,usageErrorText,type ArchiveAttempt} from './cli-error.ts';
 import {collectStore} from './gc.ts';
 import {defaultAttachDestination,type ConflictAction} from './attach.ts';
-import {deriveWithReview,saveWithReview,type ShareReview} from './share-review.ts';
+import {deriveWithReview,type ShareReview} from './share-review.ts';
 import {stamp,assertStamp} from './session-io.ts';
 import {saveSettings,defaultWorkspaceMode} from './save-options.ts';
 import {inspectImage,diffImages} from './inspect.ts';
@@ -442,14 +443,10 @@ try {
       const select=()=>selectCliSession({workspace,constrainWorkspace:!!values.dir,harness:selectedHarness,
         selector:positionalSelector??selector,view:err,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
       const selected=row??await (values.pick && selector===undefined?prompt(select):select());
-      workspace=selected.workspace;
       selection=selected;
       assertSessionUnchanged(selected);
-      workspaceAlias=!selected.workspaceMissing && selected.association!=='runtime_workspace_roots' && selected.nativeCwd!==workspace?selected.nativeCwd:undefined;
-      verifySelection=()=>assertSessionUnchanged(selected);
-      selectedHarness=selected.harness;
-      session=selected.session;
-      record=selected.record;
+      ({workspace,harness:selectedHarness,session,record,workspaceAlias,verifySelection}=selectedSession(selected));
+      if(selected.workspaceMissing)workspaceAlias=undefined;
       if (!values.json && !process.stdout.isTTY && !['save','move'].includes(command))
         console.error(`Selected ${selectedHarness} session ${selected.id} in ${workspace}`);
     }
@@ -692,10 +689,9 @@ try {
       const summary=wizard?await prompt(()=>customizeCapture(options,sessions)):undefined;
       const confirmed=settings.share?undefined:await confirm?.(options,{output,summary,members:rows.length>1?rows:undefined});
       for(const item of sessions){item.ref=options.ref;item.newRef=options.newRef;}
-      const saved=await saveWithReview(store,{ref:options.ref!,newRef:options.newRef,share:settings.share},
-        target=>rows.length>1?saveCollection(target,rows.map((row,i)=>({
-          options:sessions[i],title:row.title??row.firstMessage??row.id,updatedAtMs:row.updatedAtMs??row.completedAtMs,
-        }))):save(target,options),review(sessions));
+      const saved=await saveSelection(store,rows.length?rows.map((row,i)=>({
+        options:sessions[i],title:row.title??row.firstMessage??row.id,updatedAtMs:row.updatedAtMs??row.completedAtMs,
+      })):options,review(sessions));
       const ref=saved.ref;
       if(output)archiveAttempt={path:resolve(output),saved:{name:ref,image:saved.image},shareReview:saved.shareReview};
       const bundle=output?await createBundle(store,saved.image,resolve(output),base,{force:!!values.force}):undefined;

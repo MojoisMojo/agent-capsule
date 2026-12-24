@@ -4,7 +4,7 @@ import {homedir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {join,resolve} from 'node:path';
 import {existsSync,readdirSync} from 'node:fs';
-import {fork, save, saveCollection, type LoadOptions, type SaveOptions} from './image.ts';
+import {fork,type LoadOptions} from './image.ts';
 import {assertSessionUnchanged, discoverSessions, recentSessions, resolveWorkspace, type DiscoveredSession} from './session-discovery.ts';
 import {Store,sync} from './store.ts';
 import {assertDistributionRef} from './distribution.ts';
@@ -23,6 +23,7 @@ import {imagesText,listStoredImages} from './cli-images.ts';
 import {chatCapture,chatHandoff,type ChatSource,type ChatMove,type CaptureSettings} from './chat-handoff.ts';
 import {hasStoredRef} from './load-source.ts';
 import {prepareLoad,type Activate} from './operations/load.ts';
+import {saveSelection,selectedSession} from './operations/save.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {deriveWithReview,saveWithReview} from './share-review.ts';
 import {defaultSaveRef,restoreDestination} from './cli-paths.ts';
@@ -66,6 +67,11 @@ interface Archive {output:string;base?:string;force?:boolean}
 async function archive(store:Store,image:string,options:Archive){
   const {output,base}=options;
   return createBundle(store,image,output,base,{force:options.force});
+}
+
+async function exportSaved(store:Store,saved:{ref:string;image:string},output:Archive){
+  try{await archive(store,saved.image,output);}
+  catch(error){throw new Error('Saved '+saved.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
 }
 
 function historyNotice(receipt:Receipt){
@@ -123,10 +129,7 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       const {snapshot,options}=await chatCapture(store,checkedSource(source),settings,bridge.verify);
       if(options.newRef)options.ref=defaultSaveRef(store,options.workspace);
       const saved=await saveWithReview(store,{...settings,ref:options.ref!},target=>snapshot(options,target));
-      if(output){
-        try{await archive(store,saved.image,output);}
-        catch(error){throw new Error('Saved '+options.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
-      }
+      if(output)await exportSaved(store,saved,output);
       return saved;
     }),
     saveMany:(root:string,workspace:string,request:{rows?:DiscoveredSession[];recent?:number;harness?:Harness;constrainWorkspace?:boolean},
@@ -155,20 +158,11 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
         for(const row of selected)assertSessionUnchanged(row);
       }else throw new Error('Choose sessions to save.');
       const ref=settings.ref??defaultSaveRef(store,selected[0].workspace);
-      const items:SaveOptions[]=selected.map(row=>({
-        ...settings,ref,harness:row.harness,session:row.session,record:row.record,workspace:row.workspace,
-        workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
-        verifySelection:()=>assertSessionUnchanged(row),
-      }));
-      const saved=await saveWithReview(store,{...settings,ref},target=>items.length>1
-        ? saveCollection(target,selected.map((row,i)=>({
-            options:items[i],title:sessionTitle(row),updatedAtMs:row.updatedAtMs??row.completedAtMs,
-          })))
-        : save(target,items[0]));
-      if(output){
-        try{await archive(store,saved.image,output);}
-        catch(error){throw new Error('Saved '+ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
-      }
+      const saved=await saveSelection(store,selected.map(row=>({
+        options:{...settings,ref,...selectedSession(row)},
+        title:sessionTitle(row),updatedAtMs:row.updatedAtMs??row.completedAtMs,
+      })));
+      if(output)await exportSaved(store,saved,output);
       return {...saved,ref,count:selected.length};
     }),
     rm:(root:string,name:string)=>new Store(root).removeRef(name),
@@ -185,10 +179,7 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       if(!settings.content)throw new Error('Missing save settings');
       const store=new Store(root);
       const saved=await deriveWithReview(store,selector,{...settings,content:settings.content});
-      if(output){
-        try{await archive(store,saved.image,output);}
-        catch(error){throw new Error('Saved '+saved.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
-      }
+      if(output)await exportSaved(store,saved,output);
       return saved;
     }),
     export:(root:string,image:string,output:Archive)=>{

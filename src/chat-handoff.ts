@@ -1,5 +1,6 @@
 import {join} from 'node:path';
 import {localHandoff,remoteHandoff} from './operations/handoff.ts';
+import {selectedSession} from './operations/save.ts';
 import {type CaptureRecords,save,saveCaptureRecords,type SaveOptions,type LoadOptions} from './image.ts';
 import {rowsFromFile} from './session-io.ts';
 import {assertSessionUnchanged,discoverSessions,pickDiscovered,resolveWorkspace,type DiscoveredSession} from './session-discovery.ts';
@@ -34,9 +35,7 @@ export async function chatCapture(store:Store,source:ChatSource,settings:Capture
   if(source.workspace && !worktreeRoots(workspace).has(row.workspace))
     throw new Error('Selected session does not belong to the requested project');
   assertSessionUnchanged(row);
-  const options:SaveOptions={...settings,harness:row.harness,session:row.session,record:row.record,workspace:row.workspace,
-    workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
-    verifySelection:()=>assertSessionUnchanged(row)};
+  const options:SaveOptions={...settings,...selectedSession(row)};
   return {options,snapshot:(capture:SaveOptions,target=store)=>save(target,capture)};
 }
 

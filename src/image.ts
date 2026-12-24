@@ -219,7 +219,7 @@ function nativeInput(store:Store,options:SaveOptions){
   return {prepare,verify,remember};
 }
 
-interface MemberInput {
+export interface MemberInput {
   options:SaveOptions;
   title:string;
   updatedAtMs:number;

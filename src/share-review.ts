@@ -10,7 +10,7 @@ export interface ShareReview {
   omittedTurns:number;
   warnings:string[];
 }
-type Review=(review:ShareReview|undefined,ref:string,previous:string|null)=>Promise<string>;
+export type Review=(review:ShareReview|undefined,ref:string,previous:string|null)=>Promise<string>;
 
 const labels:Record<string,string>={
   credential:'possible credentials', 'personal-path':'personal paths', 'host-path':'host addresses',
