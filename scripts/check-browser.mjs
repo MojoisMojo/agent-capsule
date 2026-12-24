@@ -155,9 +155,32 @@ try{
     await waitFor(batch,'!!document.querySelector("#choices input")');
     assert.equal(await batch.evaluate('document.querySelectorAll("#choices input").length'),3);
     assert.equal(await batch.evaluate('document.querySelector("#read").disabled'),true);
-    await batch.evaluate('document.getElementById("all").click();document.getElementById("read").click()');
+    // Only the disposable copy has real grants. Verify the lifecycle with synthetic permission responses.
+    await batch.evaluate(`
+      window.events = [];
+      window.preexisting = ${client==='gemini'};
+      window.grant = false;
+      for(const kind of ['contains','request','remove']) {
+        chrome.permissions[kind] = async ({origins}) => {
+          window.events.push([kind,...origins]);
+          return kind==='contains' ? window.preexisting : window.grant;
+        };
+      }
+      document.getElementById('all').click(); true`);
+    const site=new URL(base).origin+'/*';
+    if(client==='chatgpt'){
+      await batch.evaluate('document.getElementById("read").click()');
+      await waitFor(batch,'document.getElementById("status").textContent.includes("declined")');
+      assert.equal(await batch.evaluate('document.getElementById("result").hidden'),true);
+      assert.deepEqual(await batch.evaluate('window.events'),[['contains',site],['request',site]]);
+      await batch.evaluate('window.grant=true;window.events=[];true');
+    }
+    await batch.evaluate('document.getElementById("read").click()');
     await waitFor(batch,'!document.getElementById("result").hidden');
     assert.equal(await batch.evaluate('document.querySelectorAll("details").length'),2);
+    await waitFor(batch,'!document.getElementById("selection").disabled');
+    assert.deepEqual(await batch.evaluate('window.events'),client==='gemini' ? [['contains',site]] : [['contains',site],['request',site],['remove',site]]);
+    console.log(client, 'mock permissions passed');
     const result=await download(batch,'chats.capchat');
     assert.equal(result.data.chats.length,2);
     assert.equal(result.data.chats[1].messages[1].text,'second');
