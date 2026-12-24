@@ -12,6 +12,8 @@ import {collectHistory} from '../src/history/collect.ts';
 import {searchHistory} from '../src/history/search.ts';
 import {exportHistory,importHistory} from '../src/history/transfer.ts';
 import {readSummary} from '../src/harnesses/antigravity/index-db.ts';
+import {fixture as roamFixture} from './pi-roam-fixture.ts';
+import {t3Fixture} from './t3code-fixture.ts';
 
 let home:string;
 beforeEach(()=>{home=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'history-fixture-'));});
@@ -29,6 +31,16 @@ const pi=(id:string)=>[{type:'session',version:3,id,cwd:join(home,'removed')},
   {type:'message',id:'1',parentId:null,message:{role:'user',content:'question',timestamp:123}},
   {type:'message',id:'2',parentId:'1',message:{role:'assistant',content:answer,timestamp:456}}];
 const scan=()=>[...readHistory({HOME:home},home)];
+test('recall keeps its existing sources when other clients have indexed sessions',()=>{
+  file('.pi/agent/sessions/--demo--/p.jsonl',pi('p'));
+  const roam=roamFixture(),t3=t3Fixture();
+  try{
+    t3.add();
+    const results=[...readHistory({HOME:home,T3CODE_HOME:t3.home,CAPSULE_PI_ROAM_HOME:roam.pis},home)];
+    expect(results).toEqual([expect.objectContaining({harness:'pi',messages:expect.any(Array)})]);
+  }finally{t3.close();}
+});
+
 test('all profiles return only visible authored text with source time and no archive or tools',()=>{
   const header={type:'session_meta',payload:{id:'rollout'}};
   const event=(type:string,message:string)=>({timestamp:time,type:'event_msg',payload:{type,message}});

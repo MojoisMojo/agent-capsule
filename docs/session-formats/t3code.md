@@ -28,6 +28,8 @@ Each selected thread is read in a short read-only transaction, including committ
 
 ## 4. History boundaries
 
+Use `cap sessions t3code` to select a thread for handoff. Automatic `cap recall` collection skips the T3 database. A matching native Claude or Codex log can still appear under its original client.
+
 Deleted projects and threads, unfinished runs, active provider turns, pending requests, streaming messages and background work are excluded. Rolled-back runs, notifications and system rows are omitted. Inherited fork history requires a future reader and is skipped. A logical projection is bounded to 100,000 rows and 32 MiB of payload per thread.
 
 ## 5. Native bridge

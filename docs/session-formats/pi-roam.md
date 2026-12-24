@@ -58,6 +58,8 @@ The reader checks call and result pairing. Local read, write and edit paths can 
 
 Only a verified physical folder on the live This device machine is eligible for workspace capture. A machine's display name cannot establish locality. Remote or unavailable locations produce a history-only receipt with `-w none -s none`. Includes and workspace overrides cannot collect a local namesake.
 
+Use `cap sessions pi-roam` to select a conversation for handoff. Automatic `cap recall` collection skips Roam stores.
+
 The versioned text stream contains a header and user or assistant text blocks. Admission compares those blocks and the summary position with the receiver view. Use `--to pi`, `--to codex`, `--to claude` or `--to dsh`. Higher chat depths are unavailable.
 
 ### Setup and commands
