@@ -194,11 +194,11 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
       expect(rendered).not.toMatch(/^cap /m);
     }
     // Invoke the shell-quoted launcher copied verbatim from the installed recipe.
-    const call=codex.match(/^(.+) save -t my-work --harness codex --allow-active-caller-turn -o /m)![1];
-    for(const verb of ['move --harness codex','move SESSION_ID --dir','sessions -a --json','load "','inspect "','save --share --from IMAGE_ID']){
+    const call=codex.match(/^(.+) save --harness codex --allow-active-caller-turn -o .* --json$/m)![1];
+    for(const verb of ['move --harness codex','move SESSION_ID --dir','sessions -a --json','load "','inspect "','save --share -w none -s none --from IMAGE_ID']){
       expect(codex).toContain(call+' '+verb);
     }
-    expect(claude).toContain(call+' save -t my-work --harness claude');
+    expect(claude).toContain(call+' save --harness claude');
     expect(codex).toContain(call+' update --yes --expected VERSION && '+call+' doctor --json');
     for(const file of report.installed.filter((file:string)=>file.endsWith('.md')&&!file.endsWith('README.md'))){
       const target=readFileSync(file,'utf8').match(/\]\(([^)]+recall\/README\.md|recall\/README\.md)\)/)?.[1];
@@ -231,6 +231,61 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
     expect(existsSync(join(f.env.HOME,'.codex'))).toBe(false);
   }finally{f.close();}
 });
+
+test('installed conversation-only and text-sharing recipes strip Git changes and project rules',()=>{
+  const f=fixture();
+  try{
+    const env={...f.env,PATH:process.env.PATH,GIT_CONFIG_NOSYSTEM:'1'};
+    const project=join(f.root,'project'),receiver=join(f.root,'receiver');
+    const run=(cwd:string,command:string,...args:string[])=>{
+      const result=spawnSync(command,args,{cwd,env,encoding:'utf8'});
+      expect(result.status,result.stderr).toBe(0);
+      return result.stdout;
+    };
+    run(f.root,process.execPath,resolve(import.meta.dir,'../examples/quickstart/setup.ts'),f.root);
+    mkdirSync(join(env.HOME,'Desktop'),{recursive:true});
+    const git=(...args:string[])=>run(project,'git',...args);
+    git('init','-q','-b','fixture');
+    git('add','.');
+    git('-c','user.name=Fixture','-c','user.email=test@example.invalid','commit','-qm','base');
+    git('clone','-q','.',receiver);
+    const rules=join(receiver,'AGENTS.md'),original=readFileSync(rules,'utf8');
+    writeFileSync(join(project,'AGENTS.md'),'Local rule');
+    git('add','AGENTS.md');
+    writeFileSync(join(project,'mentor-private.txt'),'Local revision');
+    writeFileSync(join(project,'extra.txt'),'Untracked');
+    const cliJson=(...args:string[])=>JSON.parse(run(project,process.execPath,cli,...args,'--json'));
+    cliJson('setup','--skills');
+    cliJson('save','--session',join(f.root,'rollout.jsonl'),'--harness','codex','-o',join(env.HOME,'Desktop/team-agent.capsule'));
+    const lines=readFileSync(join(env.CODEX_HOME,'skills/cap/SKILL.md'),'utf8').split('\n');
+    const execute=(verb:string,values:Record<string,string>={})=>{
+      let line=lines.find(line=>line.includes('/bin/cap')&&line.includes(' '+verb+' ')&&line.endsWith(' --json'));
+      if(!line)throw new Error('Missing recipe for '+verb);
+      for(const [key,value] of Object.entries(values))line=line.replace(key,value);
+      return JSON.parse(run(receiver,'/bin/sh','-c',line));
+    };
+    const source=execute('inspect');
+    expect(source.workspaceMode).toBe('git');
+    expect(source.gitState).toBeDefined();
+    expect(source.resources).toBeDefined();
+    const imported=execute('import');
+    const copy=execute('save --from',{SOURCE_REF:imported.ref});
+    const checked=execute('inspect CHAT_REF',{CHAT_REF:copy.ref});
+    const shared=execute('save --share',{IMAGE_ID:imported.image,'1,3-4':'1'});
+    const text=cliJson('inspect',shared.archive);
+    expect(text.content.chat).toBe('text');
+    expect(text.turns).toBe(1);
+    for(const info of [checked,text]){
+      expect(info).toMatchObject({workspaceMode:'none',workspaceFiles:0,skills:[],content:{skills:'none'}});
+      expect(info.gitState).toBeUndefined();
+      expect(info.resources).toBeUndefined();
+    }
+    const loaded=execute('load CHAT_REF',{CHAT_REF:copy.ref});
+    expect(readFileSync(loaded.session,'utf8')).toContain('Review the evidence');
+    expect(run(receiver,'git','status','--porcelain')).toBe('');
+    expect(readFileSync(rules,'utf8')).toBe(original);
+  }finally{f.close();}
+},15000);
 
 test('setup preserves independent skills, edited installed skills and redirected destinations',()=>{
   const f=fixture();
