@@ -1,6 +1,6 @@
 {
   "name": "agent-capsule",
-  "version": "1.2.4",
+  "version": "1.3.0",
   "description": "Collect, search and package chat history across Codex, Claude Code, DeepSeek Harness, Pi and Antigravity, or move coding sessions between clients.",
   "type": "module",
   "bin": {
