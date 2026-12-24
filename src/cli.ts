@@ -63,7 +63,7 @@ import {stamp,assertStamp} from './session-io.ts';
 import {saveSettings,defaultWorkspaceMode} from './save-options.ts';
 import {inspectImage,diffImages} from './inspect.ts';
 import {auditShare,readDenyTerms} from './share-audit.ts';
-import {withBundle} from './bundle-view.ts';
+import {inspectArchive} from './operations/inspect.ts';
 import {preflightExternal} from './external-services.ts';
 import {workspaceGit} from './tree.ts';
 import {workspaceMissing} from './worktree-roots.ts';
@@ -350,11 +350,12 @@ try {
       ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }),render.planText));
     process.exit(0);
   }
-  if((command==='audit'||command==='inspect') && argument && /\.(?:capsule|agb)$/i.test(argument) && existsSync(argument)){
-    const result=await withBundle(argument,optional('store')?new Store(required('store')):undefined,(store,id)=>
-      command==='inspect'?inspectImage(store,id):auditShare(store,id,shareOptions));
-    await printOutput('passed' in result?report(result,render.auditText):report(result,render.inspectText));
-    process.exit('passed' in result && !result.passed?1:0);
+  if((command==='audit'||command==='inspect') && argument){
+    const result=await inspectArchive(command,argument,shareOptions,optional('store')?new Store(required('store')):undefined);
+    if(result){
+      await printOutput('passed' in result?report(result,render.auditText):report(result,render.inspectText));
+      process.exit('passed' in result && !result.passed?1:0);
+    }
   }
   if(command==='remote'){
     const [,,name,target]=positionals;

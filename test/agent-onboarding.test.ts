@@ -355,6 +355,17 @@ test('/cap save in an empty chat lists candidate sessions and asks which session
       expect(store.resolve('pi')).toBe(store.resolve('dsh'));
       const filename='~/picked session.capsule';
       expect(await run('export picked "../home/picked session.capsule"')).toContain(join(home,'picked session.capsule'));
+      const inspected=await run('inspect picked');
+      expect(JSON.parse(inspected).id).toBe(store.resolve('picked'));
+      const archive='"../home/picked session.capsule"';
+      expect(await run('inspect '+archive,'pi')).toBe(inspected);
+      writeFileSync(join(project,'terms.txt'),'Fix login redirect\n');
+      const audit=JSON.parse(await run('audit '+archive+' --deny-terms terms.txt'));
+      expect(audit.counts['deny-term']).toBeGreaterThan(0);
+      expect(JSON.parse(await run('diff picked pi'))).toMatchObject({from:store.resolve('picked'),to:store.resolve('pi')});
+      expect(JSON.parse(await run('store gc --dry-run','pi')).dryRun).toBe(true);
+      for(const invalid of ['inspect','audit picked pi','diff picked','store fsck'])
+        await expect(run(invalid)).rejects.toThrow('/cap store gc');
       expect(await run('load "'+filename+'" pi --isolated-state -d recovered')).toContain('Restored');
       expect(readFileSync(join(project,'recovered','workspace','AGENTS.md'),'utf8')).toBe('# Test project\n');
       expect(await run('save 1 --tag deadbeef --ref deadbeef')).toContain('Saved image deadbeef');

@@ -1,8 +1,7 @@
 // Plain data is the boundary between a desktop host and its filesystem worker.
 import {randomUUID} from 'node:crypto';
-import {homedir} from 'node:os';
 import {fileURLToPath} from 'node:url';
-import {join,resolve} from 'node:path';
+import {join} from 'node:path';
 import {existsSync,readdirSync} from 'node:fs';
 import {fork,type LoadOptions} from './image.ts';
 import {assertSessionUnchanged, discoverSessions, recentSessions, resolveWorkspace, type DiscoveredSession} from './session-discovery.ts';
@@ -34,7 +33,10 @@ import {integrationsCurrent,setupCapsule,setupText} from './host-setup.ts';
 import {companionSetupHint} from './onboarding-hint.ts';
 import {planWorkspace} from './plan.ts';
 import {nativeSSHTransfer} from './ssh.ts';
-import {runWorkflowCommand} from '../integrations/workflow.ts';
+import {inspectArchive} from './operations/inspect.ts';
+import {inspectImage,diffImages} from './inspect.ts';
+import {auditShare,readDenyTerms} from './share-audit.ts';
+import {collectStore} from './gc.ts';
 import type {Harness} from './types.ts';
 
 // Discovery binds a file stamp to the original row by identity. An opaque
@@ -193,8 +195,14 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     transfer:(root:string,direction:'push'|'pull',image:string,address:string,
       options:{ref?:string;expected?:string|null;installRemote?:boolean})=>
       transferImage(new Store(root),direction,image,address,options),
-    workflow:(root:string,command:string,args:string[],values:Parameters<typeof runWorkflowCommand>[3],cwd:string)=>
-      runWorkflowCommand(new Store(root),command,args,values,value=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value)),
+    inspect:async(root:string,command:'inspect'|'audit',selector:string,options:{file:string;useStore:boolean;denyTermsFile?:string})=>{
+      const store=new Store(root);
+      const audit={denyTerms:options.denyTermsFile?readDenyTerms(options.denyTermsFile):undefined};
+      const archive=await inspectArchive(command,options.file,audit,options.useStore?store:undefined);
+      return JSON.stringify(archive??(command==='inspect'?inspectImage(store,selector):auditShare(store,selector,audit)),null,2);
+    },
+    diff:(root:string,left:string,right:string)=>JSON.stringify(diffImages(new Store(root),left,right),null,2),
+    gc:(root:string,options:Parameters<typeof collectStore>[1])=>JSON.stringify(collectStore(new Store(root),options),null,2),
     fork:(root:string,image:string,ref?:string,exclusive=false)=>{
       const store=new Store(root);
       if(!exclusive)return fork(store,image,ref);

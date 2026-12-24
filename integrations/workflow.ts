@@ -1,11 +1,5 @@
 import {defaultAttachDestination,type ConflictAction} from '../src/attach.ts';
 import {contentFlags,saveSettings} from '../src/save-options.ts';
-import {withBundle} from '../src/bundle-view.ts';
-import {existsSync} from 'node:fs';
-import {inspectImage,diffImages} from '../src/inspect.ts';
-import {auditShare,readDenyTerms} from '../src/share-audit.ts';
-import {collectStore} from '../src/gc.ts';
-import type {Store} from '../src/store.ts';
 import {workspaceFilter} from '../src/workspace-mode.ts';
 
 export const workflowHelp=[
@@ -53,26 +47,4 @@ export function workflowSettings(command:string,values:Values,path:(text:string)
   const attach=values.attach?path(values.attach):undefined;
   const destination=attach?(values.into?path(values.into):defaultAttachDestination(attach)):undefined;
   return {save,attach,onConflict,destination};
-}
-
-type WorkflowValues=Values & {ref?:string;output?:string;out?:string;base?:string;store?:string};
-export async function runWorkflowCommand(store:Store,command:string,args:string[],values:WorkflowValues,path:(text:string)=>string) {
-  const count=(n:number)=>{if(args.length!==n)throw new Error(workflowHelp);};
-  let result:unknown;
-  switch(command){
-    case 'inspect':case 'audit':{
-      count(1);
-      const denyTerms=values['deny-terms']?readDenyTerms(path(values['deny-terms'])):undefined;
-      const inspect=(view:Store,image:string)=>command==='inspect'?inspectImage(view,image):auditShare(view,image,{denyTerms});
-      const file=path(args[0]);
-      result=/\.(?:capsule|agb)$/i.test(file)&&existsSync(file)
-        ? await withBundle(file,values.store?store:undefined,inspect) : inspect(store,args[0]);
-      break;
-    }
-    case 'diff':count(2);result=diffImages(store,args[0],args[1]);break;
-    case 'store':count(1);if(args[0]!=='gc')throw new Error(workflowHelp);
-      result=collectStore(store,{pruneIncoming:values['prune-incoming'],dryRun:values['dry-run']});break;
-    default:return undefined;
-  }
-  return JSON.stringify(result,null,2);
 }

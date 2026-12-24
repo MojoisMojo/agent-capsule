@@ -275,8 +275,17 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
         largeFileBytes:values['large-file-bytes']?Number(values['large-file-bytes']):undefined}]);
       return 'Capsule file preflight\n'+JSON.stringify(plan,null,2);
     }
-    case 'inspect':case 'diff':case 'audit':case 'store':
-      return (await hostRequest('workflow',[root,action,args,values,cwd]))!;
+    case 'inspect':case 'audit':
+      if(args.length!==1)throw new Error(workflowHelp);
+      return hostRequest('inspect',[root,action,args[0],{
+        file:path(args[0]),useStore:!!values.store,denyTermsFile:values['deny-terms']?path(values['deny-terms']):undefined,
+      }]);
+    case 'diff':
+      if(args.length!==2)throw new Error(workflowHelp);
+      return hostRequest('diff',[root,args[0],args[1]]);
+    case 'store':
+      if(args.length!==1||args[0]!=='gc')throw new Error(workflowHelp);
+      return hostRequest('gc',[root,{pruneIncoming:values['prune-incoming'],dryRun:values['dry-run']}]);
     case 'import':{
       count(values.input?0:1,values.input?1:2);
       const input=values.input??args[0];
