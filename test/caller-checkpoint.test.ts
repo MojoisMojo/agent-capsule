@@ -132,6 +132,9 @@ for(const source of registeredHarnesses.filter(id=>getHarnessAdapter(id).caller)
       loading.push(response({type:'function_call',name:'exec_command',call_id:'read-skill',
         arguments:JSON.stringify({cmd:'cat '+join(home,'.codex/skills/capsule/SKILL.md')})}),
         response({type:'function_call_output',call_id:'read-skill',output:'Skill documentation'}),
+        response({type:'function_call',name:'functions.request_user_input_async',call_id:'choose',
+          arguments:JSON.stringify({questions:[{title:'Keep both copies?'}]})}),
+        response({type:'function_call_output',call_id:'choose',output:'{}'}),
         response({type:'custom_tool_call',name:'exec',call_id:'capture',
           input:'text(await tools.exec_command('+JSON.stringify({cmd})+'))'}));
     }else{
@@ -352,4 +355,12 @@ test('read-only CLI probes do not authorize output paths, subprocesses or writes
   expect(callerEffects('claude','AskUserQuestion',{questions:[]},ctx)).toEqual(['read']);
   expect(callerEffects('codex','request_user_input',{questions:[]},ctx)).toEqual(['read']);
   expect(callerEffects('codex','functions.request_user_input',{questions:[]},ctx)).toEqual(['read']);
+  const ask='request_user_input_async';
+  for(const name of [ask,'functions.'+ask]){
+    expect(callerEffects('codex',name,{questions:[]},ctx)).toEqual(['read']);
+    expect(callerEffects('claude',name,{questions:[]},ctx)).toEqual(['unknown']);
+    expect(callerEffects('codex',name,null,ctx)).toEqual(['unknown']);
+  }
+  for(const name of ['mcp__node_repl.'+ask,'mcp__other__'+ask,ask+'_write'])
+    expect(callerEffects('codex',name,{questions:[]},ctx)).toEqual(['unknown']);
 });

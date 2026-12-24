@@ -177,7 +177,8 @@ const writeTools=new Set(['apply_patch','write','write_file','edit','edit_file',
 export function callerEffects(host:'codex'|'claude',tool:unknown,input:unknown,ctx:CallerCommandContext):CallerEffect[]{
   const name=typeof tool==='string'?tool.replace(/^(?:functions|mcp__node_repl)\./,'').toLowerCase():'';
   if(writeTools.has(name))return ['write'];
-  if(readTools.has(name) && input && typeof input==='object')return ['read'];
+  const codexPrompt=host==='codex' && (tool==='request_user_input_async'||tool==='functions.request_user_input_async');
+  if((readTools.has(name)||codexPrompt) && input && typeof input==='object')return ['read'];
   const args=(input && typeof input==='object'?input:{}) as Args;
   if(host==='claude' && name==='skill' && ['cap','capsule'].includes(String(args.skill)))return ['read'];
   if(name==='bash'||name==='shell_command')return shellEffects(args.command,ctx,args.workdir??args.cwd);
