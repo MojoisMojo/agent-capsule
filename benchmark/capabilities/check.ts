@@ -817,7 +817,7 @@ ${sources(['baseline', 'preflight'])}
 在Pi或DSH会话中运行\`/cap plan\`，或使用CLI查看完整文件决策。
 
 \`\`\`sh
-bun run cap plan --workspace /path/to/project --large-file-bytes 67108864
+bun run cap plan --dir /path/to/project --large-file-bytes 67108864
 \`\`\`
 
 Git根工作区按tracked和非ignored untracked文件选择。子目录与非Git工作区使用内置排除规则。node_modules、__pycache__、凭据文件等按现有规则处理，.git由单独的Git状态捕获处理。默认64 MiB阈值用于复核列表，大文件继续保留其原文件选择结果。当前保存/恢复逐块处理，工作区policy显式记录keep/rebuild/reference/omit。增加--estimate-cas可扫描预计新增CAS对象，显式rebuild --sandbox校验缓存重建。
