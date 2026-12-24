@@ -131,7 +131,7 @@ test('Codex live exec_command preserves explicit shell and accepts native empty 
 test('Codex distillation uses submitted user turns, physically prunes native history, and creates an isolated UUID',async()=>{
   const {save,load}=await import('../src/image.ts');
   const {Store}=await import('../src/store.ts');
-  const {distill}=await import('../src/distill.ts');
+  const {legacyTemplate}=await import('../scripts/legacy-template.ts');
   const {auditShare}=await import('../src/share-audit.ts');
   const root=dir(),workspace=join(root,'workspace'),file=join(root,'input.jsonl');
   mkdirSync(workspace);writeFileSync(join(workspace,'draft.txt'),'private-fixture');
@@ -145,8 +145,8 @@ test('Codex distillation uses submitted user turns, physically prunes native his
   writeFileSync(file,rows.map(row=>JSON.stringify(row)+'\n').join(''));
   const store=new Store(join(root,'store'));
   const original=save(store,{harness:'codex',session:file,runtime:'',workspace}).image;
-  const template=distill(store,original,{turns:'1',workspaceMode:'none'});
-  expect(()=>distill(store,original,{turns:'2',workspaceMode:'none'})).toThrow('CODEX_TEACHING_MEDIA');
+  const template=legacyTemplate(store,original,{turns:'1',workspaceMode:'none'});
+  expect(()=>legacyTemplate(store,original,{turns:'2',workspaceMode:'none'})).toThrow('CODEX_TEACHING_MEDIA');
   expect(template.sourceTurns).toBe(2);expect(template.selectedTurns).toEqual([1]);
   expect(auditShare(store,template.image,{denyTerms:['private-fixture']}).passed).toBe(true);
   const recovery=load(store,template.image,join(root,'recovered'),'codex');

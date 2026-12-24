@@ -36,8 +36,8 @@ def cap(*args):
     return json.loads(subprocess.check_output(command, cwd=sender, env=env))
 
 bundle = root/'example.capsule'
-cap('pack','--harness','pi','--workspace',sender,'--session',session,'-o',bundle)
-attached = cap('open',bundle,'--to','antigravity','--attach',receiver,'--into',root/'receipt')
+cap('save','-w','full','--harness','pi','--workspace',sender,'--session',session,'-o',bundle)
+attached = cap('load',bundle,'--to','antigravity','--attach',receiver,'--into',root/'receipt')
 requests = []
 class Endpoint(BaseHTTPRequestHandler):
     def log_message(self, *_):

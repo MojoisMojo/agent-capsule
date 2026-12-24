@@ -11,7 +11,6 @@ import type {auditShare} from './share-audit.ts';
 import type {collectStore} from './gc.ts';
 import type {Store} from './store.ts';
 import type {fork} from './image.ts';
-import type {distill} from './distill.ts';
 import type {transferImage} from './image-transfer.ts';
 
 const short=(digest:string)=>digest.slice(0,12);
@@ -199,15 +198,9 @@ export function transferText(report:Awaited<ReturnType<typeof transferImage>>,vi
     ],view),...(push?[]:loadHint(ref,store,view))].join('\n');
 }
 
-type Derived=ReturnType<typeof fork>|(ReturnType<typeof distill>&{archive?:string});
-export function derivedText(report:Derived,view:Display,ref?:string,store?:string,mode?:string){
-  const t=theme(view.color),forked='parent' in report;
-  const rows:Pair[]=[['Source',short(forked?report.parent:report.source)]];
-  if(!forked){
-    rows.push(['Turns',`${report.selectedTurns.length} of ${report.sourceTurns} · ${mode??'skeleton'}`]);
-    if(report.archive)rows.push(['Archive',displayText(report.archive)]);
-  }
+export function derivedText(report:ReturnType<typeof fork>,view:Display,ref?:string,store?:string){
+  const t=theme(view.color);
   const label=ref?displayText(ref)+' · '+short(report.image):short(report.image);
-  return [t.status('✓ '+(forked?'Forked ':'Distilled ')+label),...details(rows,view),
+  return [t.status('✓ Forked '+label),...details([['Source',short(report.parent)]],view),
     ...loadHint(ref??report.image,store,view)].join('\n');
 }

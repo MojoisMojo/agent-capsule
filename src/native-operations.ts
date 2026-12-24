@@ -1,6 +1,7 @@
 // Plain data is the boundary between a desktop host and its filesystem worker.
 import {randomUUID} from 'node:crypto';
 import {homedir} from 'node:os';
+import {fileURLToPath} from 'node:url';
 import {join,resolve} from 'node:path';
 import {existsSync,readdirSync} from 'node:fs';
 import {fork, load, save, saveCollection, type LoadOptions, type SaveOptions} from './image.ts';
@@ -9,7 +10,11 @@ import {Store,sync} from './store.ts';
 import {assertDistributionRef} from './distribution.ts';
 import {createBundle,unbundle} from './bundle.ts';
 import {transferImage} from './image-transfer.ts';
-import {grab,exportChat} from './chat-pull.ts';
+import {collectHistory,historyText,type Receipt} from './history/collect.ts';
+import {searchHistory,searchText} from './history/search.ts';
+import {sshSources} from './history/ssh.ts';
+import {transferHistory,transferText} from './history/transfer.ts';
+import {grab} from './chat-pull.ts';
 import {isMainSession, querySessions, sessionsText, sessionTitle} from './cli-sessions.ts';
 import {listRemotes, updateRemote} from './remotes.ts';
 import {worktreeRoots} from './worktree-roots.ts';
@@ -17,7 +22,7 @@ import {imagesText,listStoredImages} from './cli-images.ts';
 import {chatCapture,chatHandoff,type ChatSource,type ChatMove,type CaptureSettings} from './chat-handoff.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {withStoreActivity} from './store-activity.ts';
-import {readDenyTerms} from './share-audit.ts';
+import {deriveWithReview,saveWithReview} from './share-review.ts';
 import {defaultSaveRef,restoreDestination} from './cli-paths.ts';
 export type {CaptureDescriptor} from './chat-handoff.ts';
 import {checkUpdate,setupUpdateNotice,updateText} from './update-notifier.ts';
@@ -56,15 +61,33 @@ export type Activate= (recovery:ReturnType<typeof load>)=>Promise<boolean>;
 function checkedSource(source:ChatSource):ChatSource {
   return 'descriptor' in source?source:{...source,selected:checkedRow(source.selected)};
 }
-interface Archive {output:string;base?:string;public?:boolean;denyTerms?:string;force?:boolean}
+interface Archive {output:string;base?:string;force?:boolean}
 async function archive(store:Store,image:string,options:Archive){
-  const {output,base,denyTerms}=options;
-  return createBundle(store,image,output,base,{public:options.public,force:options.force,denyTerms:denyTerms?readDenyTerms(denyTerms):undefined});
+  const {output,base}=options;
+  return createBundle(store,image,output,base,{force:options.force});
+}
+
+function historyNotice(receipt:Receipt){
+  const {directory,machine,status,complete,partial}=receipt;
+  const issues=receipt.sources.filter(s=>s.status!=='complete').length;
+  const cli=fileURLToPath(new URL('../lib/cli.js',import.meta.url));
+  const lookup={cli,args:['history','--json'],help:['history','--help'],read:['history','--session','<id>','--json']};
+  return JSON.stringify({directory,machine,status,complete,partial,
+    sourcesWithGaps:issues,lookup});
 }
 
 export function operations(bridge:{verify():void; activate:Activate;registerDsh:NonNullable<HostGrabOptions['registerDsh']>}) {
   return {
     recent,
+    historyFile:async(args:string[],values:Record<string,unknown>,cwd:string)=>{
+      const receipt=await transferHistory(args,values,cwd);
+      return {text:transferText(receipt,'/cap'),notice:receipt.action==='export' && receipt.history?historyNotice(receipt.history):undefined};
+    },
+    history:(args:string[],values:Record<string,unknown>)=>searchText(searchHistory(args,values),'/cap'),
+    recall:async(cwd:string,local:boolean,host?:string)=>{
+      const receipt=await collectHistory(local?[]:sshSources(host),undefined,undefined,cwd);
+      return {text:historyText(receipt,'/cap'),notice:historyNotice(receipt)};
+    },
     sessions:async(options:Parameters<typeof querySessions>[0])=>{
       const {shown,candidates,total,truncated,scanLimited}=await querySessions(options);
       const text=sessionsText(shown,{all:options.targets.length!==1,candidates,total,truncated,scanLimited});
@@ -92,12 +115,12 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       const store=new Store(root);
       const {snapshot,options}=await chatCapture(store,checkedSource(source),settings,bridge.verify);
       if(options.newRef)options.ref=defaultSaveRef(store,options.workspace);
-      const saved=snapshot(options);
+      const saved=await saveWithReview(store,{...settings,ref:options.ref!},target=>snapshot(options,target));
       if(output){
         try{await archive(store,saved.image,output);}
         catch(error){throw new Error('Saved '+options.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
       }
-      return {...saved,ref:options.ref};
+      return saved;
     }),
     saveMany:(root:string,workspace:string,request:{rows?:DiscoveredSession[];recent?:number;harness?:Harness;constrainWorkspace?:boolean},
       settings:CaptureSettings,output?:Archive)=>withStoreActivity(root,async()=>{
@@ -126,15 +149,15 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       }else throw new Error('Choose sessions to save.');
       const ref=settings.ref??defaultSaveRef(store,selected[0].workspace);
       const items:SaveOptions[]=selected.map(row=>({
-        ...settings,ref,harness:row.harness,session:row.session,workspace:row.workspace,
+        ...settings,ref,harness:row.harness,session:row.session,record:row.record,workspace:row.workspace,
         workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
         verifySelection:()=>assertSessionUnchanged(row),
       }));
-      const saved=items.length>1
-        ? saveCollection(store,selected.map((row,i)=>({
+      const saved=await saveWithReview(store,{...settings,ref},target=>items.length>1
+        ? saveCollection(target,selected.map((row,i)=>({
             options:items[i],title:sessionTitle(row),updatedAtMs:row.updatedAtMs??row.completedAtMs,
           })))
-        : save(store,items[0]);
+        : save(target,items[0]));
       if(output){
         try{await archive(store,saved.image,output);}
         catch(error){throw new Error('Saved '+ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
@@ -151,11 +174,15 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       action==='ls'?listRemotes():updateRemote(name!,action==='add'?target:undefined),
     move:(root:string,source:ChatSource|string,settings:CaptureSettings,job:ChatMove)=>
       chatHandoff(new Store(root),typeof source==='string'?source:checkedSource(source),settings,job,bridge.verify,bridge.registerDsh),
-    share:(root:string,source:ChatSource,settings:CaptureSettings,cwd:string,name?:string)=>withStoreActivity(root,async()=>{
+    saveFrom:(root:string,selector:string,settings:CaptureSettings,output?:Archive)=>withStoreActivity(root,async()=>{
+      if(!settings.content)throw new Error('Missing save settings');
       const store=new Store(root);
-      const {snapshot,options}=await chatCapture(store,checkedSource(source),{...settings,workspaceMode:'skeleton'},bridge.verify);
-      const saved=snapshot(options);
-      return {text:await exportChat(store,saved.image,cwd,name),skipped:saved.report.skippedExternalSymlinks};
+      const saved=await deriveWithReview(store,selector,{...settings,content:settings.content});
+      if(output){
+        try{await archive(store,saved.image,output);}
+        catch(error){throw new Error('Saved '+saved.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
+      }
+      return saved;
     }),
     export:(root:string,image:string,output:Archive)=>{
       const store=new Store(root);
@@ -166,10 +193,10 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     import:(root:string,input:string,ref?:string,expected?:string|null,force=false)=>
       unbundle(new Store(root),input,{ref,expected,autoRef:true,force}),
     transfer:(root:string,direction:'push'|'pull',image:string,address:string,
-      options:{ref?:string;expected?:string|null;public?:boolean;denyTerms?:string})=>
-      transferImage(new Store(root),direction,image,address,{...options,denyTerms:options.denyTerms?readDenyTerms(options.denyTerms):undefined}),
-    workflow:(root:string,command:string,args:string[],values:Parameters<typeof runWorkflowCommand>[3],save:Parameters<typeof runWorkflowCommand>[4],cwd:string)=>
-      runWorkflowCommand(new Store(root),command,args,values,save,value=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value)),
+      options:{ref?:string;expected?:string|null})=>
+      transferImage(new Store(root),direction,image,address,options),
+    workflow:(root:string,command:string,args:string[],values:Parameters<typeof runWorkflowCommand>[3],cwd:string)=>
+      runWorkflowCommand(new Store(root),command,args,values,value=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value)),
     fork:(root:string,image:string,ref?:string,exclusive=false)=>{
       const store=new Store(root);
       if(!exclusive)return fork(store,image,ref);

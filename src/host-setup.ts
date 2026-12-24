@@ -15,7 +15,8 @@ export {dshDesktopRunning} from './harnesses/dsh/profile-lock.ts';
 
 type Integration=(typeof hostIntegrations)[Harness];
 type SetupOptions=Partial<Record<Integration['option'],boolean>> & {developmentCheckout?:boolean;dshProfile?:DshProfile};
-const launcher=()=>join(capsuleHome(),'bin','cap');
+import {skillLauncher} from './history/windows.ts';
+const launcher=()=>join(capsuleHome(),'bin',skillLauncher());
 const skillFilePath=(file:SkillFile)=>join(file.root,...file.parts);
 
 // Upgrades must not discover new clients, register plugins, or trust arbitrary
@@ -36,14 +37,15 @@ export function setupCapsule(options:SetupOptions={}){
   const defaults=!options.dshProfile && registeredHarnesses.every(id=>!options[hostIntegrations[id].option]);
   const dshHome=hostLocation('dsh').state;
   const detectedDsh=detectDshProfiles(dshHome);
-  const desktop=options.dshDesktop||options.dshProfile==='desktop'||defaults&&detectedDsh.desktop;
-  const web=options.dshProfile==='web'||defaults&&detectedDsh.web;
+  const plugins=process.platform!=='win32';
+  const desktop=plugins&&(options.dshDesktop||options.dshProfile==='desktop'||defaults&&detectedDsh.desktop);
+  const web=plugins&&(options.dshProfile==='web'||defaults&&detectedDsh.web);
   const configurations=registeredHarnesses.map(id=>{
     const integration:HostIntegration=hostIntegrations[id];
     const {detected,state}=hostLocation(id);
-    const selected=options[hostIntegrations[id].option] ||
+    const selected=(plugins||integration.kind==='skill') && (options[hostIntegrations[id].option] ||
       options.skills && integration.kind==='skill' && detected ||
-      defaults && (integration.defaultMode==='always' || detected);
+      defaults && (integration.defaultMode==='always' || detected));
     const files=selected && integration.kind==='skill' ? integration.files({userHome,state,launcher:command}):[];
     return {id,integration,state,selected,files};
   });

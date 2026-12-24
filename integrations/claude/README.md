@@ -1,5 +1,7 @@
 # Capsule for Claude Code
 
+For chat history on Windows, Linux or macOS, follow [the installation guide](../../INSTALL.md) to set up the command launcher and Skill. Ask “Package my local chats so I can review them”, then ask about past decisions. The private .hcapsule is unencrypted. You can query local history without importing or restoring chats. On native Windows use the generated PowerShell Skill.
+
 Install Agent Capsule natively inside Claude Code from this repository marketplace:
 
 ```text

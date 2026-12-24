@@ -10,6 +10,7 @@ import {claudeProjectDirectory,rewriteClaudeArchive} from '../src/claude-transcr
 import {Store,canonical} from '../src/store.ts';
 import {load,save} from '../src/image.ts';
 import {discoverSessions} from '../src/session-discovery.ts';
+import {readHistory} from '../src/history/read.ts';
 import {rowsFromFile} from '../src/session-io.ts';
 import type {Json,RecordValue} from '../src/types.ts';
 
@@ -74,7 +75,7 @@ test('Claude checkpoint restores its rewritten archive, refuses broken history, 
     expect(JSON.stringify(verified)).toContain('opaque-test-only');
     for(const mutator of [
       (items:RecordValue[])=>{items.at(-1)!.parentUuid=randomUUID();},
-      (items:RecordValue[])=>{items.push({...items[1],parentUuid:items.at(-1)!.uuid,uuid:randomUUID()});},
+      (items:RecordValue[])=>{items.push({...items[1],parentUuid:randomUUID(),uuid:randomUUID()});},
       (items:RecordValue[])=>{items[4].requestDigest='0'.repeat(64);},
     ]) {
       const broken=structuredClone(rows);mutator(broken);put(broken);
@@ -227,7 +228,7 @@ test('a manual compact boundary must link to both the old history and the new su
 });
 
 test('a Claude teaching capsule drops provider context, signed reasoning and private siblings',async()=>{
-  const {distill}=await import('../src/distill.ts');
+  const {legacyTemplate}=await import('../scripts/legacy-template.ts');
   const {auditShare}=await import('../src/share-audit.ts');
   const dir=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'claude-share-'));
   try{
@@ -239,7 +240,7 @@ test('a Claude teaching capsule drops provider context, signed reasoning and pri
     writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
     const store=new Store(join(dir,'store'));
     const source=save(store,{workspace:cwd,session,harness:'claude'});
-    const template=distill(store,source.image,{workspaceMode:'none',turns:'1'});
+    const template=legacyTemplate(store,source.image,{workspaceMode:'none',turns:'1'});
     expect(template.selectedTurns).toEqual([1]);
     const restored=load(store,template.image,join(dir,'target'),'claude');
     const text=readFileSync(restored.session,'utf8');
@@ -370,9 +371,10 @@ test('Claude request archives preserve text-only system wire context without adm
     const shape=rows.find(row=>row.type==='api-request-shape')!.shape as RecordValue;
     const user=rows.find(row=>row.type==='api-request-blob')!.message;
     const system={role:'system',content:[{type:'text',text:'Synthetic provider system context.'}]};
-    rows.splice(3,0,{type:'api-request-blob',sessionId:uid,message:system,hash:hash(system)});
-    request.tail=[hash(system),hash(user)];
-    request.requestDigest=hash({...request.params as RecordValue,...shape,messages:[system,user]});
+    const effort={role:'system',content:[],output_config:{effort:'medium'}};
+    rows.splice(3,0,...[effort,system].map(message=>({type:'api-request-blob',sessionId:uid,message,hash:hash(message)})));
+    request.tail=[hash(effort),hash(system),hash(user)];
+    request.requestDigest=hash({...request.params as RecordValue,...shape,messages:[effort,system,user]});
     writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
     const saved=save(store,{harness:'claude',workspace,session});
     const messages=store.image(saved.image).view.messages.map(id=>store.json<RecordValue>(id));
@@ -381,14 +383,21 @@ test('Claude request archives preserve text-only system wire context without adm
     expect(messages.filter(row=>row.role==='user')).toHaveLength(1);
     const restored=load(store,saved.image,join(root,'receiver'),'pi');
     expect(readFileSync(restored.session,'utf8')).toContain('Synthetic provider system context.');
-    for(const unsafe of [
+    const invalidMessages:RecordValue[]=[
       {role:'developer',content:'Unobserved role'},
       {...system,history:[]},
+      {...system,output_config:effort.output_config},
+      {...effort,history:[]},
+      {...effort,output_config:{effort:'medium',history:[]}},
+      {...effort,output_config:{effort:['medium']}},
+      {...effort,output_config:{effort:'unknown'}},
+      {...effort,content:[{type:'tool_use',id:'call',name:'Read',input:{}}]},
       {role:'system',content:[{type:'thinking',thinking:'hidden'}]},
       {role:'system',content:[{type:'tool_use',id:'call',name:'Read',input:{}}]},
       {role:'system',content:[{type:'tool_result',tool_use_id:'call',content:'result'}]},
       {role:'system',content:[{type:'text',text:'context',replacement_history:[]}]},
-    ]){
+    ];
+    for(const unsafe of invalidMessages){
       const output:RecordValue[]=[];
       expect(()=>projectClaudeMessage(unsafe,new Map(),row=>output.push(row))).toThrow();
       expect(output).toEqual([]);
@@ -405,13 +414,16 @@ test('Claude follows verified continuation copies, preserves independent forks a
     const write=(id:string,items:RecordValue[])=>writeFileSync(join(bucket,id+'.jsonl'),
       items.map(row=>JSON.stringify({...row,sessionId:id})+'\n').join(''));
     const list=()=>discoverSessions(workspace,{harness:'claude',env:{CLAUDE_CONFIG_DIR:cfg},includeSkipped:true});
+    const recall=()=>[...readHistory({HOME:root,CLAUDE_CONFIG_DIR:cfg},workspace)];
     const link=(id:string)=>({type:'continued-in',continuedInSessionId:id,timestamp:rows[1].timestamp});
     write(uid,[...rows,link(next)]);
     expect((await list())[0].skipped).toContain('missing Claude continuation');
+    expect(recall()).toMatchObject([{gaps:['incomplete-log']}]);
     write(next,checkpoint(workspace));
     expect((await list()).find(s=>s.id===uid)?.skipped).toContain('different history');
     write(next,rows);write(fork,rows);
     expect((await list()).map(s=>s.id).sort()).toEqual([next,fork].sort());
+    expect(recall()).toMatchObject([{gaps:[]},{gaps:[]}]);
     write(next,[...rows,link(uid)]);
     expect((await list()).filter(s=>s.skipped?.includes('cyclic')).length).toBe(2);
     write(uid,[...rows,link(next),rows[1]]);
@@ -554,3 +566,56 @@ test.skipIf(!process.env.CAPSULE_CODEX_BIN)('Codex lists the Claude name in a fr
     expect(JSON.parse(probe.stdout)).toEqual({indexed:true,name});
   }finally{rmSync(root,{recursive:true,force:true});}
 },60000);
+
+test('Claude saves a linked completed request before a queued, unanswered or streaming follow-up',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'claude-previous-'));
+  try{
+    const cwd=join(root,'work'),cfg=join(root,'config'),dir=join(cfg,'projects',claudeProjectDirectory(cwd));
+    mkdirSync(cwd);mkdirSync(dir,{recursive:true});
+    const session=join(dir,uid+'.jsonl'),store=new Store(join(root,'store')),rows=checkpoint(cwd);
+    const pending={...rows[1],uuid:randomUUID(),parentUuid:rows.at(-1)!.uuid,message:{role:'user',content:'Next question'}};
+    const partial={...rows.at(-1)!,uuid:randomUUID(),parentUuid:pending.uuid,
+      message:{role:'assistant',id:'stream',content:[{type:'text',text:'Partial reply'}],stop_reason:null}};
+    const options={workspace:cwd,harness:'claude' as const,session,workspaceMode:'none' as const};
+    for(const tail of [[{type:'queue-operation',operation:'enqueue',sessionId:uid,content:'Next question'}],[pending],[pending,partial]]){
+      writeFileSync(session,[...rows,...tail].map(r=>JSON.stringify(r)+'\n').join(''));
+      const [found]=await discoverSessions(cwd,{harness:'claude',env:{CLAUDE_CONFIG_DIR:cfg}});
+      expect(found).toMatchObject({previousTurn:true,completedAtMs:Date.parse(String(rows.at(-1)!.timestamp))});
+      expect(found.lastMessage).toBe(found.firstMessage);
+      const saved=save(store,options),restore=load(store,saved.image,join(root,randomUUID()),'codex');
+      expect([...rowsFromFile(join(restore.directory,'source-native.jsonl'))]).toEqual(rows);
+      expect(readFileSync(restore.session,'utf8')).not.toMatch(/Next question|Partial reply/);
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('Claude saves submitted text before a first partial answer or an interrupted follow-up in a removed project',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'claude-interrupt-'));
+  try{
+    const workspace=join(root,'deleted'),cfg=join(root,'cfg'),dir=join(cfg,'projects',claudeProjectDirectory(workspace));
+    mkdirSync(dir,{recursive:true});
+    const session=join(dir,uid+'.jsonl'),store=new Store(join(root,'store')),rows=checkpoint(workspace);
+    const submit='Retain this exact question.';
+    for(const prior of [[],rows]){
+      const pending={...rows[1],uuid:randomUUID(),parentUuid:prior.at(-1)?.uuid??null,
+        message:{role:'user',content:[{type:'text',text:submit},{type:'text',text:'Second line.'}]}};
+      const partial={...rows.at(-1)!,uuid:randomUUID(),parentUuid:pending.uuid,
+        message:{role:'assistant',id:'stream',content:[{type:'text',text:'Discard partial'}],stop_reason:null}};
+      const stop={...pending,uuid:randomUUID(),parentUuid:partial.uuid,
+        message:{role:'user',content:[{type:'text',text:'[Request interrupted by user]'}]}};
+      const input=[...prior,pending,partial,...(prior.length?[stop]:[])];
+      writeFileSync(session,input.map(row=>JSON.stringify(row)+'\n').join(''));
+      const [found]=await discoverSessions(workspace,{harness:'claude',env:{CLAUDE_CONFIG_DIR:cfg}});
+      expect(found).toMatchObject({unanswered:true,workspaceMissing:true,lastMessage:submit+' Second line.'});
+      const saved=save(store,{session,workspace,harness:'claude'});
+      const restored=load(store,saved.image,join(root,randomUUID()),'codex');
+      const archive=[...rowsFromFile(join(restored.directory,'source-native.jsonl'))];
+      expect(archive.slice(0,-1)).toEqual(prior);
+      expect(archive.at(-1)?.message.content).toBe(submit+'\nSecond line.');
+      const view=store.image(saved.image).view.messages.map(id=>store.json<any>(id));
+      expect(view.at(-1).role).toBe('user');
+      expect(view.at(-1).content[0].text).toBe(submit+'\nSecond line.');
+      expect(readFileSync(restored.session,'utf8')).not.toMatch(/Discard partial|Request interrupted/);
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
+});

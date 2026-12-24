@@ -7,7 +7,7 @@ import {writeAntigravityFixture} from '../../antigravity-fixture.ts';
 
 export const business='Preserve the uncertainty column.';
 export const confirmed='The uncertainty column is preserved.';
-const args=['eject','--to','dsh','--harness','antigravity','--allow-active-caller-turn','--json'];
+const args=['move','--to','dsh','--harness','antigravity','--allow-active-caller-turn','--json'];
 const task='Move this chat to DSH with Capsule.';
 export type CallerCase='safe'|'write'|'wrong-id'|'unbound'|'unowned-artifact';
 
@@ -23,7 +23,7 @@ export function antigravityCallerFixture(root:string,workspace:string,scenario:C
   const rows=[user(business),reply(confirmed),user(task),
     call('view_file',{AbsolutePath:join(home,'.gemini/config/skills/cap/SKILL.md')}),result('VIEW_FILE','Capsule skill'),
     shell('cap sessions'),result('RUN_COMMAND','One test session.'),
-    shell('cap pack --fixture-typo'),result('RUN_COMMAND','Unknown fixture option','ERROR'),
+    shell('cap save --fixture-typo'),result('RUN_COMMAND','Unknown fixture option','ERROR'),
     ...(scenario==='write'?[call('write_to_file',{TargetFile:join(workspace,'paper.txt'),CodeContent:'new data',Overwrite:true}),result('CODE_ACTION','Wrote paper.txt')]:[]),
     shell(activeCommand),
   ].map((step,step_index)=>({created_at:new Date(1700000000000+step_index*1000).toISOString(),step_index,status:'DONE',...step}));

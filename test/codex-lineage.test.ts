@@ -5,6 +5,11 @@ import {appendFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writ
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {codexId,codexRecord} from '../src/codex-rollout.ts';
+import {readHistory,type Session} from '../src/history/read.ts';
+import {collectHistory} from '../src/history/collect.ts';
+import {searchHistory} from '../src/history/search.ts';
+import {saveFromImage} from '../src/save-content.ts';
+import {saveSettings} from '../src/save-options.ts';
 import {save,load} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {discoverSessions,assertSessionUnchanged,freezeSessionSelection,assertSessionProofUnchanged} from '../src/session-discovery.ts';
@@ -14,7 +19,7 @@ import {cliRecentSelection,rememberCliRecent} from '../src/cli-recent.ts';
 import {desktopRestore} from '../src/desktop-restore.ts';
 import {getReceiver} from '../src/harnesses/registry.ts';
 import {auditShare} from '../src/share-audit.ts';
-import {distill} from '../src/distill.ts';
+import {legacyTemplate} from '../scripts/legacy-template.ts';
 import {createHash} from 'node:crypto';
 import {jsonLines,rowsFromFile,fileBuffers} from '../src/session-io.ts';
 import type {RecordValue,TreeNode} from '../src/types.ts';
@@ -57,6 +62,42 @@ function fixture(){
   return {root,home,codex,project,parent,session,store,owner,physical,child,base,prefix,childRows,capture,discover};
 }
 
+test('recall keeps the frozen prefix and live tail of the same owner, without importing summaries or archived parents',()=>{
+  const f=fixture();
+  const scan=()=>[...readHistory({HOME:f.home},f.project)] as Session[];
+  const visible=()=>scan().map(s=>s.messages.map(m=>m.text));
+  expect(visible()).toContainEqual(['Ancestor before the fork','Current suffix']);
+  rmSync(f.session);
+  const successor=join(dirname(f.session),'rollout-2000-01-01T00-00-01-'+f.owner+'.jsonl');
+  writeFileSync(successor,wire(f.childRows).replace(f.child,f.owner));
+  expect(visible()).toEqual([['Ancestor before the fork','Current suffix']]);
+  const archived=join(f.codex,'archived_sessions');
+  mkdirSync(archived);
+  writeFileSync(join(archived,f.parent.split('/').at(-1)!),readFileSync(f.parent));
+  rmSync(f.parent);
+  expect(visible()).toEqual([['Current suffix']]);
+  expect(scan()[0].gaps).toEqual(['missing-parent']);
+});
+
+test('repeated recall invalidates a verified inherited copy when the frozen parent changes or disappears',async()=>{
+  const f=fixture();
+  process.env.CODEX_HOME=f.codex;
+  const home=join(f.root,'local-history');
+  const collect=()=>collectHistory([],home);
+  const child=()=>searchHistory(['Current suffix'],{},home).items[0].id;
+  const read=(session:string)=>searchHistory([],{session},home).items.map(item=>item.text);
+  await collect();
+  const original=child();
+  await collect();
+  expect(read(original)).toEqual(['Ancestor before the fork','Current suffix']);
+  writeFileSync(f.parent,readFileSync(f.parent,'utf8').replace('Ancestor','ancestor'));
+  await collect();
+  expect(read(original)).toEqual(['ancestor before the fork','Current suffix']);
+  rmSync(f.parent);
+  expect((await collect()).partial).toBe(1);
+  expect(read(original)).toEqual(['Current suffix']);
+});
+
 test('checkpoint-backed inherited Codex sessions retain a frozen native closure across distribution and isolated restore',async()=>{
   const f=fixture();
   const selected=(await f.discover()).find(item=>item.id===f.child);
@@ -88,6 +129,21 @@ test('checkpoint-backed inherited Codex sessions retain a frozen native closure 
   expect(readFileSync(f.session,'utf8')).toBe(before);
 });
 
+test('full save recomputes Codex ancestry pointers when remapping a frozen project',()=>{
+  const f=fixture(),source=f.capture();
+  const derived=saveFromImage(f.store,source.image,saveSettings({paths:'remap',workspace:'none'}));
+  const graph=validateDistributionGraph(f.store,derived.image);
+  const data=[...graph].map(id=>f.store.get(id).toString()).join('\n');
+  expect(data).not.toContain(f.project);
+  expect(data).toContain('Ancestor before the fork');
+  const restored=load(f.store,derived.image,join(f.root,'remapped'),'codex');
+  expect(readFileSync(restored.session,'utf8')).toContain('Current suffix');
+  const share=saveFromImage(f.store,source.image,saveSettings({share:true}));
+  const portable=[...validateDistributionGraph(f.store,share.image)].map(id=>f.store.get(id).toString()).join('\n');
+  expect(portable).not.toContain('Ancestor before the fork');
+  expect(portable).toContain('Current suffix');
+});
+
 test('a change between discovery and listing only blocks that session number',async()=>{
   const f=fixture();
   process.env.CODEX_HOME=f.codex;
@@ -101,6 +157,29 @@ test('a change between discovery and listing only blocks that session number',as
   await expect(cliRecentSelection(1,f.project)).rejects.toThrow('skipped');
   expect((await cliRecentSelection(2,f.project)).id).toBe(f.owner);
   expect(()=>assertSessionUnchanged(child)).toThrow('Session changed');
+});
+
+test('an open fork can append during listing, but cannot replace listed bytes or its frozen parent',async()=>{
+  const f=fixture();
+  process.env.CODEX_HOME=f.codex;
+  appendFileSync(f.session,wire([row(8,'event_msg',{type:'task_started'})]));
+  const discover=async()=>(await f.discover()).find(item=>item.id===f.child)!;
+  const child=await discover();
+  expect(child.previousTurn).toBe(true);
+  appendFileSync(f.session,wire([row(9,'event_msg',{type:'token_count'})]));
+  rememberCliRecent([child],f.project);
+  expect(child.skipped).toBeUndefined();
+  expect((await cliRecentSelection(1,f.project)).id).toBe(f.child);
+  expect(()=>assertSessionUnchanged(child)).toThrow('Session changed');
+  const original=readFileSync(f.session,'utf8');
+  writeFileSync(f.session,original.replace('Current suffix','Changed suffix')+wire([row(10,'event_msg',{type:'token_count'})]));
+  rememberCliRecent([child],f.project);
+  expect(child.skipped).toBe('changed during scan');
+  const fresh=await discover();
+  appendFileSync(f.parent,wire([row(6,'event_msg',{type:'token_count'})]));
+  appendFileSync(f.session,wire([row(11,'event_msg',{type:'token_count'})]));
+  rememberCliRecent([fresh],f.project);
+  expect(fresh.skipped).toBe('changed during scan');
 });
 
 test('a changed or missing parent blocks the listed child without exposing a path',async()=>{
@@ -172,7 +251,7 @@ test('recursive frozen archive closure keeps physical identities and recomputes 
   expect(f.store.json<any>(f.store.image(again.image).view.header).agentGoCodexLineage.segments.length).toBe(3);
 });
 
-test('local replacement checkpoints cannot authorize aborted or unanswered inherited leaves',async()=>{
+test('local replacement checkpoints cannot authorize unfinished inherited turns',async()=>{
   for(const kind of ['aborted','user-leaf','tool-leaf']){
     const f=fixture();
     if(kind==='aborted')f.childRows[f.childRows.length-1]=row(7,'event_msg',{type:'turn_aborted'});
@@ -180,6 +259,12 @@ test('local replacement checkpoints cannot authorize aborted or unanswered inher
     if(kind==='tool-leaf')f.childRows.push(row(8,'response_item',{type:'function_call',call_id:'late',name:'exec_command',arguments:'{"cmd":"pwd"}'}),
       row(9,'response_item',{type:'function_call_output',call_id:'late',output:'Completed tool without a turn completion'}));
     writeFileSync(f.session,wire(f.childRows));
+    if(kind==='user-leaf'){
+      const saved=f.capture();
+      expect(saved.notes.join(' ')).toContain('last completed turn');
+      expect(validateDistributionGraph(f.store,saved.image).size).toBeGreaterThan(0);
+      continue;
+    }
     expect(f.capture).toThrow(kind==='aborted'?'aborted':'completed checkpoint');
     expect((await f.discover()).find(item=>item.id===f.child)?.skipped).toBeDefined();
   }
@@ -211,7 +296,7 @@ test('distributed lineage requires verified native and artifact edges and matchi
 test('private inherited context remains auditable and cannot silently become a selected public teaching session',async()=>{
   const f=fixture(),saved=f.capture();
   expect(auditShare(f.store,saved.image).counts['inherited-private-history']).toBe(1);
-  expect(()=>distill(f.store,saved.image)).toThrow('detached teaching session');
+  expect(()=>legacyTemplate(f.store,saved.image)).toThrow('detached teaching session');
   await expect(createBundle(f.store,saved.image,join(f.root,'public.capsule'),undefined,{public:true})).rejects.toThrow('Public sharing blocked');
   expect(existsSync(join(f.root,'public.capsule'))).toBe(false);
 });

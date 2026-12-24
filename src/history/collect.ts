@@ -1,0 +1,278 @@
+import {chmodSync,lstatSync,mkdirSync,renameSync,unlinkSync,writeFileSync} from 'node:fs';
+import {createHash,randomUUID} from 'node:crypto';
+import {hostname} from 'node:os';
+import {join} from 'node:path';
+import {capsuleHome} from '../cli-paths.ts';
+import {displayText} from '../cli-ui.ts';
+import {harnessCatalog,isHarness} from '../harnesses/catalog.ts';
+import {readObservation} from '../observation-file.ts';
+import {DatabaseSync} from '../sqlite.ts';
+import {fileBuffers} from '../session-io.ts';
+import {digest,gaps,projectLabel,type Gap} from './messages.ts';
+import {beginIndex,epoch,sessionPath} from './index.ts';
+import {readHistory,type SourceResult,type Session,type Problem,type Reuse} from './read.ts';
+
+const sourceFailures=['unreachable','unknown-host-key','authentication','runtime-missing','timeout','interrupted',
+  'invalid-stream','ssh-unavailable','ssh-config','reader-unavailable'] as const;
+type Failure=typeof sourceFailures[number];
+export class SourceError extends Error {
+  readonly name='HistorySourceError';
+  constructor(readonly reason:Failure){super(reason);}
+}
+export interface Source {
+  name:string;
+  read:()=>Iterable<SourceResult>|AsyncIterable<SourceResult>;
+}
+// A combined export streams each local record to the archive and the index
+// under the same history lock. It never re-reads a changing native log.
+type LocalWriter={name:'local';write:(accept:(row:SourceResult)=>void)=>Promise<void>};
+type Status='complete'|'partial'|'failed';
+interface SourceReport {
+  first?:string;
+  last?:string;
+  source:string;
+  clients:Partial<Record<Session['harness'],{sessions:number;messages:number;skipped:number;partial:number;searchable:boolean}>>;
+  status:Status;
+  complete:number;
+  partial:number;
+  issues:Partial<Record<Failure|Problem['reason']|Gap,number>>;
+  lastComplete?:string;
+}
+export interface Entry extends Omit<Session,'messages'> {
+  source:string;
+  path:string;
+  count:number;
+  sha256:string;
+}
+export interface Receipt {
+  directory:string;
+  machine:string;
+  status:Status;
+  complete:number;
+  partial:number;
+  sources:SourceReport[];
+}
+
+function directory(parent:string,name:string){
+  const path=join(parent,name);
+  if(!lstatSync(path,{throwIfNoEntry:false}))mkdirSync(path,{mode:0o700});
+  const state=lstatSync(path);
+  if(!state.isDirectory() || process.getuid && process.getuid()!==state.uid)throw new Error('Unsafe history directory');
+  if(process.platform!=='win32' && state.mode&0o077)chmodSync(path,0o700);
+  return path;
+}
+
+function atomic(path:string,body:string){
+  const temp=path+'.'+randomUUID()+'.tmp';
+  try{
+    writeFileSync(temp,body,{flag:'wx',mode:0o600});
+    renameSync(temp,path);
+  }finally{if(lstatSync(temp,{throwIfNoEntry:false}))unlinkSync(temp);}
+}
+
+export function exportDirectory(home:string){
+  mkdirSync(home,{recursive:true,mode:0o700});
+  return directory(home,'exports');
+}
+
+export function prepareSession(root:string,source:string,session:Session){
+  const {messages,...meta}=session;
+  // Source names and native IDs never become path components.
+  const relative=sessionPath(source,session.harness,session.profile,session.id);
+  const [_,machine,,filename]=relative.split('/');
+  const folder=directory(directory(root,machine),session.harness);
+  const path=join(folder,filename);
+  const body=messages.map(m=>JSON.stringify(m)+'\n').join('');
+  const sha256=createHash('sha256').update(body).digest('hex');
+  const entry:Entry={...meta,source,path:relative,count:messages.length,sha256};
+  return {entry,path,body};
+}
+
+function saveSession(root:string,source:string,session:Session):Entry{
+  const {entry,path,body}=prepareSession(root,source,session);
+  const state=lstatSync(path,{throwIfNoEntry:false});
+  let unchanged=false;
+  if(state?.isFile() && state.size===Buffer.byteLength(body) && (process.platform==='win32' || !(state.mode&0o077))){
+    const hash=createHash('sha256');
+    for(const block of fileBuffers(path))hash.update(block);
+    unchanged=hash.digest('hex')===entry.sha256;
+  }
+  if(!unchanged)atomic(path,body);
+  return entry;
+}
+
+// Never open a path supplied by a prior receipt. Reconstruct it from
+// locally enumerated identity and require matching input and output hashes.
+function previousRollouts(root:string):Reuse{
+  const versions=new Map<string,Entry>();
+  try{
+    const raw=readObservation(join(root,'manifest.json'),32*1024*1024);
+    const manifest=raw && JSON.parse(raw.toString('utf8'));
+    if(manifest?.version===1)for(const item of manifest.sessions){
+      if(item?.source==='local' && item.harness==='codex' && typeof item.localVersion==='string')
+        versions.set(item.localVersion,item);
+    }
+  }catch{/* Optional cache. */}
+  return (profile,localVersion)=>{
+    const item=versions.get(localVersion);
+    if(!item || item.profile!==profile || !/^[a-f0-9]{64}$/.test(item.id))return;
+    try{
+      const folder=directory(directory(join(root,'sessions'),digest('local')),'codex');
+      const bytes=readObservation(join(folder,digest(profile,item.id)+'.jsonl'),64*1024*1024);
+      if(!bytes || createHash('sha256').update(bytes).digest('hex')!==item.sha256)return;
+      const messages=bytes.toString('utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
+      if(!messages.length || messages.some(m=>typeof m?.text!=='string' || !['user','assistant'].includes(m.role)))return;
+      if(item.localOwner && !/^[a-f0-9]{64}$/.test(item.localOwner))return;
+      if(item.localParents && (!Array.isArray(item.localParents) || item.localParents.length>32 ||
+         item.localParents.some(p=>!/^[a-f0-9]{64}$/.test(p?.key) || !/^[a-f0-9]{64}$/.test(p?.version))))return;
+      return {harness:'codex',id:item.localOwner??item.id,profile,localVersion,messages,gaps:[],project:projectLabel(item.project),
+        ...(item.localParents?{localParents:item.localParents}:{}),
+        ...(item.subagent?{subagent:true}:{})};
+    }catch{return;}
+  };
+}
+
+// A previous receipt is only a time hint for a failed source.
+function priorSuccess(path:string,reports:SourceReport[]){
+  const missing=new Map(reports.filter(s=>s.status!=='complete').map(s=>[s.source,s]));
+  if(!missing.size)return;
+  try{
+    const bytes=readObservation(path,32*1024*1024);
+    if(!bytes)return;
+    const manifest=JSON.parse(bytes.toString('utf8'));
+    if(manifest.version!==1 || !Array.isArray(manifest.sources))return;
+    for(const source of manifest.sources){
+      const report=missing.get(source?.source);
+      if(!report)continue;
+      const time=source.status==='complete'?manifest.finished:source.lastComplete;
+      if(typeof time==='string' && time.length===24 && Number.isFinite(Date.parse(time)) &&
+         new Date(time).toISOString()===time)report.lastComplete=time;
+    }
+  }catch{/* A missing or damaged previous manifest cannot block a new run. */}
+}
+
+export async function withHistory<T>(home:string,work:(root:string,folder:string,started:string,index:ReturnType<typeof beginIndex>)=>Promise<T>){
+  mkdirSync(home,{mode:0o700,recursive:true});
+  const root=directory(home,'history');
+  // A zero-content SQLite lock releases automatically on process death.
+  // The marker also protects custom history locations in workspace snapshots.
+  const marker=join(root,'.capsule-history');
+  if(!lstatSync(marker,{throwIfNoEntry:false}))writeFileSync(marker,'',{flag:'wx',mode:0o600});
+  const state=lstatSync(marker);
+  if(!state.isFile() || state.nlink!==1)throw new Error('Unsafe history lock');
+  const lock=new DatabaseSync(marker);
+  let index:ReturnType<typeof beginIndex>|undefined;
+  try{
+    try{lock.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE');}
+    catch{throw new Error('Could not lock history. Check for another running collection.');}
+    const folder=directory(root,'sessions');
+    index=beginIndex(root,new Date().toISOString());
+    return await work(root,folder,index.run,index);
+  }finally{try{index?.close();}finally{lock.close();}}
+}
+
+export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),local?:Source|LocalWriter,workspace=process.cwd()):Promise<Receipt>{
+  return withHistory(home,async(root,folder,started,current)=>{
+    const sessions:Entry[]=[],failures:(Problem&{source:string})[]=[];
+    const sources:SourceReport[]=[];
+    const run=async (source:Source|LocalWriter)=>{
+      const report:SourceReport={source:source.name,status:'complete',complete:0,partial:0,issues:{},clients:{}};
+      sources.push(report);
+      try{
+        const accept=(result:SourceResult)=>{
+          const client=report.clients[result.harness]??={sessions:0,messages:0,skipped:0,partial:0,searchable:false};
+          if('reason' in result){
+            client.skipped++;
+            failures.push({...result,source:source.name});
+            report.issues[result.reason]=(report.issues[result.reason]??0)+1;
+          }else{
+            const entry=saveSession(folder,source.name,result);
+            // Match the default history query. Internal jobs and sidechains
+            // must not extend the date range shown for a user's chats.
+            for(const message of result.messages){
+              if(result.subagent || message.sidechain)continue;
+              client.searchable=true;
+              const ms=epoch(message.time);
+              if(ms===null)continue;
+              const date=new Date(ms).toISOString();
+              if(!report.first || date<report.first)report.first=date;
+              if(!report.last || date>report.last)report.last=date;
+            }
+            client.sessions++;
+            client.messages+=entry.count;
+            current.add(entry,result.messages);
+            sessions.push(entry);
+            for(const gap of result.gaps)report.issues[gap]=(report.issues[gap]??0)+1;
+            if(result.gaps.length){report.partial++;client.partial++;}
+            else report.complete++;
+          }
+        };
+        if('write' in source)await source.write(accept);
+        else for await(const result of source.read())accept(result);
+      }catch(error){
+        // The standalone CLI bundler can emit separate class identities
+        // for the SSH and local modules. Only accept our typed source errors.
+        if(!(error instanceof Error) || error.name!=='HistorySourceError' ||
+           !sourceFailures.includes((error as SourceError).reason))throw error;
+        report.issues[(error as SourceError).reason]=1;
+      }
+      if(Object.keys(report.issues).length || report.partial)
+        report.status=report.complete+report.partial?'partial':'failed';
+    };
+    await run(local??{name:'local',read:()=>readHistory(process.env,workspace,previousRollouts(root))});
+    // Bound open connections. A slow machine does not stall other readers.
+    let next=0;
+    const results=await Promise.allSettled(Array.from({length:Math.min(remotes.length,3)},async()=>{
+      while(next<remotes.length)await run(remotes[next++]);
+    }));
+    for(const result of results)if(result.status==='rejected')throw result.reason;
+    const complete=sources.reduce((sum,s)=>sum+s.complete,0),partial=sessions.length-complete;
+    const status=sources.every(s=>s.status==='complete')?'complete':sessions.length?'partial':'failed';
+    const manifest=join(root,'manifest.json');
+    priorSuccess(manifest,sources);
+    // A damaged tail is a partial conversation, not an incomplete directory
+    // walk. An enumerated source can retire obsolete paths in this case too.
+    current.finish(sources.filter(s=>!Object.keys(s.issues).some(reason=>
+      reason!=='no-visible-text' && !gaps.includes(reason as Gap))).map(s=>s.source));
+    atomic(manifest,JSON.stringify({version:1,started,finished:new Date().toISOString(),
+      status,complete,partial,sources,sessions,failures},null,2)+'\n');
+    return {directory:root,machine:hostname(),status,complete,partial,sources};
+  });
+}
+
+export function canBrowse(source:SourceReport){
+  return Object.values(source.clients).some(client=>client.searchable);
+}
+
+export function sourceCoverage(row:SourceReport){
+  const ready:string[]=[],gaps:string[]=[];
+  for(const [id,client] of Object.entries(row.clients)){
+    const name=isHarness(id)?harnessCatalog[id].displayName:id;
+    if(client.searchable)ready.push(name);
+    if(client.partial || client.skipped)gaps.push(name);
+  }
+  const first=row.first?.slice(0,10),last=row.last?.slice(0,10);
+  const dates=first && last?(first===last?first:first+' to '+last):'';
+  const result=ready.join(', ') || (row.status==='failed'?'Unavailable':
+    row.complete+row.partial?'Internal activity only':'No readable chats');
+  const issues=sourceFailures.filter(reason=>row.issues[reason]).map(reason=>reason.replaceAll('-',' '));
+  return [result,dates,gaps.length?'Partial or skipped chats in '+gaps.join(', '):'',...issues,
+    row.lastComplete?'Last complete scan '+row.lastComplete.slice(0,10):''].filter(Boolean).join(' · ');
+}
+
+export function webImportHint(command:string){
+  return [
+    'Optional · Add web chats separately on the device where you want to search.',
+    '  ChatGPT → Settings → Data Controls → Export Data (conversations.json)',
+    '  Google Takeout → My Activity → Gemini Apps → JSON (MyActivity.json, prompts only)',
+    'Extract the web exports and run '+command+' recall import "<path to JSON>" for each.',
+  ].join('\n');
+}
+
+export function historyText(receipt:Receipt,command='cap'){
+  return ['History on '+displayText(receipt.machine)+' · '+displayText(receipt.directory),
+    ...receipt.sources.map(row=>(row.source==='local'?'This computer':row.source.replace(/^ssh:/,''))+' · '+sourceCoverage(row)),
+    ...(receipt.sources.some(canBrowse)?['Ask about earlier chats now or browse with '+command+' history.']:[]),
+    ...(receipt.status==='failed'?[]:[webImportHint(command)]),
+  ].join('\n');
+}

@@ -1,4 +1,5 @@
-import {deltaInventory,skillsOnly,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
+import type {SaveContent} from './save-options.ts';
+import {projectSelection,deltaInventory,skillsOnly,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
 import { planTree, snapshotTree, workspaceGit } from './tree.ts';
 import { Store, canonical } from './store.ts';
 import { createHash } from 'node:crypto';
@@ -12,6 +13,7 @@ function treeSummary(tree: ReturnType<typeof planTree>) {
 }
 
 export interface PlanOptions {
+  content?:SaveContent;
   strictSymlinks?:boolean;
   includeEphemeral?:boolean;
   workspace: string;
@@ -31,15 +33,15 @@ export function planWorkspace(options: PlanOptions) {
   if (!Number.isSafeInteger(largeFileBytes) || largeFileBytes < 1) throw new Error('largeFileBytes must be a positive safe integer');
   const mode=options.workspaceMode??'full';
   const inventory=mode==='git'?deltaInventory(options.workspace,options.includeEphemeral):undefined;
-  const filter=workspaceFilter(mode,options.include,options.exclude,inventory);
+  const filter=workspaceFilter(mode,options.include,options.exclude,inventory,!!options.content);
   const include=mode!=='full'||options.exclude?.length?filter:undefined;
-  const resourceFilter=mode==='full'?undefined:skillsOnly;
-  const workspace=planTree(options.workspace,largeFileBytes,'workspace',options,include,mode==='none',inventory);
-  const resources=options.resources?planTree(options.resources,largeFileBytes,'resources',options,resourceFilter):undefined;
+  const resourceFilter=mode==='full'||mode==='all'?undefined:options.content?projectSelection(options.exclude):skillsOnly;
+  const workspace=planTree(options.workspace,largeFileBytes,'workspace',options,include,mode==='none'&&!options.include?.length,inventory);
+  const resources=options.resources&&options.content?.skills!=='none'?planTree(options.resources,largeFileBytes,'resources',options,resourceFilter):undefined;
   // A history-only snapshot can carry project skills as resources. Keep
   // them separate from the empty workspace and respect Git exclusions.
-  const projectFilter=(path:string)=>path!=='skills' && skillsOnly(path);
-  let canReadSkills=mode==='none';
+  const projectFilter=options.content?projectSelection(options.exclude):(path:string)=>path!=='skills' && skillsOnly(path);
+  let canReadSkills=options.content?options.content.skills!=='none':mode==='none';
   if(canReadSkills)try{workspaceGit(options.workspace);}catch{canReadSkills=false;}
   const projectSkills=canReadSkills?planTree(options.workspace,largeFileBytes,'workspace',options,projectFilter):undefined;
   let cas: {method:string;bytes:number|null;objects?:number;scope:string}={method:'metadata-only',bytes:null,scope:'Run --estimate-cas for a sanitized CDC scan against --store; workspace/resource objects only'};
@@ -60,9 +62,9 @@ export function planWorkspace(options: PlanOptions) {
     store.putJson=value=>store.put(Buffer.from(canonical(value)));
     statCache = withSourceStatCache(store,options.statCache === false || !options.store ? 'off' : 'estimate', cache => {
       const report={count:0,excluded:[],includeEphemeral:options.includeEphemeral,strictSymlinks:options.strictSymlinks};
-      if(mode!=='none')snapshotTree(store,options.workspace,report,'workspace',include,cache,undefined,inventory);
+      if(mode!=='none'||options.include?.length)snapshotTree(store,options.workspace,report,'workspace',include,cache,undefined,inventory);
       if(projectSkills?.files.length)snapshotTree(store,options.workspace,report,'workspace',projectFilter,cache);
-      if(options.resources)snapshotTree(store,options.resources,report,'resources',resourceFilter,cache);
+      if(options.resources&&resources)snapshotTree(store,options.resources,report,'resources',resourceFilter,cache);
       redactions=report.count;
       return cache.stats;
     });

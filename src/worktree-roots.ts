@@ -1,10 +1,31 @@
 import {spawnSync} from 'node:child_process';
-import {existsSync,realpathSync} from 'node:fs';
+import {existsSync,lstatSync,realpathSync,statSync} from 'node:fs';
 import {isAbsolute,join,resolve} from 'node:path';
 
 export function canonicalDirectory(path:unknown):string|undefined {
   if(typeof path!=='string'||!isAbsolute(path))return;
   try{return realpathSync(path);}catch{return;}
+}
+
+// An old absolute cwd is still a session lookup key after deletion. Never
+// turn an inaccessible directory, dangling link or file into a missing project.
+export function sessionDirectory(path:unknown):string|undefined {
+  if(typeof path!=='string'||!isAbsolute(path))return;
+  try{
+    const real=realpathSync(path);
+    if(statSync(real).isDirectory())return real;
+  }catch(error){
+    if((error as NodeJS.ErrnoException).code==='ENOENT' && workspaceMissing(path))return resolve(path);
+  }
+}
+
+export function sameSessionDirectory(path:string,workspace:string){
+  const native=sessionDirectory(path);
+  return !!native && native===sessionDirectory(workspace);
+}
+
+export function workspaceMissing(path:string){
+  return !lstatSync(path,{throwIfNoEntry:false});
 }
 
 // NUL-delimited porcelain preserves whitespace and quoted characters in checkout names.

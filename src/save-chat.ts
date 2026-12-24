@@ -1,4 +1,5 @@
-import {requireReceiver} from './harnesses/catalog.ts';
+import {missingWorkspaceNote,previousTurnNote,questionsOnlyNote,unansweredNote} from './save-boundary.ts';
+import type {SaveContent} from './save-options.ts';
 import {codexLineageDescriptor} from './codex-lineage.ts';
 import {desktopMessages} from './desktop-text.ts';
 import {projectClaudeMessage} from './claude-checkpoint.ts';
@@ -14,23 +15,23 @@ import {join} from 'node:path';
 import {DatabaseSync} from './sqlite.ts';
 import {convertSessionRows} from './convert-stream.ts';
 import {relocate} from './paths.ts';
-import {jsonLines,verifiedObjectBuffers} from './session-io.ts';
-import {withStoreActivity} from './store-activity.ts';
+import {jsonLines,storeSessionRows,verifiedObjectBuffers} from './session-io.ts';
 import {Store} from './store.ts';
-import {filterTree,skillResources,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
 import type {Image,RecordValue} from './types.ts';
 
-export interface DistillOptions {
-  ref?:string;
-  workspaceMode?:WorkspaceMode;
-  include?:string[];
+export interface ProjectionOptions {
+  protectText?:(text:string)=>string;
+  content?:SaveContent;
+  share?:boolean;
   leaf?:string;
   turns?:string;
   maxToolOutputBytes?:number;
 }
 
-const workspace='/agent-go/workspace';
-const resourceRoot='/agent-go/resources';
+type Conversation=Pick<Image,'harness'|'native'|'view'|'leafId'>;
+
+export const portableWorkspace='/agent-go/workspace';
+export const resourceRoot='/agent-go/resources';
 const uuid=(s:string)=>[s.slice(0,8),s.slice(8,12),'4'+s.slice(13,16),'8'+s.slice(17,20),s.slice(20,32)].join('-');
 
 function turnSelection(expression?:string) {
@@ -46,7 +47,7 @@ function turnSelection(expression?:string) {
 
 /** The source Pi branch is walked on disk. Summary prose and non-conversation entries
  * are excluded because their contents can describe a branch or turn outside the selection. */
-function* piBranch(store:Store,image:Image,db:DatabaseSync,requestedLeaf?:string):Generator<RecordValue> {
+function* piBranch(store:Store,image:Conversation,db:DatabaseSync,requestedLeaf?:string):Generator<RecordValue> {
   db.exec('CREATE TABLE entries(seq INTEGER PRIMARY KEY,id TEXT NOT NULL UNIQUE,parent TEXT,body TEXT NOT NULL); CREATE TABLE selected(seq INTEGER PRIMARY KEY); CREATE TABLE edits(id TEXT PRIMARY KEY,body TEXT);');
   const insert=db.prepare('INSERT INTO entries VALUES(?,?,?,?)');
   const chunks=function*(){for(const id of image.native)yield* verifiedObjectBuffers(store.objectPath(id),id);};
@@ -119,7 +120,7 @@ function* claudeTeaching(rows:Iterable<RecordValue>,db:DatabaseSync,selectedLeaf
 }
 
 /** Read authored messages on the selected branch without materializing another capsule. */
-export function* authoredMessages(store:Store,image:Image,db:DatabaseSync,leaf?:string):Generator<RecordValue>{
+export function* authoredMessages(store:Store,image:Conversation,db:DatabaseSync,leaf?:string):Generator<RecordValue>{
   const bytes=function*(){for(const segment of image.native)yield* verifiedObjectBuffers(store.objectPath(segment),segment);};
   switch(image.harness){
     case 'codex': yield* groupCodexCalls(codexTeachingMessages(jsonLines(bytes()))); return;
@@ -141,37 +142,104 @@ function fields(source:RecordValue,names:string[]):RecordValue {
   return Object.fromEntries(names.filter(name=>source[name]!==undefined).map(name=>[name,source[name]]));
 }
 
-function saveTemplate(store:Store,selector:string,options:DistillOptions,db:DatabaseSync) {
-  const source=store.resolve(selector),image=store.image(source);
-  if(codexLineageDescriptor(store.json(image.view.header)))throw new Error('CODEX_LINEAGE distill requires a detached teaching session; inherited private archives are not selected teaching turns');
-  const expected=options.ref?store.readRef(options.ref):undefined;
-  const mode=options.workspaceMode??'skeleton',included=workspaceFilter(mode,options.include);
-  const limit=options.maxToolOutputBytes??16384, ranges=turnSelection(options.turns);
+type TextSelection=Pick<ProjectionOptions,'share'|'content'|'leaf'>;
+
+export function automaticTextShare(options:TextSelection){
+  return options.share && options.content?.chat==='text' && options.content.turns===undefined;
+}
+
+// Buffer the current exchange on disk. A user can add several instructions
+// before the first reply. Tool-only or aborted exchanges must not contribute
+// messages, file references or global skills to an automatic text export.
+function answeredText(rows:Iterable<RecordValue>,db:DatabaseSync){
+  db.exec('CREATE TABLE exchange(seq INTEGER PRIMARY KEY,turn INTEGER,body TEXT)');
+  const add=db.prepare('INSERT INTO exchange(turn,body) VALUES(?,?)');
+  const clear=db.prepare('DELETE FROM exchange');
+  const read=db.prepare('SELECT turn,body FROM exchange ORDER BY seq');
+  let total=0;
+  function* messages(){
+    let started=false,reply=false,answered=false;
+    function* flush(){
+      if(answered)for(const item of read.iterate())
+        yield {turn:Number(item.turn),row:JSON.parse(String(item.body)) as RecordValue};
+      clear.run();
+      started=reply=answered=false;
+    }
+    for(const row of desktopMessages(rows)){
+      if(row.role==='system')continue;
+      if(row.role==='user'){
+        if(reply)yield* flush();
+        total++;
+        if(!reduceMessage(row,'text'))continue;
+        started=true;
+      }else if(!started)continue;
+      else if(row.role==='abortedCodexTurn'){
+        answered=false;
+        yield* flush();
+        continue;
+      }else{
+        reply=true;
+        const calls=Array.isArray(row.content)&&(row.content as RecordValue[]).some(block=>block?.type==='toolCall');
+        answered=row.role==='assistant'&&!calls&&!!reduceMessage(row,'text');
+      }
+      add.run(total,JSON.stringify(row));
+    }
+    yield* flush();
+  }
+  return {messages:messages(),get total(){return total;}};
+}
+
+function* numbered(rows:Iterable<RecordValue>){
+  let turn=0;
+  for(const row of desktopMessages(rows)){
+    if(row.role==='user')turn++;
+    yield {turn,row};
+  }
+}
+
+export function selectedChat(store:Store,source:string,image:Image,options:ProjectionOptions,db:DatabaseSync) {
+  const depth=options.content?.chat;
+  const workspace=depth?image.cwd:portableWorkspace;
+  if(!depth&&codexLineageDescriptor(store.json(image.view.header)))throw new Error('CODEX_LINEAGE projection requires a detached teaching session; inherited private archives are not selected teaching turns');
+  const limit=depth?Number.MAX_SAFE_INTEGER:options.maxToolOutputBytes??16384, ranges=turnSelection(options.turns);
   if(!Number.isSafeInteger(limit)||limit<0)throw new Error('Invalid tool output byte limit');
   if(image.harness!=='pi'&&options.leaf)throw new Error('--leaf requires a Pi source');
-  const mappings:[string,string][]=[[image.cwd,workspace]];
-  if(image.resourceRoot && image.resourceRoot!==image.cwd)mappings.push([image.resourceRoot,resourceRoot]);
+  const mappings=depth?[]:portableMappings(image);
   const model=fields(store.json<RecordValue>(image.view.model),['provider','modelId','model','thinkingLevel','reasoningEffort']);
-  const header=fields(store.json<RecordValue>(image.view.header),['agentGoToolDialect']);
+  const sourceHeader=store.json<RecordValue>(image.view.header);
+  const header=fields(sourceHeader,depth==='text'?[]:['agentGoToolDialect']);
+  // A later save --from may need the original bindings. Never copy prompts,
+  // provider metadata or unrelated roots into a reduced conversation.
+  const env=sourceHeader.agentGoEnvironment;
+  if(options.content?.paths==='keep'&&env&&typeof env==='object'&&!Array.isArray(env))
+    header.agentGoEnvironment=fields(env,['version','home','workspaceAlias']);
   const codexRows=function*(){for(const segment of image.native)yield* verifiedObjectBuffers(store.objectPath(segment),segment);};
-  const nativeExit=image.harness==='codex'?codexExitIndex(db,jsonLines(codexRows())):undefined;
-  const input=authoredMessages(store,image,db,options.leaf);
+  const nativeExit=!depth&&image.harness==='codex'?codexExitIndex(db,jsonLines(codexRows())):undefined;
+  const input=sourceMessages(store,image,db,options.leaf);
+  const automatic=automaticTextShare(options)?answeredText(input,db):undefined;
   const selectedTurns:number[]=[],messages:string[]=[];
   db.exec('CREATE TABLE teaching(seq INTEGER PRIMARY KEY,turn INTEGER NOT NULL,body TEXT NOT NULL); CREATE INDEX teaching_turn ON teaching(turn,seq)');
   const insert=db.prepare('INSERT INTO teaching VALUES(?,?,?)');
-  let turn=0,keep=false,terminal=false,folded=0;
+  let turn=0,keep=false,terminal=false,folded=0,lastQuestion=false;
   const pending=new Map<string,RecordValue>();
   const complete=()=>{if(keep&&(!terminal||pending.size))throw new Error('Selected turn is not a closed user/assistant/tool checkpoint');};
-  for(const row of desktopMessages(input)) {
+  let previousUser=false;
+  for(const item of automatic?.messages??numbered(input)) {
+    const {row}=item;
     if(row.role==='system')continue;
     if(row.role==='user'){
-      complete();turn++;terminal=false;
+      if(!automatic||!previousUser)complete();
+      turn=item.turn;terminal=false;
       keep=!ranges.length||ranges.some(({first,last})=>turn>=first&&turn<=last);
       if(keep)selectedTurns.push(turn);
     }
+    previousUser=row.role==='user';
     if(!keep)continue;
-    if(image.harness==='codex' && row.teachingMedia)throw new Error('CODEX_TEACHING_MEDIA choose a text-only teaching checkpoint');
-    let message=relocate(row,mappings) as RecordValue;
+    lastQuestion=row.role==='user' && (typeof row.content==='string'?!!row.content.trim():
+      Array.isArray(row.content) && !!row.content.length && row.content.every(item=>item && typeof item==='object' && !Array.isArray(item) &&
+        item.type==='text' && typeof item.text==='string' && !!item.text.trim()));
+    if(!depth && image.harness==='codex' && row.teachingMedia)throw new Error('CODEX_TEACHING_MEDIA choose a text-only teaching checkpoint');
+    let message=mappings.length?relocate(row,mappings) as RecordValue:row;
     if(message.role==='assistant'){
       const calls=Array.isArray(message.content)?(message.content as RecordValue[]).filter(block=>block.type==='toolCall'):[];
       if(pending.size)throw new Error('Assistant response precedes outstanding tool results');
@@ -184,26 +252,54 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
       const id=String(message.toolCallId),call=pending.get(id);
       if(!call)throw new Error('Missing historical call for selected tool result');
       pending.delete(id);
-      const bytes=resultOutputBytes(message);
+      const bytes=depth?0:resultOutputBytes(message);
       if(bytes>limit){
         message=foldResult(image.harness,call,message,bytes,workspace,header.agentGoToolDialect as RecordValue|undefined,nativeExit?.(id));
         folded++;
       }
       terminal=false;
     }else if(message.role!=='user')throw new Error('Unsupported selected message role '+message.role);
+    if(depth==='text'||depth==='calls'){
+      const reduced=reduceMessage(message,depth);
+      if(!reduced)continue;
+      if(depth==='text'&&options.protectText)
+        for(const part of reduced.content as RecordValue[])part.text=options.protectText(String(part.text));
+      message=reduced;
+    }
     const body=JSON.stringify(message);
     insert.run(messages.length,turn,body);messages.push(store.put(Buffer.from(body)));
   }
-  complete();
-  if(!selectedTurns.length||ranges.some(range=>range.last>turn))throw new Error('Turn selection lies outside the teaching session');
+  // A verified last question can stand alone in a private save or an
+  // explicit selection. Automatic text shares only include answered exchanges.
+  const unanswered=!!depth && keep && lastQuestion && !pending.size && image.notes.includes(unansweredNote);
+  if(!unanswered)complete();
+  if(automatic){
+    turn=automatic.total;
+    if(!selectedTurns.length){
+      const hint=turn===1 && image.notes.includes(unansweredNote)
+        ?'Use --turns 1 to share just the submitted question.'
+        :'Wait for a reply or choose another session with cap sessions.';
+      throw new Error('No answered text to share. '+hint);
+    }
+  }
+  if(!messages.length||!selectedTurns.length||ranges.some(range=>range.last>turn))throw new Error('Turn selection lies outside the teaching session');
   const messagesFor=(turn?:number)=> (function*(){
     const rows=turn===undefined?db.prepare('SELECT body FROM teaching ORDER BY seq').iterate():
       db.prepare('SELECT body FROM teaching WHERE turn=? ORDER BY seq').iterate(turn);
     for(const row of rows)yield JSON.parse(String(row.body)) as RecordValue;
   })();
-  const seed=createHash('sha256').update(JSON.stringify([source,selectedTurns,options.leaf??image.leafId??null,limit])).digest('hex');
+  const seed=createHash('sha256').update(JSON.stringify([source,selectedTurns,options.leaf??image.leafId??null,limit,...(depth?[depth]:[])])).digest('hex');
   const session=uuid(seed);
   function* nativeRows() {
+    if(image.harness==='antigravity'){
+      let step_index=0;
+      for(const message of messagesFor()){
+        const user=message.role==='user';
+        yield {step_index:step_index++,created_at:'2000-01-01T00:00:00.000Z',status:'DONE',
+          source:user?'USER_EXPLICIT':'MODEL',type:user?'USER_INPUT':'PLANNER_RESPONSE',message};
+      }
+      return;
+    }
     if(image.harness==='claude'){yield* claudeFromView(messagesFor(),workspace,session,[]);return;}
     if(image.harness==='codex'){
       yield* codexFromView(messagesFor(),workspace,session,[]);
@@ -224,42 +320,92 @@ function saveTemplate(store:Store,selector:string,options:DistillOptions,db:Data
         const data=row.data as RecordValue;
         const message=(row.type==='user/message'?data:data.message) as RecordValue|undefined;
         if(message && typeof message.id==='string')message.id=uuid(message.id);
+        if(unanswered && turn===selectedTurns.at(-1) && row.type==='turn/end')data.reason={kind:'interrupted'};
         yield {...row,seq:sequence++,data:'turn' in data?{...data,turn:i+1}:data};
         if(i===0&&row.type==='step/start'&&data.step===1)
           yield {type:'request/header',seq:sequence++,time:0,data:{reason:'initial',header:{config:{provider:model.provider??'import',model:model.modelId??model.model??'import'}}}};
       }
     }
   }
-  const native:string[]=[];let segment='',bytes=0;
-  for(const row of nativeRows()){
-    const line=JSON.stringify(row)+'\n',size=Buffer.byteLength(line);
-    if(segment && bytes+size>1024*1024){native.push(store.put(Buffer.from(segment)));segment='';bytes=0;}
-    segment+=line;bytes+=size;
-  }
-  if(segment)native.push(store.put(Buffer.from(segment)));
-  const resources=skillResources(store,image.workspace,image.resources);
+  const native=storeSessionRows(store,nativeRows());
   const workflow={source,sourceTurns:turn,selectedTurns,foldedToolResults:folded};
-  const template:Image={
-    kind:'image',version:1,harness:image.harness,harnessVersion:image.harnessVersion,platform:image.platform,
-    cwd:workspace,workspaceMode:mode,workspace:filterTree(store,image.workspace,included,mappings),
-    ...(resources?{resourceRoot,resources:filterTree(store,resources,()=>true,mappings)}:{}),native,view:{header:store.put(Buffer.from(JSON.stringify(header))),model:store.put(Buffer.from(JSON.stringify(model))),messages},
-    workflow,redactions:{count:0,excluded:[]},notes:['Teaching turns replay in selection order on a fresh native session branch.'],
-  };
-  const id=store.putJson(template);store.reachable(id);
-  if(options.ref)store.publish(options.ref,id,expected);
-  return {image:id,...workflow};
+  if(image.harness==='antigravity')header.capsuleAntigravity={id:session,workspace};
+  return {native,workflow,view:{header:store.put(Buffer.from(JSON.stringify(header))),model:store.put(Buffer.from(JSON.stringify(model))),messages}};
 }
 
-export function distill(store:Store,selector:string,options:DistillOptions={}) {
-  requireReceiver(store.image(store.resolve(selector)).harness);
-  return withStoreActivity(store.root,()=>{
-    const temp=mkdtempSync(join(tmpdir(),'agent-go-distill-'));
-    try{
-      const db=new DatabaseSync(join(temp,'trajectory.sqlite'));
-      try{
-        db.exec('PRAGMA temp_store=FILE; PRAGMA cache_size=-2048; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; BEGIN');
-        return saveTemplate(store,selector,options,db);
-      }finally{db.close();}
-    }finally{rmSync(temp,{recursive:true,force:true});}
+export function* selectedMessages(messages:Iterable<RecordValue>,turns?:string){
+  if(turns===undefined){yield* messages;return;}
+  const ranges=turnSelection(turns);
+  let turn=0;
+  for(const row of desktopMessages(messages)){
+    if(row.role==='user')turn++;
+    if(ranges.some(({first,last})=>turn>=first&&turn<=last))yield row;
+  }
+}
+
+function sourceMessages(store:Store,image:Conversation,db:DatabaseSync,leaf?:string){
+  return codexLineageDescriptor(store.json(image.view.header))
+    ? visibleMessages(store,image) : authoredMessages(store,image,db,leaf);
+}
+
+// Select evidence before reducing the chat. A tool read on a discarded branch
+// or turn must not grant access to a file in the exported workspace.
+export function withEvidence<T>(store:Store,image:Conversation,options:TextSelection,run:(messages:Iterable<RecordValue>)=>T){
+  const {leaf,content}=options,turns=content?.turns;
+  if(automaticTextShare(options))return withTrajectory(db=>{
+    const selection=answeredText(sourceMessages(store,image,db,leaf),db);
+    return run((function*(){for(const {row} of selection.messages)yield row;})());
   });
+  if(turns===undefined&&!leaf)return run(visibleMessages(store,image));
+  return withTrajectory(db=>run(selectedMessages(sourceMessages(store,image,db,leaf),turns)));
+}
+
+function* visibleMessages(store:Store,image:Conversation){
+  const hidden=new Set([...image.view.hiddenUserRows??[],...image.view.summaryRows??[]]);
+  for(const [i,id] of image.view.messages.entries())if(!hidden.has(i))yield store.json<RecordValue>(id);
+}
+
+// Rebuild a minimal envelope. Tool details, provider replay state and metadata
+// can contain the entire output even after replacing the visible text.
+function reduceMessage(row:RecordValue,depth:'text'|'calls'):RecordValue|undefined {
+  if(row.role==='toolResult'){
+    if(depth==='text')return;
+    return {...fields(row,['role','toolName','toolCallId','timestamp','isError']),content:[{type:'text',text:'[omitted]'}]};
+  }
+  const parts=typeof row.content==='string'?[{type:'text',text:row.content}]:row.content;
+  if(!Array.isArray(parts))return;
+  const content:RecordValue[]=[];
+  for(const block of parts){
+    if(!block||typeof block!=='object'||Array.isArray(block))continue;
+    if(block.type==='text'&&typeof block.text==='string'&&block.text.trim())content.push({type:'text',text:block.text});
+    if(depth==='calls'&&row.role==='assistant'&&block.type==='toolCall')
+      content.push(fields(block,['type','id','name','arguments','namespace','thoughtSignature']));
+  }
+  if(!content.length)return;
+  return {role:row.role,content,...(content.some(b=>b.type==='toolCall')?{stopReason:'toolUse'}:{})};
+}
+
+export function projectChat(store:Store,source:string,image:Image,content:SaveContent,leaf?:string,share=false,protectText?:ProjectionOptions['protectText']):Image {
+  if(content.chat==='full'&&content.turns===undefined&&!leaf)return image;
+  const selected=withTrajectory(db=>selectedChat(store,source,image,{content,turns:content.turns,leaf,share,protectText},db));
+  const notices=[missingWorkspaceNote,previousTurnNote,questionsOnlyNote];
+  if(selected.workflow.selectedTurns.at(-1)===selected.workflow.sourceTurns)notices.push(unansweredNote);
+  return {...image,...selected,leafId:undefined,artifacts:undefined,nativeExtensions:undefined,
+    notes:notices.filter(note=>image.notes.includes(note)),parent:undefined,branch:undefined,externalServices:undefined};
+}
+
+export function portableMappings(image:Image){
+  const mappings:[string,string][]=[[image.cwd,portableWorkspace]];
+  if(image.resourceRoot && image.resourceRoot!==image.cwd)mappings.push([image.resourceRoot,resourceRoot]);
+  return mappings;
+}
+export function withTrajectory<T>(run:(db:DatabaseSync)=>T){
+  const temp=mkdtempSync(join(tmpdir(),'capsule-save-'));
+  try{
+    const db=new DatabaseSync(join(temp,'trajectory.sqlite'));
+    try{
+      db.exec('PRAGMA temp_store=FILE; PRAGMA cache_size=-2048; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; BEGIN');
+      return run(db);
+    }finally{db.close();}
+  }finally{rmSync(temp,{recursive:true,force:true});}
 }

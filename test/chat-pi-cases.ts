@@ -57,6 +57,18 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   const paper=createCodexSession(source, 'Review the paper in two passes.');
   writeFileSync(join(source, 'main.tex'), 'a private source draft, never a shared resource');
   const original=host.session.sessionManager.getSessionId();
+  const recall=await command('/cap recall --local');
+  assert(recall.includes(join(process.env.CAPSULE_HOME!,'history')),recall);
+  assert(!recall.includes('Review the paper'),recall);
+  plan(['text']);
+  await host.session.prompt('Where was history collected?');
+  const next=JSON.stringify(payloads.at(-1));
+  assert(next.includes(join(process.env.CAPSULE_HOME!,'history')));
+  assert(!next.includes('Review the paper'));
+  assert(next.includes('lookup'));
+  assert((await command('/cap history "review the paper" --role user')).includes('Review the paper'));
+  assert((await command('/cap recall export -o pi.hcapsule')).includes('Exported'));
+  assert((await command('/cap recall import pi.hcapsule')).includes('duplicates'));
   const scope=await command('/cap sessions --harness codex');
   assert(!scope.includes('Review the paper'),scope);
   const listing=await command('/cap sessions -a --grep "review the paper" --harness codex -n 1');
@@ -64,25 +76,25 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   assert(prefix && paper.id.startsWith(prefix) && !/^[1-9]\d*$/.test(prefix),listing);
   await command('/cap load 1',false);
   await command('/cap save 1 -t wrong --harness claude',false);
-  await command('/cap save 1 -t wrong --workspace .',false);
+  await command('/cap save 1 -t wrong --dir .',false);
   assert.equal(host.session.sessionManager.getSessionId(),original);
   const backup=join(root,'paper backup.capsule');
   await command('/cap save 1 -t draft -o "'+backup+'"');
   await withBundle(backup,undefined,(store,id)=>{
     assert.equal(store.image(id).cwd,source);
-    assert.equal(store.image(id).workspaceMode??'full','full');
+    assert.equal(store.image(id).workspaceMode,'used');
   });
   const copied=join(root,'copy.capsule');
   const exportResult=await command('/cap export draft -o "'+copied+'"');
   await withBundle(copied,undefined,(_store,id)=>assert(exportResult.includes(id)));
   await command('/cap move 1 --image draft --to pi',false);
-  await command('/cap move 1 --to pi --workspace-mode full',false);
+  await command('/cap move 1 --to pi --workspace all',false);
   const fresh=join(root,'new project');
   const moved=await command('/cap mv 1 --to pi --into "'+fresh+'"');
   assert(moved.includes('new project'),moved);
   assert.equal(readFileSync(join(fresh,'main.tex'),'utf8'),readFileSync(join(source,'main.tex'),'utf8'));
   await command('/cap move --image draft --to pi --into "'+fresh+'"');
-  await command('/cap save '+paper.id+' -t by-id --workspace "'+source+'" --workspace-mode none');
+  await command('/cap save '+paper.id+' -t by-id --dir "'+source+'" --workspace none');
   const push='/cap push by-id --to "'+join(root,'other store')+'" --expected absent';
   await command(push);
   await command(push,false);
@@ -99,7 +111,11 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   await command('/cap save 1 -t stale',false);
   await command('/cap move 1 --to pi',false);
   assert.doesNotMatch(await command('/cap images'),/stale/);
-  const recent = await command('/cap recent');
+  for(const verb of ['commit','open','pack','switch','eject','recent']){
+    const error=await command('/cap '+verb,false);
+    assert(error.includes('Unknown command /cap '+verb),error);
+  }
+  const recent = await command('/cap');
   const selection = /\[(\d+)\] Codex .*Review the paper in two passes/.exec(recent);
   assert(selection, recent);
 
@@ -117,11 +133,11 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   assert.match(readFileSync(join(source, 'continued.txt'), 'utf8'), /MARKER-ORCHID/);
   assert(!existsSync(join(student, 'continued.txt')));
 
-  const planOutput=await command('/cap plan --workspace-mode skeleton --include main.tex');
-  assert.match(planOutput,/"workspaceMode": "skeleton"/);
+  const planOutput=await command('/cap plan --workspace none --include main.tex');
+  assert.match(planOutput,/"workspaceMode": "none"/);
   assert.match(planOutput,/main.tex/);
   const active=join(root,'current.capsule');
-  await command('/cap save -t current -o "'+active+'" --workspace-mode none');
+  await command('/cap save -t current -o "'+active+'" --workspace none');
   await withBundle(active,undefined,(store,id)=>{
     assert.equal(store.image(id).harness,'pi');
     assert.equal(store.image(id).workspaceMode,'none');
@@ -139,10 +155,12 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   assert.match(missing,/Image not found/);
   await command('/cap export paper-reviewer',false);
   assert(!existsSync(archive));
-  await command('/cap share paper-reviewer');
+  await command('/cap share paper-reviewer',false);
+  mkdirSync(desktop,{recursive:true});
+  await command('/cap save --share -t paper-reviewer -o "'+archive+'"');
   const distilled=join(root,'teaching.capsule');
-  await command('/cap distill current --ref teaching --workspace-mode none --public -o "'+distilled+'"');
-  assert.match(await command('/cap audit-share "'+distilled+'"'),/"passed": true/);
+  await command('/cap save --from current --share -t teaching --workspace none -o "'+distilled+'"');
+  assert.match(await command('/cap audit "'+distilled+'"'),/"passed": true/);
   const cache=join(source,'fc-deltabox-probe','.venv'),bin=join(cache,'bin');
   mkdirSync(bin,{recursive:true});
   symlinkSync('/usr/bin/true',join(bin,'python'));
@@ -161,7 +179,7 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   const started=performance.now(),ticks=[started];
   const ticker=setInterval(()=>ticks.push(performance.now()),10);
   let exported:string;
-  try{exported=await command('/cap share paper-bulk');}finally{clearInterval(ticker);}
+  try{exported=await command('/cap save --share -o '+JSON.stringify(join(desktop,'paper-bulk.capsule')));}finally{clearInterval(ticker);}
   ticks.push(performance.now());
   const elapsed=ticks.at(-1)!-started;
   const maxGap=Math.max(...ticks.slice(1).map((value,i)=>value-ticks[i]));
@@ -171,14 +189,14 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   assert(ticks.length>4 && maxGap<Math.max(150,elapsed/2),JSON.stringify({elapsed,maxGap,ticks:ticks.length}));
   console.log(JSON.stringify({exportMs:Math.round(elapsed),maxTimerGapMs:Math.round(maxGap),ticks:ticks.length}));
   assert(existsSync(join(desktop,'paper-bulk.capsule')));
-  const strict=await command('/cap share strict --strict-symlinks',false);
+  const strict=await command('/cap save --share --strict-symlinks -o '+JSON.stringify(join(desktop,'strict.capsule')),false);
   assert.match(strict,/Remove --strict-symlinks/);
   assert(!existsSync(join(desktop,'strict.capsule')));
   rmSync(cache,{recursive:true});rmSync(fixture,{recursive:true});
   await withBundle(archive, undefined, (store, id) => {
     const report = auditShare(store, id);
     assert(report.passed, JSON.stringify(report.findings));
-    assert.equal(store.image(id).workspaceMode, 'skeleton');
+    assert.equal(store.image(id).workspaceMode, 'none');
   });
 
   await command('/capsule pull-workspace "' + student + '"');
@@ -227,9 +245,15 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
 
   plan(['text']);
   await host.session.prompt('Record this private remote git@internal.example:lab/draft.git in my notes.');
-  const rejected = await command('/cap share unsafe', false);
-  assert.match(rejected, /git-remote/);
-  assert(!existsSync(join(desktop, 'unsafe.capsule')));
+  await command('/cap save --share -t clean');
+  assert.match(await command('/cap audit clean'),/"passed": true/);
+  const warning=await command('/cap save --share -p remap -t unsafe');
+  assert.match(warning,/Git remote addresses/);
+  assert.doesNotMatch(warning,/internal\.example/);
+  const review=await command('/cap audit unsafe');
+  assert.match(review,/git-remote/);
+  await command('/cap export unsafe -o '+JSON.stringify(join(desktop,'unsafe.capsule')));
+  assert(existsSync(join(desktop,'unsafe.capsule')));
   console.log(JSON.stringify({ stableRecentSelection: true, nativeToolContinuation: true, archiveAudit: true,
-    localAndHttpAttach: true, rejectedRiskyExport: true, migrationRequests: 0 }));
+    localAndHttpAttach: true, optionalAudit: true, migrationRequests: 0 }));
 }

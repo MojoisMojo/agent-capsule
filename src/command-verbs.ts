@@ -1,16 +1,10 @@
 /** Normalize the verb only. Caller verification still compares the original argv. */
 export function commandVerb(verb:string) {
-  switch(verb){
-    case 'mv':return 'move';
-    case 'switch':return 'eject';
-    case 'commit':return 'save';
-    case 'open':return 'load';
-    default:return verb;
-  }
+  return verb==='mv'?'move':verb;
 }
 
 export function capturesCaller(verb:string){
-  return ['save','pack','eject','move','migrate'].includes(commandVerb(verb));
+  return ['save','move','migrate'].includes(commandVerb(verb));
 }
 
 export function saveUsage(command='cap save'){

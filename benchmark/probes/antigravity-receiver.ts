@@ -46,7 +46,7 @@ const summary:Record<string,unknown>={source:'antigravity',target,os:process.pla
   probeSha256:digest(readFileSync(import.meta.path)),fixtureStepCount:fixture.length,
   receiverVersion:execFileSync(target==='pi'||target==='dsh'?'git':runtime,target==='pi'||target==='dsh'
     ? ['-C',runtime,'rev-parse','HEAD']:['--version'],{encoding:'utf8'}).trim(),
-  grab:target==='dsh'&&option==='recent'?'chat /cap recent + /cap grab 1':target==='dsh'?'chat /cap grab path':'grab path',
+  grab:target==='dsh'&&option==='recent'?'chat /cap + /cap grab 1':target==='dsh'?'chat /cap grab path':'grab path',
   provider:'loopback-replay',nativeList:false,nativeResume:false,nativeTool:false};
 const server=Bun.serve({port:0,hostname:'127.0.0.1',idleTimeout:90,async fetch(req){
   const body=await req.json() as any;
@@ -129,7 +129,7 @@ try{
       }});
     const slash=(command:string)=>rt.ctx.commands.execute(rt.agent,command,[],new AbortController().signal);
     if(option==='recent'){
-      const start=performance.now(),recent=await slash('/cap recent');
+      const start=performance.now(),recent=await slash('/cap');
       summary.recentMs=performance.now()-start;
       assert.equal(recent?.result.kind,'success');assert(recent.result.text.includes(question),recent.result.text);
     }

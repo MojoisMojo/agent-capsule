@@ -41,8 +41,8 @@ async function step(name:string,args:string[]) {
 }
 await step('seed',[caseFile,'seed',root]);
 const base=['--store',join(root,'store')];
-const capture=['--harness','pi','--runtime',runtime,'--session',join(root,'native.jsonl'),'--workspace',join(root,'source'),'--ref','pressure'];
-await step('plan',[cli,'plan','--workspace',join(root,'source')]);
+const capture=['--harness','pi','--runtime',runtime,'--session',join(root,'native.jsonl'),'--dir',join(root,'source'),'--ref','pressure'];
+await step('plan',[cli,'plan','--dir',join(root,'source')]);
 await step('save',[cli,'save',...base,...capture]);
 await step('sync',[cli,'sync','pressure',...base,'--to',join(root,'remote'),'--ref','pressure']);
 const repeat=await step('unchanged-sync',[cli,'sync','pressure',...base,'--to',join(root,'remote'),'--ref','pressure']);

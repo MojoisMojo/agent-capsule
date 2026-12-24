@@ -194,7 +194,7 @@ async function relay(order: Host[]) {
       harnesses[h],
       "--session",
       result.session,
-      "--workspace",
+      "--dir",
       result.workspace,
       "--resources",
       result.resources,

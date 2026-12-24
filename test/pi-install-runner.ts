@@ -128,7 +128,7 @@ async function bind(session: any) {
 async function command(text: string) {
   const previous = notifications.length;
   const requests = payloads.length;
-  await host.session.prompt(`/go ${text}`);
+  await host.session.prompt(`/cap ${text}`);
   assert.equal(payloads.length, requests, 'Agent Capsule commands must issue zero model requests');
   assert.equal(notifications.slice(previous).some(item => item.type === 'error'), false,
     JSON.stringify(notifications.slice(previous)));
@@ -143,7 +143,9 @@ async function runInstalledCases() {
   host = new AgentSessionRuntime(initial.session, initial.services, createRuntime);
   host.setRebindSession(bind);
   await bind(host.session);
-  assert(host.session.extensionRunner.getRegisteredCommands().some((command: any) => command.name === 'go'));
+  const commands=host.session.extensionRunner.getRegisteredCommands().map((command: any) => command.name);
+  assert(commands.includes('cap') && commands.includes('capsule'));
+  assert(!commands.includes('go'));
   if (process.argv[5] === 'chat-pull') {
     const { chatPiCases } = await import('./chat-pi-cases.ts');
     await chatPiCases(root, host, notifications, payloads, items => {
@@ -223,7 +225,7 @@ async function runInstalledCases() {
   const pendingRequests = payloads.length;
   await host.session.followUp('Keep this queued message in the current session.');
   assert.equal(host.session.pendingMessageCount, 1);
-  await host.session.prompt(`/go load travel "${pendingDestination}"`);
+  await host.session.prompt(`/cap load travel "${pendingDestination}"`);
   assert.equal(notifications.at(-1)!.type, 'error');
   assert.equal(host.session.sessionManager.getSessionId(), currentSession);
   assert.equal(host.session.pendingMessageCount, 1);
@@ -231,17 +233,17 @@ async function runInstalledCases() {
   assert.equal(payloads.length, pendingRequests);
   host.session.clearQueue();
   const failedRequests = payloads.length;
-  await host.session.prompt('/go load missing "unused"');
+  await host.session.prompt('/cap load missing "unused"');
   assert.equal(notifications.at(-1)!.type, 'error');
   assert.equal(payloads.length, failedRequests);
   const forkImage = store.resolve('experiment');
-  await host.session.prompt(`/go fork experiment "${join(root, 'duplicate-fork')}"`);
+  await host.session.prompt(`/cap fork experiment "${join(root, 'duplicate-fork')}"`);
   assert.equal(notifications.at(-1)!.type, 'error');
   assert.equal(store.resolve('experiment'), forkImage);
-  await host.session.prompt('/go save "unfinished');
+  await host.session.prompt('/cap save "unfinished');
   assert.equal(notifications.at(-1)!.type, 'error');
   assert.equal(payloads.length, failedRequests);
-  const report = { harness: 'pi', package: resolve(packagePath), installed: true, nativeCommand: '/go',
+  const report = { harness: 'pi', package: resolve(packagePath), installed: true, nativeCommand: '/cap',
     hostRuntime: process.versions.bun ? { name: 'Bun', version: process.versions.bun }
       : { name: 'Node.js', version: process.versions.node },
     nextPayloadEquivalent: true, cwdRebound: true, forkIdentityDistinct: true, secondSyncBytes: 0,

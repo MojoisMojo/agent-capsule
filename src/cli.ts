@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import {version} from '../package.json' with {type:'json'};
 import {isHarness,registeredHarnesses,requireReceiver,restorableHarnesses} from './harnesses/catalog.ts';
-import {grab,grabText,recentText} from './chat-pull.ts';
+import {grab,grabText} from './chat-pull.ts';
 import {integrationsCurrent,setupCapsule,setupText} from './host-setup.ts';
 import {dshProfile} from './dsh-inbox.ts';
 import {selectCaller} from './caller-selection.ts';
@@ -13,23 +13,30 @@ import {homedir} from 'node:os';
 import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive} from './cli-selection.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller,saveUsage} from './command-verbs.ts';
-import {isCancelled,confirmCapture,type Preview} from './cli-confirm.ts';
+import {isCancelled,confirmCapture,confirmShare,confirmRemoteInstall,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
 import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
-import { resolveWorkspace, discoverSessions, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
+import { sessionSearchRoot, resolveWorkspace, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
 import { defaultSaveRef, unusedRef, storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
 import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
+import {collectHistory,historyText} from './history/collect.ts';
+import {searchHistory,searchText} from './history/search.ts';
+import {sshSources} from './history/ssh.ts';
+import {transferHistory,transferText} from './history/transfer.ts';
+import {windowsHelp} from './history/windows.ts';
+import {validHost} from './history/hosts.ts';
 import {querySessions,sessionsText,selectedSessionsText} from './cli-sessions.ts';
 import {listStoredImages,imagesText} from './cli-images.ts';
-import {refreshCliSelection,rememberCliRecent} from './cli-recent.ts';
+import {rememberCliRecent} from './cli-recent.ts';
 import {welcome,welcomeText} from './cli-welcome.ts';
-import { doctor } from './doctor.ts';
+import { doctor, doctorReport } from './doctor.ts';
+import {startCliLog,type CommandLog} from './run-log.ts';
 import { setTimeout } from 'node:timers/promises';
 import {handoffCapture,localHandoff} from './cli-handoff.ts';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
 import { createBundle, unbundle } from './bundle.ts';
@@ -38,18 +45,20 @@ import {transferImage,transferRef} from './image-transfer.ts';
 import { serveRegistry, pullRegistry } from './registry.ts';
 import { serveSSHStdio, syncSSH, pullSSH, handoffSSH } from './ssh.ts';
 import { assertHash, Store, sync } from './store.ts';
-import { save, saveCollection, load, fork, type SaveOptions } from './image.ts';
+import { sessionSaveOptions, save, saveCollection, load, fork, type SaveOptions } from './image.ts';
 import type { Harness } from './types.ts';
 import {callerError,errorDetail,errorText,setupError,usageErrorText,type ArchiveAttempt} from './cli-error.ts';
 import {collectStore} from './gc.ts';
 import {defaultAttachDestination,type ConflictAction} from './attach.ts';
-import {distill} from './distill.ts';
+import {deriveWithReview,saveWithReview,type ShareReview} from './share-review.ts';
+import {stamp,assertStamp} from './session-io.ts';
+import {saveSettings,defaultWorkspaceMode} from './save-options.ts';
 import {inspectImage,diffImages} from './inspect.ts';
 import {auditShare,readDenyTerms} from './share-audit.ts';
 import {withBundle} from './bundle-view.ts';
 import {preflightExternal} from './external-services.ts';
 import {workspaceGit} from './tree.ts';
-import {workspaceModes,type WorkspaceMode} from './workspace-mode.ts';
+import {workspaceMissing} from './worktree-roots.ts';
 import { planWorkspace } from './plan.ts';
 import { rebuildFromRecovery } from './rebuild.ts';
 import {offerUpdate} from './cli-update.ts';
@@ -64,13 +73,16 @@ let activeCommand=commandVerb(process.argv[2]);
 let jsonErrors = process.argv.slice(2).includes('--json');
 let interactive = process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY && !process.env.CI;
 let feedback:CliProgress|undefined;
+let runLog:CommandLog|undefined;
 let archiveAttempt:ArchiveAttempt|undefined;
 try {
+  activeCommand=commandVerb(cliVerb(process.argv.slice(2)));
+  runLog=startCliLog(activeCommand,process.argv.includes('--version')||process.argv.includes('-v')?'version':
+    process.argv.includes('--help')||process.argv.includes('-h')?'help':'welcome');
   if (process.versions.bun) {
     const [major, minor] = process.versions.bun.split('.').map(Number);
     if (major < 1 || (major === 1 && minor < 4)) throw new Error('Capsule requires Bun >=1.4');
   }
-  activeCommand=commandVerb(cliVerb(process.argv.slice(2)));
   const {values,positionals,selector,tokens,wizard}=parseCliArgs(process.argv.slice(2));
   jsonErrors = Boolean(values.json);
   const selfCapture=!!values['allow-active-caller-turn'];
@@ -82,9 +94,17 @@ try {
   const report=<T>(value:T,format:(value:T,view:Display)=>string)=>
     out.columns?format(value,out):JSON.stringify(value,null,2);
   const [verb, argument] = positionals;
-  // commit/open remain hidden aliases for the previous transitional names.
   const command = activeCommand = commandVerb(verb);
-  if(command!=='update' && command!=='setup')startUpdateNotifier({version});
+  if(process.platform==='win32'){
+    if(!command && !values.version || values.help && !['recall','history'].includes(command)){
+      await printOutput(windowsHelp);
+      process.exit(0);
+    }
+    if(command && !['version','recall','history','setup'].includes(command) ||
+       command==='setup' && (values.pi||values['dsh-desktop']||values['dsh-profile']))
+      throw new CliUsageError(windowsHelp);
+  }
+  if(!['update','setup','history','recall'].includes(command))startUpdateNotifier({version});
   if (values.help && !verb)validateFlags(command,argument,tokens.filter(t=>t.kind!=='option'||!['help','all'].includes(t.name)));
   if (values.help) {
     await printOutput((verb === undefined ? renderMainHelp({...out,all:!!values.all}) : commandHelp(command,!!values.all,out.columns,out.color)).trimEnd());
@@ -119,19 +139,37 @@ try {
     if (value !== undefined && !isHarness(value)) throw new CliUsageError(`Invalid --${name}`);
     return value;
   };
+  if(command==='history'){
+    const result=searchHistory(positionals.slice(1),values);
+    await printOutput(values.json?JSON.stringify(result):searchText(result));
+    process.exit(0);
+  }
+  if(command==='recall'){
+    if(argument!==undefined || values.index || values.output!==undefined || values['on-conflict']!==undefined){
+      const result=await transferHistory(positionals.slice(1),values,process.cwd());
+      await printOutput(values.json?JSON.stringify(result):transferText(result));
+      process.exit(0);
+    }
+    const host=optional('host');
+    if(argument!==undefined || host!==undefined && (values.local||!validHost(host)))
+      throw new CliUsageError('Usage: cap recall [--local | --host <alias>] [--json]');
+    const receipt=await collectHistory(values.local?[]:sshSources(host));
+    await printOutput(values.json?JSON.stringify(receipt):historyText(receipt));
+    process.exit(receipt.status==='failed'?1:0);
+  }
   if(values.host!==undefined && command!=='serve' && command!=='move')
     throw new CliUsageError('--host requires move or serve');
   if(values.image!==undefined){
     if(command!=='move')throw new CliUsageError('--image selects a saved image for move');
     if(argument!==undefined || values.pick || values['strict-single'] || values.session!==undefined || values.harness ||
-      values['workspace-mode'] || values.include || values['include-ephemeral'] || values['allow-active-caller-turn'])
+      values.workspace || values.include || values['include-ephemeral'] || values['allow-active-caller-turn'])
       throw new CliUsageError('Select a saved image or a session to capture');
   }
   const requestedDshProfile = optional('dsh-profile') === undefined ? undefined : dshProfile(optional('dsh-profile'));
   if (requestedDshProfile !== undefined) {
     const to=optional('to');
     const receivingTarget=to?.startsWith('ssh://')?optional('target'):to??optional('target');
-    if(command!=='setup' && (!['load','move','eject','migrate'].includes(command)||values['isolated-state']||receivingTarget!=='dsh'))
+    if(command!=='setup' && (!['load','move','migrate'].includes(command)||values['isolated-state']||receivingTarget!=='dsh'))
       throw new CliUsageError('--dsh-profile applies to setup or native migration with --to dsh');
   }
   // Reject a gated native target before creating a store, fetching a bundle,
@@ -140,11 +178,11 @@ try {
     (optional('to') ?? optional('target'))==='antigravity';
   if(workspaceHandoff && (values['isolated-state'] || values['no-tool-rewrite'] || values['target-tools'] || optional('on-conflict')==='skip-workspace'))
     throw new CliUsageError('Antigravity workspace handoff installs skills and rules. Use --on-conflict fail or backup.');
-  if(!workspaceHandoff && ['load','grab','clone','eject','migrate','move'].includes(command)){
+  if(!workspaceHandoff && ['load','grab','clone','migrate','move'].includes(command)){
     const target=optional('target');
     if(target)requireReceiver(target);
     const to=optional('to');
-    const isStoreTransfer=command==='eject'||command==='migrate';
+    const isStoreTransfer=command==='migrate';
     if(isStoreTransfer&&!values.from&&isHarness(to)&&target&&target!==to)throw new CliUsageError('Conflicting --to and --target harness names');
     if(isStoreTransfer&&!values.from&&to&&!isHarness(to)&&!/[\\/]/.test(to)&&to!=='.'&&to!=='..')
       throw new CliUsageError('Unknown destination harness. Choose '+restorableHarnesses.join(', ')+'. For a local Store, use an explicit path such as ./store.');
@@ -154,20 +192,21 @@ try {
     if(to && (!isStoreTransfer || !target && !values.from && isHarness(to)))requireReceiver(to);
   }
   if (values.pick && values['strict-single']) throw new CliUsageError('Select either --pick or --strict-single');
-  if ((values.pick || values['strict-single']) && (values.session!==undefined || !['sessions','save','move','pack','migrate','eject','sync','grab','load'].includes(command))) {
+  if ((values.pick || values['strict-single']) && (values.session!==undefined || !['sessions','save','move','migrate','grab','load'].includes(command))) {
     throw new CliUsageError('--pick and --strict-single apply to session discovery');
   }
-  if((values.pick || values['strict-single']) && (argument && ['eject','migrate','sync'].includes(command) || values.from))
+  if((values.pick || values['strict-single']) && (argument && ['migrate'].includes(command) || values.from))
     throw new CliUsageError('Select a saved image or a session to capture');
   if(values.pick && selector===undefined && !interactive)throw new CliUsageError('--pick needs an interactive terminal or an explicit session number or ID');
   if(optional('caller-id')&&!selfCapture)throw new CliUsageError('--caller-id requires --allow-active-caller-turn');
-  if(selfCapture && (!capturesCaller(command)||['eject','move','migrate'].includes(command)&&argument ||
+  if(selfCapture && (!capturesCaller(command)||['move','migrate'].includes(command)&&argument ||
       values.pick||values['strict-single']||values.session||values.view||values.leaf||values.from))
     throw new CliUsageError('--allow-active-caller-turn requires capture of the current caller');
   const project = () => {
     // A chat may be rooted in a subdirectory of a larger checkout. Verify
     // its caller against that directory even when a parent has project markers.
-    const found = resolveWorkspace(optional('workspace')??(selfCapture?'.':undefined));
+    if(command==='save' && !selfCapture && optional('dir'))return sessionSearchRoot(optional('dir')!);
+    const found = resolveWorkspace(optional('dir')??(selfCapture?'.':undefined));
     if (found.ascended && !values.json) console.error('Using project root ' + displayText(found.workspace));
     return found.workspace;
   };
@@ -191,7 +230,7 @@ try {
     const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,
       dshProfile:values['dsh-desktop']?'desktop':requestedDshProfile});
     await printOutput(values.json?JSON.stringify(setup):setupText(setup,out));
-    if(interactive && integrationsCurrent(setup)){
+    if(process.platform!=='win32' && interactive && integrationsCurrent(setup)){
       const result=await checkUpdate({automatic:true});
       if(result.updateAvailable){
         await printOutput(setupUpdateNotice);
@@ -200,32 +239,26 @@ try {
     }
     process.exit(0);
   }
-  const workspaceArgs = Array.isArray(values.workspace) ? values.workspace as string[] : [];
+  const workspaceArgs = Array.isArray(values.dir) ? values.dir as string[] : [];
   if (workspaceArgs.length > 1 && command !== 'sessions')
-    throw new CliUsageError('--workspace may be repeated only with sessions');
-  if (command === 'sessions' || command==='recent') {
-    const recent=command==='recent';
-    if(recent && argument)throw new CliUsageError('Usage: cap recent [--json]');
-    if (argument || (command==='sessions' && selector!==undefined)) throw new CliUsageError('Usage: cap sessions [-a] [--harness <id>] [--workspace <DIR>] [--grep <text>] [-n <count>] [--include-internal] [-i]');
-    if (values.all && workspaceArgs.length) throw new CliUsageError('Use either -a or --workspace, not both');
+    throw new CliUsageError('--dir may be repeated only with sessions');
+  if (command === 'sessions') {
+    if (argument || selector!==undefined) throw new CliUsageError('Usage: cap sessions [-a] [--harness <id>] [--dir <DIR>] [--grep <text>] [-n <count>] [--include-internal] [-i]');
+    if (values.all && workspaceArgs.length) throw new CliUsageError('Use either -a or --dir, not both');
     if (values.pick && (values.json || !interactive)) throw new CliUsageError('-i requires an interactive terminal');
     const harnessFilter=harness('harness');
-    const all=!!values.all || recent && !workspaceArgs.length;
-    const targets=all?[]:workspaceArgs.length?workspaceArgs.map(dir=>resolveWorkspace(dir).workspace):[project()];
+    const all=!!values.all;
+    const targets=all?[]:workspaceArgs.length?workspaceArgs.map(sessionSearchRoot):[project()];
     let scanned=0;
     if(interactive && err.rich){
       feedback=new CliProgress(true,err.color);
       progress('scan');
     }
     const {shown,candidates,limit,includeInternal,total,truncated,scanLimited}=await querySessions({
-      targets,harness:harnessFilter,recent,limit:optional('limit')??(values.pick?'50':undefined),grep:optional('grep'),includeInternal:!!values['include-internal'],
+      targets,harness:harnessFilter,limit:optional('limit')??(values.pick?'50':undefined),grep:optional('grep'),includeInternal:!!values['include-internal'],
     },feedback?()=>progress('scan',++scanned):undefined);
     rememberCliRecent(shown);
     feedback?.stop();
-    if(recent){
-      await printOutput(values.json?JSON.stringify({sessions:shown}):recentText(shown).split('\n').slice(0,shown.length?-1:undefined).join('\n'));
-      process.exit(0);
-    }
     const multiProject=all||targets.length>1;
     if(values.pick){
       if(!shown.some(row=>!row.skipped)){
@@ -244,21 +277,19 @@ try {
     process.exit(0);
   }
   const image = () => { if (!argument) throw new CliUsageError('Image or ref is required'); return argument; };
-  if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','move','migrate','eject','clone'].includes(command)) {
-    throw new CliUsageError('--no-tool-rewrite and --target-tools apply to load, eject and migrate');
+  if ((values['no-tool-rewrite'] || optional('target-tools')) && !['load','move','migrate','clone'].includes(command)) {
+    throw new CliUsageError('--no-tool-rewrite and --target-tools apply to load, move, migrate and clone');
   }
-  if(values.public && !['push','pack','save','export','distill'].includes(command) && !(command==='bundle' && argument==='create'))throw new CliUsageError('--public applies to push, pack, save -o, export, distill or bundle create');
-  if(optional('deny-terms')&&!values.public&&command!=='audit-share'&&command!=='hub')throw new CliUsageError('--deny-terms requires audit-share or --public');
   const forceScan = values['verify-all'] || values['no-stat-cache'];
-  if (forceScan && !(['save','pack','move'].includes(command) || command === 'plan' && values['estimate-cas']
-    || ['sync','migrate','eject'].includes(command) && !argument && !values.from)) {
+  if (forceScan && !(['save','move'].includes(command) || command === 'plan' && values['estimate-cas']
+    || ['sync','migrate'].includes(command) && !argument && !values.from)) {
     throw new CliUsageError('--verify-all and --no-stat-cache apply to capture or plan --estimate-cas');
   }
   const statCache = !forceScan;
   const capturePolicy = {includeEphemeral: Boolean(values['include-ephemeral']), strictSymlinks: Boolean(values['strict-symlinks'])};
-  const shareOptions={public:!!values.public,denyTerms:optional('deny-terms')?readDenyTerms(required('deny-terms')):undefined};
-  const mode=optional('workspace-mode') as WorkspaceMode|undefined;
-  if(mode&&(!workspaceModes.includes(mode)||command==='distill' && (mode==='git'||mode==='used')))throw new CliUsageError('Invalid workspace mode');
+  const shareOptions={denyTerms:optional('deny-terms')?readDenyTerms(required('deny-terms')):undefined};
+  const settings=saveSettings({share:values.share,chat:values.chat,workspace:values.workspace,skills:values.skills,paths:values.paths,turns:values.turns});
+  const mode=settings.workspaceMode;
   const exclude=values.exclude as string[]|undefined;
   const include=values.include as string[]|undefined;
   const conflict=optional('on-conflict') as ConflictAction|undefined;
@@ -273,12 +304,12 @@ try {
     process.exit(0);
   }
   if (command === 'plan') {
-    await printOutput(report(planWorkspace({ ...capturePolicy, workspaceMode:mode, include, exclude, workspace: project(), resources: optional('resources'),
+    await printOutput(report(planWorkspace({ ...capturePolicy, content:mode?settings.content:undefined, workspaceMode:mode, include, exclude, workspace: project(), resources: optional('resources'),
       estimateCAS:!!values['estimate-cas'],store:resolveStorePath(optional('store')),statCache,
       ...(optional('large-file-bytes') ? {largeFileBytes: Number(optional('large-file-bytes'))} : {}) }),render.planText));
     process.exit(0);
   }
-  if((command==='audit-share'||command==='inspect') && argument && /\.(?:capsule|agb)$/i.test(argument) && existsSync(argument)){
+  if((command==='audit'||command==='inspect') && argument && /\.(?:capsule|agb)$/i.test(argument) && existsSync(argument)){
     const result=await withBundle(argument,optional('store')?new Store(required('store')):undefined,(store,id)=>
       command==='inspect'?inspectImage(store,id):auditShare(store,id,shareOptions));
     await printOutput('passed' in result?report(result,render.auditText):report(result,render.inspectText));
@@ -314,7 +345,7 @@ try {
     if(numeric || selector){
       const path=argument==='~'||argument.startsWith('~/')?resolve(process.env.HOME||homedir(),argument.slice(2)):argument;
       const workspace=numeric?current:resolveWorkspace(path,current).workspace;
-      selected=await selectCliSession({workspace,constrainWorkspace:!numeric||!!values.workspace,
+      selected=await selectCliSession({workspace,constrainWorkspace:!numeric||!!values.dir,
         harness:harness('harness'),selector:numeric?argument:selector});
     }
     const received=await grab(store,argument,target,current,{selected});
@@ -330,11 +361,14 @@ try {
     assertDistributionRef(ref);
     return ref;
   };
-  let watchedSelection:DiscoveredSession|undefined;
   let selection:DiscoveredSession|undefined;
   const prompt=<T>(operation:()=>Promise<T>)=>feedback?feedback.prompt(operation):operation();
   const confirm=interactive && !values.yes ? async(options:SaveOptions,preview:Preview):Promise<{renamedFrom?:string}>=>{
     const previous=options.ref?store.readRef(options.ref):undefined;
+    if(!preview.destination&&!previous&&!preview.output&&options.workspaceMode!=='all'&&!options.includeEphemeral&&!options.resources){
+      options.newRef=true;
+      return {};
+    }
     const fallbackRef=previous&&options.ref&&!preview.destination?unusedRef(store,options.ref):undefined;
     const decision=await prompt(()=>confirmCapture(options,{...preview,selected:selection,updating:!!previous,fallbackRef},err));
     if(decision==='rename' && fallbackRef){
@@ -358,23 +392,24 @@ try {
     let session=optional('session');
     let workspaceAlias:string|undefined;
     let verifySelection:(()=>void)|undefined;
+    let record:SaveOptions['record'];
     let activeCaller;
     if(selfCapture){
       const candidate=selectCaller(selectedHarness,optional('caller-id'),workspace,process.argv.slice(2));
       workspace=candidate.workspace;session=candidate.session;selectedHarness=candidate.harness;
       workspaceAlias=candidate.workspaceAlias;activeCaller=candidate.caller;
     }else if(session===undefined){
-      const select=()=>selectCliSession({workspace,constrainWorkspace:!!values.workspace,harness:selectedHarness,
+      const select=()=>selectCliSession({workspace,constrainWorkspace:!!values.dir,harness:selectedHarness,
         selector:positionalSelector??selector,view:err,prompt:!!values.pick && selector===undefined,strictSingle:!!values['strict-single']});
-      const selected=row??(watchedSelection?await refreshCliSelection(watchedSelection):await (values.pick && selector===undefined?prompt(select):select()));
+      const selected=row??await (values.pick && selector===undefined?prompt(select):select());
       workspace=selected.workspace;
       selection=selected;
       assertSessionUnchanged(selected);
-      if(command==='sync' && values.watch && values.pick)watchedSelection=selected;
-      workspaceAlias=selected.association!=='runtime_workspace_roots' && selected.nativeCwd!==workspace?selected.nativeCwd:undefined;
+      workspaceAlias=!selected.workspaceMissing && selected.association!=='runtime_workspace_roots' && selected.nativeCwd!==workspace?selected.nativeCwd:undefined;
       verifySelection=()=>assertSessionUnchanged(selected);
       selectedHarness=selected.harness;
       session=selected.session;
+      record=selected.record;
       if (!values.json && !process.stdout.isTTY && !['save','move'].includes(command))
         console.error(`Selected ${selectedHarness} session ${selected.id} in ${workspace}`);
     }
@@ -384,20 +419,24 @@ try {
     const ref=newRef?defaultSaveRef(store,workspace):
       positionalRef??optional('ref')??(command==='move'?undefined:workspaceReference(values.pick?workspace:requestedWorkspace));
     if(ref!==undefined)assertDistributionRef(ref);
-    const workspaceMode=mode??(verb==='save'?(workspaceGit(workspace)?'git':'used'):undefined);
-    if(workspaceMode==='git' && !workspaceGit(workspace))throw new CliUsageError('Git mode needs a repository. Use -w used or -w full.');
-    return {
-      ...capturePolicy,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
-      runtime:optional('runtime'),session:resolve(session),workspace,resources:optional('resources'),ref,
+    const missing=selection?.workspaceMissing || command==='save' && workspaceMissing(workspace);
+    if(missing && command!=='save')throw new CliUsageError('The original project directory is missing. Use cap save to capture its history.');
+    if(missing && values.skills && settings.content.skills!=='none')throw new CliUsageError('The original project directory is missing. Omit --skills or use -s none.');
+    const workspaceMode=mode??(command==='save' && !missing?defaultWorkspaceMode(workspace):undefined);
+    if(workspaceMode==='git' && !workspaceGit(workspace))throw new CliUsageError('Git mode needs a repository. Use -w used or -w all.');
+    const options:SaveOptions={
+      ...capturePolicy,share:settings.share,protectText:settings.protectText,content:command==='save'?settings.content:undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
+      runtime:optional('runtime'),session:resolve(session),record,workspace,resources:optional('resources'),ref,
       parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
+    return missing?sessionSaveOptions({...options,workspaceMissing:true}):options;
   };
   const here=!!(values.here||values['in-place']);
   if(here && (values.into||values.attach||values['isolated-state']))throw new CliUsageError('--here needs a live in-place restore');
-  if((here||values['isolated-state'])&&!['load','move','eject','migrate'].includes(command))throw new CliUsageError('Desktop restore options apply to load, eject and switch');
+  if((here||values['isolated-state'])&&!['load','move','migrate'].includes(command))throw new CliUsageError('Desktop restore options apply to load, move and migrate');
   let result: unknown;
   let rendered:string|undefined;
-  const humanReceipt=out.columns && ['pack','save','export','load','import','eject','move','migrate','push','pull'].includes(command);
+  const humanReceipt=out.columns && ['save','export','load','import','move','migrate','push','pull'].includes(command);
   if(humanReceipt)feedback=new CliProgress(!!err.rich,err.color);
   switch (command) {
     case 'rm': {
@@ -432,9 +471,21 @@ try {
       throw new CliUsageError('Usage: cap image ls | rm <name> | rename <old> <new> [-f]');
     }
     case 'doctor': {
-      const checks=doctor(store);
-      if(!checks.store.valid)process.exitCode=1;
-      rendered=report(checks,render.doctorText);
+      const includeLogs=!!(values.report||values.log);
+      if(includeLogs&&values.json)throw new CliUsageError('Use either --json or --report');
+      const limit=Number(optional('limit')??30);
+      if(values.limit!==undefined&&(!includeLogs||!Number.isInteger(limit)||limit<1||limit>200))
+        throw new CliUsageError('--limit requires --report or --log and a count from 1 to 200');
+      progress('verify');
+      if(includeLogs){
+        const diagnostics=doctorReport(store,limit,runLog.invocation);
+        if(!diagnostics.valid){process.exitCode=1;runLog.failed(new Error('Diagnostic check failed'),'DOCTOR_CHECK_FAILED');}
+        rendered=diagnostics.text;
+      }else{
+        const checks=doctor(store);
+        if(!checks.store.valid){process.exitCode=1;runLog.failed(new Error('Store integrity check failed'),'STORE_INVALID');}
+        rendered=report(checks,render.doctorText);
+      }
       break;
     }
     case 'serve': {
@@ -457,7 +508,10 @@ try {
     case 'pull': {
       const address=resolveTarget(required(command==='push'?'to':'from'));
       const name=image(),ref=optional('ref');
-      const transfer=await transferImage(store,command,name,address,{ref,expected,...shareOptions});
+      const ssh=address.startsWith('ssh://');
+      if(values['install-remote'] && !ssh)throw new CliUsageError('--install-remote requires an SSH target');
+      const installRemote=values['install-remote']?true:ssh && interactive?()=>prompt(()=>confirmRemoteInstall(address)):undefined;
+      const transfer=await transferImage(store,command,name,address,{ref,expected,installRemote});
       const target=transferRef(name,address,ref)??name;
       rendered=report(transfer,(receipt,view)=>render.transferText(receipt,view,command,address,target,optional('store')));
       break;
@@ -480,14 +534,6 @@ try {
       result = {...received,restored,resume:resumeCommand(restored,restored.image,store.root)};
       break;
     }
-    case 'bundle': {
-      const operand = positionals[2];
-      if (!operand) throw new Error('Bundle create requires an image; unbundle requires an input file');
-      if (argument === 'create') result = await createBundle(store,operand,required('output'),optional('base'),shareOptions);
-      else if (argument === 'unbundle') result = await unbundle(store,operand,{ref:optional('ref'),expected});
-      else throw new Error('Use bundle create or bundle unbundle');
-      break;
-    }
     case 'store': {
       if(argument==='gc'){
         rendered=report(collectStore(store,{pruneIncoming:!!values['prune-incoming'],dryRun:!!values['dry-run']}),render.gcText);
@@ -502,37 +548,58 @@ try {
       }else throw new CliUsageError('Use store fsck, store gc or store unlock');
       break;
     }
-    case 'save':
-    case 'pack':
     case 'export': {
-      let output=optional('output')??optional('out');
+      if(!argument)throw new CliUsageError('Usage: cap export <name> -o <file.capsule>');
+      if(positionals.length>2)throw new CliUsageError('Choose a single image name');
+      const output=optional('output')??optional('out')??argument+'.capsule';
+      if(!hasStoredRef(store,argument) && !(/^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument))))
+        throw new Error('Image not found: '+argument+'. Use cap save first.');
+      const archive=resolve(output);
+      archiveAttempt={path:archive};
+      const bundle=await createBundle(store,argument,archive,optional('base'),{force:!!values.force});
+      archiveAttempt=undefined;
+      result={name:argument,ref:argument,image:bundle.image,bundle,archive,openCommand:'cap load '+shellWord(output)};
+      break;
+    }
+    case 'save': {
+      const output=optional('output')??optional('out');
       const base=optional('base');
-      if(command==='save' && (positionals.length>2 || argument===''))throw new CliUsageError(saveUsage());
-      const name=command==='save'?undefined:argument;
-      const source=command==='save'?argument:undefined;
-      if(command==='export' && argument)output??=argument+'.capsule';
+      if(positionals.length>2 || argument==='')throw new CliUsageError(saveUsage());
       if(base!==undefined && !output)throw new CliUsageError('--base requires -o/--out');
-      if(command!=='save' && positionals.length>2)throw new CliUsageError('Choose a single image name');
-      if(command==='export' && !argument)throw new CliUsageError('Usage: cap export <name> -o <file.capsule>');
-      const archiveOptions={...shareOptions,force:!!values.force};
-      // Legacy pack NAME -o FILE exports an existing image when the project
-      // has no live sessions. Explicit capture requests always stay captures.
-      const legacyExport=command==='pack' && output && argument && !selfCapture && !values.pick &&
-        !values['strict-single'] && values.session===undefined && !values.harness;
-      if(argument && output && (command==='export' || legacyExport)){
-        const named=hasStoredRef(store,argument);
-        const stored=named || /^[a-f0-9]{64}$/.test(argument) && existsSync(store.objectPath(argument));
-        if(!stored && command==='export')throw new Error('Image not found: '+argument+'. Use cap save first.');
-        if(stored && (command==='export' || !(await discoverSessions(project())).length)){
-          const archive=resolve(output);
-          archiveAttempt={path:archive};
-          const bundle=await createBundle(store,argument,archive,base,archiveOptions);
-          archiveAttempt=undefined;
-          result={...(command==='export'?{name:argument,ref:argument,image:bundle.image,bundle}:
-            {...bundle,...(named?{ref:argument}:{})}),archive,openCommand:'cap load '+shellWord(output)};
-          break;
-        }
+      const review=(sessions:SaveOptions[]=[])=>{
+        if(!confirm||sessions.length&&!settings.share)return;
+        const verify=sessions.map(item=>{
+          if(item.verifySelection)return item.verifySelection;
+          const before=stamp(item.session);
+          return ()=>assertStamp(item.session,before);
+        });
+        return async (report:ShareReview|undefined,ref:string,previous:string|null)=>{
+          const scope:string[]=[];
+          const content=sessions[0]?.content??settings.content;
+          if(report&&content.chat!=='text')scope.push(content.chat==='calls'?'tool arguments':'full tool history');
+          if(report&&content.paths==='keep')scope.push('original paths');
+          if(report&&((sessions[0]?.workspaceMode??mode)!=='none'||sessions[0]?.include?.length||include?.length))scope.push('project files');
+          if(!report&&output)scope.push('private backup');
+          if(output&&values.force&&existsSync(resolve(output)))scope.push('replacing the existing archive');
+          const name=await prompt(()=>confirmShare(report,ref,previous?unusedRef(store,ref):undefined,output,scope,err));
+          for(const check of verify)check();
+          return name;
+        };
+      };
+      if(values.from!==undefined){
+        if(argument!==undefined||values.pick||values['strict-single']||values.session||values.dir||values.harness||values.recent||values.limit||
+          values.view||values.runtime||values.resources||forceScan||values['include-ephemeral']||values['strict-symlinks'])
+          throw new CliUsageError('Choose --from <image> or a live session');
+        const saved=await deriveWithReview(store,required('from'),{...settings,ref:optional('ref'),include,exclude,leaf:optional('leaf')},review());
+        const archive=output?resolve(output):undefined;
+        if(archive)archiveAttempt={path:archive,saved:{name:saved.ref,image:saved.image}};
+        const bundle=archive?await createBundle(store,saved.image,archive,base,{force:!!values.force}):undefined;
+        archiveAttempt=undefined;
+        result={...saved,name:saved.ref,savedPath:join(store.root,'refs',saved.ref),archive,bundle,
+          openCommand:'cap load '+shellWord(output??saved.ref)};
+        break;
       }
+      const source=argument;
       const count=(flag:string)=>{
         const value=optional(flag);
         if(value===undefined)return;
@@ -543,15 +610,15 @@ try {
       let rows:DiscoveredSession[]=[];
       const expression=source??selector;
       const multiple=expression && (/^\d+-\d+$/.test(expression)||expression.includes(','));
-      if(command==='save' && (wizard || limit || recent || multiple)){
+      if(wizard || limit || recent || multiple){
         if((source!==undefined && values.pick) || (expression!==undefined && (limit || recent || wizard)) ||
             limit && (recent || wizard) || values.session || selfCapture || values['strict-single'])
           throw new CliUsageError('Choose a single session selector');
-        rows=await prompt(()=>selectMany({workspace:project(),harness:harness('harness'),constrainWorkspace:!!values.workspace,
+        rows=await prompt(()=>selectMany({workspace:project(),harness:harness('harness'),constrainWorkspace:!!values.dir,
           prompt:wizard,view:err,selector:expression},limit,recent));
         if(rows.some(row=>row.workspace!==rows[0].workspace))throw new CliUsageError('Choose sessions from one workspace per collection');
       }
-      const options=await capture(name,rows.length?undefined:source,rows[0]).catch(error=>{
+      const options=await capture(undefined,rows.length?undefined:source,rows[0]).catch(error=>{
         if(source!==undefined && error instanceof Error && error.message==='No session matches selection')
           throw new CliUsageError(error.message+'. '+saveUsage());
         throw error;
@@ -560,30 +627,23 @@ try {
       for(const row of rows.slice(1))sessions.push(await capture(options.ref,undefined,row));
       if(rows.length)selection=rows[0];
       const summary=wizard?await prompt(()=>customizeCapture(options,sessions)):undefined;
-      const confirmed=await confirm?.(options,{output,summary,members:rows.length>1?rows:undefined});
+      const confirmed=settings.share?undefined:await confirm?.(options,{output,summary,members:rows.length>1?rows:undefined});
       for(const item of sessions){item.ref=options.ref;item.newRef=options.newRef;}
-      const saved=rows.length>1?saveCollection(store,rows.map((row,i)=>({
-        options:sessions[i],title:row.title??row.firstMessage??row.id,updatedAtMs:row.updatedAtMs??row.completedAtMs,
-      }))):save(store,options);
-      const ref=options.ref!;
+      const saved=await saveWithReview(store,{ref:options.ref!,newRef:options.newRef,share:settings.share},
+        target=>rows.length>1?saveCollection(target,rows.map((row,i)=>({
+          options:sessions[i],title:row.title??row.firstMessage??row.id,updatedAtMs:row.updatedAtMs??row.completedAtMs,
+        }))):save(target,options),review(sessions));
+      const ref=saved.ref;
       if(output)archiveAttempt={path:resolve(output),saved:{name:ref,image:saved.image}};
-      const bundle=output?await createBundle(store,saved.image,resolve(output),base,archiveOptions):undefined;
+      const bundle=output?await createBundle(store,saved.image,resolve(output),base,{force:!!values.force}):undefined;
       archiveAttempt=undefined;
       const storeFlag=optional('store')?' --store '+shellWord(store.root):'';
-      result={...saved,ref,...(confirmed?.renamedFrom?{renamedFrom:confirmed.renamedFrom}:{}),savedPath:join(store.root,'refs',ref),...(command==='save'?{name:ref}:{}),
+      result={...saved,estimate:summary,...(confirmed?.renamedFrom?{renamedFrom:confirmed.renamedFrom}:{}),savedPath:join(store.root,'refs',ref),name:ref,
         source:'members' in saved?{workspace:options.workspace}:
-          {harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,workspace:options.workspace},
+          {harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,...(options.record?{id:options.record.id}:{}),workspace:options.workspace},
         ...(output && bundle?{archive:resolve(output),bundle}:{}),
         openCommand:'cap load '+shellWord(output??ref)+(output?'':storeFlag),
         loadCommand:'capsule load '+shellWord(ref)+storeFlag};
-      break;
-    }
-    case 'distill': {
-      const distilled = distill(store,image(),{ref:optional('ref'),workspaceMode:mode,include,turns:optional('turns'),leaf:optional('leaf'),maxToolOutputBytes:optional('max-tool-output-bytes')===undefined?undefined:Number(required('max-tool-output-bytes'))});
-      const output = optional('output');
-      const archive=output?resolve(output):undefined;
-      const receipt=archive?{...distilled,archive,bundle:await createBundle(store,distilled.image,archive,optional('base'),shareOptions)}:distilled;
-      rendered=report(receipt,(value,view)=>render.derivedText(value,view,optional('ref'),optional('store'),mode));
       break;
     }
     case 'import': {
@@ -645,6 +705,7 @@ try {
       break;
     }
     case 'sync': {
+      if(positionals.length!==2)throw new CliUsageError('Usage: cap sync <name> --to <target>');
       const from = optional('from');
       if (from) {
         if (optional('to') || optional('session') || values.watch) throw new Error('--from selects a single SSH pull');
@@ -655,24 +716,11 @@ try {
       if (to.includes('://') && !to.startsWith('ssh://')) throw new Error('Use push for an HTTP registry');
       const target = to.startsWith('ssh://') ? undefined : new Store(to);
       if (target && expected !== undefined) throw new Error('--expected requires a distribution transport');
-      let captureOptions = !argument || optional('session') ? await capture() : undefined;
-      if (captureOptions && optional('session') && !optional('ref')) captureOptions.ref = 'latest';
-      const imageOrRef = captureOptions ? captureOptions.ref : image();
-      const ref = captureOptions?.ref ?? optional('ref');
-      let lastCheckpoint: string | undefined;
+      const imageOrRef=image(),ref=optional('ref');
       let remoteExpected = expected;
       const synchronize = async () => {
-        if (captureOptions) {
-          if (values.watch && !optional('session')) captureOptions = await capture();
-          const state = statSync(captureOptions.session, { bigint: true });
-          const checkpoint = `${captureOptions.session}:${state.ino}:${state.size}:${state.mtimeNs}:${state.ctimeNs}`;
-          if (!values.watch || checkpoint !== lastCheckpoint) {
-            save(store, captureOptions);
-            lastCheckpoint = checkpoint;
-          }
-        }
-        if (target) return sync(store,target,imageOrRef!,ref);
-        const update = await syncSSH(store,to,imageOrRef!,{ref,expected:remoteExpected});
+        if (target) return sync(store,target,imageOrRef,ref);
+        const update = await syncSSH(store,to,imageOrRef,{ref,expected:remoteExpected});
         if (ref) remoteExpected = update.image;
         return update;
       };
@@ -704,7 +752,6 @@ try {
       process.exit(0);
     }
     case 'move':
-    case 'eject':
     case 'migrate': {
       if(positionals.length>2)throw new CliUsageError('Choose a single handoff source');
       const move=command==='move';
@@ -722,7 +769,7 @@ try {
         const source=savedImage??await capture(undefined,move?argument:undefined);
         result=await localHandoff(store,source,{target,into:values.into===undefined?undefined:required('into'),isolated:!native,
           confirm:confirm && (async(capture,project,existing)=>{await confirm(capture,{destination:{target,project,existing,isolated:!native}});}),
-          here:here||typeof source==='string'&&values.workspace?project():undefined,ref,loadOptions});
+          here:here||typeof source==='string'&&values.dir?project():undefined,ref,loadOptions});
         break;
       }
       const into=required('into');
@@ -737,7 +784,7 @@ try {
       }
       const endpoint=host??required('to');
       const ssh=!!host || endpoint.startsWith('ssh://');
-      if(!ssh && endpoint.includes('://'))throw new Error('Use clone or open to restore from an HTTP endpoint');
+      if(!ssh && endpoint.includes('://'))throw new Error('Use clone or load to restore from an HTTP endpoint');
       if(!ssh && expected!==undefined)throw new Error('--expected requires a distribution transport');
       const source=savedImage??await capture(undefined,move?argument:undefined);
       if(ssh && native && typeof source!=='string'){
@@ -764,7 +811,7 @@ try {
       if(!positionals[2])throw new CliUsageError('Two image selectors are required');
       rendered=report(diffImages(store,image(),positionals[2]),render.diffText);
       break;
-    case 'audit-share': {
+    case 'audit': {
       const audit=auditShare(store,image(),shareOptions);
       if(!audit.passed)process.exitCode=1;
       rendered=report(audit,render.auditText);
@@ -784,12 +831,15 @@ try {
       isolated:!!values['isolated-state'],into:optional('into'),attach:optional('attach')}));
   }else await printOutput(rendered??JSON.stringify(result,null,2));
 } catch (error) {
+  runLog??=startCliLog(activeCommand,'welcome');
   feedback?.stop();
   if(isCancelled(error) || error instanceof Error && isCancelled(error.cause)){
+    runLog.failed(error,'CANCELLED');
     process.stderr.write('Cancelled.\n');
     process.exit(130);
   }
   const detail = errorDetail(error);
+  runLog.failed(error,error instanceof CliUsageError?'CLI_USAGE':callerError(detail)?.code??setupError(detail)?.code);
   if (process.stderr.isTTY && !jsonErrors) {
     const err=terminal(process.stderr,process.argv.includes('--allow-active-caller-turn'));
     const message=error instanceof CliUsageError ? usageErrorText(detail,activeCommand,err.color)

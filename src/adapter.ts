@@ -8,18 +8,21 @@ import type { CaptureSpool } from './session-spool.ts';
 import { assertStamp, rowsFromFile } from './session-io.ts';
 import {inheritRestoredHistory} from './restore-history.ts';
 
-export function captureSessionSpool(harness: Harness, runtime: string | undefined, session: string, leafId?: string,caller?:CallerCapture): CaptureSpool {
+export function captureSessionSpool(harness: Harness, runtime: string | undefined, session: string, leafId?: string,caller?:CallerCapture,record?:import('./harnesses/types.ts').SessionRecord): CaptureSpool {
   const adapter=getHarnessAdapter(harness);
   if(caller && !adapter.caller)throw new Error('Unsupported active caller in '+adapter.id);
   const directory=mkdtempSync(join(tmpdir(),'agent-go-capture-'));
   try {
     const original=resolve(session);
-    adapter.assertSourceCurrent?.(original);
+    if(record){
+      if(record.harness!==harness || !adapter.assertRecord || caller)throw new Error('Invalid indexed session');
+      adapter.assertRecord(original,record);
+    }else adapter.assertSourceCurrent?.(original);
     const input=caller ? adapter.caller!.checkpoint(original,directory,caller) : original;
     const checkpoint=typeof input==='string'?undefined:input;
     const selected=typeof input==='string'?input:input.path;
     if(checkpoint)assertStamp(original,checkpoint.sourceStamp);
-    const spool=adapter.parse({session:selected,directory,original,leafId,runtime,checkpoint});
+    const spool=adapter.parse({session:selected,directory,original,leafId,runtime,checkpoint,record});
     inheritRestoredHistory(spool,original);
     for(const source of spool.sourceDependencies??[])assertStamp(source.path,source.stamp);
     if(checkpoint)assertStamp(original,checkpoint.sourceStamp);

@@ -92,7 +92,7 @@ export function cliContract(cli:string){
     const [cmd,sub]=example.argv;
     const where='README line '+example.line+' ('+example.argv.join(' ')+')';
     if(cmd!=='--help'){
-      const helpArgs=['store','bundle','hub'].includes(cmd)?[cmd,sub]:[cmd];
+      const helpArgs=['store','hub'].includes(cmd)?[cmd,sub]:[cmd];
       const {flags}=commandInfo(helpArgs);
       const used=example.argv.filter(w=>/^-[a-zA-Z-]/.test(w)).map(w=>w.split('=')[0]);
       for(const flag of used){

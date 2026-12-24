@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {convertSessionRows} from '../src/convert-stream.ts';
-import {distill} from '../src/distill.ts';
+import {legacyTemplate} from '../scripts/legacy-template.ts';
 import {load,saveCaptureRecords} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {rowsFromFile} from '../src/session-io.ts';
@@ -42,7 +42,7 @@ function fixture(){
     messages:native.filter(row=>row.type==='message').map(row=>row.message),notes:['PRIVATE-NOTES'],leafId:'gold'};
   const options={workspace,resources,session:'fixture'};
   const source=saveCaptureRecords(store,capture,{...options,ref:'mentor'}).image;
-  const template=()=>distill(store,source,{leaf:'gold',turns:'1,3',include:['assets/macros.sty'],maxToolOutputBytes:128,ref:'teach'});
+  const template=()=>legacyTemplate(store,source,{leaf:'gold',turns:'1,3',include:['assets/macros.sty'],maxToolOutputBytes:128,ref:'teach'});
   return {root,workspace,resources,student,store,source,template,capture,options};
 }
 
@@ -64,9 +64,9 @@ test('distillation physically removes private branches, superseded edits, unsele
   for(let i=1;i<rows.length;i++)expect(rows[i].parentId).toBe(i===1?null:rows[i-1].id);
   expect(JSON.stringify(rows)).toContain('Read the template in '+f.student);
   expect(readFileSync(join(f.student,'.pi/skills/reviewer/SKILL.md'),'utf8')).toContain(f.student+'/AGENTS.md');
-  expect(()=>distill(f.store,f.source,{turns:'99',ref:'teach'})).toThrow('outside');
+  expect(()=>legacyTemplate(f.store,f.source,{turns:'99',ref:'teach'})).toThrow('outside');
   expect(f.store.resolve('teach')).toBe(image);
-  expect(()=>distill(f.store,f.source,{leaf:'read-result'})).toThrow('checkpoint');
+  expect(()=>legacyTemplate(f.store,f.source,{leaf:'read-result'})).toThrow('checkpoint');
 });
 
 test('explicit workspace modes, new identities, backup, skip and native cancellation undo preserve student files',()=>{
@@ -133,9 +133,9 @@ test('DSH native surface provenance keeps human turns separate from host-authore
     return saveCaptureRecords(f.store,{native,messages:[user(question),user(reminder),assistant],harness:'dsh',harnessVersion:'0.2.2-rc.3',
       header:{},model:{provider:'fixture',model:'fixture'},notes:[]},f.options).image;
   };
-  const {image,sourceTurns}=distill(f.store,make('PRIVATE-HOST-REMINDER'),{turns:'1'});expect(sourceTurns).toBe(1);
+  const {image,sourceTurns}=legacyTemplate(f.store,make('PRIVATE-HOST-REMINDER'),{turns:'1'});expect(sourceTurns).toBe(1);
   for(const id of f.store.reachable(image))expect(f.store.get(id).toString()).not.toContain('PRIVATE-HOST-REMINDER');
-  expect(()=>distill(f.store,make(question))).toThrow('Ambiguous DSH');
+  expect(()=>legacyTemplate(f.store,make(question))).toThrow('Ambiguous DSH');
 });
 
 test('portable workflow admits to native parsers and captured skills resolve without custom search paths',async()=>{
@@ -179,7 +179,7 @@ test('portable workflow admits to native parsers and captured skills resolve wit
   const rows=[...rowsFromFile(target.session)];
   const fromDsh=saveCaptureRecords(f.store,{harness:'dsh',harnessVersion:'0.2.2-rc.3',native:rows,header:{},
     model:{provider:'benchmark',model:'test'},messages:JSON.parse(readFileSync(join(target.directory,'view.json'),'utf8')).messages,notes:[]},f.options);
-  const distilled=distill(f.store,fromDsh.image,{turns:'1-2'});
+  const distilled=legacyTemplate(f.store,fromDsh.image,{turns:'1-2'});
   const homogeneous=check(load(f.store,distilled.image,join(f.root,'dsh-teach'),'dsh').session);
   expect(homogeneous.snapshotEvents().filter((event:any)=>event.type==='turn/end')).toHaveLength(2);
   expect(homogeneous.requestHeader().config.model).toBe('test');
@@ -228,7 +228,7 @@ test('folding real Pi Bash results and DSH renderer collisions keeps a native-re
     const native=[...convertSessionRows({},messages,model,harness,f.workspace,'native-fold',[])];
     const image=saveCaptureRecords(f.store,{harness,harnessVersion:harness==='pi'?'1.5.2':'0.2.2-rc.3',native,messages,model,
       header:{agentGoToolDialect:{version:1,harness,provenance:'registry-source',builtins:['bash']}},notes:[]},f.options).image;
-    const folded=distill(f.store,image,{maxToolOutputBytes:64});
+    const folded=legacyTemplate(f.store,image,{maxToolOutputBytes:64});
     expect(folded.foldedToolResults).toBe(1);
     const restored=load(f.store,folded.image,join(f.root,harness+'-shell'),harness);
     const durable=readFileSync(restored.session,'utf8');
@@ -270,7 +270,7 @@ test('folded Codex shell reads the fixed header before stdout and typed exec eve
   }
   native.push(record('response_item',{type:'message',role:'assistant',content:[{type:'output_text',text:'Done.'}]}),record('event_msg',{type:'task_complete'}));
   const image=saveCaptureRecords(f.store,{harness:'codex',harnessVersion:'0.135.0',native,messages:[],model:{model:'gpt-5.4'},header:{},notes:[]},f.options).image;
-  const folded=distill(f.store,image,{maxToolOutputBytes:32});
+  const folded=legacyTemplate(f.store,image,{maxToolOutputBytes:32});
   expect(folded.foldedToolResults).toBe(3);
   const rows=f.store.image(folded.image).view.messages.map(id=>f.store.json<RecordValue>(id)).filter(m=>m.role==='toolResult');
   expect(rows.map(row=>(row.details as RecordValue).processStatus)).toEqual([

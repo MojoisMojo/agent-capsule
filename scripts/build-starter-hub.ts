@@ -3,7 +3,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {workflows} from '../examples/starter-agents/workflows.ts';
 import {codexRecord,codexId,codexTimestamp,codexTeachingMessages} from '../src/codex-rollout.ts';
-import {distill} from '../src/distill.ts';
+import {legacyTemplate} from './legacy-template.ts';
 import {buildHub} from '../src/static-hub.ts';
 import {Store} from '../src/store.ts';
 import type {Image,RecordValue,TreeNode} from '../src/types.ts';
@@ -35,7 +35,7 @@ export function buildStarterImages(store: Store) {
       native:[store.put(Buffer.from(rows.map(r=>JSON.stringify(r)+'\n').join('')))],
       view:{header:store.putJson({}),model:store.putJson({}),messages:Array.from(codexTeachingMessages(rows),message=>store.putJson(message))},
       redactions:{count:0,excluded:[]},notes:['Authored public starter dialogue.']};
-    distill(store,store.putJson(seed),{ref:name,workspaceMode:'skeleton'});
+    legacyTemplate(store,store.putJson(seed),{ref:name,workspaceMode:'skeleton'});
   }
 }
 

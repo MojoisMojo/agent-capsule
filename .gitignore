@@ -13,3 +13,4 @@ CLAUDE.md
 .taste-skill/
 __pycache__/
 *.py[cod]
+*.hcapsule

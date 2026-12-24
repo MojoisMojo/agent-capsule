@@ -6,7 +6,7 @@ import type {Image, RecordValue} from './types.ts';
 
 /** DSH projects runtime context into role=user. Resolve genuine user turns from
  * current native surface nodes, using the pinned text projection for identity. */
-export function* dshAuthoredView(store: Store, image: Image, db: DatabaseSync): Generator<{id: string; message: RecordValue}> {
+export function* dshAuthoredView(store: Store, image: Pick<Image,'native'|'view'>, db: DatabaseSync): Generator<{id: string; message: RecordValue}> {
   db.exec('CREATE TABLE surface(seq INTEGER PRIMARY KEY,position INTEGER UNIQUE,author TEXT,digest TEXT); CREATE INDEX surface_user ON surface(digest,author)');
   const index=db.prepare('INSERT INTO surface VALUES(?,?,?,?)'),position=db.prepare('SELECT position FROM surface WHERE seq=?');
   const remove=db.prepare('DELETE FROM surface WHERE position BETWEEN ? AND ?');

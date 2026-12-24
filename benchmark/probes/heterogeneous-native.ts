@@ -75,7 +75,7 @@ try {
     assert.notEqual(job.harness,job.source);assert.notEqual(process.platform,job.sourceOS);
     const destination=join(job.root,'restored');
     if(host){
-      await offline(()=>host.command('/go load travel '+JSON.stringify(destination)+' --store '+JSON.stringify(job.store)));
+      await offline(()=>host.command('/cap load travel '+JSON.stringify(destination)+' --store '+JSON.stringify(job.store)));
       host.activate(destination);
     }else{await offline(()=>load(store,'travel',destination,'codex'));}
     receipt=JSON.parse(readFileSync(join(destination,'recovery.json'),'utf8'));

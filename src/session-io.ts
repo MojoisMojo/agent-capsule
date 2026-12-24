@@ -1,7 +1,22 @@
 import { createHash } from 'node:crypto';
 import { closeSync, fstatSync, openSync, readSync, statSync, writeSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
+import type {Store} from './store.ts';
 import {progressTick} from './progress.ts';
+
+// Native v1 objects end at record boundaries, even for large individual rows.
+export function storeSessionRows(store:Store,rows:Iterable<unknown>,observe?:(line:string)=>void){
+  const native:string[]=[];
+  let segment='',bytes=0;
+  for(const row of rows){
+    const line=JSON.stringify(row)+'\n',size=Buffer.byteLength(line);
+    observe?.(line);
+    if(segment && bytes+size>1024*1024){native.push(store.put(Buffer.from(segment)));segment='';bytes=0;}
+    segment+=line;bytes+=size;
+  }
+  if(segment)native.push(store.put(Buffer.from(segment)));
+  return native;
+}
 
 export const MAX_SESSION_RECORD_BYTES = 64 * 1024 * 1024;
 export interface SourceStamp {
@@ -63,6 +78,17 @@ export function* fileBuffers(path: string): Generator<Buffer> {
   }
 }
 
+export function prefixDigest(path:string,bytes:number){
+  if(!Number.isSafeInteger(bytes)||bytes<=0)throw new SessionChangedError();
+  const hash=createHash('sha256');
+  for(const chunk of fileBuffers(path)){
+    hash.update(chunk.subarray(0,bytes));
+    bytes-=chunk.length;
+    if(bytes<=0)return hash.digest('hex');
+  }
+  throw new SessionChangedError();
+}
+
 export function* jsonLines(chunks: Iterable<Uint8Array>, maxRecordBytes = MAX_SESSION_RECORD_BYTES): Generator<any> {
   const decoder = new StringDecoder('utf8');
   let parts: string[] = [];
@@ -90,6 +116,19 @@ export function* jsonLines(chunks: Iterable<Uint8Array>, maxRecordBytes = MAX_SE
   }
   append(decoder.end());
   if (parts.join('').trim()) throw new Error('Session has an incomplete trailing record, flush before capture');
+}
+
+// Physical offsets include whitespace and multibyte UTF-8. Use these only on
+// uncompressed bytes, never on reserialized rows or compressed frame offsets.
+export function* positionedRows(source:Iterable<Uint8Array>){
+  let end=0;
+  function* chunks(){
+    for(const bytes of source)for(let start=0;start<bytes.length;){
+      const newline=bytes.indexOf(10,start),stop=newline<0?bytes.length:newline+1;
+      end+=stop-start;yield bytes.subarray(start,stop);start=stop;
+    }
+  }
+  for(const row of jsonLines(chunks()))yield {row,end};
 }
 
 export function boundedJson(value: unknown, subject: string): string {
@@ -137,4 +176,46 @@ export function* verifiedObjectBuffers(path: string, id: string): Generator<Buff
     yield bytes;
   }
   if (hash.digest('hex') !== id) throw new Error(`Corrupt object ${id}`);
+}
+
+export function* reverseNativeRows(path: string, tolerant = false): Generator<{row:any;end:number}> {
+  const fd = openSync(path, 'r');
+  try {
+    let position = fstatSync(fd).size;
+    const size = position;
+    let nextEnd = size;
+    let parts: Buffer[] = [];
+    let length = 0;
+    while (position > 0) {
+      const amount = Math.min(64 * 1024, position);
+      const bytes = Buffer.allocUnsafe(amount);
+      const end = position;
+      position -= amount;
+      if (readSync(fd, bytes, 0, amount, position) !== amount) throw new Error('Session changed during discovery');
+      if (!tolerant && end === size && bytes[amount - 1] !== 10) throw new Error('Incomplete Pi session record');
+      for (let right = amount; right > 0;) {
+        const newline = bytes.lastIndexOf(10, right - 1);
+        const part = bytes.subarray(newline + 1, right);
+        length += part.length;
+        if (length > MAX_SESSION_RECORD_BYTES) throw new Error('Session record exceeds bound');
+        if (part.length) parts.push(part);
+        if (newline < 0) break;
+        const line = parts.length === 1 ? parts[0].toString('utf8') : Buffer.concat(parts.reverse(), length).toString('utf8');
+        parts = []; length = 0; right = newline;
+        const rowEnd=nextEnd;
+        nextEnd=position+newline+1;
+        if (line.trim()) {
+          let row;
+          try { row = JSON.parse(line); } catch (error) { if (!tolerant) throw error; continue; }
+          yield {row,end:rowEnd};
+        }
+      }
+    }
+    // Pi's remaining first line is its already admitted header. The title index
+    // also has a useful first row and may have a partially written final row.
+    if (tolerant && length) {
+      const line = parts.length === 1 ? parts[0].toString('utf8') : Buffer.concat(parts.reverse(), length).toString('utf8');
+      try { yield {row:JSON.parse(line),end:nextEnd}; } catch {}
+    }
+  } finally { closeSync(fd); }
 }

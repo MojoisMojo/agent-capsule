@@ -121,8 +121,8 @@
 
   <!-- Seal Command Strip -->
   <rect x="44" y="386" width="260" height="56" rx="8" fill="var(--panel-alt)" stroke="var(--edge)"/>
-  <text x="56" y="409" class="mono cmd">$ cap pack -o my-work.capsule</text>
-  <text x="56" y="430" class="mono sub">$ cap eject --to codex</text>
+  <text x="56" y="409" class="mono cmd">$ cap save -o my-work.capsule</text>
+  <text x="56" y="430" class="mono sub">$ cap move --to codex</text>
 
   <!-- ==================== CONNECTOR: LEFT -> POD ==================== -->
   <path d="M320 262H376" class="rail"/>
@@ -220,7 +220,7 @@
   <text x="886" y="414" class="card-title">Teammate's Existing Repo</text>
   <rect x="1094" y="397" width="64" height="22" rx="11" fill="var(--indigo-soft)"/>
   <text x="1126" y="412" text-anchor="middle" class="mono tag" fill="var(--indigo)">ATTACH</text>
-  <text x="886" y="438" class="sub">cap open --attach · 0-clobber mount</text>
+  <text x="886" y="438" class="sub">cap load --attach · 0-clobber mount</text>
 
   <!-- ==================== FLIGHT TELEMETRY PILLS ==================== -->
   <path d="M28 478H1172" class="rule"/>

@@ -33,7 +33,7 @@ function dshModelSelection(data: Record<string, unknown> | undefined) {
   return { provider, model, ...(typeof reasoningEffort === 'string' && reasoningEffort ? { reasoningEffort } : {}) };
 }
 
-export async function projectSession(spool: CaptureSpool, runtime?: string): Promise<void> {
+export async function projectSession(spool: CaptureSpool, runtime?: string, unanswered=false): Promise<void> {
   const db = new DatabaseSync(join(spool.directory, 'projection.sqlite'));
   db.exec(`
     PRAGMA cache_size=-2048;
@@ -129,7 +129,7 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
         const edit = hasEdits ? findEdit.get(entry.id) : undefined;
         view.project(entry,edit ? JSON.parse(String(edit.body)) : undefined);
       }
-      view.finish(spool);
+      view.finish(spool,unanswered);
     } else {
       if (spool.leafId) throw new Error('Explicit leaf selection applies to Pi sessions');
       if (header?.type !== 'session' || header.version !== 4)
@@ -137,7 +137,11 @@ export async function projectSession(spool: CaptureSpool, runtime?: string): Pro
       const { releasedV4SessionFormatCodec, restoreReleasedV4Artifact, KNOWN_SESSION_EVENT_TYPES,
         adoptSessionEvent, foldRequestHeader, isJsonValue, SurfaceManager, toPiContext, harnessVersion } =
         await projection('dsh', runtime);
-      const decoder = releasedV4SessionFormatCodec.createDecoder(header, 'strict');
+      // rc.4 carries side/rewind outside the older physical header codec.
+      // Keep the native header intact and validate the shared v4 fields.
+      const {origin,...shared}=header;
+      const input=origin==='side'||origin==='rewind'?shared:header;
+      const decoder = releasedV4SessionFormatCodec.createDecoder(input, 'strict');
       if (decoder.header.cwd !== undefined && !isAbsolute(decoder.header.cwd))
         throw new Error('DSH session cwd must be an absolute path');
       let count = 0;

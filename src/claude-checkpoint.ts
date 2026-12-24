@@ -1,3 +1,5 @@
+import {submittedText} from './desktop-text.ts';
+import {previousTurnNote,unansweredNote} from './save-boundary.ts';
 import {stripVTControlCharacters} from 'node:util';
 import {closeSync,mkdtempSync,openSync,rmSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -168,14 +170,30 @@ export class ClaudeTranscript {
   cwd?:string;
   continuedIn?:string;
   queued=false;
+  private rows=0;
+  private closed?:{row:RecordValue;rows:number;archiveDeclared:boolean};
+  private following=false;
+  private prompt?:RecordValue;
+  promptPosition?:number;
+  private stopped=false;
+  private ambiguous=false;
+  get question():RecordValue|undefined{
+    if(!this.prompt || this.ambiguous || this.local || this.continuedIn || this.closed && !this.stopped)return;
+    return {...this.prompt,parentUuid:this.closed?.row.uuid??null};
+  }
   private tail?:RecordValue;
   private parent?:string;
   private local?:{prompt:string;step:'command'|'output'};
 
   get last(){return this.local?undefined:this.tail;}
+  get previousTurn(){
+    if(this.local||this.continuedIn||!this.closed)return;
+    if(this.following || this.queued && this.last===this.closed.row)return this.closed;
+  }
 
   observe(row:RecordValue){
     validateClaudeRow(row);
+    this.rows++;
     if(row.sessionId!==undefined){
       this.sessionId??=String(row.sessionId);
       if(row.sessionId!==this.sessionId)fail('mixed session identities');
@@ -193,7 +211,30 @@ export class ClaudeTranscript {
     this.cwd??=String(row.cwd);
     if(!inside(this.cwd,String(row.cwd)))fail('message outside the original project');
     const linked=row.parentUuid===this.parent;
+    const root=this.parent===undefined && row.parentUuid===null;
     this.parent=row.uuid;
+    // A branch switch, compaction or API rejection cannot authorize a
+    // different branch's answer. The 429 exception keeps its own verifier.
+    if(!linked || row.subtype==='compact_boundary' || row.isApiErrorMessage || row.rowSource==='local'){
+      this.closed=undefined;
+      this.following=false;
+      this.prompt=undefined;
+      if(!root || row.isApiErrorMessage || row.rowSource==='local' || row.subtype==='compact_boundary')this.ambiguous=true;
+    }
+    if(row.type==='user' && record(row.message)){
+      const content=row.message.content;
+      const tool=Array.isArray(content) && content.some(block=>record(block) && block.type==='tool_result');
+      const text=tool?'':submittedText(content);
+      // Claude can append the interruption notice as a user-role row.
+      if(/^\[Request interrupted by user(?: for tool use)?\]$/.test(text)){
+        this.stopped=true;
+      }else if(!tool && visibility(row)==='human' && row.rowSource!=='local' && row.rowSource!=='harness' && !row.capsuleCompactionContext){
+        this.stopped=false;
+        const {type,version,sessionId,cwd,timestamp,uuid}=row;
+        this.promptPosition=this.rows;
+        this.prompt=text?{type,version,sessionId,cwd,timestamp,uuid,isSidechain:false,message:{role:'user',content:text}}:undefined;
+      }
+    }
     if(row.type==='user' && record(row.message) && typeof row.message.content==='string' && linked && this.tail?.type==='assistant'){
       const text=row.message.content;
       if(!this.local && row.rowSource==='harness' && row.isMeta===true && identity(row.promptId) &&
@@ -216,6 +257,23 @@ export class ClaudeTranscript {
     if(row.type==='user'||row.type==='assistant'){
       this.local=undefined;
       this.tail=row;
+      if(this.quota.closed(row)){
+        this.prompt=undefined;
+        this.ambiguous=!!row.isApiErrorMessage;
+        this.stopped=false;
+        this.closed=row.isApiErrorMessage?undefined:{row,rows:this.rows,archiveDeclared:this.quota.archiveDeclared};
+        this.following=false;
+      }else if(row.type==='user' && !row.isMeta && !row.isCompactSummary && this.closed){
+        this.following=true;
+      }else if(row.type==='assistant' && record(row.message) && row.message.stop_reason!=null && row.message.stop_reason!=='tool_use'){
+        if(['aborted','interrupted','canceled','cancelled','max_tokens'].includes(String(row.message.stop_reason))){
+          this.stopped=true;
+        }else{
+          this.prompt=this.closed=undefined;
+          this.ambiguous=true;
+          this.following=false;
+        }
+      }
     }else if(!linked || row.subtype==='compact_boundary')this.tail=undefined;
   }
 }
@@ -223,6 +281,12 @@ export class ClaudeTranscript {
 export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string>, emit:(r:RecordValue)=>void) {
   const role=wire.role;
   if(role==='system'){
+    // Claude Code 2.1.352 records the effort setting as a separate empty
+    // system message. Keep it in the verified archive, outside the chat view.
+    const config=wire.output_config;
+    if(Array.isArray(wire.content) && wire.content.length===0 &&
+      Object.keys(wire).length===3 && record(config) && Object.keys(config).length===1 &&
+      typeof config.effort==='string' && ['low','medium','high','xhigh','max'].includes(config.effort))return;
     const parts=typeof wire.content==='string' ? [{type:'text',text:wire.content}] : wire.content;
     if(Object.keys(wire).some(key=>!['role','content'].includes(key)) || !Array.isArray(parts) ||
       parts.some(block=>!record(block) || block.type!=='text' || typeof block.text!=='string' ||
@@ -477,15 +541,27 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     }
     const {quota,queued,sessionId,cwd,continuedIn}=transcript;
     if(continuedIn)fail('session continued in '+continuedIn);
-    const last=transcript.last?.uuid as string|undefined;
+    const previous=leafId?undefined:transcript.previousTurn;
+    const question:RecordValue|undefined=leafId || session!==originalSession?undefined:transcript.question;
+    const firstQuestion=!!question && !previous;
+    function* archivedRows(){
+      if(firstQuestion){yield question;return;}
+      let count=0;
+      for(const row of rowsFromFile(session)){
+        yield row;
+        if(previous && ++count===previous.rows)break;
+      }
+      if(question)yield question;
+    }
+    const last=(previous?.row??question??transcript.last)?.uuid as string|undefined;
     const leaf=leafId??last;
     if (leafId && leafId!==last) fail('selecting a non-current Claude leaf requires a native branch fork');
     const selected=leaf && db.prepare('SELECT row FROM nodes WHERE id=? AND side=0').get(leaf);
-    if (!selected || (queued && !leafId)) fail('no closed main branch');
+    if (!selected || (queued && !leafId && !previous && !question)) fail('no closed main branch');
     const finalRow=JSON.parse(String(selected.row)) as RecordValue, final=finalRow.message;
     const denied=quota.accepted?.leaf===leaf ? quota.accepted : undefined;
-    if (!record(final) || !quota.closed(finalRow))fail('complete the assistant turn before capture');
-    const transcriptOnly=!quota.archiveDeclared;
+    if (!record(final) || !previous && !question && !quota.closed(finalRow))fail('complete the assistant turn before capture');
+    const transcriptOnly=firstQuestion || !(previous?.archiveDeclared??quota.archiveDeclared);
     // Walk the actual ancestry, including attachments, and reject a main leaf
     // referencing a sidechain. Request archives identify the exact visible prefix.
     const ancestry=db.prepare(`WITH RECURSIVE a(id,parent,side) AS
@@ -498,12 +574,15 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     let declaredTools:Json[]=[];
     const fd=openSync(messagesPath,'wx',0o600);
     try {
-      if(transcriptOnly){
+      if(firstQuestion){
+        writeJsonRows(nativePath,archivedRows());
+        observed=true;
+      }else if(transcriptOnly){
         projectTranscriptOnly(claudePath(db,leaf!,false),row=>writeAll(fd,JSON.stringify(row)+'\n'));
-        writeJsonRows(nativePath,rewriteClaudeArchive(rowsFromFile(session),r=>r));
+        writeJsonRows(nativePath,rewriteClaudeArchive(archivedRows(),r=>r));
         model=final.model;
         observed=true;
-      }else writeJsonRows(nativePath,rewriteClaudeArchive(rowsFromFile(session),r=>r,{
+      }else writeJsonRows(nativePath,rewriteClaudeArchive(archivedRows(),r=>r,{
         requestId:denied?.requestId??String(finalRow.requestRef),accept(shape,params,messages) {
           const pending=new Map<string,string>();
           const emit=(r:RecordValue)=>writeAll(fd,JSON.stringify(r)+'\n');
@@ -531,12 +610,13 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
           observed=true;
         },
       }));
+      if(question)projectClaudeMessage(question.message as RecordValue,new Map(),row=>writeAll(fd,JSON.stringify(row)+'\n'));
     } finally {closeSync(fd);}
     if (!observed) fail('selected assistant request unavailable');
     const bucket=dirname(originalSession),projects=dirname(bucket);
     const config=basename(projects)==='projects' && basename(bucket)===claudeProjectDirectory(String(cwd)) ? dirname(projects) : undefined;
-    const coordinates=hasMeta?textCoordinates(claudePath(db,leaf!),()=>rowsFromFile(messagesPath)):emptyCoordinates();
-    const header={systemPrompt:prompt.join('\n'),tools:declaredTools,agentGoClaude:{sessionId,sourceLeaf:leaf,
+    const coordinates=hasMeta && !firstQuestion?textCoordinates(claudePath(db,leaf!),()=>rowsFromFile(messagesPath)):emptyCoordinates();
+    const header={systemPrompt:prompt.join('\n'),tools:declaredTools,agentGoClaude:{sessionId,sourceLeaf:question?.uuid??leaf,
       cwd,config,...(transcriptOnly?{viewSource:'transcript-only'}:{}),
       ...(structuralProducer && structuralProducer!==finalRow.version?{structuralProducer}:{}),...coordinates},
       ...(!transcriptOnly?{agentGoToolDialect:{version:1,harness:'claude',provenance:'native-request',
@@ -547,7 +627,7 @@ export function captureClaudeSpool(session:string,directory:string,leafId?:strin
     assertStamp(session,sourceStamp);
     return {version:1,harness:'claude',harnessVersion:String(finalRow.version),directory,nativePath,messagesPath,
       ...(peripheral.present?{nativeExtensions:['ignorable-event']}:{}),
-      headerPath,modelPath,notes:[...peripheral.notes(),...(transcriptOnly?['Reconstructed the closed Claude transcript from its recorded branch. No HTTP request archive was recorded. The original provider request, system prompt and active tool registry cannot be verified.']:[]),...(denied?['Claude Code received HTTP 429 before running a tool in the new turn. The last verified request retains the unanswered user message.']:[])],sourceStamp,...(leafId?{leafId}:{}),
+      headerPath,modelPath,notes:[...(question?[unansweredNote]:previous?[previousTurnNote]:[]),...peripheral.notes(),...(transcriptOnly && !firstQuestion?['Reconstructed the closed Claude transcript from its recorded branch. No HTTP request archive was recorded. The original provider request, system prompt and active tool registry cannot be verified.']:[]),...(denied?['Claude Code received HTTP 429 before running a tool in the new turn. The last verified request retains the unanswered user message.']:[])],sourceStamp,...(leafId?{leafId}:{}),
       memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'disk-backed',
         metadata:'surface positions, validator coordinates and v1 object identifiers'}};
   } finally {db.close();}

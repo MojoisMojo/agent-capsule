@@ -25,7 +25,7 @@ The pinned baselines remain the projection and benchmark contract. The 2026-12-1
 | Reasoning | Reasoning blocks and provider replay metadata | Summary/content and opaque Responses fields | Typed thinking and signature metadata | Signed thinking and redacted blocks | Source planner metadata retained in mirror |
 | How to continue | Running plugin registers and refreshes sidebar | Interactive rollout, receiver provider, file-backed history | Switch session through extension or open native file | Resume project-bound UUID in Claude | Source export to four hosts. Incoming project attachment seeds a new chat |
 
-For all five clients, scoped discovery matches canonical workspace and linked Git worktree roots exactly; it does not recursively match subdirectories. Use `cap sessions --workspace ./subproject` to select a subdirectory or `cap sessions --all` to search across projects. Capture uses the session's actual project binding. A logical project match does not make two worktrees' dirty files interchangeable. [Worktree lookup](../../src/worktree-roots.ts) · [Host registry](../../src/harnesses/registry.ts) · [Measured routes](../MIGRATION-MATRIX.md)
+For all five clients, scoped discovery matches canonical workspace and linked Git worktree roots exactly; it does not recursively match subdirectories. Use `cap sessions --dir ./subproject` to select a subdirectory or `cap sessions --all` to search across projects. Capture uses the session's actual project binding. A logical project match does not make two worktrees' dirty files interchangeable. [Worktree lookup](../../src/worktree-roots.ts) · [Host registry](../../src/harnesses/registry.ts) · [Measured routes](../MIGRATION-MATRIX.md)
 
 ## Ambient catalog
 

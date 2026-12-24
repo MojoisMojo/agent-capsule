@@ -2,10 +2,10 @@
   "name": "agent-capsule",
   "displayName": "Agent Capsule",
   "version": "1.2.1",
-  "description": "List Antigravity sessions, save or export conversations as portable .capsule files, move chats to DSH, Codex, Pi, or Claude Code, or attach team capsules.",
+  "description": "Collect and search past chats across clients, package local history as .hcapsule, or save and move Antigravity sessions.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "List my Antigravity sessions in this project",
+    "Package my local chat history so I can revisit past decisions",
     "Move this chat to DeepSeek Harness",
     "Save this conversation to my Desktop as a .capsule"
   ],

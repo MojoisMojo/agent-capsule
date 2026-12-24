@@ -1,12 +1,15 @@
 import {basename} from 'node:path';
 import {createInterface,type Key} from 'node:readline';
 import {harnessCatalog,type Harness} from './harnesses/catalog.ts';
+import type {ShareReview} from './share-review.ts';
 import type {SaveOptions} from './image.ts';
 import {clip,displayText,pairs,theme,wrap,type Display,type Pair} from './cli-ui.ts';
 export {displayText} from './cli-ui.ts';
 import type {DiscoveredSession} from './session-discovery.ts';
 import {assertStamp,stamp} from './session-io.ts';
 import {workspaceFilter} from './workspace-mode.ts';
+import {remotePrefix} from './ssh-login.ts';
+import {remotePackage} from './ssh-remote.ts';
 
 // Bun can emit separate copies of this module for selection and capture.
 // Keep cancellation recognizable across those copies and SSH error causes.
@@ -61,6 +64,14 @@ export function terminalAnswer(question:string){
   });
 }
 
+export async function confirmRemoteInstall(address:string){
+  const peer=address.slice('ssh://'.length).split('/')[0];
+  const answer=await terminalAnswer('Capsule was not found on '+displayText(peer)+'. Install '+remotePackage+
+    ' in ~/'+remotePrefix+', download private Node.js and npm if needed, add cap and capsule to the login PATH,'+
+    ' and run cap setup for skills and plugins? [y/N] ');
+  if(!/^(y|yes)$/i.test(answer))throw new Cancelled();
+}
+
 export interface Preview {
   selected?:DiscoveredSession;
   summary?:string;
@@ -76,12 +87,13 @@ export type ConfirmDecision = 'save' | 'overwrite' | 'rename';
 export function previewLines(options:SaveOptions,{selected,output,updating,fallbackRef,destination,summary,members}:Preview,view:Display={}) {
   const mode=options.workspaceMode??'full';
   const description={
+    all:'all project files allowed by policy',
     full:'conversation + filtered workspace + Git if present',
     git:'local commits, staged and working changes, filtered untracked files (requires Git base)',
-    used:'project instructions, skills and files referenced by tools',
+    used:'files referenced by tools',
     skills:'project instructions, skills and selected paths',
     skeleton:'conversation + project instructions, skills and selected paths (no Git)',
-    none:'conversation + available project metadata and skills (no workspace files or Git)',
+    none:'only explicitly included files',
   };
   const title=displayText(selected?.title||selected?.firstMessage||'').trim();
   const rows:Pair[]=[
@@ -90,6 +102,7 @@ export function previewLines(options:SaveOptions,{selected,output,updating,fallb
     ['Project',displayText(options.workspace)],
     ['Scope',mode+' · '+description[mode]],
   ];
+  if(options.content)rows.push(['Content',options.content.chat+' chat · '+options.content.skills+' skills · '+options.content.paths+' paths']);
   if(members){
     rows.splice(0,1,['Selected',members.length+' sessions'],...members.map((row,i):Pair=>
       [String(i+1),row.harness+' · '+clip(displayText(row.title??row.firstMessage??row.id),72)]));
@@ -122,18 +135,41 @@ export async function confirmCapture(options:SaveOptions,preview:Preview,view:Di
   workspaceFilter(options.workspaceMode??'full',options.include,options.exclude);
   const before=options.verifySelection?undefined:stamp(options.session);
   const message=preview.members?'Save these sessions?':(preview.destination?'Move':'Save')+' this session?';
+  const decision=await confirmPreview(message,preview.destination?'Handoff preview':'Capture preview',
+    display=>previewLines(options,preview,display),view,options.ref,preview.fallbackRef,false);
+  if(before)assertStamp(options.session,before);
+  options.verifySelection?.();
+  return decision;
+}
+
+export async function confirmShare(review:ShareReview|undefined,ref:string,fallback:string|undefined,output:string|undefined,
+  scope:string[],view:Display){
+  const risks=[...review?.warnings??[],...scope];
+  if(!risks.length&&!fallback)return ref;
+  const decision=await confirmPreview(review?'Save locally anyway?':'Save this copy?', review?'Share review':'Save a copy',display=>{
+    const rows:Pair[]=[['Image',displayText(ref)]];
+    if(output)rows.push(['Archive',displayText(output)]);
+    if(review?.omittedTurns)rows.push(['Omitted',review.omittedTurns+' incomplete input(s)']);
+    if(risks.length)rows.push(['Review',risks.join(', ')],['','The recipient could see this information. Nothing will be sent.']);
+    return pairs(rows,display.columns??Infinity,theme(display.color).dim);
+  },view,ref,fallback,risks.length>0);
+  return decision==='rename'?fallback!:ref;
+}
+
+async function confirmPreview(message:string,title:string,lines:(view:Display)=>string[],view:Display,
+  ref:string|undefined,fallbackRef:string|undefined,risky:boolean):Promise<ConfirmDecision>{
   const output=process.stderr;
-  const conflict=Boolean(preview.updating && options.ref && preview.fallbackRef && !preview.destination);
+  const conflict=ref&&fallbackRef;
   let decision:ConfirmDecision='save';
   if(view.rich && output.columns>=40){
     const {note,confirm,select}=await import('@clack/prompts');
-    const body=previewLines(options,preview,{...view,columns:output.columns-6}).join('\n');
-    note(body,preview.destination?'Handoff preview':'Capture preview',{output,format:text=>text});
+    const body=lines({...view,columns:output.columns-6}).join('\n');
+    note(body,title,{output,format:text=>text});
     if(conflict){
-      const existing=displayText(options.ref!), fallback=displayText(preview.fallbackRef!);
+      const existing=displayText(ref!), fallback=displayText(fallbackRef!);
       const choice=await promptChoice<'rename'|'overwrite'|'cancel'>(signal=>select({
         message:'Image "'+existing+'" already exists',
-        initialValue:'rename',
+        initialValue:risky?'cancel':'rename',
         output,
         signal,
         options:[
@@ -144,21 +180,19 @@ export async function confirmCapture(options:SaveOptions,preview:Preview,view:Di
       }));
       if(choice==='cancel')throw new Cancelled();
       decision=choice;
-    }else if(!await promptChoice(signal=>confirm({message,initialValue:true,output,signal}),true))throw new Cancelled();
+    }else if(!await promptChoice(signal=>confirm({message,initialValue:!risky,output,signal}),true))throw new Cancelled();
   }else{
-    output.write(previewLines(options,preview,view).join('\n')+'\n');
+    output.write(lines(view).join('\n')+'\n');
     if(conflict){
-      const existing=displayText(options.ref!), fallback=displayText(preview.fallbackRef!);
-      const answer=await terminalAnswer('Image "'+existing+'" already exists. Save as "'+fallback+'" [S], overwrite [o], or cancel [c]? ');
-      if(/^(?:s|save)?$/i.test(answer))decision='rename';
+      const existing=displayText(ref!), fallback=displayText(fallbackRef!);
+      const answer=await terminalAnswer('Image "'+existing+'" already exists. Save as "'+fallback+(risky?'" [s], overwrite [o], or cancel [C]? ':'" [S], overwrite [o], or cancel [c]? '));
+      if((!answer&&!risky)||/^(?:s|save)$/i.test(answer))decision='rename';
       else if(/^(?:o|overwrite)$/i.test(answer))decision='overwrite';
       else throw new Cancelled();
     }else{
-      const answer=await terminalAnswer(message+' [Y/n] ');
-      if(!/^(?:y|yes)?$/i.test(answer))throw new Cancelled();
+      const answer=await terminalAnswer(message+(risky?' [y/N] ':' [Y/n] '));
+      if((risky||answer)&&!/^(?:y|yes)$/i.test(answer))throw new Cancelled();
     }
   }
-  if(before)assertStamp(options.session,before);
-  options.verifySelection?.();
   return decision;
 }

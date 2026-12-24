@@ -67,7 +67,7 @@
   <rect x="28" y="80" width="408" height="142" rx="10" class="box"/>
   <text x="48" y="108" class="mono eyebrow">MIGRATION &amp; HANDOFF COST</text>
   <text x="48" y="154" class="metric" fill="var(--brand)">0 LLM Tokens</text>
-  <text x="48" y="182" class="sub">Pure local compiler across pack, eject, sync, distill &amp; open.</text>
+  <text x="48" y="182" class="sub">Pure local compiler across save, move, sync, share &amp; load.</text>
   <text x="48" y="203" class="mono small">Zero bridge prompts · Zero summary loss</text>
 
   <!-- ==================== MID LEFT: < 800 ms HOT SYNC ==================== -->
@@ -91,13 +91,13 @@
   <!-- Horizontal Bar Chart: x=590 -> 0 MiB, x=990 -> 256 MiB (400px = 256 MiB -> 1.5625 px/MiB) -->
   <path d="M590 226V362M790 226V362M990 226V362" class="grid"/>
 
-  <!-- Bar 1: cap pack (225 MiB -> 351.5px -> ends at 941.5) -->
-  <text x="476" y="254" class="mono bar-label">cap pack</text>
+  <!-- Bar 1: cap save (225 MiB -> 351.5px -> ends at 941.5) -->
+  <text x="476" y="254" class="mono bar-label">cap save</text>
   <rect x="590" y="239" width="352" height="20" rx="4" fill="var(--bar-pack)"/>
   <text x="952" y="254" class="mono small" font-weight="700" fill="var(--fg)">225 MiB</text>
 
-  <!-- Bar 2: cap open (142 MiB -> 222px -> ends at 812) -->
-  <text x="476" y="300" class="mono bar-label">cap open</text>
+  <!-- Bar 2: cap load (142 MiB -> 222px -> ends at 812) -->
+  <text x="476" y="300" class="mono bar-label">cap load</text>
   <rect x="590" y="285" width="222" height="20" rx="4" fill="var(--bar-open)"/>
   <text x="822" y="300" class="mono small" font-weight="700" fill="var(--fg)">142 MiB</text>
 
@@ -133,5 +133,5 @@
   <text x="760" y="506" class="metric-md" fill="var(--indigo)">12 / 12</text>
   <text x="760" y="534" class="card-name">Live Model &amp; Hub Starters</text>
   <text x="760" y="556" class="sub">Paid API continuation &amp; Hub --attach</text>
-  <text x="760" y="574" class="mono small">0 findings under cap audit-share</text>
+  <text x="760" y="574" class="mono small">0 findings under cap audit</text>
 </svg>

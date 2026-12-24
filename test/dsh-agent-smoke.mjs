@@ -92,10 +92,10 @@ async function run(){
     assert.equal(result.status,0,result.stderr || result.stdout);
     return JSON.parse(result.stdout);
   }
-  const listed=cli('sessions','--harness','dsh','--workspace',cwd);
+  const listed=cli('sessions','--harness','dsh','--dir',cwd);
   const source=listed.sessions.find(row=>row.id==='agent-source');
   assert.equal(source?.status,'ready',JSON.stringify(listed.sessions));
-  const saved=cli('save','--harness','dsh','--workspace',cwd,'agent-source','-w','none','-t','offline-source');
+  const saved=cli('save','--harness','dsh','--dir',cwd,'agent-source','-w','none','-t','offline-source');
   assert.equal(saved.result?.image?.length??saved.image?.length,64);
   console.log('DSH agent save, load, continuation and offline discovery/save passed');
 }

@@ -79,7 +79,7 @@ export async function openHost(job:HostJob,cwd:string,endpoint:string):Promise<N
       await session.bindExtensions({mode:'tui',uiContext:{...ui,notify:(msg:string,type:string)=>{if(type==='error')failures.push(msg);}},
         commandContextActions:{waitForIdle:()=>host.session.waitForIdle(),switchSession:(path:string,options:any)=>host.switchSession(path,options)},
         onError:(e:any)=>{throw new Error(JSON.stringify(e));}});
-      assert(session.extensionRunner.getRegisteredCommands().some((v:any)=>v.name==='go'));
+      assert(session.extensionRunner.getRegisteredCommands().some((v:any)=>v.name==='cap'));
     }
     const initial=await create({cwd,sessionManager:SessionManager.create(cwd,join(job.root,'sessions'))});
     host=new AgentSessionRuntime(initial.session,initial.services,create);host.setRebindSession(bind);await bind(host.session);
@@ -114,7 +114,7 @@ export async function openHost(job:HostJob,cwd:string,endpoint:string):Promise<N
     host.llm.registerAdapter(['travel'],new PiAiAdapter({profiles:()=>resolveProfiles({travel:{api:'openai-completions',baseURL:endpoint,models:[{id:modelId,contextWindow:128000,maxTokens:2048}]}}),resolveApiKey:async()=>'loopback-fixture',auth}));
   });
   let agent=(await ctx.agents.create({sessionId:'travel-fixture',meta:{cwd},agentOptions:{provider:'travel',model:modelId}})).agent;
-  assert(ctx.commands.list(agent).some((command:any)=>command.name==='go'));
+  assert(ctx.commands.list(agent).some((command:any)=>command.name==='cap'));
   return {command:async line=>{const res=await ctx.commands.execute(agent,line,[],new AbortController().signal);assert.equal(res?.result.kind,'success',JSON.stringify(res));},
     prompt:async msg=>{agent.followup(llm.createUserMessage({content:[{type:'text',text:msg}],source:{kind:'user'}}));await agent.whenIdle();
       const last=agent.session.snapshotEvents().findLast((row:any)=>row.type==='turn/end');assert.equal(last?.data.reason.kind,'completed',JSON.stringify(last));},

@@ -4,7 +4,7 @@ The 30-second loops use native tool calls and selected CLI JSON fields. Save exa
 
 ## 4-Harness emergency relay
 
-A Claude Code session hits HTTP 429 mid-task with dirty Git edits. cap eject hands the unanswered request and worktree to Codex CLI, Pi, and DeepSeek Harness with 0 LLM tokens.
+A Claude Code session hits HTTP 429 mid-task with dirty Git edits. cap move hands the unanswered request and worktree to Codex CLI, Pi, and DeepSeek Harness with 0 LLM tokens.
 
 
 **Rate limit hits mid-task**
@@ -19,7 +19,7 @@ HTTP 429 · Unanswered turn + dirty Git preserved.
 **Eject into Codex CLI**
 
 ```sh
-cap eject --to codex --into "$CODEX_OUT" --store "$STORE"
+cap move --to codex --into "$CODEX_OUT" --store "$STORE"
 ```
 
 ```text
@@ -32,8 +32,8 @@ cap eject --to codex --into "$CODEX_OUT" --store "$STORE"
 **Relay the Capsule to Pi**
 
 ```sh
-cap pack relay --store "$STORE"
-cap eject relay --to pi --into "$PI_OUT" --store "$STORE"
+cap save -t relay -w full --store "$STORE"
+cap move --image relay --to pi --into "$PI_OUT" --store "$STORE"
 ```
 
 ```text
@@ -46,12 +46,12 @@ src/slug.ts · identical SHA-256
 **Finish in DeepSeek Harness**
 
 ```sh
-cap eject relay --to dsh --into "$DSH_OUT" --store "$STORE"
+cap move --image relay --to dsh --into "$DSH_OUT" --store "$STORE"
 ```
 
 ```text
 "harness": "dsh"
-resume: /cap open relay
+resume: /cap load relay
 ```
 
 43 ms · 4 harnesses · 0 migration tokens.
@@ -111,7 +111,7 @@ Distill teaching turns 1-2 into a portable review.capsule (excluding private tur
 **Pack the live review session**
 
 ```text
-/cap pack mentor --store ../cas --resources ../captured
+/cap save -t mentor -w full --store ../cas --resources ../captured
 ```
 
 ```text
@@ -150,7 +150,7 @@ cap audit-share review.capsule --deny-terms deny.txt
 **Mount onto student manuscript**
 
 ```sh
-cap open review.capsule --store student-cas --attach ./my-paper --to pi --into receipt
+cap load review.capsule --store student-cas --attach ./my-paper --to pi --into receipt
 ```
 
 ```text

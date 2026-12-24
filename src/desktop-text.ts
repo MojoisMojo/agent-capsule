@@ -56,13 +56,13 @@ function* segments(text:string,role:'input'|'assistant'='input'):Generator<{kind
   }
   if(at<text.length)yield {kind:'text',text:text.slice(at)};
 }
-function* humanTextParts(value:unknown):Generator<string> {
+function* humanTextParts(value:unknown,preserveSpacing=false):Generator<string> {
   for(const part of Array.isArray(value)?value:[value]){
     const text=typeof part==='string'?part:
       part && ['text','input_text'].includes(part.type)?part.text:undefined;
     if(typeof text==='string'){
-      const spoken=[...segments(text)].filter(piece=>piece.kind==='text').map(piece=>piece.text).join('').trim();
-      if(spoken)yield spoken;
+      const spoken=[...segments(text)].filter(piece=>piece.kind==='text').map(piece=>piece.text).join('');
+      if(spoken.trim())yield preserveSpacing && spoken===text?text:spoken.trim();
     }
   }
 }
@@ -106,6 +106,12 @@ export function humanPreview(value:unknown):string {
     attachment??=file;
   }
   return attachment?'@'+attachment:'';
+}
+
+// Save all submitted text blocks without turning tool payloads or host context
+// into a prompt. Display previews can be truncated and are never a save source.
+export function submittedText(value:unknown):string {
+  return [...humanTextParts(value,true)].join('\n');
 }
 
 // Use original human input when writing native transcript events.

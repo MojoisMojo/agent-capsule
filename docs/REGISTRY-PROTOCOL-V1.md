@@ -49,7 +49,19 @@ Standard status codes apply: `400` (malformed data), `401` (missing/bad token), 
 
 ## Serverless SSH Transport
 
-With `agent-capsule` installed on both machines, `cap sync` and `cap eject` stream directly over OpenSSH without running a background registry daemon: the client spawns `ssh` (no PTY) and invokes `capsule transport-stdio` on the remote host (override the remote binary path via `CAPSULE_SSH_REMOTE_BIN` for non-interactive shells with minimal `PATH`). Standard `~/.ssh/config`, keys, and host-key checks apply.
+The client runs `ssh` without a PTY and starts `capsule transport-stdio` under the remote user. Standard `~/.ssh/config`, keys, and host-key checks apply. Set `CAPSULE_SSH_REMOTE_BIN` to an absolute remote executable path to bypass discovery and installation.
+
+`cap push` and `cap pull` offer installation. If the remote launcher reports a missing helper, an interactive client asks for permission and reconnects once on approval. Scripts and JSON mode require `--install-remote` to authorize installation, login profile changes and setup. Subsequent transfers reuse an existing CLI without upgrading or rerunning setup.
+
+The remote shell rechecks for existing launchers. Installation uses `~/.local/share/agent-capsule/ssh` under the remote user’s home. It prefers a working Node.js 22+ and npm pair in `runtime/bin` there, then checks the non-interactive SSH `PATH`. A Bun-only host also needs this pair for npm installation and updates.
+
+When needed, the installer downloads the official Node.js 24 LTS archive with bundled npm from nodejs.org over HTTPS. It supports x64 and arm64 on compatible Linux (glibc) and macOS hosts. The host needs `curl` or `wget`, `sha256sum` or `shasum`, and `tar` with gzip support. It checks the pinned SHA-256 digest before extraction and tests both executables before keeping the runtime. Temporary download files are removed. The remote host needs access to the requested npm package. npm installs the client's exact version in the SSH prefix with lifecycle scripts disabled.
+
+The installer appends the dedicated `commands` directory to the login `PATH` in the first applicable Bash login file (`.bash_profile`, `.bash_login`, `.profile`), Zsh’s `.zprofile` or the POSIX `.profile`. It preserves earlier commands on `PATH` and refuses to replace unrelated launchers or follow profile symlinks. Log in again for `cap` and `capsule`, or use `~/.local/share/agent-capsule/ssh/commands/cap` directly. Private Node.js and npm stay out of the login `PATH`. Running `cap update` from this installation updates the same prefix using its private npm when present.
+
+The new CLI runs `cap setup --json` to configure skills and plugins for detected clients. Installation and setup cannot consume transport input. Diagnostics use stderr and the shell discards the setup JSON to reserve stdout for frames. A nonzero setup exit stops the transfer and leaves the CLI installed. Resolve the reported error and run `~/.local/share/agent-capsule/ssh/commands/cap setup` on the host.
+
+A push verifies the local image before connecting and keeps its digest across confirmation. The destination store can be empty. A pull requires the image to exist in the selected remote store.
 
 Frames use a 4-byte unsigned big-endian length prefix followed by `≤ 131,072` bytes of UTF-8 JSON on `stdout` (raw object bytes immediately follow an `object` header frame; `stderr` is reserved for human diagnostics):
 
@@ -96,4 +108,4 @@ cap store gc --store DIR --dry-run --prune-incoming
 
 Drop `--dry-run` to prune unreachable objects and stale incoming directories under an OS store lock. Named refs retain their full ancestor and object closures, active uploads hold a renewable `1`-hour lease on staged objects, and download inventories pin roots for `10` minutes between requests.
 
-Passing `--public` on `push`, `distill`, or `bundle create` runs the share audit across the entire reachable image *before* opening a network socket or writing an output file. Lastly, writers can append `?confirm=<root>` to `GET /refs/{name}` to verify in a single round trip (`verified: true`, `confirmedCount`) that a remote ref already points to a sealed copy of `<root>`.
+Before pushing or exporting a public image, derive a shareable image with `cap save --share` and run `cap audit <name|file>` to inspect its reachable contents. Lastly, writers can append `?confirm=<root>` to `GET /refs/{name}` to verify in a single round trip (`verified: true`, `confirmedCount`) that a remote ref already points to a sealed copy of `<root>`.

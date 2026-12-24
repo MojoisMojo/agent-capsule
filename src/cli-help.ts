@@ -6,17 +6,18 @@ const groups: [string,Row[]][] = [
   ['Core workflow', [
     ['setup', 'Sync integrations to this Capsule version'],
     ['update', 'Check for a release and upgrade Capsule'],
+    ['recall, history [text]', 'Collect local and SSH chats, then search locally'],
     ['sessions [-a] [<harness>]', 'List project sessions (-a for all projects)'],
     ['rm <name>', 'Remove a local image name'],
-    ['images', 'List saved session images'],
-    ['image ls|rm|rename', 'List, remove or rename local images'],
-    ['save [1|id] [-t name]', 'Save a session as an image (-o also exports)'],
+    ['images, image ls|rm|rename', 'List, remove or rename local images'],
+    ['save [1|id] [-t name]', 'Save a session or use --from <image> and --share'],
     ['load <name|file> [<harness>]', 'Open an image, archive or URL in a harness'],
     ['export <name> [file.capsule]', 'Write an image to a .capsule file'],
     ['import <file.capsule> [name]', 'Import an archive as a local image'],
     ['move, mv [1|id] <harness>', 'Continue a session in another harness'],
   ]],
   ['Remote & transfer', [
+    ['sync <name> --to <target>', 'Copy a saved image, optionally watch its tag'],
     ['remote add|ls|rm', 'Manage global transfer targets'],
     ['push <name> <target>', 'Send an image to a registry, SSH or path'],
     ['pull <name> <target>', 'Fetch an image from a registry, SSH or path'],
@@ -25,8 +26,7 @@ const groups: [string,Row[]][] = [
   ['Inspect & share', [
     ['inspect <name|file>', 'Show metadata, turns and included files'],
     ['diff <left> <right>', 'Compare two images'],
-    ['distill <name>', 'Extract selected turns or project files'],
-    ['audit-share <name|file>', 'Check for secrets and private paths'],
+    ['audit <name|file>', 'Check for secrets and private paths'],
     ['fork <name>', 'Branch from an existing image'],
   ]],
   ['Maintenance & diagnostics', [
@@ -59,7 +59,7 @@ export function renderMainHelp({all=false,columns=80,color}:Display & {all?:bool
     lines.push('',t.heading(title+':'),...pairs(rows,columns,signature,labels));
   }
   if(!all)lines.push('',t.heading('Examples:'),...examples.map(example=>'  '+example));
-  lines.push('',t.heading('Options:'),...pairs(options,columns,signature,labels),'',
+  lines.push('',t.heading('Options:'),...pairs(options,columns,signature,labels),
     ...wrap(all?'Run "cap <command> --help" for detailed options of any command.':
       'Run "cap --help --all" for inspect, share, and maintenance commands.',columns).map(t.dim));
   return lines.join('\n')+'\n';
@@ -87,13 +87,13 @@ const libraryEnv: Row[] = [
   ['CAPSULE_STORE', 'Override the image library unless --store is given'],
 ];
 const sourceOption: Row = ['--harness <harness>', 'Source: ' + harnesses];
-const projectOption: Row = ['--workspace <dir>', 'Search this project instead of the current one'];
+const projectOption: Row = ['--dir <dir>', 'Search this project instead of the current one'];
 const selection: Row = ['1|id', 'Row or ID. Default: latest ready session.'];
 const includeOption: Row = ['-I, --include <path>', 'Add a relative path (repeatable)'];
 const modeOption: Row = [
-  '-w, --workspace-mode <mode>',
+  '-w, --workspace <mode>',
   'git (save default in repos), used (elsewhere)',
-  'none, skills (skeleton), or full',
+  'none (only -I paths), or all (filtered project files)',
 ];
 const scanOptions: Row[] = [
   ['--resources <dir>', 'Include resources from an external directory'],
@@ -108,7 +108,6 @@ const captureOptions: Row[] = [
   ['--strict-single', 'Require exactly one eligible session instead of picking the latest'],
   ['--session <file>', 'Read a native session file directly (requires --harness)'],
   ['--leaf <id>', 'Choose a branch tip in the source session'],
-  ['--parent <image>', 'Set the parent for a full snapshot instead of the previous image'],
   ['--view <file>', 'Read the conversation view from a file containing messages'],
   ['--runtime <source>', 'Read the session with a harness source checkout'],
   ['--allow-active-caller-turn', 'Capture the calling agent through its last completed turn'],
@@ -125,9 +124,9 @@ const restoreOptions: Row[] = [
 ];
 const exportOptions: Row[] = [
   ['--base <image>', 'Write only the changes with -o. The recipient needs the base image.'],
-  ['--public', 'Block export with -o if the share audit finds private data'],
-  ['--deny-terms <file>', 'With --public, also reject terms listed one per line or as a JSON array'],
 ];
+const installRemoteOption: Row = ['--install-remote', 'Install a missing remote CLI, set the login PATH and run cap setup without prompting'];
+const installRemoteNote = 'If Capsule is missing, SSH transfers ask before installing it, adding cap and capsule to the login PATH and configuring detected clients. If Node.js 22+ or npm is missing, Capsule downloads a private copy of both. Scripts and --json must opt in with --install-remote.';
 const expectedOption: Row = ['--expected <sha|absent>', 'Require the current digest to match. Use absent to create a new name only.'];
 
 const helpSpecs: Record<string, CommandHelp> = {
@@ -166,6 +165,44 @@ const helpSpecs: Record<string, CommandHelp> = {
     notes: ['With no flags, setup checks detected harnesses, including DSH Desktop and Web independently.',
       'Setup upgrades older enabled DSH and Pi plugins to the CLI version. Disabled plugins stay disabled.'],
   },
+  recall: {
+    summary: 'Collect non-archived conversations from this machine and explicit SSH aliases into private local JSONL files.',
+    usage: ['cap recall [--local | --host <alias>] [--json]','cap recall export [--index] [-o chats.hcapsule] [--json]',
+      'cap recall import <file> [--on-conflict keep-both] [--json]'],
+    options: [
+      ['--local', 'Read only this machine, without contacting SSH hosts'],
+      ['--host <alias>', 'Include only this SSH host alongside this machine'],
+      ['--index','Also make this export searchable locally. Default file location: the Capsule exports directory'],
+      ['-o, --output <file>', 'Export local chats to a new, unencrypted .hcapsule file'],
+      ['--on-conflict keep-both','Save a separate copy of changed sessions. Default keeps existing records'],
+      jsonOption,
+    ],
+    environment: [['CAPSULE_HOME', 'History lives under this directory (default ~/.capsule/history)']],
+    examples: ['cap recall --local', 'cap recall --json'],
+    notes: ['Uses non-interactive SSH and runs a temporary reader through Node or Bun. No remote installation.',
+      'History is plaintext. The receipt reports unreadable sources and partial sessions without message text.',
+      'Import also accepts extracted ChatGPT conversation JSON or a folder of numbered files, and Gemini Apps activity JSON (prompts only).'],
+  },
+  history: {
+    summary:'Browse or search conversations collected by cap recall. Works offline.',
+    usage:['cap history [text] [options]','cap history --session <id> [options]'],
+    options:[
+      ['--session <id>','Read a conversation in original line order'],
+      ['--since <YYYY-MM-DD>','Include messages from this UTC date'],
+      ['--until <YYYY-MM-DD>','Stop before this UTC date'],
+      ['--role <role>','List messages by user or assistant'],
+      ['--project <name>','Match part of a project folder name'],
+      ['--source <name>','Filter by local, SSH alias or imported source ID'],
+      ['--harness <id>','Filter by client'],
+      ['--include-internal','Include delegated chats and sidechains'],
+      ['-n, --limit <n>','Return 1–100 results (default 20)'],
+      ['--offset <n>','Skip this many matching results'],
+      jsonOption,
+    ],
+    examples:['cap history','cap history "build error" --role user','cap history --since 2026-01-01 --json'],
+    notes:['Use a quoted literal phrase. Matching ignores case. Without a phrase or role, each row represents one session.',
+      'Previous scans are marked when a source was offline or omitted. JSON includes relative paths and one-based line numbers.'],
+  },
   sessions: {
     summary: 'List recent main sessions at this workspace and linked worktree roots.',
     usage: ['cap sessions [-a] [<harness>] [-i]'],
@@ -174,7 +211,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       sourceOption,
       ['--grep <text>', 'Search title, first/last message, project, harness or ID'],
       ['-n, --limit <count>', 'Show at most this many rows (default 10, or 20 with -a)'],
-      ['--workspace <dir>', 'Search one workspace and its worktree roots (repeatable, incompatible with -a)'],
+      ['--dir <dir>', 'Match project paths, even after deletion (repeatable)'],
       ['-i, --pick', 'Interactively filter and select sessions in a terminal'],
     ],
     advanced: [
@@ -185,9 +222,9 @@ const helpSpecs: Record<string, CommandHelp> = {
     examples: ['cap sessions', 'cap sessions -a -n 50', 'cap sessions --harness codex --grep login'],
     notes: [
       'All clients match only the workspace and linked Git worktree roots; subdirectories are not searched.',
-      'Use --workspace <dir> to select a subdirectory, or --all to search all projects.',
+      'Use --dir <dir> for an exact path, including a deleted project, or --all to search client histories.',
       'Search ignores case. Use row numbers with save or move in the same terminal. Each new list replaces the numbering.',
-      'Skipped sessions stay visible with the reason capture is blocked.',
+      'Running follow-ups use the last completed reply. A first or stopped turn can retain its submitted question. Skipped rows show the reason.',
     ],
   },
   rm: {
@@ -220,30 +257,39 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
   save: {
     summary: 'Save a session as a local image. Use -o to also write a file.',
-    usage: ['cap save [1|id|1,3|1-5|-n N|-rn N|-i] [-t <name>] [options]'],
+    usage: ['cap save [1|id|--from <image>|-i] [-t <name>] [-o <file>] [options]'],
     arguments: [selection],
     options: [
-      ['-t, --tag <name>', 'Name the image. Default: project and time. Alias: --ref'],
-      ['-o, --out <file>', 'Write a .capsule archive to an unused path'],
-      sourceOption,
-      projectOption,
-      modeOption,
-      includeOption,
+      ['--share', 'Preset text / none / auto / remap, overridable below'],
+      ['-c, --chat <depth>', 'text, calls (results omitted), full (default)'],
+      ['-w, --workspace <mode>', 'git (save default in repos), used (elsewhere), none, all'],
+      ['-s, --skills <mode>', 'none, local (default), auto (+ global skills read)'],
+      ['-p, --paths <mode>', 'keep (default), remap project and home, mask personal'],
+      ['--turns <list>', 'One-based turns and ranges such as 1,3-5'],
+      ['-I, --include <path>', 'Add files even with -w none. Use -X to exclude.'],
+      ['--dir <dir>', 'Match a current or deleted project'],
     ],
     advanced: [
+      ['--from <image>', 'Derive from saved content only, by local name or digest'],
+      ['-t, --tag <name>', 'Name the image. Default: project and time. Alias: --ref'],
+      ['-o, --out <file>', 'Write a .capsule archive to an unused path'],
+      ['-i','Choose sessions and all four content options interactively'],
+      sourceOption,
       ['-n <N>','Select rows 1 through N from the last list'],
       ['-rn, --recent <N>','Select the latest N ready sessions'],
-      ['-i','Search sessions, choose scope and preview paths'],
       ['-f, --force','Replace an existing archive'],
       ...captureOptions, ...exportOptions, storeOption, captureJsonOption],
     environment: libraryEnv,
     exampleSetup: 'cap sessions',
-    examples: ['cap save 1 -t fix-login', 'cap save -t notes -o notes.capsule -w skeleton'],
+    examples: ['cap save 1 -t fix-login', 'cap save --from fix-login --share -t lesson -o a.capsule'],
     notes: [
-      'Git saves local commits, patches and filtered untracked files. Restore needs the base commit in a clean clone or at the saved origin. Use -w full for offline backups.',
-      'Used includes skills and files referenced by tool calls. Full keeps the filtered workspace and Git metadata. None excludes workspace files and Git.',
+      'Git saves local commits, patches and filtered untracked files. Restore needs the base commit in a clean clone or at the saved origin. Use -w all for offline backups.',
+      'With -X, -s none or path rewriting, Git saves patches against HEAD and omits local commit bundles. Restore needs that HEAD.',
+      'Used keeps files referenced by tools. Select project rules and skills independently with -s.',
       'Run cap plan to preview file selection. Git ignore rules and cache exclusions apply by default.',
-      'Skills can travel as resources even with --workspace-mode none.',
+      'Local saves normally run without confirmation. With --share, Capsule checks the final contents and groups warnings and name conflicts into one choice.',
+      'Without --turns, text shares keep answered exchanges. Default --share masks personal home names, repository links and long hex IDs in chat. Explicit -p uses only that path mode.',
+      'Use cap audit <name|file> for details. Review the text before sending it.',
       'Use --session with --harness instead of a row number or ID.',
     ],
   },
@@ -319,13 +365,13 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--host <ssh-url>', 'Legacy move only. Send to a remote host over SSH (requires --into)'],
       ['--from <ssh-url>', 'Legacy move only. Restore a remote --image locally (requires --into)'],
       ['--ref <name>', 'Name the captured or transferred image'],
-      expectedOption, modeOption, includeOption, ...captureOptions, ...restoreOptions, storeOption, captureJsonOption,
+      expectedOption, modeOption, includeOption, ['--parent <image>', 'Set the parent for a full snapshot'], ...captureOptions, ...restoreOptions, storeOption, captureJsonOption,
     ],
     environment: libraryEnv,
     exampleSetup: 'cap sessions',
     examples: ['cap move 1 --to pi', 'cap mv --to codex --into ./handoff'],
     notes: [
-      'Capture options apply to live sessions only. An existing project only accepts --workspace-mode none.',
+      'Capture options apply to live sessions only. An existing project only accepts --workspace none.',
       'Use --expected for transfers over SSH.',
     ],
   },
@@ -337,37 +383,38 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
   push: {
     summary: 'Copy a local image to another library or registry.',
-    usage: ['cap push <name> <target> [options]'],
+    usage: ['cap push <name> <target> [options]', 'cap push <name> --to <target> [options]'],
     arguments: [['name', 'Local image name or digest from cap images']],
     options: [
       ['ssh://host[/path]', 'Default remote library or explicit library path. Use cap load to restore a project.'],
       ['--to <target>', 'Alias, SSH Host, user@host, URL or explicit path'],
       ['--ref <name>', 'Set a different image name at the destination'],
+      installRemoteOption,
     ],
     advanced: [
       expectedOption,
-      ['--public', 'Block HTTP registry uploads that fail the share audit'],
-      ['--deny-terms <file>', 'With --public, also reject terms in a text file or JSON array'],
       storeOption, jsonOption,
     ],
     environment: [...libraryEnv, ['CAPSULE_REGISTRY_TOKEN', 'Bearer token for HTTP registry access']],
     exampleSetup: 'cap save -t fix-login',
     examples: ['cap push fix-login --to ../shared'],
-    notes: ['Use an explicit path such as ./shared for a local directory. Only HTTP registry pushes support --public.'],
+    notes: [installRemoteNote, 'Use an explicit path such as ./shared for a local directory.'],
   },
   pull: {
     summary: 'Copy an image into the local library. Use cap load to open it.',
-    usage: ['cap pull <name> <target> [options]'],
-    arguments: [['name', 'Image name or digest in the source library']],
+    usage: ['cap pull <name> <target> [options]', 'cap pull <name> --from <source> [options]'],
+    arguments: [['name', 'Name or digest of an image already saved in the source library']],
     options: [
       ['ssh://host[/path]', 'Default remote library or explicit library path. Use cap load to restore a project.'],
       ['--from <source>', 'Alias, SSH Host, user@host, URL or explicit path'],
       ['--ref <name>', 'Set a different local image name'],
+      installRemoteOption,
     ],
     advanced: [expectedOption, storeOption, jsonOption],
     environment: [...libraryEnv, ['CAPSULE_REGISTRY_TOKEN', 'Bearer token for HTTP registry access']],
     exampleSetup: 'cap push fix-login --to ../shared',
     examples: ['cap pull fix-login --from ../shared --ref copy'],
+    notes: [installRemoteNote, 'Save the source image with cap save first.'],
   },
   serve: {
     summary: 'Serve the local image library over HTTP until Ctrl+C.',
@@ -386,41 +433,9 @@ const helpSpecs: Record<string, CommandHelp> = {
     examples: ['cap serve', 'cap serve --port 0'],
   },
   // Compatibility commands stay out of both overviews.
-  pack: {
-    summary: 'Legacy capture command. Use cap save or cap export.',
-    usage: ['cap pack [name] [-o <file.capsule>] [options]'],
-    arguments: [['name', 'Image name (defaults to the project name with -latest)']],
-    options: [
-      ['-o, --out <file>', 'Export the image to a new archive'],
-      sourceOption, projectOption, modeOption, includeOption,
-    ],
-    advanced: [
-      ['--ref <name>', 'Specify the image name when omitted from the command'],
-      ...captureOptions, ...exportOptions, storeOption, jsonOption,
-    ],
-    notes: ['With a name, -o and no live sessions, pack can export an existing image. Use cap export to request that explicitly.'],
-  },
-  eject: {
-    summary: 'Legacy handoff command. Use cap move.',
-    usage: ['cap eject [image] --to <harness> [options]', 'cap eject <image> --from <ssh-url> --into <dir> [options]'],
-    options: [
-      ['--to <target>', 'Receiving harness, SSH endpoint or local library directory'],
-      ['-d, --into <dir>', 'Destination project (required for SSH and library transfers)'],
-      ['--from <ssh-url>', 'Pull an image over SSH before restoring it locally'],
-      sourceOption,
-    ],
-    advanced: [
-      ['--target <harness>', 'Receiving harness for a library or SSH transfer: ' + receivers],
-      ['--ref <name>', 'Choose the destination image name'],
-      expectedOption, ...captureOptions, storeOption, jsonOption,
-      ['--isolated-state', 'Restore separately from the normal harness profile'],
-      ['--target-tools <names>', 'Map tools to this comma-separated list of target names'],
-      ['--no-tool-rewrite', 'Preserve original tool names across harnesses'],
-    ],
-  },
   sync: {
-    summary: 'Legacy library transfer. Use cap push or cap pull.',
-    usage: ['cap sync [name] --to <target> [options]', 'cap sync <name> --from <ssh-url> [options]'],
+    summary: 'Copy a saved image without changing its content or digest.',
+    usage: ['cap sync <name> --to <target> [options]', 'cap sync <name> --from <ssh-url> [options]'],
     options: [
       ['--to <target>', 'Send to an SSH endpoint or local library directory'],
       ['--from <ssh-url>', 'Pull once from an SSH endpoint'],
@@ -428,8 +443,8 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--watch', 'Keep sending changes until interrupted'],
       ['--interval <ms>', 'Wait between checks with --watch (default 1000, minimum 100)'],
     ],
-    advanced: [expectedOption, sourceOption, projectOption, ...captureOptions, storeOption, jsonOption],
-    notes: ['Omit the image name to capture a session for upload. Use --expected only with SSH.'],
+    advanced: [expectedOption, storeOption, jsonOption],
+    notes: ['Use --expected only with SSH. Run cap save first to capture a session.'],
   },
   grab: {
     summary: 'Legacy handoff command. Use cap move or cap load.',
@@ -439,20 +454,6 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--pick <id>', 'Select a session by ID in the specified project'],
     ],
     advanced: [storeOption, jsonOption],
-  },
-  recent: {
-    summary: 'List the last 12 sessions across projects. Prefer cap sessions -a.',
-    usage: ['cap recent [options]'],
-    options: [['-n, --limit <count>', 'Change how many sessions are shown'], jsonOption],
-  },
-  bundle: {
-    summary: 'Legacy archive commands. Use cap export or cap import.',
-    usage: ['cap bundle create <name> -o <file.capsule> [options]', 'cap bundle unbundle <file.capsule> [options]'],
-    options: [
-      ['-o, --output <file>', 'Write a new archive with create'],
-      ['--ref <name>', 'Name the image imported by unbundle'],
-    ],
-    advanced: [...exportOptions, expectedOption, storeOption, jsonOption],
   },
   clone: {
     summary: 'Legacy restore command. Use cap pull followed by cap load.',
@@ -489,7 +490,8 @@ const helpSpecs: Record<string, CommandHelp> = {
   doctor: {
     summary: 'Check harness versions, integrations and local image integrity.',
     usage: ['cap doctor [options]'],
-    options: [storeOption, jsonOption],
+    options: [['--report, --log','Print diagnostics and recent logs for a bug report'],
+      ['-n, --limit <count>','Log entries and errors per report (default 30, max 200)'],storeOption, jsonOption],
   },
   inspect: {
     summary: 'Show metadata, tools, turn count and workspace file count.',
@@ -510,34 +512,9 @@ const helpSpecs: Record<string, CommandHelp> = {
     exampleSetup: 'cap fork fix-login --ref experiment',
     examples: ['cap diff fix-login experiment'],
   },
-  distill: {
-    summary: 'Create a smaller image from selected turns and project files.',
-    usage: ['cap distill <name> [options]'],
-    arguments: [['name', 'Source image name or digest']],
-    options: [
-      ['--turns <list>', 'Keep one-based turns or ranges such as 1,3-5 (default all)'],
-      [
-        '-w, --workspace-mode <mode>',
-        'skeleton (default) — Project instructions and skills',
-        'full — All saved workspace files',
-        'none — No workspace files',
-      ],
-      includeOption,
-      ['--ref <name>', 'Name the result so it appears in cap images'],
-      ['-o, --output <file>', 'Also write a new .capsule archive'],
-    ],
-    advanced: [
-      jsonOption,
-      ['--leaf <id>', 'Choose the end of the source branch for a Pi image'],
-      ['--max-tool-output-bytes <n>', 'Limit retained tool output in bytes (default 16384)'],
-      ...exportOptions, storeOption,
-    ],
-    exampleSetup: 'cap save -t fix-login',
-    examples: ['cap distill fix-login --turns 1 --ref lesson'],
-  },
-  'audit-share': {
+  'audit': {
     summary: 'Check for secrets and private paths. Findings cause exit code 1.',
-    usage: ['cap audit-share <name|file> [options]'],
+    usage: ['cap audit <name|file> [options]'],
     arguments: [['name|file', 'Local image name, digest or .capsule/.agb archive']],
     options: [
       jsonOption,
@@ -545,7 +522,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       storeOption,
     ],
     exampleSetup: 'cap save -t fix-login -o fix-login.capsule',
-    examples: ['cap audit-share ./fix-login.capsule'],
+    examples: ['cap audit ./fix-login.capsule'],
   },
   fork: {
     summary: 'Create a child image without starting a new harness session.',
@@ -563,7 +540,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     summary: 'Preview workspace selection and size without saving an image.',
     usage: ['cap plan [options]'],
     options: [
-      ['--workspace <dir>', 'Inspect this project instead of the current one'],
+      ['--dir <dir>', 'Inspect this project instead of the current one'],
       modeOption, includeOption,
       ['--estimate-cas', 'Read file contents to estimate extra storage after deduplication'],
     ],
@@ -572,7 +549,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--large-file-bytes <n>', 'Report files at or above this size (default 64 MiB)'],
       ...scanOptions, storeOption,
     ],
-    examples: ['cap plan', 'cap plan --workspace-mode skeleton --estimate-cas'],
+    examples: ['cap plan', 'cap plan --workspace used --estimate-cas'],
     notes: ['The default scan uses metadata. --verify-all and --no-stat-cache require --estimate-cas.'],
   },
   rebuild: {

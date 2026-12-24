@@ -68,15 +68,17 @@ That is why we built **Agent Capsule**. If `SKILL.md` is a `Dockerfile`, a **`.c
 
 ## Installation
 
-Use macOS or Linux. On Windows, install Capsule and your CLI harnesses inside the same WSL2 distribution. Desktop profiles on the Windows side require a separate handoff. WSL2 has no dedicated test receipt yet.
+### Ask your agent
 
-### Option 1: Ask your Agent to install it (Recommended)
+On Windows, Linux or macOS, send these three messages in Codex, Claude Code or Antigravity. Open a new chat after installation if your client needs to reload Skills.
 
-Paste this prompt into **DeepSeek Harness**, **Codex**, **Claude Code**, **Pi**, or **Antigravity**:
+1. **Install** — Follow `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` to install Agent Capsule and ask before upgrading an existing installation.
+2. **Package** — Use cap to package this computer’s chats so I can look back on them.
+3. **Recall** — Looking back at our earlier chats, which decisions changed and why?
 
-> Follow `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` to set up Agent Capsule. If it’s already installed, check for updates and ask me before upgrading. Otherwise, install it. Then tell me which clients are ready and what to try in a new chat.
+Packaging collects readable, non-archived local conversations, writes an unencrypted `.hcapsule` file and makes those chats searchable immediately. You can ask your next question without unpacking, importing or restoring sessions. To skip the extra file, ask to collect local chat history instead.
 
-Your agent picks the right path for its host automatically—inspecting any existing setup first, running the CLI + `cap setup` + `cap doctor` flow (with `EACCES` and `npmmirror` fallbacks, and a one-time approval prompt if DSH Web’s sandbox restricts global writes), or guiding you through DSH Desktop’s Plugins menu.
+Native Windows supports history Skills with Node.js 22.13 or newer (24 recommended). Use WSL2 for Pi and DSH plugins and other workflows. Keep the user profile's `.capsule/history` and `.capsule/exports` private. DeepSeek Harness and Pi can also use the installation guide on Linux and macOS.
 
 Prefer installing straight inside one client without running `npm` first?
 
@@ -85,7 +87,9 @@ Prefer installing straight inside one client without running `npm` first?
 - **Claude Code**: `/plugin marketplace add agentcapsule/agent-capsule` then `/plugin install agent-capsule@agent-capsule` ([Claude plugin guide](integrations/claude/README.md)).
 - **Antigravity**: Copy or load the plugin bundle at [integrations/antigravity](integrations/antigravity/README.md).
 
-### Option 2: Install from the terminal (CLI + all clients)
+### Install from the terminal
+
+On native Windows, run `npm.cmd install -g agent-capsule` followed by `cap.cmd setup --skills` in PowerShell. The commands below apply to Linux, macOS and WSL2.
 
 With **Node.js 22+** (or **Bun 1.4+**) installed, run:
 
@@ -115,7 +119,7 @@ Run `cap update` to upgrade the global CLI and sync enabled plugins and Skills i
 
 <p align="center"><img src="docs/assets/readme/en/usage-dsh-grab.webp" width="920" alt="DSH lists the recent Codex paper review and its project path, with /cap load 1 ready in the composer"></p>
 
-**Export a workflow for a teammate.** Wait for the current turn to finish, then run `/cap save -t my-reviewer` and `/cap export my-reviewer`. Capsule strips out private workspace clutter, keeps your project instructions and skills, checks for leaked secrets, and writes `~/Desktop/my-reviewer.capsule`. Skim the kept turns before sending the file to make sure no private context stayed in the chat. For a private backup of the filtered project, use `cap save -w full` from the CLI below.
+**Export a workflow for a teammate.** Wait for the current turn to finish, then run `/cap save --share -t my-reviewer -o "~/Desktop/my-reviewer.capsule"`. By default, sharing keeps answered exchanges, masks home directory names, Git remotes and long hex IDs in the copy, then audits it. The CLI groups warnings and name conflicts into one decision. Chat commands show warnings in the receipt. Run `/cap audit "~/Desktop/my-reviewer.capsule"` for details. Skim the kept turns before sending the file to make sure no private context stayed in the chat. For a private backup of the filtered project, use `cap save -w all` from the CLI below.
 
 **Attach a teammate’s capsule to your own project.** Open **your own project folder** in DSH and run `/cap load ~/Downloads/team-agent.capsule` in the chat. The imported history shows up as a new session under your project, alongside any bundled skills or instruction files. If a file would collide with something already in your folder, Capsule stops immediately instead of overwriting your work.
 
@@ -131,7 +135,7 @@ Open Codex inside your project directory and mention `$cap`, `$capsule`, or Caps
 | --- | --- |
 | **“$cap move this conversation and workspace to DeepSeek Harness.”** | Capsule snapshots everything up through the last finished turn, leaving your handoff message out of the history. If DSH Desktop is running with the plugin enabled, click the new session under the same project in DSH’s sidebar; if the reply says **queued**, launch DSH with the plugin enabled and it will appear automatically. |
 | **“$capsule bring my latest Pi conversation for this project into Codex.”** | The Skill finds the latest finished session for this folder in Pi (or DeepSeek Harness, if you ask for DSH) and brings it in as a new Codex thread in the same project. |
-| **“Use Capsule to save this conversation to my Desktop.”** | Writes a full private snapshot—conversation plus project files—to `~/Desktop/my-work.capsule` by default. If you plan to send it to someone else, ask Capsule to distill the teaching turns and run a share audit first. |
+| **“Use Capsule to save this conversation to my Desktop.”** | Writes a full private snapshot—conversation plus project files—to `~/Desktop/my-work.capsule` by default. If you plan to send it to someone else, ask Capsule to save with `--share` (selecting the teaching turns) and review the audit warnings first. |
 | **“$cap attach ~/Desktop/team-agent.capsule to this project.”** | Attaches the capsule into your current folder and creates a fresh Codex conversation. If any bundled file conflicts with an existing local file, Capsule names the path and aborts without touching your files. |
 
 **Where to pick up in Codex.** In Codex Desktop, open the project and click the newly imported thread in the session list (reopen the project if the sidebar hasn’t refreshed yet). In the CLI, run `codex resume SESSION_ID` from the project folder using the ID printed in the reply. Your original Codex chat stays untouched.
@@ -163,44 +167,80 @@ cap move --to dsh
 ```
 <!-- quickstart:end -->
 
-For Codex, Claude Code, DeepSeek Harness, Pi and Antigravity, `cap sessions` matches only the resolved workspace and its linked worktree roots by default. It does not search subdirectories. Use `cap sessions --workspace ./subproject` to select a subdirectory explicitly, or `cap sessions --all` to search across projects.
+For Codex, Claude Code, DeepSeek Harness, Pi and Antigravity, `cap sessions` matches only the resolved workspace and its linked worktree roots by default. It does not search subdirectories. Use `cap sessions --dir ./subproject` to select a subdirectory explicitly, or `cap sessions --all` to search across projects.
+
+If the project was deleted, pass its recorded path to `cap sessions --dir ./old-project` or find it with `cap sessions --all`. Capsule searches client session stores and indexes. It excludes archived conversations and checks up to 500 recent candidates per search scope. Save the displayed number with `cap save 1` for the first row.
+
+**Collect conversation history across projects.** Run `cap recall` to read non-archived sessions from all five clients on this machine and each explicit OpenSSH `Host` alias. Wildcards add no hosts. Use `cap recall --local` to stay on this machine or `cap recall --host devbox` to include just one remote alongside it. Remote collection needs non-interactive SSH access, a trusted host key and compatible Node.js or Bun. It installs nothing.
+
+Visible user and assistant text is stored as private **plaintext JSONL** on the machine running the command, normally under `~/.capsule/history/`. This scan has no 500-session limit and creates no images. Check `manifest.json` for the current results and any gaps. Older files can remain when a host is offline. Use `--json` for a receipt without message text.
+
+**Find a past conversation.** Try `cap recall --local` once, then `cap history` to browse or `cap history "cache" --role user` to search your messages. Open a result with `cap history --session SESSION_ID`. Filter by project, client, SSH alias or UTC date range with `--project`, `--harness`, `--source`, `--since` and `--until` (exclusive). Results link to the original JSONL line. The private SQLite index works offline. It retains earlier results for unselected or unavailable hosts and marks them as such. Delegated chats are hidden by default.
+
+In Codex, Claude Code or Antigravity, ask the existing Capsule skill to collect or search past conversations. In Pi and DSH, type `/cap recall --local` and `/cap history "cache"`. No sessions are added to your sidebar.
+
+**Start with one request.** In Codex, say “$cap collect my chats across all clients”. After the receipt, ask about any past conversation. Add “on this machine only” to skip SSH.
+
+**Package and look back locally.** Use `cap recall export --index` in a terminal or `cap recall export` for a file only.
+
+**No SSH between computers?** Ask Capsule to package this machine’s chats, or run `cap recall export`. Transfer the resulting `.hcapsule` file privately. On the other computer, ask Capsule to import that file or run `cap recall import chats.hcapsule` with its actual name. The file contains only local conversations and is **compressed and unencrypted**. Duplicates are skipped and conflicts keep existing versions. Repeat with `--on-conflict keep-both` to save changed versions separately. In Pi or DSH chats, use `/cap` in place of `cap`.
+
+**Web chats.** Extract [your ChatGPT export](https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data) and run `cap recall import conversations.json` or supply the folder of numbered files. Only the selected branch is read. Archived chats are skipped. In [Google Takeout](https://support.google.com/gemini/answer/16920332?hl=en), select My Activity → Gemini Apps and JSON. Run `cap recall import MyActivity.json` with the extracted file. Gemini support covers recognized prompts only, marked `prompt-only`, without inferring replies or conversation boundaries. Browse with `cap history --harness chatgpt` or `cap history --harness gemini`. Both imports read only supplied files.
+
+| List label | What gets saved |
+| --- | --- |
+| `project missing` | Session history without project files, skills or Git history. The directory stays deleted. |
+| `last completed turn` | The last complete reply and earlier history while the next turn runs. Workspace files reflect save time. |
+| `unanswered question` | The submitted question on a first unfinished turn or after a confirmed stop, plus any verified earlier turns. Partial replies and tools from the unfinished turn are omitted. |
+| `Q&A only` | Antigravity text exchanges recovered without tools, attachments or the full native transcript. |
+
+A title or queued draft alone cannot establish a submitted question. The list shows a reason when a conversation is `skipped`.
 
 Run `cap save -i` to search sessions, select several with Space, choose workspace files and review the estimated size and redactions. Ctrl+C cancels. `NO_COLOR=1` keeps the interactive prompts and disables color. Scripts can use `--json` for the full receipt.
 
-In both `cap save` and `/cap save`, the optional positional argument selects sessions by list number, range or ID. Use `-t` or `--tag` to name the image (`--ref` also works). For example, `/cap save 1` saves the first listed session and `/cap save 1 -t picked -w full` includes the full filtered workspace. Without a tag, Capsule generates a name from the project and time, even when you specify an archive with `-o`.
+In both `cap save` and `/cap save`, the optional positional argument selects sessions by list number, range or ID. Use `-t` or `--tag` to name the image (`--ref` also works). For example, `/cap save 1` saves the first listed session and `/cap save 1 -t picked -w all` includes the full filtered workspace. Without a tag, Capsule generates a name from the project and time, even when you specify an archive with `-o`.
 
-`cap save` prints the saved path. At a Git project root it defaults to `-w git`. Elsewhere it uses `-w used`, which includes project instructions, skills and files referenced by tool calls. Git mode saves a delta with local commits, staged and unstaged changes, and filtered untracked files. Restore into a clean clone on the saved branch at the base commit with `cap load review pi -d ./review-clone`. For a new directory Capsule tries to fetch the base from a saved origin URL with credentials removed. If the base is unavailable, clone or fetch first. Use `-w full` for a self-contained offline backup. See [workspace selection and Git privacy](docs/WORKSPACE-POLICY.md#choosing-what-to-save).
+`cap save` prints the saved path. At a Git project root it defaults to `-w git`. Elsewhere it uses `-w used`, which includes files referenced by tool calls (project instructions and skills are selected independently with `-s`, defaulting to `local`). Git mode saves a delta with local commits, staged and unstaged changes, and filtered untracked files. Restore into a clean clone on the saved branch at the base commit with `cap load review pi -d ./review-clone`. For a new directory Capsule tries to fetch the base from a saved origin URL with credentials removed. If the base is unavailable, clone or fetch first. Use `-w all` for a self-contained offline backup. See [workspace selection and Git privacy](docs/WORKSPACE-POLICY.md#choosing-what-to-save).
 
 | Goal | Command |
 | --- | --- |
 | List Codex sessions across all projects | `cap sessions -a codex` |
+| Collect this machine’s conversation history | `cap recall --local` |
 | Hand row 1 to Pi on this machine, keeping the project in place | `cap mv 1 pi` |
 | Save rows 1–3 from the last list for one workspace | `cap save -n 3 -t review` |
 | Save the two most recently completed sessions, including a file and excluding a directory | `cap save -rn 2 -t notes -w used -I outline.md -X drafts` |
 | Save selected rows with one shared workspace and export the collection | `cap save 1,3 -t review -o review.capsule` |
 | Choose which collection members to restore into a new directory | `cap load review.capsule pi -i -d ./review-copy` |
-| Save a full private snapshot before switching machines | `cap save -t paper -w full -o ../paper.capsule` |
+| Save a full private snapshot before switching machines | `cap save -t paper -w all -o ../paper.capsule` |
 | Attach a copied snapshot to the current project and open in Pi | `cap load ../paper.capsule pi --attach .` |
 | Register the default library on the SSH host named by `SSH_HOST` | `cap remote add backup "ssh://$SSH_HOST"` |
 | Send missing chunks to that library or fetch them back | `cap push paper backup` or `cap pull paper backup` |
 | Open the synced image on the receiving machine | `cap load paper pi -d ./paper-copy` |
-| Distill just turn 1 for sharing, without any workspace files | `cap distill paper --turns 1 --workspace-mode none --public -o ../lesson.capsule` |
-| Scan a `.capsule` archive for secrets or private paths before sending | `cap audit-share ../lesson.capsule` |
+| Distill just turn 1 for sharing, without any workspace files | `cap save --from paper --share --turns 1 -o ../lesson.capsule` |
+| Scan a `.capsule` archive for secrets or private paths before sending | `cap audit ../lesson.capsule` |
 | Check harness integrations and local store health | `cap doctor --json` |
 
 A range such as `cap save 1-3 -t review` also uses the last list. `cap load review` restores all members, preferring each original harness when installed and available to receive. `cap export review` writes `./review.capsule`. `cap import review.capsule` adds a suffix like `-2` if the name is taken. Use `-f` to replace the existing archive or name.
 
-For SSH sync, install Capsule on both machines. A pathless SSH URL selects the library shown by the remote user's `cap images`. An explicit URL path selects a different library. Targets can also be an SSH Host entry or an explicit local directory like `./shared`. Use `cap remote ls` to check global aliases and `cap remote rm backup` to remove one. See the [offline walkthrough](examples/quickstart/README.md).
+`cap push paper --to backup` can send the first image to an empty SSH host. `cap pull paper --from backup` fetches an existing image. If the remote host only has a session, save it there first with `cap save -t paper`.
+
+If Capsule is missing, both commands ask before installing the same CLI version, adding `cap` and `capsule` to the login `PATH` and running `cap setup --json` for detected clients. Scripts and `--json` can preauthorize this with `cap push paper --to backup --install-remote` or `cap pull paper --from backup --install-remote`. Existing installations are reused as they are.
+
+The installer prefers its private Node.js and npm, then Node.js 22+ with npm on the SSH host. If neither pair works, it downloads and verifies Node.js 24 LTS with npm from nodejs.org on supported Linux and macOS hosts (x64 and arm64). The host needs access to the npm registry.
+
+Log in again to run `cap images` or `cap update`. The installer appends a command directory to your login profile. Your usual `node` and `npm` stay unchanged. To use Capsule immediately or avoid a name conflict, run `~/.local/share/agent-capsule/ssh/commands/cap`. See [SSH installation and recovery](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport).
+
+A pathless SSH URL selects the library shown by the remote user's `cap images`. An explicit URL path selects a different library. Targets can also be an SSH Host entry or an explicit local directory like `./shared`. Use `cap remote ls` to check global aliases and `cap remote rm backup` to remove one. See the [offline walkthrough](examples/quickstart/README.md).
 
 ## Risk Notice & Disclaimer
 
 - **Independent open-source project.** Agent Capsule is community-built and is not affiliated with or endorsed by OpenAI, DeepSeek, Anthropic, or Pi. Client updates may change how sessions are stored on disk.
-- **Review before you share.** Transcripts, tool output, and workspace snapshots often contain private code, unpublished drafts, local paths, or credentials. Keep full private snapshots for yourself. Before sending a capsule to someone else, use `distill` to pick specific teaching turns, leave private files out, run `audit-share`, and read through the kept conversation yourself. For example, when everything you want to pass along happened in turn 1:
+- **Review before you share.** Transcripts, tool output, and workspace snapshots often contain private code, unpublished drafts, local paths, or credentials. Keep full private snapshots for yourself. Before sending a capsule to someone else, use `save --share` to pick specific teaching turns, leave private files out, run `audit`, and read through the kept conversation yourself. For example, when everything you want to pass along happened in turn 1:
 
 ```sh
 cap save -t mentor
-cap distill mentor --turns 1 --workspace-mode none --public -o ../lesson.capsule
-cap audit-share ../lesson.capsule
+cap save --from mentor --share --turns 1 -o ../lesson.capsule
+cap audit ../lesson.capsule
 ```
 
 - **Protect uncommitted local work.** Attaching a capsule aborts on file conflicts by default so existing files aren’t overwritten. Even so, check `git status` and commit or back up uncommitted changes (including untracked files) before importing into an important repo or manuscript folder. Provided “as is” under the MIT License—see [sharing and conflict handling](docs/WORKFLOW-SHARING.md).
@@ -231,18 +271,18 @@ To point your local CLI, DSH Desktop, Pi, and chat Skills directly at this git c
 | `benchmark/` | Context-Bench tasks, migration scenarios, and capability matrix receipts |
 | `docs/` | Protocol specs, validation reports, and README artwork |
 | `examples/` | Account-free offline quickstart and starter workflows |
-| `integrations/` | Native chat plugins for DeepSeek Harness and Pi |
+| `integrations/` | Native chat plugins for DeepSeek Harness and Pi, plus Claude Code and Antigravity plugin bundles |
 | `lib/` | Generated CLI, workers, context projectors, and plugin entry points (Git-ignored; included in npm packages) |
 | `scripts/` | Build, sandbox test, public-path audit, and release scripts |
-| `skills/` | In-chat Capsule Skill for Codex and Claude Code |
+| `skills/` | In-chat Capsule Skills for Codex, Claude Code, and Antigravity |
 | `src/` | Content-addressed store, session discovery, dialect translation, sharing, and recovery engine |
 | `test/` | Engine, CLI, native plugin, and documentation contract tests |
 
 ## Contributing
 
-Bug reports, new harness adapters, fixes, and doc improvements are all welcome. When opening an issue, include your OS, client version, and reproduction steps—`cap doctor` gives a quick environment summary (strip out personal paths and private chat text before pasting).
+Bug reports, new harness adapters, fixes, and doc improvements are all welcome. When opening an issue, include your OS, client version, and reproduction steps—`cap doctor --report` prints an environment summary and recent logs (home paths are folded to `~` and recognized secrets and chat text are filtered; review the output before pasting).
 
-Before sending a pull request, run `bun run check` and the sandboxed tests covering your change. Any example capsules or transcripts included in a PR must use synthetic or explicitly shareable conversations and pass `cap audit-share`.
+Before sending a pull request, run `bun run check` and the sandboxed tests covering your change. Any example capsules or transcripts included in a PR must use synthetic or explicitly shareable conversations and pass `cap audit <file>`.
 
 ## License & Scope
 

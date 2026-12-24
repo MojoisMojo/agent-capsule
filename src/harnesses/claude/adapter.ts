@@ -1,4 +1,4 @@
-import {realpathSync} from 'node:fs';
+import {sameSessionDirectory} from '../../worktree-roots.ts';
 import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import {jsonLines} from '../../session-io.ts';
@@ -19,7 +19,7 @@ export const claudeAdapter:HarnessAdapter<'claude'>={
   captureFiles:'single-log',admission:'segment',
   nativeHeader(header,workspace){
     const native=header.agentGoClaude;
-    if(!native || typeof native!=='object' || Array.isArray(native) || typeof native.cwd!=='string' || realpathSync(native.cwd)!==realpathSync(workspace))
+    if(!native || typeof native!=='object' || Array.isArray(native) || typeof native.cwd!=='string' || !sameSessionDirectory(native.cwd,workspace))
       throw new Error('Claude transcript cwd must match the captured workspace');
     const {terminalTextBlocks,hiddenTextBlocks,summaryTextBlocks,...metadata}=native;
     return {agentGoClaude:metadata};

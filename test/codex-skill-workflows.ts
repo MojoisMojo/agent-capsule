@@ -104,7 +104,7 @@ export async function verifyCodexSkillWorkflows(home:string,project:string,
   const header=JSON.parse(imported.split('\n',1)[0]).payload;
   assert.equal(header.model_provider,'team');assert.equal(header.source,'cli');
   assert(imported.includes(input));assert(!imported.includes('$cap 把当前'));
-  const save=recipe('cap','save -t my-work --harness codex --allow-active-caller-turn -o').replace(' --json',' -w full --json');
+  const save=recipe('cap','save -t my-work --harness codex --allow-active-caller-turn -o').replace(' --json',' -w all --json');
   openCaller('请用 Capsule 把本次对话保存到桌面',[shellCall('from-skill',save)]);
   const {archive}=await shell(save);
   assert.equal(archive,join(home,'Desktop/my-work.capsule'));assert(existsSync(archive));

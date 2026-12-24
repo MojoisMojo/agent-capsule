@@ -1,6 +1,5 @@
-// npm's Windows shims cannot start the POSIX launcher. Surface the remedy
-// during installation as well as on direct invocation of the JavaScript CLI.
+// npm invokes this before the platform's shims exist.
 if (process.platform === 'win32') {
-  console.error('Agent Capsule runs inside WSL2 on Windows. Open a WSL2 Linux terminal and install it there. Windows 用户请在 WSL2 的 Linux 终端中安装并运行 Capsule。');
-  process.exit(1);
+  console.warn('Native Windows supports cap setup --skills, cap recall and cap history with Node 22.13+. For other workflows use WSL2.');
+  if (parseInt(process.versions.node,10)<22 || /^22\.(?:\d|1[0-2])\./.test(process.versions.node))process.exitCode=1;
 }

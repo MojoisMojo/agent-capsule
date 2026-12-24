@@ -116,7 +116,7 @@ export function errorText(detail:string,stage?:Stage,archive?:ArchiveAttempt,col
     explain('Security check blocked capture. A possible private key has no closing marker.',
       'Review the source conversation and selected files for sensitive material before saving.');
   }else if(/^Public sharing blocked:/.test(detail)){
-    explain('Public sharing checks blocked export.','Use cap audit-share to review the image before sharing.');
+    explain('Public sharing checks blocked export.','Use cap audit to review the image before sharing.');
   }else if(archive && /^EEXIST:/.test(detail) && stage==='export'){
     explain('Archive already exists at '+displayText(archive.path)+'.',
       archive.saved?'Use cap export with the saved image and a different output path.':'Choose a different output path with -o.');

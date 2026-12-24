@@ -1,13 +1,14 @@
-import {desktopMessages,humanInput,humanPreview} from './desktop-text.ts';
+import {previousTurnNote,unansweredNote} from './save-boundary.ts';
+import {desktopMessages,humanInput,humanPreview,submittedText} from './desktop-text.ts';
 import {codexBuiltinName,codexBuiltinNames} from './codex-builtins.ts';
 import {groupCodexCalls} from './codex-calls.ts';
-import {codexBuffers,compressedRollout} from './codex-io.ts';
-import {closeSync, existsSync, fstatSync, readSync, realpathSync,unlinkSync, openSync, writeFileSync} from 'node:fs';
+import {codexBuffers} from './codex-io.ts';
+import {closeSync, existsSync, realpathSync,unlinkSync, openSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
 import {homedir} from 'node:os';
 import {inside} from './paths.ts';
-import {assertStamp, fileBuffers, jsonLines, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeAll} from './session-io.ts';
+import {assertStamp, jsonLines, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeAll} from './session-io.ts';
 import {openMessageOutput,type CaptureSpool} from './session-spool.ts';
 import type {Json, RecordValue} from './types.ts';
 
@@ -380,35 +381,70 @@ export function replacementItems(p:RecordValue):RecordValue[] {
   return reject('CODEX_LEGACY_COMPACTION','cannot reconstruct compacted context: missing readable summary or valid replacement history');
 }
 
-// Only the newest compaction may bound replay (Codex rollout_reconstruction).
-// Read backward in bounded blocks so covered tool history is never projected
-// before its authoritative checkpoint is known. Native archival still reads all rows.
-function latestCodexCompaction(path:string):{offset:number;payload:RecordValue}|undefined {
-  const fd=openSync(path,'r');
-  try {
-    let position=fstatSync(fd).size;
-    const size=position;
-    let parts:Buffer[]=[],length=0;
-    while(position>0){
-      const amount=Math.min(64*1024,position),bytes=Buffer.allocUnsafe(amount),end=position;
-      position-=amount;
-      if(readSync(fd,bytes,0,amount,position)!==amount)return;
-      if(end===size && bytes[amount-1]!==10)return;
-      for(let right=amount;right>0;){
-        const newline=bytes.lastIndexOf(10,right-1),part=bytes.subarray(newline+1,right);
-        length+=part.length;
-        if(length>MAX_SESSION_RECORD_BYTES)return;
-        if(part.length)parts.push(part);
-        if(newline<0)break;
-        const line=parts.length===1?parts[0].toString('utf8'):Buffer.concat(parts.reverse(),length).toString('utf8');
-        parts=[];length=0;right=newline;
-        if(!line.trim())continue;
-        let row;
-        try{row=JSON.parse(line);}catch{return;}
-        if(row?.type==='compacted')return record(row.payload)?{offset:position+newline+1,payload:row.payload}:undefined;
+// Pick a candidate cut only for an explicit new turn or cancellation. A
+// dangling tool, bad completion or arbitrary trailing row is not such a signal.
+// The retained prefix still has to pass the ordinary checkpoint validator.
+export interface CodexQuestion {text:string;timestamp:string;position?:number;preserveNative?:boolean}
+export class CodexSaveBoundary {
+  completed?:number;
+  private unfinished=false;
+  private headerEnd?:number;
+  private hasMessages=false;
+  private started=false;
+  private stopped=false;
+  private imported=false;
+  private response=false;
+  private submitted?:CodexQuestion;
+  private input?:CodexQuestion;
+  get question(){
+    // Unmarked legacy conversations can have responses but no turn events.
+    // Never replace those histories with their final user message.
+    if(this.imported || !this.stopped && (this.completed!==undefined || !this.started && this.response))return;
+    const question=this.submitted??this.input;
+    if(question?.text && Number.isFinite(Date.parse(question.timestamp))){
+      // Legacy input-only logs are already usable. Preserve their native
+      // declarations and peripheral metadata without synthesizing events.
+      return !this.started && !this.stopped && !this.submitted?{...question,preserveNative:true}:question;
+    }
+  }
+  observe(row:RecordValue,position:number){
+    if(!record(row?.payload))return;
+    const p=row.payload;
+    if(row.type==='session_meta'&&p.history_base!=null)this.headerEnd=position;
+    this.imported ||= p.capsuleImportedContext!=null || p.capsuleCompactionContext===true;
+    if(row.type==='response_item' || row.type==='compacted'){
+      if(row.type==='response_item' && p.type==='message' && p.role==='user' && !p.capsuleCompactionContext){
+        const text=submittedText(p.content);
+        if(text && !this.stopped && !text.startsWith('<turn_aborted>')){
+          this.unfinished=true;
+          this.input={text,timestamp:String(row.timestamp),position};
+        }
+      }else if(p.role!=='developer')this.response=true;
+      if(p.type==='message')this.hasMessages=true;
+    }
+    if(row.type!=='event_msg')return;
+    if(p.type==='task_complete'||p.type==='turn_complete'){
+      this.completed=position;
+      this.unfinished=false;
+      this.started=this.stopped=false;
+      this.submitted=this.input=undefined;
+    }else if(p.type==='task_started'||p.type==='turn_started'){
+      this.unfinished=this.started=true;
+      this.stopped=false;
+      this.submitted=this.input=undefined;
+    }else if(p.type==='turn_aborted'){
+      this.unfinished=this.stopped=true;
+    }else{
+      const user=codexSubmittedUser(p);
+      if(user && (user.media || humanPreview(user.text))){
+        this.submitted={text:submittedText(user.text),timestamp:String(row.timestamp),position};
+        if(this.hasMessages||this.headerEnd!==undefined)this.unfinished=true;
       }
     }
-  }finally{closeSync(fd);}
+  }
+  get stoppedQuestion(){return this.stopped?this.question:undefined;}
+  get cutoff(){return this.unfinished?this.completed:undefined;}
+  get inheritedCutoff(){return this.unfinished&&this.completed===undefined?this.headerEnd:undefined;}
 }
 
 export function completeCodexCompaction(p:RecordValue,historyMode:unknown):boolean {
@@ -426,47 +462,54 @@ export function completeCodexCompaction(p:RecordValue,historyMode:unknown):boole
   return true;
 }
 
-export function* codexProjectionRows(path:string):Generator<{row:any;covered:boolean}> {
-  if(compressedRollout(path)){
-    // Match the project from the header before scanning a foreign log. A
-    // compressed stream cannot seek backwards to find the newest checkpoint.
-    const rows=jsonLines(codexBuffers(path));
-    let index=0,latest,historyMode;
-    for(const row of rows){
+export function* codexProjectionRows(path:string,onPrevious?:(end:number)=>void,onQuestion?:(question:CodexQuestion)=>void):Generator<{row:any;covered:boolean}> {
+  // Decide the turn boundary before selecting a compaction. A replacement
+  // history in the omitted turn must never mask or replace the saved history.
+  const turns=new CodexSaveBoundary();
+  let index=0,latest,atCompletion,historyMode;
+  try{
+    for(const row of jsonLines(codexBuffers(path))){
       if(index===0){historyMode=row?.payload?.history_mode;yield {row,covered:false};}
       if(row?.type==='compacted')latest={index,payload:row.payload};
+      if(onPrevious){
+        turns.observe(row,index);
+        if(turns.completed===index)atCompletion=latest;
+      }
       index++;
     }
-    const boundary=latest&&record(latest.payload)&&completeCodexCompaction(latest.payload,historyMode)?latest.index:0;
-    index=0;
+  }catch(error){
+    // Without a reliable pre-scan, replay strictly from the start. Never
+    // search past malformed JSON for a more convenient checkpoint.
+    if(!(error instanceof SyntaxError)||!index)throw error;
+    let first=true;
     for(const row of jsonLines(codexBuffers(path))){
-      if(index>0)yield {row,covered:index<boundary};
-      index++;
-    }
-    return;
-  }
-  const checkpoint=latestCodexCompaction(path);
-  let position=0,boundary:number|undefined,first=true;
-  // Split existing bounded buffers at physical newlines, then reuse jsonLines.
-  // Position follows source bytes, including whitespace and UTF-8, not reserialization.
-  function* chunks(){
-    for(const bytes of fileBuffers(path))for(let start=0;start<bytes.length;){
-      const newline=bytes.indexOf(10,start),end=newline<0?bytes.length:newline+1;
-      position+=end-start;yield bytes.subarray(start,end);start=end;
-    }
-  }
-  for(const row of jsonLines(chunks())){
-    if(first){
+      if(!first)yield {row,covered:false};
       first=false;
-      // Discovery needs the canonical header before reporting any checkpoint
-      // failure. An unreliable pre-scan supplies no boundary; forward parsing
-      // still rejects every bad row instead of searching past it for an older one.
-      yield {row,covered:false};
-      if(checkpoint && completeCodexCompaction(checkpoint.payload,row?.payload?.history_mode))boundary=checkpoint.offset;
-      continue;
     }
-    yield {row,covered:boundary!==undefined&&position<=boundary};
+    throw error;
   }
+  const cutoff=turns.cutoff,question=onQuestion && turns.question;
+  if(cutoff!==undefined){latest=atCompletion;onPrevious!(cutoff);}
+  const boundary=latest&&record(latest.payload)&&completeCodexCompaction(latest.payload,historyMode)?latest.index:0;
+  index=0;
+  for(const row of jsonLines(codexBuffers(path))){
+    if(cutoff!==undefined && index>cutoff)break;
+    if(index>0){
+      if(question && !question.preserveNative && cutoff===undefined){
+        // There is no previous checkpoint. Validate the input envelope even
+        // though none of the partial response will enter the saved history.
+        const payload=validateCodexRow(row,false);
+        if(row.type==='response_item')projectCodexItem(payload,new Map(),()=>{},true);
+      }else yield {row,covered:index<boundary};
+    }
+    index++;
+  }
+  if(question)onQuestion!(question);
+}
+
+export function* codexQuestionRows({timestamp,text}:CodexQuestion):Generator<RecordValue>{
+  yield {timestamp,type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text}]}};
+  yield {timestamp,type:'event_msg',payload:{type:'user_message',message:text,local_images:[],text_elements:[]}};
 }
 
 function dynamicToolNames(value:unknown,prefix=''):string[] {
@@ -577,7 +620,7 @@ export function inspectCodexReceiverCheckpoint(rows:Iterable<RecordValue>,contin
   }
 }
 
-export function captureCodexSpool(session: string, directory: string, originalSession=session, lineage?:{openTurn:boolean;rows?:Iterable<{row:any;covered:boolean}>}): CaptureSpool {
+export function captureCodexSpool(session: string, directory: string, originalSession=session, lineage?:{openTurn:boolean;question?:CodexQuestion;rows?:Iterable<{row:any;covered:boolean}>}): CaptureSpool {
   const sourceStamp=stamp(session), nativePath=join(directory,'native.jsonl'),messagesPath=join(directory,'messages.jsonl');
   const headerPath=join(directory,'header.json'),modelPath=join(directory,'model.json');
   const native=openSync(nativePath,'wx',0o600);
@@ -586,6 +629,8 @@ export function captureCodexSpool(session: string, directory: string, originalSe
   const pending:CodexPending=new Map();
   const extensions:{nativeExtensions?:NativeExtension[]}={};
   const notes:string[]=[];
+  let previousTurn=false,aborted=false,question=lineage?.question;
+  let ordinal:number|undefined,metadata:RecordValue|undefined;
   const peripheral=new PeripheralEventLog();
   let sourceVersion:string=CODEX_VERSION;
   let header:RecordValue|undefined, model:RecordValue={}, openTurn=lineage?.openTurn??false;
@@ -595,10 +640,17 @@ export function captureCodexSpool(session: string, directory: string, originalSe
   const emitResponse=(row:RecordValue)=>{checkpoint?.response();emit(row);};
 
   try {
-    for(const {row,covered} of lineage?.rows??codexProjectionRows(session)) {
+    for(const {row,covered} of lineage?.rows??codexProjectionRows(session,lineage?undefined:()=>{previousTurn=true;},
+        lineage || originalSession!==session?undefined:value=>{question=value;})) {
       const p=validateCodexRow(row,!header,!!lineage);
+      ordinal=Number.isSafeInteger(row.ordinal)?row.ordinal:undefined;
       checkpoint.observe(row,p);
-      writeAll(native,JSON.stringify(row)+'\n');
+      // Delay the header until we know whether a native prefix survived.
+      // A first-turn text rescue needs identity, not the original tool
+      // declarations and model instructions embedded in session_meta.
+      if(metadata){writeAll(native,JSON.stringify(metadata)+'\n');metadata=undefined;}
+      if(row.type==='session_meta')metadata=row;
+      else writeAll(native,JSON.stringify(row)+'\n');
       if(row.type==='session_meta') {
         sourceVersion=field(p,'cli_version');
         notes.push('Official Codex '+sourceVersion+' rollout. Receiver supplies executable tools and authorization.');
@@ -639,7 +691,8 @@ export function captureCodexSpool(session: string, directory: string, originalSe
         checkpoint?.event(p,row.timestamp,pending);
         if(metricEvent(p)||rawResponseCompleted(p))recordExtension(extensions,'telemetry-event');
         else if(!observedEvents.has(kind)){recordExtension(extensions,'ignorable-event');peripheral.record(kind);}
-        if(kind==='task_started'||kind==='turn_started')openTurn=true;
+        if(kind==='task_started'||kind==='turn_started'){openTurn=true;aborted=false;}
+        if(kind==='turn_aborted')aborted=true;
         if(['task_complete','turn_complete','turn_aborted'].includes(kind))openTurn=false;
       } else {
         recordExtension(extensions,'ignorable-event');
@@ -649,7 +702,26 @@ export function captureCodexSpool(session: string, directory: string, originalSe
     notes.push(...peripheral.notes());
     if(!header)reject('CODEX_INVALID_HEADER','empty rollout');
     if(openTurn||pending.size)reject('CODEX_UNFLUSHED_TURN','complete or cancel the active turn before saving');
-    if(lineage||checkpoint.hasImportedContext)checkpoint.finish(pending);
+    if(lineage||checkpoint.hasImportedContext||previousTurn||aborted)checkpoint.finish(pending);
+    if(metadata){
+      if(question && !question.preserveNative && !lineage && !previousTurn){
+        const {id,cwd,originator,timestamp,cli_version}=metadata.payload as RecordValue;
+        metadata={type:'session_meta',timestamp:metadata.timestamp,payload:{id,cwd,originator,timestamp,cli_version},
+          ...(ordinal!==undefined?{ordinal}:{})};
+        header={systemPrompt:''};
+        model={};
+        delete extensions.nativeExtensions;
+      }
+      writeAll(native,JSON.stringify(metadata)+'\n');
+    }
+    if(question){
+      if(!question.preserveNative)for(const row of codexQuestionRows(question)){
+        if(ordinal!==undefined)row.ordinal=++ordinal;
+        writeAll(native,JSON.stringify(row)+'\n');
+        if(row.type==='response_item')projectCodexItem(row.payload as RecordValue,pending,emit);
+      }
+      notes.push(unansweredNote);
+    }else if(previousTurn)notes.push(previousTurnNote);
     assertStamp(session,sourceStamp);
     writeFileSync(headerPath,JSON.stringify(header),{mode:0o600});
     writeFileSync(modelPath,JSON.stringify(model),{mode:0o600});

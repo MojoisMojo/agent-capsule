@@ -34,7 +34,14 @@ for (const harness of ['pi', 'dsh'] as const) {
       if (harness === 'pi') rows.pop();
       else rows[0].cwd = 'relative-directory';
       writeFileSync(session, rows.map(row => JSON.stringify(row) + '\n').join(''));
-      expect(() => captureSessionSpool(harness, undefined, session)).toThrow();
+      if(harness==='pi'){
+        const question=captureSessionSpool(harness,undefined,session);
+        try{
+          expect(JSON.parse(readFileSync(question.messagesPath,'utf8'))).toMatchObject({role:'user',content:'Keep the schema stable.'});
+          expect(question.notes.join(' ')).toContain('last submitted question');
+          expect(readFileSync(question.nativePath,'utf8')).not.toMatch(/Preserve terminology|Schema preserved/);
+        }finally{rmSync(question.directory,{recursive:true,force:true});}
+      }else expect(() => captureSessionSpool(harness, undefined, session)).toThrow();
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

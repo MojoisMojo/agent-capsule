@@ -76,9 +76,10 @@ export class PiView {
     }
   }
 
-  finish(spool:CaptureSpool) {
+  finish(spool:CaptureSpool,unanswered=false) {
     const last=this.lastConversation;
-    if (last && (last.role!=='assistant' || last.content.some((block:any)=>block.type==='toolCall')))
+    if (unanswered && last?.role!=='user')throw new Error('Missing selected Pi question');
+    if (last && !unanswered && (last.role!=='assistant' || last.content.some((block:any)=>block.type==='toolCall')))
       throw new Error('Pi session is between turn checkpoints, retry after the turn completes');
     const header={effectiveSystem:this.system ? this.api.getSystemMessageText(this.system) : ''};
     writeFileSync(spool.headerPath,boundedJson(header,'View header'),{flag:'wx',mode:0o600});

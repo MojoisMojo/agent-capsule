@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { startHost } from "../domains/host-process.ts";
 import { auditShare } from "../../src/share-audit.ts";
 import { Store } from "../../src/store.ts";
-import { distill } from "../../src/distill.ts";
+import { legacyTemplate } from "../../scripts/legacy-template.ts";
 import { save, load } from "../../src/image.ts";
 import { createBundle, unbundle } from "../../src/bundle.ts";
 import { pushRegistry, pullRegistry, serveRegistry } from "../../src/registry.ts";
@@ -90,7 +90,7 @@ const source = save(from, {
 const denyTerms = [privateFile, privateText];
 const rejected = auditShare(from, source.image, { denyTerms });
 assert(!rejected.passed && rejected.findings.some((f) => f.rule === "deny-term"));
-const template = distill(from, source.image, {
+const template = legacyTemplate(from, source.image, {
   workspaceMode: "none",
   ref: "house-style",
   turns: "1-3",

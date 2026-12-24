@@ -6,6 +6,7 @@ import {join,resolve} from 'node:path';
 import {Store} from '../src/store.ts';
 import {planWorkspace} from '../src/plan.ts';
 import {restoreTree} from '../src/tree.ts';
+import {load} from '../src/image.ts';
 
 const roots:string[]=[];
 afterEach(()=>{for(const root of roots.splice(0))rmSync(root,{recursive:true,force:true});});
@@ -14,8 +15,8 @@ function fixture(){
   roots.push(root);
   execFileSync(process.execPath,[resolve(import.meta.dir,'../examples/quickstart/setup.ts'),root]);
   const workspace=join(root,'project'),store=new Store(join(root,'store'));
-  const pack=(...flags:string[])=>spawnSync(process.execPath,[resolve(import.meta.dir,'../src/cli.ts'),'pack','--json',
-    '--harness','codex','--session',join(root,'rollout.jsonl'),'--workspace',workspace,'--store',store.root,'--ref','work',...flags],
+  const pack=(...flags:string[])=>spawnSync(process.execPath,[resolve(import.meta.dir,'../src/cli.ts'),'save','-w','all','--json',
+    '--harness','codex','--session',join(root,'rollout.jsonl'),'--dir',workspace,'--store',store.root,'--ref','work',...flags],
     {cwd:workspace,encoding:'utf8'});
   const success=(...flags:string[])=>{
     const r=pack(...flags);expect(r.status,r.stderr).toBe(0);return JSON.parse(r.stdout);
@@ -23,7 +24,7 @@ function fixture(){
   return {root,workspace,store,pack,success};
 }
 
-test('RC-001 pack prunes nested virtualenv without Git and records residual external symlinks without following them',()=>{
+test('RC-001 save prunes nested virtualenv without Git and records residual external symlinks without following them',()=>{
   const {root,workspace,store,pack,success}=fixture();
   const env=join(workspace,'fc-deltabox-probe','.venv'),bin=join(env,'bin');
   mkdirSync(bin,{recursive:true});
@@ -40,7 +41,7 @@ test('RC-001 pack prunes nested virtualenv without Git and records residual exte
   const manifest=store.json<any>(image.policy!);
   expect(manifest.skippedExternalSymlinks).toEqual(['chain','external']);
   expect(manifest.entries.find((e:any)=>e.path==='fc-deltabox-probe/.venv')).toMatchObject({action:'omit',reason:'ephemeral-directory',allocationIncomplete:true,files:0});
-  const next=join(root,'restored');restoreTree(store,image.workspace,next);
+  const next=load(store,result.image,join(root,'restored')).workspace;
   expect(existsSync(join(next,'external'))).toBe(false);
   expect(existsSync(join(next,'fc-deltabox-probe','.venv'))).toBe(false);
   expect(readFileSync(join(next,'instructions'),'utf8')).toContain('evidence');
@@ -60,7 +61,7 @@ test('external links used as project configuration filenames never load outside 
   expect(success().report.skippedExternalSymlinks).toEqual(declarations);
 });
 
-test('tracked cache descendants survive warm packs; includes and explicit policy are scoped',()=>{
+test('tracked cache descendants survive repeated saves; includes and explicit policy are scoped',()=>{
   const {root,workspace,store,success}=fixture();
   const git=(...args:string[])=>execFileSync('git',['-C',workspace,...args]);
   git('init','-q','--template=');

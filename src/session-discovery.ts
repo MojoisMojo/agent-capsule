@@ -1,17 +1,20 @@
 // Worktree association, race checks and ordering are shared by all adapters.
+import {savedBoundary} from './save-boundary.ts';
 import {existsSync,realpathSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
-import {worktreeRoots} from './worktree-roots.ts';
+import {sessionDirectory,worktreeRoots,workspaceMissing} from './worktree-roots.ts';
 import {singleLine} from './display-text.ts';
 import {progressTick} from './progress.ts';
-import {assertStamp,SessionChangedError,stamp,type SourceStamp} from './session-io.ts';
+import {assertStamp,prefixDigest,SessionChangedError,stamp,type SourceStamp} from './session-io.ts';
+import type {IndexedSession,SessionRecord} from './harnesses/types.ts';
 import {getHarnessAdapter} from './harnesses/registry.ts';
 import {harnessHomes,usesMultipleStateDirs,registeredHarnesses,type Harness} from './harnesses/catalog.ts';
 
 export interface DiscoveredSession {
   harness: Harness;
   session: string;
+  record?: SessionRecord;
   workspace: string;
   nativeCwd: string;
   completedAtMs: number;
@@ -24,6 +27,10 @@ export interface DiscoveredSession {
   /** An imported summary is useful context, never a submitted user prompt. */
   hasCompactionContext?: boolean;
   skipped?: string;
+  workspaceMissing?: boolean;
+  previousTurn?: boolean;
+  questionsOnly?: boolean;
+  unanswered?: boolean;
   updatedAtMs?: number;
   association?: 'cwd' | 'worktree' | 'runtime_workspace_roots';
   /** Sessions a host explicitly marks as a subagent or sidebar helper. */
@@ -35,30 +42,43 @@ interface DiscoveryOptions {
   env?: NodeJS.ProcessEnv;
   home?: string;
   includeSkipped?: boolean;
+  selectedPaths?: ReadonlySet<string>;
   onUnattributed?: (harness:Harness)=>void;
 }
 // Selected rows can cross separately bundled copies of the discovery module.
 // A non-enumerable symbol travels with the row and never enters JSON output.
 const fingerprint = Symbol.for('agent-capsule/discovered-session-stamp/v1');
-type Selected = DiscoveredSession & {[fingerprint]?: SourceStamp};
+const listedDigest=Symbol.for('agent-capsule/discovered-session-digest/v1');
+export type SelectionStamp=SourceStamp|SessionRecord;
+type Selected = DiscoveredSession & {[fingerprint]?: SelectionStamp;[listedDigest]?:string};
 
 const dependencyFingerprint=Symbol.for('agent-capsule/session-dependencies/v1');
-export interface SessionSelectionProof {version:1;files:{path:string;stamp:SourceStamp;prefixBytes?:number;prefixHash?:string}[]}
+export interface SessionSelectionProof {version:1;files:{path:string;stamp:SelectionStamp;prefixBytes?:number;prefixHash?:string}[]}
 export function freezeSessionSelection(candidate:DiscoveredSession):SessionSelectionProof {
   const before=(candidate as Selected)[fingerprint];
   if(!before)throw new Error('Session was not selected by discovery');
   const dependencies=(candidate as DiscoveredSession & {[dependencyFingerprint]?:SessionSelectionProof['files']})[dependencyFingerprint]??[];
-  const files=[{path:candidate.session,stamp:before},...dependencies.filter(item=>item.path!==candidate.session)];
+  const digest=(candidate as Selected)[listedDigest];
+  const files=[{path:candidate.session,stamp:before,...(digest && 'size' in before?{prefixHash:digest,prefixBytes:Number(before.size)}:{})},
+    ...dependencies.filter(item=>item.path!==candidate.session)];
   return JSON.parse(JSON.stringify({version:1,files}));
 }
 export function assertSessionProofUnchanged(proof:SessionSelectionProof):void {
   if(proof.version!==1||!Array.isArray(proof.files)||!proof.files.length||proof.files.length>100000)throw new Error('Invalid session selection proof');
-  for(const file of proof.files)assertStamp(file.path,file.stamp);
+  for(const file of proof.files)assertSelectionStamp(file.path,file.stamp);
+}
+
+function assertSelectionStamp(path:string,before:SelectionStamp){
+  if(!('revision' in before))return assertStamp(path,before);
+  const verify=getHarnessAdapter(before.harness).assertRecord;
+  if(!verify)throw new Error('Unsupported session record');
+  verify(path,before);
 }
 
 export function assertSessionUnchanged(candidate: DiscoveredSession): void {
+  if(!!candidate.workspaceMissing!==workspaceMissing(candidate.workspace))throw new SessionChangedError();
   assertSessionProofUnchanged(freezeSessionSelection(candidate));
-  getHarnessAdapter(candidate.harness).assertSourceCurrent?.(candidate.session,candidate.id);
+  if(!candidate.record)getHarnessAdapter(candidate.harness).assertSourceCurrent?.(candidate.session,candidate.id);
 }
 
 // A listed session or one of its ancestors may be rotated while other
@@ -67,6 +87,12 @@ export function markChangedDuringScan(row:DiscoveredSession,error:unknown) {
   if(!(error instanceof SessionChangedError) &&
     !['ENOENT','ENOTDIR','ESTALE'].includes((error as NodeJS.ErrnoException)?.code??''))throw error;
   row.skipped='changed during scan';
+}
+
+export function sessionSearchRoot(dir:string){
+  const root=sessionDirectory(resolve(dir));
+  if(!root)throw new Error('Session directory must identify a project directory');
+  return root;
 }
 
 export function resolveWorkspace(explicit?: string, cwd = process.cwd()): {workspace: string; ascended: boolean} {
@@ -84,15 +110,29 @@ export function resolveWorkspace(explicit?: string, cwd = process.cwd()): {works
 }
 
 export function* nativeSessionFiles(harness:Harness,env:NodeJS.ProcessEnv,home:string,includeSkipped=false,workspace=process.cwd()):Iterable<string> {
+  for(const source of nativeSessionSources(harness,env,home,includeSkipped,workspace))
+    if(typeof source==='string')yield source;
+}
+
+function* nativeSessionSources(harness:Harness,env:NodeJS.ProcessEnv,home:string,includeSkipped:boolean,workspace:string) {
   const adapter=getHarnessAdapter(harness);
   for(const root of harnessHomes(harness,env,home))yield* adapter.files(root,includeSkipped,{env,userHome:home,workspace});
 }
 
-async function discoverSession(harness:Harness,session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean) {
-  const before=stamp(session);
-  const row=await getHarnessAdapter(harness).discover(session,workspace,roots,includeSkipped);
+async function discoverSession(harness:Harness,source:string|IndexedSession,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean) {
+  const indexed=typeof source==='string'?undefined:source;
+  const session=typeof source==='string'?source:source.session;
+  const before=indexed?.record??stamp(session);
+  const row=await getHarnessAdapter(harness).discover(session,workspace,roots,includeSkipped,indexed);
+  if(row && indexed)Object.defineProperty(row,'record',{value:indexed.record});
   if(row && !row.skipped){
-    try{assertStamp(session,before);}
+    try{
+      // The host may keep appending while the rest of the workspace is
+      // scanned. Bind the observed bytes before moving to another file.
+      if(savedBoundary(row)!==undefined && 'size' in before)
+        Object.defineProperty(row,listedDigest,{value:prefixDigest(session,Number(before.size))});
+      assertSelectionStamp(session,before);
+    }
     catch(error){
       if(!includeSkipped)throw error;
       markChangedDuringScan(row,error);
@@ -106,12 +146,15 @@ async function discoverSession(harness:Harness,session:string,workspace:string|u
 export async function discoverSessions(workspace: string, options: DiscoveryOptions = {}): Promise<DiscoveredSession[]> {
   const env = options.env ?? process.env;
   const home = options.home ?? env.HOME ?? homedir();
-  const root = realpathSync(workspace);
+  const root = sessionSearchRoot(workspace);
   const related=worktreeRoots(root);
   const result: DiscoveredSession[] = [];
   const harnesses = options.harness ? [options.harness] : registeredHarnesses;
   for (const harness of harnesses) {
-    for (const path of nativeSessionFiles(harness, env, home,!!options.includeSkipped,root)) {
+    for (const path of nativeSessionSources(harness, env, home,!!options.includeSkipped,root)) {
+      // Resolve list numbers only among files the host still enumerates.
+      // Mirrored stores need the usual cross-profile duplicate check.
+      if(options.selectedPaths && !usesMultipleStateDirs(harness) && !options.selectedPaths.has(typeof path==='string'?path:path.session))continue;
       try {
         const candidate = await discoverSession(harness, path, root, related, !!options.includeSkipped);
         if (candidate) result.push(candidate);
@@ -145,12 +188,13 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
   scope?:{workspace?:string;excludeHarness?:Harness;harness?:Harness},
   options:{includeSkipped?:boolean;onScanned?:()=>void}={}):Promise<DiscoveredSession[]> {
   const related=scope?.workspace?worktreeRoots(scope.workspace):new Set<string>();
-  const files:{harness:Harness;file:string;modified:number}[]=[];
+  const files:{harness:Harness;file:string|IndexedSession;modified:number}[]=[];
   for(const harness of registeredHarnesses){
     if(harness===scope?.excludeHarness || scope?.harness && harness!==scope.harness)continue;
     try {
-      for (const file of nativeSessionFiles(harness, process.env, process.env.HOME ?? homedir(), !!options.includeSkipped,scope?.workspace??process.cwd())) {
+      for (const file of nativeSessionSources(harness, process.env, process.env.HOME ?? homedir(), !!options.includeSkipped,scope?.workspace??process.cwd())) {
         progressTick();
+        if(typeof file!=='string'){files.push({harness,file,modified:file.modified});continue;}
         const info = statSync(file, {throwIfNoEntry: false});
         if (info?.isFile()) files.push({harness, file, modified: info.mtimeMs});
       }
@@ -160,7 +204,8 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
       if (!['EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
     }
   }
-  files.sort((a,b)=>b.modified-a.modified || a.file.localeCompare(b.file));
+  const key=(file:string|IndexedSession)=>typeof file==='string'?file:file.record.id;
+  files.sort((a,b)=>b.modified-a.modified || key(a.file).localeCompare(key(b.file)));
   const result:DiscoveredSession[]=[];
   const seen=new Set<string>();
   for(const {harness,file} of files){
@@ -182,7 +227,12 @@ export function selectDiscovered(sessions: DiscoveredSession[], strictSingle = f
   sessions=sessions.filter(row=>!row.skipped);
   if (!sessions.length) throw new Error('No completed session for this workspace. Finish a turn or use --session and --harness.');
   if (strictSingle && sessions.length !== 1) throw new Error('Multiple completed sessions. Use --pick or specify --harness and --session.');
-  return sessions[0];
+  const first=sessions[0];
+  if(first.unanswered && !first.completedAtMs){
+    const ready=sessions.find(row=>row.harness===first.harness && row.id===first.id && row.workspace===first.workspace && !row.unanswered);
+    if(ready)return ready;
+  }
+  return first;
 }
 
 export function pickDiscovered(rows:DiscoveredSession[],selector:string):DiscoveredSession {

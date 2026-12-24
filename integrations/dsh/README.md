@@ -18,11 +18,13 @@ dsh plugin --profile tui add agent-capsule@VERSION   # for DSH TUI
 | Type in chat | What it does |
 | --- | --- |
 | `/cap sessions` | List recent sessions in this project (`-a` searches all projects). |
+| `/cap recall` | Collect private plaintext history from this machine and explicit SSH aliases. Add `--local` for this machine alone. The next model turn receives only a short receipt. |
+| `/cap history "cache"` | Search local history offline. Omit the phrase to browse or use `/cap history --session <id>` to read a result. |
 | `/cap move 1 --to dsh` | Pull in row #1 from the session list; open the new session in the left sidebar to continue. |
 | `/cap load "~/Desktop/reviewer.capsule" --attach .` | Attach a shared `.capsule` file to this project (stops safely on file conflicts). |
 | `/cap move --to codex` | Hand this conversation off to a new Codex session (or `--to pi` / `--to claude`) without moving files. |
-| `/cap save -t my-work` | Save this conversation to your local image library (add `-o "~/Desktop/my-work.capsule"` or `--workspace-mode skeleton\|none`). |
-| `/cap share reviewer` | Run a secret/path audit and export a clean skeleton workflow to `~/Desktop/reviewer.capsule` for teammates. |
+| `/cap save -t my-work` | Save this conversation to your local image library (add `-o "~/Desktop/my-work.capsule"`, `-w none\|used\|git\|all`, or `-c`/`-s`/`-p` to control content independently). |
+| `/cap save --share -t reviewer -o "~/Desktop/reviewer.capsule"` | Keep answered exchanges, mask home directory names, Git remotes, and long hex IDs in the copy, audit the result, and warn in the receipt. Run `/cap audit "~/Desktop/reviewer.capsule"` for details. |
 | `/cap setup` | Install companion `$cap` / `/cap` skills for Codex, Claude Code, and Antigravity. |
 | `/cap update` | Check the installed version and get upgrade instructions for this installation. |
 | `/cap help` | Show core commands (`/cap help --all` shows advanced options). |

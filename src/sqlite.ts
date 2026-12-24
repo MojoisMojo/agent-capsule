@@ -22,8 +22,17 @@ try {
 export const sqliteBackend = typeof native?.StatementSync?.prototype.iterate === 'function'
   ? 'node:sqlite' : 'libsql-prebuilt';
 export type DatabaseSync = StoreDatabase;
-export const DatabaseSync: new (path: string) => StoreDatabase =
-  sqliteBackend === 'node:sqlite' ? native!.DatabaseSync : require('libsql');
+type DatabaseConstructor = new (path:string) => StoreDatabase;
+// A standalone SSH reader has no installed packages. Defer the writable
+// fallback until a caller actually opens a store, so an older Node can still
+// collect file-backed sessions and report unsupported databases separately.
+export const DatabaseSync:DatabaseConstructor = sqliteBackend === 'node:sqlite' ? native!.DatabaseSync :
+  class {
+    constructor(path:string){
+      const Database:DatabaseConstructor=require('libsql');
+      return new Database(path);
+    }
+  } as DatabaseConstructor;
 
 // The libsql fallback opens writable handles even when passed readOnly.
 export function openReadOnlyDatabase(path:string):StoreDatabase {

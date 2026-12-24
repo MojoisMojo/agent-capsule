@@ -2,11 +2,13 @@ import {execFileSync} from 'node:child_process';
 import {existsSync,lstatSync,mkdirSync,mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {basename,dirname,join} from 'node:path';
 import {devNull,tmpdir} from 'node:os';
-import {workspacePath} from './workspace-mode.ts';
+import {contentDefinedChunks} from './cdc.ts';
+import {verifiedObjectBuffers} from './session-io.ts';
+import {projectMetadata,workspaceFilter,workspacePath} from './workspace-mode.ts';
 import {loadPolicy} from './policy.ts';
 import {exclusionReason,restoreTree,snapshotTree,workspaceGit} from './tree.ts';
 import type {Store} from './store.ts';
-import {gitOrigin,type Image} from './types.ts';
+import {gitOrigin,type FileNode,type Image,type TreeNode} from './types.ts';
 
 type GitState=NonNullable<Image['gitState']>;
 
@@ -27,9 +29,9 @@ function branchRef(git:ReturnType<typeof repository>){
   return optional(git,'symbolic-ref','-q','HEAD');
 }
 
-export function captureGitState(store:Store,cwd:string,report:Image['redactions'],exclude:string[]=[]){
+export function captureGitState(store:Store,cwd:string,report:Image['redactions'],exclude:string[]=[],requireHead=false){
   const layout=workspaceGit(cwd);
-  if(!layout || layout.root!==realpathSync(cwd))throw new Error('Git mode needs a repository root. Use -w used or -w full.');
+  if(!layout || layout.root!==realpathSync(cwd))throw new Error('Git mode needs a repository root. Use -w used or -w all.');
   const policy=loadPolicy(cwd);
   if(policy.decide('.git','directory','git-metadata-separate').explicit)
     throw new Error('Git metadata is excluded by project policy. Use -w used.');
@@ -42,7 +44,7 @@ export function captureGitState(store:Store,cwd:string,report:Image['redactions'
   const upstream=optional(git,'rev-parse','--verify','@{upstream}');
   const remote=upstream??(branch && optional(git,'rev-parse','--verify','refs/remotes/origin/'+branch.slice('refs/heads/'.length)))
     ??optional(git,'rev-parse','--verify','refs/remotes/origin/HEAD');
-  const common=head && remote?optional(git,'merge-base',head,remote):undefined;
+  const common=!requireHead && head && remote?optional(git,'merge-base',head,remote):undefined;
   // Without a known tracking point there is no evidence that any particular
   // commit is unpublished. Require HEAD instead of shipping every ancestor.
   const base=common??head;
@@ -89,11 +91,61 @@ export function captureGitState(store:Store,cwd:string,report:Image['redactions'
   }finally{rmSync(temp,{recursive:true,force:true});}
 }
 
+// captureGitState always emits --no-renames --src-prefix=a/ --dst-prefix=b/.
+// Check both names, including Git's C-quoted UTF-8, before admitting a section.
+function patchPath(line:string){
+  const raw=/^diff --git a\/(.+) b\/\1$/.exec(line);
+  if(raw)return workspacePath(Buffer.from(raw[1],'latin1').toString());
+  const quoted=/^diff --git "a\/(.+)" "b\/\1"$/.exec(line);
+  if(!quoted)throw new Error('Cannot filter an unfamiliar Git patch. Choose -w used or none.');
+  const escapes:Record<string,string>={a:'\x07',b:'\b',t:'\t',n:'\n',v:'\v',f:'\f',r:'\r','"':'"','\\':'\\'};
+  const bytes=quoted[1].replace(/\\([0-7]{3}|.)/g,(_,code:string)=>code.length===3?String.fromCharCode(parseInt(code,8)):escapes[code]);
+  return workspacePath(Buffer.from(bytes,'latin1').toString());
+}
+
+function* selectedPatch(store:Store,file:FileNode,accept:(path:string)=>boolean){
+  // Latin-1 keeps arbitrary patch bytes reversible. Only decode the header.
+  let line='',keep:boolean|undefined;
+  for(const id of file.chunks)for(const chunk of verifiedObjectBuffers(store.objectPath(id),id)){
+    const data=line+chunk.toString('latin1');
+    let start=0;
+    for(let end=data.indexOf('\n');end!==-1;end=data.indexOf('\n',start)){
+      if(data.startsWith('diff --git ',start))keep=accept(patchPath(data.slice(start,end)));
+      if(keep===undefined)throw new Error('Missing Git patch header');
+      if(keep)yield Buffer.from(data.slice(start,end+1),'latin1');
+      start=end+1;
+    }
+    line=data.slice(start);
+    if(line.length>64*1024*1024)throw new Error('Git patch line exceeds the streaming record bound');
+  }
+  if(line)throw new Error('Incomplete Git patch');
+}
+
+// A filtered save cannot rewrite already committed Git objects. Bind to the
+// saved HEAD instead of carrying a bundle that can reintroduce omitted bytes.
+export function selectGitDelta(store:Store,image:Image,exclude:string[],omitSkills:boolean,portable:boolean){
+  const state=image.gitState!;
+  if(!exclude.length&&!omitSkills&&!portable)return {git:image.git,gitState:state};
+  const tree=store.json<TreeNode>(image.git!);
+  const accept=workspaceFilter('all',[],omitSkills?[...exclude,...projectMetadata]:exclude);
+  tree.entries=tree.entries.filter(entry=>entry.name==='staged.patch'||entry.name==='unstaged.patch');
+  for(const entry of tree.entries){
+    if(entry.kind!=='file')throw new Error('Invalid Git patch entry');
+    if(!exclude.length&&!omitSkills)continue;
+    const file=store.json<FileNode>(entry.id!);
+    const chunks:string[]=[];
+    for(const chunk of contentDefinedChunks(selectedPatch(store,file,accept)))chunks.push(store.put(chunk));
+    entry.id=store.putJson({...file,chunks});
+  }
+  const gitState:GitState={...state,base:state.head,basis:state.head?'head':'unborn',origins:state.origins??[]};
+  return {git:store.putJson(tree),gitState};
+}
+
 type Git=ReturnType<typeof repository>;
 const currentHead=(git:Git)=>optional(git,'rev-parse','--verify','HEAD');
 const hasCommit=(git:Git,id:string)=>optional(git,'cat-file','-t',id)==='commit';
 function missingBase(state:GitState){
-  return new Error('Missing Git base '+state.base+'. Clone or fetch the source repository first, or re-save with -w full for offline restore.');
+  return new Error('Missing Git base '+state.base+'. Clone or fetch the source repository first, or re-save with -w all for offline restore.');
 }
 
 export function assertGitDestination(cwd:string|undefined,state:GitState){

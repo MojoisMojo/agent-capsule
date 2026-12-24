@@ -1,16 +1,17 @@
 import {parseArgs} from 'node:util';
 
+import {contentFlags} from './save-options.ts';
 import {commandVerb} from './command-verbs.ts';
+import {historyFlags,lookupStrings} from './history/options.ts';
 import {harnessId} from './harnesses/catalog.ts';
 
 export class CliUsageError extends Error {}
 
-const files=['workspace-mode','include','exclude','resources','include-ephemeral','strict-symlinks','verify-all','no-stat-cache'];
-const capture=[...files,'workspace','harness','session','pick','strict-single','allow-active-caller-turn','caller-id',
-  'view','runtime','leaf','parent','ref','yes','store'];
+const files=['workspace','include','exclude','resources','include-ephemeral','strict-symlinks','verify-all','no-stat-cache'];
+const capture=[...files,'dir','harness','session','pick','strict-single','allow-active-caller-turn','caller-id',
+  'view','runtime','leaf','ref','yes','store'];
 const restore=['to','target','into','here','in-place','dsh-profile','isolated-state','target-tools','no-tool-rewrite'];
-const share=['public','deny-terms'];
-const archive=['output','out','base',...share];
+const archive=['output','out','base'];
 const transfer=['ref','expected','store'];
 
 // Validate after parsing so short forms, inline values and -- are interpreted
@@ -19,33 +20,35 @@ const flags:Record<string,string[]>={
   version:['version'],
   update:['latest','next','check','yes','expected'],
   setup:['skills','pi','antigravity','dsh-desktop','dsh-profile'],
-  sessions:['all','limit','harness','workspace','grep','include-internal','pick'],
+  recall:['local','host','output','on-conflict','index'],
+  history:historyFlags,
+  sessions:['all','limit','harness','dir','grep','include-internal','pick'],
   images:['store'],
   image:['store','force'],
-  save:[...capture,...archive,'force','limit','recent'],
-  load:[...restore,...transfer,'pick','workspace','attach','on-conflict','from'],
-  move:[...capture,...restore,'host','from','image','expected'],
+  save:[...capture,...archive,'from','share','chat','skills','paths','turns','force','limit','recent'],
+  load:[...restore,...transfer,'pick','dir','attach','on-conflict','from'],
+  move:[...capture,...restore,'parent','host','from','image','expected'],
   export:[...archive,'store','force'],
   rm:['store'],
   import:['input',...transfer,'force'],
   remote:[],
-  push:['to',...transfer,...share],
-  pull:['from',...transfer],
+  push:['to','install-remote',...transfer],
+  pull:['from','install-remote',...transfer],
   serve:['host','port','store'],
   inspect:['store'],
   diff:['store'],
-  distill:['turns','workspace-mode','include','ref','leaf','max-tool-output-bytes','output','base',...share,'store'],
-  'audit-share':['deny-terms','store'],
+  sync:['to','from','watch','interval',...transfer],
+  'audit':['deny-terms','store'],
   fork:['ref','store'],
-  doctor:['store'],
-  plan:[...files,'workspace','estimate-cas','large-file-bytes','store'],
+  doctor:['store','report','log','limit'],
+  plan:[...files,'dir','estimate-cas','large-file-bytes','store'],
   rebuild:['recovery','sandbox'],
   store:['store'],
 };
 
 export function validateFlags(command:string,argument:string|undefined,tokens:ReturnType<typeof parseCliArgs>['tokens']){
   const allowed=!command?['version']:Object.hasOwn(flags,command)?flags[command]:undefined;
-  if(!allowed && !['transport-stdio','recent','grab','hub','clone','bundle','pack','sync','eject','migrate','preflight-external'].includes(command))
+  if(!allowed && !['transport-stdio','grab','hub','clone','sync','migrate','preflight-external'].includes(command))
     throw new CliUsageError('Unknown command '+command);
   const maintenance=argument==='gc'?['dry-run','prune-incoming']:argument==='unlock'?['force-unknown']:[];
   for(const token of tokens){
@@ -53,7 +56,7 @@ export function validateFlags(command:string,argument:string|undefined,tokens:Re
     if(command==='store' && maintenance.includes(token.name))continue;
     if(token.name==='tag' && allowed?.includes('ref'))continue;
     const misplacedVersion=token.name==='version' && command && command!=='version';
-    if(misplacedVersion || (allowed && !allowed.includes(token.name))){
+    if(misplacedVersion || (token.name==='install-remote' && !allowed) || (allowed && !allowed.includes(token.name))){
       throw new CliUsageError(`Unknown option ${token.rawName} for cap ${command}`);
     }
   }
@@ -66,9 +69,13 @@ export function cliVerb(args:string[]){
 
 function cliOptions(){
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean',short:'h' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'}, all:{type:'boolean',short:'a'} };
-  for(const key of ['latest','next','check','skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','public','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
+  for(const key of ['report','log','latest','next','check','skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
+  options.local={type:'boolean'};
+  options.index={type:'boolean'};
+  for(const key of lookupStrings)options[key]={type:'string'};
   options.include={type:'string',multiple:true,short:'I'};
   options.exclude={type:'string',multiple:true,short:'X'};
+  options['install-remote']={type:'boolean'};
   options.force={type:'boolean',short:'f'};
   options.tag={type:'string',short:'t'};
   options.recent={type:'string'};
@@ -77,14 +84,14 @@ function cliOptions(){
   options.limit = {type:'string',short:'n'};
   options['include-internal'] = {type:'boolean'};
   // sessions may inspect several directories; every other command accepts one.
-  options.workspace = {type:'string',multiple:true};
-  for (const key of ['out','image','workspace-mode','turns','max-tool-output-bytes','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile']) {
+  options.dir = {type:'string',multiple:true};
+  for (const key of ['out','image','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile']) {
     options[key] = { type: 'string' };
   }
   options.version={type:'boolean',short:'v'};
   options.json={type:'boolean'};
   options.yes={type:'boolean',short:'y'};
-  options['workspace-mode'].short='w';
+  Object.assign(options,contentFlags);
   options.into.short='d';
   return options;
 }
@@ -93,6 +100,7 @@ export function parseCliArgs(args:string[]){
   const options=cliOptions();
   const verb=cliVerb(args);
   const command=commandVerb(verb);
+  if(command==='setup')options.skills={type:'boolean'};
   if(command!=='import'){
     delete options.input.short;
     options.pick.short='i';
@@ -119,7 +127,7 @@ export function parseCliArgs(args:string[]){
     for(const token of parsed.tokens){
       if(token.kind==='option' && (token.name==='tag'||token.name==='ref'))assign('ref',token.value);
     }
-    for(const flag of ['harness','target',...(['load','move','eject','migrate','clone','grab'].includes(command)?['to']:[])]){
+    for(const flag of ['harness','target',...(['load','move','migrate','clone','grab'].includes(command)?['to']:[])]){
       const value=values[flag];
       if(typeof value==='string')values[flag]=harnessId(value)??value;
     }
@@ -130,7 +138,6 @@ export function parseCliArgs(args:string[]){
       assign(flag,harnessId(name)??name);
       positionals.pop();
     };
-    if(verb==='commit' && positionals.length===3)assign('ref',positionals.pop());
     if(command==='push'||command==='pull'){
       if(positionals.length>3)throw new CliUsageError('Choose a single transfer target');
       if(positionals.length===3)assign(command==='push'?'to':'from',positionals.pop());

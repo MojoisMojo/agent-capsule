@@ -1,0 +1,159 @@
+import {closeSync,constants,fstatSync,lstatSync,openSync,readSync,realpathSync} from 'node:fs';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {capsuleHome} from '../cli-paths.ts';
+import {displayText} from '../cli-ui.ts';
+import {isHistoryClient} from './options.ts';
+import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
+import {checkedIndex,normalize,terms} from './index.ts';
+import {digest,type Message} from './messages.ts';
+
+type Options=Record<string,unknown>;
+function integer(input:unknown,fallback:number,min:number,max:number,flag:string){
+  if(input===undefined)return fallback;
+  if(!/^\d+$/.test(String(input)) || Number(input)<min || Number(input)>max)
+    throw new Error('Use --'+flag+' between '+min+' and '+max+'.');
+  return Number(input);
+}
+
+function day(input:unknown,flag:string){
+  if(input===undefined)return;
+  if(typeof input==='string' && /^\d{4}-\d\d-\d\d$/.test(input) && Number.isFinite(Date.parse(input)) &&
+     new Date(input).toISOString().slice(0,10)===input)return Date.parse(input);
+  throw new Error('Use a valid YYYY-MM-DD date for --'+flag+'.');
+}
+
+type Row={id:string;sha:string;path:string;seen:string;gaps:string;agent:number;project:string|null;harness:string;source:string;
+  start:number;size:number;line:number;role:string;at:number|null;identity:string;proof:string;first:number|null;last:number|null;count:number};
+
+// Re-check the path and the bytes before returning any text, even for an
+// index that was changed, copied from elsewhere, or interrupted mid-update.
+function lineReader(root:string){
+  let previous='',fd:number|undefined;
+  const changed=()=>new Error('History file is missing or changed. Repeat cap recall for the affected source.');
+  const close=()=>{if(fd!==undefined)closeSync(fd);fd=undefined;};
+  function read(row:Row):Message{
+    if(row.path!==previous || fd===undefined){
+      close();
+      const [top,machine,client,file,...extra]=row.path.split('/');
+      if(extra.length || top!=='sessions' || machine!==digest(row.source) || !isHistoryClient(client) ||
+        client!==row.harness || !/^[0-9a-f]{64}\.jsonl$/.test(file) || digest(row.path)!==row.id)throw changed();
+      const path=join(root,row.path);
+      if(realpathSync(path)!==path)throw changed();
+      fd=openSync(path,constants.O_RDONLY|constants.O_NONBLOCK|constants.O_NOFOLLOW);
+      const stat=fstatSync(fd);
+      if(!stat.isFile() || stat.nlink!==1)throw changed();
+      previous=row.path;
+    }
+    if(!Number.isSafeInteger(row.size) || row.size<1 || row.size>128*1024*1024 ||
+       !Number.isSafeInteger(row.start) || row.start<0)throw changed();
+    const bytes=Buffer.allocUnsafe(row.size);
+    for(let n=0;n<row.size;){
+      const read=readSync(fd,bytes,n,row.size-n,row.start+n);
+      if(!read)throw changed();
+      n+=read;
+    }
+    if(createHash('sha256').update(bytes).digest('hex')!==row.proof)throw changed();
+    return JSON.parse(bytes.toString('utf8'));
+  }
+  return {read,close};
+}
+
+const iso=(time:number|null)=>time===null?null:new Date(time).toISOString();
+function excerpt(text:string,match:number,max:number){
+  if(text.length<=max)return text;
+  const start=Math.max(0,Math.min(match-60,text.length-max));
+  return (start?'…':'')+text.slice(start,start+max)+(start+max<text.length?'…':'');
+}
+
+export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
+  if(args.length>1 || args[0]!==undefined && (!args[0].trim() || args[0].length>1024))
+    throw new Error('Use one quoted search phrase of up to 1024 characters.');
+  const query=normalize(args[0]??'');
+  const since=day(opts.since,'since'),until=day(opts.until,'until');
+  if(since!==undefined && until!==undefined && since>=until)throw new Error('--until must be after --since.');
+  const limit=integer(opts.limit,20,1,100,'limit'),offset=integer(opts.offset,0,0,1e8,'offset');
+  if(opts.harness!==undefined && !isHistoryClient(opts.harness))throw new Error('Unknown history client.');
+  if(opts.role!==undefined && opts.role!=='user' && opts.role!=='assistant')throw new Error('Use --role user or --role assistant.');
+  if(opts.session!==undefined && !/^[a-f0-9]{8,64}$/.test(String(opts.session)))throw new Error('Use a session ID from cap history.');
+  const path=join(home,'history');
+  const missing='No local history yet. Run cap recall --local for this device, or cap recall to include SSH hosts.';
+  const dir=lstatSync(path,{throwIfNoEntry:false});
+  if(!dir)throw new Error(missing);
+  if(!dir.isDirectory() || (process.getuid && process.getuid()!==dir.uid))throw new Error('Unsafe history directory');
+  const root=realpathSync(path),file=checkedIndex(root);
+  const db=sqliteBackend==='node:sqlite'?openReadOnlyDatabase(file):new DatabaseSync(file);
+  const reader=lineReader(root);
+  try{
+    db.exec('PRAGMA busy_timeout=3000; PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN');
+    const state=db.prepare('SELECT * FROM state').get();
+    if(!state || state.version!==1)throw new Error(missing);
+    const filters:string[]=[],params:(number|string)[]=[];
+    function where(test:string,value:string|number){filters.push(test);params.push(value);}
+    if(opts.session){
+      const found=db.prepare('SELECT id FROM sessions WHERE id GLOB ? LIMIT 2').all(String(opts.session)+'*');
+      if(found.length!==1)throw new Error(found.length?'Ambiguous session ID. Use a longer prefix.':'Session not found. Run cap history to list local IDs.');
+      where('s.id=?',String(found[0].id));
+    }else if(!opts['include-internal'])filters.push('s.agent=0 AND m.side=0');
+    if(opts.harness)where('s.harness=?',String(opts.harness));
+    if(opts.role)where('m.role=?',String(opts.role));
+    if(opts.project)where('instr(lower(s.project),lower(?))>0',String(opts.project));
+    if(opts.source){
+      const source=String(opts.source);
+      where('s.source=?',source==='local'||source.startsWith('ssh:')||source.startsWith('import:')?source:'ssh:'+source);
+    }
+    if(since!==undefined)where('m.at>=?',since);
+    if(until!==undefined)where('m.at<?',until);
+    const keys=state.fts?terms(query,16):[];
+    if(keys.length)where('m.rowid IN (SELECT rowid FROM pairs WHERE pairs MATCH ?)',keys.map(k=>'"'+k+'"').join(' AND '));
+    const mode=opts.session?'session':query || opts.role?'messages':'sessions';
+    const from=' FROM messages m JOIN sessions s ON s.id=m.sid '+(filters.length?' WHERE '+filters.join(' AND '):'');
+    // Choose a representative user line inside the time window. Do not
+    // classify an entire multiyear session using its latest timestamp.
+    const sql=mode==='sessions'?
+      'WITH picks AS (SELECT m.sid,coalesce(min(CASE WHEN m.role=\'user\' THEN m.line END),min(m.line)) AS pick,'+
+      'min(m.at) AS first,max(m.at) AS last,count(*) AS count'+from+' GROUP BY m.sid) '+
+      'SELECT s.*,m.*,p.first,p.last,p.count FROM picks p JOIN sessions s ON p.sid=s.id '+
+      'JOIN messages m ON m.sid=p.sid AND m.line=p.pick ORDER BY p.last DESC,s.id':
+      'SELECT s.*,m.*'+from+(opts.session?' ORDER BY m.line':' ORDER BY m.at DESC,s.id,m.line');
+    const parent=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='history_links'").get()?
+      db.prepare('SELECT s.id FROM history_links l JOIN sessions s ON s.id=l.parent WHERE l.child=? AND s.source=?'):undefined;
+    const seen=new Map<string,string>(),items=[];
+    let skipped=0,more=false;
+    for(const row of db.prepare(sql).iterate(...params) as unknown as Iterable<Row>){
+      const identity=mode==='sessions'?row.sha:row.identity;
+      if(!opts.session && seen.has(identity) && seen.get(identity)!==row.id)continue;
+      const message=reader.read(row);
+      const match=query?normalize(message.text).indexOf(query):0;
+      if(match<0)continue;
+      seen.set(identity,row.id);
+      if(skipped<offset){skipped++;continue;}
+      if(items.length===limit){more=true;break;}
+      const text=excerpt(message.text,match,opts.session?8192:240);
+      const parentId=row.harness==='antigravity'?parent?.get(row.id,row.source)?.id:undefined;
+      items.push({id:row.id.slice(0,16),source:row.source,harness:row.harness,project:row.project,path:row.path,
+        ...(typeof parentId==='string'?{parentId:parentId.slice(0,16)}:{}),
+        ...(row.agent?{subagent:true}:{}),...(message.sidechain?{sidechain:true}:{}),
+        ...(row.source.startsWith('import:')?{importedAt:row.seen}:{}),
+        ...(row.source.startsWith('import:')||row.seen===state.run?{}:{retained:true,lastSeen:row.seen}),
+        ...(row.gaps==='[]'?{}:{gaps:JSON.parse(row.gaps)}),
+        ...(mode==='sessions'?{first:iso(row.first),last:iso(row.last),count:row.count}:{}),
+        line:row.line,time:iso(row.at),role:message.role,text,truncated:text!==message.text});
+    }
+    return {directory:root,mode,indexedAt:state.run,items,nextOffset:more?offset+items.length:null};
+  }finally{reader.close();db.close();}
+}
+
+export function searchText(result:ReturnType<typeof searchHistory>,command='cap'){
+  const lines=['Local history · '+result.mode+' · '+result.directory];
+  for(const item of result.items){
+    lines.push([item.id,item.source,item.harness,item.project,item.last??item.time??'undated',
+      item.retained?'previous scan':'',item.subagent?'subagent':'',item.gaps?'partial':'',
+      item.parentId?'parent '+item.parentId:''].filter(Boolean).map(v=>displayText(String(v))).join(' · '),
+      '  '+item.line+'  '+item.role+'  '+displayText(item.text));
+  }
+  if(!result.items.length)lines.push('No matches in this local index. Check the filters or run '+command+' recall to refresh.');
+  if(result.nextOffset!==null)lines.push('More results available. Repeat with --offset '+result.nextOffset+'.');
+  if(result.items.length && result.mode!=='session')lines.push('Read a conversation with '+command+' history --session <id>.');
+  return lines.join('\n');
+}

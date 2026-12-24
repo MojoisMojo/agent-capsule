@@ -123,7 +123,7 @@ test('Git restores only the local delta into a clean base clone without copying 
   await createBundle(store,'sample',archive);
   const target=new Store(join(root,'receiver'));
   await unbundle(target,archive,{ref:'copy'});
-  expect(()=>load(target,'copy',join(root,'missing'))).toThrow(/Missing Git base.*[Cc]lone or fetch.*-w full/);
+  expect(()=>load(target,'copy',join(root,'missing'))).toThrow(/Missing Git base.*[Cc]lone or fetch.*-w all/);
   expect(existsSync(join(root,'missing'))).toBe(false);
   expect(repo(clone)('rev-parse','HEAD')).toBe(base);
   let undo:(()=>void)|undefined;

@@ -5,7 +5,7 @@ import {Store} from '../src/store.ts';
 import {treePaths} from '../src/inspect.ts';
 import {auditShare} from '../src/share-audit.ts';
 import {spawn, spawnSync} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {createInterface} from 'node:readline';
 import {once} from 'node:events';
@@ -103,7 +103,7 @@ test('sessions keeps blocked conversations visible without shifting a later sele
     expect(invoke(f.env,f.project,'sessions').stdout).toContain('skipped (malformed JSON record)');
     expect(invoke(f.env,f.project,'save','1','-t','blocked').status).toBe(1);
     expect(invoke(f.env,f.project,'save',id,'-t','blocked').stderr).toContain('malformed JSON record');
-    expect(output(f.env,f.project,'save','2','-t','valid','--workspace-mode','none','--json').source.session).toBe(ready);
+    expect(output(f.env,f.project,'save','2','-t','valid','--workspace','none','--json').source.session).toBe(ready);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
 
@@ -129,8 +129,8 @@ test('session prefixes distinguish scanned IDs before filtering and pagination',
     expect(run('--grep','First visible')[1]).toContain('abcdef10 ');
     expect(output(f.env,f.project,'sessions','--json').sessions[0].id).toBe(first.id);
     expect(invoke(f.env,f.project,'save','abcdef','-t','bad').stderr).toContain('Ambiguous session ID prefix');
-    expect(output(f.env,f.project,'save','abcdef10','-t','ok','--workspace-mode','none','--json').source.session).toBe(first.path);
-    expect(output(f.env,f.project,'save','12345678-','-t','digits','--workspace-mode','none','--json').source.session).toBe(numeric.path);
+    expect(output(f.env,f.project,'save','abcdef10','-t','ok','--workspace','none','--json').source.session).toBe(first.path);
+    expect(output(f.env,f.project,'save','12345678-','-t','digits','--workspace','none','--json').source.session).toBe(numeric.path);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
 
@@ -169,13 +169,13 @@ test('sessions defaults to current-project main sessions and filters helper or e
     expect(grepped.total).toBe(1);
     expect(grepped.sessions[0].id).toBe('55555555-5555-5555-5555-555555555555');
 
-    const byWorkspace = output(f.env, f.project, 'sessions', '--workspace', f.other, '--json');
+    const byWorkspace = output(f.env, f.project, 'sessions', '--dir', f.other, '--json');
     expect(byWorkspace.total).toBe(1);
     expect(byWorkspace.sessions[0].id).toBe('55555555-5555-5555-5555-555555555555');
-    const twoWorkspaces = output(f.env, f.project, 'sessions', '--workspace', f.project, '--workspace', f.other, '--json');
+    const twoWorkspaces = output(f.env, f.project, 'sessions', '--dir', f.project, '--dir', f.other, '--json');
     expect(twoWorkspaces.total).toBe(2);
     expect(twoWorkspaces.workspaces).toEqual([f.project, f.other]);
-    expect(invoke(f.env, f.project, 'sessions', '-a', '--workspace', f.other).status).toBe(1);
+    expect(invoke(f.env, f.project, 'sessions', '-a', '--dir', f.other).status).toBe(1);
 
     const text = invoke(f.env, f.project, 'sessions');
     expect(text.status).toBe(0);
@@ -194,7 +194,7 @@ test('sessions defaults to current-project main sessions and filters helper or e
     expect(internal.total).toBe(4);
     expect(internal.includeInternal).toBe(true);
 
-    const explicitCurrent = output(f.env, f.project, 'sessions', '--workspace', f.project, '--json');
+    const explicitCurrent = output(f.env, f.project, 'sessions', '--dir', f.project, '--json');
     expect(explicitCurrent.total).toBe(1);
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
@@ -234,8 +234,8 @@ test('sessions matches workspace and worktree roots without recursing into their
       expect(list(linked)).toEqual([f.project, linked]);
       expect(list(child)).toEqual([f.project, linked]);
       expect(list(f.project, '--include-internal')).toEqual([f.project, linked]);
-      expect(list(f.project, '--workspace', child)).toEqual([child]);
-      expect(list(f.project, '--workspace', linkedChild)).toEqual([linkedChild]);
+      expect(list(f.project, '--dir', child)).toEqual([child]);
+      expect(list(f.project, '--dir', linkedChild)).toEqual([linkedChild]);
       expect(list(f.project, '--all')).toEqual(locations);
     }
   } finally { rmSync(f.work, {recursive: true, force: true}); }
@@ -395,14 +395,14 @@ test('help examples run against the same session, archive and local store', () =
     };
     run(examples('sessions')[0]);
     for (const example of examples('save')) run(example);
-    for (const command of ['export', 'import', 'push', 'pull', 'load', 'move', 'inspect', 'fork', 'diff', 'distill', 'plan', 'store']) {
+    for (const command of ['export', 'import', 'push', 'pull', 'load', 'move', 'inspect', 'fork', 'diff', 'plan', 'store']) {
       for (const example of examples(command)) run(example);
     }
     expect(existsSync(join(f.project, 'review', 'AGENTS.md'))).toBe(true);
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 }, 30_000);
 
-test('version queries print only the package version and leave Capsule state untouched', () => {
+test('version queries print only the package version and leave only diagnostic logs', () => {
   const f = fixture();
   try {
     const {version} = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -414,7 +414,7 @@ test('version queries print only the package version and leave Capsule state unt
     }
     expect(output(f.env, f.project, '--version', '--json')).toEqual({version});
     expect(invoke(f.env, f.project, 'setup', '--version').status).toBe(1);
-    expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
+    expect(readdirSync(f.env.CAPSULE_HOME)).toEqual(['logs']);
   } finally { rmSync(f.work, {recursive: true, force: true}); }
 });
 
@@ -430,11 +430,11 @@ test('short help works on aliases, and option validation happens before any oper
       expect(result.stdout).toBe('');
       expect(JSON.parse(result.stderr).error).toContain('Unknown option');
     }
-    expect(existsSync(f.env.CAPSULE_HOME)).toBe(false);
+    expect(readdirSync(f.env.CAPSULE_HOME)).toEqual(['logs']);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
 
-test('command help separates common choices from advanced options without changing aliases', () => {
+test('command help separates common choices from advanced options and keeps the mv shortcut', () => {
   const f = fixture();
   try {
     const help = (command: string, ...options: string[]) => {
@@ -444,7 +444,7 @@ test('command help separates common choices from advanced options without changi
     };
     const save = help('save');
     expect(save).toContain('git (save default in repos)');
-    expect(save).toContain('skeleton');
+    expect(save).toContain('--share');
     expect(save).toContain('none');
     expect(save).toContain('cap save --help --all');
     expect(save).not.toMatch(/--verify-all|CAPSULE_STORE/);
@@ -452,17 +452,13 @@ test('command help separates common choices from advanced options without changi
     expect(full).toContain('--verify-all');
     expect(full).toContain('CAPSULE_STORE');
     expect(full).not.toContain('More:');
-    expect(help('commit', '--all')).toBe(full);
     expect(help('mv')).toBe(help('move'));
-    expect(help('open')).toBe(help('load'));
     expect(help('sessions', '--all')).toContain('--include-internal');
     expect(help('sessions')).not.toContain('--include-internal');
     expect(help('move')).toContain('history only');
-    expect(help('distill')).toContain('skeleton (default)');
-    expect(help('distill', '--all')).toContain('--max-tool-output-bytes');
+    expect(save).toContain('--from <image>');
+    expect(save).toContain('--turns');
     expect(help('plan', '--all')).toContain('--large-file-bytes');
-    expect(help('pack')).toContain('cap save');
-    expect(help('bundle')).toContain('cap import');
     expect(help('load')).toContain('after cap save -t fix-login -o fix-login.capsule');
     expect(help('load', '--all')).toContain('skip-workspace');
     expect(help('push', '--all')).toContain('HTTP registry');
@@ -472,8 +468,8 @@ test('command help separates common choices from advanced options without changi
 test('command help fits common terminal sizes and keeps commands copyable', () => {
   const commands = [
     'version', 'setup', 'sessions', 'images', 'save', 'load', 'export', 'import', 'move', 'push', 'pull', 'serve',
-    'inspect', 'diff', 'distill', 'audit-share', 'fork', 'doctor', 'plan', 'rebuild', 'store',
-    'pack', 'eject', 'sync', 'grab', 'recent', 'bundle', 'clone', 'migrate',
+    'inspect', 'diff', 'audit', 'fork', 'doctor', 'plan', 'rebuild', 'store',
+    'sync', 'grab', 'clone', 'migrate',
   ];
   for (const command of commands) {
     const brief = commandHelp(command);
@@ -494,9 +490,9 @@ test('command help fits common terminal sizes and keeps commands copyable', () =
   const starts = rows.map(row => row.match(/^  \S.*? {2,}/)?.[0].length);
   expect(starts.length).toBeGreaterThan(5);
   expect(new Set(starts).size).toBe(1);
-  expect(commandHelp('distill', true, 60)).toContain('--max-tool-output-bytes <n>\n    Limit');
+  expect(commandHelp('save', true, 60)).toContain('--paths <mode>');
   expect(commandHelp('save', false, 140)).toMatch(/^  1\|id .+latest ready session\.$/m);
-  expect(commandHelp('save', false, 40)).toContain('--workspace-mode <mode>\n    git');
+  expect(commandHelp('save', false, 40)).toContain('--workspace <mode>\n    git');
 });
 
 test('three help layers stay concise, grouped and command-specific', () => {
@@ -557,12 +553,12 @@ test('numbered picks across CLI commands honor the last filtered list and its ge
     const rows=codexRows({id,cwd:f.project,user:'Selected example'});
     const selected=writeSession(f.state,'rollout-older.jsonl',rows,5000);
     writeSession(f.state,'rollout-newer.jsonl',codexRows({id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',cwd:f.project}),0);
-    fail('pack','--pick','1');
+    fail('save','--pick','1');
     expect(run('sessions','--grep','Selected example').sessions).toHaveLength(1);
     expect(run('save','-t','first','--pick=1').source.session).toBe(selected);
     expect(run('save','-t','first','--pick',id.slice(0,9)).source.session).toBe(selected);
-    expect(run('pack','second','--pick','1').source.session).toBe(selected);
-    for(const args of [['mv','1'],['move','--pick','1'],['eject','--pick','1'],['switch','--pick','1'],
+    expect(run('save','-t','second','--pick','1').source.session).toBe(selected);
+    for(const args of [['mv','1'],['move','--pick','1'],
       ['migrate','--pick','1'],['grab',f.project,'--pick','1']]){
       const result=run(...args,'--to','pi');
       expect(readFileSync(result.restored.session,'utf8')).toContain('Selected example');
@@ -570,15 +566,15 @@ test('numbered picks across CLI commands honor the last filtered list and its ge
     fail('save','--strict-single','-t','ambiguous');
     fail('save','1','-t','wrong','--pick',id);
     fail('save','1','-t','wrong','--session',selected,'--harness','codex');
-    fail('pack','--pick','1','--pick','2');
-    fail('pack','--pick','2');
+    fail('save','--pick','1','--pick','2');
+    fail('save','--pick','2');
     fail('save','1','-t','wrong','--harness','pi');
-    fail('move','1','--workspace',f.other,'--to','pi');
+    fail('move','1','--dir',f.other,'--to','pi');
     fail('grab',f.other,'--pick','1','--to','pi');
-    fail('eject','first','--to','pi','--pick','1');
+    fail('move','--image','first','--to','pi','--pick','1');
     fail('sync','first','--to',f.other,'--pick','1');
     writeFileSync(selected,rows.replace('Selected example','Changed example'));
-    expect(fail('eject','--pick','1','--to','pi')).toContain('Session changed');
+    expect(fail('move','--pick','1','--to','pi')).toContain('Session changed');
     expect(fail('save','1','-t','wrong')).toContain('Session changed');
     expect(run('images').images.map((row:{name:string})=>row.name).sort()).toEqual(['first','second']);
   }finally{rmSync(f.work,{recursive:true,force:true});}
@@ -596,10 +592,10 @@ test('live handoffs skip ordinary files in place, protect existing checkouts and
     symlinkSync(f.other,join(f.project,'external'));
     run('sessions');
     const store=new Store(join(f.env.CAPSULE_HOME,'store'));
-    const control=invoke(f.env,f.project,'save','1','-t','strict','-w','full','--strict-symlinks');
+    const control=invoke(f.env,f.project,'save','1','-t','strict','-w','all','--strict-symlinks');
     expect(control.stderr).toContain('External symbolic link');
     let first:string|undefined;
-    for(const args of [['move','1'],['mv','1','--into',f.project],['eject','--pick','1'],['switch','--pick','1'],['migrate','--pick','1']]){
+    for(const args of [['move','1'],['mv','1','--into',f.project],['migrate','--pick','1']]){
       const moved=run(...args,'--to','pi','--strict-symlinks');
       expect(moved.restored).toMatchObject({workspace:f.project,workspaceMode:'none',workspaceScope:'history-only'});
       first??=moved.image;
@@ -613,27 +609,42 @@ test('live handoffs skip ordinary files in place, protect existing checkouts and
     const existing=run('move','1','--to','pi','--into',f.other);
     expect(existing.restored).toMatchObject({workspace:f.other,workspaceMode:'none',workspaceScope:'history-only'});
     expect(readFileSync(join(f.other,file),'utf8')).toBe('Destination files');
-    for(const mode of ['full','skeleton']){
-      expect(invoke(f.env,f.project,'move','1','--to','pi','--into',f.other,'--workspace-mode',mode).status).toBe(1);
+    for(const mode of ['all','used']){
+      expect(invoke(f.env,f.project,'move','1','--to','pi','--into',f.other,'--workspace',mode).status).toBe(1);
     }
     const fresh=join(f.work,'fresh');
     const full=run('move','1','--to','pi','--into',fresh);
     expect(full.restored).toMatchObject({workspace:fresh,workspaceMode:'full',workspaceScope:'workspace'});
     expect(readFileSync(join(fresh,file),'utf8')).toBe('Unrelated edits');
     const partial=join(f.work,'partial');
-    const subset=run('mv','1','--to','pi','--into',partial,'--workspace-mode','skeleton','--include',file);
-    expect(subset.restored.workspaceMode).toBe('skeleton');
+    const subset=run('mv','1','--to','pi','--into',partial,'--workspace','used','--include',file);
+    expect(subset.restored.workspaceMode).toBe('used');
     expect(readFileSync(join(partial,file),'utf8')).toBe('Unrelated edits');
     expect(existsSync(join(partial,'mentor-private.txt'))).toBe(false);
     const empty=join(f.work,'history');
-    run('move','1','--to','pi','--into',empty,'--workspace-mode','none');
+    run('move','1','--to','pi','--into',empty,'--workspace','none');
     expect(existsSync(join(empty,file))).toBe(false);
     expect(readFileSync(path,'utf8')).toBe(original);
     expect(run('images').images).toHaveLength(0);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },30000);
 
-test('legacy listing, capture, archive and saved handoff routes keep their contracts',()=>{
+test('retired commands cannot capture, restore or create a store',()=>{
+  const f=fixture();
+  try{
+    for(const args of [['commit','1','demo'],['open','demo'],['switch','--to','pi'],['pack','demo'],
+      ['eject','--to','pi'],['recent'],['bundle','create','demo'],['bundle','unbundle','demo.capsule'],
+      ['distill','demo'],['audit-share','demo'],['share','demo']]){
+      const result=invoke(f.env,f.project,...args,'--json');
+      expect(result.status,args.join(' ')).toBe(1);
+      expect(JSON.parse(result.stderr).error).toContain('Unknown command '+args[0]);
+      expect(commandHelp(args[0])).toStartWith('No help is available');
+    }
+    expect(readdirSync(f.env.CAPSULE_HOME)).toEqual(['logs']);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});
+
+test('sessions, save, export, import and move use the selected or named source',()=>{
   const f=fixture();
   try{
     const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
@@ -642,27 +653,21 @@ test('legacy listing, capture, archive and saved handoff routes keep their contr
     const other=writeSession(f.state,'rollout-other.jsonl',codexRows({
       id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',cwd:f.other,user:'Other project example',
     }),0);
-    const recent=run('recent');
-    expect(recent.sessions[0].session).toBe(other);
-    expect(recent.sessions[0].index).toBeUndefined();
-    expect(run('pack','--pick','1').ref).toBe('other-project-latest');
-    expect(run('pack','other','--pick','1').source.session).toBe(other);
-    expect(run('recent','--workspace',f.project).sessions[0].session).toBe(selected);
-    const saved=run('commit','1','work');
+    const recent=run('sessions','-a','-n','12');
+    expect(recent.sessions[0]).toMatchObject({session:other,index:1});
+    expect(run('save','1','-t','other').source.session).toBe(other);
+    expect(run('sessions','--dir',f.project).sessions[0].session).toBe(selected);
     const file=join(f.work,'work.capsule');
-    const packed=run('pack','work','--pick','1','-o',file);
-    expect(packed.image).toBe(saved.image);
-    expect(packed.bundle.image).toBe(saved.image);
-    expect(run('open','work','--to','pi').image).toBe(saved.image);
-    const legacy=run('switch','work','--to','pi');
+    const saved=run('save','1','-t','work','-o',file);
+    expect(saved.bundle.image).toBe(saved.image);
+    expect(run('load','work','--to','pi').image).toBe(saved.image);
     const moved=run('move','--image','work','--to','pi');
-    expect(moved.image).toBe(legacy.image);
+    expect(moved.image).toBe(saved.image);
     expect(moved.restored.workspace).toBe(f.project);
     expect(invoke(f.env,f.project,'move','1','--image','work','--to','pi').status).toBe(1);
-    const empty=join(f.work,'empty');mkdirSync(empty);
-    const archive=join(f.work,'legacy.capsule');
-    // A project marker above the scratch directory could include the sibling sessions.
-    const exported=output(f.env,empty,'pack','work','-o',archive,'--workspace','.','--json');
+    const archive=join(f.work,'export.capsule');
+    const exported=output(f.env,f.other,'export','work','-o',archive,'--json');
+    expect(readFileSync(archive)).toEqual(readFileSync(file));
     expect(exported).toMatchObject({image:saved.image,ref:'work',archive});
     expect(exported.source).toBeUndefined();
     expect(run('import',archive,'--ref','copy').image).toBe(saved.image);
@@ -670,7 +675,7 @@ test('legacy listing, capture, archive and saved handoff routes keep their contr
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },30000);
 
-test('sync watch follows updates to its original numbered pick across a list refresh',async()=>{
+test('sync watch follows only explicit saves to its tag across a list refresh',async()=>{
   const f=fixture();
   try{
     const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -681,7 +686,10 @@ test('sync watch follows updates to its original numbered pick across a list ref
     const list=(grep:string)=>output(f.env,f.project,'sessions','--grep',grep,'--json').sessions[0].session;
     expect(list('Original')).toBe(chosen);
     const peer=new Store(join(f.work,'peer'));
-    const child=spawn(process.execPath,[cli,'sync','--pick','1','--watch','--interval','150','--to',peer.root,'--json'],
+    const save=()=>output(f.env,f.project,'save',id,'-t','watched','--json');
+    expect(invoke(f.env,f.project,'sync','--pick','1','--to',peer.root).status).toBe(1);
+    save();
+    const child=spawn(process.execPath,[cli,'sync','watched','--watch','--interval','150','--to',peer.root,'--json'],
       {env:f.env,cwd:f.project,stdio:['ignore','pipe','pipe']});
     const closed=once(child,'close');
     const timeout=setTimeout(()=>child.kill('SIGKILL'),10000);
@@ -694,6 +702,7 @@ test('sync watch follows updates to its original numbered pick across a list ref
         if(received.length===2)break;
         expect(list('Unrelated')).not.toBe(chosen);
         writeFileSync(chosen,codexRows({id,cwd:f.project,user:'Updated conversation'}));
+        save();
       }
       expect(received).toHaveLength(2);
       expect(received[0]).toContain('Original conversation');
@@ -730,7 +739,7 @@ test('short capture, archive, receiver and local deletion commands share the sam
     const exported=run('save','1','-o','auto.capsule');
     expect(exported.name).toMatch(/^project-\d{4}-\d{4}/);
     expect(exported.archive).toBe(join(f.project,'auto.capsule'));
-    const saved=run('save','-rn','1','-t','demo','-o','demo.capsule','-w','skeleton','-I','AGENTS.md','-X','CLAUDE.md');
+    const saved=run('save','-rn','1','-t','demo','-o','demo.capsule','-w','none','-I','AGENTS.md','-X','CLAUDE.md');
     expect(saved.archive).toBe(join(f.project,'demo.capsule'));
     fail('export','demo');
     expect(run('export','demo','-f').archive).toBe(saved.archive);
@@ -815,7 +824,7 @@ test('Git archive needs its base and restores both diffs into an existing clone 
     const load=['load',archive,'pi','--store',receiver,'-d'];
     const failed=invoke(f.env,f.project,...load,missing);
     expect(failed.status).toBe(1);
-    expect(failed.stderr).toMatch(/Missing Git base.*[Cc]lone or fetch.*-w full/s);
+    expect(failed.stderr).toMatch(/Missing Git base.*[Cc]lone or fetch.*-w all/s);
     expect(existsSync(missing)).toBe(false);
     expect(existsSync(f.env.PI_CODING_AGENT_DIR)).toBe(false);
     expect(git(clone,'rev-parse','HEAD')).toBe(base);
@@ -897,7 +906,7 @@ test('a collection shares one v1 workspace across three harnesses, archives, GC 
     expect(run('save','-n','3','-t','by-list').image).toBe(saved.image);
     expect(run('save','--recent','3','-t','by-time').sessionCount).toBe(3);
     expect(run('save','-rn','2','-t','latest-two').sessionCount).toBe(2);
-    expect(run('inspect',archive)).toMatchObject({kind:'collection',sessionCount:3,workspaceFiles:1,turns:3});
+    expect(run('inspect',archive)).toMatchObject({kind:'collection',sessionCount:3,workspaceFiles:0,turns:3});
     expect(run('images').images).toContainEqual(expect.objectContaining({name:'team',sessionCount:3,harnesses:saved.harnesses}));
     const delta=join(f.work,'delta.capsule'),pair=join(f.work,'pair.capsule');
     run('export','pair',pair);
@@ -958,7 +967,8 @@ test('collection used mode unions tool paths and share audit visits later sessio
     const saved=run('save','1,2','-t','both','-w','used');
     const store=new Store(join(f.env.CAPSULE_HOME,'store'));
     const collection=store.collection(saved.image)!;
-    expect([...treePaths(store,collection.workspace)].map(file=>file.path)).toEqual(['AGENTS.md',...files]);
+    expect([...treePaths(store,collection.workspace)].map(file=>file.path)).toEqual(files);
+    expect([...treePaths(store,store.image(collection.members[0].image).resources!)].map(file=>file.path)).toContain('AGENTS.md');
     const {findings}=auditShare(store,'both',{denyTerms:['later fixture output']});
     expect(findings).toContainEqual(expect.objectContaining({object:collection.members[1].image,plane:'native',rule:'deny-term'}));
     const member=collection.members[1];
@@ -1017,3 +1027,114 @@ test('cap image ls, rm and rename manage local image refs cleanly',()=>{
     expect(run('image','ls').images).toEqual([]);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
+
+test('save owns content selection while audit and archive transfers preserve the exact digest',()=>{
+  const f=fixture();
+  try{
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    const user='Review git@private.example:lab/review.git';
+    writeSession(f.state,'rollout-share.jsonl',codexRows({id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',cwd:f.project,user}),0);
+    writeFileSync(join(f.project,'doc.txt'),'Notes');
+    const raw=run('save','--dir',f.project,'-t','original','-w','all');
+    const share=run('save','--from','original','--share','-p','remap','-I','doc.txt','-t','lesson','-o','lesson.capsule');
+    expect(share.image).not.toBe(raw.image);
+    expect(run('inspect','original').id).toBe(raw.image);
+    expect(run('inspect','lesson')).toMatchObject({workspaceMode:'none',workspaceFiles:1,
+      content:{chat:'text',skills:'auto',paths:'remap'}});
+    for(const target of ['lesson','lesson.capsule']){
+      const audit=invoke(f.env,f.project,'audit',target,'--json');
+      expect(audit.status).toBe(1);
+      expect(audit.stdout).toContain('git-remote');
+    }
+    for(const ext of ['.capsule','.agb']){
+      const file='portable'+ext;
+      expect(run('export','lesson','-o',file).image).toBe(share.image);
+      expect(run('import',file,'--store',join(f.work,'other'+ext)).image).toBe(share.image);
+    }
+    const saved=run('save','--share','--workspace','none','--include','doc.txt','--exclude','doc.txt',
+      '--chat','full','--skills','none','--paths','keep','-t','custom');
+    expect(run('inspect',saved.image)).toMatchObject({workspaceFiles:0,content:{chat:'full',skills:'none',paths:'keep'}});
+    for(const args of [['save','-c','everything'],['save','-w','full'],['save','-s','git'],['save','-p','all'],
+      ['save','--from','original','1'],['distill','original'],['audit-share','original'],['share'],
+      ['export','original','--share'],['sync','--to',f.other],['sync','original','--to',f.other,'--chat','text']]){
+      expect(invoke(f.env,f.project,...args).status,args.join(' ')).toBe(1);
+    }
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},20000);
+
+test('deleted workspaces are found by recorded directory and save history without borrowing the current project',()=>{
+  const f=fixture();
+  try{
+    const id=codexId('removed');
+    writeSession(f.state,'rollout-old.jsonl',codexRows({cwd:f.other,id}),1000);
+    writeSession(f.state,'rollout-child.jsonl',codexRows({cwd:join(f.other,'child'),id:codexId('child')}),2000);
+    const archived=join(f.env.CODEX_HOME,'archived_sessions');
+    mkdirSync(archived);
+    writeSession(archived,'rollout-archive.jsonl',codexRows({cwd:f.other,id:codexId('archived')}),0);
+    rmSync(f.other,{recursive:true});
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    expect(run('sessions').total).toBe(0);
+    expect(run('sessions','--all').total).toBe(2);
+    const list=run('sessions','--dir',f.other);
+    expect(list.sessions).toHaveLength(1);
+    expect(list.sessions[0]).toMatchObject({id,workspace:f.other,workspaceMissing:true,status:'ready'});
+    const saved=run('save','1','-t','removed');
+    const store=new Store(join(f.env.CAPSULE_HOME,'store'));
+    const image=store.image(saved.image);
+    expect(image).toMatchObject({cwd:f.other,workspaceMode:'none',content:{skills:'none'}});
+    expect(image.notes.join(' ')).toContain('original project directory');
+    expect(image.resources).toBeUndefined();
+    expect(image.git).toBeUndefined();
+    expect([...treePaths(store,image.workspace)]).toEqual([]);
+    expect(run('save',id,'--dir',f.other,'-t','by-id').image).toBe(saved.image);
+    const restored=run('load','removed','codex','--isolated-state','--into',join(f.work,'restored'));
+    expect(readFileSync(restored.session,'utf8')).toContain('I will check the evidence');
+    expect(invoke(f.env,f.project,'save','1','-w','all').status).not.toBe(0);
+    expect(existsSync(f.other)).toBe(false);
+    mkdirSync(f.other);
+    writeFileSync(join(f.other,'AGENTS.md'),'unrelated project');
+    expect(invoke(f.env,f.project,'save','1','-t','stale').status).not.toBe(0);
+    expect(store.readRef('stale')).toBeNull();
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},20000);
+
+test('first Codex questions survive active and stopped replies even after deleting the project',()=>{
+  const f=fixture();
+  try{
+    const user='  A longer question than the preview limit, with the important part here.\nKeep this line too.';
+    const rows=codexRows({cwd:f.other,id:codexId('first'),user}).trimEnd().split('\n');
+    const run=(...args:string[])=>output(f.env,f.project,...args,'--json');
+    rmSync(f.other,{recursive:true});
+    for(const state of ['prompt','active','stopped']){
+      const input=rows.slice(0,state==='prompt'?4:5);
+      if(state==='stopped')input.push(JSON.stringify({timestamp,type:'event_msg',payload:{type:'turn_aborted'}}));
+      const file=writeSession(f.state,'rollout-first.jsonl',input.join('\n')+'\n',0);
+      const before=readFileSync(file);
+      const list=run('sessions','--dir',f.other);
+      expect(list.sessions[0]).toMatchObject({unanswered:true,completedAtMs:0,workspaceMissing:true,status:'ready'});
+      const saved=run('save','1','-t',state);
+      const store=new Store(join(f.env.CAPSULE_HOME,'store'));
+      const image=store.image(saved.image);
+      expect(image.view.messages.map(id=>store.json<any>(id).content[0].text)).toEqual([user]);
+      const restored=run('load',state,'codex','--isolated-state','--into',join(f.work,state));
+      const native=readFileSync(restored.session,'utf8');
+      expect(native).toContain('Keep this line too.');
+      expect(native).not.toMatch(/I will check|task_complete|turn_aborted/);
+      // An unanswered first question is recoverable, but sharing it requires
+      // an explicit selection. A failed automatic share must leave no ref.
+      const name=state+'-share';
+      const automatic=invoke(f.env,f.project,'save','1','--share','-t',name,'--json');
+      expect(automatic.status).not.toBe(0);
+      expect(automatic.stderr).toContain('No answered text to share');
+      expect(automatic.stderr).toContain('--turns 1');
+      expect(store.readRef(name)).toBeNull();
+      const shared=run('save','1','--share','--turns','1','-t',name);
+      const reduced=store.image(shared.image);
+      expect(reduced.notes.join(' ')).toContain('last submitted question');
+      expect(reduced.notes.join(' ')).toContain('original project directory');
+      expect(reduced.view.messages.map(id=>store.json<any>(id).content[0].text)).toEqual([user]);
+      expect([...store.reachable(shared.image)].map(id=>store.get(id).toString()).join('\n')).not.toContain(f.other);
+      expect(readFileSync(file)).toEqual(before);
+    }
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+},20000);

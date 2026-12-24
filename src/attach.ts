@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {constants,chmodSync,copyFileSync,cpSync,linkSync,lstatSync,mkdirSync,readdirSync,readlinkSync,realpathSync,renameSync,rmdirSync,symlinkSync,unlinkSync} from 'node:fs';
 import {basename,dirname,join,relative,resolve} from 'node:path';
 import {assertContainedLink,inside} from './paths.ts';
-import {skillRoots} from './workspace-mode.ts';
+import {instructions,skillRoots} from './workspace-mode.ts';
 
 export type ConflictAction='fail'|'backup'|'skip-workspace';
 export const defaultAttachDestination=(path:string) => join(dirname(resolve(path)),'.capsule-'+basename(resolve(path))+'-'+randomUUID());
@@ -27,7 +27,7 @@ export function bootstrapResources(resources:string|undefined,workspace:string,h
   const nativeRoots=harness==='claude'?['.claude/skills']:harness==='codex'?['.agents/skills']:
     [harness==='dsh'?'.dsh/skills':'.pi/skills','.agents/skills'];
   const projectSkills=harness==='claude'?'.claude/skills':'.agents/skills';
-  for(const name of ['AGENTS.md','CLAUDE.md']){
+  for(const name of instructions){
     if(receiver && stat(join(receiver,name)))continue;
     if(resources && stat(join(resources,name))?.isFile()&&!stat(join(workspace,name)))
       copyFileSync(join(resources,name),join(workspace,name),constants.COPYFILE_EXCL);

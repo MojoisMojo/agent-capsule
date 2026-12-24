@@ -72,13 +72,16 @@ export class FrameReader {
   }
 }
 
-export async function writeFrame(write: WriteBytes, value: Frame): Promise<void> {
+export function frameBytes(value:Frame) {
   const bytes = Buffer.from(JSON.stringify(value));
   if (bytes.length > MAX_FRAME) throw new Error('Control frame is too large');
   const prefix = Buffer.allocUnsafe(4);
   prefix.writeUInt32BE(bytes.length);
-  await write(prefix);
-  await write(bytes);
+  return Buffer.concat([prefix,bytes]);
+}
+
+export async function writeFrame(write: WriteBytes, value: Frame): Promise<void> {
+  await write(frameBytes(value));
 }
 
 export async function writeObject(write: WriteBytes, store: Store, id: string): Promise<number> {
