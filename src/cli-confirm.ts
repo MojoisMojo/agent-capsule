@@ -1,6 +1,7 @@
 import {basename} from 'node:path';
 import {createInterface,type Key} from 'node:readline';
 import {harnessCatalog,type Harness} from './harnesses/catalog.ts';
+import type {ShareReview} from './share-review.ts';
 import type {SaveOptions} from './image.ts';
 import {clip,displayText,pairs,theme,wrap,type Display,type Pair} from './cli-ui.ts';
 export {displayText} from './cli-ui.ts';
@@ -134,18 +135,41 @@ export async function confirmCapture(options:SaveOptions,preview:Preview,view:Di
   workspaceFilter(options.workspaceMode??'full',options.include,options.exclude);
   const before=options.verifySelection?undefined:stamp(options.session);
   const message=preview.members?'Save these sessions?':(preview.destination?'Move':'Save')+' this session?';
+  const decision=await confirmPreview(message,preview.destination?'Handoff preview':'Capture preview',
+    display=>previewLines(options,preview,display),view,options.ref,preview.fallbackRef,false);
+  if(before)assertStamp(options.session,before);
+  options.verifySelection?.();
+  return decision;
+}
+
+export async function confirmShare(review:ShareReview|undefined,ref:string,fallback:string|undefined,output:string|undefined,
+  scope:string[],view:Display){
+  const risks=[...review?.warnings??[],...scope];
+  if(!risks.length&&!fallback)return ref;
+  const decision=await confirmPreview(review?'Save locally anyway?':'Save this copy?', review?'Share review':'Save a copy',display=>{
+    const rows:Pair[]=[['Image',displayText(ref)]];
+    if(output)rows.push(['Archive',displayText(output)]);
+    if(review?.omittedTurns)rows.push(['Omitted',review.omittedTurns+' incomplete input(s)']);
+    if(risks.length)rows.push(['Review',risks.join(', ')],['','The recipient could see this information. Nothing will be sent.']);
+    return pairs(rows,display.columns??Infinity,theme(display.color).dim);
+  },view,ref,fallback,risks.length>0);
+  return decision==='rename'?fallback!:ref;
+}
+
+async function confirmPreview(message:string,title:string,lines:(view:Display)=>string[],view:Display,
+  ref:string|undefined,fallbackRef:string|undefined,risky:boolean):Promise<ConfirmDecision>{
   const output=process.stderr;
-  const conflict=Boolean(preview.updating && options.ref && preview.fallbackRef && !preview.destination);
+  const conflict=ref&&fallbackRef;
   let decision:ConfirmDecision='save';
   if(view.rich && output.columns>=40){
     const {note,confirm,select}=await import('@clack/prompts');
-    const body=previewLines(options,preview,{...view,columns:output.columns-6}).join('\n');
-    note(body,preview.destination?'Handoff preview':'Capture preview',{output,format:text=>text});
+    const body=lines({...view,columns:output.columns-6}).join('\n');
+    note(body,title,{output,format:text=>text});
     if(conflict){
-      const existing=displayText(options.ref!), fallback=displayText(preview.fallbackRef!);
+      const existing=displayText(ref!), fallback=displayText(fallbackRef!);
       const choice=await promptChoice<'rename'|'overwrite'|'cancel'>(signal=>select({
         message:'Image "'+existing+'" already exists',
-        initialValue:'rename',
+        initialValue:risky?'cancel':'rename',
         output,
         signal,
         options:[
@@ -156,21 +180,19 @@ export async function confirmCapture(options:SaveOptions,preview:Preview,view:Di
       }));
       if(choice==='cancel')throw new Cancelled();
       decision=choice;
-    }else if(!await promptChoice(signal=>confirm({message,initialValue:true,output,signal}),true))throw new Cancelled();
+    }else if(!await promptChoice(signal=>confirm({message,initialValue:!risky,output,signal}),true))throw new Cancelled();
   }else{
-    output.write(previewLines(options,preview,view).join('\n')+'\n');
+    output.write(lines(view).join('\n')+'\n');
     if(conflict){
-      const existing=displayText(options.ref!), fallback=displayText(preview.fallbackRef!);
-      const answer=await terminalAnswer('Image "'+existing+'" already exists. Save as "'+fallback+'" [S], overwrite [o], or cancel [c]? ');
-      if(/^(?:s|save)?$/i.test(answer))decision='rename';
+      const existing=displayText(ref!), fallback=displayText(fallbackRef!);
+      const answer=await terminalAnswer('Image "'+existing+'" already exists. Save as "'+fallback+(risky?'" [s], overwrite [o], or cancel [C]? ':'" [S], overwrite [o], or cancel [c]? '));
+      if((!answer&&!risky)||/^(?:s|save)$/i.test(answer))decision='rename';
       else if(/^(?:o|overwrite)$/i.test(answer))decision='overwrite';
       else throw new Cancelled();
     }else{
-      const answer=await terminalAnswer(message+' [Y/n] ');
-      if(!/^(?:y|yes)?$/i.test(answer))throw new Cancelled();
+      const answer=await terminalAnswer(message+(risky?' [y/N] ':' [Y/n] '));
+      if((risky||answer)&&!/^(?:y|yes)$/i.test(answer))throw new Cancelled();
     }
   }
-  if(before)assertStamp(options.session,before);
-  options.verifySelection?.();
   return decision;
 }

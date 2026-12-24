@@ -132,7 +132,12 @@ test('share defaults, path modes, turn windows and offline derivation keep the o
   expect(shared.image.content).toMatchObject({chat:'text',paths:'remap',skills:'auto'});
   expect(shared.image.workspaceMode).toBe('none');
   expect(shared.text).not.toContain(home);
+  // The included code file stays byte-faithful. Only the default shared chat
+  // masks personal paths. The final audit still needs to review the file.
   expect(shared.text).toContain(unknown);
+  const message=(result:typeof shared)=>store.get(result.image.view.messages[0]).toString();
+  expect(message(shared)).not.toContain(unknown);
+  expect(message(derive({paths:'remap'}))).toContain(unknown);
   expect(shared.text).toContain(custom);
   expect(shared.text).not.toContain('RAW-OUTPUT');
   expect(paths(shared.image.resources)).toContain('skills/seen/demo');
@@ -266,3 +271,26 @@ test('all 108 share overrides select the four dimensions independently on an off
     expect(paths(image.workspace)).toEqual(expected);
   }
 },30000);
+
+test('automatic text keeps follow-ups with their reply and excludes unanswered text and its file evidence',()=>{
+  const {save,capture,store,paths}=fixture();
+  const rows=capture.messages;
+  rows.splice(-3,1);
+  rows.splice(-1,0,{role:'user',content:'One more detail'});
+  rows.push({role:'user',content:'Still waiting'});
+  capture.native.splice(1,Infinity,...rows.map((message,i)=>({type:'message',id:String(i+1),parentId:i?String(i):null,message})));
+  const source=store.putJson(save({workspace:'all',skills:'auto'}));
+  const flags={share:true,workspace:'used'};
+  for(const image of [save(flags),store.image(saveFromImage(store,source,saveSettings(flags)).image)]){
+    expect(image.workflow).toMatchObject({sourceTurns:4,selectedTurns:[2,3]});
+    expect(paths(image.workspace)).toEqual([]);
+    expect(image.globalSkills??[]).toEqual([]);
+    const text=[...store.reachable(store.putJson(image))].map(key=>store.get(key).toString()).join(' ');
+    for(const kept of ['Second question','One more detail','Second answer'])expect(text).toContain(kept);
+    for(const dropped of ['First ','Still waiting','RAW-OUTPUT'])expect(text).not.toContain(dropped);
+  }
+  expect(()=>save({...flags,turns:'1'})).toThrow('closed');
+  expect(()=>save({...flags,chat:'calls'})).toThrow('closed');
+  capture.native.splice(-4);
+  expect(()=>save(flags)).toThrow('No answered text to share');
+});

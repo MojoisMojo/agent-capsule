@@ -1,10 +1,12 @@
 import {previousTurnNote,questionsOnlyNote,unansweredNote,missingWorkspaceNote} from './save-boundary.ts';
 import {harnessCatalog,isHarness,type Harness} from './harnesses/catalog.ts';
+import {assertGitDestination} from './git-state.ts';
 import {shellWord} from './cli-paths.ts';
 import {byteSize} from './cli-progress.ts';
 import {displayText,pairs,theme,type Display,type Pair} from './cli-ui.ts';
 import type {TransferResult} from './ssh.ts';
 import type {StatCacheStats} from './stat-cache.ts';
+import type {ShareReview} from './share-review.ts';
 import type {Image} from './types.ts';
 
 // Local loads return the session directly. Handoffs and archive loads wrap
@@ -23,9 +25,11 @@ interface Result extends Receipt,Partial<Transfer> {
   sessionCount?:number;
   notes?:string[];
   renamedFrom?:string;
+  shareReview?:ShareReview;
+  estimate?:string;
   bundle?:Transfer;
   statCache?:StatCacheStats;
-  report?:{skippedExternalSymlinks?:string[]};
+  report?:{count?:number;skippedExternalSymlinks?:string[]};
   restored?:Receipt;
 }
 interface Context extends Display {
@@ -88,6 +92,13 @@ export function resultText(command:string,result:Result,context:Context){
     const action=command==='save'?'Saved':command==='import'?'Imported':command==='export'?'Exported':'Packed';
     heading('✓ '+action+' '+name+(name===result.image?'':' · '+result.image.slice(0,12)));
     if(result.sessionCount)detail('Sessions',String(result.sessionCount));
+    if(result.estimate)detail('Estimate',result.estimate);
+    if(result.shareReview){
+      const {passed,warnings,omittedTurns}=result.shareReview;
+      if(result.report?.count)detail('Masked',result.report.count+' sensitive value(s)');
+      if(omittedTurns)detail('Omitted',omittedTurns+' incomplete input(s)');
+      detail('Privacy',passed?'No matches. Review the text before sending.':'Review before sending — '+warnings.join(', '));
+    }
     if(result.savedPath)detail('Saved at',result.savedPath);
     if(result.renamedFrom)detail('Renamed',result.renamedFrom+(command==='import'?' already exists, imported as ':' already exists, saved as ')+name);
     if(image)detail('Scope',(image.workspaceMode??'full')+' · '+client(image.harness));
@@ -103,6 +114,16 @@ export function resultText(command:string,result:Result,context:Context){
     const selector=command==='import'?name:result.archive??name;
     next='cap load '+shellWord(selector)+(context.store?' --store '+shellWord(context.store):'')+
       (image && !harnessCatalog[image.harness].canReceive?' --to codex':'');
+    if(command==='save'&&image?.gitState){
+      try{assertGitDestination(process.cwd(),image.gitState);}
+      catch{
+        detail('Restore',image.gitState.base&&!image.gitState.origins?.length?
+          'Use a clean checkout of the saved branch with this base commit. An empty directory lacks the base.':
+          'Use a clean checkout of the saved branch.');
+        next='cap inspect '+shellWord(name)+(context.store?' --store '+shellWord(context.store):'');
+      }
+    }else if(command==='save'&&image?.content&&image.content.paths!=='keep')next+=' --here';
+    if(result.shareReview&&!result.shareReview.passed)next='cap audit '+shellWord(name)+(context.store?' --store '+shellWord(context.store):'');
   }else{
     const from=client(receipt.source?.harness??image?.harness),to=client(receipt.harness);
     heading(sessionStatus(receipt)+' · '+(from && from!==to?from+' → ':'')+(to??'session'));

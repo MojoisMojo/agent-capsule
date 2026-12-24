@@ -9,6 +9,8 @@ import {discoverSessions,pickDiscovered} from '../src/session-discovery.ts';
 import {filterSessions,sessionsText} from '../src/cli-sessions.ts';
 import {Store} from '../src/store.ts';
 import {save,load} from '../src/image.ts';
+import {saveSettings} from '../src/save-options.ts';
+import {saveFromImage} from '../src/save-content.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
 import {auditShare} from '../src/share-audit.ts';
 import {DatabaseSync} from '../src/sqlite.ts';
@@ -478,6 +480,18 @@ test('Antigravity retains a submitted question without unfinished tools or a can
       content:{chat:'text',skills:'none',paths:'keep'}});
     expect(store.image(text.image).view.messages.map(id=>store.json<any>(id).role))
       .toEqual(prior.length?['user','assistant','user']:['user']);
+    const settings=saveSettings({share:true,skills:'none'});
+    for(const share of [
+      ()=>save(store,{workspace:f.workspace,harness:'antigravity',session:f.session,...settings}),
+      ()=>saveFromImage(store,saved.image,settings),
+    ]){
+      if(!prior.length)expect(share).toThrow('No answered text to share');
+      else{
+        const copy=store.image(share().image);
+        expect(copy.view.messages.map(id=>store.json<any>(id).role)).toEqual(['user','assistant']);
+        expect(copy.notes.join(' ')).not.toContain('last submitted question');
+      }
+    }
     expect(image.view.messages.map(id=>store.json<any>(id).role)).toEqual(prior.length?['user','assistant','user']:['user']);
     const restored=load(store,saved.image,join(f.directory,'restored'),'codex');
     const archive=[...rowsFromFile(join(restored.directory,'source-native.jsonl'))];

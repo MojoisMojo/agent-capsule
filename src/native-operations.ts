@@ -22,7 +22,7 @@ import {imagesText,listStoredImages} from './cli-images.ts';
 import {chatCapture,chatHandoff,type ChatSource,type ChatMove,type CaptureSettings} from './chat-handoff.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {withStoreActivity} from './store-activity.ts';
-import {saveFromImage} from './save-content.ts';
+import {deriveWithReview,saveWithReview} from './share-review.ts';
 import {defaultSaveRef,restoreDestination} from './cli-paths.ts';
 export type {CaptureDescriptor} from './chat-handoff.ts';
 import {checkUpdate,setupUpdateNotice,updateText} from './update-notifier.ts';
@@ -115,12 +115,12 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       const store=new Store(root);
       const {snapshot,options}=await chatCapture(store,checkedSource(source),settings,bridge.verify);
       if(options.newRef)options.ref=defaultSaveRef(store,options.workspace);
-      const saved=snapshot(options);
+      const saved=await saveWithReview(store,{...settings,ref:options.ref!},target=>snapshot(options,target));
       if(output){
         try{await archive(store,saved.image,output);}
         catch(error){throw new Error('Saved '+options.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
       }
-      return {...saved,ref:options.ref};
+      return saved;
     }),
     saveMany:(root:string,workspace:string,request:{rows?:DiscoveredSession[];recent?:number;harness?:Harness;constrainWorkspace?:boolean},
       settings:CaptureSettings,output?:Archive)=>withStoreActivity(root,async()=>{
@@ -153,11 +153,11 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
         workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
         verifySelection:()=>assertSessionUnchanged(row),
       }));
-      const saved=items.length>1
-        ? saveCollection(store,selected.map((row,i)=>({
+      const saved=await saveWithReview(store,{...settings,ref},target=>items.length>1
+        ? saveCollection(target,selected.map((row,i)=>({
             options:items[i],title:sessionTitle(row),updatedAtMs:row.updatedAtMs??row.completedAtMs,
           })))
-        : save(store,items[0]);
+        : save(target,items[0]));
       if(output){
         try{await archive(store,saved.image,output);}
         catch(error){throw new Error('Saved '+ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
@@ -177,7 +177,7 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     saveFrom:(root:string,selector:string,settings:CaptureSettings,output?:Archive)=>withStoreActivity(root,async()=>{
       if(!settings.content)throw new Error('Missing save settings');
       const store=new Store(root);
-      const saved=saveFromImage(store,selector,{...settings,content:settings.content});
+      const saved=await deriveWithReview(store,selector,{...settings,content:settings.content});
       if(output){
         try{await archive(store,saved.image,output);}
         catch(error){throw new Error('Saved '+saved.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}

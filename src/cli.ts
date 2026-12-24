@@ -13,7 +13,7 @@ import {homedir} from 'node:os';
 import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive} from './cli-selection.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller,saveUsage} from './command-verbs.ts';
-import {isCancelled,confirmCapture,confirmRemoteInstall,type Preview} from './cli-confirm.ts';
+import {isCancelled,confirmCapture,confirmShare,confirmRemoteInstall,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
 import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
@@ -50,7 +50,8 @@ import type { Harness } from './types.ts';
 import {callerError,errorDetail,errorText,setupError,usageErrorText,type ArchiveAttempt} from './cli-error.ts';
 import {collectStore} from './gc.ts';
 import {defaultAttachDestination,type ConflictAction} from './attach.ts';
-import {saveFromImage} from './save-content.ts';
+import {deriveWithReview,saveWithReview,type ShareReview} from './share-review.ts';
+import {stamp,assertStamp} from './session-io.ts';
 import {saveSettings,defaultWorkspaceMode} from './save-options.ts';
 import {inspectImage,diffImages} from './inspect.ts';
 import {auditShare,readDenyTerms} from './share-audit.ts';
@@ -364,6 +365,10 @@ try {
   const prompt=<T>(operation:()=>Promise<T>)=>feedback?feedback.prompt(operation):operation();
   const confirm=interactive && !values.yes ? async(options:SaveOptions,preview:Preview):Promise<{renamedFrom?:string}>=>{
     const previous=options.ref?store.readRef(options.ref):undefined;
+    if(!preview.destination&&!previous&&!preview.output&&options.workspaceMode!=='all'&&!options.includeEphemeral&&!options.resources){
+      options.newRef=true;
+      return {};
+    }
     const fallbackRef=previous&&options.ref&&!preview.destination?unusedRef(store,options.ref):undefined;
     const decision=await prompt(()=>confirmCapture(options,{...preview,selected:selection,updating:!!previous,fallbackRef},err));
     if(decision==='rename' && fallbackRef){
@@ -420,7 +425,7 @@ try {
     const workspaceMode=mode??(command==='save' && !missing?defaultWorkspaceMode(workspace):undefined);
     if(workspaceMode==='git' && !workspaceGit(workspace))throw new CliUsageError('Git mode needs a repository. Use -w used or -w all.');
     const options:SaveOptions={
-      ...capturePolicy,content:command==='save'?settings.content:undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
+      ...capturePolicy,share:settings.share,protectText:settings.protectText,content:command==='save'?settings.content:undefined,harness:selectedHarness,verifySelection,workspaceAlias,activeCaller,statCache,workspaceMode,include,exclude,newRef,
       runtime:optional('runtime'),session:resolve(session),record,workspace,resources:optional('resources'),ref,
       parent:optional('parent'),view:optional('view'),leaf:optional('leaf'),
     };
@@ -561,11 +566,31 @@ try {
       const base=optional('base');
       if(positionals.length>2 || argument==='')throw new CliUsageError(saveUsage());
       if(base!==undefined && !output)throw new CliUsageError('--base requires -o/--out');
+      const review=(sessions:SaveOptions[]=[])=>{
+        if(!confirm||sessions.length&&!settings.share)return;
+        const verify=sessions.map(item=>{
+          if(item.verifySelection)return item.verifySelection;
+          const before=stamp(item.session);
+          return ()=>assertStamp(item.session,before);
+        });
+        return async (report:ShareReview|undefined,ref:string,previous:string|null)=>{
+          const scope:string[]=[];
+          const content=sessions[0]?.content??settings.content;
+          if(report&&content.chat!=='text')scope.push(content.chat==='calls'?'tool arguments':'full tool history');
+          if(report&&content.paths==='keep')scope.push('original paths');
+          if(report&&((sessions[0]?.workspaceMode??mode)!=='none'||sessions[0]?.include?.length||include?.length))scope.push('project files');
+          if(!report&&output)scope.push('private backup');
+          if(output&&values.force&&existsSync(resolve(output)))scope.push('replacing the existing archive');
+          const name=await prompt(()=>confirmShare(report,ref,previous?unusedRef(store,ref):undefined,output,scope,err));
+          for(const check of verify)check();
+          return name;
+        };
+      };
       if(values.from!==undefined){
         if(argument!==undefined||values.pick||values['strict-single']||values.session||values.dir||values.harness||values.recent||values.limit||
           values.view||values.runtime||values.resources||forceScan||values['include-ephemeral']||values['strict-symlinks'])
           throw new CliUsageError('Choose --from <image> or a live session');
-        const saved=saveFromImage(store,required('from'),{...settings,ref:optional('ref'),include,exclude,leaf:optional('leaf')});
+        const saved=await deriveWithReview(store,required('from'),{...settings,ref:optional('ref'),include,exclude,leaf:optional('leaf')},review());
         const archive=output?resolve(output):undefined;
         if(archive)archiveAttempt={path:archive,saved:{name:saved.ref,image:saved.image}};
         const bundle=archive?await createBundle(store,saved.image,archive,base,{force:!!values.force}):undefined;
@@ -602,17 +627,18 @@ try {
       for(const row of rows.slice(1))sessions.push(await capture(options.ref,undefined,row));
       if(rows.length)selection=rows[0];
       const summary=wizard?await prompt(()=>customizeCapture(options,sessions)):undefined;
-      const confirmed=await confirm?.(options,{output,summary,members:rows.length>1?rows:undefined});
+      const confirmed=settings.share?undefined:await confirm?.(options,{output,summary,members:rows.length>1?rows:undefined});
       for(const item of sessions){item.ref=options.ref;item.newRef=options.newRef;}
-      const saved=rows.length>1?saveCollection(store,rows.map((row,i)=>({
-        options:sessions[i],title:row.title??row.firstMessage??row.id,updatedAtMs:row.updatedAtMs??row.completedAtMs,
-      }))):save(store,options);
-      const ref=options.ref!;
+      const saved=await saveWithReview(store,{ref:options.ref!,newRef:options.newRef,share:settings.share},
+        target=>rows.length>1?saveCollection(target,rows.map((row,i)=>({
+          options:sessions[i],title:row.title??row.firstMessage??row.id,updatedAtMs:row.updatedAtMs??row.completedAtMs,
+        }))):save(target,options),review(sessions));
+      const ref=saved.ref;
       if(output)archiveAttempt={path:resolve(output),saved:{name:ref,image:saved.image}};
       const bundle=output?await createBundle(store,saved.image,resolve(output),base,{force:!!values.force}):undefined;
       archiveAttempt=undefined;
       const storeFlag=optional('store')?' --store '+shellWord(store.root):'';
-      result={...saved,ref,...(confirmed?.renamedFrom?{renamedFrom:confirmed.renamedFrom}:{}),savedPath:join(store.root,'refs',ref),name:ref,
+      result={...saved,estimate:summary,...(confirmed?.renamedFrom?{renamedFrom:confirmed.renamedFrom}:{}),savedPath:join(store.root,'refs',ref),name:ref,
         source:'members' in saved?{workspace:options.workspace}:
           {harness:options.harness,version:store.image(saved.image).harnessVersion,session:options.session,...(options.record?{id:options.record.id}:{}),workspace:options.workspace},
         ...(output && bundle?{archive:resolve(output),bundle}:{}),

@@ -14,14 +14,14 @@ export type CaptureDescriptor=Omit<CaptureRecords,'verifySource'|'native'|'messa
 export type ChatSource=
   | {descriptor:CaptureDescriptor;session:string;workspace:string}
   | {selector:string;selected?:DiscoveredSession;cwd:string;workspace?:string;harness?:Harness};
-export type CaptureSettings=Pick<SaveOptions,'content'|'leaf'|'workspaceMode'|'include'|'exclude'|'includeEphemeral'|'strictSymlinks'|'statCache'|'resources'|'ref'|'newRef'>;
+export type CaptureSettings=Pick<SaveOptions,'protectText'|'share'|'content'|'leaf'|'workspaceMode'|'include'|'exclude'|'includeEphemeral'|'strictSymlinks'|'statCache'|'resources'|'ref'|'newRef'>;
 
 export async function chatCapture(store:Store,source:ChatSource,settings:CaptureSettings,verify:()=>void){
   if(settings.ref!==undefined)assertDistributionRef(settings.ref);
   if('descriptor' in source){
     const {directory,...record}=source.descriptor;
     const options:SaveOptions={...settings,session:source.session,workspace:source.workspace,harness:record.harness};
-    const snapshot=(capture:SaveOptions)=>saveCaptureRecords(store,{
+    const snapshot=(capture:SaveOptions,target=store)=>saveCaptureRecords(target,{
       ...record,native:rowsFromFile(join(directory,'native')),messages:rowsFromFile(join(directory,'messages')),
     },capture,verify);
     return {options,snapshot};
@@ -37,7 +37,7 @@ export async function chatCapture(store:Store,source:ChatSource,settings:Capture
   const options:SaveOptions={...settings,harness:row.harness,session:row.session,record:row.record,workspace:row.workspace,
     workspaceAlias:row.association!=='runtime_workspace_roots' && row.nativeCwd!==row.workspace?row.nativeCwd:undefined,
     verifySelection:()=>assertSessionUnchanged(row)};
-  return {options,snapshot:(capture:SaveOptions)=>save(store,capture)};
+  return {options,snapshot:(capture:SaveOptions,target=store)=>save(target,capture)};
 }
 
 export interface ChatMove {

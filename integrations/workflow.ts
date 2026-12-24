@@ -45,7 +45,7 @@ export function workflowSettings(command:string,values:Values,path:(text:string)
   for(const [key,allowed] of Object.entries(rules))if(values[key as keyof Values]!==undefined&&!allowed.includes(command))throw new Error('--'+key+' requires '+allowed.join(' or '));
   const settings=saveSettings(values);
   workspaceFilter(settings.workspaceMode??'used',values.include,values.exclude);
-  const save={workspaceMode:settings.workspaceMode,content:command==='save'||command==='plan'&&settings.workspaceMode?settings.content:undefined,leaf:values.leaf,includeEphemeral:!!values['include-ephemeral'],strictSymlinks:!!values['strict-symlinks'],
+  const save={...settings,content:command==='save'||command==='plan'&&settings.workspaceMode?settings.content:undefined,leaf:values.leaf,includeEphemeral:!!values['include-ephemeral'],strictSymlinks:!!values['strict-symlinks'],
     include:values.include,exclude:values.exclude,statCache:!(values['verify-all']||values['no-stat-cache'])};
   const onConflict=values['on-conflict'] as ConflictAction|undefined;
   if(onConflict&&!['fail','backup','skip-workspace'].includes(onConflict))throw new Error('Invalid --on-conflict choice');

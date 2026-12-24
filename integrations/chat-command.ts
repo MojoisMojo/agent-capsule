@@ -1,3 +1,4 @@
+import type {ShareReview} from '../src/share-review.ts';
 import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -325,11 +326,18 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
       const multiArg=selector && (/^\d+-\d+$/.test(selector)||selector.includes(','));
       if(limit && recent || (limit||recent) && selector!==undefined)throw new Error('Choose a single session selector');
       const settings={...capture,newRef:values.ref===undefined};
+      const review=(saved:{shareReview?:ShareReview;ref:string})=>{
+        if(!saved.shareReview)return '';
+        const {passed,warnings,omittedTurns}=saved.shareReview;
+        return (omittedTurns?'\nOmitted '+omittedTurns+' incomplete input(s).':'')+
+          (passed?'\nPrivacy check found no matches. Review the text before sending.':
+            '\nReview before sending — '+warnings.join(', ')+'. Run /cap audit '+saved.ref);
+      };
       if(values.from!==undefined){
         if(selector!==undefined||limit||recent||workspace||sourceHarness||resources||values['verify-all']||values['no-stat-cache']||
           values['include-ephemeral']||values['strict-symlinks'])throw new Error('Choose --from <image> or a live session');
         const saved=await hostRequest('saveFrom',[root,values.from,settings,archive]);
-        return 'Saved image '+saved.ref+'\n'+saved.image+'\n'+saved.report.count+' sensitive values removed.'+(archive?'\n'+archive.output:'');
+        return 'Saved image '+saved.ref+'\n'+saved.image+'\n'+saved.report.count+' sensitive values removed.'+(archive?'\n'+archive.output:'')+review(saved);
       }
       if(limit || recent || multiArg){
         let rows:DiscoveredSession[]|undefined;
@@ -341,13 +349,13 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
         const saved=await hostRequest('saveMany',[root,workspace??cwd,{rows,recent,harness:sourceHarness,constrainWorkspace:!!workspace},settings,archive]);
         const label=saved.count>1?`${saved.count} sessions in image ${saved.ref}`:`image ${saved.ref}`;
         return 'Saved '+label+'\n'+saved.image+'\n'+saved.report.count+' sensitive values removed.'+
-          skippedLinks(saved.report.skippedExternalSymlinks)+(archive?'\n'+archive.output:'');
+          skippedLinks(saved.report.skippedExternalSymlinks)+(archive?'\n'+archive.output:'')+review(saved);
       }
       try{
         const saved=await withSource(selector,(source,verify)=>
           hostRequest('save',[root,source,settings,archive],{verify}));
         return 'Saved image '+saved.ref+'\n'+saved.image+'\n'+saved.report.count+' sensitive values removed.'+
-          skippedLinks(saved.report.skippedExternalSymlinks)+(archive?'\n'+archive.output:'');
+          skippedLinks(saved.report.skippedExternalSymlinks)+(archive?'\n'+archive.output:'')+review(saved);
       }catch(error){
         const detail=error instanceof Error?error.message:String(error);
         if(selector!==undefined && detail.includes('No session matches selection'))throw new Error(detail+'. '+saveUsage('/cap save'));

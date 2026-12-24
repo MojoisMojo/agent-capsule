@@ -79,10 +79,10 @@ function fixture(){
 const unwrapPreview=(text:string)=>text.replace(/ *│\r?\n│ +/g,'');
 
 const prompt='this session?';
-test('a selected session and scope are visible before Enter publishes the image',()=>{
+test('a private archive shows the selected session and scope before saving',()=>{
   const f=fixture();
   expect(f.tty(['sessions']).text).toContain('Review the evidence');
-  const run=f.tty(['save','1','-t','demo'],[[prompt,'\r']]);
+  const run=f.tty(['save','1','-t','demo','-o','demo.capsule'],[[prompt,'\r']]);
   expect(run.status,run.text).toBe(0);
   expect(run.text).toContain('Capture preview');
   expect(run.text).toContain('Selected  Codex');
@@ -90,7 +90,7 @@ test('a selected session and scope are visible before Enter publishes the image'
   expect(run.text).toContain('Scope     used');
   expect(run.text).toContain('Image     demo');
   expect(run.text).toContain('✓ Saved demo');
-  expect(run.text).toContain('→ cap load demo');
+  expect(run.text).toContain('→ cap load '+join(f.project,'demo.capsule'));
   expect(f.store.readRef('demo')).toBeTruthy();
 });
 
@@ -140,7 +140,7 @@ test('pasted confirmation requires a complete affirmative response on both runti
   for(const runtime of [node,process.execPath]){
     for(const [name,input,accepted] of [['partial','ye',false],['longer','yesterday',false],['complete','YES',true]] as const){
       const ref=name+(runtime===node?'-node':'-bun');
-      const run=f.tty(['save','-t',ref],[[prompt,input+'\r']],{},runtime);
+      const run=f.tty(['save','-w','all','-t',ref],[[prompt,input+'\r']],{},runtime);
       expect(run.status,run.text).toBe(accepted?0:130);
       expect(!!f.store.readRef(ref)).toBe(accepted);
     }
@@ -161,7 +161,7 @@ test('move confirms the actual receiving scope and cancels before restore',()=>{
 });
 
 test('the picked session must still match after the confirmation delay',()=>{
-  const f=fixture(),run=f.tty(['save','-t','demo','--pick'],[['Select a session','1\r'],[prompt,'y\r',f.file]]);
+  const f=fixture(),run=f.tty(['save','-w','all','-t','demo','--pick'],[['Select a session','1\r'],[prompt,'y\r',f.file]]);
   expect(run.status,run.text).toBe(1);
   expect(run.text).toContain('Session changed');
   expect(run.text).toContain('run cap sessions');
@@ -181,14 +181,14 @@ test('the picker accepts arrows, row numbers and ID prefixes without shifting di
   add('aaaaaaaa-63a7-418e-9262-a4b9ef1cecc9','2025-01-02','Blocked',true);
   for(const runtime of [node,process.execPath]){
     for(const answer of ['\x1b[B\r','3\r','1edcb8\r']){
-      const run=f.tty(['save','-t','pick','--pick'],[['Select a session',answer],[prompt,'n']],{},runtime);
+      const run=f.tty(['save','-w','all','-t','pick','--pick'],[['Select a session',answer],[prompt,'n']],{},runtime);
       expect(run.status,run.text).toBe(130);
       expect(run.text).toContain('skipped');
       expect(run.text.split('Capture preview').at(-1)).toContain('Review the evidence');
     }
   }
   for(const answer of ['\x03','\x04']){
-    const run=f.tty(['save','-t','pick','--pick'],[['Select a session',answer]]);
+    const run=f.tty(['save','-w','all','-t','pick','--pick'],[['Select a session',answer]]);
     expect(run.status,run.text).toBe(130);
     expect(run.text).not.toContain(prompt);
   }
@@ -198,7 +198,7 @@ test('the picker accepts arrows, row numbers and ID prefixes without shifting di
 test('plain terminals still ask for selection and consent without cursor controls',()=>{
   const f=fixture();
   for(const [key,value] of [['TERM','dumb']]){
-    const run=f.tty(['save','-t','plain','--pick'],[['ID prefix:','1\r'],['[Y/n]','n\r']],{[key]:value});
+    const run=f.tty(['save','-w','all','-t','plain','--pick'],[['ID prefix:','1\r'],['[Y/n]','n\r']],{[key]:value});
     expect(run.status,run.text).toBe(130);
     expect(run.raw).not.toContain('\x1b');
     expect(run.text).toContain('Review the evidence');
@@ -435,7 +435,7 @@ test('discovery, picker and confirmation keep joined emoji intact even at the ex
   expect(f.tty(['sessions']).text).toContain(title);
   for(const plain of [false,true]){
     const actions=[['Select a session','界面\r'],[prompt,'n']];
-    const run=f.tty(['save','-t','demo','--pick'],actions,{NO_COLOR:plain?'1':''});
+    const run=f.tty(['save','-w','all','-t','demo','--pick'],actions,{NO_COLOR:plain?'1':''});
     expect(run.status,run.text).toBe(130);
     const [picker,preview]=run.text.split('Selected  Codex');
     expect(picker).toContain(title);
@@ -671,10 +671,10 @@ test('blocked audits keep their exit status without displaying the matching cont
   }
 });
 
-test('NO_COLOR retains the Clack picker, scoped preview and confirmation',()=>{
+test('NO_COLOR retains the picker and estimate without a redundant confirmation',()=>{
   const f=fixture();
   const run=f.tty(['save','-t','demo','-i'],[
-    ['Select sessions','\t\r'],['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],['Workspace paths','\r'],[prompt,'\t \x1b[D\r'],
+    ['Select sessions','\t\r'],['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],['Workspace paths','\r'],
   ],{NO_COLOR:'1'});
   expect(run.status,run.text).toBe(0);
   expect(run.text).toContain('Estimate');
@@ -710,7 +710,7 @@ test('interactive multi-select stores one collection and loads only the checked 
     .replaceAll('Review the evidence','Review the draft');
   writeFileSync(join(dirname(f.file),'rollout-second.jsonl'),second);
   const pick=f.tty(['save','-t','set','-i'],[
-    ['Select sessions','\t\x1b[B \r'],['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],['Workspace paths','\r'],['Save these sessions?','\r'],
+    ['Select sessions','\t\x1b[B \r'],['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],['Workspace paths','\r'],
   ]);
   expect(pick.status,pick.text).toBe(0);
   const collection=f.store.collection(f.store.resolve('set'))!;
@@ -762,7 +762,7 @@ test('interactive save prompts for tag/name when omitted and guards existing nam
   // 1. Omitted -t: pressing Enter uses auto-generated default name
   const auto=f.tty(['save','-i'],[
     ['Select sessions','\t\r'],['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],['Workspace paths','\r'],
-    ['Image name / tag','\r'],[prompt,'\r'],
+    ['Image name / tag','\r'],
   ]);
   expect(auto.status,auto.text).toBe(0);
   expect(auto.text).toContain('✓ Saved project-');
@@ -771,7 +771,7 @@ test('interactive save prompts for tag/name when omitted and guards existing nam
   // 2. Omitted -t: typing custom tag saves under that custom name
   const custom=f.tty(['save','-i'],[
     ['Select sessions','\t\r'],['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],['Workspace paths','\r'],
-    ['Image name / tag','named-run\r'],[prompt,'\r'],
+    ['Image name / tag','named-run\r'],
   ]);
   expect(custom.status,custom.text).toBe(0);
   const original=f.store.readRef('named-run');
@@ -826,10 +826,9 @@ test('multi-harness save -i and sessions -i support interactive harness filterin
     ['Select sessions','\t\r'],
     ['Chat depth','\r'],['Workspace mode','\r'],['Skills and rules','\r'],['Personal paths','\r'],
     ['Workspace paths','\r'],
-    [prompt,'\r'],
   ]);
   expect(picked.status,picked.text).toBe(0);
-  expect(picked.text).toContain('Selected  Codex');
+  expect(picked.text).toContain('used · Codex');
   expect(f.store.readRef('codex-only')).toBeTruthy();
 
   // sessions -i keeps All, filters via @claude, selects and prints cap save tip
@@ -841,3 +840,116 @@ test('multi-harness save -i and sessions -i support interactive harness filterin
   expect(browsed.text).toContain('Claude release checklist');
   expect(browsed.text).toContain('→ cap save 1 -t <name>');
 },20000);
+
+test('new local saves and clean shares need no confirmation, including image derivation',()=>{
+  const f=fixture();
+  for(const args of [
+    ['save','-t','backup'],
+    ['save','--share','-t','lesson','-o','lesson.capsule'],
+    ['save','--from','backup','--share','-t','second'],
+  ]){
+    const run=f.tty(args);
+    expect(run.status,run.text).toBe(0);
+    expect(run.text).not.toContain(prompt);
+    if(args.includes('--share'))expect(run.text).toContain('No matches');
+  }
+  expect(f.tty(['audit','lesson.capsule']).status).toBe(0);
+  const original=f.store.readRef('backup');
+  const renamed=f.tty(['save','--from','second','-t','backup'],[['Save as "backup-2"','\r']]);
+  expect(renamed.status,renamed.text).toBe(0);
+  expect(f.store.readRef('backup')).toBe(original);
+  expect(f.store.readRef('backup-2')).toBeTruthy();
+},18000);
+
+test('privacy and collision are one decision with a safe default, including collections and --from',()=>{
+  const f=fixture(),archive=join(f.root,'review.capsule');
+  const sample='git@internal.example:lab/draft.git';
+  const text=readFileSync(f.file,'utf8').replaceAll('Review the evidence',sample+' file://lab/private');
+  writeFileSync(f.file,text);
+  const args=['save','--share','-p','remap','-t','demo','-o',archive];
+  for(const [answer,term] of [['\r','xterm'],['maybe\r','xterm'],['\r','dumb'],['n\r','dumb']]){
+    const run=f.tty(args,[['Save locally anyway?',answer]],{TERM:term});
+    expect(run.status,run.text).toBe(130);
+    expect(run.text).toContain('Git remote addresses');
+    expect(run.text).toContain('host addresses');
+    expect(run.text).not.toContain('internal.example');
+    expect(f.store.readRef('demo')).toBeNull();
+    expect(existsSync(archive)).toBe(false);
+    expect(existsSync(join(f.store.root,'objects'))).toBe(false);
+  }
+  const changed=f.tty(args,[['Save locally anyway?','y\r',f.file]]);
+  expect(changed.status,changed.text).toBe(1);
+  expect(changed.text).toContain('Session changed');
+  expect(f.store.readRef('demo')).toBeNull();
+  writeFileSync(f.file,text);
+  const accepted=f.tty(args,[['Save locally anyway?','y\r']]);
+  expect(accepted.status,accepted.text).toBe(0);
+  expect(accepted.text).toContain('→ cap audit demo');
+  expect(existsSync(archive)).toBe(true);
+  const original=f.store.resolve('demo');
+  const derived=['save','--from','demo','--share','-p','remap','-t','demo'];
+  const cancel=f.tty(derived,[['Overwrite "demo"','\r']]);
+  expect(cancel.status,cancel.text).toBe(130);
+  expect(cancel.text).toContain('Git remote addresses');
+  expect(cancel.text).not.toContain('Save locally anyway?');
+  const renamed=f.tty(derived,[['or cancel','s\r']],{TERM:'dumb'});
+  expect(renamed.status,renamed.text).toBe(0);
+  expect(f.store.readRef('demo-2')).toBeTruthy();
+  expect(f.store.readRef('demo')).toBe(original);
+  writeFileSync(join(dirname(f.file),'rollout-second.jsonl'),text.replace(/1edcb87b-[0-9a-f-]+/g,randomUUID()));
+  const multi=f.tty(['save','--recent','2','--share','-t','set'],[['Save locally anyway?','y\r']]);
+  expect(multi.status,multi.text).toBe(0);
+  expect(f.store.collection(f.store.resolve('set'))?.members).toHaveLength(2);
+  for(const flag of ['--json','CI']){
+    const run=f.tty(['save','--share','-p','remap','-t','script',...flag==='CI'?[]:[flag]],[],flag==='CI'?{CI:'1'}:{});
+    expect(run.status,run.text).toBe(0);
+    expect(JSON.parse(run.raw).shareReview).toMatchObject({passed:false,counts:{'git-remote':expect.any(Number)}});
+    expect(run.raw).not.toContain('internal.example');
+  }
+},30000);
+
+test('automatic masking precedes the final audit, without changing the private backup or including it in the share',()=>{
+  const f=fixture();
+  const terms=['git@internal.example:team/topic.git','https://internal.example/topic.git',
+    join(String.fromCharCode(47),'Users','fixture','draft'),'a10bc234de'.repeat(4),'fedcba9876543210'.repeat(4)];
+  const log=readFileSync(f.file,'utf8').replaceAll('Review the evidence',terms.join(' '));
+  writeFileSync(f.file,log);
+  const run=f.tty(['save','--share','-t','example','-o','lesson.capsule']);
+  expect(run.status,run.text).toBe(0);
+  expect(run.text).toContain('Masked');
+  expect(run.text).toContain('No matches');
+  expect(f.tty(['audit','lesson.capsule']).status).toBe(0);
+  expect(f.tty(['save','-t','backup']).status).toBe(0);
+  expect(f.tty(['save','--from','backup','--share','-t','lesson']).status).toBe(0);
+  const graph=(name:string)=>[...f.store.reachable(f.store.resolve(name))].map(id=>f.store.get(id).toString()).join(' ');
+  const privateText=graph('backup');
+  for(const term of terms)expect(privateText).toContain(term);
+  for(const name of ['example','lesson']){
+    const shared=graph(name);
+    for(const term of terms)expect(shared).not.toContain(term);
+    expect(shared).toContain('[repository]');
+    expect(shared).toContain('[identifier]');
+    expect(shared).toContain('[home]');
+  }
+  expect(readFileSync(f.file,'utf8')).toBe(log);
+});
+
+test('a dirty project gets a usable inspection command and clean checkout guidance',()=>{
+  const f=fixture();
+  const git=(...args:string[])=>expect(spawnSync('git',args,{cwd:f.project}).status).toBe(0);
+  git('init','-q');
+  git('add','.');
+  git('-c','user.name=Example','-c','user.email=example@example.invalid','commit','-qm','fixture');
+  writeFileSync(join(f.project,'notes.txt'),'pending revision');
+  const saved=f.tty(['save','-t','backup']);
+  expect(saved.status,saved.text).toBe(0);
+  expect(saved.text).toContain('clean checkout');
+  expect(saved.text).toContain('→ cap inspect backup');
+  expect(saved.text).not.toContain('→ cap load');
+  expect(f.tty(['inspect','backup']).status).toBe(0);
+  const shared=f.tty(['save','--share','-t','copy']);
+  expect(shared.text).toContain('→ cap load copy --here');
+  const loaded=f.tty(['load','copy','--here','--to','pi']);
+  expect(loaded.status,loaded.text).toBe(0);
+  expect(readFileSync(join(f.project,'notes.txt'),'utf8')).toBe('pending revision');
+});

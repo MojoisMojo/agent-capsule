@@ -1036,7 +1036,7 @@ test('save owns content selection while audit and archive transfers preserve the
     writeSession(f.state,'rollout-share.jsonl',codexRows({id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',cwd:f.project,user}),0);
     writeFileSync(join(f.project,'doc.txt'),'Notes');
     const raw=run('save','--dir',f.project,'-t','original','-w','all');
-    const share=run('save','--from','original','--share','-I','doc.txt','-t','lesson','-o','lesson.capsule');
+    const share=run('save','--from','original','--share','-p','remap','-I','doc.txt','-t','lesson','-o','lesson.capsule');
     expect(share.image).not.toBe(raw.image);
     expect(run('inspect','original').id).toBe(raw.image);
     expect(run('inspect','lesson')).toMatchObject({workspaceMode:'none',workspaceFiles:1,
@@ -1120,7 +1120,15 @@ test('first Codex questions survive active and stopped replies even after deleti
       const native=readFileSync(restored.session,'utf8');
       expect(native).toContain('Keep this line too.');
       expect(native).not.toMatch(/I will check|task_complete|turn_aborted/);
-      const shared=run('save','1','--share','-t',state+'-share');
+      // An unanswered first question is recoverable, but sharing it requires
+      // an explicit selection. A failed automatic share must leave no ref.
+      const name=state+'-share';
+      const automatic=invoke(f.env,f.project,'save','1','--share','-t',name,'--json');
+      expect(automatic.status).not.toBe(0);
+      expect(automatic.stderr).toContain('No answered text to share');
+      expect(automatic.stderr).toContain('--turns 1');
+      expect(store.readRef(name)).toBeNull();
+      const shared=run('save','1','--share','--turns','1','-t',name);
       const reduced=store.image(shared.image);
       expect(reduced.notes.join(' ')).toContain('last submitted question');
       expect(reduced.notes.join(' ')).toContain('original project directory');

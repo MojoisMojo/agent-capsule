@@ -245,7 +245,11 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
 
   plan(['text']);
   await host.session.prompt('Record this private remote git@internal.example:lab/draft.git in my notes.');
-  await command('/cap save --share -t unsafe');
+  await command('/cap save --share -t clean');
+  assert.match(await command('/cap audit clean'),/"passed": true/);
+  const warning=await command('/cap save --share -p remap -t unsafe');
+  assert.match(warning,/Git remote addresses/);
+  assert.doesNotMatch(warning,/internal\.example/);
   const review=await command('/cap audit unsafe');
   assert.match(review,/git-remote/);
   await command('/cap export unsafe -o '+JSON.stringify(join(desktop,'unsafe.capsule')));
