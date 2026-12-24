@@ -59,27 +59,25 @@ export function validateRoam(bytes:Iterable<Uint8Array>,continuation:boolean,arc
     isDeepStrictEqual(image.view.summaryRows??[],summary?[0]:[])),invalid);
 }
 
-export function selectRoamText(store:Store,image:Image,ranges:{first:number;last:number}[]):Image {
+export function selectRoamText(store:Store,image:Image,ranges:{first:number;last:number}[],protectText?:(text:string)=>string):Image {
   check(image.content?.chat==='text','only -c text is supported');
-  if(!ranges.length)return image;
+  if(!ranges.length && !protectText)return image;
   const header=store.json<RecordValue>(image.view.header);
   const messages:string[]=[];
   let turn=0,answered=false;
-  const summary=image.view.summaryRows?.includes(0) && ranges.some(range=>range.first===1);
+  const selected=(n:number)=>!ranges.length || ranges.some(range=>n>=range.first && n<=range.last);
+  const summary=image.view.summaryRows?.includes(0) && selected(1);
   function* rows(){
     yield header.capsulePiRoam;
     for(const [i,key] of image.view.messages.entries()){
       const row=store.json<RecordValue>(key);
-      if(!i && image.view.summaryRows?.includes(i)){
-        if(summary){messages.push(key);yield {...row,capsuleCompactionContext:true};}
-        continue;
-      }
-      if(row.role==='user')turn++;
-      if(ranges.some(range=>turn>=range.first && turn<=range.last)){
-        answered=row.role==='assistant';
-        messages.push(key);
-        yield row;
-      }
+      const context=i===0 && image.view.summaryRows?.includes(i);
+      if(!context && row.role==='user')turn++;
+      if(!selected(context?1:turn))continue;
+      if(protectText)for(const block of row.content as RecordValue[])block.text=protectText(String(block.text));
+      messages.push(protectText?store.putJson(row):key);
+      answered=row.role==='assistant';
+      yield context?{...row,capsuleCompactionContext:true}:row;
     }
   }
   const native=storeSessionRows(store,rows());

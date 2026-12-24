@@ -163,6 +163,27 @@ test('remote namesakes cannot capture local files, skills, Git or implicit inclu
   expect(existsSync(remote.path+'-journal')).toBe(false);
 },30000);
 
+test('Roam shares mask identifiers in both representations and preserve summary markers',()=>{
+  const {worker,run,store}=setup();
+  const identifier='abcdef01'.repeat(5);
+  worker.append(13,10,{kind:'pi.compaction',head:5,model:[{role:'user',content:'summary '+identifier}]});
+  worker.append(17,10,worker.answer('answer '+identifier));
+  const source=run('save','--harness','pi-roam','--session',worker.path,'-t','private');
+  const inspect=(key:string)=>[...validateDistributionGraph(store,key)].map(id=>readFileSync(store.objectPath(id),'utf8')).join('');
+  for(const args of [['--harness','pi-roam','--session',worker.path],['--from','private']]){
+    const saved=run('save',...args,'--share');
+    const archive=inspect(saved.image);
+    expect(archive).not.toContain(identifier);
+    expect(archive).toContain('answer [identifier]');
+    expect(archive).toContain('summary [identifier]');
+    expect(store.image(saved.image).view.summaryRows).toEqual([0]);
+  }
+  const selected=run('save','--from','private','--share','--turns','2');
+  expect(inspect(selected.image)).not.toContain(identifier);
+  expect(store.image(selected.image).view.summaryRows).toBeUndefined();
+  expect(inspect(source.image)).toContain(identifier);
+});
+
 test('documented input, admission and selected turns exclude injected non-text data',()=>{
   const {worker,project,store}=setup();
   const doc=readFileSync(join(import.meta.dir,'../docs/session-formats/pi-roam.md'),'utf8');

@@ -408,7 +408,7 @@ export function projectChat(store:Store,source:string,image:Image,content:SaveCo
     if(content.chat!=='text')throw new Error('T3 Code logical threads support only -c text');
     if(!content.turns&&!leaf&&!share)return {...image,parent:undefined};
   }
-  if(image.harness==='pi-roam')return selectRoamText(store,image,turnSelection(content.turns));
+  if(image.harness==='pi-roam')return selectRoamText(store,image,turnSelection(content.turns),protectText);
   if(content.chat==='full'&&content.turns===undefined&&!leaf)return image;
   const selected=withTrajectory(db=>selectedChat(store,source,image,{content,turns:content.turns,leaf,share,protectText},db));
   const notices=[missingWorkspaceNote,previousTurnNote,questionsOnlyNote];
