@@ -595,7 +595,7 @@ try {
           throw new CliUsageError('Choose --from <image> or a live session');
         const saved=await deriveWithReview(store,required('from'),{...settings,ref:optional('ref'),include,exclude,leaf:optional('leaf')},review());
         const archive=output?resolve(output):undefined;
-        if(archive)archiveAttempt={path:archive,saved:{name:saved.ref,image:saved.image}};
+        if(archive)archiveAttempt={path:archive,saved:{name:saved.ref,image:saved.image},shareReview:saved.shareReview};
         const bundle=archive?await createBundle(store,saved.image,archive,base,{force:!!values.force}):undefined;
         archiveAttempt=undefined;
         result={...saved,name:saved.ref,savedPath:join(store.root,'refs',saved.ref),archive,bundle,
@@ -637,7 +637,7 @@ try {
           options:sessions[i],title:row.title??row.firstMessage??row.id,updatedAtMs:row.updatedAtMs??row.completedAtMs,
         }))):save(target,options),review(sessions));
       const ref=saved.ref;
-      if(output)archiveAttempt={path:resolve(output),saved:{name:ref,image:saved.image}};
+      if(output)archiveAttempt={path:resolve(output),saved:{name:ref,image:saved.image},shareReview:saved.shareReview};
       const bundle=output?await createBundle(store,saved.image,resolve(output),base,{force:!!values.force}):undefined;
       archiveAttempt=undefined;
       const storeFlag=optional('store')?' --store '+shellWord(store.root):'';
@@ -848,6 +848,7 @@ try {
     const message=error instanceof CliUsageError ? usageErrorText(detail,activeCommand,err.color)
       :errorText(detail,feedback?.stage,archiveAttempt,err.color);
     process.stderr.write(message+'\n');
-  } else process.stderr.write(JSON.stringify({error:detail,...callerError(detail),...setupError(detail)})+'\n');
+  } else process.stderr.write(JSON.stringify({error:detail,...callerError(detail),...setupError(detail),
+    saved:archiveAttempt?.saved,shareReview:archiveAttempt?.shareReview})+'\n');
   process.exitCode = 1;
 }

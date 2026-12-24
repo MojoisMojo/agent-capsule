@@ -88,6 +88,7 @@ export function setupError(detail:string){
 export interface ArchiveAttempt {
   path:string;
   saved?:{name:string;image:string};
+  shareReview?:import('./share-review.ts').ShareReview;
 }
 
 export function errorText(detail:string,stage?:Stage,archive?:ArchiveAttempt,color=false){
