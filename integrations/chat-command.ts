@@ -13,6 +13,9 @@ import {displayText} from '../src/cli-ui.ts';
 import type {RegisterDsh} from '../src/desktop-restore.ts';
 import {harnessId,isHarness,requireReceiver,restorableHarnesses,type Harness} from '../src/harnesses/catalog.ts';
 import type {CaptureRecords,load} from '../src/image.ts';
+import {validHost} from '../src/history/hosts.ts';
+import {isHistoryClient} from '../src/history/options.ts';
+import {historyFlags,lookupStrings} from '../src/history/options.ts';
 import {resolveTarget} from '../src/remotes.ts';
 import {resolveWorkspace,type DiscoveredSession} from '../src/session-discovery.ts';
 import {assertHash,Store} from '../src/store.ts';
@@ -32,18 +35,24 @@ interface ChatHost {
   registerDsh?:RegisterDsh;
   ready?():Promise<void>;
   notify?(text:string):void;
+  historyNotice?(notice:string):void;
   activate(recovery:Recovery,message:string,attach:boolean):Promise<{accepted:boolean;text:string}>;
 }
 
-export const chatCommandDescription='Save, move, share, or load Capsule sessions';
-export const chatPrimaryCommands=['sessions','images','image','save','load','move','export','import','rm','remote','audit','update','help'] as const;
-export const chatCommands=['sessions','images','image','save','load','move','export','import','rm','remote','push','pull','setup','update',
+export const chatCommandDescription='Collect, package or search past chats, save, move, share or load sessions';
+export const chatPrimaryCommands=['sessions','recall','history','images','image','save','load','move','export','import','rm','remote','audit','update','help'] as const;
+export const chatCommands=['sessions','recall','history','images','image','save','load','move','export','import','rm','remote','push','pull','setup','update',
   'plan','fork','inspect','diff','audit','store','status','help'];
 
 export function chatHelp(harness:'pi'|'dsh',all=false):string{
   const lines=[
-    'Capsule — save, move, share, or load sessions (zero model tokens).',
+    'Capsule — search and package chat history, save, move, share or load sessions (zero model tokens).',
     'Core workflow:',
+    '  /cap recall [--local | --host <alias>] · Collect local and SSH conversations here',
+    '  /cap recall export [--index] [-o chats.hcapsule] · Package local chats and optionally index them for follow-up questions',
+    '  /cap recall import <file> [--on-conflict keep-both] · Add offline conversations',
+    '  /cap history [text] [--role user|assistant] [--since YYYY-MM-DD] · Search offline',
+    '  /cap history --session <id> [-n <limit>] [--offset <n>] · Read in order',
     '  /cap sessions [-a] [--harness <id>] [--grep <text>]',
     '  /cap images · /cap image ls|rm|rename <old> <new> [-f]',
     workflowHelp.split('\n').slice(0,6).join('\n'),
@@ -109,7 +118,9 @@ function words(input: string): string[] {
 function parse(text:string){
   const argv=words(text).map(token=>token==='-rn'?'--recent':token);
   const {positionals:[raw='',...args],values,tokens}=parseArgs({args:argv,allowPositionals:true,tokens:true,options:{
-    tag:{type:'string',short:'t'},
+    tag:{type:'string',short:'t'},local:{type:'boolean'},
+    since:{type:'string'},until:{type:'string'},offset:{type:'string'},source:{type:'string'},
+    project:{type:'string'},role:{type:'string'},session:{type:'string'},
     ...workflowFlags,store:{type:'string'},resources:{type:'string'},target:{type:'string'},to:{type:'string'},
     from:{type:'string'},host:{type:'string'},image:{type:'string'},harness:{type:'string'},ref:{type:'string'},expected:{type:'string'},
     dir:{type:'string',multiple:true},grep:{type:'string'},limit:{type:'string',short:'n'},recent:{type:'string'},
@@ -117,7 +128,7 @@ function parse(text:string){
     'include-internal':{type:'boolean'},'estimate-cas':{type:'boolean'},'large-file-bytes':{type:'string'},
     'no-tool-rewrite':{type:'boolean'},'target-tools':{type:'string'},'isolated-state':{type:'boolean'},
     here:{type:'boolean'},'in-place':{type:'boolean'},output:{type:'string',short:'o'},out:{type:'string'},
-    base:{type:'string'},input:{type:'string',short:'i'},
+    index:{type:'boolean'},base:{type:'string'},input:{type:'string',short:'i'},'on-conflict':{type:'string'},
   }});
   for(const token of tokens){
     if(token.kind!=='option'||(token.name!=='ref'&&token.name!=='tag'))continue;
@@ -133,13 +144,14 @@ function parse(text:string){
     if(typeof value==='string')values[flag]=harnessId(value)??value;
   }
   const allowed:Record<string,string[]>={
+    ...Object.fromEntries([...lookupStrings,'session'].map(key=>[key,['history']])),
     resources:['plan','save','fork','move'],target:['load','move','migrate'],to:['load','move','migrate','push','sync'],
-    from:['save','move','pull','sync'],host:['move'],image:['move'],harness:['sessions','save','move'],dir:['sessions','save','move','plan','load'],
+    from:['save','move','pull','sync'],host:['move','recall'],local:['recall'],image:['move'],harness:['sessions','save','move','history'],dir:['sessions','save','move','plan','load'],
     expected:['push','pull','import','sync'],ref:['sync','save','import','move','push','pull','load','fork'],input:['import'],
-    ...Object.fromEntries(['grep','include-internal'].map(key=>[key,['sessions']])),
-    limit:['sessions','save'],recent:['save'],force:['save','export','import','image'],all:['sessions','help'],
+    grep:['sessions'],'include-internal':['sessions','history'],
+    limit:['sessions','save','history'],recent:['save'],force:['save','export','import','image'],all:['sessions','help'],
     ...Object.fromEntries(['estimate-cas','large-file-bytes'].map(key=>[key,['plan']])),
-    ...Object.fromEntries(['output','out','base'].map(key=>[key,['save','export']])),
+    output:['save','export','recall'],'on-conflict':['recall'],index:['recall'],out:['save','export'],base:['save','export'],
     ...Object.fromEntries(['here','in-place','isolated-state'].map(key=>[key,['load','move']])),
     ...Object.fromEntries(['target-tools','no-tool-rewrite'].map(key=>[key,['load','move','migrate']])),
   };
@@ -150,7 +162,7 @@ function parse(text:string){
   if(values.to && values.target && values.to!==values.target)throw new Error('Conflicting --to and --target');
   if(values.dir && values.dir.length>1 && action!=='sessions')throw new Error('Only sessions accepts multiple workspaces');
   if(values.all && values.dir)throw new Error('Use either -a or --dir, not both');
-  if(values.harness!==undefined&&!isHarness(values.harness))throw new Error('Unknown source harness');
+  if(values.harness!==undefined&&!(action==='history'?isHistoryClient:isHarness)(values.harness))throw new Error('Unknown source harness');
   if(values.out&&values.output&&values.out!==values.output)throw new Error('Conflicting output paths');
   if(values.base&&!values.out&&!values.output)throw new Error('Choose an output file with -o');
   return {action,verb,args,values};
@@ -162,6 +174,25 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   activeRunLog()?.identify(verb);
   const {cwd,id,harness,selections,registerDsh}=host;
   const path=(value:string)=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value);
+  if(action==='history'){
+    if(Object.keys(values).some(key=>!historyFlags.includes(key)))throw new Error('Usage: /cap history [text] [--session <id>]');
+    return hostRequest('history',[args,values]);
+  }
+  if(action==='recall'){
+    if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index')){
+      if(values.output)values.output=path(values.output);
+      if(args[0]==='import' && args[1])args[1]=path(args[1]);
+      const reply=await hostRequest('historyFile',[args,values,cwd]);
+      if(reply.notice)host.historyNotice?.(reply.notice);
+      return reply.text;
+    }
+    if(args.length || Object.keys(values).some(key=>key!=='host' && key!=='local') ||
+       values.host!==undefined && (values.local || !validHost(values.host)))
+      throw new Error('Usage: /cap recall [--local | --host <alias>]');
+    const receipt=await hostRequest('recall',[cwd,!!values.local,values.host]);
+    host.historyNotice?.(receipt.notice);
+    return receipt.text;
+  }
   if(action==='update'){
     if(args.length)throw new Error('Usage: /cap update');
     return hostRequest('update',[]);

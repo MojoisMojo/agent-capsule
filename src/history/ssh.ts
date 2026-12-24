@@ -1,0 +1,132 @@
+import {spawn} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {FrameReader,countField,hashField} from '../binary-frames.ts';
+import {isHarness} from '../harnesses/catalog.ts';
+import {scrubText} from '../paths.ts';
+import {MAX_SESSION_RECORD_BYTES} from '../session-io.ts';
+import {remotePrefix} from '../ssh-login.ts';
+import {SourceError,type Source} from './collect.ts';
+import {configuredHosts,validHost} from './hosts.ts';
+import {gaps,projectLabel,timestamp,type Message} from './messages.ts';
+import {problems,type Problem,type SourceResult} from './read.ts';
+
+// Use the exact reader shipped with the initiating CLI, even when a remote
+// installation is stale. No remote file, shell profile or plugin is changed.
+const command=[
+  'for minimum in 22 20; do',
+  '  for runtime in "$HOME/'+remotePrefix+'/runtime/bin/node" node "$HOME/.bun/bin/bun" bun "$HOME/.local/bin/node" "$HOME"/.nvm/versions/node/*/bin/node; do',
+  '    "$runtime" -e \'process.exit(process.versions.bun || parseInt(process.versions.node)>=Number(process.argv[1]) ? 0 : 1)\' "$minimum" </dev/null >/dev/null 2>&1 || continue',
+  '    case "$runtime" in *bun) exec "$runtime" run - ;; *) exec "$runtime" --input-type=module - ;; esac',
+  '  done',
+  'done',
+  'exit 127',
+].join('\n');
+
+const invalid=():never=>{throw new SourceError('invalid-stream');};
+
+export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(device:string)=>void):AsyncGenerator<SourceResult>{
+  const reader=new FrameReader(input),decoder=new TextDecoder('utf8',{fatal:true});
+  const seen=new Set<string>();
+  let count=0;
+  const header=await reader.frame('history');
+  if(header.version!==1)invalid();
+  if(origin)origin(hashField(header.device));
+  for(;;){
+    const frame=await reader.frame();
+    if(frame.op==='done'){
+      if(frame.count!==count)invalid();
+      await reader.end();
+      return;
+    }
+    const harness=frame.harness;
+    if(!isHarness(harness))return invalid();
+    if(++count>1000000)invalid();
+    if(frame.op==='issue'){
+      const reason=frame.reason as Problem['reason'];
+      if(!problems.includes(reason))invalid();
+      yield {harness,reason,...(frame.id===undefined?{}:{id:hashField(frame.id)})};
+      continue;
+    }
+    const id=hashField(frame.id),profile=hashField(frame.profile);
+    if(frame.op!=='begin'||seen.has(id)||!Array.isArray(frame.gaps)||frame.gaps.length>gaps.length||
+       !frame.gaps.every(gap=>gaps.includes(gap)))return invalid();
+    seen.add(id);
+    const messages:Message[]=[];
+    let total=0;
+    for(;;){
+      const row=await reader.frame();
+      if(row.op==='end'){
+        if(row.count!==messages.length||!messages.length)invalid();
+        break;
+      }
+      const {role,time}=row,size=countField(row.size);
+      total+=size;
+      if(row.op!=='message'||row.index!==messages.length || (role!=='user' && role!=='assistant') ||
+         time!==timestamp(time)||!size||size>MAX_SESSION_RECORD_BYTES||total>512*1024*1024||messages.length>=500000)
+        return invalid();
+      const bytes=Buffer.allocUnsafe(size);
+      let offset=0;
+      for await(const part of reader.body(size))offset+=part.copy(bytes,offset);
+      messages.push({id:hashField(row.id),role,text:scrubText(decoder.decode(bytes)).text,time:timestamp(time),
+        ...(row.sidechain===true?{sidechain:true}:{})});
+    }
+    const project=projectLabel(frame.project);
+    yield {harness,id,profile,gaps:frame.gaps,messages,...(project?{project}:{}),
+      ...(harness==='antigravity' && frame.linkedParent!==undefined?{linkedParent:hashField(frame.linkedParent)}:{}),
+      ...(frame.subagent===true?{subagent:true}:{})};
+  }
+}
+
+function readerProgram(){
+  try{
+    const base=import.meta.url.endsWith('.ts')?'../../lib/':'./';
+    return readFileSync(new URL(base+'history-reader.js',import.meta.url));
+  }catch{throw new SourceError('reader-unavailable');}
+}
+
+async function* remoteHistory(host:string):AsyncGenerator<SourceResult>{
+  if(!validHost(host))throw new SourceError('ssh-config');
+  const program=readerProgram();
+  const child=spawn('ssh',['-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=8',
+    '-oConnectionAttempts=1','-oForwardAgent=no','-oClearAllForwardings=yes','-oForwardX11=no',
+    '-oPermitLocalCommand=no','-oRemoteCommand=none','--',host,command],{stdio:'pipe'});
+  let diagnostic='',unavailable=false,timedOut=false;
+  const closed=new Promise<number|null>(resolve=>{
+    child.on('error',()=>{unavailable=true;resolve(null);});
+    child.on('close',resolve);
+  });
+  const cancel=()=>{timedOut=true;child.kill('SIGKILL');};
+  const idle=setTimeout(cancel,60000);
+  const limit=setTimeout(cancel,2*60*60*1000);
+  child.stderr.setEncoding('utf8').on('data',chunk=>{diagnostic=(diagnostic+chunk).slice(-4096);});
+  child.stdin.on('error',()=>{}); // An unreachable host closes the input early.
+  child.stdin.end(program);
+  async function* stream(){
+    for await(const chunk of child.stdout){idle.refresh();yield chunk;}
+  }
+  try{
+    let failure:unknown;
+    try{yield* receiveHistory(stream());}
+    catch(error){failure=error;if(child.exitCode===null && !child.stdout.readableEnded)child.kill('SIGKILL');}
+    const code=await closed;
+    if(timedOut)throw new SourceError('timeout');
+    if(unavailable)throw new SourceError('ssh-unavailable');
+    if(code===127)throw new SourceError('runtime-missing');
+    if(/host key verification failed|host identification has changed/i.test(diagnostic))throw new SourceError('unknown-host-key');
+    if(/permission denied|authentication failed/i.test(diagnostic))throw new SourceError('authentication');
+    if(/timed out/i.test(diagnostic))throw new SourceError('timeout');
+    if(code===255)throw new SourceError('unreachable');
+    if(failure instanceof SourceError)throw failure;
+    if(code!==0||failure)throw new SourceError('interrupted');
+  }finally{
+    clearTimeout(idle);clearTimeout(limit);
+    if(child.exitCode===null && !child.killed)child.kill();
+  }
+}
+
+export function sshSources(only?:string):Source[]{
+  const {hosts,incomplete}=only?{hosts:[only],incomplete:false}:configuredHosts();
+  const sources:Source[]=hosts.map(host=>({name:'ssh:'+host,read:()=>remoteHistory(host)}));
+  if(incomplete)sources.push({name:'ssh-config',read(){throw new SourceError('ssh-config');}});
+  return sources;
+}

@@ -60,7 +60,7 @@ export interface HarnessAdapter<H extends Harness=Harness> {
   id:H;
   dialect:ToolDialect;
   visibleMessages(rows:Iterable<RecordValue>):Iterable<RecordValue>;
-  files(home:string,includeSkipped:boolean,context?:{env:NodeJS.ProcessEnv;userHome:string;workspace:string}):Iterable<string|IndexedSession>;
+  files(home:string,includeSkipped:boolean,context?:{env:NodeJS.ProcessEnv;userHome:string;workspace:string;historyError?:(error:unknown)=>void}):Iterable<string|IndexedSession>;
   discover(session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean,indexed?:IndexedSession):Promise<DiscoveredSession|undefined>;
   assertRecord?(session:string,record:SessionRecord):void;
   parse(input:ParseInput):CaptureSpool;

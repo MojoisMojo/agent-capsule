@@ -16,9 +16,9 @@ export function* entries(directory: string): Generator<Dirent> {
 
 // Pi and DSH project bucket names are lossy (and can encode a cwd symlink).
 // The native header, never the bucket name, identifies the workspace.
-export function* bucketSessions(root: string, harness: 'pi' | 'dsh', includeSkipped=false): Generator<string> {
+export function* bucketSessions(root: string, harness: 'pi' | 'dsh', includeSkipped=false, includeNoCwd=false): Generator<string> {
   for (const bucket of entries(root)) {
-    if (!bucket.isDirectory() || !/^--.*--$/.test(bucket.name)) continue;
+    if (!bucket.isDirectory() || !/^--.*--$/.test(bucket.name) && !(includeNoCwd && harness==='dsh' && bucket.name==='_no-cwd')) continue;
     const directory = join(root, bucket.name);
     for (const item of entries(directory)) {
       const path = join(directory, item.name);

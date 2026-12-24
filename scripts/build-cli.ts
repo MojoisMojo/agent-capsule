@@ -17,8 +17,7 @@ const clean = (source: string) => source.replace(/^#![^\n]*\n/, '')
     if (local.startsWith('..') || isAbsolute(local)) throw new Error('Unexpected module outside package: ' + label);
     return '// ' + local.split('\\').join('/');
   });
-// Both package managers install this file as the command. Its first JS string
-// doubles as a POSIX shell trampoline, so a Bun-only machine needs no node shim.
+// Direct POSIX execution still supports machines running only Bun.
 // Version probes execute only the interpreter's version command. Some Linux
 // distributions have an old system Node alongside a supported Bun install.
 const launcher = [
@@ -29,9 +28,16 @@ const launcher = [
   'if command -v bun >/dev/null 2>&1; then exec bun "$0" "$@"; fi;',
   "echo 'Capsule requires Node >=22 or Bun >=1.4' >&2; exit 127",
 ].join(' ');
-const windowsGuard = readFileSync(join(root, 'scripts/check-platform.cjs'), 'utf8');
-const entry = "#!/bin/sh\n':' //; " + launcher + '\n' + windowsGuard + '\n';
+const entry = "#!/bin/sh\n':' //; " + launcher + '\n';
 mkdirSync(lib, {recursive: true});
+writeFileSync(join(lib,'bin.cjs'),readFileSync(join(root,'scripts/bin.cjs')));
+chmodSync(join(lib,'bin.cjs'),0o755);
+// This entry runs over SSH without a package installation. Bundle its JS
+// dependencies, retaining only runtime builtins and optional SQLite support.
+const reader=await Bun.build({root,entrypoints:[join(root,'src/history/send.ts')],target:'node',format:'esm',
+  external:['libsql'],minify:true});
+if(!reader.success || reader.outputs.length!==1)throw new AggregateError(reader.logs,'Could not build the history reader');
+writeFileSync(join(lib,'history-reader.js'),await reader.outputs[0].text());
 const expected = new Set(entries.map(name => name + '.js'));
 for (const artifact of result.outputs) {
   const name = basename(artifact.path);

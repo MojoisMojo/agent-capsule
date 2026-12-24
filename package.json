@@ -1,11 +1,11 @@
 {
   "name": "agent-capsule",
   "version": "1.2.4",
-  "description": "Move coding sessions between Codex, Claude Code, DeepSeek Harness and Pi, or export a conversation from Antigravity.",
+  "description": "Collect, search and package chat history across Codex, Claude Code, DeepSeek Harness, Pi and Antigravity, or move coding sessions between clients.",
   "type": "module",
   "bin": {
-    "capsule": "lib/cli.js",
-    "cap": "lib/cli.js"
+    "capsule": "lib/bin.cjs",
+    "cap": "lib/bin.cjs"
   },
   "exports": {
     ".": "./lib/index.js",
@@ -40,8 +40,11 @@
     "lib",
     "examples/quickstart",
     "skills/codex/SKILL.md",
+    "skills/codex/recall/README.md",
     "skills/claude/SKILL.md",
+    "skills/claude/recall/README.md",
     "skills/antigravity/SKILL.md",
+    "skills/antigravity/recall/README.md",
     "integrations/dsh/cordis.patch.yml",
     "integrations/dsh/README.md",
     "integrations/dsh/README.zh-CN.md",

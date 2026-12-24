@@ -2,7 +2,30 @@
 
 Read this guide when a user asks you to install, configure, or update **Agent Capsule**. Follow the route that matches the client you are running in.
 
-Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule and the target CLI installed in that distribution. Native Windows Desktop session pools are outside this installation.
+For native Windows, use the Windows steps below and stop there. For Linux, macOS or a client running inside WSL2, continue to **Route by Host**. Install into the environment where the client runs.
+
+If setup cannot write a protected Skill directory, even if it reports `ENOENT` while creating it, check the target and request one-time permission for that setup command with the installed launcher. If permission is unavailable, report which clients still need setup. Never switch profiles, weaken the sandbox or reinstall to work around the restriction. Only report verified clients as ready.
+
+## Native Windows history setup
+
+Use PowerShell with Node.js 22.13+ (24 recommended) and npm. Use the `.cmd` launchers to avoid PowerShell script policy issues. Do not change the execution policy or use administrator privileges. This route installs history Skills for Codex, Claude Code and detected Antigravity clients. Leave Pi and DSH plugins and migration workflows to WSL2.
+
+1. Check `node --version`, `npm.cmd --version`, `npm.cmd ls -g agent-capsule --depth=0` and `Get-Command cap.cmd -ErrorAction SilentlyContinue`. For an existing install, check the current version against `npm.cmd view agent-capsule@latest version`. Ask before upgrading. Do not replace a different program named cap.
+2. For a new installation, run `npm.cmd install -g agent-capsule@latest --no-audit --no-fund`. If the user supplied a trusted local npm tarball, substitute its quoted path for the package specifier. Install with npm so runtime dependencies are included. If the global prefix is not writable, set `$env:npm_config_prefix = Join-Path $env:LOCALAPPDATA 'AgentCapsule\npm'` for this process, retry and use the same environment in step 3. No system PATH change is needed.
+3. Run the installed launcher, using the prefix from `npm.cmd prefix -g` in the same shell. Stop on any command failure. Include `--antigravity` when setting up that client explicitly.
+
+```powershell
+$prefix = npm.cmd prefix -g
+if ($LASTEXITCODE -ne 0 -or !$prefix) { throw 'Could not locate npm prefix' }
+$cap = Join-Path $prefix 'cap.cmd'
+$setup = & $cap setup --skills --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or !$setup.command) { throw 'Capsule setup failed' }
+& $setup.command recall --help
+if ($LASTEXITCODE -ne 0) { throw 'History launcher verification failed' }
+```
+
+4. Check that help lists `export` and `--index`. Report the ready clients from `$setup.hosts`. If history support is missing, explain the version limitation. Do not run `cap doctor` or `cap update` on native Windows. Do not collect during installation.
+5. In the user's language suggest opening a fresh chat if needed, then asking “Package this computer’s chats so I can look back on them” or “把这台电脑的聊天都打包，方便我回顾”. Once the receipt arrives, they can ask about earlier decisions directly.
 
 ## Route by Host
 
@@ -34,7 +57,7 @@ Install in macOS or Linux. On Windows use a WSL2 Linux terminal, with Capsule an
 - **Running in Codex, Claude Code, Pi, Antigravity, or a terminal?**
   Follow **Steps 1–5** below for initial installation. For installed copies, follow **Updating Capsule** below. For a standalone Pi plugin, `/cap update` gives the exact package and scope. Preserve resource filters and run `/reload`.
 
-  *(Native plugin shortcuts also work without a pre-installed CLI: `pi install npm:agent-capsule` in Pi, `/plugin marketplace add agentcapsule/agent-capsule` + `/plugin install agent-capsule@agent-capsule` in Claude Code, copying `integrations/antigravity/` into `~/.gemini/config/plugins/agent-capsule` for Antigravity, or copying `skills/{codex,claude,antigravity}/SKILL.md`—each Skill knows how to bootstrap `agent-capsule` if `cap` is missing.)*
+  *(Native plugin shortcuts also work without a pre-installed CLI: `pi install npm:agent-capsule` in Pi, `/plugin marketplace add agentcapsule/agent-capsule` + `/plugin install agent-capsule@agent-capsule` in Claude Code, copying `integrations/antigravity/` into `~/.gemini/config/plugins/agent-capsule` for Antigravity, or installing the complete Skill directory including `recall/README.md`. Prefer `cap setup --skills` for a launcher bound to the installed runtime.)*
 
 ## Updating Capsule
 
@@ -74,7 +97,7 @@ For a later `cap update`, keep the prefix’s `bin/cap` link in place. Capsule u
 
 ## 3. Install & Wire Up Installed Clients
 
-1. Install `agent-capsule` from npm:
+1. Install `agent-capsule` with npm. When the user supplied a trusted npm tarball, substitute its quoted path for `agent-capsule` and keep that source on retry. Do not switch to a registry release in its place.
 
 ```sh
 npm install -g agent-capsule --no-fund --no-audit
@@ -126,7 +149,7 @@ Give the user a concise 4-point summary so they know exactly how to start:
 1. **CLI & Store:** Confirm `agent-capsule` (`cap` / `capsule`) is installed and `store.valid` passed. If you fell back to `NPM_CONFIG_PREFIX="$HOME/.local"`, show the `export PATH="$HOME/.local/bin:$PATH"` line for their shell profile (in-chat skills already point directly to `~/.capsule/bin/cap`).
 2. **Connected Clients:** List each configured client and its trigger (`$cap` in Codex, `/cap` in DeepSeek Harness, Pi, Claude Code, and Antigravity), plus any skipped or `"locked"` items and how to finish them.
 3. **Reload / New Chat:** Remind the user that **Codex, Claude Code, and Antigravity require opening a new chat** for newly installed Skills to appear, while **DSH Desktop and Pi** require a one-time restart (or `/reload` in Pi) when `restartRequired` is `true`.
-4. **First Prompt to Try:** Give one ready-to-paste starter prompt for their current client—for example `"$cap list my sessions in this project"` (Codex) or `"/cap sessions"` (DSH / Pi / Claude Code / Antigravity).
+4. **First Prompt to Try:** In the user’s language suggest “Use cap to package this computer’s chats so I can look back on them” or “用 cap 把这台电脑的聊天都打包，方便我回顾” for Codex, Claude Code and Antigravity. For Pi or DSH use `/cap recall export --index`. Mention that they can then ask about earlier chats directly. Never collect during installation.
 
 ## Refresh skills and plugins
 

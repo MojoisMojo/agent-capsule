@@ -10,6 +10,7 @@ interface Integration {
 export interface SkillFile {
   root:string;
   parts:readonly string[];
+  companionOf?:readonly string[];
   text:string;
 }
 export interface SkillContext {

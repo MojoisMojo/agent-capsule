@@ -35,7 +35,7 @@ function revision(head:Row){
   return createHash('sha256').update(JSON.stringify(head)).digest('hex');
 }
 
-export function sqliteSessions(root:string):IndexedSession[]{
+export function sqliteSessions(root:string,onError?:(error:unknown)=>void):IndexedSession[]{
   const session=join(root,'.segments','sessions.sqlite');
   const result:IndexedSession[]=[];
   let db:DatabaseSync|undefined;
@@ -48,6 +48,7 @@ export function sqliteSessions(root:string):IndexedSession[]{
       result.push({session,record,modified:typeof head.updated==='number'?head.updated:0});
     }
   }catch(error){
+    if(onError){onError(error);return [];}
     if(['EACCES','EPERM','EIO','EMFILE','ENFILE'].includes((error as NodeJS.ErrnoException).code??''))throw error;
     // An unknown schema must never enable stale JSONL. The independent
     // routing check still runs on each legacy log, even without this index.

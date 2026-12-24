@@ -12,7 +12,7 @@ function npmInstallLocation(){
   // Only the SSH package that owns the npm bin link may use its private npm.
   const prefix=resolve(packageRoot,'../../..'),bin=join(prefix,'bin','cap');
   const ownsBin=packageRoot===join(prefix,'lib','node_modules',name) &&
-    existsSync(bin) && realpathSync(bin)===join(packageRoot,'lib','cli.js');
+    existsSync(bin) && ['cli.js','bin.cjs'].some(file=>realpathSync(bin)===join(packageRoot,'lib',file));
   const ssh=join(homedir(),remotePrefix),tools=join(prefix,'runtime','bin');
   const node=join(tools,'node'),npm=join(tools,'npm');
   if(ownsBin && existsSync(ssh) && realpathSync(ssh)===prefix &&

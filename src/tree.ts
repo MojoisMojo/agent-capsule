@@ -111,9 +111,25 @@ function omittedAllocation(root:string,decision:PolicyDecision,options:TreeOptio
     path=>basename(path)==='.git' || !options.includeEphemeral && ephemeralDirectories.has(basename(path)) : undefined);
 }
 
+// A history directory can be below a custom CAPSULE_HOME in a project.
+// Keep it out even when a policy explicitly includes the enclosing folder.
+function historyRoot(path:string){
+  return basename(path)==='history' && !!lstatSync(join(path,'.capsule-history'),{throwIfNoEntry:false});
+}
+
+function checkCaptureRoot(root:string){
+  let path=realpathSync(root);
+  for(;;){
+    if(historyRoot(path))throw new Error('Cannot package private Capsule history');
+    if(dirname(path)===path)return;
+    path=dirname(path);
+  }
+}
+
 export function planTree(root: string, largeFileBytes: number, scope: 'workspace' | 'resources', options: TreeOptions = {},
   include?: (path:string)=>boolean, skip=false, selection?:Buffer) {
   const absoluteRoot = resolve(root);
+  if(!skip)checkCaptureRoot(absoluteRoot);
   const selected = skip?undefined:selectedPaths(absoluteRoot, scope, undefined, selection, options.includeEphemeral);
   const files: {path: string; bytes: number}[] = [];
   const excluded: {path: string; reason: string}[] = [];
@@ -130,6 +146,9 @@ export function planTree(root: string, largeFileBytes: number, scope: 'workspace
       if(include && !include(local))continue;
       const state = lstatSync(path);
       const kind: PolicyKind = state.isSymbolicLink()?'link':state.isDirectory()?'directory':state.isFile()?'file':'special';
+      if(kind==='directory' && historyRoot(path) || /\.hcapsule$/i.test(name)){
+        excluded.push({path:local,reason:'private-history'});continue;
+      }
       const reason = treeReason(local,kind,scope,selected,options);
       let decision: PolicyDecision = policy?.decide(local,kind,reason) ?? {
         path:local, kind, action:reason?'omit':'keep', explicit:false,
@@ -172,6 +191,7 @@ export function snapshotTree(store: Store, root: string, report: TreeReport, sco
   let files=0,bytes=0;
   progress(scope);
   const absoluteRoot = resolve(root);
+  checkCaptureRoot(absoluteRoot);
   const selected = selectedPaths(absoluteRoot, scope, git, selection,report.includeEphemeral);
   const policy=scope==='workspace'?loadPolicy(absoluteRoot):undefined;
   const decisions:PolicyDecision[]=[];
@@ -200,6 +220,7 @@ export function snapshotTree(store: Store, root: string, report: TreeReport, sco
         account(local,{logicalBytes:Number(before.size),physicalBytes:Number(before.blocks)*512,files:1});
       }
       const kind:PolicyKind=before.isSymbolicLink()?'link':before.isDirectory()?'directory':before.isFile()?'file':'special';
+      if(kind==='directory' && historyRoot(path) || /\.hcapsule$/i.test(name)){report.excluded.push(local);continue;}
       const reason=treeReason(local,kind,scope,selected,report);
       if(policy){
         const decision=policy.decide(local,kind,reason);

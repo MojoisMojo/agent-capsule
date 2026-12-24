@@ -124,7 +124,7 @@ export interface CodexSourceDependency {path:string;stamp:SourceStamp;prefixByte
 interface SourceSegment {path:string;physical:string;owner:string;scan:Scan}
 export interface CodexLineageSegment {physical:string;owner:string;file:string|null;bytes:number;end:number;hash:string}
 export interface CodexLineageDescriptor {version:1;leaf:string;checkpoint:number|null;segments:CodexLineageSegment[]}
-export function resolveCodexLineage(session:string,recover=false) {
+export function resolveCodexLineage(session:string,recover=false,includeArchived=true) {
   const turns=new CodexSaveBoundary();
   const selected=resolve(session),home=realpathSync(sourceHome(selected));
   const dependencies:CodexSourceDependency[]=[],segments:SourceSegment[]=[],seen=new Set<string>();
@@ -146,7 +146,8 @@ export function resolveCodexLineage(session:string,recover=false) {
           }
         }}finally{iterator.closeSync();}
       }
-      walk(join(home,'sessions'),0);walk(join(home,'archived_sessions'),0);
+      walk(join(home,'sessions'),0);
+      if(includeArchived)walk(join(home,'archived_sessions'),0);
     }
     return (inventory.get(id)??[]).sort();
   }

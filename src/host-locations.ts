@@ -16,8 +16,10 @@ export function isExecutable(path:string){
 }
 export function* executableLocations(name:string):IterableIterator<string> {
   for(const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)){
-    const file=join(dir,name);
-    if(isExecutable(file))yield file;
+    for(const ext of process.platform==='win32'?['.exe','.cmd','.bat','']:['']){
+      const file=join(dir,name+ext);
+      if(isExecutable(file))yield file;
+    }
   }
 }
 export function executable(name:string):string|undefined {

@@ -1,3 +1,4 @@
+import {readHistory} from '../src/history/read.ts';
 import {afterEach,expect,test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
@@ -75,6 +76,9 @@ test('DSH migration lists one current session and restores both turns from an of
     expect(result.status,result.stderr).toBe(0);
     return JSON.parse(result.stdout);
   };
+  const history=[...readHistory({HOME:join(f.root,'home')},f.project)];
+  expect(history).toHaveLength(1);
+  expect(history[0]).toMatchObject({harness:'dsh',gaps:[],messages:[{text:'before migration'},{text:'after migration'}]});
   const listed=json(f.cli('sessions'));
   expect(listed.sessions).toHaveLength(1);
   expect(listed.sessions[0]).toMatchObject({id,status:'ready',session:f.database});

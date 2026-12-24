@@ -25,6 +25,12 @@ Pi switches straight into the imported session with its tools pointed at that pr
 
 If any file in the archive collides with an existing local file, Capsule stops without overwriting anything.
 
+## Collect conversation history
+
+Run `/cap recall` for this machine and explicit SSH aliases, or `/cap recall --local` for this machine alone. The receipt shows where private plaintext JSONL was written and which sources had gaps. Only a short receipt goes to the next model turn.
+
+Use `/cap history` to browse, `/cap history "cache" --role user` to search locally and `/cap history --session <id>` to read a result. These commands work offline.
+
 ## Save, export, or share a workflow
 
 Before saving a large repo, run `/cap plan` to preview logical bytes and large files (`>= 64 MiB`) without writing store objects (add `--resources <dir>` for an external data folder). `/cap plan --estimate-cas` estimates new deduplicated object bytes—see [workspace policy](../../docs/WORKSPACE-POLICY.md).

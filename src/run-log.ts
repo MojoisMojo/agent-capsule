@@ -7,7 +7,7 @@ import {commandVerb} from './command-verbs.ts';
 import {diagnosticError,diagnosticText,type DiagnosticError} from './diagnostic-privacy.ts';
 import {isStage,progressChannel,type ProgressEvent,type Stage} from './progress.ts';
 
-const commands=new Set(('version help welcome setup update sessions recent images image save load move pack export import rm remote push pull serve inspect diff audit distill audit-share fork doctor plan rebuild store transport-stdio grab hub clone bundle sync eject migrate preflight-external share status pull-workspace').split(' '));
+const commands=new Set(('version help welcome setup update sessions recall history recent images image save load move pack export import rm remote push pull serve inspect diff audit distill audit-share fork doctor plan rebuild store transport-stdio grab hub clone bundle sync eject migrate preflight-external share status pull-workspace').split(' '));
 const surfaces=['cli','pi','dsh'] as const;
 type Surface=typeof surfaces[number];
 type Phase=Stage|'start'|'worker'|'finish';

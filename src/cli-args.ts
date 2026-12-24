@@ -2,6 +2,7 @@ import {parseArgs} from 'node:util';
 
 import {contentFlags} from './save-options.ts';
 import {commandVerb} from './command-verbs.ts';
+import {historyFlags,lookupStrings} from './history/options.ts';
 import {harnessId} from './harnesses/catalog.ts';
 
 export class CliUsageError extends Error {}
@@ -19,6 +20,8 @@ const flags:Record<string,string[]>={
   version:['version'],
   update:['latest','next','check','yes','expected'],
   setup:['skills','pi','antigravity','dsh-desktop','dsh-profile'],
+  recall:['local','host','output','on-conflict','index'],
+  history:historyFlags,
   sessions:['all','limit','harness','dir','grep','include-internal','pick'],
   images:['store'],
   image:['store','force'],
@@ -67,6 +70,9 @@ export function cliVerb(args:string[]){
 function cliOptions(){
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean',short:'h' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'}, all:{type:'boolean',short:'a'} };
   for(const key of ['report','log','latest','next','check','skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
+  options.local={type:'boolean'};
+  options.index={type:'boolean'};
+  for(const key of lookupStrings)options[key]={type:'string'};
   options.include={type:'string',multiple:true,short:'I'};
   options.exclude={type:'string',multiple:true,short:'X'};
   options['install-remote']={type:'boolean'};

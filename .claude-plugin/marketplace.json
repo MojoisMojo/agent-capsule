@@ -4,13 +4,13 @@
     "name": "Agent Capsule Contributors"
   },
   "metadata": {
-    "description": "Save, move, share, or attach living agent sessions across harnesses."
+    "description": "Search and package chat history, or move sessions across clients."
   },
   "plugins": [
     {
       "name": "agent-capsule",
       "source": "./integrations/claude",
-      "description": "Save, move, share, or attach living agent sessions across Claude Code, Codex, DeepSeek Harness, Pi, and Antigravity.",
+      "description": "Find earlier conversations, collect or package chat history, and save, move or share sessions across Claude Code, Codex, DeepSeek Harness, Pi and Antigravity.",
       "version": "1.2.1",
       "license": "MIT",
       "homepage": "https://github.com/agentcapsule/agent-capsule",

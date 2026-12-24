@@ -18,6 +18,8 @@ dsh plugin --profile tui add agent-capsule@VERSION   # for DSH TUI
 | Type in chat | What it does |
 | --- | --- |
 | `/cap sessions` | List recent sessions in this project (`-a` searches all projects). |
+| `/cap recall` | Collect private plaintext history from this machine and explicit SSH aliases. Add `--local` for this machine alone. The next model turn receives only a short receipt. |
+| `/cap history "cache"` | Search local history offline. Omit the phrase to browse or use `/cap history --session <id>` to read a result. |
 | `/cap move 1 --to dsh` | Pull in row #1 from the session list; open the new session in the left sidebar to continue. |
 | `/cap load "~/Desktop/reviewer.capsule" --attach .` | Attach a shared `.capsule` file to this project (stops safely on file conflicts). |
 | `/cap move --to codex` | Hand this conversation off to a new Codex session (or `--to pi` / `--to claude`) without moving files. |

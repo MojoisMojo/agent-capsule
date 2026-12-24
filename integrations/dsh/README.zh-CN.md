@@ -18,6 +18,8 @@ dsh plugin --profile tui add agent-capsule@VERSION   # TUI 端使用
 | 在聊天框输入 | 会做什么 |
 | --- | --- |
 | `/cap sessions` | 列出当前项目里最近的会话（加 `-a` 搜索本机所有项目）。 |
+| `/cap recall` | 将本机和 SSH 配置里明确列出的远端会话汇总为本机私有明文。只收本机加 `--local`。下一轮模型只收到简短回执。 |
+| `/cap history "缓存"` | 离线查找本机历史。省略关键词可浏览，拿到 ID 后用 `/cap history --session <id>` 阅读原文。 |
 | `/cap move 1 --to dsh` | 把列表里的第 1 条会话接过来，在左侧栏点开新出现的会话即可接着聊。 |
 | `/cap load "~/Desktop/reviewer.capsule" --attach .` | 把别人发来的 `.capsule` 挂进当前项目；遇上同名文件冲突会直接停下，不会覆盖本地文件。 |
 | `/cap move --to codex` | 保留原项目目录不动，把当前对话转成一条新的 Codex 会话继续（也支持 `--to pi` / `--to claude`）。 |

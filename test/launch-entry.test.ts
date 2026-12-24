@@ -37,12 +37,12 @@ test('the welcome card is read-only and recent numbers name the displayed sessio
   }finally{rmSync(temp,{recursive:true,force:true});}
 },20000);
 
-test('npm package badge follows the manifest and the Windows preinstall explains WSL2',()=>{
+test('npm package badge follows the manifest and Windows preinstall announces history support',()=>{
   const manifest=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
   expect(readFileSync(join(root,'docs/assets/readme/package.svg'),'utf8')).toContain('agent-capsule '+manifest.version+'</text>');
   const cmd=spawnSync(process.execPath,['-e',
     'Object.defineProperty(process,"platform",{value:"win32"});require(process.argv[1])',join(root,'scripts/check-platform.cjs')],{encoding:'utf8'});
-  expect(cmd.status).toBe(1);
+  expect(cmd.status).toBe(0);
   expect(cmd.stderr).toContain('WSL2');
-  expect(cmd.stderr).toContain('Windows 用户');
+  expect(cmd.stderr).toContain('cap recall');
 });

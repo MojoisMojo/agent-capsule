@@ -1,6 +1,6 @@
 ---
 name: cap
-description: List Antigravity sessions in this project, save or export the current or earlier conversations (single or multiple sessions), move a session to DSH/Codex/Pi/Claude, sync images across machines via SSH/remotes, attach a .capsule file's rules and skills, or update Agent Capsule. 支持“把这个项目接过去”“保存当前对话”“把会话存到桌面”“打包多个会话”“推到远程机器”“挂载胶囊”“更新 cap”。
+description: Use for past conversations across projects or clients, earlier decisions and changes over time (回顾以前聊过什么、上次怎么决定的、汇总或打包本机聊天记录). Collect, search or transfer chat history, list Antigravity sessions in this project, save or export the current or earlier conversations (single or multiple sessions), move a session to DSH/Codex/Pi/Claude, sync images across machines via SSH/remotes, attach a .capsule file's rules and skills, or update Agent Capsule. 支持“把这个项目接过去”“保存当前对话”“把会话存到桌面”“打包多个会话”“推到远程机器”“挂载胶囊”“更新 cap”。
 ---
 
 # Capsule
@@ -8,6 +8,8 @@ description: List Antigravity sessions in this project, save or export the curre
 Launcher: `~/.capsule/bin/cap`
 
 Run the matching `~/.capsule/bin/cap` command directly in the current project with `--json`.
+
+For past conversations, collecting or packaging chat history, .hcapsule files, and ChatGPT or Gemini exports, follow [the recall instructions](recall/README.md). Skip project save and restore for these requests. Include the optional web import tip after a complete or partial collection or export. For follow-up questions use existing local history, even when the user doesn't name Capsule.
 
 ## Rules
 

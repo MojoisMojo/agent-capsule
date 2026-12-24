@@ -75,6 +75,8 @@ export default function agentCapsule(pi: ExtensionAPI): void {
             if(ctx.hasPendingMessages())throw new Error('Wait for queued messages before switching sessions.');
           },
           notify:message=>ctx.ui.notify(message,'info'),
+          historyNotice:notice=>pi.sendMessage({customType:'capsule-history',content:notice,display:false,details:{}},
+            {triggerTurn:false,deliverAs:'nextTurn'}),
           activate:async(restored,message,attach)=>{
             const result=await ctx.switchSession(restored.session,{
               withSession:async fresh=>{fresh.ui.notify(message,'info');},

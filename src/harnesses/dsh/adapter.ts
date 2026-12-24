@@ -16,12 +16,12 @@ import type {HarnessAdapter} from '../types.ts';
 export const dshAdapter:HarnessAdapter<'dsh'>={
   id:'dsh', dialect:harnessDialects.dsh, visibleMessages:desktopMessages,
   captureFiles:'single-log',admission:'segment',
-  *files(home,includeSkipped){
+  *files(home,includeSkipped,context){
     const root=join(home,'sessions');
-    const indexed=sqliteSessions(root);
+    const indexed=sqliteSessions(root,context?.historyError);
     const migrated=new Set(indexed.map(row=>encodeId(row.record.id)));
     yield* indexed;
-    for(const file of bucketSessions(root,'dsh',includeSkipped)){
+    for(const file of bucketSessions(root,'dsh',includeSkipped,!!context?.historyError)){
       if(!migrated.has(basename(dirname(file))))yield file;
     }
   },

@@ -105,7 +105,7 @@ function human(row:Pick<DiscoveredSession,'firstMessage'|'lastMessage'>,value:un
 
 // Claude writes the continuation with its own copy of the conversation.
 // Suppress the predecessor only when a sibling actually carries that history.
-function verifyContinuation(session:string,source:ClaudeTranscript){
+export function verifyContinuation(session:string,source:ClaudeTranscript){
   const seen=new Set([source.sessionId]);
   let next=source.continuedIn;
   function* history(file:string){

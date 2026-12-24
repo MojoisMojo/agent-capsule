@@ -1,6 +1,7 @@
 // Plain data is the boundary between a desktop host and its filesystem worker.
 import {randomUUID} from 'node:crypto';
 import {homedir} from 'node:os';
+import {fileURLToPath} from 'node:url';
 import {join,resolve} from 'node:path';
 import {existsSync,readdirSync} from 'node:fs';
 import {fork, load, save, saveCollection, type LoadOptions, type SaveOptions} from './image.ts';
@@ -9,6 +10,10 @@ import {Store,sync} from './store.ts';
 import {assertDistributionRef} from './distribution.ts';
 import {createBundle,unbundle} from './bundle.ts';
 import {transferImage} from './image-transfer.ts';
+import {collectHistory,historyText,type Receipt} from './history/collect.ts';
+import {searchHistory,searchText} from './history/search.ts';
+import {sshSources} from './history/ssh.ts';
+import {transferHistory,transferText} from './history/transfer.ts';
 import {grab} from './chat-pull.ts';
 import {isMainSession, querySessions, sessionsText, sessionTitle} from './cli-sessions.ts';
 import {listRemotes, updateRemote} from './remotes.ts';
@@ -62,9 +67,27 @@ async function archive(store:Store,image:string,options:Archive){
   return createBundle(store,image,output,base,{force:options.force});
 }
 
+function historyNotice(receipt:Receipt){
+  const {directory,machine,status,complete,partial}=receipt;
+  const issues=receipt.sources.filter(s=>s.status!=='complete').length;
+  const cli=fileURLToPath(new URL('../lib/cli.js',import.meta.url));
+  const lookup={cli,args:['history','--json'],help:['history','--help'],read:['history','--session','<id>','--json']};
+  return JSON.stringify({directory,machine,status,complete,partial,
+    sourcesWithGaps:issues,lookup});
+}
+
 export function operations(bridge:{verify():void; activate:Activate;registerDsh:NonNullable<HostGrabOptions['registerDsh']>}) {
   return {
     recent,
+    historyFile:async(args:string[],values:Record<string,unknown>,cwd:string)=>{
+      const receipt=await transferHistory(args,values,cwd);
+      return {text:transferText(receipt,'/cap'),notice:receipt.action==='export' && receipt.history?historyNotice(receipt.history):undefined};
+    },
+    history:(args:string[],values:Record<string,unknown>)=>searchText(searchHistory(args,values),'/cap'),
+    recall:async(cwd:string,local:boolean,host?:string)=>{
+      const receipt=await collectHistory(local?[]:sshSources(host),undefined,undefined,cwd);
+      return {text:historyText(receipt,'/cap'),notice:historyNotice(receipt)};
+    },
     sessions:async(options:Parameters<typeof querySessions>[0])=>{
       const {shown,candidates,total,truncated,scanLimited}=await querySessions(options);
       const text=sessionsText(shown,{all:options.targets.length!==1,candidates,total,truncated,scanLimited});

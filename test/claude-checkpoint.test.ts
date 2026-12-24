@@ -10,6 +10,7 @@ import {claudeProjectDirectory,rewriteClaudeArchive} from '../src/claude-transcr
 import {Store,canonical} from '../src/store.ts';
 import {load,save} from '../src/image.ts';
 import {discoverSessions} from '../src/session-discovery.ts';
+import {readHistory} from '../src/history/read.ts';
 import {rowsFromFile} from '../src/session-io.ts';
 import type {Json,RecordValue} from '../src/types.ts';
 
@@ -413,13 +414,16 @@ test('Claude follows verified continuation copies, preserves independent forks a
     const write=(id:string,items:RecordValue[])=>writeFileSync(join(bucket,id+'.jsonl'),
       items.map(row=>JSON.stringify({...row,sessionId:id})+'\n').join(''));
     const list=()=>discoverSessions(workspace,{harness:'claude',env:{CLAUDE_CONFIG_DIR:cfg},includeSkipped:true});
+    const recall=()=>[...readHistory({HOME:root,CLAUDE_CONFIG_DIR:cfg},workspace)];
     const link=(id:string)=>({type:'continued-in',continuedInSessionId:id,timestamp:rows[1].timestamp});
     write(uid,[...rows,link(next)]);
     expect((await list())[0].skipped).toContain('missing Claude continuation');
+    expect(recall()).toMatchObject([{gaps:['incomplete-log']}]);
     write(next,checkpoint(workspace));
     expect((await list()).find(s=>s.id===uid)?.skipped).toContain('different history');
     write(next,rows);write(fork,rows);
     expect((await list()).map(s=>s.id).sort()).toEqual([next,fork].sort());
+    expect(recall()).toMatchObject([{gaps:[]},{gaps:[]}]);
     write(next,[...rows,link(uid)]);
     expect((await list()).filter(s=>s.skipped?.includes('cyclic')).length).toBe(2);
     write(uid,[...rows,link(next),rows[1]]);

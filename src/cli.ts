@@ -22,6 +22,12 @@ import { defaultSaveRef, unusedRef, storeDirectory, storePath as resolveStorePat
 import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
+import {collectHistory,historyText} from './history/collect.ts';
+import {searchHistory,searchText} from './history/search.ts';
+import {sshSources} from './history/ssh.ts';
+import {transferHistory,transferText} from './history/transfer.ts';
+import {windowsHelp} from './history/windows.ts';
+import {validHost} from './history/hosts.ts';
 import {querySessions,sessionsText,selectedSessionsText} from './cli-sessions.ts';
 import {listStoredImages,imagesText} from './cli-images.ts';
 import {rememberCliRecent} from './cli-recent.ts';
@@ -88,7 +94,16 @@ try {
     out.columns?format(value,out):JSON.stringify(value,null,2);
   const [verb, argument] = positionals;
   const command = activeCommand = commandVerb(verb);
-  if(command!=='update' && command!=='setup')startUpdateNotifier({version});
+  if(process.platform==='win32'){
+    if(!command && !values.version || values.help && !['recall','history'].includes(command)){
+      await printOutput(windowsHelp);
+      process.exit(0);
+    }
+    if(command && !['version','recall','history','setup'].includes(command) ||
+       command==='setup' && (values.pi||values['dsh-desktop']||values['dsh-profile']))
+      throw new CliUsageError(windowsHelp);
+  }
+  if(!['update','setup','history','recall'].includes(command))startUpdateNotifier({version});
   if (values.help && !verb)validateFlags(command,argument,tokens.filter(t=>t.kind!=='option'||!['help','all'].includes(t.name)));
   if (values.help) {
     await printOutput((verb === undefined ? renderMainHelp({...out,all:!!values.all}) : commandHelp(command,!!values.all,out.columns,out.color)).trimEnd());
@@ -123,6 +138,24 @@ try {
     if (value !== undefined && !isHarness(value)) throw new CliUsageError(`Invalid --${name}`);
     return value;
   };
+  if(command==='history'){
+    const result=searchHistory(positionals.slice(1),values);
+    await printOutput(values.json?JSON.stringify(result):searchText(result));
+    process.exit(0);
+  }
+  if(command==='recall'){
+    if(argument!==undefined || values.index || values.output!==undefined || values['on-conflict']!==undefined){
+      const result=await transferHistory(positionals.slice(1),values,process.cwd());
+      await printOutput(values.json?JSON.stringify(result):transferText(result));
+      process.exit(0);
+    }
+    const host=optional('host');
+    if(argument!==undefined || host!==undefined && (values.local||!validHost(host)))
+      throw new CliUsageError('Usage: cap recall [--local | --host <alias>] [--json]');
+    const receipt=await collectHistory(values.local?[]:sshSources(host));
+    await printOutput(values.json?JSON.stringify(receipt):historyText(receipt));
+    process.exit(receipt.status==='failed'?1:0);
+  }
   if(values.host!==undefined && command!=='serve' && command!=='move')
     throw new CliUsageError('--host requires move or serve');
   if(values.image!==undefined){
@@ -196,7 +229,7 @@ try {
     const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,
       dshProfile:values['dsh-desktop']?'desktop':requestedDshProfile});
     await printOutput(values.json?JSON.stringify(setup):setupText(setup,out));
-    if(interactive && integrationsCurrent(setup)){
+    if(process.platform!=='win32' && interactive && integrationsCurrent(setup)){
       const result=await checkUpdate({automatic:true});
       if(result.updateAvailable){
         await printOutput(setupUpdateNotice);

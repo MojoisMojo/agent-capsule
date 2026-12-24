@@ -23,6 +23,7 @@ interface Index {
   root:string;
   signature:string;
   rows:Map<string, Summary | Error>;
+  history:Map<string,{count?:number;parent?:string;subagent?:boolean}>;
 }
 
 function signature(paths:string[]):string{
@@ -106,11 +107,12 @@ export function openAntigravityTrajectory(root:string,id:string){
 }
 
 let last:Index|undefined;
-export function readSummary(root:string,id:string):Summary{
+function summaryIndex(root:string):Index{
   root=realpathSync(root);
   const dbPath=join(root,'conversation_summaries.db'),files=[dbPath,dbPath+'-wal'];
   const before=signature(files);
   if(!last || last.root!==root || before!==last.signature){
+    const history:Index['history']=new Map();
     const rows=withSnapshot(dbPath,db=>{
       if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_summaries'").get())
         throw new Error('Missing Antigravity conversation index table');
@@ -128,6 +130,10 @@ export function readSummary(root:string,id:string):Summary{
         try{
           if(!Number.isSafeInteger(record.step_count)||Number(record.step_count)<0)
             throw new Error('Invalid Antigravity index step count');
+          // A chat can legitimately have no workspace. Capture still
+          // requires a verified workspace. History only needs the count.
+          if(record.uris==='' || record.uris==='[]' || record.uris===null)
+            history.set(id,{count:Number(record.step_count),subagent:!!record.parent_conversation_id || Number(record.nesting_depth)>0});
           const title=typeof record.title==='string'?record.title.replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu,' ').trim():'';
           rows.set(id,{workspace:workspaceUri(record.uris),count:Number(record.step_count),
             ...(title?{title}:{}),
@@ -135,12 +141,34 @@ export function readSummary(root:string,id:string):Summary{
             parent_conversation_id:record.parent_conversation_id,nesting_depth:record.nesting_depth});
         }catch(error){rows.set(id,error as Error);}
       }
+      if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_parents'").get()){
+        try{
+          for(const row of db.prepare('SELECT conversation_id,parent_id FROM conversation_parents').iterate()){
+            const id=row.conversation_id,parent=row.parent_id;
+            if(typeof id==='string' && typeof parent==='string' && conversationIdPattern.test(id) &&
+                id!==parent && !rows.has(id) && rows.has(parent))history.set(id,{parent});
+          }
+        }catch{/* An unknown optional link schema must never prevent ordinary capture. */}
+      }
       return rows;
     });
     if(signature(files)!==before)throw new Error('Antigravity index changed during capture, retry after flush');
-    last={root,signature:before,rows};
+    last={root,signature:before,rows,history};
   }
-  const row=last.rows.get(id);
+  return last;
+}
+
+export function readHistorySummary(root:string,id:string):{workspace?:string;count?:number;parent?:string;subagent?:boolean}{
+  const index=summaryIndex(root);
+  const linked=index.history.get(id);
+  if(linked)return linked;
+  const row=index.rows.get(id);
+  if(!row || row instanceof Error)throw new Error('Missing Antigravity history metadata');
+  return {workspace:row.workspace,count:row.count,subagent:!!row.parent_conversation_id || Number(row.nesting_depth)>0};
+}
+
+export function readSummary(root:string,id:string):Summary{
+  const row=summaryIndex(root).rows.get(id);
   if(row instanceof Error)throw row;
   if(!row)throw new Error('Antigravity transcript has no corresponding workspace index row');
   return row;

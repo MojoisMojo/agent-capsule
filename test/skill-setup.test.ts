@@ -32,7 +32,7 @@ test('default setup skips missing clients and Capsule-only files do not establis
     for(const dir of [codex,claude])expect(existsSync(dir)).toBe(false);
     expect(readdirSync(f.env.CAPSULE_HOME)).toEqual(['logs']);
     const explicit=f.call('setup','--skills');
-    expect(explicit.installed).toHaveLength(5);
+    expect(explicit.installed).toHaveLength(8);
     const report=f.call('doctor');
     expect(report.integrations).toMatchObject({codexSkill:true,claudeSkill:true});
     for(const name of ['codex','claude']){
@@ -173,7 +173,7 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
     const result=f.setup();
     expect(result.status,result.stderr).toBe(0);
     const report=JSON.parse(result.stdout);
-    expect(report.installed.length).toBe(5);
+    expect(report.installed.length).toBe(8);
     const read=(dir:string,file:string)=>readFileSync(join(dir,file),'utf8');
     const codex=read(f.env.CODEX_HOME,'skills/capsule/SKILL.md');
     const alias=read(f.env.CODEX_HOME,'skills/cap/SKILL.md');
@@ -200,6 +200,21 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
     }
     expect(claude).toContain(call+' save -t my-work --harness claude');
     expect(codex).toContain(call+' update --yes --expected VERSION && '+call+' doctor --json');
+    for(const file of report.installed.filter((file:string)=>file.endsWith('.md')&&!file.endsWith('README.md'))){
+      const target=readFileSync(file,'utf8').match(/\]\(([^)]+recall\/README\.md|recall\/README\.md)\)/)?.[1];
+      expect(target).toBeTruthy();
+      const guide=readFileSync(resolve(file,'..',target!),'utf8');
+      expect(guide).toContain(call+' recall --json');
+      expect(guide).toContain(call+' recall export --index --json');
+      expect(guide).toContain('conversations.json');
+      expect(guide).toContain('MyActivity.json');
+      expect(guide).toContain('https://takeout.google.com/');
+      expect(guide).toContain('--source local');
+      expect(guide).toContain('searchable: true');
+      expect(guide).toContain(call+' history --json');
+      expect(guide).toContain(call+' history --session <id> --json');
+      expect(readFileSync(file,'utf8')).not.toContain(call+' recall --json');
+    }
     expect(codex).toContain('Launcher: `'+call+'`');
     const help=spawnSync('/bin/sh',['-c',call+' --help'],{env:{...f.env,PATH:'/no-command-search'},encoding:'utf8'});
     expect(help.status,help.stderr).toBe(0);expect(help.stdout).toContain('save [1|id]');
@@ -234,7 +249,7 @@ test('two hosts setting up the same home concurrently publish one complete set',
       expect(code,stderr).toBe(0);return JSON.parse(stdout);
     };
     const results=await Promise.all([run(),run()]);
-    expect(results.map(r=>r.installed.length).sort()).toEqual([0,5]);
+    expect(results.map(r=>r.installed.length).sort()).toEqual([0,8]);
     expect(results[0].command).toBe(results[1].command);
   }finally{f.close();}
 });
@@ -365,7 +380,7 @@ test('selecting multiple Skill hosts preflights all files before publishing the 
     expect(installs.hosts.antigravity).toEqual(installs.antigravity);
     const again=JSON.parse(run().stdout);
     expect(again.installed).toEqual([]);
-    expect(again.existing).toHaveLength(6);
+    expect(again.existing).toHaveLength(10);
   }finally{f.close();}
 });
 

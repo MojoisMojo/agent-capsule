@@ -241,6 +241,9 @@ async function activate(ctx: Context, recovery: Recovery, signal: AbortSignal, r
   return `Open session ${sessionId} from DSH Sessions to continue.\nWorkspace ${recovery.workspace}\nRecovery ${recovery.session}${recovery.platform.notice ? '\n'+recovery.platform.notice : ''}`;
 }
 
+// Keep only the receipt for this live agent. A pending inbox message would
+// start a separate task or obstruct subsequent saves.
+const historyReceipts=new WeakMap<Agent,string>();
 export async function execute(ctx: Context, invocation: CommandInvocation,selections=new ChatSelections(),registerDsh?:RegisterDsh): Promise<CommandResult> {
   const {agent,rawInput,signal}=invocation;
   try {
@@ -248,6 +251,7 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
       signal.throwIfAborted();
       return chatCommand(rawInput,{
         harness:'dsh',cwd:workspace(agent),id:String(agent.id),session:'dsh:'+agent.id,selections,help:HELP,registerDsh,
+        historyNotice:notice=>historyReceipts.set(agent,notice),
         activeTools:async()=>{
           // DSH 0.3 exposes the registry directly instead of resolving a tool set.
           if(!ctx.tools.resolve && 'getAll' in ctx.tools && typeof ctx.tools.getAll==='function')
@@ -274,6 +278,10 @@ export async function execute(ctx: Context, invocation: CommandInvocation,select
 
 export function apply(ctx: Context): void {
   ctx.effect(retainHostIO);
+  ctx.systemPrompt.context?.({
+    name:'capsule:history',order:900,interpolate:false,
+    text:context=>context.agent?historyReceipts.get(context.agent)??'':'',
+  });
   const registrar=installDesktopImports(ctx);
   const selections=new ChatSelections();
   for (const cmd of ['capsule', 'cap']) {
