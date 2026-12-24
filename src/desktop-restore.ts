@@ -50,7 +50,12 @@ export interface DshDirectRequest {
 }
 export type RegisterDsh = (request:DshDirectRequest)=>Promise<DshReceipt>;
 
-type DesktopOptions=LoadOptions & {registerDsh?:RegisterDsh;dshProfile?:DshProfile;waitForDshReceipt?:boolean;liveHandoff?:boolean};
+export interface DesktopOptions extends LoadOptions {
+  registerDsh?:RegisterDsh;
+  dshProfile?:DshProfile;
+  waitForDshReceipt?:boolean;
+  liveHandoff?:boolean;
+}
 
 export async function desktopRestore(store:Store,selector:string,harness:Harness|undefined,project:string,
   into:string|undefined,here:boolean,options:DesktopOptions={}) {
@@ -181,7 +186,7 @@ export interface CollectionSettings {
   into?:string;
   here:boolean;
   isolated:boolean;
-  loadOptions:LoadOptions & {dshProfile?:DshProfile;registerDsh?:RegisterDsh};
+  loadOptions:DesktopOptions;
 }
 
 // Resolve and admit the entire graph before publishing any native session.

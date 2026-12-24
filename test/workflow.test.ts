@@ -7,6 +7,7 @@ import {convertSessionRows} from '../src/convert-stream.ts';
 import {legacyTemplate} from '../scripts/legacy-template.ts';
 import {load,saveCaptureRecords} from '../src/image.ts';
 import {Store} from '../src/store.ts';
+import {operations} from '../src/native-operations.ts';
 import {rowsFromFile} from '../src/session-io.ts';
 import type {Json,RecordValue} from '../src/types.ts';
 
@@ -307,6 +308,34 @@ test('stdout examples, non-shell collisions and background handles do not create
   expect(shell('codex','exec_command','Chunk ID: 11c1f0\nWall time: 1.0 seconds\nProcess running with session ID 17\nOutput:\nx',false).processStatus).toEqual({state:'running',source:'codex-frame'});
   expect(shell('codex','exec_command','Chunk ID: 11c1f0\nWall time: bogus\nProcess exited with code 2\nOutput:\nx',true).exitCode).toBeUndefined();
   expect(shell('pi','read','Command exited with code 93',true).processStatus).toBeUndefined();
+});
+
+test('chat commits the attached workspace only if Pi accepts the session switch',async()=>{
+  for(const outcome of ['cancel','error','accept']){
+    const f=fixture(),{image}=f.template(),into=join(f.root,'sidecar');
+    const file=join(f.student,'AGENTS.md');
+    put(file,'Original conventions');
+    let activations=0;
+    const chat=operations({
+      verify(){},
+      async registerDsh(){throw new Error('Unexpected DSH registration');},
+      async activate(recovery){
+        activations++;
+        expect(recovery.image).toBe(image);
+        expect(readFileSync(file,'utf8')).toBe('Review the evidence.');
+        if(outcome==='error')throw new Error('Switch failed');
+        return outcome==='accept';
+      },
+    });
+    const result=chat.open(f.store.root,'teach',f.student,'pi',{attach:f.student,onConflict:'backup'},
+      {into,here:false,isolated:true,activate:true,direct:false});
+    if(outcome==='error')await expect(result).rejects.toThrow('Switch failed');
+    else await result;
+    expect(activations).toBe(1);
+    expect(readFileSync(file,'utf8')).toBe(outcome==='accept'?'Review the evidence.':'Original conventions');
+    expect(existsSync(into)).toBe(outcome==='accept');
+    expect(existsSync(join(f.student,'.agent-go-attach.lock'))).toBe(false);
+  }
 });
 
 test('cancelling activation preserves concurrent edits and retains the original backup',()=>{

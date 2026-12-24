@@ -4,7 +4,7 @@ import {homedir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {join,resolve} from 'node:path';
 import {existsSync,readdirSync} from 'node:fs';
-import {fork, load, save, saveCollection, type LoadOptions, type SaveOptions} from './image.ts';
+import {fork, save, saveCollection, type LoadOptions, type SaveOptions} from './image.ts';
 import {assertSessionUnchanged, discoverSessions, recentSessions, resolveWorkspace, type DiscoveredSession} from './session-discovery.ts';
 import {Store,sync} from './store.ts';
 import {assertDistributionRef} from './distribution.ts';
@@ -21,17 +21,18 @@ import {listRemotes, updateRemote} from './remotes.ts';
 import {worktreeRoots} from './worktree-roots.ts';
 import {imagesText,listStoredImages} from './cli-images.ts';
 import {chatCapture,chatHandoff,type ChatSource,type ChatMove,type CaptureSettings} from './chat-handoff.ts';
-import {hasStoredRef,loadSource} from './load-source.ts';
+import {hasStoredRef} from './load-source.ts';
+import {prepareLoad,type Activate} from './operations/load.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {deriveWithReview,saveWithReview} from './share-review.ts';
 import {defaultSaveRef,restoreDestination} from './cli-paths.ts';
 export type {CaptureDescriptor} from './chat-handoff.ts';
+export type {Activate} from './operations/load.ts';
 import {checkUpdate,setupUpdateNotice,updateText} from './update-notifier.ts';
 import {integrationsCurrent,setupCapsule,setupText} from './host-setup.ts';
 import {companionSetupHint} from './onboarding-hint.ts';
 import {planWorkspace} from './plan.ts';
 import {nativeSSHTransfer} from './ssh.ts';
-import {desktopRestore,restoreCollection} from './desktop-restore.ts';
 import {runWorkflowCommand} from '../integrations/workflow.ts';
 import type {Harness} from './types.ts';
 
@@ -58,7 +59,6 @@ function checkedRow(selected:DiscoveredSession|undefined) {
 }
 
 export type HostGrabOptions=NonNullable<Parameters<typeof grab>[4]>;
-export type Activate= (recovery:ReturnType<typeof load>)=>Promise<boolean>;
 function checkedSource(source:ChatSource):ChatSource {
   return 'descriptor' in source?source:{...source,selected:checkedRow(source.selected)};
 }
@@ -217,29 +217,20 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     open:(root:string,selector:string,cwd:string,target:Harness,options:LoadOptions,
       job:{into?:string;here:boolean;isolated:boolean;activate:boolean;direct:boolean;ref?:string})=>withStoreActivity(root,async()=>{
       const store=new Store(root);
-      const received=await loadSource(store,selector,{cwd,destination:job.into,ref:job.ref});
-      const image=received?.image??store.resolve(selector);
-      const collection=store.collection(image);
+      const prepared=await prepareLoad(store,selector,{cwd,destination:job.into,ref:job.ref});
       const loadOptions={...options,...(job.direct?{registerDsh:bridge.registerDsh}:{})};
-      if(collection){
+      if(prepared.kind==='collection'){
         // A single Pi attach stages a switch with rollback. A batch registers
         // all members in the requested host and leaves the current chat open.
         const isolated=job.isolated && !(job.activate && options.attach);
-        return restoreCollection(store,image,collection.members.map(member=>({member,target})),
-          {project:cwd,into:job.into,here:job.here,isolated,loadOptions});
+        const receipt=await prepared.restore(target,{project:cwd,into:job.into,here:job.here,isolated,loadOptions});
+        return receipt.restored;
       }
-      if(!job.isolated)return desktopRestore(store,image,target,cwd,job.into,job.here,loadOptions);
-      const destination=job.into??restoreDestination(image);
-      const activate=job.activate;
-      let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
-      const recovery=load(store,image,destination,target,{...options,
-        freshSession:activate&&target==='dsh',
-        ...(activate&&options.attach?{onAttachRollback:(rollback:()=>void,accept:()=>void)=>{undo=rollback;commit=accept;}}:{})});
-      if(activate){
-        try{if(await bridge.activate(recovery))commit?.();else undo?.();}
-        catch(error){undo?.();throw error;}
-      }
-      return recovery;
+      return prepared.restore(target,job.isolated
+        ?{isolated:true,destination:job.into??restoreDestination(prepared.root),
+          loadOptions:{...options,freshSession:job.activate&&target==='dsh'},
+          activate:job.activate?recovery=>bridge.activate(recovery):undefined}
+        :{isolated:false,project:cwd,into:job.into,here:job.here,loadOptions});
     }),
   };
 }

@@ -10,13 +10,13 @@ import {roamOptions} from './harnesses/pi-roam/adapter.ts';
 import {portableWorkspace} from './save-chat.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {validProjectId} from './harnesses/t3code/claim.ts';
-import {desktopRestore} from './desktop-restore.ts';
 import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
 import { join, resolve } from 'node:path';
 import {homedir} from 'node:os';
 import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive,selectRecallHosts} from './cli-selection.ts';
 import {hasStoredRef} from './load-source.ts';
 import {prepareLoad} from './operations/load.ts';
+import type {DesktopOptions} from './desktop-restore.ts';
 import {commandVerb,capturesCaller,saveUsage} from './command-verbs.ts';
 import {isCancelled,confirmCapture,confirmShare,type Preview} from './cli-confirm.ts';
 import {CliProgress} from './cli-progress.ts';
@@ -335,7 +335,7 @@ try {
   const conflict=optional('on-conflict') as ConflictAction|undefined;
   if(conflict&&!['fail','backup','skip-workspace'].includes(conflict))throw new CliUsageError('Invalid attach conflict action');
   if((conflict||values.attach)&&(!['load','clone'].includes(command)||!values.attach))throw new CliUsageError('Overlay options require load or clone --attach');
-  const loadOptions:Parameters<typeof desktopRestore>[6] = {t3ImportProject,t3Provider:provider,attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
+  const loadOptions:DesktopOptions = {t3ImportProject,t3Provider:provider,attach:optional('attach'),onConflict:conflict,rewriteBuiltins:!values['no-tool-rewrite'],
     ...(requestedDshProfile?{dshProfile:requestedDshProfile}:{}),
     ...(optional('target-tools')?{availableTargetTools:optional('target-tools')!.split(',').map(name=>name.trim())}:{})};
   if(command==='rebuild') {
@@ -725,13 +725,6 @@ try {
       const memberSelector=selector;
       if (values.to && values.target && values.to !== values.target) throw new CliUsageError('Conflicting --to and --target harness names');
       const requestedTarget = harness('to') ?? harness('target');
-      const openImage=async(id:string,destination:string)=>{
-        if(workspaceHandoff)return attachAntigravityWorkspace(store,id,required('attach'),destination,conflict);
-        const selectedTarget=requestedTarget??await prompt(()=>chooseReceiver(store.image(store.resolve(id)).harness,!!interactive,err.rich));
-        const restored=values['isolated-state']?load(store,id,destination,selectedTarget,loadOptions):
-          await desktopRestore(store,id,selectedTarget,project(),optional('into'),here,loadOptions);
-        return {...restored,resume:resumeCommand(restored,restored.image,store.root)};
-      };
       const input = argument ?? workspaceReference(project());
       const into=optional('into')??(values.attach?defaultAttachDestination(required('attach')):undefined);
       // Git archives can target a clean clone. Validate it against the
@@ -761,7 +754,17 @@ try {
       }
       if(values.pick)throw new CliUsageError('Member selection requires a collection');
       const {root,received}=prepared;
-      const opened=await openImage(root,into??restoreDestination(received?.ref??received?.image??input));
+      const destination=into??restoreDestination(received?.ref??received?.image??input);
+      let opened;
+      if(workspaceHandoff){
+        opened=attachAntigravityWorkspace(store,root,required('attach'),destination,conflict);
+      }else{
+        const target=requestedTarget??await prompt(()=>chooseReceiver(store.image(root).harness,!!interactive,err.rich));
+        const restored=await prepared.restore(target,values['isolated-state']
+          ?{isolated:true,destination,loadOptions}
+          :{isolated:false,project:project(),into:optional('into'),here,loadOptions});
+        opened={...restored,resume:resumeCommand(restored,restored.image,store.root)};
+      }
       result=received?{...received,...opened,restored:opened}:opened;
       break;
     }
