@@ -718,7 +718,7 @@ test('interactive cross-project picks suggest separate save commands',()=>{
   }
 },12000);
 
-test('interactive multi-select stores one collection and loads only the checked member',()=>{
+test('interactive load keeps the displayed collection when its name changes during selection',()=>{
   const f=fixture();
   const second=readFileSync(f.file,'utf8').replace(/1edcb87b-[0-9a-f-]+/g,'accedaaa-63a7-418e-9262-a4b9ef1cecc9')
     .replaceAll('Review the evidence','Review the draft');
@@ -731,7 +731,13 @@ test('interactive multi-select stores one collection and loads only the checked 
   expect(collection.members).toHaveLength(2);
   expect(f.tty(['inspect','set']).text).toContain('2 sessions');
   expect(f.tty(['images']).text).toContain('2 sessions');
-  const load=f.tty(['load','set','pi','-i','-d',join(f.root,'copy')],[['Select sessions to restore','\x1b[B \r']]);
+  // Repoint the name to a single image while the picker is waiting. Selecting
+  // the second member must still use the collection the user saw.
+  const replacement=collection.members[0].image;
+  const load=f.tty(['load','set','pi','-i','-d',join(f.root,'copy')],[
+    ['Select sessions to restore','\x1b[B \r',join(f.store.root,'refs','set'),replacement],
+  ]);
+  expect(f.store.resolve('set')).toBe(replacement);
   expect(load.status,load.text).toBe(0);
   expect(load.text).toContain('1/1');
   expect(load.text).toContain(collection.members[1].title);

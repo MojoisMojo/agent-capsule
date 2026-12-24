@@ -2,6 +2,7 @@ import {expect, test} from 'bun:test';
 import {commandHelp} from '../src/cli-help.ts';
 import {codexId} from '../src/codex-rollout.ts';
 import {Store} from '../src/store.ts';
+import {restoreCollection} from '../src/desktop-restore.ts';
 import {treePaths} from '../src/inspect.ts';
 import {auditShare} from '../src/share-audit.ts';
 import {spawn, spawnSync} from 'node:child_process';
@@ -932,7 +933,11 @@ test('a collection shares one v1 workspace across three harnesses, archives, GC 
       expect(existsSync(r.session)).toBe(true);
     }
     expect(readFileSync(join(dest,'AGENTS.md'),'utf8')).toContain('evidence');
-    const subset=receive('load',archive,'claude','--pick=3,1','--isolated-state','-d',join(f.work,'isolated'));
+    // Publishing a new name with an absence check would fail on a second import.
+    const subset=receive('load',archive,'claude','--pick=3,1','--ref','incoming','--expected','absent',
+      '--isolated-state','-d',join(f.work,'isolated'));
+    expect(target.resolve('incoming')).toBe(saved.image);
+    expect(subset).toMatchObject({image:saved.image,sessionCount:2,transferredObjects:saved.bundle.transferredObjects});
     expect(subset.restored.map((r:{image:string})=>r.image)).toEqual([collection.members[2].image,collection.members[0].image]);
     expect(subset.restored[0].workspace).toBe(subset.restored[1].workspace);
     expect(subset.restored.every((r:{session:string})=>existsSync(r.session))).toBe(true);
@@ -947,6 +952,28 @@ test('a collection shares one v1 workspace across three harnesses, archives, GC 
     expect(invoke(f.env,f.project,'store','gc','--store',fresh).status).toBe(1);
   }finally{rmSync(f.work,{recursive:true,force:true});}
 },30000);
+
+test('collection restore checks every selection and receiver before writing the first member',async()=>{
+  const f=fixture();
+  try{
+    for(const n of [1,2])writeSession(f.state,'rollout-'+n+'.jsonl',codexRows({
+      id:String(n).repeat(8)+'-aaaa-4aaa-8aaa-aaaaaaaaaaaa',cwd:f.project,user:'Review item '+n,
+    }),n*1000);
+    const store=new Store(join(f.env.CAPSULE_HOME,'store'));
+    output(f.env,f.project,'sessions','--json');
+    const {image}=output(f.env,f.project,'save','1,2','-t','pair','--json');
+    const [a,b]=store.collection(image)!.members;
+    const into=join(f.work,'isolated');
+    const settings={project:f.project,into,isolated:true,here:false,loadOptions:{}};
+    const first={member:a,target:'pi' as const};
+    const restore=(targets:Parameters<typeof restoreCollection>[2])=>restoreCollection(store,image,targets,settings);
+    await expect(restore([])).rejects.toThrow('Choose at least one collection member');
+    await expect(restore([first,first])).rejects.toThrow('Invalid collection member');
+    await expect(restore([first,{member:{...b,image},target:'pi'}])).rejects.toThrow('Invalid collection member');
+    await expect(restore([first,{member:b,target:'antigravity'}])).rejects.toThrow('CAPSULE_RECEIVER_UNVERIFIED');
+    expect(existsSync(into)).toBe(false);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});
 
 test('collection used mode unions tool paths and share audit visits later session content',()=>{
   const f=fixture();
