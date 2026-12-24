@@ -39,6 +39,7 @@
   "files": [
     "lib",
     "examples/quickstart",
+    "integrations/browser",
     "skills/codex/SKILL.md",
     "skills/codex/recall/README.md",
     "skills/claude/SKILL.md",
@@ -130,6 +131,7 @@
     "acorn": "8.17.0",
     "fast-string-width": "3.0.2",
     "fzstd": "0.1.1",
+    "htmlparser2": "12.0.0",
     "libsql": "0.5.29",
     "semver": "7.8.6",
     "smol-toml": "1.9.0",

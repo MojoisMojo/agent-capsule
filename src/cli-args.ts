@@ -48,7 +48,11 @@ const flags:Record<string,string[]>={
 };
 
 export function validateFlags(command:string,argument:string|undefined,tokens:ReturnType<typeof parseCliArgs>['tokens']){
-  const allowed=!command?['version']:Object.hasOwn(flags,command)?flags[command]:undefined;
+  let allowed=!command?['version']:Object.hasOwn(flags,command)?flags[command]:undefined;
+  // Browser modes are exclusive, including when new setup or collection flags are added.
+  const has=(name:string)=>tokens.some(token=>token.kind==='option'&&token.name===name);
+  if(command==='setup'&&has('browser'))allowed=['browser'];
+  if(command==='recall'&&has('web'))allowed=['web','on-conflict'];
   if(!allowed && !['transport-stdio','grab','hub','clone','sync','migrate','preflight-external'].includes(command))
     throw new CliUsageError('Unknown command '+command);
   const maintenance=argument==='gc'?['dry-run','prune-incoming']:argument==='unlock'?['force-unknown']:[];
@@ -88,6 +92,8 @@ function cliOptions(){
   options.input = {type:'string',short:'i'};
   options.limit = {type:'string',short:'n'};
   options['include-internal'] = {type:'boolean'};
+  options.browser={type:'boolean'};
+  options.web={type:'boolean'};
   // sessions may inspect several directories; every other command accepts one.
   options.dir = {type:'string',multiple:true};
   for (const key of ['out','image','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile']) {

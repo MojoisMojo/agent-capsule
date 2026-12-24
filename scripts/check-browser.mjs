@@ -1,0 +1,234 @@
+import {cpSync,writeFileSync,mkdtempSync,readFileSync,rmSync,existsSync} from 'node:fs';
+import {spawn,spawnSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {resolve,join} from 'node:path';
+import {once} from 'node:events';
+import assert from 'node:assert/strict';
+const root=mkdtempSync(join(tmpdir(),'cap-browser-check-'));
+const folder=join(root,"extension");
+cpSync(resolve('integrations/browser'),folder,{recursive:true});
+const manifest=JSON.parse(readFileSync(join(folder,'manifest.json')));
+// Automation has no toolbar click. Grant the two fixture hosts to a
+// disposable copy, never the installed extension or a signed-in profile.
+delete manifest.optional_host_permissions;
+manifest.host_permissions=['https://chatgpt.com/*','https://gemini.google.com/*'];
+writeFileSync(join(folder,'manifest.json'),JSON.stringify(manifest));
+const chrome=spawn(process.env.CHROME || 'google-chrome',[
+  '--headless=new','--user-data-dir='+root,'--no-first-run','--no-default-browser-check','--disable-background-networking',
+  '--disable-sync','--disable-component-update','--disable-gpu','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--remote-debugging-pipe',
+  '--enable-unsafe-extension-debugging','--disable-dev-shm-usage'
+],{env:{HOME:root,PATH:process.env.PATH},stdio:['ignore','ignore','pipe','pipe','pipe']});
+chrome.stderr.on('data',s=>{if(!s.toString().includes('dbus'))process.stderr.write(s)});
+let next=0,buf='';
+const pending=new Map(),listeners=[];
+function send(method,params={},sessionId){
+  const id=++next;
+  return new Promise((ok,fail)=>{
+    pending.set(id,{ok,fail});
+    chrome.stdio[3].write(JSON.stringify({method,params,id,sessionId})+'\0');
+  });
+}
+chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',s=>{
+  buf+=s.toString();
+  while(buf.includes('\0')){
+    const i=buf.indexOf('\0');
+    const m=JSON.parse(buf.slice(0,i));
+    buf=buf.slice(i+1);
+    if(m.id){const r=pending.get(m.id);pending.delete(m.id);m.error?r.fail(Error(JSON.stringify(m.error))):r.ok(m.result);}
+    else for(const f of listeners)f(m);
+  }
+});
+const deadline=setTimeout(()=>chrome.kill(),75000);
+const finish=once(chrome,'exit').then(()=>{
+  clearTimeout(deadline);
+  rmSync(root,{recursive:true,force:true});
+  for(const r of pending.values())r.fail(Error('Chrome exited'));
+});
+try{
+  console.log((await send('Browser.getVersion')).product);
+  const {id}=await send('Extensions.loadUnpacked',{path:folder});
+  console.log('Extension loaded:',!!id);
+  const pause=ms=>new Promise(r=>setTimeout(r,ms));
+  const createPage=async url=>{
+    const {targetId}=await send('Target.createTarget',{url});
+    const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
+    const call=(method,params)=>send(method,params,sessionId);
+    const evaluate=async expression=>{
+      let {result,exceptionDetails}=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});
+      if(exceptionDetails)throw Error(exceptionDetails.exception?.description??exceptionDetails.text);
+      return result.value;
+    };
+    return {call,evaluate,sessionId,targetId};
+  };
+  const chat=await createPage('about:blank');
+  await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:root});
+  const run=(...args)=>{
+    const r=spawnSync(process.execPath,['lib/cli.js',...args,'--json'],{encoding:'utf8',env:{HOME:root,CAPSULE_HOME:join(root,'cap')}});
+    assert.equal(r.status,0,r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const download=async(page,name)=>{
+    await page.evaluate('document.getElementById("save").click()');
+    const file=join(root,name);
+    for(let n=0;n<40&&!existsSync(file);n++)await pause(100);
+    const data=JSON.parse(readFileSync(file,'utf8'));
+    const imported=run('recall','import',file);
+    rmSync(file);
+    return {data,imported};
+  };
+  const waitFor=async(page,condition)=>{
+    for(let n=0;n<100;n++){
+      if(await page.evaluate(condition))return;
+      await pause(100);
+    }
+    throw Error('Timeout: '+condition+'\n'+await page.evaluate('document.body.innerText'));
+  };
+  const direct=async page=>{
+    const cli=spawn(process.execPath,['lib/cli.js','recall','--web','--json'],{
+      env:{HOME:root,CAPSULE_HOME:join(root,'direct')},stdio:['ignore','pipe','pipe'],
+    });
+    let out='',err='';
+    cli.stdout.on('data',chunk=>out+=chunk);
+    cli.stderr.on('data',chunk=>err+=chunk);
+    try{
+      for(let n=0;n<80&&!/\d+\.[\w-]{32}/.test(err);n++)await pause(50);
+      const code=err.match(/\d+\.[\w-]{32}/)?.[0];
+      assert.ok(code,'No pairing code');
+      await page.evaluate('document.getElementById("code").value='+JSON.stringify(code)+';document.querySelector("#send button").click()');
+      await waitFor(page,'document.getElementById("receipt").textContent.startsWith("2 imported")');
+      assert.equal(JSON.parse(out).messages,6);
+      assert.ok(!out.includes(code));
+    }finally{if(cli.exitCode===null)cli.kill();}
+  };
+  const mock={};
+  const paths=['https://chatgpt.com/*','https://gemini.google.com/*'];
+  const intercept=sessionId=>send('Fetch.enable',{patterns:paths.map(urlPattern=>({urlPattern}))},sessionId);
+  listeners.push(async m=>{
+    if(m.method==='Target.attachedToTarget' && m.params.waitingForDebugger){
+      const {sessionId}=m.params;
+      await intercept(sessionId);
+      await send('Runtime.runIfWaitingForDebugger',{},sessionId);
+      // Chrome can start the first navigation before attaching the debugger.
+      // Repeat it with interception enabled. DNS is disabled throughout.
+      const url=m.params.targetInfo.url;
+      if(Object.hasOwn(mock,url))await send('Page.navigate',{url},sessionId);
+    }
+    if(m.method==='Fetch.requestPaused'){
+      const url=m.params.request.url;
+      const body=mock[url]??'';
+      await send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:body?200:404,
+        responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],
+        body:Buffer.from(body).toString('base64')},m.sessionId);
+    }
+  });
+  await intercept(chat.sessionId);
+  await send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true,filter:[{type:'page'}]});
+  for(const client of ['chatgpt','gemini']){
+    const base=client==='chatgpt'?'https://chatgpt.com/g/g-demo/c/':'https://gemini.google.com/u/2/app/';
+    const body=client==='gemini'?
+      '<user-query><div class="query-text"><span class="cdk-visually-hidden">You said 你好</span><span aria-hidden="true">你好</span></div></user-query>'+
+      '<model-response><model-thoughts><div class="markdown">secret</div></model-thoughts>'+
+      '<message-content><div class="markdown">response<button>copy</button><div hidden>other</div><span class="sr-only">label</span></div></message-content></model-response>'+
+      '<user-query><div class="query-text"><span class="sr-only">You said 继</span>续</div></user-query>':
+      '<main><div data-message-author-role="user"><div class="whitespace-pre-wrap">你好</div></div>'+
+      '<div data-message-author-role="assistant"><p class="markdown">response<span aria-hidden="true">other</span><button>copy</button></p></div>'+
+      '<div data-message-author-role="user"><div class="whitespace-pre-wrap">继续</div></div>'+
+      '<div data-message-author-role="tool"><div class="markdown">hidden</div></div>'+
+      '<div hidden data-message-author-role="user"><div class="whitespace-pre-wrap">hidden</div></div></main>';
+    mock[base+'first']=body+'<a href="in-body">not a sidebar</a><nav>'+
+      '<a href="second?ignored">Second</a><a href="second">duplicate</a><a href="moved">Moved</a>'+
+      '<a href="https://example.org/c/other">External</a><a href="/u/5/app/other">Other account</a></nav>';
+    mock[base+'second']=body.replace('response<button>', 'second<button>').replace('response<span ', 'second<span ');
+    mock[base+'moved']=body+'<script>history.replaceState(null,"","elsewhere")</script>';
+    await chat.call('Page.navigate',{url:base+'first'});
+    await waitFor(chat,'!!document.querySelector("nav")');
+    const ext=await createPage('chrome-extension://'+id+'/popup.html');
+    await pause(200);
+    await send('Target.activateTarget',{targetId:chat.targetId});
+    await ext.evaluate('import("./popup.js?client='+client+'").then(()=>true)');
+    await waitFor(ext,'!!document.getElementById("save").download');
+    const single=await download(ext,client+'.capchat');
+    assert.deepEqual(single.data.messages.map(m=>m.text),['你好','response','继续']);
+    assert.equal(single.imported.imported,1);
+    const source=await ext.evaluate('chrome.tabs.query({url:'+JSON.stringify(base+'first')+'}).then(([tab])=>tab.id)');
+    const batch=await createPage('chrome-extension://'+id+'/batch.html#'+source);
+    await waitFor(batch,'!!document.querySelector("#choices input")');
+    assert.equal(await batch.evaluate('document.querySelectorAll("#choices input").length'),3);
+    assert.equal(await batch.evaluate('document.querySelector("#read").disabled'),true);
+    await batch.evaluate('document.getElementById("all").click();document.getElementById("read").click()');
+    await waitFor(batch,'!document.getElementById("result").hidden');
+    assert.equal(await batch.evaluate('document.querySelectorAll("details").length'),2);
+    const result=await download(batch,'chats.capchat');
+    assert.equal(result.data.chats.length,2);
+    assert.equal(result.data.chats[1].messages[1].text,'second');
+    assert.equal(result.imported.imported,1);
+    assert.equal(result.imported.duplicates,1);
+    await direct(batch);
+    assert.equal(run('history','--harness',client,'--role','assistant').items.length,2);
+    console.log(client,'single, sidebar, redirect, batch, file and direct CLI passed');
+  }
+  for(const virtual of [false,true]){
+    const url='https://gemini.google.com/app/'+(virtual?'window':'prepend');
+    mock[url]=`<style>infinite-scroller{display:block;height:160px;overflow-y:auto}
+      model-response,user-query{display:block;height:60px}</style>
+      <infinite-scroller></infinite-scroller><script>
+        const area=document.querySelector("infinite-scroller");
+        let first=24, loading=false;
+        function rows(start,n) {
+          let s="";
+          for(let i=start;i<start+n;i++) {
+            s+=i%2?"<model-response><message-content>"+i+"</message-content></model-response>":
+              '<user-query><div class="query-text"><span class="cdk-visually-hidden">You said</span>repeat</div></user-query>';
+          }
+          return s;
+        }
+        area.innerHTML=rows(first,20);
+        area.scrollTop=area.scrollHeight;
+        area.onscroll=()=>{
+          if(loading||!first||area.scrollTop>1)return;
+          loading=true;
+          setTimeout(()=>{
+            first-=12;
+            if(${virtual})area.innerHTML=rows(first,20);
+            else area.insertAdjacentHTML("afterbegin",rows(first,12));
+            area.scrollTop=${virtual?0:700};
+            loading=false;
+          },200);
+        };
+      </script>`;
+    await chat.call('Page.navigate',{url});
+    await waitFor(chat,'document.querySelectorAll("user-query").length===10');
+    const popup=await createPage('chrome-extension://'+id+'/popup.html');
+    await pause(200);
+    await send('Target.activateTarget',{targetId:chat.targetId});
+    await popup.evaluate('import("./popup.js?lazy").then(()=>true)');
+    await waitFor(popup,'document.getElementById("earlier").disabled && document.getElementById("title").textContent.includes("20")');
+    assert.equal(await popup.evaluate('document.getElementById("save").hidden'),true);
+    await waitFor(popup,'!document.getElementById("save").hidden');
+    assert.equal(await popup.evaluate('document.querySelectorAll("article").length'),44);
+    const {data,imported}=await download(popup,'gemini.capchat');
+    assert.deepEqual(data.coverage,{initial:20,reason:'settled'});
+    assert.deepEqual(data.messages.map(m=>m.text),Array.from({length:44},(_,i)=>i%2?String(i):'repeat'));
+    assert.equal(imported.messages,44);
+    console.log('Gemini',virtual?'window replacement':'prepend','automatic 20 → 44 passed');
+  }
+  // Closing the popup should stop the automatic read and restore the
+  // original position, even if the site is still waiting on a response.
+  const abortURL='https://chatgpt.com/c/interrupt';
+  mock[abortURL]=`<main style="height:120px;overflow:auto" aria-busy="true">
+    <div data-message-author-role="user"><div class="markdown" style="height:800px">Sample</div></div>
+    </main><script>document.querySelector('main').scrollTop=500</script>`;
+  await chat.call('Page.navigate',{url:abortURL});
+  await waitFor(chat,'document.querySelector("main")?.scrollTop===500');
+  const closing=await createPage('chrome-extension://'+id+'/popup.html');
+  await pause(200);
+  await send('Target.activateTarget',{targetId:chat.targetId});
+  await closing.evaluate('import("./popup.js?close").then(()=>true)');
+  await waitFor(chat,'document.querySelector("main").scrollTop===0');
+  await send('Target.closeTarget',{targetId:closing.targetId});
+  await waitFor(chat,'document.querySelector("main").scrollTop===500');
+  console.log('Closing popup stopped the read and restored scroll position');
+}finally{
+  chrome.kill();
+  await finish;
+}

@@ -14,7 +14,7 @@ export function projectLabel(cwd:unknown){
   if(!name || name==='.' || name==='..' || name.length>200 || /[\p{Cc}\p{Cf}]/u.test(name))return;
   try{return scrubText(name).text;}catch{return;}
 }
-export const gaps=['incomplete-log','missing-parent','missing-steps','unsupported','redaction','unreadable-index','linked-prefix','prompt-only'] as const;
+export const gaps=['incomplete-log','missing-parent','missing-steps','unsupported','redaction','unreadable-index','linked-prefix','prompt-only','visible-only','single-turn'] as const;
 export type Gap=typeof gaps[number];
 export function timestamp(value:unknown){
   if(typeof value==='string' && value.length<=64 && Number.isFinite(Date.parse(value)))return value;

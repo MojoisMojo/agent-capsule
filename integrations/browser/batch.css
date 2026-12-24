@@ -1,0 +1,17 @@
+body { width: auto; margin: 4vh auto; max-width: 680px; font-size: 15px; }
+h1 { font-size: 28px; }
+h2 { font-size: 19px; }
+fieldset { margin: 20px 0; padding: 0; border: none; }
+label, summary { display: flex; align-items: baseline; gap: 8px; padding: 7px; overflow-wrap: anywhere; cursor: pointer; }
+label:hover, summary:hover { background: #80808016; border-radius: 6px; }
+input { accent-color: #198568; }
+section { max-height: 36vh; margin: 6px 0 16px; padding: 6px; }
+summary { display: list-item; }
+details { padding: 2px 8px; }
+details + details { border-top: 1px solid #87878744; }
+article { padding: 8px; font-size: 14px; }
+#read { background: #146550; color: white; }
+#status { font-weight: 600; }
+a[href] { display: inline-block; padding-inline: 22px; }
+form { display: flex; flex-wrap: wrap; gap: 10px; }
+#code { min-width: 0; flex: 1; background: transparent; color: inherit; padding: 10px; border: 1px solid #87878777; border-radius: 8px; }

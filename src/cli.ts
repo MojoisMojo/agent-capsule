@@ -26,6 +26,8 @@ import {collectHistory,historyText} from './history/collect.ts';
 import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
+import {receiveBrowser} from './history/receive-browser.ts';
+import {packageRoot} from './integration-files.ts';
 import {windowsHelp} from './history/windows.ts';
 import {configuredHosts,listedHosts,hostListText,recallScope,recallUsage,numberedUsage} from './history/hosts.ts';
 import {querySessions,sessionsText,selectedSessionsText} from './cli-sessions.ts';
@@ -144,6 +146,16 @@ try {
     process.exit(0);
   }
   if(command==='recall'){
+    if(values.web){
+      const keepBoth=values['on-conflict']==='keep-both';
+      if(argument!==undefined || values['on-conflict']!==undefined && !keepBoth)
+        throw new CliUsageError('Usage: cap recall --web [--on-conflict keep-both] [--json]');
+      const result=await receiveBrowser(code=>process.stderr.write(
+        'In the Capsule extension on this computer, preview selected chats and paste this private code within 5 minutes.\n'+code+'\n'
+      ),keepBoth);
+      await printOutput(values.json?JSON.stringify(result):transferText(result));
+      process.exit(0);
+    }
     if(argument!==undefined || values.index || values.output!==undefined || values['on-conflict']!==undefined){
       const result=await transferHistory(positionals.slice(1),values,process.cwd());
       await printOutput(values.json?JSON.stringify(result):transferText(result));
@@ -228,6 +240,16 @@ try {
     process.exit(result.updateAvailable===null?1:0);
   }
   if(command==='setup'){
+    if(values.browser){
+      if(argument!==undefined)throw new CliUsageError('Usage: cap setup --browser [--json]');
+      const directory=join(packageRoot,'integrations','browser');
+      if(!existsSync(join(directory,'manifest.json')))throw new Error('Browser extension missing from this installation.');
+      const steps=['Open chrome://extensions in Chrome and enable Developer mode.',
+        'Choose Load unpacked and select the folder above.',
+        'Open a saved ChatGPT or Gemini conversation and click Capsule to preview.'];
+      await printOutput(values.json?JSON.stringify({directory,steps}):[displayText(directory),...steps].join('\n'));
+      process.exit(0);
+    }
     if(values['dsh-desktop']&&requestedDshProfile)
       throw new CliUsageError('Choose either --dsh-desktop or --dsh-profile '+requestedDshProfile+'.');
     if(argument)throw new CliUsageError('Usage: cap setup');

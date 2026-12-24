@@ -153,6 +153,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     usage: ['cap setup [options]'],
     options: [
       ['--skills', 'Codex, Claude Code and detected Antigravity skills'],
+      ['--browser', 'Show the bundled Chrome extension folder and manual loading steps'],
       ['--dsh-profile <profile>', 'Configure DeepSeek Harness for desktop or web'],
       ['--pi', 'Install or upgrade the Pi extension'],
       ['--antigravity', 'Install the Antigravity /cap skill'],
@@ -181,6 +182,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--index','Also make this export searchable locally. Default file location: the Capsule exports directory'],
       ['-o, --output <file>', 'Export local chats to a new, unencrypted .hcapsule file'],
       ['--on-conflict keep-both','Save a separate copy of changed sessions. Default keeps existing records'],
+      ['--web', 'Receive one preview from Chrome on this computer. A private code on stderr expires in five minutes'],
       jsonOption,
     ],
     environment: [['CAPSULE_HOME', 'History lives under this directory (default ~/.capsule/history)']],
@@ -188,7 +190,9 @@ const helpSpecs: Record<string, CommandHelp> = {
     notes: ['Collection skips archived chats. Press Enter with no hosts selected for this machine only.',
       remoteSetupNotice,
       'History is plaintext. The receipt reports unreadable sources and partial sessions without message text.',
-      'Import also accepts extracted ChatGPT conversation JSON or a folder of numbered files, and Gemini Apps activity JSON (prompts only).'],
+      'cap recall agentsview <chatgpt|gemini> <sessions.db> [--on-conflict keep-both] reads a local AgentsView 0.52.0 database across accounts, including archived chats.',
+      'Run cap setup --browser to locate the extension. Import a .capchat file or use cap recall --web [--on-conflict keep-both] for partial, undated previews.',
+      'Import also accepts extracted ChatGPT conversation JSON or a folder of numbered files, and Gemini Apps activity HTML (single turns) or JSON (prompts only).'],
   },
   history: {
     summary:'Browse or search conversations collected by cap recall. Works offline.',

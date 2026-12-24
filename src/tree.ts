@@ -146,7 +146,7 @@ export function planTree(root: string, largeFileBytes: number, scope: 'workspace
       if(include && !include(local))continue;
       const state = lstatSync(path);
       const kind: PolicyKind = state.isSymbolicLink()?'link':state.isDirectory()?'directory':state.isFile()?'file':'special';
-      if(kind==='directory' && historyRoot(path) || /\.hcapsule$/i.test(name)){
+      if(kind==='directory' && historyRoot(path) || /\.(?:hcapsule|capchat)$/i.test(name)){
         excluded.push({path:local,reason:'private-history'});continue;
       }
       const reason = treeReason(local,kind,scope,selected,options);
@@ -220,7 +220,7 @@ export function snapshotTree(store: Store, root: string, report: TreeReport, sco
         account(local,{logicalBytes:Number(before.size),physicalBytes:Number(before.blocks)*512,files:1});
       }
       const kind:PolicyKind=before.isSymbolicLink()?'link':before.isDirectory()?'directory':before.isFile()?'file':'special';
-      if(kind==='directory' && historyRoot(path) || /\.hcapsule$/i.test(name)){report.excluded.push(local);continue;}
+      if(kind==='directory' && historyRoot(path) || /\.(?:hcapsule|capchat)$/i.test(name)){report.excluded.push(local);continue;}
       const reason=treeReason(local,kind,scope,selected,report);
       if(policy){
         const decision=policy.decide(local,kind,reason);
