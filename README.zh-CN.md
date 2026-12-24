@@ -68,17 +68,15 @@ https://github.com/user-attachments/assets/6635ae79-0a4d-490d-9d07-9dd327295ec6
 
 ## 安装
 
-### 直接告诉 Agent 你想做什么
+支持 macOS 与 Linux。原生 Windows 支持在 Codex、Claude Code 和 Antigravity 中使用历史回顾功能，需要 Node.js 22.13+（推荐 Node 24）。其他工作流和 Pi、DSH 插件请使用 WSL2。
 
-Windows、Linux 和 macOS 都可以在 Codex、Claude Code 或 Antigravity 里依次说这三句话。安装后如果客户端还没发现新 Skill，先新开一个对话。
+### 方式一：直接让你的 Agent 帮你装（推荐）
 
-1. **安装**　请按 `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` 帮我安装 Agent Capsule，已有版本升级前先问我。
-2. **打包**　用 cap 把这台电脑的聊天都打包，方便我回顾。
-3. **回顾**　回顾我们之前的聊天，哪些决定后来改了，为什么？
+把下面这句话发给 **DeepSeek Harness**、**Codex**、**Claude Code**、**Pi** 或 **Antigravity** 里的任意一个 Agent：
 
-第二步会把本机可读的未归档对话打成一份未加密的 `.hcapsule`，同时建立本机检索索引。收到回执就能问，不用手动解压、导入或恢复聊天。只想检索时可以改说「帮我汇总本机的聊天记录」，不会额外生成压缩包。
+> 请按 `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` 帮我配置 Agent Capsule。没装就帮我安装。如果已经装过，先检查有没有新版，等我确认后再升级。完成后告诉我哪些客户端可以用，以及新开对话怎么试。
 
-原生 Windows 需要 Node.js 22.13+，推荐 Node 24。安装引导用 PowerShell 设置历史 Skill。其他工作流和 Pi、DSH 插件使用 WSL2。历史和压缩包默认分别在当前用户的 `.capsule/history` 和 `.capsule/exports`，请保持目录私密。Linux 和 macOS 也支持让 DeepSeek Harness 或 Pi 按上述安装说明配置客户端。
+Agent 会先检查当前安装状态，再根据所在客户端选择安装方式。原生 Windows 通过 PowerShell 配置历史 Skill。DSH 桌面端会引导你通过「插件 → 添加插件」安装。
 
 如果你只想先在单个客户端内部直接装上，也可以用各家原生入口：
 
@@ -87,7 +85,7 @@ Windows、Linux 和 macOS 都可以在 Codex、Claude Code 或 Antigravity 里�
 - **Claude Code**：执行 `/plugin marketplace add agentcapsule/agent-capsule` 与 `/plugin install agent-capsule@agent-capsule`（详见 [Claude 插件说明](integrations/claude/README.md)）。
 - **Antigravity**：安装或加载插件包 [integrations/antigravity](integrations/antigravity/README.md)。
 
-### 在终端安装 CLI 并一键接入
+### 方式二：在终端安装 CLI 并一键接入
 
 原生 Windows 在 PowerShell 中先运行 `npm.cmd install -g agent-capsule`，然后运行 `cap.cmd setup --skills`。下方命令适用于 Linux、macOS 和 WSL2。
 
@@ -112,6 +110,18 @@ npm install -g agent-capsule && cap setup && cap doctor
 ## 使用指南
 
 **只装了一个客户端也能试。** 下载四轮对话的[系统论文审稿胶囊](docs/samples/systems-paper-reviewer.capsule)，里面有审稿示范、纠偏过程和工作表。在自己的论文目录运行 `cap load ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`；用 Pi 或 DSH 时，把目标换成 `pi` 或 `dsh`。[另有调试与重构样板](docs/index.html#starters)
+
+### 让 Agent 写一份年终报告
+
+安装后，在 Codex、Claude Code 或 Antigravity 里新开一个对话，发送这句话。
+
+> 用 cap 把这台电脑的聊天都打包，方便我回顾。
+
+收到回执后，在同一个对话里继续问。
+
+> 请逐月回顾我今年的聊天记录，写一份年终报告。结合具体对话，说说我做成了什么，改变过哪些决定，为什么。标出缺少记录的月份，最后给明年的我写一封简短的信。
+
+本机可读的未归档对话默认保存在用户目录下的 `.capsule/history`，未加密的 `.hcapsule` 文件保存在 `.capsule/exports`。请妥善保管这两个目录。无需额外打包时，第一句话改成「用 cap 帮我汇总本机的聊天记录」。
 
 ### 在 DeepSeek Harness 中使用
 

@@ -68,17 +68,15 @@ That is why we built **Agent Capsule**. If `SKILL.md` is a `Dockerfile`, a **`.c
 
 ## Installation
 
-### Ask your agent
+Use macOS or Linux for all workflows. Native Windows supports chat history in Codex, Claude Code and Antigravity with Node.js 22.13 or newer (24 recommended). Use WSL2 for other workflows and the Pi and DSH plugins.
 
-On Windows, Linux or macOS, send these three messages in Codex, Claude Code or Antigravity. Open a new chat after installation if your client needs to reload Skills.
+### Option 1: Ask your Agent to install it (Recommended)
 
-1. **Install** — Follow `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` to install Agent Capsule and ask before upgrading an existing installation.
-2. **Package** — Use cap to package this computer’s chats so I can look back on them.
-3. **Recall** — Looking back at our earlier chats, which decisions changed and why?
+Paste this prompt into **DeepSeek Harness**, **Codex**, **Claude Code**, **Pi**, or **Antigravity**:
 
-Packaging collects readable, non-archived local conversations, writes an unencrypted `.hcapsule` file and makes those chats searchable immediately. You can ask your next question without unpacking, importing or restoring sessions. To skip the extra file, ask to collect local chat history instead.
+> Follow `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` to set up Agent Capsule. If it’s already installed, check for updates and ask me before upgrading. Otherwise, install it. Then tell me which clients are ready and what to try in a new chat.
 
-Native Windows supports history Skills with Node.js 22.13 or newer (24 recommended). Use WSL2 for Pi and DSH plugins and other workflows. Keep the user profile's `.capsule/history` and `.capsule/exports` private. DeepSeek Harness and Pi can also use the installation guide on Linux and macOS.
+Your agent checks the existing installation and chooses the setup steps for your client. On native Windows, it uses PowerShell to configure history Skills. In DSH Desktop, it guides you through **Plugins → Add Plugin**.
 
 Prefer installing straight inside one client without running `npm` first?
 
@@ -87,7 +85,7 @@ Prefer installing straight inside one client without running `npm` first?
 - **Claude Code**: `/plugin marketplace add agentcapsule/agent-capsule` then `/plugin install agent-capsule@agent-capsule` ([Claude plugin guide](integrations/claude/README.md)).
 - **Antigravity**: Copy or load the plugin bundle at [integrations/antigravity](integrations/antigravity/README.md).
 
-### Install from the terminal
+### Option 2: Install from the terminal (CLI + all clients)
 
 On native Windows, run `npm.cmd install -g agent-capsule` followed by `cap.cmd setup --skills` in PowerShell. The commands below apply to Linux, macOS and WSL2.
 
@@ -112,6 +110,18 @@ Run `cap update` to upgrade the global CLI and sync enabled plugins and Skills i
 ## Usage Guide
 
 **Trying Capsule with one client?** Download the four-turn [systems paper reviewer](docs/samples/systems-paper-reviewer.capsule). It carries an example review, a correction and a worksheet. From the project you want to review, run `cap load ~/Downloads/systems-paper-reviewer.capsule --attach . --to codex`. Choose `pi` or `dsh` for those clients. [Browse all three starter capsules](docs/index.html#starters)
+
+### Ask your agent for a year in review
+
+After installation, open a new chat in Codex, Claude Code or Antigravity and send this message.
+
+> Use cap to package this computer’s chats so I can look back on them.
+
+Once you get the receipt, continue in the same chat.
+
+> Review my chats month by month and write a report on this year. Use specific conversations to show what I accomplished, which decisions I changed and why. Note any months with missing records. End with a short letter to my future self.
+
+By default, Capsule saves readable, non-archived local conversations in `.capsule/history` and writes an unencrypted `.hcapsule` file in `.capsule/exports`. Keep both folders in your home directory private. To skip the extra file, start with “Use cap to collect chat history on this computer only.”
 
 ### In DeepSeek Harness Desktop
 
