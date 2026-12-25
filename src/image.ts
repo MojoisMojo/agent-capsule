@@ -3,19 +3,18 @@ import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
 import {assertGitDestination,restoreGitState} from './git-state.ts';
 import {progress} from './progress.ts';
 import {requireReceiver} from './harnesses/catalog.ts';
-import {desktopMessages,humanInput} from './desktop-text.ts';
+import {restoreSource} from './restore-source.ts';
 import type {CallerCapture} from './caller-checkpoint.ts';
 import {missingWorkspaceNote} from './save-boundary.ts';
 import {workspaceMissing} from './worktree-roots.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {captureWorkspace, type WorkspaceCaptureOptions} from './workspace-capture.ts';
-import {relocateClaudeRow,rewriteClaudeArchive} from './claude-transcript.ts';
-import {claudeThreadTitle,claudeVisibility} from './claude-checkpoint.ts';
-import {insertCodexReceiverContext,inspectCodexReceiverCheckpoint,isolatedCodexDestination,validateCodexRow} from './codex-rollout.ts';
+import {claudeThreadTitle} from './claude-checkpoint.ts';
+import {isolatedCodexDestination} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {withSourceStatCache, type SourceStatCache, type StatCacheStats} from './stat-cache.ts';
-import {codexReceiverMetadata,codexReceiverRows,repairCodexReasoningRows} from './codex-receiver.ts';
-import {codexHasHistoryBase,codexLineageDescriptor,restoreCodexLineage,storeCodexLineageArtifacts,validateCodexLineageArchive,type CodexSourceDependency,type CodexRestoredDependency} from './codex-lineage.ts';
+import {codexImportFlags,codexOutput,stageCodexLineage} from './harnesses/codex/restore.ts';
+import {codexHasHistoryBase,codexLineageDescriptor,storeCodexLineageArtifacts,validateCodexLineageArchive,type CodexSourceDependency,type CodexRestoredDependency} from './codex-lineage.ts';
 import {captureExternalServices} from './external-services.ts';
 import {attachRoot, bootstrapResources, overlay, type ConflictAction,type AttachReceipt} from './attach.ts';
 import {roamOptions} from './harnesses/pi-roam/adapter.ts';
@@ -27,7 +26,7 @@ import {resourceRoot as portableResources} from './portable-paths.ts';
 import {platformTransition, appendPlatformNotice} from './platform.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync,realpathSync,rmdirSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import {canonical} from './object-format.ts';
 import type {Store} from './store.ts';
 import {selectedThread} from './harnesses/t3code/adapter.ts';
@@ -39,14 +38,13 @@ import {SessionCheckpoint} from './session-cache.ts';
 import {writeSessionPlane, type SessionPlane, type CaptureRecords} from './session-plane.ts';
 export type {CaptureRecords} from './session-plane.ts';
 import {nativeBytes} from './native-objects.ts';
-import { stamp, assertStamp, fileBuffers, jsonLines, rowsFromFile, stringRows, writeAll, writeJsonRows } from './session-io.ts';
+import { stamp, assertStamp, fileBuffers, rowsFromFile, stringRows, writeAll, writeJsonRows } from './session-io.ts';
 import { validatePolicyManifest, verifyReference, type PolicyManifest } from './policy.ts';
 import { inside, relocate } from './paths.ts';
 import { restoreTree, snapshotTree, type TreeReport } from './tree.ts';
 import {collectionSummary,type Collection,type CollectionMember} from './types.ts';
 import type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
 import {targetBuiltinTools, type ToolHandoff} from './dialect-stream.ts';
-import {claudeTodoState,foldMigrationState} from './migration-state.ts';
 import {hasRestoredHistory,registerRestoredHistory} from './restore-history.ts';
 
 export interface SaveOptions extends WorkspaceCaptureOptions {
@@ -461,80 +459,11 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const sourceHome = environment?.version===1&&typeof environment.home==='string'?environment.home:undefined;
   const crossHarness = harness !== image.harness;
   progress(crossHarness?'convert':'write');
-  const hiddenRows=new Set(crossHarness ? image.view.hiddenUserRows : []);
-  const summaries=new Set(crossHarness || harness==='pi-roam' ? image.view.summaryRows : []);
-  function* storedMessages(){
-    for(const [index,id] of image.view.messages.entries()){
-      const message=store.json<RecordValue>(id);
-      if(hiddenRows.has(index)){
-        if(message.role!=='user')throw new Error('Hidden view position is not a user message');
-        continue;
-      }
-      const relocated=relocate(message,mappings) as RecordValue;
-      if(summaries.has(index)){
-        if(message.role!=='user')throw new Error('Summary view position is not a user message');
-        relocated.capsuleCompactionContext=true;
-      }
-      yield relocated;
-    }
-  }
-  const model = store.json<RecordValue>(image.view.model);
+  const {messages,model,nativeRows,codexReceiverCheckpoint,migrationState}=restoreSource(store,image,sourceHead,harness,mappings,!!lineage);
   const platform = platformTransition(image.platform);
   const changes: string[] = platform.notice ? [platform.notice] : [];
-  let declaredDesktopCwd:string|undefined;
-  const nativeRows = function* (): Generator<RecordValue> {
-    // Legacy v1 permitted arbitrarily large individual records. Their reader
-    // remains bounded by that largest record, while new worker input has a limit.
-    if (image.harness==='claude') {
-      // Foreign bookkeeping reads the verified source archive; its canonical
-      // view is relocated separately before unsigned projection. Native replay
-      // relocates ordinary fields while retaining attested blocks verbatim.
-      yield* rewriteClaudeArchive(jsonLines(nativeBytes(store, image)),r=>crossHarness?r:relocateClaudeRow(r,mappings));
-      return;
-    }
-    let first=true;
-    for (const row of jsonLines(nativeBytes(store, image), image.harness==='codex'?undefined:Infinity)) {
-      if(image.harness==='codex'){
-        const payload=validateCodexRow(row,first,!!lineage);
-        // Desktop can record a separate controller cwd. When the captured project
-        // is explicitly a runtime root, bind the resumed host's cwd to that root.
-        if(first && payload.cwd!==image.cwd && Array.isArray(payload.runtime_workspace_roots)
-          && payload.runtime_workspace_roots.includes(image.cwd) && typeof payload.cwd==='string')declaredDesktopCwd=payload.cwd;
-        if(harness==='codex' && (first||row.type==='turn_context') && Array.isArray(payload.runtime_workspace_roots)
-          && Array.isArray(environment?.relatedDesktopRoots)){
-          const related=new Set(environment.relatedDesktopRoots);
-          payload.runtime_workspace_roots=[...new Set(payload.runtime_workspace_roots.map(path=>related.has(path)?image.cwd:path))];
-        }
-        if(harness==='codex' && declaredDesktopCwd && payload.cwd===declaredDesktopCwd && (first||row.type==='turn_context'))
-          payload.cwd=image.cwd;
-      }
-      first=false;
-      yield relocate(row, mappings) as RecordValue;
-    }
-  };
-  // Read the complete immutable source before adding receiver context. A stale
-  // seal cannot authorize an unfinished source tail or replace a real later turn.
-  const codexReceiverCheckpoint=image.harness==='codex'&&!lineage?inspectCodexReceiverCheckpoint(nativeRows()):undefined;
-  const claudeDisplay=crossHarness && image.harness==='claude' ? claudeVisibility(nativeRows,storedMessages,sourceHead) : undefined;
-  const messages=()=>{
-    const rows=storedMessages();
-    if(!crossHarness)return rows;
-    return desktopMessages(claudeDisplay?claudeDisplay(rows):rows);
-  };
-  let codexImportedContextOnly=false;
-  let codexGeneratedCheckpoint=false;
-  if(desktop&&crossHarness&&harness==='codex'){
-    let summary=false,human=false;
-    // This immutable source-view pass does not run conversion or mutate the
-    // handoff's tool-map/changes collectors. The projector can place a display
-    // copy next to its summary instead of appending a separate UI turn.
-    for(const message of messages())if(message.role==='user'){
-      if(message.capsuleCompactionContext===true)summary=true;
-      else if(humanInput(message.content)){human=true;break;}
-    }
-    codexImportedContextOnly=summary&&!human;
-    codexGeneratedCheckpoint=summary||human;
-  }
+  const {codexImportedContextOnly,codexGeneratedCheckpoint}=desktop&&crossHarness&&harness==='codex'
+    ?codexImportFlags(messages()):{codexImportedContextOnly:false,codexGeneratedCheckpoint:false};
   const probe = nativeRows();
   let nativeHeader: RecordValue;
   try {
@@ -545,7 +474,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const sourceId = getHarnessAdapter(image.harness).sourceId(nativeHeader,sourceHead);
   const requestedId = desktop?.sessionId ?? (options.freshSession ? receiver.newId() : attached ? randomUUID() : image.branch ?? sourceId);
   const sessionId = receiver.useId(requestedId);
-  const state = !crossHarness || harness==='pi-roam' ? undefined : image.harness==='claude' ? claudeTodoState(messages(),nativeRows) : foldMigrationState(nativeRows,image.harness,image.leafId);
+  const state=migrationState();
   const handoff: ToolHandoff | undefined = crossHarness ? {
     version:1,sourceHarness:image.harness,targetHarness:harness,workspace:cwd,
     rewriteBuiltins:options.rewriteBuiltins!==false,availableTargetTools:targetBuiltinTools(harness,options.availableTargetTools),
@@ -638,21 +567,15 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     progress(crossHarness?'convert':'write');
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
-    const receiverContext=harness!=='pi-roam' && (platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness);
-    const contextualRows=receiverContext&&(codexGeneratedCheckpoint||harness==='codex'&&codexReceiverCheckpoint)
-      ?insertCodexReceiverContext(restoredRows(),appendPlatformNotice([],platform.notice,harness,id,state?.todos),codexReceiverCheckpoint)
-      :receiverContext?appendPlatformNotice(restoredRows(),platform.notice,harness,id,state?.todos):restoredRows();
-    // Insert before expanding paginated display events, which can change the
-    // source row positions of the already verified completed boundary.
-    const repairedRows=harness==='codex'?repairCodexReasoningRows(contextualRows,changes):contextualRows;
-    const rows = harness==='codex' && desktop ? codexReceiverRows(repairedRows,desktop.home,changes) : repairedRows;
+    const context=harness!=='pi-roam' && (platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness)
+      ?(rows:Iterable<RecordValue>)=>appendPlatformNotice(rows,platform.notice,harness,id,state?.todos):undefined;
     if(lineage&&harness==='codex'){
-      const dependencies=restoreCodexLineage(store,image,join(staging,'state','codex'),stagedSession,sessionId,mappings,
-        desktop?row=>codexReceiverMetadata(row,desktop.home,changes):undefined,changes);
-      for(const source of dependencies)recovery.codexDependencies!.push({...source,source:join(into,relative(staging,source.source))});
-      if(receiverContext)changes.push('Preserved paginated rollout ordinals; receiver context remains in recovery notes.');
+      recovery.codexDependencies=stageCodexLineage(store,image,{staging,into,stagedSession,sessionId,mappings,home:desktop?.home},changes,!!context);
     }else{
-      writeJsonRows(stagedSession,rows);
+      const rows=restoredRows();
+      writeJsonRows(stagedSession,harness==='codex'
+        ?codexOutput(rows,changes,desktop?.home,context,codexReceiverCheckpoint,codexGeneratedCheckpoint)
+        :context?context(rows):rows);
     }
     const view = openSync(join(staging, 'view.json'), 'wx', 0o600);
     try {
