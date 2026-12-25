@@ -134,7 +134,7 @@ function parse(text:string){
     'include-internal':{type:'boolean'},'estimate-cas':{type:'boolean'},'large-file-bytes':{type:'string'},
     'no-tool-rewrite':{type:'boolean'},'target-tools':{type:'string'},'isolated-state':{type:'boolean'},
     here:{type:'boolean'},'in-place':{type:'boolean'},output:{type:'string',short:'o'},out:{type:'string'},
-    index:{type:'boolean'},base:{type:'string'},input:{type:'string',short:'i'},'on-conflict':{type:'string'},
+    index:{type:'boolean'},base:{type:'string'},input:{type:'string',short:'i'},
   }});
   for(const token of tokens){
     if(token.kind!=='option'||(token.name!=='ref'&&token.name!=='tag'))continue;
@@ -159,7 +159,7 @@ function parse(text:string){
     grep:['sessions'],'include-internal':['sessions','history'],
     limit:['sessions','save','history'],recent:['save'],force:['save','export','import','image'],all:['sessions','help'],
     ...Object.fromEntries(['estimate-cas','large-file-bytes'].map(key=>[key,['plan']])),
-    output:['save','export','recall'],'on-conflict':['recall'],index:['recall'],out:['save','export'],base:['save','export'],
+    output:['save','export','recall'],'on-conflict':['load','recall'],index:['recall'],out:['save','export'],base:['save','export'],
     ...Object.fromEntries(['here','in-place','isolated-state'].map(key=>[key,['load','move']])),
     ...Object.fromEntries(['target-tools','no-tool-rewrite'].map(key=>[key,['load','move','migrate']])),
   };
