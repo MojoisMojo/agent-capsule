@@ -31,7 +31,7 @@ const launcher = [
 const entry = "#!/bin/sh\n':' //; " + launcher + '\n';
 mkdirSync(lib, {recursive: true});
 writeFileSync(join(lib,'bin.cjs'),readFileSync(join(root,'scripts/bin.cjs')));
-chmodSync(join(lib,'bin.cjs'),0o755);
+if(process.platform!=='win32')chmodSync(join(lib,'bin.cjs'),0o755);
 // This entry runs over SSH without a package installation. Bundle its JS
 // dependencies, retaining only runtime builtins and optional SQLite support.
 const reader=await Bun.build({root,entrypoints:[join(root,'src/history/send.ts')],target:'node',format:'esm',
@@ -50,6 +50,6 @@ for (const artifact of result.outputs) {
   writeFileSync(join(lib, name), (name === 'cli.js' ? entry : '') + clean(await artifact.text()));
 }
 if (expected.size) throw new Error('Missing build artifacts: ' + [...expected].join(', '));
-chmodSync(join(lib, 'cli.js'), 0o755);
+if(process.platform!=='win32')chmodSync(join(lib, 'cli.js'), 0o755);
 console.log('Built ' + entries.map(name => 'lib/' + name + '.js').join(', '));
 await refreshSkills();

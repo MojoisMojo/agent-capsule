@@ -2,7 +2,7 @@
 // inputs, without the harness UI, provider clients, global state or source checkouts.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { projectionSources } from '../src/projection-sources.ts';
 
@@ -65,10 +65,17 @@ function narrowModule(path: string, source: string): string | undefined {
   }
 }
 
+// The pinned module table and source labels use repository-relative POSIX paths.
+function sourcePath(input:string, file:string){
+  const path = relative(input, file);
+  if (isAbsolute(path) || path === '..' || path.startsWith('..' + sep)) return;
+  return path.split(sep).join('/');
+}
+
 function labels(text: string, input: string, prefix: string): string {
   return text.replace(/^\/\/ (.+\.[cm]?[jt]s)$/gm, (line, source: string) => {
-    const path = relative(input, resolve(source));
-    return path && !path.startsWith('..') && !isAbsolute(path) ? `// ${prefix}${path}` : line;
+    const path = sourcePath(input, resolve(source));
+    return path ? `// ${prefix}${path}` : line;
   });
 }
 
@@ -83,7 +90,7 @@ for (const harness of ['pi', 'dsh'] as const) {
   git(['diff', '--exit-code', 'HEAD', '--', 'packages', 'LICENSE', 'tsconfig.base.json']);
   const version = JSON.parse(read(upstream, spec.manifest)).version;
   const entry = Object.entries(spec.modules).map(([path, names]) =>
-    `export { ${names.join(', ')} } from ${JSON.stringify(join(upstream, path))};`).join('\n') +
+    `export { ${names.join(', ')} } from ${JSON.stringify(join(upstream, path).split(sep).join('/'))};`).join('\n') +
     `\nexport const harnessVersion = ${JSON.stringify(version)};`;
   const alias = harness === 'dsh'
     ? ts.parseConfigFileTextToJson('tsconfig.base.json', read(upstream, 'tsconfig.base.json')).config.compilerOptions.paths
@@ -100,8 +107,8 @@ for (const harness of ['pi', 'dsh'] as const) {
         return { path: existsSync(join(path, 'index.ts')) ? join(path, 'index.ts') : path };
       });
       builder.onLoad({ filter: /\.ts$/ }, args => {
-        const path = relative(upstream, args.path);
-        if (path.startsWith('..') || path.includes('node_modules/')) throw new Error(`External source in projection: ${path}`);
+        const path = sourcePath(upstream, args.path);
+        if (!path || path.includes('node_modules/')) throw new Error(`External source in projection: ${args.path}`);
         const contents = narrowModule(path, read(upstream, path));
         if (contents !== undefined) return { contents, loader: 'ts' };
       });
@@ -109,7 +116,7 @@ for (const harness of ['pi', 'dsh'] as const) {
   });
   if (!result.success) throw new AggregateError(result.logs, `Failed to build ${harness} projection`);
   const code = labels(await result.outputs[0].text(), upstream, `${harness}@${spec.revision.slice(0,7)}/`);
-  if (code.includes(upstream) || /^import .* from ["'](?!node:)/m.test(code))
+  if (code.includes(upstream) || code.includes(upstream.split(sep).join('/')) || /^import .* from ["'](?!node:)/m.test(code))
     throw new Error(`External runtime dependency in ${harness} projector`);
   if (harness === 'pi') {
     const exports = ['harnessVersion', ...Object.values(spec.modules).flat()];

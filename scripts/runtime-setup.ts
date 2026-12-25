@@ -54,7 +54,8 @@ function prepareSource(name: RuntimeName, pin: RuntimePin): {path: string; sourc
     // GitHub serves reachable commits by SHA, so a depth-1 fetch is enough and
     // leaves no full history in the developer checkout.
     git(path, ['fetch', '--depth', '1', 'origin', pin.revision], 'inherit');
-    git(path, ['checkout', '-q', '--detach', 'FETCH_HEAD'], 'inherit');
+    const checkoutOptions = process.platform === 'win32' ? ['-c', 'core.longpaths=true', '-c', 'core.autocrlf=false'] : [];
+    git(path, [...checkoutOptions, 'checkout', '-q', '--detach', 'FETCH_HEAD'], 'inherit');
     fetched = true;
   }
   const actual = revision(path);
@@ -63,7 +64,9 @@ function prepareSource(name: RuntimeName, pin: RuntimePin): {path: string; sourc
 }
 
 function prepareDependencies(name: RuntimeName, directory: string): 'installed' | 'cached' | 'skipped' {
-  if (process.env.CAPSULE_DEV_SETUP_SKIP_DEPS === '1') return 'skipped';
+  // Building the two projectors only requires source. Native host tests
+  // need the upstream package managers and POSIX tooling separately.
+  if (process.platform === 'win32' || process.env.CAPSULE_DEV_SETUP_SKIP_DEPS === '1') return 'skipped';
   const marker = join(root, '.cache', 'runtimes', `${name}.deps-ready`);
   if (existsSync(marker)) return 'cached';
   if (name === 'pi') {

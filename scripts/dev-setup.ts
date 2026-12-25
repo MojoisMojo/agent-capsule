@@ -12,7 +12,7 @@ for (const runtime of runtimes) {
 }
 console.log('Pinned runtimes ready. `bun run build` uses them automatically.');
 for (const runtime of runtimes) {
-  if (runtime.source === 'environment') continue;
+  if (runtime.source === 'environment' || process.platform === 'win32') continue;
   console.log(`  export CAPSULE_${runtime.name.toUpperCase()}_RUNTIME="${runtime.path}"`);
 }
 console.log(`Pins: ${JSON.stringify({pi: runtimePins.pi.revision, dsh: runtimePins.dsh.revision})}`);
