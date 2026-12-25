@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
 import {DatabaseSync} from './sqlite.ts';
 import {dshAuthoredView} from './dsh-authored-view.ts';
-import {jsonLines, verifiedObjectBuffers} from './session-io.ts';
+import {jsonLines} from './session-io.ts';
+import {nativeBytes} from './native-objects.ts';
 import {validateDistributionGraph} from './distribution.ts';
 import {withStoreActivity} from './store-activity.ts';
 import type {Store} from './store.ts';
@@ -35,11 +36,8 @@ function* visibleConversation(store: Store, image: Image) {
 // In Responses rollouts, environment instructions and actual input can both
 // be response_item(role=user). Only the user_message event identifies a turn.
 function* codexNativeTurns(store: Store, image: Image): Generator<string> {
-  const native = function* () {
-    for (const id of image.native) yield* verifiedObjectBuffers(store.objectPath(id), id);
-  };
   let turn: ReturnType<typeof createHash> | undefined;
-  for (const row of jsonLines(native())) {
+  for (const row of jsonLines(nativeBytes(store, image))) {
     const payload = row.payload;
     if (row.type === 'event_msg' && payload.type === 'user_message') {
       if (turn) yield turn.digest('hex');

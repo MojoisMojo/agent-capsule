@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {jsonLines,storeSessionRows} from '../../session-io.ts';
+import {jsonLines} from '../../session-io.ts';
+import {storeSessionRows} from '../../native-objects.ts';
 import type {Image,RecordValue} from '../../types.ts';
 import type {Store} from '../../store.ts';
 import {check,object} from './durable.ts';

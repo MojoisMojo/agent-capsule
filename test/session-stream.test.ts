@@ -9,6 +9,7 @@ import { spoolContextFile } from '../src/context-spool.ts';
 import { convertSession } from '../src/convert.ts';
 import { convertSessionRows } from '../src/convert-stream.ts';
 import { load, save, saveCaptureRecords } from '../src/image.ts';
+import { nativeBytes, storeCapturedRows, storeSessionRows } from '../src/native-objects.ts';
 import {
   boundedJson,
   fileBuffers,
@@ -72,6 +73,40 @@ test('native v1 segments keep their record and byte boundaries, including oversi
       expect(store.get(ids[i]).equals(Buffer.from(segments[i].map(line).join('')))).toBe(true);
     }
   } finally {rmSync(root,{recursive:true,force:true});}
+});
+
+test('capture preserves repeated native chunks while rewrites group the same rows by byte size', () => {
+  const root = temporary();
+  try {
+    const store = new Store(join(root, 'store'));
+    const block = Array.from({length: 64}, (_, i) => ({text: 'row ' + i}));
+    const rows = [...block, ...block, {text: 'tail'}];
+    const lines = rows.map(row => JSON.stringify(row) + '\n');
+    const captured = storeCapturedRows(store, rows);
+    expect(captured).toHaveLength(3);
+    expect(captured[0]).toEqual(captured[1]);
+    expect(store.get(captured[0]).toString()).toEqual(lines.slice(0, 64).join(''));
+    expect(store.get(captured[2]).toString()).toEqual(lines[128]);
+    const observed: string[] = [];
+    const rewritten = storeSessionRows(store, rows, line => observed.push(line));
+    expect(observed).toEqual(lines);
+    expect(rewritten).toHaveLength(1);
+    expect(Buffer.concat([...nativeBytes(store, {native: captured})]).equals(store.get(rewritten[0]))).toBe(true);
+  } finally { rmSync(root, {recursive: true, force: true}); }
+});
+
+test('legacy native chunks share one UTF-8 decoder and each object is verified', () => {
+  const root = temporary();
+  try {
+    const store = new Store(join(root, 'store'));
+    const row = {text: 'a🌱b'};
+    const line = Buffer.from(JSON.stringify(row) + '\n');
+    const split = line.indexOf('🌱') + 1;
+    const native = [store.put(line.subarray(0, split)), store.put(line.subarray(split))];
+    expect([...jsonLines(nativeBytes(store, {native}))]).toEqual([row]);
+    const wrongObject = {objectPath: () => store.objectPath(native[0])};
+    expect(() => [...nativeBytes(wrongObject, {native})]).toThrow('Corrupt object');
+  } finally { rmSync(root, {recursive: true, force: true}); }
 });
 
 test('legacy v1 native objects retain records above the new capture admission limit', () => {

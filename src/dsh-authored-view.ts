@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import type {DatabaseSync} from './sqlite.ts';
-import {jsonLines, verifiedObjectBuffers} from './session-io.ts';
+import {jsonLines} from './session-io.ts';
+import {nativeBytes} from './native-objects.ts';
 import type {Store} from './store.ts';
 import type {Image, RecordValue} from './types.ts';
 
@@ -12,9 +13,8 @@ export function* dshAuthoredView(store: Store, image: Pick<Image,'native'|'view'
   const remove=db.prepare('DELETE FROM surface WHERE position BETWEEN ? AND ?');
   const hash=(text:string)=>createHash('sha256').update(text).digest('hex');
   const text=(content:unknown)=>typeof content==='string'?content:Array.isArray(content)?content.filter(b=>b?.type==='text').map(b=>b.text).join(''):undefined;
-  const bytes=function*(){for(const id of image.native)yield* verifiedObjectBuffers(store.objectPath(id),id);};
   let end=0;
-  for(const row of jsonLines(bytes())){
+  for(const row of jsonLines(nativeBytes(store,image))){
     if(!row.surfaceOp)continue;
     let order=++end;
     if(row.surfaceOp!=='append'){

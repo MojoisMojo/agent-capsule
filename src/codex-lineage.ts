@@ -9,7 +9,8 @@ import {tmpdir} from 'node:os';
 import {previousTurnNote,unansweredNote} from './save-boundary.ts';
 import {CodexSaveBoundary,captureCodexSpool,codexQuestionRows,codexId,completeCodexCompaction,CodexRolloutError,validateCodexRow} from './codex-rollout.ts';
 import {codexBuffers,compressedRollout} from './codex-io.ts';
-import {assertStamp,fileBuffers,jsonLines,positionedRows,stamp,storeSessionRows,verifiedObjectBuffers,writeAll,type SourceStamp} from './session-io.ts';
+import {assertStamp,fileBuffers,jsonLines,positionedRows,stamp,verifiedObjectBuffers,writeAll,type SourceStamp} from './session-io.ts';
+import {nativeBytes, storeSessionRows} from './native-objects.ts';
 import {relocate,scrubCodexRecord} from './paths.ts';
 import {repairCodexReasoningRow} from './codex-receiver.ts';
 import {canonical} from './object-format.ts';
@@ -285,9 +286,6 @@ function artifact(store:ArchiveReader,image:Image,name:string):Iterable<Uint8Arr
   const file=store.json<FileNode>(entry.id);
   return (function*(){for(const id of file.chunks)yield*verifiedObjectBuffers(store.objectPath(id),id);})();
 }
-export function codexNativeBytes(store:ArchiveReader,image:Image):Iterable<Uint8Array> {
-  return (function*(){for(const id of image.native)yield*verifiedObjectBuffers(store.objectPath(id),id);})();
-}
 // An interrupted fork adds exactly two text records to the leaf. Validate
 // their complete wire shape separately so strict replay can still prove the
 // preceding checkpoint, including any pending call across a frozen boundary.
@@ -317,7 +315,7 @@ export function validateCodexLineageArchive(store:ArchiveReader,image:Image):Cod
   const temporary=mkdtempSync(join(tmpdir(),'capsule-codex-lineage-admission-'));
   try{
     for(const segment of descriptor.segments){
-      const chunks=()=>segment.file?artifact(store,image,segment.file):codexNativeBytes(store,image),result=scan(chunks());
+      const chunks=()=>segment.file?artifact(store,image,segment.file):nativeBytes(store,image),result=scan(chunks());
       scans.push(result);
       if(result.bytes!==segment.bytes||result.end!==segment.end||result.hash!==segment.hash||
         String((result.header.payload as RecordValue).id).toLowerCase()!==segment.owner)return fail('lineage content disagrees with its descriptor');
@@ -332,7 +330,7 @@ export function validateCodexLineageArchive(store:ArchiveReader,image:Image):Cod
         const local=descriptor.checkpoint!==null&&descriptor.checkpoint===result.checkpoint;
         const replay=local?[segment]:descriptor.segments;
         const sources=replay.map(source=>{
-          const rows=jsonLines(source.file?artifact(store,image,source.file):codexNativeBytes(store,image));
+          const rows=jsonLines(source.file?artifact(store,image,source.file):nativeBytes(store,image));
           return !source.file && image.notes.includes(unansweredNote)?beforeQuestion(rows,source.end):rows;
         });
         const spool=join(temporary,'spool');mkdirSync(spool);captureCodexSpool(input,spool,input,{openTurn:local?openTurn:false,
@@ -364,7 +362,7 @@ export function rewriteCodexLineage(store:Store,image:Image,map:(row:RecordValue
   const add=(name:string,chunks:string[])=>entries.push({name,kind:'file',id:store.putJson({kind:'file',mode:0o600,chunks})});
   let parentBytes=0,native:string[]=[];
   for(const segment of descriptor.segments){
-    const source=segment.file?artifact(store,image,segment.file):codexNativeBytes(store,image);
+    const source=segment.file?artifact(store,image,segment.file):nativeBytes(store,image);
     function* projected(){
       for(const original of jsonLines(source)){
         const row=map(original);
@@ -402,7 +400,7 @@ export function restoreCodexLineage(store:Store,image:Image,root:string,sessionP
     const relative=join('archived_sessions','rollout-2000-01-01T00-00-00-'+owners.get(segment.owner)+'_'+physical.get(segment.physical)+'.jsonl');
     const target=segment.file?join(root,relative):sessionPath;mkdirSync(dirname(target),{recursive:true,mode:0o700});
     const fd=openSync(target,'wx',0o600);let length=0,first=true;
-    try{for(const original of jsonLines(segment.file?artifact(store,image,segment.file):codexNativeBytes(store,image))){
+    try{for(const original of jsonLines(segment.file?artifact(store,image,segment.file):nativeBytes(store,image))){
       let row=rebind(relocate(original,mappings) as Json) as RecordValue;
       if(first){
         const p:RecordValue={...(row.payload as RecordValue),id:owners.get(segment.owner)!},base=historyBase((original.payload as RecordValue).history_base);

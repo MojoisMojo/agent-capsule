@@ -8,7 +8,7 @@ import {requireReceiver} from './harnesses/catalog.ts';
 import {desktopMessages,humanInput} from './desktop-text.ts';
 import type {CallerCapture} from './caller-checkpoint.ts';
 import {missingWorkspaceNote} from './save-boundary.ts';
-import {canonicalDirectory,worktreeRoots,workspaceMissing} from './worktree-roots.ts';
+import {workspaceMissing} from './worktree-roots.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {WorkspaceCheckpoint,capturedTotals,totalDifference} from './workspace-checkpoint.ts';
 import {relocateClaudeRow,rewriteClaudeArchive} from './claude-transcript.ts';
@@ -28,8 +28,7 @@ import {defaultWorkspaceMode,type SaveContent} from './save-options.ts';
 import {isProjectMetadata,projectSelection,projectMetadata,instructions,deltaInventory,workspaceFilter, metadataChildren, skillsOnly, skillResources, type WorkspaceMode} from './workspace-mode.ts';
 import {platformTransition, appendPlatformNotice} from './platform.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync,realpathSync,rmdirSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { lstatSync,realpathSync,rmdirSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import {canonical} from './object-format.ts';
 import type {Store} from './store.ts';
@@ -38,16 +37,18 @@ import { captureSessionSpool } from './adapter.ts';
 import {applyMessagePositions} from './session-spool.ts';
 import { spoolContextFile } from './context-spool.ts';
 import { convertSessionRows } from './convert-stream.ts';
-import { SessionCheckpoint, type SessionPlane } from './session-cache.ts';
-import { stamp, assertStamp, fileBuffers, jsonLines, rowsFromFile, stringRows, verifiedObjectBuffers, writeAll, writeJsonRows } from './session-io.ts';
+import {SessionCheckpoint} from './session-cache.ts';
+import {writeSessionPlane, type SessionPlane, type CaptureRecords} from './session-plane.ts';
+export type {CaptureRecords} from './session-plane.ts';
+import {nativeBytes} from './native-objects.ts';
+import { stamp, assertStamp, fileBuffers, jsonLines, rowsFromFile, stringRows, writeAll, writeJsonRows } from './session-io.ts';
 import { validatePolicyManifest, verifyReference, type PolicyManifest } from './policy.ts';
-import { inside, relocate, scrubJson, scrubCodexRecord, scrubText } from './paths.ts';
+import { inside, relocate, scrubText } from './paths.ts';
 import { restoreTree, snapshotGit, snapshotTree, workspaceGit } from './tree.ts';
 import {collectionSummary,type Collection,type CollectionMember} from './types.ts';
 import type { Capture, Harness, Image, Json, RecordValue } from './types.ts';
 import {targetBuiltinTools, type ToolHandoff} from './dialect-stream.ts';
 import {claudeTodoState,foldMigrationState} from './migration-state.ts';
-import {ToolProvenanceCollector} from './tool-provenance.ts';
 import {hasRestoredHistory,registerRestoredHistory} from './restore-history.ts';
 
 export interface SaveOptions {
@@ -80,19 +81,6 @@ export interface SaveOptions {
   parent?: string;
   view?: string;
   leaf?: string;
-}
-
-export interface CaptureRecords {
-  harness: Harness;
-  harnessVersion: string;
-  nativeExtensions?: import('./harness-compatibility.ts').NativeExtension[];
-  native: Iterable<Json>;
-  header: RecordValue;
-  messages: Iterable<Json>;
-  model: RecordValue;
-  notes: string[];
-  leafId?: string;
-  verifySource?: () => void;
 }
 
 type CaptureOptions = Pick<SaveOptions, 'protectText' | 'share' | 'record' | 'content' | 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'workspaceMissing' | 'newRef' | 'include' | 'exclude' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
@@ -486,105 +474,6 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
 
 }
 
-function writeSessionPlane(store: Store, capture: CaptureRecords, options: CaptureOptions): SessionPlane {
-  const cwd = resolve(options.workspace), alias = options.workspaceAlias;
-  let redactions = 0;
-  const native: string[] = [];
-  const target = 1024 * 1024;
-  let segment: Buffer | undefined;
-  let records = 0;
-  let bytes = 0;
-  const flush = () => {
-    if (segment && bytes) native.push(store.put(segment.subarray(0,bytes)));
-    records = 0;
-    bytes = 0;
-  };
-  function scrub(value:Json):Json {
-    const result=(capture.harness==='codex'?scrubCodexRecord:scrubJson)(value);
-    redactions+=result.count;
-    return result.value;
-  }
-  const sanitizedRows=capture.harness==='claude'
-    ? rewriteClaudeArchive(capture.native as Iterable<RecordValue>,r=>scrub(r) as RecordValue)
-    : (function*(){for(const row of capture.native) yield scrub(row);})();
-  let relatedDesktopRoots:string[]=[];
-  for (const row of sanitizedRows) {
-    if(capture.harness==='codex' && !native.length && !records && row && typeof row==='object' && !Array.isArray(row) && row.type==='session_meta'){
-      const declared=(row.payload as RecordValue).runtime_workspace_roots;
-      if(Array.isArray(declared) && declared.length){
-        const roots=worktreeRoots(cwd);
-        relatedDesktopRoots=declared.filter((path):path is string=>typeof path==='string' && path!==cwd && roots.has(canonicalDirectory(path)??''));
-      }
-    }
-    const line = JSON.stringify(row) + '\n';
-    const length = Buffer.byteLength(line);
-    if (records >= 64 || bytes + length > target) flush();
-    if (length > target) {
-      // Native v1 segments are record-aligned. A single large record is
-      // streamed through the file importer without a second record-sized buffer.
-      const directory = mkdtempSync(join(tmpdir(), 'agent-go-segments-'));
-      try {
-        const path = join(directory,'segment.jsonl');
-        const fd = openSync(path,'wx',0o600);
-        try {
-          for (let start=0; start<line.length;) {
-            let end=Math.min(start+32*1024,line.length);
-            const last=line.charCodeAt(end-1);
-            if (end<line.length && last>=0xd800 && last<=0xdbff) end--;
-            writeAll(fd,line.slice(start,end));
-            start=end;
-          }
-        } finally { closeSync(fd); }
-        native.push(store.putFile(path));
-      } finally { rmSync(directory,{recursive:true,force:true}); }
-    } else {
-      segment ??= Buffer.allocUnsafe(target);
-      bytes += segment.write(line,bytes,length,'utf8');
-      records++;
-    }
-  }
-  flush();
-  const sourceEnvironment = capture.header.agentGoEnvironment;
-  const environment: RecordValue = sourceEnvironment && typeof sourceEnvironment === 'object' && !Array.isArray(sourceEnvironment)
-    ? {...sourceEnvironment} : {version:1, home:process.env.HOME||homedir()};
-  // Only a locally verified path may become a relocation root, including with an explicit prompt view.
-  delete environment.relatedDesktopRoots;
-  if(relatedDesktopRoots.length)environment.relatedDesktopRoots=relatedDesktopRoots;
-  delete environment.workspaceAlias;
-  if (alias !== undefined && alias !== cwd) environment.workspaceAlias = alias;
-  const cleanHeader = scrubJson({...capture.header,agentGoEnvironment:environment});
-  redactions += cleanHeader.count;
-  const cleanModel = scrubJson(capture.model);
-  redactions += cleanModel.count;
-  // Prompt sections and tool-schema properties have meaningful insertion order.
-  const putView = (value: Json) => store.put(Buffer.from(JSON.stringify(value)));
-  const viewMessages: string[] = [];
-  const hiddenUserRows:number[]=[];
-  const summaryRows:number[]=[];
-  const provenance = new ToolProvenanceCollector(capture.harness,cleanHeader.value as RecordValue);
-  for (const message of capture.messages) {
-    let input=message;
-    if(input && typeof input==='object' && !Array.isArray(input) && input.role==='user' &&
-      (input.capsuleHostContext===true || input.capsuleCompactionContext===true)){
-      (input.capsuleCompactionContext===true ? summaryRows : hiddenUserRows).push(viewMessages.length);
-      const {capsuleHostContext,capsuleCompactionContext,...wire}=input;
-      input=wire;
-    }
-    const clean = (capture.harness==='codex'?scrubCodexRecord:scrubJson)(input);
-    redactions += clean.count;
-    provenance.visit(clean.value);
-    viewMessages.push(putView(clean.value));
-    progress('messages',viewMessages.length);
-  }
-  const header = cleanHeader.value as RecordValue;
-  const dialect = provenance.finish(header.agentGoToolDialect);
-  if (dialect !== undefined) header.agentGoToolDialect = dialect;
-  return {harness:capture.harness,harnessVersion:capture.harnessVersion,notes:capture.notes,leafId:capture.leafId,
-    ...(capture.nativeExtensions ? {nativeExtensions:capture.nativeExtensions} : {}),
-    native,view:{header:putView(cleanHeader.value),messages:viewMessages,...(hiddenUserRows.length ? {hiddenUserRows} : {}),
-      ...(summaryRows.length ? {summaryRows} : {}),model:putView(cleanModel.value)},redactions};
-}
-
 export function fork(store: Store, imageOrRef: string, ref?: string) {
   return withStoreActivity(store.root,()=> forkActive(store,imageOrRef,ref));
 }
@@ -696,20 +585,17 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const changes: string[] = platform.notice ? [platform.notice] : [];
   let declaredDesktopCwd:string|undefined;
   const nativeRows = function* (): Generator<RecordValue> {
-    const chunks = function* (): Generator<Buffer> {
-      for (const chunk of image.native) yield* verifiedObjectBuffers(store.objectPath(chunk), chunk);
-    };
     // Legacy v1 permitted arbitrarily large individual records. Their reader
     // remains bounded by that largest record, while new worker input has a limit.
     if (image.harness==='claude') {
       // Foreign bookkeeping reads the verified source archive; its canonical
       // view is relocated separately before unsigned projection. Native replay
       // relocates ordinary fields while retaining attested blocks verbatim.
-      yield* rewriteClaudeArchive(jsonLines(chunks()),r=>crossHarness?r:relocateClaudeRow(r,mappings));
+      yield* rewriteClaudeArchive(jsonLines(nativeBytes(store, image)),r=>crossHarness?r:relocateClaudeRow(r,mappings));
       return;
     }
     let first=true;
-    for (const row of jsonLines(chunks(), image.harness==='codex'?undefined:Infinity)) {
+    for (const row of jsonLines(nativeBytes(store, image), image.harness==='codex'?undefined:Infinity)) {
       if(image.harness==='codex'){
         const payload=validateCodexRow(row,first,!!lineage);
         // Desktop can record a separate controller cwd. When the captured project
@@ -879,7 +765,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     if (crossHarness) {
       const archive = openSync(join(staging,'source-native.jsonl'),'wx',0o600);
       try {
-        for (const object of image.native) for (const bytes of verifiedObjectBuffers(store.objectPath(object),object)) writeAll(archive,bytes);
+        for (const bytes of nativeBytes(store, image)) writeAll(archive,bytes);
       } finally {closeSync(archive);}
     }
     progress(crossHarness?'convert':'write');

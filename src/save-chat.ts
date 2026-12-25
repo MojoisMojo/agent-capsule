@@ -16,8 +16,10 @@ import {join} from 'node:path';
 import {DatabaseSync} from './sqlite.ts';
 import {convertSessionRows} from './convert-stream.ts';
 import {relocate} from './paths.ts';
-import {jsonLines,storeSessionRows,verifiedObjectBuffers} from './session-io.ts';
-import {Store} from './store.ts';
+import {jsonLines} from './session-io.ts';
+import {nativeBytes, storeSessionRows} from './native-objects.ts';
+import type {SessionSnapshot} from './session-plane.ts';
+import type {Store} from './store.ts';
 import type {Image,RecordValue} from './types.ts';
 
 export interface ProjectionOptions {
@@ -28,8 +30,6 @@ export interface ProjectionOptions {
   turns?:string;
   maxToolOutputBytes?:number;
 }
-
-type Conversation=Pick<Image,'harness'|'native'|'view'|'leafId'>;
 
 export const portableWorkspace='/agent-go/workspace';
 export const resourceRoot='/agent-go/resources';
@@ -48,11 +48,10 @@ function turnSelection(expression?:string) {
 
 /** The source Pi branch is walked on disk. Summary prose and non-conversation entries
  * are excluded because their contents can describe a branch or turn outside the selection. */
-function* piBranch(store:Store,image:Conversation,db:DatabaseSync,requestedLeaf?:string):Generator<RecordValue> {
+function* piBranch(store:Store,image:SessionSnapshot,db:DatabaseSync,requestedLeaf?:string):Generator<RecordValue> {
   db.exec('CREATE TABLE entries(seq INTEGER PRIMARY KEY,id TEXT NOT NULL UNIQUE,parent TEXT,body TEXT NOT NULL); CREATE TABLE selected(seq INTEGER PRIMARY KEY); CREATE TABLE edits(id TEXT PRIMARY KEY,body TEXT);');
   const insert=db.prepare('INSERT INTO entries VALUES(?,?,?,?)');
-  const chunks=function*(){for(const id of image.native)yield* verifiedObjectBuffers(store.objectPath(id),id);};
-  const native=jsonLines(chunks());
+  const native=jsonLines(nativeBytes(store,image));
   const head=native.next().value;
   if(head?.type!=='session'||head.version!==3)throw new Error('Unsupported Pi session format');
   let tail:string|undefined,index=0;
@@ -121,14 +120,13 @@ function* claudeTeaching(rows:Iterable<RecordValue>,db:DatabaseSync,selectedLeaf
 }
 
 /** Read authored messages on the selected branch without materializing another capsule. */
-export function* authoredMessages(store:Store,image:Conversation,db:DatabaseSync,leaf?:string):Generator<RecordValue>{
-  const bytes=function*(){for(const segment of image.native)yield* verifiedObjectBuffers(store.objectPath(segment),segment);};
+export function* authoredMessages(store:Store,image:SessionSnapshot,db:DatabaseSync,leaf?:string):Generator<RecordValue>{
   switch(image.harness){
-    case 'codex': yield* groupCodexCalls(codexTeachingMessages(jsonLines(bytes()))); return;
+    case 'codex': yield* groupCodexCalls(codexTeachingMessages(jsonLines(nativeBytes(store,image)))); return;
     case 'claude': {
       const head=store.json<RecordValue>(image.view.header).agentGoClaude;
       const selected=head && typeof head==='object' && !Array.isArray(head)?head.sourceLeaf:undefined;
-      yield* claudeTeaching(jsonLines(bytes()),db,typeof selected==='string'?selected:undefined);
+      yield* claudeTeaching(jsonLines(nativeBytes(store,image)),db,typeof selected==='string'?selected:undefined);
       return;
     }
     case 'pi': yield* piBranch(store,image,db,leaf); return;
@@ -216,8 +214,7 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
   const env=sourceHeader.agentGoEnvironment;
   if(options.content?.paths==='keep'&&env&&typeof env==='object'&&!Array.isArray(env))
     header.agentGoEnvironment=fields(env,['version','home','workspaceAlias']);
-  const codexRows=function*(){for(const segment of image.native)yield* verifiedObjectBuffers(store.objectPath(segment),segment);};
-  const nativeExit=!depth&&image.harness==='codex'?codexExitIndex(db,jsonLines(codexRows())):undefined;
+  const nativeExit=!depth&&image.harness==='codex'?codexExitIndex(db,jsonLines(nativeBytes(store,image))):undefined;
   const input=sourceMessages(store,image,db,options.leaf);
   const automatic=automaticTextShare(options)?answeredText(input,db):undefined;
   const selectedTurns:number[]=[],messages:string[]=[];
@@ -361,14 +358,14 @@ export function* selectedMessages(messages:Iterable<RecordValue>,turns?:string){
   }
 }
 
-function sourceMessages(store:Store,image:Conversation,db:DatabaseSync,leaf?:string){
+function sourceMessages(store:Store,image:SessionSnapshot,db:DatabaseSync,leaf?:string){
   return codexLineageDescriptor(store.json(image.view.header))
     ? visibleMessages(store,image) : authoredMessages(store,image,db,leaf);
 }
 
 // Select evidence before reducing the chat. A tool read on a discarded branch
 // or turn must not grant access to a file in the exported workspace.
-export function withEvidence<T>(store:Store,image:Conversation,options:TextSelection,run:(messages:Iterable<RecordValue>)=>T){
+export function withEvidence<T>(store:Store,image:SessionSnapshot,options:TextSelection,run:(messages:Iterable<RecordValue>)=>T){
   const {leaf,content}=options,turns=content?.turns;
   if(automaticTextShare(options))return withTrajectory(db=>{
     const selection=answeredText(sourceMessages(store,image,db,leaf),db);
@@ -378,7 +375,7 @@ export function withEvidence<T>(store:Store,image:Conversation,options:TextSelec
   return withTrajectory(db=>run(selectedMessages(sourceMessages(store,image,db,leaf),turns)));
 }
 
-function* visibleMessages(store:Store,image:Conversation){
+function* visibleMessages(store:Store,image:SessionSnapshot){
   const hidden=new Set([...image.view.hiddenUserRows??[],...image.view.summaryRows??[]]);
   for(const [i,id] of image.view.messages.entries())if(!hidden.has(i))yield store.json<RecordValue>(id);
 }

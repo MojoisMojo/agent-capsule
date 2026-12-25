@@ -10,7 +10,8 @@ import {selectGitDelta} from './git-state.ts';
 import {treePaths} from './inspect.ts';
 import {maskPersonalPaths,relocateText,scrubText} from './paths.ts';
 import type {SaveContent} from './save-options.ts';
-import {jsonLines,storeSessionRows,verifiedObjectBuffers} from './session-io.ts';
+import {jsonLines} from './session-io.ts';
+import {nativeBytes, storeSessionRows} from './native-objects.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {canonical} from './object-format.ts';
 import type {Store} from './store.ts';
@@ -57,8 +58,7 @@ function pathTransform(store:Store,source:Image,mode:SaveContent['paths']){
 
 function relocateSession(store:Store,image:Image,transform:ReturnType<typeof pathTransform>){
   const map=(row:RecordValue)=>transform.rewrite(row) as RecordValue;
-  const bytes=function*(){for(const id of image.native)yield* verifiedObjectBuffers(store.objectPath(id),id);};
-  const source=jsonLines(bytes(),Infinity);
+  const source=jsonLines(nativeBytes(store,image),Infinity);
   const rows=image.harness==='claude'?rewriteClaudeArchive(source,map):(function*(){for(const row of source)yield map(row);})();
   const lineage=image.harness==='codex'?rewriteCodexLineage(store,image,map):undefined;
   const native=lineage?.native??storeSessionRows(store,rows);

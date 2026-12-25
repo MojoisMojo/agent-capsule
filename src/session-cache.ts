@@ -9,21 +9,8 @@ import { fileURLToPath } from 'node:url';
 import type { SaveOptions } from './image.ts';
 import { fileBuffers, type SourceStamp } from './session-io.ts';
 import type { Store } from './store.ts';
-import type { Image } from './types.ts';
-
-export interface SessionPlane {
-  harness: Image['harness'];
-  harnessVersion: string;
-  nativeExtensions?: import('./harness-compatibility.ts').NativeExtension[];
-  notes: string[];
-  workspaceReferences?:{turn:number;path:string}[];
-  leafId?: string;
-  view: Image['view'];
-  native: string[];
-  artifacts?: string;
-  artifactExclusions?:string[];
-  redactions: number;
-}
+import type {SessionPlane} from './session-plane.ts';
+export type {SessionPlane} from './session-plane.ts';
 
 const hash = (value:string | Buffer) => createHash('sha256').update(value).digest('hex');
 const fingerprints = new Map<string,string>();
@@ -36,7 +23,7 @@ function readerFingerprint(harness: string): string {
   // A packaged CLI contains all importer and redaction code. Direct library
   // calls run the TS entry instead, so include that implementation explicitly.
   const files = here.endsWith('.js') ? [here] : [
-    'session-cache.ts','harnesses/catalog.ts','harnesses/registry.ts','harnesses/'+harness+'/adapter.ts','harnesses/worker-spool.ts','harness-compatibility.ts','image.ts','adapter.ts','restore-history.ts','pi-linear-spool.ts','pi-view.ts','paths.ts','pem-markers.ts','stream-sanitizer.ts','codex-rollout.ts','desktop-text.ts','worktree-roots.ts','tool-provenance.ts','tool-dialects-catalog.ts',
+    'session-cache.ts','session-plane.ts','native-objects.ts','session-io.ts','harnesses/catalog.ts','harnesses/registry.ts','harnesses/'+harness+'/adapter.ts','harnesses/worker-spool.ts','harness-compatibility.ts','image.ts','adapter.ts','restore-history.ts','pi-linear-spool.ts','pi-view.ts','paths.ts','pem-markers.ts','stream-sanitizer.ts','codex-rollout.ts','desktop-text.ts','worktree-roots.ts','tool-provenance.ts','tool-dialects-catalog.ts',
   ].map(name=>join(dirname(here),name));
   if (harness==='claude' && !here.endsWith('.js')) files.push(...['claude-checkpoint.ts','claude-transcript.ts'].map(name=>join(dirname(here),name)));
   if (harness==='codex' && !here.endsWith('.js')) files.push(...['codex-lineage.ts','codex-io.ts','zstd-frames.ts'].map(name=>join(dirname(here),name)));
