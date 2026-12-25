@@ -12,6 +12,8 @@ If setup cannot write a protected Skill directory, even if it reports `ENOENT` w
 
 Use PowerShell with Node.js 22.13+ (24 recommended) and npm. Use the `.cmd` launchers to avoid PowerShell script policy issues. Do not change the execution policy or use administrator privileges. This route installs history Skills for Codex, Claude Code and detected Antigravity clients. Leave Pi and DSH plugins and migration workflows to WSL2.
 
+After setup, users can run `cap.cmd sessions` in a project or `cap.cmd sessions -a --harness codex --grep login` across projects. This reads local client records directly without a prior `recall`. Use `--json` for structured output. The row numbers are for display only. Interactive selection and saving require WSL2.
+
 1. Check `node --version`, `npm.cmd --version`, `npm.cmd ls -g agent-capsule --depth=0` and `Get-Command cap.cmd -ErrorAction SilentlyContinue`. For an existing install, check the current version against `npm.cmd view agent-capsule@latest version`. Ask before upgrading. Do not replace a different program named cap.
 2. For a new installation, run `npm.cmd install -g agent-capsule@latest --no-audit --no-fund`. If the user supplied a trusted local npm tarball, substitute its quoted path for the package specifier. Install with npm so runtime dependencies are included. If the global prefix is not writable, set `$env:npm_config_prefix = Join-Path $env:LOCALAPPDATA 'AgentCapsule\npm'` for this process, retry and use the same environment in step 3. No system PATH change is needed.
 3. Run the installed launcher, using the prefix from `npm.cmd prefix -g` in the same shell. Stop on any command failure. Include `--antigravity` when setting up that client explicitly.

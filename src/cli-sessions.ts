@@ -86,6 +86,7 @@ export interface SessionListOptions {
   truncated: boolean;
   /** True when the scan stopped at its candidate cap, so total is a lower bound. */
   scanLimited: boolean;
+  listOnly?: boolean;
 }
 
 export function sessionPrefixes(candidates:DiscoveredSession[]){
@@ -146,7 +147,7 @@ export function sessionsText(rows:DiscoveredSession[], options:SessionListOption
     lines.push('',...wrap(message,view.columns??Infinity).map(t.dim));
   }
   const first=rows.findIndex(row=>!row.skipped)+1;
-  if(view.columns && first){
+  if(view.columns && first && !options.listOnly){
     lines.push('',...wrap(`Tip: cap save ${first} -t <name>  or  cap mv ${first} <harness>`,view.columns).map(line=>line.replace('Tip:',t.dim('Tip:'))));
   }
   return lines.join('\n');

@@ -44,7 +44,7 @@ jobs:
         env:
           AGENT_GO_TEST_TMP: ${{ runner.temp }}
         run: |
-          bun test test/core.test.ts test/cli-workflow.test.ts test/launch-entry.test.ts \
+          bun test test/core.test.ts test/cli-workflow.test.ts test/launch-entry.test.ts test/windows-sessions.test.ts \
             test/readme.test.ts test/release-workflow.test.ts test/skill-refresh.test.ts test/session-format-smoke.test.ts
 
       - name: Run native regressions in the macOS sandbox
@@ -79,3 +79,5 @@ jobs:
       - run: bun run build
       - name: Check types, documentation, public paths and cross-platform units
         run: bun run check
+      - name: List synthetic sessions through the Windows Node launcher
+        run: bun test test/windows-sessions.test.ts

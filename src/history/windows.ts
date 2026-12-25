@@ -30,7 +30,8 @@ export const windowsHelp=[
   '  cap setup --browser                 Show the Chrome extension folder',
   '  cap recall --web                    Receive selected chats from Chrome on this computer',
   '  cap recall agentsview <chatgpt|gemini> <sessions.db>',
+  '  cap sessions [-a] [<harness>]       List local sessions without collecting history',
   '  cap history [text] [--json]         Browse local history',
   '  cap history --status [--json]       Check the last local collection',
-  'Run cap recall --help or cap history --help for options. Other workflows require WSL2.',
+  'Run cap sessions --help, cap recall --help or cap history --help for options. Other workflows require WSL2.',
 ].join('\n');

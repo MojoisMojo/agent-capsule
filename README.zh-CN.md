@@ -24,7 +24,7 @@ https://github.com/user-attachments/assets/6635ae79-0a4d-490d-9d07-9dd327295ec6
 
 ## 安装
 
-支持 macOS 与 Linux。原生 Windows 支持在 Codex、Claude Code 和 Antigravity 中使用历史回顾功能，需要 Node.js 22.13+（推荐 Node 24）。其他工作流和 Pi、DSH 插件请使用 WSL2。
+支持 macOS 与 Linux。原生 Windows 支持在 Codex、Claude Code 和 Antigravity 中使用历史回顾功能，需要 Node.js 22.13+（推荐 Node 24）。在 PowerShell 运行 `cap.cmd sessions -a` 可直接浏览本机会话，无需先汇总。交互选择、迁移等其他工作流和 Pi、DSH 插件请使用 WSL2。
 
 ### 方式一：直接让你的 Agent 帮你装（推荐）
 

@@ -106,16 +106,19 @@ try {
     out.columns?format(value,out):JSON.stringify(value,null,2);
   const [verb, argument] = positionals;
   const command = activeCommand = commandVerb(verb);
-  if(process.platform==='win32'){
-    if(!command && !values.version || values.help && !['recall','history'].includes(command)){
+  const windows=process.platform==='win32';
+  if(windows){
+    if(!command && !values.version || values.help && !['recall','history','sessions'].includes(command)){
       await printOutput(windowsHelp);
       process.exit(0);
     }
-    if(command && !['version','recall','history','setup'].includes(command) ||
+    if(command==='sessions' && values.pick)
+      throw new CliUsageError('Use --grep to filter sessions on Windows. Interactive selection requires WSL2.');
+    if(command && !['version','recall','history','sessions','setup'].includes(command) ||
        command==='setup' && (values.pi||values['dsh-desktop']||values['dsh-profile']))
       throw new CliUsageError(windowsHelp);
   }
-  if(!['update','setup','history','recall'].includes(command))startUpdateNotifier({version});
+  if(!windows && !['update','setup','history','recall'].includes(command))startUpdateNotifier({version});
   if (values.help && !verb)validateFlags(command,argument,tokens.filter(t=>t.kind!=='option'||!['help','all'].includes(t.name)));
   if (values.help) {
     await printOutput((verb === undefined ? renderMainHelp({...out,all:!!values.all}) : commandHelp(command,!!values.all,out.columns,out.color)).trimEnd());
@@ -274,7 +277,7 @@ try {
     const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,piRoam:!!values['pi-roam'],
       dshProfile:values['dsh-desktop']?'desktop':requestedDshProfile});
     await printOutput(values.json?JSON.stringify(setup):setupText(setup,out));
-    if(process.platform!=='win32' && interactive && integrationsCurrent(setup)){
+    if(!windows && interactive && integrationsCurrent(setup)){
       const result=await checkUpdate({automatic:true});
       if(result.updateAvailable){
         await printOutput(setupUpdateNotice);
@@ -301,7 +304,7 @@ try {
     const {shown,candidates,limit,includeInternal,total,truncated,scanLimited}=await querySessions({
       targets,harness:harnessFilter,limit:optional('limit')??(values.pick?'50':undefined),grep:optional('grep'),includeInternal:!!values['include-internal'],
     },feedback?()=>progress('scan',++scanned):undefined);
-    rememberCliRecent(shown);
+    if(!windows)rememberCliRecent(shown);
     feedback?.stop();
     const multiProject=all||targets.length>1;
     if(values.pick){
@@ -317,7 +320,7 @@ try {
     }
     if(values.json)await printOutput(JSON.stringify({workspace:all?undefined:targets.length===1?targets[0]:targets,workspaces:targets,all,limit,includeInternal,total,truncated,scanLimited,
       sessions:shown.map((row,index)=>({...row,index:index+1,status:row.skipped?'skipped':'ready'}))},null,2));
-    else await printOutput(sessionsText(shown,{all:multiProject,candidates,total,truncated,scanLimited},out));
+    else await printOutput(sessionsText(shown,{all:multiProject,candidates,total,truncated,scanLimited,listOnly:windows},out));
     process.exit(0);
   }
   const image = () => { if (!argument) throw new CliUsageError('Image or ref is required'); return argument; };

@@ -24,7 +24,7 @@ https://github.com/user-attachments/assets/2b8cc570-a00d-4618-8376-2a2160abf24a
 
 ## Installation
 
-Use macOS or Linux for all workflows. Native Windows supports chat history in Codex, Claude Code and Antigravity with Node.js 22.13 or newer (24 recommended). Use WSL2 for other workflows and the Pi and DSH plugins.
+Use macOS or Linux for all workflows. Native Windows supports chat history in Codex, Claude Code and Antigravity with Node.js 22.13 or newer (24 recommended). In PowerShell, run `cap.cmd sessions -a` to browse local sessions without collecting them first. Use WSL2 for interactive selection, migration, other workflows and the Pi and DSH plugins.
 
 ### Option 1: Ask your Agent to install it (Recommended)
 
