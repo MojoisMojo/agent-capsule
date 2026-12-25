@@ -1,0 +1,36 @@
+import {digest,Transcript} from './messages.ts';
+import type {Session} from './read.ts';
+
+export const previewLimit=64*1024**2;
+const invalid=()=>new Error('Invalid Capsule chat preview. No changes imported.');
+
+export function* browserChats(bytes:Buffer|undefined){
+  if(!bytes || bytes.length>previewLimit)throw invalid();
+  let data;
+  try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
+  catch{throw invalid();}
+  const chats=data?.format==='capsule.browser.batch.v1'?data.chats:[data];
+  if(!Array.isArray(chats)||!chats.length||chats.length>100)throw invalid();
+  for(const chat of chats)yield browserChat(chat);
+}
+
+// A preview is a partial snapshot. The download time and message order say
+// nothing about when someone posted a message.
+function browserChat(data:Record<string,unknown>):Session{
+  const {client,conversation,messages}=data??{};
+  if(data?.format!=='capsule.browser.v1'||(client!=='chatgpt'&&client!=='gemini')||
+    typeof conversation!=='string'||!/^[a-f0-9]{64}$/.test(conversation)||
+    !Array.isArray(messages)||!messages.length||messages.length>10000)throw invalid();
+  const out=new Transcript();
+  out.gaps.add('visible-only');
+  let size=0;
+  for(const [i,item] of messages.entries()){
+    if(!item||!['user','assistant'].includes(item.role)||typeof item.text!=='string'||!item.text.trim())throw invalid();
+    size+=Buffer.byteLength(item.text);
+    if(size>8*1024**2)throw invalid();
+    out.add(digest(conversation,String(i)),item.role,item.text,null);
+  }
+  if(!out.messages.size)throw invalid();
+  const profile=digest('browser',client);
+  return {harness:client,profile,id:digest(profile,conversation),messages:[...out.messages.values()],gaps:[...out.gaps]};
+}

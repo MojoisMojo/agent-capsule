@@ -1,0 +1,139 @@
+import {afterEach,beforeEach,expect,test} from 'bun:test';
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {receiveBrowser} from '../src/history/receive-browser.ts';
+import {importHistory} from '../src/history/transfer.ts';
+import {searchHistory} from '../src/history/search.ts';
+import {planTree} from '../src/tree.ts';
+
+let root:string,home:string,file:string;
+beforeEach(()=>{
+  root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'browser-'));
+  home=join(root,'private');
+  file=join(root,'sample.capchat');
+});
+afterEach(()=>rmSync(root,{recursive:true,force:true}));
+function sample(client='gemini'){
+  return {format:'capsule.browser.v1',client,conversation:'a'.repeat(64),messages:[
+    {role:'user',text:'哪个方案？'},{role:'assistant',text:'Plan A'},{role:'user',text:'改用 B'},
+  ]};
+}
+function save(value:unknown){writeFileSync(file,JSON.stringify(value));}
+
+test('browser previews keep conversation order without inventing message dates or exporting raw identifiers',async()=>{
+  for(const client of ['gemini','chatgpt']){
+    const data=sample(client);
+    save(data);
+    const result=await importHistory(file,false,home);
+    expect(result).toMatchObject({sources:['import:browser'],imported:1,partial:1,messages:3});
+    expect(JSON.stringify(result)).not.toContain('Plan A');
+    expect(await importHistory(file,false,home)).toMatchObject({imported:0,duplicates:1});
+    const [hit]=searchHistory(['方案'],{harness:client,role:'user'},home).items;
+    expect(hit).toMatchObject({time:null,source:'import:browser',gaps:['visible-only']});
+    expect(searchHistory([],{session:hit.id},home).items.map(m=>m.text)).toEqual(data.messages.map(m=>m.text));
+    expect(readFileSync(join(home,'history',hit.path),'utf8')).not.toContain(data.conversation);
+    data.messages[2].text='改用 C';
+    save(data);
+    expect(await importHistory(file,false,home)).toMatchObject({conflicts:1,imported:0});
+    expect(searchHistory(['改用 C'],{harness:client},home).items).toHaveLength(0);
+    expect(await importHistory(file,true,home)).toMatchObject({keptBoth:1,imported:1});
+    expect(searchHistory(['改用 C'],{harness:client},home).items).toHaveLength(1);
+    expect(searchHistory(['改用 B'],{harness:client},home).items).toHaveLength(1);
+  }
+  expect(searchHistory([],{since:'2020-01-01'},home).items).toHaveLength(0);
+  expect(planTree(root,10,'workspace').excluded).toContainEqual({path:'sample.capchat',reason:'private-history'});
+});
+
+test('browser import rejects unknown clients, roles, broken and empty previews',async()=>{
+  for(const data of [sample('codex'),{...sample(),format:'other'},{...sample(),conversation:'..'},
+    {...sample(),messages:[]},{...sample(),messages:[{role:'user',text:'visible'},{role:'tool',text:'other'}]},null]){
+    save(data);
+    await expect(importHistory(file,false,home)).rejects.toThrow('Invalid Capsule chat preview');
+  }
+  writeFileSync(file,'{"text":"private body"');
+  await expect(importHistory(file,false,home)).rejects.toThrow('Invalid Capsule chat preview');
+  save(sample());
+  expect(await importHistory(file,false,home)).toMatchObject({imported:1,duplicates:0});
+});
+
+test('batch previews are atomic and share identities with single downloads',async()=>{
+  const a=sample(),b=sample('chatgpt');
+  for(const chats of [[],[a,null],[a,{...b,messages:[]}],[a,{format:'capsule.browser.batch.v1',chats:[b]}],Array(101).fill(a)]){
+    save({format:'capsule.browser.batch.v1',chats});
+    await expect(importHistory(file,false,home)).rejects.toThrow('Invalid Capsule chat preview');
+  }
+  save({format:'capsule.browser.batch.v1',chats:[a,b]});
+  expect(await importHistory(file,false,home)).toMatchObject({imported:2,messages:6,partial:2,duplicates:0});
+  expect(await importHistory(file,false,home)).toMatchObject({imported:0,duplicates:2});
+  save(b);
+  expect(await importHistory(file,false,home)).toMatchObject({imported:0,duplicates:1});
+});
+
+test('preview import works through the packaged launcher without any browser or SSH',()=>{
+  const run=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),...args,'--json'],{cwd:root,env:{HOME:root,CAPSULE_HOME:home,PATH:root},encoding:'utf8'});
+  save(sample('chatgpt'));
+  const result=run('recall','import',file);
+  expect(result.status,result.stderr).toBe(0);
+  expect(result.stdout).not.toContain('Plan A');
+  const lookup=run('history','--harness','chatgpt','--role','assistant');
+  expect(lookup.status,lookup.stderr).toBe(0);
+  expect(JSON.parse(lookup.stdout).items[0].text).toBe('Plan A');
+});
+
+test('the extension has no background script and only optional access to two chat sites',()=>{
+  const manifest=JSON.parse(readFileSync(join(import.meta.dir,'../integrations/browser/manifest.json'),'utf8'));
+  expect(manifest.permissions).toEqual(['activeTab','scripting']);
+  expect(manifest.host_permissions).toBeUndefined();
+  expect(manifest.optional_host_permissions).toEqual(['https://chatgpt.com/*','https://gemini.google.com/*']);
+  expect(manifest.content_scripts).toBeUndefined();
+  expect(manifest.background).toBeUndefined();
+  expect(manifest.content_security_policy.extension_pages).toContain("default-src 'none'");
+  expect(manifest.content_security_policy.extension_pages.split('connect-src ')[1]).toBe('http://127.0.0.1:*');
+});
+
+test('setup locates the bundled extension and web mode never falls through to other sources',()=>{
+  const run=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),...args,'--json'],{cwd:root,env:{HOME:root,CAPSULE_HOME:home,PATH:root},encoding:'utf8',timeout:3000});
+  const setup=run('setup','--browser');
+  expect(setup.status,setup.stderr).toBe(0);
+  expect(JSON.parse(setup.stdout).directory).toBe(join(import.meta.dir,'../integrations/browser'));
+  for(const args of [['setup','--browser','--skills'],['setup','--pi','--browser'],['setup','--browser','--pi-roam'],
+    ['setup','--browser','--dsh-profile','web'],['setup','--browser','extra'],['recall','--web','--local'],
+    ['recall','import','test','--web'],['recall','--web','--index'],['recall','--web','-o','archive.hcapsule'],
+    ['recall','--web','--host','remote'],['recall','--web','--on-conflict','replace']]){
+    const bad=run(...args);
+    expect(bad.status).toBeGreaterThan(0);
+    expect(bad.stderr).not.toContain('private code');
+  }
+});
+
+test('one-time receipt rejects websites, wrong codes and replays and only returns counts',async()=>{
+  let ready!:(code:string)=>void;
+  const code=new Promise<string>(resolve=>ready=resolve);
+  const receipt=receiveBrowser(ready,false,home,4000);
+  const [port,secret]=(await code).split('.');
+  const base='http://127.0.0.1:'+port;
+  const origin='chrome-extension://'+'b'.repeat(32);
+  const post=(source:string,key:string)=>fetch(base+'/import',{
+    method:'POST',headers:{origin:source,'x-capsule-web':key},body:JSON.stringify(sample()),
+  });
+  const denied=await post('https://example.org',secret);
+  expect(denied.status).toBe(403);
+  expect(denied.headers.get('access-control-allow-origin')).toBeNull();
+  expect((await post(origin,'invalid')).status).toBe(403);
+  expect((await fetch(base+'/history',{headers:{origin}})).status).toBe(404);
+  const pair=await fetch(base+'/pair',{headers:{origin}});
+  expect(await pair.json()).toEqual({proof:createHash('sha256').update(secret).digest('hex')});
+  const response=await post(origin,secret);
+  expect(await response.json()).toEqual({imported:1,messages:3,duplicates:0,conflicts:0,keptBoth:0});
+  expect(await receipt).toMatchObject({imported:1,messages:3,partial:1});
+  expect(await post(origin,secret).then(r=>r.ok,()=>false)).toBe(false);
+});
+
+test('the web receiver expires even when no extension connects',async()=>{
+  await expect(receiveBrowser(()=>{},false,home,40)).rejects.toThrow('expired');
+});
