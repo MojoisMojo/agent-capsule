@@ -155,7 +155,7 @@ test('companionSetupHint reports detected skill hosts without Capsule skills and
   }
 });
 
-test('skill recipes guide agents to list sessions and ask scope in new chats instead of retrying self-capture',()=>{
+test('skill recipes preserve the requested action and scope when selecting earlier sessions',()=>{
   const popups={
     'skills/codex/SKILL.md':'request_user_input',
     'skills/claude/SKILL.md':'AskUserQuestion',
@@ -165,9 +165,21 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
     const text=read(path);
     expect(text).toMatch(/^description: .*回顾以前聊过什么/m);
     expect(text).toContain('CALLER_NO_HISTORY');
-    expect(text).toContain('do NOT self-capture this empty chat');
+    expect(text).toContain('skip self-capture');
     expect(text).toContain('~/.capsule/bin/cap sessions --json');
-    expect(text).toContain('which workspace scope (`git`, `used`, `none`, or `all`)');
+    expect(text).toContain('“把昨天的对话接到 Codex” → `move`');
+    expect(text).toContain('“上周怎么决定的” → `history`');
+    expect(text).toContain('keep `move` and the requested `--to`');
+    expect(text).toContain('`workspaceMissing` even on a `ready` row');
+    expect(text).toContain('save <row> --json');
+    expect(text).toContain('load <new-ref> --here --to');
+    expect(text).toContain('`git` defaults at the Git root only');
+    expect(text).toContain('`used` defaults in a repository subdirectory');
+    expect(text).toContain('`--here` can apply Git changes');
+    expect(text).toContain('save --from SOURCE_REF -w none -s none');
+    expect(text).toContain('save --share -w none -s none --from IMAGE_ID');
+    expect(text).toContain('export <saved.image> -o');
+    expect(text).not.toMatch(/Capture preview|keep current project files untouched|retry with `-f`|save -t my-work/);
     expect(text).toContain('打包多个会话');
     expect(text).toContain('推到远程机器');
     expect(text).toContain('-rn 3');
@@ -198,6 +210,8 @@ test('skill recipes guide agents to list sessions and ask scope in new chats ins
     expect(text).toContain(popup);
     expect(text).not.toContain('or has no earlier completed turn');
   }
+  expect(read('skills/codex/SKILL.md')).toContain('request_user_input_async');
+  expect(read('skills/antigravity/SKILL.md')).toContain('does not create a native session');
   expect(read('integrations/claude/skills/capsule/SKILL.md')).toBe(read('skills/claude/SKILL.md'));
   expect(read('integrations/antigravity/skills/cap/SKILL.md')).toBe(read('skills/antigravity/SKILL.md'));
   expect(read('integrations/claude/commands/cap.md')).toContain('AskUserQuestion');

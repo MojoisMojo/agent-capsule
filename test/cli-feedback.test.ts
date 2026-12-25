@@ -579,6 +579,29 @@ test('a failed export reports the completed save without replacing the archive',
   expect(JSON.parse(json.raw)).toEqual({error:'Destination already exists'});
 });
 
+test('JSON output conflicts let agents export the exact saved image without recapturing',()=>{
+  const f=fixture(),archive=join(f.root,'taken.capsule');
+  writeFileSync(archive,'original archive');
+  for(const options of [[],['--from','original','--share','-s','none']]){
+    const name=options.length?'copy':'original';
+    const run=f.tty(['save',...options,'-t',name,'-o',archive,'--json']);
+    expect(run.status,run.text).toBe(1);
+    const result=JSON.parse(run.raw);
+    expect(result.error).toContain('EEXIST');
+    expect(result.saved).toEqual({name,image:f.store.readRef(name)});
+    if(options.length)expect(result.shareReview.warnings).toBeArray();
+    else expect(result.shareReview).toBeUndefined();
+    const output=join(f.root,name+'.capsule');
+    const retry=f.tty(['export',result.saved.image,'-o',output,'--json']);
+    expect(retry.status,retry.text).toBe(0);
+    expect(JSON.parse(retry.raw).image).toBe(result.saved.image);
+    expect(readFileSync(archive,'utf8')).toBe('original archive');
+  }
+  const failed=f.tty(['export','original','-o',archive,'--json']);
+  expect(failed.status).toBe(1);
+  expect(JSON.parse(failed.raw).saved).toBeUndefined();
+});
+
 test('safety and preflight failures give a next step without revealing diagnostic content',()=>{
   const blocked=errorText('Unterminated private key cannot be safely captured: private diagnostic','capture');
   expect(blocked).toContain('Security check blocked capture');

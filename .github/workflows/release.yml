@@ -181,8 +181,39 @@ jobs:
           "$prefix/bin/cap" import safe-refactor-architect.capsule --ref smoke
           "$prefix/bin/cap" load smoke --to pi --into "$HOME/received" --json
 
+  golden:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.package.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Verify candidate upgrades and six-client transfers
+        env:
+          RELEASE_TAG: ${{ needs.package.outputs.tag }}
+          RELEASE_SHA: ${{ needs.package.outputs.sha }}
+        run: |
+          (cd "$RUNNER_TEMP/candidate" && sha256sum -c SHA256SUMS)
+          bun install --frozen-lockfile --ignore-scripts
+          python3 -m unittest discover -s scripts/release-golden
+          python3 scripts/release-golden/verify.py "$RUNNER_TEMP/candidate/agent-capsule-${RELEASE_TAG#v}.tgz"
+
   release:
-    needs: [package, install]
+    needs: [package, install, golden]
     runs-on: ubuntu-latest
     permissions:
       contents: write
