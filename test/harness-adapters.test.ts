@@ -37,6 +37,17 @@ test('Pi Roam can discover history without loading save projections or the harne
   expect(inputs.filter(file=>/src\/(save-chat|convert-stream|harnesses\/registry)\.ts$/.test(file))).toEqual([]);
 });
 
+test('the shared Roam inbox and history protocol run without the plugin SDK or a Capsule checkout',async()=>{
+  const root=resolve(import.meta.dir,'..');
+  const protocol=['integrations/pi-roam/history.ts','integrations/pi-roam/inbox.ts'];
+  const build=await Bun.build({root,entrypoints:protocol.map(file=>join(root,file)),target:'node',packages:'external',metafile:true});
+  const inputs=build.metafile!.inputs;
+  expect(Object.keys(inputs).map(file=>file.replaceAll('\\','/')).sort()).toEqual(protocol);
+  for(const {imports} of Object.values(inputs)){
+    for(const dependency of imports)if(dependency.external)expect(dependency.path).toStartWith('node:');
+  }
+});
+
 for(const target of restorableHarnesses){
   test('Antigravity historical calls respect '+target+' tool roster, binding and original output',()=>{
     if(target==='pi-roam'){
