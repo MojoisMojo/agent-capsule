@@ -10,7 +10,7 @@ import {basename,dirname,join} from 'node:path';
 import { createZstdDecompress } from '../zstd.ts';
 import {ClaudeTranscript} from '../claude-checkpoint.ts';
 import {claudeProjectDirectory} from '../claude-transcript.ts';
-import {canonical} from '../store.ts';
+import {canonical} from '../object-format.ts';
 import {scrubJson} from '../paths.ts';
 import {humanPreview} from '../desktop-text.ts';
 import {graphemes,singleLine} from '../display-text.ts';

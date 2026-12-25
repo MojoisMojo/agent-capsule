@@ -1,6 +1,7 @@
 import {readFileSync,lstatSync,mkdirSync,readdirSync,rmSync,unlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {Store,assertHash} from './store.ts';
+import {assertHash} from './object-format.ts';
+import type {Store} from './store.ts';
 import {discardGraphSeal,graphSealBytes} from './graph-seal.ts';
 import {withExclusiveMaintenance} from './store-activity.ts';
 

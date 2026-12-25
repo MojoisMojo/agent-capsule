@@ -6,6 +6,7 @@ import {join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {Store,sync} from '../src/store.ts';
 import {hasVerifiedGraph,verifiedGraph} from '../src/distribution.ts';
+import {validateDistributionGraph} from '../src/graph-admission.ts';
 import {pushRegistry,pullRegistry,serveRegistry} from '../src/registry.ts';
 import {collectStore} from '../src/gc.ts';
 import {withStoreActivity} from '../src/store-activity.ts';
@@ -87,6 +88,20 @@ test('changed authority cannot validate a root; failure preserves refs and GC cl
   expect(existsSync(seal)).toBe(false);
   expect(s.verifiedFile(f.file)).toBe(false);
   expect(s.readRef('seed')).toBe(f.first);
+});
+
+test('an independent graph audit only needs reads and never publishes a seal',()=>{
+  const {source,first}=fixture();
+  const reader={
+    objectPath:source.objectPath.bind(source),
+    json:source.json.bind(source),
+    image:source.image.bind(source),
+    collection:source.collection.bind(source),
+    verify:source.verify.bind(source),
+  };
+  expect(hasVerifiedGraph(source,first)).toBe(false);
+  expect(validateDistributionGraph(reader,first)).toEqual(source.reachable(first));
+  expect(hasVerifiedGraph(source,first)).toBe(false);
 });
 
 test('legacy local v1 images keep their checked full-copy path',()=>{

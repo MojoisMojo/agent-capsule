@@ -12,7 +12,8 @@ import {codexBuffers,compressedRollout} from './codex-io.ts';
 import {assertStamp,fileBuffers,jsonLines,positionedRows,stamp,storeSessionRows,verifiedObjectBuffers,writeAll,type SourceStamp} from './session-io.ts';
 import {relocate,scrubCodexRecord} from './paths.ts';
 import {repairCodexReasoningRow} from './codex-receiver.ts';
-import {canonical,type Store} from './store.ts';
+import {canonical} from './object-format.ts';
+import type {Store} from './store.ts';
 import type {CaptureSpool} from './session-spool.ts';
 import type {FileNode,Image,Json,RecordValue,TreeNode} from './types.ts';
 
@@ -274,7 +275,8 @@ export function codexLineageDescriptor(header:RecordValue):CodexLineageDescripto
   if((value.segments.at(-1) as RecordValue).physical!==value.leaf)return fail('lineage leaf mismatch');
   return value as unknown as CodexLineageDescriptor;
 }
-function artifact(store:Store,image:Image,name:string):Iterable<Uint8Array> {
+type ArchiveReader=Pick<Store,'json'|'objectPath'>;
+function artifact(store:ArchiveReader,image:Image,name:string):Iterable<Uint8Array> {
   if(!image.artifacts)return fail('missing lineage artifacts');
   const tree=store.json<TreeNode>(image.artifacts),directory=tree.entries.find(entry=>entry.name==='codex-lineage');
   if(directory?.kind!=='tree'||!directory.id)return fail('missing lineage artifact directory');
@@ -283,7 +285,7 @@ function artifact(store:Store,image:Image,name:string):Iterable<Uint8Array> {
   const file=store.json<FileNode>(entry.id);
   return (function*(){for(const id of file.chunks)yield*verifiedObjectBuffers(store.objectPath(id),id);})();
 }
-export function codexNativeBytes(store:Store,image:Image):Iterable<Uint8Array> {
+export function codexNativeBytes(store:ArchiveReader,image:Image):Iterable<Uint8Array> {
   return (function*(){for(const id of image.native)yield*verifiedObjectBuffers(store.objectPath(id),id);})();
 }
 // An interrupted fork adds exactly two text records to the leaf. Validate
@@ -303,7 +305,7 @@ function* beforeQuestion(rows:Iterable<RecordValue>,end:number){
   if(canonical(tail)!==canonical(expected))return fail('invalid interrupted fork question');
 }
 
-export function validateCodexLineageArchive(store:Store,image:Image):CodexLineageDescriptor|undefined {
+export function validateCodexLineageArchive(store:ArchiveReader,image:Image):CodexLineageDescriptor|undefined {
   const descriptor=codexLineageDescriptor(store.json<RecordValue>(image.view.header));if(!descriptor)return;
   if(image.harness!=='codex')return fail('lineage descriptor on another harness');
   const manifestChunks:Buffer[]=[];let manifestBytes=0;

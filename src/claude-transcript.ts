@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {relocate} from './paths.ts';
 import {MAX_SESSION_RECORD_BYTES} from './session-io.ts';
-import {canonical} from './store.ts';
+import {canonical} from './object-format.ts';
 import {DatabaseSync} from './sqlite.ts';
 import type {Json, RecordValue} from './types.ts';
 

@@ -3,7 +3,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { withStoreActivity } from './store-activity.ts';
 import { fileBuffers, writeAll } from './session-io.ts';
-import { assertHash, Store } from './store.ts';
+import {assertHash} from './object-format.ts';
+import type {Store} from './store.ts';
 
 export const batchSize = 512;
 export const maxControlBytes = 128 * 1024;

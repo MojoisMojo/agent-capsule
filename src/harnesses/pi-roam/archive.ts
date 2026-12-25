@@ -24,7 +24,7 @@ export function roamSourceId(first:RecordValue,header:RecordValue){
 
 // The portable stream is a strict allowlist. Verify it against the actual
 // view consumed by receivers, including the summary's display disposition.
-export function validateRoam(bytes:Iterable<Uint8Array>,continuation:boolean,archive?:{store:Store;image:Image}){
+export function validateRoam(bytes:Iterable<Uint8Array>,continuation:boolean,archive?:{store:Pick<Store,'json'>;image:Image}){
   check(!continuation,invalid);
   const rows=jsonLines(bytes);
   const first=object(rows.next().value);

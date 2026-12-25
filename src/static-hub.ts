@@ -10,7 +10,8 @@ import {defaultObjectBytes} from './registry-wire.ts';
 import {writeAll} from './session-io.ts';
 import {progress} from './progress.ts';
 import {withStoreActivity} from './store-activity.ts';
-import {assertHash, Store} from './store.ts';
+import {assertHash} from './object-format.ts';
+import type {Store} from './store.ts';
 
 const format = 'capsule/static-hub/1';
 const legacyFormat = 'agent-go/static-hub/1';

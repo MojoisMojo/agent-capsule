@@ -3,7 +3,8 @@ import {closeSync, lstatSync, mkdirSync, openSync, unlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {readFileChunks} from './file-stream.ts';
 import {writeAll} from './session-io.ts';
-import {assertHash, Store} from './store.ts';
+import {assertHash} from './object-format.ts';
+import type {Store} from './store.ts';
 
 const MAX_FRAME = 128 * 1024;
 export type WriteBytes = (bytes: Buffer) => void | Promise<void>;

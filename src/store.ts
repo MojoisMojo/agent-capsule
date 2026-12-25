@@ -1,6 +1,8 @@
 import {isHarness} from './harnesses/catalog.ts';
 import {progressTick} from './progress.ts';
-import {hasVerifiedGraph, verifiedGraph} from './distribution.ts';
+import {hasVerifiedGraph, verifiedGraph} from './graph-admission.ts';
+import {assertHash,assertName,canonical} from './object-format.ts';
+export {assertHash,assertName,canonical} from './object-format.ts';
 import {confirmJournalRef,readSeal,inspectGraphSeal} from './graph-seal.ts';
 import {withStoreActivity} from './store-activity.ts';
 import { createHash, randomUUID } from 'node:crypto';
@@ -11,29 +13,6 @@ import { DatabaseSync } from './sqlite.ts';
 import {MAX_SESSION_RECORD_BYTES} from './session-io.ts';
 import type { Collection,Image, FileNode, TreeNode } from './types.ts';
 import {validateGitState,validateHiddenUserRows} from './types.ts';
-
-export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${Array.from(value, canonical).join(',')}]`;
-  if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('Object contains a non-finite number');
-  if (value !== null && typeof value === 'object') {
-    const object = value as Record<string, unknown>;
-    return `{${Object.keys(object).filter(key => object[key] !== undefined).sort()
-      .map(key => `${JSON.stringify(key)}:${canonical(object[key])}`).join(',')}}`;
-  }
-  const result = JSON.stringify(value);
-  if (result === undefined) throw new Error('Object contains a non-JSON value');
-  return result;
-}
-
-export function assertHash(id: string): void {
-  if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new Error('Invalid object id');
-}
-
-export function assertName(name: string): void {
-  if (typeof name !== 'string' || !name || name === '.' || name === '..' || /[/\\\x00-\x1f]/.test(name)) {
-    throw new Error('Invalid path component');
-  }
-}
 
 function processStart(pid: number): string | undefined {
   try { return execFileSync('ps', ['-p', String(pid), '-o', 'lstart='], {encoding:'utf8', stdio:['ignore','pipe','ignore'], env:{...process.env,LC_ALL:'C'}}).trim() || undefined; }

@@ -1,7 +1,8 @@
 import type {SaveContent} from './save-options.ts';
 import {projectSelection,deltaInventory,skillsOnly,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
 import { planTree, snapshotTree, workspaceGit } from './tree.ts';
-import { Store, canonical } from './store.ts';
+import {canonical} from './object-format.ts';
+import {Store} from './store.ts';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { withSourceStatCache, type StatCacheStats } from './stat-cache.ts';
