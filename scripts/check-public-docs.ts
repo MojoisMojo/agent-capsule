@@ -2,9 +2,9 @@
 // are never mistaken for references. GitHub supplies heading anchors itself.
 import {execFileSync} from 'node:child_process';
 import {readFileSync, statSync} from 'node:fs';
-import {dirname, posix} from 'node:path';
+import {posix, resolve} from 'node:path';
 
-const root = import.meta.dir + '/..';
+const root = resolve(import.meta.dir, '..');
 const tracked = new Set(execFileSync('git', ['-C', root, 'ls-files', '-z'], {encoding:'utf8'}).split('\0').filter(Boolean));
 const documents = [...tracked].filter(name => /\.(md|html|svg)$/i.test(name));
 const retired = /\b(?:agent[- ]go|capsule hub)\b/gi;
@@ -45,7 +45,7 @@ for (const {file,url} of references) {
   try {
     const [link,fragment] = url.split('#',2);
     const pathname = decodeURIComponent(link.split('?')[0]);
-    const path = pathname ? posix.normalize(posix.join(dirname(file),pathname)).replace(/\/$/,'') : file;
+    const path = pathname ? posix.normalize(posix.join(posix.dirname(file),pathname)).replace(/\/$/,'') : file;
     if (pathname.startsWith('/') || path.startsWith('../')) throw new Error('outside repository');
     if (!tracked.has(path)) {
       const prefix = path === '.' ? '' : path+'/';

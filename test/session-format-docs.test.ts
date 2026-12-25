@@ -13,6 +13,12 @@ test('a stale runtime pin, wire version or tool roster fails format verification
   expect(()=>checkHost('pi',pi.replace('Tool roster: `bash`','Tool roster: `shell`'))).toThrow('tool roster');
 });
 
+test('CRLF preserves format metadata and the generated DSH signature table',()=>{
+  const doc=read('docs/session-formats/deepseek-harness.md').replace(/\r?\n/g,'\r\n');
+  expect(()=>checkHost('dsh',doc)).not.toThrow();
+  expect(()=>checkHost('dsh',doc.replace('Registered name','Changed name'))).toThrow('Stale DSH tool signatures');
+});
+
 test('a stale ambient name cannot pass through documentation alone', ()=>{
   const index = read('docs/session-formats/README.md');
   const parser = read('src/desktop-text.ts');

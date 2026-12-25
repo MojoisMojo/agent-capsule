@@ -46,6 +46,7 @@ function catalogue(doc:string, label:string):string[] {
 }
 
 export function checkHost(host:Harness, doc:string):void {
+  doc=doc.replaceAll('\r\n','\n');
   const versions:string[] = host==='t3code'?[compatibility.t3code.baseline,t3Format]:host==='antigravity' ? [sdk.sdk, cli.agyVersion, antigravityMirrorVersion] :
     host==='pi-roam'?[compatibility['pi-roam'].baseline,'d9f5a45']:[verifiedVersions[host]];
   const pin = pins[host];
