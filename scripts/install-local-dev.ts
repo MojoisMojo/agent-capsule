@@ -5,7 +5,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,lstatSync,mkdirSync,readFileSync,readlinkSync,realpathSync,renameSync,rmSync,symlinkSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
 import manifest from '../package.json' with {type:'json'};
-import {capsuleHome} from '../src/cli-paths.ts';
+import {capsuleHome} from '../src/capsule-paths.ts';
 import {hostLocation} from '../src/host-locations.ts';
 
 const root=realpathSync(resolve(import.meta.dir,'..'));

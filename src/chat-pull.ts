@@ -4,7 +4,7 @@ import {existsSync,realpathSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,join,resolve} from 'node:path';
 import {unbundle} from './bundle.ts';
-import {restoreDestination} from './cli-paths.ts';
+import {restoreDestination} from './capsule-paths.ts';
 import {desktopRestore,type RegisterDsh} from './desktop-restore.ts';
 import type {DshProfile} from './dsh-inbox.ts';
 import {assertReceivingProject,captureReceivingProject} from './receiving-project.ts';

@@ -1,6 +1,6 @@
 import {accessSync,constants,lstatSync,readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {capsuleHome} from '../../cli-paths.ts';
+import {capsuleHome} from '../../capsule-paths.ts';
 import {packageRoot,read,registration} from '../../integration-files.ts';
 import {setupCapsuleSkills} from '../../skill-setup.ts';
 import type {PluginIntegration} from '../integration-types.ts';

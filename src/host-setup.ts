@@ -2,7 +2,7 @@ import {displayText,pairs,theme,type Display,type Pair} from './cli-ui.ts';
 import {accessSync,constants,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {capsuleHome} from './cli-paths.ts';
+import {capsuleHome} from './capsule-paths.ts';
 import {hostLocation} from './host-locations.ts';
 import {read,registration,type Registration} from './integration-files.ts';
 import {harnessCatalog,harnessHome,type Harness} from './harnesses/catalog.ts';

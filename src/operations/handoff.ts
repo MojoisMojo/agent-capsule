@@ -1,4 +1,4 @@
-import {restoreDestination,resumeCommand} from '../cli-paths.ts';
+import {restoreDestination} from '../capsule-paths.ts';
 import {desktopRestore,type DesktopOptions} from '../desktop-restore.ts';
 import {load,save,type SaveOptions} from '../image.ts';
 import {planReceivingProject} from '../receiving-project.ts';
@@ -51,7 +51,7 @@ export function localHandoff(store:Store,source:SaveOptions|string,options:Local
       if(typeof source!=='string')await options.confirm?.(source,into);
       const id=typeof source==='string'?source:snapshot(source);
       const restored=load(store,id,into??restoreDestination(id),target,loadOptions);
-      return {image:restored.image,restored,resume:resumeCommand(restored,restored.image,store.root)};
+      return {image:restored.image,restored};
     }
     const stored=typeof source==='string'?store.resolve(source):undefined;
     const original=typeof source==='string'?store.image(stored!).cwd:source.workspace;
@@ -74,6 +74,6 @@ export function localHandoff(store:Store,source:SaveOptions|string,options:Local
       {...loadOptions,liveHandoff:typeof source!=='string',...(attach?{attach:destination.project,onConflict:'skip-workspace' as const}:{})});
     const restored={...result,workspaceScope:('reused' in result&&result.reused)?'unchanged' as const:destination.existing?'history-only' as const:'workspace' as const,
       workspaceMode:store.image(id).workspaceMode??'full'};
-    return {image:restored.image,restored,resume:resumeCommand(restored,restored.image,store.root)};
+    return {image:restored.image,restored};
   });
 }

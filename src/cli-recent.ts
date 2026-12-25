@@ -2,7 +2,7 @@ import {savedBoundary} from './save-boundary.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import {fstatSync,mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {capsuleHome} from './cli-paths.ts';
+import {capsuleHome} from './capsule-paths.ts';
 import {assertSessionProofUnchanged,discoverSessions,freezeSessionSelection,markChangedDuringScan,type DiscoveredSession,type SelectionStamp,type SessionSelectionProof} from './session-discovery.ts';
 import {prefixDigest,SessionChangedError,stamp} from './session-io.ts';
 

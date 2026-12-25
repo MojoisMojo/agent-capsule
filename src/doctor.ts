@@ -10,7 +10,7 @@ import {homedir,release} from 'node:os';
 import {realpathSync} from 'node:fs';
 import {delimiter,join,resolve} from 'node:path';
 import {cliVersion,packageRoot} from './integration-files.ts';
-import {capsuleHome} from './cli-paths.ts';
+import {capsuleHome} from './capsule-paths.ts';
 import {diagnosticError,diagnosticText} from './diagnostic-privacy.ts';
 import {RunLog} from './run-log.ts';
 import type {Harness} from './types.ts';

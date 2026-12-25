@@ -6,7 +6,7 @@ import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, rea
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { CAPSULE_MAGIC, LEGACY_AGB_MAGIC, createBundle, unbundle } from '../src/bundle.ts';
-import { capsuleHome, storeDirectory, storePath } from '../src/cli-paths.ts';
+import { capsuleHome, storeDirectory, storePath } from '../src/capsule-paths.ts';
 import { legacyTemplate } from '../scripts/legacy-template.ts';
 import { captureExternalServices, preflightExternal } from '../src/external-services.ts';
 import { saveCapture } from '../src/image.ts';

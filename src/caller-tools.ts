@@ -6,7 +6,7 @@ import {homedir,tmpdir} from 'node:os';
 import {basename,join,resolve,relative,isAbsolute} from 'node:path';
 import {codexShellScript} from './codex-shell-trace.ts';
 import {canonicalDirectory} from './worktree-roots.ts';
-import {capsuleHome} from './cli-paths.ts';
+import {capsuleHome} from './capsule-paths.ts';
 import {capturesCaller} from './command-verbs.ts';
 
 export type CallerEffect = 'read'|'caller'|'caller-output'|'attempt'|'write'|'unknown';

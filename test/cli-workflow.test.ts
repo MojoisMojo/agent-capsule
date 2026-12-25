@@ -601,6 +601,8 @@ test('live handoffs skip ordinary files in place, protect existing checkouts and
     for(const args of [['move','1'],['mv','1','--into',f.project],['migrate','--pick','1']]){
       const moved=run(...args,'--to','pi','--strict-symlinks');
       expect(moved.restored).toMatchObject({workspace:f.project,workspaceMode:'none',workspaceScope:'history-only'});
+      expect(moved.resume).toContain('--session');
+      expect(moved.restored).not.toHaveProperty('resume');
       first??=moved.image;
       expect(moved.image).toBe(first);
       const image=store.image(moved.image);
@@ -942,6 +944,8 @@ test('a collection shares one v1 workspace across three harnesses, archives, GC 
     expect(subset).toMatchObject({image:saved.image,sessionCount:2,transferredObjects:saved.bundle.transferredObjects});
     expect(subset.restored.map((r:{image:string})=>r.image)).toEqual([collection.members[2].image,collection.members[0].image]);
     expect(subset.restored[0].workspace).toBe(subset.restored[1].workspace);
+    expect(subset).not.toHaveProperty('resume');
+    for(const row of subset.restored)expect(row.resume).toContain('claude --resume '+row.sessionId);
     expect(subset.restored.every((r:{session:string})=>existsSync(r.session))).toBe(true);
     for(const invalid of ['1,1','3-1','1,9','1,0','1,,3']){
       expect(invoke(f.env,f.project,'save',invalid,'-t','invalid').status).toBe(1);
@@ -981,6 +985,20 @@ test('collection restore checks every selection and receiver before writing the 
     await expect(restore([first,{member:{...b,image},target:'pi'}])).rejects.toThrow('Invalid collection member');
     await expect(restore([first,{member:b,target:'antigravity'}])).rejects.toThrow('CAPSULE_RECEIVER_UNVERIFIED');
     expect(existsSync(settings.into)).toBe(false);
+  }finally{rmSync(f.work,{recursive:true,force:true});}
+});
+
+test('the collection executor reports restored sessions without rendering commands',async()=>{
+  const {f,store,settings}=collectionFixture();
+  try{
+    const prepared=await prepareLoad(store,'pair',{cwd:f.project});
+    if(prepared.kind!=='collection')throw new Error('Expected a collection');
+    const receipt=await prepared.restore('pi',settings);
+    expect(receipt.restored.map(row=>row.image)).toEqual(prepared.collection.members.map(member=>member.image));
+    for(const row of receipt.restored){
+      expect(existsSync(row.session)).toBe(true);
+      expect(row).not.toHaveProperty('resume');
+    }
   }finally{rmSync(f.work,{recursive:true,force:true});}
 });
 

@@ -25,7 +25,7 @@ import {prepareLoad,type Activate} from './operations/load.ts';
 import {saveSelection,selectedSession} from './operations/save.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {deriveWithReview,saveWithReview} from './share-review.ts';
-import {defaultSaveRef,restoreDestination} from './cli-paths.ts';
+import {defaultSaveRef,restoreDestination} from './capsule-paths.ts';
 export type {CaptureDescriptor} from './chat-handoff.ts';
 export type {Activate} from './operations/load.ts';
 import {checkUpdate,setupUpdateNotice,updateText} from './update-notifier.ts';

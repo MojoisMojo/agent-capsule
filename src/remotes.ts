@@ -1,7 +1,7 @@
 import {mkdirSync,readFileSync,unlinkSync,writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {isAbsolute,join,resolve} from 'node:path';
-import {capsuleHome} from './cli-paths.ts';
+import {capsuleHome} from './capsule-paths.ts';
 import {json,object,read,writeAtomic} from './integration-files.ts';
 import {parseEndpoint} from './ssh.ts';
 

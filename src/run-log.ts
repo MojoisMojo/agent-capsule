@@ -2,7 +2,7 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {randomUUID} from 'node:crypto';
 import {appendFileSync,closeSync,constants,fchmodSync,fstatSync,lstatSync,mkdirSync,openSync,readSync,readdirSync,renameSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
-import {capsuleHome} from './cli-paths.ts';
+import {capsuleHome} from './capsule-paths.ts';
 import {commandVerb} from './command-verbs.ts';
 import {diagnosticError,diagnosticText,type DiagnosticError} from './diagnostic-privacy.ts';
 import {isStage,progressChannel,type ProgressEvent,type Stage} from './progress.ts';

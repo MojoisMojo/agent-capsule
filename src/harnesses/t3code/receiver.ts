@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {lstatSync,mkdirSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
-import {capsuleHome} from '../../cli-paths.ts';
+import {capsuleHome} from '../../capsule-paths.ts';
 import type {LoadOptions} from '../../image.ts';
 import {json,read,writeAtomic} from '../../integration-files.ts';
 import {inside} from '../../paths.ts';

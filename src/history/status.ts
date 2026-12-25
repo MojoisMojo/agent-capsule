@@ -1,6 +1,6 @@
 import {lstatSync,realpathSync} from 'node:fs';
 import {join} from 'node:path';
-import {capsuleHome} from '../cli-paths.ts';
+import {capsuleHome} from '../capsule-paths.ts';
 import {readObservation} from '../observation-file.ts';
 import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
 import {checkedIndex,indexName} from './index.ts';

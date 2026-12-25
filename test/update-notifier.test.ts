@@ -4,7 +4,7 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,utimesS
 import {tmpdir,type NetworkInterfaceInfo} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {version as cliVersion} from '../package.json';
-import {capsuleHome} from '../src/cli-paths.ts';
+import {capsuleHome} from '../src/capsule-paths.ts';
 import {hasUpdateNetwork,refreshUpdateCache,spawnUpdateCheck,startUpdateNotifier,updateChannel,updateHint,
   updateInstallSource,updateInterval,updateNetworkAllowed,type UpdateChannel} from '../src/update-notifier.ts';
 

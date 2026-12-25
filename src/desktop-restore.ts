@@ -10,7 +10,8 @@ import {constants,copyFileSync,cpSync,linkSync,lstatSync,mkdirSync,mkdtempSync,r
 import {basename,dirname,join,resolve} from 'node:path';
 import {withStoreActivity} from './store-activity.ts';
 import {validateDistributionGraph} from './distribution.ts';
-import {capsuleHome,restoreDestination,resumeCommand} from './cli-paths.ts';
+import {capsuleHome,restoreDestination} from './capsule-paths.ts';
+import {resumeTarget} from './restore-receipt.ts';
 import {roamTarget} from './harnesses/pi-roam/target.ts';
 import {acknowledgement,enqueue,inbox} from '../integrations/pi-roam/inbox.ts';
 import {rowsFromFile} from './session-io.ts';
@@ -215,7 +216,8 @@ export function restoreCollection(store:Store,root:string,targets:CollectionTarg
           :await desktopRestore(store,member.image,target,sharedWorkspace?.cwd??settings.project,
             index?undefined:into,index?true:here,options);
         sharedWorkspace={tree:collection.workspace,cwd:restored.workspace,created};
-        results.push({...restored,member,elapsed:performance.now()-start,resume:resumeCommand(restored,member.image,store.root)});
+        resumeTarget(restored);
+        results.push({...restored,member,elapsed:performance.now()-start});
       }catch(error){
         throw new Error('Collection member '+(index+1)+' failed ('+index+' restored): '+
           (error instanceof Error?error.message:String(error)),{cause:error});

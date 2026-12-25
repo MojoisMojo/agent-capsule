@@ -3,7 +3,7 @@ import {closeSync,constants,createReadStream,createWriteStream,lstatSync,mkdirSy
 import {dirname,join,resolve} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {createGunzip,createGzip} from 'node:zlib';
-import {capsuleHome} from '../cli-paths.ts';
+import {capsuleHome} from '../capsule-paths.ts';
 import {byteSize} from '../cli-progress.ts';
 import {displayText} from '../cli-ui.ts';
 import {readObservation} from '../observation-file.ts';

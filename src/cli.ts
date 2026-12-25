@@ -24,7 +24,8 @@ import {CliProgress} from './cli-progress.ts';
 import {resultText} from './cli-result.ts';
 import {progress} from './progress.ts';
 import { sessionSearchRoot, resolveWorkspace, assertSessionUnchanged, type DiscoveredSession } from './session-discovery.ts';
-import { defaultSaveRef, unusedRef, storeDirectory, storePath as resolveStorePath, restoreDestination, resumeCommand, shellWord, workspaceReference } from './cli-paths.ts';
+import {defaultSaveRef,unusedRef,storeDirectory,storePath as resolveStorePath,restoreDestination,workspaceReference} from './capsule-paths.ts';
+import {shellWord,withResume,withHandoffResume} from './cli-paths.ts';
 import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
@@ -584,7 +585,7 @@ try {
       const received = isStatic ? await pullHub(store,image(),optional('ref'),expected)
         : await pullRegistry(store,image(),required('from'),distributionRef(),{token,expected});
       const restored = load(store,received.image,into,target,loadOptions);
-      result = {...received,restored,resume:resumeCommand(restored,restored.image,store.root)};
+      result = withHandoffResume({...received,restored},store.root);
       break;
     }
     case 'store': {
@@ -743,7 +744,8 @@ try {
           targets.push({member,target});
         }
         const isolated=!!values['isolated-state'];
-        const receipt=await prepared.restore(targets,{project:project(),into,here,isolated,loadOptions});
+        const loaded=await prepared.restore(targets,{project:project(),into,here,isolated,loadOptions});
+        const receipt={...loaded,restored:loaded.restored.map(row=>withResume(row,store.root))};
         rendered=report(receipt,({restored},view)=>restored.map((row,index)=>
           (index+1)+'/'+restored.length+'  '+displayText(row.member.title)+'\n'+
           resultText('load',row,{...view,elapsed:row.elapsed,image:store.image(row.image),isolated,
@@ -761,7 +763,7 @@ try {
         const restored=await prepared.restore(target,values['isolated-state']
           ?{isolated:true,destination,loadOptions}
           :{isolated:false,project:project(),into:optional('into'),here,loadOptions});
-        opened={...restored,resume:resumeCommand(restored,restored.image,store.root)};
+        opened=withResume(restored,store.root);
       }
       result=received?{...received,...opened,restored:opened}:opened;
       break;
@@ -834,9 +836,10 @@ try {
       if(host && (from || !native))throw new CliUsageError('--host requires a native push to one SSH destination');
       if(!host && !from && target && (!to || isHarness(to))){
         const source=savedImage??await capture(undefined,move?argument:undefined);
-        result=await localHandoff(store,source,{target,into:values.into===undefined?undefined:required('into'),isolated:!native,
+        const handoff=await localHandoff(store,source,{target,into:values.into===undefined?undefined:required('into'),isolated:!native,
           confirm:confirm && (async(capture,project,existing)=>{await confirm(capture,{destination:{target,project,existing,isolated:!native}});}),
           here:here||typeof source==='string'&&values.dir?project():undefined,ref,loadOptions});
+        result=withHandoffResume(handoff,store.root);
         break;
       }
       const into=required('into');

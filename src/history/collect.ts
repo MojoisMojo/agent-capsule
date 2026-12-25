@@ -2,7 +2,7 @@ import {chmodSync,lstatSync,mkdirSync,renameSync,unlinkSync,writeFileSync} from 
 import {createHash,randomUUID} from 'node:crypto';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
-import {capsuleHome} from '../cli-paths.ts';
+import {capsuleHome} from '../capsule-paths.ts';
 import {displayText} from '../cli-ui.ts';
 import {harnessCatalog,isHarness} from '../harnesses/catalog.ts';
 import {readObservation} from '../observation-file.ts';

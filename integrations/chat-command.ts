@@ -8,7 +8,8 @@ import type {ChatSource} from '../src/chat-handoff.ts';
 import {rowNumbers} from '../src/cli-selection.ts';
 import {commandVerb,saveUsage} from '../src/command-verbs.ts';
 import {activeRunLog} from '../src/run-log.ts';
-import {resumeCommand,storeDirectory,workspaceReference} from '../src/cli-paths.ts';
+import {storeDirectory,workspaceReference} from '../src/capsule-paths.ts';
+import {withResume,withHandoffResume} from '../src/cli-paths.ts';
 import {resultText} from '../src/cli-result.ts';
 import {displayText} from '../src/cli-ui.ts';
 import type {RegisterDsh} from '../src/desktop-restore.ts';
@@ -468,7 +469,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
       root,source,{...capture,workspaceMode:values.workspace?capture.workspaceMode:undefined},job,
     ],{verify,registerDsh});
     const result=image?await move(image):await withSource(verb==='move'?args[0]:undefined,move);
-    return summary(result);
+    return summary('protocol' in result?result:withHandoffResume(result,root));
   }
   if(!['load','fork','migrate'].includes(action))throw new Error(host.help);
   const {attach,onConflict}=settings;
@@ -518,9 +519,9 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     {into,here,isolated:recoveryOnly,activate,direct,ref:values.ref}],{activate:show,registerDsh});
   if(Array.isArray(restored))return restored.map((row,index)=>
     (index+1)+'/'+restored.length+'  '+displayText(row.member.title)+'\n'+
-    resultText('load',row,{elapsed:row.elapsed,isolated:isolated||legacy,workspaceHandoff:false,
+    resultText('load',withResume(row,storeRoot),{elapsed:row.elapsed,isolated:isolated||legacy,workspaceHandoff:false,
       into:index===0?into:undefined,attach:index===0?attach:undefined})).join('\n\n');
   if(!recoveryOnly&&activate&&target==='pi'&&!('registration' in restored))await show(restored);
   if(activated!==undefined)return activated;
-  return summary({...restored,resume:resumeCommand(restored,restored.image,storeRoot)});
+  return summary(withResume(restored,storeRoot));
 }

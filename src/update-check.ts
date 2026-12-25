@@ -1,4 +1,4 @@
-import {capsuleHome} from './cli-paths.ts';
+import {capsuleHome} from './capsule-paths.ts';
 import {refreshUpdateCache} from './update-notifier.ts';
 
 const channel=process.argv[2];

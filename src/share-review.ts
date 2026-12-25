@@ -1,5 +1,5 @@
 import {withTemporaryStore} from './bundle-view.ts';
-import {defaultSaveRef} from './cli-paths.ts';
+import {defaultSaveRef} from './capsule-paths.ts';
 import {saveFromImage} from './save-content.ts';
 import {auditShare} from './share-audit.ts';
 import {Store,sync} from './store.ts';

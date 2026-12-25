@@ -6,7 +6,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import semver from 'semver';
 import {remotePrefix} from './ssh-login.ts';
-import {capsuleHome} from './cli-paths.ts';
+import {capsuleHome} from './capsule-paths.ts';
 import {cliVersion,packageRoot} from './integration-files.ts';
 
 export type UpdateChannel='latest'|'next';

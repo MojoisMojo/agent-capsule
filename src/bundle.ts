@@ -1,6 +1,6 @@
 import {requirePublicShare,type ShareOptions} from './share-audit.ts';
 import {collectionSummary} from './types.ts';
-import {unusedRef} from './cli-paths.ts';
+import {unusedRef} from './capsule-paths.ts';
 import {progress} from './progress.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {randomUUID} from 'node:crypto';
