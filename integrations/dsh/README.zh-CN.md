@@ -23,6 +23,8 @@ dsh plugin --profile tui add agent-capsule@VERSION   # TUI 端使用
 
 ## 常用命令
 
+在 DSH 桌面版输入 `/cap load ` 后，点「＋ → 文件」选取 `.capsule`，也可以把它拖入输入框。加上 `--into ./review-copy` 可恢复到新目录。DSH Web 请填写运行 DSH 的机器上的文件路径。
+
 | 在聊天框输入 | 会做什么 |
 | --- | --- |
 | `/cap sessions` | 列出当前项目里最近的会话（加 `-a` 搜索本机所有项目）。 |

@@ -23,7 +23,7 @@ Pi switches straight into the imported session with its tools pointed at that pr
 /cap load "~/Desktop/reviewer.capsule" --attach .
 ```
 
-If any file in the archive collides with an existing local file, Capsule stops without overwriting anything.
+Pi’s `@` file completion also works here, for example `/cap load @"team review.capsule" --attach .`. If any file in the archive collides with an existing local file, Capsule stops without overwriting anything.
 
 ## Collect conversation history
 

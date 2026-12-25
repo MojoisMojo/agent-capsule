@@ -77,6 +77,7 @@ cap move --to dsh
 | 连同项目文件离线备份 | `cap save 1 -w all -t backup -o backup.capsule` 带走允许收录的文件，排除 `.git` |
 | 只带对话 | `cap save 1 -w none -s none -o chat.capsule`，不另加 `-I` |
 | 挂载到现有项目 | 先用 `cap inspect team.capsule` 检查，再用 `cap load team.capsule --attach . --to pi`。同名文件冲突默认中止 |
+| 在聊天框打开胶囊 | 输入 `/cap load `，在 DSH 桌面版点「＋ → 文件」或在 Pi 用 `@` 补全选取胶囊，再加 `--into ./team-copy` 恢复到新目录 |
 | 通过 SSH 同步镜像 | `cap push paper --to workstation`，在另一台机器用 `cap pull paper --from workstation` 拉取 |
 
 **已有项目先备份。** 默认在 Git 根目录保存未推送提交、暂存与未暂存修改，以及经过过滤的未跟踪文件。恢复时需要匹配的基准提交。`--here` 可能应用 Git 改动。仓库子目录和非 Git 目录默认收录会话用过的文件。[工作区与冲突处理](docs/WORKSPACE-POLICY.md)

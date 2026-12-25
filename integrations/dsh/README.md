@@ -23,6 +23,8 @@ Once the plugin is active, you can ask in a new chat, “Use cap to collect chat
 
 ## Common commands
 
+In DSH Desktop, type `/cap load ` followed by **+ → File** or drag a `.capsule` into the composer. Add `--into ./review-copy` to restore it to a new folder. In DSH Web, enter a path on the machine running DSH.
+
 | Type in chat | What it does |
 | --- | --- |
 | `/cap sessions` | List recent sessions in this project (`-a` searches all projects). |
