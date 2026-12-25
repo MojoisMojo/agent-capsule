@@ -2,13 +2,25 @@ import {spawn} from 'node:child_process';
 import {existsSync, mkdtempSync, readdirSync, realpathSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
-import {runSandboxed, sandboxToolPath} from '../src/sandbox.ts';
 
 const root=resolve(import.meta.dir,'..');
+const requested=process.argv[2]??'--all';
+const windows=process.platform==='win32';
+const mode=windows && (requested==='--all'||requested==='--check') ? '--unit'
+  :requested==='--check'?'--corpus-portable':requested;
+if(mode==='--unit'){
+  // Only synthetic, in-memory or read-only cases. A new integration test
+  // must never start running against the developer's profile by discovery.
+  const cases=['native-replay','pi-roam-durable','claude-string-blob','source-only-tool-history','session-format-docs','cli-ui'];
+  const paths=cases.map(name=>'./test/'+name+'.test.ts');
+  const result=Bun.spawnSync([process.execPath,'--no-env-file','test',...paths],{cwd:root,stdio:['inherit','inherit','inherit']});
+  process.exit(result.exitCode??1);
+}
+if(windows)throw new Error('The sandbox corpus requires Linux or macOS. Run bun run test:unit on Windows.');
+const {runSandboxed,sandboxToolPath}=await import('../src/sandbox.ts');
+if(!['--all','--corpus','--corpus-portable'].includes(mode))throw new Error('Use --all, --unit, --check, --corpus or --corpus-portable');
 // These trusted coordinators establish a separate sandbox for each program.
 // macOS prevents establishing a new Seatbelt policy inside an existing one.
-const mode=process.argv[2]??'--all';
-if(!['--all','--corpus','--corpus-portable'].includes(mode))throw new Error('Use --all, --corpus or --corpus-portable');
 const coordinators=mode==='--all'?['benchmark.test.ts','rebuild.test.ts','cache-harness.test.ts']:[];
 const portableCases=['regression-corpus.test.ts','chat-surface-matrix.test.ts','ephemeral-workspace.test.ts','caller-checkpoint.test.ts'];
 const files=mode==='--all'?readdirSync(join(root,'test')).filter(name=>name.endsWith('.test.ts')&&!coordinators.includes(name)):
