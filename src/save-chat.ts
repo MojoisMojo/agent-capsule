@@ -16,6 +16,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from './sqlite.ts';
 import {convertSessionRows} from './convert-stream.ts';
 import {relocate} from './paths.ts';
+import {portableWorkspace,resourceRoot} from './portable-paths.ts';
 import {jsonLines} from './session-io.ts';
 import {nativeBytes, storeSessionRows} from './native-objects.ts';
 import type {SessionSnapshot} from './session-plane.ts';
@@ -31,8 +32,6 @@ export interface ProjectionOptions {
   maxToolOutputBytes?:number;
 }
 
-export const portableWorkspace='/agent-go/workspace';
-export const resourceRoot='/agent-go/resources';
 const uuid=(s:string)=>[s.slice(0,8),s.slice(8,12),'4'+s.slice(13,16),'8'+s.slice(17,20),s.slice(20,32)].join('-');
 
 function turnSelection(expression?:string) {

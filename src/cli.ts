@@ -7,7 +7,7 @@ import {dshProfile} from './dsh-inbox.ts';
 import {selectCaller} from './caller-selection.ts';
 import {readMain} from './harnesses/pi-roam/source.ts';
 import {roamOptions} from './harnesses/pi-roam/adapter.ts';
-import {portableWorkspace} from './save-chat.ts';
+import {portableWorkspace} from './portable-paths.ts';
 import {attachAntigravityWorkspace} from './harnesses/antigravity/attach.ts';
 import {validProjectId} from './harnesses/t3code/claim.ts';
 import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';

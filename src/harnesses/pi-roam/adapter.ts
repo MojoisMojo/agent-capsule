@@ -3,7 +3,7 @@ import {writeFileSync} from 'node:fs';
 import {basename,join,resolve} from 'node:path';
 import {desktopMessages,humanPreview} from '../../desktop-text.ts';
 import {scrubText} from '../../paths.ts';
-import {portableWorkspace} from '../../save-chat.ts';
+import {portableWorkspace} from '../../portable-paths.ts';
 import {MAX_SESSION_RECORD_BYTES,SessionChangedError,stamp,writeJsonRows} from '../../session-io.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import type {HarnessAdapter,SessionRecord} from '../types.ts';

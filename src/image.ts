@@ -24,6 +24,7 @@ import {referenceMessages,withEvidence} from './save-chat.ts';
 import {finishContent,savedTitle} from './save-content.ts';
 import type {SaveContent} from './save-options.ts';
 import {instructions, skillsOnly} from './workspace-mode.ts';
+import {resourceRoot as portableResources} from './portable-paths.ts';
 import {platformTransition, appendPlatformNotice} from './platform.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync,realpathSync,rmdirSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -339,7 +340,7 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
     ...(options.content?{content:options.content,globalSkills}:{}),
     ...(externalServices?.length && (!options.content||mode!=='none') ? {externalServices} : {}),
     kind: 'image', version: 1, platform:{os:process.platform, arch:process.arch}, harness:plane.harness, harnessVersion:plane.harnessVersion, cwd,
-    ...(resourcesId ? { resourceRoot: mode!=='full' && (!resourcePath || resourcePath===cwd)?'/agent-go/resources':resourcePath!, resources: resourcesId } : {}),
+    ...(resourcesId ? { resourceRoot: mode!=='full' && (!resourcePath || resourcePath===cwd)?portableResources:resourcePath!, resources: resourcesId } : {}),
     ...(mode!=='full'?{workspaceMode:mode}:{}),
     ...(plane.nativeExtensions ? {nativeExtensions:plane.nativeExtensions} : {}),
     ...(plane.artifacts?{artifacts:plane.artifacts}:{}),

@@ -1,6 +1,7 @@
 // Reproduce the published v1 teaching fixtures and benchmark inputs byte for byte.
 // This entry point is deliberately outside the shipped CLI and plugin code.
-import {portableMappings,portableWorkspace,resourceRoot,selectedChat,withTrajectory,type ProjectionOptions} from '../src/save-chat.ts';
+import {portableMappings,selectedChat,withTrajectory,type ProjectionOptions} from '../src/save-chat.ts';
+import {portableWorkspace,resourceRoot} from '../src/portable-paths.ts';
 import {withStoreActivity} from '../src/store-activity.ts';
 import type {Store} from '../src/store.ts';
 import type {DatabaseSync} from '../src/sqlite.ts';

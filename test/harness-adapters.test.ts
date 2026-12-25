@@ -19,12 +19,22 @@ test('offline admission and the live adapters use the same native format checks'
   }
 });
 
-test('the store loads archive readers without loading transports or live adapters',async()=>{
+async function bundledSources(entry:string){
   const root=resolve(import.meta.dir,'..');
-  const build=await Bun.build({root,entrypoints:[join(root,'src','store.ts')],target:'node',packages:'external',metafile:true});
+  const build=await Bun.build({root,entrypoints:[join(root,entry)],target:'node',packages:'external',metafile:true});
   const inputs=Object.keys(build.metafile!.inputs).map(file=>file.replaceAll('\\','/'));
-  expect(inputs.some(file=>file.endsWith('src/store.ts'))).toBe(true);
+  expect(inputs.some(file=>file.endsWith(entry))).toBe(true);
+  return inputs;
+}
+
+test('the store loads archive readers without loading transports or live adapters',async()=>{
+  const inputs=await bundledSources('src/store.ts');
   expect(inputs.filter(file=>/src\/(distribution|harnesses\/registry|harnesses\/[^/]+\/adapter)\.ts$/.test(file))).toEqual([]);
+});
+
+test('Pi Roam can discover history without loading save projections or the harness registry',async()=>{
+  const inputs=await bundledSources('src/harnesses/pi-roam/adapter.ts');
+  expect(inputs.filter(file=>/src\/(save-chat|convert-stream|harnesses\/registry)\.ts$/.test(file))).toEqual([]);
 });
 
 for(const target of restorableHarnesses){
