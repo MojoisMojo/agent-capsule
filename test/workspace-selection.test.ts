@@ -9,6 +9,9 @@ import {treePaths} from '../src/inspect.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
 import {planWorkspace} from '../src/plan.ts';
 import {desktopRestore} from '../src/desktop-restore.ts';
+import {captureWorkspace} from '../src/workspace-capture.ts';
+import {withSourceStatCache} from '../src/stat-cache.ts';
+import type {RecordValue} from '../src/types.ts';
 
 const cleanup:(()=>void)[]=[];
 afterEach(()=>{for(const release of cleanup.splice(0).reverse())release();});
@@ -48,6 +51,36 @@ function fixture(){
   }
   return {root,workspace,store,capture,options,put,git,repo,commit};
 }
+
+test('one workspace combines member files without matching Skill calls across sessions', () => {
+  const {root, workspace, store, put} = fixture();
+  for (const file of ['a', 'b', 'unused', 'skills/local/SKILL.md']) put(file);
+  function skill(name: string) {
+    const dir = join(root, 'home', '.agents', 'skills', name);
+    mkdirSync(dir, {recursive: true});
+    const file = join(dir, 'SKILL.md');
+    writeFileSync(file, 'fixture');
+    return file;
+  }
+  const call = (id: string, path: string): RecordValue => ({
+    role: 'assistant', content: [{type: 'toolCall', name: 'read', id, arguments: {path}}],
+  });
+  const result = (toolCallId: string): RecordValue => ({role: 'toolResult', toolCallId});
+  const members = [
+    [call('file', 'a'), call('split', skill('incomplete'))],
+    [result('split'), call('file', 'b'), call('ok', skill('confirmed')), result('ok')],
+  ];
+  const project = withSourceStatCache(store, 'off', cache => captureWorkspace(store, {
+    workspaceMode: 'used', content: {chat: 'full', skills: 'auto', paths: 'keep'},
+  }, {
+    cwd: workspace, historyOnly: false, cache, expected: undefined, report: {count: 0, excluded: []}, notes: [],
+    evidence: (_, read) => members.map(rows => read(rows)),
+  }));
+  const paths = (id: string) => [...treePaths(store, id)].map(item => item.path).sort();
+  expect(paths(project.workspaceId)).toEqual(['a', 'b']);
+  expect(paths(project.resourcesId!)).toEqual(['skills/confirmed/SKILL.md', 'skills/local/SKILL.md']);
+  expect(project.globalSkills).toEqual(['confirmed']);
+});
 
 test('used reads tool arguments and patches, includes skills and applies exclusions after selection',()=>{
   const {root,workspace,store,capture,options,put}=fixture();

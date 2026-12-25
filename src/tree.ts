@@ -17,7 +17,7 @@ export const ephemeralDirectories = new Set([
 ]);
 const excludedDirectories = new Set(['.git', '.agenti']);
 export interface TreeOptions {includeEphemeral?: boolean; strictSymlinks?: boolean}
-interface TreeReport extends TreeOptions {
+export interface TreeReport extends TreeOptions {
   count:number; excluded:string[]; skippedExternalSymlinks?:string[]; policyManifest?:PolicyManifest;
 }
 const excludedFiles = new Set(['auth.json', 'credentials.json', '.DS_Store', 'session.lock']);

@@ -19,7 +19,7 @@ let revision: string | undefined;
 function captureRevision() {
   // The package ships the sources beside its compiled entries. A stripped
   // package can still capture; it simply cannot authenticate this hint.
-  return revision ??= hash(JSON.stringify([fileCaptureRevision,...['tree.ts','workspace-delta.ts','workspace-observation.ts','workspace-checkpoint.ts']
+  return revision ??= hash(JSON.stringify([fileCaptureRevision,...['tree.ts','workspace-capture.ts','workspace-delta.ts','workspace-observation.ts','workspace-checkpoint.ts']
     .map(name=>hash(readFileSync(new URL('../src/'+name,import.meta.url))))]));
 }
 type Totals={files:number;bytes:number};
