@@ -228,6 +228,7 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   await command('/cap load paper-reviewer',false);
   await checkAttach('/cap load paper-reviewer --attach .');
   await checkAttach('/cap load "'+archive+'" --here');
+  await checkAttach('/cap load @"'+archive+'" --here');
 
   let downloads = 0;
   const server = createServer((request, response) => {

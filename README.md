@@ -77,6 +77,7 @@ Follow the receipt to open the new conversation in the receiving client. If it s
 | Back up a project offline | `cap save 1 -w all -t backup -o backup.capsule` includes eligible files and excludes `.git` |
 | Take just the conversation | Use `cap save 1 -w none -s none -o chat.capsule` without extra includes |
 | Attach to an existing project | Review `cap inspect team.capsule`, then run `cap load team.capsule --attach . --to pi`. File conflicts stop the operation by default |
+| Open a file in chat | Type `/cap load `, pick the archive with **+ → File** in DSH Desktop or `@` completion in Pi, then add `--into ./team-copy` for a new folder |
 | Sync an image over SSH | Run `cap push paper --to workstation`. From another computer use `cap pull paper --from workstation` |
 
 **Back up local edits first.** At a Git root, default captures include unpushed commits, staged and unstaged edits, and eligible untracked files. Restoring them requires the matching base commit. Using `--here` can apply Git changes. In subdirectories and outside Git, the default is to capture files used by the session. [Workspace policy](docs/WORKSPACE-POLICY.md)

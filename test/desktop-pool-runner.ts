@@ -248,6 +248,10 @@ try{
   const restoredReview=await chat('/cap load review --here','import-store');
   assert.match(restoredReview,/session-[a-f0-9-]{36}/);
   assert.equal((await ctx.sessionPersistence.list()).length,beforeImport+1);
+  // Desktop inserts an @ reference for files picked outside the workspace.
+  const picked=await chat('/cap load @"'+archived+'" --here','picked-store');
+  assert.match(picked,/session-[a-f0-9-]{36}/);
+  assert.equal((await ctx.sessionPersistence.list()).length,beforeImport+2);
   const recent=await chat('/cap');
   const number=/^\[(\d+)\] Codex .*Revise the external abstract/m.exec(recent)?.[1];
   assert(number,recent);

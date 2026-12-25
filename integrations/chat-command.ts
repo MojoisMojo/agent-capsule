@@ -97,6 +97,16 @@ function words(input: string): string[] {
   let started = false;
   for (let index = 0; index < input.length; index++) {
     const character = input[index];
+    // File pickers quote spaces with double quotes. Apostrophes and Windows
+    // separators in the path are literal, not shell quotes or escapes.
+    if (!started && character === '@') {
+      const mention = /^@(?:"([^"]+)"|([^"\s]+))(?=\s|$)/.exec(input.slice(index));
+      if (mention && /\.(?:h?capsule|agb)$/i.test(mention[1] ?? mention[2])) {
+        result.push('@' + (mention[1] ?? mention[2]));
+        index += mention[0].length - 1;
+        continue;
+      }
+    }
     if (character === '\\' && quote !== "'") {
       if (++index >= input.length) throw new Error('A trailing escape needs a character');
       word += input[index];
@@ -182,7 +192,15 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   const {action,verb,args,values,tokens}=parse(text);
   activeRunLog()?.identify(verb);
   const {cwd,id,harness,selections,registerDsh}=host;
-  const path=(value:string)=>value==='~'?homedir():resolve(cwd,value.startsWith('~/')?join(homedir(),value.slice(2)):value);
+  const home=process.env.HOME||homedir();
+  const path=(value:string)=>value==='~'?home:resolve(cwd,value.startsWith('~/')?join(home,value.slice(2)):value);
+  // DSH's picker and Pi's file completion emit @path or @"path with spaces".
+  // Resolve a picked file before image lookup so a same-named ref cannot shadow it.
+  const inputFile=(value:string)=>path(value.startsWith('@')&&value.length>1?value.slice(1):value);
+  if(['load','inspect','audit','grab','pull-workspace'].includes(action) &&
+      args[0]?.startsWith('@') && /\.(?:capsule|agb)$/i.test(args[0]) && !args[0].includes('://')){
+    args[0]=inputFile(args[0]);
+  }
   if(action==='history'){
     if(Object.keys(values).some(key=>!historyFlags.includes(key)))throw new Error('Usage: /cap history [text] [--session <id>]');
     return hostRequest('history',[args,values]);
@@ -190,8 +208,8 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   if(action==='recall'){
     if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index')){
       if(values.output)values.output=path(values.output);
-      if(args[0]==='import' && args[1])args[1]=path(args[1]);
-      if(args[0]==='agentsview' && args[2])args[2]=path(args[2]);
+      if(args[0]==='import' && args[1])args[1]=inputFile(args[1]);
+      if(args[0]==='agentsview' && args[2])args[2]=inputFile(args[2]);
       const reply=await hostRequest('historyFile',[args,values,cwd]);
       if(reply.notice)host.historyNotice?.(reply.notice);
       return reply.text;
@@ -280,9 +298,9 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     case 'import':{
       count(values.input?0:1,values.input?1:2);
       const input=values.input??args[0];
-      if(values.input&&args[0]&&path(args[0])!==path(input))throw new Error('Conflicting import inputs');
+      if(values.input&&args[0]&&inputFile(args[0])!==inputFile(input))throw new Error('Conflicting import inputs');
       if(values.ref&&args[1]&&values.ref!==args[1])throw new Error('Conflicting import names');
-      const result=await hostRequest('import',[root,path(input),values.ref??args[1],expected,!!values.force]);
+      const result=await hostRequest('import',[root,inputFile(input),values.ref??args[1],expected,!!values.force]);
       return 'Imported '+input+'\nImage '+result.image.slice(0,12)+'\nRef '+result.ref;
     }
     case 'rm':{
