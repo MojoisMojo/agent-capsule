@@ -42,7 +42,8 @@ test('the shared Roam inbox and history protocol run without the plugin SDK or a
   const protocol=['integrations/pi-roam/history.ts','integrations/pi-roam/inbox.ts'];
   const build=await Bun.build({root,entrypoints:protocol.map(file=>join(root,file)),target:'node',packages:'external',metafile:true});
   const inputs=build.metafile!.inputs;
-  expect(Object.keys(inputs).map(file=>file.replaceAll('\\','/')).sort()).toEqual(protocol);
+  // Bun reports input paths relative to the runner's working directory.
+  expect(Object.keys(inputs).map(file=>resolve(file)).sort()).toEqual(protocol.map(file=>join(root,file)));
   for(const {imports} of Object.values(inputs)){
     for(const dependency of imports)if(dependency.external)expect(dependency.path).toStartWith('node:');
   }
