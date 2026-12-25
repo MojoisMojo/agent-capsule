@@ -42,6 +42,13 @@ export const claudeAdapter:HarnessAdapter<'claude'>={
     checkpoint:(...args)=>writeCallerPrefix('claude',...args),
   },
   receiver:{
+    *replay({rows,sourceId,sessionId}){
+      for(const row of rows()){
+        // Receiver permissions and undo history belong to the receiving profile.
+        if(['permission-mode','file-history-snapshot','file-history-delta'].includes(String(row.type)))continue;
+        yield {...row,sessionId,...(row.session_id===sourceId?{session_id:sessionId}:{})};
+      }
+    },
     newId:randomUUID,useId:codexId,
     project:({messages,cwd,sessionId,changes})=>claudeFromView(messages,cwd,sessionId,changes),
     sessionPath:location=>join('state','claude',desktopPath(location)),

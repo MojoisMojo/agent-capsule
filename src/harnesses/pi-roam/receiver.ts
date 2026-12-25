@@ -5,6 +5,7 @@ import {scrubText} from '../../paths.ts';
 import type {NativeReceiver} from '../types.ts';
 
 export const roamReceiver:NativeReceiver={
+  replay:null,
   desktop:{kind:'pi-roam'},
   newId:randomUUID,useId:id=>id,
   sessionPath:()=>join('state','pi-roam','history.jsonl'),

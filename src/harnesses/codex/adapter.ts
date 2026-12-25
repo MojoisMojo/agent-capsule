@@ -43,6 +43,19 @@ export const codexAdapter:HarnessAdapter<'codex'>={
     },
   },
   receiver:{
+    *replay({rows,sourceId,sessionId}){
+      let first=true;
+      for(const row of rows()){
+        if(first){
+          const metadata=row.payload as RecordValue;
+          if(metadata.id!==sessionId)metadata.forked_from_id=String(metadata.id);
+          metadata.id=sessionId;
+          if(metadata.session_id===sourceId)metadata.session_id=sessionId;
+          first=false;
+        }
+        yield row;
+      }
+    },
     newId:randomUUID,useId:codexId,
     project:({messages,cwd,sessionId,changes,options})=>codexFromView(messages,cwd,sessionId,changes,options.desktopImportTime,options.codexImportedContextOnly),
     sessionPath:({sessionId,timestamp})=>codexSessionPath(sessionId,timestamp),

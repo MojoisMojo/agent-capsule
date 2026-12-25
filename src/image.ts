@@ -1,5 +1,4 @@
 import {t3Delivery,t3Provider,type T3Provider} from './harnesses/t3code/target.ts';
-import {dshInheritedCount,rebindDshOwner} from './dsh-admission.ts';
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
 import {assertGitDestination,restoreGitState} from './git-state.ts';
 import {progress} from './progress.ts';
@@ -562,46 +561,15 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const sourceCustomTools = Array.isArray(provenance?.custom) ? provenance.custom.map(String) : undefined;
   if (crossHarness && !provenance) changes.push('Source tool dialect inferred from the pinned harness and each historical argument schema.');
   const restoredRows = function* (): Generator<RecordValue> {
-    if (harness !== image.harness || harness==='pi-roam') {
-      yield* convertSessionRows(head, messages(), model, harness, cwd, sessionId, changes,
-        {...options,desktopImportTime:desktop?.timestamp,codexImportedContextOnly,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
-          sourceToolProvenance:typeof provenance?.provenance==='string'?provenance.provenance:undefined,
-          sourceArchive:'source-native.jsonl',artifactRoot:image.artifacts?join(staging,'artifacts'):undefined,
-          sourceCwd:image.cwd,sourceHome,pathMappings:mappings,state,handoff});
+    if(!crossHarness && receiver.replay){
+      yield* receiver.replay({rows:nativeRows,header:nativeHeader,imageId:id,leafId:image.leafId,sourceId,sessionId});
       return;
     }
-    if (harness==='claude') {
-      for (const row of nativeRows()){
-        // Receiver permissions and undo history belong to the receiving profile.
-        if(['permission-mode','file-history-snapshot','file-history-delta'].includes(String(row.type)))continue;
-        yield {...row,sessionId,...(row.session_id===sourceId?{session_id:sessionId}:{})};
-      }
-      return;
-    }
-    const rebind=harness==='dsh' && sourceId!==sessionId;
-    const inherited=rebind && nativeHeader.isSeeded ? dshInheritedCount(true,nativeRows()) : 0;
-    let first = true;
-    let leafFound = false;
-    for (const row of nativeRows()) {
-      if (first) {
-        if (harness === 'codex') {
-          const metadata=row.payload as RecordValue;
-          if(metadata.id!==sessionId)metadata.forked_from_id=String(metadata.id);
-          metadata.id=sessionId;
-          if (metadata.session_id===sourceId)metadata.session_id=sessionId;
-        }
-        else row.id = sessionId;
-        first = false;
-      }
-      else if(rebind)rebindDshOwner(row,inherited,sourceId,sessionId);
-      else if (row.id === image.leafId) leafFound = true;
-      yield row;
-    }
-    if (image.harness === 'pi' && image.leafId) {
-      if (!leafFound) throw new Error('Image leaf does not exist in native history');
-      yield { type: 'custom', id: `agenti-leaf-${id.slice(0, 24)}`, parentId: image.leafId,
-        timestamp: '2000-01-01T00:00:00.000Z', customType: 'agenti/selected-leaf', data: { leafId: image.leafId } };
-    }
+    yield* convertSessionRows(head, messages(), model, harness, cwd, sessionId, changes,
+      {...options,desktopImportTime:desktop?.timestamp,codexImportedContextOnly,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
+        sourceToolProvenance:typeof provenance?.provenance==='string'?provenance.provenance:undefined,
+        sourceArchive:'source-native.jsonl',artifactRoot:image.artifacts?join(staging,'artifacts'):undefined,
+        sourceCwd:image.cwd,sourceHome,pathMappings:mappings,state,handoff});
   };
   const sessionRelative=receiver.sessionPath({cwd,sessionId,timestamp:(nativeHeader.payload as RecordValue|undefined)?.timestamp??nativeHeader.timestamp??nativeHeader.createdAt});
   const sessionPath = join(into, sessionRelative);

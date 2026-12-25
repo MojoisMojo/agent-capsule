@@ -43,6 +43,19 @@ export const piAdapter:HarnessAdapter<'pi'>={
   sourceId(first){if(!first.id)throw new Error('Image has no native session header');return String(first.id);},
   caller:null,
   receiver:{
+    *replay({rows,sessionId,leafId,imageId}){
+      let first=true,found=false;
+      for(const row of rows()){
+        if(first)row.id=sessionId;
+        else if(row.id===leafId)found=true;
+        first=false;
+        yield row;
+      }
+      if(!leafId)return;
+      if(!found)throw new Error('Image leaf does not exist in native history');
+      yield {type:'custom',id:`agenti-leaf-${imageId.slice(0,24)}`,parentId:leafId,
+        timestamp:'2000-01-01T00:00:00.000Z',customType:'agenti/selected-leaf',data:{leafId}};
+    },
     newId:randomUUID,useId:id=>id,project:projectPi,
     sessionPath:({sessionId})=>join('state',encodeId(sessionId)+'.jsonl'),
     desktop:{kind:'file',path:({cwd,sessionId,timestamp})=>join('sessions','--'+cwd.replace(/^[/\\]/,'').replace(/[/\\:]/g,'-')+'--',timestamp.replace(/[:.]/g,'-')+'_'+sessionId+'.jsonl')},

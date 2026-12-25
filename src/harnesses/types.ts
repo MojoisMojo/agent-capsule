@@ -23,7 +23,19 @@ export interface ReceiverLocation {
   timestamp:unknown;
 }
 
+export interface NativeReplay {
+  // Each pass starts at the original header, including the seeded DSH scan.
+  rows():Iterable<RecordValue>;
+  header:RecordValue;
+  imageId:string;
+  leafId?:string;
+  sourceId:string;
+  sessionId:string;
+}
+
 export interface NativeReceiver {
+  // A projection-only receiver also uses the View for same-host transfers.
+  replay:((input:NativeReplay)=>Iterable<RecordValue>)|null;
   project(input:ProjectionInput):Iterable<RecordValue>;
   sessionPath(location:ReceiverLocation):string;
   desktop:{kind:'plugin'}|{kind:'pi-roam'}|{kind:'file';path(location:ReceiverLocation & {timestamp:string}):string};
