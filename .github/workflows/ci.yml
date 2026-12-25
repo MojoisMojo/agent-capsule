@@ -1,7 +1,7 @@
 name: Check Capsule
 on:
   push:
-    branches: [main, dev2-rebuild]
+    branches: [main, dev, next/1.4]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -36,11 +36,10 @@ jobs:
         run: bun run build
       - name: Check types, documentation and public paths
         run: |
-          ./node_modules/.bin/tsc --noEmit
-          bun scripts/check-session-format-docs.ts
-          bun scripts/check-public-docs.ts
-          bun scripts/check-public-paths.ts
+          bun run check:static
           bun .github/release-notes.ts
+      - name: Run cross-platform unit tests
+        run: bun run test:unit
       - name: Test core, CLI, documented examples and session formats
         env:
           AGENT_GO_TEST_TMP: ${{ runner.temp }}
@@ -62,3 +61,21 @@ jobs:
           test -x "$CAPSULE_CODEX_BIN"
           export CAPSULE_CODEX_BIN
           bun run test:corpus
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Check types, documentation, public paths and cross-platform units
+        run: bun run check
