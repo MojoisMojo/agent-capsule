@@ -1,7 +1,7 @@
+import {nativeAdmission} from '../../json-admission.ts';
 import {sameSessionDirectory} from '../../worktree-roots.ts';
 import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
-import {jsonLines} from '../../session-io.ts';
 import {randomUUID} from 'node:crypto';
 import {basename,join} from 'node:path';
 import {captureClaudeSpool,validateClaudeRow} from '../../claude-checkpoint.ts';
@@ -16,7 +16,8 @@ import type {HarnessAdapter,ReceiverLocation} from '../types.ts';
 const desktopPath=({cwd,sessionId}:ReceiverLocation)=>join('projects',claudeProjectDirectory(cwd),sessionId+'.jsonl');
 export const claudeAdapter:HarnessAdapter<'claude'>={
   id:'claude', dialect:harnessDialects.claude, visibleMessages:desktopMessages,
-  captureFiles:'single-log',admission:'segment',
+  captureFiles:'single-log',
+  ...nativeAdmission('claude'),
   nativeHeader(header,workspace){
     const native=header.agentGoClaude;
     if(!native || typeof native!=='object' || Array.isArray(native) || typeof native.cwd!=='string' || !sameSessionDirectory(native.cwd,workspace))
@@ -27,11 +28,6 @@ export const claudeAdapter:HarnessAdapter<'claude'>={
   files:home=>claudeTranscripts(join(home,'projects')),
   discover:(...args)=>inspectNativeLog('claude',...args),
   parse:({session,directory,leafId,original})=>captureClaudeSpool(session,directory,leafId,original),
-  validateSegment(bytes){
-    let count=0;
-    for(const row of jsonLines(bytes)){validateClaudeRow(row);count++;}
-    if(!count)throw new Error('Empty Claude native segment');
-  },
   sourceId(first,header){
     validateClaudeRow(first);
     const id=first.sessionId??(header.agentGoClaude as {sessionId?:string}|undefined)?.sessionId;

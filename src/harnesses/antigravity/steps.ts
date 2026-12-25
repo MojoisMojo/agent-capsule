@@ -76,3 +76,21 @@ export function antigravityHumanBody(text:string){
 export function peripheralSystemStep(row:RecordValue):boolean {
   return row.source==='SYSTEM' && row.status==='DONE' && peripheralMetadata(row.type,row);
 }
+
+export function validateAntigravitySteps(rows:Iterable<RecordValue>){
+  let previous:number|undefined;
+  for(const row of orderedAntigravitySteps(rows)){
+    if(!row || !Number.isSafeInteger(row.step_index) || row.step_index<0 ||
+      previous!==undefined && row.step_index!==previous+1 ||
+      typeof row.created_at!=='string' || !Number.isFinite(Date.parse(row.created_at)) ||
+      // The source capture verifies stale labels against the local DB. The
+      // immutable native archive retains the original mirror bytes offline.
+      (row.status!=='DONE' && row.status!=='ERROR' && !staleGenericStep(row)) || !(
+        row.source==='USER_EXPLICIT' && row.type==='USER_INPUT' ||
+        row.source==='MODEL' && (row.type==='PLANNER_RESPONSE'||isResultType(row.type)) ||
+        row.source==='SYSTEM' && (row.type==='SYSTEM_MESSAGE'||row.type==='ERROR_MESSAGE'||peripheralSystemStep(row))
+      ))throw new Error('Invalid Antigravity native transcript record');
+    previous=row.step_index;
+  }
+  if(previous===undefined)throw new Error('Missing Antigravity native transcript record');
+}

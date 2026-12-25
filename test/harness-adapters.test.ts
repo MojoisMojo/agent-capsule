@@ -1,15 +1,31 @@
 import {expect,test} from 'bun:test';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,resolve} from 'node:path';
 import {createBundle,unbundle} from '../src/bundle.ts';
 import {getHarnessAdapter,registeredHarnesses,restorableHarnesses} from '../src/harnesses/registry.ts';
 import {load,save} from '../src/image.ts';
-import {validateNativeStream} from '../src/json-admission.ts';
+import {nativeAdmission,validateNativeStream} from '../src/json-admission.ts';
 import {Store} from '../src/store.ts';
 import {translateBuiltinCall,translateBuiltinResult} from '../src/tool-dialects.ts';
 import {relocateBuiltinPaths} from '../src/tool-paths.ts';
 import {writeAntigravityFixture} from './antigravity-fixture.ts';
+
+test('offline admission and the live adapters use the same native format checks',()=>{
+  for(const host of registeredHarnesses){
+    const format=nativeAdmission(host),adapter=getHarnessAdapter(host);
+    expect(adapter.admission).toBe(format.admission);
+    expect(adapter.validateSegment).toBe(format.validateSegment);
+  }
+});
+
+test('the store loads archive readers without loading transports or live adapters',async()=>{
+  const root=resolve(import.meta.dir,'..');
+  const build=await Bun.build({root,entrypoints:[join(root,'src','store.ts')],target:'node',packages:'external',metafile:true});
+  const inputs=Object.keys(build.metafile!.inputs).map(file=>file.replaceAll('\\','/'));
+  expect(inputs.some(file=>file.endsWith('src/store.ts'))).toBe(true);
+  expect(inputs.filter(file=>/src\/(distribution|harnesses\/registry|harnesses\/[^/]+\/adapter)\.ts$/.test(file))).toEqual([]);
+});
 
 for(const target of restorableHarnesses){
   test('Antigravity historical calls respect '+target+' tool roster, binding and original output',()=>{

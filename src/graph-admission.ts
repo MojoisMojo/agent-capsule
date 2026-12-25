@@ -1,4 +1,3 @@
-import {getHarnessAdapter} from './harnesses/registry.ts';
 import {t3Format,validateT3Stream} from './harnesses/t3code/format.ts';
 import {validateRoam} from './harnesses/pi-roam/archive.ts';
 import {isHarness} from './harnesses/catalog.ts';
@@ -10,7 +9,7 @@ import {readSeal, sealDelta, type GraphDelta, type RoleDetails, type SealReader,
 import {assertHash,assertName} from './object-format.ts';
 import type {Store} from './store.ts';
 import {validatePolicyManifest} from './policy.ts';
-import {validateViewStream,validateNativeStream} from './json-admission.ts';
+import {nativeAdmission,validateViewStream} from './json-admission.ts';
 import {fileBuffers, MAX_SESSION_RECORD_BYTES} from './session-io.ts';
 import type {TreeNode, FileNode, Image, RecordValue} from './types.ts';
 import {validateGitState,validateHiddenUserRows} from './types.ts';
@@ -231,13 +230,14 @@ export function examineGraph(store: GraphReader, root: string, seal?: SealReader
     let individuallyAdmitted = false;
     // One Antigravity planner and its results may be appended out of order
     // across segment boundaries. Verify their logical coordinates together.
-    if (framed && getHarnessAdapter(image.harness).admission==='segment') {
+    const format=nativeAdmission(image.harness);
+    if (framed && format.admission==='segment') {
       try {
         for (let i=0; i<image.native.length; i++) {
           const segment = image.native[i], role=nativeRoles[i];
           if (known(role,segment) !== undefined) continue;
           verified(segment);
-          validateNativeStream(fileBuffers(store.objectPath(segment)),image.harness,i>0);
+          format.validateSegment(fileBuffers(store.objectPath(segment)),i>0);
           remember(role,segment);
         }
         individuallyAdmitted = true;
@@ -247,7 +247,7 @@ export function examineGraph(store: GraphReader, root: string, seal?: SealReader
         // The original continuous decoder is the compatibility oracle.
       }
     }
-    if (!individuallyAdmitted) validateNativeStream(native(),image.harness);
+    if (!individuallyAdmitted) format.validateSegment(native(),false);
     id = image.parent;
   }
   return { root, base:base?.root, size: (base?.size ?? 0) + objects.size, added:objects, roles };

@@ -60,7 +60,12 @@ export interface NativeCaller {
   checkpoint(source:string,directory:string,caller:CallerCapture):string|NativePrefix;
 }
 
-export interface HarnessAdapter<H extends Harness=Harness> {
+export interface NativeAdmission {
+  admission:'segment'|'stream';
+  validateSegment(bytes:Iterable<Uint8Array>,continuation:boolean):void;
+}
+
+export interface HarnessAdapter<H extends Harness=Harness> extends NativeAdmission {
   id:H;
   dialect:ToolDialect;
   visibleMessages(rows:Iterable<RecordValue>):Iterable<RecordValue>;
@@ -71,10 +76,8 @@ export interface HarnessAdapter<H extends Harness=Harness> {
   // A host can move a session to another backend without changing the old file.
   assertSourceCurrent?(session:string,id?:string):void;
   captureFiles:'single-log'|'sidecars';
-  admission:'segment'|'stream';
   // Bind native workspace/identity to the capture even if a host supplies its own prompt view.
   nativeHeader?(header:RecordValue,workspace:string):RecordValue;
-  validateSegment(bytes:Iterable<Uint8Array>,continuation:boolean):void;
   sourceId(first:RecordValue,header:RecordValue):string;
   caller:NativeCaller|null;
   receiver:H extends 't3code'?{via:typeof import('./t3code/target.ts').t3Provider}:H extends ReceiverHarness?NativeReceiver:null;

@@ -1,3 +1,4 @@
+import {nativeAdmission} from '../../json-admission.ts';
 import {createHash} from 'node:crypto';
 import {closeSync,constants,fstatSync,lstatSync,mkdirSync,openSync,readFileSync,realpathSync,writeFileSync} from 'node:fs';
 import {dirname,extname,join} from 'node:path';
@@ -11,7 +12,7 @@ import {harnessDialects} from '../tool-catalog.ts';
 import type {HarnessAdapter,IndexedSession,SessionRecord} from '../types.ts';
 import {t3Provider} from './target.ts';
 import {checkBridge,nativeLookup} from './bridge.ts';
-import {t3Format,threadId,validateT3Stream} from './format.ts';
+import {t3Format,threadId} from './format.ts';
 import {databasePath,listT3,readThread,type Attachment,type Thread} from './database.ts';
 
 const imageSuffix=new Map([['image/png','.png'],['image/jpeg','.jpg'],['image/jpg','.jpg'],['image/webp','.webp'],
@@ -109,7 +110,8 @@ function capture(path:string,directory:string,thread:Thread){
 interface Candidate extends IndexedSession {cwd:string;lookup?:ReturnType<typeof nativeLookup>}
 export const t3codeAdapter:HarnessAdapter<'t3code'>={
   id:'t3code',dialect:harnessDialects.t3code,visibleMessages:desktopMessages,
-  captureFiles:'sidecars',admission:'stream',caller:null,receiver:{via:t3Provider},
+  ...nativeAdmission('t3code'),
+  captureFiles:'sidecars',caller:null,receiver:{via:t3Provider},
   *files(home,_includeSkipped,context){
     const session=databasePath(home);
     let rows;
@@ -164,5 +166,5 @@ export const t3codeAdapter:HarnessAdapter<'t3code'>={
       throw new Error('T3 Code workspace mismatch');
     return {capsuleT3:native};
   },
-  validateSegment:bytes=>validateT3Stream(bytes),sourceId:threadId,
+  sourceId:threadId,
 };
