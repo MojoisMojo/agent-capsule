@@ -10,7 +10,7 @@ interface HostMetadata {
   binaryNames:readonly string[];
   appNames:readonly string[];
   alternateStateDirs?:readonly string[];
-  setup:'plugin'|'skill'|'workflow';
+  setup:'plugin'|'skill'|'workflow'|'none';
   canReceive:boolean;
 }
 
@@ -19,11 +19,14 @@ export const harnessCatalog = {
   dsh:{displayName:'DeepSeek Harness',homeVariable:'DSH_HOME',defaultHome:'.dsh',binaryNames:['dsh'],appNames:['DeepSeek Harness.app'],setup:'plugin',canReceive:true},
   codex:{displayName:'Codex',homeVariable:'CODEX_HOME',defaultHome:'.codex',binaryNames:['codex'],appNames:['Codex.app'],setup:'skill',canReceive:true},
   claude:{displayName:'Claude Code',homeVariable:'CLAUDE_CONFIG_DIR',defaultHome:'.claude',binaryNames:['claude'],appNames:[],setup:'skill',canReceive:true},
+  t3code:{displayName:'T3 Code',homeVariable:'T3CODE_HOME',defaultHome:'.t3',binaryNames:['t3','t3code'],appNames:['T3 Code.app'],setup:'none',canReceive:true},
+  'pi-roam':{displayName:'Pi Roam',homeVariable:'CAPSULE_PI_ROAM_HOME',defaultHome:'.local/share/pi/pis',binaryNames:['pi-roam'],appNames:['Pi Roam.app'],setup:'plugin',canReceive:true},
   antigravity:{displayName:'Antigravity',homeVariable:'CAPSULE_ANTIGRAVITY_HOME',defaultHome:'.gemini/antigravity',binaryNames:['agy','antigravity'],appNames:['Antigravity.app','Antigravity IDE.app'],alternateStateDirs:['.gemini/antigravity-cli','.gemini/antigravity-ide'],setup:'skill',canReceive:false},
 } as const satisfies Record<string,HostMetadata>;
 
 export type Harness = keyof typeof harnessCatalog;
 export type ReceiverHarness = {[K in Harness]:(typeof harnessCatalog)[K]['canReceive'] extends true?K:never}[Harness];
+export type NativeReceiverHarness=Exclude<ReceiverHarness,'t3code'>;
 export const registeredHarnesses:readonly Harness[] = Object.freeze(Object.keys(harnessCatalog) as Harness[]);
 export const restorableHarnesses:readonly ReceiverHarness[] = Object.freeze(registeredHarnesses.filter((id):id is ReceiverHarness=>harnessCatalog[id].canReceive));
 export function isHarness(value:unknown):value is Harness {return typeof value==='string' && Object.hasOwn(harnessCatalog,value);}
@@ -39,9 +42,16 @@ export function requireReceiver(value:unknown):asserts value is ReceiverHarness 
 }
 export function harnessHome(host:Harness,env:NodeJS.ProcessEnv=process.env,home:string=env.HOME||homedir()):string {
   const spec=harnessCatalog[host], configured=env[spec.homeVariable]?.trim();
+  if(!configured && host==='pi-roam')return piRoamHome(env,home);
   if(!configured)return join(home,spec.defaultHome);
   if(configured==='~')return home;
   return configured.startsWith('~/')?join(home,configured.slice(2)):resolve(configured);
+}
+
+export function piRoamHome(env:NodeJS.ProcessEnv,home:string,platform=process.platform){
+  if(platform==='darwin')return join(home,'Library','Application Support','Pi','pis');
+  const data=env.XDG_DATA_HOME;
+  return data?.startsWith('/')?join(data,'pi','pis'):join(home,harnessCatalog['pi-roam'].defaultHome);
 }
 
 // One product can expose separate local stores through Desktop, CLI and IDE.

@@ -7,6 +7,7 @@ import {load,save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {rowsFromFile,writeJsonRows} from '../src/session-io.ts';
 import {registeredHarnesses,restorableHarnesses} from '../src/harnesses/catalog.ts';
+import {t3Input} from './t3code-fixture.ts';
 import {writeNativeFixture} from './regression-corpus/RC-002-codex-ambient-xml-and-file-mentions/fixture.ts';
 import {nativeSurface} from './regression-corpus/native-surface.ts';
 import {writeComplexRollout} from './regression-corpus/RC-004-dsh-deepseek-system-update-resume/fixture.ts';
@@ -30,11 +31,17 @@ for(const target of restorableHarnesses.filter(host=>host!=='codex')){
       const answer=writeComplexRollout(dir,cwd);
       const store=new Store(join(dir,'store'));
       const {image}=save(store,{harness:'codex',workspace:cwd,session:join(dir,'rollout-deepseek-fixture.jsonl')});
-      const restored=load(store,image,join(dir,'receiver'),target);
-      const surface=nativeSurface(target,rowsFromFile(restored.session));
+      const restored=load(store,image,join(dir,'receiver'),target,target==='t3code'?{t3Provider:'claude'}:{});
+      const native=target==='t3code'?'claude':target;
+      expect(restored.harness).toBe(native);
+      const surface=nativeSurface(native,rowsFromFile(restored.session));
       expect(surface.conversation.filter(m=>m.role==='assistant').map(m=>m.text))
         .toEqual(['我先查看控制台状态。',answer,'没有运行测试。']);
-      const shells=surface.calls.filter(c=>c.name===(target==='claude'?'Bash':'bash'));
+      if(target==='pi-roam'){
+        expect(readFileSync(restored.session,'utf8')).not.toMatch(/console-online|verified-path|toolCall|toolResult/);
+        return;
+      }
+      const shells=surface.calls.filter(c=>c.name===(native==='claude'?'Bash':'bash'));
       expect(shells).toHaveLength(2);
       const results=shells.map(c=>surface.results.find(r=>r.id===c.id)?.text);
       expect(results).toEqual(['console-online\nlocal-status-ok\n','verified-path']);
@@ -48,13 +55,14 @@ for(const host of registeredHarnesses){
   test('RC-001/007 '+host+' in-place move leaves unreadable workspace and unavailable Git untouched',()=>{
     const root=fresh(),project=join(root,'project'),blocked=join(project,'business');
     try{
-      const env=gitEnvironment(root,'missing');
+      const env:NodeJS.ProcessEnv=gitEnvironment(root,'missing');
       mkdirSync(blocked,{recursive:true});
       writeFileSync(join(blocked,'data.bin'),'private fixture');
       writeFileSync(join(project,'.git'),'gitdir: missing-fixture-git-dir\n');
       chmodSync(blocked,0);
-      const session=writeNativeFixture(host,root,project);
-      const restored=success(['move','--session',session,'--harness',host,'--to','pi'],project,env).restored;
+      const args=host==='t3code'?[]:['--session',writeNativeFixture(host,root,project)];
+      if(host==='t3code'){t3Input(root,project);env.T3CODE_HOME=join(root,'profile');}
+      const restored=success(['move',...args,'--harness',host,'--to','pi'],project,env).restored;
       const store=new Store(join(root,'home','.capsule','store'));
       const image=store.image(restored.image);
       expect([image.harness,image.workspaceMode,restored.workspace]).toEqual([host,'none',project]);

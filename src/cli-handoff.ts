@@ -56,9 +56,9 @@ export function localHandoff(store:Store,source:SaveOptions|string,options:Local
     destination.verify();
     const attach=destination.existing && into!==undefined && (!inPlace || typeof source==='string');
     const result=await desktopRestore(store,id,target,destination.project,destination.existing?undefined:destination.project,true,
-      {...loadOptions,...(attach?{attach:destination.project,onConflict:'skip-workspace' as const}:{})});
-    const restored={...result,workspaceScope:destination.existing?'history-only' as const:'workspace' as const,
+      {...loadOptions,liveHandoff:typeof source!=='string',...(attach?{attach:destination.project,onConflict:'skip-workspace' as const}:{})});
+    const restored={...result,workspaceScope:('reused' in result&&result.reused)?'unchanged' as const:destination.existing?'history-only' as const:'workspace' as const,
       workspaceMode:store.image(id).workspaceMode??'full'};
-    return {image:id,restored,resume:resumeCommand(restored,id,store.root)};
+    return {image:restored.image,restored,resume:resumeCommand(restored,restored.image,store.root)};
   });
 }

@@ -26,6 +26,7 @@ const dshBuiltins = new Set([
 
 const claudeDefault=['Read','Write','Edit','Bash','ToolSearch','Skill'];
 export const harnessDialects:Record<Harness,ToolDialect>={
+  'pi-roam':{defaults:[],names:[],pathFields:()=>[]},
   pi:{defaults:['read','bash','edit','write'],names:[...piBuiltins],
     pathFields:name=>['read','write','edit','grep','find','ls'].includes(name)?['path']:[]},
   dsh:{defaults:['read','read_image','write','edit','bash','grep','glob','todo_write','working_directory'],names:[...dshBuiltins],
@@ -36,6 +37,7 @@ export const harnessDialects:Record<Harness,ToolDialect>={
     pathFields:name=>name==='view_image'?['path']:['exec_command','shell_command','shell'].includes(name)?['workdir']:[]},
   claude:{defaults:claudeDefault,names:[...claudeDefault,'Glob','Grep','MultiEdit','LS','TodoWrite','Agent','Task','TaskCreate','TaskUpdate','TaskList','ListAgents','ReportFindings','ScheduleWakeup','Workflow'],
     pathFields:name=>['Read','Edit','MultiEdit','Write'].includes(name)?['file_path']:['LS','Glob','Grep'].includes(name)?['path']:[]},
+  t3code:{defaults:[],names:[],pathFields:()=>[]},
   antigravity:{defaults:[],names:antigravityTools,normalize:normalizeAntigravityTool,
     pathFields:name=>Object.hasOwn(antigravityPathFields,name)?[antigravityPathFields[name as keyof typeof antigravityPathFields]]:[]},
 };

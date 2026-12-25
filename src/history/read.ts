@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {codexBuffers,compressedRollout} from '../codex-io.ts';
 import {codexLineageProjectionRows,resolveCodexLineage} from '../codex-lineage.ts';
 import {assertStamp,fileBuffers,jsonLines,prefixDigest,rowsFromFile,SessionChangedError,stamp} from '../session-io.ts';
-import {harnessHomes,registeredHarnesses,type Harness} from '../harnesses/catalog.ts';
+import {harnessHomes,type Harness} from '../harnesses/catalog.ts';
 import type {HistoryClient} from './options.ts';
 import {getHarnessAdapter} from '../harnesses/registry.ts';
 import {sqliteRows} from '../harnesses/dsh/sqlite.ts';
@@ -116,9 +116,13 @@ function antigravity(root:string,path:string,out:Transcript){
   if(count!==undefined && count!==out.rows)out.gaps.add('missing-steps');
 }
 
-function project(harness:Harness,root:string,source:string|IndexedSession){
+// Automatic local and SSH collection requires a history reader for each
+// format. Registering a handoff adapter alone must not expand that scope.
+const historyReaders=['pi','dsh','codex','claude','antigravity'] as const satisfies readonly Harness[];
+function project(harness:typeof historyReaders[number],root:string,source:string|IndexedSession){
   const out=new Transcript();
   if(typeof source!=='string'){
+    if(harness!=='dsh' || source.record.harness!=='dsh')throw new Error('Unexpected indexed history source');
     dshMessages(sqliteRows(source.session,source.record),out);
     return out;
   }
@@ -198,7 +202,7 @@ function versionsFor(root:string,profile:string,physical:Map<string,string|null>
 export function* readHistory(env:NodeJS.ProcessEnv=process.env,workspace=process.cwd(),reuse?:Reuse):Generator<SourceResult>{
   const userHome=env.HOME||homedir();
   const seen=new Map<string,Set<string>>();
-  for(const harness of registeredHarnesses){
+  for(const harness of historyReaders){
     for(const root of harnessHomes(harness,env,userHome)){
       const profile=digest(harness,root);
       const issues:Problem[]=[];

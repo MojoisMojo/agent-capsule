@@ -13,6 +13,10 @@ import {writeAntigravityFixture} from './antigravity-fixture.ts';
 
 for(const target of restorableHarnesses){
   test('Antigravity historical calls respect '+target+' tool roster, binding and original output',()=>{
+    if(target==='pi-roam'){
+      expect(getHarnessAdapter(target).dialect.defaults).toEqual([]);
+      return;
+    }
     const paths=relocateBuiltinPaths('antigravity','view_file',{AbsolutePath:'/source/README.md'},'/receiver',
       {sourceCwd:'/source',pathMappings:[['/source','/receiver']]});
     expect(paths.args.AbsolutePath).toBe('/receiver/README.md');
@@ -32,7 +36,8 @@ for(const target of restorableHarnesses){
       expect(mapped.category).toBe('semantic');
       expect(mapped.sourceName).toBe(name);
       expect(mapped.calls).toHaveLength(1);
-      expect(getHarnessAdapter(target).dialect.defaults).toContain(mapped.calls[0].name);
+      expect(mapped.target).toBe(target==='t3code'?'codex':target);
+      expect(getHarnessAdapter(mapped.target).dialect.defaults).toContain(mapped.calls[0].name);
       const output=[{type:'text',text:'Source result with punctuation: 1: abc'}];
       expect(translateBuiltinResult(mapped,output).content).toEqual(output);
       expect(translateBuiltinCall('antigravity',target,name,args,{availableTargetTools:[]}).calls).toEqual([]);

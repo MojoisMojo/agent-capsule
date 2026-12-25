@@ -119,6 +119,8 @@ async function grabActive(store:Store,input:string,target:Harness,current:string
 
 export function grabText(result:Awaited<ReturnType<typeof grab>>){
   const {restored,turns}=result,project=basename(restored.workspace);
+  if('registration' in restored && restored.registration?.status==='queued' && restored.harness==='pi-roam')
+    return zh()?'已排队，Pi Roam 插件启动后会登记 '+project:'Queued for '+project+'. The Pi Roam plugin will register it on startup.';
   if('registration' in restored && restored.registration?.status==='queued')
     return zh()?'已排队，DSH 插件启动后会登记 '+project:'Queued for '+project+'. The receiving DSH plugin will register it when available.';
   if(restored.harness==='dsh'){

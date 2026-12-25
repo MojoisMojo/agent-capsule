@@ -5,25 +5,32 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createBundle, unbundle} from '../src/bundle.ts';
 import {rewriteClaudeArchive} from '../src/claude-transcript.ts';
-import {registeredHarnesses, type Harness} from '../src/harnesses/catalog.ts';
+import {registeredHarnesses} from '../src/harnesses/catalog.ts';
 import {save, load} from '../src/image.ts';
 import {rowsFromFile, writeJsonRows} from '../src/session-io.ts';
 import {Store} from '../src/store.ts';
 import type {FileNode, Image, RecordValue, TreeNode} from '../src/types.ts';
 import {sourceNative, finalAnswer, question, resultText, shellName} from './regression-corpus/RC-002-codex-ambient-xml-and-file-mentions/fixture.ts';
 import {nativeSurface} from './regression-corpus/native-surface.ts';
+import {validateNativeStream} from '../src/json-admission.ts';
+import {t3Input} from './t3code-fixture.ts';
 import {writeAntigravityFixture} from './antigravity-fixture.ts';
 
-const pages = {pi:'pi', codex:'codex', claude:'claude-code', dsh:'deepseek-harness', antigravity:'antigravity'} satisfies Record<Harness,string>;
+// These examples require lossless native JSONL. The Chord example and
+// text-only archive have a separate round trip in pi-roam.test.ts.
+const logs=registeredHarnesses.filter(host=>host!=='pi-roam');
+type LogHost=typeof logs[number];
+const pages = {pi:'pi', codex:'codex', claude:'claude-code', dsh:'deepseek-harness', antigravity:'antigravity',t3code:'t3code'} satisfies Record<LogHost,string>;
 
 // Section 2 shows a native prefix or a user record. Complete that literal
 // example with a frozen, host-specific transcript that includes a shell call.
-function completeExample(host:Harness, cwd:string):RecordValue[] {
+function completeExample(host:LogHost, cwd:string):RecordValue[] {
   const doc = readFileSync(join(import.meta.dir,'../docs/session-formats',pages[host]+'.md'),'utf8');
   const block = /^## 2\.[^\n]*\n([\s\S]*?)(?=^## 3\.)/m.exec(doc)?.[1];
   const lines = /^`{3}jsonl?\r?\n([\s\S]*?)\r?\n`{3}$/m.exec(block??'')?.[1];
   if (!lines) throw new Error('Missing native example in '+pages[host]);
   const example:RecordValue[] = lines.split('\n').map(line=>JSON.parse(line,(_key,v)=>v==='/work/demo'?cwd:v));
+  if(host==='t3code')return example;
   const rows = sourceNative(host,cwd);
   switch (host) {
     case 'dsh': return [...example,...rows.slice(3)];
@@ -72,7 +79,7 @@ function readWire(file:string) {
   return {image:header.image as string,objects};
 }
 
-for (const host of registeredHarnesses) {
+for (const host of logs) {
   test(host+' documented example survives native capture, offline distribution and receiver projection',async()=>{
     const root=realpathSync(mkdtempSync(join(tmpdir(),'capsule-format-')));
     try {
@@ -81,11 +88,12 @@ for (const host of registeredHarnesses) {
       const marker=Buffer.from([0,255,1,2,3]);
       writeFileSync(join(cwd,'sample.bin'),marker);
       const rows=completeExample(host,cwd);
+      const indexed=host==='t3code'?t3Input(sender,cwd,[question,finalAnswer]):undefined;
       const session=host==='antigravity' ? writeAntigravityFixture(join(sender,'agy'),cwd,rows).session :
         join(sender,host==='dsh'?'session.v4.jsonl':'session.jsonl');
-      if(host!=='antigravity') writeJsonRows(session,rows);
+      if(!indexed&&host!=='antigravity') writeJsonRows(session,rows);
       const source=new Store(join(sender,'store'));
-      const {image}=save(source,{harness:host,workspace:cwd,session,ref:'source',statCache:false});
+      const {image}=save(source,{harness:host,workspace:cwd,...(indexed??{session}),ref:'source',...(indexed?{workspaceMode:'all' as const}:{}),statCache:false});
       const file=join(root,'sample.capsule');
       await createBundle(source,image,file);
       renameSync(sender,join(root,'unmounted-sender'));
@@ -113,6 +121,14 @@ for (const host of registeredHarnesses) {
       expect(readFileSync(join(restored.workspace,'sample.bin'))).toEqual(marker);
       const chat=nativeSurface(target,rowsFromFile(restored.session));
       expect(chat.conversation).toContainEqual({role:'user',text:question});
+      if(host==='t3code'){
+        expect(chat.conversation.at(-1)).toEqual({role:'assistant',text:finalAnswer});
+        expect(chat.calls).toEqual([]);
+        const t3=load(receiver,image,join(root,'native-receiver'),host);
+        expect(t3.t3code).toMatchObject({provider:'codex',status:'isolated'});
+        expect(nativeSurface('codex',rowsFromFile(t3.session)).conversation).toEqual(chat.conversation);
+        return;
+      }
       if(host!=='dsh') expect(chat.conversation).toContainEqual({role:'user',text:'Check the table.'});
       expect(chat.conversation.at(-1)).toEqual({role:'assistant',text:finalAnswer});
       expect(chat.calls).toHaveLength(1);
@@ -130,6 +146,7 @@ for (const host of registeredHarnesses) {
 }
 
 const invalidSamples = {
+  t3code(rows) {rows[0].version=99;return /Invalid T3 Code/;},
   pi(rows) { rows[0].version=99; return /version|format|header/i; },
   dsh(rows) { rows.at(-1)!.data={turn:-1,reason:{kind:'completed'}}; return /unpaired turn end/i; },
   codex(rows) {
@@ -139,15 +156,19 @@ const invalidSamples = {
   },
   claude(rows) { rows[0].message={role:'user',content:'Changed after sealing the request'}; return /missing message|digest/i; },
   antigravity(rows) { rows[1].step_index=rows[0].step_index; return /duplicate|step index|gap between indexed steps/i; },
-} satisfies Record<Harness,(rows:RecordValue[])=>RegExp>;
+} satisfies Record<LogHost,(rows:RecordValue[])=>RegExp>;
 
-for (const host of registeredHarnesses) {
+for (const host of logs) {
   test(host+' rejects an invalid native history before publishing the image ref',()=>{
     const root=realpathSync(mkdtempSync(join(tmpdir(),'capsule-invalid-')));
     try {
       const workspace=join(root,'project'); mkdirSync(workspace);
-      const rows=sourceNative(host,workspace);
+      const rows=host==='t3code'?completeExample(host,workspace):sourceNative(host,workspace);
       const reason=invalidSamples[host](rows);
+      if(host==='t3code'){
+        expect(()=>validateNativeStream([Buffer.from(rows.map(row=>JSON.stringify(row)).join('\n')+'\n')],host)).toThrow(reason);
+        return;
+      }
       const session=host==='antigravity' ? writeAntigravityFixture(join(root,'agy'),workspace,rows).session :
         join(root,host==='dsh'?'session.v4.jsonl':'session.jsonl');
       if(host!=='antigravity') writeJsonRows(session,rows);

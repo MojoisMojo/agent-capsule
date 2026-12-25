@@ -15,7 +15,7 @@ import {validateDomainEvidence,officeProfile,personalProfile} from './domain-che
 import {validatePatchEvidence} from '../codex/patch-check.ts';
 import {validateMentorEvidence} from './mentor-check.ts';
 import {distributionRevision,validateDistribution} from './distribution-check.ts';
-import {harnessCatalog, registeredHarnesses} from '../../src/harnesses/catalog.ts';
+import {harnessCatalog, type Harness} from '../../src/harnesses/catalog.ts';
 import {codingCases} from '../native-coding/cases.ts';
 
 const project = resolve(import.meta.dir, '../..');
@@ -56,8 +56,13 @@ export function validateMatrix(matrix: any, root = project) {
   }
   assert.deepEqual(matrix.operatingSystems, ['macos', 'linux', 'windows']);
   assert.deepEqual(matrix.architectures, ['x64', 'arm64']);
-  assert.deepEqual(matrix.harnesses.map((item: any) => item.id), registeredHarnesses);
-  assert.deepEqual(matrix.harnesses.map((item: any) => item.adapter), ['extension', 'plugin', 'rollout', 'transcript', 'desktop-mirror']);
+  // The v1 reports cover these five adapters. Registering a new client does
+  // not give it historical measurements from another client's test run.
+  const measuredAdapters = {
+    pi:'extension', dsh:'plugin', codex:'rollout', claude:'transcript', antigravity:'desktop-mirror',
+  } satisfies Partial<Record<Harness,string>>;
+  assert.deepEqual(matrix.harnesses.map((item: any) => [item.id,item.adapter]), Object.entries(measuredAdapters),
+    'Harnesses must match the measured v1 adapters');
   assert.deepEqual(matrix.harnesses.slice(0,2).map((item:any)=>[item.version,item.revision]),[
     ['1.5.2','90ed3e3b14b58c48193a467e4d5af035570ce56d'],['0.2.2-rc.3','39163dd30f703a79079e2d2446545cff3c453738'],
   ],'Harness versions exceed the measured source revisions');

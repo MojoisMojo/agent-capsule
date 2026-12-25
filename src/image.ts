@@ -1,3 +1,4 @@
+import {t3Delivery,t3Provider,type T3Provider} from './harnesses/t3code/target.ts';
 import {dshInheritedCount,rebindDshOwner} from './dsh-admission.ts';
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
 import {assertGitDestination,captureGitState,restoreGitState} from './git-state.ts';
@@ -19,7 +20,8 @@ import {codexReceiverMetadata,codexReceiverRows,repairCodexReasoningRows} from '
 import {codexHasHistoryBase,codexLineageDescriptor,restoreCodexLineage,storeCodexLineageArtifacts,validateCodexLineageArchive,type CodexSourceDependency,type CodexRestoredDependency} from './codex-lineage.ts';
 import {captureExternalServices} from './external-services.ts';
 import {attachRoot, bootstrapResources, overlay, type ConflictAction,type AttachReceipt} from './attach.ts';
-import {withEvidence} from './save-chat.ts';
+import {roamOptions} from './harnesses/pi-roam/adapter.ts';
+import {referenceMessages,withEvidence} from './save-chat.ts';
 import {finishContent,savedTitle} from './save-content.ts';
 import {captureSkills,readSkills} from './save-skills.ts';
 import {defaultWorkspaceMode,type SaveContent} from './save-options.ts';
@@ -30,6 +32,7 @@ import { lstatSync,realpathSync,rmdirSync, chmodSync, closeSync, existsSync, mkd
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { Store, canonical } from './store.ts';
+import {selectedThread} from './harnesses/t3code/adapter.ts';
 import { captureSessionSpool } from './adapter.ts';
 import {applyMessagePositions} from './session-spool.ts';
 import { spoolContextFile } from './context-spool.ts';
@@ -48,6 +51,7 @@ import {hasRestoredHistory,registerRestoredHistory} from './restore-history.ts';
 
 export interface SaveOptions {
   content?:SaveContent;
+  implicitChat?:boolean;
   share?:boolean;
   protectText?:boolean;
   includeEphemeral?:boolean;
@@ -90,11 +94,12 @@ export interface CaptureRecords {
   verifySource?: () => void;
 }
 
-type CaptureOptions = Pick<SaveOptions, 'protectText' | 'share' | 'content' | 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'workspaceMissing' | 'newRef' | 'include' | 'exclude' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
+type CaptureOptions = Pick<SaveOptions, 'protectText' | 'share' | 'record' | 'content' | 'localHandoff' | 'session' | 'workspace' | 'workspaceAlias' | 'resources' | 'ref' | 'parent' | 'workspaceMode' | 'workspaceMissing' | 'newRef' | 'include' | 'exclude' | 'statCache' | 'includeEphemeral' | 'strictSymlinks'>;
 type CacheResult = 'hit'|'miss'|'off';
 
 // A deleted project's recorded path is retained only for matching and relocation.
 export function sessionSaveOptions(options:SaveOptions):SaveOptions {
+  if(options.record?.historyOnly)return options;
   if(!workspaceMissing(options.workspace)){
     if(options.workspaceMissing)throw new Error('Project directory changed since selection. Run cap sessions again.');
     return options;
@@ -106,10 +111,27 @@ export function sessionSaveOptions(options:SaveOptions):SaveOptions {
 }
 
 export function save(store: Store, options: SaveOptions): { image: string; report: Image['redactions']; notes: string[]; statCache: StatCacheStats; sessionCache: CacheResult; workspaceCache: CacheResult } {
-  options=sessionSaveOptions(options);
+  options=sessionSaveOptions(sourceOptions(options));
   const source=nativeInput(store,options);
   const result=savePrepared(store,options,source.prepare,source.verify);
   return {...result,sessionCache:source.remember(result.image)};
+}
+
+function sourceOptions(options:SaveOptions):SaveOptions{
+  if(options.harness==='pi-roam')return roamOptions(options);
+  if(options.harness!=='t3code')return options;
+  const thread=selectedThread(options.session,options.record);
+  const bridge=options.record?.bridge;
+  if(bridge){
+    if(realpathSync(thread.cwd)!==realpathSync(options.workspace))throw new Error('T3 Code workspace mismatch');
+    return {...options,harness:bridge.harness,session:bridge.session,record:undefined,
+      verifySelection:()=>{selectedThread(options.session,options.record);options.verifySelection?.();}};
+  }
+  if(options.view||options.leaf||options.content&&!options.implicitChat&&options.content.chat!=='text')
+    throw new Error('T3 Code logical threads support only -c text without --view or --leaf');
+  const content:SaveContent={skills:'local',paths:'keep',...options.content,chat:'text'};
+  if(!thread.historyOnly)return {...options,content};
+  return {...options,content:{...content,skills:'none'},workspaceMode:'none',include:[],resources:undefined,localHandoff:false};
 }
 
 function nativeInput(store:Store,options:SaveOptions){
@@ -157,6 +179,7 @@ function nativeInput(store:Store,options:SaveOptions){
       for(const source of dependencies)assertStamp(source.path,source.stamp);
       const plane = writeSessionPlane(store,{...spool,native:rowsFromFile(spool.nativePath),header,messages,
         model:JSON.parse(readFileSync(spool.modelPath,'utf8'))},options);
+      if(spool.workspaceReferences)plane.workspaceReferences=spool.workspaceReferences;
       if(spool.artifactsPath){
         if(spool.sourceDependencies){
           const report={count:0,excluded:[] as string[]};
@@ -206,8 +229,16 @@ interface MemberInput {
 // published, and the store remains pinned until the collection CAS completes.
 export function saveCollection(store:Store,inputs:MemberInput[]){
   if(inputs.length<2)throw new Error('A collection requires multiple sessions');
-  inputs=inputs.map(item=>({...item,options:sessionSaveOptions(item.options)}));
+  inputs=inputs.map(item=>({...item,options:sessionSaveOptions(sourceOptions(item.options))}));
+  if(inputs.some(item=>item.options.harness==='pi-roam')){
+    if(inputs.some(item=>item.options.record?.historyOnly || item.options.content?.chat!=='text'))
+      throw new Error('Pi Roam collections require local sessions and -c text');
+  }
   const options=inputs[0].options;
+  if(inputs.some(item=>item.options.harness==='t3code')&&inputs.some(({options:other})=>
+    other.content?.chat!==options.content?.chat||other.workspaceMode!==options.workspaceMode||
+    other.content?.skills!==options.content?.skills||!!other.record?.historyOnly!==!!options.record?.historyOnly))
+    throw new Error('Save T3 Code threads with matching -c text and workspace settings');
   if(inputs.some(item=>item.options.workspace!==options.workspace))
     throw new Error('Choose sessions from one workspace per collection');
   if(inputs.some(item=>item.options.parent || item.options.view || item.options.activeCaller || item.options.leaf))
@@ -303,7 +334,8 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
       throw new Error('Native session cwd alias does not resolve to the captured workspace');
   };
   verifyAlias();
-  const externalServices = options.workspaceMissing?undefined:captureExternalServices(cwd);
+  const historyOnly=options.workspaceMissing || options.record?.historyOnly===true;
+  const externalServices = historyOnly?undefined:captureExternalServices(cwd);
   const expected = options.ref ? store.readRef(options.ref) : undefined;
   if (inside(cwd, store.root)) throw new Error('Image store must be outside captured workspace');
   if (options.resources && inside(resolve(options.resources), store.root)) throw new Error('Store must be outside resources');
@@ -318,15 +350,17 @@ function savePreparedActive(store: Store, options: CaptureOptions, cache: Source
   const mode = options.workspaceMode ?? (options.content?defaultWorkspaceMode(cwd):'full');
   const evidence=<T>(read:(messages:Iterable<RecordValue>)=>T)=>
     (planes??[plane]).map(session=>withEvidence(store,session,options,read));
-  const used=mode==='used'?evidence(rows=>usedWorkspacePaths(cwd,rows,alias)).flat():[];
+  const used=mode==='used'?(planes??[plane]).flatMap(session=>session.workspaceReferences
+    ? usedWorkspacePaths(cwd,referenceMessages(session.workspaceReferences,options.content?.turns),alias)
+    : withEvidence(store,session,options,rows=>usedWorkspacePaths(cwd,rows,alias))):[];
   const inventory=mode==='git'?deltaInventory(cwd,options.includeEphemeral):undefined;
   const include = workspaceFilter(mode,[...options.include??[],...used],options.exclude,inventory,!!options.content);
   if (options.localHandoff && mode !== 'none')
     throw new Error('An in-place handoff requires workspace mode none');
   let layout = null;
   if(mode!=='none')progress('workspace');
-  let canSelectProjectSkills = !options.workspaceMissing;
-  if (!options.localHandoff && !options.workspaceMissing) {
+  let canSelectProjectSkills = !historyOnly;
+  if (!options.localHandoff && !historyOnly) {
     try { layout = workspaceGit(cwd); }
     catch (error) {
       if (mode !== 'none'||options.include?.length) throw error;
@@ -566,6 +600,8 @@ function forkActive(store: Store, imageOrRef: string, ref?: string) {
 }
 
 export interface LoadOptions {
+  t3Provider?:T3Provider;
+  t3ImportProject?:string;
   /** Later members use the workspace already checked out by this collection. */
   sharedWorkspace?:{cwd:string;tree:string;created?:boolean};
   /** A live host must not reopen the source session under its existing ID. */
@@ -592,7 +628,9 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const image = store.image(id);
   const into = resolve(destination);
   if (existsSync(into)) throw new Error('Destination already exists');
-  const harness = target ?? image.harness;
+  const requested=target??image.harness;
+  const provider=requested==='t3code'?t3Provider(image.harness,options.t3Provider):undefined;
+  const harness=provider??requested;
   const receiver=getReceiver(harness);
   if(harness==='codex'||harness==='claude') {
     const host=harness==='codex'?'Codex':'Claude';
@@ -636,7 +674,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const crossHarness = harness !== image.harness;
   progress(crossHarness?'convert':'write');
   const hiddenRows=new Set(crossHarness ? image.view.hiddenUserRows : []);
-  const summaries=new Set(crossHarness ? image.view.summaryRows : []);
+  const summaries=new Set(crossHarness || harness==='pi-roam' ? image.view.summaryRows : []);
   function* storedMessages(){
     for(const [index,id] of image.view.messages.entries()){
       const message=store.json<RecordValue>(id);
@@ -722,7 +760,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const sourceId = getHarnessAdapter(image.harness).sourceId(nativeHeader,sourceHead);
   const requestedId = desktop?.sessionId ?? (options.freshSession ? receiver.newId() : attached ? randomUUID() : image.branch ?? sourceId);
   const sessionId = receiver.useId(requestedId);
-  const state = !crossHarness ? undefined : image.harness==='claude' ? claudeTodoState(messages(),nativeRows) : foldMigrationState(nativeRows,image.harness,image.leafId);
+  const state = !crossHarness || harness==='pi-roam' ? undefined : image.harness==='claude' ? claudeTodoState(messages(),nativeRows) : foldMigrationState(nativeRows,image.harness,image.leafId);
   const handoff: ToolHandoff | undefined = crossHarness ? {
     version:1,sourceHarness:image.harness,targetHarness:harness,workspace:cwd,
     rewriteBuiltins:options.rewriteBuiltins!==false,availableTargetTools:targetBuiltinTools(harness,options.availableTargetTools),
@@ -738,7 +776,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   const sourceCustomTools = Array.isArray(provenance?.custom) ? provenance.custom.map(String) : undefined;
   if (crossHarness && !provenance) changes.push('Source tool dialect inferred from the pinned harness and each historical argument schema.');
   const restoredRows = function* (): Generator<RecordValue> {
-    if (harness !== image.harness) {
+    if (harness !== image.harness || harness==='pi-roam') {
       yield* convertSessionRows(head, messages(), model, harness, cwd, sessionId, changes,
         {...options,desktopImportTime:desktop?.timestamp,codexImportedContextOnly,sourceHarness:image.harness,sourceBuiltinTools,sourceCustomTools,
           sourceToolProvenance:typeof provenance?.provenance==='string'?provenance.provenance:undefined,
@@ -800,6 +838,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
   };
   const codexTitle=harness==='codex' && image.harness==='claude' ? claudeThreadTitle(nativeRows(),sourceId) : undefined;
   const recovery = { ...(codexTitle?{codexTitle}:{}), image: id, directory:into, harness, platform, workspace: cwd,
+    ...t3Delivery(provider,!!desktop),
     ...(compatibility.tier!=='unsupported' ? {compatibility} : {}),
     ...(compatibility.tier==='compatible-structural' ? {compatibilityWarning:compatibility} : {}),
     ...(image.artifacts?{artifacts:join(into,'artifacts')} : {}),
@@ -845,7 +884,7 @@ function loadActive(store: Store, imageOrRef: string, destination: string, targe
     progress(crossHarness?'convert':'write');
     const stagedSession = join(staging, sessionRelative);
     mkdirSync(dirname(stagedSession), { recursive: true });
-    const receiverContext=(platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness);
+    const receiverContext=harness!=='pi-roam' && (platform.notice || state?.todos?.length) && (harness!=='claude' || crossHarness);
     const contextualRows=receiverContext&&(codexGeneratedCheckpoint||harness==='codex'&&codexReceiverCheckpoint)
       ?insertCodexReceiverContext(restoredRows(),appendPlatformNotice([],platform.notice,harness,id,state?.todos),codexReceiverCheckpoint)
       :receiverContext?appendPlatformNotice(restoredRows(),platform.notice,harness,id,state?.todos):restoredRows();

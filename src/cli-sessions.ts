@@ -14,7 +14,7 @@ export function filterSessions(rows: DiscoveredSession[], filter: SessionFilter,
   const grep = filter.grep?.toLowerCase();
   const matched = rows.filter(row => {
     if (grep !== undefined) {
-      const haystack = [row.title, row.firstMessage, row.lastMessage, row.id, basename(row.workspace), row.workspace, row.harness]
+      const haystack = [row.title, row.firstMessage, row.lastMessage, row.id, row.nativeId, basename(row.workspace), row.workspace, row.harness]
         .filter(Boolean).join(' ').toLowerCase();
       if (!haystack.includes(grep)) return false;
     }
@@ -90,7 +90,7 @@ export interface SessionListOptions {
 
 export function sessionPrefixes(candidates:DiscoveredSession[]){
   // In lexical order, only the two neighbours can share the longest prefix.
-  const ids=candidates.map(row=>row.id).sort();
+  const ids=candidates.flatMap(row=>row.nativeId?[row.id,row.nativeId]:[row.id]).sort();
   const prefixes=new Map<string,string>();
   for(const [index,id] of ids.entries()){
     let length=6;
@@ -104,6 +104,8 @@ export function sessionPrefixes(candidates:DiscoveredSession[]){
     const digits=id.match(/^[1-9]\d*/)?.[0].length??0;
     prefixes.set(id,id.slice(0,Math.max(length,digits+1)));
   }
+  // A Roam session ID alone cannot select an instance and its current main.
+  for(const row of candidates)if(row.harness==='pi-roam')prefixes.set(row.id,row.id);
   return prefixes;
 }
 

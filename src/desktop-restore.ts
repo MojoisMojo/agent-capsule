@@ -1,3 +1,5 @@
+import {receiveT3} from './harnesses/t3code/receiver.ts';
+import {t3Provider} from './harnesses/t3code/target.ts';
 import {harnessHome} from './harnesses/catalog.ts';
 import {piSessionDirectory} from './harnesses/pi/session-dir.ts';
 import {homedir} from 'node:os';
@@ -8,7 +10,10 @@ import {constants,copyFileSync,cpSync,linkSync,lstatSync,mkdirSync,mkdtempSync,r
 import {basename,dirname,join,resolve} from 'node:path';
 import {withStoreActivity} from './store-activity.ts';
 import {validateDistributionGraph} from './distribution.ts';
-import {restoreDestination,resumeCommand} from './cli-paths.ts';
+import {capsuleHome,restoreDestination,resumeCommand} from './cli-paths.ts';
+import {roamTarget} from './harnesses/pi-roam/target.ts';
+import {acknowledgement,enqueue,inbox} from '../integrations/pi-roam/inbox.ts';
+import {rowsFromFile} from './session-io.ts';
 import {assertGitDestination} from './git-state.ts';
 import {load,type LoadOptions} from './image.ts';
 import {inside} from './paths.ts';
@@ -45,20 +50,32 @@ export interface DshDirectRequest {
 }
 export type RegisterDsh = (request:DshDirectRequest)=>Promise<DshReceipt>;
 
+type DesktopOptions=LoadOptions & {registerDsh?:RegisterDsh;dshProfile?:DshProfile;waitForDshReceipt?:boolean;liveHandoff?:boolean};
+
 export async function desktopRestore(store:Store,selector:string,harness:Harness|undefined,project:string,
-  into:string|undefined,here:boolean,options:LoadOptions & {registerDsh?:RegisterDsh;dshProfile?:DshProfile;waitForDshReceipt?:boolean}={}) {
-  const id=store.resolve(selector),image=store.image(id),host=harness??image.harness;
+  into:string|undefined,here:boolean,options:DesktopOptions={}) {
+  const id=store.resolve(selector),image=store.image(id),requested=harness??image.harness;
+  if(!into&&!options.attach&&!here&&!worktreeRoots(project).has(canonicalDirectory(image.cwd)??''))
+    throw new Error('The capsule belongs to another project. Use --here to bind this directory, or --into an unused directory.');
+  const publish=()=>publishNative(store,id,selector,requested,project,into,options);
+  return requested==='t3code'?receiveT3(store,id,options.attach??into??project,options,publish):publish();
+}
+
+async function publishNative(store:Store,id:string,selector:string,requested:Harness,project:string,into:string|undefined,options:DesktopOptions){
+  const image=store.image(id);
+  const host=requested==='t3code'?t3Provider(image.harness,options.t3Provider):requested;
   const receiver=getReceiver(host);
   const home=harnessHome(host);
+  const roam=host==='pi-roam'?roamTarget(home):undefined;
   const sessionId=receiver.newId(),timestamp=new Date().toISOString();
   const attached=options.attach;
   const existing=into && !attached ? lstatSync(resolve(into),{throwIfNoEntry:false}) : undefined;
   const clone=existing?.isDirectory() && image.gitState ? into : undefined;
   if(existing && !clone)throw new Error('Destination already exists');
   const newProject=!!into && !attached && !clone;
-  if(!into&&!attached&&!here&&!worktreeRoots(project).has(canonicalDirectory(image.cwd)??''))
-    throw new Error('The capsule belongs to another project. Use --here to bind this directory, or --into an unused directory.');
   const cwd=newProject?resolve(realpathSync(dirname(resolve(into!))),basename(resolve(into!))):realpathSync(clone??attached??project);
+  if(roam && [roam.config,roam.instance].some(root=>inside(root,cwd)||inside(cwd,root)))
+    throw new Error('Choose a project separate from the Pi Roam instance');
   // Keep local settings for existing targets, before an overlay can edit them.
   let piDirectory=host==='pi' && !newProject
     ?piSessionDirectory(home,process.env,process.env.HOME??homedir(),cwd,options.sharedWorkspace?.created):undefined;
@@ -72,7 +89,7 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
   if(image.gitState && !options.sharedWorkspace)assertGitDestination(newProject?undefined:cwd,image.gitState);
   const directory=options.attach && into ? resolve(into) : restoreDestination(selector);
   let undo:(()=>void)|undefined,commit:(()=>void)|undefined;
-  const restored=load(store,id,directory,host,{...options,desktop:{cwd,home,sessionId,keepWorkspace:!newProject&&!attached,timestamp,verifyDestination},
+  const restored=load(store,id,directory,requested,{...options,desktop:{cwd,home,sessionId,keepWorkspace:!newProject&&!attached,timestamp,verifyDestination},
     onAttachRollback:(rollback,release)=>{undo=rollback;commit=release;}});
   let submitted=false;
   const published:PublishedTranscript[]=[];
@@ -94,6 +111,20 @@ export async function desktopRestore(store:Store,selector:string,harness:Harness
       }finally{rmSync(staging,{recursive:true,force:true});}
     }
     if(newProject && host==='pi')piDirectory=piSessionDirectory(home,process.env,process.env.HOME??homedir(),cwd,true);
+    if(receiver.desktop.kind==='pi-roam'){
+      progress('register');
+      if(proof)assertReceivingProject(proof,store.root);
+      else{
+        const current=captureReceivingProject(cwd,store.root);
+        if(current.dev!==String(workspaceInode?.dev)||current.ino!==String(workspaceInode?.ino))throw new Error('Pi Roam project changed');
+      }
+      const job=enqueue(inbox(capsuleHome(),roam!.instance),id,cwd,[...rowsFromFile(restored.session)]);
+      submitted=true;commit?.();
+      const registration=await acknowledgement(job);
+      const result={...restored,sessionId:registration.sessionId??job.key,registration,registrationReceipt:job.receipt};
+      writeFileSync(join(directory,'recovery.json'),JSON.stringify(result,null,2)+'\n',{mode:0o600});
+      return result;
+    }
     if(receiver.desktop.kind==='plugin'){
       progress('register');
       // The plugin can register and immediately continue before the submitter

@@ -1,3 +1,4 @@
+import {t3Provider} from './harnesses/t3code/target.ts';
 import {unsignedHandoff} from './claude-import.ts';
 import {groupCodexCalls} from './codex-calls.ts';
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
@@ -15,6 +16,7 @@ function* messagesOf(context: RecordValue, messages: Iterable<RecordValue>, targ
 }
 
 export function* convertSessionRows(context: RecordValue, sourceMessages: Iterable<RecordValue>, model: RecordValue, target: Harness, cwd: string, sessionId: string, changes: string[], options: ConversionOptions = {}): Generator<RecordValue> {
+  if(target==='t3code')target=t3Provider(options.sourceHarness);
   const receiver=getReceiver(target);
   const crossHarness = options.sourceHarness !== undefined && options.sourceHarness !== target;
   const handoff: ToolHandoff | undefined = crossHarness ? options.handoff ?? {
@@ -25,6 +27,10 @@ export function* convertSessionRows(context: RecordValue, sourceMessages: Iterab
   const rewriting = crossHarness && options.rewriteBuiltins !== false;
   const unsigned=crossHarness && (target==='claude'||options.sourceHarness==='claude') ? unsignedHandoff(sourceMessages,changes,target!=='claude') : sourceMessages;
   const visible=crossHarness?getHarnessAdapter(options.sourceHarness!).visibleMessages(unsigned):unsigned;
+  if(target==='pi-roam'){
+    yield* receiver.project({messages:visible,model,cwd,sessionId,changes,options,crossHarness});
+    return;
+  }
   const projected = options.sourceHarness==='codex'?groupCodexCalls(visible):visible;
   const input = rewriting ? rewriteToolMessages(projected,options.sourceHarness!,target,cwd,changes,{...options,handoff}) : projected;
   // A source-only call in a parallel group can become a readable assistant note.

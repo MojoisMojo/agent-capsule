@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Capsule · Save this chat</title>
+<link rel="stylesheet" href="popup.css">
+<main>
+  <header>CAPSULE <span>LOCAL HISTORY</span></header>
+  <h1 id="title">Reading this chat…</h1>
+  <p id="status" role="status">Only the current tab is checked.</p>
+  <button id="earlier" hidden></button>
+  <section id="preview" aria-label="Text to save" tabindex="0" hidden></section>
+  <p id="privacy" hidden>Only loaded text is included. Older turns can be missing. Message dates are unknown. The file is unencrypted.</p>
+  <a id="save" hidden>Save chat</a>
+  <footer id="guide" hidden>Import the downloaded file locally<br><code>cap recall import &lt;file.capchat&gt;</code></footer>
+  <button id="choose" hidden>Choose chats from this sidebar…</button>
+</main>
+<script type="module" src="popup.js"></script>
+</html>

@@ -203,9 +203,8 @@ function copyWitness(root:string,destination:string,entry:Witness){
 
 /** Carry prior native archives alongside the receiver's current effective history. */
 export function inheritRestoredHistory(spool:CaptureSpool,originalSession:string):void {
-  // Source-only adapters can use a different archive format and never receive
-  // a native import receipt. Do not impose the receiver JSONL contract on them.
-  if(!harnessCatalog[spool.harness].canReceive)return;
+  // Logical T3 archives have no native import receipt. Their provider logs do.
+  if(spool.harness==='t3code'||!harnessCatalog[spool.harness].canReceive)return;
   const rows=rowsFromFile(spool.nativePath);let first;
   try{
     do{first=rows.next().value;}while(first && spool.harness==='claude' && first.sessionId===undefined);

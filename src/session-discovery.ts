@@ -15,6 +15,8 @@ export interface DiscoveredSession {
   harness: Harness;
   session: string;
   record?: SessionRecord;
+  nativeProvider?:'claude'|'codex';
+  nativeId?:string;
   workspace: string;
   nativeCwd: string;
   completedAtMs: number;
@@ -32,7 +34,7 @@ export interface DiscoveredSession {
   questionsOnly?: boolean;
   unanswered?: boolean;
   updatedAtMs?: number;
-  association?: 'cwd' | 'worktree' | 'runtime_workspace_roots';
+  association?: 'history-only' | 'cwd' | 'worktree' | 'runtime_workspace_roots';
   /** Sessions a host explicitly marks as a subagent or sidebar helper. */
   kind?: 'subagent' | 'sidebar';
 }
@@ -76,7 +78,10 @@ function assertSelectionStamp(path:string,before:SelectionStamp){
 }
 
 export function assertSessionUnchanged(candidate: DiscoveredSession): void {
-  if(!!candidate.workspaceMissing!==workspaceMissing(candidate.workspace))throw new SessionChangedError();
+  // History-only Roam records use a portable placeholder. Their database
+  // proof verifies the remote binding without probing a local namesake.
+  if(candidate.association!=='history-only' && !!candidate.workspaceMissing!==workspaceMissing(candidate.workspace))
+    throw new SessionChangedError();
   assertSessionProofUnchanged(freezeSessionSelection(candidate));
   if(!candidate.record)getHarnessAdapter(candidate.harness).assertSourceCurrent?.(candidate.session,candidate.id);
 }
@@ -114,9 +119,9 @@ export function* nativeSessionFiles(harness:Harness,env:NodeJS.ProcessEnv,home:s
     if(typeof source==='string')yield source;
 }
 
-function* nativeSessionSources(harness:Harness,env:NodeJS.ProcessEnv,home:string,includeSkipped:boolean,workspace:string) {
+function* nativeSessionSources(harness:Harness,env:NodeJS.ProcessEnv,home:string,includeSkipped:boolean,workspace:string,explicit=false) {
   const adapter=getHarnessAdapter(harness);
-  for(const root of harnessHomes(harness,env,home))yield* adapter.files(root,includeSkipped,{env,userHome:home,workspace});
+  for(const root of harnessHomes(harness,env,home))yield* adapter.files(root,includeSkipped,{env,userHome:home,workspace,explicit});
 }
 
 async function discoverSession(harness:Harness,source:string|IndexedSession,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean) {
@@ -143,15 +148,15 @@ async function discoverSession(harness:Harness,source:string|IndexedSession,work
   return row;
 }
 
-export async function discoverSessions(workspace: string, options: DiscoveryOptions = {}): Promise<DiscoveredSession[]> {
+export async function discoverSessions(workspace: string|undefined, options: DiscoveryOptions = {}): Promise<DiscoveredSession[]> {
   const env = options.env ?? process.env;
   const home = options.home ?? env.HOME ?? homedir();
-  const root = sessionSearchRoot(workspace);
-  const related=worktreeRoots(root);
+  const root = workspace===undefined?undefined:sessionSearchRoot(workspace);
+  const related=root?worktreeRoots(root):new Set<string>();
   const result: DiscoveredSession[] = [];
   const harnesses = options.harness ? [options.harness] : registeredHarnesses;
   for (const harness of harnesses) {
-    for (const path of nativeSessionSources(harness, env, home,!!options.includeSkipped,root)) {
+    for (const path of nativeSessionSources(harness, env, home,!!options.includeSkipped,root??process.cwd(),!!options.harness)) {
       // Resolve list numbers only among files the host still enumerates.
       // Mirrored stores need the usual cross-profile duplicate check.
       if(options.selectedPaths && !usesMultipleStateDirs(harness) && !options.selectedPaths.has(typeof path==='string'?path:path.session))continue;
@@ -170,7 +175,14 @@ export async function discoverSessions(workspace: string, options: DiscoveryOpti
   const sorted=result.sort((a, b) => Number(!!a.skipped)-Number(!!b.skipped) || b.completedAtMs - a.completedAtMs || compare(a.harness, b.harness) ||
     compare(a.id, b.id) || compare(a.session, b.session));
   const seen=new Set<string>();
-  return sorted.filter(row=>remember(row,seen));
+  return linkedSessions(sorted.filter(row=>remember(row,seen)));
+}
+
+// Collapse only the exact native file verified by the T3 bridge. Identical
+// UUIDs in other profiles and unverified provider fragments remain selectable.
+function linkedSessions(rows:DiscoveredSession[]){
+  const linked=new Set(rows.flatMap(row=>!row.skipped&&row.record?.bridge?[row.record.bridge.session]:[]));
+  return rows.filter(row=>row.harness==='t3code'||!linked.has(row.session));
 }
 
 // Mirrored Desktop/CLI copies of an ID in the same project refer to one
@@ -192,7 +204,7 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
   for(const harness of registeredHarnesses){
     if(harness===scope?.excludeHarness || scope?.harness && harness!==scope.harness)continue;
     try {
-      for (const file of nativeSessionSources(harness, process.env, process.env.HOME ?? homedir(), !!options.includeSkipped,scope?.workspace??process.cwd())) {
+      for (const file of nativeSessionSources(harness, process.env, process.env.HOME ?? homedir(), !!options.includeSkipped,scope?.workspace??process.cwd(),!!scope?.harness)) {
         progressTick();
         if(typeof file!=='string'){files.push({harness,file,modified:file.modified});continue;}
         const info = statSync(file, {throwIfNoEntry: false});
@@ -220,7 +232,7 @@ export async function recentSessions(exclude?:{harness:Harness;id:string},limit=
     result.push(session);
     if(result.length>=limit)break;
   }
-  return result;
+  return linkedSessions(result);
 }
 
 export function selectDiscovered(sessions: DiscoveredSession[], strictSingle = false): DiscoveredSession {
@@ -237,7 +249,7 @@ export function selectDiscovered(sessions: DiscoveredSession[], strictSingle = f
 
 export function pickDiscovered(rows:DiscoveredSession[],selector:string):DiscoveredSession {
   const matches=/^[1-9]\d*$/.test(selector)&&Number(selector)<=rows.length?[rows[Number(selector)-1]]:
-    rows.filter(row=>selector && row.id.startsWith(selector));
+    rows.filter(row=>selector && (row.id.startsWith(selector)||row.nativeId?.startsWith(selector)));
   if(matches.length!==1)throw new Error(matches.length?'Ambiguous session ID prefix':'No session matches selection');
   if(matches[0].skipped)throw new Error('Session skipped: '+matches[0].skipped);
   return matches[0];

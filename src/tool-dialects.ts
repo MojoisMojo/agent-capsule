@@ -1,3 +1,4 @@
+import {t3Provider} from './harnesses/t3code/target.ts';
 import {harnessDialects} from './harnesses/tool-catalog.ts';
 import {requireReceiver} from './harnesses/catalog.ts';
 import {codexShellScript} from './codex-shell-trace.ts';
@@ -205,6 +206,7 @@ function unavailable(mapping: BuiltinCallMapping, reason: string): BuiltinCallMa
 
 /** Translate one invocation without reading or executing workspace content. */
 export function translateBuiltinCall(source: Harness, target: Harness, name: string, input: unknown, options: BuiltinOptions = {}): BuiltinCallMapping {
+  if(target==='t3code')target=t3Provider(source);
   requireReceiver(target);
   const args = argumentsObject(input);
   const mapping: BuiltinCallMapping = {source,target,sourceName:name,operation:name,category:'semantic',calls:[],audit:[],result:{kind:'passthrough'}};

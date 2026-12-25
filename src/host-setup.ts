@@ -5,15 +5,15 @@ import {join} from 'node:path';
 import {capsuleHome} from './cli-paths.ts';
 import {hostLocation} from './host-locations.ts';
 import {read,registration,type Registration} from './integration-files.ts';
-import {harnessCatalog,harnessHome,registeredHarnesses,type Harness} from './harnesses/catalog.ts';
-import {hostIntegrations} from './harnesses/install-registry.ts';
+import {harnessCatalog,harnessHome,type Harness} from './harnesses/catalog.ts';
+import {hostIntegrations,installableHarnesses} from './harnesses/install-registry.ts';
 import type {SkillFile,HostIntegration} from './harnesses/integration-types.ts';
 import {setupCapsuleSkills} from './skill-setup.ts';
 import {checkDshProfile,detectDshProfiles,type DshVersionProbe} from './harnesses/dsh/integration.ts';
 import type {DshProfile} from './dsh-inbox.ts';
 export {dshDesktopRunning} from './harnesses/dsh/profile-lock.ts';
 
-type Integration=(typeof hostIntegrations)[Harness];
+type Integration=(typeof hostIntegrations)[keyof typeof hostIntegrations];
 type SetupOptions=Partial<Record<Integration['option'],boolean>> & {developmentCheckout?:boolean;dshProfile?:DshProfile};
 import {skillLauncher} from './history/windows.ts';
 const launcher=()=>join(capsuleHome(),'bin',skillLauncher());
@@ -23,7 +23,7 @@ const skillFilePath=(file:SkillFile)=>join(file.root,...file.parts);
 // destinations from an old receipt. Derive the allowed paths just as setup does.
 export function refreshInstalledSkills(){
   const command=launcher(),userHome=process.env.HOME || homedir();
-  const files=registeredHarnesses.flatMap(id=>{
+  const files=installableHarnesses.flatMap(id=>{
     const integration:HostIntegration=hostIntegrations[id];
     return integration.kind==='skill'
       ? integration.files({state:harnessHome(id),userHome,launcher:command}):[];
@@ -34,13 +34,13 @@ export function refreshInstalledSkills(){
 export function setupCapsule(options:SetupOptions={}){
   const command=launcher();
   const userHome=process.env.HOME || homedir();
-  const defaults=!options.dshProfile && registeredHarnesses.every(id=>!options[hostIntegrations[id].option]);
+  const defaults=!options.dshProfile && installableHarnesses.every(id=>!options[hostIntegrations[id].option]);
   const dshHome=hostLocation('dsh').state;
   const detectedDsh=detectDshProfiles(dshHome);
   const plugins=process.platform!=='win32';
   const desktop=plugins&&(options.dshDesktop||options.dshProfile==='desktop'||defaults&&detectedDsh.desktop);
   const web=plugins&&(options.dshProfile==='web'||defaults&&detectedDsh.web);
-  const configurations=registeredHarnesses.map(id=>{
+  const configurations=installableHarnesses.map(id=>{
     const integration:HostIntegration=hostIntegrations[id];
     const {detected,state}=hostLocation(id);
     const selected=(plugins||integration.kind==='skill') && (options[hostIntegrations[id].option] ||
@@ -57,16 +57,16 @@ export function setupCapsule(options:SetupOptions={}){
   const dshWeb=web?hostIntegrations.dsh.install(dshHome,!!options.developmentCheckout,'web',detectedDsh):registration('skipped');
   // Older clients read one profile and its matching hosts.dsh receipt.
   const dshProfile:DshProfile|undefined=web&&(!desktop||dshDesktop.status==='skipped')?'web':desktop?'desktop':undefined;
-  const hosts={} as Record<Harness,Registration>;
+  const hosts={} as Record<keyof typeof hostIntegrations,Registration>;
   for(const {id,integration,state,selected,files} of configurations){
     if(id==='dsh'){hosts.dsh=dshProfile==='web'?dshWeb:dshDesktop;continue;}
-    if(!selected){hosts[id]=registration('skipped');continue;}
+    if(!selected||integration.kind==='none'){hosts[id]=registration('skipped');continue;}
     hosts[id]=integration.kind==='plugin'
       ? integration.install(state,!!options.developmentCheckout)
       : registration(files.some(file=>skills.installed.includes(skillFilePath(file)))?'installed':'already-installed');
   }
   // Keep the original named receipts for callers of the v1 CLI.
-  return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop,dshWeb,pi:hosts.pi,dshProfile};
+  return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop,dshWeb,pi:hosts.pi,piRoam:hosts['pi-roam'],dshProfile};
 }
 
 export function integrationsCurrent(result:ReturnType<typeof setupCapsule>){
@@ -96,7 +96,7 @@ export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}
       actions.push(`→ ${label}: Follow the hint above and rerun "cap setup ${flag}".`);
     }
   };
-  for(const id of registeredHarnesses){
+  for(const id of installableHarnesses){
     const config=hostIntegrations[id],name=harnessCatalog[id].displayName;
     const report=(key:'dshDesktop'|'dshWeb'|Harness,label:string,item:Registration)=>{
       if(item.status==='skipped' && !item.reason)return;
@@ -123,9 +123,10 @@ export function integrationStatus(dshProbe?:DshVersionProbe){
   const path=launcher(),userHome=process.env.HOME || homedir();
   const safe=(check:()=>boolean)=>{try{return check();}catch{return false;}};
   const statuses={} as Record<Integration['healthField'],boolean>;
-  for(const id of registeredHarnesses){
+  for(const id of installableHarnesses){
     if(id==='dsh')continue;
     const configuration:HostIntegration=hostIntegrations[id];
+    if(configuration.kind==='none')continue;
     statuses[hostIntegrations[id].healthField]=safe(()=>{
       const {state}=hostLocation(id);
       if(configuration.kind==='plugin')return configuration.healthy(state);

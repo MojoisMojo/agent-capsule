@@ -1,4 +1,5 @@
 import {missingWorkspaceNote,previousTurnNote,questionsOnlyNote,unansweredNote} from './save-boundary.ts';
+import {selectRoamText} from './harnesses/pi-roam/archive.ts';
 import type {SaveContent} from './save-options.ts';
 import {codexLineageDescriptor} from './codex-lineage.ts';
 import {desktopMessages} from './desktop-text.ts';
@@ -132,6 +133,8 @@ export function* authoredMessages(store:Store,image:Conversation,db:DatabaseSync
     }
     case 'pi': yield* piBranch(store,image,db,leaf); return;
     case 'dsh': for(const {message} of dshAuthoredView(store,image,db))yield message; return;
+    case 't3code':
+    case 'pi-roam': yield* visibleMessages(store,image); return;
     case 'antigravity':
       // The mirror reader emits only USER_EXPLICIT inputs and model/tool output.
       for(const id of image.view.messages)yield store.json<RecordValue>(id);
@@ -291,6 +294,14 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
   const seed=createHash('sha256').update(JSON.stringify([source,selectedTurns,options.leaf??image.leafId??null,limit,...(depth?[depth]:[])])).digest('hex');
   const session=uuid(seed);
   function* nativeRows() {
+    if(image.harness==='t3code'){
+      yield {type:'thread',version:1,id:session};
+      for(const row of messagesFor()){
+        const text=(row.content as RecordValue[]).map(part=>part.text).join('\n');
+        yield {type:'message',role:row.role,text,attachments:[]};
+      }
+      return;
+    }
     if(image.harness==='antigravity'){
       let step_index=0;
       for(const message of messagesFor()){
@@ -331,6 +342,13 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
   const workflow={source,sourceTurns:turn,selectedTurns,foldedToolResults:folded};
   if(image.harness==='antigravity')header.capsuleAntigravity={id:session,workspace};
   return {native,workflow,view:{header:store.put(Buffer.from(JSON.stringify(header))),model:store.put(Buffer.from(JSON.stringify(model))),messages}};
+}
+
+// File references from text-only adapters stay in memory and are scoped to selected turns.
+export function* referenceMessages(references:{turn:number;path:string}[],turns?:string){
+  const ranges=turnSelection(turns);
+  for(const {turn,path} of references)if(!ranges.length || ranges.some(r=>turn>=r.first && turn<=r.last))
+    yield {role:'assistant',content:[{type:'toolCall',arguments:{path}}]};
 }
 
 export function* selectedMessages(messages:Iterable<RecordValue>,turns?:string){
@@ -386,12 +404,18 @@ function reduceMessage(row:RecordValue,depth:'text'|'calls'):RecordValue|undefin
 }
 
 export function projectChat(store:Store,source:string,image:Image,content:SaveContent,leaf?:string,share=false,protectText?:ProjectionOptions['protectText']):Image {
+  if(image.harness==='t3code'){
+    if(content.chat!=='text')throw new Error('T3 Code logical threads support only -c text');
+    if(!content.turns&&!leaf&&!share)return {...image,parent:undefined};
+  }
+  if(image.harness==='pi-roam')return selectRoamText(store,image,turnSelection(content.turns),protectText);
   if(content.chat==='full'&&content.turns===undefined&&!leaf)return image;
   const selected=withTrajectory(db=>selectedChat(store,source,image,{content,turns:content.turns,leaf,share,protectText},db));
   const notices=[missingWorkspaceNote,previousTurnNote,questionsOnlyNote];
   if(selected.workflow.selectedTurns.at(-1)===selected.workflow.sourceTurns)notices.push(unansweredNote);
   return {...image,...selected,leafId:undefined,artifacts:undefined,nativeExtensions:undefined,
-    notes:notices.filter(note=>image.notes.includes(note)),parent:undefined,branch:undefined,externalServices:undefined};
+    notes:image.harness==='t3code'?[...image.notes,'Text selection omits activity records and attachment files.']:notices.filter(note=>image.notes.includes(note)),
+    parent:undefined,branch:undefined,externalServices:undefined};
 }
 
 export function portableMappings(image:Image){

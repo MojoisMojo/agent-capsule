@@ -7,6 +7,8 @@ import {antigravityMirrorVersion} from '../src/harnesses/antigravity/source.ts';
 import {verifiedVersions} from '../src/harness-compatibility.ts';
 import {projectionSources} from '../src/projection-sources.ts';
 import {DSH_BUILTIN_SIGNATURES} from '../src/tool-dialects-catalog.ts';
+import {t3Format} from '../src/harnesses/t3code/format.ts';
+import compatibility from '../compatibility.json';
 import {humanPreview} from '../src/desktop-text.ts';
 import codex from '../benchmark/capabilities/codex-equivalence.json';
 import sdk from '../benchmark/capabilities/antigravity-active-caller.json';
@@ -14,7 +16,7 @@ import cli from '../benchmark/capabilities/antigravity-cli-caller.json';
 
 const root = resolve(import.meta.dir, '..');
 const filenames = {
-  dsh:'deepseek-harness', pi:'pi', claude:'claude-code', codex:'codex', antigravity:'antigravity',
+  t3code:'t3code',dsh:'deepseek-harness', pi:'pi', claude:'claude-code', codex:'codex', antigravity:'antigravity','pi-roam':'pi-roam',
 } satisfies Record<Harness, string>;
 
 const pins: Partial<Record<Harness, {revision:string}>> = projectionSources;
@@ -44,8 +46,8 @@ function catalogue(doc:string, label:string):string[] {
 }
 
 export function checkHost(host:Harness, doc:string):void {
-  const versions:string[] = host==='antigravity' ? [sdk.sdk, cli.agyVersion, antigravityMirrorVersion] :
-    [verifiedVersions[host]];
+  const versions:string[] = host==='t3code'?[compatibility.t3code.baseline,t3Format]:host==='antigravity' ? [sdk.sdk, cli.agyVersion, antigravityMirrorVersion] :
+    host==='pi-roam'?[compatibility['pi-roam'].baseline,'d9f5a45']:[verifiedVersions[host]];
   const pin = pins[host];
   if (pin) versions.push(pin.revision);
   if (host==='codex') versions.push(codex.pin.revision);
@@ -91,14 +93,15 @@ export function checkAmbient(doc:string, implementation:string):void {
 if (import.meta.main) {
   const read = (path:string)=>readFileSync(resolve(root,path),'utf8');
   const dir = 'docs/session-formats/';
-  const index = read(dir+'README.md');
+  const index = read(dir+'README.md'),guide=read('docs/ADDING-A-HARNESS.md');
   for (const host of Object.keys(projectionSources)) {
     if (!Object.hasOwn(filenames,host)) throw new Error('Missing specification for projection source '+host);
   }
   checkAmbient(index, read('src/desktop-text.ts'));
   for (const host of registeredHarnesses) {
     const filename = filenames[host]+'.md';
-    if (!index.includes(']('+filename+')')) throw new Error('Missing registry link: '+host);
+    const linked=index.includes(']('+filename+')')||guide.includes('](session-formats/'+filename+')');
+    if (!linked) throw new Error('Missing registry link: '+host);
     checkHost(host,read(dir+filename));
   }
   console.log('Session format specifications match '+registeredHarnesses.length+' registered harnesses.');

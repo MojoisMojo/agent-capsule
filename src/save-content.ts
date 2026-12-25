@@ -126,6 +126,7 @@ interface FromOptions {
   protectText?:boolean;
   share?:boolean;
   content:SaveContent;
+  implicitChat?:boolean;
   workspaceMode?:WorkspaceMode;
   ref?:string;
   leaf?:string;
@@ -138,6 +139,15 @@ export function saveFromImage(store:Store,selector:string,options:FromOptions){
     const root=store.resolve(selector),collection=store.collection(root);
     const sources=collection?.members.map(member=>member.image)??[root];
     const first=store.image(sources[0]);
+    if(first.harness==='pi-roam'){
+      if(options.leaf)throw new Error('Pi Roam: leaf selection is unavailable');
+      const header=store.json<RecordValue>(first.view.header).capsulePiRoam as RecordValue;
+      if(header.historyOnly){
+        if(options.include?.length || options.workspaceMode && options.workspaceMode!=='none' || options.content.skills!=='none')
+          throw new Error('Pi Roam history-only requires -w none -s none without includes');
+        options={...options,workspaceMode:'none'};
+      }
+    }
     const ref=options.ref??defaultSaveRef(store,first.cwd);
     assertDistributionRef(ref);
     const expected=options.expectedRef!==undefined?options.expectedRef:options.ref?store.readRef(ref):null;
@@ -178,7 +188,8 @@ export function saveFromImage(store:Store,selector:string,options:FromOptions){
       const original=store.image(source);
       const input:Image={
         ...original,workspace,workspaceMode:mode,resources,resourceRoot:resources?resourceRoot:undefined,
-        globalSkills:globalSkills?.length?globalSkills:undefined,content:options.content,derivedFrom:source,
+        globalSkills:globalSkills?.length?globalSkills:undefined,derivedFrom:source,
+        content:original.harness==='t3code'&&options.implicitChat?{...options.content,chat:'text'}:options.content,
         ...git,
         parent:undefined,branch:undefined,policy:undefined,externalServices:undefined,
         redactions:{count:original.redactions.count,excluded:[]},

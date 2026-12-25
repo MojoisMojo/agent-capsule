@@ -11,7 +11,7 @@ export class CliUsageError extends Error {}
 const files=['workspace','include','exclude','resources','include-ephemeral','strict-symlinks','verify-all','no-stat-cache'];
 const capture=[...files,'dir','harness','session','pick','strict-single','allow-active-caller-turn','caller-id',
   'view','runtime','leaf','ref','yes','store'];
-const restore=['to','target','into','here','in-place','dsh-profile','isolated-state','target-tools','no-tool-rewrite'];
+const restore=['to','target','into','here','in-place','dsh-profile','t3-provider','t3-import-project','isolated-state','target-tools','no-tool-rewrite'];
 const archive=['output','out','base'];
 const transfer=['ref','expected','store'];
 
@@ -20,7 +20,7 @@ const transfer=['ref','expected','store'];
 const flags:Record<string,string[]>={
   version:['version'],
   update:['latest','next','check','yes','expected'],
-  setup:['skills','pi','antigravity','dsh-desktop','dsh-profile'],
+  setup:['skills','pi','pi-roam','antigravity','dsh-desktop','dsh-profile'],
   recall:['local','host','list-hosts','all-hosts',...numberedFlags,'output','on-conflict','index'],
   history:historyFlags,
   sessions:['all','limit','harness','dir','grep','include-internal','pick'],
@@ -48,7 +48,11 @@ const flags:Record<string,string[]>={
 };
 
 export function validateFlags(command:string,argument:string|undefined,tokens:ReturnType<typeof parseCliArgs>['tokens']){
-  const allowed=!command?['version']:Object.hasOwn(flags,command)?flags[command]:undefined;
+  let allowed=!command?['version']:Object.hasOwn(flags,command)?flags[command]:undefined;
+  // Browser modes are exclusive, including when new setup or collection flags are added.
+  const has=(name:string)=>tokens.some(token=>token.kind==='option'&&token.name===name);
+  if(command==='setup'&&has('browser'))allowed=['browser'];
+  if(command==='recall'&&has('web'))allowed=['web','on-conflict'];
   if(!allowed && !['transport-stdio','grab','hub','clone','sync','migrate','preflight-external'].includes(command))
     throw new CliUsageError('Unknown command '+command);
   const maintenance=argument==='gc'?['dry-run','prune-incoming']:argument==='unlock'?['force-unknown']:[];
@@ -70,7 +74,7 @@ export function cliVerb(args:string[]){
 
 function cliOptions(){
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean',short:'h' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'}, all:{type:'boolean',short:'a'} };
-  for(const key of ['report','log','latest','next','check','skills','dsh-desktop','pi','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
+  for(const key of ['report','log','latest','next','check','skills','dsh-desktop','pi','pi-roam','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
   options.local={type:'boolean'};
   options['list-hosts']={type:'boolean'};
   options['all-hosts']={type:'boolean'};
@@ -88,9 +92,11 @@ function cliOptions(){
   options.input = {type:'string',short:'i'};
   options.limit = {type:'string',short:'n'};
   options['include-internal'] = {type:'boolean'};
+  options.browser={type:'boolean'};
+  options.web={type:'boolean'};
   // sessions may inspect several directories; every other command accepts one.
   options.dir = {type:'string',multiple:true};
-  for (const key of ['out','image','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile']) {
+  for (const key of ['out','image','attach','on-conflict','deny-terms','bindings','host','port','from','expected','base','harness', 'runtime', 'session', 'store', 'resources', 'ref', 'parent', 'view', 'leaf', 'into', 'target', 'to', 'interval', 'large-file-bytes', 'recovery', 'target-tools','caller-id','grep','dsh-profile','t3-provider','t3-import-project']) {
     options[key] = { type: 'string' };
   }
   options.version={type:'boolean',short:'v'};
@@ -131,6 +137,7 @@ export function parseCliArgs(args:string[]){
     };
     for(const token of parsed.tokens){
       if(token.kind==='option' && (token.name==='tag'||token.name==='ref'))assign('ref',token.value);
+      if(token.kind==='option' && (token.name==='t3-provider'||token.name==='t3-import-project'))assign(token.name,token.value);
     }
     for(const flag of ['harness','target',...(['load','move','migrate','clone','grab'].includes(command)?['to']:[])]){
       const value=values[flag];

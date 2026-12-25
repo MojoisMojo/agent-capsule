@@ -36,8 +36,12 @@ for (const id of registeredHarnesses) {
   const additional = entries.filter(([v]) => v !== baseline).map(([v]) => `\`${v}\``).join(', ');
   const version = id === 'antigravity' ? `agy ${baseline} · SDK ${sdk.sdk}` :
     id === 'codex' ? 'CLI ' + baseline : baseline;
-  const source = id === 'antigravity' ? 'Full transcripts only' : id === 'dsh' ? 'In chat or offline from JSONL' : 'Yes';
-  console.log(`| ${client} | ${version} | ${source} | ${canReceive ? 'Yes' : 'No'} | ${additional || '—'} |`);
+  const source = id === 't3code' ? 'Idle thread text or verified native log' :
+    id === 'pi-roam' ? 'Idle main conversation text' :
+    id === 'antigravity' ? 'Full transcripts only' : id === 'dsh' ? 'In chat or offline from JSONL' : 'Yes';
+  const receiver = id === 't3code' ? 'Via Claude Code or Codex' :
+    id === 'pi-roam' ? 'Text via plugin' : canReceive ? 'Yes' : 'No';
+  console.log(`| ${client} | ${version} | ${source} | ${receiver} | ${additional || '—'} |`);
   details.push(`**${client}**`, '', ...entries.map(([v, scope]) => `- \`${v}\` — ${scope.trim()}`));
   if (id === 'antigravity') details.push(`- SDK \`${sdk.sdk}\` — Foreground session capture and transfer to Pi on macOS.`);
   details.push('');

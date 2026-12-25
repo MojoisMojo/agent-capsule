@@ -78,8 +78,8 @@ interface CommandHelp {
   notes?: string[];
 }
 
-const harnesses = 'pi, dsh/deepseek-harness, codex, claude/claude-code, ag/antigravity';
-const receivers = 'pi, dsh/deepseek-harness, codex, claude/claude-code';
+const harnesses = 'pi, pi-roam, dsh/deepseek-harness, codex, claude/claude-code, ag/antigravity, t3code';
+const receivers = 'pi, pi-roam (text), dsh/deepseek-harness, codex, claude/claude-code, t3code';
 const storeOption: Row = ['--store <dir>', 'Override the default local image library'];
 const jsonOption: Row = ['--json', 'Print machine-readable JSON'];
 const captureJsonOption: Row = ['--json', 'Print JSON and skip interactive confirmation'];
@@ -117,6 +117,8 @@ const captureOptions: Row[] = [
   ['-y, --yes', 'Skip the interactive capture confirmation'],
 ];
 const restoreOptions: Row[] = [
+  ['--t3-import-project <id>', 'Authorize project-wide T3 Code import after a matching single-session scan. Without this flag, only scan.'],
+  ['--t3-provider <name>', 'Use claude or codex for local --to t3code. Claude sources default to Claude, all others to Codex.'],
   ['--target <harness>', 'Alias for --to'],
   ['--dsh-profile <profile>', 'Choose desktop or web for --to dsh. By default, use the active profile, Desktop when both listen, or the shared queue when neither listens.'],
   ['--isolated-state', 'Keep the session outside the normal harness profile'],
@@ -153,8 +155,10 @@ const helpSpecs: Record<string, CommandHelp> = {
     usage: ['cap setup [options]'],
     options: [
       ['--skills', 'Codex, Claude Code and detected Antigravity skills'],
+      ['--browser', 'Show the bundled Chrome extension folder and manual loading steps'],
       ['--dsh-profile <profile>', 'Configure DeepSeek Harness for desktop or web'],
       ['--pi', 'Install or upgrade the Pi extension'],
+      ['--pi-roam', 'Install the Pi Roam command palette and text receiver plugin'],
       ['--antigravity', 'Install the Antigravity /cap skill'],
     ],
     advanced: [
@@ -181,6 +185,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--index','Also make this export searchable locally. Default file location: the Capsule exports directory'],
       ['-o, --output <file>', 'Export local chats to a new, unencrypted .hcapsule file'],
       ['--on-conflict keep-both','Save a separate copy of changed sessions. Default keeps existing records'],
+      ['--web', 'Receive one preview from Chrome on this computer. A private code on stderr expires in five minutes'],
       jsonOption,
     ],
     environment: [['CAPSULE_HOME', 'History lives under this directory (default ~/.capsule/history)']],
@@ -188,7 +193,9 @@ const helpSpecs: Record<string, CommandHelp> = {
     notes: ['Collection skips archived chats. Press Enter with no hosts selected for this machine only.',
       remoteSetupNotice,
       'History is plaintext. The receipt reports unreadable sources and partial sessions without message text.',
-      'Import also accepts extracted ChatGPT conversation JSON or a folder of numbered files, and Gemini Apps activity JSON (prompts only).'],
+      'cap recall agentsview <chatgpt|gemini> <sessions.db> [--on-conflict keep-both] reads a local AgentsView 0.52.0 database across accounts, including archived chats.',
+      'Run cap setup --browser to locate the extension. Import a .capchat file or use cap recall --web [--on-conflict keep-both] for partial, undated previews.',
+      'Import also accepts extracted ChatGPT conversation JSON or a folder of numbered files, and Gemini Apps activity HTML (single turns) or JSON (prompts only).'],
   },
   history: {
     summary:'Browse or search conversations collected by cap recall. Works offline.',
@@ -226,7 +233,8 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--include-internal', 'Also show subagents, sidebar helpers and empty sessions'],
       jsonOption,
     ],
-    environment: [['CAPSULE_HOME', 'Stores session list numbering (default ~/.capsule)']],
+    environment: [['CAPSULE_HOME', 'Stores session list numbering (default ~/.capsule)'],
+      ['T3CODE_HOME','T3 Code profile root (default ~/.t3)']],
     examples: ['cap sessions', 'cap sessions -a -n 50', 'cap sessions --harness codex --grep login'],
     notes: [
       'All clients match only the workspace and linked Git worktree roots; subdirectories are not searched.',
@@ -298,7 +306,8 @@ const helpSpecs: Record<string, CommandHelp> = {
       'Local saves normally run without confirmation. With --share, Capsule checks the final contents and groups warnings and name conflicts into one choice.',
       'Without --turns, text shares keep answered exchanges. Default --share masks personal home names, repository links and long hex IDs in chat. Explicit -p uses only that path mode.',
       'Use cap audit <name|file> for details. Review the text before sending it.',
-      'Use --session with --harness instead of a row number or ID.',
+      'Use --session with --harness to select a native log file. For T3 Code, select a thread by number or ID.',
+      'T3 Code uses text history unless a complete Claude or Codex log is verified. Task folders omit files and skills.',
     ],
   },
   load: {

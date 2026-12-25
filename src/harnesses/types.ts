@@ -26,7 +26,7 @@ export interface ReceiverLocation {
 export interface NativeReceiver {
   project(input:ProjectionInput):Iterable<RecordValue>;
   sessionPath(location:ReceiverLocation):string;
-  desktop:{kind:'plugin'}|{kind:'file';path(location:ReceiverLocation & {timestamp:string}):string};
+  desktop:{kind:'plugin'}|{kind:'pi-roam'}|{kind:'file';path(location:ReceiverLocation & {timestamp:string}):string};
   newId():string;
   useId(source:string):string;
 }
@@ -34,7 +34,11 @@ export interface NativeReceiver {
 export interface NativePrefix {path:string;count:number;sourceStamp:SourceStamp;lineage?:import('../codex-lineage.ts').CodexLineage}
 
 // A database can contain many independently changing conversations.
-export interface SessionRecord {harness:Harness;id:string;revision:string}
+export interface SessionRecord {
+  harness:Harness;id:string;revision:string;
+  historyOnly?:boolean;
+  bridge?:import('./t3code/bridge.ts').NativeBridge;
+}
 export interface IndexedSession {session:string;record:SessionRecord;modified:number}
 
 export interface ParseInput {
@@ -60,7 +64,7 @@ export interface HarnessAdapter<H extends Harness=Harness> {
   id:H;
   dialect:ToolDialect;
   visibleMessages(rows:Iterable<RecordValue>):Iterable<RecordValue>;
-  files(home:string,includeSkipped:boolean,context?:{env:NodeJS.ProcessEnv;userHome:string;workspace:string;historyError?:(error:unknown)=>void}):Iterable<string|IndexedSession>;
+  files(home:string,includeSkipped:boolean,context?:{env:NodeJS.ProcessEnv;userHome:string;workspace:string;explicit?:boolean;historyError?:(error:unknown)=>void}):Iterable<string|IndexedSession>;
   discover(session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean,indexed?:IndexedSession):Promise<DiscoveredSession|undefined>;
   assertRecord?(session:string,record:SessionRecord):void;
   parse(input:ParseInput):CaptureSpool;
@@ -73,5 +77,5 @@ export interface HarnessAdapter<H extends Harness=Harness> {
   validateSegment(bytes:Iterable<Uint8Array>,continuation:boolean):void;
   sourceId(first:RecordValue,header:RecordValue):string;
   caller:NativeCaller|null;
-  receiver:H extends ReceiverHarness?NativeReceiver:null;
+  receiver:H extends 't3code'?{via:typeof import('./t3code/target.ts').t3Provider}:H extends ReceiverHarness?NativeReceiver:null;
 }

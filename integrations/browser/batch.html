@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capsule · Choose chats</title>
+<link rel="stylesheet" href="popup.css">
+<link rel="stylesheet" href="batch.css">
+<main>
+  <header>CAPSULE <span>LOCAL HISTORY</span></header>
+  <h1 id="title">Choose chats</h1>
+  <p>Up to 100 links from the current tab and its loaded sidebar. Open more history on the site and start again to change this list.</p>
+  <fieldset id="selection" hidden>
+    <label><input type="checkbox" id="all"> Select all</label>
+    <section id="choices" aria-label="Available chats"></section>
+    <p>Capsule opens each selected sidebar chat in a temporary tab using your sign-in. Chrome may ask for site access. The site can record these visits.</p>
+    <button id="read" disabled>Preview selected</button>
+  </fieldset>
+  <button id="stop" hidden>Stop after current chat</button>
+  <p id="status" role="status">Checking the sidebar…</p>
+  <div id="result" hidden>
+    <h2>Review the loaded text</h2>
+    <p>Older turns may be missing. Message dates are unknown. Only the previews below are included.</p>
+    <section id="previews" aria-label="Selected conversations"></section>
+    <h2>Import on this computer</h2>
+    <p>Run <code>cap recall --web</code> in your terminal. Paste its private code here within five minutes.</p>
+    <form id="send">
+      <input id="code" type="password" aria-label="One-time code" placeholder="One-time code" required autocomplete="off" spellcheck="false">
+      <button>Import into Capsule</button>
+    </form>
+    <p id="receipt" role="status"></p>
+    <h2>Or transfer to another computer</h2>
+    <a id="save">Save file</a>
+    <footer>The file contains unencrypted text. Import it on your computer with <code>cap recall import chats.capchat</code>.</footer>
+  </div>
+</main>
+<script type="module" src="batch.js"></script>
+</html>

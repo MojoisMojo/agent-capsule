@@ -18,6 +18,7 @@ export interface CaptureSpool {
   headerPath: string;
   modelPath: string;
   notes: string[];
+  workspaceReferences?:{turn:number;path:string}[];
   leafId?: string;
   sourceStamp: SourceStamp;
   sourceDependencies?: import('./codex-lineage.ts').CodexSourceDependency[];

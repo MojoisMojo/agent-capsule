@@ -44,6 +44,11 @@ interface Context extends Display {
 
 function sessionStatus(receipt:Receipt){
   const {status,codexIndex,registration}=receipt;
+  if(receipt.t3code){
+    if(receipt.t3code.status==='project-imported')return '✓ T3 Code project import reported';
+    if(receipt.t3code.status==='unconfirmed')return '! T3 Code · project import unconfirmed';
+    return '! T3 Code · native session only';
+  }
   if(registration?.status==='failed')return '✗ Registration failed';
   if(status==='queued'||registration?.status==='queued')return '… Queued for plugin registration';
   if(codexIndex?.status==='unavailable')return '! Imported · Codex indexing unavailable';
@@ -102,6 +107,8 @@ export function resultText(command:string,result:Result,context:Context){
     if(result.savedPath)detail('Saved at',result.savedPath);
     if(result.renamedFrom)detail('Renamed',result.renamedFrom+(command==='import'?' already exists, imported as ':' already exists, saved as ')+name);
     if(image)detail('Scope',(image.workspaceMode??'full')+' · '+client(image.harness));
+    if(image?.harness==='t3code')for(const note of image.notes)detail('Source',note);
+    if(image?.harness==='pi-roam')for(const note of image.notes)detail('Capture',note);
     if(image?.gitState?.base)detail('Git base',image.gitState.base);
     const stats=result.statCache;
     if(stats)detail('Files',(stats.hits+stats.misses)+' · '+byteSize(stats.sourceLogicalBytes)+' before deduplication');
@@ -127,11 +134,18 @@ export function resultText(command:string,result:Result,context:Context){
   }else{
     const from=client(receipt.source?.harness??image?.harness),to=client(receipt.harness);
     heading(sessionStatus(receipt)+' · '+(from && from!==to?from+' → ':'')+(to??'session'));
-    if(receipt.sessionId)detail('Session',receipt.sessionId+(receipt.reused?' (reused)':''));
+    if(receipt.sessionId)detail(receipt.harness==='pi-roam'&&receipt.registration?.status==='queued'?'Import':'Session',receipt.sessionId+(receipt.reused?' (reused)':''));
     if(receipt.workspace)detail('Project',receipt.workspace);
     const mode=receipt.workspaceMode??(image && (image.workspaceMode??'full'));
     detail('Workspace',workspaceSummary(receipt,context)+(mode?' · image scope '+mode:''));
     transfer('Transferred',result);
+    if(receipt.t3code){
+      const t3=receipt.t3code;
+      if(t3.projectId)detail('T3 project',t3.projectId);
+      if(t3.workspaceRoot)detail('T3 root',t3.workspaceRoot);
+      if(t3.importedCount!==undefined)detail('T3 project totals',t3.importedCount+' imported, '+t3.skippedCount+' skipped');
+      lines.push('  '+displayText(t3.reason),'  '+displayText(t3.instructions));
+    }
     if(receipt.launcher?.message)lines.push('  '+displayText(receipt.launcher.message));
     if(receipt.codexIndex?.message)lines.push('  '+displayText(receipt.codexIndex.message));
     if(receipt.status==='pending'||receipt.codexIndex && receipt.codexIndex.status!=='indexed')

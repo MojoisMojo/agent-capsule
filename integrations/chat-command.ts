@@ -53,6 +53,7 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     '  /cap '+numberedUsage+' · Use the list from /cap recall --list-hosts',
     '  /cap recall --host laptop --host devbox · Collect this computer and two hosts',
     '  /cap recall export [--index] [-o chats.hcapsule] · Package local chats and optionally index them for follow-up questions',
+    '  /cap recall agentsview <chatgpt|gemini> <sessions.db> · Import one web client from a local AgentsView archive',
     '  /cap recall import <file> [--on-conflict keep-both] · Add offline conversations',
     '  /cap history --status · Check when local chats were last collected',
     '  /cap history [text] [--role user|assistant] [--since YYYY-MM-DD] · Search offline',
@@ -190,6 +191,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index')){
       if(values.output)values.output=path(values.output);
       if(args[0]==='import' && args[1])args[1]=path(args[1]);
+      if(args[0]==='agentsview' && args[2])args[2]=path(args[2]);
       const reply=await hostRequest('historyFile',[args,values,cwd]);
       if(reply.notice)host.historyNotice?.(reply.notice);
       return reply.text;

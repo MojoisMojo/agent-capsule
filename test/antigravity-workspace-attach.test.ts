@@ -7,6 +7,7 @@ import {attachAntigravityWorkspace} from '../src/harnesses/antigravity/attach.ts
 import {registeredHarnesses} from '../src/harnesses/catalog.ts';
 import {save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
+import {t3Input} from './t3code-fixture.ts';
 import {finalAnswer,followup,writeNativeFixture} from './regression-corpus/RC-002-codex-ambient-xml-and-file-mentions/fixture.ts';
 
 const cleanup:string[]=[];
@@ -23,8 +24,9 @@ function fixture(host:typeof registeredHarnesses[number]){
   mkdirSync(join(project,'.agents/rules'),{recursive:true});
   writeFileSync(join(project,'.agents/rules/style.md'),'---\ntrigger: manual\n---\nUse active voice.');
   writeFileSync(join(project,'private-draft.tex'),'Leave in source.');
-  const session=writeNativeFixture(host,root,project),store=new Store(join(root,'store'));
-  const {image}=save(store,{harness:host,workspace:project,session,statCache:false});
+  const input=host==='t3code'?t3Input(root,project,[followup,finalAnswer]):{session:writeNativeFixture(host,root,project)};
+  const store=new Store(join(root,'store'));
+  const {image}=save(store,{harness:host,workspace:project,...input,workspaceMode:host==='t3code'||host==='pi-roam'?'all':undefined,statCache:false});
   return {root,target,receipt,store,image};
 }
 
