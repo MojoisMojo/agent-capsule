@@ -183,8 +183,23 @@ test('invalid version choices and incomplete registry responses fail closed',()=
   }
 });
 
+test('the read-only golden job checks the existing candidate from the exact release commit',()=>{
+  const job=release.jobs.golden;
+  expect(job.needs).toBe('package');
+  expect(job.permissions).toEqual({contents:'read'});
+  const step=(action:string)=>job.steps.find((s:{uses?:string})=>s.uses?.startsWith(action+'@'));
+  expect(step('actions/checkout').with).toMatchObject({ref:'${{ needs.package.outputs.sha }}','persist-credentials':false});
+  expect(step('actions/download-artifact').with.name).toBe('candidate');
+  const verify=job.steps.at(-1);
+  expect(verify.env.RELEASE_TAG).toBe('${{ needs.package.outputs.tag }}');
+  expect(verify.env.RELEASE_SHA).toBe('${{ needs.package.outputs.sha }}');
+  expect(verify.run).toContain('sha256sum -c SHA256SUMS');
+  expect(verify.run).toContain('scripts/release-golden/verify.py "$RUNNER_TEMP/candidate/agent-capsule-${RELEASE_TAG#v}.tgz"');
+  expect(verify.run).not.toMatch(/run build|npm publish|gh release/);
+});
+
 test('stable and preview drafts use the tested commit and reject late collisions',()=>{
-  expect(release.jobs.release.needs).toEqual(['package','install']);
+  expect(release.jobs.release.needs).toEqual(['package','install','golden']);
   expect(release.jobs.package.needs).toBe('reserved');
   const env={RELEASE_SHA:sha,RELEASE_TAG:'v1.3.0'};
   const stable=run(createStep.run,env);
@@ -295,7 +310,7 @@ test('Apple Silicon verification is independent of the release and reads the ori
   expect(native.run).toContain('/usr/bin/arch -arm64 "$observer"');
   expect(native.run).toContain('"$changed_digest" != "$digest"');
   expect(arm64.jobs.verify.steps.at(-1).with.name).toBe('arm64-verified-${{ needs.plan.outputs.fingerprint }}');
-  expect(release.jobs.release.needs).toEqual(['package','install']);
+  expect(release.jobs.release.needs).toEqual(['package','install','golden']);
   expect(JSON.stringify(arm64)).not.toMatch(/npm publish|gh release create|git push/);
 });
 

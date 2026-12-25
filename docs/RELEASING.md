@@ -33,6 +33,21 @@ Release builds and macOS install tests use `macos-26-intel` to avoid the ARM run
 
 The Apple Silicon job installs the original candidate archive, checks the executable's checksum and both architectures, and runs the ARM64 observer on a synthetic workspace before and after a file change. It records a successful verification as a workflow artifact for up to 90 days. The draft and npm publishing do not depend on this separate workflow. Its result is visible in Actions, and you can rerun a failed verification while the original candidate artifact is available (three days).
 
+## Check a candidate before creating the draft
+
+The read-only Linux `golden` job checks the downloaded archive checksums, version and source commit. It uses fixtures from that commit to test a fresh installation and upgrades from three earlier npm versions. Stable releases use the latest lower stable versions. Previews prefer earlier previews and fill any gaps with lower stable versions. A lookup failure or fewer than three baselines stops the draft.
+
+For a local run, install the development dependencies with `bun install --frozen-lockfile`. Use Python 3, Node.js 24, npm and Bun 1.4.5 on Linux. Set `CANDIDATE` to a trusted release tarball and run these commands from the repository root.
+
+```sh
+python3 -m unittest discover -s scripts/release-golden
+python3 scripts/release-golden/verify.py "$CANDIDATE"
+```
+
+Each upgrade runs in its own temporary home and npm prefix. The test substitutes the unpublished version response and tarball path for `cap update`. npm performs the installation. Checks cover consent, version drift, repeat setup, protected DSH profiles, launcher versions, browser files and a saved image restored to Pi.
+
+On a fresh install, the candidate CLI passes two synthetic conversations through Codex → Claude Code → DSH → Pi → Pi Roam → T3 Code → Codex. Each step appends a fixture turn before saving again. The test reads the restored records, checks tool history up to the text-only boundary and verifies that a text share omits project files. It runs the packaged Roam inbox with a simulated host and uses an isolated Codex session and a synthetic T3 database. Live app registration, model requests and real account data are outside this test.
+
 ## Update the version on `main` through a PR
 
 Run **Actions → [Start Capsule release](../.github/workflows/version.yml) → Run workflow** on `main`. Choose `patch`, `minor` or `major`. The version PR updates `package.json`, the badge, both README archive examples, the Agent Capsule entry in the Claude Code marketplace, and the Claude Code and Antigravity plugin manifests. Pi and DeepSeek Harness use the npm package version.
