@@ -71,6 +71,25 @@ for(const harness of ['pi','dsh'] as const)test(harness+' chat opens picked arch
   }finally{release();f.close();}
 });
 
+test('chat can retry an export from the published image after a save conflict',async()=>{
+  const f=fixture(),release=retainHostIO();
+  try{
+    const run=(text:string)=>chatCommand(text+' --store ../store',{
+      harness:'pi',id:'test',cwd:f.target,session:'',selections:new ChatSelections(),help:'help',activeTools:async()=>[],
+      capture:async()=>{throw new Error('Unexpected current chat capture');},
+      activate:async()=>{throw new Error('Unexpected restore');},
+    });
+    save(f.store,{ref:'draft',workspace:f.source,session:f.session,harness:'codex',workspaceMode:'none'});
+    const taken=join(f.target,'taken.capsule');
+    writeFileSync(taken,'original');
+    const failure=await run('save --from draft -t copy -o taken.capsule').catch(error=>error.message);
+    const image=f.store.resolve('copy');
+    expect(failure).toContain('Saved copy ('+image+'), but export failed.');
+    expect(readFileSync(taken,'utf8')).toBe('original');
+    expect(await run('export '+image+' -o retry.capsule')).toContain(image);
+  }finally{release();f.close();}
+});
+
 for(const harness of ['pi','dsh'] as const)test(harness+' chat separates attachment conflicts from history import conflicts',async()=>{
   const f=fixture(),release=retainHostIO();
   try{

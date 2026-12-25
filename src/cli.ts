@@ -49,6 +49,7 @@ import { existsSync } from 'node:fs';
 import { assertDistributionRef } from './distribution.ts';
 import {buildHub,pullHub} from './static-hub.ts';
 import { createBundle, unbundle } from './bundle.ts';
+import {exportSaved,SavedExportError} from './operations/export.ts';
 import {listRemotes,resolveTarget,updateRemote} from './remotes.ts';
 import {transferImage,transferRef} from './image-transfer.ts';
 import { serveRegistry, pullRegistry } from './registry.ts';
@@ -655,9 +656,7 @@ try {
         }
         const saved=await deriveWithReview(store,root,{...settings,ref:optional('ref'),include,exclude,leaf:optional('leaf')},review());
         const archive=output?resolve(output):undefined;
-        if(archive)archiveAttempt={path:archive,saved:{name:saved.ref,image:saved.image},shareReview:saved.shareReview};
-        const bundle=archive?await createBundle(store,saved.image,archive,base,{force:!!values.force}):undefined;
-        archiveAttempt=undefined;
+        const bundle=archive?await exportSaved(store,saved,{output:archive,base,force:!!values.force}):undefined;
         result={...saved,name:saved.ref,savedPath:join(store.root,'refs',saved.ref),archive,bundle,
           openCommand:'cap load '+shellWord(output??saved.ref)};
         break;
@@ -696,14 +695,13 @@ try {
         options:sessions[i],title:row.title??row.firstMessage??row.id,updatedAtMs:row.updatedAtMs??row.completedAtMs,
       })):options,review(sessions));
       const ref=saved.ref;
-      if(output)archiveAttempt={path:resolve(output),saved:{name:ref,image:saved.image},shareReview:saved.shareReview};
-      const bundle=output?await createBundle(store,saved.image,resolve(output),base,{force:!!values.force}):undefined;
-      archiveAttempt=undefined;
+      const archive=output?resolve(output):undefined;
+      const bundle=archive?await exportSaved(store,saved,{output:archive,base,force:!!values.force}):undefined;
       const storeFlag=optional('store')?' --store '+shellWord(store.root):'';
       result={...saved,estimate:summary,...(confirmed?.renamedFrom?{renamedFrom:confirmed.renamedFrom}:{}),savedPath:join(store.root,'refs',ref),name:ref,
         source:'members' in saved?{workspace:options.workspace}:
           {harness:options.harness,...(options.record?.bridge?{nativeProvider:options.record.bridge.harness}:{}),version:store.image(saved.image).harnessVersion,session:options.session,...(options.record?{id:options.record.id}:{}),workspace:options.workspace},
-        ...(output && bundle?{archive:resolve(output),bundle}:{}),
+        ...(archive && bundle?{archive,bundle}:{}),
         openCommand:'cap load '+shellWord(output??ref)+(output?'':storeFlag),
         loadCommand:'capsule load '+shellWord(ref)+storeFlag};
       break;
@@ -901,6 +899,10 @@ try {
       isolated:!!values['isolated-state'],into:optional('into'),attach:optional('attach')}));
   }else await printOutput(rendered??JSON.stringify(result,null,2));
 } catch (error) {
+  if(error instanceof SavedExportError){
+    archiveAttempt=error;
+    error=error.cause;
+  }
   runLog??=startCliLog(activeCommand,'welcome');
   feedback?.stop();
   if(isCancelled(error) || error instanceof Error && isCancelled(error.cause)){

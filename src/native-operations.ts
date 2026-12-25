@@ -7,7 +7,8 @@ import {fork,type LoadOptions} from './image.ts';
 import {assertSessionUnchanged, discoverSessions, recentSessions, resolveWorkspace, type DiscoveredSession} from './session-discovery.ts';
 import {Store,sync} from './store.ts';
 import {assertDistributionRef} from './distribution.ts';
-import {createBundle,unbundle} from './bundle.ts';
+import {unbundle} from './bundle.ts';
+import {archive,exportSaved,type Archive} from './operations/export.ts';
 import {transferImage} from './image-transfer.ts';
 import {collectHistory,historyText,type Receipt} from './history/collect.ts';
 import {historyOutput} from './history/search.ts';
@@ -65,17 +66,6 @@ export type HostGrabOptions=NonNullable<Parameters<typeof grab>[4]>;
 function checkedSource(source:ChatSource):ChatSource {
   return 'descriptor' in source?source:{...source,selected:checkedRow(source.selected)};
 }
-interface Archive {output:string;base?:string;force?:boolean}
-async function archive(store:Store,image:string,options:Archive){
-  const {output,base}=options;
-  return createBundle(store,image,output,base,{force:options.force});
-}
-
-async function exportSaved(store:Store,saved:{ref:string;image:string},output:Archive){
-  try{await archive(store,saved.image,output);}
-  catch(error){throw new Error('Saved '+saved.ref+' ('+saved.image+'), but export failed. '+(error instanceof Error?error.message:error));}
-}
-
 function historyNotice(receipt:Receipt){
   const {directory,machine,status,complete,partial}=receipt;
   const issues=receipt.sources.filter(s=>s.status!=='complete').length;
