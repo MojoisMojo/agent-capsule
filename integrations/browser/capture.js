@@ -188,7 +188,7 @@ export async function captureChat(expected, expand = false, popupId) {
 
 // Chrome also injects this function on its own. Only collect links in
 // navigation controls. Never treat a link in a message as a conversation.
-export function listChats() {
+export async function listChats(job, expected, openSidebar = false) {
   const site = location.origin;
   const chat = site === "https://chatgpt.com";
   if (!chat && site !== "https://gemini.google.com") return;
@@ -201,12 +201,63 @@ export function listChats() {
     if (!chat && (account(url) !== account(location) || url.searchParams.has("authuser"))) return;
     items.set(id, {url: site + url.pathname.replace(/\/$/, ""), title: title.trim().slice(0, 160), current});
   }
-  add(new URL(location.href), document.title, true);
-  for (const a of document.querySelectorAll('nav a[href], aside a[href], [role="navigation"] a[href], mat-sidenav a[href], side-navigation-content a[href]')) {
-    if (!(a instanceof HTMLAnchorElement) || a.closest('[data-message-author-role],user-query,model-response,[hidden],[inert],[aria-hidden="true"]') ||
-        !a.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
-    add(new URL(a.href), a.innerText || a.getAttribute("aria-label") || "", false);
-    if (items.size >= 100) break;
+  const start = site + location.pathname.replace(/\/$/, "");
+  if (expected && start !== expected) return;
+  const menu = 'nav, aside, [role="navigation"], mat-sidenav, side-navigation-content, [data-testid="history-sidebar"]';
+  const omit = '[data-message-author-role],user-query,model-response,[hidden],[inert],[aria-hidden="true"]';
+  const visible = node => !node.closest(omit) && node.checkVisibility({opacityProperty: true, visibilityProperty: true});
+  const limit = job ? 2000 : 100;
+  function scan() {
+    const areas = new Set();
+    add(new URL(location.href), document.title, true);
+    for (const a of document.querySelectorAll(':is(' + menu + ') a[href]')) {
+      if (!(a instanceof HTMLAnchorElement) || !visible(a)) continue;
+      const url = new URL(a.href);
+      add(url, a.innerText || a.getAttribute("aria-label") || "", false);
+      if (items.size >= limit) break;
+      if (!job || url.origin !== site || !route.test(url.pathname)) continue;
+      for (let el = a.parentElement; el && el !== document.body; el = el.parentElement) {
+        if (el.scrollHeight > el.clientHeight && el.clientHeight &&
+            /(auto|scroll|overlay)/.test(getComputedStyle(el).overflowY)) {
+          areas.add(el);
+          break;
+        }
+      }
+    }
+    return areas;
   }
-  return {site, items: [...items.values()]};
+  const report = reason => ({site, items: [...items.values()], reason});
+  if (!job && !openSidebar) { scan(); return report("snapshot"); }
+
+  // Automatic scans run on a disposable copy of the page. Do not click
+  // arbitrary "more" links, composer controls, or links inside a message.
+  const toggle = document.querySelector('button[data-testid="open-sidebar-button"],button[data-test-id="side-nav-menu-button"][aria-expanded="false"],button[aria-label="Open sidebar"],button[aria-label="打开边栏"]');
+  if (toggle && visible(toggle) && !toggle.closest('main,form')) toggle.click();
+  if (!job) { scan(); return report("snapshot"); }
+  const until = Date.now() + 120000;
+  let quiet = 0, previous = "", hasSidebar = false;
+  while (Date.now() < until) {
+    if (site + location.pathname.replace(/\/$/, "") !== start) return;
+    const areas = scan();
+    if (items.size >= limit) return report("limit");
+    hasSidebar = [...items.values()].some(item => !item.current);
+    const active = await chrome.runtime.sendMessage({type:"capsule-sidebar", job, count:items.size}).catch(() => false);
+    if (!active) return;
+    let moved = false;
+    for (const area of areas) {
+      const bottom = area.scrollHeight - area.clientHeight;
+      if (area.scrollTop < bottom - 1) {
+        // Overlap successive windows even if the site recycles the link nodes.
+        area.scrollTo({top: Math.min(bottom, area.scrollTop + Math.max(1, area.clientHeight * 0.8)), behavior: "instant"});
+        moved = true;
+      }
+    }
+    const state = items.size + ":" + [...areas].map(el => el.scrollHeight).join(",");
+    const busy = document.querySelector(':is(' + menu + ') :is([aria-busy="true"],[role="progressbar"],mat-progress-spinner)');
+    quiet = !moved && !busy && state === previous ? quiet + 1 : 0;
+    if (quiet >= (hasSidebar ? 7 : 12)) return report(hasSidebar ? "settled" : "sidebar");
+    previous = state;
+    await new Promise(resolve => setTimeout(resolve, 400));
+  }
+  return report("limit");
 }

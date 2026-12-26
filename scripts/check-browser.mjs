@@ -1,4 +1,4 @@
-import {cpSync,writeFileSync,mkdtempSync,readFileSync,rmSync,existsSync} from 'node:fs';
+import {mkdirSync,cpSync,writeFileSync,mkdtempSync,readFileSync,rmSync,existsSync} from 'node:fs';
 import {spawn,spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {resolve,join} from 'node:path';
@@ -11,6 +11,8 @@ const manifest=JSON.parse(readFileSync(join(folder,'manifest.json')));
 // Automation has no toolbar click. Grant the two fixture hosts to a
 // disposable copy, never the installed extension or a signed-in profile.
 delete manifest.optional_host_permissions;
+manifest.permissions.push(...manifest.optional_permissions);
+delete manifest.optional_permissions;
 manifest.host_permissions=['https://chatgpt.com/*','https://gemini.google.com/*'];
 writeFileSync(join(folder,'manifest.json'),JSON.stringify(manifest));
 const chrome=spawn(process.env.CHROME || 'google-chrome',[
@@ -38,7 +40,7 @@ chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',s=>{
     else for(const f of listeners)f(m);
   }
 });
-const deadline=setTimeout(()=>chrome.kill(),75000);
+const deadline=setTimeout(()=>chrome.kill(),155000);
 const finish=once(chrome,'exit').then(()=>{
   clearTimeout(deadline);
   rmSync(root,{recursive:true,force:true});
@@ -76,8 +78,8 @@ try{
     rmSync(file);
     return {data,imported};
   };
-  const waitFor=async(page,condition)=>{
-    for(let n=0;n<100;n++){
+  const waitFor=async(page,condition,attempts=100)=>{
+    for(let n=0;n<attempts;n++){
       if(await page.evaluate(condition))return;
       await pause(100);
     }
@@ -235,6 +237,50 @@ try{
     assert.equal(imported.messages,44);
     console.log('Gemini',virtual?'window replacement':'prepend','automatic 20 → 44 passed');
   }
+  // Use a user-owned native host manifest in the disposable Chrome profile.
+  // The real Chrome process starts the same import-only executable as a user.
+  assert.equal(run('setup','--browser',id).connected,true);
+  const host='com.agentcapsule.history.json';
+  const nativeDir=join(root,'NativeMessagingHosts');
+  mkdirSync(nativeDir,{recursive:true});
+  cpSync(join(root,'.config','google-chrome','NativeMessagingHosts',host),join(nativeDir,host));
+  const auto=await createPage('chrome-extension://'+id+'/auto.html');
+  await waitFor(auto,'document.getElementById("sources")?.disabled===false');
+  const ready=await auto.evaluate('chrome.runtime.sendNativeMessage("com.agentcapsule.history",{format:"capsule.browser.ping.v1"}).catch(e=>e.message)');
+  assert.deepEqual(ready,{ready:true});
+  const base='https://chatgpt.com/c/';
+  const message=text=>'<main><div data-message-author-role="user"><div class="markdown">'+text+'</div></div></main>';
+  mock['https://chatgpt.com/']=`<style>nav{height:80px;overflow:auto}nav a{height:52px;display:block}</style>
+    <nav><a href="/c/first">First</a><a href="/c/second">Second</a><a href="/c/moved">Redirect</a></nav>
+    <main><a href="/c/hidden">Private</a></main><script>
+    const nav=document.querySelector("nav");
+    nav.onscroll=()=>{if(nav.scrollTop+nav.clientHeight<nav.scrollHeight-1)return;
+      nav.onscroll=null;
+      setTimeout(()=>{nav.innerHTML='<a href="/c/second">Again</a><a href="/c/third">Third</a>';},200)};
+    </script>`;
+  for(const suffix of ['first','second','third'])mock[base+suffix]=message('automatic '+suffix);
+  mock[base+'moved']=message('hidden')+'<script>history.replaceState(null,"","elsewhere")</script>';
+  mock['https://gemini.google.com/app']='<nav><a href="/app/prepend">Earlier messages</a><a href="/u/5/app/other">Other account</a></nav>';
+  await auto.evaluate('document.getElementById("import").click()');
+  await waitFor(auto,'!document.getElementById("sources").disabled',700);
+  const summary=await auto.evaluate('Object.fromEntries(["found","read","messages","missed","state","receipt"].map(id=>[id,document.getElementById(id).textContent]))');
+  console.log('Automatic sidebar and native receipt',summary);
+  console.log(await auto.evaluate('document.getElementById("warnings").textContent'));
+  assert.equal(summary.found,'5');
+  assert.equal(summary.read,'4');
+  assert.equal(summary.missed,'1');
+  assert.equal(summary.messages,'47');
+  assert.equal(run('history','automatic','--harness','chatgpt').items.length,3);
+  assert.equal(run('history','hidden','--harness','chatgpt').items.length,0);
+  console.log('Automatic discovery, lazy sidebar, redirect rejection, earlier turns and native import passed');
+  await auto.evaluate('document.getElementById("gemini").click();document.getElementById("download").click()');
+  await waitFor(auto,'!document.getElementById("sources").disabled',450);
+  const path=join(root,'capsule-chats-1.capchat');
+  for(let n=0;n<40&&!existsSync(path);n++)await pause(100);
+  const packets=JSON.parse(readFileSync(path,'utf8'));
+  assert.equal(packets.chats.length,3);
+  assert.equal(run('recall','import',path).duplicates,3);
+  console.log('One-click file mode passed');
   // Closing the popup should stop the automatic read and restore the
   // original position, even if the site is still waiting on a response.
   const abortURL='https://chatgpt.com/c/interrupt';

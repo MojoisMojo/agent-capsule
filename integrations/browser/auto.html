@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capsule · Collect chats</title>
+<link rel="stylesheet" href="auto.css">
+<main>
+  <header><span aria-hidden="true"></span> CAPSULE <small data-zh="本机历史">Local history</small></header>
+  <h1 data-zh="自动收集聊天记录">Collect chats automatically</h1>
+  <p data-zh="选好来源后会打开一个工作窗口。保留此页和工作窗口，可以继续做别的事。">Keep this tab and the collection window open. You can work in other windows.</p>
+  <fieldset id="sources" disabled>
+    <legend data-zh="使用此浏览器里已登录的账号">Use the accounts signed in to this browser</legend>
+    <label><input type="checkbox" id="chatgpt"> ChatGPT <small id="chatgptState">chatgpt.com</small></label>
+    <label><input type="checkbox" id="gemini"> Gemini <small id="geminiState">gemini.google.com</small></label>
+    <p class="fine" data-zh="将逐条打开当前账号的侧栏会话，向上加载前文。网站可能记录访问。只收集页面可见正文，不含附件，可能不完整。">Capsule visits sidebar chats in a temporary window and loads earlier turns. Sites may record visits. Visible text only, without attachments. Some chats may be missing.</p>
+    <div class="actions">
+      <button id="import" data-zh="一键导入本机 Cap">Import to local Cap</button>
+      <button id="download" data-zh="自动打包带走">Save to a file</button>
+    </div>
+    <p class="fine" data-zh="本机导入会跳过重复内容、保留不同版本。打包会下载未加密的 .capchat 文件。">Local import skips duplicates and keeps changed versions. File mode downloads unencrypted .capchat files.</p>
+  </fieldset>
+  <section id="run" hidden aria-live="polite">
+    <h2 id="state"></h2>
+    <progress id="bar"></progress>
+    <div class="numbers">
+      <div><b id="found">0</b><small data-zh="发现会话">Found</small></div>
+      <div><b id="read">0</b><small data-zh="已读取">Read</small></div>
+      <div><b id="messages">0</b><small data-zh="消息">Messages</small></div>
+      <div><b id="missed">0</b><small data-zh="跳过">Skipped</small></div>
+    </div>
+    <p id="receipt"></p>
+    <div id="warnings"></div>
+    <button id="stop" data-zh="停止收集">Stop collection</button>
+    <div id="files"></div>
+  </section>
+  <details id="setup">
+    <summary data-zh="首次连接本机 Cap">Connect local Cap once</summary>
+    <p data-zh="Windows 试用包请先双击 Connect.cmd。使用已安装的新版 Cap，可以复制下面的命令到本机终端。">For the Windows preview, run Connect.cmd once. With a current Cap installation, use this command on the same computer.</p>
+    <code id="command"></code>
+    <p data-zh="连接后无需配对码。运行 cap setup --browser disconnect 可断开连接。">No pairing codes after setup. Run cap setup --browser disconnect to disconnect.</p>
+  </details>
+  <footer data-zh="没有可靠发言时间的消息可检索，但不计入年度统计。账户导出可补充日期。">Undated messages remain searchable but are excluded from yearly filters. Account exports can supply dates.</footer>
+</main>
+<script type="module" src="auto.js"></script>
+</html>

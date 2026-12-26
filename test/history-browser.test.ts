@@ -87,6 +87,7 @@ test('preview import works through the packaged launcher without any browser or 
 test('the extension has no background script and only optional access to two chat sites',()=>{
   const manifest=JSON.parse(readFileSync(join(import.meta.dir,'../integrations/browser/manifest.json'),'utf8'));
   expect(manifest.permissions).toEqual(['activeTab','scripting']);
+  expect(manifest.optional_permissions).toEqual(['nativeMessaging']);
   expect(manifest.host_permissions).toBeUndefined();
   expect(manifest.optional_host_permissions).toEqual(['https://chatgpt.com/*','https://gemini.google.com/*']);
   expect(manifest.content_scripts).toBeUndefined();

@@ -3,6 +3,13 @@ import {captureChat} from "./capture.js";
 const field = id => document.getElementById(id);
 const zh = chrome.i18n.getUILanguage().startsWith("zh");
 const t = (en, cn) => zh ? cn : en;
+field("automatic").textContent = t("Collect chats automatically →", "自动收集聊天记录 →");
+field("automaticInfo").textContent = t("ChatGPT and Gemini · Continue in a separate tab", "ChatGPT 和 Gemini · 独立页面运行，不用保持弹窗打开");
+field("automatic").onclick = async () => {
+  const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
+  const source = /^https:\/\/(chatgpt\.com|gemini\.google\.com)\//.test(tab?.url) ? tab.id : "";
+  await chrome.tabs.create({url: chrome.runtime.getURL("auto.html#" + source)});
+};
 const errors = {
   page: t("Open a saved conversation on chatgpt.com or gemini.google.com and try again.", "请在 ChatGPT 或 Gemini 已保存的会话中重新打开扩展。"),
   empty: t("Wait for the chat to finish loading and try again.", "尚未读到消息，请等页面加载完后再试。"),

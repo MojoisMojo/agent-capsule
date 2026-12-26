@@ -19,3 +19,6 @@ button:enabled:hover { border-color: currentColor; }
 #choose { margin-top: 14px; width: 100%; }
 #earlier { margin-bottom: 10px; width: 100%; font-weight: 600; }
 a[hidden] { display: none; }
+#automatic { width: 100%; background: #146550; color: white; margin: 14px 0 0; font-weight: 650; }
+#automatic:hover { background: #105440; }
+#automaticInfo { font-size: 12px; opacity: .8; }
