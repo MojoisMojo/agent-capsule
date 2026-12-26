@@ -4,20 +4,14 @@ main { max-width: 640px; margin: 6vh auto; padding: 20px; }
 header { font-size: 14px; letter-spacing: .14em; font-weight: 750; display:flex; gap: 10px; align-items:center; }
 header span { width: 22px; height: 11px; border: 2px solid #198568; border-radius: 10px; transform:rotate(-36deg); background:linear-gradient(90deg,#198568 50%,transparent 50%); }
 small, footer, .fine { color:var(--muted); font-weight: 400; font-size:14px; letter-spacing:normal; }
-header small, label small { margin-left:auto; }
+header small { margin-left:auto; }
 h1 { font-size: clamp(26px,5vw,36px); letter-spacing:-.025em; margin:32px 0 0; }
 p { margin:6px 0 14px; }
-fieldset, section { min-width:0; margin:28px 0 18px; border:1px solid var(--line); border-radius:18px; padding:20px; background:var(--card); }
-legend { font-weight:650; background:var(--card); border-radius: 8px; padding:0 6px; }
-label { display:flex; align-items:center; cursor:pointer; gap:10px; padding:14px 0; border-bottom:1px solid var(--line); font-weight:650; }
-input { height:20px; width:20px; accent-color:#146550; }
+section { min-width:0; margin:28px 0 18px; border:1px solid var(--line); border-radius:18px; padding:20px; background:var(--card); }
 .fine { margin:16px 0 0; }
-.actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:20px; }
 button { cursor:pointer; background:transparent; border:1px solid var(--line); padding:11px 18px; font:inherit; font-weight:620; border-radius:10px; color:inherit; }
 button:hover { border-color:currentColor; }
 button:disabled { opacity:.55; cursor:default; }
-#import { background:#146550; color:white; border:0; flex:1; }
-#import:hover { background:#105440; }
 progress { width:100%; accent-color:#198568; }
 .numbers { display:grid; grid-template-columns:repeat(4,1fr); margin:18px 0; gap:8px; }
 b { font-size:24px; display:block; font-variant-numeric:tabular-nums; }
@@ -31,5 +25,7 @@ a { display:block; color:inherit; font-weight:600; margin-top:10px; }
   :root { background:#14231f; color:#eef6f1; --muted:#bbcec5; --line:#36544b; --card:#20332d; }
   #failures, #warnings { color:#ffbf7c; }
 }
-.remember { border:0; padding:0; font-weight:400; }
-.remember input { flex-shrink:0; }
+#sources { background:var(--card); padding:20px; border-radius:18px; border:1px solid var(--line); margin-top:24px; }
+#saved { margin-top:16px; }
+#filtered:empty, #checkpoint:empty { display:none; }
+#sources:disabled { display:none; }

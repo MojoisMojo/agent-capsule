@@ -40,7 +40,7 @@ chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',s=>{
     else for(const f of listeners)f(m);
   }
 });
-const deadline=setTimeout(()=>chrome.kill(),155000);
+const deadline=setTimeout(()=>chrome.kill(),245000);
 const finish=once(chrome,'exit').then(()=>{
   clearTimeout(deadline);
   rmSync(root,{recursive:true,force:true});
@@ -153,6 +153,7 @@ try{
     await pause(200);
     await send('Target.activateTarget',{targetId:chat.targetId});
     await ext.evaluate('import("./popup.js?client='+client+'").then(()=>true)');
+    await ext.evaluate('document.getElementById("single").click()');
     await waitFor(ext,'!!document.getElementById("save").download');
     const single=await download(ext,client+'.capchat');
     assert.deepEqual(single.data.messages.map(m=>m.text),['你好','response','继续']);
@@ -232,6 +233,7 @@ try{
     await pause(200);
     await send('Target.activateTarget',{targetId:chat.targetId});
     await popup.evaluate('import("./popup.js?lazy").then(()=>true)');
+    await popup.evaluate('document.getElementById("single").click()');
     await waitFor(popup,'document.getElementById("earlier").disabled && document.getElementById("title").textContent.includes("20")');
     assert.equal(await popup.evaluate('document.getElementById("save").hidden'),true);
     await waitFor(popup,'!document.getElementById("save").hidden');
@@ -277,10 +279,10 @@ try{
     <div data-turn-key="h" hidden><div data-user-message-bubble>hidden</div></div></div>`;
   mock[base+'moved']=message('hidden')+'<script>history.replaceState(null,"","elsewhere")</script>';
   mock['https://gemini.google.com/app']='<nav><a href="/app/prepend">Earlier messages</a><a href="/u/5/app/other">Other account</a></nav>';
-  await auto.evaluate('window.grant=chrome.permissions.request;chrome.permissions.request=async()=>false;document.getElementById("import").click()');
+  await auto.evaluate('window.grant=chrome.permissions.request;chrome.permissions.request=async()=>false;document.getElementById("confirm").click()');
   await waitFor(auto,'document.getElementById("state").textContent.includes("declined")');
   assert.equal(await auto.evaluate('document.getElementById("found").textContent'),'0');
-  await auto.evaluate('chrome.permissions.request=window.grant;document.getElementById("import").click()');
+  await auto.evaluate('chrome.permissions.request=window.grant;document.getElementById("confirm").click()');
   await waitFor(auto,'!document.getElementById("sources").disabled',700);
   const summary=await auto.evaluate('Object.fromEntries(["found","read","messages","missed","state","receipt"].map(id=>[id,document.getElementById(id).textContent]))');
   console.log('Automatic sidebar and native receipt',summary);
@@ -295,13 +297,16 @@ try{
   assert.equal(run('history','automatic','--harness','chatgpt','--since','2025-01-01','--until','2026-01-01').items.length,1);
   assert.equal(run('history','hidden','--harness','chatgpt').items.length,0);
   console.log('Automatic discovery, lazy sidebar, redirect rejection, earlier turns and native import passed');
-  await auto.evaluate('document.getElementById("gemini").click();document.getElementById("remember").click();document.getElementById("download").click()');
+  await auto.evaluate('document.getElementById("gemini").click();document.getElementById("remember").click();document.getElementById("destination").value="download";document.getElementById("destination").dispatchEvent(new Event("change",{bubbles:true}));document.getElementById("confirm").click()');
   await waitFor(auto,'!document.getElementById("sources").disabled',450);
   const path=join(root,'capsule-chats-1.capchat');
   for(let n=0;n<40&&!existsSync(path);n++)await pause(100);
   const packets=JSON.parse(readFileSync(path,'utf8'));
   assert.equal(packets.chats.length,3);
   assert.equal(run('recall','import',path).duplicates,3);
+  assert.equal(await auto.evaluate('document.getElementById("saved").hidden'),true);
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")'),null);
+  assert.ok(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.gemini.import")'));
   console.log('One-click file mode passed');
   // The remembered shortcut runs only for the clicked site. A reload of
   // the progress tab cannot repeat a collection or a download.
@@ -311,9 +316,13 @@ try{
   await pause(200);
   await send('Target.activateTarget',{targetId:chat.targetId});
   await shortcut.evaluate('import("./popup.js?quick").then(()=>true)');
-  await waitFor(shortcut,'!document.getElementById("quick").hidden');
-  assert.match(await shortcut.evaluate('document.getElementById("quick").textContent'),/Download ChatGPT/);
-  await shortcut.evaluate('document.getElementById("quick").click()');
+  assert.equal(await shortcut.evaluate('document.getElementById("destination").value'),'download');
+  assert.equal(await shortcut.evaluate('document.getElementById("range").value'),'all');
+  assert.equal(await shortcut.evaluate('document.getElementById("manual").hidden'),true);
+  await shortcut.evaluate('document.getElementById("check").click()');
+  await waitFor(shortcut,'document.getElementById("notice").textContent.includes("classic=1")');
+  assert.doesNotMatch(await shortcut.evaluate('document.body.innerText'),/automatic first|g-demo/);
+  await shortcut.evaluate('document.getElementById("confirm").click()');
   let target;
   for(let n=0;n<60&&!target;n++){
     await pause(100);
@@ -331,23 +340,58 @@ try{
   assert.equal(await again.evaluate('document.getElementById("run").hidden'),true);
   console.log('Remembered shortcut, stop and reload protection passed');
 
+  const mode = to => auto.evaluate('document.getElementById("destination").value="'+to+'";document.getElementById("destination").dispatchEvent(new Event("change",{bubbles:true}))');
+  await mode("import");
   // The login window remains user-owned. Once the site shows a sidebar,
   // the extension resumes automatically without handling credentials.
   mock['https://chatgpt.com/']='<p>Sign in</p><script>setTimeout(()=>{document.body.innerHTML=\'<nav><a href="/c/third">Ready</a></nav>\'},10500)</script>';
-  await auto.evaluate('document.getElementById("import").click()');
+  await auto.evaluate('document.getElementById("confirm").click()');
   await waitFor(auto,'document.getElementById("state").textContent.includes("Sign in")',160);
   await waitFor(auto,'!document.getElementById("sources").disabled',350);
   assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'1');
   assert.match(await auto.evaluate('document.getElementById("receipt").textContent'),/1 duplicates/);
   console.log('Simulated sign-in and automatic resume passed');
+  const confirm = async () => {
+    await auto.evaluate('document.getElementById("confirm").click()');
+    await waitFor(auto,'!document.getElementById("sources").disabled',350);
+  };
+  const range = () => auto.evaluate('document.getElementById("range").value');
+  assert.equal(await range(),'since');
+  mock['https://chatgpt.com/']='<nav><a href="/c/third">Same chat</a></nav>';
+  await confirm();
+  assert.equal(await auto.evaluate('document.getElementById("messages").textContent'),'0');
+  assert.match(await auto.evaluate('document.getElementById("filtered").textContent'),/Unchanged chats 1/);
+  mock[base+'third']=message('edited older chat');
+  await confirm();
+  assert.equal(run('history','edited older chat','--harness','chatgpt').items.length,1);
+  assert.equal(await auto.evaluate('document.getElementById("messages").textContent'),'1');
+  const last=await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")');
+  assert.ok(last && !last.includes('edited'));
+  await mode("download");
+  assert.equal(await range(),'all');
+  const now=new Date(Date.now()-86400000).toISOString();
+  mock[base+'third']=message('recent').replace('<div class="markdown">','<time datetime="'+now+'">Recent</time><div class="markdown">')+
+    message('past').replace('<div class="markdown">','<time datetime="2010-01-01T00:00:00Z">Past</time><div class="markdown">')+message('undated');
+  await auto.evaluate('window.original=URL.createObjectURL;URL.createObjectURL=blob=>{window.part=blob;return original(blob)};document.getElementById("range").value="year"');
+  await confirm();
+  assert.match(await auto.evaluate('document.getElementById("filtered").textContent'),/Outside range 1 .* No date 1/);
+  const clipped=await auto.evaluate('window.part.text().then(JSON.parse)');
+  assert.deepEqual(clipped.chats[0].messages.map(m=>m.text),['recent']);
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.download")'),null);
+  await auto.evaluate('document.getElementById("saved").click()');
+  assert.equal(await range(),'since');
+  await mode("import");
+  assert.equal(await range(),'since');
+  console.log('Incremental import, changed chat, strict past-year range and file acknowledgement passed');
   // A run of mismatches stops the affected site before walking the entire list.
   mock['https://chatgpt.com/']='<nav>'+[1,2,3,4,5].map(i=>'<a href="/c/wrong'+i+'">Test</a>').join('')+'</nav>';
   for(let i=1;i<=5;i++)mock[base+'wrong'+i]=mock[base+'moved'];
-  await auto.evaluate('document.getElementById("import").click()');
+  await auto.evaluate('document.getElementById("confirm").click()');
   await waitFor(auto,'!document.getElementById("sources").disabled',250);
   assert.equal(await auto.evaluate('document.getElementById("missed").textContent'),'3');
   assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'0');
   assert.match(await auto.evaluate('document.getElementById("warnings").textContent'),/consecutive/);
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")'),last);
   console.log('Repeated skips stop and explain the issue without importing redirects');
   // Closing the popup should stop the automatic read and restore the
   // original position, even if the site is still waiting on a response.
@@ -361,6 +405,7 @@ try{
   await pause(200);
   await send('Target.activateTarget',{targetId:chat.targetId});
   await closing.evaluate('import("./popup.js?close").then(()=>true)');
+  await closing.evaluate('document.getElementById("single").click()');
   await waitFor(chat,'document.querySelector("main").scrollTop===0');
   await send('Target.closeTarget',{targetId:closing.targetId});
   await waitFor(chat,'document.querySelector("main").scrollTop===500');

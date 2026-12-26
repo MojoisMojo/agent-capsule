@@ -109,8 +109,10 @@ Once you select an SSH host, `recall`, `push` and `pull` prepare a private runti
 ### Collect automatically in Chrome
 
 1. Run `cap setup --browser` to locate the extension folder. Enable Developer mode in Chrome Extensions and choose Load unpacked. To connect local Cap once, run `cap setup --browser EXTENSION_ID` with the ID shown in the extension.
-2. Open Capsule → Collect chats automatically. Select ChatGPT, Gemini or both, then choose Import to local Cap. For another computer choose Save to a file to download unencrypted `.capchat` files. Sign in on the site if prompted. Opt in to remembering access and destination for one-click collection on that site next time.
-3. Keep the control tab and collection window open. Capsule visits sidebar chats and loads earlier turns. Sites can record visits. Stop at any time. Each site is limited to 2,000 discovered chats. Local imports skip duplicates and keep changed versions. Downloads contain up to 100 chats each. Check skipped and dated counts. Chats outside the sidebar can be missing.
+2. Open Capsule on a chat site and click Confirm collection. The current site is preselected. You can select both sites and remember access and destination. If prompted, sign in to resume. For another computer choose File for another computer. Each unencrypted `.capchat` holds up to 100 chats. Check the files, then click All files saved to record progress.
+3. Keep the progress tab and collection window open. Capsule visits sidebar chats and loads earlier turns, up to 2,000 chats per site. Sites may record visits. Stop at any time. Three consecutive failures stop that site with a reason. Check page counts visible markers without saving content.
+
+The first run defaults to All chats. After a complete run, Since last collection checks sidebar chats again and saves new or changed chats with their earlier turns. The extension keeps a local timestamp and content hashes per site and destination. An interrupted or incomplete site keeps its previous checkpoint. Choose All chats when switching accounts or local libraries. Past year saves only messages explicitly dated within the last 12 months and counts excluded undated messages.
 
 Only explicit message timestamps count toward yearly filters. Account exports can supply additional dates. Disconnect the local receiver with `cap setup --browser disconnect` and manage site permissions in Chrome. Single-chat previews, manual selection and one-time pairing with `cap recall --web` remain available.
 

@@ -1,40 +1,53 @@
-import {captureChat} from "./capture.js";
+import {captureChat, inspectLayout, layoutSummary} from "./capture.js";
+import {controls, field, t, chosen, accessFor} from "./controls.js";
 
-const field = id => document.getElementById(id);
-const zh = chrome.i18n.getUILanguage().startsWith("zh");
-const t = (en, cn) => zh ? cn : en;
-field("automatic").textContent = t("Collect chats automatically →", "自动收集聊天记录 →");
-field("automaticInfo").textContent = t("ChatGPT and Gemini · Continue in a separate tab", "ChatGPT 和 Gemini · 独立页面运行，不用保持弹窗打开");
-field("automatic").onclick = async () => {
-  const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
-  const source = /^https:\/\/(chatgpt\.com|gemini\.google\.com)\//.test(tab?.url) ? tab.id : "";
-  await chrome.tabs.create({url: chrome.runtime.getURL("auto.html#" + source)});
-};
-// The shortcut always states its scope and destination. A fresh click
-// hands off to one control tab. Restoring or reloading it cannot start a job.
-async function shortcut() {
-  const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
-  if (!tab?.url) return;
-  const site = new URL(tab.url).origin;
-  const client = site === "https://chatgpt.com" ? "ChatGPT" : site === "https://gemini.google.com" ? "Gemini" : null;
-  if (!client) return;
-  const mode = localStorage.getItem("capsule.quick." + site);
-  if (mode !== "import" && mode !== "download") return;
-  const direct = mode === "import";
-  if (!await chrome.permissions.contains({origins:[site + "/*"],permissions:direct ? ["nativeMessaging"] : []})) return;
-  const quick = field("quick");
-  quick.hidden = false;
-  quick.textContent = direct ? t("Import " + client + " sidebar to Cap", "一键导入 " + client + " 侧栏到 Cap") :
-    t("Download " + client + " sidebar chats", "一键打包 " + client + " 侧栏会话");
-  field("automatic").textContent = t("Choose sources and destination", "选择来源和保存方式");
-  quick.onclick = async () => {
-    quick.disabled = true;
-    const nonce = crypto.randomUUID();
-    localStorage.setItem("capsule.launch", JSON.stringify({nonce, site, mode, source:tab.id, at:Date.now()}));
-    await chrome.tabs.create({url:chrome.runtime.getURL("auto.html#" + tab.id + "." + nonce)});
+const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
+const current = controls(tab);
+const granted = await chrome.permissions.getAll();
+field("sources").disabled = false;
+function notice(text) {
+  field("notice").hidden = false;
+  field("notice").textContent = text;
+}
+if (current) {
+  field("tools").hidden = false;
+  field("choose").onclick = () => chrome.tabs.create({url:chrome.runtime.getURL("batch.html#" + tab.id)});
+  field("single").onclick = () => {
+    field("manual").hidden = false;
+    field("single").disabled = true;
+    preview().catch(() => notice(errors.page));
+  };
+  field("check").onclick = async () => {
+    const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id}, func:inspectLayout}).catch(() => []);
+    notice(frame?.result ? current.name + " · " + layoutSummary(frame.result) : t("Cannot inspect this page.", "无法检查本页。"));
   };
 }
-shortcut().catch(() => {});
+
+field("confirm").onclick = async () => {
+  const mode = field("destination").value;
+  const access = accessFor(mode === "import");
+  const source = current ? tab.id : 0;
+  const borrowed = access.origins.filter(origin => !granted.origins.includes(origin));
+  const nonce = crypto.randomUUID();
+  field("sources").disabled = true;
+  let allowed = false;
+  try {
+    allowed = await chrome.permissions.request(access);
+    if (!allowed) {
+      notice(t("Access declined. Nothing collected.", "未授权，没有收集任何内容。"));
+      return;
+    }
+    localStorage.setItem("capsule.launch", JSON.stringify({nonce, source, at:Date.now(), mode, borrowed,
+      sites:chosen().map(s => s.id), range:field("range").value, remember:field("remember").checked}));
+    await chrome.tabs.create({url:chrome.runtime.getURL("auto.html#" + source + "." + nonce)});
+  } catch {
+    if (allowed && borrowed.length) await chrome.permissions.remove({origins:borrowed}).catch(() => {});
+    notice(t("Unable to start. Check Chrome permissions.", "启动失败，请检查 Chrome 权限。"));
+  } finally {
+    field("sources").disabled = false;
+  }
+};
+
 const errors = {
   page: t("Open a saved conversation on chatgpt.com or gemini.google.com and try again.", "请在 ChatGPT 或 Gemini 已保存的会话中重新打开扩展。"),
   empty: t("Wait for the chat to finish loading and try again.", "尚未读到消息，请等页面加载完后再试。"),
@@ -43,7 +56,6 @@ const errors = {
 const count = n => t(n + " messages", n + " 条消息");
 const earlier = field("earlier");
 earlier.textContent = t("Retry loading earlier messages", "重新加载前文");
-field("choose").textContent = t("Choose chats from the sidebar…", "从侧栏选择多条会话…");
 field("save").textContent = t("Save chat", "保存对话");
 field("privacy").textContent = t("Text only. Some dates may be missing. The file is unencrypted.", "仅保存正文，可能没有发言日期。文件是明文，请妥善保管。");
 
@@ -78,11 +90,6 @@ function show(data) {
 }
 
 async function preview() {
-  const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-  if (/^https:\/\/(chatgpt\.com|gemini\.google\.com)\//.test(tab.url)) {
-    field("choose").hidden = false;
-    field("choose").onclick = () => chrome.tabs.create({url: chrome.runtime.getURL("batch.html#" + tab.id)});
-  }
   const url = new URL(tab.url);
   const expected = url.origin + url.pathname.replace(/\/$/, "");
   const popupId = crypto.randomUUID();
@@ -112,8 +119,3 @@ async function preview() {
   earlier.onclick = load;
   await load();
 }
-
-preview().catch(() => {
-  field("title").textContent = t("No chat saved", "尚未保存");
-  field("status").textContent = errors.page;
-});

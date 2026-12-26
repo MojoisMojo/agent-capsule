@@ -1,25 +1,18 @@
 import {captureChat, listChats, inspectLayout, layoutSummary} from "./capture.js";
 
-const field = id => document.getElementById(id);
-const zh = chrome.i18n.getUILanguage().startsWith("zh");
-const t = (en, cn) => zh ? cn : en;
-document.documentElement.lang = t("en", "zh-CN");
-if (zh) for (const el of document.querySelectorAll("[data-zh]")) el.textContent = el.dataset.zh;
-const services = [
-  {id:"chatgpt", name:"ChatGPT", site:"https://chatgpt.com", home:"https://chatgpt.com/"},
-  {id:"gemini", name:"Gemini", site:"https://gemini.google.com", home:"https://gemini.google.com/app"},
-];
+import {field, t, services, controls, chosen, accessFor, updateRange} from "./controls.js";
+import {scopeFilter, checkpointKey, checkpoint, commitCheckpoint} from "./scope.js";
+
 const [sourceId, nonce] = location.hash.slice(1).split(".");
 const source = Number(sourceId);
 history.replaceState(null, "", location.pathname);
 const existing = source ? await chrome.tabs.get(source).catch(() => null) : null;
-const current = services.find(s => existing?.url?.startsWith(s.site + "/"));
+const current = controls(existing);
 if (current) {
   const path = new URL(existing.url).pathname;
   const saved = current.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ : /^\/(?:u\/\d+\/)?app(?:\/[\w-]+)?\/?$/;
   if (saved.test(path)) current.home = current.site + path;
 }
-for (const service of services) field(service.id).checked = !current || current === service;
 field("command").textContent = "cap setup --browser " + chrome.runtime.id;
 const state = value => field("state").textContent = value;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -68,7 +61,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   const run = active;
   if (!run || (msg.job || msg.popupId) !== run.id || sender.tab?.id !== run.reading) return;
   if (msg.type === "capsule-sidebar") field("found").textContent = run.found + msg.count;
-  if (msg.type === "capsule-progress") field("messages").textContent = run.messages + msg.count;
+  if (msg.type === "capsule-progress") field("state").textContent = run.loading + " · " + msg.count + t(" messages loaded", " 条已加载");
   respond(!run.stop && (run.tab === run.reading || run.login === run.reading));
 });
 
@@ -200,7 +193,7 @@ async function flush(run) {
   }
   try {
     const result = await native(packet);
-    if (!Number.isInteger(result?.imported)) throw new Error();
+    if (!Number.isInteger(result?.imported) || result.imported + result.duplicates !== packet.chats.length) throw new Error();
     run.imported += result.imported;
     run.duplicates += result.duplicates;
     run.changed += result.keptBoth;
@@ -216,6 +209,10 @@ async function flush(run) {
 
 function render(run) {
   for (const key of ["found", "read", "messages", "missed"]) field(key).textContent = run[key];
+  const {unchanged, outside, undated} = run;
+  field("filtered").textContent = run.range === "year" ?
+    t("Outside range ", "范围外 ") + outside + t(" · No date ", " 条 · 缺日期 ") + undated + t(" excluded", " 条，均已排除") :
+    run.range === "since" ? t("Unchanged chats ", "无变化的会话 ") + unchanged : "";
   field("bar").max = Math.max(run.found, 1);
   field("bar").value = run.read + run.missed;
 }
@@ -234,18 +231,21 @@ async function collect(run, service) {
   }
   if (result.reason !== "settled") warn(service.name + t(" · Sidebar may be incomplete.", " · 未确认侧栏已加载完整。"));
   const items = result.items;
-  const start = run.read;
+  const start = run.read, before = run.partial, savedBefore = run.messages;
+  const key = checkpointKey(service.id, run.mode);
+  const filter = scopeFilter(run.range, run.at, run.baseline.get(key));
   run.found += items.length;
   render(run);
   let consecutive = 0;
   for (const [i,item] of items.entries()) {
     if (run.stop || run.failed) break;
     label.textContent = (i + 1) + " / " + items.length;
-    state(service.name + " · " + t("Loading earlier messages ", "正在加载会话前文 ") + label.textContent);
+    run.loading = service.name + " · " + t("Loading earlier messages ", "正在加载会话前文 ") + label.textContent;
+    state(run.loading);
     const data = await readOne(run, item).catch(() => null);
     if (run.stop) break;
-    const size = data?.messages ? new Blob([JSON.stringify(data)]).size : 0;
-    if (!size || data.client !== service.id || size > 60 * 1024 ** 2) {
+    const size = data?.messages && data.client === service.id ? new Blob([JSON.stringify(data)]).size : 0;
+    if (!size || size > 60 * 1024 ** 2) {
       skipped(run, service, size ? "size" : data?.error);
       if (!consecutive && run.tab !== undefined) {
         const counts = await inject(run.tab, inspectLayout).catch(() => null);
@@ -259,31 +259,73 @@ async function collect(run, service) {
       continue;
     }
     consecutive = 0;
+    const selected = await filter.select(data);
+    if (run.stop) break;
+    run.read++;
+    if (["gap","limit"].includes(data.coverage?.reason)) run.partial++;
+    for (const name of ["unchanged","outside","undated"]) {
+      run[name] += filter.counts[name];
+      filter.counts[name] = 0;
+    }
+    if (!selected) { render(run); continue; }
     if (run.bytes + size > 60 * 1024 ** 2) {
       await flush(run);
       if (run.failed || run.stop) break;
     }
-    run.chats.push(data);
+    run.chats.push(selected);
     run.bytes += size;
-    run.read++;
-    run.messages += data.messages.length;
-    run.dated += data.messages.filter(message => message.postedAt).length;
-    if (["gap","limit"].includes(data.coverage?.reason)) run.partial++;
+    run.messages += selected.messages.length;
+    run.dated += selected.messages.filter(message => message.postedAt).length;
     render(run);
     if (run.chats.length >= (run.direct ? 10 : 100)) await flush(run);
+  }
+  if (result.reason === "settled" && run.read - start === items.length && run.partial === before &&
+      (run.messages > savedBefore || run.range === "since")) {
+    run.points.set(key, filter.point);
   }
   label.textContent = (run.read - start) + " / " + items.length + t(" read", " 已读取");
 }
 
-async function start(direct, shortcut = false) {
-  const chosen = services.filter(s => field(s.id).checked);
-  if (!chosen.length || active) return;
-  const origins = chosen.map(s => s.site + "/*");
-  const run = active = {id:crypto.randomUUID(), direct, failures:new Map(), borrowed:[], chats:[], bytes:0, part:0,
+function rememberPoints(run) {
+  if (run.failed || run.stop || !run.points.size) return;
+  function commit() {
+    field("saved").hidden = true;
+    try {
+      for (const [key, point] of run.points) commitCheckpoint(key, point);
+      field("checkpoint").textContent = t("Progress saved for completed sites only.", "已记住完整收集的网站进度。");
+      updateRange();
+    } catch {
+      field("checkpoint").textContent = t("Could not save progress. Choose All chats next time.", "进度未保存，下次请选择全部会话。");
+    }
+  }
+  // Chrome may block file downloads. Avoid asking for permission to
+  // inspect all downloads, and never assume a link click means success.
+  if (!run.direct && run.part) {
+    field("saved").hidden = false;
+    field("saved").onclick = commit;
+  } else commit();
+}
+
+async function start(launch) {
+  const selected = chosen();
+  if (!selected.length || active) return;
+  const mode = field("destination").value, direct = mode === "import";
+  const access = accessFor(direct);
+  const range = field("range").value;
+  const baseline = new Map(selected.map(s => {
+    const key = checkpointKey(s.id, mode);
+    return [key, checkpoint(key)];
+  }));
+  const run = active = {id:crypto.randomUUID(), direct, mode, range, at:Date.now(), baseline, points:new Map(),
+    failures:new Map(), borrowed:[], chats:[], bytes:0, part:0, unchanged:0, outside:0, undated:0,
     found:0, read:0, messages:0, dated:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
   field("sources").disabled = true;
-  for (const service of services) field(service.id + "State").textContent = service.site.slice(8);
+  for (const service of services) field(service.id + "State").textContent = "";
   field("run").hidden = false;
+  field("setup").open = false;
+  field("saved").hidden = true;
+  field("saved").onclick = null;
+  field("checkpoint").textContent = "";
   field("stop").disabled = field("stop").hidden = false;
   field("receipt").textContent = "";
   field("warnings").replaceChildren();
@@ -294,13 +336,17 @@ async function start(direct, shortcut = false) {
   render(run);
   try {
     state(t("Checking permission…", "正在确认权限…"));
-    const access = {origins, permissions:direct ? ["nativeMessaging"] : []};
-    const allowed = shortcut ? await chrome.permissions.contains(access) : await chrome.permissions.request(access);
+    if (range === "since" && [...baseline.values()].some(point => !point)) {
+      state(t("No previous collection. Choose a range.", "没有可用的收集进度，请重新选择范围。"));
+      updateRange();
+      return;
+    }
+    const allowed = launch ? await chrome.permissions.contains(access) : await chrome.permissions.request(access);
     if (!allowed) {
       state(t("Access declined. Nothing collected.", "未授权，没有收集任何内容。"));
       return;
     }
-    run.borrowed = origins.filter(origin => !granted.origins.includes(origin));
+    run.borrowed = access.origins.filter(origin => launch ? launch.borrowed.includes(origin) : !granted.origins.includes(origin));
     if (run.stop) return;
     if (direct) {
       const ready = await native({format:"capsule.browser.ping.v1"}).catch(() => null);
@@ -313,13 +359,13 @@ async function start(direct, shortcut = false) {
     // Only remember the user's explicit preference, never a chat URL,
     // title, account identifier or message body.
     if (field("remember").checked) {
-      for (const service of chosen) {
+      for (const service of selected) {
         localStorage.setItem("capsule.quick." + service.site, direct ? "import" : "download");
         if (run.borrowed.includes(service.site + "/*")) localStorage.setItem("capsule.borrowed." + service.site, "1");
       }
       run.borrowed = [];
     } else {
-      for (const service of chosen) {
+      for (const service of selected) {
         localStorage.removeItem("capsule.quick." + service.site);
         if (localStorage.getItem("capsule.borrowed." + service.site)) {
           run.borrowed.push(service.site + "/*");
@@ -327,7 +373,7 @@ async function start(direct, shortcut = false) {
         }
       }
     }
-    for (const service of chosen) {
+    for (const service of selected) {
       if (run.stop || run.failed) break;
       await collect(run, service);
     }
@@ -335,13 +381,16 @@ async function start(direct, shortcut = false) {
       if (run.chats.length) savePart(run, {format:"capsule.browser.batch.v1", chats:run.chats}, false);
     } else await flush(run);
     render(run);
-    if (run.read) field("receipt").textContent += t(" · Dated messages ", " · 有发言日期的消息 ") + run.dated + " / " + run.messages;
+    rememberPoints(run);
+    if (run.messages) field("receipt").textContent += t(" · Dated messages ", " · 有发言日期的消息 ") + run.dated + " / " + run.messages;
     if (!run.stop && run.read < run.found && !run.missed) warn(t("Some chats remain unread.", "部分会话尚未读取。"));
     if (run.missed || run.partial) warn(t("Skipped chats or missing earlier turns. Check individual previews.",
       "有会话跳过或前文未能加载完整。可用单条预览复核。"));
     state(run.stop ? t("Stopped · Completed batches are kept", "已停止，已导入的批次保留") :
       run.failed ? t("Import interrupted", "导入中断") :
       field("warnings").childElementCount ? t("Finished with gaps", "收集结束，存在缺口") :
+      !run.messages && run.range === "year" ? t("No dated messages in range. Try All chats.", "没有符合日期的消息，可改选全部会话。") :
+      !run.messages && run.range === "since" ? t("Up to date · No changes", "已是最新，没有新增或变化") :
       t("Finished · Visible chats only", "收集结束 · 仅限可见记录"));
   } catch {
     state(t("Collection interrupted. Check Chrome permissions.", "收集中断，请检查 Chrome 授权。"));
@@ -354,22 +403,21 @@ async function start(direct, shortcut = false) {
     field("sources").disabled = false;
   }
 }
-field("import").onclick = () => start(true);
-field("download").onclick = () => start(false);
-function selection() {
-  field("remember").checked = services.filter(s => field(s.id).checked).every(s => localStorage.getItem("capsule.quick." + s.site));
-  field("import").disabled = field("download").disabled = !services.some(s => field(s.id).checked);
-}
-field("sources").onchange = event => { if (event.target !== field("remember")) selection(); };
-selection();
+field("confirm").onclick = () => start();
 field("sources").disabled = false;
-if (nonce && current) {
+// The toolbar grants only the chosen sites and launches this tab once.
+// A restored or shared tab cannot repeat an import or a file download.
+if (nonce) {
   const launch = JSON.parse(localStorage.getItem("capsule.launch") || "null");
   if (launch?.nonce === nonce) {
     localStorage.removeItem("capsule.launch");
-    if (launch.site === current.site && launch.source === source && Date.now() - launch.at < 15000 &&
-        launch.mode === localStorage.getItem("capsule.quick." + current.site)) {
-      await start(launch.mode === "import", true);
+    if (launch.source === source && Date.now() - launch.at < 15000) {
+      for (const service of services) field(service.id).checked = launch.sites.includes(service.id);
+      field("remember").checked = launch.remember;
+      field("destination").value = launch.mode;
+      updateRange();
+      field("range").value = launch.range;
+      await start(launch);
     }
   }
 }

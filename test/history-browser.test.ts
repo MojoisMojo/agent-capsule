@@ -188,3 +188,41 @@ test.skipIf(process.platform!=='linux')('local Chrome connection only accepts it
   expect(()=>readFileSync(manifest.path)).toThrow();
   expect(searchHistory(['earlier'],{},env.CAPSULE_HOME).items).toHaveLength(1);
 });
+
+const scopes = await import(join(import.meta.dir,'../integrations/browser/scope.js'));
+
+test('rolling year clips the saved body at both ends and counts undated turns separately',async()=>{
+  const now=new Date(2024,1,29,13,15).getTime();
+  const start=new Date(2023,1,28,13,15).getTime();
+  expect(scopes.yearStart(now)).toBe(start);
+  const filter=scopes.scopeFilter('year',now);
+  const chat={...sample(),coverage:{initial:6},messages:[...([start-1,start,now,now+1].map((ms,i)=>({
+    text:String(i),role:'user',postedAt:new Date(ms).toISOString(),
+  }))),{text:'no date',role:'user'},{text:'bad date',role:'assistant',postedAt:'unknown'}]};
+  const result=await filter.select(chat);
+  expect(result.messages).toEqual(chat.messages.slice(1,3));
+  expect(result.coverage).toBeUndefined();
+  expect(filter.counts).toEqual({unchanged:0,outside:2,undated:2});
+  expect(await filter.select(sample())).toBeUndefined();
+  expect(chat.messages.length).toBe(6);
+});
+
+test('a checkpoint compares content including edits, not chat order, coverage or last click time',async()=>{
+  const first=scopes.scopeFilter('all',1);
+  const a=sample(),b={...a,conversation:'b'.repeat(64)};
+  expect(await first.select(a)).toEqual(a);
+  await first.select(b);
+  const serialized=JSON.stringify(first.point);
+  expect(serialized).not.toContain(a.conversation);
+  expect(serialized).not.toContain('Plan A');
+  const next=scopes.scopeFilter('since',2,JSON.parse(serialized));
+  expect(await next.select({...b,coverage:{initial:1}})).toBeUndefined();
+  const edit={...a,messages:[...a.messages,{role:'assistant',text:'later'}]};
+  expect(await next.select(edit)).toEqual(edit);
+  const fresh={...a,conversation:'c'.repeat(64)};
+  expect(await next.select(fresh)).toEqual(fresh);
+  expect(next.counts.unchanged).toBe(1);
+  expect(scopes.checkpointKey('chatgpt','download')).not.toBe(scopes.checkpointKey('chatgpt','import'));
+  expect(scopes.checkpointKey('chatgpt','import')).not.toBe(scopes.checkpointKey('gemini','import'));
+  expect(()=>scopes.scopeFilter('since',3)).toThrow();
+});
