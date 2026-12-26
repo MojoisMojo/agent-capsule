@@ -3,7 +3,6 @@
 export async function captureChat(expected, expand = false, popupId) {
   const current = () => location.origin + location.pathname.replace(/\/$/, "");
   const start = current();
-  if (expected && start !== expected) return {error: "page"};
   const chat = location.origin === "https://chatgpt.com";
   const route = chat
     ? /^\/(?:g\/[\w-]+\/)?c\/([\w-]{1,128})\/?$/
@@ -12,10 +11,18 @@ export async function captureChat(expected, expand = false, popupId) {
       : null;
   const id = route?.exec(location.pathname)?.[1];
   if (!id) return {error: "page"};
+  if (expected && start !== expected) {
+    // ChatGPT can add or remove a GPT/project prefix during navigation.
+    // Never relax origin, chat ID or Gemini account checks.
+    const target = new URL(expected);
+    if (!chat || target.origin !== location.origin || route.exec(target.pathname)?.[1] !== id)
+      return {error: "page"};
+  }
+  if (!chat && new URL(location.href).searchParams.has("authuser")) return {error: "page"};
 
   // Read only known prose containers. Do not fall back to the page body,
   // sidebars, composer, attachments, or hidden reasoning.
-  const excluded = 'script,style,template,textarea,input,button,nav,svg,[hidden],[inert],[aria-hidden="true"],[role="button"],[contenteditable="true"],model-thoughts,thinking-panel';
+  const excluded = 'script,style,template,textarea,input,button,nav,svg,[hidden],[inert],[aria-hidden="true"],[role="button"],[contenteditable="true"],model-thoughts,thinking-panel,aside,[data-turn-section="disclosure"],[data-turn-response]:not([data-turn-response="answer"]),[data-markdown-file-preview]';
   const accessible = ".cdk-visually-hidden,.sr-only";
   function visible(element, omit) {
     if (element.closest(omit)) return false;
@@ -47,20 +54,34 @@ export async function captureChat(expected, expand = false, popupId) {
   }
 
   const encoder = new TextEncoder();
-  const turns = chat ? 'main [data-message-author-role]' : 'user-query, model-response';
+  // Both layouts can appear in the same page. A modern prompt and its
+  // reply can share a turn key, with no author role or main element.
+  const prompt = "[data-user-message-bubble]";
+  const answer = '[data-markdown-text-style="assistant-message"]';
+  const direct = prompt + "," + answer;
+  const turns = chat
+    ? ':is(main,[role="main"],[data-testid^="conversation-turn-"]) [data-message-author-role],'
+      + ':is(main,[role="main"]) :is(article,section):is([data-turn="user"],[data-turn="assistant"])'
+    : 'user-query, model-response';
+  const candidates = chat ? turns + ',:is(main,[role="main"],[data-chatgpt-conversation-selection-target],'
+    + '[data-app-action-timeline-scroll],[data-turn-key]) :is(' + direct + ')' : turns;
   function snapshot() {
     const messages = [];
     let bytes = 0;
-    for (const turn of document.querySelectorAll(turns)) {
-      const role = chat ? turn.dataset.messageAuthorRole : turn.matches("user-query") ? "user" : "assistant";
+    for (const turn of document.querySelectorAll(candidates)) {
+      const modern = chat && turn.matches(direct);
+      if (modern && turn.parentElement.closest(candidates)) continue;
+      if (chat && !modern && !turn.hasAttribute("data-message-author-role") && turn.querySelector("[data-message-author-role]")) continue;
+      const role = modern ? (turn.matches(prompt) ? "user" : "assistant")
+        : chat ? (turn.dataset.messageAuthorRole || turn.dataset.turn) : turn.matches("user-query") ? "user" : "assistant";
       if (role !== "user" && role !== "assistant") continue;
       const omit = !chat && role === "user" ? excluded : excluded + "," + accessible;
       const selector = chat
-        ? role === "user" ? ".whitespace-pre-wrap, .markdown" : ".markdown"
+        ? role === "user" ? prompt + ", .whitespace-pre-wrap, .markdown, .user-message-bubble-color" : answer + ", .markdown"
         : role === "user" ? ".query-text, .query-text-line" : "message-content, .markdown";
       const bodies = [];
-      for (const node of turn.querySelectorAll(selector)) {
-        if (visible(node, omit) && node.closest(turns) === turn && !bodies.some(parent => parent.contains(node))) bodies.push(node);
+      for (const node of modern ? [turn] : turn.querySelectorAll(selector)) {
+        if (visible(node, omit) && (modern || node.closest(turns) === turn) && !bodies.some(parent => parent.contains(node))) bodies.push(node);
       }
       const text = bodies.map(node => prose(node, omit)).filter(Boolean).join("\n");
       if (!text) continue;
@@ -73,7 +94,8 @@ export async function captureChat(expected, expand = false, popupId) {
       const stamp = stamps.length === 1 ? stamps[0].dateTime : "";
       const postedAt = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(stamp) &&
         Number.isFinite(Date.parse(stamp)) ? new Date(stamp).toISOString() : undefined;
-      messages.push({role, text, turn, postedAt});
+      const key = chat && turn.closest("[data-turn-key]")?.dataset.turnKey;
+      messages.push({role, text, turn, postedAt, key});
     }
     return {messages, bytes};
   }
@@ -86,7 +108,7 @@ export async function captureChat(expected, expand = false, popupId) {
     ({messages, bytes} = snapshot());
   }
   if (!messages) return {error: "size"};
-  if (!messages.length) return {error: "empty"};
+  if (!messages.length) return {error: "empty", layout: !!document.querySelector(candidates)};
   const initial = messages.length;
 
   // A chat may use a nested scroller, or lay its contents out bottom-up.
@@ -108,9 +130,9 @@ export async function captureChat(expected, expand = false, popupId) {
     for (let i = 0; i < rows.length; i++) {
       if (index >= 0 && i !== index) continue;
       const count = Math.min(rows.length - i, messages.length);
-      if (index < 0 && count < 2) continue;
+      if (index < 0 && count < 2 && !first.key) continue;
       let k = 0;
-      while (k < count && rows[i+k].role === messages[k].role && rows[i+k].text === messages[k].text) k++;
+      while (k < count && rows[i+k].key === messages[k].key && rows[i+k].role === messages[k].role && rows[i+k].text === messages[k].text) k++;
       if (k === count) matches.push(i);
       if (matches.length > 1) return;
     }
@@ -150,7 +172,9 @@ export async function captureChat(expected, expand = false, popupId) {
             await new Promise(resolve => setTimeout(resolve, 180));
             if (current() !== start || !area.isConnected) return "changed";
           }
-          move(top());
+          // Virtualized threads can unmount every overlapping turn on
+          // a jump to zero. Keep some of the previous viewport in view.
+          move(messages[0].key ? Math.max(top(), area.scrollTop - area.clientHeight * 0.75) : top());
         }
         await new Promise(resolve => setTimeout(resolve, 450));
         if (current() !== start || !area.isConnected) return "changed";
@@ -241,11 +265,17 @@ export async function listChats(job, expected, openSidebar = false) {
   const toggle = document.querySelector('button[data-testid="open-sidebar-button"],button[data-test-id="side-nav-menu-button"][aria-expanded="false"],button[aria-label="Open sidebar"],button[aria-label="打开边栏"]');
   if (toggle && visible(toggle) && !toggle.closest('main,form')) toggle.click();
   if (!job) { scan(); return report("snapshot"); }
-  const until = Date.now() + 120000;
+  // A large sidebar can still be growing after two minutes. Keep going
+  // while new links arrive, with both a stall and an overall bound.
+  const until = Date.now() + 600000;
+  let lastAdded = Date.now();
   let quiet = 0, previous = "", hasSidebar = false;
   while (Date.now() < until) {
     if (site + location.pathname.replace(/\/$/, "") !== start) return;
+    const before = items.size;
     const areas = scan();
+    if (items.size > before) lastAdded = Date.now();
+    if (Date.now() - lastAdded > 30000) return report("stalled");
     if (items.size >= limit) return report("limit");
     hasSidebar = [...items.values()].some(item => !item.current);
     const active = await chrome.runtime.sendMessage({type:"capsule-sidebar", job, count:items.size}).catch(() => false);
@@ -267,4 +297,25 @@ export async function listChats(job, expected, openSidebar = false) {
     await new Promise(resolve => setTimeout(resolve, 400));
   }
   return report("limit");
+}
+
+// Injected independently, even if capture failed. Only count known markers.
+// Never return HTML, text, URLs, identifiers, attributes or exception messages.
+export function inspectLayout() {
+  const count = selector => Array.from(document.querySelectorAll(selector)).filter(node =>
+    !node.closest('[hidden],[inert],[aria-hidden="true"],nav,aside') &&
+    node.checkVisibility({opacityProperty:true, visibilityProperty:true})).length;
+  if (location.origin === "https://chatgpt.com") return {
+    classic:count("[data-message-author-role]"), turns:count("[data-turn-key]"),
+    prompts:count("[data-user-message-bubble]"), replies:count('[data-markdown-text-style="assistant-message"]'),
+  };
+  if (location.origin === "https://gemini.google.com") return {
+    prompts:count("user-query"), replies:count("model-response"),
+    queries:count(".query-text"), answers:count("message-content"),
+  };
+}
+
+export function layoutSummary(counts) {
+  if (!counts) return "";
+  return Object.entries(counts).map(([key,n]) => key + "=" + n).join(" · ");
 }

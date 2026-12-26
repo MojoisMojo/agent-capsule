@@ -120,6 +120,8 @@ try{
     }
     if(m.method==='Fetch.requestPaused'){
       const url=m.params.request.url;
+      // A resource that never completes keeps Chrome's status at loading.
+      if(url==='https://chatgpt.com/slow-image')return;
       const body=mock[url]??'';
       await send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:body?200:404,
         responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],
@@ -261,9 +263,18 @@ try{
       nav.onscroll=null;
       setTimeout(()=>{nav.innerHTML='<a href="/c/second">Again</a><a href="/c/third">Third</a>';},200)};
     </script>`;
-  for(const suffix of ['first','second','third'])mock[base+suffix]=message('automatic '+suffix);
   mock[base+'first']=message('automatic first').replace('<div class="markdown">','<time datetime="2025-01-01T00:00:00Z">Jan 1</time><div class="markdown">');
-  mock[base+'second']=message('automatic second <time datetime="2025-01-01T00:00:00Z">quoted date</time>');
+  // ChatGPT can canonicalize a regular link into a project URL after
+  // navigation. Keep the exact chat ID, never accept another conversation.
+  mock[base+'first']+='<script>history.replaceState(null,"","/g/g-demo/c/first")</script>';
+  mock[base+'third']='<div role="main"><article data-turn="user"><div class="user-message-bubble-color">automatic third</div></article></div><img src="/slow-image">';
+  // Current transcript markers can render without a main element, role
+  // attributes or markdown classes. Ignore cached threads and disclosures.
+  mock[base+'second']=`<div data-chatgpt-conversation-selection-target>
+    <div data-turn-key="k"><div data-user-message-bubble>automatic second <time datetime="2025-01-01T00:00:00Z">quoted date</time></div>
+    <div data-turn-section="disclosure"><p data-markdown-text-style="assistant-message">hidden</p></div>
+    <div data-turn-response="answer"><div data-markdown-text-style="assistant-message">Visible answer</div></div></div>
+    <div data-turn-key="h" hidden><div data-user-message-bubble>hidden</div></div></div>`;
   mock[base+'moved']=message('hidden')+'<script>history.replaceState(null,"","elsewhere")</script>';
   mock['https://gemini.google.com/app']='<nav><a href="/app/prepend">Earlier messages</a><a href="/u/5/app/other">Other account</a></nav>';
   await auto.evaluate('window.grant=chrome.permissions.request;chrome.permissions.request=async()=>false;document.getElementById("import").click()');
@@ -277,7 +288,9 @@ try{
   assert.equal(summary.found,'5');
   assert.equal(summary.read,'4');
   assert.equal(summary.missed,'1');
-  assert.equal(summary.messages,'47');
+  assert.equal(summary.messages,'48');
+  assert.equal(run('history','Visible answer','--harness','chatgpt').items.length,1);
+  assert.match(await auto.evaluate('document.getElementById("failures").textContent'),/different chat/i);
   assert.equal(run('history','automatic','--harness','chatgpt').items.length,3);
   assert.equal(run('history','automatic','--harness','chatgpt','--since','2025-01-01','--until','2026-01-01').items.length,1);
   assert.equal(run('history','hidden','--harness','chatgpt').items.length,0);
@@ -327,6 +340,15 @@ try{
   assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'1');
   assert.match(await auto.evaluate('document.getElementById("receipt").textContent'),/1 duplicates/);
   console.log('Simulated sign-in and automatic resume passed');
+  // A run of mismatches stops the affected site before walking the entire list.
+  mock['https://chatgpt.com/']='<nav>'+[1,2,3,4,5].map(i=>'<a href="/c/wrong'+i+'">Test</a>').join('')+'</nav>';
+  for(let i=1;i<=5;i++)mock[base+'wrong'+i]=mock[base+'moved'];
+  await auto.evaluate('document.getElementById("import").click()');
+  await waitFor(auto,'!document.getElementById("sources").disabled',250);
+  assert.equal(await auto.evaluate('document.getElementById("missed").textContent'),'3');
+  assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'0');
+  assert.match(await auto.evaluate('document.getElementById("warnings").textContent'),/consecutive/);
+  console.log('Repeated skips stop and explain the issue without importing redirects');
   // Closing the popup should stop the automatic read and restore the
   // original position, even if the site is still waiting on a response.
   const abortURL='https://chatgpt.com/c/interrupt';

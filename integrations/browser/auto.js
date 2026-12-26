@@ -1,4 +1,4 @@
-import {captureChat, listChats} from "./capture.js";
+import {captureChat, listChats, inspectLayout, layoutSummary} from "./capture.js";
 
 const field = id => document.getElementById(id);
 const zh = chrome.i18n.getUILanguage().startsWith("zh");
@@ -96,7 +96,7 @@ async function discover(run, service) {
       await wait(500);
       const tab = await chrome.tabs.get(id);
       const url = tab.url && new URL(tab.url);
-      if (url && url.origin === service.site && tab.status === "complete") {
+      if (url && url.origin === service.site) {
         if (expected && account(url.pathname) !== expected) return;
         const open = !run.opened && Date.now() - start > 1600;
         if (open) run.opened = true;
@@ -122,25 +122,58 @@ async function discover(run, service) {
 async function readOne(run, item) {
   return visit(run, item.url, async id => {
     run.reading = id;
-    let previous;
-    const until = Date.now() + 22000;
-    while (!run.stop && run.tab === id && Date.now() < until) {
+    let previous, reason = "loading";
+    const started = Date.now();
+    while (!run.stop && run.tab === id && Date.now() - started < 30000) {
       await wait(700);
-      const tab = await chrome.tabs.get(id);
       if (run.stop || run.tab !== id) return;
-      if (tab.status !== "complete") continue;
-      const result = await inject(id, captureChat, [item.url]);
-      if (!result || result.error === "size" || result.error === "page") return;
-      if (result.error) { previous = undefined; continue; }
+      // Unrelated resources can keep the tab loading long after the chat
+      // is readable. Probe the document, validating its identity on each read.
+      const result = await inject(id, captureChat, [item.url]).catch(() => null);
+      if (!result || result.error) {
+        previous = undefined;
+        if (result?.error === "size") return result;
+        const tab = await chrome.tabs.get(id);
+        if (!result) reason = tab.status === "complete" ? "access" : "loading";
+        else if (result.error === "page") {
+          reason = "page";
+          if (tab.status === "complete" && Date.now() - started >= 2800) return result;
+        } else reason = result.layout ? "layout" : "empty";
+        continue;
+      }
       const snapshot = JSON.stringify(result);
       if (snapshot === previous) {
-        const expanded = await inject(id, captureChat, [item.url, true, run.id]);
-        if (run.tab === id && !run.stop) return expanded;
-        return;
+        const expanded = await inject(id, captureChat, [item.url, true, run.id]).catch(() => null);
+        if (run.tab !== id || run.stop) return;
+        if (expanded?.messages || expanded?.error === "size") return expanded;
+        previous = undefined;
+        reason = expanded?.error || "access";
+      } else {
+        reason = "changing";
+        previous = snapshot;
       }
-      previous = snapshot;
     }
+    return {error:reason};
   });
+}
+
+// Report only fixed categories and counts. Browser exceptions can include
+// the private URL, and the page can contain arbitrary account details.
+function skipped(run, service, error) {
+  run.missed++;
+  const reasons = {
+    page:t("Redirected to a different chat or page", "网址已跳转，未能确认是同一会话"),
+    access:t("Chrome could not read the tab. Check site access", "Chrome 无法读取页面，请检查网站授权"),
+    loading:t("Page timed out. Check the collection window", "页面加载超时，请检查工作窗口"),
+    layout:t("Found message containers but no supported text", "找到了消息区，但未识别出正文"),
+    empty:t("No messages appeared. Check sign-in or site prompts", "未发现消息，请查看工作窗口是否需要登录或验证"),
+    changing:t("Messages still changing. Try again later", "消息仍在变化，请稍后重试"),
+    size:t("Chat exceeds the size limit", "会话过大，超过读取上限"),
+  };
+  const key = service.name + " · " + (reasons[error] || reasons.access);
+  run.failures.set(key, (run.failures.get(key) || 0) + 1);
+  field("failures").textContent = [...run.failures].map(([label,n]) => label + " × " + n).join(" · ");
+  render(run);
 }
 
 function savePart(run, data, automatic) {
@@ -204,19 +237,28 @@ async function collect(run, service) {
   const start = run.read;
   run.found += items.length;
   render(run);
+  let consecutive = 0;
   for (const [i,item] of items.entries()) {
     if (run.stop || run.failed) break;
     label.textContent = (i + 1) + " / " + items.length;
     state(service.name + " · " + t("Loading earlier messages ", "正在加载会话前文 ") + label.textContent);
     const data = await readOne(run, item).catch(() => null);
     if (run.stop) break;
-    if (!data?.messages || data.client !== service.id) {
-      run.missed++;
-      render(run);
+    const size = data?.messages ? new Blob([JSON.stringify(data)]).size : 0;
+    if (!size || data.client !== service.id || size > 60 * 1024 ** 2) {
+      skipped(run, service, size ? "size" : data?.error);
+      if (!consecutive && run.tab !== undefined) {
+        const counts = await inject(run.tab, inspectLayout).catch(() => null);
+        if (counts) field("diagnosis").textContent = service.name + " · " + layoutSummary(counts);
+      }
+      if (++consecutive === 3) {
+        warn(service.name + t(" · Stopped this site after 3 consecutive failures. Check the site before retrying.",
+          " · 连续 3 次读取失败，已停止此网站。请检查网页后重试。"));
+        break;
+      }
       continue;
     }
-    const size = new Blob([JSON.stringify(data)]).size;
-    if (size > 60 * 1024 ** 2) { run.missed++; render(run); continue; }
+    consecutive = 0;
     if (run.bytes + size > 60 * 1024 ** 2) {
       await flush(run);
       if (run.failed || run.stop) break;
@@ -237,7 +279,7 @@ async function start(direct, shortcut = false) {
   const chosen = services.filter(s => field(s.id).checked);
   if (!chosen.length || active) return;
   const origins = chosen.map(s => s.site + "/*");
-  const run = active = {id:crypto.randomUUID(), direct, borrowed:[], chats:[], bytes:0, part:0,
+  const run = active = {id:crypto.randomUUID(), direct, failures:new Map(), borrowed:[], chats:[], bytes:0, part:0,
     found:0, read:0, messages:0, dated:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
   field("sources").disabled = true;
   for (const service of services) field(service.id + "State").textContent = service.site.slice(8);
@@ -245,6 +287,8 @@ async function start(direct, shortcut = false) {
   field("stop").disabled = field("stop").hidden = false;
   field("receipt").textContent = "";
   field("warnings").replaceChildren();
+  field("failures").replaceChildren();
+  field("diagnosis").replaceChildren();
   field("files").replaceChildren();
   for (const url of fileURLs.splice(0)) URL.revokeObjectURL(url);
   render(run);
