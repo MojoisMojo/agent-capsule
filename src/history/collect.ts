@@ -11,6 +11,7 @@ import {fileBuffers} from '../session-io.ts';
 import {digest,gaps,projectLabel,type Gap} from './messages.ts';
 import {beginIndex,epoch,sessionPath} from './index.ts';
 import {readHistory,type SourceResult,type Session,type Problem,type Reuse} from './read.ts';
+import {webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
 
 const sourceFailures=['unreachable','unknown-host-key','authentication','runtime-missing','remote-setup-failed','timeout','interrupted',
   'invalid-stream','ssh-unavailable','ssh-config','reader-unavailable'] as const;
@@ -51,6 +52,7 @@ export interface Receipt {
   complete:number;
   partial:number;
   sources:SourceReport[];
+  web:WebCoverage;
 }
 
 function directory(parent:string,name:string){
@@ -237,7 +239,7 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
       reason!=='no-visible-text' && !gaps.includes(reason as Gap))).map(s=>s.source),{finished,status:sources[0].status});
     atomic(manifest,JSON.stringify({version:1,started,finished,
       status,complete,partial,sources,sessions,failures},null,2)+'\n');
-    return {directory:root,machine:hostname(),status,complete,partial,sources};
+    return {directory:root,machine:hostname(),status,complete,partial,sources,web:current.web()};
   });
 }
 
@@ -261,19 +263,11 @@ export function sourceCoverage(row:SourceReport){
     row.lastComplete?'Last complete scan '+row.lastComplete.slice(0,10):''].filter(Boolean).join(' · ');
 }
 
-export function webImportHint(command:string){
-  return [
-    'Optional · Add web chats separately on the device where you want to search.',
-    '  ChatGPT → Settings → Data Controls → Export Data (conversations.json)',
-    '  Google Takeout → My Activity → Gemini Apps → JSON (MyActivity.json, prompts only)',
-    'Extract the web exports and run '+command+' recall import "<path to JSON>" for each.',
-  ].join('\n');
-}
-
-export function historyText(receipt:Receipt,command='cap'){
+export function historyText(receipt:Receipt,command='cap',suggestWeb=true){
   return ['History on '+displayText(receipt.machine)+' · '+displayText(receipt.directory),
     ...receipt.sources.map(row=>(row.source==='local'?'This computer':row.source.replace(/^ssh:/,''))+' · '+sourceCoverage(row)),
-    ...(receipt.sources.some(canBrowse)?['Ask about earlier chats now or browse with '+command+' history.']:[]),
-    ...(receipt.status==='failed'?[]:[webImportHint(command)]),
-  ].join('\n');
+    ...webLines(receipt.web),
+    receipt.sources.some(canBrowse)||Object.keys(receipt.web).length?'Ask about earlier chats now or browse with '+command+' history.':'',
+    suggestWeb && receipt.status!=='failed' && webImportHint(command,receipt.web),
+  ].filter(Boolean).join('\n');
 }

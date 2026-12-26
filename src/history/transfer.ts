@@ -7,7 +7,9 @@ import {capsuleHome} from '../cli-paths.ts';
 import {byteSize} from '../cli-progress.ts';
 import {displayText} from '../cli-ui.ts';
 import {readObservation} from '../observation-file.ts';
-import {canBrowse,collectHistory,exportDirectory,prepareSession,sourceCoverage,webImportHint,withHistory} from './collect.ts';
+import {canBrowse,collectHistory,exportDirectory,prepareSession,sourceCoverage,withHistory} from './collect.ts';
+import {historyStatus} from './status.ts';
+import {webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
 import {historyFrames} from './frames.ts';
 import {digest} from './messages.ts';
 import {readHistory,type SourceResult} from './read.ts';
@@ -70,7 +72,9 @@ export async function exportHistory(path:string,workspace:string,home=capsuleHom
   try{
     if(!index)await write();
     const history=index?await collectHistory([],home,{name:'local',write},workspace):undefined;
-    return {action:'export' as const,file,sessions,partial,skipped,messages,bytes:lstatSync(file).size,encrypted:false,history};
+    let web:WebCoverage={};
+    try{web=history?.web??historyStatus(home).web;}catch{/* Export-only also works without a readable index. */}
+    return {action:'export' as const,file,sessions,partial,skipped,messages,bytes:lstatSync(file).size,encrypted:false,history,web};
   }catch(error){
     if(created)unlinkSync(file);
     throw error;
@@ -82,9 +86,11 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
     const created:string[]=[],conflictIds:string[]=[];
     let imported=0,duplicates=0,conflicts=0,skipped=0,partial=0,messages=0;
     const sources=new Set<string>();
+    let hasWeb=false;
     try{
       const ignored=await read((source,result)=>{
         sources.add(source);
+        if(result.harness==='chatgpt'||result.harness==='gemini')hasWeb=true;
         if('reason' in result){skipped++;return;}
         let file=prepareSession(folder,source,result);
         if(index.has(file.entry)){duplicates++;return;}
@@ -106,8 +112,9 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
       // Publishing the index is the last step. A failed checksum or a
       // truncated stream rolls back every addition and leaves scans intact.
       skipped+=ignored??0;
+      const web=hasWeb?index.web():undefined;
       index.finish();
-      return {action:'import' as const,directory,sources:[...sources],imported,partial,messages,duplicates,
+      return {action:'import' as const,directory,sources:[...sources],web,imported,partial,messages,duplicates,
         conflicts,conflictIds,keptBoth:keepBoth?conflicts:0,skipped};
     }catch(error){
       for(const path of created)unlinkSync(path);
@@ -201,11 +208,13 @@ export function transferText(receipt:Awaited<ReturnType<typeof transferHistory>>
       ...(local && canBrowse(local)?['Ask about earlier chats now or browse with '+command+' history. No import needed here.']:[]),
       'To transfer, copy the file securely to the other device without unpacking it.',
       'On that device, run '+command+' recall import "<path to .hcapsule>".',
-      webImportHint(command),
-    ].join('\n');
+      Object.keys(receipt.web).length?'Previously imported web chats stay here and are excluded from this file.':'',
+      webImportHint(command,receipt.web),
+    ].filter(Boolean).join('\n');
   }
   return 'Imported '+receipt.imported+' sessions · '+receipt.messages+' messages · '+receipt.partial+' partial · '+
     receipt.skipped+' skipped · '+receipt.duplicates+' duplicates · '+receipt.conflicts+' conflicts · '+
     receipt.keptBoth+' kept both\n'+displayText(receipt.directory)+
+    (receipt.web?'\n'+webLines(receipt.web).join('\n'):'')+
     (receipt.conflicts && !receipt.keptBoth?'\nOriginals kept. To save both versions, repeat with --on-conflict keep-both.':'');
 }

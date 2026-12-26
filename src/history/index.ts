@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from '../sqlite.ts';
 import type {Entry} from './collect.ts';
 import {digest,type Message} from './messages.ts';
+import {webCoverage} from './web-coverage.ts';
 
 export const indexName='index.sqlite';
 export const sessionPath=(source:string,harness:string,profile:string,id:string)=>
@@ -105,7 +106,7 @@ export function beginIndex(root:string,run:string){
       }
     };
     const same=db.prepare('SELECT 1 FROM sessions WHERE harness=? AND sha=? LIMIT 1');
-    return {run,add,has:(entry:Entry)=>!!same.get(entry.harness,entry.sha256),
+    return {run,add,web:()=>webCoverage(db),has:(entry:Entry)=>!!same.get(entry.harness,entry.sha256),
       existing:(entry:Entry)=>exists.get(digest(entry.path))?.sha,
       close:()=>db.close(),finish(completeSources?:string[],local?:{finished:string;status:string}){
       // Keep the last successful snapshot of offline or unselected hosts.

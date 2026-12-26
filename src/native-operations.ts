@@ -74,7 +74,7 @@ function historyNotice(receipt:Receipt){
   const cli=fileURLToPath(new URL('../lib/cli.js',import.meta.url));
   const lookup={cli,args:['history','--json'],help:['history','--help'],read:['history','--session','<id>','--json']};
   return JSON.stringify({directory,machine,status,complete,partial,
-    sourcesWithGaps:issues,lookup});
+    sourcesWithGaps:issues,web:receipt.web,lookup});
 }
 
 export function operations(bridge:{verify():void; activate:Activate;registerDsh:NonNullable<HostGrabOptions['registerDsh']>}) {

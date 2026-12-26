@@ -50,7 +50,7 @@ test('collection and export suggest separate web imports only in human receipts'
       expect(text).toContain('conversations.json');
       expect(text).toContain('MyActivity.json');
       expect(text).toContain('prompts only');
-      expect(text).toContain(' '+command+' recall import "<path to JSON>"');
+      expect(text).toContain(' '+command+' recall import "<path to ZIP>"');
     }
     expect(transferText(imported,command)).not.toContain('Google Takeout');
   }

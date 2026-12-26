@@ -1,3 +1,5 @@
+import {historyStatus,historyStatusText} from '../src/history/status.ts';
+import {collectHistory,historyText} from '../src/history/collect.ts';
 import {crc32,deflateRawSync} from 'node:zlib';
 import {afterEach,beforeEach,expect,test} from 'bun:test';
 import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
@@ -152,4 +154,34 @@ test('packaged CLI reads an official ZIP with spaces without an unzip executable
   expect(result.status,result.stderr).toBe(0);
   expect(result.stdout).not.toContain('PRIVATE');
   expect(JSON.parse(result.stdout)).toMatchObject({imported:1,messages:2});
+});
+
+test('dated coverage changes only its own download hint and never refreshes the local scan',async()=>{
+  const local={name:'local',read:()=>[]};
+  expect(historyStatus(home).web).toEqual({});
+  const preview=join(folder,'chat.capchat');
+  writeFileSync(preview,JSON.stringify({format:'capsule.browser.v1',client:'chatgpt',conversation:'a'.repeat(64),
+    messages:[{role:'user',text:'PRIVATE'}]}));
+  await expect(importHistory(preview,false,home,'gemini')).rejects.toThrow('selected service');
+  await importHistory(preview,false,home);
+  expect(historyStatus(home)).toMatchObject({needsRecall:true,lastLocalScanAt:null,
+    web:{chatgpt:{sessions:1,messages:1,first:null,last:null,undated:1,partial:1}}});
+  expect(historyStatusText(historyStatus(home))).toContain('excluded from date filters');
+  expect(historyText(await collectHistory([],home,local))).toContain('Data Controls');
+  const chat=file('conversations.json',[thread('a','PRIVATE')]);
+  await expect(importHistory(chat,false,home,'gemini')).rejects.toThrow();
+  await importHistory(chat,false,home);
+  const first=historyText(await collectHistory([],home,local));
+  expect(first).not.toContain('Data Controls');
+  expect(first).toContain('Google Takeout');
+  const before=historyStatus(home);
+  const result=await importHistory(archive([['MyActivity.json',prompt]]),false,home);
+  expect(result.web).toMatchObject({gemini:{promptOnly:1,partial:1,undated:0}});
+  const status=historyStatus(home);
+  expect(status).toMatchObject({lastLocalScanAt:before.lastLocalScanAt,hasLocalHistory:false,
+    web:{chatgpt:{messages:3,undated:1,first:'2025-01-01T00:00:00.000Z'},gemini:{messages:1,undated:0}}});
+  expect(JSON.stringify(status)).not.toMatch(/PRIVATE|web activity|import:|extracted/);
+  const both=historyText(await collectHistory([],home,local));
+  expect(both).not.toContain('Optional');
+  expect(both).toContain('prompt-only');
 });

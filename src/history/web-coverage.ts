@@ -1,0 +1,59 @@
+import type {DatabaseSync} from '../sqlite.ts';
+import type {WebClient} from './web.ts';
+
+export const webNames={chatgpt:'ChatGPT',gemini:'Gemini'};
+export const webClients=Object.keys(webNames) as WebClient[];
+export type WebCoverage=Partial<Record<WebClient,{
+  sessions:number;messages:number;undated:number;partial:number;promptOnly:number;singleTurn:number;
+  first:string|null;last:string|null;
+}>>;
+
+// Count only visible messages. A scan date or a browser download date is
+// never evidence that a chat took place in a particular year.
+export function webCoverage(db:DatabaseSync){
+  const web:WebCoverage={};
+  const rows=db.prepare(`
+    SELECT harness,count(*) sessions,sum(total) messages,sum(undated) undated,
+      sum(gaps<>'[]') partial,sum(instr(gaps,'"prompt-only"')>0) prompts,
+      sum(instr(gaps,'"single-turn"')>0) turns,min(first) first,max(last) last
+    FROM (
+      SELECT s.harness,s.gaps,count(*) total,count(*)-count(m.at) undated,min(m.at) first,max(m.at) last
+      FROM sessions s JOIN messages m ON m.sid=s.id
+      WHERE s.harness IN ('chatgpt','gemini') AND s.agent=0 AND m.side=0
+      GROUP BY s.id
+    ) GROUP BY harness`).all();
+  for(const row of rows){
+    const iso=(ms:unknown)=>typeof ms==='number' && ms>0 && ms<=8640000000000000?new Date(ms).toISOString():null;
+    web[row.harness as WebClient]={sessions:Number(row.sessions),messages:Number(row.messages),
+      undated:Number(row.undated),partial:Number(row.partial),promptOnly:Number(row.prompts),singleTurn:Number(row.turns),
+      first:iso(row.first),last:iso(row.last)};
+  }
+  return web;
+}
+
+export function webLabel(client:WebClient,web:WebCoverage){
+  const data=web[client];
+  if(!data)return webNames[client];
+  const first=data.first?.slice(0,10),last=data.last?.slice(0,10);
+  return [webNames[client],data.messages+' messages indexed',
+    first===last?first:first+' to '+last,
+    data.undated?data.undated+' undated (excluded from date filters)':'',
+    data.promptOnly?data.promptOnly+' prompt-only':'',data.singleTurn?data.singleTurn+' single-turn':'',
+    data.partial>data.promptOnly+data.singleTurn?'partial':''].filter(Boolean).join(' · ');
+}
+
+export function webLines(web:WebCoverage){
+  return webClients.filter(client=>web[client]).map(client=>webLabel(client,web));
+}
+
+export function webImportHint(command:string,web:WebCoverage){
+  const tips=[
+    !web.chatgpt?.first && '  ChatGPT → Settings → Data Controls → Export Data (conversations.json)',
+    !web.gemini?.first && '  Google Takeout → My Activity → Gemini Apps (MyActivity.html or MyActivity.json for prompts only)',
+  ].filter(Boolean);
+  return tips.length?[
+    'Optional · Add dated web chats on the device where you want to search.',
+    ...tips,
+    'Import the original ZIP directly with '+command+' recall import "<path to ZIP>".',
+  ].join('\n'):'';
+}

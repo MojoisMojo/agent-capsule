@@ -4,6 +4,7 @@ import {capsuleHome} from '../cli-paths.ts';
 import {readObservation} from '../observation-file.ts';
 import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
 import {checkedIndex,indexName} from './index.ts';
+import {webCoverage,webLines,type WebCoverage} from './web-coverage.ts';
 
 // Use the calendar of the machine running Capsule, including across DST.
 function localDay(date:Date){
@@ -30,7 +31,8 @@ type Status='missing'|'empty'|'unknown'|'failed'|'partial'|'stale'|'current';
 export function historyStatus(home=capsuleHome(),now=new Date()){
   const today=localDay(now);
   let hasHistory=false,hasLocalHistory=false,lastLocalScanAt:string|null=null;
-  const result=(status:Status)=>({status,today,lastLocalScanAt,hasHistory,hasLocalHistory,needsRecall:status!=='current'});
+  let web:WebCoverage={};
+  const result=(status:Status)=>({status,today,lastLocalScanAt,hasHistory,hasLocalHistory,needsRecall:status!=='current',web});
   const path=join(home,'history');
   const dir=lstatSync(path,{throwIfNoEntry:false});
   if(!dir)return result('missing');
@@ -50,6 +52,7 @@ export function historyStatus(home=capsuleHome(),now=new Date()){
     const visible='SELECT 1 FROM sessions s WHERE s.agent=0 AND EXISTS (SELECT 1 FROM messages m WHERE m.sid=s.id AND m.side=0)';
     hasLocalHistory=!!db.prepare(visible+" AND s.source='local' LIMIT 1").get();
     hasHistory=hasLocalHistory || !!db.prepare(visible+' LIMIT 1').get();
+    web=webCoverage(db);
     const scan=localReceipt(db,root,state.run);
     if(typeof scan?.finished==='string' && Number.isFinite(Date.parse(scan.finished)))
       lastLocalScanAt=new Date(scan.finished).toISOString();
@@ -68,6 +71,7 @@ export function historyStatusText(info:ReturnType<typeof historyStatus>,command=
     current:'Local chats were collected today.',
   };
   return [labels[info.status],...(info.lastLocalScanAt?['Last local scan · '+info.lastLocalScanAt]:[]),
+    ...webLines(info.web),
     ...(info.hasHistory?['Search existing history with '+command+' history.']:[]),
     ...(info.needsRecall?['Refresh this computer with '+command+' recall --local or see SSH choices with '+command+' recall --list-hosts.']:[]),
   ].join('\n');
