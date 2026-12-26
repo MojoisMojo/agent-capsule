@@ -139,6 +139,63 @@ export async function captureChat(expected, expand = false, popupId) {
     return matches[0];
   }
 
+  // ChatGPT virtualizes a turn's prompt and answer independently. A new
+  // viewport can fill in prompts *inside* the overlap, not just before it.
+  // Require contiguous, ordered keys and preserve all bubbles per role.
+  function groupTurns(rows) {
+    const groups = [];
+    const seen = new Set();
+    for (const row of rows) {
+      if (!row.key) return;
+      if (groups.at(-1)?.key !== row.key) {
+        if (seen.has(row.key)) return;
+        seen.add(row.key);
+        groups.push({key:row.key, user:[], assistant:[]});
+      }
+      groups.at(-1)[row.role].push(row);
+    }
+    return groups;
+  }
+
+  function mergeTurns(rows, filling = false) {
+    const incoming = groupTurns(rows);
+    if (!incoming?.length) return;
+    const offset = filling ? 0 : incoming.findIndex(group => group.key === messages[0].key);
+    const startAt = filling ? messages.findIndex(row => row.key === incoming[0].key) : 0;
+    if (offset < 0 || startAt < 0) return;
+    const merged = [];
+    let cursor = startAt, extraBytes = 0;
+    for (const [i, group] of incoming.entries()) {
+      const previous = {user:[], assistant:[]};
+      if (i < offset) {
+        if (messages.some(row => row.key === group.key)) return;
+      } else {
+        if (messages[cursor]?.key !== group.key) return;
+        while (messages[cursor]?.key === group.key) {
+          const row = messages[cursor++];
+          previous[row.role].push(row);
+        }
+      }
+      // Formatting can change after a reply mounts. Keep the first read
+      // for an existing role and fill only the roles that were absent.
+      for (const role of ["user", "assistant"]) {
+        if (previous[role].length) {
+          if (group[role].length && group[role].length !== previous[role].length) return;
+          merged.push(...previous[role]);
+        } else {
+          for (const row of group[role]) extraBytes += encoder.encode(row.text).length;
+          merged.push(...group[role]);
+        }
+      }
+    }
+    const added = merged.length - (cursor - startAt);
+    if (added) {
+      bytes += extraBytes;
+      messages = messages.slice(0, startAt).concat(merged, messages.slice(cursor));
+    }
+    return added;
+  }
+
   async function earlier() {
     const area = scrollArea();
     if (!area || area.scrollHeight <= area.clientHeight) return "no-scroll";
@@ -150,18 +207,46 @@ export async function captureChat(expected, expand = false, popupId) {
     const anchor = messages.at(-1).turn;
     const y = anchor.getBoundingClientRect().top;
     const deadline = Date.now() + 90000;
-    let lastChange = Date.now(), lastHeight = height, gap = false, nudge = true;
-    try {
-      for (let step = 0; step < 180 && Date.now() < deadline; step++) {
-        // Stop moving the page when the initiating popup has closed.
-        if (popupId) {
-          const active = await chrome.runtime.sendMessage({
-            type: "capsule-progress", popupId, count: messages.length,
-          }).catch(() => false);
-          if (!active) return "changed";
-        }
+    const keyed = chat && !!groupTurns(messages);
+    const tooLarge = () => bytes > 8 * 1024 * 1024 || messages.length > 10000;
+    async function continuing() {
+      if (popupId && !await chrome.runtime.sendMessage({
+        type: "capsule-progress", popupId, count: messages.length,
+      }).catch(() => false)) return false;
+      return current() === start && area.isConnected;
+    }
+
+    // On fast prepends some bubbles never mount on the way up. After
+    // pagination settles, revisit incomplete turns in the loaded timeline.
+    // Never attach a new or reordered turn on this pass.
+    async function fillMissing() {
+      if (!groupTurns(messages).some(group => !group.user.length || !group.assistant.length)) return "settled";
+      const bottom = () => reversed ? 0 : area.scrollHeight - area.clientHeight;
+      for (let step = 0; step < 400 && Date.now() < deadline; step++) {
+        if (area.scrollTop >= bottom() - 1) return "settled";
+        if (!await continuing()) return "changed";
+        move(area.scrollTop + area.clientHeight * 0.75);
+        await new Promise(resolve => setTimeout(resolve, 160));
         if (current() !== start || !area.isConnected) return "changed";
-        if (area.scrollTop > top() + 1 || nudge) {
+        const page = snapshot();
+        if (!page.messages) return "size";
+        if (mergeTurns(page.messages, true) === undefined) return "gap";
+        if (tooLarge()) return "size";
+      }
+      return "limit";
+    }
+
+    let lastChange = Date.now(), lastHeight = height, gap = false, nudge = true;
+    let retries = 0;
+    try {
+      for (let step = 0; step < (keyed ? 400 : 180) && Date.now() < deadline; step++) {
+        if (!await continuing()) return "changed";
+        if (keyed && gap) {
+          // A prepend can move the viewport by several screens. Walk
+          // back toward the last known turn before trying to advance.
+          if (++retries > 10) return "gap";
+          move(area.scrollTop + area.clientHeight * 0.65);
+        } else if (area.scrollTop > top() + 1 || nudge) {
           // Crossing the threshold triggers the same lazy loading as
           // scrolling by hand. Some sites start at the top already.
           if (nudge && area.scrollTop <= top() + 1) {
@@ -174,27 +259,28 @@ export async function captureChat(expected, expand = false, popupId) {
           }
           // Virtualized threads can unmount every overlapping turn on
           // a jump to zero. Keep some of the previous viewport in view.
-          move(messages[0].key ? Math.max(top(), area.scrollTop - area.clientHeight * 0.75) : top());
+          move(keyed ? Math.max(top(), area.scrollTop - area.clientHeight * 0.65) : top());
         }
-        await new Promise(resolve => setTimeout(resolve, 450));
+        await new Promise(resolve => setTimeout(resolve, keyed ? 220 : 450));
         if (current() !== start || !area.isConnected) return "changed";
         const page = snapshot();
         if (!page.messages) return "size";
-        const added = overlap(page.messages);
+        const added = keyed ? mergeTurns(page.messages) : overlap(page.messages);
         gap = added === undefined;
+        if (!gap) retries = 0;
         nudge = added > 0;
-        if (added > 0) {
+        if (!keyed && added > 0) {
           for (const row of page.messages.slice(0, added)) bytes += encoder.encode(row.text).length;
-          if (bytes > 8 * 1024 * 1024 || added + messages.length > 10000) return "size";
           messages = page.messages.slice(0, added).concat(messages);
         }
+        if (tooLarge()) return "size";
         if (added > 0 || lastHeight !== area.scrollHeight || area.scrollTop > top() + 1) {
           lastChange = Date.now();
           lastHeight = area.scrollHeight;
         }
         if (Date.now() - lastChange >= 3600) {
           if (gap) return "gap";
-          if (!area.querySelector('[aria-busy="true"],[role="progressbar"],mat-progress-spinner')) return "settled";
+          if (!area.querySelector('[aria-busy="true"],[role="progressbar"],mat-progress-spinner')) return keyed ? await fillMissing() : "settled";
         }
       }
       return gap ? "gap" : "limit";

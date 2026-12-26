@@ -130,6 +130,50 @@ try{
   });
   await intercept(chat.sessionId);
   await send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true,filter:[{type:'page'}]});
+  // A virtual timeline can render a reply before mounting its prompt.
+  // Repaint the whole viewport, including a repeated prompt and two
+  // distinct bubbles in one turn. A disconnected page must stay a gap.
+  const reader=await createPage('chrome-extension://'+id+'/popup.html');
+  await send('Target.activateTarget',{targetId:chat.targetId});
+  for(const gap of [false,true]){
+    const url='https://chatgpt.com/c/'+(gap?'disjoint':'virtual');
+    mock[url]=`<style>main{height:120px;overflow:auto}section{height:120px}</style>
+      <main></main><script>
+        const area=document.querySelector("main");
+        function render(key,question,reply){
+          return '<section data-turn-key="'+key+'">'+question.map(q=>'<div data-user-message-bubble>'+q+'</div>').join('')+
+            '<div data-markdown-text-style="assistant-message">'+reply+'</div></section>';
+        }
+        area.innerHTML=render(2,['repeat'],'second')+render(3,[],'third')+render(4,['last'],'');
+        area.scrollTop=area.scrollHeight;
+        area.onscroll=()=>{
+          if(area.scrollTop>130)return;
+          area.onscroll=null;
+          area.innerHTML=render(1,['repeat'],'first')+${gap?"render(0,['unrelated'],'new')":"render(2,['repeat'],'second')+render(3,['part one','part two'],'third')"};
+          area.scrollTop=0;
+          if(!${gap})area.onscroll=()=>{
+            if(area.scrollTop<170)return;
+            area.onscroll=null;
+            area.innerHTML=render(2,['repeat'],'second')+render(3,[],'third')+render(4,['last'],'fourth');
+          };
+        };
+      </script>`;
+    await chat.call('Page.navigate',{url});
+    await waitFor(chat,'document.querySelector("main")?.scrollTop===240');
+    const result=await reader.evaluate(`(async()=>{
+      const {captureChat}=await import("./capture.js");
+      const [tab]=await chrome.tabs.query({url:"${url}"});
+      const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:captureChat,args:[tab.url,true]});
+      return frame.result;
+    })()`);
+    assert.equal(result.coverage.reason,gap?'gap':'settled');
+    const tail=['repeat','second','third','last'];
+    assert.deepEqual(result.messages.map(row=>row.text),gap?tail:
+      ['repeat','first','repeat','second','part one','part two','third','last','fourth']);
+    assert.ok(result.messages.every(row=>!('key' in row)));
+  }
+  await send('Target.closeTarget',{targetId:reader.targetId});
+  console.log('ChatGPT virtual turns, late prompts, repeated text and gap detection passed');
   for(const client of ['chatgpt','gemini']){
     const base=client==='chatgpt'?'https://chatgpt.com/g/g-demo/c/':'https://gemini.google.com/u/2/app/';
     const body=client==='gemini'?
