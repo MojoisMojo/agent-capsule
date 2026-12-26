@@ -1,3 +1,4 @@
+import {crc32,deflateRawSync} from 'node:zlib';
 import {afterEach,beforeEach,expect,test} from 'bun:test';
 import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -77,4 +78,78 @@ test('packaged CLI indexes web JSON without authentication and without a client 
   expect(load.status,load.stderr).toBe(0);
   expect(load.stdout).not.toContain('visible');
   expect(JSON.parse(run('history','--harness','chatgpt').stdout).items[0].text).toBe('visible');
+});
+
+// Synthetic ZIP with independently corruptible members, no external archiver.
+function archive(entries:[string,string,('crc'|'link'|'encrypted'|'large')?][]){
+  const local:Buffer[]=[],central:Buffer[]=[];
+  let offset=0;
+  for(const [path,text,issue] of entries){
+    const name=Buffer.from(path),data=Buffer.from(text),compressed=deflateRawSync(data);
+    const header=Buffer.alloc(30),index=Buffer.alloc(46);
+    header.writeUInt32LE(0x04034b50);
+    header.writeUInt16LE(20,4);
+    header.writeUInt16LE(issue==='encrypted'?0x801:0x800,6);
+    header.writeUInt16LE(8,8);
+    header.writeUInt32LE(issue==='crc'?0:crc32(data),14);
+    header.writeUInt32LE(compressed.length,18);
+    header.writeUInt32LE(issue==='large'?0x30000000:data.length,22);
+    header.writeUInt16LE(name.length,26);
+    index.writeUInt32LE(0x02014b50);
+    header.copy(index,6,4);
+    if(issue==='link')index.writeUInt16LE(0xa000,40);
+    index.writeUInt32LE(offset,42);
+    local.push(header,name,compressed);
+    central.push(index,name);
+    offset+=header.length+name.length+compressed.length;
+  }
+  const end=Buffer.alloc(22),directory=Buffer.concat(central);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(entries.length,8);
+  end.writeUInt16LE(entries.length,10);
+  end.writeUInt32LE(directory.length,12);
+  end.writeUInt32LE(offset,16);
+  const path=join(folder,'test export.ZIP');
+  writeFileSync(path,Buffer.concat([...local,directory,end]));
+  return path;
+}
+const prompt=JSON.stringify([{header:'Gemini Apps',time:'2025-01-01T00:00:00Z',title:'Prompted web activity'}]);
+const html='<html><body><div class="outer-cell"><div class="header-cell">Gemini Apps</div>'+
+  '<div class="content-cell">Prompted example<br>Jan 2, 2025, 3:04:05 PM UTC<br>reply</div></div></body></html>';
+
+test('ZIP selects just the requested service and streams numbered exports and dated Takeout replies',async()=>{
+  const path=archive([
+    ['folder/conversations-001.json',JSON.stringify([thread('a','one'),...JSON.parse(prompt)])],
+    ['folder/conversations_2.json',JSON.stringify([thread('b','two')])],
+    ['folder/user.json','unrelated','crc'],
+    ['Takeout/My Activity/Search/MyActivity.html',html,'crc'],
+    ['Takeout/我的活动/Gemini 应用/MyActivity.json',prompt],
+    ['Takeout/我的活动/Gemini 应用/MyActivity.html',html],
+  ]);
+  expect(await importHistory(path,false,home,'chatgpt')).toMatchObject({imported:2,messages:4,skipped:1});
+  expect(searchHistory([],{harness:'gemini'},home).items).toHaveLength(0);
+  expect(await importHistory(path,false,home,'gemini')).toMatchObject({imported:1,messages:2,partial:1});
+  expect(searchHistory(['reply'],{harness:'gemini',since:'2025-01-01'},home).items).toHaveLength(1);
+  expect(await importHistory(path,false,home)).toMatchObject({duplicates:3,imported:0});
+  const json=archive([['Takeout/My Activity/Gemini Apps/MyActivity.json',prompt]]);
+  await expect(importHistory(json,false,home,'chatgpt')).rejects.toThrow('No matching');
+  expect(await importHistory(json,false,home)).toMatchObject({imported:1,partial:1,messages:1});
+});
+test('unsafe or damaged ZIP members roll back the whole batch without exposing private names',async()=>{
+  const data=JSON.stringify([thread('a','first')]);
+  for(const issue of ['crc','encrypted','link','large'] as const){
+    const path=archive([['conversations.json',data],['Gemini Apps/MyActivity.html',html,issue]]);
+    await expect(importHistory(path,false,home)).rejects.toThrow('ZIP');
+  }
+  await expect(importHistory(archive([['../PRIVATE/conversations.json',data]]),false,home)).rejects.toThrow('Invalid, encrypted');
+  expect(await importHistory(archive([['conversations.json',data]]),false,home)).toMatchObject({imported:1,duplicates:0});
+});
+test('packaged CLI reads an official ZIP with spaces without an unzip executable',()=>{
+  const path=archive([['conversations.json',JSON.stringify([thread('a','PRIVATE')])]]);
+  const result=spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),'recall','import',path,'--json'],
+    {cwd:root,env:{HOME:root,CAPSULE_HOME:home,PATH:root},encoding:'utf8'});
+  expect(result.status,result.stderr).toBe(0);
+  expect(result.stdout).not.toContain('PRIVATE');
+  expect(JSON.parse(result.stdout)).toMatchObject({imported:1,messages:2});
 });

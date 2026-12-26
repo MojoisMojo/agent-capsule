@@ -14,7 +14,7 @@ import {readHistory,type SourceResult} from './read.ts';
 import {receiveHistory} from './ssh.ts';
 import {readAgentsView} from './agentsview.ts';
 import {browserChats,previewLimit} from './browser.ts';
-import {readWebFiles} from './web.ts';
+import {readWebFiles,type WebClient} from './web.ts';
 import {numberedFlags} from './hosts.ts';
 
 const suffix='.hcapsule';
@@ -116,22 +116,30 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
   });
 }
 
-export function importBrowserChats(bytes:Buffer|undefined,keepBoth=false,home=capsuleHome()){
+export function importBrowserChats(bytes:Buffer|undefined,keepBoth=false,home=capsuleHome(),expected?:WebClient){
   return importSessions(home,keepBoth,async add=>{
-    for(const session of browserChats(bytes))add('import:browser',session);
+    for(const session of browserChats(bytes)){
+      if(expected && session.harness!==expected)throw new Error('Choose a preview for the selected service only.');
+      add('import:browser',session);
+    }
   });
 }
 
-export async function importHistory(file:string,keepBoth=false,home=capsuleHome()){
+export async function importHistory(file:string,keepBoth=false,home=capsuleHome(),expected?:WebClient){
   const state=lstatSync(file);
-  if(/\.html$/i.test(file) && state.isFile()){
+  if(/\.zip$/i.test(file) && state.isFile()){
+    const {readWebZip}=await import('./web-zip.ts');
+    return importSessions(home,keepBoth,add=>readWebZip(file,add,expected));
+  }
+  if(/\.html$/i.test(file) && state.isFile() && expected!=='chatgpt'){
     const {readTakeout}=await import('./takeout.ts');
     return importSessions(home,keepBoth,async add=>readTakeout(file,session=>add('import:gemini',session)));
   }
   if(/\.capchat$/i.test(file) && state.isFile())
-    return importBrowserChats(readObservation(file,previewLimit),keepBoth,home);
+    return importBrowserChats(readObservation(file,previewLimit),keepBoth,home,expected);
   if(state.isDirectory() || /\.json$/i.test(file))
-    return importSessions(home,keepBoth,async add=>readWebFiles(file,add));
+    return importSessions(home,keepBoth,add=>readWebFiles(file,add,expected));
+  if(expected)throw new Error('Choose the web export ZIP, extracted chat file or .capchat preview.');
   if(!state.isFile() || state.size>maxBytes)throw new Error('Expected a regular history archive up to 8 GiB.');
   return importSessions(home,keepBoth,async add=>{
     const fd=openSync(file,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
