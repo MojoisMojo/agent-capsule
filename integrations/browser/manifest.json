@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Capsule · Chat history",
   "description": "Collect ChatGPT and Gemini sidebar chats automatically or preview a selected conversation.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "permissions": ["activeTab", "scripting"],
   "optional_permissions": ["nativeMessaging"],
   "optional_host_permissions": ["https://chatgpt.com/*", "https://gemini.google.com/*"],

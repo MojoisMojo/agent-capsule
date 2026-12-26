@@ -403,6 +403,81 @@ async function start(launch) {
     field("sources").disabled = false;
   }
 }
+// Check one user-selected saved chat with the same working-window reader
+// as collection. Never discover the sidebar, save a file or contact Cap.
+async function checkPage(launch) {
+  const run = active = {id:crypto.randomUUID(), borrowed:launch.borrowed, failures:new Map(),
+    loading:t("Checking work window", "正在检查工作窗口"), messages:0, missed:0};
+  field("sources").hidden = field("setup").hidden = true;
+  document.querySelector("footer").hidden = true;
+  document.querySelector("h1").textContent = t("Check this chat", "检查本条会话");
+  document.querySelector("main > p").textContent = t("Keep the work window open. No chat will be saved.",
+    "请保持工作窗口打开。只检查本条，不保存聊天。");
+  field("run").hidden = false;
+  field("bar").removeAttribute("value");
+  field("bar").hidden = true;
+  document.querySelector(".numbers").hidden = true;
+  field("stop").textContent = t("Stop", "停止检查");
+  const lines = ["Capsule " + chrome.runtime.getManifest().version + " · " + (current?.name || "unknown")];
+  function record(label, layout, data) {
+    const rows = data?.messages || [];
+    const user = rows.filter(row => row.role === "user").length;
+    const reason = data?.coverage?.reason || data?.error || (rows.length ? "snapshot" : "access");
+    lines.push(label + " · " + (layoutSummary(layout) || "unavailable"),
+      "user=" + user + " · assistant=" + (rows.length - user) + " · dated=" +
+      rows.filter(row => row.postedAt).length + " · " + reason);
+    field("report").textContent = lines.join("\n");
+    field("report").hidden = false;
+  }
+  try {
+    const route = current?.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ : /^\/(?:u\/\d+\/)?app\/[\w-]+\/?$/;
+    if (!current || current.id !== launch.client || !route.test(new URL(existing.url).pathname) ||
+        new URL(existing.url).searchParams.has("authuser")) {
+      state(t("Open a saved chat first.", "请先打开一条已经保存的会话。"));
+      return;
+    }
+    state(t("Checking current tab…", "检查当前页面…"));
+    const url = current.home.replace(/\/$/, "");
+    const markers = id => inject(id, inspectLayout).catch(() => null);
+    const layout = await markers(source);
+    const here = await inject(source, captureChat, [url]).catch(() => null);
+    record("Tab", layout, here);
+    if (run.stop || here?.error === "page") {
+      state(t("Check cancelled or tab changed.", "已取消或原页面发生跳转。"));
+      return;
+    }
+    state(run.loading);
+    const copy = await readOne(run, {url}).catch(() => null);
+    if (run.stop) {
+      state(t("Check stopped.", "已停止检查。"));
+      return;
+    }
+    record("Window", await markers(run.tab), copy);
+    if (!copy?.messages) {
+      skipped(run, current, copy?.error);
+      state(t("Work window could not read this chat.", "工作窗口未读到本条会话。"));
+    } else if (!here?.messages || copy.messages.length < here.messages.length || ["gap","limit"].includes(copy.coverage.reason)) {
+      state(t("Check the counts. Some turns may be missing.", "两次读取存在差异或前文不完整，请核对数量。"));
+    } else {
+      state(t("Both views read this chat. Check the counts.", "两个窗口都读到了本条会话，请核对数量。"));
+    }
+  } finally {
+    await closeTab(run);
+    if (run.borrowed.length) await chrome.permissions.remove({origins:run.borrowed}).catch(() => {});
+    field("stop").hidden = true;
+    field("copy").hidden = field("report").hidden;
+    field("copy").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(field("report").textContent);
+        field("copy").textContent = t("Copied", "已复制");
+      } catch {
+        field("copy").textContent = t("Select and copy the counts above", "请选择上方计数手动复制");
+      }
+    };
+    active = undefined;
+  }
+}
+
 field("confirm").onclick = () => start();
 field("sources").disabled = false;
 // The toolbar grants only the chosen sites and launches this tab once.
@@ -412,12 +487,15 @@ if (nonce) {
   if (launch?.nonce === nonce) {
     localStorage.removeItem("capsule.launch");
     if (launch.source === source && Date.now() - launch.at < 15000) {
-      for (const service of services) field(service.id).checked = launch.sites.includes(service.id);
-      field("remember").checked = launch.remember;
-      field("destination").value = launch.mode;
-      updateRange();
-      field("range").value = launch.range;
-      await start(launch);
+      if (launch.mode === "check") await checkPage(launch);
+      else {
+        for (const service of services) field(service.id).checked = launch.sites.includes(service.id);
+        field("remember").checked = launch.remember;
+        field("destination").value = launch.mode;
+        updateRange();
+        field("range").value = launch.range;
+        await start(launch);
+      }
     }
   }
 }

@@ -29,3 +29,5 @@ a { display:block; color:inherit; font-weight:600; margin-top:10px; }
 #saved { margin-top:16px; }
 #filtered:empty, #checkpoint:empty { display:none; }
 #sources:disabled { display:none; }
+#report { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.6 monospace; user-select:all; }
+.numbers[hidden] { display:none; }

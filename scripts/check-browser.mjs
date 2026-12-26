@@ -319,14 +319,31 @@ try{
   assert.equal(await shortcut.evaluate('document.getElementById("destination").value'),'download');
   assert.equal(await shortcut.evaluate('document.getElementById("range").value'),'all');
   assert.equal(await shortcut.evaluate('document.getElementById("manual").hidden'),true);
+  const checkpointBefore=await auto.evaluate('JSON.stringify(localStorage)');
+  mock['https://chatgpt.com/g/g-demo/c/first']=mock[base+'first'];
   await shortcut.evaluate('document.getElementById("check").click()');
-  await waitFor(shortcut,'document.getElementById("notice").textContent.includes("classic=1")');
-  assert.doesNotMatch(await shortcut.evaluate('document.body.innerText'),/automatic first|g-demo/);
+  let checkTarget;
+  for(let n=0;n<60&&!checkTarget;n++){
+    await pause(100);
+    checkTarget=(await send('Target.getTargets')).targetInfos.find(t=>t.url.includes('/auto.html')&&t.targetId!==auto.targetId);
+  }
+  assert.ok(checkTarget);
+  const check=await attachPage(checkTarget.targetId);
+  await waitFor(check,'document.getElementById("copy")?.hidden===false',400);
+  const report=await check.evaluate('document.getElementById("report").textContent');
+  assert.match(report,/Tab · classic=1/);
+  assert.match(report,/Window · classic=1/);
+  assert.equal(report.split('user=1 · assistant=0').length,3);
+  assert.doesNotMatch(report,/automatic first|g-demo|https:|chatgpt.com/);
+  assert.equal(await check.evaluate('document.getElementById("files").children.length'),0);
+  assert.equal(await check.evaluate('JSON.stringify(localStorage)'),checkpointBefore);
+  await send('Target.closeTarget',{targetId:check.targetId});
+  console.log('Single-page diagnostic compares the original tab and worker without storing text');
   await shortcut.evaluate('document.getElementById("confirm").click()');
   let target;
   for(let n=0;n<60&&!target;n++){
     await pause(100);
-    target=(await send('Target.getTargets')).targetInfos.find(t=>t.url.includes('/auto.html') && t.targetId!==auto.targetId);
+    target=(await send('Target.getTargets')).targetInfos.find(t=>t.url.includes('/auto.html') && t.targetId!==auto.targetId && t.targetId!==check.targetId);
   }
   assert.ok(target);
   const again=await attachPage(target.targetId);

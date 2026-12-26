@@ -1,4 +1,4 @@
-import {captureChat, inspectLayout, layoutSummary} from "./capture.js";
+import {captureChat} from "./capture.js";
 import {controls, field, t, chosen, accessFor} from "./controls.js";
 
 const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
@@ -10,26 +10,25 @@ function notice(text) {
   field("notice").textContent = text;
 }
 if (current) {
-  field("tools").hidden = false;
+  field("tools").hidden = field("checkPanel").hidden = false;
   field("choose").onclick = () => chrome.tabs.create({url:chrome.runtime.getURL("batch.html#" + tab.id)});
   field("single").onclick = () => {
     field("manual").hidden = false;
     field("single").disabled = true;
     preview().catch(() => notice(errors.page));
   };
-  field("check").onclick = async () => {
-    const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id}, func:inspectLayout}).catch(() => []);
-    notice(frame?.result ? current.name + " · " + layoutSummary(frame.result) : t("Cannot inspect this page.", "无法检查本页。"));
-  };
+  field("check").onclick = () => launch("check");
 }
 
-field("confirm").onclick = async () => {
-  const mode = field("destination").value;
-  const access = accessFor(mode === "import");
+field("confirm").onclick = () => launch(field("destination").value);
+async function launch(mode) {
+  const checking = mode === "check";
+  const access = checking ? {origins:[current.site + "/*"]} : accessFor(mode === "import");
   const source = current ? tab.id : 0;
   const borrowed = access.origins.filter(origin => !granted.origins.includes(origin));
   const nonce = crypto.randomUUID();
   field("sources").disabled = true;
+  field("check").disabled = true;
   let allowed = false;
   try {
     allowed = await chrome.permissions.request(access);
@@ -37,16 +36,17 @@ field("confirm").onclick = async () => {
       notice(t("Access declined. Nothing collected.", "未授权，没有收集任何内容。"));
       return;
     }
-    localStorage.setItem("capsule.launch", JSON.stringify({nonce, source, at:Date.now(), mode, borrowed,
-      sites:chosen().map(s => s.id), range:field("range").value, remember:field("remember").checked}));
+    const settings = checking ? {client:current.id} :
+      {sites:chosen().map(s => s.id), range:field("range").value, remember:field("remember").checked};
+    localStorage.setItem("capsule.launch", JSON.stringify({nonce, source, at:Date.now(), mode, borrowed, ...settings}));
     await chrome.tabs.create({url:chrome.runtime.getURL("auto.html#" + source + "." + nonce)});
   } catch {
     if (allowed && borrowed.length) await chrome.permissions.remove({origins:borrowed}).catch(() => {});
     notice(t("Unable to start. Check Chrome permissions.", "启动失败，请检查 Chrome 权限。"));
   } finally {
-    field("sources").disabled = false;
+    field("sources").disabled = field("check").disabled = false;
   }
-};
+}
 
 const errors = {
   page: t("Open a saved conversation on chatgpt.com or gemini.google.com and try again.", "请在 ChatGPT 或 Gemini 已保存的会话中重新打开扩展。"),
