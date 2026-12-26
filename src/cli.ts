@@ -32,6 +32,7 @@ import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
 import {receiveBrowser} from './history/receive-browser.ts';
+import {connectBrowser} from './history/browser-setup.ts';
 import {packageRoot} from './integration-files.ts';
 import {windowsHelp} from './history/windows.ts';
 import {configuredHosts,listedHosts,hostListText,recallScope,recallUsage,numberedUsage} from './history/hosts.ts';
@@ -259,12 +260,18 @@ try {
   }
   if(command==='setup'){
     if(values.browser){
-      if(argument!==undefined)throw new CliUsageError('Usage: cap setup --browser [--json]');
+      if(positionals.length>2)throw new CliUsageError('Usage: cap setup --browser [extension-id|disconnect] [--json]');
+      if(argument!==undefined){
+        const result=connectBrowser(argument);
+        await printOutput(values.json?JSON.stringify(result):result.connected?
+          'Chrome connected. Use automatic import in the Capsule extension.':'Chrome disconnected. Your history is unchanged.');
+        process.exit(0);
+      }
       const directory=join(packageRoot,'integrations','browser');
       if(!existsSync(join(directory,'manifest.json')))throw new Error('Browser extension missing from this installation.');
       const steps=['Open chrome://extensions in Chrome and enable Developer mode.',
         'Choose Load unpacked and select the folder above.',
-        'Open a saved ChatGPT or Gemini conversation and click Capsule to preview.'];
+        'Open Capsule and choose automatic collection. For direct import, run cap setup --browser <extension-id> once with the ID shown there.'];
       await printOutput(values.json?JSON.stringify({directory,steps}):[displayText(directory),...steps].join('\n'));
       process.exit(0);
     }

@@ -137,3 +137,40 @@ test('one-time receipt rejects websites, wrong codes and replays and only return
 test('the web receiver expires even when no extension connects',async()=>{
   await expect(receiveBrowser(()=>{},false,home,40)).rejects.toThrow('expired');
 });
+
+test.skipIf(process.platform!=='linux')('local Chrome connection only accepts its registered origin and disconnect leaves history intact',()=>{
+  const node=process.env.CAPSULE_NODE24??Bun.which('node')!;
+  const id='e'.repeat(32),origin='chrome-extension://'+id+'/';
+  const env={HOME:root,CAPSULE_HOME:join(home,"Cap's 临时库"),XDG_CONFIG_HOME:root,PATH:root};
+  const setup=(arg:string)=>spawnSync(node,[join(import.meta.dir,'../lib/cli.js'),'setup','--browser',arg,'--json'],
+    {env,cwd:root,encoding:'utf8'});
+  expect(setup('abc').status).not.toBe(0);
+  const result=setup(id);
+  expect(result.status,result.stderr).toBe(0);
+  const file=join(root,'google-chrome','NativeMessagingHosts','com.agentcapsule.history.json');
+  const manifest=JSON.parse(readFileSync(file,'utf8'));
+  expect(manifest.allowed_origins).toEqual([origin]);
+  function send(data:unknown,source=origin,extra=0){
+    const input=Buffer.from(JSON.stringify(data));
+    const size=new Uint32Array([input.length+extra]);
+    const reply=spawnSync(manifest.path,[source],{env,cwd:root,input:Buffer.concat([Buffer.from(size.buffer),input]),timeout:3000});
+    expect(reply.status,reply.stderr.toString()).toBe(0);
+    const bytes=reply.stdout;
+    expect(new Uint32Array(Uint8Array.from(bytes.subarray(0,4)).buffer)[0]).toBe(bytes.length-4);
+    expect(bytes.toString()).not.toContain('Plan A');
+    return JSON.parse(bytes.subarray(4).toString());
+  }
+  expect(send({format:'capsule.browser.ping.v1'})).toEqual({ready:true});
+  expect(send(sample(),'chrome-extension://'+'a'.repeat(32)+'/')).toEqual({error:'Import failed'});
+  expect(send(sample(),origin,2)).toEqual({error:'Import failed'});
+  expect(send(sample(),origin,64*1024**2)).toEqual({error:'Import failed'});
+  expect(send(sample())).toEqual({imported:1,messages:3,duplicates:0,conflicts:0,keptBoth:0});
+  expect(send(sample())).toMatchObject({duplicates:1,imported:0});
+  const longer=sample();
+  longer.messages.unshift({role:'user',text:'earlier'});
+  expect(send(longer)).toMatchObject({keptBoth:1,messages:4});
+  expect(setup('disconnect').status).toBe(0);
+  expect(()=>readFileSync(file)).toThrow();
+  expect(()=>readFileSync(manifest.path)).toThrow();
+  expect(searchHistory(['earlier'],{},env.CAPSULE_HOME).items).toHaveLength(1);
+});

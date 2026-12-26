@@ -155,7 +155,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     usage: ['cap setup [options]'],
     options: [
       ['--skills', 'Codex, Claude Code and detected Antigravity skills'],
-      ['--browser', 'Show the bundled Chrome extension folder and manual loading steps'],
+      ['--browser [extension-id|disconnect]', 'Show the Chrome extension folder, connect its ID for local import, or disconnect'],
       ['--dsh-profile <profile>', 'Configure DeepSeek Harness for desktop or web'],
       ['--pi', 'Install or upgrade the Pi extension'],
       ['--pi-roam', 'Install the Pi Roam command palette and text receiver plugin'],

@@ -27,7 +27,7 @@ export const windowsHelp=[
   '  cap recall [--local | --host NAME ... | --all-hosts]',
   '  cap recall export [--index] [-o chats.hcapsule]',
   '  cap recall import FILE [--harness chatgpt|gemini] [--on-conflict keep-both]',
-  '  cap setup --browser                 Show the Chrome extension folder',
+  '  cap setup --browser [extension-id|disconnect]  Show or connect the Chrome extension',
   '  cap recall --web                    Receive selected chats from Chrome on this computer',
   '  cap recall agentsview <chatgpt|gemini> <sessions.db>',
   '  cap history [text] [--json]         Browse local history',
