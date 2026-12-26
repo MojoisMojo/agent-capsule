@@ -10,6 +10,31 @@ field("automatic").onclick = async () => {
   const source = /^https:\/\/(chatgpt\.com|gemini\.google\.com)\//.test(tab?.url) ? tab.id : "";
   await chrome.tabs.create({url: chrome.runtime.getURL("auto.html#" + source)});
 };
+// The shortcut always states its scope and destination. A fresh click
+// hands off to one control tab. Restoring or reloading it cannot start a job.
+async function shortcut() {
+  const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
+  if (!tab?.url) return;
+  const site = new URL(tab.url).origin;
+  const client = site === "https://chatgpt.com" ? "ChatGPT" : site === "https://gemini.google.com" ? "Gemini" : null;
+  if (!client) return;
+  const mode = localStorage.getItem("capsule.quick." + site);
+  if (mode !== "import" && mode !== "download") return;
+  const direct = mode === "import";
+  if (!await chrome.permissions.contains({origins:[site + "/*"],permissions:direct ? ["nativeMessaging"] : []})) return;
+  const quick = field("quick");
+  quick.hidden = false;
+  quick.textContent = direct ? t("Import " + client + " sidebar to Cap", "一键导入 " + client + " 侧栏到 Cap") :
+    t("Download " + client + " sidebar chats", "一键打包 " + client + " 侧栏会话");
+  field("automatic").textContent = t("Choose sources and destination", "选择来源和保存方式");
+  quick.onclick = async () => {
+    quick.disabled = true;
+    const nonce = crypto.randomUUID();
+    localStorage.setItem("capsule.launch", JSON.stringify({nonce, site, mode, source:tab.id, at:Date.now()}));
+    await chrome.tabs.create({url:chrome.runtime.getURL("auto.html#" + tab.id + "." + nonce)});
+  };
+}
+shortcut().catch(() => {});
 const errors = {
   page: t("Open a saved conversation on chatgpt.com or gemini.google.com and try again.", "请在 ChatGPT 或 Gemini 已保存的会话中重新打开扩展。"),
   empty: t("Wait for the chat to finish loading and try again.", "尚未读到消息，请等页面加载完后再试。"),

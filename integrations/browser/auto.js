@@ -9,7 +9,8 @@ const services = [
   {id:"chatgpt", name:"ChatGPT", site:"https://chatgpt.com", home:"https://chatgpt.com/"},
   {id:"gemini", name:"Gemini", site:"https://gemini.google.com", home:"https://gemini.google.com/app"},
 ];
-const source = Number(location.hash.slice(1));
+const [sourceId, nonce] = location.hash.slice(1).split(".");
+const source = Number(sourceId);
 history.replaceState(null, "", location.pathname);
 const existing = source ? await chrome.tabs.get(source).catch(() => null) : null;
 const current = services.find(s => existing?.url?.startsWith(s.site + "/"));
@@ -231,7 +232,7 @@ async function collect(run, service) {
   label.textContent = (run.read - start) + " / " + items.length + t(" read", " 已读取");
 }
 
-async function start(direct) {
+async function start(direct, shortcut = false) {
   const chosen = services.filter(s => field(s.id).checked);
   if (!chosen.length || active) return;
   const origins = chosen.map(s => s.site + "/*");
@@ -249,7 +250,8 @@ async function start(direct) {
   try {
     state(t("Checking permission…", "正在确认权限…"));
     const access = {origins, permissions:direct ? ["nativeMessaging"] : []};
-    if (!await chrome.permissions.request(access)) {
+    const allowed = shortcut ? await chrome.permissions.contains(access) : await chrome.permissions.request(access);
+    if (!allowed) {
       state(t("Access declined. Nothing collected.", "未授权，没有收集任何内容。"));
       return;
     }
@@ -261,6 +263,23 @@ async function start(direct) {
         field("setup").open = true;
         state(t("Connect Cap first or choose file mode.", "请先连接本机 Cap，或选择自动打包带走。"));
         return;
+      }
+    }
+    // Only remember the user's explicit preference, never a chat URL,
+    // title, account identifier or message body.
+    if (field("remember").checked) {
+      for (const service of chosen) {
+        localStorage.setItem("capsule.quick." + service.site, direct ? "import" : "download");
+        if (run.borrowed.includes(service.site + "/*")) localStorage.setItem("capsule.borrowed." + service.site, "1");
+      }
+      run.borrowed = [];
+    } else {
+      for (const service of chosen) {
+        localStorage.removeItem("capsule.quick." + service.site);
+        if (localStorage.getItem("capsule.borrowed." + service.site)) {
+          run.borrowed.push(service.site + "/*");
+          localStorage.removeItem("capsule.borrowed." + service.site);
+        }
       }
     }
     for (const service of chosen) {
@@ -291,7 +310,20 @@ async function start(direct) {
 }
 field("import").onclick = () => start(true);
 field("download").onclick = () => start(false);
-field("sources").onchange = () => {
+function selection() {
+  field("remember").checked = services.filter(s => field(s.id).checked).every(s => localStorage.getItem("capsule.quick." + s.site));
   field("import").disabled = field("download").disabled = !services.some(s => field(s.id).checked);
-};
+}
+field("sources").onchange = event => { if (event.target !== field("remember")) selection(); };
+selection();
 field("sources").disabled = false;
+if (nonce && current) {
+  const launch = JSON.parse(localStorage.getItem("capsule.launch") || "null");
+  if (launch?.nonce === nonce) {
+    localStorage.removeItem("capsule.launch");
+    if (launch.site === current.site && launch.source === source && Date.now() - launch.at < 15000 &&
+        launch.mode === localStorage.getItem("capsule.quick." + current.site)) {
+      await start(launch.mode === "import", true);
+    }
+  }
+}

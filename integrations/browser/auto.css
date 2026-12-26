@@ -31,3 +31,5 @@ a { display:block; color:inherit; font-weight:600; margin-top:10px; }
   :root { background:#14231f; color:#eef6f1; --muted:#bbcec5; --line:#36544b; --card:#20332d; }
   #warnings { color:#ffbf7c; }
 }
+.remember { border:0; padding:0; font-weight:400; }
+.remember input { flex-shrink:0; }

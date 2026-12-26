@@ -53,6 +53,9 @@ try{
   const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const createPage=async url=>{
     const {targetId}=await send('Target.createTarget',{url});
+    return attachPage(targetId);
+  };
+  const attachPage=async targetId=>{
     const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
     const call=(method,params)=>send(method,params,sessionId);
     const evaluate=async expression=>{
@@ -261,7 +264,10 @@ try{
   for(const suffix of ['first','second','third'])mock[base+suffix]=message('automatic '+suffix);
   mock[base+'moved']=message('hidden')+'<script>history.replaceState(null,"","elsewhere")</script>';
   mock['https://gemini.google.com/app']='<nav><a href="/app/prepend">Earlier messages</a><a href="/u/5/app/other">Other account</a></nav>';
-  await auto.evaluate('document.getElementById("import").click()');
+  await auto.evaluate('window.grant=chrome.permissions.request;chrome.permissions.request=async()=>false;document.getElementById("import").click()');
+  await waitFor(auto,'document.getElementById("state").textContent.includes("declined")');
+  assert.equal(await auto.evaluate('document.getElementById("found").textContent'),'0');
+  await auto.evaluate('chrome.permissions.request=window.grant;document.getElementById("import").click()');
   await waitFor(auto,'!document.getElementById("sources").disabled',700);
   const summary=await auto.evaluate('Object.fromEntries(["found","read","messages","missed","state","receipt"].map(id=>[id,document.getElementById(id).textContent]))');
   console.log('Automatic sidebar and native receipt',summary);
@@ -273,7 +279,7 @@ try{
   assert.equal(run('history','automatic','--harness','chatgpt').items.length,3);
   assert.equal(run('history','hidden','--harness','chatgpt').items.length,0);
   console.log('Automatic discovery, lazy sidebar, redirect rejection, earlier turns and native import passed');
-  await auto.evaluate('document.getElementById("gemini").click();document.getElementById("download").click()');
+  await auto.evaluate('document.getElementById("gemini").click();document.getElementById("remember").click();document.getElementById("download").click()');
   await waitFor(auto,'!document.getElementById("sources").disabled',450);
   const path=join(root,'capsule-chats-1.capchat');
   for(let n=0;n<40&&!existsSync(path);n++)await pause(100);
@@ -281,6 +287,43 @@ try{
   assert.equal(packets.chats.length,3);
   assert.equal(run('recall','import',path).duplicates,3);
   console.log('One-click file mode passed');
+  // The remembered shortcut runs only for the clicked site. A reload of
+  // the progress tab cannot repeat a collection or a download.
+  await chat.call('Page.navigate',{url:base+'first'});
+  await waitFor(chat,'document.body?.innerText.includes("automatic first")');
+  const shortcut=await createPage('chrome-extension://'+id+'/popup.html');
+  await pause(200);
+  await send('Target.activateTarget',{targetId:chat.targetId});
+  await shortcut.evaluate('import("./popup.js?quick").then(()=>true)');
+  await waitFor(shortcut,'!document.getElementById("quick").hidden');
+  assert.match(await shortcut.evaluate('document.getElementById("quick").textContent'),/Download ChatGPT/);
+  await shortcut.evaluate('document.getElementById("quick").click()');
+  let target;
+  for(let n=0;n<60&&!target;n++){
+    await pause(100);
+    target=(await send('Target.getTargets')).targetInfos.find(t=>t.url.includes('/auto.html') && t.targetId!==auto.targetId);
+  }
+  assert.ok(target);
+  const again=await attachPage(target.targetId);
+  await waitFor(again,'document.getElementById("state")?.textContent.includes("Scanning sidebar")');
+  assert.equal(await again.evaluate('document.getElementById("gemini").checked'),false);
+  await again.evaluate('document.getElementById("stop").click()');
+  await waitFor(again,'document.getElementById("state").textContent.includes("Stopped")');
+  await again.call('Page.reload');
+  await pause(500);
+  await waitFor(again,'document.getElementById("sources")?.disabled===false');
+  assert.equal(await again.evaluate('document.getElementById("run").hidden'),true);
+  console.log('Remembered shortcut, stop and reload protection passed');
+
+  // The login window remains user-owned. Once the site shows a sidebar,
+  // the extension resumes automatically without handling credentials.
+  mock['https://chatgpt.com/']='<p>Sign in</p><script>setTimeout(()=>{document.body.innerHTML=\'<nav><a href="/c/third">Ready</a></nav>\'},10500)</script>';
+  await auto.evaluate('document.getElementById("import").click()');
+  await waitFor(auto,'document.getElementById("state").textContent.includes("Sign in")',160);
+  await waitFor(auto,'!document.getElementById("sources").disabled',350);
+  assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'1');
+  assert.match(await auto.evaluate('document.getElementById("receipt").textContent'),/1 duplicates/);
+  console.log('Simulated sign-in and automatic resume passed');
   // Closing the popup should stop the automatic read and restore the
   // original position, even if the site is still waiting on a response.
   const abortURL='https://chatgpt.com/c/interrupt';
