@@ -1,3 +1,5 @@
+import {droppedPath,recallChoices,recallSelection,suggestedExports} from '../src/cli-recall.ts';
+import {pathToFileURL} from 'node:url';
 import {historyStatus,historyStatusText} from '../src/history/status.ts';
 import {collectHistory,historyText} from '../src/history/collect.ts';
 import {crc32,deflateRawSync} from 'node:zlib';
@@ -184,4 +186,44 @@ test('dated coverage changes only its own download hint and never refreshes the 
   const both=historyText(await collectHistory([],home,local));
   expect(both).not.toContain('Optional');
   expect(both).toContain('prompt-only');
+});
+
+test('the source selector keeps SSH aliases and web services distinct with or without hosts',()=>{
+  const choices=recallChoices(['gemini','chatgpt','lab'],{},false);
+  expect(recallSelection(choices,[1,3,4,5])).toEqual({hosts:['gemini','lab'],web:['chatgpt','gemini']});
+  expect(recallSelection(choices,[])).toEqual({hosts:[],web:[]});
+  expect(()=>recallSelection(choices,[6])).toThrow('displayed list');
+  const local=recallChoices([],{},true);
+  expect(recallSelection(local,[2])).toEqual({hosts:[],web:['gemini']});
+  expect(local[0].label).toContain('导入官方 ZIP');
+});
+
+test('suggestions use only matching ZIP names and drops handle spaces without executing shell syntax',()=>{
+  const dir=join(root,'Downloads');
+  mkdirSync(dir);
+  const name='chatgpt demo (1).zip';
+  for(const item of [name,'takeout-20251225T000000Z-001.zip','other.zip','chatgpt.zip.crdownload'])
+    writeFileSync(join(dir,item),'not opened');
+  mkdirSync(join(dir,'chatgpt-dir.zip'));
+  expect(suggestedExports('chatgpt',root).map(f=>f.name)).toEqual([name]);
+  expect(suggestedExports('gemini',root).map(f=>f.name)).toEqual(['takeout-20251225T000000Z-001.zip']);
+  const path=join(dir,name);
+  for(const drag of ['"'+path+'"',"& '"+path+"'",pathToFileURL(path).href])
+    expect(droppedPath(drag)).toBe(path);
+  expect(()=>droppedPath('""')).toThrow('Choose a file');
+});
+
+test('explicit web import restricts the service and plain JSON recall never picks a file or an SSH alias',()=>{
+  const path=archive([['conversations.json',JSON.stringify([thread('a','test')])],['MyActivity.json',prompt]]);
+  mkdirSync(join(root,'Downloads'));
+  writeFileSync(join(root,'Downloads','chatgpt-demo.zip'),'unreadable');
+  const run=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),'recall',...args,'--json'],{cwd:root,env:{HOME:root,CAPSULE_HOME:home,PATH:root},encoding:'utf8'});
+  expect(JSON.parse(run().stdout)).toMatchObject({web:{},sources:[{source:'local'}]});
+  for(const args of [['import',path,'--harness','pi'],['--harness','gemini'],['import',path,'--host','lab']])
+    expect(run(...args).status).not.toBe(0);
+  const result=run('import',path,'--harness','gemini');
+  expect(result.status,result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({sources:['import:gemini'],imported:1});
+  expect(historyStatus(home).web.chatgpt).toBeUndefined();
 });

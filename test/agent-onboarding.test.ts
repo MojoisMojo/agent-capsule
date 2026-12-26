@@ -305,7 +305,7 @@ test('/cap save in an empty chat lists candidate sessions and asks which session
         await expect(run('history --status --role user',host)).rejects.toThrow('without search terms');
         const directory=join(home,'.capsule','history');
         expect(receipt).toContain(directory);
-        expect(receipt).toContain('/cap recall import "<path to JSON>"');
+        expect(receipt).toContain('/cap recall import "<path to ZIP>"');
         expect(receipt).not.toContain('Fix login redirect');
         expect(JSON.parse(notices.at(-1)!)).toMatchObject({directory,complete:1,partial:0,status:'complete'});
         expect(JSON.parse(readFileSync(join(directory,'manifest.json'),'utf8')).sessions).toHaveLength(1);
@@ -321,7 +321,7 @@ test('/cap save in an empty chat lists candidate sessions and asks which session
         const packed=await run('recall export --index',host);
         expect(packed).toContain('/cap history');
         expect(packed).toContain('/cap recall import "<path to .hcapsule>"');
-        expect(packed).toContain('/cap recall import "<path to JSON>"');
+        expect(packed).toContain('/cap recall import "<path to ZIP>"');
         expect(notices.at(-1)).not.toContain('Google Takeout');
         expect(packed).toContain('Codex · 2025-01-01');
         expect(packed).not.toContain('Fix login redirect');

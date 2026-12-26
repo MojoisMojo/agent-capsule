@@ -185,7 +185,12 @@ export async function transferHistory(args:string[],values:Record<string,unknown
     }
     const keepBoth=values['on-conflict']==='keep-both';
     if(!values.index && values.output===undefined && (values['on-conflict']===undefined || keepBoth)){
-      if(action==='import' && args.length===2 && file)return importHistory(resolve(cwd,file),keepBoth);
+      if(action==='import' && args.length===2 && file){
+        const expected=values.harness;
+        if(expected!==undefined && expected!=='chatgpt' && expected!=='gemini')
+          throw new Error('Choose --harness chatgpt or --harness gemini for a web import.');
+        return importHistory(resolve(cwd,file),keepBoth,undefined,expected);
+      }
       const client=args[1];
       if(action==='agentsview' && args.length===3 && (client==='chatgpt'||client==='gemini') && args[2]){
         const path=resolve(cwd,args[2]);

@@ -14,7 +14,8 @@ import {desktopRestore,restoreCollection} from './desktop-restore.ts';
 import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
 import { join, resolve } from 'node:path';
 import {homedir} from 'node:os';
-import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive,selectRecallHosts} from './cli-selection.ts';
+import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive} from './cli-selection.ts';
+import {selectRecallSources,guideWebImport} from './cli-recall.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller,saveUsage} from './command-verbs.ts';
 import {isCancelled,confirmCapture,confirmShare,type Preview} from './cli-confirm.ts';
@@ -172,9 +173,13 @@ try {
       await printOutput(values.json?JSON.stringify(list):hostListText(list));
       process.exit(0);
     }
-    const selection=scope==='choose'?(interactive?await selectRecallHosts(configuredHosts(),err):[]):scope;
+    const chosen=scope==='choose' && interactive?await selectRecallSources(configuredHosts(),err):undefined;
+    const selection=scope==='choose'?chosen?.hosts??[]:scope;
     const receipt=await collectHistory(sshSources(selection));
-    await printOutput(values.json?JSON.stringify(receipt):historyText(receipt));
+    await printOutput(values.json?JSON.stringify(receipt):historyText(receipt,'cap',!chosen));
+    // The machine scan is already durable. Never hold the index lock while
+    // the user signs in or waits for an export.
+    for(const client of chosen?.web??[])await guideWebImport(client);
     process.exit(receipt.status==='failed'?1:0);
   }
   if(values.host!==undefined && command!=='serve' && command!=='move')
