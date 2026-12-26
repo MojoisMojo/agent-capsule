@@ -92,11 +92,15 @@ cap move --to dsh
 
 | 场景 | 操作 |
 | --- | --- |
-| 查看上次本机汇总时间 | `cap history --status` |
-| 汇总本机及 SSH 机器 | 交互式运行 `cap recall` 选机，或用 `cap recall --host workstation` 加入指定远端。`cap recall --list-hosts` 仅列出别名 |
+| 查看本机汇总时间和已导入的网页记录 | `cap history --status` 显示各来源的日期范围和无日期消息数 |
+| 汇总本机、SSH 机器和网页聊天 | 运行 `cap recall`，用 Tab 勾选来源，直接回车只收本机。也可以用 `cap recall --host workstation` 加入指定远端。`cap recall --list-hosts` 仅列出别名 |
 | 按发言人检索并回读 | `cap history "缓存" --role user`，再用 `cap history --session SESSION_ID` 查看原文 |
 | 没有 SSH 时传输 | 源机器运行 `cap recall export`，安全传输后在目标机器运行 `cap recall import chats.hcapsule`，替换成实际文件名 |
-| 导入网页聊天 | [ChatGPT 导出](https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data)用 `cap recall import conversations.json`。[Gemini Takeout](https://support.google.com/gemini/answer/16920332?hl=en) 用 `cap recall import MyActivity.json`，JSON 仅收录能识别的提问 |
+| 已有网页导出包 | 把原始 ZIP 拖入提示处，或运行 `cap recall import "export.zip"` 并替换文件名。在 Pi 或 DSH 用 `/cap recall import @export.zip` 选文件 |
+
+选择网页来源后，按 O 打开[ChatGPT 数据控制](https://chatgpt.com/#settings/DataControls)或 [Google Takeout](https://takeout.google.com/)，在官网登录并确认导出。Gemini 选择「我的活动 → Gemini 应用」。Cap 只按文件名在本机 Downloads 里建议候选 ZIP，选定后才读取。按 R 刷新，或者直接回车，等下载完成再导入。如果浏览器在 Windows、终端在远端，建议在 Windows 运行 Cap，或把文件安全传到需要检索的机器。
+
+ChatGPT 只收录当前分支。Gemini 活动 HTML 可保留能识别的单轮问答，JSON 只保留提问。观察到的首尾日期不能证明全年记录完整。
 
 本机汇总覆盖 Codex、Claude Code、DSH、Pi 和 Antigravity 的未归档会话。可见正文通常以明文存放在 `~/.capsule/history/`。`.hcapsule` 仅打包本机记录，压缩但未加密。离线来源可能显示旧记录，请核对采集时间。
 
@@ -106,7 +110,7 @@ cap move --to dsh
 
 ### 用聊天记录写一封年终信
 
-先发[安装提示词](#安装)，如果客户端提示重载，按提示操作。装好后直接发送下面这段话。已经装过的用户可以跳过第一步。需要更新历史时，Agent 会先问你要汇总哪些机器。
+先发[安装提示词](#安装)，如果客户端提示重载，按提示操作。装好后直接发送下面这段话。已经装过的用户可以跳过第一步。Agent 会把待选机器和缺少日期记录的网页来源一起列出。导入或跳过后继续写信，无日期消息不计入年度范围。
 
 <details>
 <summary>展开「我们已经认识了很久」完整提示词</summary>

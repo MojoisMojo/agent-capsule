@@ -92,11 +92,15 @@ Ask “Use cap to find out why we dropped the first design last month.” In Pi 
 
 | Goal | What to do |
 | --- | --- |
-| Check the last local collection | `cap history --status` |
-| Collect local and SSH history | Run `cap recall` interactively to choose machines or `cap recall --host workstation` to include a host. `cap recall --list-hosts` lists aliases without connecting |
+| Check local collection time and web coverage | `cap history --status` shows observed web dates and undated message counts |
+| Collect local, SSH and web history | Run `cap recall` and toggle sources with Tab. Press Enter with none selected for this computer only. Use `cap recall --host workstation` for a named host. `cap recall --list-hosts` lists aliases without connecting |
 | Read your messages in context | Search with `cap history "cache" --role user`, then open the result with `cap history --session SESSION_ID` |
 | Transfer without SSH | Run `cap recall export` on the source machine. Transfer the file securely and run `cap recall import chats.hcapsule` with its actual name |
-| Import web chats | Use `cap recall import conversations.json` for a [ChatGPT export](https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data). For [Gemini Takeout](https://support.google.com/gemini/answer/16920332?hl=en), `cap recall import MyActivity.json` imports recognizable prompts only |
+| Import a web export | Drop the original ZIP at the prompt or run `cap recall import "export.zip"` with its actual name. In Pi or DSH, select the file with `/cap recall import @export.zip` |
+
+After choosing a web source, press O to open [ChatGPT Data Controls](https://chatgpt.com/#settings/DataControls) or [Google Takeout](https://takeout.google.com/). Sign in and confirm the export on the site. For Gemini, select My Activity → Gemini Apps. Capsule suggests ZIPs by name in Downloads and reads only the file you choose. Press R to refresh or Enter to skip and import later. If Chrome runs on Windows and your terminal is remote, run Capsule on Windows or transfer the file privately to the computer where you want to search.
+
+ChatGPT imports follow the displayed branch. Gemini activity HTML can preserve recognizable single turns. JSON supplies prompts only. Observed dates do not guarantee continuous coverage.
 
 Local collection covers unarchived chats in Codex, Claude Code, DSH, Pi and Antigravity. Visible messages are stored in plain text, usually under `~/.capsule/history/`. A compressed `.hcapsule` contains local history only and is unencrypted. Check collection times for offline sources.
 
@@ -106,7 +110,7 @@ On builds with the browser extension, use the `--browser` setup option to locate
 
 ### A year-end letter from your chats
 
-Send the [installation prompt](#installation) and follow any reload instructions. Once Capsule is ready, send the message below as written. If Capsule is already installed, start here. The agent will ask which machines to include if your history needs a refresh.
+Send the [installation prompt](#installation) and follow any reload instructions. Once Capsule is ready, send the message below as written. If Capsule is already installed, start here. The agent offers machine choices and missing dated web sources together, then continues the letter after import or skip. Undated messages are excluded from the year.
 
 <details>
 <summary>Show the full “We’ve known each other for a long time” prompt</summary>
