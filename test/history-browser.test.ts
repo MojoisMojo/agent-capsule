@@ -59,6 +59,19 @@ test('browser import rejects unknown clients, roles, broken and empty previews',
   expect(await importHistory(file,false,home)).toMatchObject({imported:1,duplicates:0});
 });
 
+test('only explicit ISO message timestamps participate in annual review filters',async()=>{
+  const data=sample();
+  const timed=(postedAt:string)=>({...data,messages:[{...data.messages[0],postedAt},data.messages[1]]});
+  for(const invalid of ['today','2025-01-01','2025-02-30T10:30:00.000Z']){
+    save(timed(invalid));
+    await expect(importHistory(file,false,home)).rejects.toThrow('Invalid Capsule chat preview');
+  }
+  save(timed('2025-01-01T00:00:00.000Z'));
+  expect((await importHistory(file,false,home)).web?.gemini).toMatchObject({messages:2,undated:1});
+  expect(searchHistory([],{harness:'gemini',role:'user',since:'2025-01-01',until:'2026-01-01'},home).items).toHaveLength(1);
+  expect(searchHistory([],{harness:'gemini',role:'assistant',since:'2025-01-01'},home).items).toHaveLength(0);
+});
+
 test('batch previews are atomic and share identities with single downloads',async()=>{
   const a=sample(),b=sample('chatgpt');
   for(const chats of [[],[a,null],[a,{...b,messages:[]}],[a,{format:'capsule.browser.batch.v1',chats:[b]}],Array(101).fill(a)]){

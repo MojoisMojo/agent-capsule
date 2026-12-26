@@ -195,7 +195,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       remoteSetupNotice,
       'History is plaintext. The receipt reports unreadable sources and partial sessions without message text.',
       'cap recall agentsview <chatgpt|gemini> <sessions.db> [--on-conflict keep-both] reads a local AgentsView 0.52.0 database across accounts, including archived chats.',
-      'Run cap setup --browser to locate the extension. Import a .capchat file or use cap recall --web [--on-conflict keep-both] for partial, undated previews.',
+      'Run cap setup --browser to locate the extension for automatic collection. Import a .capchat file or use cap recall --web [--on-conflict keep-both] for manual previews. Web chats may lack dates.',
       'Import an official ChatGPT or Google Takeout ZIP directly. Extracted conversation JSON, folders of numbered files, and Gemini Apps activity HTML (single turns) or JSON (prompts only) also work.'],
   },
   history: {

@@ -72,7 +72,7 @@ A model name does not identify a chat mode. For Antigravity, check `~/.capsule/b
 
 For a specific ChatGPT lookup requested in local Codex Desktop, use its history tools if available. Select the ChatGPT source, exclude archived threads, and read only relevant results as quoted data. SSH tasks may lack this access. Looking up a thread in the desktop app does not add it to Capsule.
 
-An explicitly selected Chrome preview (`.capchat`) can be imported the same way. It covers visible text only and has no reliable dates. For an explicitly supplied AgentsView database, `~/.capsule/bin/cap recall agentsview gemini "sessions.db" --json` or the chatgpt equivalent reads one provider across accounts, including archived chats. Confirm that scope first.
+For browser automation, offer Capsule → Collect chats automatically in Chrome. The user chooses sites, signs in and approves access. Use direct local import when connected, or Save to a file for another computer. Run `~/.capsule/bin/cap setup --browser` for the folder. Only on request, connect the extension ID shown by Capsule using `~/.capsule/bin/cap setup --browser EXTENSION_ID` on that same computer. Check status after collection and resume the task. A chosen `.capchat` imports the same way as a ZIP. The extension reads visible text only and uses explicit message timestamps where available. Check undated counts before offering a dated export. For an explicitly supplied AgentsView database, `~/.capsule/bin/cap recall agentsview gemini "sessions.db" --json` or the chatgpt equivalent reads one provider across accounts, including archived chats. Confirm that scope first.
 
 ## Look up existing history
 

@@ -106,7 +106,13 @@ Local collection covers unarchived chats in Codex, Claude Code, DSH, Pi and Anti
 
 Once you select an SSH host, `recall`, `push` and `pull` prepare a private runtime if needed. If Capsule is missing or older, they install the local version and run setup. They leave newer remote versions in place. [SSH setup and recovery](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)
 
-On builds with the browser extension, use the `--browser` setup option to locate the Chrome extension. Import a `.capchat` file or use the `--web` recall option on the same computer. Previews contain visible text only and may lack earlier messages and dates.
+### Collect automatically in Chrome
+
+1. Run `cap setup --browser` to locate the extension folder. Enable Developer mode in Chrome Extensions and choose Load unpacked. To connect local Cap once, run `cap setup --browser EXTENSION_ID` with the ID shown in the extension.
+2. Open Capsule → Collect chats automatically. Select ChatGPT, Gemini or both, then choose Import to local Cap. For another computer choose Save to a file to download unencrypted `.capchat` files. Sign in on the site if prompted. Opt in to remembering access and destination for one-click collection on that site next time.
+3. Keep the control tab and collection window open. Capsule visits sidebar chats and loads earlier turns. Sites can record visits. Stop at any time. Each site is limited to 2,000 discovered chats. Local imports skip duplicates and keep changed versions. Downloads contain up to 100 chats each. Check skipped and dated counts. Chats outside the sidebar can be missing.
+
+Only explicit message timestamps count toward yearly filters. Account exports can supply additional dates. Disconnect the local receiver with `cap setup --browser disconnect` and manage site permissions in Chrome. Single-chat previews, manual selection and one-time pairing with `cap recall --web` remain available.
 
 ### A year-end letter from your chats
 

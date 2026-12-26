@@ -66,7 +66,14 @@ export async function captureChat(expected, expand = false, popupId) {
       if (!text) continue;
       bytes += encoder.encode(text).length;
       if (bytes > 8 * 1024 * 1024 || messages.length >= 10000) return {error: "size"};
-      messages.push({role, text, turn});
+      // Never date a turn from a date quoted inside its prose, the
+      // sidebar's "Today" grouping, or the time of collection.
+      const stamps = [...turn.querySelectorAll("time[datetime]")].filter(node =>
+        visible(node, excluded) && node.closest(turns) === turn && !bodies.some(body => body.contains(node)));
+      const stamp = stamps.length === 1 ? stamps[0].dateTime : "";
+      const postedAt = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(stamp) &&
+        Number.isFinite(Date.parse(stamp)) ? new Date(stamp).toISOString() : undefined;
+      messages.push({role, text, turn, postedAt});
     }
     return {messages, bytes};
   }
@@ -182,7 +189,7 @@ export async function captureChat(expected, expand = false, popupId) {
   if (start !== current()) return {error: "page"};
   const conversation = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
   return {format: "capsule.browser.v1", client, conversation,
-    messages: messages.map(({role, text}) => ({role, text})),
+    messages: messages.map(({role, text, postedAt}) => ({role, text, ...(postedAt ? {postedAt} : {})})),
     ...(expand ? {coverage: {initial, reason}} : {})};
 }
 

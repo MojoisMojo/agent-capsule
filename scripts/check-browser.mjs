@@ -262,6 +262,8 @@ try{
       setTimeout(()=>{nav.innerHTML='<a href="/c/second">Again</a><a href="/c/third">Third</a>';},200)};
     </script>`;
   for(const suffix of ['first','second','third'])mock[base+suffix]=message('automatic '+suffix);
+  mock[base+'first']=message('automatic first').replace('<div class="markdown">','<time datetime="2025-01-01T00:00:00Z">Jan 1</time><div class="markdown">');
+  mock[base+'second']=message('automatic second <time datetime="2025-01-01T00:00:00Z">quoted date</time>');
   mock[base+'moved']=message('hidden')+'<script>history.replaceState(null,"","elsewhere")</script>';
   mock['https://gemini.google.com/app']='<nav><a href="/app/prepend">Earlier messages</a><a href="/u/5/app/other">Other account</a></nav>';
   await auto.evaluate('window.grant=chrome.permissions.request;chrome.permissions.request=async()=>false;document.getElementById("import").click()');
@@ -277,6 +279,7 @@ try{
   assert.equal(summary.missed,'1');
   assert.equal(summary.messages,'47');
   assert.equal(run('history','automatic','--harness','chatgpt').items.length,3);
+  assert.equal(run('history','automatic','--harness','chatgpt','--since','2025-01-01','--until','2026-01-01').items.length,1);
   assert.equal(run('history','hidden','--harness','chatgpt').items.length,0);
   console.log('Automatic discovery, lazy sidebar, redirect rejection, earlier turns and native import passed');
   await auto.evaluate('document.getElementById("gemini").click();document.getElementById("remember").click();document.getElementById("download").click()');

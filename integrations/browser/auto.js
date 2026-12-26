@@ -225,6 +225,7 @@ async function collect(run, service) {
     run.bytes += size;
     run.read++;
     run.messages += data.messages.length;
+    run.dated += data.messages.filter(message => message.postedAt).length;
     if (["gap","limit"].includes(data.coverage?.reason)) run.partial++;
     render(run);
     if (run.chats.length >= (run.direct ? 10 : 100)) await flush(run);
@@ -237,7 +238,7 @@ async function start(direct, shortcut = false) {
   if (!chosen.length || active) return;
   const origins = chosen.map(s => s.site + "/*");
   const run = active = {id:crypto.randomUUID(), direct, borrowed:[], chats:[], bytes:0, part:0,
-    found:0, read:0, messages:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
+    found:0, read:0, messages:0, dated:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
   field("sources").disabled = true;
   for (const service of services) field(service.id + "State").textContent = service.site.slice(8);
   field("run").hidden = false;
@@ -290,6 +291,7 @@ async function start(direct, shortcut = false) {
       if (run.chats.length) savePart(run, {format:"capsule.browser.batch.v1", chats:run.chats}, false);
     } else await flush(run);
     render(run);
+    if (run.read) field("receipt").textContent += t(" · Dated messages ", " · 有发言日期的消息 ") + run.dated + " / " + run.messages;
     if (!run.stop && run.read < run.found && !run.missed) warn(t("Some chats remain unread.", "部分会话尚未读取。"));
     if (run.missed || run.partial) warn(t("Skipped chats or missing earlier turns. Check individual previews.",
       "有会话跳过或前文未能加载完整。可用单条预览复核。"));

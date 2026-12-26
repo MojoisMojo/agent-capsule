@@ -45,7 +45,7 @@ const earlier = field("earlier");
 earlier.textContent = t("Retry loading earlier messages", "重新加载前文");
 field("choose").textContent = t("Choose chats from the sidebar…", "从侧栏选择多条会话…");
 field("save").textContent = t("Save chat", "保存对话");
-field("privacy").textContent = t("Text only. Dates unknown. The file is unencrypted.", "仅保存正文，没有发言日期。文件是明文，请妥善保管。");
+field("privacy").textContent = t("Text only. Some dates may be missing. The file is unencrypted.", "仅保存正文，可能没有发言日期。文件是明文，请妥善保管。");
 
 function show(data) {
   const client = data.client === "chatgpt" ? "ChatGPT" : "Gemini";

@@ -40,7 +40,7 @@ export function connectBrowser(id:string){
   if(executable && (!stat||!executable.isFile()||executable.nlink!==1))throw new Error('Unexpected Chrome launcher.');
   mkdirSync(folder,{recursive:true,mode:0o700});
   const script=windows?cmdLauncher(launcher,process.execPath,entry,!!process.versions.electron).launcher
-    .replace(' %*\r\n',()=> ' '+id+' "'+home.replaceAll('%','%%')+'" "%~1"\r\n'):
+    .replace(' %*\r\n',()=> ' '+id+' "%~dp0.." "%~1"\r\n'):
     '#!/bin/sh\nexec '+(process.versions.electron?'env ELECTRON_RUN_AS_NODE=1 ':'')+
       [process.execPath,entry,id,home].map(shellWord).join(' ')+' "$1"\n';
   const manifest={name,description:'Import selected browser history into Capsule',path:launcher,type:'stdio',

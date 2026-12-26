@@ -28,7 +28,10 @@ function browserChat(data:Record<string,unknown>):Session{
     if(!item||!['user','assistant'].includes(item.role)||typeof item.text!=='string'||!item.text.trim())throw invalid();
     size+=Buffer.byteLength(item.text);
     if(size>8*1024**2)throw invalid();
-    out.add(digest(conversation,String(i)),item.role,item.text,null);
+    const time=item.postedAt;
+    if(time!==undefined && (typeof time!=='string' || time.length!==24 ||
+        !Number.isFinite(Date.parse(time)) || new Date(time).toISOString()!==time))throw invalid();
+    out.add(digest(conversation,String(i)),item.role,item.text,time??null);
   }
   if(!out.messages.size)throw invalid();
   const profile=digest('browser',client);

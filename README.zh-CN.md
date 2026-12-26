@@ -106,7 +106,13 @@ ChatGPT 只收录当前分支。Gemini 活动 HTML 可保留能识别的单轮�
 
 选定 SSH 远端后，`recall`、`push` 和 `pull` 会按需准备私有运行时。远端 Capsule 缺失或较旧时会自动安装与本机相同的版本并执行 setup，保留已有的更新版本。[SSH 安装与恢复](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)
 
-支持浏览器扩展的版本可用 setup 的 `--browser` 选项定位 Chrome 扩展，导入 `.capchat` 文件或用 recall 的 `--web` 选项在同机接收。网页预览只包含可见文字，可能缺少前文和日期。
+### 用 Chrome 插件自动收集
+
+1. 运行 `cap setup --browser` 找到扩展目录。在 Chrome 扩展管理页打开开发者模式，选择「加载未打包的扩展程序」。要直连本机 Cap，首次按扩展里的提示运行 `cap setup --browser EXTENSION_ID`，把占位符替换为扩展 ID。
+2. 点击 Capsule →「自动收集聊天记录」，选择 ChatGPT、Gemini 或两者，点「一键导入本机 Cap」。在另一台电脑使用 Cap 时选「自动打包带走」，会下载明文 `.capchat` 文件。网站需要登录时，请在工作窗口自行完成。勾选记住授权后，以后在对应网站可直接一键收集。
+3. 保持控制页和工作窗口打开。插件逐条访问侧栏会话并尝试补齐前文，可能产生网站访问记录。可随时停止。每站最多发现 2,000 条会话，本机分批导入，跳过重复内容，保留不同版本。每个下载文件最多 100 条会话。核对跳过数和有日期的消息数，未显示在侧栏的聊天可能遗漏。
+
+只有消息本身明确标注的时间才能参与年度筛选。可用官方导出补充日期。运行 `cap setup --browser disconnect` 断开本机接收，网站权限可在 Chrome 管理。单条预览、手选批量和一次性配对 `cap recall --web` 仍可用。
 
 ### 用聊天记录写一封年终信
 
