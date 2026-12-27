@@ -67,9 +67,11 @@ export async function captureChat(expected, expand = false, popupId) {
     + '[data-app-action-timeline-scroll],[data-turn-key]) :is(' + direct + ')' : turns;
   // A client-side route can change before the previous transcript unmounts.
   // This weak set lives only in the extension's isolated work-tab document.
-  if (chat && globalThis.capsulePreviousBubbles &&
-      [...document.querySelectorAll(candidates)].some(node =>
-        globalThis.capsulePreviousBubbles.has(node) && visible(node, excluded))) return {error:"changing"};
+  if (chat && globalThis.capsulePreviousBubbles) {
+    if ([...document.querySelectorAll(candidates)].some(node =>
+      globalThis.capsulePreviousBubbles.has(node) && visible(node, excluded))) return {error:"changing"};
+    delete globalThis.capsulePreviousBubbles;
+  }
   // Read only publication metadata bound to a single message. Prose,
   // sidebar recency, and shared question/answer containers aren't clocks.
   function calendar(value) {
@@ -243,7 +245,11 @@ export async function captureChat(expected, expand = false, popupId) {
     let cursor = startAt, extraBytes = 0;
     for (const [i, group] of incoming.entries()) {
       const previous = {user:[], assistant:[]};
-      if (i < offset) {
+      // The last turn may not have mounted in the initial viewport. On
+      // the return pass, append only after matching through the known
+      // tail. A disjoint viewport or a repeated key still means a gap.
+      const extendsTail = filling && i > 0 && cursor === messages.length;
+      if (i < offset || extendsTail) {
         if (messages.some(row => row.key === group.key)) return;
       } else {
         if (messages[cursor]?.key !== group.key) return;
@@ -293,12 +299,12 @@ export async function captureChat(expected, expand = false, popupId) {
       return current() === start && area.isConnected;
     }
 
-    // On fast prepends some bubbles never mount on the way up. After
-    // pagination settles, revisit incomplete turns in the loaded timeline.
-    // Never attach a new or reordered turn on this pass.
+    // On fast prepends some bubbles never mount on the way up. Revisit
+    // incomplete turns and any tail below the initial viewport.
     async function fillMissing() {
-      if (!groupTurns(messages).some(group => !group.user.length || !group.assistant.length)) return "settled";
       const bottom = () => reversed ? 0 : area.scrollHeight - area.clientHeight;
+      if (original >= (reversed ? 0 : height - area.clientHeight) - 1 &&
+          !groupTurns(messages).some(group => !group.user.length || !group.assistant.length)) return "settled";
       for (let step = 0; step < 400 && Date.now() < deadline; step++) {
         if (area.scrollTop >= bottom() - 1) return "settled";
         if (!await continuing()) return "changed";
@@ -389,8 +395,9 @@ export function followChatLink(expected) {
   const id = route.exec(target.pathname)?.[1];
   if (!id || location.origin !== "https://chatgpt.com" || target.origin !== location.origin ||
       target.search || target.hash || target.username || target.password) return false;
-  const here = () => route.exec(location.pathname)?.[1] === id;
-  if (here()) return true;
+  const from = route.exec(location.pathname)?.[1];
+  if (!from && location.pathname !== "/") return false;
+  if (from === id) return true;
   const skip = '[hidden],[inert],[aria-hidden="true"],[data-message-author-role],[data-turn-key],[contenteditable="true"]';
   const link = [...document.querySelectorAll(':is(nav,aside,[role="navigation"],[data-testid="history-sidebar"]) a[href]')]
     .find(a => a instanceof HTMLAnchorElement && !a.closest(skip) && !a.hasAttribute("download") &&
@@ -400,9 +407,13 @@ export function followChatLink(expected) {
 
   // Return immediately. A regular link can unload this script's document
   // before an async wait resolves. readOne polls the destination instead.
-  globalThis.capsulePreviousBubbles = new WeakSet(document.querySelectorAll(
+  // The home page can retain hidden transcripts for instant re-opening.
+  // Guard only the outgoing chat's visible bubbles, never cached targets.
+  const old = from ? [...document.querySelectorAll(
     '[data-message-author-role],[data-user-message-bubble],[data-markdown-text-style="assistant-message"],'
-    + '[data-turn="user"],[data-turn="assistant"]'));
+    + '[data-turn="user"],[data-turn="assistant"]')].filter(el => !el.closest('[hidden],[inert],[aria-hidden="true"]') &&
+      el.checkVisibility({opacityProperty:true, visibilityProperty:true})) : [];
+  globalThis.capsulePreviousBubbles = new WeakSet(old);
   link.click();
   return true;
 }

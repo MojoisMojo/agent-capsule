@@ -213,7 +213,8 @@ try{
           if(!${gap})area.onscroll=()=>{
             if(area.scrollTop<170)return;
             area.onscroll=null;
-            area.innerHTML=render(2,['repeat'],'second')+render(3,[],'third')+render(4,['last'],'fourth');
+            area.innerHTML=render(2,['repeat'],'second')+render(3,[],'third')+render(4,['last'],'fourth')+
+              render(5,['tail'],'late reply');
           };
         };
       </script>`;
@@ -228,7 +229,7 @@ try{
     assert.equal(result.coverage.reason,gap?'gap':'settled');
     const tail=['repeat','second','third','last'];
     assert.deepEqual(result.messages.map(row=>row.text),gap?tail:
-      ['repeat','first','repeat','second','part one','part two','third','last','fourth']);
+      ['repeat','first','repeat','second','part one','part two','third','last','fourth','tail','late reply']);
     assert.ok(result.messages.every(row=>!('key' in row)));
     if(!gap)assert.equal(result.messages[2].postedOn,'2025-12-30');
   }
@@ -521,6 +522,7 @@ try{
   mock[home]=`<div id="challenge-stage">Wait</div>
     <nav hidden><a href="/c/alpha">A</a><a href="/c/beta">B</a></nav>
     <main><a href="/c/alpha" onclick="throw Error()">Not navigation</a></main>
+    <div id="cached" hidden>${message("side-alpha")}</div>
     <script>
     const nav=document.querySelector('nav'), pending=document.getElementById('challenge-stage');
     pending.onclick=()=>pending.dataset.clicked='true';
@@ -529,8 +531,11 @@ try{
       event.preventDefault();
       const next=event.target.pathname;
       history.pushState(null,'',next);
-      setTimeout(()=>{document.querySelector('main').outerHTML=next.endsWith('alpha')?
-        '${message("side-alpha")}':'${message("side-beta")}'},next.endsWith('alpha')?100:2200);
+      setTimeout(()=>{
+        const main=document.querySelector('main');
+        if(next.endsWith('alpha'))main.replaceWith(document.querySelector('#cached main'));
+        else main.outerHTML='${message("side-beta")}';
+      },next.endsWith('alpha')?100:2200);
     };
     </script>`;
   await auto.evaluate('document.getElementById("confirm").click()');
@@ -551,6 +556,16 @@ try{
   verificationPages.delete(base+'verify');
   assert.equal(run('history','verification-finished','--harness','chatgpt').items.length,1);
   console.log('Sidebar routing, delayed transcript replacement and verification resume passed');
+  // A disjoint snapshot is available in manual preview above. It must
+  // never create a second version or advance the automatic checkpoint.
+  const point=await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")');
+  mock[home]='<nav><a href="/c/disjoint">Gap</a></nav>';
+  await confirm();
+  assert.equal(await auto.evaluate('document.getElementById("missed").textContent'),'1');
+  assert.equal(await auto.evaluate('document.getElementById("messages").textContent'),'0');
+  assert.match(await auto.evaluate('document.getElementById("failures").textContent'),/Incomplete chat/);
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")'),point);
+  console.log('Incomplete snapshots excluded from automatic History and checkpoints');
   // Closing the popup should stop the automatic read and restore the
   // original position, even if the site is still waiting on a response.
   const abortURL='https://chatgpt.com/c/interrupt';

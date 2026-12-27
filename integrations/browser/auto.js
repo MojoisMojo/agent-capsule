@@ -192,6 +192,7 @@ function skipped(run, service, error) {
     access:t("The browser could not read the tab. Check site access", "浏览器无法读取页面，请检查网站授权"),
     loading:t("Page timed out. Check the collection window", "页面加载超时，请检查工作窗口"),
     verification:t("Site verification timed out. Retry after verification", "网站验证超时，请完成验证后重试"),
+    partial:t("Incomplete chat left out of History. Retry or preview this chat", "会话不完整，未写入历史。请重试或单条预览"),
     layout:t("Found message containers but no supported text", "找到了消息区，但未识别出正文"),
     empty:t("No messages appeared. Check sign-in or site prompts", "未发现消息，请查看工作窗口是否需要登录或验证"),
     changing:t("Messages still changing. Try again later", "消息仍在变化，请稍后重试"),
@@ -309,9 +310,13 @@ async function collect(run, service) {
     state(run.loading);
     const data = await readOne(run, item).catch(() => null);
     if (run.stop) break;
+    // A truncated snapshot would be treated as a new version of an
+    // existing chat. Keep manual previews available, but never index it
+    // automatically or advance the checkpoint for this site.
+    const incomplete = ["gap","limit"].includes(data?.coverage?.reason);
     const size = data?.messages && data.client === service.id ? new Blob([JSON.stringify(data)]).size : 0;
-    if (!size || size > 60 * 1024 ** 2) {
-      skipped(run, service, size ? "size" : data?.error);
+    if (!size || size > 60 * 1024 ** 2 || (run.direct && incomplete)) {
+      skipped(run, service, incomplete ? "partial" : size ? "size" : data?.error);
       if (data?.error === "verification") break;
       if (!consecutive && run.tab !== undefined) {
         const counts = await inject(run.tab, inspectLayout).catch(() => null);
@@ -333,7 +338,7 @@ async function collect(run, service) {
     const selected = await filter.select(data);
     if (run.stop) break;
     run.read++;
-    if (["gap","limit"].includes(data.coverage?.reason)) run.partial++;
+    if (incomplete) run.partial++;
     for (const name of ["unchanged","outside","undated"]) {
       run[name] += filter.counts[name];
       filter.counts[name] = 0;
