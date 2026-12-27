@@ -262,6 +262,7 @@ test('a per-run receiver accepts only its selected site and first launch, then e
     expect((await post('/claim',null,'https://example.org')).status).toBe(403);
     expect((await post('/claim',null,origin,'wrong')).status).toBe(403);
     expect((await post('/import',sample())).status).toBe(409);
+    expect((await post('/export')).status).toBe(409);
     expect(await post('/claim').then(r=>r.json())).toEqual({sites:['gemini']});
     expect(()=>readFileSync(ticket)).toThrow();
     expect((await post('/claim')).status).toBe(409);
@@ -273,6 +274,13 @@ test('a per-run receiver accepts only its selected site and first launch, then e
     expect(await post('/import',sample()).then(r=>r.json())).toMatchObject({imported:1,messages:3});
     expect(await post('/import',sample()).then(r=>r.json())).toMatchObject({imported:0,duplicates:1});
     expect(searchHistory(['Plan A'],{},home).items.map(row=>row.harness)).toEqual(['gemini']);
+    expect((await post('/export',{sites:['chatgpt']})).status).toBe(409);
+    expect((await post('/export',undefined,'https://example.org')).status).toBe(403);
+    const archive=await post('/export').then(r=>r.json()) as {file:string;bytes:number};
+    expect(archive.file.startsWith(join(home,'exports','web-'))).toBeTrue();
+    expect(archive.bytes).toBeGreaterThan(0);
+    expect((await post('/export')).status).toBe(409);
+    expect(await importHistory(archive.file,false,join(root,'archive-copy'))).toMatchObject({imported:1,messages:3});
   }finally{await post('/done');}
   expect(await fetch(url).then(()=>true,()=>false)).toBeFalse();
 },15000);

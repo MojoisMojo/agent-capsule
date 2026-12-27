@@ -27,5 +27,6 @@ export async function claimReceiver(job) {
     return fetch(base + "/done", {...options, method:"POST", headers:{"x-capsule-web":secret}, keepalive:true}).catch(() => {});
   }
   window.addEventListener("pagehide", close);
-  return {sites, send:data => post("/import", data), zip:(site,file) => post("/zip/"+site,file), close};
+  return {sites, send:data => post("/import", data), zip:(site,file) => post("/zip/"+site,file),
+    pack:() => post("/export"), close};
 }

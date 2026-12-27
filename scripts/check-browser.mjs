@@ -155,12 +155,13 @@ try{
   // The CLI selects the sites and exits. No native host registration, toolbar
   // click or extra confirmation. A disposable extension has fixture grants.
   const webHome=join(root,'web-history');
-  const webCli=(...args)=>{
+  const inHistory=(home,...args)=>{
     const r=spawnSync(process.execPath,['lib/cli.js',...args,'--json'],{encoding:'utf8',
-      env:{HOME:root,CAPSULE_HOME:webHome,PATH:process.env.PATH},timeout:15000});
+      env:{HOME:root,CAPSULE_HOME:home,PATH:process.env.PATH},timeout:15000});
     assert.equal(r.status,0,r.stderr);
     return JSON.parse(r.stdout);
   };
+  const webCli=(...args)=>inHistory(webHome,...args);
   const launch=webCli('recall','--harness','chatgpt,gemini').browser;
   assert.equal(launch.status,'waiting-for-browser');
   const ticketManifest=join(launch.directory,'manifest.json');
@@ -203,10 +204,21 @@ try{
     reply:{parent:'prompt',message:datedExportMessage('assistant','undated answer quoted date','2025-12-31T17:00:01Z')},
   }}]));
   await job.call('DOM.setFileInputFiles',{nodeId,files:[file]});
-  await waitFor(job,'!document.querySelector("#exports")');
+  await waitFor(job,'!document.querySelector("#zip-chatgpt")');
   assert.match(await job.evaluate('document.getElementById("dates").textContent'),/In History · Dated 2 \/ 2/);
   assert.equal(webCli('history','undated answer','--until','2026-01-01').items[0].dateSource,'matched-turn');
   assert.equal(webCli('history','--status').web.chatgpt.undated,0);
+  await job.evaluate('document.getElementById("pack").click()');
+  await waitFor(job,'!!document.querySelector("#dates code")');
+  const archive=await job.evaluate('document.querySelector("#dates code").textContent');
+  assert.ok(archive.startsWith(join(webHome,'exports','web-')) && archive.endsWith('.hcapsule'));
+  const copied=join(root,'transferred');
+  assert.equal(inHistory(copied,'recall','import',archive).imported,3);
+  for(const year of ['2025','2026']){
+    const args=['history','--status','--year',year];
+    assert.deepEqual(inHistory(copied,...args).annual,webCli(...args).annual);
+  }
+  console.log('One-click local archive, offline import and both annual counts passed');
   console.log('Local ZIP selection, service enforcement, date matching and year filter passed');
   assert.equal(await fetch(launch.url).then(()=>false,()=>true),true);
   await job.call('Page.reload');

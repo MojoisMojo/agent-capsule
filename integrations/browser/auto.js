@@ -285,8 +285,8 @@ function offerExports(run) {
   const box = document.createElement("div");
   box.id = "exports";
   const label = document.createElement("small");
-  label.textContent = t("Already have an official ZIP? Import all its chats for the chosen service on this device. Available for 5 minutes, up to 256 MiB.",
-    "已有官方 ZIP？选择后会在本机导入该网站的全部导出聊天。入口保留 5 分钟，文件上限 256 MiB。");
+  label.textContent = t("Already have an official ZIP? Import all its chats for the chosen service on this device, up to 256 MiB.",
+    "已有官方 ZIP？选择后会在本机导入该网站的全部导出聊天，文件上限 256 MiB。");
   const finish = document.createElement("button");
   finish.id = "finish";
   finish.textContent = t("Done", "完成");
@@ -297,7 +297,7 @@ function offerExports(run) {
   };
   let timer = setTimeout(close, 300000);
   finish.onclick = close;
-  box.append(label);
+  if (run.missing.size) box.append(label);
   for (const [service,help] of run.missing) {
     const input = document.createElement("input"), button = document.createElement("button");
     const result = document.createElement("small");
@@ -331,7 +331,7 @@ function offerExports(run) {
         field("dates").append(result);
         if (!run.missing.size) {
           if (!field("warnings").childElementCount) state(t("Finished · All indexed messages dated", "收集结束 · 已入库消息均有日期"));
-          return close();
+          label.remove();
         }
       } catch {
         result.textContent = t("Import not confirmed. Check the ZIP and service or retry in cap recall.",
@@ -343,7 +343,35 @@ function offerExports(run) {
     };
     box.append(button,input,result);
   }
-  box.append(finish);
+  const note = document.createElement("small"), pack = document.createElement("button");
+  const sites = services.filter(s => run.receiver.sites.includes(s.id)).map(s => s.name).join(" + ");
+  note.textContent = t("Transfer all local History for ", "打包本机历史中的全部 ") + sites +
+    t(" · Private, unencrypted. Available for 5 minutes.", " 记录。文件未加密，请妥善保管。操作入口保留 5 分钟。");
+  pack.id = "pack";
+  pack.textContent = t("Save .hcapsule", "保存 .hcapsule");
+  pack.onclick = async () => {
+    clearTimeout(timer);
+    for (const action of box.querySelectorAll("button")) action.disabled = true;
+    pack.textContent = t("Saving…", "正在保存…");
+    try {
+      const result = await run.receiver.pack();
+      if (!result.file?.endsWith(".hcapsule") || !result.bytes) throw new Error();
+      const saved = document.createElement("small"), path = document.createElement("code");
+      saved.textContent = t("Saved locally. Transfer privately and open on the other device with cap recall import.",
+        "已保存到本机。请安全传递文件，在另一台设备使用 cap recall import 导入。");
+      path.textContent = result.file;
+      field("dates").append(saved,path);
+      await close();
+    } catch {
+      pack.textContent = t("Retry .hcapsule", "重新保存 .hcapsule");
+      note.textContent = t("Save not confirmed. Check local History and disk space. You can also run ",
+        "未能确认保存。请检查本机历史与磁盘空间。也可运行 ") +
+        "cap recall export --harness " + run.receiver.sites.join(",") + " -o web.hcapsule";
+      for (const action of box.querySelectorAll("button")) action.disabled = false;
+      timer = setTimeout(close, 300000);
+    }
+  };
+  box.append(note,pack,finish);
   field("dates").append(box);
 }
 
@@ -549,7 +577,7 @@ async function start(launch, receiver) {
   } finally {
     await closeTab(run);
     if (receiver) {
-      if (!run.stop && !run.failed && run.missing.size) offerExports(run);
+      if (!run.stop && !run.failed && (run.read || run.missing.size)) offerExports(run);
       else await receiver.close();
     }
     if (run.borrowed.length) await chrome.permissions.remove({origins:run.borrowed}).catch(() => {});

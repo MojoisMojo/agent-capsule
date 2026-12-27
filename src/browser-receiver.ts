@@ -6,7 +6,8 @@ import {rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {capsuleHome} from './cli-paths.ts';
 import {previewLimit} from './history/browser.ts';
-import {importBrowserChats,importSessions} from './history/transfer.ts';
+import {exportHistory,importBrowserChats,importSessions} from './history/transfer.ts';
+import {exportDirectory} from './history/collect.ts';
 import {readWebZip} from './history/web-zip.ts';
 import {installationGuide,revealExtension} from './history/browser-guide.ts';
 import {desktopAvailable} from './history/browser-launch.ts';
@@ -20,7 +21,7 @@ const job=randomBytes(16).toString('hex'),secret=randomBytes(32).toString('base6
 const proof=createHash('sha256').update(secret).digest('hex');
 const ticket=join(directory,'requests',job+'.json');
 const origin='chrome-extension://'+id;
-let host='',claimed=false,busy=false;
+let host='',claimed=false,busy=false,packed=false;
 const expires=Date.now()+5*60*1000;
 let shown=0;
 const idle=setTimeout(stop,5*60*1000);
@@ -74,6 +75,22 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   if(!claimed || req.url==='/claim')return reply(409);
   if(req.url==='/done'){reply(200,{});stop();return;}
   if(req.url==='/alive'){idle.refresh();return reply(200,{});}
+  // The extension can request one local archive. Both the path and site
+  // selection come from Cap. The browser never receives archive bytes.
+  if(req.url==='/export'){
+    if(busy || packed || req.headers['transfer-encoding'] || Number(req.headers['content-length']??0)!==0)return reply(409);
+    busy=true;
+    try{
+      const folder=exportDirectory(home);
+      const name='web-'+new Date().toISOString().replace(/[:.]/g,'-')+'.hcapsule';
+      const {file,bytes}=await exportHistory(name,folder,home,process.env,false,sites.join(','));
+      packed=true;
+      const shown=desktopAvailable() && await revealExtension(file).catch(()=>false);
+      reply(200,{file,bytes,shown});
+    }catch{reply(400);}
+    finally{busy=false;}
+    return;
+  }
   // File selection is explicit. Never accept a filesystem path or a
   // service outside this job. Keep the original ZIP out of History.
   const site=sites.find(name=>req.url==='/zip/'+name);
