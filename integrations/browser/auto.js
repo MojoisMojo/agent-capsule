@@ -46,7 +46,7 @@ async function inject(tabId, func, args = []) {
 async function closeTab(run) {
   const id = run.tab;
   run.tab = undefined;
-  if (id === undefined || id === run.login || id === run.userTab) return;
+  if (id === undefined || id === run.userTab) return;
   await chrome.tabs.remove(id).catch(() => {});
 }
 chrome.tabs.onRemoved.addListener(id => {
@@ -56,7 +56,7 @@ chrome.tabs.onRemoved.addListener(id => {
   }
 });
 async function visit(run, url, read, fromSidebar = false) {
-  const reuse = fromSidebar && run.tab !== undefined && run.tab !== run.login;
+  const reuse = fromSidebar && run.tab !== undefined;
   if (run.tab === undefined) {
     const win = await chrome.windows.create({url:"about:blank", type:"popup", focused:false, width:1120, height:780});
     run.tab = win.tabs[0].id;
@@ -66,8 +66,7 @@ async function visit(run, url, read, fromSidebar = false) {
   const id = run.tab;
   if (id === run.userTab && !reuse) return;
   if (fromSidebar && run.mode && url.startsWith("https://gemini.google.com/")) {
-    // After sign-in the login window is left alone. Start the new worker
-    // on the same account's sidebar so the first chat gets its dates too.
+    // A replacement worker must start on the same account's sidebar.
     const sidebar = /^(https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?)(?:app|gem\/[a-f0-9]{1,64})\/[a-f0-9]{1,64}$/.exec(url);
     if (!reuse && sidebar) await chrome.tabs.update(id,{url:sidebar[1]+"app"});
     return visitGemini(id,url,async (followed,clock) => {
@@ -106,7 +105,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     if (run.diagnose) state(run.loading + " · " + msg.count + t(" chats found"," 个会话"));
   }
   if (msg.type === "capsule-progress") state((run.expanding || run.loading) + " · " + msg.count + t(" messages loaded", " 条已加载"));
-  respond(!run.stop && (run.tab === run.reading || run.login === run.reading));
+  respond(!run.stop && run.tab === run.reading);
 });
 
 function stop() {
@@ -138,7 +137,7 @@ async function chooseChatGPTTab(run, worker) {
   run.window = target.windowId;
   run.verifying = false;
   field("existingTab").hidden = true;
-  if (worker !== run.login) await chrome.tabs.remove(worker).catch(() => {});
+  await chrome.tabs.remove(worker).catch(() => {});
   if (run.stop) return;
   await chrome.tabs.update(target.id,{active:true});
   await chrome.windows.update(run.window,{focused:true});
@@ -153,7 +152,7 @@ async function discover(run, service) {
   return visit(run, home, async id => {
     run.reading = id;
     const start = Date.now();
-    let readySince = start;
+    let readySince = start, prompted = false;
     run.loading = t("Finding chats…", "正在查找…") + " · " + service.name;
     const account = path => /^\/u\/\d+\//.exec(path)?.[0];
     const expected = account(new URL(service.home).pathname);
@@ -188,8 +187,10 @@ async function discover(run, service) {
           return inject(id, listChats, [run.id, service.site + url.pathname.replace(/\/$/, ""),false,null,mode]);
         }
       }
-      if (Date.now() - readySince > 8000 && !run.login) {
-        run.login = id;
+      // Waiting for a sidebar (or sign-in) does not transfer ownership.
+      // Only a tab explicitly selected by the user survives collection.
+      if (Date.now() - readySince > 8000 && !prompted) {
+        prompted = true;
         state(t("Sign in or open the sidebar in ", "请登录或展开侧栏，完成后自动继续 · ") + service.name);
         await chrome.windows.update(run.window, {focused:true});
       }
@@ -199,8 +200,6 @@ async function discover(run, service) {
   }).finally(() => {
     field("existingTab").hidden = true;
     field("useTab").onclick = null;
-    if (run.login === run.tab) run.tab = undefined;
-    run.login = undefined;
     run.opened = false;
     run.verifying = false;
   });

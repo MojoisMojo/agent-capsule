@@ -176,15 +176,26 @@ try{
   assert.match(await job.evaluate('document.querySelector("header").textContent'),/ChatGPT \(Web\).*Gemini \(Web\)/);
   mock['https://chatgpt.com/']='<nav><a href="/c/select">Select</a></nav>';
   mock['https://chatgpt.com/c/select']='<main><div data-turn-key="x"><div data-message-id="own"><time datetime="2026-01-01T01:00:00+08:00"></time><div data-user-message-bubble>cli-test-first</div></div><div data-markdown-text-style="assistant-message">undated answer <time datetime="2024-10-10">quoted date</time></div></div></main>';
-  mock['https://gemini.google.com/app']='<nav><a href="/app/select">Select</a></nav>';
+  // A slow second site used to leave the first work tab behind as a
+  // supposed login window and create a second tab for the actual read.
+  mock['https://gemini.google.com/app']=`<nav></nav><script>
+    setTimeout(()=>document.querySelector('nav').innerHTML='<a href="/app/select">Select</a>',9500);
+  </script>`;
   mock['https://gemini.google.com/app/select']='<user-query><span class="query-timestamp" title="2026年1月1日 13:20">13:20</span><div class="query-text">cli-test-second</div></user-query><model-response data-timestamp="1767225600"><message-content>epoch time</message-content></model-response>';
   const {id:jobId}=await send('Extensions.loadUnpacked',{path:launch.directory});
+  await waitFor(job,'document.getElementById("state")?.textContent.includes("Scanning sidebar · ChatGPT")',150);
+  const workTabs=async()=> (await send('Target.getTargets')).targetInfos.filter(tab=>
+    tab.type==='page' && /^https:\/\/(chatgpt\.com|gemini\.google\.com)\//.test(tab.url)).map(tab=>tab.targetId);
+  const initialTabs=await workTabs();
+  assert.equal(initialTabs.length,1);
   await waitFor(job,'document.getElementById("state")?.textContent.includes("Scanning sidebar · Gemini")',220);
+  assert.deepEqual(await workTabs(),initialTabs);
   assert.ok((await job.evaluate('document.querySelector("header small").textContent')).endsWith("v"+ticket.version));
   assert.match(await job.evaluate('document.getElementById("receipt").textContent'),/1 new/);
   assert.equal(webCli('history','cli-test-first').items.length,1);
   assert.match(await job.evaluate('document.querySelector("main > p").textContent'),/All visible chats/);
   await waitFor(job,'location.pathname==="/auto.html" && document.getElementById("stop")?.hidden===true',450);
+  assert.deepEqual(await workTabs(),[],'no Capsule work tab may remain after either sidebar was slow');
   assert.match(await job.evaluate('document.getElementById("receipt").textContent'),/2 new/);
   assert.equal(await job.evaluate('document.getElementById("sources").hidden'),true);
   assert.equal(await job.evaluate('document.getElementById("sidebarLog").download'),'capsule-sidebar.json');
@@ -777,8 +788,7 @@ try{
 
   const mode = to => auto.evaluate('document.getElementById("destination").value="'+to+'";document.getElementById("destination").dispatchEvent(new Event("change",{bubbles:true}))');
   await mode("import");
-  // The login window remains user-owned. Once the site shows a sidebar,
-  // the extension resumes automatically without handling credentials.
+  // Once the site shows a sidebar, resume without handling credentials.
   mock['https://chatgpt.com/']='<p>Sign in</p><script>setTimeout(()=>{document.body.innerHTML=\'<nav><a href="/c/third">Ready</a></nav>\'},10500)</script>';
   await auto.evaluate('document.getElementById("confirm").click()');
   await waitFor(auto,'document.getElementById("state").textContent.includes("Sign in")',160);
