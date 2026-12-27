@@ -193,6 +193,46 @@ try{
   // distinct bubbles in one turn. A disconnected page must stay a gap.
   const reader=await createPage('chrome-extension://'+id+'/popup.html');
   await send('Target.activateTarget',{targetId:chat.targetId});
+  // Metadata supplied by a mounted message can be absent from HTML.
+  // Exercise the real extension world boundary with offline components.
+  for (const site of ['chatgpt','gemini']) {
+    const url=site==='chatgpt'?'https://chatgpt.com/c/clock':'https://gemini.google.com/app/clock';
+    mock[url]=site==='chatgpt'?`<main>
+      <div data-turn-key="a"><div data-chatgpt-selection-message-id="q"><div data-user-message-bubble>ask</div></div>
+      <div data-message-id="r" data-markdown-text-style="assistant-message">reply</div></div>
+      <div data-message-id="bad" data-user-message-bubble>wrong id</div>
+      <div data-message-id="wrong" data-user-message-bubble>wrong role</div>
+      <div data-message-id="both" data-user-message-bubble>conflict</div>
+      <div data-message-id="shared"><div data-user-message-bubble>shared</div>
+      <div data-markdown-text-style="assistant-message">shared reply</div></div>
+      </main><script>
+      for (const el of document.querySelectorAll("[data-message-id]")) {
+        const key=el.dataset.messageId;
+        const message={id:key==="bad"?"someone":key,author:{role:["r","wrong"].includes(key)?"assistant":"user"},create_time:1767225600};
+        el.__reactProps$test={message};
+        if(key==="both")el.__reactProps$test.userMessage={...message,create_time:1767225601};
+      }
+      document.querySelector("[data-user-message-bubble]").__reactFiber$test={return:{memoizedProps:{
+        userMessage:{id:"q",role:"user",createdAt:"2025-12-31T23:59:59Z"}}}};
+      </script>`:`<user-query><div class="query-text">ask</div></user-query>
+      <model-response><message-content>reply</message-content></model-response>
+      <user-query><div class="query-text">no clock</div></user-query>
+      <script>
+      document.querySelector("user-query").userMessage={createdAt:"2025-12-31T23:59:59Z"};
+      window.ng={getComponent:el=>el.matches("model-response")?{messageTimestamp:1767225600}:{updatedAt:1767225600}};
+      </script>`;
+    await chat.call('Page.navigate',{url});
+    await waitFor(chat,'document.querySelector("script") && document.readyState==="complete"');
+    const rows=await reader.evaluate(`(async()=>{
+      const {readChat}=await import("./capture.js");
+      const [tab]=await chrome.tabs.query({url:"${url}"});
+      return (await readChat(tab.id,tab.url,false)).messages;
+    })()`);
+    assert.equal(rows[0].postedAt,'2025-12-31T23:59:59.000Z');
+    assert.equal(rows[1].postedAt,'2026-01-01T00:00:00.000Z');
+    assert.ok(rows.slice(2).every(m=>!m.postedAt&&!m.postedOn));
+  }
+  console.log('Mounted message dates and mismatched, shared or ambiguous metadata passed');
   for(const gap of [false,true]){
     const url='https://chatgpt.com/c/'+(gap?'disjoint':'virtual');
     mock[url]=`<style>main{height:120px;overflow:auto}section{height:120px}</style>

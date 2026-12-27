@@ -1,5 +1,5 @@
 import {claimReceiver} from "./receiver.js";
-import {captureChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
+import {captureChat, readChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
 
 import {field, t, services, controls, chosen, accessFor, updateRange} from "./controls.js";
 import {scopeFilter, checkpointKey, checkpoint, commitCheckpoint} from "./scope.js";
@@ -169,7 +169,7 @@ async function readOne(run, item) {
       }
       const snapshot = JSON.stringify(result);
       if (snapshot === previous) {
-        const expanded = await inject(id, captureChat, [item.url, true, run.id]).catch(() => null);
+        const expanded = await readChat(id, item.url, true, run.id).catch(() => null);
         if (run.tab !== id || run.stop) return;
         if (expanded?.messages || expanded?.error === "size") return expanded;
         previous = undefined;
@@ -522,7 +522,7 @@ async function checkPage(launch) {
     const url = current.home.replace(/\/$/, "");
     const markers = id => inject(id, inspectLayout).catch(() => null);
     const layout = await markers(source);
-    const here = await inject(source, captureChat, [url]).catch(() => null);
+    const here = await readChat(source, url, false).catch(() => null);
     record("Tab", layout, here);
     if (run.stop || here?.error === "page") {
       state(t("Check cancelled or tab changed.", "已取消或原页面发生跳转。"));

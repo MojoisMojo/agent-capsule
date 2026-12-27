@@ -1,6 +1,6 @@
 // Chrome serializes this function into the isolated world of the active tab.
 // Keep the URL check here so navigation between clicking and reading fails closed.
-export async function captureChat(expected, expand = false, popupId) {
+export async function captureChat(expected, expand = false, popupId, clock) {
   const current = () => location.origin + location.pathname.replace(/\/$/, "");
   const start = current();
   const chat = location.origin === "https://chatgpt.com";
@@ -131,6 +131,16 @@ export async function captureChat(expected, expand = false, popupId) {
         accept(node.getAttribute("aria-label"));
         accept(node.textContent);
       }
+    }
+    if (!values.size && clock) {
+      // Read while this bubble is still mounted. Only bounded strings
+      // cross the page boundary and the isolated reader validates them.
+      const receive = event => {
+        if (event.target === turn && typeof event.detail === "string") accept(event.detail);
+      };
+      turn.addEventListener(clock + "-time", receive);
+      try { turn.dispatchEvent(new CustomEvent(clock, {detail:role, bubbles:true})); }
+      finally { turn.removeEventListener(clock + "-time", receive); }
     }
     const instants = [...values].filter(value => value.length > 10);
     if (instants.length === 1) return instants[0];
@@ -385,6 +395,91 @@ export async function captureChat(expected, expand = false, popupId) {
     messages: messages.map(({role, text, date}) => ({role, text,
       ...(!date ? {} : date.length === 10 ? {postedOn:date} : {postedAt:date})})),
     ...(expand ? {coverage: {initial, reason}} : {})};
+}
+
+// Rendering frameworks keep message metadata in the page world. Only inspect
+// the mounted bubble being read, never a global store, transcript or request.
+// The listener has no extension capabilities and receives no conversation text.
+function messageClock(clock) {
+  const chat = location.origin === "https://chatgpt.com";
+  if (!chat && location.origin !== "https://gemini.google.com") return;
+  const start = location.pathname;
+  const selector = '[data-user-message-bubble],[data-markdown-text-style="assistant-message"],[data-message-author-role]';
+  const own = (object, key) => object && Object.getOwnPropertyDescriptor(object, key)?.value;
+  function read({target, detail:role}) {
+    if (location.pathname !== start || !(target instanceof HTMLElement) ||
+        !["user","assistant"].includes(role) || !target.checkVisibility()) return;
+    const values = new Set();
+    function times(message) {
+      for (const key of ["create_time","createTime","createdAt","created_at","postedAt","messageTimestamp"]) {
+        const value = own(message, key);
+        if (typeof value === "number" || typeof value === "string" && value.length <= 96) values.add(String(value));
+      }
+    }
+    if (chat) {
+      const user = target.matches('[data-user-message-bubble],[data-message-author-role="user"],[data-turn="user"]');
+      if (user !== (role === "user") || !user &&
+          !target.matches('[data-markdown-text-style="assistant-message"],[data-message-author-role="assistant"],[data-turn="assistant"]')) return;
+      const owner = target.closest("[data-message-id],[data-chatgpt-selection-message-id],[data-chatgpt-search-message-ids]");
+      if (!owner || owner.querySelectorAll(selector).length > 1) return;
+      const id = owner.dataset.messageId || owner.dataset.chatgptSelectionMessageId || owner.dataset.chatgptSearchMessageIds;
+      if (!/^[\w-]{1,128}$/.test(id || "")) return;
+      function inspect(props) {
+        for (const key of ["message",role === "user" ? "userMessage" : "assistantMessage"]) {
+          const m = own(props, key);
+          if (own(m,"id") === id && (own(own(m,"author"),"role") ?? own(m,"role")) === role) times(m);
+        }
+      }
+      // Stop at the turn boundary, even when a parent happens to have
+      // a "message" prop (for example a conversation preview).
+      const boundary = target.closest("[data-turn-key],article,section,main");
+      for (let node = target; node; node = node.parentElement) {
+        for (const key of Object.keys(node)) {
+          if (key.startsWith("__reactProps$")) inspect(own(node,key));
+          if (!key.startsWith("__reactFiber$")) continue;
+          let fiber = own(node,key);
+          for (let i=0; fiber && i<16; i++, fiber=own(fiber,"return")) {
+            const host = own(fiber,"stateNode");
+            if (host instanceof Element && host !== node) break;
+            inspect(own(fiber,"memoizedProps"));
+          }
+        }
+        if (node === owner || node === boundary) break;
+      }
+    } else {
+      if (!target.matches(role === "user" ? "user-query" : "model-response")) return;
+      const component = window.ng?.getComponent?.(target);
+      for (const instance of [target, component]) {
+        times(instance);
+        const message = own(instance,role === "user" ? "userMessage" : "assistantMessage");
+        if (message) times(message);
+      }
+    }
+    for (const detail of values) target.dispatchEvent(new CustomEvent(clock + "-time", {detail}));
+  }
+  const stop = () => {
+    clearTimeout(timer);
+    document.removeEventListener(clock, read);
+    document.removeEventListener(clock + "-stop", stop);
+  };
+  const timer = setTimeout(stop, 110000);
+  document.addEventListener(clock, read);
+  document.addEventListener(clock + "-stop", stop);
+  return true;
+}
+
+export async function readChat(tabId, expected, expand = true, popupId = null) {
+  const target = {tabId}, key = crypto.randomUUID();
+  const clock = await chrome.scripting.executeScript({target,world:"MAIN",func:messageClock,args:[key]})
+    .then(frames => frames[0]?.result ? key : null).catch(() => null);
+  try {
+    const [frame] = await chrome.scripting.executeScript({target,func:captureChat,args:[expected,expand,popupId,clock]});
+    return frame?.result;
+  } finally {
+    if (clock) await chrome.scripting.executeScript({target,func:name => {
+      document.dispatchEvent(new Event(name + "-stop"));
+    },args:[clock]}).catch(() => {});
+  }
 }
 
 // Only called on the temporary work tab. ChatGPT can serve an interstitial
