@@ -297,3 +297,21 @@ test('past year compares calendar labels as days including the leap year boundar
   expect(result.messages.map((m:{postedOn:string})=>m.postedOn)).toEqual(['2023-02-28','2024-02-29']);
   expect(filter.counts).toEqual({unchanged:0,outside:2,undated:1});
 });
+
+test('web status names the missing date source in English and Chinese',async()=>{
+  save(sample('gemini'));
+  await importHistory(file,false,home);
+  const receipt=(lang:string)=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),'history','--status'],{cwd:root,
+      env:{HOME:root,CAPSULE_HOME:home,LANG:lang},encoding:'utf8'}).stdout;
+  const english=receipt('en_US.UTF-8');
+  expect(english).toContain('Gemini (Web) · 0 / 3 dated');
+  expect(english).toContain('Google Takeout');
+  expect(english).not.toContain('ChatGPT');
+  if(process.platform==='linux'){
+    const chinese=receipt('zh_CN.UTF-8');
+    expect(chinese).toContain('Gemini（网页端） · 0 / 3 条有日期');
+    expect(chinese).toContain('不计入年度筛选');
+    expect(chinese).not.toContain('ChatGPT');
+  }
+});

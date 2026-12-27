@@ -37,8 +37,7 @@ summary{cursor:pointer;color:#146550}#note{padding-top:14px;border-top:1px solid
 <li>${t('Paste this address in a new tab. Turn on Developer mode.','在新标签页的地址栏粘贴下方地址，打开「开发者模式」。')}
 <code id="address"></code><button id="manage">${t('Copy address','复制管理页地址')}</button></li>
 <li><div id="drag" hidden>${t('Click Show folder. Drag the folder named extension onto the extensions page.','点击「定位文件夹」，把名为 extension 的文件夹拖入扩展管理页。')}</div>
-<div id="load">${t('Choose Load unpacked and select this folder.','点击「加载已解压的扩展程序」，选择下方文件夹。')}
-</div>
+<div id="load">${t('Choose Load unpacked and select this folder.','点击「加载已解压的扩展程序」，选择下方文件夹。')}</div>
 <button id="show" hidden>${t('Show folder','定位文件夹')}</button>
 <details id="manual" open><summary>${t('Load unpacked by folder path','通过文件夹路径加载')}</summary>
 <code id="path">${path}</code>
@@ -59,6 +58,7 @@ const drag=!edge && navigator.userAgent.includes('Chrome/') && !navigator.brave;
 get('drag').hidden=get('show').hidden=!drag;
 get('load').hidden=drag;
 get('manual').open=!drag;
+get('manual').ontoggle=()=>{get('load').hidden=drag && !get('manual').open;};
 for(const [id,source] of [['manage','address'],['copy','path']]){
   const button=get(id),label=button.textContent;
   button.onclick=async()=>{

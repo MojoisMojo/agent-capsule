@@ -11,7 +11,7 @@ import {fileBuffers} from '../session-io.ts';
 import {digest,gaps,projectLabel,type Gap} from './messages.ts';
 import {beginIndex,epoch,sessionPath} from './index.ts';
 import {readHistory,type SourceResult,type Session,type Problem,type Reuse} from './read.ts';
-import {webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
+import {chineseUI,webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
 
 const sourceFailures=['unreachable','unknown-host-key','authentication','runtime-missing','remote-setup-failed','timeout','interrupted',
   'invalid-stream','ssh-unavailable','ssh-config','reader-unavailable'] as const;
@@ -256,19 +256,22 @@ export function sourceCoverage(row:SourceReport){
     if(client.partial || client.skipped)gaps.push(name);
   }
   const first=row.first?.slice(0,10),last=row.last?.slice(0,10);
-  const dates=first && last?(first===last?first:first+' to '+last):'';
-  const result=ready.join(', ') || (row.status==='failed'?'Unavailable':
-    row.complete+row.partial?'Internal activity only':'No readable chats');
+  const chinese=chineseUI();
+  const dates=first && last?(first===last?first:first+(chinese?' 至 ':' to ')+last):'';
+  const result=ready.join(', ') || (row.status==='failed'?(chinese?'不可用':'Unavailable'):
+    row.complete+row.partial?(chinese?'仅有内部记录':'Internal activity only'):(chinese?'没有可读取的聊天':'No readable chats'));
   const issues=sourceFailures.filter(reason=>row.issues[reason]).map(reason=>reason.replaceAll('-',' '));
-  return [result,dates,gaps.length?'Partial or skipped chats in '+gaps.join(', '):'',...issues,
-    row.lastComplete?'Last complete scan '+row.lastComplete.slice(0,10):''].filter(Boolean).join(' · ');
+  return [result,dates,gaps.length?(chinese?'部分聊天不完整或已跳过 · ':'Partial or skipped chats in ')+gaps.join(', '):'',...issues,
+    row.lastComplete?(chinese?'上次完整收集 · ':'Last complete scan ')+row.lastComplete.slice(0,10):''].filter(Boolean).join(' · ');
 }
 
 export function historyText(receipt:Receipt,command='cap',suggestWeb=true){
-  return ['History on '+displayText(receipt.machine)+' · '+displayText(receipt.directory),
-    ...receipt.sources.map(row=>(row.source==='local'?'This computer':row.source.replace(/^ssh:/,''))+' · '+sourceCoverage(row)),
+  const chinese=chineseUI();
+  return [(chinese?'本机历史 · ':'History on ')+displayText(receipt.machine)+' · '+displayText(receipt.directory),
+    ...receipt.sources.map(row=>(row.source==='local'?(chinese?'本机':'This computer'):row.source.replace(/^ssh:/,''))+' · '+sourceCoverage(row)),
     ...webLines(receipt.web),
-    receipt.sources.some(canBrowse)||Object.keys(receipt.web).length?'Ask about earlier chats now or browse with '+command+' history.':'',
+    receipt.sources.some(canBrowse)||Object.keys(receipt.web).length?
+      (chinese?'可用 '+command+' history 检索已有聊天。':'Ask about earlier chats now or browse with '+command+' history.'):'',
     suggestWeb && receipt.status!=='failed' && webImportHint(command,receipt.web),
   ].filter(Boolean).join('\n');
 }

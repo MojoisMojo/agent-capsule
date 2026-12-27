@@ -6,7 +6,7 @@ export const webNames={chatgpt:'ChatGPT',gemini:'Gemini'};
 export const webClients=Object.keys(webNames) as WebClient[];
 export const webSource=(site:WebClient,chinese=chineseUI())=>webNames[site]+(chinese?'（网页端）':' (Web)');
 export type WebCoverage=Partial<Record<WebClient,{
-  sessions:number;messages:number;undated:number;partial:number;promptOnly:number;singleTurn:number;
+  sessions:number;messages:number;dated:number;undated:number;partial:number;promptOnly:number;singleTurn:number;
   first:string|null;last:string|null;
 }>>;
 
@@ -27,7 +27,7 @@ export function webCoverage(db:DatabaseSync){
   for(const row of rows){
     const iso=(ms:unknown)=>typeof ms==='number' && ms>0 && ms<=8640000000000000?new Date(ms).toISOString():null;
     web[row.harness as WebClient]={sessions:Number(row.sessions),messages:Number(row.messages),
-      undated:Number(row.undated),partial:Number(row.partial),promptOnly:Number(row.prompts),singleTurn:Number(row.turns),
+      dated:Number(row.messages)-Number(row.undated),undated:Number(row.undated),partial:Number(row.partial),promptOnly:Number(row.prompts),singleTurn:Number(row.turns),
       first:iso(row.first),last:iso(row.last)};
   }
   return web;
@@ -37,7 +37,7 @@ export function webLabel(client:WebClient,web:WebCoverage){
   const data=web[client];
   if(!data)return webNames[client];
   const first=data.first?.slice(0,10),last=data.last?.slice(0,10);
-  const dated=data.messages-data.undated;
+  const dated=data.dated;
   if(chineseUI())return [webSource(client),dated+' / '+data.messages+' 条有日期',
     first===last?first:first+' 至 '+last,
     data.undated?data.undated+' 条无日期（不计入年度筛选）':'',
@@ -54,11 +54,25 @@ export function webLines(web:WebCoverage){
   return webClients.filter(client=>web[client]).map(client=>webLabel(client,web));
 }
 
+export function webDateHelp(command:string,web:WebCoverage){
+  const chinese=chineseUI();
+  return webClients.filter(site=>web[site]?.undated).map(site=>{
+    const label=site==='chatgpt'?'ChatGPT':'Gemini';
+    const activity=site==='chatgpt'?(chinese?'ChatGPT 数据控制':'ChatGPT Data Controls'):'Google Takeout';
+    return chinese?'如需补充日期，从 '+activity+' 下载官方导出，运行 '+command+' recall，选择 ZIP · '+label+'。':
+      'For dated records, export from '+activity+', then run '+command+' recall and choose ZIP · '+label+'.';
+  });
+}
+
 export function webImportHint(command:string,web:WebCoverage){
   const tips=[
     !web.chatgpt?.first && '  ChatGPT → Settings → Data Controls → Export Data (conversations.json)',
     !web.gemini?.first && '  Google Takeout → My Activity → Gemini Apps (MyActivity.html or MyActivity.json for prompts only)',
   ].filter(Boolean);
+  if(chineseUI()){
+    const sources=[!web.chatgpt?.first && 'ChatGPT 数据控制',!web.gemini?.first && 'Google Takeout'].filter(Boolean);
+    return sources.length?'如需带日期的网页聊天，请从 '+sources.join('、')+' 下载官方 ZIP，运行 '+command+' recall import "export.zip"。':'';
+  }
   return tips.length?[
     'Optional · Add dated web chats on the device where you want to search.',
     ...tips,

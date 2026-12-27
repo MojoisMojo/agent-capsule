@@ -167,10 +167,12 @@ test('dated coverage changes only its own download hint and never refreshes the 
   await expect(importHistory(preview,false,home,'gemini')).rejects.toThrow('selected service');
   await importHistory(preview,false,home);
   expect(historyStatus(home)).toMatchObject({needsRecall:true,lastLocalScanAt:null,
-    web:{chatgpt:{sessions:1,messages:1,first:null,last:null,undated:1,partial:1}}});
+    web:{chatgpt:{sessions:1,messages:1,dated:0,first:null,last:null,undated:1,partial:1}}});
   expect(historyStatusText(historyStatus(home))).toContain('excluded from date filters');
   expect(historyStatusText(historyStatus(home))).toContain('Imported or remote chats are available.');
   expect(historyStatusText(historyStatus(home))).not.toContain('recall --local');
+  expect(historyStatusText(historyStatus(home))).toContain('ZIP · ChatGPT');
+  expect(historyStatusText(historyStatus(home))).not.toContain('Google Takeout');
   expect(historyText(await collectHistory([],home,local))).toContain('Data Controls');
   const chat=file('conversations.json',[thread('a','PRIVATE')]);
   await expect(importHistory(chat,false,home,'gemini')).rejects.toThrow();
@@ -183,7 +185,7 @@ test('dated coverage changes only its own download hint and never refreshes the 
   expect(result.web).toMatchObject({gemini:{promptOnly:1,partial:1,undated:0}});
   const status=historyStatus(home);
   expect(status).toMatchObject({lastLocalScanAt:before.lastLocalScanAt,hasLocalHistory:false,
-    web:{chatgpt:{messages:3,undated:1,first:'2025-01-01T00:00:00.000Z'},gemini:{messages:1,undated:0}}});
+    web:{chatgpt:{messages:3,dated:2,undated:1,first:'2025-01-01T00:00:00.000Z'},gemini:{messages:1,undated:0}}});
   expect(JSON.stringify(status)).not.toMatch(/PRIVATE|web activity|import:|extracted/);
   const both=historyText(await collectHistory([],home,local));
   expect(both).not.toContain('Optional');

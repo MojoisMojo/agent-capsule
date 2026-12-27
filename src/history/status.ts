@@ -4,7 +4,7 @@ import {capsuleHome} from '../cli-paths.ts';
 import {readObservation} from '../observation-file.ts';
 import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
 import {checkedIndex,indexName} from './index.ts';
-import {webCoverage,webLines,type WebCoverage} from './web-coverage.ts';
+import {chineseUI,webCoverage,webDateHelp,webLines,type WebCoverage} from './web-coverage.ts';
 
 // Use the calendar of the machine running Capsule, including across DST.
 function localDay(date:Date){
@@ -66,17 +66,22 @@ export function historyStatus(home=capsuleHome(),now=new Date()){
 }
 
 export function historyStatusText(info:ReturnType<typeof historyStatus>,command='cap'){
-  const labels={
+  const chinese=chineseUI();
+  const labels=chinese?{
+    missing:'尚未建立历史索引。',empty:info.hasHistory?'已有导入或远程聊天可供检索。':'暂无可检索的聊天。',
+    scoped:'上次只收集了选中的本机客户端。',unknown:'无法核实上次本机收集。',failed:'上次本机收集失败。',
+    partial:'上次本机收集存在缺口。',stale:'今天尚未刷新本机聊天。',current:'今天已收集本机聊天。',
+  }:{
     missing:'No history index yet.',empty:info.hasHistory?'Imported or remote chats are available.':'No searchable chats yet.',
     scoped:'Last scan covered only the selected local clients.',
     unknown:'Last local collection could not be verified.',failed:'Last local collection failed.',
     partial:'Last local collection had gaps.',stale:'Local chats have not been refreshed today.',
     current:'Local chats were collected today.',
   };
-  return [labels[info.status],...(info.lastLocalScanAt?['Last local scan · '+info.lastLocalScanAt]:[]),
-    ...webLines(info.web),
-    ...(info.hasHistory?['Search existing history with '+command+' history.']:[]),
+  return [labels[info.status],...(info.lastLocalScanAt?[(chinese?'上次本机收集 · ':'Last local scan · ')+info.lastLocalScanAt]:[]),
+    ...webLines(info.web),...webDateHelp(command,info.web),
+    ...(info.hasHistory?[chinese?'使用 '+command+' history 检索已有记录。':'Search existing history with '+command+' history.']:[]),
     ...(info.needsRecall && info.status!=='scoped' && !(info.status==='empty' && info.hasHistory)?
-      ['Refresh this computer with '+command+' recall --local or see SSH choices with '+command+' recall --list-hosts.']:[]),
+      [chinese?'使用 '+command+' recall --local 刷新本机，或用 '+command+' recall --list-hosts 查看 SSH 主机。':'Refresh this computer with '+command+' recall --local or see SSH choices with '+command+' recall --list-hosts.']:[]),
   ].join('\n');
 }
