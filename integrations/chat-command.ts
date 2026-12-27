@@ -53,6 +53,8 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     '  /cap '+recallUsage+' · Choose SSH hosts before collection',
     '  /cap '+numberedUsage+' · Use the list from /cap recall --list-hosts',
     '  /cap recall --host laptop --host devbox · Collect this computer and two hosts',
+    '  /cap recall --local --harness workbuddy,qwenwork · Collect selected office history',
+    '  /cap recall import <file> --harness <office-client> · Read a selected transcript',
     '  /cap recall export [--index] [-o chats.hcapsule] · Package local chats and optionally index them for follow-up questions',
     '  /cap recall agentsview <chatgpt|gemini> <sessions.db> · Import one web client from a local AgentsView archive',
     '  /cap recall import <file> [--on-conflict keep-both] · Add offline conversations',

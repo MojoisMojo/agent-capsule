@@ -10,6 +10,12 @@ For a new search that needs current records or broad coverage, run `~/.capsule/b
 - If `needsRecall` is true, explain the gap and ask whether to refresh this computer, include selected SSH hosts, or stop. Offer existing records only if `hasHistory` is true. Wait for consent before collecting. Respect any scope the user already specified. If the check fails, never assume permission to collect.
 - After an approved refresh, continue the original request with the selected sources. Use `--source local` for this computer and a separate `--source ssh:ALIAS` search for each chosen host. Report gaps and distinguish retained results from new records.
 
+## Office history and annual reviews
+
+Only include office clients the user selects. Use `cap recall --local --harness workbuddy,qwenwork --json` with the requested names. With multiple profiles, show the returned short IDs and use one client and one `--profile ID` per run. A scoped scan covers only the selection. For a supplied transcript use `cap recall import FILE --harness CLIENT --json` with workbuddy, qwenwork, doubao-work, doubao-cli or dumate. For an explicit office archive use `cap recall export --harness CLIENT --json` after indexing.
+
+Check `cap history --status --year 2026 --json` for the requested UTC year. Report `annual.clients` by product and keep all-years undated counts in `coverage` separate. Use `cap history --year 2026 --role user --harness CLIENT --json` and verify context with `--session`. Scheduled messages and migrated copies may affect totals.
+
 ## Choose sources before collecting
 
 Every collection includes this computer. If the user excludes it, explain and wait for approval. Even if the user casually says “打包” for multi-machine chats, collecting into the local history index finishes the request—export an `.hcapsule` only when explicitly asked for a local archive file, and never zip, tar or script a custom archive of `~/.capsule/history`.

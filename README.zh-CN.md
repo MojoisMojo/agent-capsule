@@ -92,13 +92,15 @@ cap move --to dsh
 
 | 场景 | 操作 |
 | --- | --- |
+| [汇总办公助手记录](docs/OFFICE-RECAP.md) | 在本机运行 `cap recall --local --harness workbuddy,qwenwork`，豆包工作等可指定文件导入 |
+| 按年核对发言 | `cap history --status --year 2026`，再用 `cap history --year 2026 --role user --harness workbuddy` 回查 |
 | 查看上次本机汇总时间 | `cap history --status` |
 | 汇总本机及 SSH 机器 | 交互式运行 `cap recall` 选机，或用 `cap recall --host workstation` 加入指定远端。`cap recall --list-hosts` 仅列出别名 |
 | 按发言人检索并回读 | `cap history "缓存" --role user`，再用 `cap history --session SESSION_ID` 查看原文 |
 | 没有 SSH 时传输 | 源机器运行 `cap recall export`，安全传输后在目标机器运行 `cap recall import chats.hcapsule`，替换成实际文件名 |
 | 导入网页聊天 | [ChatGPT 导出](https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data)用 `cap recall import conversations.json`。[Gemini Takeout](https://support.google.com/gemini/answer/16920332?hl=en) 用 `cap recall import MyActivity.json`，JSON 仅收录能识别的提问 |
 
-本机汇总覆盖 Codex、Claude Code、DSH、Pi 和 Antigravity 的未归档会话。可见正文通常以明文存放在 `~/.capsule/history/`。`.hcapsule` 仅打包本机记录，压缩但未加密。离线来源可能显示旧记录，请核对采集时间。
+默认本机汇总覆盖 Codex、Claude Code、DSH、Pi 和 Antigravity 的未归档会话。可见正文通常以明文存放在 `~/.capsule/history/`。`.hcapsule` 默认打包本机记录，指定办公产品时仅打包已收录的对应记录，压缩但未加密。离线来源可能显示旧记录，请核对采集时间。
 
 选定 SSH 远端后，`recall`、`push` 和 `pull` 会按需准备私有运行时。远端 Capsule 缺失或较旧时会自动安装与本机相同的版本并执行 setup，保留已有的更新版本。[SSH 安装与恢复](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)
 

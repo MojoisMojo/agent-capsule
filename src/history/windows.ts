@@ -25,6 +25,8 @@ export const windowsHelp=[
   '  cap recall                         Choose Unix SSH hosts to add to this computer',
   '  cap recall --list-hosts            List SSH aliases without connecting',
   '  cap recall [--local | --host NAME ... | --all-hosts]',
+  '  cap recall --local --harness workbuddy,qwenwork',
+  '  cap recall import FILE --harness <office-client>',
   '  cap recall export [--index] [-o chats.hcapsule]',
   '  cap recall import FILE [--on-conflict keep-both]',
   '  cap setup --browser                 Show the Chrome extension folder',

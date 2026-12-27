@@ -112,6 +112,6 @@ export function historyStatusText(info:ReturnType<typeof historyStatus>,command=
     ...(info.annual?[info.annual.year+' · Messages by date (UTC)',
       ...(counts.length?counts:['No dated messages this year.']),...missing]:[]),
     ...(info.hasHistory?['Search existing history with '+command+' history.']:[]),
-    ...(info.needsRecall?['Refresh this computer with '+command+' recall --local or see SSH choices with '+command+' recall --list-hosts.']:[]),
+    ...(info.needsRecall && info.status!=='scoped' && !(info.hasHistory && info.status==='empty')?['Refresh this computer with '+command+' recall --local or see SSH choices with '+command+' recall --list-hosts.']:[]),
   ].join('\n');
 }

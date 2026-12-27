@@ -92,13 +92,15 @@ Ask “Use cap to find out why we dropped the first design last month.” In Pi 
 
 | Goal | What to do |
 | --- | --- |
+| [Collect office chats](docs/OFFICE-RECAP.md) | Run `cap recall --local --harness workbuddy,qwenwork` or select a Doubao Work file for import |
+| Review one year | Run `cap history --status --year 2026`, then `cap history --year 2026 --role user --harness workbuddy` |
 | Check the last local collection | `cap history --status` |
 | Collect local and SSH history | Run `cap recall` interactively to choose machines or `cap recall --host workstation` to include a host. `cap recall --list-hosts` lists aliases without connecting |
 | Read your messages in context | Search with `cap history "cache" --role user`, then open the result with `cap history --session SESSION_ID` |
 | Transfer without SSH | Run `cap recall export` on the source machine. Transfer the file securely and run `cap recall import chats.hcapsule` with its actual name |
 | Import web chats | Use `cap recall import conversations.json` for a [ChatGPT export](https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data). For [Gemini Takeout](https://support.google.com/gemini/answer/16920332?hl=en), `cap recall import MyActivity.json` imports recognizable prompts only |
 
-Local collection covers unarchived chats in Codex, Claude Code, DSH, Pi and Antigravity. Visible messages are stored in plain text, usually under `~/.capsule/history/`. A compressed `.hcapsule` contains local history only and is unencrypted. Check collection times for offline sources.
+Default local collection covers unarchived chats in Codex, Claude Code, DSH, Pi and Antigravity. Visible messages are stored in plain text, usually under `~/.capsule/history/`. An unencrypted `.hcapsule` contains local history by default. Selecting office clients packages their indexed records only. Check collection times for offline sources.
 
 Once you select an SSH host, `recall`, `push` and `pull` prepare a private runtime if needed. If Capsule is missing or older, they install the local version and run setup. They leave newer remote versions in place. [SSH setup and recovery](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)
 
