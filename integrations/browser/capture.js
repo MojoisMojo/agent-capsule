@@ -83,7 +83,7 @@ export async function captureChat(expected, expand = false, popupId, clock) {
     const stamp = value.trim().replace(/\s+/g, " ");
     if (/^(?:\d{10}(?:\.\d{1,9})?|\d{13})$/.test(stamp)) {
       const ms = stamp.length === 13 && !stamp.includes(".") ? Number(stamp) : Number(stamp) * 1000;
-      if (ms >= Date.UTC(2000, 0) && ms < Date.UTC(2100, 0)) return new Date(Math.round(ms)).toISOString();
+      if (ms >= Date.UTC(2000, 0) && ms < Date.UTC(2100, 0)) return new Date(ms).toISOString();
       return;
     }
     if (calendar(stamp.slice(0, 10)) &&
@@ -299,7 +299,7 @@ export async function captureChat(expected, expand = false, popupId, clock) {
     const height = area.scrollHeight;
     const anchor = messages.at(-1).turn;
     const y = anchor.getBoundingClientRect().top;
-    const deadline = Date.now() + 90000;
+    const deadline = Date.now() + (chat ? 180000 : 90000);
     const keyed = chat && !!groupTurns(messages);
     const tooLarge = () => bytes > 8 * 1024 * 1024 || messages.length > 10000;
     async function continuing() {
@@ -423,8 +423,34 @@ function messageClock(clock) {
       const owner = target.closest("[data-message-id],[data-chatgpt-selection-message-id],[data-chatgpt-search-message-ids]");
       if (!owner || owner.querySelectorAll(selector).length > 1) return;
       const id = owner.dataset.messageId || owner.dataset.chatgptSelectionMessageId || owner.dataset.chatgptSearchMessageIds;
-      if (!/^[\w-]{1,128}$/.test(id || "")) return;
+      if (!/^[\w-]{1,128}(?: [\w-]{1,128}){0,31}$/.test(id || "")) return;
+      const ids = id.split(" ");
+      const boundary = target.closest("[data-turn-key],article,section,main");
+      const turnKey = boundary?.dataset.turnKey;
+      function sentTime(entry) {
+        if (!turnKey || own(entry,"turnKey") !== turnKey) return;
+        const clocks = own(entry,"timestampTurns"), items = own(own(entry,"turn"),"items");
+        if (!Array.isArray(clocks) || !Array.isArray(items) || clocks.length > 100 || items.length > 500) return;
+        // In a grouped turn the clock list is separate from the bubbles.
+        // Bind the message ID first. A merged answer can point to several
+        // source IDs. Every ID must belong to the same displayed answer.
+        const bound = items.filter(item => ids.includes(own(item,"messageId")));
+        if (bound.length !== 1) return;
+        const item = bound[0], sources = own(item,"sourceMessageIds");
+        if (ids.length > 1 && (!Array.isArray(sources) || !ids.every(key => sources.includes(key)))) return;
+        const matches = clocks.filter(item => own(item,"role") === role);
+        // Some edits group multiple exchanges. An unambiguous position
+        // requires aligned arrays, the displayed type and the same role.
+        const position = items.indexOf(item);
+        const aligned = items.length === clocks.length && own(item,"type") === role + "-message" &&
+          own(clocks[position],"role") === role;
+        const match = matches.length === 1 ? matches[0] : aligned ? clocks[position] : null;
+        const ms = own(match,"sentAtMs");
+        if (Number.isFinite(ms) && ms >= Date.UTC(2000,0) && ms < Date.UTC(2100,0))
+          values.add(new Date(ms).toISOString());
+      }
       function inspect(props) {
+        sentTime(own(props,"entry"));
         for (const key of ["message",role === "user" ? "userMessage" : "assistantMessage"]) {
           const m = own(props, key);
           if (own(m,"id") === id && (own(own(m,"author"),"role") ?? own(m,"role")) === role) times(m);
@@ -432,8 +458,8 @@ function messageClock(clock) {
       }
       // Stop at the turn boundary, even when a parent happens to have
       // a "message" prop (for example a conversation preview).
-      const boundary = target.closest("[data-turn-key],article,section,main");
-      for (let node = target; node; node = node.parentElement) {
+      let node = target;
+      for (let depth=0; node && depth<24; depth++, node=node.parentElement) {
         for (const key of Object.keys(node)) {
           if (key.startsWith("__reactProps$")) inspect(own(node,key));
           if (!key.startsWith("__reactFiber$")) continue;
@@ -444,7 +470,7 @@ function messageClock(clock) {
             inspect(own(fiber,"memoizedProps"));
           }
         }
-        if (node === owner || node === boundary) break;
+        if (node === boundary || !turnKey && node === owner) break;
       }
     } else {
       if (!target.matches(role === "user" ? "user-query" : "model-response")) return;

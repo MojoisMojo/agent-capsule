@@ -285,6 +285,29 @@ try{
     assert.ok(rows.slice(2).every(m=>!m.postedAt&&!m.postedOn));
   }
   console.log('Mounted message dates and mismatched, shared or ambiguous metadata passed');
+  const grouped='https://chatgpt.com/c/grouped';
+  mock[grouped]=`<main><section data-turn-key="turn">
+    <div data-chatgpt-search-message-ids="q1"><div data-user-message-bubble>first</div></div>
+    <div data-chatgpt-search-message-ids="q2"><div data-user-message-bubble>second</div></div>
+    <div data-chatgpt-search-message-ids="a2 sub"><div data-markdown-text-style="assistant-message">final</div></div>
+    <div data-message-id="wrong"><div data-user-message-bubble>unknown</div></div>
+    <div data-chatgpt-search-message-ids="a2 other"><div data-markdown-text-style="assistant-message">unrelated</div></div>
+    </section><script>
+    document.querySelector("section").__reactFiber$test={return:{memoizedProps:{entry:{
+      turnKey:"turn",turn:{items:[
+        {messageId:"q1",type:"user-message"},{type:"other"},{messageId:"q2",type:"user-message"},
+        {messageId:"a2",type:"assistant-message",sourceMessageIds:["a2","sub"]}]},
+      timestampTurns:["user","assistant","user","assistant"].map((role,i)=>({role,sentAtMs:1767225599998.9+i}))
+    }}}}
+    </script>`;
+  await chat.call('Page.navigate',{url:grouped});
+  await waitFor(chat,'!!document.querySelector("[data-turn-key]")');
+  const clockRows=await reader.evaluate(`(async()=>{
+    const {readChat}=await import("./capture.js");
+    const [tab]=await chrome.tabs.query({url:"${grouped}"});
+    return (await readChat(tab.id,tab.url,false)).messages.map(m=>m.postedAt??null);
+  })()`);
+  assert.deepEqual(clockRows,['2025-12-31T23:59:59.998Z','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.001Z',null,null]);
   for(const gap of [false,true]){
     const url='https://chatgpt.com/c/'+(gap?'disjoint':'virtual');
     mock[url]=`<style>main{height:120px;overflow:auto}section{height:120px}</style>
