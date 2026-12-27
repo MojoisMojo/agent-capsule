@@ -1,5 +1,6 @@
 import type {DatabaseSync} from '../sqlite.ts';
 import type {WebClient} from './web.ts';
+import {historyMessages} from './web-dates.ts';
 
 export const chineseUI=()=>/^zh(?:-|$)/i.test(Intl.DateTimeFormat().resolvedOptions().locale);
 export const webNames={chatgpt:'ChatGPT',gemini:'Gemini'};
@@ -20,7 +21,7 @@ export function webCoverage(db:DatabaseSync){
       sum(instr(gaps,'"single-turn"')>0) turns,min(first) first,max(last) last
     FROM (
       SELECT s.harness,s.gaps,count(*) total,count(*)-count(m.at) undated,min(m.at) first,max(m.at) last
-      FROM sessions s JOIN messages m ON m.sid=s.id
+      FROM sessions s JOIN ${historyMessages(db)} m ON m.sid=s.id
       WHERE s.harness IN ('chatgpt','gemini') AND s.agent=0 AND m.side=0
       GROUP BY s.id
     ) GROUP BY harness`).all();

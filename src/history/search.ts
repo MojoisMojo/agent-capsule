@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {capsuleHome} from '../cli-paths.ts';
 import {displayText} from '../cli-ui.ts';
 import {isHistoryClient} from './options.ts';
+import {historyMessages} from './web-dates.ts';
 import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
 import {checkedIndex,normalize,terms} from './index.ts';
 import {digest,type Message} from './messages.ts';
@@ -120,14 +121,15 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
     const keys=state.fts?terms(query,16):[];
     if(keys.length)where('m.rowid IN (SELECT rowid FROM pairs WHERE pairs MATCH ?)',keys.map(k=>'"'+k+'"').join(' AND '));
     const mode=opts.session?'session':query || opts.role?'messages':'sessions';
-    const from=' FROM messages m JOIN sessions s ON s.id=m.sid '+(filters.length?' WHERE '+filters.join(' AND '):'');
+    const table=historyMessages(db,!!opts.source||!!opts.session);
+    const from=' FROM '+table+' m JOIN sessions s ON s.id=m.sid '+(filters.length?' WHERE '+filters.join(' AND '):'');
     // Choose a representative user line inside the time window. Do not
     // classify an entire multiyear session using its latest timestamp.
     const sql=mode==='sessions'?
       'WITH picks AS (SELECT m.sid,coalesce(min(CASE WHEN m.role=\'user\' THEN m.line END),min(m.line)) AS pick,'+
       'min(m.at) AS first,max(m.at) AS last,count(*) AS count'+from+' GROUP BY m.sid) '+
       'SELECT s.*,m.*,p.first,p.last,p.count FROM picks p JOIN sessions s ON p.sid=s.id '+
-      'JOIN messages m ON m.sid=p.sid AND m.line=p.pick ORDER BY p.last DESC,s.id':
+      'JOIN '+table+' m ON m.sid=p.sid AND m.line=p.pick ORDER BY p.last DESC,s.id':
       'SELECT s.*,m.*'+from+(opts.session?' ORDER BY m.line':' ORDER BY m.at DESC,s.id,m.line');
     const parent=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='history_links'").get()?
       db.prepare('SELECT s.id FROM history_links l JOIN sessions s ON s.id=l.parent WHERE l.child=? AND s.source=?'):undefined;
@@ -154,6 +156,7 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
         ...(row.source.startsWith('import:')||row.seen===state.run?{}:{retained:true,lastSeen:row.seen}),
         ...(row.gaps==='[]'?{}:{gaps:JSON.parse(row.gaps)}),
         ...(mode==='sessions'?{first:iso(row.first),last:iso(row.last),count:row.count}:{}),
+        ...(message.time===null && time?{dateSource:'matched-turn' as const}:{}),
         line:row.line,time,role:message.role,text,truncated:text!==message.text});
     }
     return {directory:root,mode,indexedAt:state.run,items,nextOffset:more?offset+items.length:null};

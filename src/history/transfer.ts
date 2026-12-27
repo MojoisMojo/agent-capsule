@@ -10,7 +10,7 @@ import {readObservation} from '../observation-file.ts';
 import {canBrowse,collectHistory,exportDirectory,prepareSession,sourceCoverage,withHistory} from './collect.ts';
 import {harnessScope} from './harness-scope.ts';
 import {webSnapshot} from './web-archive.ts';
-import {epoch} from './index.ts';
+import {webDateIndex} from './web-dates.ts';
 import type {DatabaseSync} from '../sqlite.ts';
 import {webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
 import {historyFrames} from './frames.ts';
@@ -51,22 +51,9 @@ export async function exportHistory(path:string,workspace:string,home=capsuleHom
   function* local(accept?:(row:SourceResult)=>void,db?:DatabaseSync){
     // Keep imported web rows under their original identity in the index.
     // Only freshly scanned native sessions go through the local writer.
-    for(const result of webSnapshot(home,selected.web,db)){
-      const client=result.harness as WebClient;
-      const counts=web[client]??={sessions:0,messages:0,dated:0,undated:0,partial:0,promptOnly:0,singleTurn:0,first:null,last:null};
-      sessions++;counts.sessions++;
-      if(result.gaps.length){partial++;counts.partial++;}
-      if(result.gaps.includes('prompt-only'))counts.promptOnly++;
-      if(result.gaps.includes('single-turn'))counts.singleTurn++;
-      for(const row of result.messages){
-        messages++;counts.messages++;
-        const time=epoch(row.time);
-        if(time===null){counts.undated++;continue;}
-        counts.dated++;
-        const day=new Date(time).toISOString();
-        if(!counts.first||day<counts.first)counts.first=day;
-        if(!counts.last||day>counts.last)counts.last=day;
-      }
+    for(const result of webSnapshot(home,selected.web,db,web)){
+      sessions++;messages+=result.messages.length;
+      if(result.gaps.length)partial++;
       yield result;
     }
     for(const result of readHistory(env,workspace,undefined,selected.native)){
@@ -111,12 +98,15 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
     let imported=0,duplicates=0,conflicts=0,skipped=0,partial=0,messages=0;
     const sources=new Set<string>();
     let hasWeb=false;
+    let dates:ReturnType<typeof webDateIndex>|undefined;
     try{
       const ignored=await read((source,result)=>{
         sources.add(source);
         if(result.harness==='chatgpt'||result.harness==='gemini')hasWeb=true;
         if('reason' in result){skipped++;return;}
         let file=prepareSession(folder,source,result);
+        const web=result.harness==='chatgpt'||result.harness==='gemini';
+        if(web)dates??=webDateIndex(index.db,()=>webSnapshot(home,['chatgpt','gemini'],index.db));
         if(index.has(file.entry)){duplicates++;return;}
         if(index.existing(file.entry) || lstatSync(file.path,{throwIfNoEntry:false})){
           conflicts++;
@@ -130,12 +120,14 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
         created.push(file.path);
         try{writeFileSync(fd,file.body);}finally{closeSync(fd);}
         index.add(file.entry,result.messages);
+        if(web)dates!.add(digest(file.entry.path),result.harness,result.gaps,result.messages);
         imported++;messages+=file.entry.count;
         if(result.gaps.length)partial++;
       });
       // Publishing the index is the last step. A failed checksum or a
       // truncated stream rolls back every addition and leaves scans intact.
       skipped+=ignored??0;
+      dates?.reconcile();
       const web=hasWeb?index.web():undefined;
       index.finish();
       return {action:'import' as const,directory,sources:[...sources],web,imported,partial,messages,duplicates,

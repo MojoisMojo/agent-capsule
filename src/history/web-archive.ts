@@ -7,10 +7,11 @@ import {checkedIndex,indexName} from './index.ts';
 import {digest,gaps,timestamp,type Message} from './messages.ts';
 import type {Session} from './read.ts';
 import type {WebClient} from './web.ts';
+import {webCoverage,type WebCoverage} from './web-coverage.ts';
 
 // Export the indexed, normalized transcripts only. Never enumerate browser
 // profiles, extension state, downloaded archives, or unindexed JSONL files.
-export function* webSnapshot(home:string,selected:WebClient[],active?:DatabaseSync):Generator<Session>{
+export function* webSnapshot(home:string,selected:WebClient[],active?:DatabaseSync,coverage?:WebCoverage):Generator<Session>{
   if(!selected.length)return;
   const path=join(home,'history');
   const dir=lstatSync(path,{throwIfNoEntry:false});
@@ -28,6 +29,10 @@ export function* webSnapshot(home:string,selected:WebClient[],active?:DatabaseSy
       const state=db.prepare('SELECT version FROM state').get();
       if(!state)return;
       if(state.version!==1)invalid();
+    }
+    if(coverage){
+      const totals=webCoverage(db);
+      for(const name of selected)if(totals[name])coverage[name]=totals[name];
     }
     const entries=db.prepare("SELECT id,source,path,sha,gaps FROM sessions WHERE harness=? AND agent=0 ORDER BY id");
     for(const harness of selected){

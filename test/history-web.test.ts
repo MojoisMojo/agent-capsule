@@ -9,7 +9,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {searchHistory} from '../src/history/search.ts';
-import {importHistory} from '../src/history/transfer.ts';
+import {exportHistory,importHistory} from '../src/history/transfer.ts';
 import {registeredHarnesses} from '../src/harnesses/catalog.ts';
 
 let root:string,home:string,folder:string;
@@ -219,6 +219,50 @@ test('suggestions use only matching ZIP names and drops handle spaces without ex
   for(const drag of ['"'+path+'"',"& '"+path+"'",pathToFileURL(path).href])
     expect(droppedPath(drag)).toBe(path);
   expect(()=>droppedPath('""')).toThrow('Choose a file');
+});
+
+test('matching dated turns enrich the original browser threads across an offline transfer without counting twice',async()=>{
+  const question='Which parts of the project should we release first?';
+  const bundle=file('both.capchat',[]);
+  writeFileSync(bundle,JSON.stringify({format:'capsule.browser.batch.v1',chats:['chatgpt','gemini'].map(client=>({
+    format:'capsule.browser.v1',conversation:'f'.repeat(64),client,messages:[
+      {role:'user',text:question},{role:'assistant',text:'response'},{role:'user',text:'not present in export'},
+    ],
+  }))}));
+  const activity='<html><body><div class="outer-cell"><div class="header-cell">Gemini Apps</div>'+
+    '<div class="content-cell">Prompted '+question+'<br>Jan 2, 2025, 3:04:05 PM UTC<br>response</div></div></body></html>';
+  const chat=thread('stable',question);
+  chat.mapping.answer.message.create_time+=30;
+  const zip=archive([['conversations.json',JSON.stringify([chat])],['MyActivity.html',activity]]);
+  const preview=await importHistory(bundle,false,home);
+  expect(preview.web?.chatgpt?.undated).toBe(3);
+  const original=searchHistory([question],{harness:'chatgpt'},home).items[0].id;
+  const dated=await importHistory(zip,false,home);
+  expect(dated.imported).toBe(2);
+  const period={since:'2025-01-01',until:'2026-01-01'};
+  expect(searchHistory([],{session:original,...period},home).items.map(m=>m.time)).toEqual([
+    '2025-01-01T00:00:00.000Z','2025-01-01T00:00:30.000Z']);
+  const path=join(root,'year.hcapsule'),target=join(root,'destination');
+  const exported=await exportHistory(path,root,home,{HOME:root},false,'chatgpt,gemini');
+  expect(exported.web).toEqual(dated.web!);
+  expect((await importHistory(path,false,target)).web).toEqual(dated.web!);
+  for(const dir of [home,target]){
+    expect(searchHistory([],{...period,role:'assistant'},dir).items).toHaveLength(2);
+    expect(searchHistory(['not present'],period,dir).items).toHaveLength(0);
+    for(const harness of ['chatgpt','gemini'] as const){
+      expect(historyStatus(dir).web[harness]).toMatchObject({sessions:1,dated:2,undated:1});
+      const rows=searchHistory([question],{harness,...period},dir).items;
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({dateSource:'matched-turn',gaps:['visible-only']});
+    }
+  }
+  // A second source containing the same exchange makes the match ambiguous.
+  const another=thread('different',question);
+  another.mapping.first.message.create_time+=10000;
+  another.mapping.answer.message.create_time+=10001;
+  await importHistory(file('copy.json',[another]),false,home);
+  expect(searchHistory([],{session:original,...period},home).items).toHaveLength(0);
+  expect(historyStatus(home).web.chatgpt?.undated).toBe(3);
 });
 
 test('explicit web import restricts the service and plain JSON recall never picks a file or an SSH alias',()=>{
