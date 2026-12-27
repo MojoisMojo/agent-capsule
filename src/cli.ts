@@ -28,7 +28,7 @@ import { defaultSaveRef, unusedRef, storeDirectory, storePath as resolveStorePat
 import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
-import {collectHistory,historyText} from './history/collect.ts';
+import {collectHistory,historyText,recoverInterruptedHistory} from './history/collect.ts';
 import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
@@ -180,8 +180,11 @@ try {
       await printOutput(values.json?JSON.stringify(list):hostListText(list));
       process.exit(0);
     }
-    const chosen=scope==='choose' && interactive && !harnesses.length
-      ?await selectRecallSources(configuredHosts(),err):undefined;
+    const picking=scope==='choose' && interactive && !harnesses.length;
+    const recover=()=>recoverInterruptedHistory(undefined,()=>{if(interactive)process.stderr.write(chineseUI()?
+      '正在检查上次收集留下的历史库日志…\n':'Checking the previous History transaction…\n');});
+    if(picking)recover();
+    const chosen=picking?await selectRecallSources(configuredHosts(),err):undefined;
     const selection=scope==='choose'?chosen?.hosts??[]:scope;
     // Scripted machine scans keep their offline default. A desktop selection
     // or an explicit harness list can also request a browser collection.
@@ -190,6 +193,7 @@ try {
     if(!native.length && (!Array.isArray(selection)||selection.length))
       throw new CliUsageError('Choose at least one native harness for SSH collection.');
     const filter=native.length===historyReaders.length?undefined:native;
+    if(!picking && !native.length && web.length)recover();
     const receipt=!native.length?undefined:interactive?
       await interactiveRecall({selection,filter},err,web.length>0):
       await collectHistory(sshSources(selection,filter),undefined,undefined,process.cwd(),filter);
@@ -944,7 +948,14 @@ try {
     process.stderr.write(activeCommand==='recall' && chineseUI()?'已取消。\n':'Cancelled.\n');
     process.exit(130);
   }
-  const detail = errorDetail(error);
+  const sqliteCode=error instanceof Error && 'errcode' in error?Number(error.errcode):0;
+  const rollback=activeCommand==='history' && sqliteCode===776; // SQLITE_READONLY_ROLLBACK
+  const readOnly=activeCommand==='recall' && (sqliteCode&255)===8;
+  const detail=rollback?(chineseUI()?'上次收集被中断。请运行 cap recall 自动恢复历史库，出现来源菜单后可按 Esc 退出。':
+    'A previous collection was interrupted. Run cap recall to recover History. You can press Esc at the source picker.'):
+    readOnly?(chineseUI()?'无法写入历史库。请检查历史目录和索引的写入权限，保留日志文件后重试。':
+      'History is not writable. Check write access to the history directory and index. Keep the journal files intact and retry.'):
+      errorDetail(error);
   runLog.failed(error,error instanceof CliUsageError?'CLI_USAGE':callerError(detail)?.code??setupError(detail)?.code);
   if (process.stderr.isTTY && !jsonErrors) {
     const err=terminal(process.stderr,process.argv.includes('--allow-active-caller-turn'));

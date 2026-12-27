@@ -7,7 +7,7 @@ import {capsuleHome} from '../cli-paths.ts';
 import {byteSize} from '../cli-progress.ts';
 import {displayText} from '../cli-ui.ts';
 import {readObservation} from '../observation-file.ts';
-import {canBrowse,collectHistory,exportDirectory,prepareSession,sourceCoverage,withHistory} from './collect.ts';
+import {canBrowse,collectHistory,exportDirectory,prepareSession,recoverInterruptedHistory,sourceCoverage,withHistory} from './collect.ts';
 import {harnessScope} from './harness-scope.ts';
 import {webSnapshot} from './web-archive.ts';
 import {webDateIndex} from './web-dates.ts';
@@ -83,6 +83,7 @@ export async function exportHistory(path:string,workspace:string,home=capsuleHom
   }
   try{
     const refresh=index && selected.native.length>0;
+    if(!refresh && selected.web.length)recoverInterruptedHistory(home);
     if(!refresh)await write();
     const history=refresh?await collectHistory([],home,{name:'local',write},workspace,scope==='all'?undefined:selected.native):undefined;
     return {action:'export' as const,file,sessions,partial,skipped,messages,bytes:lstatSync(file).size,encrypted:false,history,web};

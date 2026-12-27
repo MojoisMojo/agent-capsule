@@ -137,6 +137,38 @@ test('recall explains a second collection without changing the active lock',asyn
   expect(f.tty(['recall','--local']).status).toBe(0);
 });
 
+test('recall recovers a hot journal before the picker and preserves the last committed web import',()=>{
+  const f=fixture();
+  const sample=join(f.root,'saved.capchat');
+  writeFileSync(sample,JSON.stringify({format:'capsule.browser.v1',client:'chatgpt',conversation:'a'.repeat(64),
+    messages:[{role:'user',text:'retained question',postedOn:'2026-02-01'}]}));
+  expect(f.tty(['recall','import',sample,'--json']).status).toBe(0);
+  const db=join(f.env.CAPSULE_HOME,'history','index.sqlite');
+  // Spill uncommitted pages to disk and exit without SQLite cleanup.
+  const crash=spawnSync(Bun.which('python3')!,['-c',[
+    'import os,sqlite3,sys',
+    'db=sqlite3.connect(sys.argv[1])',
+    'db.executescript("PRAGMA journal_mode=DELETE; PRAGMA cache_size=4; BEGIN IMMEDIATE; DELETE FROM messages; CREATE TABLE spill(data blob);")',
+    'for i in range(100):db.execute("INSERT INTO spill VALUES(zeroblob(4096))")',
+    'os._exit(31)',
+  ].join('\n'),db],{env:f.env});
+  expect(crash.status,crash.stderr.toString()).toBe(31);
+  const journal=readFileSync(db+'-journal');
+  const status=['history','--status','--year','2026','--json'];
+  const read=f.tty(status);
+  expect(read.status,read.text).toBe(1);
+  expect(JSON.parse(read.text).error).toContain('cap recall');
+  expect(readFileSync(db+'-journal')).toEqual(journal);
+  const reopen=f.tty(['recall'],[['选择来源','\x03']],{LANG:'zh_CN.UTF-8'});
+  expect(reopen.status,reopen.text).toBe(130);
+  expect(reopen.text).toContain('选择来源');
+  expect(reopen.text).not.toContain('readonly database');
+  expect(existsSync(db+'-journal')).toBeFalse();
+  expect(JSON.parse(f.tty(status).text).annual.clients.chatgpt.messages).toBe(1);
+  expect(JSON.parse(f.tty(['history','retained','--json']).text).items.length).toBe(1);
+  expect(JSON.parse(f.tty(['recall','import',sample,'--json']).text).duplicates).toBe(1);
+},15000);
+
 test('recall contacts only checked SSH aliases and cancellation precedes collection',()=>{
   const f=fixture();
   const bin=join(f.root,'bin'),contacted=join(f.root,'contacted');

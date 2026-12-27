@@ -1,4 +1,4 @@
-import {chmodSync,lstatSync,mkdirSync,renameSync,unlinkSync,writeFileSync} from 'node:fs';
+import {chmodSync,lstatSync,mkdirSync,realpathSync,renameSync,unlinkSync,writeFileSync} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
@@ -9,7 +9,7 @@ import {readObservation} from '../observation-file.ts';
 import {DatabaseSync} from '../sqlite.ts';
 import {fileBuffers} from '../session-io.ts';
 import {digest,gaps,projectLabel,type Gap} from './messages.ts';
-import {beginIndex,epoch,sessionPath} from './index.ts';
+import {beginIndex,checkedIndex,epoch,indexName,sessionPath} from './index.ts';
 import {readHistory,type SourceResult,type Session,type Problem,type Reuse} from './read.ts';
 import {chineseUI,webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
 
@@ -153,20 +153,59 @@ function priorSuccess(path:string,reports:SourceReport[]){
   }catch{/* A missing or damaged previous manifest cannot block a new run. */}
 }
 
-export async function withHistory<T>(home:string,work:(root:string,folder:string,started:string,index:ReturnType<typeof beginIndex>)=>Promise<T>){
-  mkdirSync(home,{mode:0o700,recursive:true});
-  const root=directory(home,'history');
+function lockHistory(root:string,create=true){
   // A zero-content SQLite lock releases automatically on process death.
   // The marker also protects custom history locations in workspace snapshots.
   const marker=join(root,'.capsule-history');
-  if(!lstatSync(marker,{throwIfNoEntry:false}))writeFileSync(marker,'',{flag:'wx',mode:0o600});
+  if(create && !lstatSync(marker,{throwIfNoEntry:false}))writeFileSync(marker,'',{flag:'wx',mode:0o600});
   const state=lstatSync(marker);
-  if(!state.isFile() || state.nlink!==1)throw new Error('Unsafe history lock');
+  if(!state.isFile() || state.nlink!==1 || process.getuid && state.uid!==process.getuid())throw new Error('Unsafe history lock');
   const lock=new DatabaseSync(marker);
+  try{lock.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE');}
+  catch(error){
+    lock.close();
+    if(error instanceof Error && /database is locked|SQLITE_BUSY|SQLITE_LOCKED/i.test(error.message))
+      throw new Error('Could not lock history. Check for another running collection.');
+    throw error;
+  }
+  return lock;
+}
+
+// After a forced exit, a read-only connection cannot roll back uncommitted
+// pages (SQLITE_READONLY_ROLLBACK). Let SQLite decide if recovery is needed
+// before recall reads the index for the picker or starts a browser job.
+export function recoverInterruptedHistory(home=capsuleHome(),notice?:()=>void){
+  const path=join(home,'history');
+  const dir=lstatSync(path,{throwIfNoEntry:false});
+  if(!dir)return;
+  if(!dir.isDirectory() || process.getuid && dir.uid!==process.getuid())throw new Error('Unsafe history directory');
+  const root=realpathSync(path);
+  const journal=join(root,indexName+'-journal');
+  if(!lstatSync(journal,{throwIfNoEntry:false}))return;
+  const lock=lockHistory(root,false);
+  try{
+    const file=checkedIndex(root);
+    for(const suffix of ['-journal','-wal','-shm']){
+      const state=lstatSync(file+suffix,{throwIfNoEntry:false});
+      if(state && (!state.isFile() || state.nlink!==1 || process.getuid && state.uid!==process.getuid()))
+        throw new Error('Unsafe history index sidecar');
+    }
+    // No application writes, schema changes, or manual journal deletion.
+    notice?.();
+    const db=new DatabaseSync(file);
+    try{
+      db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=3000');
+      db.prepare('SELECT 1 FROM sqlite_master LIMIT 1').get();
+    }finally{db.close();}
+  }finally{lock.close();}
+}
+
+export async function withHistory<T>(home:string,work:(root:string,folder:string,started:string,index:ReturnType<typeof beginIndex>)=>Promise<T>){
+  mkdirSync(home,{mode:0o700,recursive:true});
+  const root=directory(home,'history');
+  const lock=lockHistory(root);
   let index:ReturnType<typeof beginIndex>|undefined;
   try{
-    try{lock.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE');}
-    catch{throw new Error('Could not lock history. Check for another running collection.');}
     const folder=directory(root,'sessions');
     index=beginIndex(root,new Date().toISOString());
     return await work(root,folder,index.run,index);
