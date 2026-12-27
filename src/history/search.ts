@@ -46,7 +46,7 @@ function day(input:unknown,flag:string){
 }
 
 type Row={id:string;sha:string;path:string;seen:string;gaps:string;agent:number;project:string|null;harness:string;source:string;
-  start:number;size:number;line:number;role:string;at:number|null;identity:string;proof:string;first:number|null;last:number|null;count:number};
+  start:number;size:number;line:number;role:string;at:number|null;activity?:number;identity:string;proof:string;first:number|null;last:number|null;count:number};
 
 // Re-check the path and the bytes before returning any text, even for an
 // index that was changed, copied from elsewhere, or interrupted mid-update.
@@ -158,6 +158,10 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
       const time=(row.harness==='chatgpt'||row.harness==='gemini') && typeof message.time==='string' && /^\d{4}-\d\d-\d\d$/.test(message.time)?
         message.time:iso(row.at);
       const parentId=row.harness==='antigravity'?parent?.get(row.id,row.source)?.id:undefined;
+      // Takeout labels one activity, not the individual send times of its
+      // prompt and response. Preserve that distinction on the matched copy.
+      const activity=row.harness==='gemini' && time && (row.gaps.includes('"single-turn"') ||
+        row.gaps.includes('"prompt-only"') || message.time===null && row.activity===1);
       items.push({id:row.id.slice(0,16),source:row.source,harness:row.harness,project:row.project,path:row.path,
         ...(typeof parentId==='string'?{parentId:parentId.slice(0,16)}:{}),
         ...(row.agent?{subagent:true}:{}),...(message.sidechain?{sidechain:true}:{}),
@@ -166,6 +170,7 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
         ...(row.gaps==='[]'?{}:{gaps:JSON.parse(row.gaps)}),
         ...(mode==='sessions'?{first:iso(row.first),last:iso(row.last),count:row.count}:{}),
         ...(message.time===null && time?{dateSource:'matched-turn' as const}:{}),
+        ...(activity?{timeBasis:'activity' as const}:{}),
         line:row.line,time,role:message.role,text,truncated:text!==message.text});
     }
     return {directory:root,mode,indexedAt:state.run,items,nextOffset:more?offset+items.length:null};
@@ -176,6 +181,7 @@ export function searchText(result:ReturnType<typeof searchHistory>,command='cap'
   const lines=['Local history · '+result.mode+' · '+result.directory];
   for(const item of result.items){
     lines.push([item.id,item.source,item.harness,item.project,item.last??item.time??'undated',
+      item.timeBasis?'activity time':'',item.dateSource?'matched turn':'',
       item.retained?'previous scan':'',item.subagent?'subagent':'',item.gaps?'partial':'',
       item.parentId?'parent '+item.parentId:''].filter(Boolean).map(v=>displayText(String(v))).join(' · '),
       '  '+item.line+'  '+item.role+'  '+displayText(item.text));

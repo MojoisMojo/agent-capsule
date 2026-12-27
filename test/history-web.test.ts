@@ -262,6 +262,8 @@ test('matching dated turns enrich the original browser threads across an offline
       const rows=searchHistory([question],{harness,...period},dir).items;
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({dateSource:'matched-turn',gaps:['visible-only']});
+      expect(rows[0].timeBasis).toBe(harness==='gemini'?'activity':undefined);
+      expect(searchHistory([],{session:rows[0].id,...period,role:'assistant'},dir).items[0].timeBasis).toBe(rows[0].timeBasis);
     }
   }
   // A second source containing the same exchange makes the match ambiguous.

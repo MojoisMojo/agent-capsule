@@ -9,7 +9,9 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
   const migrate=!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_turns'").get();
   db.exec('CREATE TABLE IF NOT EXISTS web_turns (sid TEXT,line INTEGER,pair TEXT,preview INTEGER,PRIMARY KEY(sid,line));'+
     'CREATE INDEX IF NOT EXISTS web_pair ON web_turns(pair);'+
-    'CREATE TABLE IF NOT EXISTS web_dates (sid TEXT,line INTEGER,at INTEGER,hidden INTEGER,PRIMARY KEY(sid,line));');
+    'CREATE TABLE IF NOT EXISTS web_dates (sid TEXT,line INTEGER,at INTEGER,hidden INTEGER,activity INTEGER,PRIMARY KEY(sid,line));');
+  if(!db.prepare('PRAGMA table_info(web_dates)').all().some(row=>row.name==='activity'))
+    db.exec('ALTER TABLE web_dates ADD COLUMN activity INTEGER');
   const insert=db.prepare('INSERT INTO web_turns VALUES(?,?,?,?)');
   function add(sid:string,harness:string,flags:readonly string[],messages:Message[]){
     const preview=Number(flags.includes('visible-only'));
@@ -29,10 +31,12 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
       WITH unique_pairs AS (
         SELECT pair FROM web_turns GROUP BY pair HAVING count(*)=2 AND sum(preview)=1
       ), matches AS (
-        SELECT p.sid AS ps,p.line AS pl,d.sid AS ds,d.line AS dl,q.at AS asked,a.at AS answered
+        SELECT p.sid AS ps,p.line AS pl,d.sid AS ds,d.line AS dl,q.at AS asked,a.at AS answered,
+          s.harness='gemini' AND instr(s.gaps,'"single-turn"')>0 AS activity
         FROM unique_pairs u
         JOIN web_turns p ON p.pair=u.pair AND p.preview=1
         JOIN web_turns d ON d.pair=u.pair AND d.preview=0
+        JOIN sessions s ON s.id=d.sid
         JOIN messages q ON q.sid=d.sid AND q.line=d.line
         JOIN messages a ON a.sid=d.sid AND a.line=d.line+1
         JOIN messages x ON x.sid=p.sid AND x.line=p.line
@@ -41,8 +45,8 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
           AND (x.at IS NULL OR x.at=q.at) AND (y.at IS NULL OR y.at=a.at)
       )
       INSERT INTO web_dates
-      SELECT ps,pl,asked,0 FROM matches UNION ALL SELECT ps,pl+1,answered,0 FROM matches
-      UNION ALL SELECT ds,dl,asked,1 FROM matches UNION ALL SELECT ds,dl+1,answered,1 FROM matches;
+      SELECT ps,pl,asked,0,activity FROM matches UNION ALL SELECT ps,pl+1,answered,0,activity FROM matches
+      UNION ALL SELECT ds,dl,asked,1,activity FROM matches UNION ALL SELECT ds,dl+1,answered,1,activity FROM matches;
     `);
   }
   return {add,reconcile};
@@ -50,8 +54,11 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
 
 // Source-specific and explicit-session reads still expose the originals.
 export function historyMessages(db:DatabaseSync,showCopies=false){
-  if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_dates'").get())return 'messages';
-  return '(SELECT m.rowid AS rowid,m.sid,m.line,m.role,coalesce(d.at,m.at) AS at,m.start,m.size,m.proof,m.identity,m.side '+
+  const fields=db.prepare('PRAGMA table_info(web_dates)').all();
+  if(!fields.length)return 'messages';
+  const activity=fields.some(row=>row.name==='activity')?'d.activity':'NULL';
+  return '(SELECT m.rowid AS rowid,m.sid,m.line,m.role,coalesce(d.at,m.at) AS at,m.start,m.size,m.proof,m.identity,m.side,'+
+    activity+' AS activity '+
     'FROM messages m LEFT JOIN web_dates d ON d.sid=m.sid AND d.line=m.line'+
     (showCopies?'':' WHERE coalesce(d.hidden,0)=0')+')';
 }
