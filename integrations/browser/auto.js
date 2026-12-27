@@ -615,6 +615,9 @@ async function start(launch, receiver) {
           run.userTab = undefined;
         }
       }
+      // Keep a short first site's completed reads in History even if the
+      // next site needs a login or its work window stops responding.
+      if (run.direct && !run.stop && !run.failed) await flush(run);
       if (run.read === before && !run.stop) dateCoverage(run,service,0,0,0);
     }
     if (run.stop || run.failed) {

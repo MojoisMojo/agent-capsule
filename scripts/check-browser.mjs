@@ -179,6 +179,10 @@ try{
   mock['https://gemini.google.com/app']='<nav><a href="/app/select">Select</a></nav>';
   mock['https://gemini.google.com/app/select']='<user-query><span class="query-timestamp" title="2026年1月1日 13:20">13:20</span><div class="query-text">cli-test-second</div></user-query><model-response data-timestamp="1767225600"><message-content>epoch time</message-content></model-response>';
   const {id:jobId}=await send('Extensions.loadUnpacked',{path:launch.directory});
+  await waitFor(job,'document.getElementById("state")?.textContent.includes("Scanning sidebar · Gemini")',220);
+  assert.match(await job.evaluate('document.getElementById("receipt").textContent'),/1 new/);
+  assert.equal(webCli('history','cli-test-first').items.length,1);
+  assert.match(await job.evaluate('document.querySelector("main > p").textContent'),/All visible chats/);
   await waitFor(job,'location.pathname==="/auto.html" && document.getElementById("stop")?.hidden===true',450);
   assert.match(await job.evaluate('document.getElementById("receipt").textContent'),/2 new/);
   assert.equal(await job.evaluate('document.getElementById("sources").hidden'),true);
