@@ -236,7 +236,7 @@ test('a checkpoint compares content including edits, not chat order, coverage or
 test('a per-run receiver accepts only its selected site and first launch, then exits',async()=>{
   const job=spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
     [join(import.meta.dir,'../lib/cli.js'),'recall','--harness','gemini','--json'],{
-      env:{HOME:root,CAPSULE_HOME:home,SSH_TTY:'test'},cwd:root,encoding:'utf8',timeout:10000});
+      env:{HOME:root,CAPSULE_HOME:home,SSH_TTY:'test',LANG:'en_US.UTF-8'},cwd:root,encoding:'utf8',timeout:10000});
   expect(job.status,job.stderr).toBe(0);
   const {browser}=JSON.parse(job.stdout);
   expect(browser).toMatchObject({sites:['gemini'],opened:false,status:'waiting-for-browser'});
@@ -251,7 +251,14 @@ test('a per-run receiver accepts only its selected site and first launch, then e
     method:'POST',headers:{origin:source,'x-capsule-web':auth},body:JSON.stringify(data)});
   try{
     expect(job.stdout).not.toContain(secret);
-    expect((await fetch(url).then(r=>r.text()))).not.toContain(secret);
+    const guide=await fetch(url).then(r=>r.text());
+    expect(guide).not.toContain(secret);
+    expect(guide).toContain('Gemini (Web)');
+    expect(guide).not.toContain('ChatGPT (Web)');
+    const reveal=(origin:string)=>fetch(browser.url+'/show',{method:'POST',
+      headers:{origin,'x-capsule-show':'folder','sec-fetch-site':'same-origin'}});
+    expect((await reveal('https://example.org')).status).toBe(403);
+    expect((await reveal(url.origin)).status).toBe(409);
     expect((await post('/claim',null,'https://example.org')).status).toBe(403);
     expect((await post('/claim',null,origin,'wrong')).status).toBe(403);
     expect((await post('/import',sample())).status).toBe(409);

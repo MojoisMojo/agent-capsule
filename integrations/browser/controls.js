@@ -1,7 +1,8 @@
 import {checkpoint, checkpointKey} from "./scope.js";
 
 export const field = id => document.getElementById(id);
-const zh = chrome.i18n.getUILanguage().startsWith("zh");
+const runLanguage = /^#recall\.[a-f0-9]{32}\.(zh|en)$/.exec(location.hash)?.[1];
+const zh = (runLanguage || chrome.i18n.getUILanguage()).startsWith("zh");
 export const t = (en, cn) => zh ? cn : en;
 export const services = [
   {id:"chatgpt", name:"ChatGPT", site:"https://chatgpt.com", home:"https://chatgpt.com/"},
@@ -39,8 +40,8 @@ export function controls(tab) {
   // Fixed extension markup only. Never interpolate data read from a site.
   field("sources").innerHTML = `
     <div class="sites">
-      <label><input type="checkbox" id="chatgpt"> ChatGPT <small id="chatgptState"></small></label>
-      <label><input type="checkbox" id="gemini"> Gemini <small id="geminiState"></small></label>
+      <label><input type="checkbox" id="chatgpt"> <span data-zh="ChatGPT（网页端）">ChatGPT (Web)</span> <small id="chatgptState"></small></label>
+      <label><input type="checkbox" id="gemini"> <span data-zh="Gemini（网页端）">Gemini (Web)</span> <small id="geminiState"></small></label>
     </div>
     <label class="choice"><span data-zh="收集范围">Range</span>
       <select id="range">

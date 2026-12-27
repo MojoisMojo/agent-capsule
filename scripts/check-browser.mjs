@@ -148,6 +148,9 @@ try{
   writeFileSync(ticketManifest,JSON.stringify(ticket));
   const job=await createPage(launch.url);
   await waitFor(job,'document.getElementById("install")?.hidden===false');
+  assert.match(await job.evaluate('document.getElementById("address").textContent'),/^(chrome|edge):\/\/extensions\/$/);
+  assert.equal(await job.evaluate('document.getElementById("path").textContent'),launch.directory);
+  assert.match(await job.evaluate('document.querySelector("header").textContent'),/ChatGPT \(Web\).*Gemini \(Web\)/);
   mock['https://chatgpt.com/']='<nav><a href="/c/select">Select</a></nav>';
   mock['https://chatgpt.com/c/select']='<main><div data-message-author-role="user"><div class="markdown">cli-test-first</div></div></main>';
   mock['https://gemini.google.com/app']='<nav><a href="/app/select">Select</a></nav>';

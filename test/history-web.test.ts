@@ -192,6 +192,9 @@ test('dated coverage changes only its own download hint and never refreshes the 
 
 test('the source selector keeps SSH aliases and web services distinct with or without hosts',()=>{
   const choices=recallChoices(['gemini','chatgpt','lab'],{},false,true);
+  expect(choices.slice(-2).map(item=>item.label)).toEqual(['ChatGPT (Web)','Gemini (Web)']);
+  expect(recallChoices([],{},true,true).slice(-2).map(item=>item.label)).toEqual(['ChatGPT（网页端）','Gemini（网页端）']);
+  expect(recallChoices([],{},false,false).some(item=>item.label.includes('(Web)'))).toBeFalse();
   expect(recallSelection(choices,[1,3,4,5])).toEqual({hosts:['gemini','lab'],web:['chatgpt','gemini'],readers:['pi','dsh','codex','claude','antigravity']});
   expect(recallSelection(choices,[])).toEqual({hosts:[],web:[],readers:['pi','dsh','codex','claude','antigravity','chatgpt','gemini']});
   expect(recallSelection(choices,[8,11])).toEqual({hosts:[],web:[],readers:['codex','chatgpt']});

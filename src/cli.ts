@@ -32,6 +32,7 @@ import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
 import {receiveBrowser} from './history/receive-browser.ts';
+import {chineseUI,webSource} from './history/web-coverage.ts';
 import {harnessScope} from './history/harness-scope.ts';
 import {historyReaders} from './history/read.ts';
 import {browserDirectory,launchBrowser} from './history/browser-launch.ts';
@@ -193,10 +194,13 @@ try {
     const browser=web.length?await launchBrowser(web):undefined;
     if(receipt||browser){
       const result=browser?{...receipt,browser}:receipt;
+      const chinese=chineseUI();
       const text=[receipt && historyText(receipt,'cap',!chosen && !browser && !filter),
-        browser && 'Browser · '+browser.sites.join(' + ')+' · '+(browser.opened?'Opening collection…':'Open on this computer'),
-        browser?.url,browser && 'First use · Load unpacked · '+displayText(browser.directory),
-        browser && 'Web results appear in cap history after import.'].filter(Boolean).join('\n');
+        browser && browser.sites.map(site=>webSource(site,chinese)).join(' + ')+' · '+(browser.opened?
+          (chinese?'正在打开收集页面…':'Opening collection…'):(chinese?'请在本机浏览器打开':'Open on this computer')),
+        browser?.url,browser && (chinese?'首次安装使用此文件夹 · ':'Extension folder · ')+displayText(browser.directory),
+        browser && (chinese?'请等待浏览器收集完成，用 cap history --status 查看日期覆盖情况。':
+          'Wait for the browser to finish. Check date coverage with cap history --status.')].filter(Boolean).join('\n');
       await printOutput(values.json?JSON.stringify(result):text);
     }
     for(const client of chosen?.web??[])await guideWebImport(client);
@@ -287,7 +291,9 @@ try {
         process.exit(0);
       }
       const {directory}=browserDirectory();
-      const steps=['Open Extensions in Chrome, Edge or Brave and enable Developer mode.',
+      const steps=chineseUI()?['打开 Chrome、Edge 或 Brave 的扩展管理页并启用开发者模式。',
+        '选择「加载已解压的扩展程序」，使用上面的文件夹。',
+        '运行 cap recall 选择来源，浏览器会自动连接。']:['Open Extensions in Chrome, Edge or Brave and enable Developer mode.',
         'Choose Load unpacked and select the folder above.',
         'Run cap recall to collect selected sources. The browser will connect automatically.'];
       await printOutput(values.json?JSON.stringify({directory,steps}):[displayText(directory),...steps].join('\n'));

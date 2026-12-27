@@ -12,11 +12,10 @@ import {harnessCatalog} from './harnesses/catalog.ts';
 import {desktopAvailable} from './history/browser-launch.ts';
 import {historyStatus} from './history/status.ts';
 import {importHistory,transferText} from './history/transfer.ts';
-import {webClients,webNames,type WebCoverage} from './history/web-coverage.ts';
+import {chineseUI as zh,webClients,webNames,webSource,type WebCoverage} from './history/web-coverage.ts';
 import type {WebClient} from './history/web.ts';
 import {rowNumbers} from './row-numbers.ts';
 
-const zh=()=>Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh');
 const sites={chatgpt:'https://chatgpt.com/#settings/DataControls',gemini:'https://takeout.google.com/'};
 
 export function recallChoices(hosts:string[],web:WebCoverage,chinese=zh(),desktop=desktopAvailable()){
@@ -30,7 +29,7 @@ export function recallChoices(hosts:string[],web:WebCoverage,chinese=zh(),deskto
   });
   // Appending web choices keeps SSH numbers stable even for a host named "gemini".
   const local=historyReaders.map(reader=>({reader,label:harnessCatalog[reader].displayName}));
-  const browser=desktop?webClients.map(reader=>({reader,label:webNames[reader]+(chinese?' · 浏览器':' · Browser')})):[];
+  const browser=desktop?webClients.map(reader=>({reader,label:webSource(reader,chinese)})):[];
   return [...hosts.map(host=>({label:'SSH · '+host,host})),...services,...local,...browser];
 }
 
@@ -54,25 +53,25 @@ export function recallSelection(choices:ReturnType<typeof recallChoices>,numbers
 
 export async function selectRecallSources({hosts,incomplete}:HostList,view:Display){
   const output=process.stderr,chinese=zh();
-  if(incomplete)output.write(incompleteHosts+'\n');
-  if(hosts.length)output.write(remoteSetupNotice+'\n');
+  if(incomplete)output.write((chinese?'部分 SSH 配置无法读取，主机列表可能不完整。':incompleteHosts)+'\n');
+  if(hosts.length)output.write((chinese?'所选 SSH 主机将按需安装或升级 Capsule 并运行 cap setup，可能下载独立的 Node.js 或 Bun 并更新 PATH。已有的更高版本将保留。':remoteSetupNotice)+'\n');
   const choices=recallChoices(hosts,historyStatus().web,chinese);
-  const defaults=choices.filter(entry=>'reader' in entry).map(entry=>entry.label.split(' · ')[0]).join(', ');
-  output.write((chinese?'默认 all · ':'Default all · ')+defaults+'\n'+(chinese?
+  const defaults=choices.filter(entry=>'reader' in entry).map(entry=>entry.label).join(', ');
+  output.write((chinese?'默认全部 · ':'Default all · ')+defaults+'\n'+(chinese?
     '回车开始。SSH 和 ZIP 只在勾选时使用。网页来源会打开浏览器并写入本机历史。\n':
     'Enter starts collection. SSH and ZIP require selection. Browser sources open a window and save to local history.\n'));
   const options=choices.map(({label},i)=>({value:i+1,label}));
   if(view.rich && (view.columns??0)>=40 && output.columns){
     const {autocompleteMultiselect}=await import('@clack/prompts');
     const selected=await promptChoice<number[]>(signal=>autocompleteMultiselect<number>({
-      message:chinese?'选择来源（Tab 勾选，默认 all）':'Choose sources (Tab to toggle, default all)',
+      message:chinese?'选择来源（Tab 勾选，默认全部）':'Choose sources (Tab to toggle, default all)',
       placeholder:chinese?'搜索来源':'Search sources',output,signal,maxItems:10,initialValues:[],required:false,
       options:[...options.slice(hosts.length+webClients.length),...options.slice(0,hosts.length+webClients.length)],
     }));
     return recallSelection(choices,selected);
   }
   output.write(options.map(o=>o.value+'  '+o.label).join('\n')+'\n');
-  const answer=await terminalAnswer(chinese?'输入来源编号（例如 1,3），直接回车收集 all ':
+  const answer=await terminalAnswer(chinese?'输入来源编号（例如 1,3），直接回车收集全部 ':
     'Add sources by number (1,3-5) or press Enter for all › ');
   return recallSelection(choices,answer && answer.toLowerCase()!=='all'?rowNumbers(answer.replace(/\s*[,，]\s*/g,','),'source'):[]);
 }
