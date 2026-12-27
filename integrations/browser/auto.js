@@ -1,5 +1,5 @@
 import {claimReceiver} from "./receiver.js";
-import {captureChat, listChats, inspectLayout, layoutSummary} from "./capture.js";
+import {captureChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
 
 import {field, t, services, controls, chosen, accessFor, updateRange} from "./controls.js";
 import {scopeFilter, checkpointKey, checkpoint, commitCheckpoint} from "./scope.js";
@@ -47,15 +47,32 @@ chrome.tabs.onRemoved.addListener(id => {
     stop();
   }
 });
-async function visit(run, url, read) {
+async function visit(run, url, read, fromSidebar = false) {
+  const reuse = fromSidebar && run.tab !== undefined && run.tab !== run.login && url.startsWith("https://chatgpt.com/");
   if (run.tab === undefined) {
     const win = await chrome.windows.create({url:"about:blank", type:"popup", focused:false, width:1120, height:780});
     run.tab = win.tabs[0].id;
     run.window = win.id;
   }
   if (run.stop) { await closeTab(run); return; }
-  await chrome.tabs.update(run.tab, {url});
-  return read(run.tab);
+  const id = run.tab;
+  const followed = reuse && await inject(id, followChatLink, [url]).catch(() => false);
+  if (run.stop || run.tab !== id) return;
+  if (!followed) await chrome.tabs.update(id, {url});
+  if (!run.stop && run.tab === id) return read(id);
+}
+
+const verificationNotice = t("Complete site verification in the work window. Collection will resume automatically.",
+  "请在工作窗口完成网站验证，完成后会自动继续。");
+async function verifying(run, id) {
+  const waiting = await inject(id, needsVerification).catch(() => false);
+  if (waiting && !run.verifying && !run.stop && run.tab === id) {
+    state(verificationNotice);
+    await chrome.windows.update(run.window, {focused:true});
+  }
+  if (!waiting && run.verifying) state(run.loading);
+  run.verifying = waiting;
+  return waiting;
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
@@ -84,6 +101,8 @@ async function discover(run, service) {
   return visit(run, service.home, async id => {
     run.reading = id;
     const start = Date.now();
+    let readySince = start;
+    run.loading = t("Finding chats…", "正在查找…") + " · " + service.name;
     const account = path => /^\/u\/\d+\//.exec(path)?.[0];
     const expected = account(new URL(service.home).pathname);
     while (!run.stop && Date.now() - start < 180000) {
@@ -92,7 +111,8 @@ async function discover(run, service) {
       const url = tab.url && new URL(tab.url);
       if (url && url.origin === service.site) {
         if (expected && account(url.pathname) !== expected) return;
-        const open = !run.opened && Date.now() - start > 1600;
+        if (await verifying(run, id)) { readySince = Date.now(); continue; }
+        const open = !run.opened && Date.now() - readySince > 1600;
         if (open) run.opened = true;
         const visible = await inject(id, listChats, [null, null, open]).catch(() => null);
         if (visible?.site === service.site && visible.items.length) {
@@ -100,16 +120,18 @@ async function discover(run, service) {
           return inject(id, listChats, [run.id, service.site + url.pathname.replace(/\/$/, "")]);
         }
       }
-      if (Date.now() - start > 8000 && !run.login) {
+      if (Date.now() - readySince > 8000 && !run.login) {
         run.login = id;
         state(t("Sign in or open the sidebar in ", "请登录或展开侧栏，完成后自动继续 · ") + service.name);
         await chrome.windows.update(run.window, {focused:true});
       }
     }
+    if (run.verifying) return {reason:"verification"};
   }).finally(() => {
     if (run.login) run.tab = undefined;
     run.login = undefined;
     run.opened = false;
+    run.verifying = false;
   });
 }
 
@@ -117,7 +139,8 @@ async function readOne(run, item) {
   return visit(run, item.url, async id => {
     run.reading = id;
     let previous, reason = "loading";
-    const started = Date.now();
+    let started = Date.now();
+    const deadline = started + 180000;
     while (!run.stop && run.tab === id && Date.now() - started < 30000) {
       await wait(700);
       if (run.stop || run.tab !== id) return;
@@ -127,13 +150,22 @@ async function readOne(run, item) {
       if (!result || result.error) {
         previous = undefined;
         if (result?.error === "size") return result;
+        if (result && await verifying(run, id)) {
+          if (Date.now() >= deadline) return {error:"verification"};
+          started = Date.now();
+          continue;
+        }
         const tab = await chrome.tabs.get(id);
         if (!result) reason = tab.status === "complete" ? "access" : "loading";
         else if (result.error === "page") {
           reason = "page";
           if (tab.status === "complete" && Date.now() - started >= 2800) return result;
-        } else reason = result.layout ? "layout" : "empty";
+        } else reason = result.error === "changing" ? "changing" : result.layout ? "layout" : "empty";
         continue;
+      }
+      if (run.verifying) {
+        run.verifying = false;
+        state(run.loading);
       }
       const snapshot = JSON.stringify(result);
       if (snapshot === previous) {
@@ -148,7 +180,7 @@ async function readOne(run, item) {
       }
     }
     return {error:reason};
-  });
+  }, true).finally(() => { run.verifying = false; });
 }
 
 // Report only fixed categories and counts. Browser exceptions can include
@@ -159,6 +191,7 @@ function skipped(run, service, error) {
     page:t("Redirected to a different chat or page", "网址已跳转，未能确认是同一会话"),
     access:t("The browser could not read the tab. Check site access", "浏览器无法读取页面，请检查网站授权"),
     loading:t("Page timed out. Check the collection window", "页面加载超时，请检查工作窗口"),
+    verification:t("Site verification timed out. Retry after verification", "网站验证超时，请完成验证后重试"),
     layout:t("Found message containers but no supported text", "找到了消息区，但未识别出正文"),
     empty:t("No messages appeared. Check sign-in or site prompts", "未发现消息，请查看工作窗口是否需要登录或验证"),
     changing:t("Messages still changing. Try again later", "消息仍在变化，请稍后重试"),
@@ -251,6 +284,11 @@ async function collect(run, service) {
   field("bar").removeAttribute("value");
   const result = await discover(run, service).catch(() => null);
   if (run.stop) return;
+  if (result?.reason === "verification") {
+    label.textContent = t("Verification timed out", "网站验证超时");
+    warn(service.name + t(" · Complete verification and retry.", " · 请完成网站验证后重试。"));
+    return;
+  }
   if (!result?.items.length) {
     label.textContent = t("No chats found", "未发现会话");
     warn(service.name + t(" · Check sign-in and expand the sidebar.", " · 请检查登录状态和侧栏。"));
@@ -274,6 +312,7 @@ async function collect(run, service) {
     const size = data?.messages && data.client === service.id ? new Blob([JSON.stringify(data)]).size : 0;
     if (!size || size > 60 * 1024 ** 2) {
       skipped(run, service, size ? "size" : data?.error);
+      if (data?.error === "verification") break;
       if (!consecutive && run.tab !== undefined) {
         const counts = await inject(run.tab, inspectLayout).catch(() => null);
         if (counts) field("diagnosis").textContent = service.name + " · " + layoutSummary(counts);

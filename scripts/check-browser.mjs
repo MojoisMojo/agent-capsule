@@ -106,6 +106,7 @@ try{
     }finally{if(cli.exitCode===null)cli.kill();}
   };
   const mock={};
+  const verificationPages=new Set();
   const paths=['https://chatgpt.com/*','https://gemini.google.com/*'];
   const intercept=sessionId=>send('Fetch.enable',{patterns:paths.map(urlPattern=>({urlPattern}))},sessionId);
   listeners.push(async m=>{
@@ -123,7 +124,7 @@ try{
       // A resource that never completes keeps Chrome's status at loading.
       if(url==='https://chatgpt.com/slow-image')return;
       const body=mock[url]??'';
-      await send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:body?200:404,
+      await send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:verificationPages.has(url)?403:body?200:404,
         responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],
         body:Buffer.from(body).toString('base64')},m.sessionId);
     }
@@ -513,6 +514,43 @@ try{
   assert.match(await auto.evaluate('document.getElementById("warnings").textContent'),/consecutive/);
   assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")'),last);
   console.log('Repeated skips stop and explain the issue without importing redirects');
+  // An app can change the route before replacing the previous transcript.
+  // Full page loads of these two URLs would not return the selected chats.
+  const home='https://chatgpt.com/';
+  verificationPages.add(home);
+  mock[home]=`<div id="challenge-stage">Wait</div>
+    <nav hidden><a href="/c/alpha">A</a><a href="/c/beta">B</a></nav>
+    <main><a href="/c/alpha" onclick="throw Error()">Not navigation</a></main>
+    <script>
+    const nav=document.querySelector('nav'), pending=document.getElementById('challenge-stage');
+    pending.onclick=()=>pending.dataset.clicked='true';
+    setTimeout(()=>{if(!pending.dataset.clicked){pending.remove();nav.hidden=false}},2500);
+    nav.onclick=event=>{
+      event.preventDefault();
+      const next=event.target.pathname;
+      history.pushState(null,'',next);
+      setTimeout(()=>{document.querySelector('main').outerHTML=next.endsWith('alpha')?
+        '${message("side-alpha")}':'${message("side-beta")}'},next.endsWith('alpha')?100:2200);
+    };
+    </script>`;
+  await auto.evaluate('document.getElementById("confirm").click()');
+  await waitFor(auto,'document.getElementById("state").textContent.includes("verification")',100);
+  await waitFor(auto,'!document.getElementById("sources").disabled',300);
+  verificationPages.delete(home);
+  assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'2');
+  assert.equal(await auto.evaluate('document.getElementById("missed").textContent'),'0');
+  for(const keyword of ['side-alpha','side-beta'])assert.equal(run('history',keyword,'--harness','chatgpt').items.length,1);
+  // A verification page can also replace a conversation after discovery.
+  mock[home]='<nav><a href="/c/verify" target="_blank">Verify</a></nav>';
+  verificationPages.add(base+'verify');
+  mock[base+'verify']=`<div id="challenge-form">Please wait</div><script>
+    setTimeout(()=>{document.body.innerHTML='${message("verification-finished")}'},2600)</script>`;
+  await auto.evaluate('document.getElementById("confirm").click()');
+  await waitFor(auto,'document.getElementById("state").textContent.includes("verification")',120);
+  await waitFor(auto,'!document.getElementById("sources").disabled',200);
+  verificationPages.delete(base+'verify');
+  assert.equal(run('history','verification-finished','--harness','chatgpt').items.length,1);
+  console.log('Sidebar routing, delayed transcript replacement and verification resume passed');
   // Closing the popup should stop the automatic read and restore the
   // original position, even if the site is still waiting on a response.
   const abortURL='https://chatgpt.com/c/interrupt';

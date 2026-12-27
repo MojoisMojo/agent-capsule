@@ -65,6 +65,11 @@ export async function captureChat(expected, expand = false, popupId) {
     : 'user-query, model-response';
   const candidates = chat ? turns + ',:is(main,[role="main"],[data-chatgpt-conversation-selection-target],'
     + '[data-app-action-timeline-scroll],[data-turn-key]) :is(' + direct + ')' : turns;
+  // A client-side route can change before the previous transcript unmounts.
+  // This weak set lives only in the extension's isolated work-tab document.
+  if (chat && globalThis.capsulePreviousBubbles &&
+      [...document.querySelectorAll(candidates)].some(node =>
+        globalThis.capsulePreviousBubbles.has(node) && visible(node, excluded))) return {error:"changing"};
   // Read only publication metadata bound to a single message. Prose,
   // sidebar recency, and shared question/answer containers aren't clocks.
   function calendar(value) {
@@ -374,6 +379,38 @@ export async function captureChat(expected, expand = false, popupId) {
     messages: messages.map(({role, text, date}) => ({role, text,
       ...(!date ? {} : date.length === 10 ? {postedOn:date} : {postedAt:date})})),
     ...(expand ? {coverage: {initial, reason}} : {})};
+}
+
+// Only called on the temporary work tab. ChatGPT can serve an interstitial
+// on a full navigation even when its signed-in sidebar works normally.
+export function followChatLink(expected) {
+  const route = /^\/(?:g\/[\w-]+\/)?c\/([\w-]{1,128})\/?$/;
+  const target = new URL(expected);
+  const id = route.exec(target.pathname)?.[1];
+  if (!id || location.origin !== "https://chatgpt.com" || target.origin !== location.origin ||
+      target.search || target.hash || target.username || target.password) return false;
+  const here = () => route.exec(location.pathname)?.[1] === id;
+  if (here()) return true;
+  const skip = '[hidden],[inert],[aria-hidden="true"],[data-message-author-role],[data-turn-key],[contenteditable="true"]';
+  const link = [...document.querySelectorAll(':is(nav,aside,[role="navigation"],[data-testid="history-sidebar"]) a[href]')]
+    .find(a => a instanceof HTMLAnchorElement && !a.closest(skip) && !a.hasAttribute("download") &&
+      (!a.target || a.target === "_self") && !a.hasAttribute("ping") &&
+      a.href.replace(/\/$/, "") === expected && a.checkVisibility({opacityProperty:true, visibilityProperty:true}));
+  if (!link) return false;
+
+  // Return immediately. A regular link can unload this script's document
+  // before an async wait resolves. readOne polls the destination instead.
+  globalThis.capsulePreviousBubbles = new WeakSet(document.querySelectorAll(
+    '[data-message-author-role],[data-user-message-bubble],[data-markdown-text-style="assistant-message"],'
+    + '[data-turn="user"],[data-turn="assistant"]'));
+  link.click();
+  return true;
+}
+
+// A verification page is not an empty transcript. Don't click the prompt.
+export function needsVerification() {
+  return performance.getEntriesByType("navigation")[0]?.responseStatus === 403 &&
+    !!document.querySelector('script[src*="/challenge-platform/"],#challenge-running,#challenge-form,#challenge-stage');
 }
 
 // Chrome also injects this function on its own. Only collect links in
