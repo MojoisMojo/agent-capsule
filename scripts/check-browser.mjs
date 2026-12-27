@@ -308,6 +308,43 @@ try{
     return (await readChat(tab.id,tab.url,false)).messages.map(m=>m.postedAt??null);
   })()`);
   assert.deepEqual(clockRows,['2025-12-31T23:59:59.998Z','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.001Z',null,null]);
+  const gemHome='https://gemini.google.com/u/3/app';
+  const api=gemHome+'/batchexecute?rpcids=hNvQHb';
+  const activity=(chat,id,s,n=0)=>[['c_'+chat,'r_'+id],null,null,null,[s,n]];
+  mock[api]=JSON.stringify([['wrb.fr','hNvQHb',JSON.stringify([[
+    activity('abc','1f',1767225599,999999999),activity('other','2f',1767225600),
+    activity('abc','3f',1767225600,1000000000),activity('abc','4f',1767225601),activity('abc','4f',1767225602),
+  ]])]]);
+  mock[gemHome]=`<nav><a href="${gemHome}/abc">selected</a></nav>
+    <infinite-scroller></infinite-scroller><script>
+    window.before=window.fetch;
+    document.querySelector('a').onclick=async e=>{
+      e.preventDefault(); history.pushState(null,"",e.currentTarget.href);
+      await (await fetch("${api}")).text();
+      document.querySelector("infinite-scroller").innerHTML=["1f","2f","3f","4f"].map(id=>
+        '<div id="'+id+'"><user-query><div class="query-text">prompt</div></user-query>'+
+        '<model-response><message-content>reply</message-content></model-response></div>').join("");
+    }
+    </script>`;
+  await chat.call('Page.navigate',{url:gemHome});
+  await waitFor(chat,'!!window.before');
+  const gem=await reader.evaluate(`(async()=>{
+    const {readChat}=await import("./capture.js"),{visitGemini}=await import("./gemini.js");
+    const [tab]=await chrome.tabs.query({url:"${gemHome}"});
+    const bad=await visitGemini(tab.id,"https://gemini.google.com/u/2/app/abc",followed=>followed);
+    const result=await visitGemini(tab.id,"${gemHome}/abc",async (followed,key)=>{
+      if(!followed)return;
+      await new Promise(resolve=>setTimeout(resolve,800));
+      return readChat(tab.id,"${gemHome}/abc",false,null,key);
+    });
+    return {bad,result};
+  })()`);
+  assert.equal(gem.bad,false);
+  assert.equal(await chat.evaluate('window.before===window.fetch'),true);
+  assert.equal(gem.result.messages.length,8);
+  assert.ok(gem.result.messages.slice(0,2).every(m=>m.postedAt==='2025-12-31T23:59:59.999Z'&&m.timeBasis==='activity'));
+  assert.ok(gem.result.messages.slice(2).every(m=>!m.postedAt&&!m.timeBasis));
+  console.log('Gemini activity time, mismatched conversation, invalid and conflicting clocks and cleanup passed');
   for(const gap of [false,true]){
     const url='https://chatgpt.com/c/'+(gap?'disjoint':'virtual');
     mock[url]=`<style>main{height:120px;overflow:auto}section{height:120px}</style>

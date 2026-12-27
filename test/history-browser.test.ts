@@ -302,6 +302,25 @@ test('explicit day-only previews survive import and date filtering without inven
   expect(searchHistory([],{since:'2024-03-01'},home).items).toHaveLength(0);
 });
 
+test('Gemini activity time is scoped to the service and survives transfer',async()=>{
+  const activity={role:'user',text:'which year',postedAt:'2025-12-31T23:59:59.999Z',timeBasis:'activity'};
+  save({...sample('chatgpt'),messages:[activity]});
+  await expect(importHistory(file,false,home)).rejects.toThrow('Invalid Capsule');
+  save({...sample('gemini'),messages:[{...activity,postedAt:undefined}]});
+  await expect(importHistory(file,false,home)).rejects.toThrow('Invalid Capsule');
+  save({...sample('gemini'),messages:[activity,{...activity,role:'assistant',text:'answer'}]});
+  await importHistory(file,false,home);
+  const {exportHistory}=await import('../src/history/transfer.ts');
+  const path=join(root,'dated.hcapsule'),dest=join(root,'new');
+  await exportHistory(path,root,home,{HOME:root},false,'gemini');
+  await importHistory(path,false,dest);
+  for(const origin of [home,dest]){
+    const [hit]=searchHistory([],{harness:'gemini',role:'assistant',year:'2025'},origin).items;
+    expect(hit).toMatchObject({time:activity.postedAt,timeBasis:'activity'});
+    expect(searchHistory([],{year:'2026'},origin).items).toHaveLength(0);
+  }
+});
+
 test('past year compares calendar labels as days including the leap year boundary',async()=>{
   const now=new Date(2024,1,29,13,15).getTime(),filter=scopes.scopeFilter('year',now);
   const result=await filter.select({...sample(),messages:['2023-02-27','2023-02-28','2024-02-29','2024-03-01','2023-02-29']

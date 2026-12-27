@@ -1,6 +1,6 @@
 // Chrome serializes this function into the isolated world of the active tab.
 // Keep the URL check here so navigation between clicking and reading fails closed.
-export async function captureChat(expected, expand = false, popupId, clock) {
+export async function captureChat(expected, expand = false, popupId, clock, activityClock) {
   const current = () => location.origin + location.pathname.replace(/\/$/, "");
   const start = current();
   const chat = location.origin === "https://chatgpt.com";
@@ -71,6 +71,11 @@ export async function captureChat(expected, expand = false, popupId, clock) {
     if ([...document.querySelectorAll(candidates)].some(node =>
       globalThis.capsulePreviousBubbles.has(node) && visible(node, excluded))) return {error:"changing"};
     delete globalThis.capsulePreviousBubbles;
+  }
+  if (!chat && globalThis.capsulePreviousGemini) {
+    if ([...document.querySelectorAll(candidates)].some(node =>
+      globalThis.capsulePreviousGemini.has(node.parentElement?.id) && visible(node, excluded))) return {error:"changing"};
+    delete globalThis.capsulePreviousGemini;
   }
   // Read only publication metadata bound to a single message. Prose,
   // sidebar recency, and shared question/answer containers aren't clocks.
@@ -143,12 +148,25 @@ export async function captureChat(expected, expand = false, popupId, clock) {
       finally { turn.removeEventListener(clock + "-time", receive); }
     }
     const instants = [...values].filter(value => value.length > 10);
-    if (instants.length === 1) return instants[0];
-    if (values.size === 1) return [...values][0];
+    if (instants.length === 1) return {date:instants[0]};
+    if (values.size === 1) return {date:[...values][0]};
+    if (!chat && !values.size && activityClock) {
+      const receive = event => {
+        if (event.target === turn && typeof event.detail === "string") accept(event.detail);
+      };
+      turn.addEventListener(activityClock + "-time", receive);
+      try { turn.dispatchEvent(new Event(activityClock, {bubbles:true})); }
+      finally { turn.removeEventListener(activityClock + "-time", receive); }
+      if (values.size === 1) return {date:[...values][0],activity:true};
+    }
+    return {};
   }
   function mergeDate(old, next) {
     if (!next?.date || old.text !== next.text || old.conflict) return;
-    if (!old.date || old.date === next.date) old.date = next.date;
+    if (!old.date || old.date === next.date) {
+      if (!old.date || !next.activity) old.activity = next.activity;
+      old.date = next.date;
+    }
     else {
       old.conflict = true;
       old.date = undefined;
@@ -177,9 +195,9 @@ export async function captureChat(expected, expand = false, popupId, clock) {
       if (!text) continue;
       bytes += encoder.encode(text).length;
       if (bytes > 8 * 1024 * 1024 || messages.length >= 10000) return {error: "size"};
-      const date = messageDate(turn, bodies, role, modern);
+      const {date,activity} = messageDate(turn, bodies, role, modern);
       const key = chat && turn.closest("[data-turn-key]")?.dataset.turnKey;
-      messages.push({role, text, turn, date, key});
+      messages.push({role, text, turn, date, activity, key});
     }
     return {messages, bytes};
   }
@@ -392,7 +410,8 @@ export async function captureChat(expected, expand = false, popupId, clock) {
   if (start !== current()) return {error: "page"};
   const conversation = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
   return {format: "capsule.browser.v1", client, conversation,
-    messages: messages.map(({role, text, date}) => ({role, text,
+    messages: messages.map(({role, text, date, activity}) => ({role, text,
+      ...(date && activity ? {timeBasis:"activity"} : {}),
       ...(!date ? {} : date.length === 10 ? {postedOn:date} : {postedAt:date})})),
     ...(expand ? {coverage: {initial, reason}} : {})};
 }
@@ -494,12 +513,12 @@ function messageClock(clock) {
   return true;
 }
 
-export async function readChat(tabId, expected, expand = true, popupId = null) {
+export async function readChat(tabId, expected, expand = true, popupId = null, activityClock = null) {
   const target = {tabId}, key = crypto.randomUUID();
   const clock = await chrome.scripting.executeScript({target,world:"MAIN",func:messageClock,args:[key]})
     .then(frames => frames[0]?.result ? key : null).catch(() => null);
   try {
-    const [frame] = await chrome.scripting.executeScript({target,func:captureChat,args:[expected,expand,popupId,clock]});
+    const [frame] = await chrome.scripting.executeScript({target,func:captureChat,args:[expected,expand,popupId,clock,activityClock]});
     return frame?.result;
   } finally {
     if (clock) await chrome.scripting.executeScript({target,func:name => {

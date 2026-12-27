@@ -49,10 +49,11 @@ export function* webSnapshot(home:string,selected:WebClient[],active?:DatabaseSy
         const flags=JSON.parse(String(row.gaps));
         if(!Array.isArray(flags)||flags.length>gaps.length||flags.some(g=>!gaps.includes(g)))return invalid();
         for(const line of bytes.toString('utf8').trimEnd().split('\n')){
-          const {id,role,text,time,sidechain}=JSON.parse(line);
+          const {id,role,text,time,sidechain,timeBasis}=JSON.parse(line);
           if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)||!['user','assistant'].includes(role)||
             typeof text!=='string'||!text||timestamp(time)!==time||sidechain)return invalid();
-          messages.push({id,role,text,time});
+          if(timeBasis!==undefined && (timeBasis!=='activity'||!time||harness!=='gemini'))return invalid();
+          messages.push({id,role,text,time,...(timeBasis?{timeBasis:'activity' as const}:{})});
         }
         yield {harness,id,profile:digest('web',harness),messages,gaps:flags};
       }

@@ -1,4 +1,5 @@
 import {claimReceiver} from "./receiver.js";
+import {visitGemini} from "./gemini.js";
 import {captureChat, readChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
 
 import {field, t, services, controls, chosen, accessFor, updateRange} from "./controls.js";
@@ -48,7 +49,7 @@ chrome.tabs.onRemoved.addListener(id => {
   }
 });
 async function visit(run, url, read, fromSidebar = false) {
-  const reuse = fromSidebar && run.tab !== undefined && run.tab !== run.login && url.startsWith("https://chatgpt.com/");
+  const reuse = fromSidebar && run.tab !== undefined && run.tab !== run.login;
   if (run.tab === undefined) {
     const win = await chrome.windows.create({url:"about:blank", type:"popup", focused:false, width:1120, height:780});
     run.tab = win.tabs[0].id;
@@ -56,6 +57,13 @@ async function visit(run, url, read, fromSidebar = false) {
   }
   if (run.stop) { await closeTab(run); return; }
   const id = run.tab;
+  if (reuse && url.startsWith("https://gemini.google.com/")) {
+    return visitGemini(id,url,async (followed,clock) => {
+      if (run.stop || run.tab !== id) return;
+      if (!followed) await chrome.tabs.update(id,{url});
+      if (!run.stop && run.tab === id) return read(id,clock);
+    });
+  }
   const followed = reuse && await inject(id, followChatLink, [url]).catch(() => false);
   if (run.stop || run.tab !== id) return;
   if (!followed) await chrome.tabs.update(id, {url});
@@ -98,7 +106,10 @@ window.addEventListener("pagehide", () => {
 });
 
 async function discover(run, service) {
-  return visit(run, service.home, async id => {
+  // Start Gemini at the account's sidebar so that even the currently
+  // selected thread can supply its own activity metadata on navigation.
+  const home = service.id === "gemini" ? service.home.replace(/(\/app)\/[\w-]+\/?$/, "$1") : service.home;
+  return visit(run, home, async id => {
     run.reading = id;
     const start = Date.now();
     let readySince = start;
@@ -136,7 +147,7 @@ async function discover(run, service) {
 }
 
 async function readOne(run, item) {
-  return visit(run, item.url, async id => {
+  return visit(run, item.url, async (id,activityClock) => {
     run.reading = id;
     let previous, reason = "loading";
     let started = Date.now();
@@ -169,7 +180,7 @@ async function readOne(run, item) {
       }
       const snapshot = JSON.stringify(result);
       if (snapshot === previous) {
-        const expanded = await readChat(id, item.url, true, run.id).catch(() => null);
+        const expanded = await readChat(id, item.url, true, run.id,activityClock).catch(() => null);
         if (run.tab !== id || run.stop) return;
         if (expanded?.messages || expanded?.error === "size") return expanded;
         previous = undefined;

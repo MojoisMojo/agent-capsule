@@ -72,7 +72,9 @@ export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(d
       const bytes=Buffer.allocUnsafe(size);
       let offset=0;
       for await(const part of reader.body(size))offset+=part.copy(bytes,offset);
+      if(row.timeBasis!==undefined && (!origin||harness!=='gemini'||row.timeBasis!=='activity'||!time))return invalid();
       messages.push({id:hashField(row.id),role,text:scrubText(decoder.decode(bytes)).text,time:timestamp(time),
+        ...(row.timeBasis==='activity'?{timeBasis:'activity' as const}:{}),
         ...(row.sidechain===true?{sidechain:true}:{})});
     }
     const project=projectLabel(frame.project);

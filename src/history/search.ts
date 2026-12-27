@@ -160,7 +160,7 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
       const parentId=row.harness==='antigravity'?parent?.get(row.id,row.source)?.id:undefined;
       // Takeout labels one activity, not the individual send times of its
       // prompt and response. Preserve that distinction on the matched copy.
-      const activity=row.harness==='gemini' && time && (row.gaps.includes('"single-turn"') ||
+      const activity=row.harness==='gemini' && time && (message.timeBasis==='activity' || row.gaps.includes('"single-turn"') ||
         row.gaps.includes('"prompt-only"') || message.time===null && row.activity===1);
       items.push({id:row.id.slice(0,16),source:row.source,harness:row.harness,project:row.project,path:row.path,
         ...(typeof parentId==='string'?{parentId:parentId.slice(0,16)}:{}),
