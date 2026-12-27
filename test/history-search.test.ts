@@ -160,3 +160,19 @@ test('installed CLI reads offline with literal quotes, defaults and pagination',
   expect(run('--host','anything').status).not.toBe(0);
   expect(run('two','words').status).not.toBe(0);
 });
+
+test('annual coverage uses visible message dates and separates undated turns',async()=>{
+  const shared=user('shared');
+  await collectHistory([],home,local(chat('origin',shared,user('repeat'),user('repeat'),user('unknown',null),
+    {...user('end','2026-12-31T23:59:59Z'),role:'assistant'},user('next','2027-01-01T00:00:00Z')),
+    chat('fork',shared,{...user('hidden'),sidechain:true}),{...chat('internal',user('job')),subagent:true}));
+  const report=historyStatus(home,undefined,2026);
+  expect(report.annual?.clients.codex).toMatchObject({messages:4,user:3,assistant:1});
+  expect(report.coverage?.codex).toEqual({undatedUser:1,undatedAssistant:0,partialSessions:0});
+  expect(JSON.stringify(report)).not.toContain('shared');
+  expect(search('',{role:'user',year:'2026'}).items).toHaveLength(3);
+  expect(search('unknown',{year:'2026'}).items).toEqual([]);
+  expect(search('unknown').items).toHaveLength(1);
+  expect(()=>search('',{year:'2026',until:'2026-12-01'})).toThrow('--year');
+  expect(()=>search('',{year:'26'})).toThrow('--year');
+});
