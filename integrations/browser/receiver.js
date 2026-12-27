@@ -12,8 +12,10 @@ export async function claimReceiver(job) {
   async function post(path, data) {
     const pair = await fetch(base + "/pair", {...options, signal:AbortSignal.timeout(5000)});
     if (!pair.ok || (await pair.json()).proof !== proof) throw new Error();
+    const zip = data instanceof File;
     const result = await fetch(base + path, {...options, method:"POST",
-      headers:{"x-capsule-web":secret}, body:data && JSON.stringify(data), signal:AbortSignal.timeout(120000)});
+      headers:{"x-capsule-web":secret,...(zip?{"content-type":"application/zip"}:{})},
+      body:zip ? data : data && JSON.stringify(data), signal:AbortSignal.timeout(120000)});
     if (!result.ok) throw new Error();
     return result.json();
   }
@@ -25,5 +27,5 @@ export async function claimReceiver(job) {
     return fetch(base + "/done", {...options, method:"POST", headers:{"x-capsule-web":secret}, keepalive:true}).catch(() => {});
   }
   window.addEventListener("pagehide", close);
-  return {sites, send:data => post("/import", data), close};
+  return {sites, send:data => post("/import", data), zip:(site,file) => post("/zip/"+site,file), close};
 }

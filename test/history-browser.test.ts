@@ -265,6 +265,10 @@ test('a per-run receiver accepts only its selected site and first launch, then e
     expect(await post('/claim').then(r=>r.json())).toEqual({sites:['gemini']});
     expect(()=>readFileSync(ticket)).toThrow();
     expect((await post('/claim')).status).toBe(409);
+    expect((await post('/zip/chatgpt',{})).status).toBe(409);
+    expect((await post('/zip/gemini',{})).status).toBe(415);
+    expect((await fetch(new URL('/zip/gemini',url),{method:'POST',body:'not a zip',
+      headers:{origin,'x-capsule-web':secret,'content-type':'application/zip'}})).status).toBe(400);
     expect((await post('/import',{format:'capsule.browser.batch.v1',chats:[sample(),sample('chatgpt')]})).status).toBe(400);
     expect(await post('/import',sample()).then(r=>r.json())).toMatchObject({imported:1,messages:3});
     expect(await post('/import',sample()).then(r=>r.json())).toMatchObject({imported:0,duplicates:1});

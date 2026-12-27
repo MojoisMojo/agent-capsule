@@ -4,6 +4,27 @@ import {tmpdir} from 'node:os';
 import {resolve,join} from 'node:path';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
+import {crc32} from 'node:zlib';
+
+// One uncompressed synthetic member for the browser file chooser.
+function exportZip(name, data) {
+  const path=Buffer.from(name), body=Buffer.from(JSON.stringify(data));
+  const header=Buffer.alloc(30),central=Buffer.alloc(46),end=Buffer.alloc(22);
+  header.writeUInt32LE(0x04034b50);
+  header.writeUInt16LE(20,4);
+  header.writeUInt32LE(crc32(body),14);
+  header.writeUInt32LE(body.length,18);
+  header.writeUInt32LE(body.length,22);
+  header.writeUInt16LE(path.length,26);
+  central.writeUInt32LE(0x02014b50);
+  header.copy(central,6,4);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(1,8);
+  end.writeUInt16LE(1,10);
+  end.writeUInt32LE(central.length+path.length,12);
+  end.writeUInt32LE(header.length+path.length+body.length,16);
+  return Buffer.concat([header,path,body,central,path,end]);
+}
 const root=mkdtempSync(join(tmpdir(),'cap-browser-check-'));
 const folder=join(root,"extension");
 cpSync(resolve('integrations/browser'),folder,{recursive:true});
@@ -168,6 +189,25 @@ try{
   assert.equal(webCli('history','--status').web.chatgpt.undated,1);
   assert.match(await job.evaluate('document.getElementById("dates").textContent'),/ChatGPT · Dated 1 \/ 2.*Gemini · Dated 2 \/ 2/);
   assert.equal(await job.evaluate('document.querySelectorAll("#dates a").length'),1);
+  assert.equal(await job.evaluate('document.querySelectorAll("#exports input").length'),1);
+  const file=join(root,'export.zip');
+  const {root:doc}=await job.call('DOM.getDocument');
+  const {nodeId}=await job.call('DOM.querySelector',{nodeId:doc.nodeId,selector:'#zip-chatgpt'});
+  writeFileSync(file,exportZip('MyActivity.json',[{header:'Gemini Apps',title:'Prompted wrong site',time:'2025-01-01T00:00:00Z'}]));
+  await job.call('DOM.setFileInputFiles',{nodeId,files:[file]});
+  await waitFor(job,'document.querySelector("#exports").textContent.includes("not confirmed")');
+  assert.equal(webCli('history','wrong site').items.length,0);
+  const datedExportMessage=(role,text,when)=>({author:{role},create_time:Date.parse(when)/1000,content:{content_type:'text',parts:[text]}});
+  writeFileSync(file,exportZip('conversations.json',[{id:'demo',current_node:'reply',mapping:{
+    prompt:{message:datedExportMessage('user','cli-test-first','2025-12-31T17:00:00Z')},
+    reply:{parent:'prompt',message:datedExportMessage('assistant','undated answer quoted date','2025-12-31T17:00:01Z')},
+  }}]));
+  await job.call('DOM.setFileInputFiles',{nodeId,files:[file]});
+  await waitFor(job,'!document.querySelector("#exports")');
+  assert.match(await job.evaluate('document.getElementById("dates").textContent'),/In History · Dated 2 \/ 2/);
+  assert.equal(webCli('history','undated answer','--until','2026-01-01').items[0].dateSource,'matched-turn');
+  assert.equal(webCli('history','--status').web.chatgpt.undated,0);
+  console.log('Local ZIP selection, service enforcement, date matching and year filter passed');
   assert.equal(await fetch(launch.url).then(()=>false,()=>true),true);
   await job.call('Page.reload');
   await pause(500);

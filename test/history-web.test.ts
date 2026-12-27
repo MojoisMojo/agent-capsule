@@ -246,7 +246,10 @@ test('matching dated turns enrich the original browser threads across an offline
   const exported=await exportHistory(path,root,home,{HOME:root},false,'chatgpt,gemini');
   expect(exported.web).toEqual(dated.web!);
   expect((await importHistory(path,false,target)).web).toEqual(dated.web!);
-  for(const dir of [home,target]){
+  const reversed=join(root,'export-first');
+  await importHistory(zip,false,reversed);
+  await importHistory(bundle,false,reversed);
+  for(const dir of [home,target,reversed]){
     expect(searchHistory([],{...period,role:'assistant'},dir).items).toHaveLength(2);
     expect(searchHistory(['not present'],period,dir).items).toHaveLength(0);
     for(const harness of ['chatgpt','gemini'] as const){

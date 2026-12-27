@@ -254,16 +254,16 @@ function render(run) {
 
 // Count the visible sample before date filters or incremental deduplication.
 // The import receipt separately counts the records that were actually saved.
-function dateCoverage(service, total, dated, days) {
-  if (!total) return;
+function dateCoverage(run, service, total, dated, days) {
+  if (!total && !run.receiver) return;
   const box = field("dates");
   const row = document.createElement("p");
-  row.textContent = service.name + t(" · Dated ", " · 有日期 ") + dated + " / " + total +
-    (days ? t(" · Day only ", " · 仅精确到天 ") + days : "");
+  row.textContent = service.name + (total ? t(" · Dated ", " · 有日期 ") + dated + " / " + total +
+    (days ? t(" · Day only ", " · 仅精确到天 ") + days : "") : t(" · No chats read", " · 未读取到会话"));
   box.append(row);
-  if (dated === total) return;
+  if (total && dated === total) return;
   const note = document.createElement("small");
-  note.textContent = (total - dated) + t(" messages lack dates and cannot count toward a year.",
+  note.textContent = !total ? "" : (total - dated) + t(" messages lack dates and cannot count toward a year.",
     " 条消息缺少日期，无法计入年度总结。");
   const link = document.createElement("a");
   const chat = service.id === "chatgpt";
@@ -273,9 +273,78 @@ function dateCoverage(service, total, dated, days) {
   link.textContent = chat ? t("Get dated chats from ChatGPT · Export data ↗", "从 ChatGPT 导出带日期的记录 ↗") :
     t("Google Takeout · My Activity → Gemini Apps ↗", "Google Takeout · 我的活动 → Gemini 应用 ↗");
   const hint = document.createElement("small");
-  hint.textContent = t("Import the official ZIP separately in cap recall. Choose ZIP · ",
-    "下载完成后，运行 cap recall，选择 ZIP · ") + service.name + t(" and drop the file.", " 并拖入文件。");
+  hint.textContent = t("To import later, run cap recall, choose ZIP · ",
+    "稍后导入可运行 cap recall，选择 ZIP · ") + service.name + t(" and drop the file.", " 并拖入文件。");
   box.append(note,link,hint);
+  run.missing.set(service,[note,link,hint]);
+}
+
+// Only the local CLI job can accept a ZIP. The user chooses the file and
+// the service explicitly. No download or filesystem permission is needed.
+function offerExports(run) {
+  const box = document.createElement("div");
+  box.id = "exports";
+  const label = document.createElement("small");
+  label.textContent = t("Already have an official ZIP? Import all its chats for the chosen service on this device. Available for 5 minutes, up to 256 MiB.",
+    "已有官方 ZIP？选择后会在本机导入该网站的全部导出聊天。入口保留 5 分钟，文件上限 256 MiB。");
+  const finish = document.createElement("button");
+  finish.id = "finish";
+  finish.textContent = t("Done", "完成");
+  const close = () => {
+    clearTimeout(timer);
+    box.remove();
+    return run.receiver.close();
+  };
+  let timer = setTimeout(close, 300000);
+  finish.onclick = close;
+  box.append(label);
+  for (const [service,help] of run.missing) {
+    const input = document.createElement("input"), button = document.createElement("button");
+    const result = document.createElement("small");
+    input.type = "file";
+    input.accept = ".zip";
+    input.hidden = true;
+    input.id = "zip-" + service.id;
+    button.textContent = t("Import ZIP · ", "导入 ZIP · ") + service.name;
+    button.onclick = () => input.click();
+    input.onchange = async () => {
+      const [file] = input.files;
+      input.value = "";
+      if (!file || button.disabled) return;
+      if (!/\.zip$/i.test(file.name) || !file.size || file.size > 256 * 1024 ** 2) {
+        result.textContent = t("Choose a ZIP up to 256 MiB. Use cap recall for larger files.",
+          "请选择 256 MiB 以内的 ZIP。更大的文件可通过 cap recall 导入。");
+        return;
+      }
+      clearTimeout(timer);
+      for (const action of box.querySelectorAll("button")) action.disabled = true;
+      result.textContent = t("Importing locally…", "正在本机导入…");
+      try {
+        const data = await run.receiver.zip(service.id,file);
+        if (!Number.isInteger(data.total)) throw new Error();
+        result.textContent = service.name + t(" · In History · Dated ", " · 本机历史 · 有日期 ") + data.dated + " / " + data.total +
+          t(" · New chats ", " · 新增会话 ") + data.imported + t(" · Duplicates ", " · 重复 ") + data.duplicates;
+        if (data.dated === data.total) {
+          run.missing.delete(service);
+          for (const node of [...help,button,input]) node.remove();
+        }
+        field("dates").append(result);
+        if (!run.missing.size) {
+          if (!field("warnings").childElementCount) state(t("Finished · All indexed messages dated", "收集结束 · 已入库消息均有日期"));
+          return close();
+        }
+      } catch {
+        result.textContent = t("Import not confirmed. Check the ZIP and service or retry in cap recall.",
+          "未能确认导入。请检查导出文件和网站，或通过 cap recall 重试。");
+      } finally {
+        for (const action of box.querySelectorAll("button")) action.disabled = false;
+        if (box.isConnected) timer = setTimeout(close, 300000);
+      }
+    };
+    box.append(button,input,result);
+  }
+  box.append(finish);
+  field("dates").append(box);
 }
 
 async function collect(run, service) {
@@ -354,7 +423,7 @@ async function collect(run, service) {
     render(run);
     if (run.chats.length >= (run.direct ? 10 : 100)) await flush(run);
   }
-  dateCoverage(service, total, dated, days);
+  if (total) dateCoverage(run,service,total,dated,days);
   if (result.reason === "settled" && run.read - start === items.length && run.partial === before &&
       (run.messages > savedBefore || run.range === "since")) {
     run.points.set(key, filter.point);
@@ -393,7 +462,7 @@ async function start(launch, receiver) {
     return [key, checkpoint(key)];
   }));
   const run = active = {id:crypto.randomUUID(), receiver, direct, mode, range, at:Date.now(), baseline, points:new Map(),
-    failures:new Map(), borrowed:[], chats:[], bytes:0, part:0, unchanged:0, outside:0, undated:0,
+    failures:new Map(), missing:new Map(), borrowed:[], chats:[], bytes:0, part:0, unchanged:0, outside:0, undated:0,
     found:0, read:0, messages:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
   field("sources").disabled = true;
   for (const service of services) field(service.id + "State").textContent = "";
@@ -456,7 +525,9 @@ async function start(launch, receiver) {
     }
     for (const service of selected) {
       if (run.stop || run.failed) break;
+      const before = run.read;
       await collect(run, service);
+      if (run.read === before && !run.stop) dateCoverage(run,service,0,0,0);
     }
     if (run.stop || run.failed) {
       if (run.chats.length) savePart(run, {format:"capsule.browser.batch.v1", chats:run.chats}, false);
@@ -477,7 +548,10 @@ async function start(launch, receiver) {
     state(t("Collection interrupted. Check browser permissions.", "收集中断，请检查浏览器授权。"));
   } finally {
     await closeTab(run);
-    if (receiver) await receiver.close();
+    if (receiver) {
+      if (!run.stop && !run.failed && run.missing.size) offerExports(run);
+      else await receiver.close();
+    }
     if (run.borrowed.length) await chrome.permissions.remove({origins:run.borrowed}).catch(() => {});
     granted = await chrome.permissions.getAll();
     active = undefined;

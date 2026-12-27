@@ -14,4 +14,5 @@ declare module 'yauzl' {
     close():void;
   }
   export function openPromise(path:string,options:{autoClose:boolean}):Promise<ZipFile>;
+  export function fromBufferPromise(data:Buffer,options:{autoClose:boolean}):Promise<ZipFile>;
 }

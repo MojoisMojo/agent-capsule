@@ -1,5 +1,5 @@
 import {crc32} from 'node:zlib';
-import {openPromise,type Entry,type ZipFile} from 'yauzl';
+import {openPromise,fromBufferPromise,type Entry,type ZipFile} from 'yauzl';
 import {readTakeoutHTML} from './takeout.ts';
 import {chatFile,readWebJSON,type WebClient} from './web.ts';
 import type {Session} from './read.ts';
@@ -19,7 +19,7 @@ function part(entry:Entry):Part|undefined{
   return {entry,client:'gemini',html:/\.html$/i.test(file)};
 }
 
-async function select(zip:ZipFile,expected?:WebClient){
+async function select(zip:ZipFile,expected:WebClient|undefined,limit:number){
   if(zip.entryCount>100000)throw invalid();
   const parts:Part[]=[];
   let total=0;
@@ -29,7 +29,7 @@ async function select(zip:ZipFile,expected?:WebClient){
     const kind=(entry.externalFileAttributes>>>16)&0xf000;
     total+=entry.uncompressedSize;
     if((kind && kind!==0x8000) || entry.isEncrypted() || parts.length>=1024 ||
-       total>8*1024**3 || item.html && entry.uncompressedSize>512*1024**2)throw invalid();
+       total>limit || item.html && entry.uncompressedSize>512*1024**2)throw invalid();
     parts.push(item);
   }
   // A Takeout activity can appear in both formats. Prefer the copy with replies.
@@ -53,10 +53,12 @@ async function* checked(zip:ZipFile,entry:Entry){
   if(bytes!==entry.uncompressedSize || crc!==entry.crc32)throw invalid();
 }
 
-export async function readWebZip(path:string,add:(source:string,result:Session)=>void,expected?:WebClient){
-  const zip=await openPromise(path,{autoClose:false}).catch(()=>{throw invalid();});
+export async function readWebZip(path:string|Buffer,add:(source:string,result:Session)=>void,expected?:WebClient){
+  const disk=typeof path==='string';
+  const zip=await (disk?openPromise(path,{autoClose:false}):fromBufferPromise(path,{autoClose:false}))
+    .catch(()=>{throw invalid();});
   try{
-    const parts=await select(zip,expected).catch(()=>{throw invalid();});
+    const parts=await select(zip,expected,disk?8*1024**3:512*1024**2).catch(()=>{throw invalid();});
     let recognized=0,ignored=0;
     for(const {entry,client,html} of parts){
       const input=checked(zip,entry);

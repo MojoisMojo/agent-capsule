@@ -6,7 +6,8 @@ import {rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {capsuleHome} from './cli-paths.ts';
 import {previewLimit} from './history/browser.ts';
-import {importBrowserChats} from './history/transfer.ts';
+import {importBrowserChats,importSessions} from './history/transfer.ts';
+import {readWebZip} from './history/web-zip.ts';
 import {installationGuide,revealExtension} from './history/browser-guide.ts';
 import {desktopAvailable} from './history/browser-launch.ts';
 import {webClients} from './history/web-coverage.ts';
@@ -73,23 +74,30 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   if(!claimed || req.url==='/claim')return reply(409);
   if(req.url==='/done'){reply(200,{});stop();return;}
   if(req.url==='/alive'){idle.refresh();return reply(200,{});}
-  if(req.url!=='/import'||busy)return reply(409);
+  // File selection is explicit. Never accept a filesystem path or a
+  // service outside this job. Keep the original ZIP out of History.
+  const site=sites.find(name=>req.url==='/zip/'+name);
+  if((req.url!=='/import'&&!site)||busy)return reply(409);
+  if(site && req.headers['content-type']!=='application/zip')return reply(415);
   const size=Number(req.headers['content-length']);
-  if(!Number.isSafeInteger(size)||size<1||size>previewLimit)return reply(413);
+  if(!Number.isSafeInteger(size)||size<1||size>(site?256*1024**2:previewLimit))return reply(413);
   busy=true;
   try{
-    const chunks:Buffer[]=[];
+    const body=Buffer.allocUnsafe(size);
     let bytes=0;
     for await(const chunk of req){
+      if(bytes+chunk.length>size)throw new Error();
+      chunk.copy(body,bytes);
       bytes+=chunk.length;
-      if(bytes>size)throw new Error();
-      chunks.push(chunk);
     }
     if(bytes!==size)throw new Error();
-    const {imported,messages,duplicates,conflicts,keptBoth}=await importBrowserChats(
-      Buffer.concat(chunks,bytes),true,home,sites.length===1?sites[0]:undefined);
+    const {imported,messages,duplicates,conflicts,keptBoth,web}=site?
+      await importSessions(home,true,add=>readWebZip(body,add,site)):
+      await importBrowserChats(body,true,home,sites.length===1?sites[0]:undefined);
     idle.refresh();
-    reply(200,{imported,messages,duplicates,conflicts,keptBoth});
+    const coverage=site && web?.[site];
+    reply(200,{imported,messages,duplicates,conflicts,keptBoth,
+      ...(coverage?{dated:coverage.dated,total:coverage.messages}:{})});
   }catch{reply(400);}
   finally{busy=false;}
 });
