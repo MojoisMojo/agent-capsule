@@ -381,10 +381,25 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
 
     let lastChange = Date.now(), lastHeight = height, gap = false, nudge = true;
     let retries = 0;
+    const visited = new WeakSet();
     try {
       for (let step = 0; step < (keyed ? 400 : 180) && Date.now() < deadline; step++) {
         if (!await continuing()) return "changed";
-        if (keyed && gap) {
+        // Gemini can leave a code block as a busy placeholder until it
+        // intersects the viewport. Visit it, then resnapshot the same
+        // turns and return to the top. Never ignore a pending loader.
+        const block = !chat && !gap && [...area.querySelectorAll('model-response message-content code-block [aria-busy="true"]')]
+          .find(node => !visited.has(node) && visible(node,excluded) && node.clientHeight);
+        if (block) {
+          visited.add(block);
+          const offset = block.getBoundingClientRect().top - area.getBoundingClientRect().top;
+          move(area.scrollTop + offset - area.clientHeight / 3);
+          for (let n = 0; n < 6 && block.isConnected && block.ariaBusy === "true"; n++) {
+            await new Promise(resolve => setTimeout(resolve, 200));
+            if (!await continuing()) return "changed";
+          }
+          lastChange = Date.now();
+        } else if (keyed && gap) {
           // A prepend can move the viewport by several screens. Walk
           // back toward the last known turn before trying to advance.
           if (++retries > 10) return "gap";

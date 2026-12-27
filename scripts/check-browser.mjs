@@ -385,7 +385,17 @@ try{
         area.onscroll=()=>{
           if(area.scrollTop>0)return;
           area.onscroll=null;
-          area.innerHTML=turn('a1','earlier')+turn('a2','rendered');
+          area.innerHTML=turn('a1','earlier')+turn('a2','<code-block><div aria-busy="true">pending</div></code-block>');
+          const code=area.querySelector('code-block div');
+          const observer=new IntersectionObserver(entries=>{
+            if(!entries.some(entry=>entry.isIntersecting))return;
+            observer.disconnect();
+            setTimeout(()=>{
+              code.textContent='rendered';
+              code.removeAttribute('aria-busy');
+            },350);
+          },{root:area});
+          observer.observe(code);
         };
       };
     };
@@ -413,7 +423,7 @@ try{
       (await readChat(tab.id,"https://gemini.google.com"+path,false)).error));
   })()`);
   assert.deepEqual(wrongTargets,['page','page','page']);
-  console.log('Gemini paged sidebar, updated rendering and activity dates passed');
+  console.log('Gemini paged sidebar, offscreen code, updated rendering and activity dates passed');
   // The narrow rail keeps the list placeholders but unmounts all chat
   // anchors, even mid-collection. Only expand the actual sidebar toggle.
   mock[gemHome]=`<main><button data-test-id="side-nav-sparkle-button" aria-expanded="false" onclick="window.wrong=true"></button></main>
