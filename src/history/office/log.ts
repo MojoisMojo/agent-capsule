@@ -27,7 +27,11 @@ export function readLog(path:string,client:'workbuddy'|'qwenwork',expected?:stri
       if(row.type==='user' && row.is_from_me===false)continue;
       const key=nativeId(row.uuid??row.id);
       if(row.parentUuid!=null)parents.set(key,nativeId(row.parentUuid));
-      if(hidden(row) || !row.message || hidden(row.message))continue;
+      if(hidden(row) || row.isCompactSummary || !row.message || hidden(row.message))continue;
+      if(row.isApiErrorMessage){
+        out.gaps.add('incomplete-log');
+        continue;
+      }
       if(row.message.role && row.message.role!==row.type)invalid();
       out.project??=projectLabel(row.cwd);
       addText(out,key,row.type,row.message.content,row.timestamp,true);

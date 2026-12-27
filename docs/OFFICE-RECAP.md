@@ -20,7 +20,7 @@
 只选本人有权使用的单个文件，每个文件上限 64 MiB。保留原始结构，勿让模型重写或补全记录。以下是当前识别的格式，尚未逐一在登录客户端验收。
 
 - **WorkBuddy 和千问办公**都可以 `cap recall import session.jsonl --harness workbuddy` 的形式导入，替换成实际产品。只读指定日志时，无法核对客户端索引中的归档、删除或账号状态。避免同时用两种入口收同一段历史。WorkBuddy 仅收录可见文字，保留提问中的文件引用，跳过附件块、工具输出、标有 `agent=compact` 的压缩请求与摘要，以及标记为失败的回复。
-- **千问办公**还可尝试 `cap recall import chat.md --harness qwenwork`。首行需标明「千问办公」或「QwenWork」，正文用单独一行的 `## 用户` 和 `## 千问` 交替分段。纯文本可用单独一行的「用户：」和「助手：」。这两种文本均按无日期收录。[官方导出能力](https://docs.qwenwork.cn/release-notes/desktop)随版本变化。
+- **千问办公**还可尝试 `cap recall import chat.md --harness qwenwork`。首行需标明「千问办公」或「QwenWork」，正文用单独一行的 `## 用户` 和 `## 千问` 交替分段。纯文本可用单独一行的「用户：」和「助手：」。这两种文本均按无日期收录。旧版 JSONL 中标有 `isCompactSummary` 的摘要或标有 `isApiErrorMessage` 的请求错误会被跳过。[官方导出能力](https://docs.qwenwork.cn/release-notes/desktop)随版本变化。
 - **豆包工作**接受 [会话工具](https://github.com/qiqi0126/dsh-doubao-bridge) 返回的 `im_get_conversation_messages` 消息页，一页、页数组或 `{"pages":[...]}` 均可。每页要有 `conversation.id` 或 `conversation_id`，以及 `turns[].items[]`。使用轮次与消息 ID 或序号，合并重叠页，标记已知截断和序号缺口。只有会话标题或列表时无法导入。桌面端、豆包内工作入口和飞书的可见范围可能不同。
 - **豆包 CLI** 可从 [支持导出的版本](https://www.doubao.com/work/docs/zh-cn/articles/571688244493-cli-changelog) 运行 `doubao --export ID`。2.42.1 的命令帮助给出的结构为 `[{"query":"问题","response":"回答"}]`。也兼容 `question` 和 `answer` 字段。问答数组可放在 `turns`、`messages` 或 `qa_pairs` 下。双方可分别带 `created_at`。
 - **百度搭子企业版**接受[会话事件历史](https://cloud.baidu.com/doc/Dumate/s/Pmwbl2gn3)单页或按升序排列的同一会话各页。读取 `data` 中的 `user.message` 和 `agent.message` 文本，忽略工具、思考和子线程。请勿把访问凭据写进文件。

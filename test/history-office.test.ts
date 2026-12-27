@@ -134,6 +134,23 @@ function legacy(){
     {...first,uuid:'four',isSidechain:true,message:{content:'HIDDEN'}}]);
   return path;
 }
+test('QwenWork legacy logs skip marked summaries and error replies without severing the conversation',()=>{
+  const file=join(root,'compact.jsonl');
+  const message={sessionId:'example',type:'user'};
+  write(file,[
+    {...message,uuid:'a',message:{content:[{type:'text',text:'第一问'},{type:'image',text:'HIDDEN'}]}},
+    {...message,uuid:'b',parentUuid:'a',type:'assistant',message:{content:'第一答'}},
+    {...message,uuid:'c',parentUuid:'b',isCompactSummary:true,message:{content:'HIDDEN summary'}},
+    {...message,uuid:'d',parentUuid:'c',message:{content:'第二问'}},
+    {...message,uuid:'e',parentUuid:'d',type:'assistant',isApiErrorMessage:true,message:{content:'HIDDEN error'}},
+    {...message,uuid:'f',parentUuid:'e',type:'assistant',message:{content:'第二答'}},
+  ]);
+  expect(load(file)).toMatchObject({imported:1,messages:4,partial:1});
+  const rows=find('',{session:find('第一问')[0].id});
+  expect(rows.map(row=>row.text)).toEqual(['第一问','第一答','第二问','第二答']);
+  expect(rows[0].gaps).toContain('incomplete-log');
+  expect(find('HIDDEN')).toHaveLength(0);
+});
 test('the default native scan ignores office apps and office refresh keeps native sessions',()=>{
   const project=join(root,'.pi','agent','sessions','--example--');
   mkdirSync(project,{recursive:true});
@@ -189,6 +206,10 @@ test('explicit QwenWork transcripts keep fenced examples together and never inve
   expect(load(copy)).toMatchObject({imported:0,duplicates:1});
   expect(find('例子')[0].role).toBe('assistant');
   expect(find('',{since:'2026-01-01'})).toHaveLength(0);
+  const plain=join(root,'chat.txt');
+  writeFileSync(plain,['千问办公','用户：','纯文本','助手：','回答'].join('\n'));
+  expect(load(plain)).toMatchObject({imported:1,messages:2,partial:1});
+  expect(find('纯文本')[0]).toMatchObject({role:'user',time:null});
   expect(load(legacy())).toMatchObject({imported:1,messages:2});
   for(const body of ['# 示例\n## 用户\nHello\n## 助手\nBye',text.slice(0,-3),'# 千问办公']){
     writeFileSync(file,body);
