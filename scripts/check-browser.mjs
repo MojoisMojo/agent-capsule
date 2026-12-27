@@ -807,10 +807,10 @@ try{
   const now=new Date(Date.now()-86400000).toISOString();
   mock[base+'third']=message('recent').replace('<div class="markdown">','<time datetime="'+now+'">Recent</time><div class="markdown">')+
     message('past').replace('<div class="markdown">','<time datetime="2010-01-01T00:00:00Z">Past</time><div class="markdown">')+message('undated');
-  await auto.evaluate('window.original=URL.createObjectURL;URL.createObjectURL=blob=>{window.part=blob;return original(blob)};document.getElementById("range").value="year"');
+  await auto.evaluate('document.getElementById("range").value="year"');
   await confirm();
   assert.match(await auto.evaluate('document.getElementById("filtered").textContent'),/Outside range 1 .* No date 1/);
-  const clipped=await auto.evaluate('window.part.text().then(JSON.parse)');
+  const clipped=await auto.evaluate(`fetch(document.querySelector('#files a[download$=".capchat"]').href).then(r=>r.json())`);
   assert.deepEqual(clipped.chats[0].messages.map(m=>m.text),['recent']);
   assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.download")'),null);
   await auto.evaluate('document.getElementById("saved").click()');
