@@ -155,8 +155,10 @@ def scenario(root, candidate, target, sample, base=None, archive=None):
     refs = receipt("store", "fsck")["refs"]
     require(refs["before"] == image and refs[copy["ref"]] == saved["image"], "Changed original ref")
     browser = Path(receipt("setup", "--browser")["directory"])
-    require(browser.resolve() == manifest.parent / "integrations/browser" and
-            (browser / "manifest.json").is_file(), "Missing browser extension")
+    require(browser.resolve() == home.resolve() / ".capsule/browser/extension" and
+            (browser / "manifest.json").is_file() and
+            (browser / "capture.js").read_bytes() == (manifest.parent / "integrations/browser/capture.js").read_bytes(),
+            "Missing or stale browser extension")
     if not base:
         relay = HERE / "relay.test.ts"
         require(relay.is_file(), "Missing package relay test")

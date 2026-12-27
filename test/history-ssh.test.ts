@@ -179,6 +179,11 @@ test('packaged CLI sends its reader to Node and Bun, keeps partial results and n
     expect(JSON.parse(local.stdout).sources).toHaveLength(1);
   }
   expect(existsSync(contacted)).toBeFalse();
+  const scoped=run('--host','peer','--harness','codex');
+  expect(scoped.status,scoped.stderr).toBe(0);
+  expect(JSON.parse(scoped.stdout)).toMatchObject({complete:0,sources:[{clients:{}},{clients:{}}]});
+  expect(readFileSync(contacted,'utf8').trim()).toBe('peer');
+  writeFileSync(contacted,'');
   const selected=run('--host','peer','--host=laptop','--host','PEER');
   expect(selected.status,selected.stderr).toBe(0);
   expect(JSON.parse(selected.stdout)).toMatchObject({status:'complete',complete:3,

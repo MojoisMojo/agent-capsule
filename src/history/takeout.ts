@@ -62,6 +62,10 @@ const omit=new Set(['script','style','noscript','template','iframe','svg','butto
 export function readTakeout(file:string,add:(s:Session)=>void){
   const state=lstatSync(file);
   if(!state.isFile()||state.size>512*1024**2)throw invalid();
+  return readTakeoutHTML(fileBuffers(file),add);
+}
+
+export async function readTakeoutHTML(input:Iterable<Buffer>|AsyncIterable<Buffer>,add:(s:Session)=>void){
   let depth=0,hidden=0,outer=0,header=0,body=0,complete=false;
   let product='',lines:string[]=[],size=0,skipped=0,accepted=0;
   function append(value:string){
@@ -113,7 +117,7 @@ export function readTakeout(file:string,add:(s:Session)=>void){
     },
   });
   const decoder=new TextDecoder('utf-8',{fatal:true});
-  for(const bytes of fileBuffers(file))parser.write(decoder.decode(bytes,{stream:true}));
+  for await(const bytes of input)parser.write(decoder.decode(bytes,{stream:true}));
   parser.end(decoder.decode());
   if(!complete||!accepted)throw invalid();
   return skipped;
