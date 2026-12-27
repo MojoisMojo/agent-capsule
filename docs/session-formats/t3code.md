@@ -10,7 +10,11 @@
 
 ## 1. Discovery
 
-`cap sessions t3code` reads `userdata/statev2.sqlite` under `T3CODE_HOME` (default `~/.t3`). A project filter matches the actual checkout, using the thread's worktree path before its project root. Use `-a` to search across local projects. In a T3 chat with the underlying provider's skills enabled, use Claude Code's `/cap` or Codex's `$cap` directly. Install the skill in the provider profile T3 uses. No separate T3 UI plugin is needed.
+`cap sessions t3code` reads `userdata/statev2.sqlite` under `T3CODE_HOME` (default `~/.t3`). A project filter matches the actual checkout, using the thread's worktree path before its project root. Use `-a` to search across local projects.
+
+`cap setup --t3code` installs the [T3 Code Skill](../../skills/t3code/SKILL.md) under `skills/cap-t3code/SKILL.md` in both provider profiles. T3 Code uses Codex's Skill list and Claude Code's Skill directory. For custom profiles, set `CODEX_HOME` and `CLAUDE_CONFIG_DIR` to the directories T3 uses before setup and doctor. The installer leaves the providers' existing `cap` shortcuts intact.
+
+With provider Skills enabled, select `cap-t3code` in a new chat and ask to list completed T3 threads. To capture the current thread, wait for it to become idle and run the commands below in a terminal. Doctor checks the installed files via `integrations.t3codeSkill`. The T3 database compatibility result is separate.
 
 ## 2. Archive records
 

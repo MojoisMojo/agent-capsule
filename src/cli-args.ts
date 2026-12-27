@@ -20,7 +20,7 @@ const transfer=['ref','expected','store'];
 const flags:Record<string,string[]>={
   version:['version'],
   update:['latest','next','check','yes','expected'],
-  setup:['skills','pi','pi-roam','antigravity','dsh-desktop','dsh-profile'],
+  setup:['skills','pi','pi-roam','t3code','antigravity','dsh-desktop','dsh-profile'],
   recall:['local','host','list-hosts','all-hosts',...numberedFlags,'output','on-conflict','index'],
   history:historyFlags,
   sessions:['all','limit','harness','dir','grep','include-internal','pick'],
@@ -93,6 +93,7 @@ function cliOptions(){
   options.limit = {type:'string',short:'n'};
   options['include-internal'] = {type:'boolean'};
   options.browser={type:'boolean'};
+  options.t3code={type:'boolean'};
   options.web={type:'boolean'};
   // sessions may inspect several directories; every other command accepts one.
   options.dir = {type:'string',multiple:true};

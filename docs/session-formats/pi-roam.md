@@ -78,6 +78,8 @@ If the server is stopped, start it when ready instead of running apply. With no 
 
 Named instances load the plugin under `$XDG_CONFIG_HOME/pi/server/<name>/plugins` on Linux (default `~/.config/pi/server/<name>/plugins`) or `~/.config/pi/server/<name>/plugins` on macOS. A custom Pi uses its own `plugins` folder. Setup also installs the local Capsule launcher and protects independently edited files. Doctor's `integrations.piRoamPlugin` checks installed files and the launcher. Apply or restart to activate a changed plugin.
 
+Roam reads the [cap Skill](../../skills/pi-roam/SKILL.md) from `~/.config/pi/skills/cap/SKILL.md` on the machine where the conversation works. This path is independent of the selected server instance and its plugin directory. With home skills enabled, mention `@cap` and ask to list completed conversations. For a remote working machine, use the server's command palette to access its local sessions. Check `integrations.piRoamSkill` separately from the plugin in `cap doctor --json`.
+
 Open the command palette and search for Capsule. These owner actions call the local CLI directly and consume no model tokens.
 
 | Command | Input and result |

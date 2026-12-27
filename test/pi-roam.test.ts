@@ -214,6 +214,31 @@ test('doctor reports a Roam receiver and a stale numeric selection fails without
   expect(store.readRef('stale')).toBeNull();
 });
 
+test('detected Roam offers a machine skill without installing the plugin in skills-only mode',()=>{
+  const {home,run,store,env}=setup();
+  const config=join(home,'xdg');
+  Object.assign(env,{XDG_CONFIG_HOME:config});
+  const skill=join(home,'.config','pi','skills','cap','SKILL.md');
+  const receipt=run('setup','--skills');
+  expect(receipt.piRoam).toMatchObject({status:'installed',skillOnly:true});
+  expect(receipt.installed).toContain(skill);
+  expect(existsSync(join(config,'pi'))).toBe(false);
+  expect(existsSync(join(home,'.config','pi','server'))).toBe(false);
+  expect(run('doctor').integrations).toMatchObject({piRoamSkill:true,piRoamPlugin:false});
+  const text=readFileSync(skill,'utf8');
+  expect(text).toStartWith('---\nname: cap\ndescription: ');
+  expect(text).toContain(receipt.command+' sessions pi-roam --json');
+  expect(text).not.toContain('--allow-active-caller-turn');
+  const [row]=run('sessions','pi-roam').sessions;
+  const saved=run('save',row.id,'--harness','pi-roam','-c','text','-w','none','-s','none');
+  expect(store.image(saved.image)).toMatchObject({harness:'pi-roam',workspaceMode:'none',content:{chat:'text',skills:'none'}});
+  expect(run('setup').piRoam.status).toBe('installed');
+  writeFileSync(skill,'personal');
+  expect(run('doctor').integrations).toMatchObject({piRoamSkill:false,piRoamPlugin:true});
+  expect(run('setup','--pi-roam').piRoam).toMatchObject({status:'skipped',reason:expect.stringContaining('independently edited')});
+  expect(readFileSync(skill,'utf8')).toBe('personal');
+},15000);
+
 test('setup installs Roam alone, runs the five CLI actions and detects a modified plugin without overwriting it',()=>{
   const {home,run,env,instance}=setup();
   const before=run('doctor');
@@ -228,7 +253,7 @@ test('setup installs Roam alone, runs the five CLI actions and detects a modifie
   expect(setupResult.pi.status).toBe('skipped');
   expect(existsSync(join(home,'.pi'))).toBe(false);
   expect(run('setup','--pi-roam').piRoam.status).toBe('already-installed');
-  expect(run('doctor').integrations).toMatchObject({piRoamPlugin:true,launcherPath:true});
+  expect(run('doctor').integrations).toMatchObject({piRoamPlugin:true,piRoamSkill:true,launcherPath:true});
   const action=(name:string,value='')=>execFileSync(process.execPath,['--eval',
     'import {runAction} from "./actions.ts";console.log(await runAction(process.env.INSTANCE,process.env.ACTION,process.env.VALUE))'],
     {env:{...env,INSTANCE:instance,ACTION:name,VALUE:value},cwd:directory,encoding:'utf8',timeout:15000});

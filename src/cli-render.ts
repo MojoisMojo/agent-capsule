@@ -40,21 +40,20 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
   const t=theme(view.color);
   const {runtime,platform,codecs,integrations,store,sandbox}=report;
   const dshIssue=integrations.dshIssues?.[integrations.dshProfile];
+  const configured=(name:keyof typeof hostIntegrations)=>name==='dsh'?integrations.dshPlugin:
+    name==='pi-roam'?integrations.piRoamPlugin && integrations.piRoamSkill:
+    integrations[hostIntegrations[name].healthField];
   let ready=0,missing=0,unavailable=0;
   const clients=report.harnesses.map(item=>{
     const {name,installed,compatibility,version}=item;
-    if(name==='t3code'){
-      if(compatibility==='compatible')ready++;
-      else if(installed)unavailable++;
-      return [harnessCatalog[name].displayName,'—',compatibility,installed?'receive via Claude or Codex':'· not detected'];
-    }
-    const configured=name==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[name].healthField];
+    const active=configured(name);
     if(installed){
-      if(configured)ready++;
-      else missing++;
+      if(!active)missing++;
+      else if(name==='t3code' && compatibility!=='compatible')unavailable++;
+      else ready++;
     }
     const state=name==='dsh' && dshIssue?'! check plugin':
-      installed?(configured?'✓ installed':'! needs setup'):'· not detected';
+      !installed?'· not detected':!active?'! needs setup':name==='t3code'?'✓ skill via Claude or Codex':'✓ installed';
     return [harnessCatalog[name].displayName+(name==='dsh'?' ('+integrations.dshProfile+')':''),displayText(version??'—'),compatibility,state];
   });
   const tools=Object.entries(sandbox.tools).map(([name,path])=>name+(path?' found':' missing'));
@@ -72,8 +71,9 @@ export function doctorText(report:ReturnType<typeof doctor>,view:Display){
     lines.push(...wrap(displayText(client.reason),view.columns??80));
   if(missing>(dshIssue?1:0)){
     lines.push(t.status('→ cap setup'));
-    const needs=(id:'dsh'|'pi'|'pi-roam')=>report.harnesses.some(item=>item.name===id&&item.installed&&!(id==='dsh'?integrations.dshPlugin:integrations[hostIntegrations[id].healthField]));
+    const needs=(id:keyof typeof hostIntegrations)=>!configured(id)&&report.harnesses.some(item=>item.name===id&&item.installed);
     if(needs('pi-roam'))lines.push(t.status('→ For Pi Roam, run "cap setup --pi-roam" and apply or restart the selected Pi.'));
+    if(needs('t3code'))lines.push(t.status('→ Run "cap setup --t3code" with the Codex and Claude Code profiles used by T3 Code.'));
     if(!dshIssue && needs('dsh'))lines.push(t.status('→ For DeepSeek Harness Desktop, quit Desktop once and run "cap setup --dsh-desktop" (or add agent-capsule via Plugins → Add Plugin); for Web, run "cap setup --dsh-profile web".'));
     if(needs('pi'))lines.push(t.status('→ For Pi, run "cap setup --pi" (or "pi install npm:agent-capsule").'));
   }

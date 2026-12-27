@@ -4,6 +4,7 @@ import {harnessCatalog,registeredHarnesses} from '../src/harnesses/catalog.ts';
 import {dshIntegration} from '../src/harnesses/dsh/integration.ts';
 import {hostIntegrations} from '../src/harnesses/install-registry.ts';
 import {setupCapsule,setupText} from '../src/host-setup.ts';
+import {shellWord} from '../src/cli-paths.ts';
 import {spawn,spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -15,7 +16,7 @@ function fixture(){
   if(!scratch)throw new Error('Run skill setup tests under srt');
   const root=mkdtempSync(join(scratch,'chat-setup-'));
   const env={...process.env,PATH:join(root,'empty-path'),HOME:join(root,"Lee's home"),CODEX_HOME:join(root,'custom codex'),CLAUDE_CONFIG_DIR:join(root,'custom claude'),CAPSULE_HOME:join(root,"Capsule's state")};
-  const setup=()=>spawnSync(process.execPath,[cli,'setup','--skills','--json'],{cwd:root,env,encoding:'utf8'});
+  const setup=(flag='--skills')=>spawnSync(process.execPath,[cli,'setup',flag,'--json'],{cwd:root,env,encoding:'utf8'});
   const call=(...args:string[])=>{
     const result=spawnSync(process.execPath,[cli,...args,'--json'],{cwd:root,env,encoding:'utf8'});
     expect(result.status,result.stderr).toBe(0);return JSON.parse(result.stdout);
@@ -43,6 +44,51 @@ test('default setup skips missing clients and Capsule-only files do not establis
     writeFileSync(join(claude,'settings.json'),'{}');
     const detected=f.call('setup');
     for(const name of ['codex','claude'])expect(detected.hosts[name].status).toBe('already-installed');
+  }finally{f.close();}
+});
+
+test('T3 Code targets the selected provider homes without replacing cap aliases or creating a T3 profile',()=>{
+  const f=fixture();
+  try{
+    const {CODEX_HOME:codex,CLAUDE_CONFIG_DIR:claude}=f.env;
+    const files=[codex,claude].map(home=>join(home,'skills','cap-t3code','SKILL.md'));
+    const setup=f.call('setup','--t3code');
+    expect(setup.hosts.t3code.status).toBe('installed');
+    expect(setup.installed).toEqual([setup.command,...files]);
+    expect(existsSync(join(f.env.HOME,'.t3'))).toBe(false);
+    for(const path of files){
+      const text=readFileSync(path,'utf8');
+      expect(text).toStartWith('---\nname: cap-t3code\ndescription: ');
+      expect(text).toContain(shellWord(setup.command)+' sessions t3code --json');
+      expect(text).not.toContain('--allow-active-caller-turn');
+    }
+    expect(f.call('setup','--t3code').installed).toEqual([]);
+    expect(f.call('setup').installed).toEqual([]);
+    const report=f.call('doctor');
+    expect(report.integrations).toMatchObject({t3codeSkill:true,codexSkill:false,claudeSkill:false});
+    for(const name of ['codex','claude','t3code'])
+      expect(report.harnesses.find((h:{name:string})=>h.name===name).installed).toBe(false);
+    writeFileSync(files[1],'personal');
+    expect(f.call('doctor').integrations.t3codeSkill).toBe(false);
+    const failed=f.setup('--t3code');
+    expect(failed.status).toBe(1);
+    expect(JSON.parse(failed.stderr).code).toBe('SETUP_FILE_CONFLICT');
+    expect(readFileSync(files[1],'utf8')).toBe('personal');
+  }finally{f.close();}
+});
+
+test('T3 providers sharing a home install exactly one skill alongside the existing cap alias',()=>{
+  const f=fixture();
+  try{
+    const codex=f.env.CODEX_HOME;
+    f.env.CLAUDE_CONFIG_DIR=codex;
+    const alias=join(codex,'skills','cap','SKILL.md');
+    mkdirSync(join(codex,'skills','cap'),{recursive:true});
+    writeFileSync(alias,'personal shortcut');
+    const receipt=f.call('setup','--t3code');
+    expect(receipt.installed).toEqual([receipt.command,join(codex,'skills','cap-t3code','SKILL.md')]);
+    expect(readFileSync(alias,'utf8')).toBe('personal shortcut');
+    expect(f.call('doctor').integrations.t3codeSkill).toBe(true);
   }finally{f.close();}
 });
 
@@ -355,7 +401,7 @@ test('one-prompt setup preserves disabled plugins and user settings while respec
     expect(again.dshDesktop.status).toBe('skipped');
     expect(again.pi.status).toBe('already-installed');expect(call('setup','--skills').pi.status).toBe('skipped');
     const doctor=call('doctor');
-    expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:false,dshWebPlugin:false,piExtension:true,piRoamPlugin:false,dshProfile:'desktop',dshPlugin:false});
+    expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,t3codeSkill:false,dshDesktopPlugin:false,dshWebPlugin:false,piExtension:true,piRoamPlugin:false,piRoamSkill:false,dshProfile:'desktop',dshPlugin:false});
     for(const name of registeredHarnesses){
       const present=['pi','dsh','claude','codex'].includes(name);
       expect(doctor.harnesses.find((h:{name:string})=>h.name===name).installed).toBe(present);

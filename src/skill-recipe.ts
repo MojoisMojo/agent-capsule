@@ -24,6 +24,8 @@ function renderSkill(relativePath:string, command:string){
 export const codexSkill=(command:string)=>renderSkill('../skills/codex/SKILL.md',command);
 export const claudeSkill=(command:string)=>renderSkill('../skills/claude/SKILL.md',command);
 export const antigravitySkill=(command:string)=>renderSkill('../skills/antigravity/SKILL.md',command);
+export const piRoamSkill=(command:string)=>renderSkill('../skills/pi-roam/SKILL.md',command);
+export const t3codeSkill=(command:string)=>renderSkill('../skills/t3code/SKILL.md',command);
 
 export function withRecall(root:string,dir:string[],skill:string,host:'codex'|'claude'|'antigravity',launcher:string):[SkillFile,SkillFile]{
   const parts=[...dir,'SKILL.md'];

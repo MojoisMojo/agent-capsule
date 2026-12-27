@@ -54,7 +54,7 @@ function hasClientState(name:Harness,state:string){
       if(!entry.isDirectory())return true;
       if(name==='dsh')return entry.name!=='capsule-imports';
       if(entry.name==='skills')return readdirSync(join(state,entry.name)).some(skill=>
-        skill!=='capsule'&&(name!=='codex'||skill!=='cap'));
+        skill!=='capsule'&&skill!=='cap-t3code'&&(name!=='codex'||skill!=='cap'));
       if(name==='claude'&&entry.name==='commands')
         return readdirSync(join(state,entry.name)).some(file=>file!=='cap.md');
       return true;

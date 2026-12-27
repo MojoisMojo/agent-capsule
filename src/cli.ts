@@ -115,7 +115,7 @@ try {
     if(command==='sessions' && values.pick)
       throw new CliUsageError('Use --grep to filter sessions on Windows. Interactive selection requires WSL2.');
     if(command && !['version','recall','history','sessions','setup'].includes(command) ||
-       command==='setup' && (values.pi||values['dsh-desktop']||values['dsh-profile']))
+       command==='setup' && (values.pi||values['pi-roam']||values.t3code||values['dsh-desktop']||values['dsh-profile']))
       throw new CliUsageError(windowsHelp);
   }
   if(!windows && !['update','setup','history','recall'].includes(command))startUpdateNotifier({version});
@@ -274,7 +274,7 @@ try {
     if(values['dsh-desktop']&&requestedDshProfile)
       throw new CliUsageError('Choose either --dsh-desktop or --dsh-profile '+requestedDshProfile+'.');
     if(argument)throw new CliUsageError('Usage: cap setup');
-    const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,piRoam:!!values['pi-roam'],
+    const setup=setupCapsule({antigravity:!!values.antigravity,skills:!!values.skills,pi:!!values.pi,piRoam:!!values['pi-roam'],t3code:!!values.t3code,
       dshProfile:values['dsh-desktop']?'desktop':requestedDshProfile});
     await printOutput(values.json?JSON.stringify(setup):setupText(setup,out));
     if(!windows && interactive && integrationsCurrent(setup)){

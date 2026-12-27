@@ -139,12 +139,14 @@ cap setup --json
 - Installs `agent-capsule` in **DSH Desktop** through its bundled CLI. Open Desktop once and quit it fully before external setup. For in-app installation, use the [DSH plugin manager](#manage-the-current-dsh-plugin).
 - Configures **DSH Web** independently using the npm `dsh` CLI and `pnpm`. A running Web instance loads the plugin within seconds.
 - Registers `agent-capsule` in **Pi** (`~/.pi/agent/settings.json`) whenever Pi is present on disk—even if `pi` isn’t on `PATH`.
+- For **Pi Roam**, `cap setup --pi-roam` installs the receiver plugin and the `@cap` Skill on this machine. Apply the plugin or restart the selected Pi. The Skill lists and saves idle main conversations.
+- For **T3 Code**, `cap setup --t3code` installs `cap-t3code` in the Codex and Claude Code profiles. Set `CODEX_HOME` and `CLAUDE_CONFIG_DIR` first if T3 uses custom profiles. Open a new chat and select `cap-t3code` in the provider's Skill list.
 - Installs `~/.gemini/config/skills/cap/SKILL.md` when **Antigravity** is detected (shared by Desktop and CLI; start a new chat or run `/skills reload` to pick up `/cap`).
 
 **If a profile reports `"status": "locked"`:**
 - `dshDesktop.status === "locked"` means DeepSeek Harness Desktop is open or installing a plugin. Leave the lock alone. Wait for active installs to finish. Use the [DSH plugin manager](#manage-the-current-dsh-plugin) inside Desktop or quit Desktop and rerun `cap setup --dsh-desktop`.
 - `pi.status === "locked"` means Pi’s settings file is busy; wait a second and rerun `cap setup --pi --json`.
-- Use `--skills` for Codex, Claude Code and any detected Antigravity installation. Use `--antigravity` for Antigravity alone. Plugin options are `--dsh-desktop`, `--dsh-profile web` and `--pi`. Only install `@anthropic-ai/sandbox-runtime` if the user explicitly asks to run `cap rebuild --sandbox`.
+- Use `--skills` for Codex, Claude Code and detected Antigravity, Pi Roam and T3 Code Skills. This leaves plugins alone. Use `--antigravity` for Antigravity alone. Plugin options are `--dsh-desktop`, `--dsh-profile web`, `--pi` and `--pi-roam`. Only install `@anthropic-ai/sandbox-runtime` if the user explicitly asks to run `cap rebuild --sandbox`.
 
 ## 4. Verify with `cap doctor --json`
 
@@ -157,6 +159,8 @@ Check that the JSON output shows:
 - `integrations.launcherPath` and the relevant `integrations.codexSkill` or `integrations.claudeSkill` set to `true` for configured skills
 - `integrations.dshDesktopPlugin` and `integrations.dshWebPlugin` set to `true` for the profiles where Capsule is enabled
 - `integrations.piExtension: true` (when the Pi extension is enabled)
+- `integrations.piRoamSkill` and `integrations.piRoamPlugin` for the Pi Roam Skill and receiver respectively
+- `integrations.t3codeSkill: true` when both selected provider profiles have the T3 Code Skill
 - `integrations.antigravitySkill: true` (when Antigravity was configured)
 
 Runtime command logs rotate under `~/.capsule/logs/` (home paths are folded to `~`, and recognized secrets and chat bodies are filtered). When filing a bug report, run `cap doctor --report` (alias `--log`, optionally `-n <count>`) to print environment diagnostics alongside recent log entries.
@@ -165,7 +169,7 @@ Runtime command logs rotate under `~/.capsule/logs/` (home paths are folded to `
 
 If the user requested a history search, briefly report setup results and [continue the search](#search-history-after-setup). For installation alone, give a concise summary.
 1. **CLI & Store:** Confirm `agent-capsule` (`cap` / `capsule`) is installed and `store.valid` passed. If you fell back to `NPM_CONFIG_PREFIX="$HOME/.local"`, show the `export PATH="$HOME/.local/bin:$PATH"` line for their shell profile (in-chat skills already point directly to `~/.capsule/bin/cap`).
-2. **Connected Clients:** List each configured client and its trigger (`$cap` in Codex, `/cap` in DeepSeek Harness, Pi, Claude Code, and Antigravity), plus any skipped or `"locked"` items and how to finish them.
+2. **Connected Clients:** List each configured client and its trigger (`$cap` in Codex, `/cap` in DeepSeek Harness, Pi, Claude Code and Antigravity, `@cap` in Pi Roam, `cap-t3code` in T3 Code), plus any skipped or `"locked"` items and how to finish them.
 3. **Reload / New Chat:** Remind the user that **Codex, Claude Code, and Antigravity require opening a new chat** for newly installed Skills to appear, while **DSH Desktop and Pi** require a one-time restart (or `/reload` in Pi) when `restartRequired` is `true`.
 4. **First prompts to try.** In the user’s language, offer two ready-to-try examples covering both core workflows—never collect or capture during installation:
    - **Save or hand off a coding session:** e.g. “用 cap 把当前对话存到桌面 / 转去 DeepSeek Harness” (“Use cap to save this conversation to Desktop or move it to DeepSeek Harness”; `$cap` also works in Codex) for Codex, Claude Code and Antigravity, or `/cap sessions` and `/cap move --to <client>` in Pi and DSH.

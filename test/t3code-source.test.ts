@@ -20,6 +20,20 @@ function cli(f:ReturnType<typeof t3Fixture>,...args:string[]){
   return JSON.parse(result.stdout);
 }
 
+test('detected T3 installs its skill by default and the skill commands capture the selected idle thread',()=>{
+  const f=t3Fixture();
+  try{
+    f.add('thread-a');
+    expect(cli(f,'setup').hosts.t3code.status).toBe('installed');
+    expect(cli(f,'setup','--skills').hosts.t3code.status).toBe('already-installed');
+    const [row]=cli(f,'sessions','t3code').sessions;
+    expect(row.id).toBe('thread-a');
+    const saved=cli(f,'save',row.id,'--harness','t3code','-w','none','-s','none');
+    const image=new Store(join(f.env.CAPSULE_HOME,'store')).image(saved.image);
+    expect(image).toMatchObject({harness:'t3code',workspaceMode:'none',content:{chat:'text',skills:'none'}});
+  }finally{f.close();}
+});
+
 test('T3 sessions, numbered save, export and isolated text transfer to all four receivers',()=>{
   const f=t3Fixture();
   try{

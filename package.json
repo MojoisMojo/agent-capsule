@@ -46,6 +46,8 @@
     "skills/claude/recall/README.md",
     "skills/antigravity/SKILL.md",
     "skills/antigravity/recall/README.md",
+    "skills/pi-roam/SKILL.md",
+    "skills/t3code/SKILL.md",
     "integrations/dsh/cordis.patch.yml",
     "integrations/dsh/README.md",
     "integrations/dsh/README.zh-CN.md",

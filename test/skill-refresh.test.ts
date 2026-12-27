@@ -30,7 +30,7 @@ function fixture(){
   const update=(marker:string)=>{
     for(const id of ['codex','claude','antigravity'])for(const name of ['SKILL.md','recall/README.md'])appendFileSync(join(pkg,'skills',id,name),'\n'+marker+'\n');
   };
-  return {state,home,codex,claude,copy,run,setup,upgrade,update};
+  return {pkg,state,home,codex,claude,copy,run,setup,upgrade,update};
 }
 
 test('global upgrades refresh owned skills and aliases only for the linked installation',()=>{
@@ -59,6 +59,20 @@ test('global upgrades refresh owned skills and aliases only for the linked insta
   expect(read(command)).toBe(launcher);
   expect(f.setup('--skills','--antigravity').installed).toEqual([]);
   for(const dir of ['.pi','.dsh'])expect(existsSync(join(f.home,dir))).toBe(false);
+});
+
+test('global upgrades refresh both T3 providers and Roam skills without reinstalling the plugin',()=>{
+  const f=fixture();
+  f.copy('integrations/pi-roam');
+  f.setup('--t3code','--pi-roam');
+  const paths=[join(f.codex,'skills/cap-t3code/SKILL.md'),join(f.claude,'skills/cap-t3code/SKILL.md'),
+    join(f.home,'.config/pi/skills/cap/SKILL.md')];
+  const plugin=join(f.home,'.config/pi/server/default/plugins/agentcapsule.capsule/plugin.ts');
+  const original=read(plugin);
+  for(const id of ['t3code','pi-roam'])appendFileSync(join(f.pkg,'skills',id,'SKILL.md'),'\nNew revision\n');
+  f.upgrade();
+  for(const path of paths)expect(read(path)).toContain('New revision');
+  expect(read(plugin)).toBe(original);
 });
 
 test('a refresh skips edited, missing and redirected files while updating intact siblings',()=>{

@@ -7,7 +7,8 @@ import {hostLocation} from './host-locations.ts';
 import {read,registration,type Registration} from './integration-files.ts';
 import {harnessCatalog,harnessHome,type Harness} from './harnesses/catalog.ts';
 import {hostIntegrations,installableHarnesses} from './harnesses/install-registry.ts';
-import type {SkillFile,HostIntegration} from './harnesses/integration-types.ts';
+import {roamSkillIntegration} from './harnesses/pi-roam/integration.ts';
+import type {SkillFile,HostIntegration,SkillIntegration} from './harnesses/integration-types.ts';
 import {setupCapsuleSkills} from './skill-setup.ts';
 import {checkDshProfile,detectDshProfiles,type DshVersionProbe} from './harnesses/dsh/integration.ts';
 import type {DshProfile} from './dsh-inbox.ts';
@@ -18,13 +19,17 @@ type SetupOptions=Partial<Record<Integration['option'],boolean>> & {developmentC
 import {skillLauncher} from './history/windows.ts';
 const launcher=()=>join(capsuleHome(),'bin',skillLauncher());
 const skillFilePath=(file:SkillFile)=>join(file.root,...file.parts);
+const skillHost=(id:keyof typeof hostIntegrations):HostIntegration=>
+  id==='pi-roam'?roamSkillIntegration:hostIntegrations[id];
+const supported=(id:Harness)=>process.platform!=='win32' || (id!=='pi-roam' && id!=='t3code');
 
 // Upgrades must not discover new clients, register plugins, or trust arbitrary
 // destinations from an old receipt. Derive the allowed paths just as setup does.
 export function refreshInstalledSkills(){
   const command=launcher(),userHome=process.env.HOME || homedir();
   const files=installableHarnesses.flatMap(id=>{
-    const integration:HostIntegration=hostIntegrations[id];
+    if(!supported(id))return [];
+    const integration=skillHost(id);
     return integration.kind==='skill'
       ? integration.files({state:harnessHome(id),userHome,launcher:command}):[];
   });
@@ -41,9 +46,10 @@ export function setupCapsule(options:SetupOptions={}){
   const desktop=plugins&&(options.dshDesktop||options.dshProfile==='desktop'||defaults&&detectedDsh.desktop);
   const web=plugins&&(options.dshProfile==='web'||defaults&&detectedDsh.web);
   const configurations=installableHarnesses.map(id=>{
-    const integration:HostIntegration=hostIntegrations[id];
+    const integration:HostIntegration=options.skills && !options[hostIntegrations[id].option]
+      ? skillHost(id) : hostIntegrations[id];
     const {detected,state}=hostLocation(id);
-    const selected=(plugins||integration.kind==='skill') && (options[hostIntegrations[id].option] ||
+    const selected=supported(id) && (plugins||integration.kind==='skill') && (options[hostIntegrations[id].option] ||
       options.skills && integration.kind==='skill' && detected ||
       defaults && (integration.defaultMode==='always' || detected));
     const files=selected && integration.kind==='skill' ? integration.files({userHome,state,launcher:command}):[];
@@ -57,13 +63,14 @@ export function setupCapsule(options:SetupOptions={}){
   const dshWeb=web?hostIntegrations.dsh.install(dshHome,!!options.developmentCheckout,'web',detectedDsh):registration('skipped');
   // Older clients read one profile and its matching hosts.dsh receipt.
   const dshProfile:DshProfile|undefined=web&&(!desktop||dshDesktop.status==='skipped')?'web':desktop?'desktop':undefined;
-  const hosts={} as Record<keyof typeof hostIntegrations,Registration>;
+  const hosts={} as Record<keyof typeof hostIntegrations,Registration & {skillOnly?:true}>;
   for(const {id,integration,state,selected,files} of configurations){
     if(id==='dsh'){hosts.dsh=dshProfile==='web'?dshWeb:dshDesktop;continue;}
     if(!selected||integration.kind==='none'){hosts[id]=registration('skipped');continue;}
     hosts[id]=integration.kind==='plugin'
       ? integration.install(state,!!options.developmentCheckout)
       : registration(files.some(file=>skills.installed.includes(skillFilePath(file)))?'installed':'already-installed');
+    if(integration===roamSkillIntegration)hosts[id].skillOnly=true;
   }
   // Keep the original named receipts for callers of the v1 CLI.
   return {...skills,hosts,antigravity:hosts.antigravity,dshDesktop,dshWeb,pi:hosts.pi,piRoam:hosts['pi-roam'],dshProfile};
@@ -97,7 +104,7 @@ export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}
     }
   };
   for(const id of installableHarnesses){
-    const config=hostIntegrations[id],name=harnessCatalog[id].displayName;
+    const config=result.hosts[id].skillOnly?skillHost(id):hostIntegrations[id],name=harnessCatalog[id].displayName;
     const report=(key:'dshDesktop'|'dshWeb'|Harness,label:string,item:Registration)=>{
       if(item.status==='skipped' && !item.reason)return;
       addAction(key,label,item);
@@ -122,19 +129,21 @@ export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}
 export function integrationStatus(dshProbe?:DshVersionProbe){
   const path=launcher(),userHome=process.env.HOME || homedir();
   const safe=(check:()=>boolean)=>{try{return check();}catch{return false;}};
+  const skillHealthy=(integration:SkillIntegration,state:string)=>{
+    const files=integration.files({state,userHome,launcher:path});
+    return files.every(file=>{
+      const target=skillFilePath(file);
+      return integration.verifyContents ? read(target)===file.text : !!statSync(target,{throwIfNoEntry:false})?.isFile();
+    });
+  };
   const statuses={} as Record<Integration['healthField'],boolean>;
   for(const id of installableHarnesses){
     if(id==='dsh')continue;
     const configuration:HostIntegration=hostIntegrations[id];
-    if(configuration.kind==='none')continue;
     statuses[hostIntegrations[id].healthField]=safe(()=>{
       const {state}=hostLocation(id);
       if(configuration.kind==='plugin')return configuration.healthy(state);
-      const files=configuration.files({state,userHome,launcher:path});
-      return files.length>0 && files.every(file=>{
-        const target=skillFilePath(file);
-        return configuration.verifyContents ? read(target)===file.text : !!statSync(target,{throwIfNoEntry:false})?.isFile();
-      });
+      return skillHealthy(configuration,state);
     });
   }
   const dshHome=hostLocation('dsh').state,targets=detectDshProfiles(dshHome);
@@ -149,6 +158,7 @@ export function integrationStatus(dshProbe?:DshVersionProbe){
   // A broken Web-only installation still needs to be identified as Web.
   const profile=targets.live[0]??(!statuses.dshDesktopPlugin&&(dshWebPlugin||issues.web)?'web':'desktop');
   const dshPlugin=profile==='web'?dshWebPlugin:statuses.dshDesktopPlugin;
-  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,dshWebPlugin,dshProfile:profile,dshPlugin,
+  const piRoamSkill=safe(()=>skillHealthy(roamSkillIntegration,harnessHome('pi-roam')));
+  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,piRoamSkill,dshWebPlugin,dshProfile:profile,dshPlugin,
     ...(Object.keys(issues).length?{dshIssues:issues}:{})};
 }

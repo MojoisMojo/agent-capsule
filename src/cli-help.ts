@@ -155,11 +155,12 @@ const helpSpecs: Record<string, CommandHelp> = {
     summary: 'Configure all detected harnesses, or choose integrations below.',
     usage: ['cap setup [options]'],
     options: [
-      ['--skills', 'Codex, Claude Code and detected Antigravity skills'],
+      ['--skills', 'Codex, Claude Code and detected Antigravity, T3 Code and Pi Roam skills'],
       ['--browser', 'Show the bundled Chrome extension folder and manual loading steps'],
       ['--dsh-profile <profile>', 'Configure DeepSeek Harness for desktop or web'],
       ['--pi', 'Install or upgrade the Pi extension'],
-      ['--pi-roam', 'Install the Pi Roam command palette and text receiver plugin'],
+      ['--pi-roam', 'Install the Pi Roam @cap skill, command palette and text receiver plugin'],
+      ['--t3code', 'Install the cap-t3code skill in the Codex and Claude Code profiles'],
       ['--antigravity', 'Install the Antigravity /cap skill'],
     ],
     advanced: [
