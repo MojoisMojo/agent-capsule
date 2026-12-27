@@ -27,7 +27,8 @@ function workBuddy(home:string):Candidate[]{
   const profiles=new Map<string,Set<string>>();
   try{
     const columns=new Set(db.prepare('PRAGMA table_info(sessions)').all().map(col=>col.name));
-    const filters=["transport='local'","coalesce(deleted_at,-1)<=0","coalesce(is_playground,0)=0",
+    // WorkBuddy also sets is_playground on ordinary chats started without a project.
+    const filters=["transport='local'","coalesce(deleted_at,-1)<=0",
       "lower(coalesce(status,'')) NOT IN ('archived','deleted')"];
     for(const name of ['archived_at','is_archived','archived','is_subagent'])
       if(columns.has(name))filters.push('coalesce('+name+',0)<=0');

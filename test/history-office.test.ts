@@ -88,6 +88,20 @@ test('WorkBuddy selects one account, reads the active branch and preserves unrel
   first();
   expect(find('other')).toHaveLength(1);
 });
+test('WorkBuddy keeps local chats started without a project and still excludes inactive or cloud sessions',()=>{
+  const {file,path}=buddy();
+  sql(file,`UPDATE sessions SET is_playground=1;
+    INSERT INTO sessions(id,user_id,transport,is_playground) VALUES ('remote','first','cloud',1);`);
+  write(join(root,'.workbuddy','projects','budget','remote.jsonl'),[
+    {sessionId:'remote',id:'a',type:'message',role:'user',content:'other remote'}]);
+  write(path,[{sessionId:'one',id:'a',type:'message',role:'user',content:'临时对话'}]);
+  const profile=digest('workbuddy','first').slice(0,12);
+  for(let i=0;i<2;i++){
+    expect(scan('workbuddy','--profile',profile).sources[0].clients.workbuddy).toMatchObject({sessions:1,messages:1});
+    expect(find('临时对话')).toHaveLength(1);
+    expect(find('other')).toEqual([]);
+  }
+});
 test('an office selection cannot silently fall back to native scans, SSH or a symlink',()=>{
   const {path}=buddy();
   const target=join(root,'elsewhere');
