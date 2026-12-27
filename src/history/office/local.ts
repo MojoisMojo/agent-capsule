@@ -6,6 +6,7 @@ import {digest} from '../messages.ts';
 import type {OfficeClient} from '../options.ts';
 import type {SourceResult} from '../read.ts';
 import {invalid,nativeId,result,snapshot} from './common.ts';
+import {qwenDatabase} from './qwen.ts';
 import {readLog} from './log.ts';
 
 type Candidate={profile:string;read:()=>Iterable<SourceResult>};
@@ -52,25 +53,54 @@ function workBuddy(home:string):Candidate[]{
       try{
         const path=paths.get(id);
         if(!path)invalid();
-        yield result(harness,profile,readLog(path,id));
+        yield result(harness,profile,readLog(path,harness,id));
       }catch{yield {harness,reason:'unreadable-session',id:digest(profile,id)};}
     }
   }}));
 }
 
+function qwenWork(home:string):Candidate[]{
+  const harness='qwenwork';
+  const root=join(home,'.qwenworkcn'),partitions=join(root,'.harness');
+  const choices:Candidate[]=[];
+  if(lstatSync(partitions,{throwIfNoEntry:false})){
+    if(realpathSync(partitions)!==partitions)invalid();
+    for(const entry of readdirSync(partitions,{withFileTypes:true})){
+      if(!entry.isDirectory())continue;
+      const file=join(partitions,entry.name,'qwenwork','qwenwork.db');
+      if(!lstatSync(file,{throwIfNoEntry:false}))continue;
+      const profile=digest(harness,'partition',entry.name);
+      choices.push({profile,read:()=>qwenDatabase(file,profile)});
+    }
+  }
+  if(choices.length)return choices;
+  const profile=digest(harness,'projects');
+  return [{profile,*read():Generator<SourceResult>{
+    const seen=new Set<string>();
+    for(const path of logs(join(root,'projects'),5)){
+      try{
+        const out=readLog(path,harness);
+        if(out.id!==basename(path,'.jsonl') || seen.has(out.id))invalid();
+        seen.add(out.id);
+        yield result(harness,profile,out);
+      }catch{yield {harness,reason:'unreadable-session'};}
+    }
+  }}];
+}
+
 export function officeSource(values:Record<string,unknown>,home=homedir()):Source{
   const {harness,profile}=values;
   if(!values.local || typeof harness!=='string' || Object.keys(values).some(key=>!['local','harness','profile','json'].includes(key)))
-    throw new Error('Use cap recall --local --harness workbuddy [--profile ID].');
+    throw new Error('Use cap recall --local --harness workbuddy,qwenwork [--profile ID].');
   const selected=[...new Set(harness.split(',').map(id=>id.trim().toLowerCase()))];
   if(profile!==undefined && (selected.length!==1 || typeof profile!=='string' || !/^[a-f0-9]{12}$/.test(profile)))
     throw new Error('Choose one office client and one 12-character --profile ID.');
   const office=new Map<string,string>();
   const sources=new Map<OfficeClient,Candidate|undefined>();
   for(const client of selected){
-    if(client!=='workbuddy')throw new Error('Choose workbuddy for local office history.');
+    if(client!=='workbuddy' && client!=='qwenwork')throw new Error('Choose workbuddy or qwenwork for local office history.');
     let choices:Candidate[];
-    try{choices=workBuddy(realpathSync(home));}
+    try{choices=(client==='workbuddy'?workBuddy:qwenWork)(realpathSync(home));}
     catch{sources.set(client,undefined);continue;}
     const matches=choices.filter(c=>!profile || c.profile.startsWith(String(profile)));
     if(matches.length!==1 && (choices.length || profile)){

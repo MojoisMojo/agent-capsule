@@ -15,6 +15,8 @@ import {receiveHistory} from './ssh.ts';
 import {readAgentsView} from './agentsview.ts';
 import {browserChats,previewLimit} from './browser.ts';
 import {readWebFiles} from './web.ts';
+import {isOfficeClient} from './options.ts';
+import {officeFile} from './office/file.ts';
 import {numberedFlags} from './hosts.ts';
 
 const suffix='.hcapsule';
@@ -158,7 +160,17 @@ export async function importHistory(file:string,keepBoth=false,home=capsuleHome(
 
 export async function transferHistory(args:string[],values:Record<string,unknown>,cwd:string){
   const [action,file]=args;
-  if(values.harness!==undefined || values.profile!==undefined)throw new Error('Select a local client with cap recall --local --harness workbuddy.');
+  if(values.harness!==undefined || values.profile!==undefined){
+    const client=values.harness;
+    if(action==='import' && args.length===2 && file && isOfficeClient(client) &&
+        Object.keys(values).every(k=>['harness','on-conflict','json'].includes(k)) &&
+        (values['on-conflict']===undefined || values['on-conflict']==='keep-both')){
+      return importSessions(capsuleHome(),values['on-conflict']==='keep-both',async add=>{
+        for(const row of officeFile(client,resolve(cwd,file)))add('import:'+client,row);
+      });
+    }
+    throw new Error('Use cap recall import <file> --harness <office-client> or cap recall --local --harness workbuddy,qwenwork.');
+  }
   if(!values.local && values.host===undefined && !values['list-hosts'] && !values['all-hosts'] && !numberedFlags.some(key=>values[key]!==undefined)){
     if(action==='export' && args.length===1 && values['on-conflict']===undefined){
       const index=values.index===true;

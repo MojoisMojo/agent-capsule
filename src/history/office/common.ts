@@ -58,7 +58,7 @@ export function hidden(row:Record<string,any>){
     row.isDeleted || row.deleted || row.deleted_at>0 || row.is_system || row.isSubagent || row.subagent;
 }
 
-export function addText(out:Transcript,key:string,role:unknown,content:unknown,time:unknown){
+export function addText(out:Transcript,key:string,role:unknown,content:unknown,time:unknown,qwen=false){
   if(role!=='user' && role!=='assistant')return;
   const parts=Array.isArray(content)?content:[content];
   const blocks=parts.flatMap(part=>{
@@ -69,6 +69,16 @@ export function addText(out:Transcript,key:string,role:unknown,content:unknown,t
   let text=blocks.join('\n');
   if(role==='user'){
     text=text.trim().replace(/^<(user_query|user_message|USER_REQUEST)>([\s\S]*)<\/\1>$/,'$2');
+  }
+  if(qwen && role==='user'){
+    // These leading envelopes can contain workspace rules and tool names.
+    text=text.replace(/^(?:<(workspace_context|runtime_environment|system-reminder|system_reminder|skills_directory|unattended_task|host_context_checkpoint)\b[^>]*>[\s\S]*?<\/\1>\s*)+/i,'');
+    if(/^Available (?:MCP servers|tools):\r?\n/.test(text)){
+      const list=text.lastIndexOf('Available tools:\n');
+      const end=list>=0?text.indexOf('\n',list+'Available tools:\n'.length):-1;
+      if(end<0){out.gaps.add('incomplete-log');return;}
+      text=text.slice(end+1).trim();
+    }
   }
   out.add(key,role,text,officeTime(time));
 }

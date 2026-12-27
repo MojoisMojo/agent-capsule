@@ -174,9 +174,10 @@ const helpSpecs: Record<string, CommandHelp> = {
   recall: {
     summary: 'Collect chats from this computer. Choose optional SSH hosts in the terminal. With --json or without a prompt, only this computer is selected by default.',
     usage: ['cap '+recallUsage+' [--json]','cap '+numberedUsage+' [--json]','cap recall export [--index] [-o chats.hcapsule] [--json]',
-      'cap recall import <file> [--on-conflict keep-both] [--json]'],
+      'cap recall --local --harness workbuddy,qwenwork [--json]',
+      'cap recall import <file> [--harness <id>] [--on-conflict keep-both] [--json]'],
     options: [
-      ['--harness <id>', 'With --local, collect only WorkBuddy (workbuddy)'],
+      ['--harness <id>', 'With --local, select workbuddy, qwenwork or both separated by a comma'],
       ['--profile <id>', 'Select one local office profile by its short ID'],
       ['--local', 'Read only this machine, without contacting SSH hosts'],
       ['--list-hosts', 'List configured SSH aliases without connecting or collecting chats'],

@@ -97,3 +97,78 @@ test('an office selection cannot silently fall back to native scans, SSH or a sy
   }
   expect(historyStatus(home).hasHistory).toBeFalse();
 });
+
+const load=(file:string,client='qwenwork',...rest:string[])=>cli('recall','import',file,'--harness',client,...rest);
+function legacy(){
+  const project=join(root,'.qwenworkcn','projects','demo');
+  mkdirSync(project,{recursive:true});
+  const first={type:'user',session_id:'session',timestamp:'2026-06-01T12:00:00+08:00',uuid:'one',
+    message:{content:'<workspace_context>HIDDEN</workspace_context>\n会议记录'}};
+  const path=join(project,'session.jsonl');
+  write(path,[first,{...first,isMeta:true,uuid:'two',parentUuid:'one',message:{content:'HIDDEN'}},
+    {...first,uuid:'three',parentUuid:'two',type:'assistant',message:{content:[
+      {type:'thinking',text:'HIDDEN'},{type:'text',text:'答复'},{type:'text',synthetic:true,text:'HIDDEN'}]}},
+    {...first,uuid:'four',isSidechain:true,message:{content:'HIDDEN'}}]);
+  return path;
+}
+test('the default native scan ignores office apps and office refresh keeps native sessions',()=>{
+  const project=join(root,'.pi','agent','sessions','--example--');
+  mkdirSync(project,{recursive:true});
+  write(join(project,'pi.jsonl'),[{type:'session',version:3,id:'pi',cwd:root},
+    {type:'message',id:'a',message:{role:'user',content:'native'}}]);
+  legacy();
+  cli('recall','--local');
+  expect(find('会议')).toHaveLength(0);
+  expect(scan('qwenwork').complete).toBe(1);
+  expect(find('会议')[0]).toMatchObject({time:'2026-06-01T04:00:00.000Z',text:'会议记录'});
+  expect(find('HIDDEN')).toHaveLength(0);
+  expect(find('native')).toHaveLength(1);
+  expect(scan('workbuddy,qwenwork').status).toBe('partial');
+  expect(find('答复')).toHaveLength(1);
+});
+for(const modern of [true,false])test('QwenWork prefers a read-only SQLite partition, ordered visible parts · v'+(modern?2:1),()=>{
+  legacy();
+  const folder=join(root,'.qwenworkcn','.harness','personal','qwenwork');
+  mkdirSync(folder,{recursive:true});
+  const file=join(folder,'qwenwork.db');
+  const [s,m,p]=modern?['session_v2','session_message','session_part']:['session','message','part'];
+  sql(file,`CREATE TABLE ${s}(id TEXT,directory TEXT,parent_id TEXT,time_archived INTEGER);
+    CREATE TABLE ${m}(id TEXT,session_id TEXT,time_created INTEGER,data TEXT${modern?',type TEXT,seq INTEGER':''});
+    CREATE TABLE ${p}(id TEXT,message_id TEXT,data TEXT${modern?',ordinal INTEGER':''});
+    INSERT INTO ${s} VALUES ('main','demo',NULL,NULL),('extra','demo','main',NULL),('old','demo',NULL,1);
+    INSERT INTO ${m} VALUES ('a','main',${Date.UTC(2026,1)},'{"role":"user"}'${modern?",'user',1":''}),
+      ('b','main',${Date.UTC(2026,2)},'{"role":"assistant","text":"回答"}'${modern?",'assistant',2":''}),
+      ('c','extra',123,'{"role":"user","text":"HIDDEN"}'${modern?",'user',1":''}),
+      ('d','old',123,'{"role":"user","text":"HIDDEN"}'${modern?",'user',1":''});
+    INSERT INTO ${p} VALUES ('b','a','{"type":"text","text":"第二段"}'${modern?',2':''}),
+      ('a','a','{"type":"text","text":"第一段"}'${modern?',1':''}),
+      ('c','a','{"type":"text","text":"HIDDEN","ignored":true}'${modern?',3':''}),
+      ('d','a','{"type":"reasoning","text":"HIDDEN"}'${modern?',4':''});`);
+  const original=readFileSync(file);
+  expect(scan('qwenwork').complete).toBe(1);
+  expect(readFileSync(file)).toEqual(original);
+  expect(find('HIDDEN')).toHaveLength(0);
+  expect(find('会议')).toHaveLength(0);
+  expect(find('第一段')[0].text).toBe('第一段\n第二段');
+  expect(historyStatus(home,undefined,2026).annual?.clients.qwenwork).toEqual({sessions:1,user:1,assistant:1,messages:2});
+  sql(file,'DROP TABLE '+m);
+  const failed=run('recall','--local','--harness','qwenwork');
+  expect(JSON.parse(failed.stdout).sources[0].issues['unsupported-database']).toBe(1);
+  expect(find('第一段')).toHaveLength(1);
+});
+test('explicit QwenWork transcripts keep fenced examples together and never invent dates',()=>{
+  const file=join(root,'chat.md');
+  const text=['# 千问办公 · 记录','## 用户','请写示例','## 千问','示例','~~~','## 用户','另一个例子','~~~'].join('\n');
+  writeFileSync(file,text);
+  expect(load(file)).toMatchObject({imported:1,messages:2,partial:1});
+  const copy=join(root,'renamed.md');
+  writeFileSync(copy,text.replaceAll('\n','\r\n'));
+  expect(load(copy)).toMatchObject({imported:0,duplicates:1});
+  expect(find('例子')[0].role).toBe('assistant');
+  expect(find('',{year:'2026'})).toHaveLength(0);
+  expect(load(legacy())).toMatchObject({imported:1,messages:2});
+  for(const body of ['# 示例\n## 用户\nHello\n## 助手\nBye',text.slice(0,-3),'# 千问办公']){
+    writeFileSync(file,body);
+    expect(run('recall','import',file,'--harness','qwenwork').status).toBe(1);
+  }
+});

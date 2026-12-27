@@ -1,7 +1,7 @@
 import {projectLabel,Transcript} from '../messages.ts';
 import {addText,hidden,invalid,nativeId,readText} from './common.ts';
 
-export function readLog(path:string,expected?:string){
+export function readLog(path:string,client:'workbuddy'|'qwenwork',expected?:string){
   const out=new Transcript();
   const parents=new Map<string,string>();
   let tip='';
@@ -9,12 +9,24 @@ export function readLog(path:string,expected?:string){
     if(!line.trim())continue;
     const row=JSON.parse(line);
     if(!row || typeof row.type!=='string')invalid();
-    if(row.sessionId!=null){
-      const id=nativeId(row.sessionId);
+    const session=row.sessionId??row.session_id;
+    if(session!=null){
+      const id=nativeId(session);
       if(expected && expected!==id || out.id && out.id!==id)invalid();
       out.id=id;
     }
     if(row.archived || row.isArchived || row.isSubagent || row.parentSessionId)invalid();
+    if(client==='qwenwork'){
+      if(!['user','assistant'].includes(row.type) || row.isSidechain)continue;
+      const key=nativeId(row.uuid??row.id);
+      if(row.parentUuid!=null)parents.set(key,nativeId(row.parentUuid));
+      if(hidden(row) || !row.message || hidden(row.message))continue;
+      if(row.message.role && row.message.role!==row.type)invalid();
+      out.project??=projectLabel(row.cwd);
+      addText(out,key,row.type,row.message.content,row.timestamp,true);
+      if(out.messages.has(key))tip=key;
+      continue;
+    }
     if(!['message','reasoning','function_call','function_call_result'].includes(row.type))continue;
     const key=nativeId(row.id);
     if(row.parentId!=null)parents.set(key,nativeId(row.parentId));
