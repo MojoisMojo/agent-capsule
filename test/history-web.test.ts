@@ -189,12 +189,13 @@ test('dated coverage changes only its own download hint and never refreshes the 
 });
 
 test('the source selector keeps SSH aliases and web services distinct with or without hosts',()=>{
-  const choices=recallChoices(['gemini','chatgpt','lab'],{},false);
-  expect(recallSelection(choices,[1,3,4,5])).toEqual({hosts:['gemini','lab'],web:['chatgpt','gemini']});
-  expect(recallSelection(choices,[])).toEqual({hosts:[],web:[]});
-  expect(()=>recallSelection(choices,[6])).toThrow('displayed list');
+  const choices=recallChoices(['gemini','chatgpt','lab'],{},false,true);
+  expect(recallSelection(choices,[1,3,4,5])).toEqual({hosts:['gemini','lab'],web:['chatgpt','gemini'],readers:['pi','dsh','codex','claude','antigravity']});
+  expect(recallSelection(choices,[])).toEqual({hosts:[],web:[],readers:['pi','dsh','codex','claude','antigravity','chatgpt','gemini']});
+  expect(recallSelection(choices,[8,11])).toEqual({hosts:[],web:[],readers:['codex','chatgpt']});
+  expect(()=>recallSelection(choices,[99])).toThrow('displayed list');
   const local=recallChoices([],{},true);
-  expect(recallSelection(local,[2])).toEqual({hosts:[],web:['gemini']});
+  expect(recallSelection(local,[2])).toEqual({hosts:[],web:['gemini'],readers:[]});
   expect(local[0].label).toContain('导入官方 ZIP');
 });
 
@@ -220,10 +221,36 @@ test('explicit web import restricts the service and plain JSON recall never pick
   const run=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
     [join(import.meta.dir,'../lib/cli.js'),'recall',...args,'--json'],{cwd:root,env:{HOME:root,CAPSULE_HOME:home,PATH:root},encoding:'utf8'});
   expect(JSON.parse(run().stdout)).toMatchObject({web:{},sources:[{source:'local'}]});
-  for(const args of [['import',path,'--harness','pi'],['--harness','gemini'],['import',path,'--host','lab']])
+  for(const args of [['import',path,'--harness','pi'],['--harness','unknown'],['import',path,'--host','lab']])
     expect(run(...args).status).not.toBe(0);
   const result=run('import',path,'--harness','gemini');
   expect(result.status,result.stderr).toBe(0);
   expect(JSON.parse(result.stdout)).toMatchObject({sources:['import:gemini'],imported:1});
   expect(historyStatus(home).web.chatgpt).toBeUndefined();
+});
+
+test('scoped CLI scans leave unselected clients searchable and retire only missing selected sessions',()=>{
+  const logs=join(root,'.codex','sessions','2026','02','01');
+  const pi=join(root,'.pi','agent','sessions','--demo--');
+  mkdirSync(logs,{recursive:true});
+  mkdirSync(pi,{recursive:true});
+  const rollout=join(logs,'rollout-one.jsonl');
+  writeFileSync(rollout,[{type:'session_meta',payload:{id:'test'}},
+    {type:'event_msg',payload:{type:'user_message',message:'codex-visible'}}].map(x=>JSON.stringify(x)+'\n').join(''));
+  const chat=join(pi,'sample.jsonl');
+  writeFileSync(chat,[{type:'session',version:3,id:'test'},
+    {type:'message',id:'a',message:{role:'user',content:'pi-visible'}}].map(x=>JSON.stringify(x)+'\n').join(''));
+  const cli=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),'recall',...args,'--json'],{env:{HOME:root,CAPSULE_HOME:home},cwd:root,encoding:'utf8'});
+  for(const value of ['','all,pi','codex,','t3code','invalid'])expect(cli('--harness',value).status).not.toBe(0);
+  expect(cli('--harness','pi','--harness','codex').status).not.toBe(0);
+  expect(cli('--harness','codex','--list-hosts').status).not.toBe(0);
+  expect(JSON.parse(cli('--harness','codex,pi').stdout).complete).toBe(2);
+  rmSync(chat);
+  expect(JSON.parse(cli('--harness','codex').stdout).complete).toBe(1);
+  expect(searchHistory(['pi-visible'],{},home).items).toHaveLength(1);
+  expect(historyStatus(home).needsRecall).toBeTrue();
+  expect(JSON.parse(cli('--harness','pi').stdout).complete).toBe(0);
+  expect(searchHistory(['pi-visible'],{},home).items).toHaveLength(0);
+  expect(searchHistory(['codex-visible'],{},home).items).toHaveLength(1);
 });

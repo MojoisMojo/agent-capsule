@@ -9,7 +9,7 @@ import {cmdLauncher} from './windows.ts';
 const name='com.agentcapsule.history';
 const registry='HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\'+name;
 
-// The plain --browser help path never writes files or changes Chrome.
+// Optional legacy Native Messaging connection for standalone toolbar imports.
 export function connectBrowser(id:string){
   const windows=process.platform==='win32';
   const home=capsuleHome();

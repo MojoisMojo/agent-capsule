@@ -1,10 +1,11 @@
+import {claimReceiver} from "./receiver.js";
 import {captureChat, listChats, inspectLayout, layoutSummary} from "./capture.js";
 
 import {field, t, services, controls, chosen, accessFor, updateRange} from "./controls.js";
 import {scopeFilter, checkpointKey, checkpoint, commitCheckpoint} from "./scope.js";
 
 const [sourceId, nonce] = location.hash.slice(1).split(".");
-const source = Number(sourceId);
+const source = sourceId === "recall" ? 0 : Number(sourceId);
 history.replaceState(null, "", location.pathname);
 const existing = source ? await chrome.tabs.get(source).catch(() => null) : null;
 const current = controls(existing);
@@ -192,7 +193,7 @@ async function flush(run) {
     return;
   }
   try {
-    const result = await native(packet);
+    const result = await (run.receiver ? run.receiver.send(packet) : native(packet));
     if (!Number.isInteger(result?.imported) || result.imported + result.duplicates !== packet.chats.length) throw new Error();
     run.imported += result.imported;
     run.duplicates += result.duplicates;
@@ -306,17 +307,17 @@ function rememberPoints(run) {
   } else commit();
 }
 
-async function start(launch) {
+async function start(launch, receiver) {
   const selected = chosen();
   if (!selected.length || active) return;
   const mode = field("destination").value, direct = mode === "import";
-  const access = accessFor(direct);
+  const access = accessFor(direct && !receiver);
   const range = field("range").value;
   const baseline = new Map(selected.map(s => {
     const key = checkpointKey(s.id, mode);
     return [key, checkpoint(key)];
   }));
-  const run = active = {id:crypto.randomUUID(), direct, mode, range, at:Date.now(), baseline, points:new Map(),
+  const run = active = {id:crypto.randomUUID(), receiver, direct, mode, range, at:Date.now(), baseline, points:new Map(),
     failures:new Map(), borrowed:[], chats:[], bytes:0, part:0, unchanged:0, outside:0, undated:0,
     found:0, read:0, messages:0, dated:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
   field("sources").disabled = true;
@@ -348,7 +349,7 @@ async function start(launch) {
     }
     run.borrowed = access.origins.filter(origin => launch ? launch.borrowed.includes(origin) : !granted.origins.includes(origin));
     if (run.stop) return;
-    if (direct) {
+    if (direct && !receiver) {
       const ready = await native({format:"capsule.browser.ping.v1"}).catch(() => null);
       if (!ready?.ready) {
         field("setup").open = true;
@@ -358,7 +359,11 @@ async function start(launch) {
     }
     // Only remember the user's explicit preference, never a chat URL,
     // title, account identifier or message body.
-    if (field("remember").checked) {
+    if (receiver) {
+      // Browser site grants are reusable for subsequent CLI selections.
+      // Do not overwrite the toolbar's chosen destination or quick settings.
+      run.borrowed = [];
+    } else if (field("remember").checked) {
       for (const service of selected) {
         localStorage.setItem("capsule.quick." + service.site, direct ? "import" : "download");
         if (run.borrowed.includes(service.site + "/*")) localStorage.setItem("capsule.borrowed." + service.site, "1");
@@ -396,6 +401,7 @@ async function start(launch) {
     state(t("Collection interrupted. Check Chrome permissions.", "收集中断，请检查 Chrome 授权。"));
   } finally {
     await closeTab(run);
+    if (receiver) await receiver.close();
     if (run.borrowed.length) await chrome.permissions.remove({origins:run.borrowed}).catch(() => {});
     granted = await chrome.permissions.getAll();
     active = undefined;
@@ -482,7 +488,40 @@ field("confirm").onclick = () => start();
 field("sources").disabled = false;
 // The toolbar grants only the chosen sites and launches this tab once.
 // A restored or shared tab cannot repeat an import or a file download.
-if (nonce) {
+if (sourceId === "recall") {
+  field("sources").hidden = field("setup").hidden = true;
+  field("run").hidden = true;
+  const info = document.querySelector("main > p");
+  try {
+    const receiver = await claimReceiver(nonce);
+    for (const site of services) field(site.id).checked = receiver.sites.includes(site.id);
+    field("destination").value = "import";
+    updateRange();
+    const access = accessFor(false);
+    const resume = async () => {
+      field("authorize").hidden = true;
+      info.textContent = t("Keep this page and the collection window open.", "请保持此页和收集窗口打开。");
+      await start({borrowed:[]}, receiver);
+    };
+    if (await chrome.permissions.contains(access)) await resume();
+    else {
+      const button = field("authorize");
+      info.textContent = chosen().map(s => s.name).join(" + ") + t(" · Grant browser access to start.", " · 首次使用需要浏览器网站权限。");
+      button.hidden = false;
+      button.onclick = async () => {
+        button.disabled = true;
+        if (await chrome.permissions.request(access).catch(() => false)) await resume();
+        else {
+          button.hidden = true;
+          info.textContent = t("Access declined. Nothing collected.", "未授权，没有收集任何内容。");
+          await receiver.close();
+        }
+      };
+    }
+  } catch {
+    info.textContent = t("Could not connect. Run cap recall again.", "连接已失效，请重新运行 cap recall。");
+  }
+} else if (nonce) {
   const launch = JSON.parse(localStorage.getItem("capsule.launch") || "null");
   if (launch?.nonce === nonce) {
     localStorage.removeItem("capsule.launch");

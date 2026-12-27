@@ -4,7 +4,7 @@ import {hostname} from 'node:os';
 import {join} from 'node:path';
 import {capsuleHome} from '../cli-paths.ts';
 import {displayText} from '../cli-ui.ts';
-import {harnessCatalog,isHarness} from '../harnesses/catalog.ts';
+import {harnessCatalog,isHarness,type Harness} from '../harnesses/catalog.ts';
 import {readObservation} from '../observation-file.ts';
 import {DatabaseSync} from '../sqlite.ts';
 import {fileBuffers} from '../session-io.ts';
@@ -173,7 +173,7 @@ export async function withHistory<T>(home:string,work:(root:string,folder:string
   }finally{try{index?.close();}finally{lock.close();}}
 }
 
-export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),local?:Source|LocalWriter,workspace=process.cwd()):Promise<Receipt>{
+export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),local?:Source|LocalWriter,workspace=process.cwd(),selected?:readonly Harness[]):Promise<Receipt>{
   return withHistory(home,async(root,folder,started,current)=>{
     const sessions:Entry[]=[],failures:(Problem&{source:string})[]=[];
     const sources:SourceReport[]=[];
@@ -221,7 +221,7 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
       if(Object.keys(report.issues).length || report.partial)
         report.status=report.complete+report.partial?'partial':'failed';
     };
-    await run(local??{name:'local',read:()=>readHistory(process.env,workspace,previousRollouts(root))});
+    await run(local??{name:'local',read:()=>readHistory(process.env,workspace,selected && !selected.includes('codex')?undefined:previousRollouts(root),selected)});
     // Bound open connections. A slow machine does not stall other readers.
     let next=0;
     const results=await Promise.allSettled(Array.from({length:Math.min(remotes.length,3)},async()=>{
@@ -236,7 +236,7 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
     // walk. An enumerated source can retire obsolete paths in this case too.
     const finished=new Date().toISOString();
     current.finish(sources.filter(s=>!Object.keys(s.issues).some(reason=>
-      reason!=='no-visible-text' && !gaps.includes(reason as Gap))).map(s=>s.source),{finished,status:sources[0].status});
+      reason!=='no-visible-text' && !gaps.includes(reason as Gap))).map(s=>s.source),{finished,status:selected && sources[0].status==='complete'?'partial':sources[0].status},selected);
     atomic(manifest,JSON.stringify({version:1,started,finished,
       status,complete,partial,sources,sessions,failures},null,2)+'\n');
     return {directory:root,machine:hostname(),status,complete,partial,sources,web:current.web()};

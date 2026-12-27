@@ -106,7 +106,8 @@ test('the extension has no background script and only optional access to two cha
   expect(manifest.content_scripts).toBeUndefined();
   expect(manifest.background).toBeUndefined();
   expect(manifest.content_security_policy.extension_pages).toContain("default-src 'none'");
-  expect(manifest.content_security_policy.extension_pages.split('connect-src ')[1]).toBe('http://127.0.0.1:*');
+  expect(manifest.content_security_policy.extension_pages.split('connect-src ')[1]).toBe("'self' http://127.0.0.1:*");
+  expect(manifest.web_accessible_resources).toEqual([{resources:['launch.html'],matches:['http://127.0.0.1/*']}]);
 });
 
 test('setup locates the bundled extension and web mode never falls through to other sources',()=>{
@@ -114,7 +115,12 @@ test('setup locates the bundled extension and web mode never falls through to ot
     [join(import.meta.dir,'../lib/cli.js'),...args,'--json'],{cwd:root,env:{HOME:root,CAPSULE_HOME:home,PATH:root},encoding:'utf8',timeout:3000});
   const setup=run('setup','--browser');
   expect(setup.status,setup.stderr).toBe(0);
-  expect(JSON.parse(setup.stdout).directory).toBe(join(import.meta.dir,'../integrations/browser'));
+  expect(JSON.parse(setup.stdout).directory).toBe(join(home,'browser','extension'));
+  const file=join(home,'browser','extension','manifest.json');
+  const before=readFileSync(file,'utf8');
+  expect(run('setup','--browser').status).toBe(0);
+  expect(readFileSync(file,'utf8')).toBe(before);
+  expect(planTree(root,10,'workspace').excluded).toContainEqual({path:'private/browser',reason:'private-history'});
   for(const args of [['setup','--browser','--skills'],['setup','--pi','--browser'],['setup','--browser','--pi-roam'],
     ['setup','--browser','--dsh-profile','web'],['setup','--browser','extra'],['recall','--web','--local'],
     ['recall','import','test','--web'],['recall','--web','--index'],['recall','--web','-o','archive.hcapsule'],
@@ -226,3 +232,36 @@ test('a checkpoint compares content including edits, not chat order, coverage or
   expect(scopes.checkpointKey('chatgpt','import')).not.toBe(scopes.checkpointKey('gemini','import'));
   expect(()=>scopes.scopeFilter('since',3)).toThrow();
 });
+
+test('a per-run receiver accepts only its selected site and first launch, then exits',async()=>{
+  const job=spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),'recall','--harness','gemini','--json'],{
+      env:{HOME:root,CAPSULE_HOME:home,SSH_TTY:'test'},cwd:root,encoding:'utf8',timeout:10000});
+  expect(job.status,job.stderr).toBe(0);
+  const {browser}=JSON.parse(job.stdout);
+  expect(browser).toMatchObject({sites:['gemini'],opened:false,status:'waiting-for-browser'});
+  const manifest=JSON.parse(readFileSync(join(browser.directory,'manifest.json'),'utf8'));
+  const id=createHash('sha256').update(Buffer.from(manifest.key,'base64')).digest('hex').slice(0,32)
+    .replace(/./g,c=>String.fromCharCode(97+parseInt(c,16)));
+  const url=new URL(browser.url);
+  const ticket=join(browser.directory,'requests',url.pathname.slice(1)+'.json');
+  const {secret}=JSON.parse(readFileSync(ticket,'utf8'));
+  const origin='chrome-extension://'+id;
+  const post=(path:string,data?:unknown,source=origin,auth=secret)=>fetch(new URL(path,url),{
+    method:'POST',headers:{origin:source,'x-capsule-web':auth},body:JSON.stringify(data)});
+  try{
+    expect(job.stdout).not.toContain(secret);
+    expect((await fetch(url).then(r=>r.text()))).not.toContain(secret);
+    expect((await post('/claim',null,'https://example.org')).status).toBe(403);
+    expect((await post('/claim',null,origin,'wrong')).status).toBe(403);
+    expect((await post('/import',sample())).status).toBe(409);
+    expect(await post('/claim').then(r=>r.json())).toEqual({sites:['gemini']});
+    expect(()=>readFileSync(ticket)).toThrow();
+    expect((await post('/claim')).status).toBe(409);
+    expect((await post('/import',{format:'capsule.browser.batch.v1',chats:[sample(),sample('chatgpt')]})).status).toBe(400);
+    expect(await post('/import',sample()).then(r=>r.json())).toMatchObject({imported:1,messages:3});
+    expect(await post('/import',sample()).then(r=>r.json())).toMatchObject({imported:0,duplicates:1});
+    expect(searchHistory(['Plan A'],{},home).items.map(row=>row.harness)).toEqual(['gemini']);
+  }finally{await post('/done');}
+  expect(await fetch(url).then(()=>true,()=>false)).toBeFalse();
+},15000);

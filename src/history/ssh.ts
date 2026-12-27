@@ -1,7 +1,7 @@
 import {spawn} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {FrameReader,countField,hashField} from '../binary-frames.ts';
-import {isHarness} from '../harnesses/catalog.ts';
+import {isHarness,type Harness} from '../harnesses/catalog.ts';
 import {scrubText} from '../paths.ts';
 import {MAX_SESSION_RECORD_BYTES} from '../session-io.ts';
 import {prepareRemote} from '../ssh-remote.ts';
@@ -86,10 +86,12 @@ function readerProgram(){
   }catch{throw new SourceError('reader-unavailable');}
 }
 
-async function* remoteHistory(host:string):AsyncGenerator<SourceResult>{
+async function* remoteHistory(host:string,selected?:readonly Harness[]):AsyncGenerator<SourceResult>{
   if(!validHost(host))throw new SourceError('ssh-config');
   const program=readerProgram();
-  const command=prepareRemote('prepare_capsule </dev/null >/dev/null 2>&1 || echo '+setupFailed+' >&2\n'+readerCommand);
+  if(selected && !selected.every(isHarness))throw new SourceError('ssh-config');
+  const filter=selected?'export CAPSULE_RECALL_READERS='+selected.join(',')+'\n':'unset CAPSULE_RECALL_READERS\n';
+  const command=prepareRemote(filter+'prepare_capsule </dev/null >/dev/null 2>&1 || echo '+setupFailed+' >&2\n'+readerCommand);
   const child=spawn('ssh',['-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=8',
     '-oConnectionAttempts=1','-oForwardAgent=no','-oClearAllForwardings=yes','-oForwardX11=no',
     '-oPermitLocalCommand=no','-oRemoteCommand=none','--',host,command],{stdio:'pipe'});
@@ -114,7 +116,12 @@ async function* remoteHistory(host:string):AsyncGenerator<SourceResult>{
   }
   try{
     let failure:unknown;
-    try{yield* receiveHistory(stream());}
+    try{
+      for await(const item of receiveHistory(stream())){
+        if(selected && (!isHarness(item.harness)||!selected.includes(item.harness)))invalid();
+        yield item;
+      }
+    }
     catch(error){failure=error;if(child.exitCode===null && !child.stdout.readableEnded)child.kill('SIGKILL');}
     const code=await closed;
     if(timedOut)throw new SourceError('timeout');
@@ -133,10 +140,10 @@ async function* remoteHistory(host:string):AsyncGenerator<SourceResult>{
   }
 }
 
-export function sshSources(selection:Exclude<RecallScope,'choose'|'list'>):Source[]{
+export function sshSources(selection:Exclude<RecallScope,'choose'|'list'>,selected?:readonly Harness[]):Source[]{
   const {hosts,incomplete}=selection==='all'?configuredHosts():
     {hosts:Array.isArray(selection)?selection:resolveHostSelection(selection),incomplete:false};
-  const sources:Source[]=hosts.map(host=>({name:'ssh:'+host,read:()=>remoteHistory(host)}));
+  const sources:Source[]=hosts.map(host=>({name:'ssh:'+host,read:()=>remoteHistory(host,selected)}));
   if(incomplete)sources.push({name:'ssh-config',read(){throw new SourceError('ssh-config');}});
   return sources;
 }

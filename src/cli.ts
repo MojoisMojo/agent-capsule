@@ -32,8 +32,10 @@ import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
 import {receiveBrowser} from './history/receive-browser.ts';
+import {harnessScope} from './history/harness-scope.ts';
+import {historyReaders} from './history/read.ts';
+import {browserDirectory,launchBrowser} from './history/browser-launch.ts';
 import {connectBrowser} from './history/browser-setup.ts';
-import {packageRoot} from './integration-files.ts';
 import {windowsHelp} from './history/windows.ts';
 import {configuredHosts,listedHosts,hostListText,recallScope,recallUsage,numberedUsage} from './history/hosts.ts';
 import {querySessions,sessionsText,selectedSessionsText} from './cli-sessions.ts';
@@ -167,21 +169,38 @@ try {
       await printOutput(values.json?JSON.stringify(result):transferText(result));
       process.exit(0);
     }
-    const scope=recallScope(tokens);
+    const harnesses=tokens.filter(t=>t.kind==='option'&&t.name==='harness');
+    if(harnesses.length>1)throw new CliUsageError('Use one --harness with a comma-separated list.');
+    const scope=recallScope(tokens.filter(t=>t.kind!=='option'||t.name!=='harness'));
     if(!scope)throw new CliUsageError('Usage: cap '+recallUsage+' or cap '+numberedUsage+' [--json]');
     if(scope==='list'){
       const list=listedHosts();
       await printOutput(values.json?JSON.stringify(list):hostListText(list));
       process.exit(0);
     }
-    const chosen=scope==='choose' && interactive?await selectRecallSources(configuredHosts(),err):undefined;
+    const chosen=scope==='choose' && interactive && !harnesses.length
+      ?await selectRecallSources(configuredHosts(),err):undefined;
     const selection=scope==='choose'?chosen?.hosts??[]:scope;
-    const receipt=await collectHistory(sshSources(selection));
-    await printOutput(values.json?JSON.stringify(receipt):historyText(receipt,'cap',!chosen));
-    // The machine scan is already durable. Never hold the index lock while
-    // the user signs in or waits for an export.
+    // Scripted machine scans keep their offline default. A desktop selection
+    // or an explicit harness list can also request a browser collection.
+    const clients=optional('harness')??chosen?.readers.join(',')??historyReaders.join(',');
+    const {native,web}=chosen && !chosen.readers.length?{native:[],web:[]}:harnessScope(clients);
+    if(!native.length && (!Array.isArray(selection)||selection.length))
+      throw new CliUsageError('Choose at least one native harness for SSH collection.');
+    const filter=native.length===historyReaders.length?undefined:native;
+    const receipt=native.length?await collectHistory(sshSources(selection,filter),undefined,undefined,process.cwd(),filter):undefined;
+    // Release the index lock before opening a browser or waiting for files.
+    const browser=web.length?await launchBrowser(web):undefined;
+    if(receipt||browser){
+      const result=browser?{...receipt,browser}:receipt;
+      const text=[receipt && historyText(receipt,'cap',!chosen && !browser && !filter),
+        browser && 'Browser · '+browser.sites.join(' + ')+' · '+(browser.opened?'Opening collection…':'Open on this computer'),
+        browser?.url,browser && 'First use · Load unpacked · '+displayText(browser.directory),
+        browser && 'Web results appear in cap history after import.'].filter(Boolean).join('\n');
+      await printOutput(values.json?JSON.stringify(result):text);
+    }
     for(const client of chosen?.web??[])await guideWebImport(client);
-    process.exit(receipt.status==='failed'?1:0);
+    process.exit(receipt?.status==='failed'?1:0);
   }
   if(values.host!==undefined && command!=='serve' && command!=='move')
     throw new CliUsageError('--host requires move or serve');
@@ -267,11 +286,10 @@ try {
           'Chrome connected. Use automatic import in the Capsule extension.':'Chrome disconnected. Your history is unchanged.');
         process.exit(0);
       }
-      const directory=join(packageRoot,'integrations','browser');
-      if(!existsSync(join(directory,'manifest.json')))throw new Error('Browser extension missing from this installation.');
-      const steps=['Open chrome://extensions in Chrome and enable Developer mode.',
+      const {directory}=browserDirectory();
+      const steps=['Open Extensions in Chrome, Edge or Brave and enable Developer mode.',
         'Choose Load unpacked and select the folder above.',
-        'Open Capsule and choose automatic collection. For direct import, run cap setup --browser <extension-id> once with the ID shown there.'];
+        'Run cap recall to collect selected sources. The browser will connect automatically.'];
       await printOutput(values.json?JSON.stringify({directory,steps}):[displayText(directory),...steps].join('\n'));
       process.exit(0);
     }

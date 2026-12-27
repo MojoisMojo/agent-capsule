@@ -52,6 +52,7 @@ export function validateFlags(command:string,argument:string|undefined,tokens:Re
   // Browser modes are exclusive, including when new setup or collection flags are added.
   const has=(name:string)=>tokens.some(token=>token.kind==='option'&&token.name===name);
   if(command==='setup'&&has('browser'))allowed=['browser'];
+  if(command==='recall'&&!argument&&!has('list-hosts'))allowed=[...flags.recall,'harness'];
   if(command==='recall'&&has('web'))allowed=['web','on-conflict'];
   else if(command==='recall'&&argument==='import')allowed=['harness','on-conflict'];
   if(!allowed && !['transport-stdio','grab','hub','clone','sync','migrate','preflight-external'].includes(command))

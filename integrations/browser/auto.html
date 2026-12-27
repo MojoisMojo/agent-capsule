@@ -9,6 +9,7 @@
   <header><span aria-hidden="true"></span> CAPSULE <small data-zh="本机历史">Local history</small></header>
   <h1 data-zh="自动收集聊天记录">Collect chats automatically</h1>
   <p class="fine" data-zh="保留此页和工作窗口，请勿最小化工作窗口。需要登录时，登录后会自动继续。">Keep this page and the collection window open, without minimizing it. Sign in if asked to resume automatically.</p>
+  <button id="authorize" hidden data-zh="授予网站访问权限">Allow site access</button>
   <fieldset id="sources" disabled></fieldset>
   <section id="run" hidden aria-live="polite">
     <h2 id="state"></h2>
@@ -33,7 +34,7 @@
   </section>
   <details id="setup">
     <summary data-zh="首次连接本机 Cap">Connect local Cap once</summary>
-    <p data-zh="Windows 试用包请先双击 Connect.cmd。使用已安装的新版 Cap，可以复制下面的命令到本机终端。">For the Windows preview, run Connect.cmd once. With a current Cap installation, use this command on the same computer.</p>
+    <p data-zh="推荐运行 cap recall 选择来源，浏览器将自动连接。若需单独从工具栏导入，可执行下方命令。">Run cap recall to choose sources and connect automatically. For standalone toolbar imports use the command below.</p>
     <code id="command"></code>
     <p data-zh="连接后无需配对码。运行 cap setup --browser disconnect 可断开连接。">No pairing codes after setup. Run cap setup --browser disconnect to disconnect.</p>
   </details>

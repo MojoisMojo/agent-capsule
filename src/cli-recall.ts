@@ -7,6 +7,9 @@ import {terminalAnswer,promptChoice} from './cli-confirm.ts';
 import {byteSize} from './cli-progress.ts';
 import {displayText,type Display} from './cli-ui.ts';
 import {incompleteHosts,remoteSetupNotice,type HostList} from './history/hosts.ts';
+import {historyReaders} from './history/read.ts';
+import {harnessCatalog} from './harnesses/catalog.ts';
+import {desktopAvailable} from './history/browser-launch.ts';
 import {historyStatus} from './history/status.ts';
 import {importHistory,transferText} from './history/transfer.ts';
 import {webClients,webNames,type WebCoverage} from './history/web-coverage.ts';
@@ -16,28 +19,37 @@ import {rowNumbers} from './row-numbers.ts';
 const zh=()=>Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh');
 const sites={chatgpt:'https://chatgpt.com/#settings/DataControls',gemini:'https://takeout.google.com/'};
 
-export function recallChoices(hosts:string[],web:WebCoverage,chinese=zh()){
+export function recallChoices(hosts:string[],web:WebCoverage,chinese=zh(),desktop=desktopAvailable()){
   const services=webClients.map(client=>{
     const row=web[client];
     const when=row?.last?.slice(0,10);
     const state=!row?(chinese?'导入官方 ZIP':'Import official ZIP'):
       when?(chinese?'已有记录，最近一条 ':'Latest indexed date ')+when:
       (chinese?'仅有无日期消息':'Only undated messages');
-    return {label:webNames[client]+' · '+state,client};
+    return {label:'ZIP · '+webNames[client]+' · '+state,client};
   });
   // Appending web choices keeps SSH numbers stable even for a host named "gemini".
-  return [...hosts.map(host=>({label:'SSH · '+host,host})),...services];
+  const local=historyReaders.map(reader=>({reader,label:harnessCatalog[reader].displayName}));
+  const browser=desktop?webClients.map(reader=>({reader,label:webNames[reader]+(chinese?' · 浏览器':' · Browser')})):[];
+  return [...hosts.map(host=>({label:'SSH · '+host,host})),...services,...local,...browser];
 }
 
 export function recallSelection(choices:ReturnType<typeof recallChoices>,numbers:Iterable<number>){
-  const hosts:string[]=[],web:WebClient[]=[];
+  const hosts:string[]=[],web:WebClient[]=[],readers:string[]=[];
   for(const number of numbers){
     const choice=choices[number-1];
     if(!choice)throw new Error('Choose source numbers from the displayed list.');
     if('host' in choice)hosts.push(choice.host);
+    else if('reader' in choice)readers.push(choice.reader);
     else web.push(choice.client);
   }
-  return {hosts,web};
+  // Empty selection means all available harnesses. SSH and file imports
+  // are opt-in and never implied by the default.
+  if(!readers.length){
+    if(hosts.length)readers.push(...historyReaders);
+    else if(!web.length)for(const choice of choices)if('reader' in choice)readers.push(choice.reader);
+  }
+  return {hosts,web,readers};
 }
 
 export async function selectRecallSources({hosts,incomplete}:HostList,view:Display){
@@ -45,22 +57,24 @@ export async function selectRecallSources({hosts,incomplete}:HostList,view:Displ
   if(incomplete)output.write(incompleteHosts+'\n');
   if(hosts.length)output.write(remoteSetupNotice+'\n');
   const choices=recallChoices(hosts,historyStatus().web,chinese);
-  output.write(chinese?'默认汇总本机。选网页后会列出下载目录中可能的导出包，选定文件才会读取。\n':
-    'This computer is included. Web choices suggest files in Downloads. Only the file you pick is read.\n');
+  const defaults=choices.filter(entry=>'reader' in entry).map(entry=>entry.label.split(' · ')[0]).join(', ');
+  output.write((chinese?'默认 all · ':'Default all · ')+defaults+'\n'+(chinese?
+    '回车开始。SSH 和 ZIP 只在勾选时使用。网页来源会打开浏览器并写入本机历史。\n':
+    'Enter starts collection. SSH and ZIP require selection. Browser sources open a window and save to local history.\n'));
   const options=choices.map(({label},i)=>({value:i+1,label}));
   if(view.rich && (view.columns??0)>=40 && output.columns){
     const {autocompleteMultiselect}=await import('@clack/prompts');
     const selected=await promptChoice<number[]>(signal=>autocompleteMultiselect<number>({
-      message:chinese?'添加来源（Tab 勾选，直接回车仅本机）':'Add sources (Tab to toggle, Enter with none for this computer only)',
+      message:chinese?'选择来源（Tab 勾选，默认 all）':'Choose sources (Tab to toggle, default all)',
       placeholder:chinese?'搜索来源':'Search sources',output,signal,maxItems:10,initialValues:[],required:false,
-      options:[...options.slice(hosts.length),...options.slice(0,hosts.length)],
+      options:[...options.slice(hosts.length+webClients.length),...options.slice(0,hosts.length+webClients.length)],
     }));
     return recallSelection(choices,selected);
   }
   output.write(options.map(o=>o.value+'  '+o.label).join('\n')+'\n');
-  const answer=await terminalAnswer(chinese?'输入来源编号（例如 1,3），直接回车仅本机 ':
-    'Add sources by number (1,3-5) or press Enter for this computer only › ');
-  return recallSelection(choices,answer?rowNumbers(answer.replace(/\s*[,，]\s*/g,','),'source'):[]);
+  const answer=await terminalAnswer(chinese?'输入来源编号（例如 1,3），直接回车收集 all ':
+    'Add sources by number (1,3-5) or press Enter for all › ');
+  return recallSelection(choices,answer && answer.toLowerCase()!=='all'?rowNumbers(answer.replace(/\s*[,，]\s*/g,','),'source'):[]);
 }
 
 // Match likely export names only after opt-in. Never inspect ZIP contents to

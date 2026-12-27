@@ -31,3 +31,5 @@ a { display:block; color:inherit; font-weight:600; margin-top:10px; }
 #sources:disabled { display:none; }
 #report { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.6 monospace; user-select:all; }
 .numbers[hidden] { display:none; }
+
+#authorize { margin-top:20px; background:#146550; color:white; font-weight:650; }

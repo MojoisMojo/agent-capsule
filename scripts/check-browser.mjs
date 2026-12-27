@@ -130,6 +130,53 @@ try{
   });
   await intercept(chat.sessionId);
   await send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true,filter:[{type:'page'}]});
+  // The CLI selects the sites and exits. No native host registration, toolbar
+  // click or extra confirmation. A disposable extension has fixture grants.
+  const webHome=join(root,'web-history');
+  const webCli=(...args)=>{
+    const r=spawnSync(process.execPath,['lib/cli.js',...args,'--json'],{encoding:'utf8',
+      env:{HOME:root,CAPSULE_HOME:webHome,PATH:process.env.PATH},timeout:15000});
+    assert.equal(r.status,0,r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const launch=webCli('recall','--harness','chatgpt,gemini').browser;
+  assert.equal(launch.status,'waiting-for-browser');
+  const ticketManifest=join(launch.directory,'manifest.json');
+  const ticket=JSON.parse(readFileSync(ticketManifest,'utf8'));
+  ticket.host_permissions=ticket.optional_host_permissions;
+  delete ticket.optional_host_permissions;
+  writeFileSync(ticketManifest,JSON.stringify(ticket));
+  const job=await createPage(launch.url);
+  await waitFor(job,'document.getElementById("install")?.hidden===false');
+  mock['https://chatgpt.com/']='<nav><a href="/c/select">Select</a></nav>';
+  mock['https://chatgpt.com/c/select']='<main><div data-message-author-role="user"><div class="markdown">cli-test-first</div></div></main>';
+  mock['https://gemini.google.com/app']='<nav><a href="/app/select">Select</a></nav>';
+  mock['https://gemini.google.com/app/select']='<user-query><div class="query-text">cli-test-second</div></user-query>';
+  const {id:jobId}=await send('Extensions.loadUnpacked',{path:launch.directory});
+  await waitFor(job,'location.pathname==="/auto.html" && document.getElementById("stop")?.hidden===true',450);
+  assert.match(await job.evaluate('document.getElementById("receipt").textContent'),/2 new/);
+  assert.equal(await job.evaluate('document.getElementById("sources").hidden'),true);
+  assert.equal(webCli('history','cli-test').items.length,2);
+  assert.equal(await fetch(launch.url).then(()=>false,()=>true),true);
+  await job.call('Page.reload');
+  await pause(500);
+  await waitFor(job,'document.getElementById("sources")?.disabled===false');
+  assert.equal(await job.evaluate('document.getElementById("run").hidden'),true);
+  await send('Target.closeTarget',{targetId:job.targetId});
+  await send('Extensions.uninstall',{id:jobId});
+  // With no pre-granted host access the only action is browser consent.
+  const fresh=webCli('recall','--harness','gemini').browser;
+  const {id:freshId}=await send('Extensions.loadUnpacked',{path:fresh.directory});
+  assert.equal(freshId,jobId);
+  const permission=await createPage(fresh.url);
+  await waitFor(permission,'document.getElementById("authorize")?.hidden===false');
+  assert.equal(await permission.evaluate('document.getElementById("sources").hidden'),true);
+  await permission.evaluate('chrome.permissions.request=async access=>{window.requested=access.origins;return false};document.getElementById("authorize").click()');
+  await waitFor(permission,'document.querySelector("main > p")?.textContent.includes("declined")');
+  assert.deepEqual(await permission.evaluate('window.requested'),['https://gemini.google.com/*']);
+  assert.equal(await permission.evaluate('document.getElementById("run").hidden'),true);
+  await send('Target.closeTarget',{targetId:permission.targetId});
+  console.log('CLI site choice, first install, background import, shutdown, reload and permission refusal passed');
   // A virtual timeline can render a reply before mounting its prompt.
   // Repaint the whole viewport, including a repeated prompt and two
   // distinct bubbles in one turn. A disconnected page must stay a gap.
