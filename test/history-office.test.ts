@@ -136,6 +136,25 @@ test('WorkBuddy keeps both sides of compaction and ignores attachments, summarie
   expect(rows[0].gaps).toContain('incomplete-log');
   expect(find('HIDDEN')).toHaveLength(0);
 });
+test('WorkBuddy desktop follows logical parents across compactions and keeps only submitted text',()=>{
+  const file=join(root,'desktop.jsonl');
+  const user={sessionId:'desk',type:'message',role:'user'};
+  const answer={...user,role:'assistant'};
+  const compact={...user,providerData:{isCompactInternal:true,isCompacted:true,isSummary:false},
+    content:'<cb_summary>HIDDEN</cb_summary>'};
+  write(file,[
+    {...user,id:'a',content:[{type:'input_text',text:'<system-reminder>HIDDEN</system-reminder>\n<user_query>看一下配色</user_query>'},
+      {type:'image_blob_ref'},{type:'input_text',text:'<image_local_path>HIDDEN</image_local_path>'}]},
+    {...answer,id:'b',parentId:'a',content:'暖色'},
+    {...compact,id:'c',logicalParentId:'b'},
+    {...user,id:'d',parentId:'c',content:'<user_query>换成冷色</user_query>'},
+    {...answer,id:'e',parentId:'d',content:'好的'},
+    {...compact,id:'f',logicalParentId:'e'},
+  ]);
+  expect(load(file,'workbuddy')).toMatchObject({imported:1,messages:4,partial:0});
+  expect(find('',{session:find('配色')[0].id}).map(m=>m.text)).toEqual(['看一下配色','暖色','换成冷色','好的']);
+  expect(find('HIDDEN')).toEqual([]);
+});
 function legacy(){
   const project=join(root,'.qwenworkcn','projects','demo');
   mkdirSync(project,{recursive:true});

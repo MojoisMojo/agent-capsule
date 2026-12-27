@@ -1,4 +1,5 @@
 import {lstatSync,realpathSync} from 'node:fs';
+import {submittedText} from '../../desktop-text.ts';
 import {readObservation} from '../../observation-file.ts';
 import {assertStamp,stamp,MAX_SESSION_RECORD_BYTES} from '../../session-io.ts';
 import {openReadOnlyDatabase} from '../../sqlite.ts';
@@ -63,19 +64,23 @@ export function hidden(row:Record<string,any>){
     row.is_from_me===false && row.role==='user';
 }
 
-export function addText(out:Transcript,key:string,role:unknown,content:unknown,time:unknown,qwen=false){
+export function addText(out:Transcript,key:string,role:unknown,content:unknown,time:unknown,client?:'workbuddy'|'qwenwork'){
   if(role!=='user' && role!=='assistant')return;
   const parts=Array.isArray(content)?content:[content];
   const blocks=parts.flatMap(part=>{
     if(typeof part==='string')return [part];
     if(!part || hidden(part) || typeof part.text!=='string')return [];
+    if(client==='workbuddy' && role==='user' && part.type==='input_text' &&
+      /^\s*<image_local_path>[^<]*<\/image_local_path>\s*$/.test(part.text))return [];
     return part.type==='text' || part.type===(role==='user'?'input_text':'output_text')?[part.text]:[];
   });
   let text=blocks.join('\n');
   if(role==='user'){
+    // Desktop reminders precede the query in the same text block.
+    if(client==='workbuddy' && text.includes('<system-reminder'))text=submittedText(text);
     text=text.trim().replace(/^<(user_query|user_message|USER_REQUEST)>([\s\S]*)<\/\1>$/,'$2');
   }
-  if(qwen && role==='user'){
+  if(client==='qwenwork' && role==='user'){
     // These leading envelopes can contain workspace rules and tool names.
     const context=/^<(workspace_context|runtime_environment|system-reminder|system_reminder|skills_directory|unattended_task|host_context_checkpoint)\b[^>]*>[\s\S]*?<\/\1>\s*/i;
     text=text.replaceAll('\r\n','\n');

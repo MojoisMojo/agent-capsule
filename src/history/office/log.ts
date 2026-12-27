@@ -34,22 +34,25 @@ export function readLog(path:string,client:'workbuddy'|'qwenwork',expected?:stri
       }
       if(row.message.role && row.message.role!==row.type)invalid();
       out.project??=projectLabel(row.cwd);
-      addText(out,key,row.type,row.message.content,row.timestamp,true);
+      addText(out,key,row.type,row.message.content,row.timestamp,client);
       if(out.messages.has(key))tip=key;
       continue;
     }
     if(!['message','reasoning','function_call','function_call_result'].includes(row.type))continue;
     const key=nativeId(row.id);
-    if(row.parentId!=null)parents.set(key,nativeId(row.parentId));
-    // The bundled WorkBuddy CLI links its compaction request and summary
-    // into the main chain. Keep their parent edges but omit both messages.
-    if(row.type!=='message'||hidden(row)||row.providerData?.agent==='compact')continue;
+    // Desktop compaction starts a new physical chain. Its internal message
+    // points back to the last visible reply via logicalParentId. The bundled
+    // CLI uses ordinary parent links for its compact request and response.
+    const compact=row.providerData?.isCompactInternal===true || row.providerData?.agent==='compact';
+    const parent=row.parentId??(compact?row.logicalParentId:undefined);
+    if(parent!=null)parents.set(key,nativeId(parent));
+    if(row.type!=='message'||hidden(row)||compact)continue;
     if(row.role==='assistant' && (row.providerData?.error || row.status==='error' || row.status==='failed')){
       out.gaps.add('incomplete-log');
       continue;
     }
     out.project??=projectLabel(row.cwd);
-    addText(out,key,row.role,row.content,row.timestamp);
+    addText(out,key,row.role,row.content,row.timestamp,client);
     if(out.messages.has(key))tip=key;
   }
   // Regeneration can leave sibling replies in the log. Follow the latest

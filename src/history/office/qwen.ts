@@ -47,7 +47,7 @@ export function* qwenDatabase(file:string,profile:string):Generator<SourceResult
           if(hidden(body) || body.role && role!==body.role || role!=='user' && role!=='assistant')continue;
           const content=[];
           for(const part of parts.iterate(...(scoped?[id,out.id]:[id])))content.push(parse(part.data));
-          addText(out,id,role,content.length?content:body.content??body.text,body.timestamp??body.time?.created??row.time_created,true);
+          addText(out,id,role,content.length?content:body.content??body.text,body.timestamp??body.time?.created??row.time_created,harness);
         }
         yield result(harness,profile,out);
       }catch{yield {harness,reason:'unreadable-session'};}
