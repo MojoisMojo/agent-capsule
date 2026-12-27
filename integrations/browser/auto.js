@@ -736,15 +736,17 @@ if (sourceId === "recall") {
     field("destination").value = "import";
     updateRange();
     const access = accessFor(false);
+    const scope = chosen().map(s => s.name).join(" + ") + " · " + (field("range").value === "since" ?
+      t("New and changed chats", "新增或有变化的会话") : t("All visible chats", "侧栏可见的全部会话"));
     const resume = async () => {
       field("authorize").hidden = true;
-      info.textContent = t("Keep this page and the collection window open.", "请保持此页和收集窗口打开。");
+      info.textContent = scope + t(". Keep this page and the collection window open.", "。请保持此页和收集窗口打开。");
       await start({borrowed:[]}, receiver);
     };
     if (await chrome.permissions.contains(access)) await resume();
     else {
       const button = field("authorize");
-      info.textContent = chosen().map(s => s.name).join(" + ") + t(" · Grant browser access to start.", " · 首次使用需要浏览器网站权限。");
+      info.textContent = scope + t(". Grant site access to start.", "。请授权访问所选网站，授权后自动开始。");
       button.hidden = false;
       button.onclick = async () => {
         button.disabled = true;
@@ -755,6 +757,12 @@ if (sourceId === "recall") {
           await receiver.close();
         }
       };
+      // Installing in a second tab leaves this one behind the extension
+      // manager. Only bring the paired permission prompt to the front.
+      if (document.hidden) {
+        const tab = await chrome.tabs.getCurrent().catch(() => null);
+        if (tab?.id && !tab.active) await chrome.tabs.update(tab.id,{active:true}).catch(() => {});
+      }
     }
   } catch {
     info.textContent = t("Could not connect. Run cap recall again.", "连接已失效，请重新运行 cap recall。");

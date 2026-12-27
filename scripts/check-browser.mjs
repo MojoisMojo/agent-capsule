@@ -229,10 +229,18 @@ try{
   await send('Extensions.uninstall',{id:jobId});
   // With no pre-granted host access the only action is browser consent.
   const fresh=webCli('recall','--harness','gemini').browser;
+  const permission=await createPage(fresh.url);
+  await waitFor(permission,'document.getElementById("install")?.hidden===false');
+  const manager=await createPage('chrome://extensions/');
+  await send('Target.activateTarget',{targetId:manager.targetId});
+  await waitFor(permission,'document.hidden');
   const {id:freshId}=await send('Extensions.loadUnpacked',{path:fresh.directory});
   assert.equal(freshId,jobId);
-  const permission=await createPage(fresh.url);
   await waitFor(permission,'document.getElementById("authorize")?.hidden===false');
+  await waitFor(permission,'!document.hidden',25);
+  assert.match(await permission.evaluate('document.querySelector("main > p").textContent'),/All visible chats/);
+  assert.equal(await permission.evaluate('document.getElementById("run").hidden'),true);
+  await send('Target.closeTarget',{targetId:manager.targetId});
   assert.equal(await permission.evaluate('document.getElementById("sources").hidden'),true);
   await permission.evaluate('chrome.permissions.request=async access=>{window.requested=access.origins;return false};document.getElementById("authorize").click()');
   await waitFor(permission,'document.querySelector("main > p")?.textContent.includes("declined")');
