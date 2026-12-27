@@ -4,7 +4,7 @@ import {addText,hidden,invalid,nativeId,readText} from './common.ts';
 export function readLog(path:string,client:'workbuddy'|'qwenwork',expected?:string){
   const out=new Transcript();
   const parents=new Map<string,string>();
-  let tip='';
+  let tip='',owner='';
   for(const line of readText(path).split('\n')){
     if(!line.trim())continue;
     const row=JSON.parse(line);
@@ -15,9 +15,16 @@ export function readLog(path:string,client:'workbuddy'|'qwenwork',expected?:stri
       if(expected && expected!==id || out.id && out.id!==id)invalid();
       out.id=id;
     }
-    if(row.archived || row.isArchived || row.isSubagent || row.parentSessionId)invalid();
+    if(row.archived || row.isArchived || row.isSubagent || row.parentSessionId || row.parent_session_id)invalid();
+    const account=row.account_id??row.accountId;
+    if(account!=null){
+      const next=nativeId(account);
+      if(owner && owner!==next)invalid();
+      owner=next;
+    }
     if(client==='qwenwork'){
       if(!['user','assistant'].includes(row.type) || row.isSidechain)continue;
+      if(row.type==='user' && row.is_from_me===false)continue;
       const key=nativeId(row.uuid??row.id);
       if(row.parentUuid!=null)parents.set(key,nativeId(row.parentUuid));
       if(hidden(row) || !row.message || hidden(row.message))continue;

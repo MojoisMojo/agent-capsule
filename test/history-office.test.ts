@@ -273,3 +273,26 @@ test('exporting multiple indexed profiles requires a unique profile choice',()=>
   expect(cli(...args,'--profile',ids[1])).toMatchObject({sessions:1,messages:1});
   expect(gunzipSync(readFileSync(file)).toString()).not.toContain('预算');
 });
+
+test('a partial QwenWork refresh cannot erase a known conversation or mix different log owners',()=>{
+  const file=legacy();
+  scan('qwenwork');
+  const first={type:'user',sessionId:'session',uuid:'one',message:{content:'PRIVATE'}};
+  write(file,[{...first,account_id:'a'},{...first,account_id:'b',uuid:'two'}]);
+  expect(run('recall','--local','--harness','qwenwork').status).toBe(1);
+  write(file,[{...first,isMeta:true}]);
+  expect(run('recall','--local','--harness','qwenwork').status).toBe(1);
+  expect(find('会议')).toHaveLength(1);
+  expect(find('PRIVATE')).toHaveLength(0);
+});
+test('undated and invalid dates remain searchable, and mixed sequence fields retain encounter order',()=>{
+  const file=join(root,'page.json');
+  const row={type:'message',role:'user',content:'继续'};
+  writeFileSync(file,JSON.stringify({conversation_id:'office',turns:[{turn_id:'one',items:[
+    {...row,item_id:'a',sequence:1,created_at:'2026-02-30T12:00:00Z'},
+    {...row,item_id:'b',content:'后续',created_at:'2026-12-01T12:00:00'},
+    {...row,item_id:'c',content:'外部成员',is_from_me:false}]}]}));
+  expect(load(file,'doubao-work').messages).toBe(2);
+  expect(find('',{session:find('继续')[0].id}).map(m=>m.text)).toEqual(['继续','后续']);
+  expect(historyStatus(home,undefined,2026).coverage?.['doubao-work']?.undatedUser).toBe(2);
+});

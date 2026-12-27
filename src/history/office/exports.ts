@@ -16,7 +16,7 @@ function sequence(row:Row){
 }
 
 type Item={turn:string;order?:number;position?:number;row:Row};
-type Chat={items:Map<string,Item>;turns:Map<string,number|undefined>;partial:boolean};
+type Chat={items:Map<string,Item>;turns:Map<string,number|undefined>;partial:boolean;truncated:boolean};
 
 // A repeated page can complete a truncated item. Conflicting full versions
 // are ambiguous, so never silently replace one person's words with another.
@@ -41,12 +41,14 @@ export function* doubaoPages(input:Row){
     if(!Array.isArray(page.turns) || hidden(page) || page.conversation && hidden(page.conversation))invalid();
     const id=nativeId(page.conversation?.id??page.conversation?.conversation_id??page.conversation_id);
     if(page.conversation_id!=null && nativeId(page.conversation_id)!==id)invalid();
-    const chat=groups.get(id)??{items:new Map(),turns:new Map(),partial:false};
+    const chat=groups.get(id)??{items:new Map(),turns:new Map(),partial:false,truncated:false};
     groups.set(id,chat);
-    chat.partial=!!(page.has_more || page.next_page || page.truncated);
+    chat.partial=!!(page.has_more || page.next_page);
+    chat.truncated ||= !!page.truncated;
     for(const turn of page.turns){
       if(!Array.isArray(turn?.items))invalid();
       if(hidden(turn))continue;
+      chat.truncated ||= !!turn.truncated;
       const order=sequence(turn),key=nativeId(turn.turn_id??order);
       if(chat.turns.has(key) && chat.turns.get(key)!==order)invalid();
       chat.turns.set(key,order);
@@ -63,11 +65,15 @@ export function* doubaoPages(input:Row){
     out.id=id;
     out.gaps.add('visible-only');
     const orders=[...chat.turns.values()].filter((n):n is number=>n!==undefined).sort((a,b)=>a-b);
-    if(chat.partial || orders[0]>1 || orders.some((n,i)=>i>0 && n-orders[i-1]>1))out.gaps.add('incomplete-log');
-    const turns=new Map([...chat.turns.keys()].map((key,i)=>[key,i]));
+    if(chat.partial || chat.truncated || orders[0]>1 || orders.some((n,i)=>i>0 && n-orders[i-1]>1))out.gaps.add('incomplete-log');
+    // Keep encounter order when the producer omitted some positions.
+    const ids=[...chat.turns.keys()];
+    if(orders.length===ids.length)ids.sort((a,b)=>chat.turns.get(a)!-chat.turns.get(b)!);
+    const turns=new Map(ids.map((key,i)=>[key,i]));
+    const unordered=new Set([...chat.items.values()].filter(i=>i.position===undefined).map(i=>i.turn));
     const rows=[...chat.items].sort(([,a],[,b])=>{
-      if(a.turn===b.turn)return (a.position??0)-(b.position??0);
-      return (a.order??turns.get(a.turn)!)-(b.order??turns.get(b.turn)!);
+      if(a.turn===b.turn)return unordered.has(a.turn)?0:a.position!-b.position!;
+      return turns.get(a.turn)!-turns.get(b.turn)!;
     });
     for(const [key,{row}] of rows){
       if(row.truncated)out.gaps.add('incomplete-log');
@@ -99,6 +105,7 @@ export function trajectory(text:string){
 export function doubaoPairs(input:Row){
   const out=new Transcript();
   const pairs=Array.isArray(input)?input:input?.turns??input?.messages??input?.qa_pairs;
+  if(!Array.isArray(input) && input && hidden(input))invalid();
   if(!Array.isArray(pairs)||!pairs.length)invalid();
   for(const pair of pairs){
     if(pair?.question==null || pair.answer==null)invalid();
@@ -107,6 +114,7 @@ export function doubaoPairs(input:Row){
     for(const field of ['question','answer'] as const){
       const part=pair[field];
       if(typeof part==='object' && hidden(part))continue;
+      if(typeof part!=='object' && typeof part!=='string')invalid();
       const role=field==='question'?'user':'assistant';
       if(part.role && part.role!==role)invalid();
       addText(out,key+':'+role,role,part.content??part.text??part,

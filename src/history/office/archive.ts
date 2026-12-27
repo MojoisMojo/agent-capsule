@@ -35,6 +35,7 @@ export function* officeArchive(home:string,clients:OfficeClient[],profileId?:str
       !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='office_profiles'").get())invalid();
     const rows=db.prepare('SELECT s.id,s.path,s.source,s.sha,s.gaps,p.profile,p.native_id FROM sessions s '+
       'LEFT JOIN office_profiles p ON p.sid=s.id WHERE s.harness=? AND s.agent=0 ORDER BY s.id');
+    const emitted=new Set<string>();
     for(const harness of clients){
       const selected=rows.all(harness);
       const profiles=new Set(selected.map(row=>hash(row.profile)));
@@ -61,6 +62,8 @@ export function* officeArchive(home:string,clients:OfficeClient[],profileId?:str
           if(sidechain || !['user','assistant'].includes(role) || officeTime(time)!==time || !text || typeof text!=='string')invalid();
           messages.push({id:hash(id),role,time,text});
         }
+        if(emitted.has(id))throw new Error('Multiple versions of one office session. Export a single version before transferring.');
+        emitted.add(id);
         yield {harness,id,profile,messages,gaps:flags};
       }
     }

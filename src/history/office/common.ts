@@ -17,6 +17,9 @@ export function officeTime(value:unknown):number|null{
   if(typeof value==='string'){
     if(/^\d{10}(?:\d{3})?$/.test(value))value=Number(value);
     else if(/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/i.test(value)){
+      const day=value.slice(0,10);
+      const midnight=Date.parse(day);
+      if(!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0,10)!==day)return null;
       const ms=Date.parse(value);
       return Number.isFinite(ms) && ms>0?ms:null;
     }
@@ -55,7 +58,9 @@ export function snapshot(path:string){
 
 export function hidden(row:Record<string,any>){
   return row.isMeta || row.isSidechain || row.is_sidechain || row.synthetic || row.ignored || row.hidden ||
-    row.isDeleted || row.deleted || row.deleted_at>0 || row.is_system || row.isSubagent || row.subagent;
+    row.isDeleted || row.deleted || row.deleted_at>0 || row.is_system || row.isSubagent || row.subagent ||
+    row.archived || row.isArchived || row.is_archived || row.status==='archived' || row.status==='deleted' ||
+    row.is_from_me===false && row.role==='user';
 }
 
 export function addText(out:Transcript,key:string,role:unknown,content:unknown,time:unknown,qwen=false){
@@ -72,7 +77,9 @@ export function addText(out:Transcript,key:string,role:unknown,content:unknown,t
   }
   if(qwen && role==='user'){
     // These leading envelopes can contain workspace rules and tool names.
-    text=text.replace(/^(?:<(workspace_context|runtime_environment|system-reminder|system_reminder|skills_directory|unattended_task|host_context_checkpoint)\b[^>]*>[\s\S]*?<\/\1>\s*)+/i,'');
+    const context=/^<(workspace_context|runtime_environment|system-reminder|system_reminder|skills_directory|unattended_task|host_context_checkpoint)\b[^>]*>[\s\S]*?<\/\1>\s*/i;
+    text=text.replaceAll('\r\n','\n');
+    while(context.test(text))text=text.replace(context,'');
     if(/^Available (?:MCP servers|tools):\r?\n/.test(text)){
       const list=text.lastIndexOf('Available tools:\n');
       const end=list>=0?text.indexOf('\n',list+'Available tools:\n'.length):-1;

@@ -236,7 +236,8 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
     const finished=new Date().toISOString();
     const office=local && 'office' in local?local.office:undefined;
     current.finish(sources.filter(s=>!Object.keys(s.issues).some(reason=>
-      reason!=='no-visible-text' && !gaps.includes(reason as Gap))).map(s=>s.source),{finished,status:office && sources[0].status==='complete'?'scoped':sources[0].status,office});
+      (office || reason!=='no-visible-text') && !gaps.includes(reason as Gap))).map(s=>s.source),
+      {finished,status:office && sources[0].status==='complete'?'scoped':sources[0].status,office});
     atomic(manifest,JSON.stringify({version:1,started,finished,
       status,complete,partial,sources,sessions,failures},null,2)+'\n');
     return {directory:root,machine:hostname(),status,complete,partial,sources};
