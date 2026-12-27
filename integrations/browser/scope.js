@@ -32,6 +32,11 @@ export function scopeFilter(range, now, previous) {
   if (range === "since" && !known.size) throw new Error("Missing collection point");
   if (!["all","since","year"].includes(range)) throw new Error("Unknown range");
   const cutoff = yearStart(now);
+  const localDay = ms => {
+    const date = new Date(ms);
+    return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+  };
+  const first = localDay(cutoff), last = localDay(now);
   const point = {at:now, hashes:[]};
   const counts = {unchanged:0, undated:0, outside:0};
   async function select(chat) {
@@ -47,6 +52,11 @@ export function scopeFilter(range, now, previous) {
     }
     if (range !== "year") return chat;
     const messages = chat.messages.filter(message => {
+      const day = message.postedOn;
+      if (day && /^20\d\d-\d\d-\d\d$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0,10) === day) {
+        if (day < first || day > last) { counts.outside++; return false; }
+        return true;
+      }
       const when = Date.parse(message.postedAt);
       if (!Number.isFinite(when)) { counts.undated++; return false; }
       if (when < cutoff || when > now) { counts.outside++; return false; }

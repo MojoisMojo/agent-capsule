@@ -65,6 +65,79 @@ export async function captureChat(expected, expand = false, popupId) {
     : 'user-query, model-response';
   const candidates = chat ? turns + ',:is(main,[role="main"],[data-chatgpt-conversation-selection-target],'
     + '[data-app-action-timeline-scroll],[data-turn-key]) :is(' + direct + ')' : turns;
+  // Read only publication metadata bound to a single message. Prose,
+  // sidebar recency, and shared question/answer containers aren't clocks.
+  function calendar(value) {
+    return /^20\d\d-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&
+      new Date(value).toISOString().slice(0, 10) === value ? value : undefined;
+  }
+  function timestamp(value) {
+    if (!value || value.length > 96) return;
+    const stamp = value.trim().replace(/\s+/g, " ");
+    if (/^(?:\d{10}(?:\.\d{1,9})?|\d{13})$/.test(stamp)) {
+      const ms = stamp.length === 13 && !stamp.includes(".") ? Number(stamp) : Number(stamp) * 1000;
+      if (ms >= Date.UTC(2000, 0) && ms < Date.UTC(2100, 0)) return new Date(Math.round(ms)).toISOString();
+      return;
+    }
+    if (calendar(stamp.slice(0, 10)) &&
+        /^(?:20\d\d-\d\d-\d\d)[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/.test(stamp)) {
+      const ms = Date.parse(stamp.replace(" ", "T"));
+      if (Number.isFinite(ms)) return new Date(ms).toISOString();
+    }
+    // A labeled calendar day is useful for a year. Preserve its precision
+    // rather than fabricating a time or guessing a time zone.
+    const date = stamp.replace(/(?:[T, ]+| at )(?:上午|下午)?\s*(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?: [AP]M)?$/i, "");
+    const numeric = /^(20\d\d)(?:年|-|\/)(\d{1,2})(?:月|-|\/)(\d{1,2})日?$/.exec(date);
+    const english = /^([A-Z][a-z]+) (\d{1,2}), (20\d\d)$/.exec(date);
+    if (numeric) return calendar(numeric[1] + "-" + numeric[2].padStart(2,"0") + "-" + numeric[3].padStart(2,"0"));
+    if (english) {
+      const months = "January February March April May June July August September October November December".split(" ");
+      const month = months.findIndex(name => name === english[1] || name.slice(0,3) === english[1]) + 1;
+      return calendar(english[3] + "-" + String(month).padStart(2,"0") + "-" + english[2].padStart(2,"0"));
+    }
+  }
+  function messageDate(turn, bodies, role, modern) {
+    const values = new Set();
+    const accept = raw => { const parsed = timestamp(raw); if (parsed) values.add(parsed); };
+    const attributes = node => {
+      for (const key of ["messageTimestamp","timestamp","createdAt","createTime","postedAt"]) accept(node.dataset[key]);
+    };
+    attributes(turn);
+    const marker = 'time,.query-timestamp,.response-timestamp,.message-timestamp,[data-message-timestamp],[data-testid="message-timestamp"]';
+    let root = turn;
+    if (chat) {
+      const owner = turn.closest('[data-message-id],[data-turn="' + role + '"],[data-message-author-role="' + role + '"]');
+      if (owner && owner !== turn && owner.querySelectorAll(modern ? direct : "[data-message-author-role]").length === 1) {
+        root = owner;
+        attributes(owner);
+      }
+    }
+    for (const node of root.querySelectorAll(marker)) {
+      if (bodies.some(body => body.contains(node)) || !visible(node, excluded) ||
+          node.closest('blockquote,pre,code,[data-testid="citation"]')) continue;
+      if (node.matches(".query-timestamp") && role !== "user" || node.matches(".response-timestamp") && role !== "assistant") continue;
+      if (node.closest(candidates) && ![root,turn].includes(node.closest(candidates))) continue;
+      attributes(node);
+      if (node.hasAttribute("datetime")) accept(node.getAttribute("datetime"));
+      else {
+        accept(node.title);
+        accept(node.getAttribute("aria-label"));
+        accept(node.textContent);
+      }
+    }
+    const instants = [...values].filter(value => value.length > 10);
+    if (instants.length === 1) return instants[0];
+    if (values.size === 1) return [...values][0];
+  }
+  function mergeDate(old, next) {
+    if (!next?.date || old.text !== next.text || old.conflict) return;
+    if (!old.date || old.date === next.date) old.date = next.date;
+    else {
+      old.conflict = true;
+      old.date = undefined;
+    }
+  }
+
   function snapshot() {
     const messages = [];
     let bytes = 0;
@@ -87,15 +160,9 @@ export async function captureChat(expected, expand = false, popupId) {
       if (!text) continue;
       bytes += encoder.encode(text).length;
       if (bytes > 8 * 1024 * 1024 || messages.length >= 10000) return {error: "size"};
-      // Never date a turn from a date quoted inside its prose, the
-      // sidebar's "Today" grouping, or the time of collection.
-      const stamps = [...turn.querySelectorAll("time[datetime]")].filter(node =>
-        visible(node, excluded) && node.closest(turns) === turn && !bodies.some(body => body.contains(node)));
-      const stamp = stamps.length === 1 ? stamps[0].dateTime : "";
-      const postedAt = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(stamp) &&
-        Number.isFinite(Date.parse(stamp)) ? new Date(stamp).toISOString() : undefined;
+      const date = messageDate(turn, bodies, role, modern);
       const key = chat && turn.closest("[data-turn-key]")?.dataset.turnKey;
-      messages.push({role, text, turn, postedAt, key});
+      messages.push({role, text, turn, date, key});
     }
     return {messages, bytes};
   }
@@ -135,6 +202,10 @@ export async function captureChat(expected, expand = false, popupId) {
       while (k < count && rows[i+k].key === messages[k].key && rows[i+k].role === messages[k].role && rows[i+k].text === messages[k].text) k++;
       if (k === count) matches.push(i);
       if (matches.length > 1) return;
+    }
+    if (matches.length === 1) {
+      for (let i = matches[0]; i < rows.length && i - matches[0] < messages.length; i++)
+        mergeDate(messages[i - matches[0]], rows[i]);
     }
     return matches[0];
   }
@@ -181,6 +252,7 @@ export async function captureChat(expected, expand = false, popupId) {
       for (const role of ["user", "assistant"]) {
         if (previous[role].length) {
           if (group[role].length && group[role].length !== previous[role].length) return;
+          previous[role].forEach((row, index) => mergeDate(row, group[role][index]));
           merged.push(...previous[role]);
         } else {
           for (const row of group[role]) extraBytes += encoder.encode(row.text).length;
@@ -299,7 +371,8 @@ export async function captureChat(expected, expand = false, popupId) {
   if (start !== current()) return {error: "page"};
   const conversation = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
   return {format: "capsule.browser.v1", client, conversation,
-    messages: messages.map(({role, text, postedAt}) => ({role, text, ...(postedAt ? {postedAt} : {})})),
+    messages: messages.map(({role, text, date}) => ({role, text,
+      ...(!date ? {} : date.length === 10 ? {postedOn:date} : {postedAt:date})})),
     ...(expand ? {coverage: {initial, reason}} : {})};
 }
 

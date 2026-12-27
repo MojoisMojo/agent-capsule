@@ -143,6 +143,9 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
       if(skipped<offset){skipped++;continue;}
       if(items.length===limit){more=true;break;}
       const text=excerpt(message.text,match,opts.session?8192:240);
+      // Browser date labels can identify a day without an instant.
+      const time=row.source==='import:browser' && typeof message.time==='string' && message.time.length===10?
+        message.time:iso(row.at);
       const parentId=row.harness==='antigravity'?parent?.get(row.id,row.source)?.id:undefined;
       items.push({id:row.id.slice(0,16),source:row.source,harness:row.harness,project:row.project,path:row.path,
         ...(typeof parentId==='string'?{parentId:parentId.slice(0,16)}:{}),
@@ -151,7 +154,7 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
         ...(row.source.startsWith('import:')||row.seen===state.run?{}:{retained:true,lastSeen:row.seen}),
         ...(row.gaps==='[]'?{}:{gaps:JSON.parse(row.gaps)}),
         ...(mode==='sessions'?{first:iso(row.first),last:iso(row.last),count:row.count}:{}),
-        line:row.line,time:iso(row.at),role:message.role,text,truncated:text!==message.text});
+        line:row.line,time,role:message.role,text,truncated:text!==message.text});
     }
     return {directory:root,mode,indexedAt:state.run,items,nextOffset:more?offset+items.length:null};
   }finally{reader.close();db.close();}

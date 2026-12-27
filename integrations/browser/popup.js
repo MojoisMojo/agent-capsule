@@ -73,10 +73,11 @@ function show(data) {
     : t("Could not confirm the beginning. This preview may be incomplete.", "无法确认已到开头，可能缺少前文。可以手动向上翻后重试。"));
   const list = field("preview");
   list.replaceChildren();
-  for (const {role, text} of data.messages) {
+  for (const {role, text, postedAt, postedOn} of data.messages) {
     const entry = document.createElement("article");
     const author = document.createElement("strong");
     author.textContent = role === "user" ? t("You", "你") : client;
+    author.textContent += " · " + (postedAt ? new Date(postedAt).toLocaleString() : postedOn || t("No date", "无日期"));
     entry.append(author, text);
     list.append(entry);
   }

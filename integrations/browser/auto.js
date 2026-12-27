@@ -157,7 +157,7 @@ function skipped(run, service, error) {
   run.missed++;
   const reasons = {
     page:t("Redirected to a different chat or page", "网址已跳转，未能确认是同一会话"),
-    access:t("Chrome could not read the tab. Check site access", "Chrome 无法读取页面，请检查网站授权"),
+    access:t("The browser could not read the tab. Check site access", "浏览器无法读取页面，请检查网站授权"),
     loading:t("Page timed out. Check the collection window", "页面加载超时，请检查工作窗口"),
     layout:t("Found message containers but no supported text", "找到了消息区，但未识别出正文"),
     empty:t("No messages appeared. Check sign-in or site prompts", "未发现消息，请查看工作窗口是否需要登录或验证"),
@@ -218,6 +218,32 @@ function render(run) {
   field("bar").value = run.read + run.missed;
 }
 
+// Count the visible sample before date filters or incremental deduplication.
+// The import receipt separately counts the records that were actually saved.
+function dateCoverage(service, total, dated, days) {
+  if (!total) return;
+  const box = field("dates");
+  const row = document.createElement("p");
+  row.textContent = service.name + t(" · Dated ", " · 有日期 ") + dated + " / " + total +
+    (days ? t(" · Day only ", " · 仅精确到天 ") + days : "");
+  box.append(row);
+  if (dated === total) return;
+  const note = document.createElement("small");
+  note.textContent = (total - dated) + t(" messages lack dates and cannot count toward a year.",
+    " 条消息缺少日期，无法计入年度总结。");
+  const link = document.createElement("a");
+  const chat = service.id === "chatgpt";
+  link.href = chat ? "https://chatgpt.com/#settings/DataControls" : "https://takeout.google.com/";
+  link.rel = "noreferrer noopener";
+  link.target = "_blank";
+  link.textContent = chat ? t("Get dated chats from ChatGPT · Export data ↗", "从 ChatGPT 导出带日期的记录 ↗") :
+    t("Google Takeout · My Activity → Gemini Apps ↗", "Google Takeout · 我的活动 → Gemini 应用 ↗");
+  const hint = document.createElement("small");
+  hint.textContent = t("Import the official ZIP separately in cap recall. Choose ZIP · ",
+    "下载完成后，运行 cap recall，选择 ZIP · ") + service.name + t(" and drop the file.", " 并拖入文件。");
+  box.append(note,link,hint);
+}
+
 async function collect(run, service) {
   const label = field(service.id + "State");
   label.textContent = t("Finding chats…", "正在查找…");
@@ -237,7 +263,7 @@ async function collect(run, service) {
   const filter = scopeFilter(run.range, run.at, run.baseline.get(key));
   run.found += items.length;
   render(run);
-  let consecutive = 0;
+  let consecutive = 0, total = 0, dated = 0, days = 0;
   for (const [i,item] of items.entries()) {
     if (run.stop || run.failed) break;
     label.textContent = (i + 1) + " / " + items.length;
@@ -260,6 +286,11 @@ async function collect(run, service) {
       continue;
     }
     consecutive = 0;
+    total += data.messages.length;
+    for (const message of data.messages) {
+      if (message.postedAt || message.postedOn) dated++;
+      if (message.postedOn) days++;
+    }
     const selected = await filter.select(data);
     if (run.stop) break;
     run.read++;
@@ -276,10 +307,10 @@ async function collect(run, service) {
     run.chats.push(selected);
     run.bytes += size;
     run.messages += selected.messages.length;
-    run.dated += selected.messages.filter(message => message.postedAt).length;
     render(run);
     if (run.chats.length >= (run.direct ? 10 : 100)) await flush(run);
   }
+  dateCoverage(service, total, dated, days);
   if (result.reason === "settled" && run.read - start === items.length && run.partial === before &&
       (run.messages > savedBefore || run.range === "since")) {
     run.points.set(key, filter.point);
@@ -319,7 +350,7 @@ async function start(launch, receiver) {
   }));
   const run = active = {id:crypto.randomUUID(), receiver, direct, mode, range, at:Date.now(), baseline, points:new Map(),
     failures:new Map(), borrowed:[], chats:[], bytes:0, part:0, unchanged:0, outside:0, undated:0,
-    found:0, read:0, messages:0, dated:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
+    found:0, read:0, messages:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
   field("sources").disabled = true;
   for (const service of services) field(service.id + "State").textContent = "";
   field("run").hidden = false;
@@ -330,6 +361,7 @@ async function start(launch, receiver) {
   field("stop").disabled = field("stop").hidden = false;
   field("receipt").textContent = "";
   field("warnings").replaceChildren();
+  field("dates").replaceChildren();
   field("failures").replaceChildren();
   field("diagnosis").replaceChildren();
   field("files").replaceChildren();
@@ -387,18 +419,18 @@ async function start(launch, receiver) {
     } else await flush(run);
     render(run);
     rememberPoints(run);
-    if (run.messages) field("receipt").textContent += t(" · Dated messages ", " · 有发言日期的消息 ") + run.dated + " / " + run.messages;
     if (!run.stop && run.read < run.found && !run.missed) warn(t("Some chats remain unread.", "部分会话尚未读取。"));
     if (run.missed || run.partial) warn(t("Skipped chats or missing earlier turns. Check individual previews.",
       "有会话跳过或前文未能加载完整。可用单条预览复核。"));
     state(run.stop ? t("Stopped · Completed batches are kept", "已停止，已导入的批次保留") :
       run.failed ? t("Import interrupted", "导入中断") :
       field("warnings").childElementCount ? t("Finished with gaps", "收集结束，存在缺口") :
-      !run.messages && run.range === "year" ? t("No dated messages in range. Try All chats.", "没有符合日期的消息，可改选全部会话。") :
+      !run.messages && run.range === "year" ? t("No dated messages in range.", "没有符合日期的消息。") :
+      field("dates").querySelector("a") ? t("Finished · Some messages lack dates", "收集结束 · 部分消息缺少日期") :
       !run.messages && run.range === "since" ? t("Up to date · No changes", "已是最新，没有新增或变化") :
       t("Finished · Visible chats only", "收集结束 · 仅限可见记录"));
   } catch {
-    state(t("Collection interrupted. Check Chrome permissions.", "收集中断，请检查 Chrome 授权。"));
+    state(t("Collection interrupted. Check browser permissions.", "收集中断，请检查浏览器授权。"));
   } finally {
     await closeTab(run);
     if (receiver) await receiver.close();
@@ -431,7 +463,7 @@ async function checkPage(launch) {
     const reason = data?.coverage?.reason || data?.error || (rows.length ? "snapshot" : "access");
     lines.push(label + " · " + (layoutSummary(layout) || "unavailable"),
       "user=" + user + " · assistant=" + (rows.length - user) + " · dated=" +
-      rows.filter(row => row.postedAt).length + " · " + reason);
+      rows.filter(row => row.postedAt || row.postedOn).length + " · " + reason);
     field("report").textContent = lines.join("\n");
     field("report").hidden = false;
   }

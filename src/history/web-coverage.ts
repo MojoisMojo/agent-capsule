@@ -37,7 +37,13 @@ export function webLabel(client:WebClient,web:WebCoverage){
   const data=web[client];
   if(!data)return webNames[client];
   const first=data.first?.slice(0,10),last=data.last?.slice(0,10);
-  return [webNames[client],data.messages+' messages indexed',
+  const dated=data.messages-data.undated;
+  if(chineseUI())return [webSource(client),dated+' / '+data.messages+' 条有日期',
+    first===last?first:first+' 至 '+last,
+    data.undated?data.undated+' 条无日期（不计入年度筛选）':'',
+    data.promptOnly?data.promptOnly+' 条仅有提问':'',data.singleTurn?data.singleTurn+' 组单轮问答':'',
+    data.partial>data.promptOnly+data.singleTurn?'可能不完整':''].filter(Boolean).join(' · ');
+  return [webSource(client),dated+' / '+data.messages+' dated',data.messages+' messages indexed',
     first===last?first:first+' to '+last,
     data.undated?data.undated+' undated (excluded from date filters)':'',
     data.promptOnly?data.promptOnly+' prompt-only':'',data.singleTurn?data.singleTurn+' single-turn':'',

@@ -152,14 +152,21 @@ try{
   assert.equal(await job.evaluate('document.getElementById("path").textContent'),launch.directory);
   assert.match(await job.evaluate('document.querySelector("header").textContent'),/ChatGPT \(Web\).*Gemini \(Web\)/);
   mock['https://chatgpt.com/']='<nav><a href="/c/select">Select</a></nav>';
-  mock['https://chatgpt.com/c/select']='<main><div data-message-author-role="user"><div class="markdown">cli-test-first</div></div></main>';
+  mock['https://chatgpt.com/c/select']='<main><div data-turn-key="x"><div data-message-id="own"><time datetime="2026-01-01T01:00:00+08:00"></time><div data-user-message-bubble>cli-test-first</div></div><div data-markdown-text-style="assistant-message">undated answer <time datetime="2024-10-10">quoted date</time></div></div></main>';
   mock['https://gemini.google.com/app']='<nav><a href="/app/select">Select</a></nav>';
-  mock['https://gemini.google.com/app/select']='<user-query><div class="query-text">cli-test-second</div></user-query>';
+  mock['https://gemini.google.com/app/select']='<user-query><span class="query-timestamp" title="2026年1月1日 13:20">13:20</span><div class="query-text">cli-test-second</div></user-query><model-response data-timestamp="1767225600"><message-content>epoch time</message-content></model-response>';
   const {id:jobId}=await send('Extensions.loadUnpacked',{path:launch.directory});
   await waitFor(job,'location.pathname==="/auto.html" && document.getElementById("stop")?.hidden===true',450);
   assert.match(await job.evaluate('document.getElementById("receipt").textContent'),/2 new/);
   assert.equal(await job.evaluate('document.getElementById("sources").hidden'),true);
   assert.equal(webCli('history','cli-test').items.length,2);
+  assert.equal(webCli('history','cli-test-first','--until','2026-01-01').items[0].time,'2025-12-31T17:00:00.000Z');
+  assert.equal(webCli('history','cli-test-second','--since','2026-01-01').items[0].time,'2026-01-01');
+  assert.equal(webCli('history','epoch time').items[0].time,'2026-01-01T00:00:00.000Z');
+  assert.equal(webCli('history','undated answer').items[0].time,null);
+  assert.equal(webCli('history','--status').web.chatgpt.undated,1);
+  assert.match(await job.evaluate('document.getElementById("dates").textContent'),/ChatGPT · Dated 1 \/ 2.*Gemini · Dated 2 \/ 2/);
+  assert.equal(await job.evaluate('document.querySelectorAll("#dates a").length'),1);
   assert.equal(await fetch(launch.url).then(()=>false,()=>true),true);
   await job.call('Page.reload');
   await pause(500);
@@ -200,6 +207,7 @@ try{
           if(area.scrollTop>130)return;
           area.onscroll=null;
           area.innerHTML=render(1,['repeat'],'first')+${gap?"render(0,['unrelated'],'new')":"render(2,['repeat'],'second')+render(3,['part one','part two'],'third')"};
+          area.querySelector('[data-turn-key="2"] [data-user-message-bubble]')?.setAttribute("data-created-at","2025-12-30");
           area.scrollTop=0;
           if(!${gap})area.onscroll=()=>{
             if(area.scrollTop<170)return;
@@ -221,6 +229,7 @@ try{
     assert.deepEqual(result.messages.map(row=>row.text),gap?tail:
       ['repeat','first','repeat','second','part one','part two','third','last','fourth']);
     assert.ok(result.messages.every(row=>!('key' in row)));
+    if(!gap)assert.equal(result.messages[2].postedOn,'2025-12-30');
   }
   await send('Target.closeTarget',{targetId:reader.targetId});
   console.log('ChatGPT virtual turns, late prompts, repeated text and gap detection passed');

@@ -272,3 +272,28 @@ test('a per-run receiver accepts only its selected site and first launch, then e
   }finally{await post('/done');}
   expect(await fetch(url).then(()=>true,()=>false)).toBeFalse();
 },15000);
+
+test('explicit day-only previews survive import and date filtering without inventing a clock time',async()=>{
+  const data=sample();
+  const row=(postedOn:unknown,postedAt?:unknown)=>({...data,messages:[{...data.messages[0],postedOn,postedAt}]});
+  for(const bad of [row('2025-02-29'),row('2026-01'),row('today'),row(20260101),
+      row('2025-01-01','2025-01-01T00:00:00.000Z')]){
+    save(bad);
+    await expect(importHistory(file,false,home)).rejects.toThrow('Invalid Capsule chat preview');
+  }
+  save(row('2024-02-29'));
+  const result=await importHistory(file,false,home);
+  expect(result.web?.gemini).toMatchObject({messages:1,undated:0});
+  const items=searchHistory([],{role:'user',since:'2024-02-29',until:'2024-03-01'},home).items;
+  expect(items.map(item=>item.time)).toEqual(['2024-02-29']);
+  expect(searchHistory([],{until:'2024-02-29'},home).items).toHaveLength(0);
+  expect(searchHistory([],{since:'2024-03-01'},home).items).toHaveLength(0);
+});
+
+test('past year compares calendar labels as days including the leap year boundary',async()=>{
+  const now=new Date(2024,1,29,13,15).getTime(),filter=scopes.scopeFilter('year',now);
+  const result=await filter.select({...sample(),messages:['2023-02-27','2023-02-28','2024-02-29','2024-03-01','2023-02-29']
+    .map(postedOn=>({role:'user',text:'sample',postedOn}))});
+  expect(result.messages.map((m:{postedOn:string})=>m.postedOn)).toEqual(['2023-02-28','2024-02-29']);
+  expect(filter.counts).toEqual({unchanged:0,outside:2,undated:1});
+});

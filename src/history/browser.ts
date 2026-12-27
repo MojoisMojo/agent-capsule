@@ -28,10 +28,12 @@ function browserChat(data:Record<string,unknown>):Session{
     if(!item||!['user','assistant'].includes(item.role)||typeof item.text!=='string'||!item.text.trim())throw invalid();
     size+=Buffer.byteLength(item.text);
     if(size>8*1024**2)throw invalid();
-    const time=item.postedAt;
+    const time=item.postedAt,day=item.postedOn;
+    if(day!==undefined && (time!==undefined || typeof day!=='string' || !/^20\d\d-\d\d-\d\d$/.test(day) ||
+        !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0,10)!==day))throw invalid();
     if(time!==undefined && (typeof time!=='string' || time.length!==24 ||
         !Number.isFinite(Date.parse(time)) || new Date(time).toISOString()!==time))throw invalid();
-    out.add(digest(conversation,String(i)),item.role,item.text,time??null);
+    out.add(digest(conversation,String(i)),item.role,item.text,time??day??null);
   }
   if(!out.messages.size)throw invalid();
   const profile=digest('browser',client);
