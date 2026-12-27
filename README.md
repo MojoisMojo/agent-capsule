@@ -93,12 +93,12 @@ Ask “Use cap to find out why we dropped the first design last month.” In Pi 
 | Goal | What to do |
 | --- | --- |
 | Check local collection time and web coverage | `cap history --status` shows observed web dates and undated message counts |
-| Collect local, SSH and web history | Run `cap recall` and toggle sources with Tab. Press Enter with none selected for this computer only. Use `cap recall --host workstation` for a named host. `cap recall --list-hosts` lists aliases without connecting |
+| Collect local, SSH and web history | Run `cap recall` and toggle sources with Tab. Press Enter with none selected for all available clients and browser sites. Use `cap recall --host workstation` for a named host. `cap recall --list-hosts` lists aliases without connecting |
 | Read your messages in context | Search with `cap history "cache" --role user`, then open the result with `cap history --session SESSION_ID` |
 | Transfer without SSH | Run `cap recall export` on the source machine. Transfer the file securely and run `cap recall import chats.hcapsule` with its actual name |
 | Import a web export | Drop the original ZIP at the prompt or run `cap recall import "export.zip"` with its actual name. In Pi or DSH, select the file with `/cap recall import @export.zip` |
 
-After choosing a web source, press O to open [ChatGPT Data Controls](https://chatgpt.com/#settings/DataControls) or [Google Takeout](https://takeout.google.com/). Sign in and confirm the export on the site. For Gemini, select My Activity → Gemini Apps. Capsule suggests ZIPs by name in Downloads and reads only the file you choose. Press R to refresh or Enter to skip and import later. If Chrome runs on Windows and your terminal is remote, run Capsule on Windows or transfer the file privately to the computer where you want to search.
+After choosing a ZIP source, press O to open [ChatGPT Data Controls](https://chatgpt.com/#settings/DataControls) or [Google Takeout](https://takeout.google.com/). Sign in and confirm the export on the site. For Gemini, select My Activity → Gemini Apps. Capsule suggests ZIPs by name in Downloads and reads only the file you choose. Press R to refresh or Enter to skip and import later. If Chrome runs on Windows and your terminal is remote, run Capsule on Windows or transfer the file privately to the computer where you want to search.
 
 ChatGPT imports follow the displayed branch. Gemini activity HTML can preserve recognizable single turns. JSON supplies prompts only. Observed dates do not guarantee continuous coverage.
 
@@ -106,15 +106,15 @@ Local collection covers unarchived chats in Codex, Claude Code, DSH, Pi and Anti
 
 Once you select an SSH host, `recall`, `push` and `pull` prepare a private runtime if needed. If Capsule is missing or older, they install the local version and run setup. They leave newer remote versions in place. [SSH setup and recovery](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)
 
-### Collect automatically in Chrome
+### Choose harnesses and import browser chats
 
-1. Run `cap setup --browser` to locate the extension folder. Enable Developer mode in Chrome Extensions and choose Load unpacked. To connect local Cap once, run `cap setup --browser EXTENSION_ID` with the ID shown in the extension.
-2. Open Capsule on a chat site and click Confirm collection. The current site is preselected. You can select both sites and remember access and destination. If prompted, sign in to resume. For another computer choose File for another computer. Each unencrypted `.capchat` holds up to 100 chats. Check the files, then click All files saved to record progress.
-3. Keep the progress tab and collection window open. Capsule visits sidebar chats and loads earlier turns, up to 2,000 chats per site. Sites may record visits. Stop at any time. Three consecutive failures stop that site with a reason. Check page reopens the current chat in a work window and compares marker and message counts without saving content.
+1. Run `cap recall` on a desktop. Toggle sources with Tab and press Enter to start. The default `all` covers Codex, Claude Code, Pi, DSH, Antigravity, ChatGPT and Gemini. SSH hosts and ZIP files require separate selection. Run `cap recall --harness codex,chatgpt` to pick clients directly, or `cap recall --harness all` for all seven. A browser-only selection skips native scans. Previously indexed clients stay searchable.
+2. For browser sites Cap starts a temporary local receiver in the background and opens your browser. On first use, enable Developer mode in Chrome, Edge or Brave extensions and load the unpacked folder shown on the page. The page resumes automatically. Grant site access and sign in if needed. Later runs start immediately with existing permissions. If your default browser is incompatible, open the temporary link in a supported browser on the same computer.
+3. Keep the collection tab and work window open without minimizing. The terminal can exit while browser collection continues. The receiver listens on loopback and exits after completion, stop or timeout. Check imports with `cap history --status`. Sites may record visits. Capsule visits up to 2,000 sidebar chats per site and stops that site after three consecutive failures. Visible text may lack attachments, earlier messages or dates.
 
-The first run defaults to All chats. After a complete run, Since last collection checks sidebar chats again and saves new or changed chats with their earlier turns. The extension keeps a local timestamp and content hashes per site and destination. An interrupted or incomplete site keeps its previous checkpoint. Choose All chats when switching accounts or local libraries. Past year saves only messages explicitly dated within the last 12 months and counts excluded undated messages.
+The first run collects visible chats. A complete run enables saving just new and changed chats next time. The toolbar also offers Past year, Since last collection, All chats and unencrypted `.capchat` downloads. Undated messages are searchable and excluded from yearly filters. Check page compares counts without storing any chat.
 
-Only explicit message timestamps count toward yearly filters. Account exports can supply additional dates. Disconnect the local receiver with `cap setup --browser disconnect` and manage site permissions in Chrome. Single-chat previews, manual selection and one-time pairing with `cap recall --web` remain available.
+Headless, remote and scripted machine scans default to native clients. Run browser collection on the computer where you are signed in. Standalone Chrome toolbar imports still support `cap setup --browser EXTENSION_ID`, `cap setup --browser disconnect` and one-time pairing with `cap recall --web`.
 
 ### A year-end letter from your chats
 

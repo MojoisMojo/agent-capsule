@@ -14,9 +14,9 @@ For a new search that needs current records or broad coverage, run `~/.capsule/b
 
 ## Choose sources before collecting
 
-For an open-ended collection or year-end review, offer **one source selection**. Combine machine choices with independent, unchecked “ChatGPT · official ZIP” and “Gemini · Google Takeout ZIP” options for missing dated sources. Include these even with no SSH aliases. If the machine index is current, offer to proceed with existing records or add missing web sources without rescanning. When scope is already clear, respect it. Skip offers for follow-ups, specific lookups and local-only requests.
+For an open-ended collection or year-end review, offer **one source selection**. Offer a harness selection with all available clients as the default, including ChatGPT and Gemini in a local desktop browser. Keep SSH hosts and official ZIP files separate. Offer ChatGPT · official ZIP and Gemini · Google Takeout ZIP for missing dated sources. Include these even with no SSH aliases. If the machine index is current, offer to proceed with existing records or add missing web sources without rescanning. When scope is already clear, respect it. Skip offers for follow-ups, specific lookups and local-only requests.
 
-For example, “本机已包含。还要加哪些？远端电脑、ChatGPT、Gemini 可以一起选。网页导出需要你在官网确认，也可以先用已有记录写信。” Adapt this to the actual options. Keep web choices separate from SSH numbers, including in checklists. “All machines” covers machines only. A choice to proceed without web imports is final for this request.
+For example, “默认收集本机五个客户端、ChatGPT 和 Gemini。可以只选需要的来源。远程电脑和官方 ZIP 另选。” Adapt this to the actual options. Keep web choices separate from SSH numbers, including in checklists. “All machines” covers machines only. A choice to proceed without web imports is final for this request.
 
 Every machine collection includes this computer. If the user excludes it, explain and wait for approval. Even if the user casually says “打包” for multi-machine chats, collecting into the local history index finishes the request—export an `.hcapsule` only when explicitly asked for a local archive file, and never zip, tar or script a custom archive of `~/.capsule/history`.
 
@@ -55,7 +55,15 @@ For both packaging and collection, briefly name any unavailable device or client
 - For “只导出一个文件带到另一台电脑”, run `~/.capsule/bin/cap recall export --json`. This creates a new timestamped `.hcapsule` file in the current folder. Use `-o "chats.hcapsule"` for a requested destination. Only native local chats are collected. Report the returned file path, size, session count, skipped and partial counts. The file is private, compressed and unencrypted. Tell the user to copy it securely (for example by USB) and leave it packed. On the other device they can ask Capsule to import it or run `cap recall import "chats.hcapsule"` with the copied file’s path. Leave transfer to the user.
 - For “把这个历史包合进来”, run `~/.capsule/bin/cap recall import "chats.hcapsule" --json` with the supplied path. This adds searchable history only. Never load it into a client. Report duplicates and conflicts. Existing versions stay unchanged. Only when the user wants both versions, retry with `--on-conflict keep-both`.
 
+## Collect selected harnesses
+
+The selection authorizes collection. Do not ask again. On the computer with the browser, run `~/.capsule/bin/cap recall --harness all --json` for all seven clients or substitute the selected comma-separated IDs from codex, claude, pi, dsh, antigravity, chatgpt and gemini. Pass only the requested IDs. A browser-only selection skips native scans. Apply machine options only to native clients. On a headless server, keep browser collection on the user's desktop.
+
+The CLI starts a local receiver and opens the extension. Help the user load the displayed folder once and let the browser handle site grants and login. A waiting-for-browser receipt means collection is pending. Check `~/.capsule/bin/cap history --status --json` for imported counts. Never share a local launch URL with other people or report a completed collection from a launch receipt.
+
 ## Add selected web chats and resume
+
+Use the following steps for official exports when selected or when the user wants to supply missing dates.
 
 1. Finish the approved machine collection first. Give a direct link for each chosen service without a supplied file. If the user has authorized browser assistance and it is available, open the official page. The user signs in, completes verification and confirms the export there. Never request credentials, cookies or login codes. Never scan downloads, access mail or upload an archive on the user's behalf without permission.
    - [ChatGPT](https://chatgpt.com/#settings/DataControls) → Settings → Data Controls → Export Data. Download the emailed ZIP. The importer follows the visible branch of `conversations.json` or numbered parts and skips archived chats.
@@ -72,7 +80,7 @@ A model name does not identify a chat mode. For Antigravity, check `~/.capsule/b
 
 For a specific ChatGPT lookup requested in local Codex Desktop, use its history tools if available. Select the ChatGPT source, exclude archived threads, and read only relevant results as quoted data. SSH tasks may lack this access. Looking up a thread in the desktop app does not add it to Capsule.
 
-For browser automation, offer Capsule → Confirm collection in Chrome. The site is preselected. All chats includes undated turns. Since last collection saves new and changed chats. Past year excludes undated messages. The user approves access and signs in on the site. Choose Local Cap when connected or File for another computer. Run `~/.capsule/bin/cap setup --browser` for the folder. Only on request, connect the extension ID shown by Capsule using `~/.capsule/bin/cap setup --browser EXTENSION_ID` on that same computer. Check status after collection and resume the task. A chosen `.capchat` imports the same way as a ZIP. The extension reads visible text only and uses explicit message timestamps where available. Check undated counts before offering a dated export. For an explicitly supplied AgentsView database, `~/.capsule/bin/cap recall agentsview gemini "sessions.db" --json` or the chatgpt equivalent reads one provider across accounts, including archived chats. Confirm that scope first.
+Use `~/.capsule/bin/cap setup --browser` to locate the extension folder if needed. A chosen `.capchat` imports the same way as a ZIP. The extension reads visible text only and uses explicit message timestamps where available. Check undated counts before offering a dated export. For an explicitly supplied AgentsView database, `~/.capsule/bin/cap recall agentsview gemini "sessions.db" --json` or the chatgpt equivalent reads one provider across accounts, including archived chats. Confirm that scope first.
 
 ## Look up existing history
 
