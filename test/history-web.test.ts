@@ -251,6 +251,11 @@ test('matching dated turns enrich the original browser threads across an offline
   await importHistory(bundle,false,reversed);
   for(const dir of [home,target,reversed]){
     expect(searchHistory([],{...period,role:'assistant'},dir).items).toHaveLength(2);
+    expect(searchHistory([],{year:'2025',role:'assistant'},dir).items)
+      .toEqual(searchHistory([],{...period,role:'assistant'},dir).items);
+    const counts={sessions:1,messages:2,user:1,assistant:1};
+    expect(historyStatus(dir,undefined,2025).annual).toEqual({year:2025,clients:{chatgpt:counts,gemini:counts}});
+    expect(historyStatus(dir,undefined,2024).annual?.clients).toEqual({});
     expect(searchHistory(['not present'],period,dir).items).toHaveLength(0);
     for(const harness of ['chatgpt','gemini'] as const){
       expect(historyStatus(dir).web[harness]).toMatchObject({sessions:1,dated:2,undated:1});

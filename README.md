@@ -120,6 +120,8 @@ Headless, remote and scripted machine scans default to native clients. Run brows
 
 ### A year-end letter from your chats
 
+Use `cap history --status --year 2026` on both devices to compare per-client counts without opening messages. Use `cap history --year 2026 --harness gemini --role user` to find your Gemini prompts for that year. Replace 2026 with the year you want.
+
 Send the [installation prompt](#installation) and follow any reload instructions. Once Capsule is ready, send the message below as written. If Capsule is already installed, start here. The agent offers machine choices and missing dated web sources together, then continues the letter after import or skip. Undated messages are excluded from the year.
 
 <details>

@@ -12,11 +12,19 @@ import {historyStatus,historyStatusText} from './status.ts';
 
 type Options=Record<string,unknown>;
 
+function calendarYear(opts:Options){
+  if(opts.year===undefined)return;
+  if(typeof opts.year!=='string'||!/^\d{4}$/.test(opts.year)||+opts.year<1000||+opts.year>9998)
+    throw new Error('Use a four-digit calendar year for --year.');
+  if(opts.since!==undefined||opts.until!==undefined)throw new Error('Use --year alone or a --since/--until range.');
+  return Number(opts.year);
+}
+
 export function historyOutput(args:string[],opts:Options,command='cap'){
   if(opts.status){
-    if(args.length || Object.keys(opts).some(key=>key!=='status'&&key!=='json'))
-      throw new Error('Use '+command+' history --status without search terms or filters.');
-    const info=historyStatus();
+    if(args.length || Object.keys(opts).some(key=>!['status','json','year'].includes(key)))
+      throw new Error('Use '+command+' history --status [--year YYYY] without search terms or other filters.');
+    const info=historyStatus(undefined,undefined,calendarYear(opts));
     return opts.json?JSON.stringify(info):historyStatusText(info,command);
   }
   const result=searchHistory(args,opts);
@@ -84,7 +92,8 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
   if(args.length>1 || args[0]!==undefined && (!args[0].trim() || args[0].length>1024))
     throw new Error('Use one quoted search phrase of up to 1024 characters.');
   const query=normalize(args[0]??'');
-  const since=day(opts.since,'since'),until=day(opts.until,'until');
+  const year=calendarYear(opts);
+  const since=year?Date.UTC(year,0):day(opts.since,'since'),until=year?Date.UTC(year+1,0):day(opts.until,'until');
   if(since!==undefined && until!==undefined && since>=until)throw new Error('--until must be after --since.');
   const limit=integer(opts.limit,20,1,100,'limit'),offset=integer(opts.offset,0,0,1e8,'offset');
   if(opts.harness!==undefined && !isHistoryClient(opts.harness))throw new Error('Unknown history client.');

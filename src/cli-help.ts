@@ -200,10 +200,11 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
   history: {
     summary:'Browse or search conversations collected by cap recall. Works offline.',
-    usage:['cap history [text] [options]','cap history --session <id> [options]','cap history --status [--json]'],
+    usage:['cap history [text] [options]','cap history --session <id> [options]','cap history --status [--year YYYY] [--json]'],
     options:[
       ['--status','Check for a local collection today without reading chat text or contacting SSH hosts'],
       ['--session <id>','Read a conversation in original line order'],
+      ['--year <YYYY>','Filter by UTC calendar year or count messages by client with --status'],
       ['--since <YYYY-MM-DD>','Include messages from this UTC date'],
       ['--until <YYYY-MM-DD>','Stop before this UTC date'],
       ['--role <role>','List messages by user or assistant'],
@@ -215,7 +216,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--offset <n>','Skip this many matching results'],
       jsonOption,
     ],
-    examples:['cap history','cap history "build error" --role user','cap history --since 2026-01-01 --json'],
+    examples:['cap history','cap history "build error" --role user','cap history --since 2026-01-01 --json','cap history --status --year 2026'],
     notes:['Use a quoted literal phrase. Matching ignores case. Without a phrase or role, each row represents one session.',
       'Previous scans are marked when a source was offline or omitted. JSON includes relative paths and one-based line numbers.'],
   },

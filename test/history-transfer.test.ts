@@ -79,6 +79,16 @@ test('web-only CLI archives can select one service, including when the machine h
   const both=run('--index','-o',join(root,'both.hcapsule'));
   expect(both.status,both.stderr).toBe(0);
   expect(JSON.parse(both.stdout).sessions).toBe(2);
+  const history=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),'history',...args,'--json'],{cwd:root,env:{HOME:root,CAPSULE_HOME:source,PATH:root},encoding:'utf8'});
+  const summary=history('--status','--year','2025');
+  expect(summary.status,summary.stderr).toBe(0);
+  const counts={sessions:1,messages:1,user:0,assistant:1};
+  expect(JSON.parse(summary.stdout).annual).toEqual({year:2025,clients:{chatgpt:counts,gemini:counts}});
+  expect(summary.stdout).not.toContain('current-');
+  expect(JSON.parse(history('--harness','gemini','--year','2024').stdout).items.map((r:{text:string})=>r.text)).toEqual(['prior-gemini']);
+  expect(history('--year','20xx').status).not.toBe(0);
+  expect(history('--year','2025','--until','2026-01-01').status).not.toBe(0);
   expect(run('--harness','other').status).not.toBe(0);
 });
 
