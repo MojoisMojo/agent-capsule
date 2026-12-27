@@ -106,7 +106,7 @@ export function beginIndex(root:string,run:string){
       }
     };
     const same=db.prepare('SELECT 1 FROM sessions WHERE harness=? AND sha=? LIMIT 1');
-    return {run,add,web:()=>webCoverage(db),has:(entry:Entry)=>!!same.get(entry.harness,entry.sha256),
+    return {run,add,db,web:()=>webCoverage(db),has:(entry:Entry)=>!!same.get(entry.harness,entry.sha256),
       existing:(entry:Entry)=>exists.get(digest(entry.path))?.sha,
       close:()=>db.close(),finish(completeSources?:string[],local?:{finished:string;status:string},selected?:readonly string[]){
       // Keep the last successful snapshot of offline or unselected hosts.

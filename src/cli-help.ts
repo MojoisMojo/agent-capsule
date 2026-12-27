@@ -172,7 +172,7 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
   recall: {
     summary: 'Choose harnesses and start collection with Enter. Desktop selection defaults to all native clients and both browser sites. SSH hosts and ZIP files are opt-in.',
-    usage: ['cap '+recallUsage+' [--json]', 'cap recall --harness <all|client,...> [--json]','cap '+numberedUsage+' [--json]','cap recall export [--index] [-o chats.hcapsule] [--json]',
+    usage: ['cap '+recallUsage+' [--json]', 'cap recall --harness <all|client,...> [--json]','cap '+numberedUsage+' [--json]','cap recall export [--index] [--harness all|client,...] [-o chats.hcapsule] [--json]',
       'cap recall import <file> [--harness chatgpt|gemini] [--on-conflict keep-both] [--json]'],
     options: [
       ['--local', 'Read only this machine, without contacting SSH hosts'],
@@ -183,7 +183,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--host <alias>', 'Include this SSH host alongside this machine. Repeat for multiple hosts.'],
       ['--all-hosts', 'Include every concrete SSH alias in the configuration'],
       ['--index','Also make this export searchable locally. Default file location: the Capsule exports directory'],
-      ['-o, --output <file>', 'Export local chats to a new, unencrypted .hcapsule file'],
+      ['-o, --output <file>', 'Export local native chats and indexed web chats to an unencrypted .hcapsule. Wait for browser collection to finish'],
       ['--on-conflict keep-both','Save a separate copy of changed sessions. Default keeps existing records'],
       ['--harness <client,...>', 'Collect all or a list of codex, claude, pi, dsh, antigravity, chatgpt, gemini. On ZIP import choose one web client'],
       ['--web', 'Receive one preview from Chrome on this computer. A private code on stderr expires in five minutes'],

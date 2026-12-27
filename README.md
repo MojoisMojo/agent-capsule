@@ -102,7 +102,7 @@ After choosing a ZIP source, press O to open [ChatGPT Data Controls](https://cha
 
 ChatGPT imports follow the displayed branch. Gemini activity HTML can preserve recognizable single turns. JSON supplies prompts only. Observed dates do not guarantee continuous coverage.
 
-Local collection covers unarchived chats in Codex, Claude Code, DSH, Pi and Antigravity. Visible messages are stored in plain text, usually under `~/.capsule/history/`. A compressed `.hcapsule` contains local history only and is unencrypted. Check collection times for offline sources.
+Local collection covers unarchived chats in Codex, Claude Code, DSH, Pi and Antigravity. Visible messages are stored in plain text, usually under `~/.capsule/history/`. A compressed `.hcapsule` is unencrypted. It includes local native chats and ChatGPT and Gemini already stored in History. Wait for browser imports to finish. Use `cap recall export --harness chatgpt,gemini -o web.hcapsule` for just the two sites. On the other device, use this version or newer to run `cap recall import web.hcapsule`, then check dates with `cap history --status`. Check collection times for offline sources.
 
 Once you select an SSH host, `recall`, `push` and `pull` prepare a private runtime if needed. If Capsule is missing or older, they install the local version and run setup. They leave newer remote versions in place. [SSH setup and recovery](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)
 

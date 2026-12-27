@@ -27,7 +27,7 @@ export const windowsHelp=[
   '  cap recall --harness codex,chatgpt  Collect only the chosen clients',
   '  cap recall --list-hosts            List SSH aliases without connecting',
   '  cap recall [--local | --host NAME ... | --all-hosts]',
-  '  cap recall export [--index] [-o chats.hcapsule]',
+  '  cap recall export [--index] [--harness all|client,...] [-o chats.hcapsule]',
   '  cap recall import FILE [--harness chatgpt|gemini] [--on-conflict keep-both]',
   '  cap setup --browser [extension-id|disconnect]  Show or connect the Chrome extension',
   '  cap recall --web                    Receive selected chats from Chrome on this computer',

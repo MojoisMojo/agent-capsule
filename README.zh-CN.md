@@ -102,7 +102,7 @@ cap move --to dsh
 
 ChatGPT 只收录当前分支。Gemini 活动 HTML 可保留能识别的单轮问答，JSON 只保留提问。观察到的首尾日期不能证明全年记录完整。
 
-本机汇总覆盖 Codex、Claude Code、DSH、Pi 和 Antigravity 的未归档会话。可见正文通常以明文存放在 `~/.capsule/history/`。`.hcapsule` 仅打包本机记录，压缩但未加密。离线来源可能显示旧记录，请核对采集时间。
+本机汇总覆盖 Codex、Claude Code、DSH、Pi 和 Antigravity 的未归档会话。可见正文通常以明文存放在 `~/.capsule/history/`。`.hcapsule` 默认包含本机原生会话和已入库的 ChatGPT、Gemini 记录，压缩但未加密。等网页收集完成后再导出。只带两个网站时运行 `cap recall export --harness chatgpt,gemini -o web.hcapsule`。在另一台电脑用本版或更新的 Cap 运行 `cap recall import web.hcapsule`，再用 `cap history --status` 核对日期覆盖。离线来源可能显示旧记录，请核对采集时间。
 
 选定 SSH 远端后，`recall`、`push` 和 `pull` 会按需准备私有运行时。远端 Capsule 缺失或较旧时会自动安装与本机相同的版本并执行 setup，保留已有的更新版本。[SSH 安装与恢复](docs/REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)
 

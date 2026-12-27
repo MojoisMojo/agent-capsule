@@ -8,7 +8,10 @@ import {byteSize} from '../cli-progress.ts';
 import {displayText} from '../cli-ui.ts';
 import {readObservation} from '../observation-file.ts';
 import {canBrowse,collectHistory,exportDirectory,prepareSession,sourceCoverage,withHistory} from './collect.ts';
-import {historyStatus} from './status.ts';
+import {harnessScope} from './harness-scope.ts';
+import {webSnapshot} from './web-archive.ts';
+import {epoch} from './index.ts';
+import type {DatabaseSync} from '../sqlite.ts';
 import {webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
 import {historyFrames} from './frames.ts';
 import {digest} from './messages.ts';
@@ -37,14 +40,36 @@ function deviceId(home:string){
   return bytes.toString('hex');
 }
 
-export async function exportHistory(path:string,workspace:string,home=capsuleHome(),env=process.env,index=false){
+export async function exportHistory(path:string,workspace:string,home=capsuleHome(),env=process.env,index=false,scope='all'){
   const file=resolve(workspace,path);
   if(!file.toLowerCase().endsWith(suffix))throw new Error('Use a file ending in '+suffix);
   space(dirname(file));
   const device=deviceId(home);
+  const selected=harnessScope(scope);
+  const web:WebCoverage={};
   let sessions=0,partial=0,skipped=0,messages=0;
-  function* local(accept?:(row:SourceResult)=>void){
-    for(const result of readHistory(env,workspace)){
+  function* local(accept?:(row:SourceResult)=>void,db?:DatabaseSync){
+    // Keep imported web rows under their original identity in the index.
+    // Only freshly scanned native sessions go through the local writer.
+    for(const result of webSnapshot(home,selected.web,db)){
+      const client=result.harness as WebClient;
+      const counts=web[client]??={sessions:0,messages:0,dated:0,undated:0,partial:0,promptOnly:0,singleTurn:0,first:null,last:null};
+      sessions++;counts.sessions++;
+      if(result.gaps.length){partial++;counts.partial++;}
+      if(result.gaps.includes('prompt-only'))counts.promptOnly++;
+      if(result.gaps.includes('single-turn'))counts.singleTurn++;
+      for(const row of result.messages){
+        messages++;counts.messages++;
+        const time=epoch(row.time);
+        if(time===null){counts.undated++;continue;}
+        counts.dated++;
+        const day=new Date(time).toISOString();
+        if(!counts.first||day<counts.first)counts.first=day;
+        if(!counts.last||day>counts.last)counts.last=day;
+      }
+      yield result;
+    }
+    for(const result of readHistory(env,workspace,undefined,selected.native)){
       if('reason' in result)skipped++;
       else {
         sessions++;messages+=result.messages.length;
@@ -54,9 +79,9 @@ export async function exportHistory(path:string,workspace:string,home=capsuleHom
       yield result;
     }
   }
-  function* bounded(accept?:(row:SourceResult)=>void){
+  function* bounded(accept?:(row:SourceResult)=>void,db?:DatabaseSync){
     let size=0;
-    for(const bytes of historyFrames(local(accept),device)){
+    for(const bytes of historyFrames(local(accept,db),device)){
       size+=bytes.length;
       if(size>maxBytes)throw new Error('History exceeds the archive limit.');
       yield bytes;
@@ -64,16 +89,15 @@ export async function exportHistory(path:string,workspace:string,home=capsuleHom
     if(!sessions)throw new Error('No readable local conversations to export.');
   }
   let created=false;
-  async function write(accept?:(row:SourceResult)=>void){
+  async function write(accept?:(row:SourceResult)=>void,db?:DatabaseSync){
     const fd=openSync(file,'wx',0o600);
     created=true;
-    await pipeline(bounded(accept),createGzip({level:6}),createWriteStream(file,{fd}));
+    await pipeline(bounded(accept,db),createGzip({level:6}),createWriteStream(file,{fd}));
   }
   try{
-    if(!index)await write();
-    const history=index?await collectHistory([],home,{name:'local',write},workspace):undefined;
-    let web:WebCoverage={};
-    try{web=history?.web??historyStatus(home).web;}catch{/* Export-only also works without a readable index. */}
+    const refresh=index && selected.native.length>0;
+    if(!refresh)await write();
+    const history=refresh?await collectHistory([],home,{name:'local',write},workspace,scope==='all'?undefined:selected.native):undefined;
     return {action:'export' as const,file,sessions,partial,skipped,messages,bytes:lstatSync(file).size,encrypted:false,history,web};
   }catch(error){
     if(created)unlinkSync(file);
@@ -181,7 +205,7 @@ export async function transferHistory(args:string[],values:Record<string,unknown
       if(index && output===undefined){
         output=join(exportDirectory(capsuleHome()),name);
       }
-      return exportHistory(String(output??name),cwd,undefined,undefined,index);
+      return exportHistory(String(output??name),cwd,undefined,undefined,index,String(values.harness??'all'));
     }
     const keepBoth=values['on-conflict']==='keep-both';
     if(!values.index && values.output===undefined && (values['on-conflict']===undefined || keepBoth)){
@@ -199,7 +223,7 @@ export async function transferHistory(args:string[],values:Record<string,unknown
       }
     }
   }
-  throw new Error('Usage: cap recall export [--index] [-o chats.hcapsule] or cap recall import <file> [--on-conflict keep-both] or cap recall agentsview <chatgpt|gemini> <sessions.db>');
+  throw new Error('Usage: cap recall export [--index] [--harness all|client,...] [-o chats.hcapsule] or cap recall import <file> [--on-conflict keep-both] or cap recall agentsview <chatgpt|gemini> <sessions.db>');
 }
 
 export function transferText(receipt:Awaited<ReturnType<typeof transferHistory>>,command='cap'){
@@ -213,7 +237,7 @@ export function transferText(receipt:Awaited<ReturnType<typeof transferHistory>>
       ...(local && canBrowse(local)?['Ask about earlier chats now or browse with '+command+' history. No import needed here.']:[]),
       'To transfer, copy the file securely to the other device without unpacking it.',
       'On that device, run '+command+' recall import "<path to .hcapsule>".',
-      Object.keys(receipt.web).length?'Previously imported web chats stay here and are excluded from this file.':'',
+      ...(Object.keys(receipt.web).length?['Included in this archive:',...webLines(receipt.web)]:[]),
       webImportHint(command,receipt.web),
     ].filter(Boolean).join('\n');
   }

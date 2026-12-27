@@ -144,7 +144,7 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
       if(items.length===limit){more=true;break;}
       const text=excerpt(message.text,match,opts.session?8192:240);
       // Browser date labels can identify a day without an instant.
-      const time=row.source==='import:browser' && typeof message.time==='string' && message.time.length===10?
+      const time=(row.harness==='chatgpt'||row.harness==='gemini') && typeof message.time==='string' && /^\d{4}-\d\d-\d\d$/.test(message.time)?
         message.time:iso(row.at);
       const parentId=row.harness==='antigravity'?parent?.get(row.id,row.source)?.id:undefined;
       items.push({id:row.id.slice(0,16),source:row.source,harness:row.harness,project:row.project,path:row.path,

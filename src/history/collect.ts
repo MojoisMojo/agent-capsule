@@ -26,7 +26,7 @@ export interface Source {
 }
 // A combined export streams each local record to the archive and the index
 // under the same history lock. It never re-reads a changing native log.
-type LocalWriter={name:'local';write:(accept:(row:SourceResult)=>void)=>Promise<void>};
+type LocalWriter={name:'local';write:(accept:(row:SourceResult)=>void,db:DatabaseSync)=>Promise<void>};
 type Status='complete'|'partial'|'failed';
 interface SourceReport {
   first?:string;
@@ -209,7 +209,7 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
             else report.complete++;
           }
         };
-        if('write' in source)await source.write(accept);
+        if('write' in source)await source.write(accept,current.db);
         else for await(const result of source.read())accept(result);
       }catch(error){
         // The standalone CLI bundler can emit separate class identities

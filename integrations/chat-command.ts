@@ -52,7 +52,7 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     '  /cap '+recallUsage+' · Choose SSH hosts before collection',
     '  /cap '+numberedUsage+' · Use the list from /cap recall --list-hosts',
     '  /cap recall --host laptop --host devbox · Collect this computer and two hosts',
-    '  /cap recall export [--index] [-o chats.hcapsule] · Package local chats and optionally index them for follow-up questions',
+    '  /cap recall export [--index] [--harness all|client,...] [-o chats.hcapsule] · Package local native and indexed web chats',
     '  /cap recall agentsview <chatgpt|gemini> <sessions.db> · Import one web client from a local AgentsView archive',
     '  /cap recall import <file> [--on-conflict keep-both] · Add offline chats or an official ChatGPT or Gemini ZIP',
     '  /cap history --status · Check when local chats were last collected',
@@ -181,7 +181,8 @@ function parse(text:string){
   if(values.to && values.target && values.to!==values.target)throw new Error('Conflicting --to and --target');
   if(values.dir && values.dir.length>1 && action!=='sessions')throw new Error('Only sessions accepts multiple workspaces');
   if(values.all && values.dir)throw new Error('Use either -a or --dir, not both');
-  if(values.harness!==undefined&&!(['history','recall'].includes(action)?isHistoryClient:isHarness)(values.harness))throw new Error('Unknown source harness');
+  if(values.harness!==undefined&&!(action==='recall'&&args[0]==='export')&&
+     !(['history','recall'].includes(action)?isHistoryClient:isHarness)(values.harness))throw new Error('Unknown source harness');
   if(values.out&&values.output&&values.out!==values.output)throw new Error('Conflicting output paths');
   if(values.base&&!values.out&&!values.output)throw new Error('Choose an output file with -o');
   return {action,verb,args,values,tokens};
@@ -206,7 +207,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     return hostRequest('history',[args,values]);
   }
   if(action==='recall'){
-    if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index'||key==='harness'&&args[0]==='import')){
+    if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index'||key==='harness'&&['import','export'].includes(args[0]))){
       if(values.output)values.output=path(values.output);
       if(args[0]==='import' && args[1])args[1]=inputFile(args[1]);
       if(args[0]==='agentsview' && args[2])args[2]=inputFile(args[2]);

@@ -10,6 +10,7 @@ import {SourceError,type Source} from './collect.ts';
 import {configuredHosts,resolveHostSelection,validHost,type RecallScope} from './hosts.ts';
 import {gaps,projectLabel,timestamp,type Message} from './messages.ts';
 import {problems,type Problem,type SourceResult} from './read.ts';
+import {isHistoryClient} from './options.ts';
 
 // The wire format follows the initiating CLI, even if the host is newer.
 // Keep readable history available if package installation or setup fails.
@@ -41,11 +42,13 @@ export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(d
       return;
     }
     const harness=frame.harness;
-    if(!isHarness(harness))return invalid();
+    // The device header is required by archive import. SSH readers remain
+    // strictly native, even when a remote sends an unexpected client.
+    if(!isHistoryClient(harness)||(!origin && !isHarness(harness)))return invalid();
     if(++count>1000000)invalid();
     if(frame.op==='issue'){
       const reason=frame.reason as Problem['reason'];
-      if(!problems.includes(reason))invalid();
+      if(!isHarness(harness)||!problems.includes(reason))return invalid();
       yield {harness,reason,...(frame.id===undefined?{}:{id:hashField(frame.id)})};
       continue;
     }
