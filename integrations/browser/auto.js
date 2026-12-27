@@ -35,11 +35,11 @@ async function inject(tabId, func, args = []) {
 
 // Chrome can suspend scrolling and intersection observers in inactive
 // tabs. Keep a single, visible working tab in its own unfocused window.
-// Never navigate a user's original tab or a tab handed off for sign-in.
+// An existing tab is used only after a separate, explicit choice.
 async function closeTab(run) {
   const id = run.tab;
   run.tab = undefined;
-  if (id === undefined || id === run.login) return;
+  if (id === undefined || id === run.login || id === run.userTab) return;
   await chrome.tabs.remove(id).catch(() => {});
 }
 chrome.tabs.onRemoved.addListener(id => {
@@ -57,6 +57,7 @@ async function visit(run, url, read, fromSidebar = false) {
   }
   if (run.stop) { await closeTab(run); return; }
   const id = run.tab;
+  if (id === run.userTab && !reuse) return;
   if (reuse && url.startsWith("https://gemini.google.com/")) {
     return visitGemini(id,url,async (followed,clock) => {
       if (run.stop || run.tab !== id) return;
@@ -66,6 +67,8 @@ async function visit(run, url, read, fromSidebar = false) {
   }
   const followed = reuse && await inject(id, followChatLink, [url]).catch(() => false);
   if (run.stop || run.tab !== id) return;
+  // Never replace the user's page with a direct navigation.
+  if (!followed && id === run.userTab) return {error:"page"};
   if (!followed) await chrome.tabs.update(id, {url});
   if (!run.stop && run.tab === id) return read(id);
 }
@@ -105,6 +108,29 @@ window.addEventListener("pagehide", () => {
   for (const url of fileURLs) URL.revokeObjectURL(url);
 });
 
+async function chooseChatGPTTab(run, worker) {
+  const tabs = (await chrome.tabs.query({url:"https://chatgpt.com/*"})).filter(tab =>
+    tab.id !== worker && !tab.discarded && /^https:\/\/chatgpt\.com\/(?:(?:g\/[\w-]+\/)?c\/[\w-]+\/?)?$/.test(tab.url));
+  const target = tabs.length === 1 && tabs[0];
+  const ready = target && await inject(target.id,listChats).catch(() => null);
+  if (run.stop || run.tab !== worker) return;
+  if (!ready?.hasSidebar) {
+    state(t("Leave one signed-in ChatGPT tab with the sidebar open, then try again.",
+      "请只保留一个已登录且展开侧栏的 ChatGPT 标签页，再点一次。"));
+    return;
+  }
+  run.userTab = run.reading = run.tab = target.id;
+  run.window = target.windowId;
+  run.verifying = false;
+  field("existingTab").hidden = true;
+  if (worker !== run.login) await chrome.tabs.remove(worker).catch(() => {});
+  if (run.stop) return;
+  await chrome.tabs.update(target.id,{active:true});
+  await chrome.windows.update(run.window,{focused:true});
+  state(run.loading);
+  return target.id;
+}
+
 async function discover(run, service) {
   // Start Gemini at the account's sidebar so that even the currently
   // selected thread can supply its own activity metadata on navigation.
@@ -116,13 +142,25 @@ async function discover(run, service) {
     run.loading = t("Finding chats…", "正在查找…") + " · " + service.name;
     const account = path => /^\/u\/\d+\//.exec(path)?.[0];
     const expected = account(new URL(service.home).pathname);
+    const canChoose = service.id === "chatgpt";
+    if (canChoose) field("useTab").onclick = () => { run.requestTab = true; };
     while (!run.stop && Date.now() - start < 180000) {
       await wait(500);
+      if (run.stop || run.tab !== id) return;
       const tab = await chrome.tabs.get(id);
       const url = tab.url && new URL(tab.url);
       if (url && url.origin === service.site) {
         if (expected && account(url.pathname) !== expected) return;
-        if (await verifying(run, id)) { readySince = Date.now(); continue; }
+        if (await verifying(run, id)) {
+          readySince = Date.now();
+          if (!canChoose || run.userTab !== undefined) continue;
+          field("existingTab").hidden = false;
+          if (!run.requestTab) continue;
+          run.requestTab = false;
+          id = await chooseChatGPTTab(run, id) ?? id;
+          continue;
+        }
+        field("existingTab").hidden = true;
         const open = !run.opened && Date.now() - readySince > 1600;
         if (open) run.opened = true;
         const visible = await inject(id, listChats, [null, null, open]).catch(() => null);
@@ -139,7 +177,9 @@ async function discover(run, service) {
     }
     if (run.verifying) return {reason:"verification"};
   }).finally(() => {
-    if (run.login) run.tab = undefined;
+    field("existingTab").hidden = true;
+    field("useTab").onclick = null;
+    if (run.login === run.tab) run.tab = undefined;
     run.login = undefined;
     run.opened = false;
     run.verifying = false;
@@ -265,12 +305,14 @@ function render(run) {
 
 // Count the visible sample before date filters or incremental deduplication.
 // The import receipt separately counts the records that were actually saved.
-function dateCoverage(run, service, total, dated, days) {
+function dateCoverage(run, service, total, dated, days, activity = 0) {
   if (!total && !run.receiver) return;
   const box = field("dates");
   const row = document.createElement("p");
   row.textContent = service.name + (total ? t(" · Dated ", " · 有日期 ") + dated + " / " + total +
-    (days ? t(" · Day only ", " · 仅精确到天 ") + days : "") : t(" · No chats read", " · 未读取到会话"));
+    (days ? t(" · Day only ", " · 仅精确到天 ") + days : "") +
+    (activity ? t(" · Using the activity time of the exchange ", " · 按整轮活动时间归年 ") + activity : "") :
+    t(" · No chats read", " · 未读取到会话"));
   box.append(row);
   if (total && dated === total) return;
   const note = document.createElement("small");
@@ -410,7 +452,7 @@ async function collect(run, service) {
   const filter = scopeFilter(run.range, run.at, run.baseline.get(key));
   run.found += items.length;
   render(run);
-  let consecutive = 0, total = 0, dated = 0, days = 0;
+  let consecutive = 0, total = 0, dated = 0, days = 0, activity = 0;
   for (const [i,item] of items.entries()) {
     if (run.stop || run.failed) break;
     label.textContent = (i + 1) + " / " + items.length;
@@ -442,6 +484,7 @@ async function collect(run, service) {
     for (const message of data.messages) {
       if (message.postedAt || message.postedOn) dated++;
       if (message.postedOn) days++;
+      if (message.timeBasis === "activity") activity++;
     }
     const selected = await filter.select(data);
     if (run.stop) break;
@@ -462,7 +505,7 @@ async function collect(run, service) {
     render(run);
     if (run.chats.length >= (run.direct ? 10 : 100)) await flush(run);
   }
-  if (total) dateCoverage(run,service,total,dated,days);
+  if (total) dateCoverage(run,service,total,dated,days,activity);
   if (result.reason === "settled" && run.read - start === items.length && run.partial === before &&
       (run.messages > savedBefore || run.range === "since")) {
     run.points.set(key, filter.point);
@@ -565,7 +608,13 @@ async function start(launch, receiver) {
     for (const service of selected) {
       if (run.stop || run.failed) break;
       const before = run.read;
-      await collect(run, service);
+      try { await collect(run, service); }
+      finally {
+        if (run.userTab !== undefined) {
+          if (run.tab === run.userTab) run.tab = undefined;
+          run.userTab = undefined;
+        }
+      }
       if (run.read === before && !run.stop) dateCoverage(run,service,0,0,0);
     }
     if (run.stop || run.failed) {

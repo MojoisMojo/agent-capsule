@@ -718,6 +718,44 @@ try{
   assert.match(await auto.evaluate('document.getElementById("failures").textContent'),/Incomplete chat/);
   assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")'),point);
   console.log('Incomplete snapshots excluded from automatic History and checkpoints');
+  // A separate work window might require verification even while a tab
+  // already shows a signed-in sidebar. Only use it on an explicit click.
+  const ownURL=base+'owned';
+  mock[ownURL]='<nav><a href="/c/next">Next</a></nav>'+message("explicitly-selected")+
+    `<script>document.querySelector('a').onclick=e=>{
+      e.preventDefault();history.pushState(null,"",e.currentTarget.href);
+      document.querySelector('main').outerHTML='${message("borrowed-next")}';
+    }</script>`;
+  await chat.call('Page.navigate',{url:ownURL});
+  await waitFor(chat,'location.pathname==="/c/owned" && !!document.querySelector("nav")');
+  await auto.evaluate(`(async()=>{
+    const tabs=await chrome.tabs.query({url:'https://chatgpt.com/*'});
+    for(const tab of tabs)if(tab.url!==${JSON.stringify(ownURL)})await chrome.tabs.remove(tab.id);
+  })()`);
+  verificationPages.add(home);
+  mock[home]='<div id="challenge-stage">Wait</div>';
+  await auto.evaluate('document.getElementById("confirm").click()');
+  await waitFor(auto,'!document.getElementById("existingTab").hidden',100);
+  assert.equal(await chat.evaluate('location.href'),ownURL);
+  await chat.evaluate('document.querySelector("nav").hidden=true');
+  await auto.evaluate('document.getElementById("useTab").click()');
+  await waitFor(auto,'document.getElementById("state").textContent.includes("sidebar open")');
+  assert.equal(await chat.evaluate('location.href'),ownURL);
+  await chat.evaluate('document.querySelector("nav").hidden=false');
+  await auto.evaluate('document.getElementById("useTab").click()');
+  await waitFor(auto,'!document.getElementById("sources").disabled',300);
+  assert.equal(await chat.evaluate('location.pathname'),'/c/next');
+  assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'2');
+  assert.equal(run('history','borrowed-next','--harness','chatgpt').items.length,1);
+  // A one-chat account has only a link to the current conversation.
+  await auto.evaluate('document.getElementById("confirm").click()');
+  await waitFor(auto,'!document.getElementById("existingTab").hidden',100);
+  await auto.evaluate('document.getElementById("useTab").click()');
+  await waitFor(auto,'!document.getElementById("sources").disabled',200);
+  assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'1');
+  assert.equal(await chat.evaluate('location.pathname'),'/c/next');
+  verificationPages.delete(home);
+  console.log('Explicit use of a signed-in sidebar preserves the original tab');
   // Closing the popup should stop the automatic read and restore the
   // original position, even if the site is still waiting on a response.
   const abortURL='https://chatgpt.com/c/interrupt';

@@ -13,6 +13,10 @@
   <fieldset id="sources" disabled></fieldset>
   <section id="run" hidden aria-live="polite">
     <h2 id="state"></h2>
+    <div id="existingTab" hidden>
+      <small data-zh="也可使用已登录的 ChatGPT 标签页。收集时会在该页切换会话，结束后保留标签页。请只保留一个已登录的 ChatGPT 标签页。">You can also use an open ChatGPT tab. Leave one signed-in ChatGPT tab open. Collection will switch chats in that tab and leave it open.</small>
+      <button id="useTab" data-zh="使用已打开的 ChatGPT 标签页">Use open ChatGPT tab</button>
+    </div>
     <progress id="bar"></progress>
     <div class="numbers">
       <div><b id="found">0</b><small data-zh="发现会话">Found</small></div>

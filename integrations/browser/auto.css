@@ -39,3 +39,5 @@ a { display:block; color:inherit; font-weight:600; margin-top:10px; }
 #dates a, #dates small { display:block; font-size:14px; margin:4px 0; }
 #exports { border-top:1px solid var(--line); margin-top:14px; padding-top:8px; }
 #exports button { font-size:14px; margin:6px 8px 0 0; }
+#existingTab { margin:8px 0 16px; }
+#existingTab button { display:block; margin-top:8px; }

@@ -527,8 +527,8 @@ export async function readChat(tabId, expected, expand = true, popupId = null, a
   }
 }
 
-// Only called on the temporary work tab. ChatGPT can serve an interstitial
-// on a full navigation even when its signed-in sidebar works normally.
+// Called in a work tab or a tab explicitly selected for collection. ChatGPT
+// can serve an interstitial on navigation even when its sidebar works.
 export function followChatLink(expected) {
   const route = /^\/(?:g\/[\w-]+\/)?c\/([\w-]{1,128})\/?$/;
   const target = new URL(expected);
@@ -573,10 +573,14 @@ export async function listChats(job, expected, openSidebar = false) {
   const account = url => /^\/u\/\d+\//.exec(url.pathname)?.[0] || "";
   const route = chat ? /^\/(?:g\/[\w-]+\/)?c\/([\w-]{1,128})\/?$/ : /^\/(?:u\/\d+\/)?app\/([\w-]{1,128})\/?$/;
   const items = new Map();
+  let hasSidebar = false;
   function add(url, title, current) {
     const id = route.exec(url.pathname)?.[1];
-    if (!id || url.origin !== site || items.has(id) || url.username || url.password) return;
+    if (!id || url.origin !== site || url.username || url.password) return;
     if (!chat && (account(url) !== account(location) || url.searchParams.has("authuser"))) return;
+    // The only sidebar entry can be the already-open conversation.
+    if (!current) hasSidebar = true;
+    if (items.has(id)) return;
     items.set(id, {url: site + url.pathname.replace(/\/$/, ""), title: title.trim().slice(0, 160), current});
   }
   const start = site + location.pathname.replace(/\/$/, "");
@@ -604,11 +608,11 @@ export async function listChats(job, expected, openSidebar = false) {
     }
     return areas;
   }
-  const report = reason => ({site, items: [...items.values()], reason});
+  const report = reason => ({site, items: [...items.values()], hasSidebar, reason});
   if (!job && !openSidebar) { scan(); return report("snapshot"); }
 
-  // Automatic scans run on a disposable copy of the page. Do not click
-  // arbitrary "more" links, composer controls, or links inside a message.
+  // Do not click arbitrary "more" links, composer controls, or links
+  // inside a message.
   const toggle = document.querySelector('button[data-testid="open-sidebar-button"],button[data-test-id="side-nav-menu-button"][aria-expanded="false"],button[aria-label="Open sidebar"],button[aria-label="打开边栏"]');
   if (toggle && visible(toggle) && !toggle.closest('main,form')) toggle.click();
   if (!job) { scan(); return report("snapshot"); }
@@ -616,7 +620,7 @@ export async function listChats(job, expected, openSidebar = false) {
   // while new links arrive, with both a stall and an overall bound.
   const until = Date.now() + 600000;
   let lastAdded = Date.now();
-  let quiet = 0, previous = "", hasSidebar = false;
+  let quiet = 0, previous = "";
   while (Date.now() < until) {
     if (site + location.pathname.replace(/\/$/, "") !== start) return;
     const before = items.size;
@@ -624,7 +628,6 @@ export async function listChats(job, expected, openSidebar = false) {
     if (items.size > before) lastAdded = Date.now();
     if (Date.now() - lastAdded > 30000) return report("stalled");
     if (items.size >= limit) return report("limit");
-    hasSidebar = [...items.values()].some(item => !item.current);
     const active = await chrome.runtime.sendMessage({type:"capsule-sidebar", job, count:items.size}).catch(() => false);
     if (!active) return;
     let moved = false;
