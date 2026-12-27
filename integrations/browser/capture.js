@@ -391,7 +391,9 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
         }
         if (Date.now() - lastChange >= 3600) {
           if (gap) return "gap";
-          if (!area.querySelector('[aria-busy="true"],[role="progressbar"],mat-progress-spinner')) return keyed ? await fillMissing() : "settled";
+          const busy = [...area.querySelectorAll('[aria-busy="true"],[role="progressbar"],mat-progress-spinner')]
+            .some(node => node.checkVisibility({opacityProperty:true,visibilityProperty:true}));
+          if (!busy) return keyed ? await fillMissing() : "settled";
         }
       }
       return gap ? "gap" : "limit";
@@ -640,7 +642,8 @@ export async function listChats(job, expected, openSidebar = false) {
       }
     }
     const state = items.size + ":" + [...areas].map(el => el.scrollHeight).join(",");
-    const busy = document.querySelector(':is(' + menu + ') :is([aria-busy="true"],[role="progressbar"],mat-progress-spinner)');
+    const busy = [...document.querySelectorAll(':is(' + menu + ') :is([aria-busy="true"],[role="progressbar"],mat-progress-spinner)')]
+      .some(node => node.checkVisibility({opacityProperty:true,visibilityProperty:true}));
     quiet = !moved && !busy && state === previous ? quiet + 1 : 0;
     if (quiet >= (hasSidebar ? 7 : 12)) return report(hasSidebar ? "settled" : "sidebar");
     previous = state;

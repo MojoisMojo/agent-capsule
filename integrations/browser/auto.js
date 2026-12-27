@@ -90,7 +90,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   const run = active;
   if (!run || (msg.job || msg.popupId) !== run.id || sender.tab?.id !== run.reading) return;
   if (msg.type === "capsule-sidebar") field("found").textContent = run.found + msg.count;
-  if (msg.type === "capsule-progress") field("state").textContent = run.loading + " · " + msg.count + t(" messages loaded", " 条已加载");
+  if (msg.type === "capsule-progress") state((run.expanding || run.loading) + " · " + msg.count + t(" messages loaded", " 条已加载"));
   respond(!run.stop && (run.tab === run.reading || run.login === run.reading));
 });
 
@@ -210,7 +210,10 @@ async function readOne(run, item) {
         if (!result) reason = tab.status === "complete" ? "access" : "loading";
         else if (result.error === "page") {
           reason = "page";
-          if (tab.status === "complete" && Date.now() - started >= 2800) return result;
+          // A sidebar click can leave a fully loaded shell at the old
+          // address while the site resolves the route. Keep checking the
+          // exact destination, never accept a different chat.
+          if (tab.status === "complete" && Date.now() - started >= 5600) return result;
         } else reason = result.error === "changing" ? "changing" : result.layout ? "layout" : "empty";
         continue;
       }
@@ -220,6 +223,7 @@ async function readOne(run, item) {
       }
       const snapshot = JSON.stringify(result);
       if (snapshot === previous) {
+        if (run.expanding) state(run.expanding);
         const expanded = await readChat(id, item.url, true, run.id,activityClock).catch(() => null);
         if (run.tab !== id || run.stop) return;
         if (expanded?.messages || expanded?.error === "size") return expanded;
@@ -445,7 +449,14 @@ async function collect(run, service) {
     warn(service.name + t(" · Check sign-in and expand the sidebar.", " · 请检查登录状态和侧栏。"));
     return;
   }
-  if (result.reason !== "settled") warn(service.name + t(" · Sidebar may be incomplete.", " · 未确认侧栏已加载完整。"));
+  if (result.reason !== "settled") {
+    const why = result.reason === "stalled" ?
+      t("No new sidebar links for 30 seconds", "侧栏 30 秒没有加载出新会话") :
+      result.reason === "limit" ? t("Sidebar scan limit reached", "已达到侧栏扫描上限") :
+        t("Sidebar not found", "未找到侧栏");
+    warn(service.name + " · " + why + t(". Reading the chats found so far. Older chats may be missing.",
+      "。将继续读取已发现的会话，较早的记录可能有遗漏。"));
+  }
   const items = result.items;
   const start = run.read, before = run.partial, savedBefore = run.messages;
   const key = checkpointKey(service.id, run.mode);
@@ -456,7 +467,8 @@ async function collect(run, service) {
   for (const [i,item] of items.entries()) {
     if (run.stop || run.failed) break;
     label.textContent = (i + 1) + " / " + items.length;
-    run.loading = service.name + " · " + t("Loading earlier messages ", "正在加载会话前文 ") + label.textContent;
+    run.loading = service.name + " · " + t("Opening chat ", "正在打开会话 ") + label.textContent;
+    run.expanding = service.name + " · " + t("Loading earlier messages ", "正在加载会话前文 ") + label.textContent;
     state(run.loading);
     const data = await readOne(run, item).catch(() => null);
     if (run.stop) break;

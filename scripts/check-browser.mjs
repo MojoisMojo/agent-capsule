@@ -720,6 +720,23 @@ try{
   verificationPages.delete(base+'verify');
   assert.equal(run('history','verification-finished','--harness','chatgpt').items.length,1);
   console.log('Sidebar routing, delayed transcript replacement and verification resume passed');
+  // Delayed navigation can leave a loaded shell at the previous address
+  // before it commits the new route. A hidden spinner is not pending work.
+  mock[home]=`<nav><a href="/c/delayed">Delayed</a><span role="progressbar" hidden></span></nav>
+    <script>document.querySelector('a').onclick=event=>{
+      event.preventDefault();
+      setTimeout(()=>{
+        history.pushState(null,'','/c/delayed');
+        document.body.innerHTML='${message("delayed-verified")}';
+      },3800);
+    }</script>`;
+  await auto.evaluate('document.getElementById("confirm").click()');
+  await waitFor(auto,'document.getElementById("state").textContent.includes("Opening chat")',100);
+  await waitFor(auto,'!document.getElementById("sources").disabled',420);
+  assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'1');
+  assert.equal(await auto.evaluate('document.getElementById("warnings").textContent'),'');
+  assert.equal(run('history','delayed-verified','--harness','chatgpt').items.length,1);
+  console.log('Hidden sidebar spinner and delayed navigation to a verified chat passed');
   // A disjoint snapshot is available in manual preview above. It must
   // never create a second version or advance the automatic checkpoint.
   const point=await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")');
