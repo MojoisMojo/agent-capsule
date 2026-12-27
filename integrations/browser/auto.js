@@ -9,7 +9,12 @@ const [sourceId, nonce] = location.hash.slice(1).split(".");
 const source = sourceId === "recall" ? 0 : Number(sourceId);
 history.replaceState(null, "", location.pathname);
 const existing = source ? await chrome.tabs.get(source).catch(() => null) : null;
+// An unpacked installation can load the updated collector while Chrome
+// still reports the previously registered manifest until extension reload.
+const collectorVersion = await fetch(chrome.runtime.getURL("manifest.json"),{cache:"no-store"})
+  .then(response=>response.json()).then(manifest=>manifest.version).catch(()=>chrome.runtime.getManifest().version);
 const current = controls(existing);
+document.querySelector("header small").textContent += " · v" + collectorVersion;
 if (current) {
   const path = new URL(existing.url).pathname;
   const saved = current.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
@@ -699,7 +704,7 @@ async function checkPage(launch) {
   field("bar").hidden = true;
   document.querySelector(".numbers").hidden = true;
   field("stop").textContent = t("Stop", "停止检查");
-  const lines = ["Capsule " + chrome.runtime.getManifest().version + " · " + (current?.name || "unknown")];
+  const lines = ["Capsule " + collectorVersion + " · " + (current?.name || "unknown")];
   function record(label, layout, data) {
     const rows = data?.messages || [];
     const user = rows.filter(row => row.role === "user").length;
