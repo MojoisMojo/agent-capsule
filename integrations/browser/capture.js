@@ -654,8 +654,16 @@ export async function listChats(job, expected, openSidebar = false, wanted) {
 
   // Do not click arbitrary "more" links, composer controls, or links
   // inside a message.
-  const toggle = document.querySelector('button[data-testid="open-sidebar-button"],button[data-test-id="side-nav-menu-button"][aria-expanded="false"],button[aria-label="Open sidebar"],button[aria-label="打开边栏"]');
-  if (toggle && visible(toggle) && !toggle.closest('main,form')) toggle.click();
+  // In Gemini's collapsed rail the list still exists, but it contains
+  // placeholders instead of anchors. This can happen between two chats.
+  const toggles = ['button[data-testid="open-sidebar-button"]','button[aria-label="Open sidebar"]','button[aria-label="打开边栏"]'];
+  // The actual Gemini menu lives inside main, as does the transcript.
+  const rail = 'chat-app-side-nav-menu-button > side-nav-sparkle-button > button[data-test-id="side-nav-sparkle-button"][aria-expanded="false"]';
+  if (!chat) toggles.push('button[data-test-id="side-nav-menu-button"][aria-expanded="false"]',rail);
+  const toggle = [...document.querySelectorAll(toggles.join(","))].find(node =>
+    visible(node) && !node.closest('form,[contenteditable="true"]') && node.ariaExpanded !== "true" &&
+    (!node.closest("main") || !chat && node.matches(rail)));
+  if (toggle) toggle.click();
   if (!job && !wanted) { scan(); return report("snapshot"); }
   // A large sidebar can still be growing after two minutes. Keep going
   // while new links arrive, with both a stall and an overall bound.

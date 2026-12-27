@@ -166,8 +166,10 @@ async function discover(run, service) {
           continue;
         }
         field("existingTab").hidden = true;
-        const open = !run.opened && Date.now() - readySince > 1600;
-        if (open) run.opened = true;
+        // Gemini can mount its collapsed menu after the shell has loaded.
+        const open = Date.now() - readySince > 1600 &&
+          (!run.opened || service.id === "gemini" && Date.now() - run.opened > 3000);
+        if (open) run.opened = Date.now();
         const visible = await inject(id, listChats, [null, null, open]).catch(() => null);
         if (visible?.site === service.site && visible.items.length) {
           state(t("Scanning sidebar · ", "正在翻阅侧栏 · ") + service.name);

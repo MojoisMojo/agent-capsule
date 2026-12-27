@@ -413,6 +413,46 @@ try{
   })()`);
   assert.deepEqual(wrongTargets,['page','page','page']);
   console.log('Gemini paged sidebar, updated rendering and activity dates passed');
+  // The narrow rail keeps the list placeholders but unmounts all chat
+  // anchors, even mid-collection. Only expand the actual sidebar toggle.
+  mock[gemHome]=`<main><button data-test-id="side-nav-sparkle-button" aria-expanded="false" onclick="window.wrong=true"></button></main>
+    <main><chat-app-side-nav-menu-button><side-nav-sparkle-button class="collapsed">
+      <button data-test-id="side-nav-sparkle-button" aria-expanded="false"></button>
+    </side-nav-sparkle-button></chat-app-side-nav-menu-button></main>
+    <side-navigation-content class="rail"><conversations-list></conversations-list></side-navigation-content>
+    <script>
+    const button=document.querySelector('side-nav-sparkle-button button');
+    const list=document.querySelector('conversations-list');
+    window.opens=0;
+    button.onclick=()=>{
+      if(button.ariaExpanded==='true')window.wrong=true;
+      button.ariaExpanded='true';
+      window.opens++;
+      list.innerHTML='<a href="${older}">Older</a>';
+      list.firstChild.onclick=e=>{
+        e.preventDefault();
+        history.pushState(null,'',e.currentTarget.href);
+      };
+    };
+    </script>`;
+  await chat.call('Page.navigate',{url:gemHome});
+  await waitFor(chat,'window.opens===0');
+  const rail=await reader.evaluate(`(async()=>{
+    const {listChats}=await import("./capture.js");
+    const [tab]=await chrome.tabs.query({url:"${gemHome}"});
+    const count=async open=>(await chrome.scripting.executeScript({target:{tabId:tab.id},
+      func:listChats,args:[null,null,open]}))[0].result.items.length;
+    return [await count(false),await count(true),await count(true)];
+  })()`);
+  assert.deepEqual(rail,[0,1,1]);
+  await chat.evaluate('list.replaceChildren();button.ariaExpanded="false"');
+  assert.equal(await reader.evaluate(`(async()=>{
+    const {visitGemini}=await import("./gemini.js");
+    const [tab]=await chrome.tabs.query({url:"${gemHome}"});
+    return visitGemini(tab.id,"${older}",followed=>followed,()=>true);
+  })()`),true);
+  assert.equal(await chat.evaluate('window.opens===2&&!window.wrong'),true);
+  console.log('Gemini collapsed sidebar at startup and between chats passed');
   for(const gap of [false,true]){
     const url='https://chatgpt.com/c/'+(gap?'disjoint':'virtual');
     mock[url]=`<style>main{height:120px;overflow:auto}section{height:120px}</style>
