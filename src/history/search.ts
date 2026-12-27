@@ -46,7 +46,7 @@ function day(input:unknown,flag:string){
 }
 
 type Row={id:string;sha:string;path:string;seen:string;gaps:string;agent:number;project:string|null;harness:string;source:string;
-  start:number;size:number;line:number;role:string;at:number|null;activity?:number;identity:string;proof:string;first:number|null;last:number|null;count:number};
+  start:number;size:number;line:number;role:string;at:number|null;activity?:number;day?:number;identity:string;proof:string;first:number|null;last:number|null;count:number};
 
 // Re-check the path and the bytes before returning any text, even for an
 // index that was changed, copied from elsewhere, or interrupted mid-update.
@@ -156,7 +156,7 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
       const text=excerpt(message.text,match,opts.session?8192:240);
       // Browser date labels can identify a day without an instant.
       const time=(row.harness==='chatgpt'||row.harness==='gemini') && typeof message.time==='string' && /^\d{4}-\d\d-\d\d$/.test(message.time)?
-        message.time:iso(row.at);
+        message.time:row.day===1?iso(row.at)?.slice(0,10):iso(row.at);
       const parentId=row.harness==='antigravity'?parent?.get(row.id,row.source)?.id:undefined;
       // Takeout labels one activity, not the individual send times of its
       // prompt and response. Preserve that distinction on the matched copy.

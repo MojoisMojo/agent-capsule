@@ -2,27 +2,73 @@ import type {DatabaseSync} from '../sqlite.ts';
 import {digest,type Message} from './messages.ts';
 import type {Session} from './read.ts';
 
+type Position={sid:string;line:number;at:number|null;day:number;activity:number};
+type Prefix=Position & {next:Map<string,Prefix[]>};
+
+// Browser message IDs are derived from the conversation and ordinal, and
+// survive a transfer even when the local session ID changes. Walk each
+// version from the start. An edit or conflicting clock forks the path:
+// later identical words in two branches do not imply a shared reply.
+function mergePreviews(db:DatabaseSync){
+  const groups=db.prepare(`
+    WITH shared AS (
+      SELECT token FROM web_preview_lines WHERE line=1 GROUP BY token HAVING count(*)>1
+    )
+    SELECT f.token AS thread,f.sid,count(*) AS total,count(m.at) AS dated
+    FROM shared JOIN web_preview_lines f ON f.token=shared.token AND f.line=1
+    JOIN messages m ON m.sid=f.sid JOIN sessions s ON s.id=f.sid
+    GROUP BY f.sid ORDER BY f.token,total DESC,dated DESC,s.sha`);
+  const lines=db.prepare(`SELECT l.line,l.token,l.day,l.activity,m.at FROM web_preview_lines l
+    JOIN messages m ON m.sid=l.sid AND m.line=l.line WHERE l.sid=? ORDER BY l.line`);
+  const hide=db.prepare('INSERT INTO web_dates(sid,line,hidden) VALUES(?,?,1)');
+  const supply=db.prepare('INSERT INTO web_dates(sid,line,at,hidden,activity) VALUES(?,?,?,0,?)');
+  const calendar=db.prepare('UPDATE web_preview_lines SET inheritedDay=1 WHERE sid=? AND line=?');
+  const root=new Map<string,Prefix[]>();
+  let thread;
+  for(const group of groups.iterate()){
+    if(thread!==group.thread){thread=group.thread;root.clear();}
+    let level=root;
+    for(const row of lines.iterate(group.sid) as unknown as Iterable<Omit<Position,'sid'> & {token:string}>){
+      const branches=level.get(row.token)??[];
+      const match=branches.find(p=>p.at===null || row.at===null || p.at===row.at && p.day===row.day);
+      if(match){
+        hide.run(group.sid,row.line);
+        if(match.at===null && row.at!==null){
+          supply.run(match.sid,match.line,row.at,row.activity);
+          if(row.day)calendar.run(match.sid,match.line);
+          match.at=row.at;
+          match.day=row.day;
+        }
+        level=match.next;
+      }else{
+        const position:Prefix={...row,sid:String(group.sid),next:new Map()};
+        branches.push(position);
+        level.set(row.token,branches);
+        level=position.next;
+      }
+    }
+  }
+}
+
 // A title, a prompt alone, or the position in a sidebar is insufficient.
 // Match a complete, unique question AND answer from the same service.
 // Keep originals untouched so later imports can invalidate ambiguous pairs.
 export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
-  const migrate=!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_previews'").get();
+  const migrate=needsPreviewIndex(db);
   db.exec('CREATE TABLE IF NOT EXISTS web_turns (sid TEXT,line INTEGER,pair TEXT,preview INTEGER,PRIMARY KEY(sid,line));'+
     'CREATE INDEX IF NOT EXISTS web_pair ON web_turns(pair);'+
-    'CREATE TABLE IF NOT EXISTS web_previews (sid TEXT PRIMARY KEY,body TEXT,dated INTEGER);'+
-    'CREATE INDEX IF NOT EXISTS preview_body ON web_previews(body,dated);'+
+    'CREATE TABLE IF NOT EXISTS web_preview_lines (sid TEXT,line INTEGER,token TEXT,day INTEGER,activity INTEGER,inheritedDay INTEGER,PRIMARY KEY(sid,line));'+
+    'CREATE INDEX IF NOT EXISTS preview_start ON web_preview_lines(token) WHERE line=1;'+
     'CREATE TABLE IF NOT EXISTS web_dates (sid TEXT,line INTEGER,at INTEGER,hidden INTEGER,activity INTEGER,PRIMARY KEY(sid,line));');
   if(!db.prepare('PRAGMA table_info(web_dates)').all().some(row=>row.name==='activity'))
     db.exec('ALTER TABLE web_dates ADD COLUMN activity INTEGER');
   const insert=db.prepare('INSERT OR IGNORE INTO web_turns VALUES(?,?,?,?)');
-  const snapshot=db.prepare('INSERT INTO web_previews VALUES(?,?,?)');
+  const snapshot=db.prepare('INSERT OR IGNORE INTO web_preview_lines(sid,line,token,day,activity) VALUES(?,?,?,?,?)');
   function add(sid:string,harness:string,flags:readonly string[],messages:Message[]){
     const preview=Number(flags.includes('visible-only'));
-    // Browser message IDs include the conversation and position. Never
-    // collapse repeated text from different chats or actual edits.
-    if(preview){
-      const body=digest(harness,...messages.map(m=>digest(m.id,m.role,m.text)));
-      snapshot.run(sid,body,messages.filter(m=>m.time!==null).length);
+    if(preview)for(const [i,m] of messages.entries()){
+      snapshot.run(sid,i+1,digest(harness,m.id,m.role,m.text),
+        Number(typeof m.time==='string' && m.time.length===10),Number(m.timeBasis==='activity'));
     }
     for(let i=1;i<messages.length;i++){
       const a=messages[i-1],b=messages[i];
@@ -35,21 +81,12 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
   }
   if(migrate)for(const session of existing())add(session.id,session.harness,session.gaps,session.messages);
   function reconcile(){
+    db.exec('DELETE FROM web_dates; UPDATE web_preview_lines SET inheritedDay=NULL WHERE inheritedDay=1');
+    mergePreviews(db);
     db.exec(`
-      DELETE FROM web_dates;
-      -- A later capture may fill missing dates. Hide the weaker copy only
-      -- when the better one agrees with every previously known timestamp.
-      INSERT INTO web_dates
-      SELECT m.sid,m.line,NULL,1,0 FROM messages m WHERE m.sid IN (
-        SELECT p.sid FROM web_previews p JOIN web_previews n ON p.body=n.body AND n.dated>p.dated
-        WHERE NOT EXISTS (
-          SELECT 1 FROM messages a LEFT JOIN messages b ON b.sid=n.sid AND b.line=a.line
-          WHERE a.sid=p.sid AND a.at IS NOT NULL AND a.at IS NOT b.at
-        )
-      );
       WITH visible AS (
         SELECT t.* FROM web_turns t WHERE NOT EXISTS (
-          SELECT 1 FROM web_dates h WHERE h.sid=t.sid AND h.line=t.line AND h.hidden=1
+          SELECT 1 FROM web_dates h WHERE h.sid=t.sid AND h.line IN (t.line,t.line+1) AND h.hidden=1
         )
       ), unique_pairs AS (
         SELECT pair FROM visible GROUP BY pair HAVING count(*)=2 AND sum(preview)=1
@@ -64,10 +101,12 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
         JOIN messages a ON a.sid=d.sid AND a.line=d.line+1
         JOIN messages x ON x.sid=p.sid AND x.line=p.line
         JOIN messages y ON y.sid=p.sid AND y.line=p.line+1
+        LEFT JOIN web_dates dx ON dx.sid=x.sid AND dx.line=x.line
+        LEFT JOIN web_dates dy ON dy.sid=y.sid AND dy.line=y.line
         WHERE q.at IS NOT NULL AND a.at IS NOT NULL AND q.at<=a.at
-          AND (x.at IS NULL OR x.at=q.at) AND (y.at IS NULL OR y.at=a.at)
+          AND coalesce(x.at,dx.at,q.at)=q.at AND coalesce(y.at,dy.at,a.at)=a.at
       )
-      INSERT INTO web_dates
+      INSERT OR IGNORE INTO web_dates(sid,line,at,hidden,activity)
       SELECT ps,pl,asked,0,activity FROM matches UNION ALL SELECT ps,pl+1,answered,0,activity FROM matches
       UNION ALL SELECT ds,dl,asked,1,activity FROM matches UNION ALL SELECT ds,dl+1,answered,1,activity FROM matches;
     `);
@@ -75,13 +114,25 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
   return {add,reconcile};
 }
 
+// A previous release can still be in use on this machine and append new
+// snapshots. Backfill their hashes before the next web collection.
+export function needsPreviewIndex(db:DatabaseSync){
+  return !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_preview_lines'").get() ||
+    !!db.prepare(`SELECT 1 FROM sessions s WHERE s.harness IN ('chatgpt','gemini')
+      AND instr(s.gaps,'"visible-only"')>0 AND NOT EXISTS (
+        SELECT 1 FROM web_preview_lines l WHERE l.sid=s.id AND l.line=1
+      ) LIMIT 1`).get();
+}
+
 // Source-specific and explicit-session reads still expose the originals.
 export function historyMessages(db:DatabaseSync,showCopies=false){
   const fields=db.prepare('PRAGMA table_info(web_dates)').all();
   if(!fields.length)return 'messages';
   const activity=fields.some(row=>row.name==='activity')?'d.activity':'NULL';
+  const previews=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_preview_lines'").get();
   return '(SELECT m.rowid AS rowid,m.sid,m.line,m.role,coalesce(d.at,m.at) AS at,m.start,m.size,m.proof,m.identity,m.side,'+
-    activity+' AS activity '+
+    activity+' AS activity,'+(previews?'p.inheritedDay':'NULL')+' AS day '+
     'FROM messages m LEFT JOIN web_dates d ON d.sid=m.sid AND d.line=m.line'+
+    (previews?' LEFT JOIN web_preview_lines p ON p.sid=d.sid AND p.line=d.line':'')+
     (showCopies?'':' WHERE coalesce(d.hidden,0)=0')+')';
 }

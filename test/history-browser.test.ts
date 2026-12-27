@@ -373,6 +373,81 @@ test('a dated retry of the same browser transcript counts once locally and after
   expect(historyStatus(home,new Date(),2026).annual?.clients.gemini?.messages).toBe(9);
 });
 
+test('browser conversations growing from 20 to 30 messages count once across machines and import order',async()=>{
+  const {exportHistory}=await import('../src/history/transfer.ts');
+  const {historyStatus}=await import('../src/history/status.ts');
+  for(const client of ['chatgpt','gemini'] as const){
+    const chat=sample(client);
+    const messages=Array.from({length:30},(_,i)=>({
+      role:i%2?'assistant':'user',text:'Same words again',
+      postedAt:new Date(Date.UTC(2026,0,1,0,i)).toISOString(),
+      ...(client==='gemini'?{timeBasis:'activity'}:{}),
+    }));
+    const short={...chat,messages:messages.slice(0,20)},long={...chat,messages};
+    const reverse=client==='gemini';
+    save(reverse?long:short);
+    await importHistory(file,true,home);
+    const first=searchHistory([],{harness:client},home).items[0].id;
+    save(reverse?short:long);
+    await importHistory(file,true,home);
+    expect(await importHistory(file,true,home)).toMatchObject({imported:0,duplicates:1});
+    expect(searchHistory([],{session:first,limit:100},home).items).toHaveLength(reverse?30:20);
+    const archive=join(root,client+'.hcapsule'),dest=join(root,'second');
+    expect(await exportHistory(archive,root,home,{HOME:root},false,client)).toMatchObject({sessions:2,messages:50});
+    await importHistory(archive,false,dest);
+    for(const location of [home,dest]){
+      const result=historyStatus(location,new Date(),2026);
+      expect(result.annual?.clients[client]).toEqual({sessions:1,messages:30,user:15,assistant:15});
+      expect(result.web[client]).toMatchObject({sessions:1,messages:30,dated:30});
+      expect(searchHistory([],{harness:client},location).items.map(s=>s.count)).toEqual([30]);
+      expect(searchHistory(['Same words'],{harness:client,limit:100},location).items).toHaveLength(30);
+    }
+  }
+});
+
+test('a web launch upgrades existing previews without needing a new chat or mutating old files',async()=>{
+  const {upgradeBrowserHistory}=await import('../src/history/transfer.ts');
+  const {DatabaseSync}=await import('../src/sqlite.ts');
+  const chat=sample();
+  await upgradeBrowserHistory(home);
+  expect(existsSync(home)).toBeFalse();
+  for(const length of [2,3]){
+    save({...chat,messages:chat.messages.slice(0,length)});
+    await importHistory(file,true,home);
+  }
+  const db=new DatabaseSync(join(home,'history','index.sqlite'));
+  try{
+    db.exec('DROP TABLE web_preview_lines; DELETE FROM web_dates; CREATE TABLE web_previews (sid TEXT PRIMARY KEY,body TEXT,dated INTEGER)');
+  }finally{db.close();}
+  const before=searchHistory([],{harness:'gemini'},home).items;
+  expect(before).toHaveLength(2);
+  await upgradeBrowserHistory(home);
+  await upgradeBrowserHistory(home);
+  expect(searchHistory([],{harness:'gemini'},home).items.map(row=>row.count)).toEqual([3]);
+  for(const row of before)expect(searchHistory([],{session:row.id},home).items).toHaveLength(row.count!);
+});
+
+test('an extended preview keeps earlier dates and preserves edits after the common prefix',async()=>{
+  const {historyStatus}=await import('../src/history/status.ts');
+  const chat=sample();
+  const head=[{role:'user',text:'calendar day',postedOn:'2025-12-31'},
+    {role:'assistant',text:'activity clock',postedAt:'2026-01-01T00:00:00.123Z',timeBasis:'activity'}];
+  save({...chat,messages:head});
+  await importHistory(file,true,home);
+  const undated=head.map(({role,text})=>({role,text}));
+  save({...chat,messages:[...undated,{role:'user',text:'new text',postedOn:'2026-01-02'}]});
+  await importHistory(file,true,home);
+  expect(historyStatus(home,new Date(),2025).annual?.clients.gemini?.messages).toBe(1);
+  expect(historyStatus(home,new Date(),2026).annual?.clients.gemini?.messages).toBe(2);
+  expect(searchHistory(['calendar day'],{},home).items.map(x=>x.time)).toEqual(['2025-12-31']);
+  expect(searchHistory(['activity clock'],{},home).items.map(x=>x.timeBasis)).toEqual(['activity']);
+  save({...chat,messages:[...head,{role:'user',text:'edited text',postedOn:'2026-01-03'}]});
+  await importHistory(file,true,home);
+  expect(searchHistory(['activity clock'],{},home).items).toHaveLength(1);
+  expect(searchHistory(['text'],{},home).items).toHaveLength(2);
+  expect(historyStatus(home,new Date(),2026).annual?.clients.gemini?.messages).toBe(3);
+});
+
 test('past year compares calendar labels as days including the leap year boundary',async()=>{
   const now=new Date(2024,1,29,13,15).getTime(),filter=scopes.scopeFilter('year',now);
   const result=await filter.select({...sample(),messages:['2023-02-27','2023-02-28','2024-02-29','2024-03-01','2023-02-29']

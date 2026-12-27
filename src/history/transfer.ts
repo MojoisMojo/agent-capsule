@@ -10,7 +10,8 @@ import {readObservation} from '../observation-file.ts';
 import {canBrowse,collectHistory,exportDirectory,prepareSession,recoverInterruptedHistory,sourceCoverage,withHistory} from './collect.ts';
 import {harnessScope} from './harness-scope.ts';
 import {webSnapshot} from './web-archive.ts';
-import {webDateIndex} from './web-dates.ts';
+import {needsPreviewIndex,webDateIndex} from './web-dates.ts';
+import {indexName} from './index.ts';
 import type {DatabaseSync} from '../sqlite.ts';
 import {webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
 import {historyFrames} from './frames.ts';
@@ -91,6 +92,17 @@ export async function exportHistory(path:string,workspace:string,home=capsuleHom
     if(created)unlinkSync(file);
     throw error;
   }
+}
+
+// An incremental collection may not send any batches at all. Upgrade
+// existing previews even in that case, leaving offline queries read-only.
+export async function upgradeBrowserHistory(home=capsuleHome()){
+  if(!lstatSync(join(home,'history',indexName),{throwIfNoEntry:false}))return;
+  await withHistory(home,async(_root,_folder,_started,index)=>{
+    if(!needsPreviewIndex(index.db))return;
+    webDateIndex(index.db,()=>webSnapshot(home,['chatgpt','gemini'],index.db)).reconcile();
+    index.finish();
+  });
 }
 
 export async function importSessions(home:string,keepBoth:boolean,read:(add:(source:string,result:SourceResult)=>void)=>Promise<void|number>){

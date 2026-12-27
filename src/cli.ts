@@ -31,7 +31,7 @@ import {renderMainHelp,commandHelp} from './cli-help.ts';
 import {collectHistory,historyText,recoverInterruptedHistory} from './history/collect.ts';
 import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
-import {transferHistory,transferText} from './history/transfer.ts';
+import {transferHistory,transferText,upgradeBrowserHistory} from './history/transfer.ts';
 import {receiveBrowser} from './history/receive-browser.ts';
 import {chineseUI,webClients,webSource} from './history/web-coverage.ts';
 import {harnessScope} from './history/harness-scope.ts';
@@ -209,6 +209,7 @@ try {
       await collectHistory(sshSources(selection,filter),undefined,undefined,process.cwd(),filter);
     // Release the index lock before opening a browser or waiting for files.
     if(web.length && interactive)process.stderr.write(chineseUI()?'正在启动网页收集…\n':'Starting browser collection…\n');
+    if(web.length)await upgradeBrowserHistory();
     const browser=web.length?await launchBrowser(web):undefined;
     if(receipt||browser){
       const result=browser?{...receipt,browser}:receipt;
