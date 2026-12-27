@@ -362,11 +362,18 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
         if (area.scrollTop >= bottom() - 1) return "settled";
         if (!await continuing()) return "changed";
         move(area.scrollTop + area.clientHeight * 0.75);
-        await new Promise(resolve => setTimeout(resolve, 160));
-        if (current() !== start || !area.isConnected) return "changed";
-        const page = snapshot();
-        if (!page.messages) return "size";
-        if (mergeTurns(page.messages, true) === undefined) return "gap";
+        // The timeline may render only spacers during a viewport swap.
+        // Hold this position until the keys overlap again. Even reaching
+        // the bottom during the swap must not turn a gap into success.
+        for (let attempt = 0; ; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, attempt ? 250 : 160));
+          if (current() !== start || !area.isConnected) return "changed";
+          const page = snapshot();
+          if (!page.messages) return "size";
+          if (mergeTurns(page.messages, true) !== undefined) break;
+          if (attempt >= 8 || Date.now() >= deadline) return "gap";
+          if (!await continuing()) return "changed";
+        }
         if (tooLarge()) return "size";
       }
       return "limit";

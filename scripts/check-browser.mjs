@@ -453,8 +453,9 @@ try{
   })()`),true);
   assert.equal(await chat.evaluate('window.opens===2&&!window.wrong'),true);
   console.log('Gemini collapsed sidebar at startup and between chats passed');
-  for(const gap of [false,true]){
-    const url='https://chatgpt.com/c/'+(gap?'disjoint':'virtual');
+  for(const mode of ['virtual','missing-tail','disjoint']){
+    const gap=mode==='disjoint', missingTail=mode==='missing-tail';
+    const url='https://chatgpt.com/c/'+mode;
     mock[url]=`<style>main{height:120px;overflow:auto}section{height:120px}</style>
       <main></main><script>
         const area=document.querySelector("main");
@@ -473,8 +474,17 @@ try{
           if(!${gap})area.onscroll=()=>{
             if(area.scrollTop<170)return;
             area.onscroll=null;
-            area.innerHTML=render(2,['repeat'],'second')+render(3,[],'third')+render(4,['last'],'fourth')+
-              render(5,['tail'],'late reply');
+            // During the return pass, a virtual list can mount spacers
+            // while the existing bubbles are being replaced.
+            area.innerHTML='<div style="height:480px"></div>';
+            setTimeout(()=>{
+              if(${missingTail}){
+                area.innerHTML=render(8,['unrelated'],'new')+render(9,['other'],'wrong');
+                return;
+              }
+              area.innerHTML=render(2,['repeat'],'second')+render(3,[],'third')+render(4,['last'],'fourth')+
+                render(5,['tail'],'late reply');
+            },460);
           };
         };
       </script>`;
@@ -486,10 +496,10 @@ try{
       const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:captureChat,args:[tab.url,true]});
       return frame.result;
     })()`);
-    assert.equal(result.coverage.reason,gap?'gap':'settled');
+    assert.equal(result.coverage.reason,gap||missingTail?'gap':'settled');
     const tail=['repeat','second','third','last'];
     assert.deepEqual(result.messages.map(row=>row.text),gap?tail:
-      ['repeat','first','repeat','second','part one','part two','third','last','fourth','tail','late reply']);
+      ['repeat','first','repeat','second','part one','part two','third','last',...missingTail?[]:['fourth','tail','late reply']]);
     assert.ok(result.messages.every(row=>!('key' in row)));
     if(!gap)assert.equal(result.messages[2].postedOn,'2025-12-30');
   }
@@ -841,7 +851,7 @@ try{
   await confirm();
   assert.equal(await auto.evaluate('document.getElementById("missed").textContent'),'1');
   assert.equal(await auto.evaluate('document.getElementById("messages").textContent'),'0');
-  assert.match(await auto.evaluate('document.getElementById("failures").textContent'),/Incomplete chat/);
+  assert.match(await auto.evaluate('document.getElementById("failures").textContent'),/Incomplete chat.*adjacent message groups/);
   assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")'),point);
   console.log('Incomplete snapshots excluded from automatic History and checkpoints');
   // A separate work window might require verification even while a tab
