@@ -21,12 +21,14 @@ function localReceipt(db:DatabaseSync,root:string,run:string){
   try{
     const data=readObservation(join(root,'manifest.json'),32*1024*1024);
     const manifest=data && JSON.parse(data.toString('utf8'));
-    if(manifest?.version===1 && manifest.started===run && manifest.sources?.[0]?.source==='local')
-      return {finished:manifest.finished,status:manifest.sources[0].status};
+    if(manifest?.version===1 && manifest.started===run && manifest.sources?.[0]?.source==='local'){
+      const status=manifest.sources[0].status;
+      return {finished:manifest.finished,status:manifest.selected && status==='complete'?'scoped':status};
+    }
   }catch{/* An import-only index or an interrupted scan may have no receipt. */}
 }
 
-type Status='missing'|'empty'|'unknown'|'failed'|'partial'|'stale'|'current';
+type Status='missing'|'empty'|'unknown'|'failed'|'partial'|'scoped'|'stale'|'current';
 
 export function historyStatus(home=capsuleHome(),now=new Date()){
   const today=localDay(now);
@@ -56,7 +58,7 @@ export function historyStatus(home=capsuleHome(),now=new Date()){
     const scan=localReceipt(db,root,state.run);
     if(typeof scan?.finished==='string' && Number.isFinite(Date.parse(scan.finished)))
       lastLocalScanAt=new Date(scan.finished).toISOString();
-    if(scan?.status==='failed'||scan?.status==='partial')return result(scan.status);
+    if(scan?.status==='failed'||scan?.status==='partial'||scan?.status==='scoped')return result(scan.status);
     if(!hasLocalHistory)return result('empty');
     if(!lastLocalScanAt||scan?.status!=='complete')return result('unknown');
     return result(localDay(new Date(lastLocalScanAt))===today?'current':'stale');
@@ -65,7 +67,8 @@ export function historyStatus(home=capsuleHome(),now=new Date()){
 
 export function historyStatusText(info:ReturnType<typeof historyStatus>,command='cap'){
   const labels={
-    missing:'No history index yet.',empty:'No searchable chats from this computer.',
+    missing:'No history index yet.',empty:info.hasHistory?'Imported or remote chats are available.':'No searchable chats yet.',
+    scoped:'Last scan covered only the selected local clients.',
     unknown:'Last local collection could not be verified.',failed:'Last local collection failed.',
     partial:'Last local collection had gaps.',stale:'Local chats have not been refreshed today.',
     current:'Local chats were collected today.',
@@ -73,6 +76,7 @@ export function historyStatusText(info:ReturnType<typeof historyStatus>,command=
   return [labels[info.status],...(info.lastLocalScanAt?['Last local scan · '+info.lastLocalScanAt]:[]),
     ...webLines(info.web),
     ...(info.hasHistory?['Search existing history with '+command+' history.']:[]),
-    ...(info.needsRecall?['Refresh this computer with '+command+' recall --local or see SSH choices with '+command+' recall --list-hosts.']:[]),
+    ...(info.needsRecall && info.status!=='scoped' && !(info.status==='empty' && info.hasHistory)?
+      ['Refresh this computer with '+command+' recall --local or see SSH choices with '+command+' recall --list-hosts.']:[]),
   ].join('\n');
 }

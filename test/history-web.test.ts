@@ -169,6 +169,8 @@ test('dated coverage changes only its own download hint and never refreshes the 
   expect(historyStatus(home)).toMatchObject({needsRecall:true,lastLocalScanAt:null,
     web:{chatgpt:{sessions:1,messages:1,first:null,last:null,undated:1,partial:1}}});
   expect(historyStatusText(historyStatus(home))).toContain('excluded from date filters');
+  expect(historyStatusText(historyStatus(home))).toContain('Imported or remote chats are available.');
+  expect(historyStatusText(historyStatus(home))).not.toContain('recall --local');
   expect(historyText(await collectHistory([],home,local))).toContain('Data Controls');
   const chat=file('conversations.json',[thread('a','PRIVATE')]);
   await expect(importHistory(chat,false,home,'gemini')).rejects.toThrow();
@@ -249,7 +251,9 @@ test('scoped CLI scans leave unselected clients searchable and retire only missi
   rmSync(chat);
   expect(JSON.parse(cli('--harness','codex').stdout).complete).toBe(1);
   expect(searchHistory(['pi-visible'],{},home).items).toHaveLength(1);
-  expect(historyStatus(home).needsRecall).toBeTrue();
+  expect(historyStatus(home)).toMatchObject({status:'scoped',needsRecall:true});
+  expect(historyStatusText(historyStatus(home))).toContain('only the selected local clients');
+  expect(historyStatusText(historyStatus(home))).not.toContain('gaps');
   expect(JSON.parse(cli('--harness','pi').stdout).complete).toBe(0);
   expect(searchHistory(['pi-visible'],{},home).items).toHaveLength(0);
   expect(searchHistory(['codex-visible'],{},home).items).toHaveLength(1);
