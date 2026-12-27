@@ -6,15 +6,24 @@ import type {Session} from './read.ts';
 // Match a complete, unique question AND answer from the same service.
 // Keep originals untouched so later imports can invalidate ambiguous pairs.
 export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
-  const migrate=!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_turns'").get();
+  const migrate=!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_previews'").get();
   db.exec('CREATE TABLE IF NOT EXISTS web_turns (sid TEXT,line INTEGER,pair TEXT,preview INTEGER,PRIMARY KEY(sid,line));'+
     'CREATE INDEX IF NOT EXISTS web_pair ON web_turns(pair);'+
+    'CREATE TABLE IF NOT EXISTS web_previews (sid TEXT PRIMARY KEY,body TEXT,dated INTEGER);'+
+    'CREATE INDEX IF NOT EXISTS preview_body ON web_previews(body,dated);'+
     'CREATE TABLE IF NOT EXISTS web_dates (sid TEXT,line INTEGER,at INTEGER,hidden INTEGER,activity INTEGER,PRIMARY KEY(sid,line));');
   if(!db.prepare('PRAGMA table_info(web_dates)').all().some(row=>row.name==='activity'))
     db.exec('ALTER TABLE web_dates ADD COLUMN activity INTEGER');
-  const insert=db.prepare('INSERT INTO web_turns VALUES(?,?,?,?)');
+  const insert=db.prepare('INSERT OR IGNORE INTO web_turns VALUES(?,?,?,?)');
+  const snapshot=db.prepare('INSERT INTO web_previews VALUES(?,?,?)');
   function add(sid:string,harness:string,flags:readonly string[],messages:Message[]){
     const preview=Number(flags.includes('visible-only'));
+    // Browser message IDs include the conversation and position. Never
+    // collapse repeated text from different chats or actual edits.
+    if(preview){
+      const body=digest(harness,...messages.map(m=>digest(m.id,m.role,m.text)));
+      snapshot.run(sid,body,messages.filter(m=>m.time!==null).length);
+    }
     for(let i=1;i<messages.length;i++){
       const a=messages[i-1],b=messages[i];
       if(a.role!=='user'||b.role!=='assistant'||a.sidechain||b.sidechain)continue;
@@ -28,14 +37,28 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
   function reconcile(){
     db.exec(`
       DELETE FROM web_dates;
-      WITH unique_pairs AS (
-        SELECT pair FROM web_turns GROUP BY pair HAVING count(*)=2 AND sum(preview)=1
+      -- A later capture may fill missing dates. Hide the weaker copy only
+      -- when the better one agrees with every previously known timestamp.
+      INSERT INTO web_dates
+      SELECT m.sid,m.line,NULL,1,0 FROM messages m WHERE m.sid IN (
+        SELECT p.sid FROM web_previews p JOIN web_previews n ON p.body=n.body AND n.dated>p.dated
+        WHERE NOT EXISTS (
+          SELECT 1 FROM messages a LEFT JOIN messages b ON b.sid=n.sid AND b.line=a.line
+          WHERE a.sid=p.sid AND a.at IS NOT NULL AND a.at IS NOT b.at
+        )
+      );
+      WITH visible AS (
+        SELECT t.* FROM web_turns t WHERE NOT EXISTS (
+          SELECT 1 FROM web_dates h WHERE h.sid=t.sid AND h.line=t.line AND h.hidden=1
+        )
+      ), unique_pairs AS (
+        SELECT pair FROM visible GROUP BY pair HAVING count(*)=2 AND sum(preview)=1
       ), matches AS (
         SELECT p.sid AS ps,p.line AS pl,d.sid AS ds,d.line AS dl,q.at AS asked,a.at AS answered,
           s.harness='gemini' AND instr(s.gaps,'"single-turn"')>0 AS activity
         FROM unique_pairs u
-        JOIN web_turns p ON p.pair=u.pair AND p.preview=1
-        JOIN web_turns d ON d.pair=u.pair AND d.preview=0
+        JOIN visible p ON p.pair=u.pair AND p.preview=1
+        JOIN visible d ON d.pair=u.pair AND d.preview=0
         JOIN sessions s ON s.id=d.sid
         JOIN messages q ON q.sid=d.sid AND q.line=d.line
         JOIN messages a ON a.sid=d.sid AND a.line=d.line+1

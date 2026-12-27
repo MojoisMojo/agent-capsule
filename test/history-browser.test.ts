@@ -321,6 +321,35 @@ test('Gemini activity time is scoped to the service and survives transfer',async
   }
 });
 
+test('a dated retry of the same browser transcript counts once locally and after transfer',async()=>{
+  const {exportHistory}=await import('../src/history/transfer.ts');
+  const {historyStatus}=await import('../src/history/status.ts');
+  const stamp={postedAt:'2026-06-12T08:00:00.000Z',timeBasis:'activity'};
+  const preview=sample();
+  save({...preview,messages:preview.messages.map((m,i)=>i?m:{...m,...stamp})});
+  await importHistory(file,true,home);
+  const prior=searchHistory([],{harness:'gemini'},home).items[0].id;
+  const dated={...preview,messages:preview.messages.map(m=>({...m,...stamp}))};
+  save(dated);
+  await importHistory(file,true,home);
+  const path=join(root,'retry.hcapsule'),dest=join(root,'second');
+  await exportHistory(path,root,home,{HOME:root},false,'gemini');
+  await importHistory(path,false,dest);
+  for(const location of [home,dest]){
+    const result=historyStatus(location,new Date(),2026);
+    expect(result.annual?.clients.gemini).toMatchObject({sessions:1,messages:3});
+    expect(result.web.gemini).toMatchObject({messages:3,dated:3,undated:0});
+    expect(searchHistory([],{harness:'gemini'},location).items.map(s=>s.count)).toEqual([3]);
+  }
+  expect(searchHistory([],{session:prior},home).items).toHaveLength(3);
+  save({...dated,conversation:'b'.repeat(64)});
+  await importHistory(file,true,home);
+  expect(historyStatus(home,new Date(),2026).annual?.clients.gemini?.messages).toBe(6);
+  save({...dated,messages:dated.messages.map((m,i)=>i?m:{...m,postedAt:'2026-07-01T00:00:00.000Z'})});
+  await importHistory(file,true,home);
+  expect(historyStatus(home,new Date(),2026).annual?.clients.gemini?.messages).toBe(9);
+});
+
 test('past year compares calendar labels as days including the leap year boundary',async()=>{
   const now=new Date(2024,1,29,13,15).getTime(),filter=scopes.scopeFilter('year',now);
   const result=await filter.select({...sample(),messages:['2023-02-27','2023-02-28','2024-02-29','2024-03-01','2023-02-29']
