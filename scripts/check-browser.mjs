@@ -61,7 +61,7 @@ chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',s=>{
     else for(const f of listeners)f(m);
   }
 });
-const deadline=setTimeout(()=>chrome.kill(),245000);
+const deadline=setTimeout(()=>chrome.kill(),285000);
 const finish=once(chrome,'exit').then(()=>{
   clearTimeout(deadline);
   rmSync(root,{recursive:true,force:true});
@@ -187,6 +187,7 @@ try{
   await waitFor(job,'location.pathname==="/auto.html" && document.getElementById("stop")?.hidden===true',450);
   assert.match(await job.evaluate('document.getElementById("receipt").textContent'),/2 new/);
   assert.equal(await job.evaluate('document.getElementById("sources").hidden'),true);
+  assert.equal(await job.evaluate('document.getElementById("sidebarLog").download'),'capsule-sidebar.json');
   assert.equal(webCli('history','cli-test').items.length,2);
   assert.equal(webCli('history','cli-test-first','--until','2026-01-01').items[0].time,'2025-12-31T17:00:00.000Z');
   assert.equal(webCli('history','cli-test-second','--since','2026-01-01').items[0].time,'2026-01-01');
@@ -231,6 +232,37 @@ try{
   await waitFor(job,'document.getElementById("sources")?.disabled===false');
   assert.equal(await job.evaluate('document.getElementById("run").hidden'),true);
   await send('Target.closeTarget',{targetId:job.targetId});
+  // Sidebar-only diagnostics use a different receiver capability. The
+  // second page lands after the first quiet interval, with no spinner.
+  const diagnostic=webCli('recall','diagnose-web').browser;
+  const marker='private-unique-example';
+  let navigated=false;
+  listeners.push(m=>{if(m.method==='Fetch.requestPaused'&&m.params.request.url.includes(marker))navigated=true;});
+  mock['https://chatgpt.com/']=`<style>nav{height:110px;overflow:auto}nav a{height:40px;display:block}</style>
+    <nav>${Array.from({length:10},(_,i)=>'<a href="/c/'+marker+i+'">'+marker+'</a>').join('')}</nav>
+    <script>const n=document.querySelector('nav');n.onscroll=()=>{
+      if(n.scrollTop<n.scrollHeight-n.clientHeight-1)return;
+      n.onscroll=null;
+      setTimeout(()=>n.insertAdjacentHTML("beforeend",'<a href="/c/${marker}-late">${marker}</a>'),3900);
+    };</script>`;
+  mock['https://gemini.google.com/app']=`<nav><a href="/app/${marker}">${marker}</a>
+    <a href="/u/2/app/other">Other</a><div hidden><a href="/app/no">Hidden</a></div></nav>`;
+  const diag=await createPage(diagnostic.url);
+  await waitFor(diag,'!!document.getElementById("sidebarLog")',320);
+  const fileLog=join(root,'capsule-sidebar.json');
+  for(let i=0;i<60&&!existsSync(fileLog);i++)await pause(100);
+  const rawLog=readFileSync(fileLog,'utf8');
+  assert.doesNotMatch(rawLog,/private-unique|https?:|chrome-extension:|[a-f0-9]{32}|[a-p]{32}/);
+  const log=JSON.parse(rawLog);
+  assert.equal(log.mode,'diagnose');
+  assert.deepEqual(log.sites.map(s=>[s.site,s.found,s.reason]),[['chatgpt',11,'settled'],['gemini',1,'settled']]);
+  assert.ok(log.sites[0].samples.some(point=>point.found===10&&point.recheck));
+  assert.ok(log.sites[1].samples.some(point=>point.hidden>0&&point.otherAccount>0));
+  assert.equal(navigated,false);
+  assert.equal(await diag.evaluate('document.querySelector("#pack")===null'),true);
+  assert.equal(await fetch(diagnostic.url).then(()=>false,()=>true),true);
+  await send('Target.closeTarget',{targetId:diag.targetId});
+  console.log('Sidebar-only diagnostic, late pagination, automatic download and privacy passed');
   await send('Extensions.uninstall',{id:jobId});
   // With no pre-granted host access the only action is browser consent.
   const fresh=webCli('recall','--harness','gemini').browser;

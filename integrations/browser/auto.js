@@ -1,4 +1,5 @@
 import {claimReceiver} from "./receiver.js";
+import {sidebarLog} from "./sidebar-log.js";
 import {visitGemini} from "./gemini.js";
 import {captureChat, readChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
 
@@ -99,7 +100,11 @@ async function verifying(run, id) {
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   const run = active;
   if (!run || (msg.job || msg.popupId) !== run.id || sender.tab?.id !== run.reading) return;
-  if (msg.type === "capsule-sidebar") field("found").textContent = run.found + msg.count;
+  if (msg.type === "capsule-sidebar") {
+    field("found").textContent = run.found + msg.count;
+    run.log?.sample(msg.sample,msg.count);
+    if (run.diagnose) state(run.loading + " · " + msg.count + t(" chats found"," 个会话"));
+  }
   if (msg.type === "capsule-progress") state((run.expanding || run.loading) + " · " + msg.count + t(" messages loaded", " 条已加载"));
   respond(!run.stop && (run.tab === run.reading || run.login === run.reading));
 });
@@ -152,9 +157,10 @@ async function discover(run, service) {
     run.loading = t("Finding chats…", "正在查找…") + " · " + service.name;
     const account = path => /^\/u\/\d+\//.exec(path)?.[0];
     const expected = account(new URL(service.home).pathname);
-    const canChoose = service.id === "chatgpt";
+    const canChoose = !run.diagnose && service.id === "chatgpt";
+    const mode = run.diagnose ? "diagnose" : "collect";
     if (canChoose) field("useTab").onclick = () => { run.requestTab = true; };
-    while (!run.stop && Date.now() - start < 180000) {
+    while (!run.stop && Date.now() - start < (run.diagnose ? 30000 : 180000)) {
       await wait(500);
       if (run.stop || run.tab !== id) return;
       const tab = await chrome.tabs.get(id);
@@ -175,10 +181,11 @@ async function discover(run, service) {
         const open = Date.now() - readySince > 1600 &&
           (!run.opened || service.id === "gemini" && Date.now() - run.opened > 3000);
         if (open) run.opened = Date.now();
-        const visible = await inject(id, listChats, [null, null, open]).catch(() => null);
-        if (visible?.site === service.site && visible.items.length) {
+        const visible = await inject(id, listChats, [null, null, open, null, mode]).catch(() => null);
+        if (visible?.site === service.site) run.log.sample(visible.sample,visible.count);
+        if (visible?.site === service.site && visible.count) {
           state(t("Scanning sidebar · ", "正在翻阅侧栏 · ") + service.name);
-          return inject(id, listChats, [run.id, service.site + url.pathname.replace(/\/$/, "")]);
+          return inject(id, listChats, [run.id, service.site + url.pathname.replace(/\/$/, ""),false,null,mode]);
         }
       }
       if (Date.now() - readySince > 8000 && !run.login) {
@@ -188,6 +195,7 @@ async function discover(run, service) {
       }
     }
     if (run.verifying) return {reason:"verification"};
+    if (run.diagnose) return {reason:"timeout"};
   }).finally(() => {
     field("existingTab").hidden = true;
     field("useTab").onclick = null;
@@ -445,12 +453,30 @@ function offerExports(run) {
   field("dates").append(box);
 }
 
+function offerLog(run) {
+  const link = document.createElement("a");
+  link.id = "sidebarLog";
+  link.download = "capsule-sidebar.json";
+  link.href = run.log.download();
+  fileURLs.push(link.href);
+  link.textContent = t("Download sidebar log · counts and scrolling only", "下载侧栏日志 · 仅含计数和加载状态");
+  field("files").append(link);
+  if (run.diagnose) link.click();
+}
+
 async function collect(run, service) {
   const label = field(service.id + "State");
   label.textContent = t("Finding chats…", "正在查找…");
   state(label.textContent + " · " + service.name);
   field("bar").removeAttribute("value");
+  const entry = run.log.begin(service.id);
   const result = await discover(run, service).catch(() => null);
+  run.log.finish(run.stop ? "stopped" : result?.reason,result?.count);
+  if (run.diagnose) {
+    const status = entry.reason === "settled" ? "" : t(" · check incomplete"," · 未确认完整");
+    field("report").textContent += service.name+" · "+entry.found+t(" chats found"," 个会话")+status+"\n";
+    return;
+  }
   if (run.stop) return;
   if (result?.reason === "verification") {
     label.textContent = t("Verification timed out", "网站验证超时");
@@ -582,7 +608,9 @@ async function start(launch, receiver) {
     const key = checkpointKey(s.id, mode);
     return [key, checkpoint(key)];
   }));
+  const diagnose = !!receiver?.diagnose;
   const run = active = {id:crypto.randomUUID(), receiver, direct, mode, range, at:Date.now(), baseline, points:new Map(),
+    diagnose, log:sidebarLog(collectorVersion,diagnose?"diagnose":range),
     failures:new Map(), missing:new Map(), borrowed:[], chats:[], bytes:0, part:0, unchanged:0, outside:0, undated:0,
     found:0, read:0, messages:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
   field("sources").disabled = true;
@@ -601,6 +629,12 @@ async function start(launch, receiver) {
   field("files").replaceChildren();
   for (const url of fileURLs.splice(0)) URL.revokeObjectURL(url);
   render(run);
+  if (diagnose) {
+    document.querySelector(".numbers").hidden = field("bar").hidden = true;
+    field("report").hidden = false;
+    field("filtered").textContent = "";
+    field("stop").textContent = t("Stop and save log","停止并保存日志");
+  }
   try {
     state(t("Checking permission…", "正在确认权限…"));
     if (range === "since" && [...baseline.values()].some(point => !point)) {
@@ -615,6 +649,16 @@ async function start(launch, receiver) {
     }
     run.borrowed = access.origins.filter(origin => launch ? launch.borrowed.includes(origin) : !granted.origins.includes(origin));
     if (run.stop) return;
+    if (diagnose) {
+      for (const service of selected) {
+        if (run.stop) break;
+        await collect(run,service);
+      }
+      state(run.stop ? t("Check stopped","检查已停止") : t("Sidebar check finished","侧栏检查结束"));
+      field("receipt").textContent = t("Look for capsule-sidebar.json in Downloads. If missing, use the link below.",
+        "请在下载目录查找 capsule-sidebar.json。若未自动下载，点下方链接保存。");
+      return;
+    }
     if (direct && !receiver) {
       const ready = await native({format:"capsule.browser.ping.v1"}).catch(() => null);
       if (!ready?.ready) {
@@ -678,6 +722,7 @@ async function start(launch, receiver) {
     state(t("Collection interrupted. Check browser permissions.", "收集中断，请检查浏览器授权。"));
   } finally {
     await closeTab(run);
+    offerLog(run);
     if (receiver) {
       if (!run.stop && !run.failed && (run.read || run.missing.size)) offerExports(run);
       else await receiver.close();
@@ -779,7 +824,13 @@ if (sourceId === "recall") {
     field("destination").value = "import";
     updateRange();
     const access = accessFor(false);
-    const scope = chosen().map(s => s.name).join(" + ") + " · " + (field("range").value === "since" ?
+    if (receiver.diagnose) {
+      document.querySelector("h1").textContent = t("Check chat sidebars","检查聊天侧栏");
+      document.querySelector("footer").textContent = t("The log stays on this device. No titles, chat text, URLs or account IDs.",
+        "日志只保存在本机，不含标题、聊天正文、网址或账号标识。");
+    }
+    const scope = chosen().map(s => s.name).join(" + ") + " · " + (receiver.diagnose ?
+      t("Sidebar only. No chats opened or saved", "仅检查侧栏，不打开会话，不写入历史") : field("range").value === "since" ?
       t("New and changed chats", "新增或有变化的会话") : t("All visible chats", "侧栏可见的全部会话"));
     const resume = async () => {
       field("authorize").hidden = true;

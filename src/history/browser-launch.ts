@@ -43,13 +43,13 @@ export function browserDirectory(home=capsuleHome()){
   return {directory,id};
 }
 
-export async function launchBrowser(sites:WebClient[],open=desktopAvailable()){
+export async function launchBrowser(sites:WebClient[],mode:'collect'|'diagnose'='collect'){
   const home=capsuleHome();
   const {directory,id}=browserDirectory(home);
   const worker=join(packageRoot,'lib','browser-receiver.js');
   // Only the readiness line uses a pipe. The receiver can finish after
   // the terminal exits and never creates its own console on Windows.
-  const child=spawn(process.execPath,[worker,id,...sites],{
+  const child=spawn(process.execPath,[worker,id,...(mode==='diagnose'?['--diagnose']:[]),...sites],{
     detached:true,windowsHide:true,stdio:['ignore','pipe','ignore'],cwd:home,
     env:{...process.env,CAPSULE_HOME:home,...(process.versions.electron?{ELECTRON_RUN_AS_NODE:'1'}:{})},
   });
@@ -71,7 +71,7 @@ export async function launchBrowser(sites:WebClient[],open=desktopAvailable()){
     });
   });
   let opened=false;
-  if(open){
+  if(desktopAvailable()){
     const opener=process.platform==='win32'?'explorer.exe':process.platform==='darwin'?'open':'xdg-open';
     const browser=spawn(opener,[url],{detached:true,windowsHide:true,stdio:'ignore'});
     opened=await new Promise<boolean>(done=>{
@@ -79,5 +79,5 @@ export async function launchBrowser(sites:WebClient[],open=desktopAvailable()){
       browser.once('spawn',()=>{browser.unref();done(true);});
     });
   }
-  return {status:'waiting-for-browser' as const,sites,directory,url,opened};
+  return {status:'waiting-for-browser' as const,sites,directory,url,opened,...(mode==='diagnose'?{diagnose:true}:{})};
 }

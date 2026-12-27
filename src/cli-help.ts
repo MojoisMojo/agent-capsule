@@ -172,7 +172,7 @@ const helpSpecs: Record<string, CommandHelp> = {
   },
   recall: {
     summary: 'Choose harnesses and start collection with Enter. Desktop selection defaults to all native clients and both browser sites. SSH hosts and ZIP files are opt-in.',
-    usage: ['cap '+recallUsage+' [--json]', 'cap recall --harness <all|client,...> [--json]','cap '+numberedUsage+' [--json]','cap recall export [--index] [--harness all|client,...] [-o chats.hcapsule] [--json]',
+    usage: ['cap '+recallUsage+' [--json]', 'cap recall --harness <all|client,...> [--json]','cap recall diagnose-web [--json]','cap '+numberedUsage+' [--json]','cap recall export [--index] [--harness all|client,...] [-o chats.hcapsule] [--json]',
       'cap recall import <file> [--harness chatgpt|gemini] [--on-conflict keep-both] [--json]'],
     options: [
       ['--local', 'Read only this machine, without contacting SSH hosts'],
@@ -196,6 +196,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       'History is plaintext. The receipt reports unreadable sources and partial sessions without message text.',
       'cap recall agentsview <chatgpt|gemini> <sessions.db> [--on-conflict keep-both] reads a local AgentsView 0.52.0 database across accounts, including archived chats.',
       'Selecting chatgpt or gemini opens a local browser job. Run cap setup --browser to find the extension folder. Import a .capchat file or use cap recall --web [--on-conflict keep-both] for manual previews. Web chats may lack dates.',
+      'Use diagnose-web to check sidebar discovery only. Your browser downloads counts and scroll diagnostics without chat text, identifiers or URLs.',
       'Import an official ChatGPT or Google Takeout ZIP directly. Extracted conversation JSON, folders of numbered files, and Gemini Apps activity HTML (single turns) or JSON (prompts only) also work.'],
   },
   history: {

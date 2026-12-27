@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,expect,test} from 'bun:test';
-import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -232,6 +232,29 @@ test('a checkpoint compares content including edits, not chat order, coverage or
   expect(scopes.checkpointKey('chatgpt','import')).not.toBe(scopes.checkpointKey('gemini','import'));
   expect(()=>scopes.scopeFilter('since',3)).toThrow();
 });
+
+test('sidebar diagnostics cannot open History, import chats or export an archive',async()=>{
+  const run=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),'recall','diagnose-web',...args,'--json'],{
+      env:{HOME:root,CAPSULE_HOME:home,SSH_TTY:'test'},cwd:root,encoding:'utf8',timeout:10000});
+  for(const extra of ['--local','--web','--index','extra'])expect(run(extra).status).not.toBe(0);
+  const result=run();
+  expect(result.status,result.stderr).toBe(0);
+  const {browser}=JSON.parse(result.stdout);
+  expect(browser).toMatchObject({diagnose:true,opened:false,sites:['chatgpt','gemini']});
+  const url=new URL(browser.url);
+  const manifest=JSON.parse(readFileSync(join(browser.directory,'manifest.json'),'utf8'));
+  const id=createHash('sha256').update(Buffer.from(manifest.key,'base64')).digest('hex').slice(0,32)
+    .replace(/./g,c=>String.fromCharCode(97+parseInt(c,16)));
+  const {secret}=JSON.parse(readFileSync(join(browser.directory,'requests',url.pathname.slice(1)+'.json'),'utf8'));
+  const post=(path:string)=>fetch(new URL(path,url),{method:'POST',
+    headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret}});
+  try{
+    expect(await post('/claim').then(r=>r.json())).toEqual({sites:[],diagnose:['chatgpt','gemini']});
+    for(const path of ['/import','/export','/zip/chatgpt','/zip/gemini'])expect((await post(path)).status).toBe(403);
+    expect(existsSync(join(home,'history'))).toBeFalse();
+  }finally{await post('/done');}
+},15000);
 
 test('a per-run receiver accepts only its selected site and first launch, then exits',async()=>{
   const job=spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,

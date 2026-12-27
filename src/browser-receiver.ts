@@ -14,6 +14,8 @@ import {desktopAvailable} from './history/browser-launch.ts';
 import {webClients} from './history/web-coverage.ts';
 
 const [id,...requested]=process.argv.slice(2);
+const diagnose=requested[0]==='--diagnose';
+if(diagnose)requested.shift();
 const sites=webClients.filter(site=>requested.includes(site));
 if(!/^[a-p]{32}$/.test(id)||!sites.length||sites.length!==requested.length)throw new Error('Invalid browser selection.');
 const home=capsuleHome(),directory=join(home,'browser','extension');
@@ -70,11 +72,13 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
     claimed=true;
     removeTicket();
     idle.refresh();
-    return reply(200,{sites});
+    // An older extension sees an empty collection selection.
+    return reply(200,diagnose?{sites:[],diagnose:sites}:{sites});
   }
   if(!claimed || req.url==='/claim')return reply(409);
   if(req.url==='/done'){reply(200,{});stop();return;}
   if(req.url==='/alive'){idle.refresh();return reply(200,{});}
+  if(diagnose)return reply(403);
   // The extension can request one local archive. Both the path and site
   // selection come from Cap. The browser never receives archive bytes.
   if(req.url==='/export'){

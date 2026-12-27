@@ -620,7 +620,7 @@ export function needsVerification() {
 
 // Chrome also injects this function on its own. Only collect links in
 // navigation controls. Never treat a link in a message as a conversation.
-export async function listChats(job, expected, openSidebar = false, wanted) {
+export async function listChats(job, expected, openSidebar = false, wanted, mode) {
   const site = location.origin;
   const chat = site === "https://chatgpt.com";
   if (!chat && site !== "https://gemini.google.com") return;
@@ -636,6 +636,7 @@ export async function listChats(job, expected, openSidebar = false, wanted) {
         target.origin !== site || !route.test(target.pathname)) return;
   }
   const items = new Map();
+  const diagnostic = mode === "diagnose";
   let hasSidebar = false;
   function add(url, title, current) {
     const id = route.exec(url.pathname)?.[1];
@@ -652,13 +653,25 @@ export async function listChats(job, expected, openSidebar = false, wanted) {
   const omit = '[data-message-author-role],user-query,model-response,[hidden],[inert],[aria-hidden="true"]';
   const visible = node => !node.closest(omit) && node.checkVisibility({opacityProperty: true, visibilityProperty: true});
   const limit = job || wanted ? 2000 : 100;
+  let sample;
   function scan() {
+    sample = {links:0, hidden:0, otherAccount:0, recognized:0, mounted:0,
+      viewport:innerHeight, width:innerWidth, background:document.hidden};
     const areas = new Set();
-    add(new URL(location.href), document.title, true);
+    add(new URL(location.href), mode ? "" : document.title, true);
     for (const a of document.querySelectorAll(':is(' + menu + ') a[href]')) {
-      if (!(a instanceof HTMLAnchorElement) || !visible(a)) continue;
+      if (!(a instanceof HTMLAnchorElement)) continue;
+      sample.links++;
+      if (!visible(a)) { sample.hidden++; continue; }
       const url = new URL(a.href);
-      add(url, wanted ? "" : a.innerText || a.getAttribute("aria-label") || "", false);
+      if (url.origin !== site || !route.test(url.pathname)) continue;
+      sample.recognized++;
+      if (!chat && (account(url)!==account(location) || url.searchParams.has("authuser"))) {
+        sample.otherAccount++;
+        continue;
+      }
+      sample.mounted++;
+      add(url, wanted || mode ? "" : a.innerText || a.getAttribute("aria-label") || "", false);
       if (items.size >= limit) break;
       if ((!job && !wanted) || url.origin !== site || !route.test(url.pathname) || account(url) !== account(location)) continue;
       for (let el = a.parentElement; el && el !== document.body; el = el.parentElement) {
@@ -671,7 +684,8 @@ export async function listChats(job, expected, openSidebar = false, wanted) {
     }
     return areas;
   }
-  const report = reason => ({site, items: [...items.values()], hasSidebar, reason});
+  const report = reason => ({site, hasSidebar, reason, count:items.size,
+    ...(diagnostic ? {sample} : {items:[...items.values()]})});
   if (!job && !openSidebar && !wanted) { scan(); return report("snapshot"); }
 
   // Do not click arbitrary "more" links, composer controls, or links
@@ -691,7 +705,7 @@ export async function listChats(job, expected, openSidebar = false, wanted) {
   // while new links arrive, with both a stall and an overall bound.
   const until = Date.now() + 600000;
   let lastAdded = Date.now();
-  let quiet = 0, previous = "";
+  let quiet = 0, previous = "", rechecked = false;
   while (Date.now() < until) {
     if (site + location.pathname.replace(/\/$/, "") !== start) return;
     const before = items.size;
@@ -700,7 +714,6 @@ export async function listChats(job, expected, openSidebar = false, wanted) {
     if (items.size > before) lastAdded = Date.now();
     if (Date.now() - lastAdded > 30000) return report("stalled");
     if (items.size >= limit) return report("limit");
-    if (job && !await chrome.runtime.sendMessage({type:"capsule-sidebar", job, count:items.size}).catch(() => false)) return;
     const busy = [...document.querySelectorAll(':is(' + menu + ') :is([aria-busy="true"],[role="progressbar"],mat-progress-spinner)')]
       .some(node => node.checkVisibility({opacityProperty:true,visibilityProperty:true}));
     let moved = false;
@@ -718,6 +731,18 @@ export async function listChats(job, expected, openSidebar = false, wanted) {
     if (wanted) return {moved, busy, count:items.size};
     const state = items.size + ":" + [...areas].map(el => el.scrollHeight).join(",");
     quiet = !moved && !busy && state === previous ? quiet + 1 : 0;
+    // Some sidebars show no spinner while fetching the next page. Once
+    // per scan, leave the bottom and cross the threshold a second time.
+    const recheck = !!mode && !rechecked && quiet >= 7 && hasSidebar && (areas.size > 0 || items.size >= 8);
+    if (job && !await chrome.runtime.sendMessage({type:"capsule-sidebar", job, count:items.size,
+      ...(mode ? {sample:{...sample, busy, moved, quiet, recheck, areas:areas.size,
+        scroll:[...areas].slice(0,3).map(el=>[Math.round(el.scrollTop),el.clientHeight,el.scrollHeight])}} : {})
+    }).catch(() => false)) return;
+    if (recheck) {
+      rechecked = true;
+      quiet = 0;
+      for (const el of areas) el.scrollTo({top:Math.max(0,el.scrollTop-el.clientHeight),behavior:"instant"});
+    }
     if (quiet >= (hasSidebar ? 7 : 12)) return report(hasSidebar ? "settled" : "sidebar");
     previous = state;
     await new Promise(resolve => setTimeout(resolve, 400));

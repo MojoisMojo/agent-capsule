@@ -33,7 +33,7 @@ import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
 import {receiveBrowser} from './history/receive-browser.ts';
-import {chineseUI,webSource} from './history/web-coverage.ts';
+import {chineseUI,webClients,webSource} from './history/web-coverage.ts';
 import {harnessScope} from './history/harness-scope.ts';
 import {historyReaders} from './history/read.ts';
 import {browserDirectory,launchBrowser} from './history/browser-launch.ts';
@@ -156,6 +156,16 @@ try {
     process.exit(0);
   }
   if(command==='recall'){
+    if(argument==='diagnose-web'){
+      if(positionals.length!==2)throw new CliUsageError('Usage: cap recall diagnose-web [--json]');
+      const browser=await launchBrowser(webClients,'diagnose');
+      await printOutput(values.json?JSON.stringify({browser}):[
+        chineseUI()?'正在检查网页侧栏。浏览器会下载诊断日志，不会打开会话或写入历史。':
+          'Checking web sidebars. The browser will download a log without opening chats or writing to History.',
+        browser.url,
+      ].join('\n'));
+      process.exit(0);
+    }
     if(values.web){
       const keepBoth=values['on-conflict']==='keep-both';
       if(argument!==undefined || values['on-conflict']!==undefined && !keepBoth)

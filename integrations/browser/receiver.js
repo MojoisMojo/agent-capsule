@@ -19,7 +19,7 @@ export async function claimReceiver(job) {
     if (!result.ok) throw new Error();
     return result.json();
   }
-  const {sites} = await post("/claim");
+  const {sites,diagnose} = await post("/claim");
   const timer = setInterval(() => post("/alive").catch(() => clearInterval(timer)), 60000);
   function close() {
     clearInterval(timer);
@@ -27,6 +27,7 @@ export async function claimReceiver(job) {
     return fetch(base + "/done", {...options, method:"POST", headers:{"x-capsule-web":secret}, keepalive:true}).catch(() => {});
   }
   window.addEventListener("pagehide", close);
+  if (diagnose) return {sites:diagnose, diagnose:true, close};
   return {sites, send:data => post("/import", data), zip:(site,file) => post("/zip/"+site,file),
     pack:() => post("/export"), close};
 }
