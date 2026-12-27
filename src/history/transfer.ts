@@ -16,7 +16,7 @@ import {readAgentsView} from './agentsview.ts';
 import {browserChats,previewLimit} from './browser.ts';
 import {readWebFiles} from './web.ts';
 import {archiveClients,officeArchive} from './office/archive.ts';
-import {isOfficeClient,type OfficeClient} from './options.ts';
+import {isOfficeSelector,type OfficeSelector} from './options.ts';
 import {officeFile} from './office/file.ts';
 import {numberedFlags} from './hosts.ts';
 
@@ -38,7 +38,7 @@ function deviceId(home:string){
   return bytes.toString('hex');
 }
 
-export async function exportHistory(path:string,workspace:string,home=capsuleHome(),env=process.env,index=false,office?:{clients:OfficeClient[];profile?:string}){
+export async function exportHistory(path:string,workspace:string,home=capsuleHome(),env=process.env,index=false,office?:{clients:OfficeSelector[];profile?:string}){
   if(index && office)throw new Error('Office export uses the existing index. Omit --index.');
   const file=resolve(workspace,path);
   if(!file.toLowerCase().endsWith(suffix))throw new Error('Use a file ending in '+suffix);
@@ -171,11 +171,11 @@ export async function transferHistory(args:string[],values:Record<string,unknown
       const name='office-'+new Date().toISOString().replace(/[:.]/g,'-')+suffix;
       return exportHistory(String(values.output??name),cwd,undefined,undefined,false,{clients,profile:values.profile as string|undefined});
     }
-    if(action==='import' && args.length===2 && file && isOfficeClient(client) &&
+    if(action==='import' && args.length===2 && file && isOfficeSelector(client) &&
         Object.keys(values).every(k=>['harness','on-conflict','json'].includes(k)) &&
         (values['on-conflict']===undefined || values['on-conflict']==='keep-both')){
       return importSessions(capsuleHome(),values['on-conflict']==='keep-both',async add=>{
-        for(const row of officeFile(client,resolve(cwd,file)))add('import:'+client,row);
+        for(const row of officeFile(client,resolve(cwd,file)))add('import:'+row.harness,row);
       });
     }
     throw new Error('Use cap recall import <file> --harness <office-client> or cap recall --local --harness workbuddy,qwenwork.');

@@ -196,6 +196,46 @@ test('explicit QwenWork transcripts keep fenced examples together and never inve
   }
 });
 
+test('doubao selects both formats and round-trips their sources without duplicating existing imports',async()=>{
+  load(legacy());
+  const file=join(root,'doubao.json'),archive=join(root,'both.hcapsule');
+  const pack=(client:string,path=archive)=>['recall','export','--harness',client,'-o',path];
+  expect(run(...pack('qwenwork,doubao')).status).toBe(1);
+  writeFileSync(file,JSON.stringify([{query:'第一问',response:'第一答'},
+    {query:[{type:'text',text:'第二问'},{type:'image',text:'HIDDEN'}],response:{type:'file',text:'HIDDEN'}}]));
+  expect(load(file,'doubao')).toMatchObject({messages:3,sources:['import:doubao-cli']});
+  expect(load(file,'doubao-cli')).toMatchObject({duplicates:1,imported:0});
+  expect(cli(...pack('doubao',join(root,'only.hcapsule')))).toMatchObject({sessions:1,messages:3});
+  const page={conversation_id:'work',turns:[{turn_id:'t',items:[
+    {type:'message',item_id:'q',role:'user',content:'工作提问'}]}]};
+  writeFileSync(file,JSON.stringify(page));
+  expect(load(file,'doubao-work').imported).toBe(1);
+  expect(load(file,'doubao')).toMatchObject({sources:['import:doubao-work'],duplicates:1,imported:0});
+  const rows=cli('history','--harness','doubao','--role','user').items;
+  expect(rows.map((m:any)=>m.harness).sort()).toEqual(['doubao-cli','doubao-cli','doubao-work']);
+  expect(rows.every((m:any)=>m.time===null)).toBeTrue();
+  expect(find('问',{harness:'doubao-cli'})).toHaveLength(2);
+  expect(find('问',{harness:'doubao-work'})).toHaveLength(1);
+  expect(find('HIDDEN')).toHaveLength(0);
+  expect(cli(...pack('doubao,doubao-cli'))).toMatchObject({sessions:2,messages:4});
+  const other=join(root,'receiver');
+  expect((await importHistory(archive,false,other)).imported).toBe(2);
+  expect((await importHistory(archive,false,other)).duplicates).toBe(2);
+  expect(searchHistory([],{harness:'doubao'},other).items.map(m=>m.harness).sort()).toEqual(['doubao-cli','doubao-work']);
+});
+test('doubao refuses mixed or ambiguous JSON and never falls back to scanning the machine',()=>{
+  const file=join(root,'doubao.json'),pair={query:'PRIVATE',response:'output'};
+  const page={conversation_id:'work',turns:[{turn_id:'t',items:[{type:'message',role:'user',item_id:'q',content:'PRIVATE'}]}]};
+  for(const data of [[pair,page],[page,pair],{pages:[page],messages:[pair]},[{...pair,question:'extra'}],{title:'PRIVATE'}]){
+    writeFileSync(file,JSON.stringify(data));
+    const result=run('recall','import',file,'--harness','doubao');
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toContain('PRIVATE');
+  }
+  expect(run('recall','--local','--harness','doubao').status).toBe(1);
+  expect(historyStatus(home).hasHistory).toBeFalse();
+});
+
 test('Doubao pages merge by item ID, preserve repeats and leave missing times null',()=>{
   const file=join(root,'pages.json');
   const question={type:'message',role:'user',item_id:'q1',sequence:1,content:[{type:'text',text:'继续'}],
@@ -208,7 +248,7 @@ test('Doubao pages merge by item ID, preserve repeats and leave missing times nu
   const page={conversation:{id:'private-id'},turns:[turn]};
   const partial={conversation_id:'private-id',has_more:true,turns:[next,{...turn,items:[{...answer,truncated:true,content:'答'}]}]};
   writeFileSync(file,JSON.stringify({pages:[partial,page]}));
-  expect(load(file,'doubao-work')).toMatchObject({imported:1,messages:4,partial:1});
+  expect(load(file,'doubao')).toMatchObject({imported:1,messages:4,partial:1});
   expect(load(file,'doubao-work')).toMatchObject({duplicates:1,imported:0});
   const all=find('',{session:find('继续')[0].id});
   expect(all.map(m=>m.text)).toEqual(['继续','答复','继续','答复']);
@@ -243,7 +283,7 @@ test('Doubao CLI pairs, work trajectories and DuMate events remain distinct, tex
   expect(load(file,'doubao-cli').messages).toBe(4);
   write(log,[{role:'system',content:'HIDDEN'},{role:'user',content:'提问'},
     {role:'tool',content:'HIDDEN'},{role:'assistant',content:'结果',tool_calls:[{name:'HIDDEN'}]}]);
-  expect(load(log,'doubao-work').messages).toBe(2);
+  expect(load(log,'doubao').messages).toBe(2);
   const event={type:'user.message',id:'sevt_sample',content:[{type:'text',text:'提问'}],processed_at:'2026-03-01T01:02:03Z'};
   writeFileSync(file,JSON.stringify({data:[event,event,{...event,id:'sevt_other',type:'agent.message'},
     {...event,id:'sevt_tool',type:'agent.tool_result'},{...event,id:'sevt_child',session_thread_id:'child'}],next_page:null}));

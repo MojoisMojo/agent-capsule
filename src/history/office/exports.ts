@@ -102,22 +102,46 @@ export function trajectory(text:string){
   return snapshot(out);
 }
 
+function pairsOf(input:Row){
+  return Array.isArray(input)?input:input?.turns??input?.messages??input?.qa_pairs;
+}
+
+// Only dispatch known structures. Each reader validates every page or pair
+// before the enclosing import can publish its index.
+export function doubaoFormat(input:Row){
+  const first=Array.isArray(input)?input[0]:input;
+  const pair=pairsOf(input)?.[0];
+  const work=Array.isArray(first?.pages) || Array.isArray(first?.turns?.[0]?.items);
+  const cli=pair?.query!=null || pair?.question!=null;
+  if(work===cli)invalid();
+  return work?'doubao-work':'doubao-cli';
+}
+
 export function doubaoPairs(input:Row){
   const out=new Transcript();
-  const pairs=Array.isArray(input)?input:input?.turns??input?.messages??input?.qa_pairs;
+  const pairs=pairsOf(input);
   if(!Array.isArray(input) && input && hidden(input))invalid();
   if(!Array.isArray(pairs)||!pairs.length)invalid();
+  // CLI 2.42.1 documents [{query,response}] for doubao --export.
+  const query=pairs[0]?.query!=null;
+  const fields=query?['query','response']:['question','answer'];
+  const seen=new Set<string>();
   for(const pair of pairs){
-    if(pair?.question==null || pair.answer==null)invalid();
+    if(pair?.[fields[0]]==null || pair[fields[1]]==null || pair[query?'question':'query']!=null ||
+       pair.items!=null || pair.turns!=null)invalid();
     if(hidden(pair))continue;
     const key=nativeId(pair.turn_id??out.rows++);
-    for(const field of ['question','answer'] as const){
+    if(seen.has(key))invalid();
+    seen.add(key);
+    for(const field of fields){
       const part=pair[field];
       if(typeof part==='object' && hidden(part))continue;
       if(typeof part!=='object' && typeof part!=='string')invalid();
-      const role=field==='question'?'user':'assistant';
+      const role=field===fields[0]?'user':'assistant';
       if(part.role && part.role!==role)invalid();
-      addText(out,key+':'+role,role,part.content??part.text??part,
+      if(role==='user' && part.is_from_me===false)continue;
+      const content=part.type && part.type!=='message'?part:part.content??part.text??part;
+      addText(out,key+':'+role,role,content,
         part.created_at??part.timestamp??pair[field+'_time']??pair[field+'_created_at']);
     }
   }

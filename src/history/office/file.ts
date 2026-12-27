@@ -1,10 +1,10 @@
 import {realpathSync} from 'node:fs';
 import {basename,dirname,extname,join} from 'node:path';
 import {digest,Transcript} from '../messages.ts';
-import type {OfficeClient} from '../options.ts';
+import type {OfficeSelector} from '../options.ts';
 import type {SourceResult} from '../read.ts';
 import {invalid,readText,result} from './common.ts';
-import {doubaoPages,doubaoPairs,dumate,trajectory} from './exports.ts';
+import {doubaoFormat,doubaoPages,doubaoPairs,dumate,trajectory} from './exports.ts';
 import {readLog} from './log.ts';
 
 // Only accept a branded transcript with alternating, standalone headings.
@@ -45,18 +45,20 @@ function qwenText(text:string,markdown:boolean){
   return out;
 }
 
-export function* officeFile(harness:OfficeClient,path:string):Generator<SourceResult>{
-  const profile=digest(harness,'file');
+export function* officeFile(client:OfficeSelector,path:string):Generator<SourceResult>{
+  let harness=client;
   try{
     const file=join(realpathSync(dirname(path)),basename(path));
     const ext=extname(file).toLowerCase();
     let chats:Iterable<Transcript>;
+    const input=ext==='.json'?JSON.parse(readText(file)):undefined;
+    if(harness==='doubao')harness=ext==='.jsonl'?'doubao-work':doubaoFormat(input);
+    const profile=digest(harness,'file');
     if(ext==='.jsonl' && (harness==='workbuddy'||harness==='qwenwork'))chats=[readLog(file,harness)];
     else if(harness==='qwenwork' && (ext==='.md'||ext==='.txt'))
       chats=[qwenText(readText(file),ext==='.md')];
     else if(harness==='doubao-work' && ext==='.jsonl')chats=[trajectory(readText(file))];
     else if(ext==='.json'){
-      const input=JSON.parse(readText(file));
       if(harness==='doubao-work')chats=doubaoPages(input);
       else if(harness==='doubao-cli')chats=[doubaoPairs(input)];
       else if(harness==='dumate')chats=[dumate(input)];

@@ -179,7 +179,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       'cap recall import <file> [--harness <id>] [--on-conflict keep-both] [--json]'],
     options: [
       ['--harness <id>', 'With --local, select workbuddy, qwenwork or both separated by a comma',
-        'Import one client or export selected indexed clients. File sources also include doubao-work, doubao-cli and dumate'],
+        'Import one client or export selected indexed clients. File sources also include doubao (doubao-work and doubao-cli) and dumate'],
       ['--profile <id>', 'Select one local office profile by its short ID'],
       ['--local', 'Read only this machine, without contacting SSH hosts'],
       ['--list-hosts', 'List configured SSH aliases without connecting or collecting chats'],
@@ -214,7 +214,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--role <role>','List messages by user or assistant'],
       ['--project <name>','Match part of a project folder name'],
       ['--source <name>','Filter by local, SSH alias or imported source ID'],
-      ['--harness <id>','Filter by client'],
+      ['--harness <id>','Filter by client. Use doubao for both Doubao Work and CLI'],
       ['--include-internal','Include delegated chats and sidechains'],
       ['-n, --limit <n>','Return 1–100 results (default 20)'],
       ['--offset <n>','Skip this many matching results'],
