@@ -4,6 +4,7 @@ import {digest,Transcript} from '../messages.ts';
 import type {OfficeClient} from '../options.ts';
 import type {SourceResult} from '../read.ts';
 import {invalid,readText,result} from './common.ts';
+import {doubaoPages,doubaoPairs,dumate,trajectory} from './exports.ts';
 import {readLog} from './log.ts';
 
 // Only accept a branded transcript with alternating, standalone headings.
@@ -49,14 +50,23 @@ export function* officeFile(harness:OfficeClient,path:string):Generator<SourceRe
   try{
     const file=join(realpathSync(dirname(path)),basename(path));
     const ext=extname(file).toLowerCase();
-    if(ext==='.jsonl'){
-      const row=result(harness,profile,readLog(file,harness));
+    let chats:Iterable<Transcript>;
+    if(ext==='.jsonl' && (harness==='workbuddy'||harness==='qwenwork'))chats=[readLog(file,harness)];
+    else if(harness==='qwenwork' && (ext==='.md'||ext==='.txt'))
+      chats=[qwenText(readText(file),ext==='.md')];
+    else if(harness==='doubao-work' && ext==='.jsonl')chats=[trajectory(readText(file))];
+    else if(ext==='.json'){
+      const input=JSON.parse(readText(file));
+      if(harness==='doubao-work')chats=doubaoPages(input);
+      else if(harness==='doubao-cli')chats=[doubaoPairs(input)];
+      else if(harness==='dumate')chats=[dumate(input)];
+      else invalid();
+    }else invalid();
+    for(const chat of chats){
+      const row=result(harness,profile,chat);
       if('reason' in row)invalid();
       yield row;
     }
-    else if(harness==='qwenwork' && (ext==='.md'||ext==='.txt'))
-      yield result(harness,profile,qwenText(readText(file),ext==='.md'));
-    else invalid();
   }catch{
     // Raw JSON parser errors can include excerpts of private text.
     throw new Error('Unrecognized or unreadable '+harness+' transcript. Check the file format and 64 MiB limit.');

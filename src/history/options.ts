@@ -1,6 +1,6 @@
 import {isHarness,type Harness} from '../harnesses/catalog.ts';
 
-export const officeClients=['workbuddy','qwenwork'] as const;
+export const officeClients=['workbuddy','qwenwork','doubao-work','doubao-cli','dumate'] as const;
 export type OfficeClient=typeof officeClients[number];
 export function isOfficeClient(value:unknown):value is OfficeClient{
   return officeClients.some(name=>name===value);

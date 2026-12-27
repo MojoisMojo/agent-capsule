@@ -178,6 +178,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       'cap recall import <file> [--harness <id>] [--on-conflict keep-both] [--json]'],
     options: [
       ['--harness <id>', 'With --local, select workbuddy, qwenwork or both separated by a comma'],
+      ['--harness <id> for import', 'One of workbuddy, qwenwork, doubao-work, doubao-cli or dumate'],
       ['--profile <id>', 'Select one local office profile by its short ID'],
       ['--local', 'Read only this machine, without contacting SSH hosts'],
       ['--list-hosts', 'List configured SSH aliases without connecting or collecting chats'],

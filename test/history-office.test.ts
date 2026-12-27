@@ -172,3 +172,62 @@ test('explicit QwenWork transcripts keep fenced examples together and never inve
     expect(run('recall','import',file,'--harness','qwenwork').status).toBe(1);
   }
 });
+
+test('Doubao pages merge by item ID, preserve repeats and separate missing dates from UTC coverage',()=>{
+  const file=join(root,'pages.json');
+  const question={type:'message',role:'user',item_id:'q1',sequence:1,content:[{type:'text',text:'继续'}],
+    created_at:'2026-12-31T23:00:00+08:00'};
+  const answer={item_id:'r1',type:'message',role:'assistant',sequence:2,
+    content:[{type:'reasoning',text:'HIDDEN'},{type:'text',text:'答复'}]};
+  const turn={turn_id:'first',sequence:1,items:[answer,question,{type:'tool',role:'user',content:'HIDDEN'}]};
+  const next={turn_id:'second',sequence:3,started_at:question.created_at,
+    items:[{...question,item_id:'q2',created_at:undefined},{...answer,item_id:'r2',truncated:true}]};
+  const page={conversation:{id:'private-id'},turns:[turn]};
+  const partial={conversation_id:'private-id',has_more:true,turns:[next,{...turn,items:[{...answer,truncated:true,content:'答'}]}]};
+  writeFileSync(file,JSON.stringify({pages:[partial,page]}));
+  expect(load(file,'doubao-work')).toMatchObject({imported:1,messages:4,partial:1});
+  expect(load(file,'doubao-work')).toMatchObject({duplicates:1,imported:0});
+  const all=find('',{session:find('继续')[0].id});
+  expect(all.map(m=>m.text)).toEqual(['继续','答复','继续','答复']);
+  expect(all[0].gaps).toContain('incomplete-log');
+  expect(JSON.stringify(all)).not.toMatch(/private-id|HIDDEN/);
+  const report=cli('history','--status','--year','2026');
+  expect(report.annual.clients['doubao-work']).toEqual({sessions:1,messages:1,user:1,assistant:0});
+  expect(report.coverage['doubao-work']).toEqual({undatedUser:1,undatedAssistant:2,partialSessions:1});
+  writeFileSync(file,JSON.stringify(page));
+  expect(load(file,'doubao-work').conflicts).toBe(1);
+  expect(find('继续')).toHaveLength(2);
+});
+test('malformed, ambiguous and metadata-only imports fail privately and roll back the whole file',()=>{
+  const file=join(root,'pages.json');
+  const prompt={item_id:'a',type:'message',role:'user',content:'PRIVATE'};
+  const turn={turn_id:'t',items:[prompt]};
+  const page={conversation_id:'s',turns:[turn]};
+  for(const value of [null,{},[{id:'list'}],[page,{conversation_id:'new',turns:[]}],
+    [page,{...page,turns:[{...turn,items:[{...prompt,content:'different'}]}]}],'PRIVATE broken']){
+    writeFileSync(file,typeof value==='string'?value:JSON.stringify(value));
+    const r=run('recall','import',file,'--harness','doubao-work');
+    expect(r.status).toBe(1);
+    expect(r.stderr).not.toContain('PRIVATE');
+    expect(historyStatus(home).hasHistory).toBeFalse();
+  }
+  writeFileSync(file,JSON.stringify(page));
+  expect(load(file,'doubao-work').imported).toBe(1);
+});
+test('Doubao CLI pairs, work trajectories and DuMate events remain distinct, text only and opt-in',()=>{
+  const file=join(root,'pairs.json'),log=join(root,'trajectory.jsonl');
+  writeFileSync(file,JSON.stringify({session_id:'test',turns:[
+    {question:'提问',question_time:Date.UTC(2026,4)/1000,answer:{text:'结果',created_at:Date.UTC(2026,5)}},
+    {question:'提问',answer:'结果',timestamp:Date.UTC(2026,5)}]}));
+  expect(load(file,'doubao-cli').messages).toBe(4);
+  write(log,[{role:'system',content:'HIDDEN'},{role:'user',content:'提问'},
+    {role:'tool',content:'HIDDEN'},{role:'assistant',content:'结果',tool_calls:[{name:'HIDDEN'}]}]);
+  expect(load(log,'doubao-work').messages).toBe(2);
+  const event={type:'user.message',id:'sevt_sample',content:[{type:'text',text:'提问'}],processed_at:'2026-03-01T01:02:03Z'};
+  writeFileSync(file,JSON.stringify({data:[event,event,{...event,id:'sevt_other',type:'agent.message'},
+    {...event,id:'sevt_tool',type:'agent.tool_result'},{...event,id:'sevt_child',session_thread_id:'child'}],next_page:null}));
+  expect(load(file,'dumate').messages).toBe(2);
+  expect(find('提问',{role:'user'})).toHaveLength(4);
+  expect(find('HIDDEN')).toHaveLength(0);
+  expect(historyStatus(home,undefined,2026).annual?.clients).toEqual({'doubao-cli':{sessions:1,messages:2,user:1,assistant:1}});
+});
