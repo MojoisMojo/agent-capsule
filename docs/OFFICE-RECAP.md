@@ -1,4 +1,4 @@
-# 用办公助手的对话做年终回顾
+# 读取办公助手的对话记录
 
 先用 `cap recall` 选择来源，再用 `cap history` 查找自己的发言。下列入口仅用于只读历史。原客户端不需要接收会话，Capsule 不会代登录、从云端拉取数据或续聊。
 
@@ -26,15 +26,14 @@
 - **豆包 CLI** 可从 [支持导出的版本](https://www.doubao.com/work/docs/zh-cn/articles/571688244493-cli-changelog) 运行 `doubao --export ID`。目前识别 `[{"question":"问题","answer":"回答"}]` 或 `turns`、`messages`、`qa_pairs` 内的相同结构。双方可分别带 `created_at`。其他版本的字段需要另行核对。
 - **百度搭子企业版**接受[会话事件历史](https://cloud.baidu.com/doc/Dumate/s/Pmwbl2gn3)单页或按升序排列的同一会话各页。读取 `data` 中的 `user.message` 和 `agent.message` 文本，忽略工具、思考和子线程。请勿把访问凭据写进文件。
 
-## 核对年度数字
+## 读取数据
 
 ```sh
-cap history --status --year 2026 --json
-cap history "预算" --year 2026 --role user --harness workbuddy --json
+cap history --harness workbuddy --role user --json
 cap history --session SESSION_ID --json
 ```
 
-把年份和会话编号换成实际值。`annual.clients` 按 UTC 消息时间统计各产品当年的会话数、消息数、用户发言和助手回复。跨年会话只计落在当年的消息。`coverage` 的无日期发言、无日期回复和部分收录会话数覆盖所有年份。未注明日期的内容仍可搜索。不要用文件修改时间或任务时间补日期。个人年报还需核对定时任务和跨产品迁移副本。
+先按产品检索，再用返回的会话编号替换 `SESSION_ID`，按顺序读取双方消息。`items` 包括会话编号、产品、角色、正文、时间和行号。时间缺失时为 `null`。用 `--offset` 传入 `nextOffset` 继续翻页。检索结果可能缩短长消息，`truncated` 标明是否截短。需要完整可见正文时可使用下文的历史包。只有带日期的消息能通过 `--since` 和 `--until` 筛选。
 
 同一份文件改名后再次导入会计为重复。遇到同一会话的不同内容，默认保留原版，明确要两份才用 `--on-conflict keep-both`。采集回执的 `issues` 和搜索结果的 `gaps` 可辅助核查。仅可见文本标记为 `visible-only`，已知缺口标记为 `incomplete-log`。
 

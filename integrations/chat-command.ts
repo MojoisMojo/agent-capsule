@@ -58,7 +58,7 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     '  /cap recall export [--index] [-o chats.hcapsule] · Package local chats and optionally index them for follow-up questions',
     '  /cap recall agentsview <chatgpt|gemini> <sessions.db> · Import one web client from a local AgentsView archive',
     '  /cap recall import <file> [--on-conflict keep-both] · Add offline conversations',
-    '  /cap history --status [--year YYYY] · Check collection and annual coverage',
+    '  /cap history --status · Check when local chats were last collected',
     '  /cap history [text] [--role user|assistant] [--since YYYY-MM-DD] · Search offline',
     '  /cap history --session <id> [-n <limit>] [--offset <n>] · Read in order',
     '  /cap sessions [-a] [--harness <id>] [--grep <text>]',
@@ -139,7 +139,7 @@ function parse(text:string){
   const {positionals:[raw='',...args],values,tokens}=parseArgs({args:argv,allowPositionals:true,tokens:true,options:{
     tag:{type:'string',short:'t'},local:{type:'boolean'},'list-hosts':{type:'boolean'},'all-hosts':{type:'boolean'},
     'pick-hosts':{type:'string'},'except-hosts':{type:'string'},'list-id':{type:'string'},
-    profile:{type:'string'},year:{type:'string'},since:{type:'string'},until:{type:'string'},offset:{type:'string'},source:{type:'string'},
+    profile:{type:'string'},since:{type:'string'},until:{type:'string'},offset:{type:'string'},source:{type:'string'},
     project:{type:'string'},role:{type:'string'},session:{type:'string'},status:{type:'boolean'},
     ...workflowFlags,store:{type:'string'},resources:{type:'string'},target:{type:'string'},to:{type:'string'},
     from:{type:'string'},host:{type:'string'},image:{type:'string'},harness:{type:'string'},ref:{type:'string'},expected:{type:'string'},

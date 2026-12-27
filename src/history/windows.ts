@@ -34,6 +34,6 @@ export const windowsHelp=[
   '  cap recall agentsview <chatgpt|gemini> <sessions.db>',
   '  cap sessions [-a] [<harness>]       List local sessions without collecting history',
   '  cap history [text] [--json]         Browse local history',
-  '  cap history --status [--year YYYY] [--json]   Check collection and annual coverage',
+  '  cap history --status [--json]       Check the last local collection',
   'Run cap sessions --help, cap recall --help or cap history --help for options. Other workflows require WSL2.',
 ].join('\n');

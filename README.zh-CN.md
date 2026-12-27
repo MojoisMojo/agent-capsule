@@ -93,7 +93,6 @@ cap move --to dsh
 | 场景 | 操作 |
 | --- | --- |
 | [汇总办公助手记录](docs/OFFICE-RECAP.md) | 在本机运行 `cap recall --local --harness workbuddy,qwenwork`，豆包工作等可指定文件导入 |
-| 按年核对发言 | `cap history --status --year 2026`，再用 `cap history --year 2026 --role user --harness workbuddy` 回查 |
 | 查看上次本机汇总时间 | `cap history --status` |
 | 汇总本机及 SSH 机器 | 交互式运行 `cap recall` 选机，或用 `cap recall --host workstation` 加入指定远端。`cap recall --list-hosts` 仅列出别名 |
 | 按发言人检索并回读 | `cap history "缓存" --role user`，再用 `cap history --session SESSION_ID` 查看原文 |

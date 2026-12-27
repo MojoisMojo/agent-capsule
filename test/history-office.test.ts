@@ -69,9 +69,9 @@ test('WorkBuddy selects one account, reads the active branch and preserves unrel
   expect(find('other')).toEqual([]);
   expect(find('HIDDEN')).toEqual([]);
   expect(find('预算')).toHaveLength(2);
-  expect(cli('history','预算','--year','2026','--role','user','--harness','workbuddy').items).toHaveLength(1);
+  expect(cli('history','预算','--since','2026-01-01','--role','user','--harness','workbuddy').items).toHaveLength(1);
   expect(find('',{session:find('预算')[0].id}).map(m=>m.text)).toEqual(['预算','答复','预算']);
-  expect(cli('history','--status','--year','2026').coverage.workbuddy.undatedUser).toBe(1);
+  expect(find('预算').filter(row=>row.time===null)).toHaveLength(1);
   scan('workbuddy','--profile',ids[1]);
   expect(historyStatus(home).status).toBe('scoped');
   cli('recall','--local');
@@ -153,7 +153,7 @@ for(const modern of [true,false])test('QwenWork prefers a read-only SQLite parti
   expect(find('HIDDEN')).toHaveLength(0);
   expect(find('会议')).toHaveLength(0);
   expect(find('第一段')[0].text).toBe('第一段\n第二段');
-  expect(historyStatus(home,undefined,2026).annual?.clients.qwenwork).toEqual({sessions:1,user:1,assistant:1,messages:2});
+  expect(find('',{session:find('第一段')[0].id}).map(row=>row.role)).toEqual(['user','assistant']);
   sql(file,'DROP TABLE '+m);
   const failed=run('recall','--local','--harness','qwenwork');
   expect(JSON.parse(failed.stdout).sources[0].issues['unsupported-database']).toBe(1);
@@ -168,7 +168,7 @@ test('explicit QwenWork transcripts keep fenced examples together and never inve
   writeFileSync(copy,text.replaceAll('\n','\r\n'));
   expect(load(copy)).toMatchObject({imported:0,duplicates:1});
   expect(find('例子')[0].role).toBe('assistant');
-  expect(find('',{year:'2026'})).toHaveLength(0);
+  expect(find('',{since:'2026-01-01'})).toHaveLength(0);
   expect(load(legacy())).toMatchObject({imported:1,messages:2});
   for(const body of ['# 示例\n## 用户\nHello\n## 助手\nBye',text.slice(0,-3),'# 千问办公']){
     writeFileSync(file,body);
@@ -176,7 +176,7 @@ test('explicit QwenWork transcripts keep fenced examples together and never inve
   }
 });
 
-test('Doubao pages merge by item ID, preserve repeats and separate missing dates from UTC coverage',()=>{
+test('Doubao pages merge by item ID, preserve repeats and leave missing times null',()=>{
   const file=join(root,'pages.json');
   const question={type:'message',role:'user',item_id:'q1',sequence:1,content:[{type:'text',text:'继续'}],
     created_at:'2026-12-31T23:00:00+08:00'};
@@ -194,9 +194,7 @@ test('Doubao pages merge by item ID, preserve repeats and separate missing dates
   expect(all.map(m=>m.text)).toEqual(['继续','答复','继续','答复']);
   expect(all[0].gaps).toContain('incomplete-log');
   expect(JSON.stringify(all)).not.toMatch(/private-id|HIDDEN/);
-  const report=cli('history','--status','--year','2026');
-  expect(report.annual.clients['doubao-work']).toEqual({sessions:1,messages:1,user:1,assistant:0});
-  expect(report.coverage['doubao-work']).toEqual({undatedUser:1,undatedAssistant:2,partialSessions:1});
+  expect(all.map(row=>row.time)).toEqual(['2026-12-31T15:00:00.000Z',null,null,null]);
   writeFileSync(file,JSON.stringify(page));
   expect(load(file,'doubao-work').conflicts).toBe(1);
   expect(find('继续')).toHaveLength(2);
@@ -232,7 +230,8 @@ test('Doubao CLI pairs, work trajectories and DuMate events remain distinct, tex
   expect(load(file,'dumate').messages).toBe(2);
   expect(find('提问',{role:'user'})).toHaveLength(4);
   expect(find('HIDDEN')).toHaveLength(0);
-  expect(historyStatus(home,undefined,2026).annual?.clients).toEqual({'doubao-cli':{sessions:1,messages:2,user:1,assistant:1}});
+  expect(find('',{role:'user',since:'2026-01-01'}).map(row=>row.harness)).toEqual(['doubao-cli']);
+  expect(find('',{role:'assistant',since:'2026-01-01'}).map(row=>row.harness)).toEqual(['doubao-cli']);
 });
 
 test('an explicit offline office snapshot round trips dated and undated messages without enabling SSH',async()=>{
@@ -243,7 +242,8 @@ test('an explicit offline office snapshot round trips dated and undated messages
   load(log,'doubao-work');
   rmSync(path);
   const file=join(root,'chats.hcapsule');
-  const before=historyStatus(home,undefined,2026);
+  const messages=(dir:string)=>searchHistory([],{role:'user'},dir).items.map(({harness,text,time})=>({harness,text,time}));
+  const before=messages(home);
   expect(cli('recall','export','--harness','qwenwork,doubao-work','-o',file)).toMatchObject({sessions:2,messages:3,encrypted:false});
   const body=gunzipSync(readFileSync(file));
   expect(body.toString()).not.toContain('HIDDEN');
@@ -253,11 +253,9 @@ test('an explicit offline office snapshot round trips dated and undated messages
   const other=join(root,'receiver');
   expect((await importHistory(file,false,other)).imported).toBe(2);
   expect((await importHistory(file,false,other)).duplicates).toBe(2);
-  const after=historyStatus(other,undefined,2026);
-  expect(after.annual).toEqual(before.annual);
-  expect(after.coverage).toEqual(before.coverage);
+  expect(messages(other)).toEqual(before);
   expect(searchHistory(['undated'],{},other).items).toHaveLength(1);
-  expect(searchHistory(['会议'],{year:'2026'},other).items).toHaveLength(1);
+  expect(searchHistory(['会议'],{since:'2026-01-01'},other).items).toHaveLength(1);
   writeFileSync(join(home,'history',find('会议')[0].path),'corrupt');
   const broken=join(root,'broken.hcapsule');
   expect(run('recall','export','--harness','qwenwork','-o',broken).status).toBe(1);
@@ -294,5 +292,5 @@ test('undated and invalid dates remain searchable, and mixed sequence fields ret
     {...row,item_id:'c',content:'外部成员',is_from_me:false}]}]}));
   expect(load(file,'doubao-work').messages).toBe(2);
   expect(find('',{session:find('继续')[0].id}).map(m=>m.text)).toEqual(['继续','后续']);
-  expect(historyStatus(home,undefined,2026).coverage?.['doubao-work']?.undatedUser).toBe(2);
+  expect(find('',{role:'user'}).map(row=>row.time)).toEqual([null,null]);
 });
