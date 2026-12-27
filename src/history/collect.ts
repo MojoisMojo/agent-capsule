@@ -173,9 +173,18 @@ export async function withHistory<T>(home:string,work:(root:string,folder:string
   }finally{try{index?.close();}finally{lock.close();}}
 }
 
-export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),local?:Source|LocalWriter,workspace=process.cwd(),selected?:readonly Harness[]):Promise<Receipt>{
+export type RecallProgress={stage:Harness|'start'|'ssh'|'finish';sessions:number};
+export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),local?:Source|LocalWriter,workspace=process.cwd(),selected?:readonly Harness[],
+  notify?:(update:RecallProgress)=>void):Promise<Receipt>{
   return withHistory(home,async(root,folder,started,current)=>{
     const sessions:Entry[]=[],failures:(Problem&{source:string})[]=[];
+    let stage:RecallProgress['stage']='start',last=0;
+    function announce(next:RecallProgress['stage']){
+      if(!notify || stage===next && Date.now()-last<200)return;
+      last=Date.now();
+      stage=next;
+      notify({stage,sessions:sessions.length});
+    }
     const sources:SourceReport[]=[];
     const run=async (source:Source|LocalWriter)=>{
       const report:SourceReport={source:source.name,status:'complete',complete:0,partial:0,issues:{},clients:{}};
@@ -204,6 +213,7 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
             client.messages+=entry.count;
             current.add(entry,result.messages);
             sessions.push(entry);
+            announce(stage);
             for(const gap of result.gaps)report.issues[gap]=(report.issues[gap]??0)+1;
             if(result.gaps.length){report.partial++;client.partial++;}
             else report.complete++;
@@ -221,13 +231,15 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
       if(Object.keys(report.issues).length || report.partial)
         report.status=report.complete+report.partial?'partial':'failed';
     };
-    await run(local??{name:'local',read:()=>readHistory(process.env,workspace,selected && !selected.includes('codex')?undefined:previousRollouts(root),selected)});
+    await run(local??{name:'local',read:()=>readHistory(process.env,workspace,selected && !selected.includes('codex')?undefined:previousRollouts(root),selected,announce)});
+    if(remotes.length)announce('ssh');
     // Bound open connections. A slow machine does not stall other readers.
     let next=0;
     const results=await Promise.allSettled(Array.from({length:Math.min(remotes.length,3)},async()=>{
       while(next<remotes.length)await run(remotes[next++]);
     }));
     for(const result of results)if(result.status==='rejected')throw result.reason;
+    announce('finish');
     const complete=sources.reduce((sum,s)=>sum+s.complete,0),partial=sessions.length-complete;
     const status=sources.every(s=>s.status==='complete')?'complete':sessions.length?'partial':'failed';
     const manifest=join(root,'manifest.json');

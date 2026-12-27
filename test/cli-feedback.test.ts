@@ -17,6 +17,7 @@ import {createBundle,unbundle} from '../src/bundle.ts';
 import {claudeProjectDirectory} from '../src/claude-transcript.ts';
 import {listStoredImages} from '../src/cli-images.ts';
 import {canonical} from '../src/store.ts';
+import {withHistory} from '../src/history/collect.ts';
 import {createHash,randomUUID} from 'node:crypto';
 
 const cli=resolve(import.meta.dir,'../lib/cli.js'),node=process.env.CAPSULE_NODE24??Bun.which('node')!;
@@ -79,6 +80,63 @@ function fixture(){
 const unwrapPreview=(text:string)=>text.replace(/ *│\r?\n│ +/g,'');
 
 const prompt='this session?';
+test('recall Enter shows the effective scope in the terminal language and starts scanning',()=>{
+  const f=fixture();
+  const zh=f.tty(['recall'],[['选择来源','\r']],{LANG:'zh_CN.UTF-8'});
+  expect(zh.status,zh.text).toBe(0);
+  expect(zh.text).not.toContain('items selected');
+  expect(zh.text).not.toContain('to navigate');
+  expect(zh.text).toContain('已选 5 个来源');
+  expect(zh.text).toContain('正在收集');
+  const en=f.tty(['recall'],[['Choose sources','\r']]);
+  expect(en.status,en.text).toBe(0);
+  expect(en.text).toContain('5 sources selected');
+  expect(en.text).not.toContain('0 items selected');
+  const search=f.tty(['recall'],[['Choose sources','codex\r'],['Press Tab to select','\x03']]);
+  expect(search.status,search.text).toBe(130);
+  expect(search.text).not.toContain('Collecting');
+  const single=f.tty(['recall'],[['Choose sources','codex\t\r']]);
+  expect(single.status,single.text).toBe(0);
+  expect(single.text).toContain('1 source selected');
+  expect(JSON.parse(readFileSync(join(f.env.CAPSULE_HOME,'history/manifest.json'),'utf8')).selected).toEqual(['codex']);
+},20000);
+
+test('recall can stop during a synchronous native scan and immediately reopen History',()=>{
+  const f=fixture();
+  const slow=join(f.root,'slow.cjs');
+  // Hold one actual session read while the terminal receives a stop key.
+  writeFileSync(slow,[
+    "const fs=require('node:fs'), original=fs.lstatSync;let held=false;",
+    "fs.lstatSync=function(...args){",
+    "  if(!held && String(args[0]).endsWith('rollout-example.jsonl')){",
+    "    held=true;fs.writeSync(2,'scan started');",
+    "    const end=Date.now()+3500;while(Date.now()<end){};fs.writeSync(2,'scan resumed');",
+    "  }",
+    "  return original.apply(this,args);",
+    "};require('node:module').syncBuiltinESMExports();",
+  ].join('\n'));
+  for(const key of ['\x1b','\x03']){
+    const run=f.tty(['recall'],[['Choose sources','\r'],['scan started',key]],{NODE_OPTIONS:'--require "'+slow+'"'});
+    expect(run.status,run.text).toBe(130);
+    expect(run.text).toContain('Cancelled');
+    expect(run.text).not.toContain('scan resumed');
+    expect(existsSync(join(f.env.CAPSULE_HOME,'history/manifest.json'))).toBeFalse();
+  }
+  const restart=f.tty(['recall','--local']);
+  expect(restart.status,restart.text).toBe(0);
+},20000);
+
+test('recall explains a second collection without changing the active lock',async()=>{
+  const f=fixture();
+  await withHistory(f.env.CAPSULE_HOME,async()=>{
+    const run=f.tty(['recall','--local'],[],{LANG:'zh_CN.UTF-8'});
+    expect(run.status,run.text).toBe(1);
+    expect(run.text).toContain('历史库正忙');
+    expect(run.text).not.toContain('cap setup');
+  });
+  expect(f.tty(['recall','--local']).status).toBe(0);
+});
+
 test('recall contacts only checked SSH aliases and cancellation precedes collection',()=>{
   const f=fixture();
   const bin=join(f.root,'bin'),contacted=join(f.root,'contacted');
@@ -87,7 +145,7 @@ test('recall contacts only checked SSH aliases and cancellation precedes collect
   writeFileSync(join(f.env.HOME,'.ssh','config'),'Host alpha beta gamma\nHost *\n');
   writeFileSync(join(bin,'ssh'),'#!'+Bun.which('sh')+'\nwhile [ "$1" != -- ]; do shift; done\necho "$2" >> "$CONTACTED"\nexit 255\n',{mode:0o700});
   const env={PATH:bin,CONTACTED:contacted};
-  const run=(keys:string,term='xterm')=>f.tty(['recall'],[['Add SSH hosts',keys]],{...env,TERM:term});
+  const run=(keys:string,term='xterm')=>f.tty(['recall'],[[term==='dumb'?'Add sources':'Choose sources',keys]],{...env,TERM:term});
   const cancelled=run('\x03');
   expect(cancelled.status,cancelled.text).toBe(130);
   expect(existsSync(join(f.env.CAPSULE_HOME,'history'))).toBeFalse();
@@ -98,7 +156,7 @@ test('recall contacts only checked SSH aliases and cancellation precedes collect
   const invalid=run('1,99\r','dumb');
   expect(invalid.status,invalid.text).toBe(1);
   expect(existsSync(contacted)).toBeFalse();
-  const selected=run('\t\x1b[B\x1b[B\t\r');
+  const selected=run('ssh\t\x1b[B\x1b[B\t\r');
   expect(selected.status,selected.text).toBe(0);
   expect(readFileSync(contacted,'utf8').trim().split('\n').sort()).toEqual(['alpha','gamma']);
   writeFileSync(contacted,'');

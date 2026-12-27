@@ -5,7 +5,7 @@ import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {terminalAnswer,promptChoice} from './cli-confirm.ts';
 import {byteSize} from './cli-progress.ts';
-import {displayText,type Display} from './cli-ui.ts';
+import {clip,displayText,theme,type Display} from './cli-ui.ts';
 import {incompleteHosts,remoteSetupNotice,type HostList} from './history/hosts.ts';
 import {historyReaders} from './history/read.ts';
 import {harnessCatalog} from './harnesses/catalog.ts';
@@ -62,12 +62,46 @@ export async function selectRecallSources({hosts,incomplete}:HostList,view:Displ
     'Enter starts collection. SSH and ZIP require selection. Browser sources open a window and save to local history.\n'));
   const options=choices.map(({label},i)=>({value:i+1,label}));
   if(view.rich && (view.columns??0)>=40 && output.columns){
-    const {autocompleteMultiselect}=await import('@clack/prompts');
-    const selected=await promptChoice<number[]>(signal=>autocompleteMultiselect<number>({
-      message:chinese?'选择来源（Tab 勾选，默认全部）':'Choose sources (Tab to toggle, default all)',
-      placeholder:chinese?'搜索来源':'Search sources',output,signal,maxItems:10,initialValues:[],required:false,
-      options:[...options.slice(hosts.length+webClients.length),...options.slice(0,hosts.length+webClients.length)],
-    }));
+    const {AutocompletePrompt,CANCEL_SYMBOL}=await import('@clack/core');
+    const {limitOptions}=await import('@clack/prompts');
+    const colors=theme(view.color),start=hosts.length+webClients.length;
+    // Tab narrows the default scope. Render the same effective set that
+    // recallSelection sends to the collector, including implicit SSH readers.
+    const selected=await promptChoice<number[]>(async signal=>{
+      let searching=false;
+      const picker=new AutocompletePrompt({
+        output,signal,multiple:true,options:[...options.slice(start),...options.slice(0,start)],
+        validate(value){
+          if(searching && Array.isArray(value) && !value.length)return chinese?
+            '按 Tab 勾选来源，或清空搜索后收集全部。':'Press Tab to select a source or clear the search to collect all.';
+        },
+        render(){
+          if(this.state==='cancel')return '';
+          const {readers,web,hosts:remote}=recallSelection(choices,this.selectedValues);
+          const count=readers.length+web.length+remote.length;
+          const summary=chinese?'已选 '+count+' 个来源':count+(count===1?' source selected':' sources selected');
+          const implicit=!this.selectedValues.length;
+          if(this.state==='submit')return colors.ok('✓ '+summary);
+          const title=chinese?'选择来源':'Choose sources';
+          const hint=chinese?'↑↓ 移动 · Tab 自选 · 回车开始 · Esc 退出':'↑↓ Move · Tab to toggle · Enter to start · Esc to exit';
+          const list=limitOptions({options:this.filteredOptions,cursor:this.cursor,output,maxItems:10,rowPadding:5,
+            style:(item,active)=>{
+              const entry=choices[item.value-1];
+              const mark=this.selectedValues.includes(item.value)?'[x]':
+                'reader' in entry && readers.includes(entry.reader)?(chinese?'默认':'auto'):'[ ]';
+              const line=(active?'> ':'  ')+mark+'  '+item.label;
+              return active?colors.accent(line):line;
+            }});
+          return [colors.heading(title)+' · '+summary+(implicit?(chinese?'（默认全部）':' (default all)'):''),
+            (chinese?'搜索  ':'Search  ')+clip(displayText(this.userInput),output.columns-10),
+            ...(list.length?list:[chinese?'无匹配来源':'No matching sources']),
+            ...(this.state==='error'?[colors.warn(this.error)]:[]),colors.dim(hint)].join('\n');
+        },
+      });
+      picker.on('userInput',input=>{searching=!!input;});
+      const result=await picker.prompt();
+      return Array.isArray(result)?result:CANCEL_SYMBOL;
+    });
     return recallSelection(choices,selected);
   }
   output.write(options.map(o=>o.value+'  '+o.label).join('\n')+'\n');

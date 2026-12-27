@@ -199,11 +199,13 @@ function versionsFor(root:string,profile:string,physical:Map<string,string|null>
   return {version,parent};
 }
 
-export function* readHistory(env:NodeJS.ProcessEnv=process.env,workspace=process.cwd(),reuse?:Reuse,selected?:readonly Harness[]):Generator<SourceResult>{
+export function* readHistory(env:NodeJS.ProcessEnv=process.env,workspace=process.cwd(),reuse?:Reuse,selected?:readonly Harness[],
+  onClient?:(client:Harness)=>void):Generator<SourceResult>{
   const userHome=env.HOME||homedir();
   const seen=new Map<string,Set<string>>();
   for(const harness of historyReaders){
     if(selected && !selected.includes(harness))continue;
+    onClient?.(harness);
     for(const root of harnessHomes(harness,env,userHome)){
       const profile=digest(harness,root);
       const issues:Problem[]=[];

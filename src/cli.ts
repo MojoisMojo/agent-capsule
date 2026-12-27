@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path';
 import {homedir} from 'node:os';
 import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive} from './cli-selection.ts';
 import {selectRecallSources,guideWebImport} from './cli-recall.ts';
+import {interactiveRecall} from './cli-recall-progress.ts';
 import {hasStoredRef,loadSource} from './load-source.ts';
 import {commandVerb,capturesCaller,saveUsage} from './command-verbs.ts';
 import {isCancelled,confirmCapture,confirmShare,type Preview} from './cli-confirm.ts';
@@ -189,8 +190,11 @@ try {
     if(!native.length && (!Array.isArray(selection)||selection.length))
       throw new CliUsageError('Choose at least one native harness for SSH collection.');
     const filter=native.length===historyReaders.length?undefined:native;
-    const receipt=native.length?await collectHistory(sshSources(selection,filter),undefined,undefined,process.cwd(),filter):undefined;
+    const receipt=!native.length?undefined:interactive?
+      await interactiveRecall({selection,filter},err,web.length>0):
+      await collectHistory(sshSources(selection,filter),undefined,undefined,process.cwd(),filter);
     // Release the index lock before opening a browser or waiting for files.
+    if(web.length && interactive)process.stderr.write(chineseUI()?'正在启动网页收集…\n':'Starting browser collection…\n');
     const browser=web.length?await launchBrowser(web):undefined;
     if(receipt||browser){
       const result=browser?{...receipt,browser}:receipt;
@@ -937,14 +941,17 @@ try {
   feedback?.stop();
   if(isCancelled(error) || error instanceof Error && isCancelled(error.cause)){
     runLog.failed(error,'CANCELLED');
-    process.stderr.write('Cancelled.\n');
+    process.stderr.write(activeCommand==='recall' && chineseUI()?'已取消。\n':'Cancelled.\n');
     process.exit(130);
   }
   const detail = errorDetail(error);
   runLog.failed(error,error instanceof CliUsageError?'CLI_USAGE':callerError(detail)?.code??setupError(detail)?.code);
   if (process.stderr.isTTY && !jsonErrors) {
     const err=terminal(process.stderr,process.argv.includes('--allow-active-caller-turn'));
-    const message=error instanceof CliUsageError ? usageErrorText(detail,activeCommand,err.color)
+    const busy=activeCommand==='recall' && /Could not lock history|database is locked|SQLITE_BUSY/i.test(detail);
+    const message=busy?(chineseUI()?'历史库正忙。请等待其他收集完成，或在原窗口按 Esc 停止后重试。':
+      'History is busy. Wait for the other collection to finish or press Esc in its window, then retry.'):
+      error instanceof CliUsageError ? usageErrorText(detail,activeCommand,err.color)
       :errorText(detail,feedback?.stage,archiveAttempt,err.color);
     process.stderr.write(message+'\n');
   } else process.stderr.write(JSON.stringify({error:detail,...callerError(detail),...setupError(detail),

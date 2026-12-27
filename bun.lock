@@ -5,6 +5,7 @@
     "": {
       "name": "agent-capsule",
       "dependencies": {
+        "@clack/core": "1.6.0",
         "@clack/prompts": "1.9.0",
         "acorn": "8.17.0",
         "fast-string-width": "3.0.2",
