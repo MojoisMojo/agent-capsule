@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {FrameReader,countField,hashField} from '../binary-frames.ts';
+import {isOfficeClient} from './options.ts';
 import {isHarness} from '../harnesses/catalog.ts';
 import {scrubText} from '../paths.ts';
 import {MAX_SESSION_RECORD_BYTES} from '../session-io.ts';
@@ -41,7 +42,7 @@ export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(d
       return;
     }
     const harness=frame.harness;
-    if(!isHarness(harness))return invalid();
+    if(!isHarness(harness) && !(origin && isOfficeClient(harness)))return invalid();
     if(++count>1000000)invalid();
     if(frame.op==='issue'){
       const reason=frame.reason as Problem['reason'];

@@ -1,4 +1,7 @@
 import {afterEach,beforeEach,expect,test} from 'bun:test';
+import {gunzipSync} from 'node:zlib';
+import {importHistory} from '../src/history/transfer.ts';
+import {receiveHistory} from '../src/history/ssh.ts';
 import {spawnSync} from 'node:child_process';
 import {mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -230,4 +233,43 @@ test('Doubao CLI pairs, work trajectories and DuMate events remain distinct, tex
   expect(find('提问',{role:'user'})).toHaveLength(4);
   expect(find('HIDDEN')).toHaveLength(0);
   expect(historyStatus(home,undefined,2026).annual?.clients).toEqual({'doubao-cli':{sessions:1,messages:2,user:1,assistant:1}});
+});
+
+test('an explicit offline office snapshot round trips dated and undated messages without enabling SSH',async()=>{
+  const path=legacy();
+  scan('qwenwork');
+  const log=join(root,'trajectory.jsonl');
+  write(log,[{role:'user',content:'undated'}]);
+  load(log,'doubao-work');
+  rmSync(path);
+  const file=join(root,'chats.hcapsule');
+  const before=historyStatus(home,undefined,2026);
+  expect(cli('recall','export','--harness','qwenwork,doubao-work','-o',file)).toMatchObject({sessions:2,messages:3,encrypted:false});
+  const body=gunzipSync(readFileSync(file));
+  expect(body.toString()).not.toContain('HIDDEN');
+  expect(body.toString()).not.toContain(root);
+  const reader=receiveHistory((async function*(){yield body;})());
+  await expect(reader.next()).rejects.toThrow('invalid-stream');
+  const other=join(root,'receiver');
+  expect((await importHistory(file,false,other)).imported).toBe(2);
+  expect((await importHistory(file,false,other)).duplicates).toBe(2);
+  const after=historyStatus(other,undefined,2026);
+  expect(after.annual).toEqual(before.annual);
+  expect(after.coverage).toEqual(before.coverage);
+  expect(searchHistory(['undated'],{},other).items).toHaveLength(1);
+  expect(searchHistory(['会议'],{year:'2026'},other).items).toHaveLength(1);
+  writeFileSync(join(home,'history',find('会议')[0].path),'corrupt');
+  const broken=join(root,'broken.hcapsule');
+  expect(run('recall','export','--harness','qwenwork','-o',broken).status).toBe(1);
+  expect(()=>readFileSync(broken)).toThrow();
+});
+test('exporting multiple indexed profiles requires a unique profile choice',()=>{
+  buddy();
+  const ids=['first','second'].map(name=>digest('workbuddy',name).slice(0,12));
+  for(const id of ids)scan('workbuddy','--profile',id);
+  const file=join(root,'one.hcapsule');
+  const args=['recall','export','--harness','workbuddy','-o',file];
+  expect(run(...args).stderr).toContain(ids[1]);
+  expect(cli(...args,'--profile',ids[1])).toMatchObject({sessions:1,messages:1});
+  expect(gunzipSync(readFileSync(file)).toString()).not.toContain('预算');
 });

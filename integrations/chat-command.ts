@@ -207,7 +207,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     return hostRequest('history',[args,values]);
   }
   if(action==='recall'){
-    if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index'||key==='harness')){
+    if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index'||key==='harness'||key==='profile')){
       if(values.output)values.output=path(values.output);
       if(args[0]==='import' && args[1])args[1]=inputFile(args[1]);
       if(args[0]==='agentsview' && args[2])args[2]=inputFile(args[2]);

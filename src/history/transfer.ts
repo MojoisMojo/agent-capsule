@@ -15,7 +15,8 @@ import {receiveHistory} from './ssh.ts';
 import {readAgentsView} from './agentsview.ts';
 import {browserChats,previewLimit} from './browser.ts';
 import {readWebFiles} from './web.ts';
-import {isOfficeClient} from './options.ts';
+import {archiveClients,officeArchive} from './office/archive.ts';
+import {isOfficeClient,type OfficeClient} from './options.ts';
 import {officeFile} from './office/file.ts';
 import {numberedFlags} from './hosts.ts';
 
@@ -37,14 +38,16 @@ function deviceId(home:string){
   return bytes.toString('hex');
 }
 
-export async function exportHistory(path:string,workspace:string,home=capsuleHome(),env=process.env,index=false){
+export async function exportHistory(path:string,workspace:string,home=capsuleHome(),env=process.env,index=false,office?:{clients:OfficeClient[];profile?:string}){
+  if(index && office)throw new Error('Office export uses the existing index. Omit --index.');
   const file=resolve(workspace,path);
   if(!file.toLowerCase().endsWith(suffix))throw new Error('Use a file ending in '+suffix);
   space(dirname(file));
   const device=deviceId(home);
   let sessions=0,partial=0,skipped=0,messages=0;
   function* local(accept?:(row:SourceResult)=>void){
-    for(const result of readHistory(env,workspace)){
+    const rows=office?officeArchive(home,office.clients,office.profile):readHistory(env,workspace);
+    for(const result of rows){
       if('reason' in result)skipped++;
       else {
         sessions++;messages+=result.messages.length;
@@ -72,7 +75,7 @@ export async function exportHistory(path:string,workspace:string,home=capsuleHom
   try{
     if(!index)await write();
     const history=index?await collectHistory([],home,{name:'local',write},workspace):undefined;
-    return {action:'export' as const,file,sessions,partial,skipped,messages,bytes:lstatSync(file).size,encrypted:false,history};
+    return {action:'export' as const,file,sessions,partial,skipped,messages,bytes:lstatSync(file).size,encrypted:false,history,...(office?{clients:office.clients}:{})};
   }catch(error){
     if(created)unlinkSync(file);
     throw error;
@@ -162,6 +165,12 @@ export async function transferHistory(args:string[],values:Record<string,unknown
   const [action,file]=args;
   if(values.harness!==undefined || values.profile!==undefined){
     const client=values.harness;
+    if(action==='export' && args.length===1 && typeof client==='string' &&
+        Object.keys(values).every(k=>['harness','profile','output','json'].includes(k))){
+      const clients=archiveClients(client);
+      const name='office-'+new Date().toISOString().replace(/[:.]/g,'-')+suffix;
+      return exportHistory(String(values.output??name),cwd,undefined,undefined,false,{clients,profile:values.profile as string|undefined});
+    }
     if(action==='import' && args.length===2 && file && isOfficeClient(client) &&
         Object.keys(values).every(k=>['harness','on-conflict','json'].includes(k)) &&
         (values['on-conflict']===undefined || values['on-conflict']==='keep-both')){
@@ -200,7 +209,7 @@ export function transferText(receipt:Awaited<ReturnType<typeof transferHistory>>
     const local=receipt.history?.sources[0];
     return [
       receipt.history && local?'Packed on '+displayText(receipt.history.machine)+' · '+sourceCoverage(local):
-        'Exported '+receipt.sessions+' local sessions · '+receipt.messages+' messages · '+
+        'Exported '+receipt.sessions+('clients' in receipt && receipt.clients?' indexed office':' local')+' sessions · '+receipt.messages+' messages · '+
         receipt.partial+' partial · '+receipt.skipped+' skipped',
       displayText(receipt.file)+' · '+byteSize(receipt.bytes)+' · Private, compressed and unencrypted.',
       ...(local && canBrowse(local)?['Ask about earlier chats now or browse with '+command+' history. No import needed here.']:[]),
