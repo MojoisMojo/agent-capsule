@@ -12,7 +12,7 @@ For a new search that needs current records or broad coverage, run `~/.capsule/b
 
 ## Office history
 
-Only include office clients the user selects. Use `cap recall --local --harness workbuddy,qwenwork --json` with the requested names. With multiple profiles, show the returned short IDs and use one client and one `--profile ID` per run. A scoped scan covers only the selection. For a supplied transcript use `cap recall import FILE --harness CLIENT --json` with workbuddy, qwenwork, doubao-work, doubao-cli or dumate. For an explicit office archive use `cap recall export --harness CLIENT --json` after indexing.
+Only include office clients the user selects. Use `cap recall --local --harness workbuddy,qwenwork --json` with the requested names. With multiple profiles, show the returned short IDs and use one client and one `--profile ID` per run. A scoped scan covers only the selection. For a supplied transcript use `cap recall import FILE --harness CLIENT --json` with workbuddy, qwenwork, doubao or dumate. Use `doubao` for both Doubao Work and CLI. The results keep `doubao-work` and `doubao-cli` for filtering by origin. For an explicit office archive use `cap recall export --harness CLIENT --json` after indexing.
 
 Retrieve messages with `cap history --harness CLIENT --role user --json` and read the conversation with `--session`. A missing message time stays null.
 

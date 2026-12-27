@@ -92,7 +92,7 @@ Ask “Use cap to find out why we dropped the first design last month.” In Pi 
 
 | Goal | What to do |
 | --- | --- |
-| [Collect office chats](docs/OFFICE-RECAP.md) | Run `cap recall --local --harness workbuddy,qwenwork` or select a Doubao Work file for import |
+| [Collect office chats](docs/OFFICE-RECAP.md) | Run `cap recall --local --harness workbuddy,qwenwork` or import Doubao Work and CLI files with `cap recall import FILE --harness doubao` |
 | Check the last local collection | `cap history --status` |
 | Collect local and SSH history | Run `cap recall` interactively to choose machines or `cap recall --host workstation` to include a host. `cap recall --list-hosts` lists aliases without connecting |
 | Read your messages in context | Search with `cap history "cache" --role user`, then open the result with `cap history --session SESSION_ID` |
