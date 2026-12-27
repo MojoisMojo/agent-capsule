@@ -7,15 +7,17 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
   const route = chat
     ? /^\/(?:g\/[\w-]+\/)?c\/([\w-]{1,128})\/?$/
     : location.origin === "https://gemini.google.com"
-      ? /^\/(?:u\/\d+\/)?app\/([\w-]{1,128})\/?$/
+      ? /^\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/([\w-]{1,128})\/?$/
       : null;
   const id = route?.exec(location.pathname)?.[1];
   if (!id) return {error: "page"};
   if (expected && start !== expected) {
-    // ChatGPT can add or remove a GPT/project prefix during navigation.
+    // Project chats and Gem chats can acquire a prefix on navigation.
     // Never relax origin, chat ID or Gemini account checks.
     const target = new URL(expected);
-    if (!chat || target.origin !== location.origin || route.exec(target.pathname)?.[1] !== id)
+    const account = path => /^\/u\/\d+\//.exec(path)?.[0];
+    if (target.origin !== location.origin || route.exec(target.pathname)?.[1] !== id ||
+        (!chat && (account(target.pathname) !== account(location.pathname) || target.searchParams.has("authuser"))))
       return {error: "page"};
   }
   if (!chat && new URL(location.href).searchParams.has("authuser")) return {error: "page"};
@@ -197,7 +199,11 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
       if (bytes > 8 * 1024 * 1024 || messages.length >= 10000) return {error: "size"};
       const {date,activity} = messageDate(turn, bodies, role, modern);
       const key = chat && turn.closest("[data-turn-key]")?.dataset.turnKey;
-      messages.push({role, text, turn, date, activity, key});
+      const container = !chat && turn.parentElement;
+      const gemini = container && /^[a-f0-9]{1,64}$/.test(container.id) &&
+        container.closest("infinite-scroller") && document.getElementById(container.id) === container ?
+        container.id + ":" + role : undefined;
+      messages.push({role, text, turn, date, activity, key, gemini});
     }
     return {messages, bytes};
   }
@@ -234,7 +240,8 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
       const count = Math.min(rows.length - i, messages.length);
       if (index < 0 && count < 2 && !first.key) continue;
       let k = 0;
-      while (k < count && rows[i+k].key === messages[k].key && rows[i+k].role === messages[k].role && rows[i+k].text === messages[k].text) k++;
+      while (k < count && rows[i+k].key === messages[k].key && rows[i+k].gemini === messages[k].gemini &&
+        rows[i+k].role === messages[k].role && rows[i+k].text === messages[k].text) k++;
       if (k === count) matches.push(i);
       if (matches.length > 1) return;
     }
@@ -243,6 +250,24 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
         mergeDate(messages[i - matches[0]], rows[i]);
     }
     return matches[0];
+  }
+
+  // Gemini may finish rendering rich text *after* prepending older turns.
+  // Replace the snapshot only if every old turn/role is still present,
+  // uniquely and in order. A recycled viewport still needs overlap().
+  function geminiRefresh(rows) {
+    if (chat || rows.length < messages.length || !rows.every(r=>r.gemini)) return;
+    const positions = new Map(rows.map((row,i)=>[row.gemini,i]));
+    if (positions.size !== rows.length) return;
+    let last = -1, changed = false;
+    for (const old of messages) {
+      const next = positions.get(old.gemini);
+      if (next === undefined || next <= last) return;
+      last = next;
+      if (rows[next].text !== old.text) changed = true;
+      else mergeDate(rows[next],old);
+    }
+    return {added:rows.length - messages.length,changed};
   }
 
   // ChatGPT virtualizes a turn's prompt and answer independently. A new
@@ -376,11 +401,16 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
         if (current() !== start || !area.isConnected) return "changed";
         const page = snapshot();
         if (!page.messages) return "size";
-        const added = keyed ? mergeTurns(page.messages) : overlap(page.messages);
+        const refresh = geminiRefresh(page.messages);
+        const added = refresh ? refresh.added : keyed ? mergeTurns(page.messages) : overlap(page.messages);
         gap = added === undefined;
         if (!gap) retries = 0;
         nudge = added > 0;
-        if (!keyed && added > 0) {
+        if (refresh) {
+          messages = page.messages;
+          bytes = page.bytes;
+          if (refresh.changed) lastChange = Date.now();
+        } else if (!keyed && added > 0) {
           for (const row of page.messages.slice(0, added)) bytes += encoder.encode(row.text).length;
           messages = page.messages.slice(0, added).concat(messages);
         }
@@ -568,12 +598,21 @@ export function needsVerification() {
 
 // Chrome also injects this function on its own. Only collect links in
 // navigation controls. Never treat a link in a message as a conversation.
-export async function listChats(job, expected, openSidebar = false) {
+export async function listChats(job, expected, openSidebar = false, wanted) {
   const site = location.origin;
   const chat = site === "https://chatgpt.com";
   if (!chat && site !== "https://gemini.google.com") return;
   const account = url => /^\/u\/\d+\//.exec(url.pathname)?.[0] || "";
-  const route = chat ? /^\/(?:g\/[\w-]+\/)?c\/([\w-]{1,128})\/?$/ : /^\/(?:u\/\d+\/)?app\/([\w-]{1,128})\/?$/;
+  const route = chat ? /^\/(?:g\/[\w-]+\/)?c\/([\w-]{1,128})\/?$/ :
+    /^\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/([\w-]{1,128})\/?$/;
+  // A new Gemini work tab initially mounts just one page of the sidebar.
+  // Seek only a previously discovered link on the same account.
+  if (wanted) {
+    const target = new URL(wanted);
+    if (chat || !(route.test(location.pathname) || /^\/(?:u\/\d+\/)?app\/?$/.test(location.pathname)) ||
+        new URL(location.href).searchParams.has("authuser") || account(target) !== account(location) ||
+        target.origin !== site || !route.test(target.pathname)) return;
+  }
   const items = new Map();
   let hasSidebar = false;
   function add(url, title, current) {
@@ -590,16 +629,16 @@ export async function listChats(job, expected, openSidebar = false) {
   const menu = 'nav, aside, [role="navigation"], mat-sidenav, side-navigation-content, [data-testid="history-sidebar"]';
   const omit = '[data-message-author-role],user-query,model-response,[hidden],[inert],[aria-hidden="true"]';
   const visible = node => !node.closest(omit) && node.checkVisibility({opacityProperty: true, visibilityProperty: true});
-  const limit = job ? 2000 : 100;
+  const limit = job || wanted ? 2000 : 100;
   function scan() {
     const areas = new Set();
     add(new URL(location.href), document.title, true);
     for (const a of document.querySelectorAll(':is(' + menu + ') a[href]')) {
       if (!(a instanceof HTMLAnchorElement) || !visible(a)) continue;
       const url = new URL(a.href);
-      add(url, a.innerText || a.getAttribute("aria-label") || "", false);
+      add(url, wanted ? "" : a.innerText || a.getAttribute("aria-label") || "", false);
       if (items.size >= limit) break;
-      if (!job || url.origin !== site || !route.test(url.pathname)) continue;
+      if ((!job && !wanted) || url.origin !== site || !route.test(url.pathname) || account(url) !== account(location)) continue;
       for (let el = a.parentElement; el && el !== document.body; el = el.parentElement) {
         if (el.scrollHeight > el.clientHeight && el.clientHeight &&
             /(auto|scroll|overlay)/.test(getComputedStyle(el).overflowY)) {
@@ -611,13 +650,13 @@ export async function listChats(job, expected, openSidebar = false) {
     return areas;
   }
   const report = reason => ({site, items: [...items.values()], hasSidebar, reason});
-  if (!job && !openSidebar) { scan(); return report("snapshot"); }
+  if (!job && !openSidebar && !wanted) { scan(); return report("snapshot"); }
 
   // Do not click arbitrary "more" links, composer controls, or links
   // inside a message.
   const toggle = document.querySelector('button[data-testid="open-sidebar-button"],button[data-test-id="side-nav-menu-button"][aria-expanded="false"],button[aria-label="Open sidebar"],button[aria-label="打开边栏"]');
   if (toggle && visible(toggle) && !toggle.closest('main,form')) toggle.click();
-  if (!job) { scan(); return report("snapshot"); }
+  if (!job && !wanted) { scan(); return report("snapshot"); }
   // A large sidebar can still be growing after two minutes. Keep going
   // while new links arrive, with both a stall and an overall bound.
   const until = Date.now() + 600000;
@@ -627,23 +666,27 @@ export async function listChats(job, expected, openSidebar = false) {
     if (site + location.pathname.replace(/\/$/, "") !== start) return;
     const before = items.size;
     const areas = scan();
+    if (wanted && [...items.values()].some(item => item.url === wanted && !item.current)) return "found";
     if (items.size > before) lastAdded = Date.now();
     if (Date.now() - lastAdded > 30000) return report("stalled");
     if (items.size >= limit) return report("limit");
-    const active = await chrome.runtime.sendMessage({type:"capsule-sidebar", job, count:items.size}).catch(() => false);
-    if (!active) return;
+    if (job && !await chrome.runtime.sendMessage({type:"capsule-sidebar", job, count:items.size}).catch(() => false)) return;
+    const busy = [...document.querySelectorAll(':is(' + menu + ') :is([aria-busy="true"],[role="progressbar"],mat-progress-spinner)')]
+      .some(node => node.checkVisibility({opacityProperty:true,visibilityProperty:true}));
     let moved = false;
     for (const area of areas) {
       const bottom = area.scrollHeight - area.clientHeight;
+      // Don't chase Gemini's animated loading footer. Scrolling into it
+      // on every frame can start the same last page over and over.
+      if (!chat && busy && bottom - area.scrollTop <= 48) continue;
       if (area.scrollTop < bottom - 1) {
         // Overlap successive windows even if the site recycles the link nodes.
         area.scrollTo({top: Math.min(bottom, area.scrollTop + Math.max(1, area.clientHeight * 0.8)), behavior: "instant"});
         moved = true;
       }
     }
+    if (wanted) return {moved, busy, count:items.size};
     const state = items.size + ":" + [...areas].map(el => el.scrollHeight).join(",");
-    const busy = [...document.querySelectorAll(':is(' + menu + ') :is([aria-busy="true"],[role="progressbar"],mat-progress-spinner)')]
-      .some(node => node.checkVisibility({opacityProperty:true,visibilityProperty:true}));
     quiet = !moved && !busy && state === previous ? quiet + 1 : 0;
     if (quiet >= (hasSidebar ? 7 : 12)) return report(hasSidebar ? "settled" : "sidebar");
     previous = state;

@@ -1,3 +1,5 @@
+import {listChats} from "./capture.js";
+
 // Only in the extension's disposable work tab, after a signed-in sidebar
 // has loaded. Gemini renders turn IDs but often omits dates from HTML.
 // Observe the normal sidebar load. Never send a request, read request
@@ -5,7 +7,7 @@
 export function followGeminiLink(expected, clock) {
   const site = "https://gemini.google.com";
   const target = new URL(expected);
-  const path = /^\/(?:u\/(\d+)\/)?app(?:\/([a-f0-9]{1,64}))?\/?$/;
+  const path = /^\/(?:u\/(\d+)\/)?(?:app|gem\/[a-f0-9]{1,64})(?:\/([a-f0-9]{1,64}))?\/?$/;
   const to = path.exec(target.pathname), from = path.exec(location.pathname);
   if (location.origin !== site || target.origin !== site || target.href !== site + target.pathname ||
       !to?.[2] || !from || to[1] !== from[1] || to[2] === from[2] ||
@@ -18,8 +20,11 @@ export function followGeminiLink(expected, clock) {
     a.checkVisibility({opacityProperty:true,visibilityProperty:true}));
   if (!link) return false;
 
-  const same = () => location.origin === site && location.pathname.replace(/\/$/, "") === target.pathname &&
-    !new URL(location.href).searchParams.has("authuser");
+  const same = () => {
+    const now = path.exec(location.pathname);
+    return location.origin === site && now?.[2] === to[2] && now[1] === to[1] &&
+      !new URL(location.href).searchParams.has("authuser");
+  };
   const times = new Map();
   const original = window.fetch;
   let active = true;
@@ -99,8 +104,22 @@ export function followGeminiLink(expected, clock) {
 }
 
 // Always remove the per-chat observer, even on a failed or cancelled read.
-export async function visitGemini(tabId, url, read) {
+export async function visitGemini(tabId, url, read, isActive) {
   const target = {tabId}, key = crypto.randomUUID();
+  if (isActive && /^https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/[a-f0-9]{1,64}$/.test(url)) {
+    let previous = -1, stalled = 0;
+    const end = Date.now() + 60000;
+    while (isActive() && Date.now() < end) {
+      const step = await chrome.scripting.executeScript({target,func:listChats,args:[null,null,true,url]})
+        .then(frames=>frames[0]?.result).catch(()=>null);
+      if (step === "found") break;
+      if (step && step.count !== previous) stalled = 0;
+      else if (++stalled >= (step?.count ? 24 : 40)) break;
+      previous = step?.count;
+      await new Promise(resolve => setTimeout(resolve,step?.moved ? 120 : 350));
+    }
+    if (!isActive()) return;
+  }
   // Client-side navigation may keep the outgoing transcript mounted.
   // The old identifiers stay in the isolated world, never in History.
   await chrome.scripting.executeScript({target,func:()=>{

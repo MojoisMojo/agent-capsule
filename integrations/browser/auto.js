@@ -12,7 +12,8 @@ const existing = source ? await chrome.tabs.get(source).catch(() => null) : null
 const current = controls(existing);
 if (current) {
   const path = new URL(existing.url).pathname;
-  const saved = current.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ : /^\/(?:u\/\d+\/)?app(?:\/[\w-]+)?\/?$/;
+  const saved = current.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
+    /^\/(?:u\/\d+\/)?(?:app(?:\/[\w-]+)?|gem\/[a-f0-9]{1,64}\/[\w-]+)\/?$/;
   if (saved.test(path)) current.home = current.site + path;
 }
 field("command").textContent = "cap setup --browser " + chrome.runtime.id;
@@ -58,12 +59,16 @@ async function visit(run, url, read, fromSidebar = false) {
   if (run.stop) { await closeTab(run); return; }
   const id = run.tab;
   if (id === run.userTab && !reuse) return;
-  if (reuse && url.startsWith("https://gemini.google.com/")) {
+  if (fromSidebar && run.mode && url.startsWith("https://gemini.google.com/")) {
+    // After sign-in the login window is left alone. Start the new worker
+    // on the same account's sidebar so the first chat gets its dates too.
+    const sidebar = /^(https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?)(?:app|gem\/[a-f0-9]{1,64})\/[a-f0-9]{1,64}$/.exec(url);
+    if (!reuse && sidebar) await chrome.tabs.update(id,{url:sidebar[1]+"app"});
     return visitGemini(id,url,async (followed,clock) => {
       if (run.stop || run.tab !== id) return;
       if (!followed) await chrome.tabs.update(id,{url});
       if (!run.stop && run.tab === id) return read(id,clock);
-    });
+    },() => !run.stop && run.tab === id);
   }
   const followed = reuse && await inject(id, followChatLink, [url]).catch(() => false);
   if (run.stop || run.tab !== id) return;
@@ -134,7 +139,7 @@ async function chooseChatGPTTab(run, worker) {
 async function discover(run, service) {
   // Start Gemini at the account's sidebar so that even the currently
   // selected thread can supply its own activity metadata on navigation.
-  const home = service.id === "gemini" ? service.home.replace(/(\/app)\/[\w-]+\/?$/, "$1") : service.home;
+  const home = service.id === "gemini" ? service.home.replace(/\/(?:app|gem\/[a-f0-9]{1,64})\/[\w-]+\/?$/, "/app") : service.home;
   return visit(run, home, async id => {
     run.reading = id;
     const start = Date.now();
@@ -458,7 +463,7 @@ async function collect(run, service) {
       "。将继续读取已发现的会话，较早的记录可能有遗漏。"));
   }
   const items = result.items;
-  const start = run.read, before = run.partial, savedBefore = run.messages;
+  const start = run.read, before = run.partial, savedBefore = run.messages, missedBefore = run.missed;
   const key = checkpointKey(service.id, run.mode);
   const filter = scopeFilter(run.range, run.at, run.baseline.get(key));
   run.found += items.length;
@@ -470,7 +475,16 @@ async function collect(run, service) {
     run.loading = service.name + " · " + t("Opening chat ", "正在打开会话 ") + label.textContent;
     run.expanding = service.name + " · " + t("Loading earlier messages ", "正在加载会话前文 ") + label.textContent;
     state(run.loading);
-    const data = await readOne(run, item).catch(() => null);
+    let data = await readOne(run, item).catch(() => null);
+    if (service.id === "gemini" && !run.stop && data?.error === "changing") {
+      // A previous conversation can remain mounted after a route change.
+      // Reopen the sidebar once in a clean worker. Never accept stale text.
+      run.loading = t("Reopening Gemini · ", "正在重新打开 Gemini · ") + label.textContent;
+      state(run.loading);
+      await closeTab(run);
+      if (run.stop) break;
+      data = await readOne(run, item).catch(() => null);
+    }
     if (run.stop) break;
     // A truncated snapshot would be treated as a new version of an
     // existing chat. Keep manual previews available, but never index it
@@ -484,7 +498,10 @@ async function collect(run, service) {
         const counts = await inject(run.tab, inspectLayout).catch(() => null);
         if (counts) field("diagnosis").textContent = service.name + " · " + layoutSummary(counts);
       }
-      if (++consecutive === 3) {
+      // A verified chat with a local gap is excluded individually. It
+      // does not mean that the site or the next chat is unreachable.
+      if (incomplete) consecutive = 0;
+      else if (++consecutive === 3) {
         warn(service.name + t(" · Stopped this site after 3 consecutive failures. Check the site before retrying.",
           " · 连续 3 次读取失败，已停止此网站。请检查网页后重试。"));
         break;
@@ -517,6 +534,8 @@ async function collect(run, service) {
     render(run);
     if (run.chats.length >= (run.direct ? 10 : 100)) await flush(run);
   }
+  const untried = items.length - (run.read - start) - (run.missed - missedBefore);
+  if (untried > 0) warn(service.name + " · " + untried + t(" chats not attempted.", " 个会话尚未尝试读取。"));
   if (total) dateCoverage(run,service,total,dated,days,activity);
   if (result.reason === "settled" && run.read - start === items.length && run.partial === before &&
       (run.messages > savedBefore || run.range === "since")) {
@@ -689,7 +708,8 @@ async function checkPage(launch) {
     field("report").hidden = false;
   }
   try {
-    const route = current?.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ : /^\/(?:u\/\d+\/)?app\/[\w-]+\/?$/;
+    const route = current?.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
+      /^\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/[\w-]+\/?$/;
     if (!current || current.id !== launch.client || !route.test(new URL(existing.url).pathname) ||
         new URL(existing.url).searchParams.has("authuser")) {
       state(t("Open a saved chat first.", "请先打开一条已经保存的会话。"));

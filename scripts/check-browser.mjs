@@ -357,6 +357,62 @@ try{
   assert.ok(gem.result.messages.slice(0,2).every(m=>m.postedAt==='2025-12-31T23:59:59.999Z'&&m.timeBasis==='activity'));
   assert.ok(gem.result.messages.slice(2).every(m=>!m.postedAt&&!m.timeBasis));
   console.log('Gemini activity time, mismatched conversation, invalid and conflicting clocks and cleanup passed');
+  // A new work tab only has the first sidebar page. A direct page visit
+  // would miss the activity clock. Late rendering also changes the text
+  // of a previously visible turn while earlier messages are prepended.
+  const older=gemHome+'/def';
+  mock[api]=JSON.stringify([['wrb.fr','hNvQHb',JSON.stringify([[
+    activity('def','a1',1767225600),activity('def','a2',1767225601),
+  ]])]]);
+  mock[gemHome]=`<style>nav{height:60px;overflow:auto}nav a{height:70px;display:block}
+      infinite-scroller{display:block;height:90px;overflow:auto}user-query,model-response{display:block;height:65px}</style>
+    <nav><a href="${gemHome}/abc">Recent</a><a href="/u/1/app/def">Wrong account</a></nav>
+    <infinite-scroller></infinite-scroller>
+    <script>
+    const area=document.querySelector('infinite-scroller'),nav=document.querySelector('nav');
+    const turn=(id,text)=>'<div id="'+id+'"><user-query><div class="query-text">question</div></user-query>'+
+      '<model-response><message-content>'+text+'</message-content></model-response></div>';
+    nav.onscroll=()=>{
+      nav.onscroll=null;
+      nav.insertAdjacentHTML('beforeend','<a href="${older}">Older</a>');
+      nav.lastChild.onclick=async e=>{
+        e.preventDefault();
+        history.pushState(null,'','/u/3/gem/abcd/def');
+        await (await fetch("${api}")).text();
+        area.innerHTML=turn('a2','pending');
+        area.scrollTop=area.scrollHeight;
+        area.onscroll=()=>{
+          if(area.scrollTop>0)return;
+          area.onscroll=null;
+          area.innerHTML=turn('a1','earlier')+turn('a2','rendered');
+        };
+      };
+    };
+    </script>`;
+  await chat.call('Page.navigate',{url:gemHome});
+  await waitFor(chat,'!!document.querySelector("nav")?.onscroll');
+  const recovered=await reader.evaluate(`(async()=>{
+    const {readChat}=await import("./capture.js"),{visitGemini}=await import("./gemini.js");
+    const [tab]=await chrome.tabs.query({url:"${gemHome}"});
+    return visitGemini(tab.id,"${older}",async(followed,key)=>{
+      if(!followed)return null;
+      await new Promise(resolve=>setTimeout(resolve,600));
+      return readChat(tab.id,"${older}",true,null,key);
+    },()=>true);
+  })()`);
+  assert.ok(recovered,'the older chat must open through its own sidebar link');
+  assert.equal(recovered.error,undefined);
+  assert.equal(recovered.coverage.reason,'settled');
+  assert.deepEqual(recovered.messages.map(m=>m.text),['question','earlier','question','rendered']);
+  assert.ok(recovered.messages.every(m=>m.postedAt&&m.timeBasis==='activity'));
+  const wrongTargets=await reader.evaluate(`(async()=>{
+    const {readChat}=await import("./capture.js");
+    const [tab]=await chrome.tabs.query({url:"https://gemini.google.com/u/3/gem/abcd/def"});
+    return Promise.all(["/u/4/app/def","/u/3/app/abc","/app/def"].map(async path=>
+      (await readChat(tab.id,"https://gemini.google.com"+path,false)).error));
+  })()`);
+  assert.deepEqual(wrongTargets,['page','page','page']);
+  console.log('Gemini paged sidebar, updated rendering and activity dates passed');
   for(const gap of [false,true]){
     const url='https://chatgpt.com/c/'+(gap?'disjoint':'virtual');
     mock[url]=`<style>main{height:120px;overflow:auto}section{height:120px}</style>
@@ -677,6 +733,7 @@ try{
   assert.equal(await auto.evaluate('document.getElementById("missed").textContent'),'3');
   assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'0');
   assert.match(await auto.evaluate('document.getElementById("warnings").textContent'),/consecutive/);
+  assert.match(await auto.evaluate('document.getElementById("warnings").textContent'),/2 chats not attempted/);
   assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")'),last);
   console.log('Repeated skips stop and explain the issue without importing redirects');
   // An app can change the route before replacing the previous transcript.
