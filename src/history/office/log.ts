@@ -37,7 +37,13 @@ export function readLog(path:string,client:'workbuddy'|'qwenwork',expected?:stri
     if(!['message','reasoning','function_call','function_call_result'].includes(row.type))continue;
     const key=nativeId(row.id);
     if(row.parentId!=null)parents.set(key,nativeId(row.parentId));
-    if(row.type!=='message'||hidden(row))continue;
+    // The bundled WorkBuddy CLI links its compaction request and summary
+    // into the main chain. Keep their parent edges but omit both messages.
+    if(row.type!=='message'||hidden(row)||row.providerData?.agent==='compact')continue;
+    if(row.role==='assistant' && (row.providerData?.error || row.status==='error' || row.status==='failed')){
+      out.gaps.add('incomplete-log');
+      continue;
+    }
     out.project??=projectLabel(row.cwd);
     addText(out,key,row.role,row.content,row.timestamp);
     if(out.messages.has(key))tip=key;

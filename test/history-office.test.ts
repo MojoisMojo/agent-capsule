@@ -102,6 +102,26 @@ test('an office selection cannot silently fall back to native scans, SSH or a sy
 });
 
 const load=(file:string,client='qwenwork',...rest:string[])=>cli('recall','import',file,'--harness',client,...rest);
+test('WorkBuddy keeps both sides of compaction and ignores attachments, summaries and failed replies',()=>{
+  const file=join(root,'example.jsonl');
+  const message={sessionId:'example',type:'message',role:'user'};
+  const compact={providerData:{agent:'compact'}};
+  write(file,[
+    {...message,id:'a',content:[{type:'input_text',text:'读一下 @notes.md'},
+      {type:'input_text',text:'<system-reminder>\nHIDDEN\n</system-reminder>'}]},
+    {...message,role:'assistant',id:'b',parentId:'a',content:'收到'},
+    {...message,id:'c',parentId:'b',content:'HIDDEN request',...compact},
+    {...message,role:'assistant',id:'d',parentId:'c',content:'HIDDEN summary',...compact},
+    {...message,id:'e',parentId:'d',content:[{type:'input_image',text:'HIDDEN'},
+      {type:'input_text',text:'描述图片'}]},
+    {...message,role:'assistant',id:'f',parentId:'e',content:'HIDDEN error',providerData:{error:true}},
+  ]);
+  expect(load(file,'workbuddy')).toMatchObject({imported:1,messages:3,partial:1});
+  const rows=find('',{session:find('图片')[0].id});
+  expect(rows.map(row=>row.text)).toEqual(['读一下 @notes.md','收到','描述图片']);
+  expect(rows[0].gaps).toContain('incomplete-log');
+  expect(find('HIDDEN')).toHaveLength(0);
+});
 function legacy(){
   const project=join(root,'.qwenworkcn','projects','demo');
   mkdirSync(project,{recursive:true});
