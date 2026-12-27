@@ -26,7 +26,7 @@ function localReceipt(db:DatabaseSync,root:string,run:string){
   }catch{/* An import-only index or an interrupted scan may have no receipt. */}
 }
 
-type Status='missing'|'empty'|'unknown'|'failed'|'partial'|'stale'|'current';
+type Status='missing'|'empty'|'unknown'|'failed'|'partial'|'scoped'|'stale'|'current';
 
 type Counts={sessions:number;messages:number;user:number;assistant:number};
 type YearSummary={year:number;clients:Partial<Record<HistoryClient,Counts>>};
@@ -89,6 +89,7 @@ export function historyStatus(home=capsuleHome(),now=new Date(),year?:number){
     if(typeof scan?.finished==='string' && Number.isFinite(Date.parse(scan.finished)))
       lastLocalScanAt=new Date(scan.finished).toISOString();
     if(scan?.status==='failed'||scan?.status==='partial')return result(scan.status);
+    if(scan?.status==='scoped')return result('scoped');
     if(!hasLocalHistory)return result('empty');
     if(!lastLocalScanAt||scan?.status!=='complete')return result('unknown');
     return result(localDay(new Date(lastLocalScanAt))===today?'current':'stale');
@@ -99,6 +100,7 @@ export function historyStatusText(info:ReturnType<typeof historyStatus>,command=
   const labels={
     missing:'No history index yet.',empty:'No searchable chats from this computer.',
     unknown:'Last local collection could not be verified.',failed:'Last local collection failed.',
+    scoped:'Only selected clients were collected.',
     partial:'Last local collection had gaps.',stale:'Local chats have not been refreshed today.',
     current:'Local chats were collected today.',
   };

@@ -29,6 +29,7 @@ import {shellWord,withResume,withHandoffResume} from './cli-paths.ts';
 import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
+import {officeSource} from './history/office/local.ts';
 import {collectHistory,historyText} from './history/collect.ts';
 import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
@@ -172,6 +173,12 @@ try {
       const result=await transferHistory(positionals.slice(1),values,process.cwd());
       await printOutput(values.json?JSON.stringify(result):transferText(result));
       process.exit(0);
+    }
+    if(values.harness!==undefined || values.profile!==undefined){
+      const local=officeSource(values);
+      const receipt=await collectHistory([],undefined,local);
+      await printOutput(values.json?JSON.stringify(receipt):historyText(receipt));
+      process.exit(receipt.status==='failed'?1:0);
     }
     const scope=recallScope(tokens);
     if(!scope)throw new CliUsageError('Usage: cap '+recallUsage+' or cap '+numberedUsage+' [--json]');

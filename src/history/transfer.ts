@@ -158,6 +158,7 @@ export async function importHistory(file:string,keepBoth=false,home=capsuleHome(
 
 export async function transferHistory(args:string[],values:Record<string,unknown>,cwd:string){
   const [action,file]=args;
+  if(values.harness!==undefined || values.profile!==undefined)throw new Error('Select a local client with cap recall --local --harness workbuddy.');
   if(!values.local && values.host===undefined && !values['list-hosts'] && !values['all-hosts'] && !numberedFlags.some(key=>values[key]!==undefined)){
     if(action==='export' && args.length===1 && values['on-conflict']===undefined){
       const index=values.index===true;

@@ -30,7 +30,7 @@ export interface Session {
   gaps:Gap[];
 }
 export const problems=['permission-denied','changed','unreadable-session','unreadable-source','unsupported-database','no-visible-text'] as const;
-export type Problem={harness:Harness;reason:typeof problems[number];id?:string};
+export type Problem={harness:HistoryClient;reason:typeof problems[number];id?:string};
 export type SourceResult=Session|Problem;
 
 function failure(error:unknown,fallback:Problem['reason']):Problem['reason']{

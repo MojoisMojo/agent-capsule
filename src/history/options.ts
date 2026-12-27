@@ -1,8 +1,14 @@
 import {isHarness,type Harness} from '../harnesses/catalog.ts';
 
-export type HistoryClient=Harness|'chatgpt'|'gemini';
+export const officeClients=['workbuddy'] as const;
+export type OfficeClient=typeof officeClients[number];
+export function isOfficeClient(value:unknown):value is OfficeClient{
+  return officeClients.some(name=>name===value);
+}
+
+export type HistoryClient=OfficeClient|Harness|'chatgpt'|'gemini';
 export function isHistoryClient(value:unknown):value is HistoryClient{
-  return isHarness(value) || value==='chatgpt' || value==='gemini';
+  return isOfficeClient(value) || isHarness(value) || value==='chatgpt' || value==='gemini';
 }
 
 // Keep terminal and chat lookup separate from collection: lookup never

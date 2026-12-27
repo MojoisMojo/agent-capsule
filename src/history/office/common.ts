@@ -1,0 +1,81 @@
+import {lstatSync,realpathSync} from 'node:fs';
+import {readObservation} from '../../observation-file.ts';
+import {assertStamp,stamp,MAX_SESSION_RECORD_BYTES} from '../../session-io.ts';
+import {openReadOnlyDatabase} from '../../sqlite.ts';
+import {digest,Transcript} from '../messages.ts';
+import type {OfficeClient} from '../options.ts';
+import type {SourceResult} from '../read.ts';
+
+export function invalid():never{throw new Error('Invalid office conversation.');}
+export function nativeId(value:unknown){
+  if(typeof value==='string' && value.trim() && value.length<=1024)return value;
+  if(typeof value==='number' && Number.isSafeInteger(value))return String(value);
+  return invalid();
+}
+
+export function officeTime(value:unknown):number|null{
+  if(typeof value==='string'){
+    if(/^\d{10}(?:\d{3})?$/.test(value))value=Number(value);
+    else if(/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/i.test(value)){
+      const ms=Date.parse(value);
+      return Number.isFinite(ms) && ms>0?ms:null;
+    }
+  }
+  if(typeof value!=='number'||!Number.isSafeInteger(value))return null;
+  if(value>=1e9 && value<1e10)return value*1000;
+  return value>=1e12 && value<1e13?value:null;
+}
+
+// Never follow a client's shortcut into a different directory. Callers
+// resolve the user's home directory or an explicitly selected file's parent.
+function regular(file:string){
+  const state=lstatSync(file);
+  if(!state.isFile() || state.nlink!==1 || realpathSync(file)!==file)invalid();
+}
+export function readText(file:string){
+  regular(file);
+  const before=stamp(file);
+  const bytes=readObservation(file,MAX_SESSION_RECORD_BYTES);
+  if(!bytes)invalid();
+  assertStamp(file,before);
+  return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+}
+
+export function snapshot(path:string){
+  regular(path);
+  for(const ext of ['-wal','-shm','-journal']){
+    if(lstatSync(path+ext,{throwIfNoEntry:false}))regular(path+ext);
+  }
+  const db=openReadOnlyDatabase(path);
+  try{
+    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA temp_store=MEMORY; BEGIN');
+    return db;
+  }catch(error){db.close();throw error;}
+}
+
+export function hidden(row:Record<string,any>){
+  return row.isMeta || row.isSidechain || row.is_sidechain || row.synthetic || row.ignored || row.hidden ||
+    row.isDeleted || row.deleted || row.deleted_at>0 || row.is_system || row.isSubagent || row.subagent;
+}
+
+export function addText(out:Transcript,key:string,role:unknown,content:unknown,time:unknown){
+  if(role!=='user' && role!=='assistant')return;
+  const parts=Array.isArray(content)?content:[content];
+  const blocks=parts.flatMap(part=>{
+    if(typeof part==='string')return [part];
+    if(!part || hidden(part) || typeof part.text!=='string')return [];
+    return part.type==='text' || part.type===(role==='user'?'input_text':'output_text')?[part.text]:[];
+  });
+  let text=blocks.join('\n');
+  if(role==='user'){
+    text=text.trim().replace(/^<(user_query|user_message|USER_REQUEST)>([\s\S]*)<\/\1>$/,'$2');
+  }
+  out.add(key,role,text,officeTime(time));
+}
+
+export function result(harness:OfficeClient,profile:string,out:Transcript):SourceResult{
+  const id=digest(profile,nativeId(out.id));
+  if(!out.messages.size)return {harness,id,reason:'no-visible-text'};
+  const messages=[...out.messages.values()].map(m=>({...m,id:digest(id,m.id)}));
+  return {harness,profile,id,project:out.project,messages,gaps:[...out.gaps]};
+}

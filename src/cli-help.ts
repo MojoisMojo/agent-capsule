@@ -176,6 +176,8 @@ const helpSpecs: Record<string, CommandHelp> = {
     usage: ['cap '+recallUsage+' [--json]','cap '+numberedUsage+' [--json]','cap recall export [--index] [-o chats.hcapsule] [--json]',
       'cap recall import <file> [--on-conflict keep-both] [--json]'],
     options: [
+      ['--harness <id>', 'With --local, collect only WorkBuddy (workbuddy)'],
+      ['--profile <id>', 'Select one local office profile by its short ID'],
       ['--local', 'Read only this machine, without contacting SSH hosts'],
       ['--list-hosts', 'List configured SSH aliases without connecting or collecting chats'],
       ['--pick-hosts <numbers>', 'Add selected rows from --list-hosts, such as 2,5,9-12'],
