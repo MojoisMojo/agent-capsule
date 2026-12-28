@@ -86,6 +86,12 @@ Before sending the file, read the selected messages for pasted secrets, code and
 - In **1.3.0**, plain `cap recall` tries all explicit SSH aliases. Use `--local` to stay on this machine.
 - In **1.3.1-dev.2 and next/1.4**, interactive `cap recall` offers a host picker. `cap recall --list-hosts` lists aliases without connecting. Selecting a host for recall, push or pull can [install a private runtime, install or upgrade Capsule and run setup](REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport). Newer remote versions are kept. Check the last local scan with `cap history --status`.
 
+### Office chats
+
+Default collection, `--harness all` and SSH leave office clients out. Select local clients with `cap recall --local --harness workbuddy,qwenwork,dumate` or import a Doubao Work or CLI export with `cap recall import chat.json --harness doubao`.
+
+Run `cap recall export --harness workbuddy -o office.hcapsule` to package indexed chats. For multiple accounts, select one client and pass its short ID with `--profile`. To include both indexed web and office chats, use `cap recall export --harness gemini,doubao -o selected.hcapsule`. Omit `--index` when selecting office chats. [Supported files and profile selection (Chinese)](OFFICE-RECAP.md)
+
 ## Import web chats
 
 On next/1.4, choose sites in `cap recall` or import the official ZIP with `cap recall import "export.zip"`. Use `cap recall export --harness chatgpt,gemini -o web.hcapsule` to export only indexed web chats.

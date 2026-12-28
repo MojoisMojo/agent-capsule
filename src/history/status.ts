@@ -6,7 +6,7 @@ import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
 import {checkedIndex,indexName} from './index.ts';
 import {chineseUI,webCoverage,webDateHelp,webLines,webSource,type WebCoverage} from './web-coverage.ts';
 import {historyMessages} from './web-dates.ts';
-import {isHistoryClient,type HistoryClient} from './options.ts';
+import {isHistoryClient,type HistoryClient} from './clients.ts';
 
 // Use the calendar of the machine running Capsule, including across DST.
 function localDay(date:Date){

@@ -10,6 +10,8 @@ import {assertDistributionRef} from './distribution.ts';
 import {unbundle} from './bundle.ts';
 import {archive,exportSaved,type Archive} from './operations/export.ts';
 import {transferImage} from './image-transfer.ts';
+import {collectionSelection} from './history/harness-scope.ts';
+import {officeSource} from './history/office/local.ts';
 import {collectHistory,historyText,type Receipt} from './history/collect.ts';
 import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
@@ -91,15 +93,19 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       return {text:transferText(receipt,'/cap'),notice:historyNotice(receipt)};
     },
     history:(args:string[],values:Record<string,unknown>)=>historyOutput(args,values,'/cap'),
-    recall:async(cwd:string,scope:RecallScope)=>{
+    recall:async(cwd:string,scope:RecallScope,values?:Record<string,unknown>)=>{
       if(scope==='list'||scope==='choose'){
         const list=listedHosts();
         if(scope==='list'||list.hosts.length||list.incomplete)
           return {text:hostListText(list,'/cap'),notice:undefined};
         scope=[];
       }
-      const receipt=await collectHistory(sshSources(scope),undefined,undefined,cwd);
-      return {text:historyText(receipt,'/cap'),notice:historyNotice(receipt)};
+      const selected=values?collectionSelection(values):undefined;
+      if(selected?.web.length)throw new Error('Use cap recall in a terminal for browser collection.');
+      const local=selected?.local?officeSource(selected.local):undefined;
+      const filter=local?undefined:selected?.native;
+      const receipt=await collectHistory(sshSources(scope,filter),undefined,local,cwd,filter);
+      return {text:historyText(receipt,'/cap',!selected),notice:historyNotice(receipt)};
     },
     sessions:async(options:Parameters<typeof querySessions>[0])=>{
       const {shown,candidates,total,truncated,scanLimited}=await querySessions(options);

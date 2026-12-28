@@ -10,6 +10,7 @@ import {DatabaseSync} from '../sqlite.ts';
 import {fileBuffers} from '../session-io.ts';
 import {digest,gaps,projectLabel,type Gap} from './messages.ts';
 import {beginIndex,checkedIndex,epoch,indexName,sessionPath} from './index.ts';
+import {historyReaders,isSSHReader} from './clients.ts';
 import {readHistory,type SourceResult,type Session,type Problem,type Reuse} from './read.ts';
 import {chineseUI,webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
 
@@ -21,6 +22,7 @@ export class SourceError extends Error {
   constructor(readonly reason:Failure){super(reason);}
 }
 export interface Source {
+  profiles?:ReadonlyMap<string,string>;
   name:string;
   read:()=>Iterable<SourceResult>|AsyncIterable<SourceResult>;
 }
@@ -286,10 +288,24 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
     // A damaged tail is a partial conversation, not an incomplete directory
     // walk. An enumerated source can retire obsolete paths in this case too.
     const finished=new Date().toISOString();
-    const localStatus=selected && sources[0].status==='complete'?'scoped':sources[0].status;
-    current.finish(sources.filter(s=>!Object.keys(s.issues).some(reason=>
-      reason!=='no-visible-text' && !gaps.includes(reason as Gap))).map(s=>s.source),{finished,status:localStatus},selected);
-    atomic(manifest,JSON.stringify({version:1,started,finished,selected,
+    const profiles=local && 'profiles' in local ? local.profiles : undefined;
+    const refreshed=new Map<string,ReadonlyMap<string,string|null>>();
+    const readers=selected??historyReaders;
+    for(const report of sources){
+      const localScan=report.source==='local';
+      const accounts=localScan?profiles:undefined;
+      const incomplete=Object.keys(report.issues).some(reason=>
+        !gaps.includes(reason as Gap) && (accounts!==undefined || reason!=='no-visible-text'));
+      if(incomplete)continue;
+      // Only a full enumeration can retire records. Profile readers own
+      // exactly one account per client. Default readers own all their profiles.
+      const clients=localScan?readers:readers.filter(isSSHReader);
+      refreshed.set(report.source,accounts??new Map(clients.map(id=>[id,null])));
+    }
+    const selection=profiles?[...profiles.keys()]:selected;
+    const localStatus=selection && sources[0].status==='complete'?'scoped':sources[0].status;
+    current.finish({finished,status:localStatus,refreshed});
+    atomic(manifest,JSON.stringify({version:1,started,finished,selected:selection,
       status,complete,partial,sources,sessions,failures},null,2)+'\n');
     return {directory:root,machine:hostname(),status,complete,partial,sources,web:current.web()};
   });

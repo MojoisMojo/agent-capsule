@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {capsuleHome} from '../capsule-paths.ts';
 import {displayText} from '../cli-ui.ts';
-import {isHistoryClient} from './options.ts';
+import {doubaoClients,isHistoryClient,isHistorySelector} from './clients.ts';
 import {historyMessages} from './web-dates.ts';
 import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
 import {checkedIndex,normalize,terms} from './index.ts';
@@ -96,7 +96,7 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
   const since=year?Date.UTC(year,0):day(opts.since,'since'),until=year?Date.UTC(year+1,0):day(opts.until,'until');
   if(since!==undefined && until!==undefined && since>=until)throw new Error('--until must be after --since.');
   const limit=integer(opts.limit,20,1,100,'limit'),offset=integer(opts.offset,0,0,1e8,'offset');
-  if(opts.harness!==undefined && !isHistoryClient(opts.harness))throw new Error('Unknown history client.');
+  if(opts.harness!==undefined && !isHistorySelector(opts.harness))throw new Error('Unknown history client.');
   if(opts.role!==undefined && opts.role!=='user' && opts.role!=='assistant')throw new Error('Use --role user or --role assistant.');
   if(opts.session!==undefined && !/^[a-f0-9]{8,64}$/.test(String(opts.session)))throw new Error('Use a session ID from cap history.');
   const path=join(home,'history');
@@ -118,7 +118,11 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
       if(found.length!==1)throw new Error(found.length?'Ambiguous session ID. Use a longer prefix.':'Session not found. Run cap history to list local IDs.');
       where('s.id=?',String(found[0].id));
     }else if(!opts['include-internal'])filters.push('s.agent=0 AND m.side=0');
-    if(opts.harness)where('s.harness=?',String(opts.harness));
+    if(opts.harness){
+      const clients=opts.harness==='doubao'?doubaoClients:[opts.harness];
+      filters.push('s.harness IN ('+clients.map(()=>'?').join(',')+')');
+      params.push(...clients);
+    }
     if(opts.role)where('m.role=?',String(opts.role));
     if(opts.project)where('instr(lower(s.project),lower(?))>0',String(opts.project));
     if(opts.source){

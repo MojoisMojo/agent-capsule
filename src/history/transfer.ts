@@ -8,7 +8,7 @@ import {byteSize} from '../cli-progress.ts';
 import {displayText} from '../cli-ui.ts';
 import {readObservation} from '../observation-file.ts';
 import {canBrowse,collectHistory,exportDirectory,prepareSession,recoverInterruptedHistory,sourceCoverage,withHistory} from './collect.ts';
-import {harnessScope} from './harness-scope.ts';
+import {harnessScope,selectedProfile} from './harness-scope.ts';
 import {webSnapshot} from './web-archive.ts';
 import {needsPreviewIndex,webDateIndex} from './web-dates.ts';
 import {indexName} from './index.ts';
@@ -21,7 +21,9 @@ import {receiveHistory} from './ssh.ts';
 import {readAgentsView} from './agentsview.ts';
 import {browserChats,previewLimit} from './browser.ts';
 import {readWebFiles,type WebClient} from './web.ts';
-import {numberedFlags} from './hosts.ts';
+import {officeArchive} from './office/archive.ts';
+import {acceptsWebFile,historyReaders,isOfficeSelector,isWebClient} from './clients.ts';
+import {officeFile} from './office/file.ts';
 
 const suffix='.hcapsule';
 const maxBytes=8*1024**3;
@@ -41,22 +43,35 @@ function deviceId(home:string){
   return bytes.toString('hex');
 }
 
-export async function exportHistory(path:string,workspace:string,home=capsuleHome(),env=process.env,index=false,scope='all'){
+export async function exportHistory(path:string|undefined,workspace:string,home=capsuleHome(),env=process.env,index=false,scope='all',profile?:unknown){
+  const selected=harnessScope(scope);
+  const profileId=selectedProfile(selected,profile);
+  if(index && selected.indexed.length)throw new Error('Office export uses the existing index. Omit --index.');
+  const clients=selected.indexed.length?[...selected.native,...selected.web,...selected.indexed]:undefined;
+  if(path===undefined){
+    const prefix=clients?.every(isOfficeSelector)?'office-':'chats-';
+    const name=prefix+new Date().toISOString().replace(/[:.]/g,'-')+suffix;
+    path=index?join(exportDirectory(home),name):name;
+  }
   const file=resolve(workspace,path);
   if(!file.toLowerCase().endsWith(suffix))throw new Error('Use a file ending in '+suffix);
   space(dirname(file));
   const device=deviceId(home);
-  const selected=harnessScope(scope);
   const web:WebCoverage={};
   let sessions=0,partial=0,skipped=0,messages=0;
+  function* indexed(db?:DatabaseSync){
+    yield* webSnapshot(home,selected.web,db,web);
+    if(selected.indexed.length)yield* officeArchive(home,selected.indexed,profileId);
+  }
   function* local(accept?:(row:SourceResult)=>void,db?:DatabaseSync){
-    // Keep imported web rows under their original identity in the index.
-    // Only freshly scanned native sessions go through the local writer.
-    for(const result of webSnapshot(home,selected.web,db,web)){
+    // Indexed rows retain their original identity. Only freshly scanned
+    // native sessions go through the local writer.
+    for(const result of indexed(db)){
       sessions++;messages+=result.messages.length;
       if(result.gaps.length)partial++;
       yield result;
     }
+    if(!selected.native.length)return;
     for(const result of readHistory(env,workspace,undefined,selected.native)){
       if('reason' in result)skipped++;
       else {
@@ -84,10 +99,11 @@ export async function exportHistory(path:string,workspace:string,home=capsuleHom
   }
   try{
     const refresh=index && selected.native.length>0;
-    if(!refresh && selected.web.length)recoverInterruptedHistory(home);
+    if(!refresh && (selected.web.length || selected.indexed.length))recoverInterruptedHistory(home);
     if(!refresh)await write();
-    const history=refresh?await collectHistory([],home,{name:'local',write},workspace,scope==='all'?undefined:selected.native):undefined;
-    return {action:'export' as const,file,sessions,partial,skipped,messages,bytes:lstatSync(file).size,encrypted:false,history,web};
+    const filter=selected.native.length===historyReaders.length?undefined:selected.native;
+    const history=refresh?await collectHistory([],home,{name:'local',write},workspace,filter):undefined;
+    return {action:'export' as const,file,sessions,partial,skipped,messages,bytes:lstatSync(file).size,encrypted:false,history,web,clients};
   }catch(error){
     if(created)unlinkSync(file);
     throw error;
@@ -206,30 +222,27 @@ export async function importHistory(file:string,keepBoth=false,home=capsuleHome(
 
 export async function transferHistory(args:string[],values:Record<string,unknown>,cwd:string){
   const [action,file]=args;
-  if(!values.local && values.host===undefined && !values['list-hosts'] && !values['all-hosts'] && !numberedFlags.some(key=>values[key]!==undefined)){
-    if(action==='export' && args.length===1 && values['on-conflict']===undefined){
-      const index=values.index===true;
-      const name='chats-'+new Date().toISOString().replace(/[:.]/g,'-')+suffix;
-      let output=values.output;
-      if(index && output===undefined){
-        output=join(exportDirectory(capsuleHome()),name);
+  const allowed=(...keys:string[])=>Object.keys(values).every(k=>k==='json'||keys.includes(k));
+  if(action==='export' && args.length===1 && allowed('index','output','harness','profile')){
+    const output=values.output===undefined?undefined:String(values.output);
+    return exportHistory(output,cwd,undefined,undefined,values.index===true,String(values.harness??'all'),values.profile);
+  }
+  const keepBoth=values['on-conflict']==='keep-both';
+  if(values['on-conflict']===undefined || keepBoth){
+    if(action==='import' && args.length===2 && file && allowed('harness','on-conflict')){
+      const client=values.harness;
+      if(isOfficeSelector(client)){
+        return importSessions(capsuleHome(),keepBoth,async add=>{
+          for(const row of officeFile(client,resolve(cwd,file)))add('import:'+row.harness,row);
+        });
       }
-      return exportHistory(String(output??name),cwd,undefined,undefined,index,String(values.harness??'all'));
+      if(client!==undefined && !acceptsWebFile(client))throw new Error('Choose a supported file import client.');
+      return importHistory(resolve(cwd,file),keepBoth,undefined,client);
     }
-    const keepBoth=values['on-conflict']==='keep-both';
-    if(!values.index && values.output===undefined && (values['on-conflict']===undefined || keepBoth)){
-      if(action==='import' && args.length===2 && file){
-        const expected=values.harness;
-        if(expected!==undefined && expected!=='chatgpt' && expected!=='gemini')
-          throw new Error('Choose --harness chatgpt or --harness gemini for a web import.');
-        return importHistory(resolve(cwd,file),keepBoth,undefined,expected);
-      }
-      const client=args[1];
-      if(action==='agentsview' && args.length===3 && (client==='chatgpt'||client==='gemini') && args[2]){
-        const path=resolve(cwd,args[2]);
-        return importSessions(capsuleHome(),keepBoth,async add=>
-          readAgentsView(path,client,session=>add('import:agentsview',session)));
-      }
+    if(action==='agentsview' && args.length===3 && isWebClient(file) && args[2] && allowed('on-conflict')){
+      const path=resolve(cwd,args[2]);
+      return importSessions(capsuleHome(),keepBoth,async add=>
+        readAgentsView(path,file,session=>add('import:agentsview',session)));
     }
   }
   throw new Error('Usage: cap recall export [--index] [--harness all|client,...] [-o chats.hcapsule] or cap recall import <file> [--on-conflict keep-both] or cap recall agentsview <chatgpt|gemini> <sessions.db>');
@@ -238,16 +251,17 @@ export async function transferHistory(args:string[],values:Record<string,unknown
 export function transferText(receipt:Awaited<ReturnType<typeof transferHistory>>,command='cap'){
   if(receipt.action==='export'){
     const local=receipt.history?.sources[0];
+    const kind=!receipt.clients?'local':receipt.clients.every(isOfficeSelector)?'indexed office':'selected';
     return [
       receipt.history && local?'Packed on '+displayText(receipt.history.machine)+' · '+sourceCoverage(local):
-        'Exported '+receipt.sessions+' local sessions · '+receipt.messages+' messages · '+
+        'Exported '+receipt.sessions+' '+kind+' sessions · '+receipt.messages+' messages · '+
         receipt.partial+' partial · '+receipt.skipped+' skipped',
       displayText(receipt.file)+' · '+byteSize(receipt.bytes)+' · Private, compressed and unencrypted.',
       ...(local && canBrowse(local)?['Ask about earlier chats now or browse with '+command+' history. No import needed here.']:[]),
       'To transfer, copy the file securely to the other device without unpacking it.',
       'On that device, run '+command+' recall import "<path to .hcapsule>".',
       ...(Object.keys(receipt.web).length?['Included in this archive:',...webLines(receipt.web)]:[]),
-      webImportHint(command,receipt.web),
+      !receipt.clients && webImportHint(command,receipt.web),
     ].filter(Boolean).join('\n');
   }
   return 'Imported '+receipt.imported+' sessions · '+receipt.messages+' messages · '+receipt.partial+' partial · '+

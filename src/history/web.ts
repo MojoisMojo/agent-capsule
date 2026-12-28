@@ -4,7 +4,8 @@ import {fileBuffers,MAX_SESSION_RECORD_BYTES} from '../session-io.ts';
 import {Transcript,digest,timestamp} from './messages.ts';
 import type {Session} from './read.ts';
 
-export type WebClient='chatgpt'|'gemini';
+import type {WebClient} from './clients.ts';
+export type {WebClient};
 export const chatFile=/^conversations(?:[-_]?\d+)?\.json$/i;
 const invalid=()=>new Error('Expected ChatGPT conversation JSON or Gemini Apps activity JSON. No changes imported.');
 
