@@ -1,4 +1,5 @@
 import {listChats} from "./capture.js";
+import {guarded} from "./limits.js";
 
 // Only in the extension's disposable work tab, after a signed-in sidebar
 // has loaded. Gemini renders turn IDs but often omits dates from HTML.
@@ -110,8 +111,8 @@ export async function visitGemini(tabId, url, read, isActive) {
     let previous = -1, stalled = 0;
     const end = Date.now() + 60000;
     while (isActive() && Date.now() < end) {
-      const step = await chrome.scripting.executeScript({target,func:listChats,args:[null,null,true,url]})
-        .then(frames=>frames[0]?.result).catch(()=>null);
+      const step = await guarded(tabId,listChats,[null,null,true,url]).catch(()=>null);
+      if (step?.error === "rateLimited") return step;
       if (step === "found") break;
       if (step && step.count !== previous) stalled = 0;
       else if (++stalled >= (step?.count ? 24 : 40)) break;
