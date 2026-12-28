@@ -216,6 +216,55 @@ test('rolling year clips the saved body at both ends and counts undated turns se
   expect(chat.messages.length).toBe(6);
 });
 
+test('a year checkpoint skips repeated saves without claiming that the full history was saved',async()=>{
+  const now=Date.parse('2026-06-01T00:00:00Z');
+  const chat={...sample(),messages:[
+    {role:'user',text:'old',postedOn:'2024-01-01'},
+    {role:'user',text:'new',postedOn:'2026-01-01'},
+    {role:'assistant',text:'answer',postedOn:'2026-01-02'},
+  ]};
+  const first=scopes.scopeFilter('year',now);
+  expect((await first.select(chat)).messages).toHaveLength(2);
+  const again=scopes.scopeFilter('year',now+1000,first.point);
+  expect(await again.select(chat)).toBeUndefined();
+  expect(again.counts.unchanged).toBe(1);
+  expect(await again.select({...chat,messages:[...chat.messages,{role:'user',text:'continued',postedOn:'2026-04-03'}]})).toBeDefined();
+  expect(scopes.checkpointKey('gemini','import','year')).not.toBe(scopes.checkpointKey('gemini','import','all'));
+  expect(await scopes.scopeFilter('since',now+2000,first.point).select(chat)).toEqual(chat);
+});
+
+test('switching between year and all keeps the original message positions across transfers',async()=>{
+  const {exportHistory}=await import('../src/history/transfer.ts');
+  const {historyStatus}=await import('../src/history/status.ts');
+  for(const client of ['chatgpt','gemini'] as const){
+    const full={...sample(client),messages:[
+      {role:'user',text:'old',postedOn:'2023-05-01'},
+      {role:'user',text:'repeated',postedOn:'2026-01-01'},
+      {role:'assistant',text:'missing date'},
+      {role:'user',text:'repeated',postedOn:'2026-01-01'},
+    ]};
+    const year=await scopes.scopeFilter('year',Date.parse('2026-06-01T00:00:00Z')).select(full);
+    expect(year.positions).toEqual([1,3]);
+    for(const data of client==='chatgpt'?[year,full]:[full,year]){
+      save(data);
+      await importHistory(file,true,home);
+    }
+    const archive=join(root,client+'.hcapsule'),dest=join(root,'copy');
+    await exportHistory(archive,root,home,{HOME:root},false,client);
+    await importHistory(archive,false,dest);
+    for(const location of [home,dest]){
+      const result=historyStatus(location,new Date(),2026);
+      expect(result.annual?.clients[client]).toMatchObject({sessions:1,messages:2});
+      expect(result.web[client]).toMatchObject({messages:4,dated:3,undated:1});
+      expect(searchHistory(['repeated'],{harness:client},location).items).toHaveLength(2);
+    }
+    for(const positions of [[1],[1,1],[2,1],[-1,3],[1,10000],[1,2.1]]){
+      save({...year,positions});
+      await expect(importHistory(file,true,home)).rejects.toThrow('Invalid Capsule chat preview');
+    }
+  }
+});
+
 test('a checkpoint compares content including edits, not chat order, coverage or last click time',async()=>{
   const first=scopes.scopeFilter('all',1);
   const a=sample(),b={...a,conversation:'b'.repeat(64)};

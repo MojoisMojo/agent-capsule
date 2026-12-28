@@ -1,7 +1,8 @@
 // A checkpoint describes visible content, not sidebar order or the date
 // of the last click. Old chats can acquire new turns without a timestamp.
-export function checkpointKey(client, mode) {
-  return "capsule.checkpoint.v1." + client + "." + mode;
+export function checkpointKey(client, mode, range) {
+  // v1 could mark a clipped download as a complete conversation.
+  return "capsule.checkpoint.v2." + client + "." + mode + (range === "year" ? ".year" : "");
 }
 
 export function checkpoint(key) {
@@ -39,31 +40,40 @@ export function scopeFilter(range, now, previous) {
   const first = localDay(cutoff), last = localDay(now);
   const point = {at:now, hashes:[]};
   const counts = {unchanged:0, undated:0, outside:0};
-  async function select(chat) {
+  async function select(original) {
+    const chat = range === "year" ? clip(original) : original;
+    if (!chat) return;
     // Coverage is transient. Hash the stable session and its ordered turns,
     // including roles and original dates, without storing any source text.
-    const bytes = new TextEncoder().encode(JSON.stringify([chat.client, chat.conversation, chat.messages]));
+    const bytes = new TextEncoder().encode(JSON.stringify([chat.client, chat.conversation, chat.messages,
+      range === "year" ? chat.positions || "year" : "full"]));
     const digest = await crypto.subtle.digest("SHA-256", bytes);
     const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
     point.hashes.push(hash);
-    if (range === "since" && known.has(hash)) {
+    if (range !== "all" && known.has(hash)) {
       counts.unchanged++;
       return;
     }
-    if (range !== "year") return chat;
-    const messages = chat.messages.filter(message => {
+    return chat;
+  }
+  function clip(chat) {
+    const positions = [];
+    const messages = chat.messages.filter((message,i) => {
       const day = message.postedOn;
       if (day && /^20\d\d-\d\d-\d\d$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0,10) === day) {
         if (day < first || day > last) { counts.outside++; return false; }
+        positions.push(i);
         return true;
       }
       const when = Date.parse(message.postedAt);
       if (!Number.isFinite(when)) { counts.undated++; return false; }
       if (when < cutoff || when > now) { counts.outside++; return false; }
+      positions.push(i);
       return true;
     });
     // The full-chat loader's initial count would be misleading here.
-    if (messages.length) return {format:chat.format, client:chat.client, conversation:chat.conversation, messages};
+    if (messages.length) return {format:chat.format, client:chat.client, conversation:chat.conversation, messages,
+      ...(positions.some((position,i)=>position!==i) ? {positions} : {})};
   }
   return {select, point, counts};
 }

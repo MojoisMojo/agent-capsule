@@ -25,7 +25,7 @@ export function updateRange(reset = true) {
   const note = range.value === "since" ?
     t("New and changed chats, including earlier turns.", "只保存新增或有变化的会话，包含这些会话的前文。") + (date ? " · " + date : "") :
     range.value === "year" ?
-    t("Only messages dated in the past 12 months. Undated messages are excluded.", "只保存近 12 个月有明确日期的消息，没日期的会排除。") :
+    t("Save dated messages from the past 12 months. Skip unchanged chats and undated messages.", "只保存近 12 个月有明确日期的消息，跳过重复会话和无日期消息。") :
     t("All visible sidebar chats, including undated messages.", "收集侧栏可见会话，包含没有日期的消息。");
   field("scopeNote").textContent = note;
   field("confirm").disabled = !selected.length;

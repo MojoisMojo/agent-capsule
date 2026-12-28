@@ -17,6 +17,7 @@ function mergePreviews(db:DatabaseSync){
     SELECT f.token AS thread,f.sid,count(*) AS total,count(m.at) AS dated
     FROM shared JOIN web_preview_lines f ON f.token=shared.token AND f.line=1
     JOIN messages m ON m.sid=f.sid JOIN sessions s ON s.id=f.sid
+    WHERE instr(s.gaps,'"date-filtered"')=0
     GROUP BY f.sid ORDER BY f.token,total DESC,dated DESC,s.sha`);
   const lines=db.prepare(`SELECT l.line,l.token,l.day,l.activity,m.at FROM web_preview_lines l
     JOIN messages m ON m.sid=l.sid AND m.line=l.line WHERE l.sid=? ORDER BY l.line`);
@@ -48,6 +49,30 @@ function mergePreviews(db:DatabaseSync){
       }
     }
   }
+}
+
+// A rolling window can lose its first turn or skip an undated message in
+// the middle. Its retained tokens still bind site, conversation, original
+// ordinal, role and text. Prefer an exact dated match in a full snapshot.
+// Never collapse two divergent full versions just because a reply recurs.
+function mergeWindowedPreviews(db:DatabaseSync){
+  if(!db.prepare(`SELECT 1 FROM sessions WHERE instr(gaps,'"date-filtered"')>0 LIMIT 1`).get())return;
+  db.exec(`
+    WITH candidates AS (
+      SELECT p.sid,p.line,p.token,coalesce(d.at,m.at) AS stamp,coalesce(p.inheritedDay,p.day) AS day,
+        instr(s.gaps,'"date-filtered"')>0 AS clipped,count(*) OVER (PARTITION BY p.sid) AS size,s.sha
+      FROM web_preview_lines p JOIN sessions s ON s.id=p.sid
+      JOIN messages m ON m.sid=p.sid AND m.line=p.line
+      LEFT JOIN web_dates d ON d.sid=p.sid AND d.line=p.line
+      WHERE coalesce(d.hidden,0)=0
+    ), ranked AS (
+      SELECT sid,line,clipped,row_number() OVER (
+        PARTITION BY token,stamp,day ORDER BY clipped,size DESC,sha,sid
+      ) AS priority FROM candidates WHERE stamp IS NOT NULL
+    )
+    INSERT INTO web_dates(sid,line,hidden)
+    SELECT sid,line,1 FROM ranked WHERE clipped AND priority>1;
+  `);
 }
 
 // A title, a prompt alone, or the position in a sidebar is insufficient.
@@ -83,6 +108,7 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
   function reconcile(){
     db.exec('DELETE FROM web_dates; UPDATE web_preview_lines SET inheritedDay=NULL WHERE inheritedDay=1');
     mergePreviews(db);
+    mergeWindowedPreviews(db);
     db.exec(`
       WITH visible AS (
         SELECT t.* FROM web_turns t WHERE NOT EXISTS (

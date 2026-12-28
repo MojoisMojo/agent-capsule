@@ -11,7 +11,10 @@ export function* historyFrames(results:Iterable<SourceResult>,device?:string){
     if('reason' in result)yield frameBytes({op:'issue',...result});
     else {
       const {messages,id,harness,profile,project,gaps,subagent,linkedParent}=result;
-      yield frameBytes({op:'begin',id,harness,profile,project,gaps,subagent,linkedParent});
+      // Old v1 readers validate every gap name, but ignore optional fields.
+      const filtered=gaps.includes('date-filtered');
+      yield frameBytes({op:'begin',id,harness,profile,project,subagent,linkedParent,
+        gaps:filtered?gaps.filter(g=>g!=='date-filtered'):gaps,...(filtered?{dateFiltered:true}:{})});
       let total=0;
       for(const [index,{text,...message}] of messages.entries()){
         const bytes=Buffer.from(text);

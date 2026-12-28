@@ -321,7 +321,8 @@ function render(run) {
   for (const key of ["found", "read", "messages", "missed"]) field(key).textContent = run[key];
   const {unchanged, outside, undated} = run;
   field("filtered").textContent = run.range === "year" ?
-    t("Outside range ", "范围外 ") + outside + t(" · No date ", " 条 · 缺日期 ") + undated + t(" excluded", " 条，均已排除") :
+    t("Outside range ", "范围外 ") + outside + t(" · No date ", " 条 · 缺日期 ") + undated + t(" excluded", " 条，均已排除") +
+    t(" · Unchanged chats ", " · 无变化的会话 ") + unchanged :
     run.range === "since" ? t("Unchanged chats ", "无变化的会话 ") + unchanged : "";
   field("bar").max = Math.max(run.found, 1);
   field("bar").value = run.read + run.missed;
@@ -496,8 +497,8 @@ async function collect(run, service) {
       "。将继续读取已发现的会话，较早的记录可能有遗漏。"));
   }
   const items = result.items;
-  const start = run.read, before = run.partial, savedBefore = run.messages, missedBefore = run.missed;
-  const key = checkpointKey(service.id, run.mode);
+  const start = run.read, before = run.partial, missedBefore = run.missed;
+  const key = checkpointKey(service.id, run.mode, run.range);
   const filter = scopeFilter(run.range, run.at, run.baseline.get(key));
   run.found += items.length;
   render(run);
@@ -571,7 +572,7 @@ async function collect(run, service) {
   if (untried > 0) warn(service.name + " · " + untried + t(" chats not attempted.", " 个会话尚未尝试读取。"));
   if (total) dateCoverage(run,service,total,dated,days,activity);
   if (result.reason === "settled" && run.read - start === items.length && run.partial === before &&
-      (run.messages > savedBefore || run.range === "since")) {
+      filter.point.hashes.length) {
     run.points.set(key, filter.point);
   }
   label.textContent = (run.read - start) + " / " + items.length + t(" read", " 已读取");
@@ -584,7 +585,7 @@ function rememberPoints(run) {
     try {
       for (const [key, point] of run.points) commitCheckpoint(key, point);
       field("checkpoint").textContent = t("Progress saved for completed sites only.", "已记住完整收集的网站进度。");
-      updateRange();
+      updateRange(run.range !== "year");
     } catch {
       field("checkpoint").textContent = t("Could not save progress. Choose All chats next time.", "进度未保存，下次请选择全部会话。");
     }
@@ -604,7 +605,7 @@ async function start(launch, receiver) {
   const access = accessFor(direct && !receiver);
   const range = field("range").value;
   const baseline = new Map(selected.map(s => {
-    const key = checkpointKey(s.id, mode);
+    const key = checkpointKey(s.id, mode, range);
     return [key, checkpoint(key)];
   }));
   const diagnose = !!receiver?.diagnose;
@@ -713,6 +714,7 @@ async function start(launch, receiver) {
     state(run.stop ? t("Stopped · Completed batches are kept", "已停止，已导入的批次保留") :
       run.failed ? t("Import interrupted", "导入中断") :
       field("warnings").childElementCount ? t("Finished with gaps", "收集结束，存在缺口") :
+      !run.messages && run.unchanged ? t("Up to date · No changes", "已是最新，没有新增或变化") :
       !run.messages && run.range === "year" ? t("No dated messages in range.", "没有符合日期的消息。") :
       field("dates").querySelector("a") ? t("Finished · Some messages lack dates", "收集结束 · 部分消息缺少日期") :
       !run.messages && run.range === "since" ? t("Up to date · No changes", "已是最新，没有新增或变化") :

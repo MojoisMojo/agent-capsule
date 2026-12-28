@@ -738,8 +738,8 @@ try{
   assert.equal(packets.chats.length,3);
   assert.equal(run('recall','import',path).duplicates,3);
   assert.equal(await auto.evaluate('document.getElementById("saved").hidden'),true);
-  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")'),null);
-  assert.ok(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.gemini.import")'));
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import")'),null);
+  assert.ok(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.gemini.import")'));
   console.log('One-click file mode passed');
   // The remembered shortcut runs only for the clicked site. A reload of
   // the progress tab cannot repeat a collection or a download.
@@ -814,7 +814,7 @@ try{
   await confirm();
   assert.equal(run('history','edited older chat','--harness','chatgpt').items.length,1);
   assert.equal(await auto.evaluate('document.getElementById("messages").textContent'),'1');
-  const last=await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")');
+  const last=await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import")');
   assert.ok(last && !last.includes('edited'));
   await mode("download");
   assert.equal(await range(),'all');
@@ -826,9 +826,14 @@ try{
   assert.match(await auto.evaluate('document.getElementById("filtered").textContent'),/Outside range 1 .* No date 1/);
   const clipped=await auto.evaluate(`fetch(document.querySelector('#files a[download$=".capchat"]').href).then(r=>r.json())`);
   assert.deepEqual(clipped.chats[0].messages.map(m=>m.text),['recent']);
-  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.download")'),null);
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.download.year")'),null);
   await auto.evaluate('document.getElementById("saved").click()');
-  assert.equal(await range(),'since');
+  assert.equal(await range(),'year');
+  assert.ok(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.download.year")'));
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.download")'),null);
+  await confirm();
+  assert.match(await auto.evaluate('document.getElementById("filtered").textContent'),/Unchanged chats 1/);
+  assert.equal(await auto.evaluate(`document.querySelectorAll('#files a[download$=".capchat"]').length`),0);
   await mode("import");
   assert.equal(await range(),'since');
   console.log('Incremental import, changed chat, strict past-year range and file acknowledgement passed');
@@ -841,7 +846,7 @@ try{
   assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'0');
   assert.match(await auto.evaluate('document.getElementById("warnings").textContent'),/consecutive/);
   assert.match(await auto.evaluate('document.getElementById("warnings").textContent'),/2 chats not attempted/);
-  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")'),last);
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import")'),last);
   console.log('Repeated skips stop and explain the issue without importing redirects');
   // An app can change the route before replacing the previous transcript.
   // Full page loads of these two URLs would not return the selected chats.
@@ -903,13 +908,13 @@ try{
   console.log('Hidden sidebar spinner and delayed navigation to a verified chat passed');
   // A disjoint snapshot is available in manual preview above. It must
   // never create a second version or advance the automatic checkpoint.
-  const point=await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")');
+  const point=await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import")');
   mock[home]='<nav><a href="/c/disjoint">Gap</a></nav>';
   await confirm();
   assert.equal(await auto.evaluate('document.getElementById("missed").textContent'),'1');
   assert.equal(await auto.evaluate('document.getElementById("messages").textContent'),'0');
   assert.match(await auto.evaluate('document.getElementById("failures").textContent'),/Incomplete chat.*adjacent message groups/);
-  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v1.chatgpt.import")'),point);
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import")'),point);
   console.log('Incomplete snapshots excluded from automatic History and checkpoints');
   // A separate work window might require verification even while a tab
   // already shows a signed-in sidebar. Only use it on an explicit click.

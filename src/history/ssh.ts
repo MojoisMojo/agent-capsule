@@ -54,7 +54,12 @@ export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(d
     }
     const id=hashField(frame.id),profile=hashField(frame.profile);
     if(frame.op!=='begin'||seen.has(id)||!Array.isArray(frame.gaps)||frame.gaps.length>gaps.length||
-       !frame.gaps.every(gap=>gaps.includes(gap)))return invalid();
+       !frame.gaps.every(gap=>gaps.includes(gap)&&gap!=='date-filtered'))return invalid();
+    if(frame.dateFiltered!==undefined){
+      if(!origin||frame.dateFiltered!==true||!['chatgpt','gemini'].includes(harness)||
+         !frame.gaps.includes('visible-only')||frame.gaps.length>=gaps.length)return invalid();
+      frame.gaps.push('date-filtered');
+    }
     seen.add(id);
     const messages:Message[]=[];
     let total=0;
@@ -67,7 +72,7 @@ export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(d
       const {role,time}=row,size=countField(row.size);
       total+=size;
       if(row.op!=='message'||row.index!==messages.length || (role!=='user' && role!=='assistant') ||
-         time!==timestamp(time)||!size||size>MAX_SESSION_RECORD_BYTES||total>512*1024*1024||messages.length>=500000)
+         time!==timestamp(time)||frame.dateFiltered&&!time||!size||size>MAX_SESSION_RECORD_BYTES||total>512*1024*1024||messages.length>=500000)
         return invalid();
       const bytes=Buffer.allocUnsafe(size);
       let offset=0;
