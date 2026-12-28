@@ -8,12 +8,19 @@
 | --- | --- | --- |
 | 腾讯 WorkBuddy | `cap recall --local --harness workbuddy` | 按账号读取本机任务索引关联的 JSONL，包括未选项目时在首页发起的对话。跳过标记为已删除、归档或非本机的任务 |
 | 千问办公 | `cap recall --local --harness qwenwork` | 本机分区中的 SQLite。找不到分区库时，读旧版项目 JSONL |
+| 百度搭子个人版 | `cap recall --local --harness dumate` | 读取桌面端账号分区中的主会话和可见文本，排除已删除、已归档的记录及内部摘要 |
 | 豆包 | `cap recall import chat.json --harness doubao` | 按文件结构识别豆包工作的消息页或豆包 CLI 的问答。也可单独导入一个主助手的 `trajectory.jsonl`，轨迹没有可靠日期 |
 | 百度搭子企业版 | `cap recall import events.json --harness dumate` | 一个会话的主线程消息事件。只有服务器处理时间时保留为无日期 |
 
-以上是预览功能。在 Linux 上已验证 WorkBuddy 5.11.8 登录后的桌面任务索引、随包 CodeBuddy CLI 的会话日志和豆包 CLI 2.42.1 的实际导出。千问办公、豆包工作和百度搭子企业版目前仅用合成数据验证。客户端版本、账号和入口会影响覆盖范围。建议先选一段已知的对话，核对首尾发言、日期和缺口。普通的 `cap recall --local` 不扫描办公产品。需要两家时可用 `cap recall --local --harness workbuddy,qwenwork`。
+这些入口处于预览阶段。普通的 `cap recall --local` 不扫描办公产品。可同时选择多家，例如 `cap recall --local --harness workbuddy,qwenwork,dumate`。建议先核对一段已知对话的首尾发言、日期和缺口。
 
-数据库读取请用 Node.js 22.13 或更新版本。WorkBuddy 使用用户目录中的 `.workbuddy/workbuddy.db` 和 `.workbuddy/projects`。千问办公使用 `.qwenworkcn/.harness` 下的分区库或 `.qwenworkcn/projects`。遇到多个账号或分区时，按提示用一个产品和一个短编号重试，例如 `cap recall --local --harness workbuddy --profile ID`。编号不会显示账号名。旧版千问项目目录视为一个来源，若多人共用目录，请改用单文件导入。
+## 本机数据库
+
+请使用 Node.js 22.13 或更新版本。遇到多个账号或分区时，按提示用一个产品和一个短编号重试，例如 `cap recall --local --harness dumate --profile ID`。编号不会显示账号名。
+
+- **WorkBuddy** 使用用户目录中的 `.workbuddy/workbuddy.db` 和 `.workbuddy/projects`。已验证 Linux 5.11.8 登录后的桌面任务索引和随包 CodeBuddy CLI 的会话日志。
+- **千问办公** 使用用户目录中的 `.qwenworkcn/.harness/<分区>/qwenwork/qwenwork.db`。已在 Linux 2.5.0 桌面端验证文字、文件、图片和连续追问。提问会去掉客户端附加的环境信息和图片缓存路径，保留图片文件名。旧版 `.qwenworkcn/projects` 视为一个来源，若多人共用目录，请改用单文件导入。
+- **百度搭子个人版** 在 Windows 的 `%APPDATA%` 下查找 `qianfan-desktop-app/qianfan_desk_xdg/<分区>/data/opencode/opencode.db`。macOS 候选位置为用户目录的 `Library/Application Support` 下相同的相对路径，尚未实测。只读所选桌面分区，不扫描独立安装的 OpenCode、路由库或记忆库。已在 Wine 中登录 Windows 1.0.105 并确认空库位置和表结构。消息读取用同一安装包内命令行程序生成的会话库在该布局下验证，仍需核对桌面端直接生成的消息。
 
 ## 导入已有文件
 
@@ -26,6 +33,8 @@
 - **百度搭子企业版**接受[会话事件历史](https://cloud.baidu.com/doc/Dumate/s/Pmwbl2gn3)单页或按升序排列的同一会话各页。读取 `data` 中的 `user.message` 和 `agent.message` 文本，忽略工具、思考和子线程。请勿把访问凭据写进文件。
 
 豆包工作和 CLI 的文件分开导入。统一用 `doubao` 查询两种来源，结果的 `harness` 字段保留 `doubao-work` 或 `doubao-cli`。需要单独筛选、导入或打包时，仍可用这两个名称。混合两种格式的文件会被拒绝。
+
+这两个名称标识输入格式。Linux 上的 `doubao_cli` 目录包含客户端状态和日志，不能当作全部聊天正文的来源。工作端的任务列表与本地执行轨迹也可能没有完整对话。尚未确认同账号的 CLI 能否导出工作端的所有会话。当前豆包工作与百度搭子企业版文件仅通过合成样本验证。
 
 ```sh
 cap recall import pages.json --harness doubao
@@ -47,7 +56,7 @@ cap history --session SESSION_ID --json
 ## 换机
 
 ```sh
-cap recall export --harness workbuddy,qwenwork,doubao -o office.hcapsule
+cap recall export --harness workbuddy,qwenwork,dumate,doubao -o office.hcapsule
 cap recall import office.hcapsule
 ```
 
