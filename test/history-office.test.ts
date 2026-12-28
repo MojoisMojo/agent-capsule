@@ -357,6 +357,52 @@ test('malformed, ambiguous and metadata-only imports fail privately and roll bac
   writeFileSync(file,JSON.stringify(page));
   expect(load(file,'doubao-work').imported).toBe(1);
 });
+function duMateDatabase(profile:string){
+  const data=process.platform==='darwin'?join(root,'Library','Application Support'):join(root,'AppData','Roaming');
+  const folder=join(data,'qianfan-desktop-app','qianfan_desk_xdg',profile,'data','opencode');
+  mkdirSync(folder,{recursive:true});
+  const file=join(folder,'opencode.db');
+  sql(file,`CREATE TABLE session(id TEXT,directory TEXT,parent_id TEXT,time_deleted INTEGER,time_archived INTEGER);
+    CREATE TABLE message(id TEXT,session_id TEXT,time_created INTEGER,data TEXT,time_deleted INTEGER);
+    CREATE TABLE part(id TEXT,message_id TEXT,session_id TEXT,data TEXT,time_deleted INTEGER);
+    INSERT INTO session VALUES ('s','demo',NULL,NULL,NULL),('child','demo','s',NULL,NULL),
+      ('deleted','demo',NULL,1,NULL),('archive','demo',NULL,NULL,1);
+    INSERT INTO message SELECT id,id,1700000000,'{"role":"user"}',NULL FROM session;
+    INSERT INTO message VALUES ('a','s',1700000001,'{"role":"assistant"}',NULL),
+      ('b','s',1700000002,'{"role":"assistant","summary":true}',NULL),
+      ('c','s',1700000003,'{"role":"user"}',1),
+      ('d','s',1700000004,'{"role":"user","text":"HIDDEN"}',NULL);
+    INSERT INTO part SELECT id,id,session_id,'{"type":"text","text":"HIDDEN"}',NULL FROM message WHERE id NOT IN ('s','a','d');
+    INSERT INTO part VALUES ('1','s','s','{"type":"text","text":"拟一个标题"}',NULL),
+      ('2','s','s','{"type":"text","text":"HIDDEN","synthetic":true}',NULL),
+      ('3','s','s','{"type":"file","text":"HIDDEN"}',NULL),
+      ('4','a','s','{"type":"reasoning","text":"HIDDEN"}',NULL),
+      ('5','a','s','{"type":"text","text":"春日见闻"}',NULL),
+      ('6','a','child','{"type":"text","text":"HIDDEN"}',NULL),
+      ('7','d','s','{"type":"text","text":"HIDDEN"}',1);`);
+  return file;
+}
+test('DuMate desktop reads only visible local parts, respects profiles and leaves the source intact',()=>{
+  const file=duMateDatabase('sample');
+  const before=readFileSync(file);
+  cli('recall','--local');
+  expect(find('标题')).toEqual([]);
+  for(let i=0;i<2;i++)expect(scan('dumate').sources[0].clients.dumate).toMatchObject({sessions:1,messages:2});
+  expect(readFileSync(file)).toEqual(before);
+  expect(find('HIDDEN')).toEqual([]);
+  const row=find('标题',{role:'user'})[0];
+  expect(row.harness).toBe('dumate');
+  expect(find('',{session:row.id}).map(m=>m.text)).toEqual(['拟一个标题','春日见闻']);
+  duMateDatabase('second');
+  const choice=run('recall','--local','--harness','dumate');
+  expect(choice.status).toBe(1);
+  expect(choice.stderr).not.toMatch(/sample|second|标题/);
+  const id=digest('dumate','partition','sample').slice(0,12);
+  expect(choice.stderr).toContain(id);
+  sql(file,"UPDATE session SET time_deleted=1 WHERE id='s'");
+  scan('dumate','--profile',id);
+  expect(find('标题')).toEqual([]);
+});
 test('Doubao CLI pairs, work trajectories and DuMate events remain distinct, text only and opt-in',()=>{
   const file=join(root,'pairs.json'),log=join(root,'trajectory.jsonl');
   writeFileSync(file,JSON.stringify({session_id:'test',turns:[

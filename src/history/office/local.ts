@@ -6,7 +6,7 @@ import {digest} from '../messages.ts';
 import type {OfficeClient} from '../options.ts';
 import type {SourceResult} from '../read.ts';
 import {invalid,nativeId,result,snapshot} from './common.ts';
-import {qwenDatabase} from './qwen.ts';
+import {officeDatabase} from './database.ts';
 import {readLog} from './log.ts';
 
 type Candidate={profile:string;read:()=>Iterable<SourceResult>};
@@ -60,20 +60,32 @@ function workBuddy(home:string):Candidate[]{
   }}));
 }
 
+function partitions(harness:'qwenwork'|'dumate',root:string,...relative:string[]):Candidate[]{
+  const choices:Candidate[]=[];
+  if(!lstatSync(root,{throwIfNoEntry:false}))return choices;
+  if(realpathSync(root)!==root)invalid();
+  for(const entry of readdirSync(root,{withFileTypes:true})){
+    if(!entry.isDirectory())continue;
+    const file=join(root,entry.name,...relative);
+    if(!lstatSync(file,{throwIfNoEntry:false}))continue;
+    const profile=digest(harness,'partition',entry.name);
+    choices.push({profile,read:()=>officeDatabase(harness,file,profile)});
+  }
+  return choices;
+}
+
+function duMate(home:string):Candidate[]{
+  // Read the desktop profile only. Its router, memory store and any
+  // separately installed OpenCode client are not conversation sources.
+  const data=process.platform==='darwin'?join(home,'Library','Application Support'):
+    process.platform==='win32' && process.env.APPDATA?process.env.APPDATA:join(home,'AppData','Roaming');
+  return partitions('dumate',join(data,'qianfan-desktop-app','qianfan_desk_xdg'),'data','opencode','opencode.db');
+}
+
 function qwenWork(home:string):Candidate[]{
   const harness='qwenwork';
-  const root=join(home,'.qwenworkcn'),partitions=join(root,'.harness');
-  const choices:Candidate[]=[];
-  if(lstatSync(partitions,{throwIfNoEntry:false})){
-    if(realpathSync(partitions)!==partitions)invalid();
-    for(const entry of readdirSync(partitions,{withFileTypes:true})){
-      if(!entry.isDirectory())continue;
-      const file=join(partitions,entry.name,'qwenwork','qwenwork.db');
-      if(!lstatSync(file,{throwIfNoEntry:false}))continue;
-      const profile=digest(harness,'partition',entry.name);
-      choices.push({profile,read:()=>qwenDatabase(file,profile)});
-    }
-  }
+  const root=join(home,'.qwenworkcn');
+  const choices=partitions(harness,join(root,'.harness'),'qwenwork','qwenwork.db');
   if(choices.length)return choices;
   const profile=digest(harness,'projects');
   return [{profile,*read():Generator<SourceResult>{
@@ -92,16 +104,16 @@ function qwenWork(home:string):Candidate[]{
 export function officeSource(values:Record<string,unknown>,home=homedir()):Source{
   const {harness,profile}=values;
   if(!values.local || typeof harness!=='string' || Object.keys(values).some(key=>!['local','harness','profile','json'].includes(key)))
-    throw new Error('Use cap recall --local --harness workbuddy,qwenwork [--profile ID].');
+    throw new Error('Use cap recall --local --harness workbuddy,qwenwork,dumate [--profile ID].');
   const selected=[...new Set(harness.split(',').map(id=>id.trim().toLowerCase()))];
   if(profile!==undefined && (selected.length!==1 || typeof profile!=='string' || !/^[a-f0-9]{12}$/.test(profile)))
     throw new Error('Choose one office client and one 12-character --profile ID.');
   const office=new Map<string,string>();
   const sources=new Map<OfficeClient,Candidate|undefined>();
   for(const client of selected){
-    if(client!=='workbuddy' && client!=='qwenwork')throw new Error('Choose workbuddy or qwenwork for local office history.');
+    if(client!=='workbuddy' && client!=='qwenwork' && client!=='dumate')throw new Error('Choose workbuddy, qwenwork or dumate for local office history.');
     let choices:Candidate[];
-    try{choices=(client==='workbuddy'?workBuddy:qwenWork)(realpathSync(home));}
+    try{choices=({workbuddy:workBuddy,qwenwork:qwenWork,dumate:duMate})[client](realpathSync(home));}
     catch{sources.set(client,undefined);continue;}
     const matches=choices.filter(c=>!profile || c.profile.startsWith(String(profile)));
     if(matches.length!==1 && (choices.length || profile)){

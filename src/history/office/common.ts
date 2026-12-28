@@ -64,7 +64,7 @@ export function hidden(row:Record<string,any>){
     row.is_from_me===false && row.role==='user';
 }
 
-export function addText(out:Transcript,key:string,role:unknown,content:unknown,time:unknown,client?:'workbuddy'|'qwenwork'){
+export function addText(out:Transcript,key:string,role:unknown,content:unknown,time:unknown,client?:OfficeClient){
   if(role!=='user' && role!=='assistant')return;
   const parts=Array.isArray(content)?content:[content];
   // The desktop client emits a separate text part containing the cached

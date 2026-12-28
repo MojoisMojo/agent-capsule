@@ -11,12 +11,11 @@ function data(value:unknown){
 
 // One read-only transaction per partition. Do not fall back to a writable
 // driver, or to legacy files when an unfamiliar database is present.
-export function* qwenDatabase(file:string,profile:string):Generator<SourceResult>{
-  const harness='qwenwork';
+export function* officeDatabase(harness:'qwenwork'|'dumate',file:string,profile:string):Generator<SourceResult>{
   const db=snapshot(file);
   try{
     const tables=new Set(db.prepare("SELECT name FROM pragma_table_list WHERE schema='main' AND type='table'").all().map(t=>t.name));
-    const v2=['session_v2','session_message','session_part'].every(t=>tables.has(t));
+    const v2=harness==='qwenwork' && ['session_v2','session_message','session_part'].every(t=>tables.has(t));
     const [session,message,part]=v2?['session_v2','session_message','session_part']:['session','message','part'];
     if(![session,message,part].every(t=>tables.has(t)))invalid();
     const columns=(table:string)=>new Set(db.prepare('PRAGMA table_info('+table+')').all().map(c=>c.name));
@@ -45,9 +44,14 @@ export function* qwenDatabase(file:string,profile:string):Generator<SourceResult
           const id=nativeId(row.id),body=parse(row.data);
           const role=row.role || body.role || body.type;
           if(hidden(body) || body.role && role!==body.role || role!=='user' && role!=='assistant')continue;
+          if(role==='assistant' && body.summary===true)continue;
+          if(role==='assistant' && body.error){out.gaps.add('incomplete-log');continue;}
           const content=[];
           for(const part of parts.iterate(...(scoped?[id,out.id]:[id])))content.push(parse(part.data));
-          addText(out,id,role,content.length?content:body.content??body.text,body.timestamp??body.time?.created??row.time_created,harness);
+          // DuMate can tombstone individual parts. Never recover one from
+          // a message-level preview when the visible part list is empty.
+          const blocks=content.length || harness==='dumate'?content:body.content??body.text;
+          addText(out,id,role,blocks,body.timestamp??body.time?.created??row.time_created,harness);
         }
         yield result(harness,profile,out);
       }catch{yield {harness,reason:'unreadable-session'};}

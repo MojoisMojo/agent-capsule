@@ -178,7 +178,7 @@ export async function transferHistory(args:string[],values:Record<string,unknown
         for(const row of officeFile(client,resolve(cwd,file)))add('import:'+row.harness,row);
       });
     }
-    throw new Error('Use cap recall import <file> --harness <office-client> or cap recall --local --harness workbuddy,qwenwork.');
+    throw new Error('Use cap recall import <file> --harness <office-client> or cap recall --local --harness workbuddy,qwenwork,dumate.');
   }
   if(!values.local && values.host===undefined && !values['list-hosts'] && !values['all-hosts'] && !numberedFlags.some(key=>values[key]!==undefined)){
     if(action==='export' && args.length===1 && values['on-conflict']===undefined){
