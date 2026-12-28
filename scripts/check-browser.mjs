@@ -172,6 +172,10 @@ try{
   const job=await createPage(launch.url);
   await waitFor(job,'document.getElementById("install")?.hidden===false');
   assert.match(await job.evaluate('document.getElementById("address").textContent'),/^(chrome|edge):\/\/extensions\/$/);
+  const steps=await job.evaluate('Array.from(document.querySelectorAll("#install ol > li"), li => li.innerText)');
+  assert.match(steps[0],/extensions\//);
+  assert.match(steps[1],/turn on Developer mode/i);
+  assert.match(steps[2],/Show folder|Load unpacked/);
   assert.equal(await job.evaluate('document.getElementById("path").textContent'),launch.directory);
   assert.match(await job.evaluate('document.querySelector("header").textContent'),/ChatGPT \(Web\).*Gemini \(Web\)/);
   mock['https://chatgpt.com/']='<nav><a href="/c/select">Select</a></nav>';

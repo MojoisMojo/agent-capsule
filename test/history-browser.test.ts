@@ -115,7 +115,10 @@ test('setup locates the bundled extension and web mode never falls through to ot
     [join(import.meta.dir,'../lib/cli.js'),...args,'--json'],{cwd:root,env:{HOME:root,CAPSULE_HOME:home,PATH:root},encoding:'utf8',timeout:3000});
   const setup=run('setup','--browser');
   expect(setup.status,setup.stderr).toBe(0);
-  expect(JSON.parse(setup.stdout).directory).toBe(join(home,'browser','extension'));
+  const {directory,steps}=JSON.parse(setup.stdout);
+  expect(directory).toBe(join(home,'browser','extension'));
+  expect(steps[1]).toMatch(/Developer mode|开发者模式/);
+  expect(steps[2]).toMatch(/Load unpacked|加载未打包/);
   const file=join(home,'browser','extension','manifest.json');
   const before=readFileSync(file,'utf8');
   expect(run('setup','--browser').status).toBe(0);
