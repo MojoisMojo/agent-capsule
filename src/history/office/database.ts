@@ -9,6 +9,22 @@ function data(value:unknown){
   return object;
 }
 
+// Desktop attachment chips are Markdown links to file parts in the same
+// message. Match both the label and the part ID, leaving typed links alone.
+function duMatePrompt(parts:Record<string,any>[]){
+  const files=new Map<string,string>();
+  for(const part of parts){
+    if(part.type==='file' && !hidden(part) && typeof part.filename==='string' && part.filename)
+      files.set(part.id,part.filename);
+  }
+  if(!files.size)return;
+  for(const part of parts){
+    if(part.type!=='text' || typeof part.text!=='string' || hidden(part))continue;
+    part.text=part.text.replace(/\[([^\[\]\r\n]+)\]\(file:(prt_[\w-]+)\)(\s*)/g,
+      (link:string,name:string,id:string,space:string)=>files.get(id)===name?'@'+name+(space || ' '):link);
+  }
+}
+
 // One read-only transaction per partition. Do not fall back to a writable
 // driver, or to legacy files when an unfamiliar database is present.
 export function* officeDatabase(harness:'qwenwork'|'dumate',file:string,profile:string):Generator<SourceResult>{
@@ -28,7 +44,7 @@ export function* officeDatabase(harness:'qwenwork'|'dumate',file:string,profile:
     const messages=db.prepare("SELECT id,data,time_created,"+(v2?'type':"''")+' AS role FROM '+message+
       ' WHERE session_id=?'+active(message)+' ORDER BY '+(v2?'seq,id':'time_created,id'));
     const scoped=columns(part).has('session_id');
-    const parts=db.prepare('SELECT data FROM '+part+' WHERE message_id=?'+(scoped?' AND session_id=?':'')+
+    const parts=db.prepare('SELECT '+(harness==='dumate'?'id,':'')+'data FROM '+part+' WHERE message_id=?'+(scoped?' AND session_id=?':'')+
       active(part)+' ORDER BY '+(v2?'ordinal':'id'));
     for(const chat of chats.iterate()){
       try{
@@ -44,10 +60,18 @@ export function* officeDatabase(harness:'qwenwork'|'dumate',file:string,profile:
           const id=nativeId(row.id),body=parse(row.data);
           const role=row.role || body.role || body.type;
           if(hidden(body) || body.role && role!==body.role || role!=='user' && role!=='assistant')continue;
-          if(role==='assistant' && body.summary===true)continue;
+          if(role==='assistant' && (body.summary===true || harness==='dumate' && body.quickOpening===true))continue;
           if(role==='assistant' && body.error){out.gaps.add('incomplete-log');continue;}
           const content=[];
-          for(const part of parts.iterate(...(scoped?[id,out.id]:[id])))content.push(parse(part.data));
+          for(const part of parts.iterate(...(scoped?[id,out.id]:[id]))){
+            const block=parse(part.data);
+            if(harness==='dumate'){
+              if(role==='assistant' && block.phase==='commentary')continue;
+              block.id=part.id;
+            }
+            content.push(block);
+          }
+          if(harness==='dumate' && role==='user')duMatePrompt(content);
           // DuMate can tombstone individual parts. Never recover one from
           // a message-level preview when the visible part list is empty.
           const blocks=content.length || harness==='dumate'?content:body.content??body.text;

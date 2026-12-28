@@ -403,6 +403,23 @@ test('DuMate desktop reads only visible local parts, respects profiles and leave
   scan('dumate','--profile',id);
   expect(find('标题')).toEqual([]);
 });
+test('DuMate desktop resolves only matching attachment chips and skips opening and progress messages',()=>{
+  const file=duMateDatabase('sample');
+  sql(file,`UPDATE part SET data='{"type":"text","text":"[目录.md](file:prt_doc)[封面 图.jpg](file:prt_pic)写一句导语"}' WHERE id='1';
+    INSERT INTO message VALUES ('intro','s',1700000000,'{"role":"assistant","quickOpening":true}',NULL);
+    INSERT INTO part VALUES
+      ('prt_doc','s','s','{"type":"file","filename":"目录.md","url":"HIDDEN"}',NULL),
+      ('prt_pic','s','s','{"type":"file","filename":"封面 图.jpg","preview":"HIDDEN"}',NULL),
+      ('intro','intro','s','{"type":"text","text":"HIDDEN"}',NULL),
+      ('progress','a','s','{"type":"text","phase":"commentary","text":"HIDDEN"}',NULL),
+      ('other','s','s','{"type":"text","text":"[别名](file:prt_pic) [示例](file:prt_missing)"}',NULL);
+    UPDATE part SET data='{"type":"text","phase":"final_answer","text":"春日见闻"}' WHERE id='5';`);
+  expect(scan('dumate').sources[0].clients.dumate).toMatchObject({sessions:1,messages:2});
+  const session=find('导语')[0].id;
+  expect(find('',{session}).map(m=>m.text)).toEqual([
+    '@目录.md @封面 图.jpg 写一句导语\n[别名](file:prt_pic) [示例](file:prt_missing)','春日见闻']);
+  expect(find('HIDDEN')).toEqual([]);
+});
 test('Doubao CLI pairs, work trajectories and DuMate events remain distinct, text only and opt-in',()=>{
   const file=join(root,'pairs.json'),log=join(root,'trajectory.jsonl');
   writeFileSync(file,JSON.stringify({session_id:'test',turns:[
