@@ -5,7 +5,7 @@ import {scrubText} from '../paths.ts';
 import {createHash} from 'node:crypto';
 
 export const digest=(...values:string[])=>createHash('sha256').update(JSON.stringify(values)).digest('hex');
-export type Message={id:string;role:'user'|'assistant';time:string|number|null;text:string;sidechain?:true};
+export type Message={id:string;role:'user'|'assistant';time:string|number|null;text:string;sidechain?:true;timeBasis?:'activity'};
 // Keep just the final directory component. A workspace is a search label,
 // never an instruction to traverse another directory.
 export function projectLabel(cwd:unknown){
@@ -14,7 +14,7 @@ export function projectLabel(cwd:unknown){
   if(!name || name==='.' || name==='..' || name.length>200 || /[\p{Cc}\p{Cf}]/u.test(name))return;
   try{return scrubText(name).text;}catch{return;}
 }
-export const gaps=['incomplete-log','missing-parent','missing-steps','unsupported','redaction','unreadable-index','linked-prefix','prompt-only','visible-only','single-turn'] as const;
+export const gaps=['incomplete-log','missing-parent','missing-steps','unsupported','redaction','unreadable-index','linked-prefix','prompt-only','visible-only','single-turn','date-filtered'] as const;
 export type Gap=typeof gaps[number];
 export function timestamp(value:unknown){
   if(typeof value==='string' && value.length<=64 && Number.isFinite(Date.parse(value)))return value;

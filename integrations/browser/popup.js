@@ -1,8 +1,53 @@
-import {captureChat} from "./capture.js";
+import {readChat} from "./capture.js";
+import {controls, field, t, chosen, accessFor} from "./controls.js";
 
-const field = id => document.getElementById(id);
-const zh = chrome.i18n.getUILanguage().startsWith("zh");
-const t = (en, cn) => zh ? cn : en;
+const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
+const current = controls(tab);
+const granted = await chrome.permissions.getAll();
+field("sources").disabled = false;
+function notice(text) {
+  field("notice").hidden = false;
+  field("notice").textContent = text;
+}
+if (current) {
+  field("tools").hidden = field("checkPanel").hidden = false;
+  field("choose").onclick = () => chrome.tabs.create({url:chrome.runtime.getURL("batch.html#" + tab.id)});
+  field("single").onclick = () => {
+    field("manual").hidden = false;
+    field("single").disabled = true;
+    preview().catch(() => notice(errors.page));
+  };
+  field("check").onclick = () => launch("check");
+}
+
+field("confirm").onclick = () => launch(field("destination").value);
+async function launch(mode) {
+  const checking = mode === "check";
+  const access = checking ? {origins:[current.site + "/*"]} : accessFor(mode === "import");
+  const source = current ? tab.id : 0;
+  const borrowed = access.origins.filter(origin => !granted.origins.includes(origin));
+  const nonce = crypto.randomUUID();
+  field("sources").disabled = true;
+  field("check").disabled = true;
+  let allowed = false;
+  try {
+    allowed = await chrome.permissions.request(access);
+    if (!allowed) {
+      notice(t("Access declined. Nothing collected.", "未授权，没有收集任何内容。"));
+      return;
+    }
+    const settings = checking ? {client:current.id} :
+      {sites:chosen().map(s => s.id), range:field("range").value, remember:field("remember").checked};
+    localStorage.setItem("capsule.launch", JSON.stringify({nonce, source, at:Date.now(), mode, borrowed, ...settings}));
+    await chrome.tabs.create({url:chrome.runtime.getURL("auto.html#" + source + "." + nonce)});
+  } catch {
+    if (allowed && borrowed.length) await chrome.permissions.remove({origins:borrowed}).catch(() => {});
+    notice(t("Unable to start. Check Chrome permissions.", "启动失败，请检查 Chrome 权限。"));
+  } finally {
+    field("sources").disabled = field("check").disabled = false;
+  }
+}
+
 const errors = {
   page: t("Open a saved conversation on chatgpt.com or gemini.google.com and try again.", "请在 ChatGPT 或 Gemini 已保存的会话中重新打开扩展。"),
   empty: t("Wait for the chat to finish loading and try again.", "尚未读到消息，请等页面加载完后再试。"),
@@ -11,9 +56,8 @@ const errors = {
 const count = n => t(n + " messages", n + " 条消息");
 const earlier = field("earlier");
 earlier.textContent = t("Retry loading earlier messages", "重新加载前文");
-field("choose").textContent = t("Choose chats from the sidebar…", "从侧栏选择多条会话…");
 field("save").textContent = t("Save chat", "保存对话");
-field("privacy").textContent = t("Text only. Dates unknown. The file is unencrypted.", "仅保存正文，没有发言日期。文件是明文，请妥善保管。");
+field("privacy").textContent = t("Text only. Some dates may be missing. The file is unencrypted.", "仅保存正文，可能没有发言日期。文件是明文，请妥善保管。");
 
 function show(data) {
   const client = data.client === "chatgpt" ? "ChatGPT" : "Gemini";
@@ -29,10 +73,11 @@ function show(data) {
     : t("Could not confirm the beginning. This preview may be incomplete.", "无法确认已到开头，可能缺少前文。可以手动向上翻后重试。"));
   const list = field("preview");
   list.replaceChildren();
-  for (const {role, text} of data.messages) {
+  for (const {role, text, postedAt, postedOn} of data.messages) {
     const entry = document.createElement("article");
     const author = document.createElement("strong");
     author.textContent = role === "user" ? t("You", "你") : client;
+    author.textContent += " · " + (postedAt ? new Date(postedAt).toLocaleString() : postedOn || t("No date", "无日期"));
     entry.append(author, text);
     list.append(entry);
   }
@@ -46,11 +91,6 @@ function show(data) {
 }
 
 async function preview() {
-  const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-  if (/^https:\/\/(chatgpt\.com|gemini\.google\.com)\//.test(tab.url)) {
-    field("choose").hidden = false;
-    field("choose").onclick = () => chrome.tabs.create({url: chrome.runtime.getURL("batch.html#" + tab.id)});
-  }
   const url = new URL(tab.url);
   const expected = url.origin + url.pathname.replace(/\/$/, "");
   const popupId = crypto.randomUUID();
@@ -64,10 +104,7 @@ async function preview() {
     for (const id of ["save", "guide", "preview", "privacy"]) field(id).hidden = true;
     field("title").textContent = t("Reading this chat…", "正在读取对话…");
     field("status").textContent = t("Loading earlier messages automatically. Keep this popup open.", "正在自动加载更早的消息，请保持弹窗打开。");
-    const [frame] = await chrome.scripting.executeScript({
-      target: {tabId: tab.id}, func: captureChat, args: [expected, true, popupId],
-    }).catch(() => []);
-    const result = frame?.result;
+    const result = await readChat(tab.id, expected, true, popupId).catch(() => null);
     if (!result || result.error) {
       field("title").textContent = t("No chat saved", "尚未保存");
       field("status").textContent = errors[result?.error] || errors.page;
@@ -80,8 +117,3 @@ async function preview() {
   earlier.onclick = load;
   await load();
 }
-
-preview().catch(() => {
-  field("title").textContent = t("No chat saved", "尚未保存");
-  field("status").textContent = errors.page;
-});

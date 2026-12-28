@@ -53,10 +53,10 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     '  /cap '+recallUsage+' · Choose SSH hosts before collection',
     '  /cap '+numberedUsage+' · Use the list from /cap recall --list-hosts',
     '  /cap recall --host laptop --host devbox · Collect this computer and two hosts',
-    '  /cap recall export [--index] [-o chats.hcapsule] · Package local chats and optionally index them for follow-up questions',
+    '  /cap recall export [--index] [--harness all|client,...] [-o chats.hcapsule] · Package local native and indexed web chats',
     '  /cap recall agentsview <chatgpt|gemini> <sessions.db> · Import one web client from a local AgentsView archive',
-    '  /cap recall import <file> [--on-conflict keep-both] · Add offline conversations',
-    '  /cap history --status · Check when local chats were last collected',
+    '  /cap recall import <file> [--on-conflict keep-both] · Add offline chats or an official ChatGPT or Gemini ZIP',
+    '  /cap history --status [--year YYYY] · Check collection and annual coverage',
     '  /cap history [text] [--role user|assistant] [--since YYYY-MM-DD] · Search offline',
     '  /cap history --session <id> [-n <limit>] [--offset <n>] · Read in order',
     '  /cap sessions [-a] [--harness <id>] [--grep <text>]',
@@ -137,7 +137,7 @@ function parse(text:string){
   const {positionals:[raw='',...args],values,tokens}=parseArgs({args:argv,allowPositionals:true,tokens:true,options:{
     tag:{type:'string',short:'t'},local:{type:'boolean'},'list-hosts':{type:'boolean'},'all-hosts':{type:'boolean'},
     'pick-hosts':{type:'string'},'except-hosts':{type:'string'},'list-id':{type:'string'},
-    since:{type:'string'},until:{type:'string'},offset:{type:'string'},source:{type:'string'},
+    year:{type:'string'},since:{type:'string'},until:{type:'string'},offset:{type:'string'},source:{type:'string'},
     project:{type:'string'},role:{type:'string'},session:{type:'string'},status:{type:'boolean'},
     ...workflowFlags,store:{type:'string'},resources:{type:'string'},target:{type:'string'},to:{type:'string'},
     from:{type:'string'},host:{type:'string'},image:{type:'string'},harness:{type:'string'},ref:{type:'string'},expected:{type:'string'},
@@ -166,7 +166,7 @@ function parse(text:string){
     'list-hosts':['recall'],'all-hosts':['recall'],
     ...Object.fromEntries(numberedFlags.map(key=>[key,['recall']])),
     resources:['plan','save','fork','move'],target:['load','move','migrate'],to:['load','move','migrate','push','sync'],
-    from:['save','move','pull','sync'],host:['move','recall'],local:['recall'],image:['move'],harness:['sessions','save','move','history'],dir:['sessions','save','move','plan','load'],
+    from:['save','move','pull','sync'],host:['move','recall'],local:['recall'],image:['move'],harness:['sessions','save','move','history','recall'],dir:['sessions','save','move','plan','load'],
     expected:['push','pull','import','sync'],ref:['sync','save','import','move','push','pull','load','fork'],input:['import'],
     grep:['sessions'],'include-internal':['sessions','history'],
     limit:['sessions','save','history'],recent:['save'],force:['save','export','import','image'],all:['sessions','help'],
@@ -182,7 +182,8 @@ function parse(text:string){
   if(values.to && values.target && values.to!==values.target)throw new Error('Conflicting --to and --target');
   if(values.dir && values.dir.length>1 && action!=='sessions')throw new Error('Only sessions accepts multiple workspaces');
   if(values.all && values.dir)throw new Error('Use either -a or --dir, not both');
-  if(values.harness!==undefined&&!(action==='history'?isHistoryClient:isHarness)(values.harness))throw new Error('Unknown source harness');
+  if(values.harness!==undefined&&!(action==='recall'&&args[0]==='export')&&
+     !(['history','recall'].includes(action)?isHistoryClient:isHarness)(values.harness))throw new Error('Unknown source harness');
   if(values.out&&values.output&&values.out!==values.output)throw new Error('Conflicting output paths');
   if(values.base&&!values.out&&!values.output)throw new Error('Choose an output file with -o');
   return {action,verb,args,values,tokens};
@@ -207,7 +208,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     return hostRequest('history',[args,values]);
   }
   if(action==='recall'){
-    if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index')){
+    if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index'||key==='harness'&&['import','export'].includes(args[0]))){
       if(values.output)values.output=path(values.output);
       if(args[0]==='import' && args[1])args[1]=inputFile(args[1]);
       if(args[0]==='agentsview' && args[2])args[2]=inputFile(args[2]);

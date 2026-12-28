@@ -1,0 +1,14 @@
+#sources { min-width:0; padding:0; margin:16px 0; border:none; }
+#sources label { display:flex; gap:7px; align-items:center; cursor:pointer; }
+#sources input { margin:0; height:17px; width:17px; accent-color:#146550; flex-shrink:0; }
+.sites { display:flex; gap:18px; flex-wrap:wrap; font-weight:650; margin:0 0 15px; }
+.sites small { font-size:.85em; font-weight:400; }
+.choice { justify-content:space-between; font-weight:600; }
+.choice select { font:inherit; font-weight:500; padding:6px 8px; min-width:64%; max-width:72%; background:transparent; color:inherit; border:1px solid #879d9777; border-radius:8px; }
+.choice option { color:CanvasText; background:Canvas; }
+.choice option:disabled { color:GrayText; }
+.hint { font-size:.87em; line-height:1.45; opacity:.8; margin:6px 0 14px; }
+.remember { font-size:.9em; margin:14px 0; }
+#confirm { width:100%; background:#146550; color:white; border:none; font-weight:650; padding:11px; }
+#confirm:hover { background:#105440; }
+#privacyNote { margin-bottom:0; }

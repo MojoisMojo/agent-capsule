@@ -49,7 +49,7 @@ Codex, Claude Code, DSH and Pi support two-way transfers. Antigravity can export
 ## More ways to use Capsule
 
 - **[Change computers](docs/USAGE.md#change-computers).** Pack a session and project files into a `.capsule`. Restore trusted files to a new folder or back up local edits first.
-- **[Search past chats](docs/USAGE.md#search-across-computers).** Run `cap recall --local`, then `cap history "cache"`. Local messages are stored in plain text. History exports (`.hcapsule`) are unencrypted.
+- **[Search past chats](docs/USAGE.md#search-across-computers).** Run `cap recall --local`, then `cap history "cache"`. [Collect ChatGPT and Gemini chats](docs/USAGE.md#import-web-chats). Local messages are stored in plain text. History exports (`.hcapsule`) are unencrypted.
 - **[Share a solution](docs/USAGE.md#share-a-solution).** Select a few exchanges, omit project files and audit the result. Read the messages for private details before sending.
 
 ### Your year in review

@@ -12,7 +12,7 @@ import {workspaceFilter} from './workspace-mode.ts';
 // Bun can emit separate copies of this module for selection and capture.
 // Keep cancellation recognizable across those copies and SSH error causes.
 const cancelled=Symbol.for('agent-capsule/cli-cancelled');
-class Cancelled extends Error {
+export class Cancelled extends Error {
   readonly [cancelled]=true;
 }
 export function isCancelled(error:unknown){

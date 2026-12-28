@@ -1,15 +1,17 @@
 {
   "manifest_version": 3,
   "name": "Capsule · Chat history",
-  "description": "Choose and preview ChatGPT or Gemini conversations for local Capsule history.",
-  "version": "0.3.2",
+  "description": "Collect ChatGPT and Gemini sidebar chats automatically or preview a selected conversation.",
+  "version": "0.7.6",
   "permissions": ["activeTab", "scripting"],
+  "optional_permissions": ["nativeMessaging"],
   "optional_host_permissions": ["https://chatgpt.com/*", "https://gemini.google.com/*"],
+  "web_accessible_resources": [{"resources":["launch.html"], "matches":["http://127.0.0.1/*"]}],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Save this chat to Capsule"
+    "default_title": "Collect chats with Capsule"
   },
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; object-src 'none'; connect-src http://127.0.0.1:*"
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'self' http://127.0.0.1:*"
   }
 }

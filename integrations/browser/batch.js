@@ -1,4 +1,4 @@
-import {captureChat, listChats} from "./capture.js";
+import {captureChat, readChat, listChats} from "./capture.js";
 
 const field = id => document.getElementById(id);
 const sourceId = Number(location.hash.slice(1));
@@ -30,8 +30,8 @@ window.addEventListener("pagehide", () => {
   release();
 });
 
-async function readChat(item) {
-  if (item.current) return inject(sourceId, captureChat, [item.url, true]);
+async function readSelection(item) {
+  if (item.current) return readChat(sourceId, item.url);
   const tab = await chrome.tabs.create({url: item.url, active: false});
   temporary = tab.id;
   try {
@@ -53,7 +53,7 @@ async function readChat(item) {
       if (data.error) { previous = undefined; continue; }
       const snapshot = JSON.stringify(data);
       // Wait for older turns before the finally block closes this tab.
-      if (previous === snapshot) return await inject(tab.id, captureChat, [item.url, true]);
+      if (previous === snapshot) return await readChat(tab.id, item.url);
       previous = snapshot;
     }
   } finally {
@@ -148,7 +148,7 @@ async function collect(site, chosen) {
     for (const item of chosen) {
       if (stopped) break;
       status("Reading " + (chats.length + skipped + 1) + " of " + chosen.length + "…");
-      const data = await readChat(item).catch(() => null);
+      const data = await readSelection(item).catch(() => null);
       if (stopped) break;
       if (!data?.messages) { skipped++; continue; }
       const size = new Blob([JSON.stringify(data)]).size;

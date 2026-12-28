@@ -17,18 +17,35 @@ export function* browserChats(bytes:Buffer|undefined){
 // A preview is a partial snapshot. The download time and message order say
 // nothing about when someone posted a message.
 function browserChat(data:Record<string,unknown>):Session{
-  const {client,conversation,messages}=data??{};
+  const {client,conversation,messages,positions}=data??{};
   if(data?.format!=='capsule.browser.v1'||(client!=='chatgpt'&&client!=='gemini')||
     typeof conversation!=='string'||!/^[a-f0-9]{64}$/.test(conversation)||
     !Array.isArray(messages)||!messages.length||messages.length>10000)throw invalid();
   const out=new Transcript();
   out.gaps.add('visible-only');
+  if(positions!==undefined){
+    if(!Array.isArray(positions)||positions.length!==messages.length||positions.some((n,i)=>
+      !Number.isInteger(n)||n<0||n>=10000||i>0&&n<=positions[i-1]))throw invalid();
+    out.gaps.add('date-filtered');
+  }
   let size=0;
   for(const [i,item] of messages.entries()){
     if(!item||!['user','assistant'].includes(item.role)||typeof item.text!=='string'||!item.text.trim())throw invalid();
     size+=Buffer.byteLength(item.text);
     if(size>8*1024**2)throw invalid();
-    out.add(digest(conversation,String(i)),item.role,item.text,null);
+    const time=item.postedAt,day=item.postedOn;
+    if(positions && !time && !day)throw invalid();
+    if(day!==undefined && (time!==undefined || typeof day!=='string' || !/^20\d\d-\d\d-\d\d$/.test(day) ||
+        !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0,10)!==day))throw invalid();
+    if(time!==undefined && (typeof time!=='string' || time.length!==24 ||
+        !Number.isFinite(Date.parse(time)) || new Date(time).toISOString()!==time))throw invalid();
+    const key=digest(conversation,String(positions?.[i]??i));
+    out.add(key,item.role,item.text,time??day??null);
+    if(item.timeBasis!==undefined){
+      if(client!=='gemini'||item.timeBasis!=='activity'||!time)throw invalid();
+      const message=out.messages.get(key);
+      if(message)message.timeBasis='activity';
+    }
   }
   if(!out.messages.size)throw invalid();
   const profile=digest('browser',client);

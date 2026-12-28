@@ -1,7 +1,7 @@
 import {spawn} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {FrameReader,countField,hashField} from '../binary-frames.ts';
-import {isHarness} from '../harnesses/catalog.ts';
+import {isHarness,type Harness} from '../harnesses/catalog.ts';
 import {scrubText} from '../paths.ts';
 import {MAX_SESSION_RECORD_BYTES} from '../session-io.ts';
 import {prepareRemote} from '../ssh-remote.ts';
@@ -10,6 +10,7 @@ import {SourceError,type Source} from './collect.ts';
 import {configuredHosts,resolveHostSelection,validHost,type RecallScope} from './hosts.ts';
 import {gaps,projectLabel,timestamp,type Message} from './messages.ts';
 import {problems,type Problem,type SourceResult} from './read.ts';
+import {isHistoryClient} from './options.ts';
 
 // The wire format follows the initiating CLI, even if the host is newer.
 // Keep readable history available if package installation or setup fails.
@@ -41,17 +42,24 @@ export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(d
       return;
     }
     const harness=frame.harness;
-    if(!isHarness(harness))return invalid();
+    // The device header is required by archive import. SSH readers remain
+    // strictly native, even when a remote sends an unexpected client.
+    if(!isHistoryClient(harness)||(!origin && !isHarness(harness)))return invalid();
     if(++count>1000000)invalid();
     if(frame.op==='issue'){
       const reason=frame.reason as Problem['reason'];
-      if(!problems.includes(reason))invalid();
+      if(!isHarness(harness)||!problems.includes(reason))return invalid();
       yield {harness,reason,...(frame.id===undefined?{}:{id:hashField(frame.id)})};
       continue;
     }
     const id=hashField(frame.id),profile=hashField(frame.profile);
     if(frame.op!=='begin'||seen.has(id)||!Array.isArray(frame.gaps)||frame.gaps.length>gaps.length||
-       !frame.gaps.every(gap=>gaps.includes(gap)))return invalid();
+       !frame.gaps.every(gap=>gaps.includes(gap)&&gap!=='date-filtered'))return invalid();
+    if(frame.dateFiltered!==undefined){
+      if(!origin||frame.dateFiltered!==true||!['chatgpt','gemini'].includes(harness)||
+         !frame.gaps.includes('visible-only')||frame.gaps.length>=gaps.length)return invalid();
+      frame.gaps.push('date-filtered');
+    }
     seen.add(id);
     const messages:Message[]=[];
     let total=0;
@@ -64,12 +72,14 @@ export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(d
       const {role,time}=row,size=countField(row.size);
       total+=size;
       if(row.op!=='message'||row.index!==messages.length || (role!=='user' && role!=='assistant') ||
-         time!==timestamp(time)||!size||size>MAX_SESSION_RECORD_BYTES||total>512*1024*1024||messages.length>=500000)
+         time!==timestamp(time)||frame.dateFiltered&&!time||!size||size>MAX_SESSION_RECORD_BYTES||total>512*1024*1024||messages.length>=500000)
         return invalid();
       const bytes=Buffer.allocUnsafe(size);
       let offset=0;
       for await(const part of reader.body(size))offset+=part.copy(bytes,offset);
+      if(row.timeBasis!==undefined && (!origin||harness!=='gemini'||row.timeBasis!=='activity'||!time))return invalid();
       messages.push({id:hashField(row.id),role,text:scrubText(decoder.decode(bytes)).text,time:timestamp(time),
+        ...(row.timeBasis==='activity'?{timeBasis:'activity' as const}:{}),
         ...(row.sidechain===true?{sidechain:true}:{})});
     }
     const project=projectLabel(frame.project);
@@ -86,10 +96,12 @@ function readerProgram(){
   }catch{throw new SourceError('reader-unavailable');}
 }
 
-async function* remoteHistory(host:string):AsyncGenerator<SourceResult>{
+async function* remoteHistory(host:string,selected?:readonly Harness[]):AsyncGenerator<SourceResult>{
   if(!validHost(host))throw new SourceError('ssh-config');
   const program=readerProgram();
-  const command=prepareRemote('prepare_capsule </dev/null >/dev/null 2>&1 || echo '+setupFailed+' >&2\n'+readerCommand);
+  if(selected && !selected.every(isHarness))throw new SourceError('ssh-config');
+  const filter=selected?'export CAPSULE_RECALL_READERS='+selected.join(',')+'\n':'unset CAPSULE_RECALL_READERS\n';
+  const command=prepareRemote(filter+'prepare_capsule </dev/null >/dev/null 2>&1 || echo '+setupFailed+' >&2\n'+readerCommand);
   const child=spawn('ssh',['-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=8',
     '-oConnectionAttempts=1','-oForwardAgent=no','-oClearAllForwardings=yes','-oForwardX11=no',
     '-oPermitLocalCommand=no','-oRemoteCommand=none','--',host,command],{stdio:'pipe'});
@@ -114,7 +126,12 @@ async function* remoteHistory(host:string):AsyncGenerator<SourceResult>{
   }
   try{
     let failure:unknown;
-    try{yield* receiveHistory(stream());}
+    try{
+      for await(const item of receiveHistory(stream())){
+        if(selected && (!isHarness(item.harness)||!selected.includes(item.harness)))invalid();
+        yield item;
+      }
+    }
     catch(error){failure=error;if(child.exitCode===null && !child.stdout.readableEnded)child.kill('SIGKILL');}
     const code=await closed;
     if(timedOut)throw new SourceError('timeout');
@@ -133,10 +150,10 @@ async function* remoteHistory(host:string):AsyncGenerator<SourceResult>{
   }
 }
 
-export function sshSources(selection:Exclude<RecallScope,'choose'|'list'>):Source[]{
+export function sshSources(selection:Exclude<RecallScope,'choose'|'list'>,selected?:readonly Harness[]):Source[]{
   const {hosts,incomplete}=selection==='all'?configuredHosts():
     {hosts:Array.isArray(selection)?selection:resolveHostSelection(selection),incomplete:false};
-  const sources:Source[]=hosts.map(host=>({name:'ssh:'+host,read:()=>remoteHistory(host)}));
+  const sources:Source[]=hosts.map(host=>({name:'ssh:'+host,read:()=>remoteHistory(host,selected)}));
   if(incomplete)sources.push({name:'ssh-config',read(){throw new SourceError('ssh-config');}});
   return sources;
 }
