@@ -32,7 +32,7 @@ export function sidebarLog(version, mode) {
     const entry = sites.at(-1);
     entry.endMs=elapsed();
     if (found!==undefined) entry.found=count(found);
-    entry.reason=["settled","sidebar","stalled","limit","verification","stopped","timeout"].includes(reason)
+    entry.reason=["settled","sidebar","stalled","limit","verification","rateLimited","stopped","timeout"].includes(reason)
       ? reason : "unavailable";
   }
   function download() {

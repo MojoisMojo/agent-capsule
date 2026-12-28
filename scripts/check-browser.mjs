@@ -61,7 +61,7 @@ chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',s=>{
     else for(const f of listeners)f(m);
   }
 });
-const deadline=setTimeout(()=>chrome.kill(),365000);
+const deadline=setTimeout(()=>chrome.kill(),410000);
 const finish=once(chrome,'exit').then(()=>{
   clearTimeout(deadline);
   rmSync(root,{recursive:true,force:true});
@@ -128,6 +128,7 @@ try{
   };
   const mock={};
   const verificationPages=new Set();
+  const limitedPages=new Set();
   const paths=['https://chatgpt.com/*','https://gemini.google.com/*'];
   const intercept=sessionId=>send('Fetch.enable',{patterns:paths.map(urlPattern=>({urlPattern}))},sessionId);
   listeners.push(async m=>{
@@ -145,7 +146,7 @@ try{
       // A resource that never completes keeps Chrome's status at loading.
       if(url==='https://chatgpt.com/slow-image')return;
       const body=mock[url]??'';
-      await send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:verificationPages.has(url)?403:body?200:404,
+      await send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:limitedPages.has(url)?429:verificationPages.has(url)?403:body?200:404,
         responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],
         body:Buffer.from(body).toString('base64')},m.sessionId);
     }
@@ -291,6 +292,73 @@ try{
   assert.deepEqual(await collectYear(),[1,0,1]);
   assert.equal(webCli('history','annual-edited').items.length,1);
   console.log('Year-only CLI, no navigation on confirmed revisions, fallback comparison, changed chat and fresh History passed');
+  // A blocked conversation can leave a working sidebar and a normal HTTP
+  // document. Do not open subsequent chats or lose an unfilled import batch.
+  {
+    const site='https://chatgpt.com/', names=['accepted','paused','pending'];
+    const requests=[];
+    listeners.push(m=>{
+      if(m.method==='Fetch.requestPaused' && m.params.request.url.startsWith(site) && m.params.resourceType==='Document')
+        requests.push(m.params.request.url.slice(site.length));
+    });
+    const retry=new Date(Date.now()+900000).toTimeString().slice(0,8);
+    const card='<div>无法打开此聊天。 请在 '+retry+' 重试。<div><button disabled>再试一次</button></div></div>';
+    mock[site]='<nav>'+names.map(name=>'<a href="/c/'+name+'">Example</a>').join('')+'</nav>'+
+      '<script>setTimeout(()=>fetch("/backend-api/conversations"),1200)</script>';
+    mock[version]=JSON.stringify({items:names.map(id=>({id,update_time:stamp}))});
+    mock[site+'c/accepted']=dated('before-pause '+card)+'<div hidden role="alert">Too many requests</div>';
+    mock[site+'c/paused']='<nav><a href="/c/pending">Next</a></nav><main><div data-message-author-role="assistant">'+card+'</div></main>';
+    mock[site+'c/pending']=dated('after-pause');
+    mock['https://gemini.google.com/app']='<nav><a href="/app/select">Select</a></nav>';
+    mock['https://gemini.google.com/app/select']='<model-response data-timestamp="'+Date.parse(stamp)+'"><message-content>other-site</message-content></model-response>';
+    const pausedJob=async sites=>{
+      const page=await createPage(webCli('recall','--harness',sites,'--web-range','year').browser.url);
+      await waitFor(page,'!!document.getElementById("sidebarLog")',300);
+      const raw=await page.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.text())');
+      assert.doesNotMatch(raw,/before-pause|\/c\/|无法打开|https?:|[a-f0-9]{32}|\d+:\d+:\d+/);
+      assert.equal(await page.evaluate('document.getElementById("missed").textContent'),'0');
+      assert.match(await page.evaluate('document.getElementById("warnings").textContent'),/requested a pause/);
+      assert.deepEqual(await workTabs(),[]);
+      return {page,sites:JSON.parse(raw).sites};
+    };
+    const first=await pausedJob('chatgpt,gemini');
+    const [blocked,other]=first.sites;
+    assert.deepEqual([blocked.rateLimited,blocked.openedAndRead,blocked.failed,blocked.pending],[true,1,0,2]);
+    assert.equal(other.openedAndRead,1);
+    assert.equal(webCli('history','before-pause').items.length,1);
+    assert.equal(webCli('history','other-site').items.length,1);
+    assert.ok(!requests.includes('c/pending'));
+    const count=requests.length;
+    const yearKey='capsule.checkpoint.v2.chatgpt.import.year';
+    const saved=await first.page.evaluate('JSON.parse(localStorage.getItem("'+yearKey+'.partial"))');
+    assert.equal(saved.hashes.length,1);
+    assert.doesNotMatch(JSON.stringify(saved),/accepted|before-pause|https?:/);
+    await first.page.evaluate('document.getElementById("pack").click()');
+    await waitFor(first.page,'!!document.querySelector("#dates code")');
+    const file=await first.page.evaluate('document.querySelector("#dates code").textContent');
+    const partialHome=join(root,'partial-history');
+    inHistory(partialHome,'recall','import',file);
+    assert.equal(inHistory(partialHome,'history','before-pause').items.length,1);
+    await send('Target.closeTarget',{targetId:first.page.targetId});
+    const second=await pausedJob('chatgpt');
+    assert.equal(second.sites[0].reason,'rateLimited');
+    assert.equal(requests.length,count);
+    // Simulate expiry inside the disposable profile. No requests leave Chrome.
+    await second.page.evaluate('localStorage.setItem("capsule.retryAfter.chatgpt",String(Date.now()-1000));document.getElementById("finish").click()');
+    await send('Target.closeTarget',{targetId:second.page.targetId});
+    mock[site+'c/paused']=dated('resume-here');
+    assert.deepEqual(await collectYear(),[2,1,2]);
+    assert.ok(!requests.slice(count).includes('c/accepted'));
+    assert.equal(webCli('history','after-pause').items.length,1);
+    limitedPages.add(site);
+    const denied=await pausedJob('chatgpt');
+    assert.equal(denied.sites[0].reason,'rateLimited');
+    assert.equal(await denied.page.evaluate('localStorage.getItem("'+yearKey+'.partial")'),null);
+    await denied.page.evaluate('document.getElementById("finish").click()');
+    await send('Target.closeTarget',{targetId:denied.page.targetId});
+    limitedPages.delete(site);
+    console.log('Site pause, other-site continuation, partial archive, cooldown, resume and navigation 429 passed');
+  }
   // Sidebar-only diagnostics use a different receiver capability. The
   // second page lands after the first quiet interval, with no spinner.
   const diagnostic=webCli('recall','diagnose-web').browser;
@@ -881,6 +949,21 @@ try{
   await mode("import");
   assert.equal(await range(),'since');
   console.log('Incremental import, changed chat, strict past-year range and file acknowledgement passed');
+  // A broken receipt must leave the unconfirmed batch downloadable but
+  // ineligible for resuming, even when its update stamp is available.
+  mock['https://chatgpt.com/']='<nav><a href="/c/unconfirmed">Example</a><a href="/c/unavailable">Next</a></nav>'+
+    '<script>setTimeout(()=>fetch("/backend-api/conversations"),1200)</script>';
+  mock[version]=JSON.stringify({items:[{id:'unconfirmed',update_time:stamp}]});
+  mock[base+'unconfirmed']=dated('receipt-not-confirmed');
+  mock[base+'unavailable']='<main role="alert">Too many requests. Try again later.</main>';
+  await auto.evaluate('window.originalNative=chrome.runtime.sendNativeMessage;chrome.runtime.sendNativeMessage=async()=>({ready:true})');
+  await confirm();
+  await auto.evaluate('chrome.runtime.sendNativeMessage=window.originalNative');
+  assert.match(await auto.evaluate('document.getElementById("warnings").textContent'),/requested a pause.*not be confirmed/);
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import")'),last);
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import.partial")'),null);
+  assert.equal(await auto.evaluate(`document.querySelectorAll('#files a[download$=".capchat"]').length`),1);
+  console.log('Interrupted batch without an import receipt remains downloadable and eligible for retry');
   // A run of mismatches stops the affected site before walking the entire list.
   mock['https://chatgpt.com/']='<nav>'+[1,2,3,4,5].map(i=>'<a href="/c/wrong'+i+'">Test</a>').join('')+'</nav>';
   for(let i=1;i<=5;i++)mock[base+'wrong'+i]=mock[base+'moved'];
