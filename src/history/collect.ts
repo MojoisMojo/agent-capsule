@@ -295,7 +295,7 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
       const localScan=report.source==='local';
       const accounts=localScan?profiles:undefined;
       const incomplete=Object.keys(report.issues).some(reason=>
-        !gaps.includes(reason as Gap) && (accounts || reason!=='no-visible-text'));
+        !gaps.includes(reason as Gap) && (accounts!==undefined || reason!=='no-visible-text'));
       if(incomplete)continue;
       // Only a full enumeration can retire records. Profile readers own
       // exactly one account per client. Default readers own all their profiles.

@@ -80,7 +80,7 @@ cap audit ../lesson.capsule
 
 默认收集、`--harness all` 和 SSH 均不包含办公助手。用 `cap recall --local --harness workbuddy,qwenwork,dumate` 选择本机客户端，或用 `cap recall import chat.json --harness doubao` 导入豆包工作或 CLI 的导出文件。
 
-用 `cap recall export --harness workbuddy -o office.hcapsule` 打包已入库的会话。有多个账号时，指定一个客户端并加 `--profile` 和提示中的短编号。[支持的文件及账号选择](OFFICE-RECAP.md)
+用 `cap recall export --harness workbuddy -o office.hcapsule` 打包已入库的会话。有多个账号时，指定一个客户端并加 `--profile` 和提示中的短编号。用 `cap recall export --harness gemini,doubao -o selected.hcapsule` 可以一起导出已收录的网页和办公聊天。选择办公助手时请省略 `--index`。[支持的文件及账号选择](OFFICE-RECAP.md)
 
 ## 导入网页聊天
 

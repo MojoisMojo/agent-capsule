@@ -22,7 +22,7 @@ import {readAgentsView} from './agentsview.ts';
 import {browserChats,previewLimit} from './browser.ts';
 import {readWebFiles,type WebClient} from './web.ts';
 import {officeArchive} from './office/archive.ts';
-import {historyReaders,isOfficeSelector,isWebClient} from './clients.ts';
+import {acceptsWebFile,historyReaders,isOfficeSelector,isWebClient} from './clients.ts';
 import {officeFile} from './office/file.ts';
 
 const suffix='.hcapsule';
@@ -43,10 +43,16 @@ function deviceId(home:string){
   return bytes.toString('hex');
 }
 
-export async function exportHistory(path:string,workspace:string,home=capsuleHome(),env=process.env,index=false,scope='all',profile?:string){
+export async function exportHistory(path:string|undefined,workspace:string,home=capsuleHome(),env=process.env,index=false,scope='all',profile?:unknown){
   const selected=harnessScope(scope);
   const profileId=selectedProfile(selected,profile);
   if(index && selected.indexed.length)throw new Error('Office export uses the existing index. Omit --index.');
+  const clients=selected.indexed.length?[...selected.native,...selected.web,...selected.indexed]:undefined;
+  if(path===undefined){
+    const prefix=clients?.every(isOfficeSelector)?'office-':'chats-';
+    const name=prefix+new Date().toISOString().replace(/[:.]/g,'-')+suffix;
+    path=index?join(exportDirectory(home),name):name;
+  }
   const file=resolve(workspace,path);
   if(!file.toLowerCase().endsWith(suffix))throw new Error('Use a file ending in '+suffix);
   space(dirname(file));
@@ -95,9 +101,9 @@ export async function exportHistory(path:string,workspace:string,home=capsuleHom
     const refresh=index && selected.native.length>0;
     if(!refresh && (selected.web.length || selected.indexed.length))recoverInterruptedHistory(home);
     if(!refresh)await write();
-    const history=refresh?await collectHistory([],home,{name:'local',write},workspace,selected.native.length===historyReaders.length?undefined:selected.native):undefined;
-    return {action:'export' as const,file,sessions,partial,skipped,messages,bytes:lstatSync(file).size,encrypted:false,history,web,
-      ...(selected.indexed.length?{clients:selected.indexed}:{}),mixed:selected.indexed.length>0 && !!(selected.native.length || selected.web.length)};
+    const filter=selected.native.length===historyReaders.length?undefined:selected.native;
+    const history=refresh?await collectHistory([],home,{name:'local',write},workspace,filter):undefined;
+    return {action:'export' as const,file,sessions,partial,skipped,messages,bytes:lstatSync(file).size,encrypted:false,history,web,clients};
   }catch(error){
     if(created)unlinkSync(file);
     throw error;
@@ -218,12 +224,8 @@ export async function transferHistory(args:string[],values:Record<string,unknown
   const [action,file]=args;
   const allowed=(...keys:string[])=>Object.keys(values).every(k=>k==='json'||keys.includes(k));
   if(action==='export' && args.length===1 && allowed('index','output','harness','profile')){
-    const index=values.index===true;
-    const scope=String(values.harness??'all');
-    const prefix=scope.split(',').every(isOfficeSelector)?'office-':'chats-';
-    const name=prefix+new Date().toISOString().replace(/[:.]/g,'-')+suffix;
-    const output=values.output??(index?join(exportDirectory(capsuleHome()),name):name);
-    return exportHistory(String(output),cwd,undefined,undefined,index,scope,values.profile as string|undefined);
+    const output=values.output===undefined?undefined:String(values.output);
+    return exportHistory(output,cwd,undefined,undefined,values.index===true,String(values.harness??'all'),values.profile);
   }
   const keepBoth=values['on-conflict']==='keep-both';
   if(values['on-conflict']===undefined || keepBoth){
@@ -234,7 +236,7 @@ export async function transferHistory(args:string[],values:Record<string,unknown
           for(const row of officeFile(client,resolve(cwd,file)))add('import:'+row.harness,row);
         });
       }
-      if(client!==undefined && !isWebClient(client))throw new Error('Choose a supported file import client.');
+      if(client!==undefined && !acceptsWebFile(client))throw new Error('Choose a supported file import client.');
       return importHistory(resolve(cwd,file),keepBoth,undefined,client);
     }
     if(action==='agentsview' && args.length===3 && isWebClient(file) && args[2] && allowed('on-conflict')){
@@ -249,9 +251,10 @@ export async function transferHistory(args:string[],values:Record<string,unknown
 export function transferText(receipt:Awaited<ReturnType<typeof transferHistory>>,command='cap'){
   if(receipt.action==='export'){
     const local=receipt.history?.sources[0];
+    const kind=!receipt.clients?'local':receipt.clients.every(isOfficeSelector)?'indexed office':'selected';
     return [
       receipt.history && local?'Packed on '+displayText(receipt.history.machine)+' · '+sourceCoverage(local):
-        'Exported '+receipt.sessions+(receipt.mixed?' selected':receipt.clients?' indexed office':' local')+' sessions · '+receipt.messages+' messages · '+
+        'Exported '+receipt.sessions+' '+kind+' sessions · '+receipt.messages+' messages · '+
         receipt.partial+' partial · '+receipt.skipped+' skipped',
       displayText(receipt.file)+' · '+byteSize(receipt.bytes)+' · Private, compressed and unencrypted.',
       ...(local && canBrowse(local)?['Ask about earlier chats now or browse with '+command+' history. No import needed here.']:[]),

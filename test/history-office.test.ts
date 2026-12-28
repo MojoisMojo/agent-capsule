@@ -499,3 +499,73 @@ test('undated and invalid dates remain searchable, and mixed sequence fields ret
   expect(find('',{session:find('继续')[0].id}).map(m=>m.text)).toEqual(['继续','后续']);
   expect(find('',{role:'user'}).map(row=>row.time)).toEqual([null,null]);
 });
+
+function indexWebSample(){
+  const path=join(root,'example.capchat');
+  writeFileSync(path,JSON.stringify({format:'capsule.browser.v1',client:'gemini',conversation:'7'.repeat(64),messages:[
+    {role:'user',text:'web sample',postedOn:'2026-05-03'},
+    {role:'assistant',text:'undated reply'},
+  ]}));
+  return load(path,'gemini');
+}
+
+test('scoped native and account refreshes leave each other and dated web history intact',()=>{
+  const {file}=buddy();
+  const account=(name:string)=>scan('workbuddy','--profile',digest('workbuddy',name).slice(0,12));
+  account('first');
+  account('second');
+  indexWebSample();
+  const project=join(root,'.pi','agent','sessions','--example--');
+  mkdirSync(project,{recursive:true});
+  const log=join(project,'sample.jsonl');
+  write(log,[{type:'session',version:3,id:'test'},
+    {type:'message',id:'a',message:{role:'user',content:'local sample'}}]);
+  scan('pi');
+  rmSync(log);
+  sql(file,"UPDATE sessions SET deleted_at=1 WHERE user_id='first'");
+  account('first');
+  expect(find('预算')).toHaveLength(0);
+  expect(find('local sample')).toHaveLength(1);
+  expect(find('other two')).toHaveLength(1);
+  expect(find('web sample',{year:'2026'})).toHaveLength(1);
+  scan('pi');
+  expect(find('local sample')).toHaveLength(0);
+  expect(find('other two')).toHaveLength(1);
+  expect(find('web sample')).toHaveLength(1);
+  expect(historyStatus(home)).toMatchObject({status:'scoped',web:{gemini:{dated:1,undated:1}}});
+});
+
+test('all excludes opt-in clients and a mixed offline archive preserves identities, dates and repeat imports',async()=>{
+  indexWebSample();
+  const input=join(root,'pairs.json');
+  writeFileSync(input,JSON.stringify([{query:'office sample',response:'office reply'}]));
+  load(input,'doubao');
+  const path=join(root,'selected.hcapsule'),standard=join(root,'standard.hcapsule');
+  expect(cli('recall','export','--index','--harness','all','-o',standard)).toMatchObject({sessions:1});
+  expect(gunzipSync(readFileSync(standard)).toString()).not.toContain('office sample');
+  expect(cli('recall','export','--harness','gemini,doubao','-o',path)).toMatchObject({sessions:2,messages:4});
+  const copy=join(root,'receiver');
+  expect(await importHistory(path,false,copy)).toMatchObject({imported:2,duplicates:0});
+  expect(await importHistory(path,false,copy)).toMatchObject({imported:0,duplicates:2});
+  expect(searchHistory([],{harness:'doubao'},copy).items[0]).toMatchObject({harness:'doubao-cli',time:null});
+  expect(searchHistory([],{year:'2026'},copy).items.map(m=>m.text)).toEqual(['web sample']);
+  expect(historyStatus(copy,new Date(),2026)).toMatchObject({lastLocalScanAt:null,annual:{clients:{gemini:{messages:1}}}});
+  const bytes=gunzipSync(readFileSync(path));
+  const ssh=receiveHistory((async function*(){yield bytes;})());
+  await expect(ssh.next()).rejects.toThrow('invalid-stream');
+});
+
+test('invalid selectors fail before collection or publishing an archive',()=>{
+  const file=join(root,'blocked.hcapsule'),id='a'.repeat(12);
+  for(const args of [
+    ['--local','--harness','workbuddy','--web-range','year'],
+    ['--local','--harness','codex','--profile',id],
+    ['--local','--harness','workbuddy','--profile',id,'--profile',id],
+    ['--host','unused','--harness','workbuddy'],
+    ['export','--harness','all','--profile',id,'-o',file],
+    ['export','--harness','gemini,doubao','--index','-o',file],
+    ['export','--harness','workbuddy','--harness','gemini','-o',file],
+  ])expect(run('recall',...args).status).not.toBe(0);
+  expect(historyStatus(home).status).toBe('missing');
+  expect(()=>readFileSync(file)).toThrow();
+});

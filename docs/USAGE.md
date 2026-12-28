@@ -80,7 +80,7 @@ Before sending the file, read the selected messages for pasted secrets, code and
 
 Default collection, `--harness all` and SSH leave office clients out. Select local clients with `cap recall --local --harness workbuddy,qwenwork,dumate` or import a Doubao Work or CLI export with `cap recall import chat.json --harness doubao`.
 
-Run `cap recall export --harness workbuddy -o office.hcapsule` to package indexed chats. For multiple accounts, select one client and pass its short ID with `--profile`. [Supported files and profile selection (Chinese)](OFFICE-RECAP.md)
+Run `cap recall export --harness workbuddy -o office.hcapsule` to package indexed chats. For multiple accounts, select one client and pass its short ID with `--profile`. To include both indexed web and office chats, use `cap recall export --harness gemini,doubao -o selected.hcapsule`. Omit `--index` when selecting office chats. [Supported files and profile selection (Chinese)](OFFICE-RECAP.md)
 
 ## Import web chats
 

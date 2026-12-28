@@ -2,6 +2,13 @@ import {isHarness,type Harness} from '../harnesses/catalog.ts';
 
 // Static metadata only. Listing a migration adapter must never expand a scan.
 // "profile" readers require an explicit local choice, even for --harness all.
+interface Capabilities {
+  local?:'default'|'profile';
+  ssh?:true;
+  browser?:true;
+  file?:'web'|'transcript';
+}
+
 const machine = {local:'default',ssh:true} as const;
 const desktop = {local:'profile',file:'transcript'} as const;
 const browser = {browser:true,file:'web'} as const;
@@ -10,7 +17,7 @@ const clients = {
   chatgpt:browser, gemini:browser,
   workbuddy:desktop, qwenwork:desktop, dumate:desktop,
   'doubao-work':{file:'transcript'}, 'doubao-cli':{file:'transcript'},
-} as const;
+} as const satisfies Record<string,Capabilities>;
 
 type Catalog=typeof clients;
 type Client=keyof Catalog;
@@ -21,8 +28,9 @@ export type WebClient=Matching<{browser:true}>;
 export type OfficeClient=Matching<{file:'transcript'}>;
 export type ProfileClient=Matching<{local:'profile'}>;
 type Reader=Matching<{local:'default'}>;
+type RemoteReader=Matching<{ssh:true}>;
 
-function capabilities(id:unknown):{local?:'default'|'profile';ssh?:true;browser?:true;file?:'web'|'transcript'}|undefined{
+function capabilities(id:unknown):Capabilities|undefined{
   if(typeof id==='string' && Object.hasOwn(clients,id))return clients[id as Client];
 }
 export function isHistoryClient(id:unknown):id is HistoryClient{
@@ -30,6 +38,9 @@ export function isHistoryClient(id:unknown):id is HistoryClient{
 }
 export function isOfficeClient(id:unknown):id is OfficeClient{
   return capabilities(id)?.file==='transcript';
+}
+export function acceptsWebFile(id:unknown):id is Matching<{file:'web'}>{
+  return capabilities(id)?.file==='web';
 }
 export function isProfileClient(id:unknown):id is ProfileClient{
   return capabilities(id)?.local==='profile';
@@ -40,7 +51,7 @@ export function isWebClient(id:unknown):id is WebClient{
 export function isReader(id:unknown):id is Reader{
   return capabilities(id)?.local==='default';
 }
-export function isSSHReader(id:unknown):id is Reader{
+export function isSSHReader(id:unknown):id is RemoteReader{
   return capabilities(id)?.ssh===true;
 }
 export const historyReaders=ids.filter(isReader);

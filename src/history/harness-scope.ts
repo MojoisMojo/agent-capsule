@@ -27,7 +27,8 @@ export function selectedProfile(scope:ReturnType<typeof harnessScope>,profile:un
 }
 
 export function collectionSelection(values:Record<string,unknown>){
-  const scope=harnessScope(String(values.harness??historyReaders.join(',')));
+  if(typeof values.harness!=='string')throw new Error('Select one client with --harness before using --profile.');
+  const scope=harnessScope(values.harness);
   const profile=selectedProfile(scope,values.profile);
   if(!scope.indexed.length)return {...scope,local:undefined};
   if(!values.local || scope.web.length || scope.native.length ||

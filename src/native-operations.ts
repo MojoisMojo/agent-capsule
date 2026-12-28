@@ -105,7 +105,7 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       const local=selected?.local?officeSource(selected.local):undefined;
       const filter=local?undefined:selected?.native;
       const receipt=await collectHistory(sshSources(scope,filter),undefined,local,cwd,filter);
-      return {text:historyText(receipt,'/cap'),notice:historyNotice(receipt)};
+      return {text:historyText(receipt,'/cap',!selected),notice:historyNotice(receipt)};
     },
     sessions:async(options:Parameters<typeof querySessions>[0])=>{
       const {shown,candidates,total,truncated,scanLimited}=await querySessions(options);

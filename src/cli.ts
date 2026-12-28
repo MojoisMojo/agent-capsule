@@ -193,7 +193,7 @@ try {
     const explicit=values.harness!==undefined || values.profile!==undefined ? collectionSelection(values) : undefined;
     if(explicit?.local){
       const receipt=await collectHistory([],undefined,officeSource(explicit.local));
-      await printOutput(values.json?JSON.stringify(receipt):historyText(receipt));
+      await printOutput(values.json?JSON.stringify(receipt):historyText(receipt,'cap',false));
       process.exit(receipt.status==='failed'?1:0);
     }
     const requested=optional('web-range');
