@@ -67,9 +67,17 @@ export function hidden(row:Record<string,any>){
 export function addText(out:Transcript,key:string,role:unknown,content:unknown,time:unknown,client?:'workbuddy'|'qwenwork'){
   if(role!=='user' && role!=='assistant')return;
   const parts=Array.isArray(content)?content:[content];
+  // The desktop client emits a separate text part containing the cached
+  // image path. Match the accompanying file, never arbitrary path-like input.
+  const imagePaths=new Set<string>();
+  if(client==='qwenwork' && role==='user')for(const part of parts){
+    if(part?.type==='file' && part.mime?.startsWith('image/') && typeof part.source?.path==='string')
+      imagePaths.add(part.source.path);
+  }
   const blocks=parts.flatMap(part=>{
     if(typeof part==='string')return [part];
     if(!part || hidden(part) || typeof part.text!=='string')return [];
+    if(imagePaths.has(part.text.trim()))return [];
     if(client==='workbuddy' && role==='user' && part.type==='input_text' &&
       /^\s*<image_local_path>[^<]*<\/image_local_path>\s*$/.test(part.text))return [];
     return part.type==='text' || part.type===(role==='user'?'input_text':'output_text')?[part.text]:[];
@@ -82,9 +90,17 @@ export function addText(out:Transcript,key:string,role:unknown,content:unknown,t
   }
   if(client==='qwenwork' && role==='user'){
     // These leading envelopes can contain workspace rules and tool names.
-    const context=/^<(workspace_context|runtime_environment|system-reminder|system_reminder|skills_directory|unattended_task|host_context_checkpoint)\b[^>]*>[\s\S]*?<\/\1>\s*/i;
+    const context=/^<(host_context|workspace_context|runtime_environment|system-reminder|system_reminder|skills_directory|unattended_task|host_context_checkpoint)\b[^>]*>[\s\S]*?<\/\1>\s*/i;
     text=text.replaceAll('\r\n','\n');
     while(context.test(text))text=text.replace(context,'');
+    const literal=/^<user_input_literal>([\s\S]*)<\/user_input_literal>$/.exec(text);
+    if(literal){
+      let decoded:unknown;
+      try{decoded=JSON.parse(literal[1]);}catch{decoded=undefined;}
+      if(typeof decoded!=='string'){out.gaps.add('incomplete-log');return;}
+      text=decoded.replace(/<user-pasted-image\s+file="([^"]+)"[^>]*\/>/g,
+        (_,file:string)=>'@'+file.split(/[\\/]/).pop());
+    }
     if(/^Available (?:MCP servers|tools):\r?\n/.test(text)){
       const list=text.lastIndexOf('Available tools:\n');
       const end=list>=0?text.indexOf('\n',list+'Available tools:\n'.length):-1;

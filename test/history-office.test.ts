@@ -229,6 +229,34 @@ for(const modern of [true,false])test('QwenWork prefers a read-only SQLite parti
   expect(JSON.parse(failed.stdout).sources[0].issues['unsupported-database']).toBe(1);
   expect(find('第一段')).toHaveLength(1);
 });
+test('QwenWork desktop strips host context and decodes image questions without indexing cached files',()=>{
+  const folder=join(root,'.qwenworkcn','.harness','demo','qwenwork');
+  mkdirSync(folder,{recursive:true});
+  const db=new DatabaseSync(join(folder,'qwenwork.db'));
+  const context='<host_context>\n<workspace_context>HIDDEN</workspace_context>\n</host_context>\n\n';
+  const literal=JSON.stringify('<user-pasted-image file="photos/icon.png" ordinal="0" /> 这个图标是什么？\n\n<system-reminder>HIDDEN</system-reminder>').replaceAll('<','\\u003c');
+  try{
+    db.exec("CREATE TABLE session(id TEXT,directory TEXT,parent_id TEXT); INSERT INTO session VALUES ('s','demo',NULL);"+
+      'CREATE TABLE message(id TEXT,session_id TEXT,time_created INTEGER,data TEXT);'+
+      'CREATE TABLE part(id TEXT,message_id TEXT,session_id TEXT,data TEXT)');
+    const message=db.prepare("INSERT INTO message VALUES (?,'s',?,?)");
+    const part=db.prepare("INSERT INTO part VALUES (?,?,'s',?)");
+    const inputs=[
+      [{type:'text',text:context+'帮我看看'}],
+      [{type:'text',text:'HIDDEN/cache.png'},{type:'file',mime:'image/png',source:{path:'HIDDEN/cache.png'}},
+        {type:'text',text:context+'<user_input_literal>\n'+literal+'\n</user_input_literal>'}],
+      [{type:'text',text:context+'<user_input_literal>HIDDEN</user_input_literal>'}],
+      [{type:'text',text:'解释 <host_context> 示例'}],
+    ];
+    for(const [i,parts] of inputs.entries()){
+      message.run(String(i),Date.UTC(2026,2,i+1),JSON.stringify({role:'user'}));
+      for(const [j,p] of parts.entries())part.run(i+'-'+j,String(i),JSON.stringify(p));
+    }
+  }finally{db.close();}
+  expect(scan('qwenwork').partial).toBe(1);
+  expect(find('HIDDEN')).toEqual([]);
+  expect(find('',{session:find('图标')[0].id}).map(m=>m.text)).toEqual(['帮我看看','@icon.png 这个图标是什么？','解释 <host_context> 示例']);
+});
 test('explicit QwenWork transcripts keep fenced examples together and never invent dates',()=>{
   const file=join(root,'chat.md');
   const text=['# 千问办公 · 记录','## 用户','请写示例','## 千问','示例','~~~','## 用户','另一个例子','~~~'].join('\n');
