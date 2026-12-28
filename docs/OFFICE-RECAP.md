@@ -20,7 +20,9 @@
 
 - **WorkBuddy** 使用用户目录中的 `.workbuddy/workbuddy.db` 和 `.workbuddy/projects`。已验证 Linux 5.11.8 登录后的桌面任务索引和随包 CodeBuddy CLI 的会话日志。
 - **千问办公** 使用用户目录中的 `.qwenworkcn/.harness/<分区>/qwenwork/qwenwork.db`。已在 Linux 2.5.0 桌面端验证文字、文件、图片和连续追问。提问会去掉客户端附加的环境信息和图片缓存路径，保留图片文件名。旧版 `.qwenworkcn/projects` 视为一个来源，若多人共用目录，请改用单文件导入。
-- **百度搭子个人版** 在 Windows 的 `%APPDATA%` 下查找 `qianfan-desktop-app/qianfan_desk_xdg/<分区>/data/opencode/opencode.db`。macOS 候选位置为用户目录的 `Library/Application Support` 下相同的相对路径，尚未实测。只读所选桌面分区，不扫描独立安装的 OpenCode、路由库或记忆库。已在 Wine 中登录 Windows 1.0.105 并确认空库位置和表结构。消息读取用同一安装包内命令行程序生成的会话库在该布局下验证，仍需核对桌面端直接生成的消息。
+- **百度搭子个人版** 在 Windows 的 `%APPDATA%` 下查找 `qianfan-desktop-app/qianfan_desk_xdg/<分区>/data/opencode/opencode.db`。macOS 候选位置为用户目录的 `Library/Application Support` 下相同的相对路径，尚未实测。只读所选桌面分区，不扫描独立安装的 OpenCode、路由库或记忆库。
+
+已在 Wine 中登录百度搭子 Windows 1.0.105 桌面端，验证图片、文本文件和跨轮追问。提问中能与本条消息附件对应的引用显示为 `@文件名`。不读取附件文件，跳过客户端标记的开场提示和执行进度，保留最终回复。旧预览版用户可重新运行 `cap recall --local --harness dumate` 刷新本机索引。
 
 ## 导入已有文件
 
