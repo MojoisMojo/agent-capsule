@@ -19,6 +19,27 @@ export function checkpoint(key) {
 export function commitCheckpoint(key, point) {
   if (checkpoint(key)?.at >= point.at || !point.hashes.length) return false;
   localStorage.setItem(key, JSON.stringify(point));
+  if (checkpoint(key+".partial")?.at <= point.at) localStorage.removeItem(key+".partial");
+  return true;
+}
+
+// Partial progress never enables the "since" menu or replaces a complete
+// collection. Keep only verified revisions, newest first if storage is tight.
+export function savePartial(key, point) {
+  if (!Object.keys(point.revisions).length || checkpoint(key)?.at >= point.at) return false;
+  const prior = checkpoint(key+".partial");
+  if (prior?.at > point.at) return false;
+  const revisions = {...point.revisions};
+  let count = Object.keys(revisions).length;
+  const known = new Set(prior?.hashes);
+  for (const [stamp,hash] of Object.entries(prior?.revisions || {})) {
+    if (count >= 2000) break;
+    if (!revisions[stamp] && /^[0-9a-f]{64}$/.test(stamp) && known.has(hash)) {
+      revisions[stamp] = hash;
+      count++;
+    }
+  }
+  localStorage.setItem(key+".partial",JSON.stringify({at:point.at,revisions,hashes:Object.values(revisions)}));
   return true;
 }
 
@@ -58,25 +79,30 @@ async function revision(item, now, chat) {
   return digest(JSON.stringify([item.url,value]));
 }
 
-export function scopeFilter(range, now, previous, complete) {
+export function scopeFilter(range, now, previous, complete, partial) {
   // A confirmed local full import covers a year subset, never vice versa.
   // Standalone downloads need a self-contained first file for each range.
   const full = range === "year" && complete?.at <= now ? complete : null;
   const fullHashes = new Set(full?.hashes);
+  const confirmed = new Set(partial?.hashes);
   const known = new Set(previous?.hashes);
-  if (range === "since" && !known.size) throw new Error("Missing collection point");
+  if (range === "since" && !known.size && !confirmed.size) throw new Error("Missing collection point");
   if (!["all","since","year"].includes(range)) throw new Error("Unknown range");
   const cutoff = yearStart(now);
   const first = localDay(cutoff), last = localDay(now);
   const point = {at:now, hashes:[], revisions:{}};
-  const forward = previous?.at <= now && (range !== "year" ||
-    yearStart(previous.at) <= cutoff && localDay(yearStart(previous.at)) <= first);
+  const eligible = saved => saved?.at <= now && (range !== "year" ||
+    yearStart(saved.at) <= cutoff && localDay(yearStart(saved.at)) <= first);
+  const forward = eligible(previous), resume = eligible(partial);
   async function skip(item) {
-    if (range === "all" || !(forward && previous.revisions || full?.revisions)) return false;
+    if (range === "all" || !(forward && previous.revisions || full?.revisions || resume && partial.revisions)) return false;
     const key = await revision(item,now);
     if (!key) return false;
-    const hash = forward && previous.revisions?.[key];
-    if (!known.has(hash)) return fullHashes.has(full?.revisions?.[key]);
+    let hash = resume && partial.revisions?.[key];
+    if (!confirmed.has(hash)) {
+      hash = forward && previous.revisions?.[key];
+      if (!known.has(hash)) return fullHashes.has(full?.revisions?.[key]);
+    }
     point.revisions[key] = hash;
     point.hashes.push(hash);
     return true;
@@ -84,21 +110,29 @@ export function scopeFilter(range, now, previous, complete) {
   const counts = {unchanged:0, undated:0, outside:0};
   async function select(original, item) {
     const chat = range === "year" ? clip(original) : original;
-    if (!chat) return;
+    const key = await revision(item,now,original);
+    if (!chat) {
+      // A fully dated, unchanged chat entirely before the moving window
+      // cannot enter it later. Missing or future dates never qualify.
+      if (key && original.messages.every(m => Date.parse(m.postedAt) < cutoff)) {
+        point.revisions[key] = key;
+        point.hashes.push(key);
+      }
+      return;
+    }
     // Coverage is transient. Hash the stable session and its ordered turns,
     // including roles and original dates, without storing any source text.
     const fingerprint = (data,year = range === "year") => digest(JSON.stringify([data.client,data.conversation,data.messages,
       year ? data.positions || "year" : "full"]));
     const hash = await fingerprint(chat);
     point.hashes.push(hash);
-    const key = await revision(item,now,original);
     if (key) point.revisions[key] = hash;
     // Moving the start forward may only remove old turns. Check that
     // the earlier window already contained every currently eligible turn.
     const prior = range === "year" && forward && !known.has(hash) &&
       chat.messages.every(m => m.postedOn ? m.postedOn <= localDay(previous.at) : Date.parse(m.postedAt) <= previous.at)
       ? clip(original,previous.at) : null;
-    if (range !== "all" && (known.has(hash) || prior && known.has(await fingerprint(prior)) ||
+    if (range !== "all" && (known.has(hash) || resume && confirmed.has(hash) || prior && known.has(await fingerprint(prior)) ||
         fullHashes.size && fullHashes.has(await fingerprint(original,false)))) {
       counts.unchanged++;
       return;

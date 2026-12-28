@@ -199,6 +199,45 @@ test.skipIf(process.platform!=='linux')('local Chrome connection only accepts it
 });
 
 const scopes = await import(join(import.meta.dir,'../integrations/browser/scope.js'));
+const limits = await import(join(import.meta.dir,'../integrations/browser/limits.js'));
+
+test('site retry clocks use local time, allow midnight rollover and reject expired or malformed times',()=>{
+  const local=(hour:number,minute:number,second=0,day=14)=>new Date(2026,2,day,hour,minute,second).getTime();
+  expect(limits.retryTime('14:23:09',local(14,1))).toBe(local(14,23,9));
+  expect(limits.retryTime('2:23:09 PM',local(14,1))).toBe(local(14,23,9));
+  expect(limits.retryTime('下午 2:23',local(14,1))).toBe(local(14,23));
+  expect(limits.retryTime('12:03 AM',local(23,58))).toBe(local(0,3,0,15));
+  expect(limits.retryTime('00:03:04',local(23,58))).toBe(local(0,3,4,15));
+  for(const clock of ['13:58','14:01:00','25:10','12:90','12:00:60','15:32 PM','later',undefined])
+    expect(limits.retryTime(clock,local(14,1))).toBeUndefined();
+});
+
+test('partial reads can resume on verified updates only, without weakening all or the full checkpoint',async()=>{
+  const now=Date.parse('2026-05-20T13:00:00Z');
+  const revision='2026-05-20T10:00:00.000Z';
+  const item={url:'https://chatgpt.com/c/confirmed',revision};
+  const data={...sample('chatgpt'),conversation:createHash('sha256').update('chatgpt:confirmed').digest('hex'),
+    messages:[{role:'user',text:'example',postedAt:revision}],coverage:{reason:'settled'}};
+  for(const range of ['since','year']){
+    const read=scopes.scopeFilter(range==='since'?'all':range,now);
+    await read.select(data,item);
+    const next=scopes.scopeFilter(range,now+1,undefined,undefined,read.point);
+    expect(await next.skip(item)).toBe(true);
+    expect(await next.skip({...item,revision:'2026-05-20T11:00:00.000Z'})).toBe(false);
+    expect(await next.skip({url:item.url})).toBe(false);
+    expect(await next.select(data,{url:item.url})).toBeUndefined();
+    expect(await scopes.scopeFilter('all',now+1,undefined,undefined,read.point).skip(item)).toBe(false);
+    expect(await scopes.scopeFilter(range,now-1,undefined,undefined,read.point).skip(item)).toBe(false);
+    expect(await scopes.scopeFilter(range,now+2,next.point).skip(item)).toBe(true);
+  }
+  const old=scopes.scopeFilter('year',now);
+  expect(await old.select({...data,messages:[{...data.messages[0],postedAt:'2023-05-20T10:00:00.000Z'}]},item)).toBeUndefined();
+  expect(await scopes.scopeFilter('year',now+1,undefined,undefined,old.point).skip(item)).toBe(true);
+  expect(await scopes.scopeFilter('year',now+1,undefined,undefined,old.point).skip({...item,revision:'2026-05-20T12:00:00.000Z'})).toBe(false);
+  const undated=scopes.scopeFilter('year',now);
+  await undated.select({...data,messages:[{role:'user',text:'no clock'}]},item);
+  expect(await scopes.scopeFilter('year',now+1,undefined,undefined,undated.point).skip(item)).toBe(false);
+});
 
 test('rolling year clips the saved body at both ends and counts undated turns separately',async()=>{
   const now=new Date(2024,1,29,13,15).getTime();

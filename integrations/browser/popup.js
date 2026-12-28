@@ -1,4 +1,5 @@
 import {readChat} from "./capture.js";
+import {cooldown,limitNotice} from "./limits.js";
 import {controls, field, t, chosen, accessFor} from "./controls.js";
 
 const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
@@ -104,10 +105,10 @@ async function preview() {
     for (const id of ["save", "guide", "preview", "privacy"]) field(id).hidden = true;
     field("title").textContent = t("Reading this chat…", "正在读取对话…");
     field("status").textContent = t("Loading earlier messages automatically. Keep this popup open.", "正在自动加载更早的消息，请保持弹窗打开。");
-    const result = await readChat(tab.id, expected, true, popupId).catch(() => null);
+    const result = cooldown(current.id) || await readChat(tab.id, expected, true, popupId).catch(() => null);
     if (!result || result.error) {
       field("title").textContent = t("No chat saved", "尚未保存");
-      field("status").textContent = errors[result?.error] || errors.page;
+      field("status").textContent = result?.error === "rateLimited" ? limitNotice(current.id,result,t) : errors[result?.error] || errors.page;
       earlier.hidden = result?.error !== "empty";
     } else {
       show(result);

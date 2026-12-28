@@ -1,3 +1,5 @@
+import {guarded} from "./limits.js";
+
 // Chrome serializes this function into the isolated world of the active tab.
 // Keep the URL check here so navigation between clicking and reading fails closed.
 export async function captureChat(expected, expand = false, popupId, clock, activityClock) {
@@ -212,6 +214,8 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
   // The popup may be opened before the client has rendered its first turn.
   for (let attempt = 0; popupId && messages?.length === 0 && attempt < 8; attempt++) {
     await new Promise(resolve => setTimeout(resolve, 400));
+    const limit = globalThis.capsuleSiteLimit?.();
+    if (limit) return limit;
     if (current() !== start) return {error: "page"};
     ({messages, bytes} = snapshot());
   }
@@ -332,6 +336,7 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
     return added;
   }
 
+  let interrupted;
   async function earlier() {
     const area = scrollArea();
     if (!area || area.scrollHeight <= area.clientHeight) return "no-scroll";
@@ -346,6 +351,8 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
     const keyed = chat && !!groupTurns(messages);
     const tooLarge = () => bytes > 8 * 1024 * 1024 || messages.length > 10000;
     async function continuing() {
+      interrupted = globalThis.capsuleSiteLimit?.();
+      if (interrupted) return false;
       if (popupId && !await chrome.runtime.sendMessage({
         type: "capsule-progress", popupId, count: messages.length,
       }).catch(() => false)) return false;
@@ -450,13 +457,17 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
       }
       return gap ? "gap" : "limit";
     } finally {
-      if (current() === start && area.isConnected) {
+      if (!interrupted && current() === start && area.isConnected) {
         if (anchor.isConnected) move(area.scrollTop + anchor.getBoundingClientRect().top - y);
         else move(original + (reversed ? 0 : area.scrollHeight - height));
       }
     }
   }
   const reason = expand ? await earlier() : "snapshot";
+  if (expand) {
+    const limit = interrupted || globalThis.capsuleSiteLimit?.();
+    if (limit) return limit;
+  }
   if (reason === "size") return {error: "size"};
   if (reason === "changed") return {error: "page"};
   const client = chat ? "chatgpt" : "gemini";
@@ -572,8 +583,7 @@ export async function readChat(tabId, expected, expand = true, popupId = null, a
   const clock = await chrome.scripting.executeScript({target,world:"MAIN",func:messageClock,args:[key]})
     .then(frames => frames[0]?.result ? key : null).catch(() => null);
   try {
-    const [frame] = await chrome.scripting.executeScript({target,func:captureChat,args:[expected,expand,popupId,clock,activityClock]});
-    return frame?.result;
+    return await guarded(tabId,captureChat,[expected,expand,popupId,clock,activityClock]);
   } finally {
     if (clock) await chrome.scripting.executeScript({target,func:name => {
       document.dispatchEvent(new Event(name + "-stop"));
@@ -707,6 +717,8 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
   let lastAdded = Date.now();
   let quiet = 0, previous = "", rechecked = false;
   while (Date.now() < until) {
+    const stop = globalThis.capsuleSiteLimit?.();
+    if (stop) return {...stop,count:items.size};
     if (site + location.pathname.replace(/\/$/, "") !== start) return;
     const before = items.size;
     const areas = scan();
