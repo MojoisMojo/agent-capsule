@@ -58,7 +58,11 @@ async function revision(item, now, chat) {
   return digest(JSON.stringify([item.url,value]));
 }
 
-export function scopeFilter(range, now, previous) {
+export function scopeFilter(range, now, previous, complete) {
+  // A confirmed local full import covers a year subset, never vice versa.
+  // Standalone downloads need a self-contained first file for each range.
+  const full = range === "year" && complete?.at <= now ? complete : null;
+  const fullHashes = new Set(full?.hashes);
   const known = new Set(previous?.hashes);
   if (range === "since" && !known.size) throw new Error("Missing collection point");
   if (!["all","since","year"].includes(range)) throw new Error("Unknown range");
@@ -68,10 +72,13 @@ export function scopeFilter(range, now, previous) {
   const forward = previous?.at <= now && (range !== "year" ||
     yearStart(previous.at) <= cutoff && localDay(yearStart(previous.at)) <= first);
   async function skip(item) {
-    if (range === "all" || !forward || !previous.revisions) return false;
+    if (range === "all" || !(forward && previous.revisions || full?.revisions)) return false;
     const key = await revision(item,now);
-    if (!key || !known.has(previous.revisions[key])) return false;
-    point.hashes.push(point.revisions[key] = previous.revisions[key]);
+    if (!key) return false;
+    const hash = forward && previous.revisions?.[key];
+    if (!known.has(hash)) return fullHashes.has(full?.revisions?.[key]);
+    point.revisions[key] = hash;
+    point.hashes.push(hash);
     return true;
   }
   const counts = {unchanged:0, undated:0, outside:0};
@@ -80,8 +87,8 @@ export function scopeFilter(range, now, previous) {
     if (!chat) return;
     // Coverage is transient. Hash the stable session and its ordered turns,
     // including roles and original dates, without storing any source text.
-    const fingerprint = data => digest(JSON.stringify([data.client,data.conversation,data.messages,
-      range === "year" ? data.positions || "year" : "full"]));
+    const fingerprint = (data,year = range === "year") => digest(JSON.stringify([data.client,data.conversation,data.messages,
+      year ? data.positions || "year" : "full"]));
     const hash = await fingerprint(chat);
     point.hashes.push(hash);
     const key = await revision(item,now,original);
@@ -91,7 +98,8 @@ export function scopeFilter(range, now, previous) {
     const prior = range === "year" && forward && !known.has(hash) &&
       chat.messages.every(m => m.postedOn ? m.postedOn <= localDay(previous.at) : Date.parse(m.postedAt) <= previous.at)
       ? clip(original,previous.at) : null;
-    if (range !== "all" && (known.has(hash) || prior && known.has(await fingerprint(prior)))) {
+    if (range !== "all" && (known.has(hash) || prior && known.has(await fingerprint(prior)) ||
+        fullHashes.size && fullHashes.has(await fingerprint(original,false)))) {
       counts.unchanged++;
       return;
     }

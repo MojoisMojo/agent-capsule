@@ -1,4 +1,4 @@
-import {mkdirSync,cpSync,writeFileSync,mkdtempSync,readFileSync,rmSync,existsSync} from 'node:fs';
+import {mkdirSync,renameSync,cpSync,writeFileSync,mkdtempSync,readFileSync,rmSync,existsSync} from 'node:fs';
 import {spawn,spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {resolve,join} from 'node:path';
@@ -287,7 +287,10 @@ try{
   mock[detail]=dated('annual-edited');
   assert.deepEqual(await collectYear(),[1,0,1]);
   assert.equal(webCli('history','annual-edited').items.length,1);
-  console.log('Year-only CLI, no navigation on confirmed revisions, fallback comparison and changed conversation passed');
+  renameSync(join(webHome,'history'),join(webHome,'prior-history'));
+  assert.deepEqual(await collectYear(),[1,0,1]);
+  assert.equal(webCli('history','annual-edited').items.length,1);
+  console.log('Year-only CLI, no navigation on confirmed revisions, fallback comparison, changed chat and fresh History passed');
   // Sidebar-only diagnostics use a different receiver capability. The
   // second page lands after the first quiet interval, with no spinner.
   const diagnostic=webCli('recall','diagnose-web').browser;

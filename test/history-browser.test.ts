@@ -246,6 +246,12 @@ test('only a confirmed dated revision can skip opening a chat across repeated ru
       const first=scopes.scopeFilter(range==='year'?'year':'all',now);
       expect(await first.skip(item)).toBe(false);
       await first.select(data,item);
+      if(range==='since'){
+        const year=scopes.scopeFilter('year',now+1,undefined,first.point);
+        expect(await year.skip(item)).toBe(true);
+        expect(await year.select(data)).toBeUndefined();
+        expect(await scopes.scopeFilter('year',now+1).select(data)).toBeDefined();
+      }
       const stored=JSON.stringify(first.point);
       for(const raw of [url,revision,data.conversation,'sensitive text'])expect(stored).not.toContain(raw);
       const next=scopes.scopeFilter(range,now+1,JSON.parse(stored));
@@ -313,6 +319,26 @@ test('switching between year and all keeps the original message positions across
   }
 });
 
+test('a dated year subset supplies a missing clock only for one unambiguous full message',async()=>{
+  const {historyStatus}=await import('../src/history/status.ts');
+  const full=sample();
+  save(full);
+  await importHistory(file,true,home);
+  const dated=(day:string)=>({...full,positions:[1,2],messages:[
+    {...full.messages[1],postedAt:'2026-01-01T00:00:00.000Z',timeBasis:'activity'},
+    {...full.messages[2],postedOn:day},
+  ]});
+  save(dated('2026-01-02'));
+  await importHistory(file,true,home);
+  expect(historyStatus(home).web.gemini).toMatchObject({sessions:1,messages:3,dated:2});
+  expect(searchHistory(['Plan A'],{},home).items.map(m=>m.timeBasis)).toEqual(['activity']);
+  expect(searchHistory(['改用'],{},home).items.map(m=>m.time)).toEqual(['2026-01-02']);
+  save(dated('2026-01-03'));
+  await importHistory(file,true,home);
+  expect(historyStatus(home).web.gemini).toMatchObject({messages:5,dated:3});
+  expect(searchHistory(['改用'],{},home).items.map(m=>m.time)).toContain(null);
+});
+
 test('a checkpoint compares content including edits, not chat order, coverage or last click time',async()=>{
   const first=scopes.scopeFilter('all',1);
   const a=sample(),b={...a,conversation:'b'.repeat(64)};
@@ -375,7 +401,7 @@ test('web-only year launch enforces the requested dates, even for an old or mism
     headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret},body:JSON.stringify(data)});
   try{
     const claim=await post('/claim').then(r=>r.json()) as {collectedAt:number};
-    expect(claim).toMatchObject({sites:[],selected:['chatgpt','gemini'],range:'year'});
+    expect(claim).toMatchObject({sites:[],selected:['chatgpt','gemini'],range:'year',empty:['chatgpt','gemini']});
     const now=claim.collectedAt;
     const make=(ms:number)=>({...sample(),messages:[{role:'user',text:'dated',postedAt:new Date(ms).toISOString()}]});
     for(const data of [sample(),make(scopes.yearStart(now)-1),make(now+1)]){
@@ -417,7 +443,7 @@ test('a per-run receiver accepts only its selected site and first launch, then e
     expect((await post('/claim',null,origin,'wrong')).status).toBe(403);
     expect((await post('/import',sample())).status).toBe(409);
     expect((await post('/export')).status).toBe(409);
-    expect(await post('/claim').then(r=>r.json())).toEqual({sites:['gemini']});
+    expect(await post('/claim').then(r=>r.json())).toEqual({sites:['gemini'],empty:['gemini']});
     expect(()=>readFileSync(ticket)).toThrow();
     expect((await post('/claim')).status).toBe(409);
     expect((await post('/zip/chatgpt',{})).status).toBe(409);

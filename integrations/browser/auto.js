@@ -325,7 +325,7 @@ function render(run) {
   field("filtered").textContent = run.range === "year" ?
     t("Outside range ", "范围外 ") + outside + t(" · No date ", " 条 · 缺日期 ") + undated + t(" excluded", " 条，均已排除") +
     t(" · Unchanged chats ", " · 无变化的会话 ") + unchanged :
-    run.range === "since" ? t("Unchanged chats ", "无变化的会话 ") + unchanged : "";
+    run.range === "since" || unchanged ? t("Unchanged chats ", "无变化的会话 ") + unchanged : "";
   if (run.unopened) field("filtered").textContent += t(" · Not reopened ", " · 其中免打开 ") + run.unopened;
   field("bar").max = Math.max(run.found, 1);
   field("bar").value = run.read + run.unopened + run.missed;
@@ -503,7 +503,10 @@ async function collect(run, service) {
   const items = result.items;
   const start = run.read, before = run.partial, missedBefore = run.missed, unopened = run.unopened;
   const key = checkpointKey(service.id, run.mode, run.range);
-  const filter = scopeFilter(run.range, run.at, run.baseline.get(key));
+  const previous = run.baseline.get(key);
+  const incremental = previous && run.receiver && !run.receiver.range && run.range === "all";
+  const full = run.range === "year" && run.direct ? checkpoint(checkpointKey(service.id,run.mode)) : null;
+  const filter = scopeFilter(incremental ? "since" : run.range, run.at, previous, full);
   run.found += items.length;
   render(run);
   let consecutive = 0, total = 0, dated = 0, days = 0, activity = 0;
@@ -729,6 +732,7 @@ async function start(launch, receiver) {
     state(run.stop ? t("Stopped · Completed batches are kept", "已停止，已导入的批次保留") :
       run.failed ? t("Import interrupted", "导入中断") :
       field("warnings").childElementCount ? t("Finished with gaps", "收集结束，存在缺口") :
+      !run.messages && run.undated ? t("Some messages lack dates · No new dated messages", "部分消息缺少日期，没有新增的带日期消息") :
       !run.messages && run.unchanged ? t("Up to date · No changes", "已是最新，没有新增或变化") :
       !run.messages && run.range === "year" ? t("No dated messages in range.", "没有符合日期的消息。") :
       field("dates").querySelector("a") ? t("Finished · Some messages lack dates", "收集结束 · 部分消息缺少日期") :
@@ -836,7 +840,12 @@ if (sourceId === "recall") {
   const info = document.querySelector("main > p");
   try {
     const receiver = await claimReceiver(nonce);
-    for (const site of services) field(site.id).checked = receiver.sites.includes(site.id);
+    for (const site of services) {
+      field(site.id).checked = receiver.sites.includes(site.id);
+      if (field(site.id).checked && receiver.empty?.includes(site.id)) {
+        for (const range of ["all","year"]) localStorage.removeItem(checkpointKey(site.id,"import",range));
+      }
+    }
     field("destination").value = "import";
     updateRange();
     if (receiver.range) { field("range").value = receiver.range; updateRange(false); }
@@ -845,6 +854,10 @@ if (sourceId === "recall") {
       document.querySelector("h1").textContent = t("Check chat sidebars","检查聊天侧栏");
       document.querySelector("footer").textContent = t("The log stays on this device. No titles, chat text, URLs or account IDs.",
         "日志只保存在本机，不含标题、聊天正文、网址或账号标识。");
+    }
+    if (receiver.range === "year") {
+      document.querySelector("footer").textContent = t("Undated messages are left out. Existing local History is kept.",
+        "无日期的消息不会写入，已有的本机历史会保留。");
     }
     const scope = chosen().map(s => s.name).join(" + ") + " · " + (receiver.diagnose ?
       t("Sidebar only. No chats opened or saved", "仅检查侧栏，不打开会话，不写入历史") : field("range").value === "year" ?

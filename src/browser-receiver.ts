@@ -12,6 +12,7 @@ import {exportDirectory} from './history/collect.ts';
 import {readWebZip} from './history/web-zip.ts';
 import {installationGuide,revealExtension} from './history/browser-guide.ts';
 import {desktopAvailable} from './history/browser-launch.ts';
+import {historyStatus} from './history/status.ts';
 import {webClients} from './history/web-coverage.ts';
 
 const [id,...requested]=process.argv.slice(2);
@@ -78,8 +79,15 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
     // An older extension sees an empty collection selection.
     collectedAt=Date.now();
     if(diagnose)return reply(200,{sites:[],diagnose:sites});
-    if(range)return reply(200,{sites:[],selected:sites,range,collectedAt});
-    return reply(200,{sites});
+    // The browser can outlive its local History. Re-read a site if the
+    // index is empty or unavailable, even if a browser checkpoint remains.
+    let empty=sites;
+    try{
+      const {web}=historyStatus(home);
+      empty=sites.filter(site=>!web[site]?.messages);
+    }catch{/* An uncertain baseline cannot justify skipping a read. */}
+    const selection=range?{sites:[],selected:sites,range,collectedAt}:{sites};
+    return reply(200,{...selection,empty});
   }
   if(!claimed || req.url==='/claim')return reply(409);
   if(req.url==='/done'){reply(200,{});stop();return;}

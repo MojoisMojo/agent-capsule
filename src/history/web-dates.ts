@@ -57,6 +57,30 @@ function mergePreviews(db:DatabaseSync){
 // Never collapse two divergent full versions just because a reply recurs.
 function mergeWindowedPreviews(db:DatabaseSync){
   if(!db.prepare(`SELECT 1 FROM sessions WHERE instr(gaps,'"date-filtered"')>0 LIMIT 1`).get())return;
+  // A partial retry can supply a missing date on the original, but only
+  // with one matching full message and unanimous dated copies. Recompute
+  // on every import so that later conflicting clocks cancel the match.
+  const fill=db.prepare(`
+    WITH visible AS (
+      SELECT p.sid,p.line,p.token,p.day,p.activity,coalesce(d.at,m.at) AS stamp,
+        instr(s.gaps,'"date-filtered"')>0 AS clipped
+      FROM web_preview_lines p JOIN sessions s ON s.id=p.sid
+      JOIN messages m ON m.sid=p.sid AND m.line=p.line
+      LEFT JOIN web_dates d ON d.sid=p.sid AND d.line=p.line
+      WHERE coalesce(d.hidden,0)=0
+    )
+    SELECT max(CASE WHEN NOT clipped THEN sid END) AS sid,
+      max(CASE WHEN NOT clipped THEN line END) AS line,
+      max(stamp) AS stamp,max(day) AS day,max(activity) AS activity
+    FROM visible GROUP BY token HAVING sum(NOT clipped)=1 AND sum(clipped)>0
+      AND max(CASE WHEN NOT clipped THEN stamp END) IS NULL
+      AND min(stamp)=max(stamp) AND min(CASE WHEN clipped THEN day END)=max(day)`);
+  const supply=db.prepare('INSERT INTO web_dates(sid,line,at,hidden,activity) VALUES(?,?,?,0,?)');
+  const calendar=db.prepare('UPDATE web_preview_lines SET inheritedDay=1 WHERE sid=? AND line=?');
+  for(const row of fill.iterate()){
+    supply.run(row.sid,row.line,row.stamp,row.activity);
+    if(row.day)calendar.run(row.sid,row.line);
+  }
   db.exec(`
     WITH candidates AS (
       SELECT p.sid,p.line,p.token,coalesce(d.at,m.at) AS stamp,coalesce(p.inheritedDay,p.day) AS day,
