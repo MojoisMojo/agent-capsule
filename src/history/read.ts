@@ -118,7 +118,7 @@ function antigravity(root:string,path:string,out:Transcript){
 
 // Automatic local and SSH collection requires a history reader for each
 // format. Registering a handoff adapter alone must not expand that scope.
-const historyReaders=['pi','dsh','codex','claude','antigravity'] as const satisfies readonly Harness[];
+export const historyReaders=['pi','dsh','codex','claude','antigravity'] as const satisfies readonly Harness[];
 function project(harness:typeof historyReaders[number],root:string,source:string|IndexedSession){
   const out=new Transcript();
   if(typeof source!=='string'){
@@ -199,10 +199,13 @@ function versionsFor(root:string,profile:string,physical:Map<string,string|null>
   return {version,parent};
 }
 
-export function* readHistory(env:NodeJS.ProcessEnv=process.env,workspace=process.cwd(),reuse?:Reuse):Generator<SourceResult>{
+export function* readHistory(env:NodeJS.ProcessEnv=process.env,workspace=process.cwd(),reuse?:Reuse,selected?:readonly Harness[],
+  onClient?:(client:Harness)=>void):Generator<SourceResult>{
   const userHome=env.HOME||homedir();
   const seen=new Map<string,Set<string>>();
   for(const harness of historyReaders){
+    if(selected && !selected.includes(harness))continue;
+    onClient?.(harness);
     for(const root of harnessHomes(harness,env,userHome)){
       const profile=digest(harness,root);
       const issues:Problem[]=[];

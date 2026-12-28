@@ -1,0 +1,911 @@
+import {claimReceiver} from "./receiver.js";
+import {watchRevisions} from "./revisions.js";
+import {sidebarLog} from "./sidebar-log.js";
+import {visitGemini} from "./gemini.js";
+import {captureChat, readChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
+
+import {field, t, services, controls, chosen, accessFor, updateRange} from "./controls.js";
+import {scopeFilter, checkpointKey, checkpoint, commitCheckpoint} from "./scope.js";
+
+const [sourceId, nonce] = location.hash.slice(1).split(".");
+const source = sourceId === "recall" ? 0 : Number(sourceId);
+history.replaceState(null, "", location.pathname);
+const existing = source ? await chrome.tabs.get(source).catch(() => null) : null;
+// An unpacked installation can load the updated collector while Chrome
+// still reports the previously registered manifest until extension reload.
+const collectorVersion = await fetch(chrome.runtime.getURL("manifest.json"),{cache:"no-store"})
+  .then(response=>response.json()).then(manifest=>manifest.version).catch(()=>chrome.runtime.getManifest().version);
+const current = controls(existing);
+document.querySelector("header small").textContent += " · v" + collectorVersion;
+if (current) {
+  const path = new URL(existing.url).pathname;
+  const saved = current.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
+    /^\/(?:u\/\d+\/)?(?:app(?:\/[\w-]+)?|gem\/[a-f0-9]{1,64}\/[\w-]+)\/?$/;
+  if (saved.test(path)) current.home = current.site + path;
+}
+field("command").textContent = "cap setup --browser " + chrome.runtime.id;
+const state = value => field("state").textContent = value;
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const native = data => chrome.runtime.sendNativeMessage("com.agentcapsule.history", data);
+const fileURLs = [];
+let active, granted = await chrome.permissions.getAll();
+
+function warn(message) {
+  const p = document.createElement("p");
+  p.textContent = message;
+  field("warnings").append(p);
+}
+
+async function inject(tabId, func, args = []) {
+  const [frame] = await chrome.scripting.executeScript({target:{tabId}, func, args});
+  return frame?.result;
+}
+
+// Chrome can suspend scrolling and intersection observers in inactive
+// tabs. Keep a single, visible working tab in its own unfocused window.
+// An existing tab is used only after a separate, explicit choice.
+async function closeTab(run) {
+  const id = run.tab;
+  run.tab = undefined;
+  if (id === undefined || id === run.userTab) return;
+  await chrome.tabs.remove(id).catch(() => {});
+}
+chrome.tabs.onRemoved.addListener(id => {
+  if (active?.tab === id) {
+    active.tab = undefined;
+    stop();
+  }
+});
+async function visit(run, url, read, fromSidebar = false) {
+  const reuse = fromSidebar && run.tab !== undefined;
+  if (run.tab === undefined) {
+    const win = await chrome.windows.create({url:"about:blank", type:"popup", focused:false, width:1120, height:780});
+    run.tab = win.tabs[0].id;
+    run.window = win.id;
+  }
+  if (run.stop) { await closeTab(run); return; }
+  const id = run.tab;
+  if (id === run.userTab && !reuse) return;
+  if (fromSidebar && run.mode && url.startsWith("https://gemini.google.com/")) {
+    // A replacement worker must start on the same account's sidebar.
+    const sidebar = /^(https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?)(?:app|gem\/[a-f0-9]{1,64})\/[a-f0-9]{1,64}$/.exec(url);
+    if (!reuse && sidebar) await chrome.tabs.update(id,{url:sidebar[1]+"app"});
+    return visitGemini(id,url,async (followed,clock) => {
+      if (run.stop || run.tab !== id) return;
+      if (!followed) await chrome.tabs.update(id,{url});
+      if (!run.stop && run.tab === id) return read(id,clock);
+    },() => !run.stop && run.tab === id);
+  }
+  const followed = reuse && await inject(id, followChatLink, [url]).catch(() => false);
+  if (run.stop || run.tab !== id) return;
+  // Never replace the user's page with a direct navigation.
+  if (!followed && id === run.userTab) return {error:"page"};
+  if (!followed) await chrome.tabs.update(id, {url});
+  if (!run.stop && run.tab === id) return read(id);
+}
+
+const verificationNotice = t("Complete site verification in the work window. Collection will resume automatically.",
+  "请在工作窗口完成网站验证，完成后会自动继续。");
+async function verifying(run, id) {
+  const waiting = await inject(id, needsVerification).catch(() => false);
+  if (waiting && !run.verifying && !run.stop && run.tab === id) {
+    state(verificationNotice);
+    await chrome.windows.update(run.window, {focused:true});
+  }
+  if (!waiting && run.verifying) state(run.loading);
+  run.verifying = waiting;
+  return waiting;
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+  const run = active;
+  if (!run || (msg.job || msg.popupId) !== run.id || sender.tab?.id !== run.reading) return;
+  if (msg.type === "capsule-sidebar") {
+    field("found").textContent = run.found + msg.count;
+    run.log?.sample(msg.sample,msg.count);
+    if (run.diagnose) state(run.loading + " · " + msg.count + t(" chats found"," 个会话"));
+  }
+  if (msg.type === "capsule-progress") state((run.expanding || run.loading) + " · " + msg.count + t(" messages loaded", " 条已加载"));
+  respond(!run.stop && run.tab === run.reading);
+});
+
+function stop() {
+  if (!active) return;
+  active.stop = true;
+  field("stop").disabled = true;
+  state(t("Stopping…", "正在停止…"));
+  closeTab(active);
+}
+field("stop").onclick = stop;
+window.addEventListener("pagehide", () => {
+  stop();
+  if (active?.borrowed.length) chrome.permissions.remove({origins:active.borrowed}).catch(() => {});
+  for (const url of fileURLs) URL.revokeObjectURL(url);
+});
+
+async function chooseChatGPTTab(run, worker) {
+  const tabs = (await chrome.tabs.query({url:"https://chatgpt.com/*"})).filter(tab =>
+    tab.id !== worker && !tab.discarded && /^https:\/\/chatgpt\.com\/(?:(?:g\/[\w-]+\/)?c\/[\w-]+\/?)?$/.test(tab.url));
+  const target = tabs.length === 1 && tabs[0];
+  const ready = target && await inject(target.id,listChats).catch(() => null);
+  if (run.stop || run.tab !== worker) return;
+  if (!ready?.hasSidebar) {
+    state(t("Leave one signed-in ChatGPT tab with the sidebar open, then try again.",
+      "请只保留一个已登录且展开侧栏的 ChatGPT 标签页，再点一次。"));
+    return;
+  }
+  run.userTab = run.reading = run.tab = target.id;
+  run.window = target.windowId;
+  run.verifying = false;
+  field("existingTab").hidden = true;
+  await chrome.tabs.remove(worker).catch(() => {});
+  if (run.stop) return;
+  await chrome.tabs.update(target.id,{active:true});
+  await chrome.windows.update(run.window,{focused:true});
+  state(run.loading);
+  return target.id;
+}
+
+async function discover(run, service) {
+  // Start Gemini at the account's sidebar so that even the currently
+  // selected thread can supply its own activity metadata on navigation.
+  const home = service.id === "gemini" ? service.home.replace(/\/(?:app|gem\/[a-f0-9]{1,64})\/[\w-]+\/?$/, "/app") : service.home;
+  const scan = async id => {
+    run.reading = id;
+    const start = Date.now();
+    let readySince = start, prompted = false;
+    run.loading = t("Finding chats…", "正在查找…") + " · " + service.name;
+    const account = path => /^\/u\/\d+\//.exec(path)?.[0];
+    const expected = account(new URL(service.home).pathname);
+    const canChoose = !run.diagnose && service.id === "chatgpt";
+    const mode = run.diagnose ? "diagnose" : "collect";
+    if (canChoose) field("useTab").onclick = () => { run.requestTab = true; };
+    while (!run.stop && Date.now() - start < (run.diagnose ? 30000 : 180000)) {
+      await wait(500);
+      if (run.stop || run.tab !== id) return;
+      const tab = await chrome.tabs.get(id);
+      const url = tab.url && new URL(tab.url);
+      if (url && url.origin === service.site) {
+        if (expected && account(url.pathname) !== expected) return;
+        if (await verifying(run, id)) {
+          readySince = Date.now();
+          if (!canChoose || run.userTab !== undefined) continue;
+          field("existingTab").hidden = false;
+          if (!run.requestTab) continue;
+          run.requestTab = false;
+          id = await chooseChatGPTTab(run, id) ?? id;
+          continue;
+        }
+        field("existingTab").hidden = true;
+        // Gemini can mount its collapsed menu after the shell has loaded.
+        const open = Date.now() - readySince > 1600 &&
+          (!run.opened || service.id === "gemini" && Date.now() - run.opened > 3000);
+        if (open) run.opened = Date.now();
+        const visible = await inject(id, listChats, [null, null, open, null, mode]).catch(() => null);
+        if (visible?.site === service.site) run.log.sample(visible.sample,visible.count);
+        if (visible?.site === service.site && visible.count) {
+          state(t("Scanning sidebar · ", "正在翻阅侧栏 · ") + service.name);
+          return inject(id, listChats, [run.id, service.site + url.pathname.replace(/\/$/, ""),false,null,mode]);
+        }
+      }
+      // Waiting for a sidebar (or sign-in) does not transfer ownership.
+      // Only a tab explicitly selected by the user survives collection.
+      if (Date.now() - readySince > 8000 && !prompted) {
+        prompted = true;
+        state(t("Sign in or open the sidebar in ", "请登录或展开侧栏，完成后自动继续 · ") + service.name);
+        await chrome.windows.update(run.window, {focused:true});
+      }
+    }
+    if (run.verifying) return {reason:"verification"};
+    if (run.diagnose) return {reason:"timeout"};
+  };
+  return visit(run,home,id => run.diagnose ? scan(id) : watchRevisions(id,service.site,()=>scan(id))).finally(() => {
+    field("existingTab").hidden = true;
+    field("useTab").onclick = null;
+    run.opened = false;
+    run.verifying = false;
+  });
+}
+
+async function readOne(run, item) {
+  return visit(run, item.url, async (id,activityClock) => {
+    run.reading = id;
+    let previous, reason = "loading";
+    let started = Date.now();
+    const deadline = started + 180000;
+    while (!run.stop && run.tab === id && Date.now() - started < 30000) {
+      await wait(700);
+      if (run.stop || run.tab !== id) return;
+      // Unrelated resources can keep the tab loading long after the chat
+      // is readable. Probe the document, validating its identity on each read.
+      const result = await inject(id, captureChat, [item.url]).catch(() => null);
+      if (!result || result.error) {
+        previous = undefined;
+        if (result?.error === "size") return result;
+        if (result && await verifying(run, id)) {
+          if (Date.now() >= deadline) return {error:"verification"};
+          started = Date.now();
+          continue;
+        }
+        const tab = await chrome.tabs.get(id);
+        if (!result) reason = tab.status === "complete" ? "access" : "loading";
+        else if (result.error === "page") {
+          reason = "page";
+          // A sidebar click can leave a fully loaded shell at the old
+          // address while the site resolves the route. Keep checking the
+          // exact destination, never accept a different chat.
+          if (tab.status === "complete" && Date.now() - started >= 5600) return result;
+        } else reason = result.error === "changing" ? "changing" : result.layout ? "layout" : "empty";
+        continue;
+      }
+      if (run.verifying) {
+        run.verifying = false;
+        state(run.loading);
+      }
+      const snapshot = JSON.stringify(result);
+      if (snapshot === previous) {
+        if (run.expanding) state(run.expanding);
+        const expanded = await readChat(id, item.url, true, run.id,activityClock).catch(() => null);
+        if (run.tab !== id || run.stop) return;
+        if (expanded?.messages || expanded?.error === "size") return expanded;
+        previous = undefined;
+        reason = expanded?.error || "access";
+      } else {
+        reason = "changing";
+        previous = snapshot;
+      }
+    }
+    return {error:reason};
+  }, true).finally(() => { run.verifying = false; });
+}
+
+// Report only fixed categories and counts. Browser exceptions can include
+// the private URL, and the page can contain arbitrary account details.
+function skipped(run, service, error) {
+  run.missed++;
+  const reasons = {
+    page:t("Redirected to a different chat or page", "网址已跳转，未能确认是同一会话"),
+    access:t("The browser could not read the tab. Check site access", "浏览器无法读取页面，请检查网站授权"),
+    loading:t("Page timed out. Check the collection window", "页面加载超时，请检查工作窗口"),
+    verification:t("Site verification timed out. Retry after verification", "网站验证超时，请完成验证后重试"),
+    gap:t("Incomplete chat left out of History. Could not join adjacent message groups", "前后两段消息未能衔接，未写入历史"),
+    limit:t("Incomplete chat left out of History. Reached the scrolling or time limit", "前文加载达到滚动或时间上限，未写入历史"),
+    layout:t("Found message containers but no supported text", "找到了消息区，但未识别出正文"),
+    empty:t("No messages appeared. Check sign-in or site prompts", "未发现消息，请查看工作窗口是否需要登录或验证"),
+    changing:t("Messages still changing. Try again later", "消息仍在变化，请稍后重试"),
+    size:t("Chat exceeds the size limit", "会话过大，超过读取上限"),
+  };
+  const key = service.name + " · " + (reasons[error] || reasons.access);
+  run.failures.set(key, (run.failures.get(key) || 0) + 1);
+  field("failures").textContent = [...run.failures].map(([label,n]) => label + " × " + n).join(" · ");
+  render(run);
+}
+
+function savePart(run, data, automatic) {
+  const link = document.createElement("a");
+  const blob = new Blob([JSON.stringify(data)], {type:"application/octet-stream"});
+  link.href = URL.createObjectURL(blob);
+  fileURLs.push(link.href);
+  link.download = "capsule-chats-" + (++run.part) + ".capchat";
+  link.textContent = t("Save ", "保存 ") + link.download + " · " + data.chats.length + t(" chats", " 个会话");
+  field("files").append(link);
+  if (automatic) link.click();
+}
+
+async function flush(run) {
+  if (!run.chats.length) return;
+  const packet = {format:"capsule.browser.batch.v1", chats:run.chats};
+  run.chats = [];
+  run.bytes = 0;
+  if (!run.direct) {
+    savePart(run, packet, true);
+    field("receipt").textContent = t("Check Downloads. Use the links below if Chrome blocked a file.",
+      "请查看下载目录。如果 Chrome 拦截了文件，可点下方链接保存。");
+    return;
+  }
+  try {
+    const result = await (run.receiver ? run.receiver.send(packet) : native(packet));
+    if (!Number.isInteger(result?.imported) || result.imported + result.duplicates !== packet.chats.length) throw new Error();
+    run.imported += result.imported;
+    run.duplicates += result.duplicates;
+    run.changed += result.keptBoth;
+    field("receipt").textContent = t("In Cap · ", "已写入 Cap · 新增 ") + run.imported +
+      t(" new · ", " 个会话 · 重复 ") + run.duplicates + t(" duplicates · ", " · 保留变更版本 ") +
+      run.changed + t(" changed versions kept", "");
+  } catch {
+    savePart(run, packet, false);
+    run.failed = true;
+    warn(t("Local import could not be confirmed. Save this part below.", "未能确认本批导入结果，可在下方保存这批会话。"));
+  }
+}
+
+function render(run) {
+  for (const key of ["found", "read", "messages", "missed"]) field(key).textContent = run[key];
+  const {unchanged, outside, undated} = run;
+  field("filtered").textContent = run.range === "year" ?
+    t("Outside range ", "范围外 ") + outside + t(" · No date ", " 条 · 缺日期 ") + undated + t(" excluded", " 条，均已排除") +
+    t(" · Unchanged chats ", " · 无变化的会话 ") + unchanged :
+    run.range === "since" || unchanged ? t("Unchanged chats ", "无变化的会话 ") + unchanged : "";
+  if (run.unopened) field("filtered").textContent += t(" · Not reopened ", " · 其中免打开 ") + run.unopened;
+  field("bar").max = Math.max(run.found, 1);
+  field("bar").value = run.read + run.unopened + run.missed;
+}
+
+// Count the visible sample before date filters or incremental deduplication.
+// The import receipt separately counts the records that were actually saved.
+function dateCoverage(run, service, total, dated, days, activity = 0) {
+  if (!total && !run.receiver) return;
+  const box = field("dates");
+  const row = document.createElement("p");
+  row.textContent = service.name + (total ? t(" · Dated ", " · 有日期 ") + dated + " / " + total +
+    (days ? t(" · Day only ", " · 仅精确到天 ") + days : "") +
+    (activity ? t(" · Using the activity time of the exchange ", " · 按整轮活动时间归年 ") + activity : "") :
+    t(" · No chats read", " · 未读取到会话"));
+  box.append(row);
+  if (total && dated === total) return;
+  const note = document.createElement("small");
+  note.textContent = !total ? "" : (total - dated) + t(" messages lack dates and cannot count toward a year.",
+    " 条消息缺少日期，无法计入年度总结。");
+  const link = document.createElement("a");
+  const chat = service.id === "chatgpt";
+  link.href = chat ? "https://chatgpt.com/#settings/DataControls" : "https://takeout.google.com/";
+  link.rel = "noreferrer noopener";
+  link.target = "_blank";
+  link.textContent = chat ? t("Get dated chats from ChatGPT · Export data ↗", "从 ChatGPT 导出带日期的记录 ↗") :
+    t("Google Takeout · My Activity → Gemini Apps ↗", "Google Takeout · 我的活动 → Gemini 应用 ↗");
+  const hint = document.createElement("small");
+  hint.textContent = t("To import later, run cap recall, choose ZIP · ",
+    "稍后导入可运行 cap recall，选择 ZIP · ") + service.name + t(" and drop the file.", " 并拖入文件。");
+  box.append(note,link,hint);
+  run.missing.set(service,[note,link,hint]);
+}
+
+// Only the local CLI job can accept a ZIP. The user chooses the file and
+// the service explicitly. No download or filesystem permission is needed.
+function offerExports(run) {
+  const box = document.createElement("div");
+  box.id = "exports";
+  const label = document.createElement("small");
+  label.textContent = t("Already have an official ZIP? Import all its chats for the chosen service on this device, up to 256 MiB.",
+    "已有官方 ZIP？选择后会在本机导入该网站的全部导出聊天，文件上限 256 MiB。");
+  const finish = document.createElement("button");
+  finish.id = "finish";
+  finish.textContent = t("Done", "完成");
+  const close = () => {
+    clearTimeout(timer);
+    box.remove();
+    return run.receiver.close();
+  };
+  let timer = setTimeout(close, 300000);
+  finish.onclick = close;
+  const imports = run.range === "year" ? new Map() : run.missing;
+  if (imports.size) box.append(label);
+  for (const [service,help] of imports) {
+    const input = document.createElement("input"), button = document.createElement("button");
+    const result = document.createElement("small");
+    input.type = "file";
+    input.accept = ".zip";
+    input.hidden = true;
+    input.id = "zip-" + service.id;
+    button.textContent = t("Import ZIP · ", "导入 ZIP · ") + service.name;
+    button.onclick = () => input.click();
+    input.onchange = async () => {
+      const [file] = input.files;
+      input.value = "";
+      if (!file || button.disabled) return;
+      if (!/\.zip$/i.test(file.name) || !file.size || file.size > 256 * 1024 ** 2) {
+        result.textContent = t("Choose a ZIP up to 256 MiB. Use cap recall for larger files.",
+          "请选择 256 MiB 以内的 ZIP。更大的文件可通过 cap recall 导入。");
+        return;
+      }
+      clearTimeout(timer);
+      for (const action of box.querySelectorAll("button")) action.disabled = true;
+      result.textContent = t("Importing locally…", "正在本机导入…");
+      try {
+        const data = await run.receiver.zip(service.id,file);
+        if (!Number.isInteger(data.total)) throw new Error();
+        result.textContent = service.name + t(" · In History · Dated ", " · 本机历史 · 有日期 ") + data.dated + " / " + data.total +
+          t(" · New chats ", " · 新增会话 ") + data.imported + t(" · Duplicates ", " · 重复 ") + data.duplicates;
+        if (data.dated === data.total) {
+          run.missing.delete(service);
+          for (const node of [...help,button,input]) node.remove();
+        }
+        field("dates").append(result);
+        if (!run.missing.size) {
+          if (!field("warnings").childElementCount) state(t("Finished · All indexed messages dated", "收集结束 · 已入库消息均有日期"));
+          label.remove();
+        }
+      } catch {
+        result.textContent = t("Import not confirmed. Check the ZIP and service or retry in cap recall.",
+          "未能确认导入。请检查导出文件和网站，或通过 cap recall 重试。");
+      } finally {
+        for (const action of box.querySelectorAll("button")) action.disabled = false;
+        if (box.isConnected) timer = setTimeout(close, 300000);
+      }
+    };
+    box.append(button,input,result);
+  }
+  const note = document.createElement("small"), pack = document.createElement("button");
+  const sites = services.filter(s => run.receiver.sites.includes(s.id)).map(s => s.name).join(" + ");
+  note.textContent = t("Transfer all local History for ", "打包本机历史中的全部 ") + sites +
+    t(" · Private, unencrypted. Available for 5 minutes.", " 记录。文件未加密，请妥善保管。操作入口保留 5 分钟。");
+  pack.id = "pack";
+  pack.textContent = t("Save .hcapsule", "保存 .hcapsule");
+  pack.onclick = async () => {
+    clearTimeout(timer);
+    for (const action of box.querySelectorAll("button")) action.disabled = true;
+    pack.textContent = t("Saving…", "正在保存…");
+    try {
+      const result = await run.receiver.pack();
+      if (!result.file?.endsWith(".hcapsule") || !result.bytes) throw new Error();
+      const saved = document.createElement("small"), path = document.createElement("code");
+      saved.textContent = t("Saved locally. Transfer privately and open on the other device with cap recall import.",
+        "已保存到本机。请安全传递文件，在另一台设备使用 cap recall import 导入。");
+      path.textContent = result.file;
+      field("dates").append(saved,path);
+      await close();
+    } catch {
+      pack.textContent = t("Retry .hcapsule", "重新保存 .hcapsule");
+      note.textContent = t("Save not confirmed. Check local History and disk space. You can also run ",
+        "未能确认保存。请检查本机历史与磁盘空间。也可运行 ") +
+        "cap recall export --harness " + run.receiver.sites.join(",") + " -o web.hcapsule";
+      for (const action of box.querySelectorAll("button")) action.disabled = false;
+      timer = setTimeout(close, 300000);
+    }
+  };
+  box.append(note,pack,finish);
+  field("dates").append(box);
+}
+
+function offerLog(run) {
+  const link = document.createElement("a");
+  link.id = "sidebarLog";
+  link.download = "capsule-sidebar.json";
+  link.href = run.log.download();
+  fileURLs.push(link.href);
+  link.textContent = t("Download sidebar log · counts and scrolling only", "下载侧栏日志 · 仅含计数和加载状态");
+  field("files").append(link);
+  if (run.diagnose) link.click();
+}
+
+async function collect(run, service) {
+  const label = field(service.id + "State");
+  label.textContent = t("Finding chats…", "正在查找…");
+  state(label.textContent + " · " + service.name);
+  field("bar").removeAttribute("value");
+  const entry = run.log.begin(service.id);
+  const result = await discover(run, service).catch(() => null);
+  run.log.finish(run.stop ? "stopped" : result?.reason,result?.count);
+  if (run.diagnose) {
+    const status = entry.reason === "settled" ? "" : t(" · check incomplete"," · 未确认完整");
+    field("report").textContent += service.name+" · "+entry.found+t(" chats found"," 个会话")+status+"\n";
+    return;
+  }
+  if (run.stop) return;
+  if (result?.reason === "verification") {
+    label.textContent = t("Verification timed out", "网站验证超时");
+    warn(service.name + t(" · Complete verification and retry.", " · 请完成网站验证后重试。"));
+    return;
+  }
+  if (!result?.items.length) {
+    label.textContent = t("No chats found", "未发现会话");
+    warn(service.name + t(" · Check sign-in and expand the sidebar.", " · 请检查登录状态和侧栏。"));
+    return;
+  }
+  if (result.reason !== "settled") {
+    const why = result.reason === "stalled" ?
+      t("No new sidebar links for 30 seconds", "侧栏 30 秒没有加载出新会话") :
+      result.reason === "limit" ? t("Sidebar scan limit reached", "已达到侧栏扫描上限") :
+        t("Sidebar not found", "未找到侧栏");
+    warn(service.name + " · " + why + t(". Reading the chats found so far. Older chats may be missing.",
+      "。将继续读取已发现的会话，较早的记录可能有遗漏。"));
+  }
+  const items = result.items;
+  const start = run.read, before = run.partial, missedBefore = run.missed, unopened = run.unopened;
+  const key = checkpointKey(service.id, run.mode, run.range);
+  const previous = run.baseline.get(key);
+  const incremental = previous && run.receiver && !run.receiver.range && run.range === "all";
+  const full = run.range === "year" && run.direct ? checkpoint(checkpointKey(service.id,run.mode)) : null;
+  const filter = scopeFilter(incremental ? "since" : run.range, run.at, previous, full);
+  run.found += items.length;
+  render(run);
+  let consecutive = 0, total = 0, dated = 0, days = 0, activity = 0;
+  for (const [i,item] of items.entries()) {
+    if (run.stop || run.failed) break;
+    label.textContent = (i + 1) + " / " + items.length;
+    if (await filter.skip(item)) {
+      run.unchanged++;
+      run.unopened++;
+      render(run);
+      continue;
+    }
+    if (run.stop) break;
+    run.loading = service.name + " · " + t("Opening chat ", "正在打开会话 ") + label.textContent;
+    run.expanding = service.name + " · " + t("Loading earlier messages ", "正在加载会话前文 ") + label.textContent;
+    state(run.loading);
+    let data = await readOne(run, item).catch(() => null);
+    if (service.id === "gemini" && !run.stop && data?.error === "changing") {
+      // A previous conversation can remain mounted after a route change.
+      // Reopen the sidebar once in a clean worker. Never accept stale text.
+      run.loading = t("Reopening Gemini · ", "正在重新打开 Gemini · ") + label.textContent;
+      state(run.loading);
+      await closeTab(run);
+      if (run.stop) break;
+      data = await readOne(run, item).catch(() => null);
+    }
+    if (run.stop) break;
+    // A truncated snapshot would be treated as a new version of an
+    // existing chat. Keep manual previews available, but never index it
+    // automatically or advance the checkpoint for this site.
+    const incomplete = ["gap","limit"].includes(data?.coverage?.reason);
+    const size = data?.messages && data.client === service.id ? new Blob([JSON.stringify(data)]).size : 0;
+    if (!size || size > 60 * 1024 ** 2 || (run.direct && incomplete)) {
+      skipped(run, service, incomplete ? data.coverage.reason : size ? "size" : data?.error);
+      if (data?.error === "verification") break;
+      if (!consecutive && run.tab !== undefined) {
+        const counts = await inject(run.tab, inspectLayout).catch(() => null);
+        if (counts) field("diagnosis").textContent = service.name + " · " + layoutSummary(counts);
+      }
+      // A verified chat with a local gap is excluded individually. It
+      // does not mean that the site or the next chat is unreachable.
+      if (incomplete) consecutive = 0;
+      else if (++consecutive === 3) {
+        warn(service.name + t(" · Stopped this site after 3 consecutive failures. Check the site before retrying.",
+          " · 连续 3 次读取失败，已停止此网站。请检查网页后重试。"));
+        break;
+      }
+      continue;
+    }
+    consecutive = 0;
+    total += data.messages.length;
+    for (const message of data.messages) {
+      if (message.postedAt || message.postedOn) dated++;
+      if (message.postedOn) days++;
+      if (message.timeBasis === "activity") activity++;
+    }
+    const selected = await filter.select(data,item);
+    if (run.stop) break;
+    run.read++;
+    if (incomplete) run.partial++;
+    for (const name of ["unchanged","outside","undated"]) {
+      run[name] += filter.counts[name];
+      filter.counts[name] = 0;
+    }
+    if (!selected) { render(run); continue; }
+    if (run.bytes + size > 60 * 1024 ** 2) {
+      await flush(run);
+      if (run.failed || run.stop) break;
+    }
+    run.chats.push(selected);
+    run.bytes += size;
+    run.messages += selected.messages.length;
+    render(run);
+    if (run.chats.length >= (run.direct ? 10 : 100)) await flush(run);
+  }
+  const checked = run.read - start + run.unopened - unopened;
+  const untried = items.length - checked - (run.missed - missedBefore);
+  entry.withRevision = items.filter(item=>item.revision).length;
+  entry.unopened = run.unopened - unopened;
+  entry.openedAndRead = run.read - start;
+  if (untried > 0) warn(service.name + " · " + untried + t(" chats not attempted.", " 个会话尚未尝试读取。"));
+  if (total) dateCoverage(run,service,total,dated,days,activity);
+  if (result.reason === "settled" && checked === items.length && run.partial === before &&
+      filter.point.hashes.length) {
+    run.points.set(key, filter.point);
+  }
+  label.textContent = checked + " / " + items.length + t(" checked", " 已核对");
+}
+
+function rememberPoints(run) {
+  if (run.failed || run.stop || !run.points.size) return;
+  function commit() {
+    field("saved").hidden = true;
+    try {
+      for (const [key, point] of run.points) commitCheckpoint(key, point);
+      field("checkpoint").textContent = t("Progress saved for completed sites only.", "已记住完整收集的网站进度。");
+      updateRange(run.range !== "year");
+    } catch {
+      field("checkpoint").textContent = t("Could not save progress. Choose All chats next time.", "进度未保存，下次请选择全部会话。");
+    }
+  }
+  // Chrome may block file downloads. Avoid asking for permission to
+  // inspect all downloads, and never assume a link click means success.
+  if (!run.direct && run.part) {
+    field("saved").hidden = false;
+    field("saved").onclick = commit;
+  } else commit();
+}
+
+async function start(launch, receiver) {
+  const selected = chosen();
+  if (!selected.length || active) return;
+  const mode = field("destination").value, direct = mode === "import";
+  const access = accessFor(direct && !receiver);
+  const range = field("range").value;
+  const baseline = new Map(selected.map(s => {
+    const key = checkpointKey(s.id, mode, range);
+    return [key, checkpoint(key)];
+  }));
+  const diagnose = !!receiver?.diagnose;
+  const run = active = {id:crypto.randomUUID(), receiver, direct, mode, range, at:receiver?.collectedAt || Date.now(), baseline, points:new Map(),
+    diagnose, log:sidebarLog(collectorVersion,diagnose?"diagnose":range),
+    failures:new Map(), missing:new Map(), borrowed:[], chats:[], bytes:0, part:0, unopened:0, unchanged:0, outside:0, undated:0,
+    found:0, read:0, messages:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
+  field("sources").disabled = true;
+  for (const service of services) field(service.id + "State").textContent = "";
+  field("run").hidden = false;
+  field("setup").open = false;
+  field("saved").hidden = true;
+  field("saved").onclick = null;
+  field("checkpoint").textContent = "";
+  field("stop").disabled = field("stop").hidden = false;
+  field("receipt").textContent = "";
+  field("warnings").replaceChildren();
+  field("dates").replaceChildren();
+  field("failures").replaceChildren();
+  field("diagnosis").replaceChildren();
+  field("files").replaceChildren();
+  for (const url of fileURLs.splice(0)) URL.revokeObjectURL(url);
+  render(run);
+  if (diagnose) {
+    document.querySelector(".numbers").hidden = field("bar").hidden = true;
+    field("report").hidden = false;
+    field("filtered").textContent = "";
+    field("stop").textContent = t("Stop and save log","停止并保存日志");
+  }
+  try {
+    state(t("Checking permission…", "正在确认权限…"));
+    if (range === "since" && [...baseline.values()].some(point => !point)) {
+      state(t("No previous collection. Choose a range.", "没有可用的收集进度，请重新选择范围。"));
+      updateRange();
+      return;
+    }
+    const allowed = launch ? await chrome.permissions.contains(access) : await chrome.permissions.request(access);
+    if (!allowed) {
+      state(t("Access declined. Nothing collected.", "未授权，没有收集任何内容。"));
+      return;
+    }
+    run.borrowed = access.origins.filter(origin => launch ? launch.borrowed.includes(origin) : !granted.origins.includes(origin));
+    if (run.stop) return;
+    if (diagnose) {
+      for (const service of selected) {
+        if (run.stop) break;
+        await collect(run,service);
+      }
+      state(run.stop ? t("Check stopped","检查已停止") : t("Sidebar check finished","侧栏检查结束"));
+      field("receipt").textContent = t("Look for capsule-sidebar.json in Downloads. If missing, use the link below.",
+        "请在下载目录查找 capsule-sidebar.json。若未自动下载，点下方链接保存。");
+      return;
+    }
+    if (direct && !receiver) {
+      const ready = await native({format:"capsule.browser.ping.v1"}).catch(() => null);
+      if (!ready?.ready) {
+        field("setup").open = true;
+        state(t("Connect Cap first or choose file mode.", "请先连接本机 Cap，或选择自动打包带走。"));
+        return;
+      }
+    }
+    // Only remember the user's explicit preference, never a chat URL,
+    // title, account identifier or message body.
+    if (receiver) {
+      // Browser site grants are reusable for subsequent CLI selections.
+      // Do not overwrite the toolbar's chosen destination or quick settings.
+      run.borrowed = [];
+    } else if (field("remember").checked) {
+      for (const service of selected) {
+        localStorage.setItem("capsule.quick." + service.site, direct ? "import" : "download");
+        if (run.borrowed.includes(service.site + "/*")) localStorage.setItem("capsule.borrowed." + service.site, "1");
+      }
+      run.borrowed = [];
+    } else {
+      for (const service of selected) {
+        localStorage.removeItem("capsule.quick." + service.site);
+        if (localStorage.getItem("capsule.borrowed." + service.site)) {
+          run.borrowed.push(service.site + "/*");
+          localStorage.removeItem("capsule.borrowed." + service.site);
+        }
+      }
+    }
+    for (const service of selected) {
+      if (run.stop || run.failed) break;
+      const before = run.read + run.unopened;
+      try { await collect(run, service); }
+      finally {
+        if (run.userTab !== undefined) {
+          if (run.tab === run.userTab) run.tab = undefined;
+          run.userTab = undefined;
+        }
+      }
+      // Keep a short first site's completed reads in History even if the
+      // next site needs a login or its work window stops responding.
+      if (run.direct && !run.stop && !run.failed) await flush(run);
+      if (run.read + run.unopened === before && !run.stop) dateCoverage(run,service,0,0,0);
+    }
+    if (run.stop || run.failed) {
+      if (run.chats.length) savePart(run, {format:"capsule.browser.batch.v1", chats:run.chats}, false);
+    } else await flush(run);
+    render(run);
+    rememberPoints(run);
+    if (!run.stop && run.read + run.unopened < run.found && !run.missed) warn(t("Some chats remain unread.", "部分会话尚未读取。"));
+    if (run.missed || run.partial) warn(t("Skipped chats or missing earlier turns. Check individual previews.",
+      "有会话跳过或前文未能加载完整。可用单条预览复核。"));
+    state(run.stop ? t("Stopped · Completed batches are kept", "已停止，已导入的批次保留") :
+      run.failed ? t("Import interrupted", "导入中断") :
+      field("warnings").childElementCount ? t("Finished with gaps", "收集结束，存在缺口") :
+      !run.messages && run.undated ? t("Some messages lack dates · No new dated messages", "部分消息缺少日期，没有新增的带日期消息") :
+      !run.messages && run.unchanged ? t("Up to date · No changes", "已是最新，没有新增或变化") :
+      !run.messages && run.range === "year" ? t("No dated messages in range.", "没有符合日期的消息。") :
+      field("dates").querySelector("a") ? t("Finished · Some messages lack dates", "收集结束 · 部分消息缺少日期") :
+      !run.messages && run.range === "since" ? t("Up to date · No changes", "已是最新，没有新增或变化") :
+      t("Finished · Visible chats only", "收集结束 · 仅限可见记录"));
+  } catch {
+    state(t("Collection interrupted. Check browser permissions.", "收集中断，请检查浏览器授权。"));
+  } finally {
+    await closeTab(run);
+    offerLog(run);
+    if (receiver) {
+      if (!run.stop && !run.failed && (run.read || run.unopened || run.missing.size)) offerExports(run);
+      else await receiver.close();
+    }
+    if (run.borrowed.length) await chrome.permissions.remove({origins:run.borrowed}).catch(() => {});
+    granted = await chrome.permissions.getAll();
+    active = undefined;
+    field("stop").hidden = true;
+    field("sources").disabled = false;
+  }
+}
+// Check one user-selected saved chat with the same working-window reader
+// as collection. Never discover the sidebar, save a file or contact Cap.
+async function checkPage(launch) {
+  const run = active = {id:crypto.randomUUID(), borrowed:launch.borrowed, failures:new Map(),
+    loading:t("Checking work window", "正在检查工作窗口"), messages:0, missed:0};
+  field("sources").hidden = field("setup").hidden = true;
+  document.querySelector("footer").hidden = true;
+  document.querySelector("h1").textContent = t("Check this chat", "检查本条会话");
+  document.querySelector("main > p").textContent = t("Keep the work window open. No chat will be saved.",
+    "请保持工作窗口打开。只检查本条，不保存聊天。");
+  field("run").hidden = false;
+  field("bar").removeAttribute("value");
+  field("bar").hidden = true;
+  document.querySelector(".numbers").hidden = true;
+  field("stop").textContent = t("Stop", "停止检查");
+  const lines = ["Capsule " + collectorVersion + " · " + (current?.name || "unknown")];
+  function record(label, layout, data) {
+    const rows = data?.messages || [];
+    const user = rows.filter(row => row.role === "user").length;
+    const reason = data?.coverage?.reason || data?.error || (rows.length ? "snapshot" : "access");
+    lines.push(label + " · " + (layoutSummary(layout) || "unavailable"),
+      "user=" + user + " · assistant=" + (rows.length - user) + " · dated=" +
+      rows.filter(row => row.postedAt || row.postedOn).length + " · " + reason);
+    field("report").textContent = lines.join("\n");
+    field("report").hidden = false;
+  }
+  try {
+    const route = current?.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
+      /^\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/[\w-]+\/?$/;
+    if (!current || current.id !== launch.client || !route.test(new URL(existing.url).pathname) ||
+        new URL(existing.url).searchParams.has("authuser")) {
+      state(t("Open a saved chat first.", "请先打开一条已经保存的会话。"));
+      return;
+    }
+    state(t("Checking current tab…", "检查当前页面…"));
+    const url = current.home.replace(/\/$/, "");
+    const markers = id => inject(id, inspectLayout).catch(() => null);
+    const layout = await markers(source);
+    const here = await readChat(source, url, false).catch(() => null);
+    record("Tab", layout, here);
+    if (run.stop || here?.error === "page") {
+      state(t("Check cancelled or tab changed.", "已取消或原页面发生跳转。"));
+      return;
+    }
+    state(run.loading);
+    const copy = await readOne(run, {url}).catch(() => null);
+    if (run.stop) {
+      state(t("Check stopped.", "已停止检查。"));
+      return;
+    }
+    record("Window", await markers(run.tab), copy);
+    if (!copy?.messages) {
+      skipped(run, current, copy?.error);
+      state(t("Work window could not read this chat.", "工作窗口未读到本条会话。"));
+    } else if (!here?.messages || copy.messages.length < here.messages.length || ["gap","limit"].includes(copy.coverage.reason)) {
+      state(t("Check the counts. Some turns may be missing.", "两次读取存在差异或前文不完整，请核对数量。"));
+    } else {
+      state(t("Both views read this chat. Check the counts.", "两个窗口都读到了本条会话，请核对数量。"));
+    }
+  } finally {
+    await closeTab(run);
+    if (run.borrowed.length) await chrome.permissions.remove({origins:run.borrowed}).catch(() => {});
+    field("stop").hidden = true;
+    field("copy").hidden = field("report").hidden;
+    field("copy").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(field("report").textContent);
+        field("copy").textContent = t("Copied", "已复制");
+      } catch {
+        field("copy").textContent = t("Select and copy the counts above", "请选择上方计数手动复制");
+      }
+    };
+    active = undefined;
+  }
+}
+
+field("confirm").onclick = () => start();
+field("sources").disabled = false;
+// The toolbar grants only the chosen sites and launches this tab once.
+// A restored or shared tab cannot repeat an import or a file download.
+if (sourceId === "recall") {
+  field("sources").hidden = field("setup").hidden = true;
+  field("run").hidden = true;
+  const info = document.querySelector("main > p");
+  try {
+    const receiver = await claimReceiver(nonce);
+    for (const site of services) {
+      field(site.id).checked = receiver.sites.includes(site.id);
+      if (field(site.id).checked && receiver.empty?.includes(site.id)) {
+        for (const range of ["all","year"]) localStorage.removeItem(checkpointKey(site.id,"import",range));
+      }
+    }
+    field("destination").value = "import";
+    updateRange();
+    if (receiver.range) { field("range").value = receiver.range; updateRange(false); }
+    const access = accessFor(false);
+    if (receiver.diagnose) {
+      document.querySelector("h1").textContent = t("Check chat sidebars","检查聊天侧栏");
+      document.querySelector("footer").textContent = t("The log stays on this device. No titles, chat text, URLs or account IDs.",
+        "日志只保存在本机，不含标题、聊天正文、网址或账号标识。");
+    }
+    if (receiver.range === "year") {
+      document.querySelector("footer").textContent = t("Undated messages are left out. Existing local History is kept.",
+        "无日期的消息不会写入，已有的本机历史会保留。");
+    }
+    const scope = chosen().map(s => s.name).join(" + ") + " · " + (receiver.diagnose ?
+      t("Sidebar only. No chats opened or saved", "仅检查侧栏，不打开会话，不写入历史") : field("range").value === "year" ?
+      t("Past year · Dated messages only", "近一年 · 仅有日期的消息") : field("range").value === "since" ?
+      t("New and changed chats", "新增或有变化的会话") : t("All visible chats", "侧栏可见的全部会话"));
+    const resume = async () => {
+      field("authorize").hidden = true;
+      info.textContent = scope + t(". Keep this page and the collection window open.", "。请保持此页和收集窗口打开。");
+      await start({borrowed:[]}, receiver);
+    };
+    if (await chrome.permissions.contains(access)) await resume();
+    else {
+      const button = field("authorize");
+      info.textContent = scope + t(". Grant site access to start.", "。请授权访问所选网站，授权后自动开始。");
+      button.hidden = false;
+      button.onclick = async () => {
+        button.disabled = true;
+        if (await chrome.permissions.request(access).catch(() => false)) await resume();
+        else {
+          button.hidden = true;
+          info.textContent = t("Access declined. Nothing collected.", "未授权，没有收集任何内容。");
+          await receiver.close();
+        }
+      };
+      // Installing in a second tab leaves this one behind the extension
+      // manager. Only bring the paired permission prompt to the front.
+      if (document.hidden) {
+        const tab = await chrome.tabs.getCurrent().catch(() => null);
+        if (tab?.id && !tab.active) await chrome.tabs.update(tab.id,{active:true}).catch(() => {});
+      }
+    }
+  } catch {
+    info.textContent = t("Could not connect. Run cap recall again.", "连接已失效，请重新运行 cap recall。");
+  }
+} else if (nonce) {
+  const launch = JSON.parse(localStorage.getItem("capsule.launch") || "null");
+  if (launch?.nonce === nonce) {
+    localStorage.removeItem("capsule.launch");
+    if (launch.source === source && Date.now() - launch.at < 15000) {
+      if (launch.mode === "check") await checkPage(launch);
+      else {
+        for (const service of services) field(service.id).checked = launch.sites.includes(service.id);
+        field("remember").checked = launch.remember;
+        field("destination").value = launch.mode;
+        updateRange();
+        field("range").value = launch.range;
+        await start(launch);
+      }
+    }
+  }
+}

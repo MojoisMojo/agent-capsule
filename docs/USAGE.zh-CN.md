@@ -79,7 +79,7 @@ cap audit ../lesson.capsule
 
 `cap recall --local` 汇总本机 Codex、Claude Code、DSH、Pi 和 Antigravity 的未归档会话。用 `cap history "缓存" --role user` 搜自己说过的话，把结果里的编号代入 `cap history --session SESSION_ID` 查看原文。离线来源的记录可能已过期。
 
-**没有 SSH 时**，在私人目录运行 `cap recall export -o chats.hcapsule`，仅导出本机聊天。文件未加密，请安全传到另一台电脑，再运行 `cap recall import chats.hcapsule`。导入的历史可供检索，不会出现在客户端侧栏。
+**没有 SSH 时**，在私人目录运行 `cap recall export -o chats.hcapsule`，在 next/1.4 中，默认导出本机原生会话和已入库的 ChatGPT、Gemini 聊天。等网页采集完成后再导出。文件未加密，请安全传到另一台电脑，再运行 `cap recall import chats.hcapsule`。导入的历史可供检索，不会出现在客户端侧栏。
 
 **通过 SSH**，用可信的 SSH 别名替换 `workstation`。运行 `cap recall --host workstation` 同时汇总本机和指定远端。要传输上面保存的 `handoff` 镜像，可运行 `cap push handoff --to workstation`，再从另一台电脑用 `cap pull handoff --from workstation` 拉取。
 
@@ -88,12 +88,40 @@ cap audit ../lesson.capsule
 
 ## 导入网页聊天
 
-先解压官方导出包，再到文件所在目录运行命令。
+在 next/1.4 中用 `cap recall` 选择网页来源，或直接运行 `cap recall import "export.zip"` 导入官方 ZIP。只导出已收录的网页聊天可用 `cap recall export --harness chatgpt,gemini -o web.hcapsule`。
+
+选择 ZIP 来源后，按 O 打开[ChatGPT 数据控制](https://chatgpt.com/#settings/DataControls)或 [Google Takeout](https://takeout.google.com/)，在官网登录并确认导出。Gemini 选择「我的活动 → Gemini 应用」。Cap 只按文件名在本机 Downloads 里建议候选 ZIP，选定后才读取。按 R 刷新，或者直接回车，等下载完成再导入。如果浏览器在 Windows、终端在远端，建议在 Windows 运行 Cap，或把文件安全传到需要检索的机器。
+
+已有解压文件时，在文件所在目录运行命令。
 
 - [ChatGPT](https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data) · `cap recall import conversations.json` 读取当前分支。若有多个带编号的文件，可传入所在目录。
 - [Gemini 的 Google Takeout 导出](https://support.google.com/gemini/answer/16920332?hl=en) · `cap recall import MyActivity.json` 只读取能识别的提问。`1.3.1-dev.2` 和 `next/1.4` 还可用 `cap recall import MyActivity.html` 保留可识别的单轮问答。
 
 上述预览版和源码还包含 Chrome 扩展，运行 `cap setup --browser` 查看加载方法。用 `cap recall import chat.capchat` 导入保存的预览文件，或在同一台电脑上用 `cap recall --web` 配对。导入前请核对预览，网页只收录可见文字，可能缺少前文和日期。
+
+### 选择收集范围并自动导入浏览器会话
+
+1. 在有桌面的电脑运行 `cap recall`。用 Tab 勾选，回车即开始。默认 `all` 包括 Codex、Claude Code、Pi、DSH、Antigravity、ChatGPT（网页端）和 Gemini（网页端）。SSH 主机和 ZIP 需要另选。也可以直接运行 `cap recall --harness codex,chatgpt`，或用 `cap recall --harness all` 收集全部。只选网页来源时不会扫描本机客户端。同时选择两者时，终端显示正在扫描的客户端、会话数和耗时。扫描结束并释放历史库后会自动打开浏览器。扫描期间可按 Esc 或 Ctrl+C 取消。只想立即打开网页收集，可运行 `cap recall --harness chatgpt,gemini`。未选中的历史仍可搜索。
+2. 选到网页来源后，Cap 在本机后台启动临时接收器，自动打开浏览器。首次请保留引导页，在新标签页的地址栏粘贴扩展管理地址后按回车。按第 2 步提示打开「开发者模式」（Edge 中叫「开发人员模式」）。Chrome 可点「定位文件夹」，把名为 `extension` 的文件夹拖入扩展管理页。使用 Edge、Brave 或拖放失败时，按引导页提示加载扩展文件夹。Edge 中的按钮叫「加载解压缩的扩展」，Chrome 中叫「加载未打包的扩展程序」。安装后自动继续。在浏览器里完成首次网站授权和登录。后续已有权限时无需再确认。默认浏览器不兼容时，在同一台电脑的兼容浏览器打开终端给出的临时链接。
+3. 请保持收集页和工作窗口打开，避免最小化。ChatGPT 会优先在工作窗口里打开侧栏链接。如网站要求验证，请在该窗口完成，插件会等待最多三分钟并自动继续。如果已有一个登录正常的 ChatGPT 标签页，也可以展开该页侧栏，在收集页点「使用已打开的 ChatGPT 标签页」。请只留一个 ChatGPT 标签页，收集期间插件会在其中切换会话，结束后保留该页。终端命令结束时网页收集可能仍在进行。接收器仅在本机监听，完成、停止或超时后退出。用 `cap history --status` 查看导入结果。网页可能记录访问，每站最多加载 2,000 个侧栏会话，连续三次读取失败后停止该站。前文不完整的会话单独跳过。插件会在工作窗口自动展开 Gemini 收起的侧栏。切换会话后如果内容一直不稳定，会从侧栏自动重试一次。插件只读取可见正文，可能缺少附件、前文和时间。
+
+重复收集时，Cap 保留每个原始版本。默认检索和年度统计只计算一次同一网站、同一会话中顺序、角色和正文一致的共同前文。20 条消息续聊到 30 条，合计为 30 条。出现正文改写或时间冲突时，分歧之后的内容分开保留。用 `cap history --session SESSION_ID` 查看原始版本。下一次启动网页收集或导入网页历史时会更新旧索引。`.hcapsule` 携带原始版本，在另一台电脑用新版导入会重新合并统计。
+
+发现的会话偏少时，可在收集结果页点「下载侧栏日志」，或运行 `cap recall diagnose-web` 单独检查两个网站的侧栏。单独检查会自动下载 `capsule-sidebar.json`，不会打开聊天、写入历史或更新收集进度。日志仅含版本、浏览器类型、计数、窗口大小、相对耗时、滚动和停止状态，不含正文、标题、网址或账号标识。
+
+结果页可点**保存 .hcapsule**。Cap 会把所选网站已入库的全部记录打成一个未加密的文件，保存在本机导出目录并显示路径。操作入口闲置五分钟后关闭，也可点「完成」立即关闭接收器。需要同时带走原生客户端记录时，用 `cap recall export`。
+
+选择网页来源后，在来源菜单用 **← / →** 切换网页范围，搜索时可按 **F2**，按回车开始。默认「上次收集后」只保存新增或变化的会话，没有完整收集进度的网站首次收集全部可见会话。「近一年」按消息日期筛选。「全部重读」重新打开所有可见会话。范围只影响网页端。使用编号菜单时，在来源编号后加空格和 `since`、`year` 或 `all`。用 `--web-range` 指定的范围在菜单中固定。
+
+运行 `cap recall --harness chatgpt,gemini --web-range year` 只保存近 12 个月内有明确日期的网页消息。范围按本机日历从启动时间往前推一年，只有日期的记录按天筛选。无日期、超出范围的消息单独计数。收集不会删除旧历史，结果页的 `.hcapsule` 仍会打包所选网站的全部本地历史。需要导入完整的官方 ZIP 时，请另用 `cap recall import`。
+
+近一年和全部会话分别记录进度。升级到扩展 0.7.6 后首次重新核对。在近一年或增量模式下，扩展只在临时工作窗口观察网站正常加载的侧栏列表。上次确认保存的会话有完整日期、与活动时间相符的更新标记且这次仍相同时，免打开。否则打开比对消息、角色、顺序和日期，跳过相同内容。更新标记不会用于推断消息日期。浏览器进度只保存时间和摘要。网站可能省略或延迟更新标记，使用 `--web-range all` 可强制重新读取。
+
+对同一会话重新收集时，如果正文和顺序不变，且新日期补全了旧记录、没有时间冲突，默认检索和年度统计只计算日期更完整的一份，原始版本仍可按会话查看。首次收集全部可见会话，完整收集后默认仅保存新增或变化的会话。如果滚动加载时发现断档或达到读取上限，该会话不会自动写入历史，该网站的收集进度也不会更新。可重试或单条预览。工具栏仍可选择近一年、上次收集后或全部会话，或下载明文 `.capchat` 文件。
+
+用 `cap history --status` 查看各网站有日期的消息数和总数。完整时间按 UTC 筛选，仅标注年月日的消息保留原日历日。缺少日期的消息可以搜索，但不计入年度筛选。扩展会检查可见消息的页面标签和对应组件中的时间，不用采集时间或侧栏排序推算。ChatGPT 按消息 ID 和角色匹配发送时间。Gemini 在临时工作页中读取网站正常打开侧栏会话时返回的轮次时间，按会话和轮次 ID 与页面核对，不另发接口请求，不读登录请求。直达页面、缓存会话或网站改版都可能缺日期。缺日期时，结果页会保留五分钟的官方 ZIP 导入入口（上限 256 MiB），选定文件后在本机导入该网站的全部可识别记录。文件较大或稍后导入时，在 `cap recall` 选择对应网站的 ZIP。原始记录单独保留。Gemini 网页和 Takeout 用整轮问答的活动时间归年。JSON 中的 `timeBasis` 为 `activity` 时，无法据此推断回复的精确发送时间。同一网站里仅出现一次且问答正文都完全相同的较长记录，可用导出文件中的记录时间补齐网页会话的日期。默认检索只计一次。短对话、重复问答、单独的提问或时间冲突不会自动匹配。「检查本页」只比较计数，不写入历史。
+
+无桌面、远程和无交互的机器扫描默认只读原生客户端。网页收集请在登录浏览器的电脑执行。独立使用工具栏直连 Chrome 时保留 `cap setup --browser EXTENSION_ID` 和 `cap setup --browser disconnect`，也可以用 `cap recall --web` 做单次配对。
 
 ## 操作演示
 

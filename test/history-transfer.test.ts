@@ -30,6 +30,77 @@ function log(dir:string,text:string,id='stable'){
 }
 const pack=(dest=file,origin=source)=>exportHistory(dest,root,origin,{HOME:origin});
 const find=(q:string,opts={})=>searchHistory(q?[q]:[],opts,home).items;
+function addWeb(){
+  const path=join(root,'sample.capchat');
+  writeFileSync(path,JSON.stringify({format:'capsule.browser.batch.v1',chats:['chatgpt','gemini'].map((client,i)=>({
+    format:'capsule.browser.v1',client,conversation:String(i).repeat(64),messages:[
+      {role:'user',text:'prior-'+client,postedAt:'2024-12-31T23:59:59.000Z'},
+      {role:'assistant',text:'current-'+client,postedOn:'2025-01-01'},
+      {role:'user',text:'undated-'+client},
+    ],
+  }))}));
+  return importHistory(path,false,source);
+}
+
+test('web and native messages round trip through both portable exports without losing calendar precision',async()=>{
+  await addWeb();
+  const range={since:'2025-01-01',until:'2026-01-01'};
+  for(const index of [false,true]){
+    const path=join(root,String(index)+'.hcapsule');
+    const packed=await exportHistory(path,root,source,{HOME:source},index);
+    expect(packed).toMatchObject({sessions:3,messages:8,web:{chatgpt:{dated:2,undated:1},gemini:{dated:2,undated:1}}});
+    expect(transferText(packed)).toContain('Included in this archive');
+    expect(gunzipSync(readFileSync(path)).toString()).not.toContain(source);
+    const receipt=await importHistory(path,false,home);
+    expect(receipt).toMatchObject(index?{imported:0,duplicates:3}:{imported:3,duplicates:0});
+    for(const harness of ['chatgpt','gemini']){
+      const [line]=find('current',{harness,...range});
+      expect(line.time).toBe('2025-01-01');
+      expect(find('',{harness,session:line.id,...range}).map(m=>m.text)).toEqual(['current-'+harness]);
+      expect(find('',{harness,session:line.id}).map(m=>m.time)).toEqual(['2024-12-31T23:59:59.000Z','2025-01-01',null]);
+      expect(find('undated',{harness,...range})).toHaveLength(0);
+      expect(searchHistory(['current'],{source:'local',harness},source).items).toHaveLength(0);
+    }
+  }
+  const again=await pack(file,home);
+  expect(again.sessions).toBe(2);
+  expect(await importHistory(file,false,source)).toMatchObject({duplicates:2,imported:0});
+});
+
+test('web-only CLI archives can select one service, including when the machine has no native history',async()=>{
+  await addWeb();
+  const run=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),'recall','export',...args,'--json'],{cwd:root,env:{HOME:root,CAPSULE_HOME:source,PATH:root},encoding:'utf8'});
+  const single=run('--harness','gemini','-o',file);
+  expect(single.status,single.stderr).toBe(0);
+  expect(JSON.parse(single.stdout).sessions).toBe(1);
+  expect(await importHistory(file,false,home)).toMatchObject({imported:1,messages:3});
+  expect(find('current-chatgpt')).toHaveLength(0);
+  const both=run('--index','-o',join(root,'both.hcapsule'));
+  expect(both.status,both.stderr).toBe(0);
+  expect(JSON.parse(both.stdout).sessions).toBe(2);
+  const history=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),'history',...args,'--json'],{cwd:root,env:{HOME:root,CAPSULE_HOME:source,PATH:root},encoding:'utf8'});
+  const summary=history('--status','--year','2025');
+  expect(summary.status,summary.stderr).toBe(0);
+  const counts={sessions:1,messages:1,user:0,assistant:1};
+  expect(JSON.parse(summary.stdout).annual).toEqual({year:2025,clients:{chatgpt:counts,gemini:counts}});
+  expect(summary.stdout).not.toContain('current-');
+  expect(JSON.parse(history('--harness','gemini','--year','2024').stdout).items.map((r:{text:string})=>r.text)).toEqual(['prior-gemini']);
+  expect(history('--year','20xx').status).not.toBe(0);
+  expect(history('--year','2025','--until','2026-01-01').status).not.toBe(0);
+  expect(run('--harness','other').status).not.toBe(0);
+});
+
+test('changed web transcripts fail the export without publishing a partial archive',async()=>{
+  await addWeb();
+  const [item]=searchHistory(['prior-chatgpt'],{},source).items;
+  writeFileSync(join(source,'history',item.path),'not archived');
+  await expect(pack()).rejects.toThrow('Web history');
+  expect(existsSync(file)).toBeFalse();
+  const native=await exportHistory(file,root,source,{HOME:source},false,'pi');
+  expect(native).toMatchObject({sessions:1,web:{}});
+});
 test('collection and export suggest separate web imports only in human receipts',async()=>{
   const collected=await collectHistory([],home,{name:'local',read:()=>readHistory({HOME:source},source)});
   const exported=await pack();
@@ -50,7 +121,7 @@ test('collection and export suggest separate web imports only in human receipts'
       expect(text).toContain('conversations.json');
       expect(text).toContain('MyActivity.json');
       expect(text).toContain('prompts only');
-      expect(text).toContain(' '+command+' recall import "<path to JSON>"');
+      expect(text).toContain(' '+command+' recall import "<path to ZIP>"');
     }
     expect(transferText(imported,command)).not.toContain('Google Takeout');
   }

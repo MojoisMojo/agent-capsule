@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {capsuleHome} from '../capsule-paths.ts';
 import {displayText} from '../cli-ui.ts';
 import {isHistoryClient} from './options.ts';
+import {historyMessages} from './web-dates.ts';
 import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
 import {checkedIndex,normalize,terms} from './index.ts';
 import {digest,type Message} from './messages.ts';
@@ -11,11 +12,19 @@ import {historyStatus,historyStatusText} from './status.ts';
 
 type Options=Record<string,unknown>;
 
+function calendarYear(opts:Options){
+  if(opts.year===undefined)return;
+  if(typeof opts.year!=='string'||!/^\d{4}$/.test(opts.year)||+opts.year<1000||+opts.year>9998)
+    throw new Error('Use a four-digit calendar year for --year.');
+  if(opts.since!==undefined||opts.until!==undefined)throw new Error('Use --year alone or a --since/--until range.');
+  return Number(opts.year);
+}
+
 export function historyOutput(args:string[],opts:Options,command='cap'){
   if(opts.status){
-    if(args.length || Object.keys(opts).some(key=>key!=='status'&&key!=='json'))
-      throw new Error('Use '+command+' history --status without search terms or filters.');
-    const info=historyStatus();
+    if(args.length || Object.keys(opts).some(key=>!['status','json','year'].includes(key)))
+      throw new Error('Use '+command+' history --status [--year YYYY] without search terms or other filters.');
+    const info=historyStatus(undefined,undefined,calendarYear(opts));
     return opts.json?JSON.stringify(info):historyStatusText(info,command);
   }
   const result=searchHistory(args,opts);
@@ -37,7 +46,7 @@ function day(input:unknown,flag:string){
 }
 
 type Row={id:string;sha:string;path:string;seen:string;gaps:string;agent:number;project:string|null;harness:string;source:string;
-  start:number;size:number;line:number;role:string;at:number|null;identity:string;proof:string;first:number|null;last:number|null;count:number};
+  start:number;size:number;line:number;role:string;at:number|null;activity?:number;day?:number;identity:string;proof:string;first:number|null;last:number|null;count:number};
 
 // Re-check the path and the bytes before returning any text, even for an
 // index that was changed, copied from elsewhere, or interrupted mid-update.
@@ -83,7 +92,8 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
   if(args.length>1 || args[0]!==undefined && (!args[0].trim() || args[0].length>1024))
     throw new Error('Use one quoted search phrase of up to 1024 characters.');
   const query=normalize(args[0]??'');
-  const since=day(opts.since,'since'),until=day(opts.until,'until');
+  const year=calendarYear(opts);
+  const since=year?Date.UTC(year,0):day(opts.since,'since'),until=year?Date.UTC(year+1,0):day(opts.until,'until');
   if(since!==undefined && until!==undefined && since>=until)throw new Error('--until must be after --since.');
   const limit=integer(opts.limit,20,1,100,'limit'),offset=integer(opts.offset,0,0,1e8,'offset');
   if(opts.harness!==undefined && !isHistoryClient(opts.harness))throw new Error('Unknown history client.');
@@ -120,14 +130,15 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
     const keys=state.fts?terms(query,16):[];
     if(keys.length)where('m.rowid IN (SELECT rowid FROM pairs WHERE pairs MATCH ?)',keys.map(k=>'"'+k+'"').join(' AND '));
     const mode=opts.session?'session':query || opts.role?'messages':'sessions';
-    const from=' FROM messages m JOIN sessions s ON s.id=m.sid '+(filters.length?' WHERE '+filters.join(' AND '):'');
+    const table=historyMessages(db,!!opts.source||!!opts.session);
+    const from=' FROM '+table+' m JOIN sessions s ON s.id=m.sid '+(filters.length?' WHERE '+filters.join(' AND '):'');
     // Choose a representative user line inside the time window. Do not
     // classify an entire multiyear session using its latest timestamp.
     const sql=mode==='sessions'?
       'WITH picks AS (SELECT m.sid,coalesce(min(CASE WHEN m.role=\'user\' THEN m.line END),min(m.line)) AS pick,'+
       'min(m.at) AS first,max(m.at) AS last,count(*) AS count'+from+' GROUP BY m.sid) '+
       'SELECT s.*,m.*,p.first,p.last,p.count FROM picks p JOIN sessions s ON p.sid=s.id '+
-      'JOIN messages m ON m.sid=p.sid AND m.line=p.pick ORDER BY p.last DESC,s.id':
+      'JOIN '+table+' m ON m.sid=p.sid AND m.line=p.pick ORDER BY p.last DESC,s.id':
       'SELECT s.*,m.*'+from+(opts.session?' ORDER BY m.line':' ORDER BY m.at DESC,s.id,m.line');
     const parent=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='history_links'").get()?
       db.prepare('SELECT s.id FROM history_links l JOIN sessions s ON s.id=l.parent WHERE l.child=? AND s.source=?'):undefined;
@@ -145,7 +156,14 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
       if(skipped<offset){skipped++;continue;}
       if(items.length===limit){more=true;break;}
       const text=excerpt(message.text,match,opts.session?8192:240);
+      // Browser date labels can identify a day without an instant.
+      const time=(row.harness==='chatgpt'||row.harness==='gemini') && typeof message.time==='string' && /^\d{4}-\d\d-\d\d$/.test(message.time)?
+        message.time:row.day===1?iso(row.at)?.slice(0,10):iso(row.at);
       const parentId=row.harness==='antigravity'?parent?.get(row.id,row.source)?.id:undefined;
+      // Takeout labels one activity, not the individual send times of its
+      // prompt and response. Preserve that distinction on the matched copy.
+      const activity=row.harness==='gemini' && time && (message.timeBasis==='activity' || row.gaps.includes('"single-turn"') ||
+        row.gaps.includes('"prompt-only"') || message.time===null && row.activity===1);
       items.push({id:row.id.slice(0,16),source:row.source,harness:row.harness,project:row.project,path:row.path,
         ...(typeof parentId==='string'?{parentId:parentId.slice(0,16)}:{}),
         ...(row.agent?{subagent:true}:{}),...(message.sidechain?{sidechain:true}:{}),
@@ -153,7 +171,9 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome()){
         ...(row.source.startsWith('import:')||row.seen===state.run?{}:{retained:true,lastSeen:row.seen}),
         ...(row.gaps==='[]'?{}:{gaps:JSON.parse(row.gaps)}),
         ...(mode==='sessions'?{first:iso(row.first),last:iso(row.last),count:row.count}:{}),
-        line:row.line,time:iso(row.at),role:message.role,text,truncated:text!==message.text});
+        ...(message.time===null && time?{dateSource:'matched-turn' as const}:{}),
+        ...(activity?{timeBasis:'activity' as const}:{}),
+        line:row.line,time,role:message.role,text,truncated:text!==message.text});
     }
     return {directory:root,mode,indexedAt:state.run,items,nextOffset:more?offset+items.length:null};
   }finally{reader.close();db.close();}
@@ -163,6 +183,7 @@ export function searchText(result:ReturnType<typeof searchHistory>,command='cap'
   const lines=['Local history · '+result.mode+' · '+result.directory];
   for(const item of result.items){
     lines.push([item.id,item.source,item.harness,item.project,item.last??item.time??'undated',
+      item.timeBasis?'activity time':'',item.dateSource?'matched turn':'',
       item.retained?'previous scan':'',item.subagent?'subagent':'',item.gaps?'partial':'',
       item.parentId?'parent '+item.parentId:''].filter(Boolean).map(v=>displayText(String(v))).join(' · '),
       '  '+item.line+'  '+item.role+'  '+displayText(item.text));

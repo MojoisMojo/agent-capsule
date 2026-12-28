@@ -127,7 +127,8 @@ function omittedAllocation(root:string,decision:PolicyDecision,options:TreeOptio
 // A history directory can be below a custom CAPSULE_HOME in a project.
 // Keep it out even when a policy explicitly includes the enclosing folder.
 function historyRoot(path:string){
-  return basename(path)==='history' && !!lstatSync(join(path,'.capsule-history'),{throwIfNoEntry:false});
+  return basename(path)==='history' && !!lstatSync(join(path,'.capsule-history'),{throwIfNoEntry:false}) ||
+    basename(path)==='browser' && !!lstatSync(join(path,'.capsule-browser'),{throwIfNoEntry:false});
 }
 
 function checkCaptureRoot(root:string){

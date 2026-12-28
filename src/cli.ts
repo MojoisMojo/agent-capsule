@@ -13,7 +13,9 @@ import {validProjectId} from './harnesses/t3code/claim.ts';
 import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
 import { join, resolve } from 'node:path';
 import {homedir} from 'node:os';
-import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive,selectRecallHosts} from './cli-selection.ts';
+import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive} from './cli-selection.ts';
+import {selectRecallSources,guideWebImport,webRangeLabel} from './cli-recall.ts';
+import {interactiveRecall} from './cli-recall-progress.ts';
 import {hasStoredRef} from './load-source.ts';
 import {prepareLoad} from './operations/load.ts';
 import type {DesktopOptions} from './desktop-restore.ts';
@@ -29,12 +31,16 @@ import {shellWord,withResume,withHandoffResume} from './cli-paths.ts';
 import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
-import {collectHistory,historyText} from './history/collect.ts';
+import {collectHistory,historyText,recoverInterruptedHistory} from './history/collect.ts';
 import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
-import {transferHistory,transferText} from './history/transfer.ts';
+import {transferHistory,transferText,upgradeBrowserHistory} from './history/transfer.ts';
 import {receiveBrowser} from './history/receive-browser.ts';
-import {packageRoot} from './integration-files.ts';
+import {chineseUI,webClients,webSource} from './history/web-coverage.ts';
+import {harnessScope} from './history/harness-scope.ts';
+import {historyReaders} from './history/read.ts';
+import {browserDirectory,launchBrowser,isWebRange} from './history/browser-launch.ts';
+import {connectBrowser} from './history/browser-setup.ts';
 import {configuredHosts,listedHosts,hostListText,recallScope,recallUsage,numberedUsage} from './history/hosts.ts';
 import {querySessions,sessionsText,selectedSessionsText} from './cli-sessions.ts';
 import {listStoredImages,imagesText} from './cli-images.ts';
@@ -145,6 +151,16 @@ try {
     process.exit(0);
   }
   if(command==='recall'){
+    if(argument==='diagnose-web'){
+      if(positionals.length!==2)throw new CliUsageError('Usage: cap recall diagnose-web [--json]');
+      const browser=await launchBrowser(webClients,'diagnose');
+      await printOutput(values.json?JSON.stringify({browser}):[
+        chineseUI()?'正在检查网页侧栏。浏览器会下载诊断日志，不会打开会话或写入历史。':
+          'Checking web sidebars. The browser will download a log without opening chats or writing to History.',
+        browser.url,
+      ].join('\n'));
+      process.exit(0);
+    }
     if(values.web){
       const keepBoth=values['on-conflict']==='keep-both';
       if(argument!==undefined || values['on-conflict']!==undefined && !keepBoth)
@@ -160,17 +176,56 @@ try {
       await printOutput(values.json?JSON.stringify(result):transferText(result));
       process.exit(0);
     }
-    const scope=recallScope(tokens);
+    const harnesses=tokens.filter(t=>t.kind==='option'&&t.name==='harness');
+    if(harnesses.length>1)throw new CliUsageError('Use one --harness with a comma-separated list.');
+    const requested=optional('web-range');
+    if(requested!==undefined && (!isWebRange(requested) ||
+        tokens.filter(t=>t.kind==='option' && t.name==='web-range').length!==1))
+      throw new CliUsageError('Choose one --web-range since, year or all.');
+    const scope=recallScope(tokens.filter(t=>t.kind!=='option'||(t.name!=='harness' && t.name!=='web-range')));
     if(!scope)throw new CliUsageError('Usage: cap '+recallUsage+' or cap '+numberedUsage+' [--json]');
     if(scope==='list'){
       const list=listedHosts();
       await printOutput(values.json?JSON.stringify(list):hostListText(list));
       process.exit(0);
     }
-    const selection=scope==='choose'?(interactive?await selectRecallHosts(configuredHosts(),err):[]):scope;
-    const receipt=await collectHistory(sshSources(selection));
-    await printOutput(values.json?JSON.stringify(receipt):historyText(receipt));
-    process.exit(receipt.status==='failed'?1:0);
+    const picking=scope==='choose' && interactive && !harnesses.length;
+    const recover=()=>recoverInterruptedHistory(undefined,()=>{if(interactive)process.stderr.write(chineseUI()?
+      '正在检查上次收集留下的历史库日志…\n':'Checking the previous History transaction…\n');});
+    if(picking)recover();
+    const chosen=picking?await selectRecallSources(configuredHosts(),err,requested):undefined;
+    const range=requested??chosen?.range;
+    const selection=scope==='choose'?chosen?.hosts??[]:scope;
+    // Scripted machine scans keep their offline default. A desktop selection
+    // or an explicit harness list can also request a browser collection.
+    const clients=optional('harness')??chosen?.readers.join(',')??historyReaders.join(',');
+    const {native,web}=chosen && !chosen.readers.length?{native:[],web:[]}:harnessScope(clients);
+    if(range && !web.length)throw new CliUsageError('Choose a web source with --web-range, e.g. --harness chatgpt,gemini.');
+    if(!native.length && (!Array.isArray(selection)||selection.length))
+      throw new CliUsageError('Choose at least one native harness for SSH collection.');
+    const filter=native.length===historyReaders.length?undefined:native;
+    if(!picking && !native.length && web.length)recover();
+    const receipt=!native.length?undefined:interactive?
+      await interactiveRecall({selection,filter},err,web.length>0):
+      await collectHistory(sshSources(selection,filter),undefined,undefined,process.cwd(),filter);
+    // Release the index lock before opening a browser or waiting for files.
+    if(web.length && interactive)process.stderr.write(chineseUI()?'正在启动网页收集…\n':'Starting browser collection…\n');
+    if(web.length)await upgradeBrowserHistory();
+    const browser=web.length?await launchBrowser(web,range):undefined;
+    if(receipt||browser){
+      const result=browser?{...receipt,browser}:receipt;
+      const chinese=chineseUI();
+      const text=[receipt && historyText(receipt,'cap',!chosen && !browser && !filter),
+        browser && browser.sites.map(site=>webSource(site,chinese)).join(' + ')+
+          (range?' · '+webRangeLabel(range,chinese):'')+' · '+(browser.opened?
+          (chinese?'正在打开收集页面…':'Opening collection…'):(chinese?'请在本机浏览器打开':'Open on this computer')),
+        browser?.url,browser && (chinese?'首次安装使用此文件夹 · ':'Extension folder · ')+displayText(browser.directory),
+        browser && (chinese?'请等待浏览器收集完成，用 cap history --status 查看日期覆盖情况。':
+          'Wait for the browser to finish. Check date coverage with cap history --status.')].filter(Boolean).join('\n');
+      await printOutput(values.json?JSON.stringify(result):text);
+    }
+    for(const client of chosen?.web??[])await guideWebImport(client);
+    process.exit(receipt?.status==='failed'?1:0);
   }
   if(values.host!==undefined && command!=='serve' && command!=='move')
     throw new CliUsageError('--host requires move or serve');
@@ -249,12 +304,21 @@ try {
   }
   if(command==='setup'){
     if(values.browser){
-      if(argument!==undefined)throw new CliUsageError('Usage: cap setup --browser [--json]');
-      const directory=join(packageRoot,'integrations','browser');
-      if(!existsSync(join(directory,'manifest.json')))throw new Error('Browser extension missing from this installation.');
-      const steps=['Open chrome://extensions in Chrome and enable Developer mode.',
+      if(positionals.length>2)throw new CliUsageError('Usage: cap setup --browser [extension-id|disconnect] [--json]');
+      if(argument!==undefined){
+        const result=connectBrowser(argument);
+        await printOutput(values.json?JSON.stringify(result):result.connected?
+          'Chrome connected. Use automatic import in the Capsule extension.':'Chrome disconnected. Your history is unchanged.');
+        process.exit(0);
+      }
+      const {directory}=browserDirectory();
+      const steps=chineseUI()?['打开 Chrome、Edge 或 Brave 的扩展管理页。',
+        '打开「开发者模式」（Edge 中叫「开发人员模式」）。',
+        '点击「加载未打包的扩展程序」（Edge 中叫「加载解压缩的扩展」），选择上面的文件夹。',
+        '运行 cap recall 选择来源，浏览器会自动连接。']:['Open the extensions page in Chrome, Edge or Brave.',
+        'Turn on Developer mode.',
         'Choose Load unpacked and select the folder above.',
-        'Open a saved ChatGPT or Gemini conversation and click Capsule to preview.'];
+        'Run cap recall to collect selected sources. The browser will connect automatically.'];
       await printOutput(values.json?JSON.stringify({directory,steps}):[displayText(directory),...steps].join('\n'));
       process.exit(0);
     }
@@ -897,14 +961,24 @@ try {
   feedback?.stop();
   if(isCancelled(error) || error instanceof Error && isCancelled(error.cause)){
     runLog.failed(error,'CANCELLED');
-    process.stderr.write('Cancelled.\n');
+    process.stderr.write(activeCommand==='recall' && chineseUI()?'已取消。\n':'Cancelled.\n');
     process.exit(130);
   }
-  const detail = errorDetail(error);
+  const sqliteCode=error instanceof Error && 'errcode' in error?Number(error.errcode):0;
+  const rollback=activeCommand==='history' && sqliteCode===776; // SQLITE_READONLY_ROLLBACK
+  const readOnly=activeCommand==='recall' && (sqliteCode&255)===8;
+  const detail=rollback?(chineseUI()?'上次收集被中断。请运行 cap recall 自动恢复历史库，出现来源菜单后可按 Esc 退出。':
+    'A previous collection was interrupted. Run cap recall to recover History. You can press Esc at the source picker.'):
+    readOnly?(chineseUI()?'无法写入历史库。请检查历史目录和索引的写入权限，保留日志文件后重试。':
+      'History is not writable. Check write access to the history directory and index. Keep the journal files intact and retry.'):
+      errorDetail(error);
   runLog.failed(error,error instanceof CliUsageError?'CLI_USAGE':callerError(detail)?.code??setupError(detail)?.code);
   if (process.stderr.isTTY && !jsonErrors) {
     const err=terminal(process.stderr,process.argv.includes('--allow-active-caller-turn'));
-    const message=error instanceof CliUsageError ? usageErrorText(detail,activeCommand,err.color)
+    const busy=activeCommand==='recall' && /Could not lock history|database is locked|SQLITE_BUSY/i.test(detail);
+    const message=busy?(chineseUI()?'历史库正忙。请等待其他收集完成，或在原窗口按 Esc 停止后重试。':
+      'History is busy. Wait for the other collection to finish or press Esc in its window, then retry.'):
+      error instanceof CliUsageError ? usageErrorText(detail,activeCommand,err.color)
       :errorText(detail,feedback?.stage,archiveAttempt,err.color);
     process.stderr.write(message+'\n');
   } else process.stderr.write(JSON.stringify({error:detail,...callerError(detail),...setupError(detail),

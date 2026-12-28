@@ -33,6 +33,7 @@ test('Takeout activity keeps dated pairs separate, ignores unrelated product car
   expect(await read()).toMatchObject({imported:2,skipped:1,messages:3,partial:2});
   const [match]=searchHistory(['What & why'],{role:'user',harness:'gemini'},home).items;
   expect(match).toMatchObject({gaps:['single-turn'],time:'2025-01-02T15:04:05.000Z'});
+  expect(searchHistory([],{session:match.id},home).items.map(m=>m.timeBasis)).toEqual(['activity','activity']);
   expect(searchHistory([],{session:match.id},home).items.map(m=>m.role)).toEqual(['user','assistant']);
   expect(searchHistory(['the link'],{},home).items[0].text).toContain('  one\n  two');
   expect(searchHistory(['next'],{},home).items[0]).toMatchObject({gaps:['prompt-only'],time:'2025-01-02T16:04:05.000Z'});

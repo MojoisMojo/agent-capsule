@@ -49,7 +49,7 @@ Codex、Claude Code、DSH 和 Pi 支持双向迁移。Antigravity 能导出会�
 ## 还能做什么
 
 - **[换台电脑继续工作](docs/USAGE.zh-CN.md#跨设备交接)**。把会话和项目文件打包成 `.capsule`。只加载可信文件，恢复到新目录，或先备份已有改动。
-- **[检索过去的聊天](docs/USAGE.zh-CN.md#跨设备检索)**。用 `cap recall --local` 汇总本机聊天，再用 `cap history "缓存"` 搜索。本机历史以明文保存，导出的 `.hcapsule` 文件未加密。
+- **[检索过去的聊天](docs/USAGE.zh-CN.md#跨设备检索)**。用 `cap recall --local` 汇总本机聊天，再用 `cap history "缓存"` 搜索。[收集 ChatGPT 和 Gemini](docs/USAGE.zh-CN.md#导入网页聊天)。本机历史以明文保存，导出的 `.hcapsule` 文件未加密。
 - **[分享解决方案](docs/USAGE.zh-CN.md#分享解决方案)**。选几轮问答，去掉项目文件，审计后再人工检查对话里有没有私人信息。
 
 ### 年度汇总

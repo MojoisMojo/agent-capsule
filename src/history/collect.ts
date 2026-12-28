@@ -1,16 +1,17 @@
-import {chmodSync,lstatSync,mkdirSync,renameSync,unlinkSync,writeFileSync} from 'node:fs';
+import {chmodSync,lstatSync,mkdirSync,realpathSync,renameSync,unlinkSync,writeFileSync} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
 import {capsuleHome} from '../capsule-paths.ts';
 import {displayText} from '../cli-ui.ts';
-import {harnessCatalog,isHarness} from '../harnesses/catalog.ts';
+import {harnessCatalog,isHarness,type Harness} from '../harnesses/catalog.ts';
 import {readObservation} from '../observation-file.ts';
 import {DatabaseSync} from '../sqlite.ts';
 import {fileBuffers} from '../session-io.ts';
 import {digest,gaps,projectLabel,type Gap} from './messages.ts';
-import {beginIndex,epoch,sessionPath} from './index.ts';
+import {beginIndex,checkedIndex,epoch,indexName,sessionPath} from './index.ts';
 import {readHistory,type SourceResult,type Session,type Problem,type Reuse} from './read.ts';
+import {chineseUI,webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
 
 const sourceFailures=['unreachable','unknown-host-key','authentication','runtime-missing','remote-setup-failed','timeout','interrupted',
   'invalid-stream','ssh-unavailable','ssh-config','reader-unavailable'] as const;
@@ -25,7 +26,7 @@ export interface Source {
 }
 // A combined export streams each local record to the archive and the index
 // under the same history lock. It never re-reads a changing native log.
-type LocalWriter={name:'local';write:(accept:(row:SourceResult)=>void)=>Promise<void>};
+type LocalWriter={name:'local';write:(accept:(row:SourceResult)=>void,db:DatabaseSync)=>Promise<void>};
 type Status='complete'|'partial'|'failed';
 interface SourceReport {
   first?:string;
@@ -51,6 +52,7 @@ export interface Receipt {
   complete:number;
   partial:number;
   sources:SourceReport[];
+  web:WebCoverage;
 }
 
 function directory(parent:string,name:string){
@@ -140,7 +142,7 @@ function priorSuccess(path:string,reports:SourceReport[]){
     const bytes=readObservation(path,32*1024*1024);
     if(!bytes)return;
     const manifest=JSON.parse(bytes.toString('utf8'));
-    if(manifest.version!==1 || !Array.isArray(manifest.sources))return;
+    if(manifest.version!==1 || manifest.selected || !Array.isArray(manifest.sources))return;
     for(const source of manifest.sources){
       const report=missing.get(source?.source);
       if(!report)continue;
@@ -151,29 +153,77 @@ function priorSuccess(path:string,reports:SourceReport[]){
   }catch{/* A missing or damaged previous manifest cannot block a new run. */}
 }
 
-export async function withHistory<T>(home:string,work:(root:string,folder:string,started:string,index:ReturnType<typeof beginIndex>)=>Promise<T>){
-  mkdirSync(home,{mode:0o700,recursive:true});
-  const root=directory(home,'history');
+function lockHistory(root:string,create=true){
   // A zero-content SQLite lock releases automatically on process death.
   // The marker also protects custom history locations in workspace snapshots.
   const marker=join(root,'.capsule-history');
-  if(!lstatSync(marker,{throwIfNoEntry:false}))writeFileSync(marker,'',{flag:'wx',mode:0o600});
+  if(create && !lstatSync(marker,{throwIfNoEntry:false}))writeFileSync(marker,'',{flag:'wx',mode:0o600});
   const state=lstatSync(marker);
-  if(!state.isFile() || state.nlink!==1)throw new Error('Unsafe history lock');
+  if(!state.isFile() || state.nlink!==1 || process.getuid && state.uid!==process.getuid())throw new Error('Unsafe history lock');
   const lock=new DatabaseSync(marker);
+  try{lock.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE');}
+  catch(error){
+    lock.close();
+    if(error instanceof Error && /database is locked|SQLITE_BUSY|SQLITE_LOCKED/i.test(error.message))
+      throw new Error('Could not lock history. Check for another running collection.');
+    throw error;
+  }
+  return lock;
+}
+
+// After a forced exit, a read-only connection cannot roll back uncommitted
+// pages (SQLITE_READONLY_ROLLBACK). Let SQLite decide if recovery is needed
+// before recall reads the index for the picker or starts a browser job.
+export function recoverInterruptedHistory(home=capsuleHome(),notice?:()=>void){
+  const path=join(home,'history');
+  const dir=lstatSync(path,{throwIfNoEntry:false});
+  if(!dir)return;
+  if(!dir.isDirectory() || process.getuid && dir.uid!==process.getuid())throw new Error('Unsafe history directory');
+  const root=realpathSync(path);
+  const journal=join(root,indexName+'-journal');
+  if(!lstatSync(journal,{throwIfNoEntry:false}))return;
+  const lock=lockHistory(root,false);
+  try{
+    const file=checkedIndex(root);
+    for(const suffix of ['-journal','-wal','-shm']){
+      const state=lstatSync(file+suffix,{throwIfNoEntry:false});
+      if(state && (!state.isFile() || state.nlink!==1 || process.getuid && state.uid!==process.getuid()))
+        throw new Error('Unsafe history index sidecar');
+    }
+    // No application writes, schema changes, or manual journal deletion.
+    notice?.();
+    const db=new DatabaseSync(file);
+    try{
+      db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=3000');
+      db.prepare('SELECT 1 FROM sqlite_master LIMIT 1').get();
+    }finally{db.close();}
+  }finally{lock.close();}
+}
+
+export async function withHistory<T>(home:string,work:(root:string,folder:string,started:string,index:ReturnType<typeof beginIndex>)=>Promise<T>){
+  mkdirSync(home,{mode:0o700,recursive:true});
+  const root=directory(home,'history');
+  const lock=lockHistory(root);
   let index:ReturnType<typeof beginIndex>|undefined;
   try{
-    try{lock.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE');}
-    catch{throw new Error('Could not lock history. Check for another running collection.');}
     const folder=directory(root,'sessions');
     index=beginIndex(root,new Date().toISOString());
     return await work(root,folder,index.run,index);
   }finally{try{index?.close();}finally{lock.close();}}
 }
 
-export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),local?:Source|LocalWriter,workspace=process.cwd()):Promise<Receipt>{
+export type RecallProgress={stage:Harness|'start'|'ssh'|'finish';sessions:number};
+export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),local?:Source|LocalWriter,workspace=process.cwd(),selected?:readonly Harness[],
+  notify?:(update:RecallProgress)=>void):Promise<Receipt>{
   return withHistory(home,async(root,folder,started,current)=>{
     const sessions:Entry[]=[],failures:(Problem&{source:string})[]=[];
+    let stage:RecallProgress['stage']='start',last=0;
+    function announce(next:RecallProgress['stage']){
+      if(!notify || stage===next && Date.now()-last<200)return;
+      last=Date.now();
+      stage=next;
+      notify({stage,sessions:sessions.length});
+    }
     const sources:SourceReport[]=[];
     const run=async (source:Source|LocalWriter)=>{
       const report:SourceReport={source:source.name,status:'complete',complete:0,partial:0,issues:{},clients:{}};
@@ -202,12 +252,13 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
             client.messages+=entry.count;
             current.add(entry,result.messages);
             sessions.push(entry);
+            announce(stage);
             for(const gap of result.gaps)report.issues[gap]=(report.issues[gap]??0)+1;
             if(result.gaps.length){report.partial++;client.partial++;}
             else report.complete++;
           }
         };
-        if('write' in source)await source.write(accept);
+        if('write' in source)await source.write(accept,current.db);
         else for await(const result of source.read())accept(result);
       }catch(error){
         // The standalone CLI bundler can emit separate class identities
@@ -219,13 +270,15 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
       if(Object.keys(report.issues).length || report.partial)
         report.status=report.complete+report.partial?'partial':'failed';
     };
-    await run(local??{name:'local',read:()=>readHistory(process.env,workspace,previousRollouts(root))});
+    await run(local??{name:'local',read:()=>readHistory(process.env,workspace,selected && !selected.includes('codex')?undefined:previousRollouts(root),selected,announce)});
+    if(remotes.length)announce('ssh');
     // Bound open connections. A slow machine does not stall other readers.
     let next=0;
     const results=await Promise.allSettled(Array.from({length:Math.min(remotes.length,3)},async()=>{
       while(next<remotes.length)await run(remotes[next++]);
     }));
     for(const result of results)if(result.status==='rejected')throw result.reason;
+    announce('finish');
     const complete=sources.reduce((sum,s)=>sum+s.complete,0),partial=sessions.length-complete;
     const status=sources.every(s=>s.status==='complete')?'complete':sessions.length?'partial':'failed';
     const manifest=join(root,'manifest.json');
@@ -233,11 +286,12 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
     // A damaged tail is a partial conversation, not an incomplete directory
     // walk. An enumerated source can retire obsolete paths in this case too.
     const finished=new Date().toISOString();
+    const localStatus=selected && sources[0].status==='complete'?'scoped':sources[0].status;
     current.finish(sources.filter(s=>!Object.keys(s.issues).some(reason=>
-      reason!=='no-visible-text' && !gaps.includes(reason as Gap))).map(s=>s.source),{finished,status:sources[0].status});
-    atomic(manifest,JSON.stringify({version:1,started,finished,
+      reason!=='no-visible-text' && !gaps.includes(reason as Gap))).map(s=>s.source),{finished,status:localStatus},selected);
+    atomic(manifest,JSON.stringify({version:1,started,finished,selected,
       status,complete,partial,sources,sessions,failures},null,2)+'\n');
-    return {directory:root,machine:hostname(),status,complete,partial,sources};
+    return {directory:root,machine:hostname(),status,complete,partial,sources,web:current.web()};
   });
 }
 
@@ -253,27 +307,22 @@ export function sourceCoverage(row:SourceReport){
     if(client.partial || client.skipped)gaps.push(name);
   }
   const first=row.first?.slice(0,10),last=row.last?.slice(0,10);
-  const dates=first && last?(first===last?first:first+' to '+last):'';
-  const result=ready.join(', ') || (row.status==='failed'?'Unavailable':
-    row.complete+row.partial?'Internal activity only':'No readable chats');
+  const chinese=chineseUI();
+  const dates=first && last?(first===last?first:first+(chinese?' 至 ':' to ')+last):'';
+  const result=ready.join(', ') || (row.status==='failed'?(chinese?'不可用':'Unavailable'):
+    row.complete+row.partial?(chinese?'仅有内部记录':'Internal activity only'):(chinese?'没有可读取的聊天':'No readable chats'));
   const issues=sourceFailures.filter(reason=>row.issues[reason]).map(reason=>reason.replaceAll('-',' '));
-  return [result,dates,gaps.length?'Partial or skipped chats in '+gaps.join(', '):'',...issues,
-    row.lastComplete?'Last complete scan '+row.lastComplete.slice(0,10):''].filter(Boolean).join(' · ');
+  return [result,dates,gaps.length?(chinese?'部分聊天不完整或已跳过 · ':'Partial or skipped chats in ')+gaps.join(', '):'',...issues,
+    row.lastComplete?(chinese?'上次完整收集 · ':'Last complete scan ')+row.lastComplete.slice(0,10):''].filter(Boolean).join(' · ');
 }
 
-export function webImportHint(command:string){
-  return [
-    'Optional · Add web chats separately on the device where you want to search.',
-    '  ChatGPT → Settings → Data Controls → Export Data (conversations.json)',
-    '  Google Takeout → My Activity → Gemini Apps → JSON (MyActivity.json, prompts only)',
-    'Extract the web exports and run '+command+' recall import "<path to JSON>" for each.',
-  ].join('\n');
-}
-
-export function historyText(receipt:Receipt,command='cap'){
-  return ['History on '+displayText(receipt.machine)+' · '+displayText(receipt.directory),
-    ...receipt.sources.map(row=>(row.source==='local'?'This computer':row.source.replace(/^ssh:/,''))+' · '+sourceCoverage(row)),
-    ...(receipt.sources.some(canBrowse)?['Ask about earlier chats now or browse with '+command+' history.']:[]),
-    ...(receipt.status==='failed'?[]:[webImportHint(command)]),
-  ].join('\n');
+export function historyText(receipt:Receipt,command='cap',suggestWeb=true){
+  const chinese=chineseUI();
+  return [(chinese?'本机历史 · ':'History on ')+displayText(receipt.machine)+' · '+displayText(receipt.directory),
+    ...receipt.sources.map(row=>(row.source==='local'?(chinese?'本机':'This computer'):row.source.replace(/^ssh:/,''))+' · '+sourceCoverage(row)),
+    ...webLines(receipt.web),
+    receipt.sources.some(canBrowse)||Object.keys(receipt.web).length?
+      (chinese?'可用 '+command+' history 检索已有聊天。':'Ask about earlier chats now or browse with '+command+' history.'):'',
+    suggestWeb && receipt.status!=='failed' && webImportHint(command,receipt.web),
+  ].filter(Boolean).join('\n');
 }

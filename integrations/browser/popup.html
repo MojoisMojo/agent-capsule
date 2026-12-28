@@ -1,18 +1,31 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>Capsule · Save this chat</title>
+<title>Capsule · Chat history</title>
 <link rel="stylesheet" href="popup.css">
+<link rel="stylesheet" href="controls.css">
 <main>
-  <header>CAPSULE <span>LOCAL HISTORY</span></header>
-  <h1 id="title">Reading this chat…</h1>
-  <p id="status" role="status">Only the current tab is checked.</p>
-  <button id="earlier" hidden></button>
-  <section id="preview" aria-label="Text to save" tabindex="0" hidden></section>
-  <p id="privacy" hidden>Only loaded text is included. Older turns can be missing. Message dates are unknown. The file is unencrypted.</p>
-  <a id="save" hidden>Save chat</a>
-  <footer id="guide" hidden>Import the downloaded file locally<br><code>cap recall import &lt;file.capchat&gt;</code></footer>
-  <button id="choose" hidden>Choose chats from this sidebar…</button>
+  <header>CAPSULE <span data-zh="本机历史">LOCAL HISTORY</span></header>
+  <h1 data-zh="收集聊天记录">Collect chats</h1>
+  <fieldset id="sources" disabled></fieldset>
+  <p role="status" id="notice" hidden></p>
+  <div id="tools" hidden>
+    <button id="single" data-zh="预览本条">Preview chat</button>
+    <button id="choose" data-zh="手选会话">Select chats</button>
+  </div>
+  <div id="checkPanel" hidden>
+    <button id="check" data-zh="检查本页">Check page</button>
+    <small data-zh="用工作窗口复读本条，只显示计数，不保存聊天。">Reopen this chat in a work window. Counts only, no chat saved.</small>
+  </div>
+  <div id="manual" hidden>
+    <h2 id="title"></h2>
+    <p id="status" role="status"></p>
+    <button id="earlier" hidden></button>
+    <section id="preview" aria-label="Text to save" tabindex="0" hidden></section>
+    <p id="privacy" hidden></p>
+    <a id="save" hidden>Save chat</a>
+    <footer id="guide" hidden>Import the downloaded file locally<br><code>cap recall import &lt;file.capchat&gt;</code></footer>
+  </div>
 </main>
 <script type="module" src="popup.js"></script>
 </html>

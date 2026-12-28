@@ -2,7 +2,7 @@ import {afterEach,beforeEach,expect,test} from 'bun:test';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,statSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {collectHistory,historyText,SourceError,type Source} from '../src/history/collect.ts';
+import {collectHistory,historyText,recoverInterruptedHistory,SourceError,type Source,withHistory} from '../src/history/collect.ts';
 import {readHistory} from '../src/history/read.ts';
 import {planTree,snapshotTree} from '../src/tree.ts';
 import {Store} from '../src/store.ts';
@@ -84,6 +84,25 @@ test('rejects redirected directories and concurrent collection, releasing the lo
   }});
   expect((await running).status).toBe('failed');
   expect((await collectHistory([],home,local)).status).toBe('complete');
+});
+
+test('recovery never creates a missing history, follows journal links or interferes with an active writer',async()=>{
+  recoverInterruptedHistory(home);
+  expect(existsSync(folder)).toBeFalse();
+  await collectHistory([],home,local);
+  const journal=join(folder,'index.sqlite-journal');
+  const outside=join(root,'outside');
+  writeFileSync(outside,'untouched');
+  symlinkSync(outside,journal);
+  expect(()=>recoverInterruptedHistory(home)).toThrow('Unsafe history index sidecar');
+  expect(readFileSync(outside,'utf8')).toBe('untouched');
+  rmSync(journal);
+  await withHistory(home,async(_root,_folder,_started,index)=>{
+    index.db.exec('DELETE FROM state');
+    expect(existsSync(journal)).toBeTrue();
+    expect(()=>recoverInterruptedHistory(home)).toThrow('lock history');
+    expect(existsSync(journal)).toBeTrue();
+  });
 });
 
 test('receipts describe the same dates and clients that ordinary history queries can find',async()=>{

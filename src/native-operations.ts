@@ -66,13 +66,21 @@ export type HostGrabOptions=NonNullable<Parameters<typeof grab>[4]>;
 function checkedSource(source:ChatSource):ChatSource {
   return 'descriptor' in source?source:{...source,selected:checkedRow(source.selected)};
 }
-function historyNotice(receipt:Receipt){
-  const {directory,machine,status,complete,partial}=receipt;
-  const issues=receipt.sources.filter(s=>s.status!=='complete').length;
+function historyNotice(receipt:Receipt|Awaited<ReturnType<typeof transferHistory>>){
   const cli=fileURLToPath(new URL('../lib/cli.js',import.meta.url));
   const lookup={cli,args:['history','--json'],help:['history','--help'],read:['history','--session','<id>','--json']};
+  if('action' in receipt){
+    if(receipt.action==='import'){
+      const {web,imported,skipped,duplicates,conflicts}=receipt;
+      return web?JSON.stringify({web,imported,skipped,duplicates,conflicts,lookup}):undefined;
+    }
+    if(!receipt.history)return;
+    receipt=receipt.history;
+  }
+  const {directory,machine,status,complete,partial}=receipt;
+  const issues=receipt.sources.filter(s=>s.status!=='complete').length;
   return JSON.stringify({directory,machine,status,complete,partial,
-    sourcesWithGaps:issues,lookup});
+    sourcesWithGaps:issues,web:receipt.web,lookup});
 }
 
 export function operations(bridge:{verify():void; activate:Activate;registerDsh:NonNullable<HostGrabOptions['registerDsh']>}) {
@@ -80,7 +88,7 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
     recent,
     historyFile:async(args:string[],values:Record<string,unknown>,cwd:string)=>{
       const receipt=await transferHistory(args,values,cwd);
-      return {text:transferText(receipt,'/cap'),notice:receipt.action==='export' && receipt.history?historyNotice(receipt.history):undefined};
+      return {text:transferText(receipt,'/cap'),notice:historyNotice(receipt)};
     },
     history:(args:string[],values:Record<string,unknown>)=>historyOutput(args,values,'/cap'),
     recall:async(cwd:string,scope:RecallScope)=>{

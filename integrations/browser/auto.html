@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capsule · Collect chats</title>
+<link rel="stylesheet" href="auto.css">
+<link rel="stylesheet" href="controls.css">
+<main>
+  <header><span aria-hidden="true"></span> CAPSULE <small data-zh="本机历史">Local history</small></header>
+  <h1 data-zh="自动收集聊天记录">Collect chats automatically</h1>
+  <p class="fine" data-zh="保留此页和工作窗口，请勿最小化工作窗口。需要登录时，登录后会自动继续。">Keep this page and the collection window open, without minimizing it. Sign in if asked to resume automatically.</p>
+  <button id="authorize" hidden data-zh="授予网站访问权限">Allow site access</button>
+  <fieldset id="sources" disabled></fieldset>
+  <section id="run" hidden aria-live="polite">
+    <h2 id="state"></h2>
+    <div id="existingTab" hidden>
+      <small data-zh="也可使用已登录的 ChatGPT 标签页。收集时会在该页切换会话，结束后保留标签页。请只保留一个已登录的 ChatGPT 标签页。">You can also use an open ChatGPT tab. Leave one signed-in ChatGPT tab open. Collection will switch chats in that tab and leave it open.</small>
+      <button id="useTab" data-zh="使用已打开的 ChatGPT 标签页">Use open ChatGPT tab</button>
+    </div>
+    <progress id="bar"></progress>
+    <div class="numbers">
+      <div><b id="found">0</b><small data-zh="发现会话">Found</small></div>
+      <div><b id="read">0</b><small data-zh="已读取">Read</small></div>
+      <div><b id="messages">0</b><small data-zh="消息">Messages</small></div>
+      <div><b id="missed">0</b><small data-zh="读取失败">Failed</small></div>
+    </div>
+    <p id="filtered"></p>
+    <p id="receipt"></p>
+    <div id="dates"></div>
+    <div id="failures" role="status"></div>
+    <small id="diagnosis"></small>
+    <div id="warnings"></div>
+    <button id="stop" data-zh="停止收集">Stop collection</button>
+    <pre id="report" hidden></pre>
+    <button id="copy" hidden data-zh="复制检查结果">Copy result</button>
+    <div id="files"></div>
+    <button id="saved" hidden data-zh="已保存全部文件，记住收集进度">All files saved · Remember this collection</button>
+    <p id="checkpoint" class="fine"></p>
+  </section>
+  <details id="setup">
+    <summary data-zh="首次连接本机 Cap">Connect local Cap once</summary>
+    <p data-zh="推荐运行 cap recall 选择来源，浏览器将自动连接。若需单独从工具栏导入，可执行下方命令。">Run cap recall to choose sources and connect automatically. For standalone toolbar imports use the command below.</p>
+    <code id="command"></code>
+    <p data-zh="连接后无需配对码。运行 cap setup --browser disconnect 可断开连接。">No pairing codes after setup. Run cap setup --browser disconnect to disconnect.</p>
+  </details>
+  <footer data-zh="没有可靠发言时间的消息可检索，但不计入年度统计。账户导出可补充日期。">Undated messages remain searchable but are excluded from yearly filters. Account exports can supply dates.</footer>
+</main>
+<script type="module" src="auto.js"></script>
+</html>
