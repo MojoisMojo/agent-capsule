@@ -10,7 +10,7 @@ import {SourceError,type Source} from './collect.ts';
 import {configuredHosts,resolveHostSelection,validHost,type RecallScope} from './hosts.ts';
 import {gaps,projectLabel,timestamp,type Message} from './messages.ts';
 import {problems,type Problem,type SourceResult} from './read.ts';
-import {isHistoryClient} from './options.ts';
+import {isHistoryClient,isSSHReader} from './clients.ts';
 
 // The wire format follows the initiating CLI, even if the host is newer.
 // Keep readable history available if package installation or setup fails.
@@ -44,7 +44,7 @@ export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(d
     const harness=frame.harness;
     // The device header is required by archive import. SSH readers remain
     // strictly native, even when a remote sends an unexpected client.
-    if(!isHistoryClient(harness)||(!origin && !isHarness(harness)))return invalid();
+    if(!isHistoryClient(harness)||(!origin && !isSSHReader(harness)))return invalid();
     if(++count>1000000)invalid();
     if(frame.op==='issue'){
       const reason=frame.reason as Problem['reason'];
@@ -99,7 +99,7 @@ function readerProgram(){
 async function* remoteHistory(host:string,selected?:readonly Harness[]):AsyncGenerator<SourceResult>{
   if(!validHost(host))throw new SourceError('ssh-config');
   const program=readerProgram();
-  if(selected && !selected.every(isHarness))throw new SourceError('ssh-config');
+  if(selected && !selected.every(isSSHReader))throw new SourceError('ssh-config');
   const filter=selected?'export CAPSULE_RECALL_READERS='+selected.join(',')+'\n':'unset CAPSULE_RECALL_READERS\n';
   const command=prepareRemote(filter+'prepare_capsule </dev/null >/dev/null 2>&1 || echo '+setupFailed+' >&2\n'+readerCommand);
   const child=spawn('ssh',['-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=8',
@@ -128,7 +128,7 @@ async function* remoteHistory(host:string,selected?:readonly Harness[]):AsyncGen
     let failure:unknown;
     try{
       for await(const item of receiveHistory(stream())){
-        if(selected && (!isHarness(item.harness)||!selected.includes(item.harness)))invalid();
+        if(selected && (!isSSHReader(item.harness)||!selected.includes(item.harness)))invalid();
         yield item;
       }
     }

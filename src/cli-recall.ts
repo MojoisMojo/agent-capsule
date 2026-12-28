@@ -7,7 +7,7 @@ import {terminalAnswer,promptChoice} from './cli-confirm.ts';
 import {byteSize} from './cli-progress.ts';
 import {clip,displayText,theme,type Display} from './cli-ui.ts';
 import {incompleteHosts,remoteSetupNotice,type HostList} from './history/hosts.ts';
-import {historyReaders} from './history/read.ts';
+import {historyReaders} from './history/clients.ts';
 import {harnessCatalog} from './harnesses/catalog.ts';
 import {desktopAvailable,webRanges,isWebRange,type WebRange} from './history/browser-launch.ts';
 import {historyStatus} from './history/status.ts';

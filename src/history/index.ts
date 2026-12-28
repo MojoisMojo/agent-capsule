@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {chmodSync,lstatSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from '../sqlite.ts';
+import {isOfficeClient} from './clients.ts';
 import type {Entry} from './collect.ts';
 import {digest,type Message} from './messages.ts';
 import {webCoverage} from './web-coverage.ts';
@@ -44,6 +45,13 @@ export function checkedIndex(root:string,create=false){
   return file;
 }
 
+interface Scan {
+  finished:string;
+  status:string;
+  // Source -> client -> one profile, or null for every profile.
+  refreshed:ReadonlyMap<string,ReadonlyMap<string,string|null>>;
+}
+
 // The index is disposable. JSONL remains the only copy of message text.
 // A row points to one UTF-8 line, never an arbitrary path supplied by a host.
 export function beginIndex(root:string,run:string){
@@ -51,6 +59,7 @@ export function beginIndex(root:string,run:string){
   try{
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
     db.exec('CREATE TABLE IF NOT EXISTS state (version INTEGER PRIMARY KEY,run TEXT,fts INTEGER);'+
+      'CREATE TABLE IF NOT EXISTS office_profiles (sid TEXT PRIMARY KEY,profile TEXT,native_id TEXT);'+
       'CREATE TABLE IF NOT EXISTS history_links (child TEXT PRIMARY KEY,parent TEXT);'+
       'CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, source TEXT, harness TEXT, project TEXT, '+
       'agent INTEGER,path TEXT UNIQUE,sha TEXT,seen TEXT,gaps TEXT);'+
@@ -81,6 +90,7 @@ export function beginIndex(root:string,run:string){
     const dropPairs=fts?db.prepare('DELETE FROM pairs WHERE rowid IN (SELECT rowid FROM messages WHERE sid=?)'):undefined;
     const dropRows=db.prepare('DELETE FROM messages WHERE sid=?');
     const link=db.prepare('INSERT OR REPLACE INTO history_links VALUES(?,?)');
+    const profile=db.prepare('INSERT OR REPLACE INTO office_profiles VALUES(?,?,?)');
     const unlink=db.prepare('DELETE FROM history_links WHERE child=?');
     const clear=(id:string)=>{dropPairs?.run(id);dropRows.run(id);};
     const add=(entry:Entry,messages:Message[])=>{
@@ -90,6 +100,7 @@ export function beginIndex(root:string,run:string){
       else if(old)unlink.run(id);
       insertSession.run(id,entry.source,entry.harness,entry.project??null,Number(!!entry.subagent),entry.path,
         entry.sha256,run,JSON.stringify(entry.gaps));
+      if(isOfficeClient(entry.harness))profile.run(id,entry.profile,entry.id);
       if(old?.sha===entry.sha256)return;
       if(old)clear(id);
       let start=0;
@@ -108,12 +119,13 @@ export function beginIndex(root:string,run:string){
     const same=db.prepare('SELECT 1 FROM sessions WHERE harness=? AND sha=? LIMIT 1');
     return {run,add,db,web:()=>webCoverage(db),has:(entry:Entry)=>!!same.get(entry.harness,entry.sha256),
       existing:(entry:Entry)=>exists.get(digest(entry.path))?.sha,
-      close:()=>db.close(),finish(completeSources?:string[],local?:{finished:string;status:string},selected?:readonly string[]){
-      // Keep the last successful snapshot of offline or unselected hosts.
-      // A successful rescan retires conversations no longer in that source.
-      for(const source of completeSources??[]){
-        for(const row of db.prepare('SELECT id,harness FROM sessions WHERE source=? AND seen<>?').all(source,run)){
-          if(selected && !selected.includes(String(row.harness)))continue;
+      close:()=>db.close(),finish(scan?:Scan){
+      for(const [source,clients] of scan?.refreshed??[]){
+        const stale=db.prepare('SELECT s.id,s.harness,p.profile FROM sessions s LEFT JOIN office_profiles p ON s.id=p.sid WHERE source=? AND seen<>?');
+        for(const row of stale.all(source,run)){
+          const owner=clients.get(String(row.harness));
+          if(owner===undefined || owner!==null && owner!==row.profile)continue;
+          if(row.profile)db.prepare('DELETE FROM office_profiles WHERE sid=?').run(row.id);
           clear(String(row.id));
           unlink.run(row.id);
           db.prepare('DELETE FROM sessions WHERE id=?').run(row.id);
@@ -121,11 +133,11 @@ export function beginIndex(root:string,run:string){
       }
       // Imports share this index. Only an actual local collection can refresh
       // its date. Keep this small receipt in the same transaction as the rows.
-      if(local){
+      if(scan){
         db.exec('CREATE TABLE IF NOT EXISTS local_scan (id INTEGER PRIMARY KEY,run TEXT,finished TEXT,status TEXT)');
-        db.prepare('INSERT OR REPLACE INTO local_scan VALUES (1,?,?,?)').run(run,local.finished,local.status);
+        db.prepare('INSERT OR REPLACE INTO local_scan VALUES (1,?,?,?)').run(run,scan.finished,scan.status);
       }
-      db.prepare('INSERT OR REPLACE INTO state VALUES (1,?,?)').run(completeSources?run:previous?.run??run,Number(fts));
+      db.prepare('INSERT OR REPLACE INTO state VALUES (1,?,?)').run(scan?run:previous?.run??run,Number(fts));
       db.exec('COMMIT');
     }};
   }catch(error){db.close();throw error;}

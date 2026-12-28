@@ -16,8 +16,8 @@ import type {RegisterDsh} from '../src/desktop-restore.ts';
 import {harnessId,isHarness,requireReceiver,restorableHarnesses,type Harness} from '../src/harnesses/catalog.ts';
 import type {CaptureRecords,load} from '../src/image.ts';
 import {remoteSetupNotice,recallScope,recallUsage,numberedFlags,numberedUsage} from '../src/history/hosts.ts';
-import {isHistoryClient} from '../src/history/options.ts';
-import {historyFlags,lookupStrings} from '../src/history/options.ts';
+import {isHistorySelector} from '../src/history/clients.ts';
+import {checkRecallSelectors,historyFlags,lookupStrings} from '../src/history/options.ts';
 import {resolveTarget} from '../src/remotes.ts';
 import {resolveWorkspace,type DiscoveredSession} from '../src/session-discovery.ts';
 import {assertHash,Store} from '../src/store.ts';
@@ -53,7 +53,10 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     '  /cap '+recallUsage+' · Choose SSH hosts before collection',
     '  /cap '+numberedUsage+' · Use the list from /cap recall --list-hosts',
     '  /cap recall --host laptop --host devbox · Collect this computer and two hosts',
+    '  /cap recall --local --harness workbuddy,qwenwork · Collect selected office history',
+    '  /cap recall import <file> --harness <office-client> · Read a selected transcript',
     '  /cap recall export [--index] [--harness all|client,...] [-o chats.hcapsule] · Package local native and indexed web chats',
+    '  /cap recall export --harness workbuddy [--profile ID] [-o office.hcapsule] · Export indexed chats',
     '  /cap recall agentsview <chatgpt|gemini> <sessions.db> · Import one web client from a local AgentsView archive',
     '  /cap recall import <file> [--on-conflict keep-both] · Add offline chats or an official ChatGPT or Gemini ZIP',
     '  /cap history --status [--year YYYY] · Check collection and annual coverage',
@@ -137,7 +140,7 @@ function parse(text:string){
   const {positionals:[raw='',...args],values,tokens}=parseArgs({args:argv,allowPositionals:true,tokens:true,options:{
     tag:{type:'string',short:'t'},local:{type:'boolean'},'list-hosts':{type:'boolean'},'all-hosts':{type:'boolean'},
     'pick-hosts':{type:'string'},'except-hosts':{type:'string'},'list-id':{type:'string'},
-    year:{type:'string'},since:{type:'string'},until:{type:'string'},offset:{type:'string'},source:{type:'string'},
+    profile:{type:'string'},year:{type:'string'},since:{type:'string'},until:{type:'string'},offset:{type:'string'},source:{type:'string'},
     project:{type:'string'},role:{type:'string'},session:{type:'string'},status:{type:'boolean'},
     ...workflowFlags,store:{type:'string'},resources:{type:'string'},target:{type:'string'},to:{type:'string'},
     from:{type:'string'},host:{type:'string'},image:{type:'string'},harness:{type:'string'},ref:{type:'string'},expected:{type:'string'},
@@ -166,7 +169,7 @@ function parse(text:string){
     'list-hosts':['recall'],'all-hosts':['recall'],
     ...Object.fromEntries(numberedFlags.map(key=>[key,['recall']])),
     resources:['plan','save','fork','move'],target:['load','move','migrate'],to:['load','move','migrate','push','sync'],
-    from:['save','move','pull','sync'],host:['move','recall'],local:['recall'],image:['move'],harness:['sessions','save','move','history','recall'],dir:['sessions','save','move','plan','load'],
+    from:['save','move','pull','sync'],host:['move','recall'],local:['recall'],image:['move'],profile:['recall'],harness:['sessions','save','move','history','recall'],dir:['sessions','save','move','plan','load'],
     expected:['push','pull','import','sync'],ref:['sync','save','import','move','push','pull','load','fork'],input:['import'],
     grep:['sessions'],'include-internal':['sessions','history'],
     limit:['sessions','save','history'],recent:['save'],force:['save','export','import','image'],all:['sessions','help'],
@@ -182,8 +185,7 @@ function parse(text:string){
   if(values.to && values.target && values.to!==values.target)throw new Error('Conflicting --to and --target');
   if(values.dir && values.dir.length>1 && action!=='sessions')throw new Error('Only sessions accepts multiple workspaces');
   if(values.all && values.dir)throw new Error('Use either -a or --dir, not both');
-  if(values.harness!==undefined&&!(action==='recall'&&args[0]==='export')&&
-     !(['history','recall'].includes(action)?isHistoryClient:isHarness)(values.harness))throw new Error('Unknown source harness');
+  if(values.harness!==undefined&&action!=='recall'&&!(action==='history'?isHistorySelector:isHarness)(values.harness))throw new Error('Unknown source harness');
   if(values.out&&values.output&&values.out!==values.output)throw new Error('Conflicting output paths');
   if(values.base&&!values.out&&!values.output)throw new Error('Choose an output file with -o');
   return {action,verb,args,values,tokens};
@@ -208,11 +210,19 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
     return hostRequest('history',[args,values]);
   }
   if(action==='recall'){
-    if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index'||key==='harness'&&['import','export'].includes(args[0]))){
+    checkRecallSelectors(tokens);
+    if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index'||key==='harness'||key==='profile')){
       if(values.output)values.output=path(values.output);
       if(args[0]==='import' && args[1])args[1]=inputFile(args[1]);
       if(args[0]==='agentsview' && args[2])args[2]=inputFile(args[2]);
       const reply=await hostRequest('historyFile',[args,values,cwd]);
+      if(reply.notice)host.historyNotice?.(reply.notice);
+      return reply.text;
+    }
+    if(!args.length && (values.harness!==undefined || values.profile!==undefined)){
+      if(!values.local || Object.keys(values).some(k=>!['local','harness','profile'].includes(k)))
+        throw new Error('Use /cap recall --local --harness <client,...> [--profile ID].');
+      const reply=await hostRequest('recall',[cwd,[],values]);
       if(reply.notice)host.historyNotice?.(reply.notice);
       return reply.text;
     }

@@ -12,6 +12,12 @@ For a new search that needs current records or broad coverage, run `~/.capsule/b
 - If `needsRecall` is true and collection is undecided, explain the gap and ask once using the source selection below. Include a stop option. Offer existing records only if `hasHistory` is true. Wait for consent before collecting. Respect any scope the user already specified. If the check fails, never assume permission to collect.
 - After an approved refresh, continue the original request with the selected sources. Use `--source local` for this computer and a separate `--source ssh:ALIAS` search for each chosen host. Report gaps and distinguish retained results from new records.
 
+## Office history
+
+Only include office clients the user selects. Use `cap recall --local --harness workbuddy,qwenwork --json` with the requested names. With multiple profiles, show the returned short IDs and use one client and one `--profile ID` per run. A scoped scan covers only the selection. For a supplied transcript use `cap recall import FILE --harness CLIENT --json` with workbuddy, qwenwork, doubao or dumate. Use `doubao` for both Doubao Work and CLI. The results keep `doubao-work` and `doubao-cli` for filtering by origin. For an explicit office archive use `cap recall export --harness CLIENT --json` after indexing.
+
+Retrieve messages with `cap history --harness CLIENT --role user --json` and read the conversation with `--session`. A missing message time stays null.
+
 ## Choose sources before collecting
 
 For an open-ended collection or year-end review, offer **one source selection**. Offer a harness selection with all available clients as the default, including ChatGPT (Web) and Gemini (Web) on a desktop. Use the system language for prompts, with English as the fallback. Keep SSH hosts and official ZIP files separate. Offer ChatGPT · official ZIP and Gemini · Google Takeout ZIP for missing dated sources. Include these even with no SSH aliases. If the machine index is current, offer to proceed with existing records or add missing web sources without rescanning. When scope is already clear, respect it. Skip offers for follow-ups, specific lookups and local-only requests.

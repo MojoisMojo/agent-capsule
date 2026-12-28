@@ -2,7 +2,7 @@ import {parseArgs} from 'node:util';
 
 import {contentFlags} from './save-options.ts';
 import {commandVerb} from './command-verbs.ts';
-import {historyFlags,lookupStrings} from './history/options.ts';
+import {checkRecallSelectors,historyFlags,lookupStrings} from './history/options.ts';
 import {numberedFlags} from './history/hosts.ts';
 import {harnessId} from './harnesses/catalog.ts';
 
@@ -52,14 +52,15 @@ export function validateFlags(command:string,argument:string|undefined,tokens:Re
   // Browser modes are exclusive, including when new setup or collection flags are added.
   const has=(name:string)=>tokens.some(token=>token.kind==='option'&&token.name===name);
   if(command==='setup'&&has('browser'))allowed=['browser'];
+  if(command==='recall')checkRecallSelectors(tokens);
   if(command==='recall'&&!argument&&!has('list-hosts')){
-    allowed=[...flags.recall,'harness'];
+    allowed=[...flags.recall,'harness','profile'];
     if(!has('index')&&!has('output')&&!has('on-conflict'))allowed.push('web-range');
   }
   if(command==='recall'&&argument==='diagnose-web')allowed=[];
   else if(command==='recall'&&has('web'))allowed=['web','on-conflict'];
   else if(command==='recall'&&argument==='import')allowed=['harness','on-conflict'];
-  else if(command==='recall'&&argument==='export')allowed=['harness','output','index'];
+  else if(command==='recall'&&argument==='export')allowed=['harness','profile','output','index'];
   if(!allowed && !['transport-stdio','grab','hub','clone','sync','migrate','preflight-external'].includes(command))
     throw new CliUsageError('Unknown command '+command);
   const maintenance=argument==='gc'?['dry-run','prune-incoming']:argument==='unlock'?['force-unknown']:[];
@@ -82,6 +83,7 @@ export function cliVerb(args:string[]){
 function cliOptions(){
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean',short:'h' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'}, all:{type:'boolean',short:'a'} };
   for(const key of ['report','log','latest','next','check','skills','dsh-desktop','pi','pi-roam','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
+  options.profile={type:'string'};
   options.local={type:'boolean'};
   options['list-hosts']={type:'boolean'};
   options['all-hosts']={type:'boolean'};

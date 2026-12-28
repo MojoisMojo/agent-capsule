@@ -1,10 +1,10 @@
 import type {DatabaseSync} from '../sqlite.ts';
-import type {WebClient} from './web.ts';
+import {webClients,type WebClient} from './clients.ts';
 import {historyMessages} from './web-dates.ts';
 
 export const chineseUI=()=>/^zh(?:-|$)/i.test(Intl.DateTimeFormat().resolvedOptions().locale);
-export const webNames={chatgpt:'ChatGPT',gemini:'Gemini'};
-export const webClients=Object.keys(webNames) as WebClient[];
+export const webNames:Record<WebClient,string>={chatgpt:'ChatGPT',gemini:'Gemini'};
+export {webClients};
 export const webSource=(site:WebClient,chinese=chineseUI())=>webNames[site]+(chinese?'（网页端）':' (Web)');
 export type WebCoverage=Partial<Record<WebClient,{
   sessions:number;messages:number;dated:number;undated:number;partial:number;promptOnly:number;singleTurn:number;

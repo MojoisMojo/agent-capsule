@@ -1,8 +1,8 @@
-import {isHarness,type Harness} from '../harnesses/catalog.ts';
-
-export type HistoryClient=Harness|'chatgpt'|'gemini';
-export function isHistoryClient(value:unknown):value is HistoryClient{
-  return isHarness(value) || value==='chatgpt' || value==='gemini';
+export function checkRecallSelectors(tokens:readonly {kind:string;name?:string}[]){
+  for(const key of ['harness','profile']){
+    if(tokens.filter(t=>t.kind==='option' && t.name===key).length>1)
+      throw new Error('Use one --'+key+(key==='harness'?' with a comma-separated list.':'.'));
+  }
 }
 
 // Keep terminal and chat lookup separate from collection: lookup never

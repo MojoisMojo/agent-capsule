@@ -76,6 +76,12 @@ cap audit ../lesson.capsule
 - **1.3.0** 直接运行 `cap recall` 会尝试连接所有显式配置的 SSH 别名。只查本机请加 `--local`。
 - **1.3.1-dev.2 和 next/1.4** 交互运行 `cap recall` 可选机器，`cap recall --list-hosts` 仅列出别名，不发起连接。为 recall、push 或 pull 选定远端后，会按需[准备私有运行时、安装或升级 Capsule 并执行 setup](REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)，保留远端较新的版本。用 `cap history --status` 查看上次本机汇总时间。
 
+### 办公助手
+
+默认收集、`--harness all` 和 SSH 均不包含办公助手。用 `cap recall --local --harness workbuddy,qwenwork,dumate` 选择本机客户端，或用 `cap recall import chat.json --harness doubao` 导入豆包工作或 CLI 的导出文件。
+
+用 `cap recall export --harness workbuddy -o office.hcapsule` 打包已入库的会话。有多个账号时，指定一个客户端并加 `--profile` 和提示中的短编号。[支持的文件及账号选择](OFFICE-RECAP.md)
+
 ## 导入网页聊天
 
 在 next/1.4 中用 `cap recall` 选择网页来源，或直接运行 `cap recall import "export.zip"` 导入官方 ZIP。只导出已收录的网页聊天可用 `cap recall export --harness chatgpt,gemini -o web.hcapsule`。
