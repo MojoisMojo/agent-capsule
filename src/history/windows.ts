@@ -25,6 +25,7 @@ export const windowsHelp=[
   '  cap recall                         Select sources and start collection. Default all',
   '  cap recall --harness all            Native chats plus local ChatGPT and Gemini browser collection',
   '  cap recall --harness codex,chatgpt  Collect only the chosen clients',
+  '  cap recall --harness chatgpt,gemini --web-range year  Past 12 months of dated web messages',
   '  cap recall --list-hosts            List SSH aliases without connecting',
   '  cap recall [--local | --host NAME ... | --all-hosts]',
   '  cap recall export [--index] [--harness all|client,...] [-o chats.hcapsule]',

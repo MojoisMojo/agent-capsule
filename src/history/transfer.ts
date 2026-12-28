@@ -152,10 +152,14 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
   });
 }
 
-export function importBrowserChats(bytes:Buffer|undefined,keepBoth=false,home=capsuleHome(),expected?:WebClient){
+export function importBrowserChats(bytes:Buffer|undefined,keepBoth=false,home=capsuleHome(),expected?:WebClient,
+  window?:{from:number;to:number;first:string;last:string}){
   return importSessions(home,keepBoth,async add=>{
     for(const session of browserChats(bytes)){
       if(expected && session.harness!==expected)throw new Error('Choose a preview for the selected service only.');
+      if(window && session.messages.some(({time})=>typeof time!=='string' || (time.length===10 ?
+        time<window.first || time>window.last : Date.parse(time)<window.from || Date.parse(time)>window.to)))
+        throw new Error('Web message outside the selected date range.');
       add('import:browser',session);
     }
   });

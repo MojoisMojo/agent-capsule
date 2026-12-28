@@ -233,6 +233,54 @@ test('a year checkpoint skips repeated saves without claiming that the full hist
   expect(await scopes.scopeFilter('since',now+2000,first.point).select(chat)).toEqual(chat);
 });
 
+test('only a confirmed dated revision can skip opening a chat across repeated runs',async()=>{
+  const now=Date.parse('2026-06-01T00:00:00Z');
+  const postedAt='2026-05-01T00:00:00.123Z';
+  for(const client of ['chatgpt','gemini']){
+    const revision=client==='gemini'?String(Date.parse(postedAt)/1000)+'456789':postedAt;
+    const url=client==='gemini'?'https://gemini.google.com/u/1/app/abc':'https://chatgpt.com/c/abc';
+    const data={...sample(client),conversation:createHash('sha256').update(client+':abc').digest('hex'),
+      coverage:{reason:'settled'},messages:[{role:'user',text:'sensitive text',postedAt,timeBasis:client==='gemini'?'activity':undefined}]};
+    const item={url,revision};
+    for(const range of ['since','year']){
+      const first=scopes.scopeFilter(range==='year'?'year':'all',now);
+      expect(await first.skip(item)).toBe(false);
+      await first.select(data,item);
+      const stored=JSON.stringify(first.point);
+      for(const raw of [url,revision,data.conversation,'sensitive text'])expect(stored).not.toContain(raw);
+      const next=scopes.scopeFilter(range,now+1,JSON.parse(stored));
+      for(const other of [{url},{url,revision:'yesterday'},{url:url+'1',revision},
+        {url,revision:client==='gemini'?revision.slice(0,-1)+'1':postedAt.replace('123','124')}]){
+        expect(await next.skip(other)).toBe(false);
+      }
+      expect(await next.skip(item)).toBe(true);
+      expect(await scopes.scopeFilter(range,now+2,next.point).skip(item)).toBe(true);
+      expect(await scopes.scopeFilter('all',now+2,next.point).skip(item)).toBe(false);
+      expect(await scopes.scopeFilter(range,now+2,next.point).select(data)).toBeUndefined();
+      expect(await scopes.scopeFilter(range,now+2,next.point).select({...data,
+        messages:[...data.messages,{role:'assistant',text:'continued',postedAt}]})).toBeDefined();
+    }
+    for(const invalid of [{...data,coverage:{reason:'gap'}},{...data,conversation:'b'.repeat(64)},sample(client),
+      {...data,messages:[...data.messages,{role:'assistant',text:'missing'}]},
+      {...data,messages:[{...data.messages[0],postedAt:'2026-05-02T00:00:00.000Z'}]}]){
+      const first=scopes.scopeFilter('all',now);
+      await first.select(invalid,item);
+      expect(await scopes.scopeFilter('since',now+1,first.point).skip(item)).toBe(false);
+    }
+  }
+});
+
+test('a moving year does not save a subset again, but picks up newly eligible turns',async()=>{
+  const when=Date.parse('2026-05-10T10:00:00Z');
+  const chat={...sample(),messages:['2025-05-11','2026-04-10','2026-06-01'].map(postedOn=>({role:'user',text:'turn',postedOn}))};
+  const first=scopes.scopeFilter('year',when);
+  await first.select(chat);
+  const second=scopes.scopeFilter('year',when+7*86400000,first.point);
+  expect(await second.select(chat)).toBeUndefined();
+  const third=scopes.scopeFilter('year',when+30*86400000,second.point);
+  expect((await third.select(chat)).positions).toEqual([1,2]);
+});
+
 test('switching between year and all keeps the original message positions across transfers',async()=>{
   const {exportHistory}=await import('../src/history/transfer.ts');
   const {historyStatus}=await import('../src/history/status.ts');
@@ -307,6 +355,37 @@ test('sidebar diagnostics cannot open History, import chats or export an archive
     expect(existsSync(join(home,'history'))).toBeFalse();
   }finally{await post('/done');}
 },15000);
+
+test('web-only year launch enforces the requested dates, even for an old or mismatched sender',async()=>{
+  const run=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+    [join(import.meta.dir,'../lib/cli.js'),'recall',...args,'--web-range','year','--json'],{
+      env:{HOME:root,CAPSULE_HOME:home,SSH_TTY:'test'},cwd:root,encoding:'utf8',timeout:10000});
+  for(const args of [['--harness','codex'],['diagnose-web'],['import','file'],['export'],['--list-hosts'],
+    ['--web'],['--harness','chatgpt','--web-range','all']])expect(run(...args).status).not.toBe(0);
+  const job=run('--harness','chatgpt,gemini');
+  expect(job.status,job.stderr).toBe(0);
+  const {browser}=JSON.parse(job.stdout);
+  expect(browser).toMatchObject({range:'year',sites:['chatgpt','gemini'],opened:false});
+  const manifest=JSON.parse(readFileSync(join(browser.directory,'manifest.json'),'utf8'));
+  const id=createHash('sha256').update(Buffer.from(manifest.key,'base64')).digest('hex').slice(0,32)
+    .replace(/./g,c=>String.fromCharCode(97+parseInt(c,16)));
+  const url=new URL(browser.url);
+  const {secret}=JSON.parse(readFileSync(join(browser.directory,'requests',url.pathname.slice(1)+'.json'),'utf8'));
+  const post=(path:string,data?:unknown)=>fetch(new URL(path,url),{method:'POST',
+    headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret},body:JSON.stringify(data)});
+  try{
+    const claim=await post('/claim').then(r=>r.json()) as {collectedAt:number};
+    expect(claim).toMatchObject({sites:[],selected:['chatgpt','gemini'],range:'year'});
+    const now=claim.collectedAt;
+    const make=(ms:number)=>({...sample(),messages:[{role:'user',text:'dated',postedAt:new Date(ms).toISOString()}]});
+    for(const data of [sample(),make(scopes.yearStart(now)-1),make(now+1)]){
+      expect((await post('/import',{format:'capsule.browser.batch.v1',chats:[make(now),data]})).status).toBe(400);
+    }
+    expect((await post('/zip/gemini',{})).status).toBe(403);
+    expect(await post('/import',make(now)).then(r=>r.json())).toMatchObject({imported:1,messages:1});
+    expect(await post('/import',make(now)).then(r=>r.json())).toMatchObject({duplicates:1,imported:0});
+  }finally{await post('/done');}
+},20000);
 
 test('a per-run receiver accepts only its selected site and first launch, then exits',async()=>{
   const job=spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,

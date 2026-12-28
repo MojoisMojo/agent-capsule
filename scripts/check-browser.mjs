@@ -61,7 +61,7 @@ chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',s=>{
     else for(const f of listeners)f(m);
   }
 });
-const deadline=setTimeout(()=>chrome.kill(),285000);
+const deadline=setTimeout(()=>chrome.kill(),365000);
 const finish=once(chrome,'exit').then(()=>{
   clearTimeout(deadline);
   rmSync(root,{recursive:true,force:true});
@@ -247,6 +247,47 @@ try{
   await waitFor(job,'document.getElementById("sources")?.disabled===false');
   assert.equal(await job.evaluate('document.getElementById("run").hidden'),true);
   await send('Target.closeTarget',{targetId:job.targetId});
+  // Count conversation navigations, not just saved batches. Missing
+  // revision evidence must read the page even with an unchanged title.
+  const detail='https://chatgpt.com/c/annually';
+  let visits=0;
+  listeners.push(m=>{if(m.method==='Fetch.requestPaused' && m.params.request.url===detail)visits++;});
+  const stamp=new Date(Date.now()-86400000).toISOString();
+  mock['https://chatgpt.com/']=`<nav><a href="/c/annually">Same title</a></nav>
+    <script>setTimeout(()=>fetch('/backend-api/conversations'),1200)</script>`;
+  const version='https://chatgpt.com/backend-api/conversations';
+  mock[version]=JSON.stringify({items:[{id:'annually',update_time:stamp}]});
+  const dated=text=>'<main><div data-message-author-role="user"><time datetime="2010-01-01T00:00:00.000Z"></time><div class="markdown">year-excluded</div></div>'+
+    '<div data-message-author-role="user"><time datetime="'+stamp+'"></time><div class="markdown">'+text+'</div></div></main>';
+  mock[detail]=dated('annual-first');
+  const collectYear=async()=>{
+    const launch=webCli('recall','--harness','chatgpt','--web-range','year').browser;
+    const page=await createPage(launch.url);
+    await waitFor(page,'!!document.getElementById("sidebarLog")',300);
+    assert.match(await page.evaluate('document.querySelector("main > p").textContent'),/Past year/);
+    assert.equal(await page.evaluate('document.getElementById("missed").textContent'),'0');
+    assert.equal(await page.evaluate('document.getElementById("warnings").textContent'),'');
+    const log=await page.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.json())');
+    assert.doesNotMatch(JSON.stringify(log),/annually|annual-first|https?:|[a-f0-9]{32}/);
+    const sent=await page.evaluate('Number(document.getElementById("messages").textContent)');
+    await page.evaluate('document.getElementById("finish").click()');
+    await send('Target.closeTarget',{targetId:page.targetId});
+    return [log.sites[0].openedAndRead,log.sites[0].unopened,sent];
+  };
+  assert.deepEqual(await collectYear(),[1,0,1]);
+  assert.equal(webCli('history','year-excluded').items.length,0);
+  const startVisits=visits;
+  assert.ok(startVisits>0);
+  assert.deepEqual(await collectYear(),[0,1,0]);
+  assert.equal(visits,startVisits);
+  mock[version]=JSON.stringify({items:[{id:'annually',create_time:stamp}]});
+  assert.deepEqual(await collectYear(),[1,0,0]);
+  assert.ok(visits>startVisits);
+  mock[version]=JSON.stringify({items:[{id:'annually',update_time:new Date(Date.now()-3600000).toISOString()}]});
+  mock[detail]=dated('annual-edited');
+  assert.deepEqual(await collectYear(),[1,0,1]);
+  assert.equal(webCli('history','annual-edited').items.length,1);
+  console.log('Year-only CLI, no navigation on confirmed revisions, fallback comparison and changed conversation passed');
   // Sidebar-only diagnostics use a different receiver capability. The
   // second page lands after the first quiet interval, with no spinner.
   const diagnostic=webCli('recall','diagnose-web').browser;

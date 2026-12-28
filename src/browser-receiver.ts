@@ -5,6 +5,7 @@ import {createServer} from 'node:http';
 import {rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {capsuleHome} from './capsule-paths.ts';
+import {yearStart,localDay} from '../integrations/browser/calendar.js';
 import {previewLimit} from './history/browser.ts';
 import {exportHistory,importBrowserChats,importSessions} from './history/transfer.ts';
 import {exportDirectory} from './history/collect.ts';
@@ -15,7 +16,9 @@ import {webClients} from './history/web-coverage.ts';
 
 const [id,...requested]=process.argv.slice(2);
 const diagnose=requested[0]==='--diagnose';
-if(diagnose)requested.shift();
+const range=requested[0]==='--year'?'year':requested[0]==='--all'?'all':undefined;
+if(diagnose||range)requested.shift();
+let collectedAt=0;
 const sites=webClients.filter(site=>requested.includes(site));
 if(!/^[a-p]{32}$/.test(id)||!sites.length||sites.length!==requested.length)throw new Error('Invalid browser selection.');
 const home=capsuleHome(),directory=join(home,'browser','extension');
@@ -73,7 +76,10 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
     removeTicket();
     idle.refresh();
     // An older extension sees an empty collection selection.
-    return reply(200,diagnose?{sites:[],diagnose:sites}:{sites});
+    collectedAt=Date.now();
+    if(diagnose)return reply(200,{sites:[],diagnose:sites});
+    if(range)return reply(200,{sites:[],selected:sites,range,collectedAt});
+    return reply(200,{sites});
   }
   if(!claimed || req.url==='/claim')return reply(409);
   if(req.url==='/done'){reply(200,{});stop();return;}
@@ -99,6 +105,7 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   // service outside this job. Keep the original ZIP out of History.
   const site=sites.find(name=>req.url==='/zip/'+name);
   if((req.url!=='/import'&&!site)||busy)return reply(409);
+  if(site && range==='year')return reply(403);
   if(site && req.headers['content-type']!=='application/zip')return reply(415);
   const size=Number(req.headers['content-length']);
   if(!Number.isSafeInteger(size)||size<1||size>(site?256*1024**2:previewLimit))return reply(413);
@@ -114,7 +121,8 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
     if(bytes!==size)throw new Error();
     const {imported,messages,duplicates,conflicts,keptBoth,web}=site?
       await importSessions(home,true,add=>readWebZip(body,add,site)):
-      await importBrowserChats(body,true,home,sites.length===1?sites[0]:undefined);
+      await importBrowserChats(body,true,home,sites.length===1?sites[0]:undefined,
+        range==='year'?{from:yearStart(collectedAt),to:collectedAt,first:localDay(yearStart(collectedAt)),last:localDay(collectedAt)}:undefined);
     idle.refresh();
     const coverage=site && web?.[site];
     reply(200,{imported,messages,duplicates,conflicts,keptBoth,

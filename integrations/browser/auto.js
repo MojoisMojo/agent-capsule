@@ -1,4 +1,5 @@
 import {claimReceiver} from "./receiver.js";
+import {watchRevisions} from "./revisions.js";
 import {sidebarLog} from "./sidebar-log.js";
 import {visitGemini} from "./gemini.js";
 import {captureChat, readChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
@@ -149,7 +150,7 @@ async function discover(run, service) {
   // Start Gemini at the account's sidebar so that even the currently
   // selected thread can supply its own activity metadata on navigation.
   const home = service.id === "gemini" ? service.home.replace(/\/(?:app|gem\/[a-f0-9]{1,64})\/[\w-]+\/?$/, "/app") : service.home;
-  return visit(run, home, async id => {
+  const scan = async id => {
     run.reading = id;
     const start = Date.now();
     let readySince = start, prompted = false;
@@ -197,7 +198,8 @@ async function discover(run, service) {
     }
     if (run.verifying) return {reason:"verification"};
     if (run.diagnose) return {reason:"timeout"};
-  }).finally(() => {
+  };
+  return visit(run,home,id => run.diagnose ? scan(id) : watchRevisions(id,service.site,()=>scan(id))).finally(() => {
     field("existingTab").hidden = true;
     field("useTab").onclick = null;
     run.opened = false;
@@ -324,8 +326,9 @@ function render(run) {
     t("Outside range ", "范围外 ") + outside + t(" · No date ", " 条 · 缺日期 ") + undated + t(" excluded", " 条，均已排除") +
     t(" · Unchanged chats ", " · 无变化的会话 ") + unchanged :
     run.range === "since" ? t("Unchanged chats ", "无变化的会话 ") + unchanged : "";
+  if (run.unopened) field("filtered").textContent += t(" · Not reopened ", " · 其中免打开 ") + run.unopened;
   field("bar").max = Math.max(run.found, 1);
-  field("bar").value = run.read + run.missed;
+  field("bar").value = run.read + run.unopened + run.missed;
 }
 
 // Count the visible sample before date filters or incremental deduplication.
@@ -375,8 +378,9 @@ function offerExports(run) {
   };
   let timer = setTimeout(close, 300000);
   finish.onclick = close;
-  if (run.missing.size) box.append(label);
-  for (const [service,help] of run.missing) {
+  const imports = run.range === "year" ? new Map() : run.missing;
+  if (imports.size) box.append(label);
+  for (const [service,help] of imports) {
     const input = document.createElement("input"), button = document.createElement("button");
     const result = document.createElement("small");
     input.type = "file";
@@ -497,7 +501,7 @@ async function collect(run, service) {
       "。将继续读取已发现的会话，较早的记录可能有遗漏。"));
   }
   const items = result.items;
-  const start = run.read, before = run.partial, missedBefore = run.missed;
+  const start = run.read, before = run.partial, missedBefore = run.missed, unopened = run.unopened;
   const key = checkpointKey(service.id, run.mode, run.range);
   const filter = scopeFilter(run.range, run.at, run.baseline.get(key));
   run.found += items.length;
@@ -506,6 +510,13 @@ async function collect(run, service) {
   for (const [i,item] of items.entries()) {
     if (run.stop || run.failed) break;
     label.textContent = (i + 1) + " / " + items.length;
+    if (await filter.skip(item)) {
+      run.unchanged++;
+      run.unopened++;
+      render(run);
+      continue;
+    }
+    if (run.stop) break;
     run.loading = service.name + " · " + t("Opening chat ", "正在打开会话 ") + label.textContent;
     run.expanding = service.name + " · " + t("Loading earlier messages ", "正在加载会话前文 ") + label.textContent;
     state(run.loading);
@@ -549,7 +560,7 @@ async function collect(run, service) {
       if (message.postedOn) days++;
       if (message.timeBasis === "activity") activity++;
     }
-    const selected = await filter.select(data);
+    const selected = await filter.select(data,item);
     if (run.stop) break;
     run.read++;
     if (incomplete) run.partial++;
@@ -568,14 +579,18 @@ async function collect(run, service) {
     render(run);
     if (run.chats.length >= (run.direct ? 10 : 100)) await flush(run);
   }
-  const untried = items.length - (run.read - start) - (run.missed - missedBefore);
+  const checked = run.read - start + run.unopened - unopened;
+  const untried = items.length - checked - (run.missed - missedBefore);
+  entry.withRevision = items.filter(item=>item.revision).length;
+  entry.unopened = run.unopened - unopened;
+  entry.openedAndRead = run.read - start;
   if (untried > 0) warn(service.name + " · " + untried + t(" chats not attempted.", " 个会话尚未尝试读取。"));
   if (total) dateCoverage(run,service,total,dated,days,activity);
-  if (result.reason === "settled" && run.read - start === items.length && run.partial === before &&
+  if (result.reason === "settled" && checked === items.length && run.partial === before &&
       filter.point.hashes.length) {
     run.points.set(key, filter.point);
   }
-  label.textContent = (run.read - start) + " / " + items.length + t(" read", " 已读取");
+  label.textContent = checked + " / " + items.length + t(" checked", " 已核对");
 }
 
 function rememberPoints(run) {
@@ -609,9 +624,9 @@ async function start(launch, receiver) {
     return [key, checkpoint(key)];
   }));
   const diagnose = !!receiver?.diagnose;
-  const run = active = {id:crypto.randomUUID(), receiver, direct, mode, range, at:Date.now(), baseline, points:new Map(),
+  const run = active = {id:crypto.randomUUID(), receiver, direct, mode, range, at:receiver?.collectedAt || Date.now(), baseline, points:new Map(),
     diagnose, log:sidebarLog(collectorVersion,diagnose?"diagnose":range),
-    failures:new Map(), missing:new Map(), borrowed:[], chats:[], bytes:0, part:0, unchanged:0, outside:0, undated:0,
+    failures:new Map(), missing:new Map(), borrowed:[], chats:[], bytes:0, part:0, unopened:0, unchanged:0, outside:0, undated:0,
     found:0, read:0, messages:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
   field("sources").disabled = true;
   for (const service of services) field(service.id + "State").textContent = "";
@@ -690,7 +705,7 @@ async function start(launch, receiver) {
     }
     for (const service of selected) {
       if (run.stop || run.failed) break;
-      const before = run.read;
+      const before = run.read + run.unopened;
       try { await collect(run, service); }
       finally {
         if (run.userTab !== undefined) {
@@ -701,14 +716,14 @@ async function start(launch, receiver) {
       // Keep a short first site's completed reads in History even if the
       // next site needs a login or its work window stops responding.
       if (run.direct && !run.stop && !run.failed) await flush(run);
-      if (run.read === before && !run.stop) dateCoverage(run,service,0,0,0);
+      if (run.read + run.unopened === before && !run.stop) dateCoverage(run,service,0,0,0);
     }
     if (run.stop || run.failed) {
       if (run.chats.length) savePart(run, {format:"capsule.browser.batch.v1", chats:run.chats}, false);
     } else await flush(run);
     render(run);
     rememberPoints(run);
-    if (!run.stop && run.read < run.found && !run.missed) warn(t("Some chats remain unread.", "部分会话尚未读取。"));
+    if (!run.stop && run.read + run.unopened < run.found && !run.missed) warn(t("Some chats remain unread.", "部分会话尚未读取。"));
     if (run.missed || run.partial) warn(t("Skipped chats or missing earlier turns. Check individual previews.",
       "有会话跳过或前文未能加载完整。可用单条预览复核。"));
     state(run.stop ? t("Stopped · Completed batches are kept", "已停止，已导入的批次保留") :
@@ -725,7 +740,7 @@ async function start(launch, receiver) {
     await closeTab(run);
     offerLog(run);
     if (receiver) {
-      if (!run.stop && !run.failed && (run.read || run.missing.size)) offerExports(run);
+      if (!run.stop && !run.failed && (run.read || run.unopened || run.missing.size)) offerExports(run);
       else await receiver.close();
     }
     if (run.borrowed.length) await chrome.permissions.remove({origins:run.borrowed}).catch(() => {});
@@ -824,6 +839,7 @@ if (sourceId === "recall") {
     for (const site of services) field(site.id).checked = receiver.sites.includes(site.id);
     field("destination").value = "import";
     updateRange();
+    if (receiver.range) { field("range").value = receiver.range; updateRange(false); }
     const access = accessFor(false);
     if (receiver.diagnose) {
       document.querySelector("h1").textContent = t("Check chat sidebars","检查聊天侧栏");
@@ -831,7 +847,8 @@ if (sourceId === "recall") {
         "日志只保存在本机，不含标题、聊天正文、网址或账号标识。");
     }
     const scope = chosen().map(s => s.name).join(" + ") + " · " + (receiver.diagnose ?
-      t("Sidebar only. No chats opened or saved", "仅检查侧栏，不打开会话，不写入历史") : field("range").value === "since" ?
+      t("Sidebar only. No chats opened or saved", "仅检查侧栏，不打开会话，不写入历史") : field("range").value === "year" ?
+      t("Past year · Dated messages only", "近一年 · 仅有日期的消息") : field("range").value === "since" ?
       t("New and changed chats", "新增或有变化的会话") : t("All visible chats", "侧栏可见的全部会话"));
     const resume = async () => {
       field("authorize").hidden = true;

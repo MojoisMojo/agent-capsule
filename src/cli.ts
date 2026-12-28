@@ -191,7 +191,11 @@ try {
     }
     const harnesses=tokens.filter(t=>t.kind==='option'&&t.name==='harness');
     if(harnesses.length>1)throw new CliUsageError('Use one --harness with a comma-separated list.');
-    const scope=recallScope(tokens.filter(t=>t.kind!=='option'||t.name!=='harness'));
+    const range=optional('web-range');
+    if(range!==undefined && (range!=='year' && range!=='all' ||
+        tokens.filter(t=>t.kind==='option' && t.name==='web-range').length!==1))
+      throw new CliUsageError('Choose one --web-range year or --web-range all.');
+    const scope=recallScope(tokens.filter(t=>t.kind!=='option'||(t.name!=='harness' && t.name!=='web-range')));
     if(!scope)throw new CliUsageError('Usage: cap '+recallUsage+' or cap '+numberedUsage+' [--json]');
     if(scope==='list'){
       const list=listedHosts();
@@ -208,6 +212,7 @@ try {
     // or an explicit harness list can also request a browser collection.
     const clients=optional('harness')??chosen?.readers.join(',')??historyReaders.join(',');
     const {native,web}=chosen && !chosen.readers.length?{native:[],web:[]}:harnessScope(clients);
+    if(range && !web.length)throw new CliUsageError('Choose a web source with --web-range, e.g. --harness chatgpt,gemini.');
     if(!native.length && (!Array.isArray(selection)||selection.length))
       throw new CliUsageError('Choose at least one native harness for SSH collection.');
     const filter=native.length===historyReaders.length?undefined:native;
@@ -218,12 +223,13 @@ try {
     // Release the index lock before opening a browser or waiting for files.
     if(web.length && interactive)process.stderr.write(chineseUI()?'正在启动网页收集…\n':'Starting browser collection…\n');
     if(web.length)await upgradeBrowserHistory();
-    const browser=web.length?await launchBrowser(web):undefined;
+    const browser=web.length?await launchBrowser(web,range):undefined;
     if(receipt||browser){
       const result=browser?{...receipt,browser}:receipt;
       const chinese=chineseUI();
       const text=[receipt && historyText(receipt,'cap',!chosen && !browser && !filter),
-        browser && browser.sites.map(site=>webSource(site,chinese)).join(' + ')+' · '+(browser.opened?
+        browser && browser.sites.map(site=>webSource(site,chinese)).join(' + ')+
+          (range==='year'?(chinese?' · 近一年':' · Past year'):'')+' · '+(browser.opened?
           (chinese?'正在打开收集页面…':'Opening collection…'):(chinese?'请在本机浏览器打开':'Open on this computer')),
         browser?.url,browser && (chinese?'首次安装使用此文件夹 · ':'Extension folder · ')+displayText(browser.directory),
         browser && (chinese?'请等待浏览器收集完成，用 cap history --status 查看日期覆盖情况。':
