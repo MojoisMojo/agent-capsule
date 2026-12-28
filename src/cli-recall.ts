@@ -9,7 +9,7 @@ import {clip,displayText,theme,type Display} from './cli-ui.ts';
 import {incompleteHosts,remoteSetupNotice,type HostList} from './history/hosts.ts';
 import {historyReaders} from './history/read.ts';
 import {harnessCatalog} from './harnesses/catalog.ts';
-import {desktopAvailable} from './history/browser-launch.ts';
+import {desktopAvailable,webRanges,isWebRange,type WebRange} from './history/browser-launch.ts';
 import {historyStatus} from './history/status.ts';
 import {importHistory,transferText} from './history/transfer.ts';
 import {chineseUI as zh,webClients,webNames,webSource,type WebCoverage} from './history/web-coverage.ts';
@@ -51,13 +51,28 @@ export function recallSelection(choices:ReturnType<typeof recallChoices>,numbers
   return {hosts,web,readers};
 }
 
-export async function selectRecallSources({hosts,incomplete}:HostList,view:Display){
+export function webRangeLabel(range:WebRange,chinese:boolean){
+  if(range==='year')return chinese?'近一年':'Past year';
+  if(range==='all')return chinese?'全部重读':'Re-read all';
+  return chinese?'上次收集后（首次全部）':'Since last collection (all on first run)';
+}
+
+export async function selectRecallSources({hosts,incomplete}:HostList,view:Display,fixedRange?:WebRange){
   const output=process.stderr,chinese=zh();
   if(incomplete)output.write((chinese?'部分 SSH 配置无法读取，主机列表可能不完整。':incompleteHosts)+'\n');
   if(hosts.length)output.write((chinese?'所选 SSH 主机将按需安装或升级 Capsule 并运行 cap setup，可能下载独立的 Node.js 或 Bun 并更新 PATH。已有的更高版本将保留。':remoteSetupNotice)+'\n');
   const choices=recallChoices(hosts,historyStatus().web,chinese);
-  const defaults=choices.filter(entry=>'reader' in entry).map(entry=>entry.label).join(', ');
-  output.write((chinese?'默认全部 · ':'Default all · ')+defaults+'\n'+(chinese?
+  const hasBrowser=(readers:string[])=>webClients.some(site=>readers.includes(site));
+  const defaults=choices.filter(entry=>'reader' in entry);
+  const available=hasBrowser(defaults.map(entry=>entry.reader));
+  const label=chinese?'网页范围':'Web range';
+  let range:WebRange=fixedRange??'since';
+  function selection(numbers:Iterable<number>){
+    const result=recallSelection(choices,numbers);
+    return {...result,range:hasBrowser(result.readers)?range:undefined};
+  }
+  const names=defaults.map(entry=>entry.label).join(', ');
+  output.write((chinese?'默认全部 · ':'Default all · ')+names+'\n'+(chinese?
     '回车开始。SSH 和 ZIP 只在勾选时使用。网页来源会打开浏览器并写入本机历史。\n':
     'Enter starts collection. SSH and ZIP require selection. Browser sources open a window and save to local history.\n'));
   const options=choices.map(({label},i)=>({value:i+1,label}));
@@ -81,10 +96,20 @@ export async function selectRecallSources({hosts,incomplete}:HostList,view:Displ
           const count=readers.length+web.length+remote.length;
           const summary=chinese?'已选 '+count+' 个来源':count+(count===1?' source selected':' sources selected');
           const implicit=!this.selectedValues.length;
-          if(this.state==='submit')return colors.ok('✓ '+summary);
+          const browser=hasBrowser(readers);
+          const scope=browser?label+' · '+webRangeLabel(range,chinese):'';
+          if(this.state==='submit')return colors.ok('✓ '+summary+(scope?' · '+scope:''));
           const title=chinese?'选择来源':'Choose sources';
           const hint=chinese?'↑↓ 移动 · Tab 自选 · 回车开始 · Esc 退出':'↑↓ Move · Tab to toggle · Enter to start · Esc to exit';
-          const list=limitOptions({options:this.filteredOptions,cursor:this.cursor,output,maxItems:10,rowPadding:5,
+          const rangeLine=!browser?[]:fixedRange?[scope]:[
+            label+' '+(searching?'F2':'←→')+'  '+webRanges.map(value=>{
+              const text=value==='since'?(chinese?'上次收集后':'Since last collection'):webRangeLabel(value,chinese);
+              return value===range?colors.accent('['+text+']'):text;
+            }).join('  '),
+            ...(range==='since'?[colors.dim(chinese?'没有完整收集进度的网站首次收集全部。':
+              'Sites without a full checkpoint start with all visible chats.')]:[]),
+          ];
+          const list=limitOptions({options:this.filteredOptions,cursor:this.cursor,output,maxItems:10,rowPadding:browser?7:5,
             style:(item,active)=>{
               const entry=choices[item.value-1];
               const mark=this.selectedValues.includes(item.value)?'[x]':
@@ -95,19 +120,41 @@ export async function selectRecallSources({hosts,incomplete}:HostList,view:Displ
           return [colors.heading(title)+' · '+summary+(implicit?(chinese?'（默认全部）':' (default all)'):''),
             (chinese?'搜索  ':'Search  ')+clip(displayText(this.userInput),output.columns-10),
             ...(list.length?list:[chinese?'无匹配来源':'No matching sources']),
-            ...(this.state==='error'?[colors.warn(this.error)]:[]),colors.dim(hint)].join('\n');
+            ...rangeLine,...(this.state==='error'?[colors.warn(this.error)]:[]),colors.dim(hint)].join('\n');
         },
       });
       picker.on('userInput',input=>{searching=!!input;});
+      picker.on('key',(_,key)=>{
+        // Leave cursor movement in the search field alone while editing.
+        if(fixedRange || key.ctrl || key.meta || key.shift)return;
+        if(key.name!=='f2' && (searching || (key.name!=='left' && key.name!=='right')))return;
+        if(!hasBrowser(recallSelection(choices,picker.selectedValues).readers))return;
+        const step=key.name==='left'?-1:1;
+        range=webRanges[(webRanges.indexOf(range)+step+webRanges.length)%webRanges.length];
+      });
       const result=await picker.prompt();
       return Array.isArray(result)?result:CANCEL_SYMBOL;
     });
-    return recallSelection(choices,selected);
+    return selection(selected);
   }
   output.write(options.map(o=>o.value+'  '+o.label).join('\n')+'\n');
-  const answer=await terminalAnswer(chinese?'输入来源编号（例如 1,3），直接回车收集全部 ':
+  if(available)output.write(fixedRange?label+' · '+webRangeLabel(fixedRange,chinese)+'\n':chinese?
+    '网页范围可在编号后加 since（默认，上次收集后，首次全部）、year（近一年）或 all（全部重读）。\n':
+    'After the numbers, optionally add since (default, all on first run), year (past year) or all (re-read all).\n');
+  let answer=await terminalAnswer(chinese?'输入来源编号（例如 1,3），直接回车收集全部 ':
     'Add sources by number (1,3-5) or press Enter for all › ');
-  return recallSelection(choices,answer && answer.toLowerCase()!=='all'?rowNumbers(answer.replace(/\s*[,，]\s*/g,','),'source'):[]);
+  // A bare "all" continues to mean all sources with the default policy.
+  const suffix=available && /^(.*?)\s+([a-z]+)$/i.exec(answer);
+  if(suffix){
+    const value=suffix[2].toLowerCase();
+    if(!isWebRange(value))throw new Error(chinese?'请选择 since、year 或 all。':'Choose since, year or all.');
+    if(fixedRange && value!==fixedRange)throw new Error(chinese?'网页范围与命令行选项冲突。':'Conflicting web ranges.');
+    range=value;
+    answer=suffix[1];
+  }
+  const result=selection(answer && answer.toLowerCase()!=='all'?rowNumbers(answer.replace(/\s*[,，]\s*/g,','),'source'):[]);
+  if(suffix && !result.range)throw new Error(chinese?'请先选择网页来源。':'Select a web source to use a web range.');
+  return result;
 }
 
 // Match likely export names only after opt-in. Never inspect ZIP contents to

@@ -1,7 +1,7 @@
 import {afterEach,expect,test} from 'bun:test';
 import {stripVTControlCharacters} from 'node:util';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,utimesSync,writeFileSync} from 'node:fs';
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,realpathSync,rmSync,symlinkSync,utimesSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {Store} from '../src/store.ts';
@@ -100,6 +100,54 @@ test('recall Enter shows the effective scope in the terminal language and starts
   expect(single.text).toContain('1 source selected');
   expect(JSON.parse(readFileSync(join(f.env.CAPSULE_HOME,'history/manifest.json'),'utf8')).selected).toEqual(['codex']);
 },20000);
+
+test.skipIf(process.platform!=='linux')('recall passes the menu web range to the receiver with a single Enter',async()=>{
+  const f=fixture();
+  // Advertise a desktop but leave the browser opener off PATH. Inspect only
+  // this fixture's one-use loopback job and close it after each selection.
+  const env={DISPLAY:':test',PATH:f.root,NO_COLOR:'1'};
+  async function run(keys:string,expected:string,sites:string[],args:string[]=[],plain=false,chinese=false){
+    const prompt=plain?'Add sources':chinese?'选择来源':'Choose sources';
+    const result=f.tty(['recall',...args],[[prompt,keys]],{...env,TERM:plain?'dumb':'xterm',LANG:chinese?'zh_CN.UTF-8':'C.UTF-8'});
+    expect(result.status).toBe(0);
+    const ticketDir=join(f.env.CAPSULE_HOME,'browser','extension');
+    const {key}=JSON.parse(readFileSync(join(ticketDir,'manifest.json'),'utf8'));
+    const id=createHash('sha256').update(Buffer.from(key,'base64')).digest('hex').slice(0,32)
+      .replace(/./g,c=>String.fromCharCode(97+parseInt(c,16)));
+    const dir=join(ticketDir,'requests');
+    const [file]=readdirSync(dir);
+    const {port,secret}=JSON.parse(readFileSync(join(dir,file),'utf8'));
+    const post=(path:string)=>fetch('http://127.0.0.1:'+port+path,{method:'POST',
+      headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret}});
+    const claim=await post('/claim').then(r=>r.json()) as {selected?:string[];sites:string[];range?:string};
+    try{
+      expect(claim.selected??claim.sites).toEqual(sites);
+      expect(claim.range??'since').toBe(expected);
+      if(!plain)expect(result.text).toContain(chinese?'网页范围':'Web range');
+    }finally{await post('/done');}
+  }
+  const both=['chatgpt','gemini'];
+  await run('\r','since',both);
+  await run('\x1b[C\r','year',both,[],false,true);
+  await run('\x1b[Dgemini\t\r','all',['gemini']);
+  await run('chatgpt\t\x1bOQ\r','year',['chatgpt']);
+  await run('\x1b[Cgemini\t\r','all',['gemini'],['--web-range','all']);
+  await run('8,9 year\r','year',both,[],true);
+  await run('9 since\r','since',['gemini'],[],true);
+  const fixed=f.tty(['recall','--web-range','year'],[['Add sources','8 all\r']],{...env,TERM:'dumb'});
+  expect(fixed.status).toBe(1);
+  expect(fixed.text).toContain('Conflicting web ranges');
+  const localOnly=f.tty(['recall'],[['Add sources','3 year\r']],{...env,TERM:'dumb'});
+  expect(localOnly.status).toBe(1);
+  expect(localOnly.text).toContain('Select a web source');
+  const native=f.tty(['recall'],[['Choose sources','\x1b[Ccodex\t\r']],env);
+  expect(native.status).toBe(0);
+  expect(native.text.split('✓').at(-1)).not.toContain('Web range');
+  expect(native.text).not.toContain('Starting browser collection');
+  const cancel=f.tty(['recall'],[['Choose sources','\x1b[C\x1b']],env);
+  expect(cancel.status).toBe(130);
+  expect(cancel.text).not.toContain('Starting browser collection');
+},30000);
 
 test('recall can stop during a synchronous native scan and immediately reopen History',()=>{
   const f=fixture();

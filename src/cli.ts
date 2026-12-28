@@ -14,7 +14,7 @@ import {cliVerb,parseCliArgs,validateFlags,CliUsageError} from './cli-args.ts';
 import { join, resolve } from 'node:path';
 import {homedir} from 'node:os';
 import {selectMembers,chooseReceiver,selectMany,customizeCapture,selectCliSession,browseSessionsInteractive} from './cli-selection.ts';
-import {selectRecallSources,guideWebImport} from './cli-recall.ts';
+import {selectRecallSources,guideWebImport,webRangeLabel} from './cli-recall.ts';
 import {interactiveRecall} from './cli-recall-progress.ts';
 import {hasStoredRef} from './load-source.ts';
 import {prepareLoad} from './operations/load.ts';
@@ -39,7 +39,7 @@ import {receiveBrowser} from './history/receive-browser.ts';
 import {chineseUI,webClients,webSource} from './history/web-coverage.ts';
 import {harnessScope} from './history/harness-scope.ts';
 import {historyReaders} from './history/read.ts';
-import {browserDirectory,launchBrowser} from './history/browser-launch.ts';
+import {browserDirectory,launchBrowser,isWebRange} from './history/browser-launch.ts';
 import {connectBrowser} from './history/browser-setup.ts';
 import {windowsHelp} from './history/windows.ts';
 import {configuredHosts,listedHosts,hostListText,recallScope,recallUsage,numberedUsage} from './history/hosts.ts';
@@ -191,10 +191,10 @@ try {
     }
     const harnesses=tokens.filter(t=>t.kind==='option'&&t.name==='harness');
     if(harnesses.length>1)throw new CliUsageError('Use one --harness with a comma-separated list.');
-    const range=optional('web-range');
-    if(range!==undefined && (range!=='year' && range!=='all' ||
+    const requested=optional('web-range');
+    if(requested!==undefined && (!isWebRange(requested) ||
         tokens.filter(t=>t.kind==='option' && t.name==='web-range').length!==1))
-      throw new CliUsageError('Choose one --web-range year or --web-range all.');
+      throw new CliUsageError('Choose one --web-range since, year or all.');
     const scope=recallScope(tokens.filter(t=>t.kind!=='option'||(t.name!=='harness' && t.name!=='web-range')));
     if(!scope)throw new CliUsageError('Usage: cap '+recallUsage+' or cap '+numberedUsage+' [--json]');
     if(scope==='list'){
@@ -206,7 +206,8 @@ try {
     const recover=()=>recoverInterruptedHistory(undefined,()=>{if(interactive)process.stderr.write(chineseUI()?
       '正在检查上次收集留下的历史库日志…\n':'Checking the previous History transaction…\n');});
     if(picking)recover();
-    const chosen=picking?await selectRecallSources(configuredHosts(),err):undefined;
+    const chosen=picking?await selectRecallSources(configuredHosts(),err,requested):undefined;
+    const range=requested??chosen?.range;
     const selection=scope==='choose'?chosen?.hosts??[]:scope;
     // Scripted machine scans keep their offline default. A desktop selection
     // or an explicit harness list can also request a browser collection.
@@ -229,7 +230,7 @@ try {
       const chinese=chineseUI();
       const text=[receipt && historyText(receipt,'cap',!chosen && !browser && !filter),
         browser && browser.sites.map(site=>webSource(site,chinese)).join(' + ')+
-          (range==='year'?(chinese?' · 近一年':' · Past year'):'')+' · '+(browser.opened?
+          (range?' · '+webRangeLabel(range,chinese):'')+' · '+(browser.opened?
           (chinese?'正在打开收集页面…':'Opening collection…'):(chinese?'请在本机浏览器打开':'Open on this computer')),
         browser?.url,browser && (chinese?'首次安装使用此文件夹 · ':'Extension folder · ')+displayText(browser.directory),
         browser && (chinese?'请等待浏览器收集完成，用 cap history --status 查看日期覆盖情况。':

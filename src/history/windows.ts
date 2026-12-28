@@ -23,6 +23,7 @@ export const windowsHelp=[
   'Agent Capsule · Windows history',
   '  cap setup --skills [--antigravity]   Install conversation history skills',
   '  cap recall                         Select sources and start collection. Default all',
+  '  Left/Right in the source picker     Change the web range. F2 while searching',
   '  cap recall --harness all            Native chats plus local ChatGPT and Gemini browser collection',
   '  cap recall --harness codex,chatgpt  Collect only the chosen clients',
   '  cap recall --harness chatgpt,gemini --web-range year  Past 12 months of dated web messages',

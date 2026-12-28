@@ -6,6 +6,12 @@ import {capsuleHome} from '../capsule-paths.ts';
 import {json,packageRoot,read,writeAtomic} from '../integration-files.ts';
 import type {WebClient} from './web.ts';
 
+export const webRanges=['since','year','all'] as const;
+export type WebRange=typeof webRanges[number];
+export function isWebRange(value:string):value is WebRange{
+  return webRanges.some(range=>range===value);
+}
+
 export function desktopAvailable(){
   return !process.env.SSH_CONNECTION && !process.env.SSH_TTY &&
     (process.platform!=='linux'||!!(process.env.DISPLAY||process.env.WAYLAND_DISPLAY));
@@ -43,13 +49,16 @@ export function browserDirectory(home=capsuleHome()){
   return {directory,id};
 }
 
-export async function launchBrowser(sites:WebClient[],mode:'collect'|'diagnose'|'year'|'all'='collect'){
+export async function launchBrowser(sites:WebClient[],mode:'collect'|'diagnose'|WebRange='collect'){
   const home=capsuleHome();
   const {directory,id}=browserDirectory(home);
   const worker=join(packageRoot,'lib','browser-receiver.js');
   // Only the readiness line uses a pipe. The receiver can finish after
   // the terminal exits and never creates its own console on Windows.
-  const child=spawn(process.execPath,[worker,id,...(mode==='collect'?[]:['--'+mode]),...sites],{
+  // The default receiver lets the extension choose per site: since
+  // its last complete import, or all visible chats on the first run.
+  const flags=mode==='collect'||mode==='since'?[]:['--'+mode];
+  const child=spawn(process.execPath,[worker,id,...flags,...sites],{
     detached:true,windowsHide:true,stdio:['ignore','pipe','ignore'],cwd:home,
     env:{...process.env,CAPSULE_HOME:home,...(process.versions.electron?{ELECTRON_RUN_AS_NODE:'1'}:{})},
   });
