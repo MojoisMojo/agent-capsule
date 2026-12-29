@@ -117,7 +117,7 @@ Your teammate can follow the troubleshooting steps without receiving your projec
 
 ### Your year in review
 
-For a personal year-end letter, [collect your chats](#collect-chats) first, then send this in a new conversation.
+Ask your agent to write you a personal year-end letter.
 
 ```text
 Use cap to collect all my conversations from this year.
