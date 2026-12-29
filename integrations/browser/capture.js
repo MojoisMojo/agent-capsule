@@ -586,8 +586,8 @@ export function probeChat(tabId, expected) {
     guarded(tabId,doubaoChat,[expected,true]) : guarded(tabId,captureChat,[expected]);
 }
 
-export async function readChat(tabId, expected, expand = true, popupId = null, activityClock = null) {
-  if (expected.startsWith("https://www.doubao.com/")) return guarded(tabId,doubaoChat,[expected,false,popupId]);
+export async function readChat(tabId, expected, expand = true, popupId = null, activityClock = null, diagnostics = false) {
+  if (expected.startsWith("https://www.doubao.com/")) return guarded(tabId,doubaoChat,[expected,false,popupId,diagnostics]);
   const target = {tabId}, key = crypto.randomUUID();
   const clock = await chrome.scripting.executeScript({target,world:"MAIN",func:messageClock,args:[key]})
     .then(frames => frames[0]?.result ? key : null).catch(() => null);
@@ -700,7 +700,9 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
       const rowId = doubao && a.closest('[data-conversation-id]')?.dataset.conversationId;
       if (!anchor && !/^\d{1,32}$/.test(rowId)) continue;
       const link = anchor ? a : a.closest('a[href]') || a.querySelector('a[href]');
-      const url = new URL(link ? link.href : site + "/chat/" + rowId);
+      let url;
+      try { url = new URL(link ? link.href : site + "/chat/" + rowId); }
+      catch { continue; }
       if (url.origin !== site || !route.test(url.pathname) || url.username || url.password ||
           rowId && route.exec(url.pathname)[1] !== rowId) continue;
       sample.recognized++;
@@ -750,6 +752,7 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
   const until = Date.now() + 600000;
   let lastAdded = Date.now();
   let quiet = 0, previous = "", rechecked = false;
+  let background = false, hiddenQuiet = 0, triedRecent = false;
   while (Date.now() < until) {
     const stop = globalThis.capsuleSiteLimit?.();
     if (stop) return {...stop,count:items.size};
@@ -758,7 +761,18 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
     const areas = scan();
     if (wanted && [...items.values()].some(item => item.url === wanted && !item.current)) return "found";
     if (items.size > before) lastAdded = Date.now();
-    if (Date.now() - lastAdded > 30000) return report("stalled");
+    // Doubao may suspend bottom-of-list observers in an occluded window.
+    // Keep polling and scrolling, but require fresh, visible evidence of
+    // the end of the list. Stay within the collector's 35 s idle deadline.
+    const resumed = background && !sample.background;
+    if (doubao) {
+      if (background !== sample.background || items.size > before) {
+        rechecked = false;
+        hiddenQuiet = quiet = 0;
+      }
+      background = sample.background;
+    }
+    if (Date.now() - lastAdded > 30000) return background ? {...report("stalled"),background:true} : report("stalled");
     if (items.size >= limit) return report("limit");
     const busy = [...document.querySelectorAll(':is(' + menu + ') :is([aria-busy="true"],[role="progressbar"],mat-progress-spinner)')]
       .some(node => node.checkVisibility({opacityProperty:true,visibilityProperty:true}));
@@ -776,20 +790,33 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
     }
     if (wanted) return {moved, busy, count:items.size};
     const state = items.size + ":" + [...areas].map(el => el.scrollHeight).join(",");
-    quiet = !moved && !busy && state === previous ? quiet + 1 : 0;
+    const still = !moved && !busy && state === previous;
+    quiet = still && !background ? quiet + 1 : 0;
+    hiddenQuiet = still && background ? hiddenQuiet + 1 : 0;
     // Some sidebars show no spinner while fetching the next page. Once
-    // per scan, leave the bottom and cross the threshold a second time.
-    const recheck = !!mode && !rechecked && quiet >= 7 && hasSidebar && (areas.size > 0 || items.size >= 8);
+    // per scan (per new Doubao page or visibility change), leave the
+    // bottom and cross the threshold a second time.
+    const recheck = !!mode && !rechecked && (quiet >= 7 || hiddenQuiet >= 7 || resumed && still) &&
+      hasSidebar && (areas.size > 0 || items.size >= 8);
     if (job && mode !== "safari" && !await chrome.runtime.sendMessage({type:"capsule-sidebar", job, count:items.size,
       ...(mode ? {sample:{...sample, busy, moved, quiet, recheck, areas:areas.size,
         scroll:[...areas].slice(0,3).map(el=>[Math.round(el.scrollTop),el.clientHeight,el.scrollHeight])}} : {})
     }).catch(() => false)) return;
     if (recheck) {
       rechecked = true;
-      quiet = 0;
+      hiddenQuiet = quiet = 0;
       for (const el of areas) el.scrollTo({top:Math.max(0,el.scrollTop-el.clientHeight),behavior:"instant"});
     }
-    if (quiet >= (hasSidebar ? 7 : 12)) return report(hasSidebar ? "settled" : "sidebar");
+    if (background && job && hasSidebar && hiddenQuiet >= 4 && !triedRecent &&
+        (rechecked || !areas.size && items.size < 8) && globalThis.capsuleDoubaoRecent) {
+      triedRecent = true;
+      const result = await globalThis.capsuleDoubaoRecent(items,start,job,diagnostic,limit);
+      if (result?.error || result?.reason === "settled") return {...result,site,hasSidebar};
+    }
+    // The first effective request after resuming may only start on the
+    // second crossing. Give that request its own loading window.
+    const required = !hasSidebar || doubao && rechecked ? 12 : 7;
+    if (quiet >= required && (!doubao || !document.hidden)) return report(hasSidebar ? "settled" : "sidebar");
     previous = state;
     await new Promise(resolve => setTimeout(resolve, 400));
   }
@@ -806,9 +833,28 @@ export function inspectLayout() {
     classic:count("[data-message-author-role]"), turns:count("[data-turn-key]"),
     prompts:count("[data-user-message-bubble]"), replies:count('[data-markdown-text-style="assistant-message"]'),
   };
-  if (location.origin === "https://www.doubao.com") return {
-    sidebar:count('[data-testid="conversation-list-v2-item"]'), turns:count('[data-testid="union_message"]'),
-  };
+  if (location.origin === "https://www.doubao.com") {
+    // This function runs independently of listChats. Count the same saved
+    // chats, including anchors in nav/aside and rows wrapping those anchors.
+    const ids = new Set();
+    const menu = '#flow_chat_sidebar,[data-testid="flow_chat_sidebar"],[data-testid="conversation-list-v2-visible"]';
+    const omit = '[data-message-author-role],user-query,model-response,[hidden],[inert],[aria-hidden="true"],' +
+      '[data-testid="archived-section-visible"],[data-testid="union_message"],[data-sidebar-item-actions],[contenteditable="true"]';
+    for (const row of document.querySelectorAll(':is(' + menu + ') :is(a[href],[data-testid="conversation-list-v2-item"][data-conversation-id])')) {
+      if (row.closest(omit) || !row.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue;
+      const rowId = row.closest('[data-conversation-id]')?.dataset.conversationId;
+      const anchor = row instanceof HTMLAnchorElement;
+      if (!anchor && !/^\d{1,32}$/.test(rowId)) continue;
+      const link = anchor ? row : row.closest('a[href]') || row.querySelector('a[href]');
+      if (!link) { ids.add(rowId); continue; }
+      let url;
+      try { url = new URL(link.href); } catch { continue; }
+      const id = /^\/chat\/(?:bot\/chat\/)?(\d{1,32})\/?$/.exec(url.pathname)?.[1];
+      if (id && (!rowId || id === rowId) && url.origin === location.origin && !url.username && !url.password &&
+          !url.searchParams.has("authuser")) ids.add(id);
+    }
+    return {sidebar:ids.size, turns:count('[data-testid="union_message"]')};
+  }
   if (location.origin === "https://gemini.google.com") return {
     prompts:count("user-query"), replies:count("model-response"),
     queries:count(".query-text"), answers:count("message-content"),

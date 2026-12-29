@@ -9,16 +9,17 @@ import {acceptsWebFile,isSafariClient,isSSHReader} from '../src/history/clients.
 import {webDateHelp} from '../src/history/web-coverage.ts';
 
 const {doubaoChat}=await import(join(import.meta.dir,'../integrations/browser/doubao.js'));
+const {doubaoCounts}=await import(join(import.meta.dir,'../integrations/browser/sidebar-log.js'));
 const id='9234567890123456789';
 const origin='https://www.doubao.com';
 const target=origin+'/chat/'+id;
 const message=(i:number)=>({message_id:'turn-'+i,index_in_conv:i,conversation_id:id,user_type:i%2?1:2,
   content:JSON.stringify({text:'message '+i}),create_time:1767225600+i});
-type Page={messages:unknown[];has_more?:boolean;regen_messages?:Record<string,unknown>};
+type Page={messages:unknown[];has_more?:boolean;regen_messages?:Record<string,unknown>;next_index?:number};
 
 // Execute the serialized reader without any variables from the importing
 // module. No account, persistent storage, or live requests are available.
-function fixture(url=target,pages:(Page|number)[]=[]){
+function fixture(url=target,pages:(Page|number|string)[]=[]){
   const location=new URL(url);
   const calls:any[]=[];
   const read=runInNewContext('('+doubaoChat.toString()+')',{
@@ -28,6 +29,7 @@ function fixture(url=target,pages:(Page|number)[]=[]){
       calls.push({endpoint,options,query:JSON.parse(String(options.body)).uplink_body.pull_singe_chain_uplink_body});
       const page=pages.shift();
       if(typeof page==='number')return new Response('',{status:page});
+      if(typeof page==='string')return new Response(page);
       return Response.json({downlink_body:{pull_singe_chain_downlink_body:page}});
     },
   });
@@ -78,12 +80,111 @@ test('Doubao rejects mismatched identities, stalled pages and ambiguous versions
   expect((await fixture(target,[403]).read(target)).error).toBe('access');
   for(const pages of [
     [{messages:[{...message(3),conversation_id:'another'}]}],
-    [{messages:[{...message(3),message_id:9e18}]}],
+    [{messages:[{...message(3),message_id:9e35}]}],
     [{messages:[{...message(2),regen_msg_list:[{is_visible:false,msg_id_list:['other']}]}]}],
     [{messages:[message(2)],has_more:true},{messages:[message(2)],has_more:true}],
+    [{messages:[message(2)],has_more:true},{messages:[message(2)],has_more:false}],
+    [{messages:[message(2)],has_more:true},{messages:[{...message(2),is_deleted:true},message(1)]}],
     [{messages:[message(2)],has_more:true},{messages:[],has_more:false}],
     [{messages:[message(2)],has_more:true},{messages:[{...message(2),content:'changed'}]}],
   ])expect((await fixture(target,pages).read(target)).error).toBe('gap');
+});
+
+test('Doubao accepts old text, explicit objects and encoded blocks while preserving message clocks',async()=>{
+  const messages=[
+    {...message(1),sender_type:0,content_type:1,content:{text:'first'},is_deleted:'false'},
+    {...message(2),sender_type:'0',content_type:'200',content:'second',is_hidden:'0'},
+    {...message(3),content:JSON.stringify({entities:[{entity_content:{text:'third'}},
+      {is_hidden:true,entity_content:{text:'secret'}},{entity_content:{file:{name:'secret'}}}]})},
+    {...message(4),content_type:9998,content:'secret',content_block:[
+      {block_type:10040,block_id:'thinking',content:{thinking_block:{text:'secret'}}},
+      {block_type:10000,parent_block_id:'thinking',content:{text_block:{text:'secret'}}},
+      {block_type:10000,parent_id:'thinking',content:{text_block:{text:'secret'}}},
+      {block_type:10000,parent_id:'thinking',parent_block_id:'0',content:{text_block:{text:'secret'}}},
+      {block_type:10000,control_info:{is_visible:false},content:{text_block:{text:'secret'}}},
+      {block_type:10000,parent_block_id:'0',content_v2:JSON.stringify({text_block:{text:'fourth'}})},
+      {block_type:2001,content:JSON.stringify({text:'continued'})}]},
+    {...message(5),content_blocks_v2:[{content:{text_block:{text:'fifth'}}}],create_time:'1767225605000'},
+  ];
+  const result=await fixture(target,[{messages}]).read(target);
+  expect(result.messages.map((m:any)=>m.text)).toEqual(['first','second','third','fourth\ncontinued','fifth']);
+  expect(result.messages.at(-1).postedAt).toBe('2026-01-01T00:00:05.000Z');
+  expect(result.coverage).toEqual({initial:5,reason:'settled'});
+  expect(JSON.stringify(result)).not.toMatch(/secret|content_type|counts|trialType/);
+});
+
+test('a regenerated message cannot inherit an author that contradicts its own role',async()=>{
+  const selected={...message(2),regen_msg_list:[{is_visible:'true',msg_id_list:['alt']}]};
+  const alternate={conversation_id:id,message_id:'alt',role:'system',content:'secret'};
+  const result=await fixture(target,[{messages:[selected,message(1)],regen_messages:{alt:alternate}}]).read(target);
+  expect(result.messages).toHaveLength(1);
+  expect(JSON.stringify(result)).not.toContain('secret');
+});
+
+test('nonempty filtered chats have a distinct failure and a private, bounded diagnostic',async()=>{
+  const messages=[
+    {...message(1),is_visible:'false'},{...message(2),is_revoked:'1'},
+    {...message(3),user_type:3},{...message(4),sender_type:1},
+    {...message(5),content_type:20,content:'secret'},
+    {...message(6),content:'secret',content_block:[{is_hidden:true,content:{text_block:{text:'secret'}}}]},
+    {...message(7),content:'{"unparsed":"secret"'},{...message(8),content:{tts_content:'secret'}},
+  ];
+  const {calls,read}=fixture(target,[{messages}]);
+  const data=await read(target);
+  expect(calls).toHaveLength(1);
+  expect(data).toMatchObject({error:'filtered',issue:'filtered',trialType:3});
+  expect(JSON.stringify(data)).not.toMatch(/secret|turn-|9234567890123456789|message /);
+  expect(doubaoCounts(data)).toEqual({filtered:1,failedType3:1,hidden:2,unknownRole:2,noText:4,otherContent:1,noTextBlock:1});
+  expect(doubaoCounts({issue:'secret',code:id,counts:{secret:1,noText:-2,hidden:1e12}})).toEqual({});
+  const mixed=await fixture(target,[{messages:[...messages,message(9)]}]).read(target,false,null,true);
+  expect(mixed.messages).toHaveLength(1);
+  expect(doubaoCounts(mixed)).toMatchObject({readType3:1,hidden:2,unknownRole:2,noText:4});
+});
+
+test('Doubao tries compatible first pages only, pins the chosen type, and checks the chain identity',async()=>{
+  const failure=JSON.stringify({status_code:5000,status_desc:'系统内部异常'});
+  const nested=JSON.stringify({data:{downlink_body:{pull_single_chain_downlink_body:{
+    single_chain:{conversation_id:id,messages:[message(4)],next_index:3,has_more:true}}}}});
+  const {calls,read}=fixture(target,[failure,{messages:[]},nested,{messages:[message(2)]}]);
+  expect((await read(target)).messages).toHaveLength(2);
+  expect(calls.map(c=>c.query.conversation_type)).toEqual([3,1,2,2]);
+  expect(calls.at(-1).query.anchor_index).toBe(3);
+  const empty=fixture(target,[{messages:[]},{messages:[]},{messages:[]}]);
+  expect(await empty.read(target)).toMatchObject({error:'empty',issue:'empty',trialType:2});
+  const truncated=fixture(target,[{messages:[message(2)],has_more:true},failure,{messages:[message(1)]}]);
+  expect((await truncated.read(target)).error).toBe('layout');
+  expect(truncated.calls).toHaveLength(2);
+  const other=fixture(target,[nested.replace(id,'12345')]);
+  expect((await other.read(target)).issue).toBe('identity');
+  expect(other.calls).toHaveLength(1);
+});
+
+test('Doubao never switches conversation type on login, access, rate limits or unrelated errors',async()=>{
+  for(const [response,error] of [
+    [401,'access'],[403,'access'],[429,'rateLimited'],
+    [JSON.stringify({status_code:5000,status_desc:'登录失效，系统内部异常'}),'access'],
+    [JSON.stringify({code:403,message:'conversation type'}),'access'],
+    [JSON.stringify({code:5000,message:'请求频繁'}),'rateLimited'],
+    [JSON.stringify({code:321,message:'secret'}),'layout'],['not json','access'],
+  ] as const){
+    const {read,calls}=fixture(target,[response,{messages:[message(1)]}]);
+    const data=await read(target);
+    expect(data.error).toBe(error);
+    expect(calls).toHaveLength(1);
+    expect(JSON.stringify(data)).not.toContain('secret');
+  }
+});
+
+test('unsafe numeric IDs must match the exact source token or fail closed',async()=>{
+  const page=JSON.stringify({downlink_body:{pull_singe_chain_downlink_body:{messages:[message(1)]}}});
+  const raw=(digits:string)=>page.replace('"'+id+'"',digits);
+  const wrong=await fixture(target,[raw('9234567890123456788')]).read(target);
+  expect(wrong.error).toBe('gap');
+  const exact=await fixture(target,[raw(id)]).read(target);
+  let source=false;
+  JSON.parse(id,((_:string,value:unknown,ctx?:{source:string})=>{source=ctx?.source===id;return value;}));
+  if(source)expect(exact.messages).toHaveLength(1);
+  else expect(exact.error).toBe('gap');
 });
 
 test('the Doubao browser client never inherits Takeout, Safari, office files or SSH',()=>{

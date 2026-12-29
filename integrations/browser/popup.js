@@ -53,6 +53,7 @@ const errors = {
   page: t("Open a saved conversation on ChatGPT, Gemini or Doubao and try again.", "请在 ChatGPT、Gemini 或豆包已保存的会话中重新打开扩展。"),
   access: t("Check your sign-in and reload this page.", "请确认已登录并刷新当前网页。"),
   layout: t("Could not read the chat format.", "未能识别会话格式。"),
+  filtered: t("No supported visible text. Use Check this chat to see the counts.", "消息里没有可识别的可见正文。点「检查本页」可查看计数。"),
   gap: t("Could not confirm the complete message order. Retry after reloading.", "无法确认完整的消息顺序，请刷新后重试。"),
   limit: t("Paging stopped before the first message.", "翻页达到上限，未读到会话开头。"),
   empty: t("Wait for the chat to finish loading and try again.", "尚未读到消息，请等页面加载完后再试。"),

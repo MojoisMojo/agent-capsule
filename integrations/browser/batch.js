@@ -171,6 +171,10 @@ async function collect(site, client, chosen) {
       }
       if (stopped) break;
       if (data?.error === "rateLimited") { notice = limitNotice(client,data,t); break; }
+      if (data?.issue === "login" || data?.issue === "denied") {
+        notice = t("Check sign-in or verification before retrying.", "请检查登录状态或网站验证提示后重试。");
+        break;
+      }
       if (!data?.messages) { skipped++; continue; }
       if (item.title) data.title = item.title;
       const size = new Blob([JSON.stringify(data)]).size;
