@@ -40,6 +40,7 @@ import {chineseUI,webClients} from './history/web-coverage.ts';
 import {collectionSelection} from './history/harness-scope.ts';
 import {historyReaders,localReaders} from './history/clients.ts';
 import {browserPlan,startBrowser} from './history/browser-recall.ts';
+import {isHistoryBusy} from './history/browser-failure.ts';
 import {browserDirectory,desktopAvailable,launchBrowser,isWebRange} from './history/browser-launch.ts';
 import {collectSafari,safariReceipt} from './history/safari.ts';
 import {connectBrowser} from './history/browser-setup.ts';
@@ -209,10 +210,19 @@ try {
       process.exit(0);
     }
     const picking=scope==='choose' && interactive && !explicit;
-    const recover=()=>recoverInterruptedHistory(undefined,()=>{if(interactive)process.stderr.write(chineseUI()?
-      '正在检查上次收集留下的历史库日志…\n':'Checking the previous History transaction…\n');});
-    if(picking)recover();
-    const chosen=picking?await selectRecallSources(configuredHosts(),err,requested):undefined;
+    const recover=()=>{
+      try{
+        recoverInterruptedHistory(undefined,()=>{if(interactive)process.stderr.write(chineseUI()?
+          '正在检查上次收集留下的历史库日志…\n':'Checking the previous History transaction…\n');});
+      }catch(error){
+        // A live writer owns this journal. Defer the read without touching
+        // its transaction. The actual collection still requires a lock.
+        if(isHistoryBusy(error))return false;
+        throw error;
+      }
+      return true;
+    };
+    const chosen=picking?await selectRecallSources(configuredHosts(),err,requested,recover()):undefined;
     const range=requested??chosen?.range;
     const selection=scope==='choose'?chosen?.hosts??[]:scope;
     const {native,web,office}=explicit??(chosen && !chosen.readers.length ? {native:[],web:[],office:{clients:[]}} :

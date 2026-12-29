@@ -9,6 +9,7 @@ import {importHistory} from '../src/history/transfer.ts';
 import {searchHistory} from '../src/history/search.ts';
 import {planTree} from '../src/tree.ts';
 import {DatabaseSync} from '../src/sqlite.ts';
+import {withHistory} from '../src/history/collect.ts';
 
 let root:string,home:string,file:string;
 beforeEach(()=>{
@@ -567,10 +568,16 @@ test('web-only year launch enforces the requested dates, even for an old or mism
   }finally{await post('/done');}
 },20000);
 
-test('a per-run receiver accepts only its selected site and first launch, then exits',async()=>{
-  const job=spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
-    [join(import.meta.dir,'../lib/cli.js'),'recall','--harness','gemini','--json'],{
-      env:{HOME:root,CAPSULE_HOME:home,DISPLAY:':test',PATH:root,LANG:'en_US.UTF-8'},cwd:root,encoding:'utf8',timeout:10000});
+test('a per-run receiver starts during another write, accepts only its selected site and first launch, then exits',async()=>{
+  await withHistory(home,async(_root,_folder,_started,index)=>index.finish());
+  const job=await withHistory(home,async(_root,_folder,_started,index)=>{
+    index.db.exec('DELETE FROM state');
+    const result=spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+      [join(import.meta.dir,'../lib/cli.js'),'recall','--harness','gemini','--json'],{
+        env:{HOME:root,CAPSULE_HOME:home,DISPLAY:':test',PATH:root,LANG:'en_US.UTF-8'},cwd:root,encoding:'utf8',timeout:10000});
+    expect(existsSync(join(home,'history','index.sqlite-journal'))).toBeTrue();
+    return result;
+  });
   expect(job.status,job.stderr).toBe(0);
   const {browser}=JSON.parse(job.stdout);
   expect(browser).toMatchObject({sites:['gemini'],opened:false,status:'waiting-for-browser'});
