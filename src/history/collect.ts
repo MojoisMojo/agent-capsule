@@ -50,6 +50,7 @@ export interface Entry extends Omit<Session,'messages'> {
 }
 export interface Receipt {
   indexDeferred?:boolean;
+  warnings?:string[];
   directory:string;
   machine:string;
   status:Status;
@@ -284,11 +285,22 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
       if(Object.keys(report.issues).length || report.partial)
         report.status=report.complete+report.partial?'partial':'failed';
     };
-    const desktop=local?undefined:officeSource(office??{clients:selected?[]:desktopReaders});
-    await run(local??{name:'local',*read(){
-      yield* readHistory(process.env,workspace,selected && !selected.includes('codex')?undefined:previousRollouts(root),selected,announce);
-      yield* desktop!.read();
-    }});
+    // Only an explicit local selection can add a Roam instance to a scan.
+    // All selected clients publish under the same lock, run ID and source.
+    const roam=local && 'read' in local && local.profiles?.has('pi-roam')?local:undefined;
+    const readers=selected??(roam?[]:historyReaders);
+    const desktop=local?(roam && office?.clients.length?officeSource(office):undefined):
+      officeSource(office??{clients:selected?[]:desktopReaders});
+    function* ordinaryLocal(){
+      if(readers.length)yield* readHistory(process.env,workspace,readers.includes('codex')?previousRollouts(root):undefined,readers,announce);
+      if(desktop)yield* desktop.read();
+    }
+    if(roam && (readers.length || desktop)){
+      await run({name:'local',async *read(){
+        yield* ordinaryLocal();
+        yield* roam.read();
+      }});
+    }else await run(local??{name:'local',read:ordinaryLocal});
     if(remotes.length)announce('ssh');
     // Bound open connections. A slow machine does not stall other readers.
     let next=0;
@@ -304,29 +316,45 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
     // A damaged tail is a partial conversation, not an incomplete directory
     // walk. An enumerated source can retire obsolete paths in this case too.
     const finished=new Date().toISOString();
-    const profiles=local?.profiles??desktop?.profiles;
+    const profiles=roam?.profiles && desktop?new Map([...desktop.profiles,...roam.profiles]):local?.profiles??desktop?.profiles;
     const refreshed=new Map<string,ReadonlyMap<string,string|null>>();
-    const readers=selected??historyReaders;
+    const retained=new Set<string>();
     for(const report of sources){
       const localScan=report.source==='local';
       const accounts=localScan?profiles:undefined;
-      const officeFailure=failures.some(problem=>problem.source===report.source && isProfileClient(problem.harness));
-      const incomplete=Object.keys(report.issues).some(reason=>
-        !gaps.includes(reason as Gap) && (officeFailure || reason!=='no-visible-text'));
-      if(incomplete)continue;
       // Local desktop scopes own all accounts (null) or one resolved profile.
       // Never forward those account keys to a remote refresh.
       const clients=new Map<string,string|null>(readers.filter(id=>localScan || isSSHReader(id)).map(id=>[id,null]));
       for(const [client,owner] of accounts??[])clients.set(client,owner);
+      const profile=accounts?.get('pi-roam');
+      if(profile){
+        // A busy worker retains only its family. A failed enumeration keeps
+        // the affected client's index, without freezing the other clients.
+        for(const f of failures){
+          if(f.source!==report.source)continue;
+          if(f.harness==='pi-roam' && f.id && f.reason!=='unreadable-source')
+            retained.add(digest(sessionPath(report.source,f.harness,profile,f.id)));
+          else if(f.reason!=='no-visible-text' || isProfileClient(f.harness) || f.harness==='pi-roam')
+            clients.delete(f.harness);
+        }
+      }else{
+        const officeFailure=failures.some(problem=>problem.source===report.source && isProfileClient(problem.harness));
+        if(Object.keys(report.issues).some(reason=>
+          !gaps.includes(reason as Gap) && (officeFailure || reason!=='no-visible-text')))continue;
+      }
       refreshed.set(report.source,clients);
     }
     const scoped=selected || profiles && (profiles.size!==desktopReaders.length || [...profiles.values()].some(Boolean));
     const selection=scoped?[...readers,...(profiles?.keys()??[])]:undefined;
     const localStatus=selection && sources[0].status==='complete'?'scoped':sources[0].status;
-    const indexDeferred=current.finish({finished,status:localStatus,refreshed});
+    const warnings=sources[0].clients['pi-roam']?.searchable?[chineseUI()?
+      'Pi Roam 共享会话可能有多位发言人。离线记录无法确认哪些用户发言来自你本人。':
+      'Shared Pi Roam sessions may include several people. Offline history cannot verify which user messages are yours.']:undefined;
+    const indexDeferred=current.finish({finished,status:localStatus,refreshed,retained});
     atomic(manifest,JSON.stringify({version:1,started,finished,selected:selection,
-      status,complete,partial,sources,sessions,failures},null,2)+'\n');
+      status,complete,partial,sources,sessions,failures,warnings},null,2)+'\n');
     return {directory:root,machine:hostname(),status,complete,partial,sources,web:current.web(),
+      ...(warnings?{warnings}:{}),
       ...(indexDeferred?{indexDeferred:true}:{})};
   });
 }
@@ -357,6 +385,7 @@ export function historyText(receipt:Receipt,command='cap',suggestWeb=true){
   const chinese=chineseUI();
   return [(chinese?'本机历史 · ':'History on ')+displayText(receipt.machine)+' · '+displayText(receipt.directory),
     ...receipt.sources.map(row=>(row.source==='local'?(chinese?'本机':'This computer'):row.source.replace(/^ssh:/,''))+' · '+sourceCoverage(row)),
+    ...(receipt.warnings??[]),
     ...webLines(receipt.web),
     receipt.indexDeferred && (chinese?'部分历史文件不可用，已暂缓重建全文索引。请重新收集对应来源。':
       'Full-text indexing deferred. Run recall again for sources with missing or changed history files.'),

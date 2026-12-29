@@ -202,7 +202,7 @@ function versionsFor(root:string,profile:string,physical:Map<string,string|null>
 export function* readHistory(env:NodeJS.ProcessEnv=process.env,workspace=process.cwd(),reuse?:Reuse,selected?:readonly Harness[],
   onClient?:(client:Harness)=>void):Generator<SourceResult>{
   const userHome=env.HOME||homedir();
-  const seen=new Map<string,Set<string>>();
+  const seen=new Map<string,Map<string,string>>();
   for(const harness of historyReaders){
     if(selected && !selected.includes(harness))continue;
     onClient?.(harness);
@@ -240,35 +240,48 @@ export function* readHistory(env:NodeJS.ProcessEnv=process.env,workspace=process
               const out=project(harness,root,source);
               if(!out || out.archived)continue;
               if(typeof out.id==='string' && out.id)id=digest(profile,out.id);
-              if(!out.messages.size){
+              if(!out.messages.size && !out.piBranches?.length){
                 yield {harness,id,reason:out.gaps.size?'unreadable-session':'no-visible-text'};
                 continue;
               }
               const parents=localVersion?out.parents.map(key=>({key,version:check.parent(key)??''})):[];
               if(out.gaps.size || parents.some(p=>!p.version))localVersion=undefined;
-              versions.push({session:{harness,profile,id,messages:[...out.messages.values()],gaps:[...out.gaps],
+              if(out.messages.size)versions.push({session:{harness,profile,id,messages:[...out.messages.values()],gaps:[...out.gaps],
                 ...(localVersion?{localVersion,...(parents.length?{localParents:parents}:{})}:{}),
                 ...(out.linkedParent?{linkedParent:digest(profile,out.linkedParent)}:{}),
                 ...(out.project?{project:out.project}:{}),...(out.subagent?{subagent:true}:{})},name});
+              // Stream the active path first, so an importer can resolve its
+              // version before attaching any of the separate alternate paths.
+              for(const branch of out.piBranches??[]){
+                versions.push({session:{harness,profile,id:digest('pi-branch',id,branch.leaf),
+                  ...(out.messages.size?{linkedParent:id}:{}),messages:branch.messages,gaps:[...out.gaps],
+                  ...(out.project?{project:out.project}:{})},name});
+              }
             }catch(error){yield {harness,id,reason:failure(error,'unreadable-session')};}
           }
           versions.sort((a,b)=>a.session.gaps.length-b.session.gaps.length);
+          let piOwner:string|undefined;
           for(const {session,name} of versions){
+            if(harness==='pi' && session.linkedParent && piOwner && session.linkedParent!==piOwner){
+              session.id=digest(session.id,piOwner);
+              session.linkedParent=piOwner;
+            }
             const {id,messages}=session;
             // Compare the entire visible prefix including times, roles and
             // message identities. A divergent tail remains independently readable.
-            if(versions.some(({session:other})=>other.id===id && other.messages.length>messages.length &&
+            if(group.length>1 && versions.some(({session:other})=>other.id===id && other.messages.length>messages.length &&
                 !other.gaps.length && messages.every((m,i)=>JSON.stringify(m)===JSON.stringify(other.messages[i]))))continue;
-            const copies=seen.get(id)??new Set<string>();
+            const copies=seen.get(id)??new Map<string,string>();
             const hash=createHash('sha256');
             for(const message of messages)hash.update(JSON.stringify(message));
             const fingerprint=hash.digest('hex');
-            if(copies.has(fingerprint))continue;
-            if(copies.size){
-              if(session.localVersion)session.localOwner=id;
-              session.id=digest(id,name);
-            }
-            copies.add(fingerprint);
+            const copy=copies.get(fingerprint);
+            const resolved=copy??(copies.size?digest(id,name):id);
+            if(harness==='pi' && !messages[0].sidechain)piOwner=resolved;
+            if(copy)continue;
+            if(copies.size && session.localVersion)session.localOwner=id;
+            session.id=resolved;
+            copies.set(fingerprint,session.id);
             seen.set(id,copies);
             yield session;
           }
