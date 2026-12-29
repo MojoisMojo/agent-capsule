@@ -35,6 +35,8 @@ For a pending or aborted turn, follow the active parent chain to the latest assi
 
 Select a leaf and walk its parents before assembling the prompt. A `compaction` has a summary and `firstKeptEntryId`. A `context_edit` can change the contribution of earlier entries. A branch summary belongs to a path. Reading the last N physical lines cannot reconstruct any of these operations reliably. The linear fast path hands complex trees to the indexed projector. Built-in upstream operations include `projectContextEntry`, `convertToLlm` and `getCurrentSystemMessage`. Capture needs a completed assistant checkpoint. After import, every synthesized entry (including `session_info`) becomes the parent of the next one.
 
+For a private `-c text` save without `--turns`, an empty assistant response with `stopReason: "error"` followed by an identical resubmission of the text prompt counts as a failed attempt. The saved view keeps the retry, reports the number of skipped attempts and retains the source turn numbers. Distinct questions and incomplete tool rounds still require a valid checkpoint. Explicit turn selection uses the original turn numbers.
+
 ## 4. Ambient context and human input
 
 The Pi resource loader builds system context from project instructions, skills and tool declarations. Extensions can supply model context or UI messages. Treat a `custom` state entry separately from a `custom_message` with `display:false`, which may contribute to the prompt. An imported compaction summary uses `customType:'capsule.compaction-summary'` with display off. The receiver names an imported session from the first cleaned user message. The shared [ambient catalog](README.md#ambient-catalog) applies to text carried in from Desktop clients.
