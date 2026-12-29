@@ -935,11 +935,13 @@ async function start(launch, receiver) {
   } finally {
     for (const service of services) field(service.id + "Pause").textContent = "";
     await closeTab(run);
-    offerLog(run);
     if (receiver) {
-      if (!run.stop && (run.imported || run.duplicates || run.unopened || !run.pending && (run.read || run.missing.size || run.limited))) offerExports(run);
+      // A diagnostic ticket cannot export, even if a site is paused.
+      // Close it before announcing completion through the log download.
+      if (!diagnose && !run.stop && (run.imported || run.duplicates || run.unopened || !run.pending && (run.read || run.missing.size || run.limited))) offerExports(run);
       else await receiver.close();
     }
+    offerLog(run);
     if (run.borrowed.length) await chrome.permissions.remove({origins:run.borrowed}).catch(() => {});
     granted = await chrome.permissions.getAll();
     active = undefined;

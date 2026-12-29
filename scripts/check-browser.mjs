@@ -452,7 +452,19 @@ try{
   assert.equal(navigated,false);
   assert.equal(await diag.evaluate('document.querySelector("#pack")===null'),true);
   assert.equal(await fetch(diagnostic.url).then(()=>false,()=>true),true);
+  // A paused diagnostic still closes its read-only ticket before offering
+  // the log. No ZIP or archive action can use this receiver.
+  await diag.evaluate('for (const site of ["chatgpt","gemini"]) localStorage.setItem("capsule.retryAfter."+site,String(Date.now()+60000))');
   await send('Target.closeTarget',{targetId:diag.targetId});
+  const pausedCheck=webCli('recall','diagnose-web').browser;
+  const pausedDiag=await createPage(pausedCheck.url);
+  await waitFor(pausedDiag,'!!document.getElementById("sidebarLog")');
+  const reasons=await pausedDiag.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.json()).then(log=>log.sites.map(s=>s.reason))');
+  assert.deepEqual(reasons,['rateLimited','rateLimited']);
+  assert.equal(await pausedDiag.evaluate('document.querySelector("#exports")===null'),true);
+  assert.equal(await fetch(pausedCheck.url).then(()=>false,()=>true),true);
+  await pausedDiag.evaluate('for (const site of ["chatgpt","gemini"]) localStorage.removeItem("capsule.retryAfter."+site)');
+  await send('Target.closeTarget',{targetId:pausedDiag.targetId});
   console.log('Sidebar-only diagnostic, late pagination, automatic download and privacy passed');
   await send('Extensions.uninstall',{id:jobId});
   // With no pre-granted host access the only action is browser consent.
