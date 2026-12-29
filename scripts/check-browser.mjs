@@ -792,6 +792,7 @@ try{
       '<div data-message-author-role="tool"><div class="markdown">hidden</div></div>'+
       '<div hidden data-message-author-role="user"><div class="whitespace-pre-wrap">hidden</div></div></main>';
     mock[base+'first']=body+'<a href="in-body">not a sidebar</a><nav>'+
+      '<a href="first"><span class="conversation-title">First title</span><span>Other controls</span></a>'+
       '<a href="second?ignored">Second</a><a href="second">duplicate</a><a href="moved">Moved</a>'+
       '<a href="https://example.org/c/other">External</a><a href="/u/5/app/other">Other account</a></nav>';
     mock[base+'second']=body.replace('response<button>', 'second<button>').replace('response<span ', 'second<span ');
@@ -806,6 +807,7 @@ try{
     await waitFor(ext,'!!document.getElementById("save").download');
     const single=await download(ext,client+'.capchat');
     assert.deepEqual(single.data.messages.map(m=>m.text),['你好','response','继续']);
+    assert.equal(single.data.title,'First title');
     assert.equal(single.imported.imported,1);
     const source=await ext.evaluate('chrome.tabs.query({url:'+JSON.stringify(base+'first')+'}).then(([tab])=>tab.id)');
     const batch=await createPage('chrome-extension://'+id+'/batch.html#'+source);
@@ -840,6 +842,7 @@ try{
     console.log(client, 'mock permissions passed');
     const result=await download(batch,'chats.capchat');
     assert.equal(result.data.chats.length,2);
+    assert.deepEqual(result.data.chats.map(chat=>chat.title),['First title','Second']);
     assert.equal(result.data.chats[1].messages[1].text,'second');
     assert.equal(result.imported.imported,1);
     assert.equal(result.imported.duplicates,1);
@@ -1033,7 +1036,14 @@ try{
   };
   const range = () => auto.evaluate('document.getElementById("range").value');
   assert.equal(await range(),'since');
+  // A changed sidebar title must reach History exactly once even when
+  // the conversation body and site revision stay unchanged.
+  assert.equal(run('history','automatic third').items[0].title,'Ready');
   mock['https://chatgpt.com/']='<nav><a href="/c/third">Same chat</a></nav>';
+  await confirm();
+  assert.equal(await auto.evaluate('document.getElementById("messages").textContent'),'1');
+  assert.match(await auto.evaluate('document.getElementById("receipt").textContent'),/1 duplicates/);
+  assert.deepEqual(run('history','automatic third').items.map(item=>item.title),['Same chat']);
   await confirm();
   assert.equal(await auto.evaluate('document.getElementById("messages").textContent'),'0');
   assert.match(await auto.evaluate('document.getElementById("filtered").textContent'),/Unchanged chats 1/);
