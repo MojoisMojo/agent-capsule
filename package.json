@@ -86,7 +86,7 @@
     "cap": "bun src/cli.ts",
     "preinstall": "node scripts/check-platform.cjs",
     "postinstall": "node scripts/refresh-skills.cjs",
-    "version": "node scripts/package-badge.mjs && git add docs/assets/readme/package.svg",
+    "version": "node scripts/sync-version.mjs --stage",
     "release:pack": "node scripts/pack-public.mjs"
   },
   "engines": {

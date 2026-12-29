@@ -13,6 +13,7 @@ const {values}=parseArgs({options:{
   repository:{type:'string'},out:{type:'string'},'release-version':{type:'string'},'preview-version':{type:'string'},
 }});
 const manifest=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
+const sourceVersion=manifest.version;
 const preview=values['preview-version'];
 const version=values['release-version']??preview;
 if(version!==undefined){
@@ -39,6 +40,13 @@ function publicLink(link,asset){
   if (asset || file.endsWith('.capsule')) return raw+link;
   return repository+(tracked.has(file)?'/blob/':'/tree/')+revision+'/'+link;
 }
+function packageReadme(file, text) {
+  // A preview or a direct release bump has no matching SVG in the source commit.
+  if (manifest.version === sourceVersion || file === 'README.en.md') return text;
+  const badge = /<a href="https:\/\/www\.npmjs\.com\/package\/agent-capsule"><img src="docs\/assets\/readme\/package\.svg"[^>]*><\/a>/g;
+  if (text.match(badge)?.length !== 1) throw new Error('Expected one npm badge in ' + file);
+  return text.replace(badge, `<a href="https://www.npmjs.com/package/agent-capsule/v/${manifest.version}">agent-capsule ${manifest.version}</a>`);
+}
 const stage=mkdtempSync(join(tmpdir(),'capsule-npm-'));
 try {
   const [plan]=JSON.parse(run('npm',['pack','--dry-run','--ignore-scripts','--json']));
@@ -52,7 +60,7 @@ try {
   writeFileSync(join(stage,'package.json'),JSON.stringify(manifest,null,2)+'\n');
   for(const file of ['README.md','README.en.md','README.zh-CN.md']){
     const path=join(stage,file);
-    const text=readFileSync(path,'utf8')
+    const text=packageReadme(file,readFileSync(path,'utf8'))
       .replace(/\b(src|href)="([^"]+)"/g,(_,key,url)=>key+'="'+publicLink(url,key==='src')+'"')
       .replace(/(\[[^\]\n]+\]\()([^\s)]+)\)/g,(_,start,url)=>start+publicLink(url,false)+')');
     writeFileSync(path,text);

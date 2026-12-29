@@ -169,11 +169,11 @@ Omit `--turns` for answered exchanges. Use `--turns 1` for a sole unanswered ope
 
 ### Update Agent Capsule
 
-1. Run `~/.capsule/bin/cap update --check --json` (or `cap` on `PATH` if the managed launcher is missing; pass `--latest` or `--next` when a specific channel is requested).
-2. If a newer version is available, show the current and target versions and ask the user whether to update.
-3. After confirmation:
-   - **Global CLI**: run `~/.capsule/bin/cap update --yes --expected VERSION`, then separately `~/.capsule/bin/cap doctor --json` with the same launcher and channel flag (Update includes setup and refreshes enabled integrations automatically). For older CLIs without `cap update`, check `npm view agent-capsule@latest version` (or `agent-capsule@next`), install that exact version in the same global prefix, and run `~/.capsule/bin/cap setup --json`, then separately `~/.capsule/bin/cap doctor --json`.
-   - **DSH plugin.** `/cap update` checks the running plugin. For a standalone install, have the agent in that DSH profile follow [the plugin manager steps](https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md#manage-the-current-dsh-plugin) using `plugin_manager` if available. Use the confirmed `agent-capsule@VERSION` to avoid pnpm's `minimumReleaseAge` delay. Ask before removing an existing bundle or approving persistent script permissions.
+1. Run `~/.capsule/bin/cap update --check --json` (use `cap` on PATH if the managed launcher is missing). Keep the installed channel unless the user requests stable (`--latest`) or preview (`--next`). Apply that flag only to the update check and the update itself.
+2. For an upgrade or requested channel switch, show both versions and ask the user whether to update. To return to an older stable release, follow the [channel switch steps](https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/INSTALL.md#updating-capsule) even if `updateAvailable` is false.
+3. After confirmation, use the original installation source.
+   - **Global CLI upgrade** — run `~/.capsule/bin/cap update --yes --expected VERSION`, then separately `~/.capsule/bin/cap doctor --json` with the same launcher. Update includes setup. For older CLIs without `cap update`, check `npm view agent-capsule@latest version` (or `agent-capsule@next` for preview), install the confirmed version in the original prefix and run `~/.capsule/bin/cap setup --json`, then separately `~/.capsule/bin/cap doctor --json`.
+   - **DSH plugin.** `/cap update` checks the running plugin. For a standalone install, have the agent in that DSH profile follow [the plugin manager steps](https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/INSTALL.md#manage-the-current-dsh-plugin) using `plugin_manager` if available. Use the confirmed `agent-capsule@VERSION` to avoid pnpm's `minimumReleaseAge` delay. Ask before removing an existing bundle or approving persistent script permissions.
    - **Pi plugin.** Follow `/cap update`, keep resource filters and run `/reload`.
    - **Git checkout**: pull the target release and rebuild.
 

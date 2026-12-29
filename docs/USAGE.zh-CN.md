@@ -1,12 +1,14 @@
 # Agent Capsule 使用指南
 
-[快速上手](../README.zh-CN.md) · [English](USAGE.md)
+[快速上手](../README.zh-CN.md#快速上手) · [English](USAGE.md)
 
 ## 接入客户端
 
-### 在聊天里
+### 在 Agent 里
 
-把[安装请求](../README.zh-CN.md#安装)发给 Agent。需要权限时点「允许」，常用的话可以为 cap 选「始终允许」或开启当前会话的自动执行模式。装好后按提示新开对话，试试下面任意一句。
+选一句[安装提示词](../README.zh-CN.md#安装和更新)发给 Agent，默认安装正式版。原生 Windows 迁移、办公聊天汇总和网页批量采集需要 1.4 或更高版本。
+
+需要权限时点「允许」，常用的话可以为 cap 选「始终允许」或开启当前会话的自动执行模式。装好后按提示新开对话，试试下面任意一句。
 
 | 客户端 | 第一句可以怎么问 |
 | --- | --- |
@@ -20,15 +22,15 @@
 
 ### 在终端里
 
-安装后用 `cap setup` 配置客户端，运行 `cap doctor` 检查结果。[原生 Windows](#原生-windows) 用 `cap.cmd`。DSH 提示 `locked` 时，先退出桌面版，再运行 `cap setup --dsh-profile desktop`。只配置 Pi 用 `pi install npm:agent-capsule`，只配置 Antigravity 用 `cap setup --antigravity`。
+[原生 Windows](#原生-windows) 请按下方 PowerShell 步骤操作。macOS、Linux 或 WSL 下，[一行安装命令](../README.zh-CN.md#安装和更新)会依次安装 CLI、用 `cap setup` 配置客户端，再用 `cap doctor` 检查结果。DSH 提示 `locked` 时，先退出桌面版，再运行 `cap setup --dsh-profile desktop`。只配置 Pi 用 `pi install npm:agent-capsule`，只配置 Antigravity 用 `cap setup --antigravity`。
 
-用 `cap update --check` 检查更新，运行 `cap update` 确认升级。手动升级后重跑 `cap setup`。若 npm 超时，可用 `npm install -g agent-capsule@latest --registry=https://registry.npmmirror.com`。[安装与更新细节](../INSTALL.md)
+用 `cap update --check` 检查当前渠道的更新，运行 `cap update` 确认升级。手动升级后重跑 `cap setup`。若 npm 超时，在安装命令的第一个 `&&` 前加上 `--registry=https://registry.npmmirror.com` 再试。[安装与更新细节](../INSTALL.md)
 
 [Pi Roam](../integrations/pi-roam/README.md) 只迁移文字，[T3 Code](session-formats/t3code.md#receive-in-t3-code) 通过 Codex 或 Claude Code 接收会话。用 `cap move --help` 查看可用目标。
 
 ## 日常汇总与回查
 
-**在聊天里**，先说「用 cap 汇总这台电脑上的聊天」。结果会列出收录的客户端、会话和本机办公账号数。接下来可以直接追问。
+**在 Agent 里**，先说「用 cap 汇总这台电脑上的聊天」。结果会列出收录的客户端、会话和本机办公账号数。接下来可以直接追问。
 
 - 「上次我们为什么选了这个缓存方案？找出当时讨论的原话。」
 - 「三月聊过多少个会话？列出标题，按话题分组。」
@@ -50,7 +52,7 @@ cap history --session SESSION_ID
 
 ### 办公助手
 
-**在聊天里**，可以缩小范围，例如「用 cap 只汇总 Codex 和 WorkBuddy 的聊天」。想只收一个办公账号，可以让 Agent 帮你按账号短编号选择。
+**在 Agent 里**，可以缩小范围，例如「用 cap 只汇总 Codex 和 WorkBuddy 的聊天」。想只收一个办公账号，可以让 Agent 帮你按账号短编号选择。
 
 **在终端里**，用 `cap recall --local --harness codex,workbuddy` 混选。只收一个账号时，用 JSON 回执里的 12 位短编号替换 `ID`，例如 `cap recall --local --harness workbuddy --profile ID`。用 `cap recall import chat.json --harness doubao` 导入豆包记录。[账号与文件格式](OFFICE-RECAP.md)
 
@@ -58,7 +60,7 @@ cap history --session SESSION_ID
 
 下载[论文审稿样例](samples/systems-paper-reviewer.capsule)，用它体验一次导入。
 
-**在聊天里**，把文件位置告诉 Agent，问「用 cap 检查这个样例，告诉我里面有几轮问答」。看到 4 轮后，可以接着说「把它导入一个新的 Codex 项目，告诉我在哪里打开」。
+**在 Agent 里**，把文件位置告诉 Agent，问「用 cap 检查这个样例，告诉我里面有几轮问答」。看到 4 轮后，可以接着说「把它导入一个新的 Codex 项目，告诉我在哪里打开」。
 
 **在终端里**，请先安装 Codex CLI，再到下载目录运行下面两条命令。
 
@@ -71,19 +73,24 @@ cap load ./systems-paper-reviewer.capsule --to codex --into ./review-demo
 
 ## 原生 Windows
 
-**在聊天里**，让 Agent 在 Windows 上安装后，就可以按上面的示例汇总或迁移对话。
+**在 Agent 里**，选一句[安装提示词](../README.zh-CN.md#安装和更新)发给 Agent。要在 Windows 上原生迁移会话，请选 1.4 或更高版本。早期版本可以在 Windows 上汇总聊天，在 WSL2 中迁移会话。
 
-**在终端里**，准备 Node.js 22.13+（推荐 24）和 npm。PowerShell 中统一用 `npm.cmd` 和 `cap.cmd`，无需改执行策略。
+**在终端里**，准备 Node.js 22.13+（推荐 24）和 npm。在 PowerShell 中执行以下命令，保留 `@latest` 安装正式版，换成 `@next` 安装预览版。
 
 ```powershell
 npm.cmd install -g agent-capsule@latest
 cap.cmd setup
-cap.cmd doctor
+cap.cmd --version
+```
+
+汇总和检索本机聊天时，运行以下两行。
+
+```powershell
 cap.cmd recall --local
 cap.cmd history "缓存"
 ```
 
-在发送端的项目目录运行前两条命令，用一条已完成会话的编号替换 `1`。将归档文件安全传到接收端，在文件所在目录运行最后一条命令。
+**迁移会话（1.4 起）**，先用 `cap.cmd doctor` 检查客户端。在发送端的项目目录运行前两条命令，用一条已完成会话的编号替换 `1`。将归档文件安全传到接收端，在文件所在目录运行最后一条命令。
 
 ```powershell
 cap.cmd sessions
@@ -95,7 +102,7 @@ cap.cmd load .\handoff.capsule codex --into .\restored
 
 ## 跨设备交接
 
-**在聊天里**，说「用 cap 把这段对话和项目文件打包到项目目录外，方便我换台电脑继续」。把文件私下传到另一台电脑，再告诉那里的 Agent 文件位置和目标客户端，例如「用 cap 把这个胶囊恢复到新目录，在 Codex 里继续」。
+**在 Agent 里**，说「用 cap 把这段对话和项目文件打包到项目目录外，方便我换台电脑继续」。把文件私下传到另一台电脑，再告诉那里的 Agent 文件位置和目标客户端，例如「用 cap 把这个胶囊恢复到新目录，在 Codex 里继续」。
 
 打开文件时，在 DSH 桌面版点「＋ → 文件」，或在 Pi 用 `@` 选择胶囊，再说「帮我恢复到一个新目录」。
 
@@ -112,7 +119,7 @@ cap.cmd load .\handoff.capsule codex --into .\restored
 
 ## 分享解决方案
 
-**在聊天里**，试试「用 cap 把刚才解决缓存问题的那轮问答打包成纯文字胶囊，帮我检查有没有敏感信息」。
+**在 Agent 里**，试试「用 cap 把刚才解决缓存问题的那轮问答打包成纯文字胶囊，帮我检查有没有敏感信息」。
 
 **在终端里**，先在项目目录用 `cap sessions` 核对编号。下面只分享第 1 条会话中第一轮问答的文字，去掉项目文件、规则和 Skill。
 
@@ -125,7 +132,7 @@ cap audit ../lesson.capsule
 
 ## 跨设备检索
 
-**在聊天里**，说「用 cap 找找这台电脑和工作站上关于缓存的讨论」，再选择工作站。没有 SSH 时，让 Agent「把聊天历史打包，方便我在另一台电脑上查」。传过去后告诉另一台电脑的 Agent「用 cap 导入这个历史包」。
+**在 Agent 里**，说「用 cap 找找这台电脑和工作站上关于缓存的讨论」，再选择工作站。没有 SSH 时，让 Agent「把聊天历史打包，方便我在另一台电脑上查」。传过去后告诉另一台电脑的 Agent「用 cap 导入这个历史包」。
 
 **在终端里**，运行 `cap recall` 选择来源，直接回车汇总本机。用 `cap recall --list-hosts` 只看别名，或用 `cap recall --host workstation` 同时汇总本机和指定工作站。SSH 只扫远端五个编程客户端，连接前请确认所选主机允许[准备运行环境并安装或更新 Capsule](REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)。用 `cap history --status` 查看上次汇总时间。
 
@@ -146,7 +153,7 @@ Pi Roam 需要在本机显式选择。只收集 Roam 时运行 `cap recall --loc
 
 ## 导入网页聊天
 
-**在聊天里**，点开本机汇总结果里的链接，也可以说「用 cap 收集 ChatGPT 和 Gemini 的网页聊天」。只在 Mac 的 Safari 登录时，可以说「用 Safari，只收 Gemini 网页端近一年的聊天」。已有官方 ZIP 的话，直接告诉 Agent 文件位置，请它导入，无需解压。
+**在 Agent 里**，点开本机汇总结果里的链接，也可以说「用 cap 收集 ChatGPT 和 Gemini 的网页聊天」。只在 Mac 的 Safari 登录时，可以说「用 Safari，只收 Gemini 网页端近一年的聊天」。已有官方 ZIP 的话，直接告诉 Agent 文件位置，请它导入，无需解压。
 
 **在终端里**，用 `cap recall --harness chatgpt,gemini` 主动打开浏览器，或运行 `cap recall` 选择网站和时间范围。已有 ZIP 时，在下载目录运行 `cap recall import "export.zip"`，把文件名换成自己的。
 
@@ -182,7 +189,7 @@ Pi Roam 需要在本机显式选择。只收集 Roam 时运行 `cap recall --loc
 
 **出现「待补录」时**，请在关闭页面前保存下方的 `.capchat` 文件。文件含未加密的聊天正文，请妥善保管。标为「会话格式异常」的记录请重新收集。排查问题时只需分享页面日志，里面只有计数、版本和运行状态。
 
-- **在聊天里**，告诉本机 Agent 文件放在哪里，让它补录到 History 并保留变更版本。
+- **在 Agent 里**，告诉本机 Agent 文件放在哪里，让它补录到 History 并保留变更版本。
 - **在终端里**，进入下载目录，运行 `cap recall import "capsule-chats-1.capchat" --on-conflict keep-both`，把文件名换成实际名称。相同记录会自动去重。
 
 #### 在 Mac 上使用 Safari
