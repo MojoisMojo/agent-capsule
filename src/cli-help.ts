@@ -173,6 +173,7 @@ const helpSpecs: Record<string, CommandHelp> = {
   recall: {
     summary: 'Collect coding and office chats from all local accounts. On a desktop, open the optional link within 5 minutes to add ChatGPT and Gemini. Use Chrome, Chromium, Edge or Brave, or choose Safari on a Mac.',
     usage: ['cap recall [--local | --host <alias>] [--harness <clients>]',
+      'cap recall --local --harness pi,pi-roam,codex [--json]',
       'cap recall export [--index] [-o chats.hcapsule]', 'cap recall import <file>'],
     options: [
       ['--local','Scan this computer without prompting or opening a browser'],
@@ -200,6 +201,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     environment: [['CAPSULE_HOME', 'History lives under this directory (default ~/.capsule/history)']],
     notes: ['cap '+recallUsage, 'cap '+numberedUsage,
       'Local clients: codex, claude, pi, dsh, antigravity, workbuddy, qwenwork, dumate. SSH scans only the first five. Machine scans skip archives. History is stored locally in plain text.',
+      'Name pi-roam explicitly with --local, alone or with other local coding and office clients. Shared sessions can include messages from several people.',
       'Use --harness all for all local clients and an optional web link on a desktop. Selecting chatgpt or gemini opens the browser. Switch the range with Left/Right or F2 when searching.',
       'Use cap recall --safari --harness gemini --web-range year for the past 12 months in Safari. Allow the terminal to control Safari when prompted.',
       'For a single office account use cap recall --harness workbuddy --profile ID. The JSON receipt lists profileIds. Import Doubao Work or CLI exports with --harness doubao.',
@@ -214,6 +216,7 @@ const helpSpecs: Record<string, CommandHelp> = {
     options:[
       ['--status','Check for a local collection today without reading chat text or contacting SSH hosts'],
       ['--session <id>','Read a conversation in original line order'],
+      ['--branches <id>','List or search alternate branches of a Pi or Pi Roam conversation by its main History ID'],
       ['--year <YYYY>','Filter by UTC calendar year or count messages by client with --status'],
       ['--since <YYYY-MM-DD>','Include messages from this UTC date'],
       ['--until <YYYY-MM-DD>','Stop before this UTC date'],
@@ -221,7 +224,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--project <name>','Match part of a project folder name'],
       ['--source <name>','Filter by local, SSH alias or imported source ID'],
       ['--harness <id>','Filter by client. Use doubao for both Doubao Work and CLI'],
-      ['--include-internal','Include delegated chats and sidechains'],
+      ['--include-internal','Include delegated chats and sidechains. Each alternate Pi branch has its own --session ID'],
       ['-n, --limit <n>','Return 1–100 results (default 20)'],
       ['--offset <n>','Skip this many matching results'],
       jsonOption,

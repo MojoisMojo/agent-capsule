@@ -208,10 +208,15 @@ test('repeated CLI collection authenticates compressed inputs and repairs a chan
 test('custom Pi locations, edits, independent branches and exact formatting survive',()=>{
   const body='  line 1\n  line 2\n';
   file('.pi/agent/settings.json',[{sessionDir:join(home,'custom')}]);
-  file('custom/a.jsonl',[...pi('a'),{type:'context_edit',targetId:'1',replacement:{content:body}},
+  file('custom/a.jsonl',[...pi('a'),{type:'context_edit',id:'edit',parentId:'2',targetId:'1',replacement:{content:body}},
     {type:'message',id:'3',parentId:'1',message:{role:'assistant',content:answer}}]);
   const sessions=scan() as Session[];
-  expect(sessions[0].messages.map(m=>m.text)).toEqual([body,'answer','answer']);
+  expect(sessions).toHaveLength(2);
+  const main=sessions.find(s=>!s.linkedParent)!;
+  const branch=sessions.find(s=>s.linkedParent===main.id)!;
+  expect(main.messages.map(m=>m.text)).toEqual(['question','answer']);
+  expect(branch.messages.map(m=>m.text)).toEqual([body,'answer']);
+  expect(branch.messages.every(m=>m.sidechain)).toBe(true);
 });
 
 test('a missing inherited parent and a broken database are reported without raw details',()=>{

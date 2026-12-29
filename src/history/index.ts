@@ -88,6 +88,7 @@ interface Scan {
   status:string;
   // Source -> client -> one profile, or null for every profile.
   refreshed:ReadonlyMap<string,ReadonlyMap<string,string|null>>;
+  retained?:ReadonlySet<string>;
 }
 
 // The index is disposable. JSONL remains the only copy of message text.
@@ -147,7 +148,8 @@ export function beginIndex(root:string,run:string){
       else if(old)unlink.run(id);
       insertSession.run(id,entry.source,entry.harness,entry.project??null,Number(!!entry.subagent),entry.path,
         entry.sha256,run,JSON.stringify(entry.gaps));
-      if(isOfficeClient(entry.harness))profile.run(id,entry.profile,entry.id);
+      // The existing profile table also scopes a refresh to one Roam instance.
+      if(isOfficeClient(entry.harness)||entry.harness==='pi-roam')profile.run(id,entry.profile,entry.id);
       const title=historyTitle(entry.title);
       if(title)setTitle.run(id,entry.sha256,title);
       else if(old)dropTitle.run(id);
@@ -185,10 +187,12 @@ export function beginIndex(root:string,run:string){
       existing:(entry:Entry)=>exists.get(digest(entry.path))?.sha,
       close:()=>db.close(),finish(scan?:Scan){
       for(const [source,clients] of scan?.refreshed??[]){
-        const stale=db.prepare('SELECT s.id,s.harness,p.profile FROM sessions s LEFT JOIN office_profiles p ON s.id=p.sid WHERE source=? AND seen<>?');
+        const stale=db.prepare('SELECT s.id,s.harness,p.profile,l.parent FROM sessions s LEFT JOIN office_profiles p ON s.id=p.sid '+
+          'LEFT JOIN history_links l ON s.id=l.child WHERE source=? AND seen<>?');
         for(const row of stale.all(source,run)){
           const owner=clients.get(String(row.harness));
           if(owner===undefined || owner!==null && owner!==row.profile)continue;
+          if(scan?.retained?.has(String(row.parent??row.id)))continue;
           if(row.profile)dropProfile.run(row.id);
           clear(String(row.id));
           unlink.run(row.id);

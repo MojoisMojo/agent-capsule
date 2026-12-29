@@ -131,6 +131,19 @@ cap audit ../lesson.capsule
 
 Without SSH, run `cap recall export -o chats.hcapsule` on the source computer. This includes local coding and office chats plus indexed web, Doubao and DuMate Enterprise imports. Add `--index` to refresh local history at the same time. Transfer the file and run `cap recall import chats.hcapsule` on the other computer. History archives are searchable. To resume in a client’s sidebar, [transfer the session](#change-computers).
 
+### Pi and Pi Roam history
+
+Classic Pi uses the last entry saved to disk to select the active branch. Run `cap recall --local --harness pi`, then find the main History ID with `cap history --harness pi`. Default search and annual totals use the active branch.
+
+- List other paths with `cap history --branches MAIN_ID` or search just those paths with `cap history "phrase" --branches MAIN_ID`. Use `cap history --session BRANCH_ID` to read a branch from its shared beginning.
+- If the active path has no visible text, find alternatives with `cap history --harness pi --include-internal`. **Pi History stores alternate branches in plaintext and includes them in exports and SSH collection.** Check earlier wording before sharing. [Branches and edits](session-formats/pi.md#offline-history)
+
+Select Pi Roam explicitly with `cap recall --local --harness pi-roam`. To collect it alongside other local coding or office clients, list them in one command, such as `cap recall --local --harness pi,pi-roam,codex --json`. Give the receipt's `directory` to the Recap skill as an existing snapshot. Each scan replaces `manifest.json`, so separate scans do not combine their lists.
+
+Choose a named instance with `CAPSULE_PI_ROAM_INSTANCE`. The read-only scan saves visible user and assistant text since the latest reset to plaintext Capsule History, including turns before compaction. Edits and omissions still apply. Search with `cap history --harness pi-roam` and find other verified paths with `cap history --branches MAIN_ID`. **Shared sessions may include several people. Offline history cannot verify which messages are yours.** Check the source before using those messages in a personal review.
+
+Default scans, `--harness all`, SSH and History exports skip Roam. Native handoff sends only active text and any current context summary. Earlier turns recovered by History and alternate paths stay local. Refreshing retires obsolete search entries, though older plaintext files may remain on disk. [Coverage and limits](session-formats/pi-roam.md#local-history)
+
 ## Import web chats
 
 **In chat**, open the link in your local collection result or ask “Use cap to collect my ChatGPT and Gemini web chats.” Signed in only through Safari on your Mac? Try “Use Safari to collect just my Gemini chats from the past year.” Already have an official ZIP? Give your agent the file location and ask it to import the archive directly.

@@ -36,6 +36,7 @@ export function timestamp(value:unknown){
 export class Transcript {
   readonly gaps=new Set<Gap>();
   readonly messages=new Map<string,Message>();
+  piBranches?:{leaf:string;messages:Message[]}[];
   id='';
   project?:string;
   title?:string;
@@ -134,32 +135,81 @@ export function claudeMessages(rows:Iterable<Row>,out:Transcript){
   out.title=customTitle??aiTitle;
 }
 
+interface PiEntry {
+  id:string;
+  depth:number;
+  parent?:PiEntry;
+  message?:Message;
+  edit?:{target:string;value?:Message};
+}
+
+// Only retain topology and sanitized text. A tool, label, compaction or
+// selected-leaf marker can connect two messages without being one itself.
 export function piMessages(rows:Iterable<Row>,out:Transcript){
+  const nodes=new Map<string,PiEntry>(),leaves=new Set<PiEntry>();
+  let tail:PiEntry|undefined;
   for(const row of rows){
     out.rows++;
     if(out.rows===1){
       if(row.type!=='session'||row.version>3)throw new Error('Unsupported Pi header');
       out.id=row.id;out.archived=!!row.archived;out.project=projectLabel(row.cwd);
-    }else if(row.type==='session_info')out.title=historyTitle(row.name);
-    else if(row.type==='message'){
+      continue;
+    }
+    const id=String(row.id??out.rows);
+    if(nodes.has(id))throw new Error('Duplicate Pi entry ID');
+    // Older flat logs have no parent field. An explicit null starts a new
+    // root, and a missing named parent must never join a neighboring branch.
+    const parent=row.parentId===undefined?tail:row.parentId===null?undefined:nodes.get(row.parentId);
+    if(row.parentId!=null && !parent)out.gaps.add('missing-parent');
+    const node:PiEntry={id,parent,depth:(parent?.depth??0)+1};
+    if(parent)leaves.delete(parent);
+    nodes.set(id,node);
+    leaves.add(node);
+    tail=node;
+    if(row.type==='session_info')out.title=historyTitle(row.name);
+    if(row.type==='message'){
       const m=row.message;
       if((m?.role==='user'||m?.role==='assistant') && !m.isMeta){
-        const key=String(row.id??out.rows);
-        if(!out.messages.has(key))out.add(key,m.role,m.content,m.timestamp??row.timestamp);
+        out.add(id,m.role,m.content,m.timestamp??row.timestamp);
+        node.message=out.messages.get(id);
       }
     }else if(row.type==='context_edit'){
-      const prior=out.messages.get(row.targetId);
+      const prior=nodes.get(row.targetId)?.message;
       if(!prior)continue;
-      if(row.replacement===null)out.messages.delete(row.targetId);
-      else {
-        const edited=new Transcript();
-        edited.add(row.targetId,prior.role,row.replacement?.content,prior.time);
-        const replacement=edited.messages.get(row.targetId);
-        if(replacement)out.messages.set(row.targetId,replacement);
-        else out.messages.delete(row.targetId);
-        for(const gap of edited.gaps)out.gaps.add(gap);
-      }
+      if(row.replacement!==null)out.add(id,prior.role,row.replacement?.content,prior.time);
+      const replacement=out.messages.get(id);
+      node.edit={target:row.targetId,value:replacement && {...replacement,id:prior.id}};
     }
+  }
+  if(!tail)return;
+  out.messages.clear();
+  // Pi reopens the last persisted entry. Walk backwards so the final edit
+  // on this path wins, including a later replacement after an omission.
+  function branch(leaf:PiEntry){
+    const edits=new Map<string,Message|undefined>(),visible:[string,Message][]=[];
+    for(let entry:PiEntry|undefined=leaf;entry;entry=entry.parent){
+      if(entry.edit && !edits.has(entry.edit.target))edits.set(entry.edit.target,entry.edit.value);
+      if(!entry.message)continue;
+      const message=edits.has(entry.id)?edits.get(entry.id):entry.message;
+      if(message)visible.push([entry.id,message]);
+    }
+    return visible.reverse();
+  }
+  for(const [id,message] of branch(tail))out.messages.set(id,message);
+  leaves.delete(tail);
+  // Bound expansion of shared prefixes in unusually wide trees. Never
+  // truncate a branch into a plausible but incomplete conversation.
+  let visits=0,bytes=0;
+  for(const leaf of leaves){
+    const messages:Message[]=[];
+    visits+=leaf.depth;
+    if(visits>500000){out.gaps.add('unsupported');return;}
+    for(const [,message] of branch(leaf)){
+      bytes+=Buffer.byteLength(message.text);
+      if(bytes>512*1024*1024){out.gaps.add('unsupported');return;}
+      messages.push({...message,sidechain:true});
+    }
+    if(messages.length)(out.piBranches??=[]).push({leaf:leaf.id,messages});
   }
 }
 

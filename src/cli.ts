@@ -32,6 +32,7 @@ import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
 import {collectHistory,historyText,recoverInterruptedHistory} from './history/collect.ts';
+import {collectLocalRoam} from './history/local.ts';
 import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
@@ -179,6 +180,11 @@ try {
       process.exit(0);
     }
     const explicit=values.harness!==undefined || values.profile!==undefined ? collectionSelection(values) : undefined;
+    if(explicit?.roam){
+      const receipt=await collectLocalRoam(explicit);
+      await printOutput(values.json?JSON.stringify(receipt):historyText(receipt,'cap',false));
+      process.exit(receipt.status==='failed'?1:0);
+    }
     const requested=optional('web-range');
     if(requested!==undefined && (!isWebRange(requested) ||
         tokens.filter(t=>t.kind==='option' && t.name==='web-range').length!==1))

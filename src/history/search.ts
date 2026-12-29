@@ -83,7 +83,9 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome(),c
   const limit=integer(opts.limit,20,1,100,'limit'),offset=integer(opts.offset,0,0,1e8,'offset');
   if(opts.harness!==undefined && !isHistorySelector(opts.harness))throw new Error('Unknown history client.');
   if(opts.role!==undefined && opts.role!=='user' && opts.role!=='assistant')throw new Error('Use --role user or --role assistant.');
-  if(opts.session!==undefined && !/^[a-f0-9]{8,64}$/.test(String(opts.session)))throw new Error('Use a session ID from cap history.');
+  if(opts.session!==undefined && opts.branches!==undefined)throw new Error('Choose --session or --branches.');
+  const lookup=opts.branches??opts.session;
+  if(lookup!==undefined && !/^[a-f0-9]{8,64}$/.test(String(lookup)))throw new Error('Use a session ID from cap history.');
   const path=join(home,'history');
   const missing=chat?'No local history yet. Ask me to collect chats on this computer.':'No local history yet. Run cap recall --local for this device, or cap recall --list-hosts to see SSH choices.';
   const dir=lstatSync(path,{throwIfNoEntry:false});
@@ -98,10 +100,28 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome(),c
     if(!state || state.version!==1)throw new Error(missing);
     const filters:string[]=[],params:(number|string)[]=[];
     function where(test:string,value:string|number){filters.push(test);params.push(value);}
-    if(opts.session){
-      const found=db.prepare('SELECT id FROM sessions WHERE id GLOB ? LIMIT 2').all(String(opts.session)+'*');
+    const hasLinks=!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='history_links'").get();
+    if(lookup){
+      const found=db.prepare('SELECT id,harness,source FROM sessions WHERE id GLOB ? LIMIT 2').all(String(lookup)+'*');
       if(found.length!==1)throw new Error(found.length?'Ambiguous session ID. Use a longer prefix.':'Session not found. Run cap history to list local IDs.');
-      where('s.id=?',String(found[0].id));
+      const owner=found[0];
+      if(opts.branches){
+        const main=db.prepare('SELECT 1 FROM messages WHERE sid=? AND side=0 LIMIT 1').get(owner.id);
+        const emptyParent=!main && owner.harness==='pi-roam' && owner.source==='local' && hasLinks &&
+          db.prepare(`SELECT 1 FROM history_links l JOIN sessions c ON c.id=l.child
+            JOIN office_profiles p ON p.sid=l.parent JOIN office_profiles q ON q.sid=l.child AND q.profile=p.profile
+            WHERE l.parent=? AND c.source='local' AND c.harness='pi-roam' AND c.agent=0
+            AND NOT EXISTS (SELECT 1 FROM messages WHERE sid=l.parent)
+            AND EXISTS (SELECT 1 FROM messages WHERE sid=l.child AND side=1) LIMIT 1`).get(owner.id);
+        if(owner.harness!=='pi' && owner.harness!=='pi-roam' || opts.harness && opts.harness!==owner.harness ||
+           !main && !emptyParent)
+          throw new Error('Use --branches with the main History ID of a Pi or Pi Roam conversation.');
+        if(!hasLinks)throw new Error('Refresh branches with cap recall --local --harness '+owner.harness+'.');
+        where('s.harness=?',owner.harness);
+        filters.push('m.side=1');
+        where('s.source=?',String(owner.source));
+        where('s.id IN (SELECT child FROM history_links WHERE parent=?)',String(owner.id));
+      }else where('s.id=?',String(owner.id));
     }else if(!opts['include-internal'])filters.push('s.agent=0 AND m.side=0');
     if(opts.harness){
       const clients=opts.harness==='doubao'?doubaoClients:[opts.harness];
@@ -119,17 +139,19 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome(),c
     const keys=query && state.fts && supportsPairs(db)?terms(query,16):[];
     if(keys.length)where('m.rowid IN (SELECT rowid FROM pairs WHERE pairs MATCH ?)',keys.map(k=>'"'+k+'"').join(' AND '));
     const mode=opts.session?'session':query || opts.role?'messages':'sessions';
-    const table=historyMessages(db,!!opts.source||!!opts.session);
+    const table=historyMessages(db,!!opts.source||!!lookup);
     const from=' FROM '+table+' m JOIN sessions s ON s.id=m.sid '+(filters.length?' WHERE '+filters.join(' AND '):'');
     // Choose a representative user line inside the time window. Do not
     // classify an entire multiyear session using its latest timestamp.
+    // Siblings often share the opening prompt. Preview their last user turn.
+    const pick=opts.branches?'max':'min';
     const sql=mode==='sessions'?
-      'WITH picks AS (SELECT m.sid,coalesce(min(CASE WHEN m.role=\'user\' THEN m.line END),min(m.line)) AS pick,'+
+      `WITH picks AS (SELECT m.sid,coalesce(${pick}(CASE WHEN m.role='user' THEN m.line END),${pick}(m.line)) AS pick,`+
       'min(m.at) AS first,max(m.at) AS last,count(*) AS count'+from+' GROUP BY m.sid) '+
       'SELECT s.*,m.*,p.first,p.last,p.count FROM picks p JOIN sessions s ON p.sid=s.id '+
       'JOIN '+table+' m ON m.sid=p.sid AND m.line=p.pick ORDER BY p.last DESC,s.id':
       'SELECT s.*,m.*'+from+(opts.session?' ORDER BY m.line':' ORDER BY m.at DESC,s.id,m.line');
-    const parent=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='history_links'").get()?
+    const parent=hasLinks?
       db.prepare('SELECT s.id FROM history_links l JOIN sessions s ON s.id=l.parent WHERE l.child=? AND s.source=?'):undefined;
     const getTitle=sessionTitles(db);
     const seen=new Map<string,string>(),items=[];
@@ -138,7 +160,7 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome(),c
     const statement=db.prepare(sql);
     for(const row of statement.iterate(...params) as unknown as Iterable<Row>){
       const identity=mode==='sessions'?row.sha:row.identity;
-      if(!opts.session && seen.has(identity) && seen.get(identity)!==row.id)continue;
+      if(!lookup && seen.has(identity) && seen.get(identity)!==row.id)continue;
       const message=reader.read(row);
       const match=query?normalize(message.text).indexOf(query):0;
       if(match<0)continue;
@@ -149,14 +171,16 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome(),c
       // Browser date labels can identify a day without an instant.
       const time=(row.harness==='chatgpt'||row.harness==='gemini') && typeof message.time==='string' && /^\d{4}-\d\d-\d\d$/.test(message.time)?
         message.time:row.day===1?iso(row.at)?.slice(0,10):iso(row.at);
-      const parentId=row.harness==='antigravity'?parent?.get(row.id,row.source)?.id:undefined;
+      const piBranch=(row.harness==='pi' || row.harness==='pi-roam') && message.sidechain;
+      const parentId=row.harness==='antigravity'||piBranch?parent?.get(row.id,row.source)?.id:undefined;
       // Takeout labels one activity, not the individual send times of its
       // prompt and response. Preserve that distinction on the matched copy.
       const activity=row.harness==='gemini' && time && (message.timeBasis==='activity' || row.gaps.includes('"single-turn"') ||
         row.gaps.includes('"prompt-only"') || message.time===null && row.activity===1);
       const title=getTitle(row.id,row.sha);
       items.push({id:row.id.slice(0,16),...(title?{title}:{}),source:row.source,harness:row.harness,project:row.project,path:row.path,
-        ...(typeof parentId==='string'?{parentId:parentId.slice(0,16)}:{}),
+        ...(typeof parentId==='string' && piBranch?{mainId:parentId.slice(0,16)}:{}),
+        ...(typeof parentId==='string' && !piBranch?{parentId:parentId.slice(0,16)}:{}),
         ...(row.agent?{subagent:true}:{}),...(message.sidechain?{sidechain:true}:{}),
         ...(row.source.startsWith('import:')?{importedAt:row.seen}:{}),
         ...(row.source.startsWith('import:')||row.seen===state.run?{}:{retained:true,lastSeen:row.seen}),
@@ -178,6 +202,8 @@ export function searchText(result:ReturnType<typeof searchHistory>,command='cap'
     lines.push([result.mode!=='session' || item===result.items[0]?item.title:'',item.id,item.source,client,item.project,item.last??item.time??'undated',
       item.timeBasis?'activity time':'',item.dateSource?'matched turn':'',
       item.retained?'previous scan':'',item.subagent?'subagent':'',item.gaps?'partial':'',
+      item.harness==='pi' && item.sidechain?'Pi branch':'',
+      item.harness==='pi-roam' && item.sidechain?'Pi Roam branch':'',item.mainId?'main '+item.mainId:'',
       item.parentId?'parent '+item.parentId:''].filter(Boolean).map(v=>displayText(String(v))).join(' · '),
       '  '+item.line+'  '+item.role+'  '+displayText(item.text));
   }

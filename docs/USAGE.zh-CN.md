@@ -131,6 +131,19 @@ cap audit ../lesson.capsule
 
 没有 SSH 时，在源设备运行 `cap recall export -o chats.hcapsule`。默认打包本机编程和办公记录，以及已入库的网页、豆包和百度搭子企业版记录。加 `--index` 同时更新本机索引。把文件传到另一台电脑后，运行 `cap recall import chats.hcapsule`。历史包供检索，想在客户端侧栏续聊，请用[会话胶囊](#跨设备交接)。
 
+### Pi 和 Pi Roam 历史
+
+经典 Pi 按磁盘上最后保存的节点确定当前分支。运行 `cap recall --local --harness pi` 刷新，再用 `cap history --harness pi` 找到主会话编号。默认搜索和年度统计只看当前分支。
+
+- 用 `cap history --branches MAIN_ID` 列出这段会话的其他分支，或用 `cap history "关键词" --branches MAIN_ID` 只搜这些分支。把编号代入 `cap history --session BRANCH_ID`，即可从共同的开头读到该分支末尾。
+- 当前分支没有可见文字时，用 `cap history --harness pi --include-internal` 找其他分支。**其他分支也以明文保存，并随 Pi 历史导出或通过 SSH 收集**，分享前请检查旧版本里的内容。[分支与编辑规则](session-formats/pi.md#offline-history)
+
+Pi Roam 需要在本机显式选择。只收集 Roam 时运行 `cap recall --local --harness pi-roam`。也可以和其他本机编程、办公客户端一次收集，例如 `cap recall --local --harness pi,pi-roam,codex --json`。要用这些会话生成年总，把回执中的 `directory` 交给 Recap 技能作为已有快照。每次采集都会更新 `manifest.json`，分次采集不会合并清单。
+
+用 `CAPSULE_PI_ROAM_INSTANCE` 选择实例。收集器只读访问原库，把最近一次重置后可见的用户和助手文字以明文保存到本机，包括压缩前的文字。编辑和省略仍然生效。用 `cap history --harness pi-roam` 检索，用 `cap history --branches MAIN_ID` 查看其他已验证的分支。**共享会话可能有多位真人发言，离线记录无法确认哪些话是你说的。** 用于个人回顾前请核对来源，避免把他人的话归给自己。
+
+默认扫描、`--harness all`、SSH 和历史导出均跳过 Roam。迁移时只传递当前有效文字和必要的上下文摘要。回溯出的旧文字和其他分支不会发给接收端。刷新会把失效记录移出搜索结果，旧的本机明文文件可能仍然存在。[收集范围和限制](session-formats/pi-roam.md#local-history)
+
 ## 导入网页聊天
 
 **在聊天里**，点开本机汇总结果里的链接，也可以说「用 cap 收集 ChatGPT 和 Gemini 的网页聊天」。只在 Mac 的 Safari 登录时，可以说「用 Safari，只收 Gemini 网页端近一年的聊天」。已有官方 ZIP 的话，直接告诉 Agent 文件位置，请它导入，无需解压。
