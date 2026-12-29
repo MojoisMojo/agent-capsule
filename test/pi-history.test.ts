@@ -72,6 +72,24 @@ test('Pi recall keeps the active ancestry by default and makes each alternate re
   }
 });
 
+test('renaming a Pi session preserves its active path and alternate links across repeat imports',async()=>{
+  const {home,env,write,collect}=fixture(),receiver=join(home,'receiver');
+  for(const name of ['First','Renamed']){
+    write([message('u',null,'question'),{type:'session_info',id:'info',parentId:'u',name},
+      message('a','info','alternate','assistant'),message('b','info','current','assistant')]);
+    await collect();
+    const pack=await exportHistory(name+'.hcapsule',home,home,env,false,'pi');
+    const receipt=await importHistory(pack.file,false,receiver);
+    if(name==='Renamed')expect(receipt).toMatchObject({imported:0,duplicates:2});
+    for(const root of [home,receiver]){
+      const mains=searchHistory([],{},root).items;
+      expect(mains).toMatchObject([{title:name,count:2}]);
+      expect(searchHistory(['alternate'],{branches:mains[0].id},root).items).toMatchObject([{mainId:mains[0].id}]);
+      expect(historyStatus(root,new Date(),2026).annual?.clients.pi).toMatchObject({sessions:1,messages:2});
+    }
+  }
+});
+
 test('Pi branch lookup isolates roots, omits edited turns and never joins a missing parent',async()=>{
   const {home,write,collect}=fixture();
   write([message('first',null,'private prefix'),message('old','first','old turn'),

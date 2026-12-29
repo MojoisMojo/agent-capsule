@@ -115,5 +115,5 @@ export function result(harness:OfficeClient,profile:string,out:Transcript):Sourc
   const id=digest(profile,nativeId(out.id));
   if(!out.messages.size)return {harness,id,reason:'no-visible-text'};
   const messages=[...out.messages.values()].map(m=>({...m,id:digest(id,m.id)}));
-  return {harness,profile,id,project:out.project,messages,gaps:[...out.gaps]};
+  return {harness,profile,id,project:out.project,title:out.title,messages,gaps:[...out.gaps]};
 }

@@ -14,6 +14,16 @@ export function projectLabel(cwd:unknown){
   if(!name || name==='.' || name==='..' || name.length>200 || /[\p{Cc}\p{Cf}]/u.test(name))return;
   try{return scrubText(name).text;}catch{return;}
 }
+// Titles are optional display metadata, never searchable turns or identifiers.
+export function historyTitle(value:unknown){
+  if(typeof value!=='string' || value.length>4096)return;
+  try{
+    const text=scrubText(value.replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu,' ').trim()).text;
+    if(!text)return;
+    const chars=Array.from(text);
+    return chars.length>200?chars.slice(0,199).join('')+'…':text;
+  }catch{return;}
+}
 export const gaps=['incomplete-log','missing-parent','missing-steps','unsupported','redaction','unreadable-index','linked-prefix','prompt-only','visible-only','single-turn','date-filtered'] as const;
 export type Gap=typeof gaps[number];
 export function timestamp(value:unknown){
@@ -29,6 +39,7 @@ export class Transcript {
   piBranches?:{leaf:string;messages:Message[]}[];
   id='';
   project?:string;
+  title?:string;
   subagent=false;
   archived=false;
   continued=false;
@@ -104,9 +115,12 @@ export function codexMessages(rows:Iterable<Row>,out:Transcript){
 }
 
 export function claudeMessages(rows:Iterable<Row>,out:Transcript){
+  let customTitle:string|undefined,aiTitle:string|undefined;
   for(const row of rows){
     out.rows++;
     const role=row.type;
+    if(!row.isSidechain && role==='custom-title')customTitle=historyTitle(row.customTitle);
+    if(!row.isSidechain && role==='ai-title')aiTitle=historyTitle(row.aiTitle);
     if(role==='continued-in')out.continued=true;
     if(role!=='assistant' && role!=='user' || row.isMeta || row.isCompactSummary || row.isApiErrorMessage ||
        row.isVisibleInTranscriptOnly || row.capsuleCompactionContext || row.message?.role!==role)continue;
@@ -118,6 +132,7 @@ export function claudeMessages(rows:Iterable<Row>,out:Transcript){
     const key=typeof row.uuid==='string'?row.uuid:String(out.rows);
     if(!out.messages.has(key))out.add(key,role,content,row.timestamp,!!row.isSidechain);
   }
+  out.title=customTitle??aiTitle;
 }
 
 interface PiEntry {
@@ -151,6 +166,7 @@ export function piMessages(rows:Iterable<Row>,out:Transcript){
     nodes.set(id,node);
     leaves.add(node);
     tail=node;
+    if(row.type==='session_info')out.title=historyTitle(row.name);
     if(row.type==='message'){
       const m=row.message;
       if((m?.role==='user'||m?.role==='assistant') && !m.isMeta){
@@ -207,6 +223,7 @@ export function dshMessages(rows:Iterable<Row>,out:Transcript){
       if(row.type!=='session'||row.version!==4)throw new Error('Unsupported DSH header');
       out.id=row.id;out.archived=!!row.archived;out.project=projectLabel(row.cwd);continue;
     }
+    if(row.type==='session/title')out.title=historyTitle(row.data?.title);
     let position=surface.length;
     if(row.surfaceOp && row.surfaceOp!=='append'){
       const first=surface.indexOf(row.surfaceOp.startSeq),last=surface.indexOf(row.surfaceOp.endSeq);

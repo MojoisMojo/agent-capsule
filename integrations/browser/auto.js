@@ -168,7 +168,7 @@ async function chooseChatGPTTab(run, worker) {
   const tabs = (await chrome.tabs.query({url:"https://chatgpt.com/*"})).filter(tab =>
     tab.id !== worker && !tab.discarded && /^https:\/\/chatgpt\.com\/(?:(?:g\/[\w-]+\/)?c\/[\w-]+\/?)?$/.test(tab.url));
   const target = tabs.length === 1 && tabs[0];
-  const ready = target && await inject(target.id,listChats).catch(() => null);
+  const ready = target && await inject(target.id,listChats,[null,null,false,null,"diagnose"]).catch(() => null);
   if (run.stop || run.tab !== worker) return;
   if (!ready?.hasSidebar) {
     state(t("Leave one signed-in ChatGPT tab with the sidebar open, then try again.",
@@ -682,6 +682,7 @@ async function* collect(run, service) {
     // existing chat. Keep manual previews available, but never index it
     // automatically or advance the checkpoint for this site.
     const incomplete = ["gap","limit"].includes(data?.coverage?.reason);
+    if (data?.messages && item.title) data.title = item.title;
     const size = data?.messages && data.client === service.id ? new Blob([JSON.stringify(data)]).size : 0;
     if (!size || size > 60 * 1024 ** 2 || (run.direct && incomplete)) {
       const reason = incomplete ? data.coverage.reason : size ? "size" : data?.error;

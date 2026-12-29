@@ -1,7 +1,7 @@
 import {lstatSync} from 'node:fs';
 import {openReadOnlyDatabase} from '../sqlite.ts';
 import {MAX_SESSION_RECORD_BYTES} from '../session-io.ts';
-import {digest,Transcript} from './messages.ts';
+import {digest,historyTitle,Transcript} from './messages.ts';
 import type {Session} from './read.ts';
 
 type WebClient='chatgpt'|'gemini';
@@ -20,7 +20,8 @@ export function readAgentsView(path:string,client:WebClient,add:(session:Session
     if(db.prepare('PRAGMA user_version').get()?.user_version!==228 ||
        db.prepare("SELECT count(*) AS n FROM pragma_table_list WHERE schema='main' AND type='table' "+
          "AND name IN ('sessions','messages')").get()?.n!==2)throw incompatible();
-    const chats=db.prepare(`SELECT id,is_truncated,message_count FROM sessions
+    const title=db.prepare('PRAGMA table_info(sessions)').all().some(col=>col.name==='title')?',title':'';
+    const chats=db.prepare(`SELECT id,is_truncated,message_count${title} FROM sessions
       WHERE agent=? AND deleted_at IS NULL AND is_automated=0 AND parent_session_id IS NULL
       ORDER BY id`);
     const messages=db.prepare(`SELECT ordinal,role,timestamp,
@@ -44,7 +45,7 @@ export function readAgentsView(path:string,client:WebClient,add:(session:Session
       }
       if(!out.messages.size){skipped++;continue;}
       if(chat.is_truncated || chat.message_count!==out.messages.size)out.gaps.add('incomplete-log');
-      add({harness:client,profile,id,messages:[...out.messages.values()],gaps:[...out.gaps]});
+      add({harness:client,profile,id,title:historyTitle(chat.title),messages:[...out.messages.values()],gaps:[...out.gaps]});
     }
     return skipped;
   }finally{db.close();}

@@ -1,5 +1,6 @@
 import {afterEach,beforeEach,expect,test} from 'bun:test';
 import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -24,6 +25,59 @@ function sample(client='gemini'){
   ]};
 }
 function save(value:unknown){writeFileSync(file,JSON.stringify(value));}
+
+test('a single preview reads only the matching sidebar name and diagnostics read none',async()=>{
+  const {listChats}=await import(join(import.meta.dir,'../integrations/browser/capture.js'));
+  const location=new URL('https://gemini.google.com/u/1/app/abc');
+  const reads:string[]=[];
+  class Anchor {
+    constructor(public href:string,public label:string,public hidden=false){}
+    closest(){return null;}
+    checkVisibility(){return !this.hidden;}
+    querySelector(){return null;}
+    get innerText(){reads.push(this.label);return this.label;}
+  }
+  const links=[new Anchor('https://gemini.google.com/u/2/app/abc','wrong account'),
+    new Anchor(location.href,'hidden',true),new Anchor(location.href+'d','other'),
+    new Anchor(location.href,'Current\nchat'),new Anchor(location.href,'second link')];
+  const document={title:'Generic page',querySelectorAll:()=>links};
+  const scan=runInNewContext('('+listChats.toString()+')',{document,location,HTMLAnchorElement:Anchor,
+    URL,innerHeight:900,innerWidth:1200});
+  const diagnostic=await scan(null,null,false,null,'diagnose');
+  expect(diagnostic.items).toBeUndefined();
+  expect(reads).toEqual([]);
+  const result=await scan(null,location.href,false,null,'current');
+  expect(result.items).toMatchObject([{url:location.href,current:true,title:'Current chat'}]);
+  expect(reads).not.toContain('other');
+  expect(reads).not.toContain('hidden');
+  expect(reads).not.toContain('wrong account');
+  links.length=0;
+  expect((await scan(null,location.href,false,null,'current')).items[0].title).toBeUndefined();
+});
+
+test('browser titles can be backfilled without adding messages or leaking into receipts',async()=>{
+  for(const client of ['gemini','chatgpt']){
+    const data=sample(client);
+    save(data);
+    await importHistory(file,false,home);
+    const lookup=()=>searchHistory([],{harness:client},home).items;
+    const [original]=lookup();
+    expect(original).not.toHaveProperty('title');
+    for(const title of [42,' '.repeat(12),'a'.repeat(4097)]){
+      save({...data,title});
+      await importHistory(file,false,home);
+      expect(lookup()).toEqual([original]);
+    }
+    save({...data,title:'Plan\n\u202eReview Bearer '+'a'.repeat(24)});
+    const receipt=await importHistory(file,false,home);
+    expect(receipt).toMatchObject({imported:0,duplicates:1,messages:0});
+    expect(JSON.stringify(receipt)).not.toContain('Review');
+    expect(lookup()).toEqual([{...original,title:'Plan Review [REDACTED]'}]);
+    save({...data,title:'改名'});
+    await importHistory(file,false,home);
+    expect(lookup()).toEqual([{...original,title:'改名'}]);
+  }
+});
 
 test('browser previews keep conversation order without inventing message dates or exporting raw identifiers',async()=>{
   for(const client of ['gemini','chatgpt']){
@@ -396,6 +450,39 @@ test('a moving year does not save a subset again, but picks up newly eligible tu
   expect(await second.select(chat)).toBeUndefined();
   const third=scopes.scopeFilter('year',when+30*86400000,second.point);
   expect((await third.select(chat)).positions).toEqual([1,2]);
+});
+
+test('a title-only year import renames the visible browser chat without saving another copy',async()=>{
+  const {exportHistory}=await import('../src/history/transfer.ts');
+  const now=Date.parse('2026-05-10T10:00:00Z');
+  for(const client of ['chatgpt','gemini'] as const){
+    const chat={...sample(client),messages:['2025-05-11','2026-03-01','2026-04-10'].map(postedOn=>
+      ({role:'user',text:'repeat',postedOn}))};
+    const range=client==='chatgpt'?'all':'year';
+    const first=scopes.scopeFilter(range,now);
+    save(await first.select(client==='gemini'?{...chat,title:'Old name'}:chat));
+    await importHistory(file,true,home);
+    const lookup=(location=home)=>searchHistory([],{harness:client},location).items;
+    const [original]=lookup();
+    const year=scopes.scopeFilter('year',now+7*86400000,range==='year'?first.point:null,range==='all'?first.point:null);
+    const clipped=await year.select({...chat,title:'New name'});
+    expect(clipped.positions).toEqual([1,2]);
+    save(clipped);
+    expect(await importHistory(file,true,home)).toMatchObject({imported:0,duplicates:1,conflicts:0,messages:0});
+    expect(lookup()).toEqual([{...original,title:'New name'}]);
+    const archive=join(root,client+'.hcapsule'),dest=join(root,'copy');
+    expect(await exportHistory(archive,root,home,{HOME:root},false,client)).toMatchObject({sessions:1,messages:3});
+    await importHistory(archive,false,dest);
+    expect(lookup(dest)).toMatchObject([{count:3,title:'New name'}]);
+
+    for(const change of [{text:'edited'},{postedOn:'2026-04-11'}]){
+      save({...clipped,title:'Different version',messages:[clipped.messages[0],{...clipped.messages[1],...change}]});
+      expect(await importHistory(file,false,home)).toMatchObject({conflicts:1,duplicates:0});
+    }
+    save({...clipped,conversation:'b'.repeat(64),title:'Different chat'});
+    expect(await importHistory(file,true,home)).toMatchObject({imported:1});
+    expect(lookup().find(item=>item.id===original.id)?.title).toBe('New name');
+  }
 });
 
 test('switching between year and all keeps the original message positions across transfers',async()=>{

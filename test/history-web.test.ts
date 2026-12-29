@@ -42,12 +42,13 @@ function thread(id:string,prompt:string){
 }
 test('ChatGPT follows only the displayed branch across split files and excludes archived conversations',async()=>{
   const text='first } { "\\ \n'+ '字'.repeat(66000);
-  file('conversations-001.json',[thread('one',text),{...thread('old','PRIVATE'),is_archived:true}]);
+  file('conversations-001.json',[{...thread('one',text),title:'First topic'},{...thread('old','PRIVATE'),is_archived:true}]);
   file('conversations-002.json',[thread('two','another')]);
   file('user.json',[thread('outside','PRIVATE')]);
   expect(await importHistory(folder,false,home)).toMatchObject({imported:2,messages:4,skipped:1});
   expect(searchHistory(['PRIVATE'],{},home).items).toHaveLength(0);
   const entry=searchHistory(['first'],{harness:'chatgpt',source:'import:chatgpt',since:'2025-01-01'},home).items[0];
+  expect(entry.title).toBe('First topic');
   expect(searchHistory([],{session:entry.id},home).items.map(m=>m.role)).toEqual(['user','assistant']);
   expect(await importHistory(folder,false,home)).toMatchObject({duplicates:2});
   expect(registeredHarnesses.map(String)).not.toContain('chatgpt');
@@ -58,6 +59,7 @@ test('Gemini activity is prompt-only, skips unrelated events and never invents r
     {...activity,header:'Search'}, {...activity,title:'Visited a website'}]);
   expect(await importHistory(path,false,home)).toMatchObject({imported:2,messages:2,partial:2,skipped:2});
   expect(searchHistory([],{harness:'gemini',role:'assistant'},home).items).toHaveLength(0);
+  expect(searchHistory([],{harness:'gemini'},home).items.every(item=>!item.title)).toBe(true);
   expect(searchHistory(['中文消息'],{},home).items[0]).toMatchObject({role:'user',gaps:['prompt-only']});
   expect(searchHistory(['PRIVATE'],{},home).items).toHaveLength(0);
 });
