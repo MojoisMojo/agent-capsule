@@ -12,6 +12,7 @@ export const indexName='index.sqlite';
 export const sessionPath=(source:string,harness:string,profile:string,id:string)=>
   ['sessions',digest(source),harness,digest(profile,id)+'.jsonl'].join('/');
 export const normalize=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/ς/g,'σ');
+const lineProof=(line:string)=>createHash('sha256').update(line).digest('hex');
 
 // Overlapping pairs cover two-character Chinese queries and substrings of
 // Latin identifiers equally. Punctuation-only queries use the same exact
@@ -158,7 +159,7 @@ export function beginIndex(root:string,run:string){
       let start=0;
       for(const [i,message] of messages.entries()){
         const line=JSON.stringify(message)+'\n',size=Buffer.byteLength(line);
-        const proof=createHash('sha256').update(line).digest('hex');
+        const proof=lineProof(line);
         const at=epoch(message.time);
         // An inherited Codex event has the original timestamp, role and
         // body. Never merge undated repetitions or repeated turns in one log.
@@ -169,12 +170,33 @@ export function beginIndex(root:string,run:string){
       }
     };
     const same=db.prepare('SELECT 1 FROM sessions WHERE harness=? AND sha=? LIMIT 1');
-    function refreshDuplicate(entry:Entry){
+    function coversWindow(sid:string,messages:Message[]){
+      // Browser message IDs encode the conversation and original position.
+      // The line proof also checks the role, text, timestamp and time basis.
+      const expected=messages.map(message=>lineProof(JSON.stringify(message)+'\n'));
+      const rows=db.prepare('SELECT proof FROM messages WHERE sid=? ORDER BY line');
+      let next=0;
+      for(const row of rows.iterate(sid)){
+        if(row.proof!==expected[next])continue;
+        if(++next===expected.length)return true;
+      }
+      return false;
+    }
+    function refreshDuplicate(entry:Entry,messages:Message[]){
       const {source,harness,profile,id,sha256}=entry;
+      const title=historyTitle(entry.title);
+      // A rolling year can drop older turns. Apply a rename to the original
+      // transcript before a matching, hidden subset can claim the title.
+      if(title && source==='import:browser' && entry.gaps.includes('date-filtered')){
+        const sid=digest(entry.path),original=exists.get(sid)?.sha;
+        if(original && original!==sha256 && coversWindow(sid,messages)){
+          setTitle.run(sid,original,title);
+          return true;
+        }
+      }
       if(!same.get(harness,sha256))return false;
       // A duplicate body from another account cannot rename this chat.
       // A prior --keep-both import may have used a version-specific path.
-      const title=historyTitle(entry.title);
       if(title){
         for(const path of [entry.path,sessionPath(source,harness,profile,digest(id,sha256))]){
           const sid=digest(path);

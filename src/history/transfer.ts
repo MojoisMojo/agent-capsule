@@ -184,7 +184,7 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
         const existing=index.existing(file.entry);
         // The same alternate may belong to two kept versions. Deduplicate
         // within its owner, not against a different version's identical text.
-        if(piBranch?existing===file.entry.sha256:index.refreshDuplicate(file.entry)){
+        if(piBranch?existing===file.entry.sha256:index.refreshDuplicate(file.entry,result.messages)){
           if(piMain && existing!==file.entry.sha256){
             const other=prepareSession(folder,source,{...result,id:digest(result.id,file.entry.sha256)});
             const owner=index.existing(other.entry)===file.entry.sha256?{id:other.entry.id}:{};

@@ -448,6 +448,39 @@ test('a moving year does not save a subset again, but picks up newly eligible tu
   expect((await third.select(chat)).positions).toEqual([1,2]);
 });
 
+test('a title-only year import renames the visible browser chat without saving another copy',async()=>{
+  const {exportHistory}=await import('../src/history/transfer.ts');
+  const now=Date.parse('2026-05-10T10:00:00Z');
+  for(const client of ['chatgpt','gemini'] as const){
+    const chat={...sample(client),messages:['2025-05-11','2026-03-01','2026-04-10'].map(postedOn=>
+      ({role:'user',text:'repeat',postedOn}))};
+    const range=client==='chatgpt'?'all':'year';
+    const first=scopes.scopeFilter(range,now);
+    save(await first.select(client==='gemini'?{...chat,title:'Old name'}:chat));
+    await importHistory(file,true,home);
+    const lookup=(location=home)=>searchHistory([],{harness:client},location).items;
+    const [original]=lookup();
+    const year=scopes.scopeFilter('year',now+7*86400000,range==='year'?first.point:null,range==='all'?first.point:null);
+    const clipped=await year.select({...chat,title:'New name'});
+    expect(clipped.positions).toEqual([1,2]);
+    save(clipped);
+    expect(await importHistory(file,true,home)).toMatchObject({imported:0,duplicates:1,conflicts:0,messages:0});
+    expect(lookup()).toEqual([{...original,title:'New name'}]);
+    const archive=join(root,client+'.hcapsule'),dest=join(root,'copy');
+    expect(await exportHistory(archive,root,home,{HOME:root},false,client)).toMatchObject({sessions:1,messages:3});
+    await importHistory(archive,false,dest);
+    expect(lookup(dest)).toMatchObject([{count:3,title:'New name'}]);
+
+    for(const change of [{text:'edited'},{postedOn:'2026-04-11'}]){
+      save({...clipped,title:'Different version',messages:[clipped.messages[0],{...clipped.messages[1],...change}]});
+      expect(await importHistory(file,false,home)).toMatchObject({conflicts:1,duplicates:0});
+    }
+    save({...clipped,conversation:'b'.repeat(64),title:'Different chat'});
+    expect(await importHistory(file,true,home)).toMatchObject({imported:1});
+    expect(lookup().find(item=>item.id===original.id)?.title).toBe('New name');
+  }
+});
+
 test('switching between year and all keeps the original message positions across transfers',async()=>{
   const {exportHistory}=await import('../src/history/transfer.ts');
   const {historyStatus}=await import('../src/history/status.ts');
