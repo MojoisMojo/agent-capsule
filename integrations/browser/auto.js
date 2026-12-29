@@ -31,6 +31,7 @@ const state = value => field("state").textContent = value;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const native = data => chrome.runtime.sendNativeMessage("com.agentcapsule.history", data);
 const fileURLs = [];
+const maxIdleCooldown = 15000;
 let active, granted = await chrome.permissions.getAll();
 
 function warn(message) {
@@ -81,16 +82,18 @@ async function visit(run, url, read, fromSidebar = false) {
     if (!reuse && sidebar) await chrome.tabs.update(id,{url:sidebar[1]+"app"});
     return visitGemini(id,url,async (followed,clock) => {
       if (run.stop || run.tab !== id) return;
-      if (!followed && run.tab === id && !run.stop) await chrome.tabs.update(id,{url});
+      if (!followed) await chrome.tabs.update(id,{url});
       if (!run.stop && run.tab === id) return read(id,clock);
-    },() => !run.stop && run.tab === id);
+    },() => !run.stop && run.tab === id, count => {
+      if (run.tab === id) run.progressTick?.(count,"links");
+    });
   }
   const followed = reuse && await guarded(id, followChatLink, [url]).catch(() => false);
   if (followed?.error === "rateLimited") return followed;
   if (run.stop || run.tab !== id) return;
   // Never replace the user's page with a direct navigation.
   if (!followed && id === run.userTab) return {error:"page"};
-  if (!followed && run.tab === id && !run.stop) await chrome.tabs.update(id, {url});
+  if (!followed) await chrome.tabs.update(id, {url});
   if (!run.stop && run.tab === id) return read(id);
 }
 
@@ -126,9 +129,12 @@ async function pageTask(run, work, idleMs) {
   try {
     return await bounded((signal,refresh) => {
       run.operation = signal;
-      let high = 0;
-      run.progressTick = count => {
-        if (Number.isSafeInteger(count) && count > high) { high = count; refresh(); }
+      const high = new Map();
+      run.progressTick = (count,kind="messages") => {
+        if (Number.isSafeInteger(count) && count > (high.get(kind) || 0)) {
+          high.set(kind,count);
+          refresh();
+        }
       };
       return work();
     },run.controller.signal,idleMs);
@@ -571,10 +577,13 @@ async function* collect(run, service) {
     entry.rateLimited = true;
     const until = !run.diagnose && pace.retry(service.id, block);
     if (until) {
-      yield until;
-      delete entry.rateLimited;
-      entry.retries = (entry.retries || 0) + 1;
-      return true;
+      const retry = yield until;
+      if (retry) {
+        delete entry.rateLimited;
+        entry.retries = (entry.retries || 0) + 1;
+        return true;
+      }
+      block = {until};
     }
     run.limited = true;
     label.textContent = t("Paused by site","网站要求暂停");
@@ -599,9 +608,9 @@ async function* collect(run, service) {
     return;
   }
   if (run.stop) return;
-  if (result?.reason === "verification") {
-    label.textContent = t("Verification timed out", "网站验证超时");
-    warn(service.name + t(" · Complete verification and retry.", " · 请完成网站验证后重试。"));
+  if (result?.reason === "verification" || result?.reason === "timeout") {
+    label.textContent = t("Sidebar timed out", "侧栏加载超时");
+    warn(service.name + t(" · Sign in, check the sidebar and retry this site.", " · 请确认已登录并已展开侧栏，之后单独重试该网站。"));
     dateCoverage(run,service,0,0,0);
     return;
   }
@@ -664,16 +673,17 @@ async function* collect(run, service) {
       run.progress = progress;
     }
     if (run.stop || data?.error === "rateLimited") break;
+    if (data?.messages && (!Array.isArray(data.messages) || !data.messages.length)) data = {error:"layout"};
     // A truncated snapshot would be treated as a new version of an
     // existing chat. Keep manual previews available, but never index it
     // automatically or advance the checkpoint for this site.
     const incomplete = ["gap","limit"].includes(data?.coverage?.reason);
-    const size = Array.isArray(data?.messages) && data.messages.length && data.client === service.id ?
-      new Blob([JSON.stringify(data)]).size : 0;
+    const size = data?.messages && data.client === service.id ? new Blob([JSON.stringify(data)]).size : 0;
     if (!size || size > 60 * 1024 ** 2 || (run.direct && incomplete)) {
       const reason = incomplete ? data.coverage.reason : size ? "size" : data?.error;
       skipped(run, service, reason);
       entry.failed++;
+      if (reason === "loading") entry.timeouts = (entry.timeouts || 0) + 1;
       if (reason === "gap" || reason === "layout") entry[reason] = (entry[reason] || 0) + 1;
       if (data?.error === "verification") break;
       if (!consecutive && run.tab !== undefined) {
@@ -765,22 +775,17 @@ async function collectSites(run, selected) {
     queue.sort((a,b) => a.until - b.until);
     const task = queue.shift();
     const {service} = task;
-    if (task.until) {
-      // Other runnable sites have already gone first. Leave a long
-      // cooldown in place for the next run instead of idling on it.
-      if (task.until - Date.now() > 15000) {
-        run.limited = true;
-        field(service.id + "Pause").textContent = "";
-        warn(service.name + " · " + limitNotice(service.id,{until:task.until},t));
-        continue;
-      }
+    // Other runnable sites have already gone first. Finalize this site's
+    // counts and preserve a long cooldown instead of idling on it.
+    const retry = task.until - Date.now() <= maxIdleCooldown;
+    if (task.until && retry) {
       state(service.name + t(" · Cooling down", " · 等待网站恢复"));
       await waitUntil(task.until, run.controller.signal);
       if (run.stop) break;
       field(service.id + "Pause").textContent = "";
     }
     let step;
-    try { step = await task.reader.next(); }
+    try { step = await task.reader.next(retry); }
     catch {
       // Unknown site failures must not discard a partial batch or prevent
       // the other site from running. Never claim a full checkpoint here.
@@ -798,9 +803,10 @@ async function collectSites(run, selected) {
     run.progress = null;
     if (!step.done) {
       task.until = step.value;
-      field(service.id + "Pause").textContent = service.name +
-        t(" · Will resume after ", " · 将在 ") + new Date(task.until).toLocaleTimeString() +
-        t(" automatically.", " 后自动续收。");
+      const time = new Date(task.until).toLocaleTimeString();
+      field(service.id + "Pause").textContent = service.name + (task.until - Date.now() > maxIdleCooldown ?
+        t(" · Paused until ", " · 暂停至 ") + time :
+        t(" · Will resume after ", " · 将在 ") + time + t(" automatically.", " 后自动续收。"));
       queue.push(task);
     }
     // Do not carry a blocked page or another site's sidebar into a retry.

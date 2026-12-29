@@ -3,7 +3,7 @@
 export async function claimReceiver(job) {
   if (!/^[a-f0-9]{32}$/.test(job)) throw new Error();
   const ticket = chrome.runtime.getURL("requests/" + job + ".json");
-  const {port, secret} = await (await fetch(ticket, {cache:"no-store"})).json();
+  const {port, secret} = await (await fetch(ticket, {cache:"no-store",signal:AbortSignal.timeout(3000)})).json();
   if (!Number.isInteger(port) || port < 1024 || port > 65535 || !/^[\w-]{43}$/.test(secret)) throw new Error();
   const base = "http://127.0.0.1:" + port;
   const options = {credentials:"omit", redirect:"error", cache:"no-store"};
@@ -25,8 +25,8 @@ export async function claimReceiver(job) {
     if (!result.ok) throw new Error();
     return result.json();
   }
-  const {sites,diagnose,selected,range,collectedAt,empty} = await post("/claim");
-  const timer = setInterval(() => post("/alive").catch(() => clearInterval(timer)), 60000);
+  const {sites,diagnose,selected,range,collectedAt,empty} = await post("/claim",undefined,AbortSignal.timeout(8000));
+  const timer = setInterval(() => post("/alive",undefined,AbortSignal.timeout(5000)).catch(() => {}), 60000);
   function close() {
     clearInterval(timer);
     window.removeEventListener("pagehide", close);
