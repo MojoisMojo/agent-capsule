@@ -29,6 +29,7 @@ test('all skill and plugin entry points check local history before refreshing an
     const skill=read(dir+'/SKILL.md');
     expect(skill).toContain('even from an earlier chat');
     expect(skill).toContain('history --status --json');
+    expect(skill).toContain('monthly chat counts, titles');
     expect(skill).toContain('let the user choose SSH hosts');
     expect(skill).toContain('without a second setup prompt');
     expect(skill).not.toContain('--install-remote');
@@ -57,6 +58,9 @@ test('all skill and plugin entry points check local history before refreshing an
   expect(guide).not.toContain('after extraction');
   expect(guide).toContain('--source ssh:ALIAS');
   expect(guide).toContain('history "literal phrase" --json');
+  expect(guide).toContain('history --since 2026-03-01 --until 2026-04-01 -n 100 --json');
+  expect(guide).toContain('`--offset` set to `nextOffset` until it is `null`');
+  expect(guide).toContain('`count` is its message count');
   expect(guide).toContain('never zip, tar or script a custom archive');
   expect(guide).toContain('recall export --index --json');
   expect(guide).toContain('recall import FILE --json');
