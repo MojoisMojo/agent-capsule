@@ -333,10 +333,10 @@ try {
       const {directory}=browserDirectory();
       const steps=chineseUI()?['打开 Chrome、Chromium、Edge 或 Brave 的扩展管理页。',
         '打开「开发者模式」（Edge 中叫「开发人员模式」）。',
-        '点击「加载未打包的扩展程序」（Edge 中叫「加载解压缩的扩展」），选择上面的文件夹。',
+        '把整个 extension 文件夹拖入扩展管理页，或点「加载未打包的扩展程序」（Edge 叫「加载解压缩的扩展」），在文件夹选择框中粘贴上方路径并确认。',
         '运行 cap recall 选择来源，浏览器会自动连接。']:['Open the extensions page in Chrome, Chromium, Edge or Brave.',
         'Turn on Developer mode.',
-        'Choose Load unpacked and select the folder above.',
+        'Drag the entire extension folder onto the extensions page, or click Load unpacked and paste the path above into the folder picker. Confirm the folder.',
         'Run cap recall to collect selected sources. The browser will connect automatically.'];
       await printOutput(values.json?JSON.stringify({directory,steps}):[displayText(directory),...steps].join('\n'));
       process.exit(0);

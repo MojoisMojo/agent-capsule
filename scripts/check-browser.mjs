@@ -180,7 +180,9 @@ try{
   const steps=await job.evaluate('Array.from(document.querySelectorAll("#install ol > li"), li => li.innerText)');
   assert.match(steps[0],/extensions\//);
   assert.match(steps[1],/turn on Developer mode/i);
-  assert.match(steps[2],/Show folder|Load unpacked/);
+  assert.match(steps[2],/Show folder.*entire extension folder/s);
+  assert.match(steps[2],/Copy folder path.*Load unpacked.*folder picker/s);
+  assert.ok(await job.evaluate('["show","copy"].every(id => document.getElementById(id).getClientRects().length > 0)'));
   assert.equal(await job.evaluate('document.getElementById("path").textContent'),launch.directory);
   assert.match(await job.evaluate('document.querySelector("header").textContent'),/ChatGPT \(Web\).*Gemini \(Web\)/);
   mock['https://chatgpt.com/']='<nav><a href="/c/select">Select</a></nav>';

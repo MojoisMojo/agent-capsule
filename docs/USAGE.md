@@ -149,14 +149,18 @@ Both methods support `--web-range`. The default, `since`, collects all visible s
 
 When you select a site, Cap prefers your default browser if it is one of these four. Otherwise it looks for a compatible browser on this computer. If you open the link in Firefox or Safari, choose **Copy this link** and paste it into a supported browser on the same computer within five minutes.
 
-1. Keep the guide open. On first use, open the extensions address shown in the guide in another tab, enable developer mode and load the `extension` folder.
-2. Allow access to the selected sites and sign in if prompted. Leave the collection page and work window open until you see the result.
+For the first installation, keep the guide open and follow these steps.
 
-**Windows** · In Chrome, click **Show folder** in the guide and drag the highlighted folder onto the extensions page. In Edge, turn on **Developer mode**, choose **Load unpacked** and paste the copied folder path into the picker’s address bar.
+1. Click **Copy extensions address**. Paste it into the browser address bar in a new tab and press Enter.
+2. On the extensions page, turn on **Developer mode**.
+3. Return to the guide and choose one installation method.
+   - **Drag the folder**. Click **Show folder** and drag the entire `extension` folder from the file manager onto the extensions page. On macOS, Finder highlights it inside a hidden directory. If dragging doesn’t work, use the next method.
+   - **Copy the path**. Click **Copy folder path**. Return to the extensions page and click **Load unpacked**. Paste the path into the folder picker that opens.
+     - On Windows, paste into the picker’s address bar, press Enter and click **Select Folder**.
+     - On macOS, press Cmd + Shift + G, paste the path, press Return and confirm the `extension` folder.
+     - On Linux desktops, press Ctrl + L, paste the path, press Enter and confirm the `extension` folder.
 
-**macOS** hides `~/.capsule`. Click **Show folder** in the guide to highlight the extension folder in Finder. You can also press Cmd + Shift + G in the folder picker and paste the path.
-
-**Linux desktops** · Press Ctrl + L in the folder picker and paste the path.
+The guide continues automatically after installation. Allow access to the selected sites and sign in if prompted. Leave the collection page and work window open until you see the result.
 
 The extension saves batches to History in the background. If History is busy or a receipt is missing, it continues reading other chats and retries automatically. If Cap identifies an invalid chat, the others can still be saved. When a site requests a pause, the extension works on other sites first. If more than 15 seconds remain when it returns, the page shows when you can resume.
 

@@ -64,30 +64,48 @@ test('a failed default dispatch tries another installed browser without modifyin
 
 async function render(ua:string,platform:NodeJS.Platform='linux',brave=false,expired=false){
   const html=installationGuide('folder<&>','chrome-extension://example','example',['gemini'],expired?0:Date.now()+10000,platform,'year');
-  const elements=new Map<string,{hidden:boolean;textContent:string;onclick?:()=>Promise<void>}>();
+  const elements=new Map<string,{hidden:boolean;textContent:string;focus:()=>void;onclick?:()=>Promise<void>}>();
+  let focused='';
   for(const tag of html.matchAll(/<[^>]* id="(\w+)"[^>]*>/g))
-    elements.set(tag[1],{hidden:tag[0].includes(' hidden'),textContent:''});
+    elements.set(tag[1],{hidden:tag[0].includes(' hidden'),textContent:'',focus:()=>{focused=tag[1];}});
   const get=(name:string)=>elements.get(name)!;
   let copied='',probes=0;
   await runInNewContext(html.match(/<script[^>]*>([\s\S]*?)<\/script>/)![1],{
     navigator:{userAgent:ua,brave,clipboard:{writeText:(s:string)=>{copied=s;}}},
-    document:{getElementById:get},location:new URL(link),setTimeout:()=>{},
+    document:{getElementById:get},location:new URL(link),setTimeout:()=>{},AbortSignal,
     fetch:async()=>{probes++;return {ok:false};},
   });
   if(!get('handoff').hidden)await get('copyLink').onclick!();
-  return {get,html,copied,probes};
+  return {get,html,get copied(){return copied;},get focused(){return focused;},probes};
 }
 test('Chrome, Edge, Chromium and Brave see their manager, developer mode and folder button',async()=>{
   for(const [ua,scheme,brave] of [['Chrome/133','chrome',false],['Chromium/130','chrome',false],
     ['Chrome/130 Edg/130','edge',false],['Chrome/135','brave',true]] as const){
-    const {get,probes}=await render(ua,'linux',brave);
+    const {get,probes,html}=await render(ua,'linux',brave);
     expect(get('address').textContent).toBe(scheme+'://extensions/');
     expect(get('developer').textContent).toMatch(/Developer mode|开发/);
     expect(get('install').hidden).toBe(false);
     expect(get('handoff').hidden).toBe(true);
-    expect(get('show').hidden).toBe(false);
+    for(const id of ['drag','show','manual','load','path','copy'])expect(get(id).hidden).toBeFalse();
+    expect(html).not.toContain('<details');
+    expect(html).toMatch(/Drag the entire <strong>extension|整个文件夹拖到扩展管理页/);
+    expect(get('load').textContent).toMatch(scheme==='edge'?/Copy folder path.*Load unpacked|复制文件夹路径.*加载解压缩的扩展/:
+      /Copy folder path.*Load unpacked|复制文件夹路径.*加载未打包的扩展程序/);
     expect(probes).toBe(1);
   }
+});
+test('a failed folder reveal directs users to copy the folder path, separate from the manager address',async()=>{
+  const view=await render('Chrome/130 Edg/130','win32');
+  const {get,html}=view;
+  expect(html).toMatch(/picker’s address bar.*Select Folder|文件夹选择框的地址栏.*选择文件夹/);
+  await get('manage').onclick!();
+  expect(view.copied).toBe('edge://extensions/');
+  await get('show').onclick!();
+  expect(get('fallback').textContent).toMatch(/Copy folder path|复制文件夹路径/);
+  expect(view.focused).toBe('copy');
+  get('path').textContent='folder<&>';
+  await get('copy').onclick!();
+  expect(view.copied).toBe('folder<&>');
 });
 test('Firefox and Safari offer the local URL and ZIP instead of probing an extension',async()=>{
   for(const ua of ['Firefox/110','Version/17.5 Safari/605.1.15','Mobile Chrome/131']){
