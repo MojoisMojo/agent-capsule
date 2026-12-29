@@ -8,6 +8,7 @@ import {receiveBrowser} from '../src/history/receive-browser.ts';
 import {importHistory} from '../src/history/transfer.ts';
 import {searchHistory} from '../src/history/search.ts';
 import {planTree} from '../src/tree.ts';
+import {DatabaseSync} from '../src/sqlite.ts';
 
 let root:string,home:string,file:string;
 beforeEach(()=>{
@@ -196,6 +197,8 @@ test.skipIf(process.platform!=='linux')('local Chrome connection only accepts it
   expect(send(sample(),origin,64*1024**2)).toEqual({error:'Import failed'});
   expect(send(sample())).toEqual({imported:1,messages:3,duplicates:0,conflicts:0,keptBoth:0});
   expect(send(sample())).toMatchObject({duplicates:1,imported:0});
+  const bad={...sample(),messages:[{role:'user',text:''}]};
+  expect(send({format:'capsule.browser.batch.v1',chats:[sample(),bad]})).toEqual({error:'invalid',index:1});
   const longer=sample();
   longer.messages.unshift({role:'user',text:'earlier'});
   expect(send(longer)).toMatchObject({keptBoth:1,messages:4});
@@ -603,6 +606,17 @@ test('a per-run receiver accepts only its selected site and first launch, then e
     expect((await fetch(new URL('/zip/gemini',url),{method:'POST',body:'not a zip',
       headers:{origin,'x-capsule-web':secret,'content-type':'application/zip'}})).status).toBe(400);
     expect((await post('/import',{format:'capsule.browser.batch.v1',chats:[sample(),sample('chatgpt')]})).status).toBe(400);
+    const bad={...sample(),messages:[{role:'user',text:''}]};
+    const rejected=await post('/import',{format:'capsule.browser.batch.v1',chats:[sample(),bad]});
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toEqual({error:'invalid',index:1});
+    const lock=new DatabaseSync(join(home,'history','.capsule-history'));
+    try{
+      lock.exec('BEGIN EXCLUSIVE');
+      const busy=await post('/import',sample());
+      expect(busy.status).toBe(409);
+      expect(await busy.json()).toEqual({error:'busy'});
+    }finally{lock.close();}
     expect(await post('/import',sample()).then(r=>r.json())).toMatchObject({imported:1,messages:3});
     expect(await post('/import',sample()).then(r=>r.json())).toMatchObject({imported:0,duplicates:1});
     expect(searchHistory(['Plan A'],{},home).items.map(row=>row.harness)).toEqual(['gemini']);

@@ -1,8 +1,9 @@
 import {digest,Transcript} from './messages.ts';
 import type {Session} from './read.ts';
+import {InvalidPreview} from './browser-failure.ts';
 
 export const previewLimit=64*1024**2;
-const invalid=()=>new Error('Invalid Capsule chat preview. No changes imported.');
+const invalid=()=>new InvalidPreview();
 
 export function* browserChats(bytes:Buffer|undefined){
   if(!bytes || bytes.length>previewLimit)throw invalid();
@@ -11,7 +12,15 @@ export function* browserChats(bytes:Buffer|undefined){
   catch{throw invalid();}
   const chats=data?.format==='capsule.browser.batch.v1'?data.chats:[data];
   if(!Array.isArray(chats)||!chats.length||chats.length>100)throw invalid();
-  for(const chat of chats)yield browserChat(chat);
+  for(const [index,chat] of chats.entries()){
+    let session:Session;
+    try{session=browserChat(chat);}
+    catch(error){
+      if(error instanceof InvalidPreview)throw new InvalidPreview(index);
+      throw error;
+    }
+    yield session;
+  }
 }
 
 // A preview is a partial snapshot. The download time and message order say
