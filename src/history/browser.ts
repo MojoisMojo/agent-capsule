@@ -1,4 +1,4 @@
-import {digest,Transcript} from './messages.ts';
+import {digest,historyTitle,Transcript} from './messages.ts';
 import type {Session} from './read.ts';
 
 export const previewLimit=64*1024**2;
@@ -49,5 +49,5 @@ function browserChat(data:Record<string,unknown>):Session{
   }
   if(!out.messages.size)throw invalid();
   const profile=digest('browser',client);
-  return {harness:client,profile,id:digest(profile,conversation),messages:[...out.messages.values()],gaps:[...out.gaps]};
+  return {harness:client,profile,id:digest(profile,conversation),title:historyTitle(data.title),messages:[...out.messages.values()],gaps:[...out.gaps]};
 }

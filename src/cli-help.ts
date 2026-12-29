@@ -229,8 +229,8 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--offset <n>','Skip this many matching results'],
       jsonOption,
     ],
-    examples:['cap history','cap history "build error" --role user','cap history --since 2026-01-01 --json','cap history --status --year 2026'],
-    notes:['Use a quoted literal phrase. Matching ignores case. Without a phrase or role, each row represents one session.',
+    examples:['cap history','cap history "build error" --role user','cap history --since 2026-03-01 --until 2026-04-01 --json','cap history --status --year 2026'],
+    notes:['Search message text with a quoted literal phrase. Matching ignores case. Without a phrase or role, each row shows one session with its title when available and a message preview.',
       'Previous scans are marked when a source was offline or omitted. JSON includes relative paths and one-based line numbers.'],
   },
   sessions: {

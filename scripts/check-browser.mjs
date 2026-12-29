@@ -209,6 +209,8 @@ try{
   assert.equal(await job.evaluate('document.getElementById("sources").hidden'),true);
   assert.equal(await job.evaluate('document.getElementById("sidebarLog").download'),'capsule-sidebar.json');
   assert.equal(webCli('history','cli-test').items.length,2);
+  for(const client of ['chatgpt','gemini'])
+    assert.equal(webCli('history','cli-test','--harness',client).items[0].title,'Select');
   assert.equal(webCli('history','cli-test-first','--until','2026-01-01').items[0].time,'2025-12-31T17:00:00.000Z');
   assert.equal(webCli('history','cli-test-second','--since','2026-01-01').items[0].time,'2026-01-01');
   assert.equal(webCli('history','epoch time').items[0].time,'2026-01-01T00:00:00.000Z');
@@ -273,7 +275,7 @@ try{
     assert.equal(await page.evaluate('document.getElementById("missed").textContent'),'0');
     assert.equal(await page.evaluate('document.getElementById("warnings").textContent'),'');
     const log=await page.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.json())');
-    assert.doesNotMatch(JSON.stringify(log),/annually|annual-first|https?:|[a-f0-9]{32}/);
+    assert.doesNotMatch(JSON.stringify(log),/annually|annual-first|Same title|https?:|[a-f0-9]{32}/);
     const sent=await page.evaluate('Number(document.getElementById("messages").textContent)');
     await page.evaluate('document.getElementById("finish").click()');
     await send('Target.closeTarget',{targetId:page.targetId});
@@ -281,6 +283,7 @@ try{
   };
   assert.deepEqual(await collectYear(),[1,0,1]);
   assert.equal(webCli('history','year-excluded').items.length,0);
+  assert.equal(webCli('history','annual-first').items[0].title,'Same title');
   const startVisits=visits;
   assert.ok(startVisits>0);
   assert.deepEqual(await collectYear(),[0,1,0]);
@@ -789,6 +792,7 @@ try{
       '<div data-message-author-role="tool"><div class="markdown">hidden</div></div>'+
       '<div hidden data-message-author-role="user"><div class="whitespace-pre-wrap">hidden</div></div></main>';
     mock[base+'first']=body+'<a href="in-body">not a sidebar</a><nav>'+
+      '<a href="first"><span class="conversation-title">First title</span><span>Other controls</span></a>'+
       '<a href="second?ignored">Second</a><a href="second">duplicate</a><a href="moved">Moved</a>'+
       '<a href="https://example.org/c/other">External</a><a href="/u/5/app/other">Other account</a></nav>';
     mock[base+'second']=body.replace('response<button>', 'second<button>').replace('response<span ', 'second<span ');
@@ -803,6 +807,7 @@ try{
     await waitFor(ext,'!!document.getElementById("save").download');
     const single=await download(ext,client+'.capchat');
     assert.deepEqual(single.data.messages.map(m=>m.text),['你好','response','继续']);
+    assert.equal(single.data.title,'First title');
     assert.equal(single.imported.imported,1);
     const source=await ext.evaluate('chrome.tabs.query({url:'+JSON.stringify(base+'first')+'}).then(([tab])=>tab.id)');
     const batch=await createPage('chrome-extension://'+id+'/batch.html#'+source);
@@ -837,6 +842,7 @@ try{
     console.log(client, 'mock permissions passed');
     const result=await download(batch,'chats.capchat');
     assert.equal(result.data.chats.length,2);
+    assert.deepEqual(result.data.chats.map(chat=>chat.title),['First title','Second']);
     assert.equal(result.data.chats[1].messages[1].text,'second');
     assert.equal(result.imported.imported,1);
     assert.equal(result.imported.duplicates,1);
@@ -1030,7 +1036,14 @@ try{
   };
   const range = () => auto.evaluate('document.getElementById("range").value');
   assert.equal(await range(),'since');
+  // A changed sidebar title must reach History exactly once even when
+  // the conversation body and site revision stay unchanged.
+  assert.equal(run('history','automatic third').items[0].title,'Ready');
   mock['https://chatgpt.com/']='<nav><a href="/c/third">Same chat</a></nav>';
+  await confirm();
+  assert.equal(await auto.evaluate('document.getElementById("messages").textContent'),'1');
+  assert.match(await auto.evaluate('document.getElementById("receipt").textContent'),/1 duplicates/);
+  assert.deepEqual(run('history','automatic third').items.map(item=>item.title),['Same chat']);
   await confirm();
   assert.equal(await auto.evaluate('document.getElementById("messages").textContent'),'0');
   assert.match(await auto.evaluate('document.getElementById("filtered").textContent'),/Unchanged chats 1/);

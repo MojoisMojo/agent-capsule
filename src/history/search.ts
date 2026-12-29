@@ -7,7 +7,7 @@ import {doubaoClients,isHistorySelector,isProfileClient,officeName} from './clie
 import {chineseUI} from './web-coverage.ts';
 import {historyMessages} from './web-dates.ts';
 import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
-import {checkedIndex,normalize,terms,supportsPairs} from './index.ts';
+import {checkedIndex,normalize,sessionTitles,terms,supportsPairs} from './index.ts';
 import {lineReader} from './lines.ts';
 import {historyStatus,historyStatusText} from './status.ts';
 
@@ -153,6 +153,7 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome(),c
       'SELECT s.*,m.*'+from+(opts.session?' ORDER BY m.line':' ORDER BY m.at DESC,s.id,m.line');
     const parent=hasLinks?
       db.prepare('SELECT s.id FROM history_links l JOIN sessions s ON s.id=l.parent WHERE l.child=? AND s.source=?'):undefined;
+    const getTitle=sessionTitles(db);
     const seen=new Map<string,string>(),items=[];
     let skipped=0,more=false;
     // Early node:sqlite iterators do not keep their StatementSync alive.
@@ -176,7 +177,8 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome(),c
       // prompt and response. Preserve that distinction on the matched copy.
       const activity=row.harness==='gemini' && time && (message.timeBasis==='activity' || row.gaps.includes('"single-turn"') ||
         row.gaps.includes('"prompt-only"') || message.time===null && row.activity===1);
-      items.push({id:row.id.slice(0,16),source:row.source,harness:row.harness,project:row.project,path:row.path,
+      const title=getTitle(row.id,row.sha);
+      items.push({id:row.id.slice(0,16),...(title?{title}:{}),source:row.source,harness:row.harness,project:row.project,path:row.path,
         ...(typeof parentId==='string' && piBranch?{mainId:parentId.slice(0,16)}:{}),
         ...(typeof parentId==='string' && !piBranch?{parentId:parentId.slice(0,16)}:{}),
         ...(row.agent?{subagent:true}:{}),...(message.sidechain?{sidechain:true}:{}),
@@ -197,7 +199,7 @@ export function searchText(result:ReturnType<typeof searchHistory>,command='cap'
   const lines=['Local history · '+result.mode+' · '+result.directory];
   for(const item of result.items){
     const client=isProfileClient(item.harness)?officeName(item.harness,chinese):item.harness;
-    lines.push([item.id,item.source,client,item.project,item.last??item.time??'undated',
+    lines.push([result.mode!=='session' || item===result.items[0]?item.title:'',item.id,item.source,client,item.project,item.last??item.time??'undated',
       item.timeBasis?'activity time':'',item.dateSource?'matched turn':'',
       item.retained?'previous scan':'',item.subagent?'subagent':'',item.gaps?'partial':'',
       item.harness==='pi' && item.sidechain?'Pi branch':'',

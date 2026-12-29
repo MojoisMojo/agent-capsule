@@ -45,6 +45,9 @@ test('one explicit provider, timeline, visible dialogue and source protection in
   const run=(...args:string[])=>spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
     [join(import.meta.dir,'../lib/cli.js'),'recall','agentsview',...args,'--json'],
     {cwd:root,env:{HOME:root,CAPSULE_HOME:home,PATH:root},encoding:'utf8'});
+  const db=new DatabaseSync(file);
+  try{db.exec("ALTER TABLE sessions ADD COLUMN title TEXT; UPDATE sessions SET title='Welcome' WHERE id='chatgpt:one'");}
+  finally{db.close();}
   const before=readFileSync(file);
   for(const args of [['chatgpt'],['unknown',file],['gemini',file,'--local'],['gemini',file,'--host','test']])
     expect(run(...args).status).not.toBe(0);
@@ -53,7 +56,7 @@ test('one explicit provider, timeline, visible dialogue and source protection in
   expect(reply.stdout).not.toContain('你好');
   expect(JSON.parse(reply.stdout)).toMatchObject({sources:['import:agentsview'],imported:1,partial:1,messages:2});
   const [first]=searchHistory([],{source:'import:agentsview',since:'2025-06-01',until:'2025-06-02'},home).items;
-  expect(first).toMatchObject({harness:'chatgpt',gaps:['incomplete-log']});
+  expect(first).toMatchObject({harness:'chatgpt',title:'Welcome',gaps:['incomplete-log']});
   expect(searchHistory([],{session:first.id},home).items.map(i=>i.text)).toEqual(['你好','final']);
   expect(searchHistory([],{harness:'gemini'},home).items).toHaveLength(0);
   expect(JSON.parse(run('gemini',file).stdout)).toMatchObject({imported:1,partial:0,messages:2});

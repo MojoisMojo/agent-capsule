@@ -57,6 +57,7 @@ function buddy(){
 }
 test('WorkBuddy selects one account, reads the active branch and preserves unrelated history on refresh',()=>{
   const {file,path}=buddy();
+  sql(file,"ALTER TABLE sessions ADD COLUMN title TEXT; UPDATE sessions SET title='Budget' WHERE id='one'");
   const ids=['first','second'].map(s=>digest('workbuddy',s).slice(0,12));
   const choice=run('recall','--local','--harness','workbuddy','--profile','000000000000');
   expect(choice.status).toBe(1);
@@ -69,6 +70,7 @@ test('WorkBuddy selects one account, reads the active branch and preserves unrel
   expect(find('other')).toEqual([]);
   expect(find('HIDDEN')).toEqual([]);
   expect(find('预算')).toHaveLength(2);
+  expect(find('')[0].title).toBe('Budget');
   expect(cli('history','预算','--since','2026-01-01','--role','user','--harness','workbuddy').items).toHaveLength(1);
   expect(find('',{session:find('预算')[0].id}).map(m=>m.text)).toEqual(['预算','答复','预算']);
   expect(find('预算').filter(row=>row.time===null)).toHaveLength(1);

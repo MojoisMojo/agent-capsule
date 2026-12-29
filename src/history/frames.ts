@@ -1,3 +1,4 @@
+import {historyTitle} from './messages.ts';
 import {frameBytes} from '../binary-frames.ts';
 import {MAX_SESSION_RECORD_BYTES} from '../session-io.ts';
 import type {SourceResult} from './read.ts';
@@ -13,7 +14,7 @@ export function* historyFrames(results:Iterable<SourceResult>,device?:string){
       const {messages,id,harness,profile,project,gaps,subagent,linkedParent}=result;
       // Old v1 readers validate every gap name, but ignore optional fields.
       const filtered=gaps.includes('date-filtered');
-      yield frameBytes({op:'begin',id,harness,profile,project,subagent,linkedParent,
+      yield frameBytes({op:'begin',id,harness,profile,project,title:historyTitle(result.title),subagent,linkedParent,
         gaps:filtered?gaps.filter(g=>g!=='date-filtered'):gaps,...(filtered?{dateFiltered:true}:{})});
       let total=0;
       for(const [index,{text,...message}] of messages.entries()){

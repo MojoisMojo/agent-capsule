@@ -1,4 +1,4 @@
-import {projectLabel,Transcript} from '../messages.ts';
+import {historyTitle,projectLabel,Transcript} from '../messages.ts';
 import type {SourceResult} from '../read.ts';
 import {addText,hidden,invalid,nativeId,result,snapshot} from './common.ts';
 
@@ -40,7 +40,8 @@ export function* officeDatabase(harness:'qwenwork'|'dumate',file:string,profile:
       return ['time_archived','time_deleted','deleted_at','is_deleted','is_archived']
         .filter(c=>cols.has(c)).map(c=>' AND coalesce('+c+',0)<=0').join('');
     };
-    const chats=db.prepare("SELECT id,directory FROM "+session+" WHERE coalesce(parent_id,'')=''"+active(session)+' ORDER BY id');
+    const title=columns(session).has('title')?',title':'';
+    const chats=db.prepare("SELECT id,directory"+title+" FROM "+session+" WHERE coalesce(parent_id,'')=''"+active(session)+' ORDER BY id');
     const messages=db.prepare("SELECT id,data,time_created,"+(v2?'type':"''")+' AS role FROM '+message+
       ' WHERE session_id=?'+active(message)+' ORDER BY '+(v2?'seq,id':'time_created,id'));
     const scoped=columns(part).has('session_id');
@@ -51,6 +52,7 @@ export function* officeDatabase(harness:'qwenwork'|'dumate',file:string,profile:
         const out=new Transcript();
         out.id=nativeId(chat.id);
         out.project=projectLabel(chat.directory);
+        out.title=historyTitle(chat.title);
         let bytes=0;
         const parse=(value:unknown)=>{
           if(typeof value!=='string'||(bytes+=Buffer.byteLength(value))>64*1024**2)invalid();

@@ -31,6 +31,7 @@ Check for updates with `cap update --check` and confirm with `cap update`. Rerun
 **In chat**, ask “Use cap to collect chats on this computer.” The reply lists the clients, conversations and local office accounts included. Then try a follow-up.
 
 - “Why did we choose that caching strategy? Show me the original discussion.”
+- “How many chats were active in March? Group their titles by topic.”
 - “Have we seen this timeout in another project? How did we fix it?”
 - “Walk me through the changes to sign-in over the last two weeks. What’s still undecided?”
 - “Find last week’s debugging session about retries. I’d like to pick up where I left off in that project.”
@@ -42,6 +43,8 @@ cap recall --local
 cap history "cache" --role user
 cap history --session SESSION_ID
 ```
+
+**Browse by month** · `cap history --since 2026-03-01 --until 2026-04-01` lists chats with messages in March (UTC). It excludes April 1 and undated messages. Each result shows the chat title when available and a preview from March. With `--json`, pass `nextOffset` as `--offset` until it returns `null`. Count the items across all pages to get the number of chats. Each item's `count` is the number of messages that month.
 
 **What’s included** · Capsule checks Codex, Claude Code, Pi, DSH, Antigravity, WorkBuddy, QwenWork and DuMate Personal on this computer. It skips missing apps and includes all local office accounts by default. On a desktop, the result includes a [web collection link](#import-web-chats) valid for five minutes. Open it to include ChatGPT or Gemini. Your browser stays closed until you choose to use it.
 
@@ -180,6 +183,8 @@ Specify `--safari` even when Safari is your default browser. No extension is nee
 3. Keep the terminal and the new Safari window open. Sign in or complete verification there if prompted. Wait for the results in the terminal. If the command stops with a permission error, grant the missing permission and rerun the same command.
 
 #### Check results and transfer chats
+
+Browser collection keeps visible sidebar titles from ChatGPT and Gemini. Official ChatGPT exports can also supply titles. Gemini Takeout records individual activities without the original conversation names. To fill in missing titles on older imports, collect those chats again with the updated extension or Safari.
 
 Run `cap history --status` to check message counts and date coverage for each site. Once collection finishes, run `cap recall export --harness chatgpt,gemini -o web.hcapsule` to export both sites, including previously saved chats. Transfer the unencrypted file privately.
 
