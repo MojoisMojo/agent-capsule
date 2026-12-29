@@ -6,8 +6,9 @@ export function bounded(work, signal, ms) {
   const timer = new AbortController();
   const combined = AbortSignal.any([signal, timer.signal]);
   if (combined.aborted) return Promise.reject(combined.reason);
-  let id;
+  let id, finished = false;
   const refresh = () => {
+    if (finished || combined.aborted) return;
     clearTimeout(id);
     id = setTimeout(() => timer.abort(new DOMException("Timeout", "TimeoutError")), ms);
   };
@@ -21,6 +22,7 @@ export function bounded(work, signal, ms) {
     combined.throwIfAborted();
     return work(combined,refresh);
   })]).finally(() => {
+    finished = true;
     clearTimeout(id);
     combined.removeEventListener("abort", cancel);
   });

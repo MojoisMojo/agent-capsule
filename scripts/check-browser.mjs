@@ -1028,11 +1028,17 @@ try{
 
   const mode = to => auto.evaluate('document.getElementById("destination").value="'+to+'";document.getElementById("destination").dispatchEvent(new Event("change",{bubbles:true}))');
   await mode("import");
-  // Once the site shows a sidebar, resume without handling credentials.
-  mock['https://chatgpt.com/']='<p>Sign in</p><script>setTimeout(()=>{document.body.innerHTML=\'<nav><a href="/c/third">Ready</a></nav>\'},10500)</script>';
+  // Shorten only the extension's page idle timer. Both user prompts below
+  // outlast it, while the independent deadline for each prompt stays intact.
+  const idleLimit = (original,shorter) => auto.evaluate(`
+    window.realTimeout ??= window.setTimeout;
+    window.setTimeout = (fn,ms,...args) => window.realTimeout(fn,ms===${original}?${shorter}:ms,...args);`);
+  await idleLimit(35000,11000);
+  mock['https://chatgpt.com/']='<p>Sign in</p><script>setTimeout(()=>{document.body.innerHTML=\'<nav><a href="/c/third">Ready</a></nav>\'},13000)</script>';
   await auto.evaluate('document.getElementById("confirm").click()');
   await waitFor(auto,'document.getElementById("state").textContent.includes("Sign in")',160);
   await waitFor(auto,'!document.getElementById("sources").disabled',350);
+  await auto.evaluate('window.setTimeout=window.realTimeout');
   assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'1');
   assert.match(await auto.evaluate('document.getElementById("receipt").textContent'),/1 duplicates/);
   console.log('Simulated sign-in and automatic resume passed');
@@ -1135,11 +1141,13 @@ try{
   // A verification page can also replace a conversation after discovery.
   mock[home]='<nav><a href="/c/verify" target="_blank">Verify</a></nav>';
   verificationPages.add(base+'verify');
+  await idleLimit(20000,4000);
   mock[base+'verify']=`<div id="challenge-form">Please wait</div><script>
-    setTimeout(()=>{document.body.innerHTML='${message("verification-finished")}'},2600)</script>`;
+    setTimeout(()=>{document.body.innerHTML='${message("verification-finished")}'},5600)</script>`;
   await auto.evaluate('document.getElementById("confirm").click()');
   await waitFor(auto,'document.getElementById("state").textContent.includes("verification")',120);
   await waitFor(auto,'!document.getElementById("sources").disabled',200);
+  await auto.evaluate('window.setTimeout=window.realTimeout');
   verificationPages.delete(base+'verify');
   assert.equal(run('history','verification-finished','--harness','chatgpt').items.length,1);
   console.log('Sidebar routing, delayed transcript replacement and verification resume passed');

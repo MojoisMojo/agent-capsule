@@ -134,3 +134,11 @@ test('a changing page may keep working while an unresponsive one times out',asyn
   },signal,80)).toBeTrue();
   await expect(bounded(()=>new Promise(()=>{}),signal,20)).rejects.toMatchObject({name:'TimeoutError'});
 });
+
+test('late page polls cannot rearm a finished operation',async()=>{
+  const {signal}=new AbortController();
+  const page=await bounded((operation:AbortSignal,refresh:()=>void)=>({operation,refresh}),signal,20);
+  page.refresh();
+  await Bun.sleep(40);
+  expect(page.operation.aborted).toBeFalse();
+});

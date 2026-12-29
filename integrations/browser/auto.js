@@ -136,7 +136,9 @@ async function pageTask(run, work, idleMs) {
           refresh();
         }
       };
-      return work();
+      // Sign-in and verification have their own overall deadlines. Only a
+      // completed poll may renew the idle timeout while waiting for the user.
+      return work(refresh);
     },run.controller.signal,idleMs);
   } catch (error) {
     await closeTab(run);
@@ -185,7 +187,7 @@ async function chooseChatGPTTab(run, worker) {
   return target.id;
 }
 
-async function discover(run, service) {
+async function discover(run, service, refresh) {
   // Start Gemini at the account's sidebar so that even the currently
   // selected thread can supply its own activity metadata on navigation.
   const home = service.id === "gemini" ? service.home.replace(/\/(?:app|gem\/[a-f0-9]{1,64})\/[\w-]+\/?$/, "/app") : service.home;
@@ -207,6 +209,7 @@ async function discover(run, service) {
       if (url && url.origin === service.site) {
         if (expected && account(url.pathname) !== expected) return;
         if (await verifying(run, id)) {
+          refresh();
           readySince = Date.now();
           if (!canChoose || run.userTab !== undefined) continue;
           field("existingTab").hidden = false;
@@ -235,9 +238,9 @@ async function discover(run, service) {
         state(t("Sign in or open the sidebar in ", "请登录或展开侧栏，完成后自动继续 · ") + service.name);
         await chrome.windows.update(run.window, {focused:true});
       }
+      if (prompted && !run.diagnose) refresh();
     }
-    if (run.verifying) return {reason:"verification"};
-    if (run.diagnose) return {reason:"timeout"};
+    return {reason:run.verifying ? "verification" : "timeout"};
   };
   return visit(run,home,id => run.diagnose ? scan(id) : watchRevisions(id,service.site,()=>scan(id))).finally(() => {
     field("existingTab").hidden = true;
@@ -247,7 +250,7 @@ async function discover(run, service) {
   });
 }
 
-async function readOne(run, item) {
+async function readOne(run, item, refresh) {
   return visit(run, item.url, async (id,activityClock) => {
     run.reading = id;
     let previous, reason = "loading";
@@ -264,6 +267,7 @@ async function readOne(run, item) {
         if (result?.error === "size" || result?.error === "rateLimited") return result;
         if (result && await verifying(run, id)) {
           if (Date.now() >= deadline) return {error:"verification"};
+          refresh?.(); // A single-tab diagnostic has no page idle timer.
           started = Date.now();
           continue;
         }
@@ -595,7 +599,7 @@ async function* collect(run, service) {
     state(label.textContent + " · " + service.name);
     field("bar").removeAttribute("value");
     entry = run.log.begin(service.id);
-    result = cooldown(service.id) || await pageTask(run,() => discover(run,service),35000);
+    result = cooldown(service.id) || await pageTask(run,refresh => discover(run,service,refresh),35000);
     const limited = result?.error === "rateLimited";
     run.log.finish(run.stop ? "stopped" : limited ? "rateLimited" : result?.reason,result?.count);
     if (run.stop) return;
@@ -654,7 +658,7 @@ async function* collect(run, service) {
     }
     const read = () => pacedRead(service.id, pace, run.controller.signal,
       until => state(service.name + t(" · Next chat after ", " · 下一条读取时间 ") + new Date(until).toLocaleTimeString()),
-      () => { state(run.loading); return pageTask(run,() => readOne(run, item),20000); });
+      () => { state(run.loading); return pageTask(run,refresh => readOne(run,item,refresh),20000); });
     let data;
     while (!run.stop) {
       run.loading = service.name + " · " + t("Opening chat ", "正在打开会话 ") + label.textContent;
