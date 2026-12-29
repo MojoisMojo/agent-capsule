@@ -31,6 +31,20 @@ function setup(){
   return {...f,env,run,invoke,store};
 }
 
+test('Windows Pi Roam finds named instances under local app data, independently of XDG',()=>{
+  const home='C:\\Users\\test',local='D:\\user-data';
+  expect(piRoamHome({LOCALAPPDATA:local,XDG_DATA_HOME:'/xdg'},home,'win32')).toBe(join(local,'Pi','pis'));
+  for(const env of [{},{LOCALAPPDATA:'relative'}])
+    expect(piRoamHome(env,home,'win32')).toBe(join(home,'AppData','Local','Pi','pis'));
+  expect(piRoamHome({USERPROFILE:home},local,'win32')).toBe(join(home,'AppData','Local','Pi','pis'));
+  expect(piRoamHome({USERPROFILE:'relative'},home,'win32')).toBe(join(home,'AppData','Local','Pi','pis'));
+  if(process.platform==='win32'){
+    const f=setup();
+    const env={...f.env,USERPROFILE:f.home,HOME:join(f.root,'shell'),XDG_CONFIG_HOME:join(f.root,'other')};
+    expect(roamTarget(f.pis,env).config).toBe(join(f.home,'.config','pi','server','default'));
+  }
+});
+
 test('explicit profile, XDG and macOS defaults separate same-ID instances, pin main and location',async()=>{
   const {home,root,project,pis,instance,server,env}=setup();
   expect(piRoamHome({},home,'linux')).toBe(join(home,'.local','share','pi','pis'));

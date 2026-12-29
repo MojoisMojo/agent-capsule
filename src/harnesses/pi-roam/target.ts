@@ -2,7 +2,7 @@ import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,dirname,isAbsolute,join} from 'node:path';
 import {physicalPath} from '../../receiving-project.ts';
-import {harnessHome,piRoamHome} from '../catalog.ts';
+import {harnessHome,piRoamHome,piRoamUserHome} from '../catalog.ts';
 import {instances} from './source.ts';
 
 // Roam's --dir keeps config with data. Named Pis have a separate config
@@ -23,8 +23,8 @@ export function roamTarget(state=harnessHome('pi-roam'),env=process.env){
       throw new Error('Multiple Pi Roam instances. Select one with CAPSULE_PI_ROAM_INSTANCE.');
     instance=physicalPath(requested?join(root,requested):found.length===1?found[0]:join(root,'default'));
   }
-  const configHome=process.platform!=='darwin' && env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME)
-    ?env.XDG_CONFIG_HOME:join(home,'.config');
+  const configHome=process.platform!=='darwin' && process.platform!=='win32' && env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME)
+    ?env.XDG_CONFIG_HOME:join(piRoamUserHome(env,home),'.config');
   const named=dirname(instance)===standard;
   const config=named?join(configHome,'pi','server',basename(instance)):instance;
   return {instance,config,plugins:join(config,'plugins')};

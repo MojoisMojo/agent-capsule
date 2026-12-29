@@ -22,7 +22,7 @@ A worker entry stores this JSON in its record column. The first part identifies 
 
 ## 3. Discovery
 
-Linux searches `$XDG_DATA_HOME/pi/pis`, defaulting to `~/.local/share/pi/pis`. macOS searches `~/Library/Application Support/Pi/pis`. Set `CAPSULE_PI_ROAM_HOME` to a single instance or the directory of named instances. An explicit worker path is also accepted.
+Linux searches `$XDG_DATA_HOME/pi/pis`, defaulting to `~/.local/share/pi/pis`. macOS searches `~/Library/Application Support/Pi/pis`. Windows searches `%LOCALAPPDATA%\Pi\pis`, falling back to `%USERPROFILE%\AppData\Local\Pi\pis` when the local app data path is missing or relative. Set `CAPSULE_PI_ROAM_HOME` to a single instance or the directory of named instances. An explicit worker path is also accepted.
 
 ```sh
 cap sessions pi-roam
@@ -76,7 +76,7 @@ cap load draft.capsule --to pi-roam --into ./restored-project
 
 If the server is stopped, start it when ready instead of running apply. With no explicit selection, Capsule uses the sole discovered instance or the Pi named `default`. Multiple instances without a default require a selection. For a Pi started with `--dir`, point `CAPSULE_PI_ROAM_HOME` at that directory and omit the name. Keep the same selection for setup, doctor and load.
 
-Named instances load the plugin under `$XDG_CONFIG_HOME/pi/server/<name>/plugins` on Linux (default `~/.config/pi/server/<name>/plugins`) or `~/.config/pi/server/<name>/plugins` on macOS. A custom Pi uses its own `plugins` folder. Setup also installs the local Capsule launcher and protects independently edited files. Doctor's `integrations.piRoamPlugin` checks installed files and the launcher. Apply or restart to activate a changed plugin.
+Named instances load the plugin under `$XDG_CONFIG_HOME/pi/server/<name>/plugins` on Linux (default `~/.config/pi/server/<name>/plugins`), `~/.config/pi/server/<name>/plugins` on macOS, or `%USERPROFILE%\.config\pi\server\<name>\plugins` on Windows. A custom Pi uses its own `plugins` folder. Setup also installs the local Capsule launcher and protects independently edited files. Doctor's `integrations.piRoamPlugin` checks installed files and the launcher. Apply or restart to activate a changed plugin.
 
 Open the command palette and search for Capsule. These owner actions call the local CLI directly and consume no model tokens.
 
