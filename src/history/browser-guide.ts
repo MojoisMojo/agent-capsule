@@ -29,22 +29,26 @@ export function installationGuide(directory:string,origin:string,job:string,site
     alternatives+='<p>'+t('Or download the official ZIP. Run this in your downloads folder with the actual file name.',
       '也可以下载官方导出 ZIP。在下载目录运行以下命令，把文件名改成实际名称。')+'<code>cap recall import "export.zip"</code></p>';
   }
-  const hint=mac?t('Show folder highlights extension in Finder. In the file picker, press Cmd + Shift + G and paste the path to open the hidden folder.',
-    '「定位文件夹」会在 Finder 中选中 extension。也可以在文件选择框按 Cmd + Shift + G，粘贴路径打开隐藏目录。'):
-    platform==='win32'?t('Paste the path into the folder picker’s address bar and press Enter.',
-    '将路径粘贴到文件夹选择框的地址栏，按回车。'):t('In the folder picker, press Ctrl + L and paste the path.',
-    '在文件选择框按 Ctrl + L，粘贴路径。');
+  const hint=mac?t('In the folder picker, press Cmd + Shift + G, paste the path and press Return. Choose the hidden extension folder.',
+    '在弹出的文件夹选择框按 Cmd + Shift + G，粘贴路径，按回车，确认选择隐藏目录中的 extension 文件夹。'):
+    platform==='win32'?t('Paste the path into the folder picker’s address bar, press Enter, then click Select Folder.',
+    '把路径粘贴到弹出的文件夹选择框的地址栏，按回车，再点「选择文件夹」。'):
+    t('In the folder picker, press Ctrl + L, paste the path and press Enter. Confirm the extension folder.',
+    '在弹出的文件夹选择框按 Ctrl + L，粘贴路径，按回车，确认选择 extension 文件夹。');
   return `<!doctype html><html lang="${language}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Capsule · ${t('Web collection','网页收集')}</title>
 <style nonce="${job}">
-*{box-sizing:border-box}body{max-width:640px;margin:8vh auto;padding:0 22px;background:#f4f7f6;color:#18342e;font:16px/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}body{max-width:740px;margin:4vh auto;padding:0 18px;background:#f4f7f6;color:#18342e;font:16px/1.5 system-ui,sans-serif}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:14px;font-size:14px;color:#42665e}b{letter-spacing:.12em;color:#146550}
 h1{font-size:27px;line-height:1.25;margin:18px 0}section{background:white;border:1px solid #dbe5df;padding:22px 24px;border-radius:16px}
 ol{padding-left:22px;margin:0}li+li{margin-top:18px}li::marker,strong{color:#146550;font-weight:700}
 code{display:block;overflow-wrap:anywhere;padding:10px;background:#f5f7f5;user-select:all;margin-top:8px}
 button{background:#146550;color:white;border:0;border-radius:9px;padding:9px 14px;font:inherit;cursor:pointer;margin-top:8px}
-button:disabled{opacity:.6}small{display:block;color:#42665e;margin-top:12px}details{margin-top:16px;font-size:14px}
-summary{cursor:pointer;color:#146550}#note{padding-top:14px;border-top:1px solid #dbe5df}
+button:disabled{opacity:.6}small{display:block;color:#42665e;margin-top:12px}
+.action{display:flex;align-items:center;flex-wrap:wrap;gap:0 10px}.action code{flex:1 1 240px;min-width:0}
+.method{background:#f4f7f6;margin-top:10px;border-radius:10px;padding:12px 16px;font-size:15px}
+.method p{margin:4px 0 0}#path{background:white;font-size:14px}#note{padding-top:14px;border-top:1px solid #dbe5df}
+#fallback{color:#934600}#copy:focus{outline:3px solid #96cebe;outline-offset:2px}
 </style>
 <header><b>CAPSULE</b> ${sites.map(site=>webSource(site,zh)).join(' + ')}</header>
 <h1 id="state" role="status">${t('Connecting to the extension…','正在连接浏览器扩展…')}</h1>
@@ -56,17 +60,23 @@ ${alternatives}
 </section>
 <section id="install" hidden>
 <ol>
-<li>${t('Paste this address into a new tab’s address bar and press Enter.','在新标签页的地址栏粘贴下方地址，按回车。')}
-<code id="address"></code><button id="manage">${t('Copy address','复制管理页地址')}</button></li>
+<li>${t('Keep this tab open. Copy the address below, paste it into the browser address bar in a new tab and press Enter.',
+'保留本页。复制下方管理页地址，在新标签页的浏览器地址栏粘贴，按回车。')}
+<div class="action"><code id="address"></code><button id="manage">${t('Copy extensions address','复制管理页地址')}</button></div></li>
 <li><strong id="developer"></strong></li>
-<li><div id="drag" hidden>${t('Click Show folder. Drag the folder named extension onto the extensions page.','点击「定位文件夹」，把名为 extension 的文件夹拖入扩展管理页。')}</div>
-<div id="load"></div>
+<li><strong>${t('Choose one way to install the extension','任选一种方式安装扩展')}</strong>
+<div class="method" id="drag">
+<strong>${t('A · Drag the whole folder','A · 拖入整个文件夹')}</strong>
+<p>${t('Click Show folder. Drag the entire <strong>extension</strong> folder from '+(mac?'Finder':'the file manager')+' onto the extensions page. If dragging doesn’t work, use B.',
+'点「定位文件夹」，从'+(mac?' Finder ':'文件管理器')+'把名为 <strong>extension</strong> 的整个文件夹拖到扩展管理页。拖不进去就用方法 B。')}</p>
 <button id="show">${t('Show folder','定位文件夹')}</button>
-<details id="manual" open><summary>${t('Load unpacked by folder path','通过文件夹路径加载')}</summary>
-<small>${hint}</small>
-<code id="path">${path}</code>
-<button id="copy">${t('Copy folder path','复制文件夹路径')}</button>
-</details>
+<p id="fallback" role="status"></p>
+</div>
+<div class="method" id="manual">
+<strong>${t('B · Load the folder by path','B · 复制路径加载')}</strong>
+<p><span id="load"></span> ${hint}</p>
+<div class="action"><code id="path">${path}</code><button id="copy">${t('Copy folder path','复制文件夹路径')}</button></div>
+</div>
 </li>
 </ol>
 <small id="note">${t('Keep this tab open. Installation is detected automatically. Allow access to the selected sites and sign in if asked.',
@@ -84,13 +94,8 @@ get('link').textContent=location.origin+location.pathname;
 if(supported)get('address').textContent=(edge?'edge':brave?'brave':'chrome')+'://extensions/';
 get('developer').textContent=t('On the extensions page, turn on Developer mode.',
   edge?'在扩展管理页打开「开发人员模式」。':'在扩展管理页打开「开发者模式」。');
-get('load').textContent=t('Choose Load unpacked and select this folder.',
-  edge?'点击「加载解压缩的扩展」，选择下方文件夹。':'点击「加载未打包的扩展程序」，选择下方文件夹。');
-const drag=supported && !edge && !brave;
-get('drag').hidden=!drag;
-get('load').hidden=drag;
-get('manual').open=!drag;
-get('manual').ontoggle=()=>{get('load').hidden=drag && !get('manual').open;};
+get('load').textContent=t('Click Copy folder path, then go back to the extensions page and click Load unpacked.',
+  '点「复制文件夹路径」，回到扩展管理页，点「'+(edge?'加载解压缩的扩展':'加载未打包的扩展程序')+'」。');
 for(const [id,source] of [['copyLink','link'],['manage','address'],['copy','path']]){
   const button=get(id),label=button.textContent;
   button.onclick=async()=>{
@@ -107,10 +112,15 @@ for(const [id,source] of [['copyLink','link'],['manage','address'],['copy','path
 get('show').onclick=async()=>{
   const button=get('show');
   button.disabled=true;
+  get('fallback').textContent='';
   try{
-    const result=await fetch(location.pathname+'/show',{method:'POST',headers:{'x-capsule-show':'folder'}});
+    const result=await fetch(location.pathname+'/show',{method:'POST',headers:{'x-capsule-show':'folder'},signal:AbortSignal.timeout(3000)});
     if(!result.ok)throw new Error();
-  }catch{button.textContent=t('Use the folder path below','请使用下方路径');get('manual').open=true;get('load').hidden=false;}
+  }catch{
+    get('fallback').textContent=t('Couldn’t open the folder. Click Copy folder path below and follow B.',
+      '未能打开文件夹。请点下方「复制文件夹路径」，按方法 B 安装。');
+    get('copy').focus();
+  }
   setTimeout(()=>button.disabled=false,2000);
 };
 const target='${origin}/launch.html';
@@ -128,7 +138,7 @@ async function connect(){
     return;
   }
   try{
-    if((await fetch(target,{cache:'no-store'})).ok){location.replace(target+'#${job}.${language}');return;}
+    if((await fetch(target,{cache:'no-store',signal:AbortSignal.timeout(2000)})).ok){location.replace(target+'#${job}.${language}');return;}
   }catch{}
   state.textContent=t('Set up the Capsule extension','首次安装 Capsule 扩展');
   install.hidden=false;

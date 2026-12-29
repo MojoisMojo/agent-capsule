@@ -3,6 +3,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
 import {capsuleHome} from '../capsule-paths.ts';
+import {HistoryBusy} from './browser-failure.ts';
 import {displayText} from '../cli-ui.ts';
 import {harnessCatalog,isHarness,type Harness} from '../harnesses/catalog.ts';
 import {readObservation} from '../observation-file.ts';
@@ -170,7 +171,7 @@ function lockHistory(root:string,create=true){
   catch(error){
     lock.close();
     if(error instanceof Error && /database is locked|SQLITE_BUSY|SQLITE_LOCKED/i.test(error.message))
-      throw new Error('Could not lock history. Check for another running collection.');
+      throw new HistoryBusy();
     throw error;
   }
   return lock;

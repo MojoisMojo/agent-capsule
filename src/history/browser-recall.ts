@@ -1,6 +1,7 @@
 import {desktopAvailable,launchBrowser,requireDesktop,type WebRange} from './browser-launch.ts';
 import {webClients,type WebClient} from './clients.ts';
 import {upgradeBrowserHistory} from './transfer.ts';
+import {isHistoryBusy} from './browser-failure.ts';
 import {chineseUI,webNames} from './web-coverage.ts';
 
 // An ordinary machine scan offers a link. Only an explicit web selection
@@ -19,7 +20,10 @@ export function browserPlan(sites:WebClient[],optional:boolean,range?:WebRange){
 export async function startBrowser(plan:ReturnType<typeof browserPlan>){
   if(!plan)return {};
   try{
-    await upgradeBrowserHistory();
+    // Another run may still be writing. A browser import will reconcile
+    // old previews under its own lock, so the tab can start reading now.
+    try{await upgradeBrowserHistory();}
+    catch(error){if(!isHistoryBusy(error))throw error;}
     const browser=await launchBrowser(plan.sites,plan.range,plan.standby);
     const names=browser.sites.map(site=>webNames[site]).join(' / ');
     const zh=chineseUI();
