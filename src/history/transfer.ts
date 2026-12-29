@@ -159,6 +159,9 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
     const created:string[]=[],conflictIds:string[]=[];
     let imported=0,duplicates=0,conflicts=0,skipped=0,partial=0,messages=0;
     const sources=new Set<string>();
+    // Pi emits a main path before its siblings. A conflicting main can be
+    // skipped or kept under a new ID. Its children must follow that decision.
+    const piVersions=new Map<string,{id?:string}|null>();
     let hasWeb=false;
     let dates:ReturnType<typeof webDateIndex>|undefined;
     try{
@@ -166,15 +169,37 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
         sources.add(source);
         if(result.harness==='chatgpt'||result.harness==='gemini')hasWeb=true;
         if('reason' in result){skipped++;return;}
+        const piMain=result.harness==='pi' && !result.messages[0]?.sidechain;
+        if(result.harness==='pi' && result.linkedParent){
+          const owner=piVersions.get(digest(source,result.profile,result.linkedParent));
+          if(owner===null){skipped++;return;}
+          // An equal main from another source has no local parent in this
+          // archive. Keep unique side text searchable without crossing sources.
+          if(owner)result={...result,linkedParent:owner.id,id:owner.id?digest(result.id,owner.id):result.id};
+        }
+        const piBranch=result.harness==='pi' && result.linkedParent;
         let file=prepareSession(folder,source,result);
         const web=result.harness==='chatgpt'||result.harness==='gemini';
         if(web)dates??=webDateIndex(index.db,()=>webSnapshot(home,['chatgpt','gemini'],index.db));
-        if(index.has(file.entry)){duplicates++;return;}
-        if(index.existing(file.entry) || lstatSync(file.path,{throwIfNoEntry:false})){
+        const existing=index.existing(file.entry);
+        // The same alternate may belong to two kept versions. Deduplicate
+        // within its owner, not against a different version's identical text.
+        if(piBranch?existing===file.entry.sha256:index.has(file.entry)){
+          if(piMain && existing!==file.entry.sha256){
+            const other=prepareSession(folder,source,{...result,id:digest(result.id,file.entry.sha256)});
+            const owner=index.existing(other.entry)===file.entry.sha256?{id:other.entry.id}:{};
+            piVersions.set(digest(source,result.profile,result.id),owner);
+          }
+          duplicates++;return;
+        }
+        if(existing || lstatSync(file.path,{throwIfNoEntry:false})){
           conflicts++;
           if(conflictIds.length<20)conflictIds.push(digest(file.entry.path).slice(0,16));
+          const version=digest(result.id,file.entry.sha256);
+          if(piMain)piVersions.set(digest(source,result.profile,result.id),keepBoth?{id:version}:null);
           if(!keepBoth)return;
-          file=prepareSession(folder,source,{...result,id:digest(result.id,file.entry.sha256)});
+          file=prepareSession(folder,source,{...result,id:version});
+          if(piBranch && index.existing(file.entry)===file.entry.sha256){duplicates++;return;}
           if(index.existing(file.entry))throw new Error('History version conflict');
         }
         space(folder,Buffer.byteLength(file.body));
