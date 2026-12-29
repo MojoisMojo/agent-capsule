@@ -1,7 +1,7 @@
 import {lstatSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileBuffers,MAX_SESSION_RECORD_BYTES} from '../session-io.ts';
-import {Transcript,digest,timestamp} from './messages.ts';
+import {Transcript,digest,historyTitle,timestamp} from './messages.ts';
 import type {Session} from './read.ts';
 
 import type {WebClient} from './clients.ts';
@@ -58,13 +58,14 @@ type Row=Record<string,any>;
 function session(harness:'chatgpt'|'gemini',key:string,out:Transcript):Session|undefined{
   if(!out.messages.size)return;
   const profile=digest('web-export',harness);
-  return {harness,profile,id:digest(profile,key),messages:[...out.messages.values()],gaps:[...out.gaps]};
+  return {harness,profile,id:digest(profile,key),title:out.title,messages:[...out.messages.values()],gaps:[...out.gaps]};
 }
 
 function chatgpt(row:Row){
   const id=row.conversation_id??row.id;
   if(typeof id!=='string' || !id || typeof row.current_node!=='string')return;
   const out=new Transcript(),seen=new Set<string>();
+  out.title=historyTitle(row.title);
   let key=row.current_node;
   while(key){
     if(typeof key!=='string'||seen.has(key))return;

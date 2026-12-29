@@ -209,6 +209,8 @@ try{
   assert.equal(await job.evaluate('document.getElementById("sources").hidden'),true);
   assert.equal(await job.evaluate('document.getElementById("sidebarLog").download'),'capsule-sidebar.json');
   assert.equal(webCli('history','cli-test').items.length,2);
+  for(const client of ['chatgpt','gemini'])
+    assert.equal(webCli('history','cli-test','--harness',client).items[0].title,'Select');
   assert.equal(webCli('history','cli-test-first','--until','2026-01-01').items[0].time,'2025-12-31T17:00:00.000Z');
   assert.equal(webCli('history','cli-test-second','--since','2026-01-01').items[0].time,'2026-01-01');
   assert.equal(webCli('history','epoch time').items[0].time,'2026-01-01T00:00:00.000Z');
@@ -273,7 +275,7 @@ try{
     assert.equal(await page.evaluate('document.getElementById("missed").textContent'),'0');
     assert.equal(await page.evaluate('document.getElementById("warnings").textContent'),'');
     const log=await page.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.json())');
-    assert.doesNotMatch(JSON.stringify(log),/annually|annual-first|https?:|[a-f0-9]{32}/);
+    assert.doesNotMatch(JSON.stringify(log),/annually|annual-first|Same title|https?:|[a-f0-9]{32}/);
     const sent=await page.evaluate('Number(document.getElementById("messages").textContent)');
     await page.evaluate('document.getElementById("finish").click()');
     await send('Target.closeTarget',{targetId:page.targetId});
@@ -281,6 +283,7 @@ try{
   };
   assert.deepEqual(await collectYear(),[1,0,1]);
   assert.equal(webCli('history','year-excluded').items.length,0);
+  assert.equal(webCli('history','annual-first').items[0].title,'Same title');
   const startVisits=visits;
   assert.ok(startVisits>0);
   assert.deepEqual(await collectYear(),[0,1,0]);

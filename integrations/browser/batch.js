@@ -172,11 +172,12 @@ async function collect(site, client, chosen) {
       if (stopped) break;
       if (data?.error === "rateLimited") { notice = limitNotice(client,data,t); break; }
       if (!data?.messages) { skipped++; continue; }
+      if (item.title) data.title = item.title;
       const size = new Blob([JSON.stringify(data)]).size;
       if (bytes + size > 64 * 1024 * 1024 - 1024) { skipped++; continue; }
       bytes += size;
       chats.push(data);
-      preview(item.title, data);
+      preview(item.label, data);
     }
     const unread = chosen.length - chats.length - skipped;
     status(chats.length + " ready · " + skipped + " skipped · " + unread + " unread" +
@@ -210,8 +211,8 @@ async function choose() {
     const label = document.createElement("label");
     item.box = document.createElement("input");
     item.box.type = "checkbox";
-    item.title ||= "Chat " + (i + 1);
-    label.append(item.box, (item.current ? "Current · " : "") + item.title);
+    item.label = item.title || "Chat " + (i + 1);
+    label.append(item.box, (item.current ? "Current · " : "") + item.label);
     field("choices").append(label);
   }
   const selected = () => items.filter(item => item.box.checked);

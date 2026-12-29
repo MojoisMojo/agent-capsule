@@ -1,5 +1,6 @@
 import {afterEach,beforeEach,expect,test} from 'bun:test';
 import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -22,6 +23,59 @@ function sample(client='gemini'){
   ]};
 }
 function save(value:unknown){writeFileSync(file,JSON.stringify(value));}
+
+test('a single preview reads only the matching sidebar name and diagnostics read none',async()=>{
+  const {listChats}=await import(join(import.meta.dir,'../integrations/browser/capture.js'));
+  const location=new URL('https://gemini.google.com/u/1/app/abc');
+  const reads:string[]=[];
+  class Anchor {
+    constructor(public href:string,public label:string,public hidden=false){}
+    closest(){return null;}
+    checkVisibility(){return !this.hidden;}
+    querySelector(){return null;}
+    get innerText(){reads.push(this.label);return this.label;}
+  }
+  const links=[new Anchor('https://gemini.google.com/u/2/app/abc','wrong account'),
+    new Anchor(location.href,'hidden',true),new Anchor(location.href+'d','other'),
+    new Anchor(location.href,'Current\nchat'),new Anchor(location.href,'second link')];
+  const document={title:'Generic page',querySelectorAll:()=>links};
+  const scan=runInNewContext('('+listChats.toString()+')',{document,location,HTMLAnchorElement:Anchor,
+    URL,innerHeight:900,innerWidth:1200});
+  const diagnostic=await scan(null,null,false,null,'diagnose');
+  expect(diagnostic.items).toBeUndefined();
+  expect(reads).toEqual([]);
+  const result=await scan(null,location.href,false,null,'current');
+  expect(result.items).toMatchObject([{url:location.href,current:true,title:'Current chat'}]);
+  expect(reads).not.toContain('other');
+  expect(reads).not.toContain('hidden');
+  expect(reads).not.toContain('wrong account');
+  links.length=0;
+  expect((await scan(null,location.href,false,null,'current')).items[0].title).toBeUndefined();
+});
+
+test('browser titles can be backfilled without adding messages or leaking into receipts',async()=>{
+  for(const client of ['gemini','chatgpt']){
+    const data=sample(client);
+    save(data);
+    await importHistory(file,false,home);
+    const lookup=()=>searchHistory([],{harness:client},home).items;
+    const [original]=lookup();
+    expect(original).not.toHaveProperty('title');
+    for(const title of [42,' '.repeat(12),'a'.repeat(4097)]){
+      save({...data,title});
+      await importHistory(file,false,home);
+      expect(lookup()).toEqual([original]);
+    }
+    save({...data,title:'Plan\n\u202eReview Bearer '+'a'.repeat(24)});
+    const receipt=await importHistory(file,false,home);
+    expect(receipt).toMatchObject({imported:0,duplicates:1,messages:0});
+    expect(JSON.stringify(receipt)).not.toContain('Review');
+    expect(lookup()).toEqual([{...original,title:'Plan Review [REDACTED]'}]);
+    save({...data,title:'改名'});
+    await importHistory(file,false,home);
+    expect(lookup()).toEqual([{...original,title:'改名'}]);
+  }
+});
 
 test('browser previews keep conversation order without inventing message dates or exporting raw identifiers',async()=>{
   for(const client of ['gemini','chatgpt']){
