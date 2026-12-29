@@ -395,18 +395,16 @@ try{
     for(const term of ['saved-retry','saved-tail','during-cooldown'])assert.equal(webCli('history',term).items.length,1);
     await resumed.evaluate('document.getElementById("finish").click()');
     await send('Target.closeTarget',{targetId:resumed.targetId});
-    // A 429 without a clock must back off. Stop must interrupt the timer.
+    // Preserve the 429 backoff but do not sit idle for a minute.
     limitedPages.add(site);
     const before=requests.length;
     const denied=await createPage(webCli('recall','--harness','chatgpt','--web-range','year').browser.url);
-    await waitFor(denied,'document.getElementById("chatgptPause")?.textContent.includes("resume")');
+    await waitFor(denied,'!!document.getElementById("sidebarLog")');
     assert.ok(await denied.evaluate('Number(localStorage.getItem("capsule.retryAfter.chatgpt"))-Date.now()>55000'));
-    await denied.evaluate('document.getElementById("stop").click()');
-    await waitFor(denied,'document.getElementById("stop").hidden',30);
-    assert.match(await denied.evaluate('document.getElementById("state").textContent'),/Stopped/);
+    assert.match(await denied.evaluate('document.getElementById("state").textContent'),/Site paused/);
     assert.deepEqual(requests.slice(before),['']);
     assert.deepEqual(await workTabs(),[]);
-    await denied.evaluate('localStorage.removeItem("capsule.retryAfter.chatgpt")');
+    await denied.evaluate('localStorage.removeItem("capsule.retryAfter.chatgpt");document.getElementById("finish").click()');
     await send('Target.closeTarget',{targetId:denied.targetId});
     limitedPages.delete(site);
     // Repeated pauses during discovery share one retry budget and one
@@ -1072,13 +1070,13 @@ try{
   await confirm();
   await auto.evaluate('chrome.runtime.sendNativeMessage=window.originalNative');
   assert.match(await auto.evaluate('document.getElementById("warnings").textContent'),/not be confirmed/);
-  assert.match(await auto.evaluate('document.getElementById("state").textContent'),/Import interrupted/);
+  assert.match(await auto.evaluate('document.getElementById("state").textContent'),/Check unsaved chats/);
   assert.ok(await auto.evaluate('Number(localStorage.getItem("capsule.retryAfter.chatgpt"))>Date.now()'));
   await auto.evaluate('localStorage.removeItem("capsule.retryAfter.chatgpt")');
   assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import")'),last);
   assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import.partial")'),null);
   assert.equal(await auto.evaluate(`document.querySelectorAll('#files a[download$=".capchat"]').length`),1);
-  console.log('Interrupted batch without an import receipt remains downloadable and eligible for retry');
+  console.log('Batch without an import receipt remains downloadable and eligible for retry');
   // A run of mismatches stops the affected site before walking the entire list.
   mock['https://chatgpt.com/']='<nav>'+[1,2,3,4,5].map(i=>'<a href="/c/wrong'+i+'">Test</a>').join('')+'</nav>';
   for(let i=1;i<=5;i++)mock[base+'wrong'+i]=mock[base+'moved'];
@@ -1196,6 +1194,28 @@ try{
   assert.equal(await chat.evaluate('location.pathname'),'/c/next');
   verificationPages.delete(home);
   console.log('Explicit use of a signed-in sidebar preserves the original tab');
+  // A broken first site must neither block the second nor give it the
+  // first site's progress. A stale reply must not affect the next run.
+  const beforeRecovery=await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import")');
+  mock[home]='<nav><a href="/c/recover">First</a></nav>';
+  mock[base+'recover']=message('unsent-synthetic');
+  mock['https://gemini.google.com/app']='<nav><a href="/app/abc123">Second</a></nav>';
+  mock['https://gemini.google.com/app/abc123']='<model-response><message-content>healthy-synthetic</message-content></model-response>';
+  await auto.evaluate(`document.getElementById("gemini").click();
+    chrome.runtime.sendNativeMessage=(host,data)=>data.chats?.[0]?.client==='chatgpt' ?
+      new Promise(()=>{}) : window.originalNative(host,data)`);
+  await confirm();
+  await auto.evaluate('chrome.runtime.sendNativeMessage=window.originalNative');
+  assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'2');
+  assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import")'),beforeRecovery);
+  assert.equal(run('history','healthy-synthetic','--harness','gemini').items.length,1);
+  const pending=await auto.evaluate(`fetch(document.querySelector('#files a[download$=".capchat"]').href).then(r=>r.json())`);
+  assert.deepEqual(pending.chats.map(c=>c.client),['chatgpt']);
+  const reportData=await auto.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.json())');
+  assert.equal(reportData.sites[0].imports.unconfirmed,1);
+  assert.equal(reportData.sites[1].imports.ok,1);
+  assert.doesNotMatch(JSON.stringify(reportData),/synthetic|abc123|https?:|[a-f0-9]{32}/);
+  console.log('A stalled import preserved recoverable data and the next site reached History');
   // Closing the popup should stop the automatic read and restore the
   // original position, even if the site is still waiting on a response.
   const abortURL='https://chatgpt.com/c/interrupt';

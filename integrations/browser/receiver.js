@@ -9,13 +9,19 @@ export async function claimReceiver(job) {
   const options = {credentials:"omit", redirect:"error", cache:"no-store"};
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
   const proof = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-  async function post(path, data) {
-    const pair = await fetch(base + "/pair", {...options, signal:AbortSignal.timeout(5000)});
+  async function post(path, data, signal) {
+    const pair = await fetch(base + "/pair", {...options, signal:signal || AbortSignal.timeout(5000)});
     if (!pair.ok || (await pair.json()).proof !== proof) throw new Error();
     const zip = data instanceof File;
     const result = await fetch(base + path, {...options, method:"POST",
       headers:{"x-capsule-web":secret,...(zip?{"content-type":"application/zip"}:{})},
-      body:zip ? data : data && JSON.stringify(data), signal:AbortSignal.timeout(120000)});
+      body:zip ? data : data && JSON.stringify(data), signal:signal || AbortSignal.timeout(120000)});
+    if (!result.ok && path === "/import") {
+      if (result.status === 409) return {error:"busy"};
+      const failure = await result.json().catch(() => null);
+      if (result.status === 400 && failure?.error === "invalid") return {error:"invalid",index:failure.index};
+      return {error:"rejected"};
+    }
     if (!result.ok) throw new Error();
     return result.json();
   }
@@ -24,10 +30,11 @@ export async function claimReceiver(job) {
   function close() {
     clearInterval(timer);
     window.removeEventListener("pagehide", close);
-    return fetch(base + "/done", {...options, method:"POST", headers:{"x-capsule-web":secret}, keepalive:true}).catch(() => {});
+    return fetch(base + "/done", {...options, method:"POST", headers:{"x-capsule-web":secret},
+      signal:AbortSignal.timeout(1500), keepalive:true}).catch(() => {});
   }
   window.addEventListener("pagehide", close);
   if (diagnose) return {sites:diagnose, diagnose:true, close};
-  return {sites:selected || sites, range, collectedAt, empty, send:data => post("/import", data), zip:(site,file) => post("/zip/"+site,file),
+  return {sites:selected || sites, range, collectedAt, empty, send:(data,signal) => post("/import", data,signal), zip:(site,file) => post("/zip/"+site,file),
     pack:() => post("/export"), close};
 }
