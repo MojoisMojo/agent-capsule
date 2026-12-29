@@ -5,7 +5,7 @@ import {cooldown, rememberLimit} from "./limits.js";
 const spacing = 3000, batchSize = 10, rest = 15000;
 const maxRetries = 2, maxWait = 60 * 60 * 1000;
 
-export function sitePace() {
+export function sitePace(storage) {
   let interval = spacing, attempts = 0, healthy = 0, next = 0, retries = 0;
   return {
     readyAt: () => next,
@@ -23,7 +23,7 @@ export function sitePace() {
       next = Math.max(start + interval, end + pause);
     },
     retry(client, block, now = Date.now()) {
-      const until = rememberLimit(client, block, now, 60000 * 2 ** retries);
+      const until = rememberLimit(client, block, now, 60000 * 2 ** retries, storage);
       if (retries >= maxRetries || until - now > maxWait) return;
       retries++;
       return until;

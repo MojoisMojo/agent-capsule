@@ -3,7 +3,7 @@ import {lstatSync,realpathSync} from 'node:fs';
 import {join} from 'node:path';
 import {readObservation} from '../observation-file.ts';
 import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
-import {checkedIndex,indexName} from './index.ts';
+import {checkedIndex,indexName,sessionTitles} from './index.ts';
 import {digest,gaps,timestamp,type Message} from './messages.ts';
 import type {Session} from './read.ts';
 import type {WebClient} from './web.ts';
@@ -34,6 +34,7 @@ export function* webSnapshot(home:string,selected:WebClient[],active?:DatabaseSy
       const totals=webCoverage(db);
       for(const name of selected)if(totals[name])coverage[name]=totals[name];
     }
+    const getTitle=sessionTitles(db);
     const entries=db.prepare("SELECT id,source,path,sha,gaps FROM sessions WHERE harness=? AND agent=0 ORDER BY id");
     for(const harness of selected){
       for(const row of entries.iterate(harness)){
@@ -55,7 +56,7 @@ export function* webSnapshot(home:string,selected:WebClient[],active?:DatabaseSy
           if(timeBasis!==undefined && (timeBasis!=='activity'||!time||harness!=='gemini'))return invalid();
           messages.push({id,role,text,time,...(timeBasis?{timeBasis:'activity' as const}:{})});
         }
-        yield {harness,id,profile:digest('web',harness),messages,gaps:flags};
+        yield {harness,id,profile:digest('web',harness),title:getTitle(id,sha),messages,gaps:flags};
       }
     }
   }finally{if(!active)db.close();}

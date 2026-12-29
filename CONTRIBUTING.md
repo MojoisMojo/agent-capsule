@@ -46,7 +46,7 @@ After building, run `bun run check:pr` for all five groups on your host, or run 
 | Quality | `bun run check:quality` | Static checks, units, harness boundaries, README examples and workflows | Static checks and units |
 | Core | `bun run test:core` | Store integrity, recovery, sharing, cache, CLI and onboarding | Store integrity, recovery and sharing |
 | Migration | `bun run test:migration` | Indexed sessions, paths, session formats, client matrix and portable regressions | Indexed sessions and paths |
-| History | `bun run test:history` | Collection, reads, indexing, transfers, office and web imports | Native CLI history and Skills |
+| History | `bun run test:history` | Collection, reads, indexing, transfers, office and web imports, Pi and Pi Roam history | Pi and Pi Roam history, native CLI history and Skills |
 | Platform | `bun run test:platform` | Filesystem, launchers, session discovery and sandbox paths | Filesystem, launchers, session discovery and file identity |
 
 The [test lists](scripts/test-suites.ts) are shared with CI. Linux runs the groups on Node 24 and repeats History with Node 26 for SQLite compatibility. The native macOS dispatch runs the native corpus instead of the Node 26 repeat. The DSH receipt test in History needs a prepared `CAPSULE_DSH_RUNTIME` and skips when it is absent.

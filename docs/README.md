@@ -5,6 +5,7 @@
 | Question | Reference |
 | --- | --- |
 | Where do save, handoff and restore decisions live? | [Architecture and source map](ARCHITECTURE.md) |
+| How do I collect ChatGPT and Gemini from a browser? | [Chromium extensions, Safari and ZIP imports](USAGE.md#import-web-chats) · [中文操作指南](USAGE.zh-CN.md#导入网页聊天) |
 | What bytes and objects make up a portable `.capsule`? | [Capsule image format v1](CAPSULE-IMAGE-V1.md) |
 | What does each harness store, and which parts reach the next request? | [Session formats and image fidelity](session-formats/README.md) |
 | How are historical calls rewritten for a different receiver? | [Built-in tool dialects](BUILTIN-TOOL-DIALECTS.md) |
@@ -26,7 +27,7 @@ bun run build
 bun run check
 ```
 
-The build prepares the [pinned runtimes](../runtime-pins.json) under `.cache/runtimes/` and writes `lib/`. To try the CLI without changing your global installation, run `node lib/bin.cjs --help`. To create a package, run `npm pack --ignore-scripts` (`npm.cmd pack --ignore-scripts` in PowerShell). The current package is `agent-capsule-1.3.1.tgz`.
+The build prepares the [pinned runtimes](../runtime-pins.json) under `.cache/runtimes/` and writes `lib/`. To try the CLI without changing your global installation, run `node lib/bin.cjs --help`. To create a package, run `npm pack --ignore-scripts` (`npm.cmd pack --ignore-scripts` in PowerShell). The current package is <!-- package-archive -->`agent-capsule-1.3.1.tgz`.
 
 On Windows, follow the [PowerShell instructions](../INSTALL.md#native-windows). On macOS or Linux, run the core sandbox tests with `bun run test:sandbox -- "$(command -v bun)" test "$PWD/test/core.test.ts"`. To [link this checkout](../INSTALL.md#test-a-local-checkout) to your CLI and detected clients, run `bun run dev:install`. See [platform checks](../CONTRIBUTING.md#build-on-windows-linux-or-macos) for the full test matrix.
 

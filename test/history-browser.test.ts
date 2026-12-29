@@ -1,15 +1,16 @@
 import {afterEach,beforeEach,expect,test} from 'bun:test';
 import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {runInNewContext} from 'node:vm';
-import {installationGuide} from '../src/history/browser-guide.ts';
 import {receiveBrowser} from '../src/history/receive-browser.ts';
 import {importHistory} from '../src/history/transfer.ts';
 import {searchHistory} from '../src/history/search.ts';
 import {planTree} from '../src/tree.ts';
+import {DatabaseSync} from '../src/sqlite.ts';
+import {withHistory} from '../src/history/collect.ts';
 
 let root:string,home:string,file:string;
 beforeEach(()=>{
@@ -24,6 +25,59 @@ function sample(client='gemini'){
   ]};
 }
 function save(value:unknown){writeFileSync(file,JSON.stringify(value));}
+
+test('a single preview reads only the matching sidebar name and diagnostics read none',async()=>{
+  const {listChats}=await import(join(import.meta.dir,'../integrations/browser/capture.js'));
+  const location=new URL('https://gemini.google.com/u/1/app/abc');
+  const reads:string[]=[];
+  class Anchor {
+    constructor(public href:string,public label:string,public hidden=false){}
+    closest(){return null;}
+    checkVisibility(){return !this.hidden;}
+    querySelector(){return null;}
+    get innerText(){reads.push(this.label);return this.label;}
+  }
+  const links=[new Anchor('https://gemini.google.com/u/2/app/abc','wrong account'),
+    new Anchor(location.href,'hidden',true),new Anchor(location.href+'d','other'),
+    new Anchor(location.href,'Current\nchat'),new Anchor(location.href,'second link')];
+  const document={title:'Generic page',querySelectorAll:()=>links};
+  const scan=runInNewContext('('+listChats.toString()+')',{document,location,HTMLAnchorElement:Anchor,
+    URL,innerHeight:900,innerWidth:1200});
+  const diagnostic=await scan(null,null,false,null,'diagnose');
+  expect(diagnostic.items).toBeUndefined();
+  expect(reads).toEqual([]);
+  const result=await scan(null,location.href,false,null,'current');
+  expect(result.items).toMatchObject([{url:location.href,current:true,title:'Current chat'}]);
+  expect(reads).not.toContain('other');
+  expect(reads).not.toContain('hidden');
+  expect(reads).not.toContain('wrong account');
+  links.length=0;
+  expect((await scan(null,location.href,false,null,'current')).items[0].title).toBeUndefined();
+});
+
+test('browser titles can be backfilled without adding messages or leaking into receipts',async()=>{
+  for(const client of ['gemini','chatgpt']){
+    const data=sample(client);
+    save(data);
+    await importHistory(file,false,home);
+    const lookup=()=>searchHistory([],{harness:client},home).items;
+    const [original]=lookup();
+    expect(original).not.toHaveProperty('title');
+    for(const title of [42,' '.repeat(12),'a'.repeat(4097)]){
+      save({...data,title});
+      await importHistory(file,false,home);
+      expect(lookup()).toEqual([original]);
+    }
+    save({...data,title:'Plan\n\u202eReview Bearer '+'a'.repeat(24)});
+    const receipt=await importHistory(file,false,home);
+    expect(receipt).toMatchObject({imported:0,duplicates:1,messages:0});
+    expect(JSON.stringify(receipt)).not.toContain('Review');
+    expect(lookup()).toEqual([{...original,title:'Plan Review [REDACTED]'}]);
+    save({...data,title:'改名'});
+    await importHistory(file,false,home);
+    expect(lookup()).toEqual([{...original,title:'改名'}]);
+  }
+});
 
 test('browser previews keep conversation order without inventing message dates or exporting raw identifiers',async()=>{
   for(const client of ['gemini','chatgpt']){
@@ -198,6 +252,8 @@ test.skipIf(process.platform!=='linux')('local Chrome connection only accepts it
   expect(send(sample(),origin,64*1024**2)).toEqual({error:'Import failed'});
   expect(send(sample())).toEqual({imported:1,messages:3,duplicates:0,conflicts:0,keptBoth:0});
   expect(send(sample())).toMatchObject({duplicates:1,imported:0});
+  const bad={...sample(),messages:[{role:'user',text:''}]};
+  expect(send({format:'capsule.browser.batch.v1',chats:[sample(),bad]})).toEqual({error:'invalid',index:1});
   const longer=sample();
   longer.messages.unshift({role:'user',text:'earlier'});
   expect(send(longer)).toMatchObject({keptBoth:1,messages:4});
@@ -396,6 +452,39 @@ test('a moving year does not save a subset again, but picks up newly eligible tu
   expect((await third.select(chat)).positions).toEqual([1,2]);
 });
 
+test('a title-only year import renames the visible browser chat without saving another copy',async()=>{
+  const {exportHistory}=await import('../src/history/transfer.ts');
+  const now=Date.parse('2026-05-10T10:00:00Z');
+  for(const client of ['chatgpt','gemini'] as const){
+    const chat={...sample(client),messages:['2025-05-11','2026-03-01','2026-04-10'].map(postedOn=>
+      ({role:'user',text:'repeat',postedOn}))};
+    const range=client==='chatgpt'?'all':'year';
+    const first=scopes.scopeFilter(range,now);
+    save(await first.select(client==='gemini'?{...chat,title:'Old name'}:chat));
+    await importHistory(file,true,home);
+    const lookup=(location=home)=>searchHistory([],{harness:client},location).items;
+    const [original]=lookup();
+    const year=scopes.scopeFilter('year',now+7*86400000,range==='year'?first.point:null,range==='all'?first.point:null);
+    const clipped=await year.select({...chat,title:'New name'});
+    expect(clipped.positions).toEqual([1,2]);
+    save(clipped);
+    expect(await importHistory(file,true,home)).toMatchObject({imported:0,duplicates:1,conflicts:0,messages:0});
+    expect(lookup()).toEqual([{...original,title:'New name'}]);
+    const archive=join(root,client+'.hcapsule'),dest=join(root,'copy');
+    expect(await exportHistory(archive,root,home,{HOME:root},false,client)).toMatchObject({sessions:1,messages:3});
+    await importHistory(archive,false,dest);
+    expect(lookup(dest)).toMatchObject([{count:3,title:'New name'}]);
+
+    for(const change of [{text:'edited'},{postedOn:'2026-04-11'}]){
+      save({...clipped,title:'Different version',messages:[clipped.messages[0],{...clipped.messages[1],...change}]});
+      expect(await importHistory(file,false,home)).toMatchObject({conflicts:1,duplicates:0});
+    }
+    save({...clipped,conversation:'b'.repeat(64),title:'Different chat'});
+    expect(await importHistory(file,true,home)).toMatchObject({imported:1});
+    expect(lookup().find(item=>item.id===original.id)?.title).toBe('New name');
+  }
+});
+
 test('switching between year and all keeps the original message positions across transfers',async()=>{
   const {exportHistory}=await import('../src/history/transfer.ts');
   const {historyStatus}=await import('../src/history/status.ts');
@@ -468,34 +557,6 @@ test('a checkpoint compares content including edits, not chat order, coverage or
   expect(()=>scopes.scopeFilter('since',3)).toThrow();
 });
 
-test('the Mac guide offers Finder in every supported browser and explains Safari and expired links in chat',()=>{
-  function guide(agent:string,brave=false,expired=false){
-    const html=installationGuide('extension','chrome-extension://'+'a'.repeat(32),'job',['gemini'],expired?0:Date.now()+300000);
-    const script=html.match(/<script nonce="job">([\s\S]*?)<\/script>/)![1];
-    const fields:Record<string,{hidden:boolean;textContent:string}>={};
-    let attempts=0;
-    runInNewContext(script,{
-      navigator:{userAgent:'Mozilla/5.0 (Macintosh) '+agent,brave},
-      document:{getElementById:(id:string)=>fields[id]??={hidden:true,textContent:''}},
-      fetch(){attempts++;throw new Error('Extension not installed');},setTimeout(){},
-    });
-    return {fields,attempts};
-  }
-  const chrome='Chrome/130 Safari/537.36';
-  for(const page of [guide(chrome),guide(chrome+' Edg/130'),guide(chrome,true)]){
-    expect(page.attempts).toBe(1);
-    expect(page.fields.install.hidden).toBeFalse();
-    expect(page.fields.show.hidden).toBeFalse();
-  }
-  const safari=guide('Version/18 Safari/605');
-  expect(safari.attempts).toBe(0);
-  expect(safari.fields.state.textContent).toMatch(/Safari.*Chrome.*Edge.*Brave/);
-  const expired=guide(chrome,false,true);
-  expect(expired.attempts).toBe(0);
-  expect(expired.fields.state.textContent).toMatch(/Return to your chat|回到刚才的聊天/);
-  expect(expired.fields.state.textContent).not.toContain('cap recall');
-});
-
 test.skipIf(process.platform!=='linux')('headless and SSH scans never start a browser receiver or print loopback links',()=>{
   for(const display of [{},{DISPLAY:':test',SSH_TTY:'tty'},{WAYLAND_DISPLAY:'test',SSH_CONNECTION:'remote'},{DISPLAY:':test',SSH_CLIENT:'remote'}]){
     for(const args of [['--local'],['--harness','all'],['--harness','gemini'],['diagnose-web'],['--web']]){
@@ -530,7 +591,8 @@ test.skipIf(process.platform!=='linux')('desktop local scans leave a live five-m
       headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret}});
     try{
       const page=await fetch(url).then(r=>r.text());
-      expect(page).toContain('Safari is not supported');
+      expect(page).toContain('Copy this link');
+      expect(page).toContain('Chrome / Chromium / Edge / Brave');
       expect(page).toContain('Return to your chat');
       expect(page).not.toContain('cap recall');
       expect(existsSync(marker)).toBeFalse();
@@ -593,10 +655,16 @@ test('web-only year launch enforces the requested dates, even for an old or mism
   }finally{await post('/done');}
 },20000);
 
-test('a per-run receiver accepts only its selected site and first launch, then exits',async()=>{
-  const job=spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
-    [join(import.meta.dir,'../lib/cli.js'),'recall','--harness','gemini','--json'],{
-      env:{HOME:root,CAPSULE_HOME:home,DISPLAY:':test',PATH:root,LANG:'en_US.UTF-8'},cwd:root,encoding:'utf8',timeout:10000});
+test('a per-run receiver starts during another write, accepts only its selected site and first launch, then exits',async()=>{
+  await withHistory(home,async(_root,_folder,_started,index)=>index.finish());
+  const job=await withHistory(home,async(_root,_folder,_started,index)=>{
+    index.db.exec('DELETE FROM state');
+    const result=spawnSync(process.env.CAPSULE_NODE24??Bun.which('node')!,
+      [join(import.meta.dir,'../lib/cli.js'),'recall','--harness','gemini','--json'],{
+        env:{HOME:root,CAPSULE_HOME:home,DISPLAY:':test',PATH:root,LANG:'en_US.UTF-8'},cwd:root,encoding:'utf8',timeout:10000});
+    expect(existsSync(join(home,'history','index.sqlite-journal'))).toBeTrue();
+    return result;
+  });
   expect(job.status,job.stderr).toBe(0);
   const {browser}=JSON.parse(job.stdout);
   expect(browser).toMatchObject({sites:['gemini'],opened:false,status:'waiting-for-browser'});
@@ -632,6 +700,17 @@ test('a per-run receiver accepts only its selected site and first launch, then e
     expect((await fetch(new URL('/zip/gemini',url),{method:'POST',body:'not a zip',
       headers:{origin,'x-capsule-web':secret,'content-type':'application/zip'}})).status).toBe(400);
     expect((await post('/import',{format:'capsule.browser.batch.v1',chats:[sample(),sample('chatgpt')]})).status).toBe(400);
+    const bad={...sample(),messages:[{role:'user',text:''}]};
+    const rejected=await post('/import',{format:'capsule.browser.batch.v1',chats:[sample(),bad]});
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toEqual({error:'invalid',index:1});
+    const lock=new DatabaseSync(join(home,'history','.capsule-history'));
+    try{
+      lock.exec('BEGIN EXCLUSIVE');
+      const busy=await post('/import',sample());
+      expect(busy.status).toBe(409);
+      expect(await busy.json()).toEqual({error:'busy'});
+    }finally{lock.close();}
     expect(await post('/import',sample()).then(r=>r.json())).toMatchObject({imported:1,messages:3});
     expect(await post('/import',sample()).then(r=>r.json())).toMatchObject({imported:0,duplicates:1});
     expect(searchHistory(['Plan A'],{},home).items.map(row=>row.harness)).toEqual(['gemini']);

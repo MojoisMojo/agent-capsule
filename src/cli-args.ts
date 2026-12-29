@@ -57,7 +57,8 @@ export function validateFlags(command:string,argument:string|undefined,tokens:Re
     allowed=[...flags.recall,'harness','profile'];
     if(!has('index')&&!has('output')&&!has('on-conflict'))allowed.push('web-range');
   }
-  if(command==='recall'&&argument==='diagnose-web')allowed=[];
+  if(command==='recall'&&has('safari')&&!argument)allowed=['safari','web-range','harness'];
+  else if(command==='recall'&&argument==='diagnose-web')allowed=[];
   else if(command==='recall'&&has('web'))allowed=['web','on-conflict'];
   else if(command==='recall'&&argument==='import')allowed=['harness','on-conflict'];
   else if(command==='recall'&&argument==='export')allowed=['harness','profile','output','index'];
@@ -103,6 +104,7 @@ function cliOptions(){
   options['include-internal'] = {type:'boolean'};
   options.browser={type:'boolean'};
   options.web={type:'boolean'};
+  options.safari={type:'boolean'};
   options['web-range']={type:'string'};
   // sessions may inspect several directories; every other command accepts one.
   options.dir = {type:'string',multiple:true};

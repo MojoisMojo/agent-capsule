@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {capsuleHome} from './capsule-paths.ts';
 import {yearStart,localDay} from '../integrations/browser/calendar.js';
 import {previewLimit} from './history/browser.ts';
+import {browserFailure} from './history/browser-failure.ts';
 import {exportHistory,importBrowserChats,importSessions} from './history/transfer.ts';
 import {exportDirectory} from './history/collect.ts';
 import {readWebZip} from './history/web-zip.ts';
@@ -20,6 +21,8 @@ const [id,...requested]=process.argv.slice(2);
 const diagnose=requested[0]==='--diagnose';
 const range=requested[0]==='--year'?'year':requested[0]==='--all'?'all':undefined;
 if(diagnose||range)requested.shift();
+const standby=requested[0]==='--standby';
+if(standby)requested.shift();
 let collectedAt=0;
 const sites=webClients.filter(site=>requested.includes(site));
 if(!/^[a-p]{32}$/.test(id)||!sites.length||sites.length!==requested.length)throw new Error('Invalid browser selection.');
@@ -53,7 +56,7 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   if(!claimed && req.method==='GET' && req.url==='/'+job){
     res.writeHead(200,{'content-type':'text/html; charset=utf-8',
       'content-security-policy':"default-src 'none'; script-src 'nonce-"+job+"'; style-src 'nonce-"+job+"'; connect-src 'self' "+origin+"; frame-ancestors 'none'"});
-    res.end(installationGuide(directory,origin,job,sites,expires));
+    res.end(installationGuide(directory,origin,job,sites,expires,process.platform,diagnose?'diagnose':standby?'standby':range));
     return;
   }
   if(!claimed && req.method==='POST' && req.url==='/'+job+'/show'){
@@ -113,7 +116,8 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   // File selection is explicit. Never accept a filesystem path or a
   // service outside this job. Keep the original ZIP out of History.
   const site=sites.find(name=>req.url==='/zip/'+name);
-  if((req.url!=='/import'&&!site)||busy)return reply(409);
+  if(req.url!=='/import'&&!site)return reply(409);
+  if(busy)return reply(409,{error:'busy'});
   if(site && range==='year')return reply(403);
   if(site && req.headers['content-type']!=='application/zip')return reply(415);
   const size=Number(req.headers['content-length']);
@@ -136,7 +140,10 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
     const coverage=site && web?.[site];
     reply(200,{imported,messages,duplicates,conflicts,keptBoth,
       ...(coverage?{dated:coverage.dated,total:coverage.messages}:{})});
-  }catch{reply(400);}
+  }catch(error){
+    const failure=browserFailure(error);
+    reply(failure.error==='busy'?409:400,site?undefined:failure);
+  }
   finally{busy=false;}
 });
 server.listen(0,'127.0.0.1',()=>{

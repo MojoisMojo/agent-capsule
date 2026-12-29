@@ -4,13 +4,25 @@
 
 ## 启用插件
 
-在 DSH Desktop 或 Web 里，直接发给 Agent 这句话。
+在 DSH Desktop 或 Web 里，选一句发给 Agent。
 
-> 请按 `https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md` 帮我安装当前 DSH 的 Agent Capsule 插件。
+**正式版（默认）**
+
+```text
+请按这份指南在当前 DSH 中安装 Agent Capsule 正式版插件。
+https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/INSTALL.md
+```
+
+**预览版**
+
+```text
+请按这份指南在当前 DSH 中安装 Agent Capsule 预览版插件。
+https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/INSTALL.md
+```
 
 Agent 会检查已有安装，升级前先征得同意。按客户端提示批准操作或重启。插件自带运行工具，无需全局安装。
 
-## 在聊天里
+## 在 Agent 里
 
 新开对话，问「用 cap 汇总这台电脑上的聊天」。结果会列出收录的编程和办公客户端、办公账号数。接着问「其他项目也遇到过这个超时吗？上次怎么解决的？」本机有桌面时，想顺手收集 ChatGPT 和 Gemini 的网页聊天，5 分钟内点开回复里的链接即可。
 
@@ -18,7 +30,7 @@ Agent 会检查已有安装，升级前先征得同意。按客户端提示批�
 
 ## 手动安装
 
-也可以手动安装。用 `npm view agent-capsule@latest version` 查出版本号，在「插件 → 添加插件」输入 `agent-capsule@<版本号>`。按提示确认替换、审阅脚本权限并重载。指定精确版本可避开 pnpm 的 24 小时冷却期。
+用 `npm view agent-capsule@latest version` 查询正式版版本号，或用 `npm view agent-capsule@next version` 查询预览版。在「插件 → 添加插件」输入 `agent-capsule@<版本号>`。按提示确认替换、审阅脚本权限并重载。指定精确版本可避开 pnpm 的 24 小时冷却期。
 
 如果你已经全局安装了命令行工具（`npm install -g agent-capsule`），也可以在终端配置插件或配套 Skill：
 
@@ -31,7 +43,7 @@ dsh plugin --profile tui add agent-capsule@VERSION   # TUI 端使用
 
 仅在想直接操作插件时使用。历史以明文保存在运行 DSH 的电脑上，下一轮模型只收到简短回执。
 
-| 在聊天框输入 | 会做什么 |
+| 快捷命令 | 会做什么 |
 | --- | --- |
 | `/cap sessions` | 列出当前项目里最近的会话（加 `-a` 搜索本机所有项目）。 |
 | `/cap recall` | 选择 SSH 主机，远端只扫五个编程客户端。加 `--local` 时汇总本机八端，包含全部本机办公账号。 |

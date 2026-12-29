@@ -1,6 +1,6 @@
 ---
 name: cap
-description: Use for past conversations across projects or clients, earlier decisions and changes over time (回顾以前聊过什么、上次怎么决定的、汇总或打包本机聊天记录). Collect, search or transfer chat history, list Antigravity sessions in this project, save or export the current or earlier conversations (single or multiple sessions), move a session to DSH/Codex/Pi/Claude, sync images across machines via SSH/remotes, attach a .capsule file's rules and skills, or update Agent Capsule. 支持“把这个项目接过去”“保存当前对话”“把会话存到桌面”“打包多个会话”“推到远程机器”“挂载胶囊”“更新 cap”。
+description: Use for past conversations across projects or clients, earlier decisions and changes over time (回顾以前聊过什么、上次怎么决定的、按月查会话数和标题、汇总或打包本机聊天记录). Collect, search or transfer chat history, list Antigravity sessions in this project, save or export the current or earlier conversations (single or multiple sessions), move a session to DSH/Codex/Pi/Claude, sync images across machines via SSH/remotes, attach a .capsule file's rules and skills, or update Agent Capsule. 支持“把这个项目接过去”“保存当前对话”“把会话存到桌面”“打包多个会话”“推到远程机器”“挂载胶囊”“更新 cap”。
 ---
 
 # Capsule
@@ -16,7 +16,7 @@ For Antigravity use `BypassSandbox: true` for Capsule and npm from the first cal
 
 ### History lookup, collection and searchable exports only
 
-To continue, hand off, save or attach a coding session or `.capsule` archive (even from an earlier chat), use the `sessions`, `move`, `save` and `load` rules below. To collect, package, import or search read-only chat history across projects or machines (including .hcapsule files and ChatGPT or Gemini exports), follow [the recall instructions](recall/README.md) instead and skip project save and restore. When a search needs up-to-date history, check `~/.capsule/bin/cap history --status --json`. For a broad review, let the user choose SSH hosts, harnesses and optional ZIP imports together. A harness selection starts collection without a second confirmation. For local collection run `~/.capsule/bin/cap recall --local --json` directly. It includes coding and office clients. Mention local account counts and append the optional five-minute `browser.url` in the same reply when present, without asking whether to collect web chats. Ask before collecting any undecided sources. Continue the original request after their reply. For follow-up questions use existing local history, even when the user doesn't name Capsule.
+To continue, hand off, save or attach a coding session or `.capsule` archive (even from an earlier chat), use the `sessions`, `move`, `save` and `load` rules below. To collect, package, import or search read-only chat history across projects or machines (including monthly chat counts, titles, .hcapsule files and ChatGPT or Gemini exports), follow [the recall instructions](recall/README.md) instead and skip project save and restore. When a search needs up-to-date history, check `~/.capsule/bin/cap history --status --json`. For a broad review, let the user choose SSH hosts, harnesses and optional ZIP imports together. A harness selection starts collection without a second confirmation. For local collection run `~/.capsule/bin/cap recall --local --json` directly. It includes coding and office clients. Mention local account counts and append the optional five-minute `browser.url` in the same reply when present, without asking whether to collect web chats. Ask before collecting any undecided sources. Continue the original request after their reply. For follow-up questions use existing local history, even when the user doesn't name Capsule.
 
 ## Rules
 
@@ -169,11 +169,11 @@ Omit `--turns` for answered exchanges. Use `--turns 1` for a sole unanswered ope
 
 ### Update Agent Capsule
 
-1. Run `~/.capsule/bin/cap update --check --json` (or `cap` on `PATH` if the managed launcher is missing; pass `--latest` or `--next` when a specific channel is requested).
-2. If a newer version is available, show the current and target versions and ask the user whether to update.
-3. After confirmation:
-   - **Global CLI**: run `~/.capsule/bin/cap update --yes --expected VERSION`, then separately `~/.capsule/bin/cap doctor --json` with the same launcher and channel flag (Update includes setup and refreshes enabled integrations automatically). For older CLIs without `cap update`, check `npm view agent-capsule@latest version` (or `agent-capsule@next`), install that exact version in the same global prefix, and run `~/.capsule/bin/cap setup --json`, then separately `~/.capsule/bin/cap doctor --json`.
-   - **DSH plugin.** `/cap update` checks the running plugin. For a standalone install, have the agent in that DSH profile follow [the plugin manager steps](https://raw.githubusercontent.com/agentcapsule/agent-capsule/main/INSTALL.md#manage-the-current-dsh-plugin) using `plugin_manager` if available. Use the confirmed `agent-capsule@VERSION` to avoid pnpm's `minimumReleaseAge` delay. Ask before removing an existing bundle or approving persistent script permissions.
+1. Run `~/.capsule/bin/cap update --check --json` (use `cap` on PATH if the managed launcher is missing). Keep the installed channel unless the user requests stable (`--latest`) or preview (`--next`). Apply that flag only to the update check and the update itself.
+2. For an upgrade or requested channel switch, show both versions and ask the user whether to update. To return to an older stable release, follow the [channel switch steps](https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/INSTALL.md#updating-capsule) even if `updateAvailable` is false.
+3. After confirmation, use the original installation source.
+   - **Global CLI upgrade** — run `~/.capsule/bin/cap update --yes --expected VERSION`, then separately `~/.capsule/bin/cap doctor --json` with the same launcher. Update includes setup. For older CLIs without `cap update`, check `npm view agent-capsule@latest version` (or `agent-capsule@next` for preview), install the confirmed version in the original prefix and run `~/.capsule/bin/cap setup --json`, then separately `~/.capsule/bin/cap doctor --json`.
+   - **DSH plugin.** `/cap update` checks the running plugin. For a standalone install, have the agent in that DSH profile follow [the plugin manager steps](https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/INSTALL.md#manage-the-current-dsh-plugin) using `plugin_manager` if available. Use the confirmed `agent-capsule@VERSION` to avoid pnpm's `minimumReleaseAge` delay. Ask before removing an existing bundle or approving persistent script permissions.
    - **Pi plugin.** Follow `/cap update`, keep resource filters and run `/reload`.
    - **Git checkout**: pull the target release and rebuild.
 

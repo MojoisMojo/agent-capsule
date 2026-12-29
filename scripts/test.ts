@@ -22,9 +22,9 @@ function runSynthetic(cases: string[], args: string[] = []) {
 
 if (mode === '--unit' || windows) {
   if (mode === '--unit') runSynthetic(units);
-  else if (mode === '--history') runDirect(['node', 'test/history-windows-runner.cjs']);
   else if (Object.hasOwn(windowsGroups, mode)) {
     runSynthetic(windowsGroups[mode as keyof typeof windowsGroups]);
+    if (mode === '--history') runDirect(['node', 'test/history-windows-runner.cjs']);
     if (mode === '--platform') runSynthetic(windowsIdentity.cases, ['-t', windowsIdentity.pattern]);
   } else throw new Error('The sandbox corpus requires Linux or macOS. Run bun run check:pr on Windows.');
   process.exit(0);
@@ -62,6 +62,9 @@ if(nodeExecutable){
   const resolvedNode=existsSync(nodeExecutable)?realpathSync(nodeExecutable):resolve(nodeExecutable);
   toolDirs.push(dirname(resolve(nodeExecutable)));
   runtimes.push(dirname(resolve(nodeExecutable)),dirname(resolvedNode));
+  // npm in Node's bin directory is usually a symlink into the bundled npm package.
+  const npm=resolve(dirname(resolvedNode),'../lib/node_modules/npm');
+  if(files.includes('release-workflow.test.ts') && existsSync(join(npm,'bin/npm-cli.js')))runtimes.push(npm);
   if(resolvedNode.startsWith('/opt/homebrew/')||nodeExecutable.startsWith('/opt/homebrew/')){
     for(const brewDir of ['/opt/homebrew/bin','/opt/homebrew/opt','/opt/homebrew/Cellar','/opt/homebrew/etc/openssl@3']){
       if(existsSync(brewDir))runtimes.push(brewDir);

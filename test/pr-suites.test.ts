@@ -28,6 +28,8 @@ test('the portable corpus, storage integrity checks and History regressions stay
   expect(posixGroups['--quality']).toContain('harness-adapters');
   expect(windowsGroups['--quality']).toEqual(units);
   for (const groups of [posixGroups, windowsGroups]) {
+    expect(groups['--quality']).toContain('pi-roam-durable');
+    expect(groups['--history']).toEqual(expect.arrayContaining(['pi-history', 'pi-roam-history']));
     expect(groups['--core']).toEqual(expect.arrayContaining(['graph-seal', 'store-maintenance', 'sharing-store']));
     expect(groups['--migration']).toEqual(expect.arrayContaining(['indexed-migration', 'migration-paths']));
     expect(groups['--platform']).toEqual(expect.arrayContaining(['windows-sessions', 'windows-rebuild']));

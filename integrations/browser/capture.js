@@ -484,7 +484,7 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
 // Rendering frameworks keep message metadata in the page world. Only inspect
 // the mounted bubble being read, never a global store, transcript or request.
 // The listener has no extension capabilities and receives no conversation text.
-function messageClock(clock) {
+export function messageClock(clock) {
   const chat = location.origin === "https://chatgpt.com";
   if (!chat && location.origin !== "https://gemini.google.com") return;
   const start = location.pathname;
@@ -654,8 +654,15 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
     if (!chat && (account(url) !== account(location) || url.searchParams.has("authuser"))) return;
     // The only sidebar entry can be the already-open conversation.
     if (!current) hasSidebar = true;
-    if (items.has(id)) return;
-    items.set(id, {url: site + url.pathname.replace(/\/$/, ""), title: title.trim().slice(0, 160), current});
+    // A mounted link can supply the open chat's name after its URL was
+    // recorded. Never substitute a generic tab title or another chat's name.
+    const existing = items.get(id);
+    const item = existing || {url: site + url.pathname.replace(/\/$/, ""), current};
+    if (!item.title && title && title.length <= 4096) {
+      const name = title.replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu, " ").trim();
+      if (name) item.title = name;
+    }
+    if (!existing) items.set(id, item);
   }
   const start = site + location.pathname.replace(/\/$/, "");
   if (expected && start !== expected) return;
@@ -668,7 +675,7 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
     sample = {links:0, hidden:0, otherAccount:0, recognized:0, mounted:0,
       viewport:innerHeight, width:innerWidth, background:document.hidden};
     const areas = new Set();
-    add(new URL(location.href), mode ? "" : document.title, true);
+    add(new URL(location.href), "", true);
     for (const a of document.querySelectorAll(':is(' + menu + ') a[href]')) {
       if (!(a instanceof HTMLAnchorElement)) continue;
       sample.links++;
@@ -681,7 +688,10 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
         continue;
       }
       sample.mounted++;
-      add(url, wanted || mode ? "" : a.innerText || a.getAttribute("aria-label") || "", false);
+      if (mode === "current" && route.exec(url.pathname)[1] !== route.exec(location.pathname)?.[1]) continue;
+      const readTitle = !wanted && !diagnostic && (!mode || job || mode === "current");
+      const label = readTitle && a.querySelector('.conversation-title,[data-test-id="conversation-title"],[data-testid="conversation-title"]');
+      add(url, readTitle ? (label && visible(label) ? label : a).innerText : "", false);
       if (items.size >= limit) break;
       if ((!job && !wanted) || url.origin !== site || !route.test(url.pathname) || account(url) !== account(location)) continue;
       for (let el = a.parentElement; el && el !== document.body; el = el.parentElement) {
@@ -746,7 +756,7 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
     // Some sidebars show no spinner while fetching the next page. Once
     // per scan, leave the bottom and cross the threshold a second time.
     const recheck = !!mode && !rechecked && quiet >= 7 && hasSidebar && (areas.size > 0 || items.size >= 8);
-    if (job && !await chrome.runtime.sendMessage({type:"capsule-sidebar", job, count:items.size,
+    if (job && mode !== "safari" && !await chrome.runtime.sendMessage({type:"capsule-sidebar", job, count:items.size,
       ...(mode ? {sample:{...sample, busy, moved, quiet, recheck, areas:areas.size,
         scroll:[...areas].slice(0,3).map(el=>[Math.round(el.scrollTop),el.clientHeight,el.scrollHeight])}} : {})
     }).catch(() => false)) return;

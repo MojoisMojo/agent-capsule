@@ -1,6 +1,6 @@
 // Installed in the extension's isolated world. Long-running scroll loops
 // can recheck the same document without sending any page text to Capsule.
-function installLimitCheck() {
+export function installLimitCheck() {
   globalThis.capsuleSiteLimit = () => {
     if (!["https://chatgpt.com","https://gemini.google.com"].includes(location.origin)) return;
     const blocked = {error:"rateLimited"};
@@ -62,18 +62,18 @@ export function retryTime(clock, now = Date.now()) {
 }
 
 const key = client => "capsule.retryAfter." + client;
-export function cooldown(client, now = Date.now()) {
+export function cooldown(client, now = Date.now(), storage) {
   try {
-    const until = Number(localStorage.getItem(key(client)));
+    const until = Number((storage || localStorage).getItem(key(client)));
     if (Number.isSafeInteger(until) && until > now) return {error:"rateLimited",until};
-    if (until) localStorage.removeItem(key(client));
+    if (until) (storage || localStorage).removeItem(key(client));
   } catch {}
 }
 
-export function rememberLimit(client, result, now = Date.now(), fallback = 60000) {
+export function rememberLimit(client, result, now = Date.now(), fallback = 60000, storage) {
   const requested = result.until || retryTime(result.clock, now);
-  const until = Math.max(requested || now + fallback, cooldown(client, now)?.until || 0);
-  try { localStorage.setItem(key(client), String(until)); } catch {}
+  const until = Math.max(requested || now + fallback, cooldown(client, now, storage)?.until || 0);
+  try { (storage || localStorage).setItem(key(client), String(until)); } catch {}
   return until;
 }
 

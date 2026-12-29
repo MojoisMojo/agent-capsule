@@ -10,6 +10,7 @@ export const portable = [
 
 const store = ['graph-seal', 'store-maintenance', 'sharing-store'];
 const migration = ['indexed-migration', 'migration-paths'];
+const piHistory = ['pi-history', 'pi-roam-history'];
 const platform = ['host-fs', 'windows-sessions', 'windows-launchers', 'windows-rebuild'];
 
 export const posixGroups = {
@@ -20,6 +21,7 @@ export const posixGroups = {
   '--migration': [...migration, ...portable, 'migration-modes', 'session-format-smoke'],
   '--history': [
     'history-collect', 'history-read', 'history-search', 'history-transfer', 'history-office', 'history-web',
+    ...piHistory,
   ],
   '--platform': [...platform, 'platform-paths'],
 };
@@ -30,6 +32,7 @@ export const windowsGroups = {
   '--quality': units,
   '--core': store,
   '--migration': migration,
+  '--history': piHistory,
   '--platform': platform,
 };
 

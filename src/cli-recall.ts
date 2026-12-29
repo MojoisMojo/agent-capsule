@@ -57,11 +57,11 @@ export function webRangeLabel(range:WebRange,chinese:boolean){
   return chinese?'上次收集后（首次全部）':'Since last collection (all on first run)';
 }
 
-export async function selectRecallSources({hosts,incomplete}:HostList,view:Display,fixedRange?:WebRange){
+export async function selectRecallSources({hosts,incomplete}:HostList,view:Display,fixedRange?:WebRange,readCoverage=true){
   const output=process.stderr,chinese=zh();
   if(incomplete)output.write((chinese?'部分 SSH 配置无法读取，主机列表可能不完整。':incompleteHosts)+'\n');
   if(hosts.length)output.write((chinese?'所选 SSH 主机将按需安装或升级 Capsule 并运行 cap setup，可能下载独立的 Node.js 或 Bun 并更新 PATH。已有的更高版本将保留。':remoteSetupNotice)+'\n');
-  const choices=recallChoices(hosts,historyStatus().web,chinese);
+  const choices=recallChoices(hosts,readCoverage?historyStatus().web:{},chinese);
   const hasBrowser=(readers:string[])=>webClients.some(site=>readers.includes(site));
   const defaults=choices.filter(entry=>'reader' in entry);
   const available=hasBrowser(defaults.map(entry=>entry.reader));
