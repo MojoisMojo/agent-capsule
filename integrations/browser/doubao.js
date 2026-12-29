@@ -41,7 +41,8 @@ export async function doubaoChat(expected, probe = false, popupId = null) {
     } catch { return ""; }
   }
   function hidden(item) {
-    return item.is_hidden || item.is_deleted || item.is_recalled || item.is_revoked || item.is_visible === false || item.is_visible === 0;
+    return item.is_hidden || item.is_deleted || item.is_recalled || item.is_revoked ||
+      item.is_visible != null && ![true,1,"1","true"].includes(item.is_visible);
   }
   function add(row, alternatives, at) {
     if (!belongs(row)) return gap;
@@ -108,7 +109,7 @@ export async function doubaoChat(expected, probe = false, popupId = null) {
     return {chain};
   }
 
-  let anchor = Number.MAX_SAFE_INTEGER;
+  let anchor = Number.MAX_SAFE_INTEGER, promisedMore = false;
   for (let n = 0; n < 250; n++) {
     if (n) await new Promise(resolve => setTimeout(resolve,600));
     if (!selected()) return {error:"page"};
@@ -118,6 +119,9 @@ export async function doubaoChat(expected, probe = false, popupId = null) {
     if (!selected()) return {error:"page"};
     if (result.error) return result;
     const {chain} = result;
+    if (promisedMore && !chain.messages.length) return gap;
+    promisedMore = chain.has_more === true || chain.has_more === 1;
+    if (chain.has_more != null && !promisedMore && chain.has_more !== false && chain.has_more !== 0) return gap;
     let oldest = anchor;
     for (const row of chain.messages) {
       const at = index(row?.index_in_conv);

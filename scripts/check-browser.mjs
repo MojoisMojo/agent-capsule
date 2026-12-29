@@ -264,10 +264,12 @@ try{
     '<div data-testid="conversation-list-v2-item" data-conversation-id="'+longId+'">'+
     '<span class="flex-1">合成会话</span><button>Menu</button></div>'+
     '<a href="/chat/'+longId+'">Duplicate</a>'+
+    '<a href="/work/15"><div data-testid="conversation-list-v2-item" data-conversation-id="15">Work</div></a>'+
+    '<div data-testid="conversation-list-v2-item" data-conversation-id="16"><a href="/chat/17">Mismatch</a></div>'+
     '<div data-testid="archived-section-visible"><a href="/chat/12">Private</a></div>'+
     '<a hidden href="/chat/13">Hidden</a><a href="/work/123">Work</a></div>'+
     '<main><a href="/chat/14">Message link</a></main>';
-  mock[doubao+'/chat/'+longId]='<main>Fixture</main>';
+  mock[doubao+'/chat/'+longId]=mock[doubao+'/chat/'];
   const endpoint=doubao+'/im/chain/single?aid=497858&device_platform=web&version_code=20800';
   const pages=[];
   mock[endpoint]=request=>{
@@ -291,9 +293,36 @@ try{
   assert.equal(doubaoHit.title,'合成会话');
   assert.deepEqual(webCli('history','--session',doubaoHit.id).items.map(m=>m.text),['合成提问','答复','没有日期']);
   assert.equal(webCli('history','--status','--year','2026').annual.clients['doubao-web'].messages,1);
+  assert.equal(webCli('recall','export','--recap','--harness','doubao-web').prompts,1);
   await doubaoPage.evaluate('document.getElementById("finish").click()');
   await send('Target.closeTarget',{targetId:doubaoPage.targetId});
   console.log('Doubao sidebar scope, overlapping pages, dates, titles and History passed');
+  {
+    const url=doubao+'/chat/'+longId;
+    await chat.call('Page.navigate',{url});
+    await waitFor(chat,'!!document.querySelector("[data-conversation-id]")');
+    const ext=await createPage('chrome-extension://'+id+'/popup.html');
+    await pause(200);
+    await send('Target.activateTarget',{targetId:chat.targetId});
+    await ext.evaluate('import("./popup.js?client=doubao-web").then(()=>true)');
+    await ext.evaluate('document.getElementById("single").click()');
+    await waitFor(ext,'!!document.getElementById("save").download');
+    const single=await download(ext,'doubao-web.capchat');
+    assert.equal(single.data.title,'合成会话');
+    assert.equal(single.imported.imported,1);
+    const source=await ext.evaluate('chrome.tabs.query({url:'+JSON.stringify(url)+'}).then(([tab])=>tab.id)');
+    const batch=await createPage('chrome-extension://'+id+'/batch.html#'+source);
+    await waitFor(batch,'!!document.querySelector("#choices input")');
+    assert.equal(await batch.evaluate('document.querySelectorAll("#choices input").length'),1);
+    await batch.evaluate('document.getElementById("all").click();document.getElementById("read").click()');
+    await waitFor(batch,'!document.getElementById("result").hidden');
+    const result=await download(batch,'chats.capchat');
+    assert.deepEqual(result.data.chats,[single.data]);
+    assert.equal(result.imported.duplicates,1);
+    for(const page of [batch,ext])await send('Target.closeTarget',{targetId:page.targetId});
+    await chat.call('Page.navigate',{url:'about:blank'});
+    console.log('Doubao single preview, batch selection, download and re-import passed');
+  }
   // Count conversation navigations, not just saved batches. Missing
   // revision evidence must read the page even with an unchanged title.
   const detail='https://chatgpt.com/c/annually';

@@ -41,7 +41,7 @@ test('Doubao reads only the selected tab and returns only ordered, visible text 
   ]};
   const selected={...message(4),content:'secret',regen_msg_list:[
     {is_visible:false,msg_id_list:['hidden']},{is_visible:true,msg_id_list:['chosen']}]};
-  const pages=[{messages:[{...message(6),content_type:20,content:'secret'}, {...message(5),is_deleted:true},selected,message(3)],
+  const pages=[{messages:[{...message(7),is_visible:'0'}, {...message(6),content_type:20,content:'secret'}, {...message(5),is_deleted:true},selected,message(3)],
     has_more:true,regen_messages:{chosen:alternate,hidden:{...message(4),content:'secret'}}},
     {messages:[message(3),{...message(2),create_time:'unknown'},message(1)],has_more:false}];
   const {calls,read}=fixture(target+'?from=sidebar',pages);
@@ -81,6 +81,7 @@ test('Doubao rejects mismatched identities, stalled pages and ambiguous versions
     [{messages:[{...message(3),message_id:9e18}]}],
     [{messages:[{...message(2),regen_msg_list:[{is_visible:false,msg_id_list:['other']}]}]}],
     [{messages:[message(2)],has_more:true},{messages:[message(2)],has_more:true}],
+    [{messages:[message(2)],has_more:true},{messages:[],has_more:false}],
     [{messages:[message(2)],has_more:true},{messages:[{...message(2),content:'changed'}]}],
   ])expect((await fixture(target,pages).read(target)).error).toBe('gap');
 });

@@ -699,7 +699,8 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
       if (!visible(a)) { sample.hidden++; continue; }
       const rowId = doubao && a.closest('[data-conversation-id]')?.dataset.conversationId;
       if (!anchor && !/^\d{1,32}$/.test(rowId)) continue;
-      const url = new URL(anchor ? a.href : site + "/chat/" + rowId);
+      const link = anchor ? a : a.closest('a[href]') || a.querySelector('a[href]');
+      const url = new URL(link ? link.href : site + "/chat/" + rowId);
       if (url.origin !== site || !route.test(url.pathname) || url.username || url.password ||
           rowId && route.exec(url.pathname)[1] !== rowId) continue;
       sample.recognized++;
