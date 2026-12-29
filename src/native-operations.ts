@@ -75,6 +75,7 @@ function historyNotice(receipt:Receipt|Awaited<ReturnType<typeof transferHistory
   const cli=fileURLToPath(new URL('../lib/cli.js',import.meta.url));
   const lookup={cli,args:['history','--json'],help:['history','--help'],read:['history','--session','<id>','--json']};
   if('action' in receipt){
+    if(receipt.action==='recap')return;
     if(receipt.action==='import'){
       const {web,imported,skipped,duplicates,conflicts}=receipt;
       return web?JSON.stringify({web,imported,skipped,duplicates,conflicts,lookup}):undefined;

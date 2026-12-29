@@ -7,11 +7,13 @@ import {checkedIndex,indexName,sessionTitles} from './index.ts';
 import {digest,gaps,timestamp,type Message} from './messages.ts';
 import type {Session} from './read.ts';
 import type {WebClient} from './web.ts';
+import {historyMessages} from './web-dates.ts';
 import {webCoverage,type WebCoverage} from './web-coverage.ts';
 
 // Export the indexed, normalized transcripts only. Never enumerate browser
 // profiles, extension state, downloaded archives, or unindexed JSONL files.
-export function* webSnapshot(home:string,selected:WebClient[],active?:DatabaseSync,coverage?:WebCoverage):Generator<Session>{
+type SnapshotOptions={active?:DatabaseSync;coverage?:WebCoverage;recap?:boolean};
+export function* webSnapshot(home:string,selected:WebClient[],{active,coverage,recap}:SnapshotOptions={}):Generator<Session>{
   if(!selected.length)return;
   const path=join(home,'history');
   const dir=lstatSync(path,{throwIfNoEntry:false});
@@ -34,6 +36,10 @@ export function* webSnapshot(home:string,selected:WebClient[],active?:DatabaseSy
       const totals=webCoverage(db);
       for(const name of selected)if(totals[name])coverage[name]=totals[name];
     }
+    // Archives retain every version. Recap follows the same reconciled
+    // messages as History search, excluding duplicate prefixes and windows.
+    const prompts=recap?db.prepare('SELECT * FROM '+historyMessages(db)+
+      " WHERE sid=? AND role='user' AND side=0 ORDER BY line"):undefined;
     const getTitle=sessionTitles(db);
     const entries=db.prepare("SELECT id,source,path,sha,gaps FROM sessions WHERE harness=? AND agent=0 ORDER BY id");
     for(const harness of selected){
@@ -56,7 +62,18 @@ export function* webSnapshot(home:string,selected:WebClient[],active?:DatabaseSy
           if(timeBasis!==undefined && (timeBasis!=='activity'||!time||harness!=='gemini'))return invalid();
           messages.push({id,role,text,time,...(timeBasis?{timeBasis:'activity' as const}:{})});
         }
-        yield {harness,id,profile:digest('web',harness),title:getTitle(id,sha),messages,gaps:flags};
+        if(prompts){
+          const visible:Message[]=[];
+          for(const row of prompts.all(id)){
+            const m=messages[Number(row.line)-1];
+            if(!m || m.role!=='user')return invalid();
+            // Recap expects an instant. Do not turn a calendar label into
+            // midnight or fall back to the collection date.
+            if(typeof row.at!=='number' || row.day===1 || typeof m.time==='string' && m.time.length===10)continue;
+            visible.push({...m,time:new Date(row.at).toISOString()});
+          }
+          if(visible.length)yield {harness,id,profile:digest('web',harness),messages:visible,gaps:flags};
+        }else yield {harness,id,profile:digest('web',harness),title:getTitle(id,sha),messages,gaps:flags};
       }
     }
   }finally{if(!active)db.close();}

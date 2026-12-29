@@ -161,12 +161,17 @@ Default scans, `--harness all`, SSH and History exports skip Roam. Native handof
 
 | What to collect | Command |
 | --- | --- |
-| Both sites with the browser extension | `cap recall --harness chatgpt,gemini` |
+| ChatGPT and Gemini with the browser extension | `cap recall --harness chatgpt,gemini` |
+| Doubao web with the browser extension (preview) | `cap recall --harness doubao-web` |
 | Only ChatGPT from the past year with the extension | `cap recall --harness chatgpt --web-range year` |
-| Both sites in Safari on a Mac | `cap recall --safari` |
+| ChatGPT and Gemini in Safari on a Mac | `cap recall --safari` |
 | Only Gemini from the past year in Safari | `cap recall --safari --harness gemini --web-range year` |
 
 Both methods support `--web-range`. The default, `since`, collects all visible sidebar chats on the first run and saves new or changed chats on later runs. Use `year` for dated messages from the past 12 months or `all` to reread all visible chats. Safari and the extension track progress separately and write to the same local History.
+
+**Doubao web** uses the bundled extension. Select `doubao-web` explicitly or include it with `--harness all`. Pressing Enter at the source picker keeps ChatGPT and Gemini as the default websites. Use `doubao` for Doubao Work and CLI files. The web preview has been tested on simulated pages. Check the first and last messages in a saved chat before collecting more.
+
+After collection, search with `cap history --harness doubao-web`. To prepare a review, run `cap recall export --recap --harness doubao-web` and give the displayed folder to Recap. This separate, unencrypted snapshot contains only user prompts with a known time from that website across all years in History. Choose the calendar year in Recap. The last local or SSH scan stays unchanged.
 
 #### Chrome, Chromium, Edge and Brave
 

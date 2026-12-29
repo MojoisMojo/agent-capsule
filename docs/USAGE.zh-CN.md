@@ -161,12 +161,17 @@ Pi Roam 需要在本机显式选择。只收集 Roam 时运行 `cap recall --loc
 
 | 想收集的内容 | 命令 |
 | --- | --- |
-| 两个网站，使用浏览器扩展 | `cap recall --harness chatgpt,gemini` |
+| ChatGPT 和 Gemini，使用浏览器扩展 | `cap recall --harness chatgpt,gemini` |
+| 豆包网页版，使用浏览器扩展（试用） | `cap recall --harness doubao-web` |
 | 仅 ChatGPT 近一年，使用浏览器扩展 | `cap recall --harness chatgpt --web-range year` |
-| 两个网站，使用 Mac 上的 Safari | `cap recall --safari` |
+| ChatGPT 和 Gemini，使用 Mac 上的 Safari | `cap recall --safari` |
 | 仅 Gemini 近一年，使用 Safari | `cap recall --safari --harness gemini --web-range year` |
 
 两种方式都支持 `--web-range`。默认 `since` 首次收集侧栏可见的全部会话，以后只保存新增或变化的内容。`year` 只收过去 12 个月有日期的消息，`all` 重新读取全部可见会话。扩展和 Safari 各自记录进度，写入同一份 History。
+
+**豆包网页版**使用随 Cap 提供的扩展。请主动选择 `doubao-web`，或用 `--harness all` 一并收集。选择来源时直接按回车，网页端默认仍只选 ChatGPT 和 Gemini。豆包工作和 CLI 文件继续用 `doubao` 导入。网页版目前只用模拟页面验证过，建议先在扩展里预览单条会话，核对首尾消息。
+
+收集完成后，用 `cap history --harness doubao-web` 检索。要做回顾，运行 `cap recall export --recap --harness doubao-web`，把显示的目录交给 Recap。这个独立的明文快照只包含 History 中该网站历年有明确发言时刻的用户提问，可在 Recap 里选自然年。最近一次本机或 SSH 扫描清单保持不变。
 
 #### Chrome、Chromium、Edge 和 Brave
 
