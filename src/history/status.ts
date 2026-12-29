@@ -6,7 +6,7 @@ import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
 import {checkedIndex,indexName} from './index.ts';
 import {chineseUI,webCoverage,webDateHelp,webLines,webSource,type WebCoverage} from './web-coverage.ts';
 import {historyMessages} from './web-dates.ts';
-import {isHistoryClient,isProfileClient,officeName,type HistoryClient} from './clients.ts';
+import {isWebClient,isHistoryClient,isProfileClient,officeName,type HistoryClient} from './clients.ts';
 
 // Use the calendar of the machine running Capsule, including across DST.
 function localDay(date:Date){
@@ -108,7 +108,7 @@ export function historyStatusText(info:ReturnType<typeof historyStatus>,command=
   const chat=command==='/cap';
   const annual=info.annual;
   const counts=annual?Object.entries(annual.clients).map(([client,row])=>{
-    const name=client==='gemini'||client==='chatgpt'?webSource(client,chinese):isProfileClient(client)?officeName(client,chinese):client;
+    const name=isWebClient(client)?webSource(client,chinese):isProfileClient(client)?officeName(client,chinese):client;
     return name+' · '+(chinese?row.sessions+' 个会话 · '+row.messages+' 条消息 · 提问 '+row.user+' · 回复 '+row.assistant:
       row.sessions+' sessions · '+row.messages+' messages · '+row.user+' user · '+row.assistant+' assistant');
   }):[];

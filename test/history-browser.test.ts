@@ -6,7 +6,8 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {receiveBrowser} from '../src/history/receive-browser.ts';
-import {importHistory} from '../src/history/transfer.ts';
+import {importHistory,exportHistory} from '../src/history/transfer.ts';
+import {historyStatus} from '../src/history/status.ts';
 import {searchHistory} from '../src/history/search.ts';
 import {planTree} from '../src/tree.ts';
 import {DatabaseSync} from '../src/sqlite.ts';
@@ -56,7 +57,7 @@ test('a single preview reads only the matching sidebar name and diagnostics read
 });
 
 test('browser titles can be backfilled without adding messages or leaking into receipts',async()=>{
-  for(const client of ['gemini','chatgpt']){
+  for(const client of ['gemini','chatgpt','doubao-web']){
     const data=sample(client);
     save(data);
     await importHistory(file,false,home);
@@ -80,7 +81,7 @@ test('browser titles can be backfilled without adding messages or leaking into r
 });
 
 test('browser previews keep conversation order without inventing message dates or exporting raw identifiers',async()=>{
-  for(const client of ['gemini','chatgpt']){
+  for(const client of ['gemini','chatgpt','doubao-web']){
     const data=sample(client);
     save(data);
     const result=await importHistory(file,false,home);
@@ -101,6 +102,32 @@ test('browser previews keep conversation order without inventing message dates o
   }
   expect(searchHistory([],{since:'2020-01-01'},home).items).toHaveLength(0);
   expect(planTree(root,10,'workspace').excluded).toContainEqual({path:'sample.capchat',reason:'private-history'});
+});
+
+test('Doubao web keeps dated and undated turns separate from office files across archive round trips',async()=>{
+  const full={...sample('doubao-web'),title:'测试对话',messages:[
+    {role:'user',text:'没有时间的消息'},
+    {role:'assistant',text:'按天记录',postedOn:'2026-04-05'},
+    {role:'user',text:'本年消息',postedAt:'2026-05-07T10:11:12.000Z'},
+  ]};
+  save({...full,messages:full.messages.slice(1),positions:[1,2]});
+  await importHistory(file,false,home,'doubao-web');
+  save(full);
+  await importHistory(file,true,home,'doubao-web');
+  const {file:archive}=await exportHistory('web.hcapsule',root,home,{HOME:root},false,'doubao-web');
+  const copy=join(root,'copy');
+  await importHistory(archive,true,copy);
+  for(const dir of [home,copy]){
+    const status=historyStatus(dir,undefined,2026);
+    expect(status.web['doubao-web']).toMatchObject({messages:3,dated:2,undated:1});
+    expect(status.annual?.clients['doubao-web']).toMatchObject({messages:2,user:1,assistant:1});
+    expect(searchHistory(['按天记录'],{harness:'doubao-web'},dir).items).toMatchObject([{title:'测试对话',time:'2026-04-05'}]);
+    expect(searchHistory([],{harness:'doubao'},dir).items).toEqual([]);
+  }
+  await expect(importHistory(file,true,home,'gemini')).rejects.toThrow('selected service');
+  const html=join(root,'MyActivity.html');
+  writeFileSync(html,'<div>unrelated</div>');
+  await expect(importHistory(html,false,home,'doubao-web')).rejects.toThrow('.capchat');
 });
 
 test('browser import rejects unknown clients, roles, broken and empty previews',async()=>{
@@ -646,7 +673,7 @@ test('web-only year launch enforces the requested dates, even for an old or mism
     expect(claim).toMatchObject({sites:[],selected:['chatgpt','gemini'],range:'year',empty:['chatgpt','gemini']});
     const now=claim.collectedAt;
     const make=(ms:number)=>({...sample(),messages:[{role:'user',text:'dated',postedAt:new Date(ms).toISOString()}]});
-    for(const data of [sample(),make(scopes.yearStart(now)-1),make(now+1)]){
+    for(const data of [sample(),make(scopes.yearStart(now)-1),make(now+1),{...make(now),client:'doubao-web'}]){
       expect((await post('/import',{format:'capsule.browser.batch.v1',chats:[make(now),data]})).status).toBe(400);
     }
     expect((await post('/zip/gemini',{})).status).toBe(403);

@@ -1,11 +1,11 @@
 import type {DatabaseSync} from '../sqlite.ts';
-import {webClients,type WebClient} from './clients.ts';
+import {webClients,webFileClients,type WebClient} from './clients.ts';
 import {historyMessages} from './web-dates.ts';
 
 export const chineseUI=()=>/^zh(?:-|$)/i.test(Intl.DateTimeFormat().resolvedOptions().locale);
-export const webNames:Record<WebClient,string>={chatgpt:'ChatGPT',gemini:'Gemini'};
+export const webNames:Record<WebClient,string>={chatgpt:'ChatGPT',gemini:'Gemini','doubao-web':'Doubao'};
 export {webClients};
-export const webSource=(site:WebClient,chinese=chineseUI())=>webNames[site]+(chinese?'（网页端）':' (Web)');
+export const webSource=(site:WebClient,chinese=chineseUI())=>(chinese && site==='doubao-web'?'豆包':webNames[site])+(chinese?'（网页端）':' (Web)');
 export type WebCoverage=Partial<Record<WebClient,{
   sessions:number;messages:number;dated:number;undated:number;partial:number;promptOnly:number;singleTurn:number;
   first:string|null;last:string|null;
@@ -22,9 +22,9 @@ export function webCoverage(db:DatabaseSync){
     FROM (
       SELECT s.harness,s.gaps,count(*) total,count(*)-count(m.at) undated,min(m.at) first,max(m.at) last
       FROM sessions s JOIN ${historyMessages(db)} m ON m.sid=s.id
-      WHERE s.harness IN ('chatgpt','gemini') AND s.agent=0 AND m.side=0
+      WHERE s.harness IN (${webClients.map(()=>'?').join(',')}) AND s.agent=0 AND m.side=0
       GROUP BY s.id
-    ) GROUP BY harness`).all();
+    ) GROUP BY harness`).all(...webClients);
   for(const row of rows){
     const iso=(ms:unknown)=>typeof ms==='number' && ms>0 && ms<=8640000000000000?new Date(ms).toISOString():null;
     web[row.harness as WebClient]={sessions:Number(row.sessions),messages:Number(row.messages),
@@ -57,7 +57,7 @@ export function webLines(web:WebCoverage){
 
 export function webDateHelp(command:string,web:WebCoverage){
   const chinese=chineseUI();
-  return webClients.filter(site=>web[site]?.undated).map(site=>{
+  return webFileClients.filter(site=>web[site]?.undated).map(site=>{
     const label=site==='chatgpt'?'ChatGPT':'Gemini';
     const activity=site==='chatgpt'?(chinese?'ChatGPT 数据控制':'ChatGPT Data Controls'):'Google Takeout';
     if(command==='/cap')return chinese?'如需补充日期，可以从 '+activity+' 下载 ZIP 并让我导入。':

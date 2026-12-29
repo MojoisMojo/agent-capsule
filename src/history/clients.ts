@@ -5,16 +5,17 @@ import {isHarness,type Harness} from '../harnesses/catalog.ts';
 interface Capabilities {
   local?:'default'|'profile';
   ssh?:true;
-  browser?:true;
+  browser?:true|'opt-in';
+  safari?:true;
   file?:'web'|'transcript';
 }
 
 const machine = {local:'default',ssh:true} as const;
 const desktop = {local:'profile',file:'transcript'} as const;
-const browser = {browser:true,file:'web'} as const;
+const browser = {browser:true,safari:true,file:'web'} as const;
 const clients = {
   pi:machine, dsh:machine, codex:machine, claude:machine, antigravity:machine,
-  chatgpt:browser, gemini:browser,
+  chatgpt:browser, gemini:browser, 'doubao-web':{browser:'opt-in'},
   workbuddy:desktop, qwenwork:desktop, dumate:desktop,
   'doubao-work':{file:'transcript'}, 'doubao-cli':{file:'transcript'},
 } as const satisfies Record<string,Capabilities>;
@@ -24,7 +25,9 @@ type Client=keyof Catalog;
 type Matching<T>={[K in Client]:Catalog[K] extends T ? K : never}[Client];
 const ids=Object.keys(clients) as Client[];
 export type HistoryClient=Harness|Client;
-export type WebClient=Matching<{browser:true}>;
+export type WebClient=Matching<{browser:true|'opt-in'}>;
+export type SafariClient=Matching<{safari:true}>;
+export type WebFileClient=Matching<{file:'web'}>;
 export type OfficeClient=Matching<{file:'transcript'}>;
 export type ProfileClient=Matching<{local:'profile'}>;
 type Reader=Matching<{local:'default'}>;
@@ -39,14 +42,17 @@ export function isHistoryClient(id:unknown):id is HistoryClient{
 export function isOfficeClient(id:unknown):id is OfficeClient{
   return capabilities(id)?.file==='transcript';
 }
-export function acceptsWebFile(id:unknown):id is Matching<{file:'web'}>{
+export function acceptsWebFile(id:unknown):id is WebFileClient{
   return capabilities(id)?.file==='web';
 }
 export function isProfileClient(id:unknown):id is ProfileClient{
   return capabilities(id)?.local==='profile';
 }
 export function isWebClient(id:unknown):id is WebClient{
-  return capabilities(id)?.browser===true;
+  return !!capabilities(id)?.browser;
+}
+export function isSafariClient(id:unknown):id is SafariClient{
+  return capabilities(id)?.safari===true;
 }
 export function isReader(id:unknown):id is Reader{
   return capabilities(id)?.local==='default';
@@ -58,6 +64,8 @@ export const historyReaders=ids.filter(isReader);
 export const desktopReaders=ids.filter(isProfileClient);
 export const localReaders=[...historyReaders,...desktopReaders];
 export const webClients=ids.filter(isWebClient);
+export const defaultWebClients=webClients.filter(id=>clients[id].browser===true);
+export const webFileClients=ids.filter(acceptsWebFile);
 
 export function officeName(id:ProfileClient,chinese:boolean){
   return {workbuddy:'WorkBuddy',qwenwork:chinese?'千问办公':'QwenWork',dumate:chinese?'百度搭子':'DuMate'}[id];

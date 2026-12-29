@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {capsuleHome} from '../capsule-paths.ts';
 import {displayText} from '../cli-ui.ts';
 import {graphemes} from '../display-text.ts';
-import {doubaoClients,isHistorySelector,isProfileClient,officeName} from './clients.ts';
+import {isWebClient,doubaoClients,isHistorySelector,isProfileClient,officeName} from './clients.ts';
 import {chineseUI} from './web-coverage.ts';
 import {historyMessages} from './web-dates.ts';
 import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../sqlite.ts';
@@ -169,7 +169,7 @@ export function searchHistory(args:string[],opts:Options={},home=capsuleHome(),c
       if(items.length===limit){more=true;break;}
       const text=excerpt(message.text,match,query,opts.session?8192:240);
       // Browser date labels can identify a day without an instant.
-      const time=(row.harness==='chatgpt'||row.harness==='gemini') && typeof message.time==='string' && /^\d{4}-\d\d-\d\d$/.test(message.time)?
+      const time=isWebClient(row.harness) && typeof message.time==='string' && /^\d{4}-\d\d-\d\d$/.test(message.time)?
         message.time:row.day===1?iso(row.at)?.slice(0,10):iso(row.at);
       const piBranch=(row.harness==='pi' || row.harness==='pi-roam') && message.sidechain;
       const parentId=row.harness==='antigravity'||piBranch?parent?.get(row.id,row.source)?.id:undefined;

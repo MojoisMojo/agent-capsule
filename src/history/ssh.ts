@@ -10,7 +10,7 @@ import {SourceError,type Source} from './collect.ts';
 import {configuredHosts,resolveHostSelection,validHost,type RecallScope} from './hosts.ts';
 import {gaps,historyTitle,projectLabel,timestamp,type Message} from './messages.ts';
 import {problems,type Problem,type SourceResult} from './read.ts';
-import {isProfileClient,isHistoryClient,isSSHReader} from './clients.ts';
+import {isWebClient,isProfileClient,isHistoryClient,isSSHReader} from './clients.ts';
 
 // The wire format follows the initiating CLI, even if the host is newer.
 // Keep readable history available if package installation or setup fails.
@@ -56,7 +56,7 @@ export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(d
     if(frame.op!=='begin'||seen.has(id)||!Array.isArray(frame.gaps)||frame.gaps.length>gaps.length||
        !frame.gaps.every(gap=>gaps.includes(gap)&&gap!=='date-filtered'))return invalid();
     if(frame.dateFiltered!==undefined){
-      if(!origin||frame.dateFiltered!==true||!['chatgpt','gemini'].includes(harness)||
+      if(!origin||frame.dateFiltered!==true||!isWebClient(harness)||
          !frame.gaps.includes('visible-only')||frame.gaps.length>=gaps.length)return invalid();
       frame.gaps.push('date-filtered');
     }

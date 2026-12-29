@@ -1,5 +1,5 @@
 import {desktopAvailable,launchBrowser,requireDesktop,type WebRange} from './browser-launch.ts';
-import {webClients,type WebClient} from './clients.ts';
+import {defaultWebClients,type WebClient} from './clients.ts';
 import {upgradeBrowserHistory} from './transfer.ts';
 import {isHistoryBusy} from './browser-failure.ts';
 import {chineseUI,webNames} from './web-coverage.ts';
@@ -12,7 +12,7 @@ export function browserPlan(sites:WebClient[],optional:boolean,range?:WebRange){
     return;
   }
   if(!sites.length && !optional)return;
-  return {sites:sites.length?sites:webClients,range,standby:optional};
+  return {sites:sites.length?sites:defaultWebClients,range,standby:optional};
 }
 
 // Run only after the writer has released the History lock. A failed optional

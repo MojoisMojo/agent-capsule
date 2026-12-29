@@ -23,7 +23,7 @@ import {browserChats,previewLimit} from './browser.ts';
 import {readWebFiles,type WebClient} from './web.ts';
 import {officeSource} from './office/local.ts';
 import {officeArchive} from './office/archive.ts';
-import {acceptsWebFile,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isWebClient} from './clients.ts';
+import {webClients,acceptsWebFile,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isWebClient} from './clients.ts';
 import {officeFile} from './office/file.ts';
 
 const suffix='.hcapsule';
@@ -149,7 +149,7 @@ export async function upgradeBrowserHistory(home=capsuleHome()){
   if(!lstatSync(join(home,'history',indexName),{throwIfNoEntry:false}))return;
   await withHistory(home,async(_root,_folder,_started,index)=>{
     if(!needsPreviewIndex(index.db))return;
-    webDateIndex(index.db,()=>webSnapshot(home,['chatgpt','gemini'],index.db)).reconcile();
+    webDateIndex(index.db,()=>webSnapshot(home,webClients,index.db)).reconcile();
     index.finish();
   });
 }
@@ -167,7 +167,7 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
     try{
       const ignored=await read((source,result)=>{
         sources.add(source);
-        if(result.harness==='chatgpt'||result.harness==='gemini')hasWeb=true;
+        if(isWebClient(result.harness))hasWeb=true;
         if('reason' in result){skipped++;return;}
         const piMain=result.harness==='pi' && !result.messages[0]?.sidechain;
         if(result.harness==='pi' && result.linkedParent){
@@ -179,8 +179,8 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
         }
         const piBranch=result.harness==='pi' && result.linkedParent;
         let file=prepareSession(folder,source,result);
-        const web=result.harness==='chatgpt'||result.harness==='gemini';
-        if(web)dates??=webDateIndex(index.db,()=>webSnapshot(home,['chatgpt','gemini'],index.db));
+        const web=isWebClient(result.harness);
+        if(web)dates??=webDateIndex(index.db,()=>webSnapshot(home,webClients,index.db));
         const existing=index.existing(file.entry);
         // The same alternate may belong to two kept versions. Deduplicate
         // within its owner, not against a different version's identical text.
@@ -226,11 +226,12 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
   });
 }
 
-export function importBrowserChats(bytes:Buffer|undefined,keepBoth=false,home=capsuleHome(),expected?:WebClient,
+export function importBrowserChats(bytes:Buffer|undefined,keepBoth=false,home=capsuleHome(),expected?:WebClient|readonly WebClient[],
   window?:{from:number;to:number;first:string;last:string}){
   return importSessions(home,keepBoth,async add=>{
+    const allowed=typeof expected==='string'?[expected]:expected;
     for(const session of browserChats(bytes)){
-      if(expected && session.harness!==expected)throw new Error('Choose a preview for the selected service only.');
+      if(allowed && !allowed.some(id=>session.harness===id))throw new Error('Choose a preview for the selected service only.');
       if(window && session.messages.some(({time})=>typeof time!=='string' || (time.length===10 ?
         time<window.first || time>window.last : Date.parse(time)<window.from || Date.parse(time)>window.to)))
         throw new Error('Web message outside the selected date range.');
@@ -241,6 +242,9 @@ export function importBrowserChats(bytes:Buffer|undefined,keepBoth=false,home=ca
 
 export async function importHistory(file:string,keepBoth=false,home=capsuleHome(),expected?:WebClient){
   const state=lstatSync(file);
+  if(/\.capchat$/i.test(file) && state.isFile())
+    return importBrowserChats(readObservation(file,previewLimit),keepBoth,home,expected);
+  if(expected && !acceptsWebFile(expected))throw new Error('Choose a .capchat preview for this client.');
   if(/\.zip$/i.test(file) && state.isFile()){
     const {readWebZip}=await import('./web-zip.ts');
     return importSessions(home,keepBoth,add=>readWebZip(file,add,expected));
@@ -249,8 +253,6 @@ export async function importHistory(file:string,keepBoth=false,home=capsuleHome(
     const {readTakeout}=await import('./takeout.ts');
     return importSessions(home,keepBoth,async add=>readTakeout(file,session=>add('import:gemini',session)));
   }
-  if(/\.capchat$/i.test(file) && state.isFile())
-    return importBrowserChats(readObservation(file,previewLimit),keepBoth,home,expected);
   if(state.isDirectory() || /\.json$/i.test(file))
     return importSessions(home,keepBoth,add=>readWebFiles(file,add,expected));
   if(expected)throw new Error('Choose the web export ZIP, extracted chat file or .capchat preview.');
@@ -294,10 +296,10 @@ export async function transferHistory(args:string[],values:Record<string,unknown
           for(const row of officeFile(client,resolve(cwd,file)))add('import:'+row.harness,row);
         });
       }
-      if(client!==undefined && !acceptsWebFile(client))throw new Error('Choose a supported file import client.');
+      if(client!==undefined && !isWebClient(client))throw new Error('Choose a supported file import client.');
       return importHistory(resolve(cwd,file),keepBoth,undefined,client);
     }
-    if(action==='agentsview' && args.length===3 && isWebClient(file) && args[2] && allowed('on-conflict')){
+    if(action==='agentsview' && args.length===3 && acceptsWebFile(file) && args[2] && allowed('on-conflict')){
       const path=resolve(cwd,args[2]);
       return importSessions(capsuleHome(),keepBoth,async add=>
         readAgentsView(path,file,session=>add('import:agentsview',session)));

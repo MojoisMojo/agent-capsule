@@ -41,7 +41,7 @@ export function* webSnapshot(home:string,selected:WebClient[],active?:DatabaseSy
         const {source,id,path,sha}=row;
         if(typeof source!=='string' || !/^import:(browser|chatgpt|gemini|agentsview|[a-f0-9]{16})$/.test(source))continue;
         if(typeof path!=='string'||typeof id!=='string'||digest(path)!==id||
-           !path.startsWith('sessions/'+digest(source)+'/'+harness+'/')||!/^sessions\/[a-f0-9]{64}\/[a-z]+\/[a-f0-9]{64}\.jsonl$/.test(path))return invalid();
+           !path.startsWith('sessions/'+digest(source)+'/'+harness+'/')||!/^sessions\/[a-f0-9]{64}\/[a-z-]+\/[a-f0-9]{64}\.jsonl$/.test(path))return invalid();
         const full=join(root,path);
         if(realpathSync(full)!==full)return invalid();
         const bytes=readObservation(full,512*1024*1024);

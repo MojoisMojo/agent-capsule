@@ -1,4 +1,5 @@
 import type {DatabaseSync} from '../sqlite.ts';
+import {webClients} from './clients.ts';
 import {digest,type Message} from './messages.ts';
 import type {Session} from './read.ts';
 
@@ -168,10 +169,10 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
 // snapshots. Backfill their hashes before the next web collection.
 export function needsPreviewIndex(db:DatabaseSync){
   return !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_preview_lines'").get() ||
-    !!db.prepare(`SELECT 1 FROM sessions s WHERE s.harness IN ('chatgpt','gemini')
+    !!db.prepare(`SELECT 1 FROM sessions s WHERE s.harness IN (${webClients.map(()=>'?').join(',')})
       AND instr(s.gaps,'"visible-only"')>0 AND NOT EXISTS (
         SELECT 1 FROM web_preview_lines l WHERE l.sid=s.id AND l.line=1
-      ) LIMIT 1`).get();
+      ) LIMIT 1`).get(...webClients);
 }
 
 // Source-specific and explicit-session reads still expose the originals.

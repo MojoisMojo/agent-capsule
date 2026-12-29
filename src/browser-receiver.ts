@@ -14,7 +14,7 @@ import {readWebZip} from './history/web-zip.ts';
 import {installationGuide,revealExtension} from './history/browser-guide.ts';
 import {desktopAvailable,requireDesktop} from './history/browser-launch.ts';
 import {historyStatus} from './history/status.ts';
-import {webClients} from './history/web-coverage.ts';
+import {acceptsWebFile,webClients} from './history/clients.ts';
 
 requireDesktop();
 const [id,...requested]=process.argv.slice(2);
@@ -115,7 +115,7 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   }
   // File selection is explicit. Never accept a filesystem path or a
   // service outside this job. Keep the original ZIP out of History.
-  const site=sites.find(name=>req.url==='/zip/'+name);
+  const site=sites.find(name=>acceptsWebFile(name) && req.url==='/zip/'+name);
   if(req.url!=='/import'&&!site)return reply(409);
   if(busy)return reply(409,{error:'busy'});
   if(site && range==='year')return reply(403);
@@ -134,7 +134,7 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
     if(bytes!==size)throw new Error();
     const {imported,messages,duplicates,conflicts,keptBoth,web}=site?
       await importSessions(home,true,add=>readWebZip(body,add,site)):
-      await importBrowserChats(body,true,home,sites.length===1?sites[0]:undefined,
+      await importBrowserChats(body,true,home,sites,
         range==='year'?{from:yearStart(collectedAt),to:collectedAt,first:localDay(yearStart(collectedAt)),last:localDay(collectedAt)}:undefined);
     idle.refresh();
     const coverage=site && web?.[site];

@@ -1,7 +1,7 @@
 import {launch} from './browser-opener.ts';
 import {dirname} from 'node:path';
 import {chineseUI,webSource} from './web-coverage.ts';
-import type {WebClient} from './web.ts';
+import {acceptsWebFile,isSafariClient,type WebClient} from './clients.ts';
 
 // Reveal only the prepared folder. The browser never supplies a command or path.
 export function revealExtension(directory:string){
@@ -15,18 +15,20 @@ export function installationGuide(directory:string,origin:string,job:string,site
   const zh=chineseUI(),t=(en:string,cn:string)=>zh?cn:en;
   const language=zh?'zh':'en';
   const mac=platform==='darwin';
+  const safari=sites.filter(isSafariClient);
+  const zip=sites.some(acceptsWebFile);
   // Optional links are part of a machine scan receipt. Keep that flow in
   // chat, and preserve the exact CLI selection for explicit web requests.
   let alternatives='';
   if(mode==='standby'){
-    if(mac)alternatives+='<p>'+t('Only signed in through Safari? Ask your agent to collect these sites in Safari on this Mac.',
+    if(mac && safari.length)alternatives+='<p>'+t('Only signed in through Safari? Ask your agent to collect these sites in Safari on this Mac.',
       '只在 Safari 登录了？回到聊天，请 Agent 在这台 Mac 上用 Safari 收集这些网站的聊天。')+'</p>';
-    alternatives+='<p>'+t('Already have an official ZIP? Tell your agent where to find it on this computer.',
+    if(zip)alternatives+='<p>'+t('Already have an official ZIP? Tell your agent where to find it on this computer.',
       '已有官方 ZIP？回到聊天，告诉 Agent 文件在这台电脑上的位置。')+'</p>';
   }else if(mode!=='diagnose'){
-    if(mac)alternatives+='<p>'+t('Only signed in through Safari? Run this command in Terminal.','只在 Safari 登录了？在终端运行以下命令。')+
-      '<code>cap recall --safari --harness '+sites.join(',')+(mode?' --web-range '+mode:'')+'</code></p>';
-    alternatives+='<p>'+t('Or download the official ZIP. Run this in your downloads folder with the actual file name.',
+    if(mac && safari.length)alternatives+='<p>'+t('Only signed in through Safari? Run this command in Terminal.','只在 Safari 登录了？在终端运行以下命令。')+
+      '<code>cap recall --safari --harness '+safari.join(',')+(mode?' --web-range '+mode:'')+'</code></p>';
+    if(zip)alternatives+='<p>'+t('Or download the official ZIP. Run this in your downloads folder with the actual file name.',
       '也可以下载官方导出 ZIP。在下载目录运行以下命令，把文件名改成实际名称。')+'<code>cap recall import "export.zip"</code></p>';
   }
   const hint=mac?t('In the folder picker, press Cmd + Shift + G, paste the path and press Return. Choose the hidden extension folder.',
