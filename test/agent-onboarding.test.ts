@@ -30,6 +30,7 @@ test('all skill and plugin entry points check local history before refreshing an
     expect(skill).toContain('even from an earlier chat');
     expect(skill).toContain('history --status --json');
     expect(skill).toContain('monthly chat counts, titles');
+    expect(skill).toContain('按月查会话数和标题');
     expect(skill).toContain('let the user choose SSH hosts');
     expect(skill).toContain('without a second setup prompt');
     expect(skill).not.toContain('--install-remote');
