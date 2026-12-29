@@ -103,6 +103,8 @@ test('Pi and DSH show SSH choices without collecting or sending a history notice
       expect(existsSync(join(state,'history'))).toBeFalse();
       const result=await run(harness==='pi'?'recall --host box-23 --host box-3':'recall --pick-hosts 3,23 --list-id '+listId);
       expect(result).toContain('box-23');
+      expect(result).toContain('DeepSeek');
+      expect(result).toContain('ZIP');
       expect(result).not.toContain('box-1');
       expect(notices).toHaveLength(1);
       expect(readFileSync(calls,'utf8').trim().split('\n').sort()).toEqual(['box-23','box-3']);
@@ -205,6 +207,7 @@ test('packaged CLI sends its reader to Node and Bun, keeps partial results and n
   const receipt=JSON.parse(all.stdout);
   expect(receipt,all.stdout).toMatchObject({status:'partial',complete:3,partial:0});
   const issues=(name:string)=>receipt.sources.find((s:any)=>s.source==='ssh:'+name).issues;
+  expect(receipt.webZipSources.deepseek).toBe('https://chat.deepseek.com/');
   expect(issues('denied')).toEqual({authentication:1});
   expect(issues('offline')).toEqual({unreachable:1});
   expect(issues('missing')).toEqual({'runtime-missing':1});

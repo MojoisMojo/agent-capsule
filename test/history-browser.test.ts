@@ -578,7 +578,8 @@ test.skipIf(process.platform!=='linux')('desktop local scans leave a live five-m
       [join(import.meta.dir,'../lib/cli.js'),'recall','--local',...json?['--json']:[]],{
         env:{HOME:root,CAPSULE_HOME:home,DISPLAY:':test',PATH:root,LANG:'en_US.UTF-8'},cwd:root,encoding:'utf8',timeout:10000});
     expect(r.status,r.stderr).toBe(0);
-    if(json)expect(JSON.parse(r.stdout)).toMatchObject({status:'complete',browser:{standby:true,opened:false,expiresInSeconds:300}});
+    if(json)expect(JSON.parse(r.stdout)).toMatchObject({status:'complete',browser:{standby:true,opened:false,expiresInSeconds:300},
+      webZipSources:{deepseek:'https://chat.deepseek.com/'}});
     else expect(r.stdout).toContain('within 5 minutes');
     const url=new URL(json?JSON.parse(r.stdout).browser.url:r.stdout.split('\n').find(line=>line.startsWith('http://'))!);
     expect(url.hostname).toBe('127.0.0.1');
@@ -592,6 +593,10 @@ test.skipIf(process.platform!=='linux')('desktop local scans leave a live five-m
     try{
       const page=await fetch(url).then(r=>r.text());
       expect(page).toContain('Copy this link');
+      expect(page).toContain('href="https://chat.deepseek.com/"');
+      expect(page).toContain('local ZIP path');
+      expect(page).toContain('Data Management');
+      expect(page).toContain('button to change to Download');
       expect(page).toContain('Chrome / Chromium / Edge / Brave');
       expect(page).toContain('Return to your chat');
       expect(page).not.toContain('cap recall');

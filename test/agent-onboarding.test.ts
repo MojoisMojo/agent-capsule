@@ -20,7 +20,7 @@ test('browser collection is discoverable from both homepages, the user guides an
     const anchor=heading.toLowerCase().replaceAll(' ','-');
     expect(decodeURI(Bun.markdown.html(collect))).toContain('href="'+manual+'#'+anchor+'"');
     const web=read(manual).split('## '+heading+'\n')[1].split(/^## /m)[0];
-    for(const phrase of ['ChatGPT','Gemini','cap recall --safari','Chromium','--web-range year','cap recall --harness chatgpt,gemini'])
+    for(const phrase of ['ChatGPT','Gemini','DeepSeek','--harness deepseek','https://chat.deepseek.com/','cap recall --safari','Chromium','--web-range year','cap recall --harness chatgpt,gemini'])
       expect(web).toContain(phrase);
   }
   for(const file of ['INSTALL.md','skills/codex/recall/README.md']){
@@ -64,6 +64,12 @@ test('all skill and plugin entry points check local history before refreshing an
   expect(guide).toContain('one source selection');
   expect(guide).toContain('web.chatgpt');
   expect(guide).toContain('web.gemini');
+  expect(guide).toContain('web.deepseek');
+  for(const label of ['系统设置','数据管理','导出所有历史对话','导出','下载'])
+    expect(guide).toContain(label);
+  expect(guide).toContain('webZipSources');
+  expect(guide).toContain('recall import "deepseek.zip" --harness deepseek --json');
+  expect(guide).toContain('without repeating the source selection or machine scan');
   expect(guide).toContain('recall import "export.zip" --harness chatgpt --json');
   expect(guide).toContain('recall import "takeout.zip" --harness gemini --json');
   expect(guide).toContain('After import or a skip, continue the original request');
