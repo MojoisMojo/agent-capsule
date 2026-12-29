@@ -158,6 +158,13 @@ When you select a site, Cap prefers your default browser if it is one of these f
 
 **Linux desktops** · Press Ctrl + L in the folder picker and paste the path.
 
+The extension saves batches to History in the background. If History is busy or a receipt is missing, it continues reading other chats and retries automatically. If Cap identifies an invalid chat, the others can still be saved. When a site requests a pause, the extension works on other sites first. If more than 15 seconds remain when it returns, the page shows when you can resume.
+
+**If any imports are unconfirmed**, save the `.capchat` files before closing the page. Keep them private because they contain unencrypted chats. Collect chats marked “Invalid chat format” again. For troubleshooting, share only the log, which contains counts, versions and status information.
+
+- **In chat**, tell your local agent where you saved the files and ask it to import them into History, keeping changed versions.
+- **In a terminal**, open your downloads folder and run `cap recall import "capsule-chats-1.capchat" --on-conflict keep-both` with the actual filename. Cap skips identical records.
+
 #### Safari on a Mac
 
 Specify `--safari` even when Safari is your default browser. No extension is needed. Run the command on the Mac itself. Collect native clients and SSH sources separately.
@@ -172,7 +179,7 @@ Run `cap history --status` to check message counts and date coverage for each si
 
 SSH and headless servers receive no link. Collect web chats once on your main desktop and import a ZIP or `.hcapsule` on the server if needed.
 
-If a site rate-limits you, Capsule continues with other sites and retries up to twice per site. If the wait exceeds an hour or retries fail, repeat the same selection later or use an official ZIP.
+Capsule retries a rate-limited site up to twice. If chats remain unread, repeat the same selection after the indicated time or use an official ZIP.
 
 ### Import an official ZIP
 
