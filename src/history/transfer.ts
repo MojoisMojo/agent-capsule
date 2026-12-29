@@ -169,7 +169,7 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
         let file=prepareSession(folder,source,result);
         const web=result.harness==='chatgpt'||result.harness==='gemini';
         if(web)dates??=webDateIndex(index.db,()=>webSnapshot(home,['chatgpt','gemini'],index.db));
-        if(index.has(file.entry)){duplicates++;return;}
+        if(index.refreshDuplicate(file.entry)){duplicates++;return;}
         if(index.existing(file.entry) || lstatSync(file.path,{throwIfNoEntry:false})){
           conflicts++;
           if(conflictIds.length<20)conflictIds.push(digest(file.entry.path).slice(0,16));

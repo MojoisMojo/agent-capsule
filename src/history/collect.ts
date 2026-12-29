@@ -265,7 +265,9 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
             client.sessions++;
             client.messages+=entry.count;
             current.add(entry,result.messages);
-            sessions.push(entry);
+            // Keep free-form conversation titles out of the machine scan receipt.
+            const {title,...metadata}=entry;
+            sessions.push(metadata);
             announce(stage);
             for(const gap of result.gaps)report.issues[gap]=(report.issues[gap]??0)+1;
             if(result.gaps.length){report.partial++;client.partial++;}
