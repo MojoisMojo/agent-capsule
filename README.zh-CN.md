@@ -27,7 +27,7 @@
 
 **环境要求**　需要 npm 和 Node.js 22+。
 
-**方式一 · 交给 Agent**　把下面的提示词发给 Codex、Claude Code、DeepSeek Harness（DSH）、Pi 或 Antigravity。
+**方式一 · 交给 Agent**　把下面的提示词发给 Codex、Claude Code、DeepSeek Harness（DSH）、Pi、Antigravity 或[其他能在本机执行命令的 Agent](docs/USAGE.zh-CN.md#其他-agent)。
 
 ```text
 请按指南安装或更新 Agent Capsule 最新的正式版。
@@ -70,7 +70,7 @@ cap.cmd setup
 
 ### 会话迁移
 
-**在 Agent 里**　打开你想继续工作的客户端，发这句话。
+**在 Agent 里**　打开[支持接收会话的客户端](docs/MIGRATION-MATRIX.md)，发这句话。
 
 ```text
 用 cap 列出最近的会话，我想选一段转到这里继续。
@@ -116,7 +116,7 @@ cap move 1 --to dsh
 
 ### 年度汇总
 
-想读一封写给自己的年终信？新开一个对话，把这段话发给 Agent。
+想读一封写给自己的年终信？先[汇总聊天记录](#聊天汇总)，再新开一个对话，把这段话发给 Agent。
 
 ```text
 请用 cap 帮我汇总今年的所有会话。

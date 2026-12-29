@@ -27,7 +27,7 @@
 
 **Requirements** · npm and Node.js 22 or later.
 
-**Option 1 · Ask your agent** · Send this prompt to Codex, Claude Code, DeepSeek Harness (DSH), Pi or Antigravity.
+**Option 1 · Ask your agent** · Send this prompt to Codex, Claude Code, DeepSeek Harness (DSH), Pi, Antigravity or [another agent with local command access](docs/USAGE.md#other-agents).
 
 ```text
 Follow this guide to install or update to the latest stable release of Agent Capsule.
@@ -70,7 +70,7 @@ cap.cmd setup
 
 ### Move a session
 
-**Ask your agent** · Open the client where you want to continue and send this request.
+**Ask your agent** · Open a [client that can receive sessions](docs/MIGRATION-MATRIX.md) and send this request.
 
 ```text
 Use cap to list my recent sessions so I can pick one to move here.
@@ -117,7 +117,7 @@ Your teammate can follow the troubleshooting steps without receiving your projec
 
 ### Your year in review
 
-For a personal year-end letter, send this in a new chat.
+For a personal year-end letter, [collect your chats](#collect-chats) first, then send this in a new conversation.
 
 ```text
 Use cap to collect all my conversations from this year.

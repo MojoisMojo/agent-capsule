@@ -8,7 +8,7 @@
 
 Choose a [stable or preview installation prompt](../README.md#install-and-update). Stable is the default. For native Windows transfers, office app history or bulk web collection, choose 1.4 or later.
 
-Approve access when prompted. If you use cap often, choose **Always allow** for cap or switch this chat to Auto. Start a new chat if prompted and try one of these requests.
+Approve access when prompted, then try one of these requests.
 
 | Client | What to ask |
 | --- | --- |
@@ -19,6 +19,14 @@ Approve access when prompted. If you use cap often, choose **Always allow** for 
 | [Antigravity](../integrations/antigravity/README.md) | “Use cap to move this chat to Codex.” Antigravity can [receive project context](reports/antigravity-migration.md) without creating a native chat. |
 
 No past conversations yet? [Try a sample](#try-a-sample). To check for updates, ask “Is there a newer version of cap?”
+
+### Other agents
+
+Any agent that can run cap locally can [collect and search chats](#find-past-chats) or write a year-end letter in the current conversation. Reading or restoring that app’s own sessions requires [native support](MIGRATION-MATRIX.md).
+
+If your client supports skills, ask your agent to install the [generic skill](../skills/agent-capsule/SKILL.md). For manual setup, download the raw file and follow your client’s import instructions. If it uses folders, save it as `agent-capsule/SKILL.md` in the documented skills directory, keeping any custom files intact.
+
+Reload if needed. In a new conversation, check that the client lists `agent-capsule`, then ask “Which version of Agent Capsule is installed on this computer?” to verify command access.
 
 ### In a terminal
 

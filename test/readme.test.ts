@@ -6,6 +6,8 @@ import {cliContract,examples,quickstart} from '../scripts/readme-commands.ts';
 
 const project=resolve(import.meta.dir,'..'),cli=join(project,'src/cli.ts');
 const pages=['README.md','README.zh-CN.md'].map(name=>readFileSync(join(project,name),'utf8'));
+const genericSkill='skills/agent-capsule/SKILL.md';
+const skill=readFileSync(join(project,genericSkill),'utf8');
 const walkthrough='examples/quickstart/README.md';
 const offline=readFileSync(join(project,walkthrough),'utf8');
 const textPrompts=(section:string)=>[...section.matchAll(/^```text\n([\s\S]*?)\n```$/gm)].map(m=>m[1]);
@@ -46,6 +48,19 @@ test('stable and preview installs use the shared guide and separate terminal com
     for(const prompt of installs)expect(prompt).toContain('DSH');
     for(const tag of ['latest','next'])expect(dsh).toContain('npm view agent-capsule@'+tag+' version');
   }
+});
+
+test('the standalone skill ships with the CLI and can be imported without a native client',()=>{
+  const files=JSON.parse(readFileSync(join(project,'package.json'),'utf8')).files;
+  const recall='skills/codex/recall/README.md';
+  expect(files).toContain(genericSkill);
+  expect(files).toContain(recall);
+  const metadata=Bun.YAML.parse(skill.split(/^---$/m)[1]);
+  expect(metadata).toMatchObject({name:'agent-capsule',description:expect.any(String)});
+  expect(skill).toContain(recall);
+  expect(skill).not.toMatch(/~\/\.capsule|BypassSandbox|sandbox_permissions/);
+  const guide=readFileSync(join(project,'INSTALL.md'),'utf8');
+  expect(guide).toContain('https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/'+genericSkill);
 });
 
 test('quick start offers one receiving-client prompt and one multi-machine collection prompt',()=>{
@@ -113,7 +128,7 @@ test('both languages keep chat instructions separate from terminal examples',()=
 test('every README and usage guide command parses and each flag belongs to that subcommand',()=>{
   const verify=cliContract(cli);
   const guides=['docs/USAGE.md','docs/USAGE.zh-CN.md'].map(name=>readFileSync(join(project,name),'utf8'));
-  for(const page of [...pages,...guides]){
+  for(const page of [...pages,...guides,skill]){
     const commands=examples(page);
     expect(commands.length).toBeGreaterThan(5);
     for(const command of commands) verify(command);
