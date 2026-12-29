@@ -102,6 +102,11 @@ jobs:
         run: bun run check
       - name: Verify Windows paths, session selection and client discovery
         run: bun test test/windows-sessions.test.ts test/host-fs.test.ts test/indexed-migration.test.ts test/migration-paths.test.ts test/windows-launchers.test.ts test/windows-rebuild.test.ts
+      - name: Verify offline receivers and cross-harness migration on Windows
+        run: |
+          bun test test/t3code-receiver.test.ts test/regression-corpus.test.ts -t 'T3 offline |RC-003 .* in the pi(-roam)? native|RC-001/007 .* in-place move'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun test test/chat-surface-matrix.test.ts
       - name: Check file replacement, streaming writes and capture revision
         run: >-
           bun test test/stream-files.test.ts test/session-stream.test.ts test/stat-cache.test.ts

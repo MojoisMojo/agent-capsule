@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {load,save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
+import {closeGraphSeal} from '../src/graph-seal.ts';
 import {rowsFromFile,writeJsonRows} from '../src/session-io.ts';
 import {registeredHarnesses,restorableHarnesses} from '../src/harnesses/catalog.ts';
 import {t3Input} from './t3code-fixture.ts';
@@ -26,10 +27,10 @@ function success(args:string[],cwd:string,env:NodeJS.ProcessEnv) {
 for(const target of restorableHarnesses.filter(host=>host!=='codex')){
   test('RC-003 Codex JS shell and chunk frames appear only in the '+target+' native tool lane',()=>{
     const dir=fresh();
+    const store=new Store(join(dir,'store'));
     try {
       const cwd=join(dir,'project');
       const answer=writeComplexRollout(dir,cwd);
-      const store=new Store(join(dir,'store'));
       const {image}=save(store,{harness:'codex',workspace:cwd,session:join(dir,'rollout-deepseek-fixture.jsonl')});
       const restored=load(store,image,join(dir,'receiver'),target,target==='t3code'?{t3Provider:'claude'}:{});
       const native=target==='t3code'?'claude':target;
@@ -45,7 +46,7 @@ for(const target of restorableHarnesses.filter(host=>host!=='codex')){
       expect(shells).toHaveLength(2);
       const results=shells.map(c=>surface.results.find(r=>r.id===c.id)?.text);
       expect(results).toEqual(['console-online\nlocal-status-ok\n','verified-path']);
-    }finally{rmSync(dir,{recursive:true,force:true});}
+    }finally{closeGraphSeal(store.root);rmSync(dir,{recursive:true,force:true});}
   },10000);
 }
 

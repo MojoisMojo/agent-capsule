@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {load, save} from '../src/image.ts';
 import {rowsFromFile} from '../src/session-io.ts';
 import {Store} from '../src/store.ts';
+import {closeGraphSeal} from '../src/graph-seal.ts';
 import type {RecordValue} from '../src/types.ts';
 
 import {harnessCatalog,registeredHarnesses as hosts,requireReceiver} from '../src/harnesses/catalog.ts';
@@ -28,6 +29,7 @@ for (const source of hosts) for (const target of hosts) {
   const native=target==='t3code'?(source==='claude'?'claude':'codex'):target;
   test(`RC-002 ${source} → ${target} ${harnessCatalog[target].canReceive ? (source===native ? "native round trip" : "clean chat projection") : "unverified receiver rejection"}`,async()=>{
     const dir=realpathSync(mkdtempSync(join(tmpdir(),'capsule-chat-matrix-')));
+    const store=new Store(join(dir,'store'));
     try {
       const cwd=join(dir,'project');
       mkdirSync(cwd);
@@ -40,7 +42,6 @@ for (const source of hosts) for (const target of hosts) {
         expect(discovered?.firstMessage).toBe(question);
         expect(discovered?.lastMessage).toBe(followup);
       }
-      const store=new Store(join(dir,'store'));
       const {image}=save(store,{harness:source,workspace:cwd,...input,statCache:false});
       const destination=join(dir,'receiver');
       if(!harnessCatalog[target].canReceive){
@@ -95,9 +96,26 @@ for (const source of hosts) for (const target of hosts) {
         {role:'user',text:followup},{role:'assistant',text:finalAnswer},
       ]);
       const expectedId=source==='antigravity'?'agy-step-5':toolId;
-      expect(observed.calls).toEqual([{id:expectedId,name:shellName[native]}]);
+      if(native==='dsh' && process.platform==='win32'){
+        // Windows DSH enables pwsh. A recorded POSIX call stays in the
+        // source tool lane unless the receiver explicitly enables bash.
+        const name=source==='antigravity'?'run_command':shellName[source];
+        expect(restored.handoff?.availableTargetTools).toContain('pwsh');
+        expect(restored.handoff?.availableTargetTools).not.toContain('bash');
+        expect(restored.handoff?.toolMap).toContainEqual({source:name,target:[],category:'unmappable'});
+        expect(observed.calls).toEqual([{id:expectedId,name}]);
+        const enabled=load(store,image,join(dir,'with-bash'),native,{availableTargetTools:['bash']});
+        const translated=nativeSurface(native,rowsFromFile(enabled.session));
+        expect(translated.calls).toEqual([{id:expectedId,name:'bash'}]);
+        expect(enabled.handoff?.toolMap).toContainEqual({source:name,target:['bash'],category:'semantic'});
+        expect(translated.results.map(r=>r.id)).toEqual([expectedId]);
+        expect(translated.results[0].text).toContain(resultText);
+      }else expect(observed.calls).toEqual([{id:expectedId,name:shellName[native]}]);
       expect(observed.results.map(r=>r.id)).toEqual([expectedId]);
       expect(observed.results[0].text).toContain(resultText);
-    } finally {rmSync(dir,{recursive:true,force:true});}
+    } finally {
+      closeGraphSeal(store.root);
+      rmSync(dir,{recursive:true,force:true});
+    }
   });
 }
