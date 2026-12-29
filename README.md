@@ -120,18 +120,10 @@ Your teammate can follow the troubleshooting steps without receiving your projec
 Ask your agent to write you a personal year-end letter.
 
 ```text
-Use cap to collect all my conversations from this year.
-
-We’ve known each other for a long time.
-This year you’ve seen many sides of me.
+We’ve known each other for a long time. This year you’ve seen many sides of me.
 As the year draws to a close, what would you like to say to me?
-
-Maybe you’ve noticed something I haven’t seen in myself.
-Maybe there’s something you’d like to remind me of, push back on, affirm, or finally tell me.
-
-You don’t have to flatter me, reassure me for the sake of it, or follow a particular structure.
-Use cap to look beyond our most recent chats and think about who you’ve come to know over the whole year.
-
+Maybe you’ve noticed something I haven’t seen in myself. Maybe there’s something you’d like to remind me of, push back on, affirm, or finally tell me.
+You don’t have to flatter me, reassure me for the sake of it, or follow a particular structure. Use cap to look beyond our most recent chats and think about who you’ve come to know over the whole year.
 What you write, how you write it and how long it is are up to you.
 I’d like to read a letter that’s truly for me, a letter from 2026.
 ```

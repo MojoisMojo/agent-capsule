@@ -91,10 +91,10 @@ test('both homepages keep the full year-end letter separate from the Recap skill
     const year=textPrompts(review);
     expect(year).toHaveLength(2);
     const [letter,recap]=year;
-    expect(letter).toContain(i===0?'all my conversations from this year':'汇总今年的所有会话');
-    expect(letter.split('\n\n')).toHaveLength(5);
+    expect(letter).toStartWith(i===0?'We’ve known each other for a long time.':'我们已经认识了很久，');
+    expect(letter).toContain(i===0?'Use cap to look beyond our most recent chats':'请不要局限于我们最近的聊天，使用 cap 尽可能回顾这一年来你所认识的我');
+    expect(letter).not.toMatch(/collect all my conversations|汇总今年的所有会话/i);
     expect(letter).not.toMatch(/let me choose|先让我选择/i);
-    expect(letter).toContain(i===0?'We’ve known each other for a long time':'我们已经认识了很久');
     expect(letter).toContain(i===0?'a letter that’s truly for me':'一封真正写给我的');
     expect(review).toContain('https://github.com/agentcapsule/recap');
     expect(recap).toContain('agentcapsule/recap');
