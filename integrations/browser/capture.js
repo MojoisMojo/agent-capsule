@@ -1,4 +1,5 @@
 import {guarded} from "./limits.js";
+import {doubaoChat} from "./doubao.js";
 
 // Chrome serializes this function into the isolated world of the active tab.
 // Keep the URL check here so navigation between clicking and reading fails closed.
@@ -578,7 +579,15 @@ export function messageClock(clock) {
   return true;
 }
 
+// Do not request a chain for each stability probe. The Doubao reader
+// checks the selected route again before and after every page request.
+export function probeChat(tabId, expected) {
+  return expected.startsWith("https://www.doubao.com/") ?
+    guarded(tabId,doubaoChat,[expected,true]) : guarded(tabId,captureChat,[expected]);
+}
+
 export async function readChat(tabId, expected, expand = true, popupId = null, activityClock = null) {
+  if (expected.startsWith("https://www.doubao.com/")) return guarded(tabId,doubaoChat,[expected,false,popupId]);
   const target = {tabId}, key = crypto.randomUUID();
   const clock = await chrome.scripting.executeScript({target,world:"MAIN",func:messageClock,args:[key]})
     .then(frames => frames[0]?.result ? key : null).catch(() => null);
@@ -633,15 +642,18 @@ export function needsVerification() {
 export async function listChats(job, expected, openSidebar = false, wanted, mode) {
   const site = location.origin;
   const chat = site === "https://chatgpt.com";
-  if (!chat && site !== "https://gemini.google.com") return;
+  const doubao = site === "https://www.doubao.com";
+  if (!chat && !doubao && site !== "https://gemini.google.com") return;
+  if (doubao && !/^\/chat(?:\/(?:bot\/chat\/)?\d{1,32})?\/?$/.test(location.pathname)) return;
   const account = url => /^\/u\/\d+\//.exec(url.pathname)?.[0] || "";
-  const route = chat ? /^\/(?:g\/[\w-]+\/)?c\/([\w-]{1,128})\/?$/ :
+  const route = doubao ? /^\/chat\/(?:bot\/chat\/)?(\d{1,32})\/?$/ :
+    chat ? /^\/(?:g\/[\w-]+\/)?c\/([\w-]{1,128})\/?$/ :
     /^\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/([\w-]{1,128})\/?$/;
   // A new Gemini work tab initially mounts just one page of the sidebar.
   // Seek only a previously discovered link on the same account.
   if (wanted) {
     const target = new URL(wanted);
-    if (chat || !(route.test(location.pathname) || /^\/(?:u\/\d+\/)?app\/?$/.test(location.pathname)) ||
+    if (chat || doubao || !(route.test(location.pathname) || /^\/(?:u\/\d+\/)?app\/?$/.test(location.pathname)) ||
         new URL(location.href).searchParams.has("authuser") || account(target) !== account(location) ||
         target.origin !== site || !route.test(target.pathname)) return;
   }
@@ -666,8 +678,12 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
   }
   const start = site + location.pathname.replace(/\/$/, "");
   if (expected && start !== expected) return;
-  const menu = 'nav, aside, [role="navigation"], mat-sidenav, side-navigation-content, [data-testid="history-sidebar"]';
-  const omit = '[data-message-author-role],user-query,model-response,[hidden],[inert],[aria-hidden="true"]';
+  const menu = doubao ? '#flow_chat_sidebar,[data-testid="flow_chat_sidebar"],[data-testid="conversation-list-v2-visible"]' :
+    'nav, aside, [role="navigation"], mat-sidenav, side-navigation-content, [data-testid="history-sidebar"]';
+  const omit = '[data-message-author-role],user-query,model-response,[hidden],[inert],[aria-hidden="true"]' +
+    (doubao ? ',[data-testid="archived-section-visible"],[data-testid="union_message"],[data-sidebar-item-actions],[contenteditable="true"]' : "");
+  const links = ':is(' + menu + ') ' + (doubao ?
+    ':is(a[href],[data-testid="conversation-list-v2-item"][data-conversation-id])' : 'a[href]');
   const visible = node => !node.closest(omit) && node.checkVisibility({opacityProperty: true, visibilityProperty: true});
   const limit = job || wanted ? 2000 : 100;
   let sample;
@@ -676,12 +692,16 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
       viewport:innerHeight, width:innerWidth, background:document.hidden};
     const areas = new Set();
     add(new URL(location.href), "", true);
-    for (const a of document.querySelectorAll(':is(' + menu + ') a[href]')) {
-      if (!(a instanceof HTMLAnchorElement)) continue;
+    for (const a of document.querySelectorAll(links)) {
+      const anchor = a instanceof HTMLAnchorElement;
+      if (!anchor && !doubao) continue;
       sample.links++;
       if (!visible(a)) { sample.hidden++; continue; }
-      const url = new URL(a.href);
-      if (url.origin !== site || !route.test(url.pathname)) continue;
+      const rowId = doubao && a.closest('[data-conversation-id]')?.dataset.conversationId;
+      if (!anchor && !/^\d{1,32}$/.test(rowId)) continue;
+      const url = new URL(anchor ? a.href : site + "/chat/" + rowId);
+      if (url.origin !== site || !route.test(url.pathname) || url.username || url.password ||
+          rowId && route.exec(url.pathname)[1] !== rowId) continue;
       sample.recognized++;
       if (!chat && (account(url)!==account(location) || url.searchParams.has("authuser"))) {
         sample.otherAccount++;
@@ -690,8 +710,11 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
       sample.mounted++;
       if (mode === "current" && route.exec(url.pathname)[1] !== route.exec(location.pathname)?.[1]) continue;
       const readTitle = !wanted && !diagnostic && (!mode || job || mode === "current");
-      const label = readTitle && a.querySelector('.conversation-title,[data-test-id="conversation-title"],[data-testid="conversation-title"]');
-      add(url, readTitle ? (label && visible(label) ? label : a).innerText : "", false);
+      const label = readTitle && a.querySelector(doubao ?
+        ':scope > span.flex-1,[data-testid="conversation-title"],.conversation-title' :
+        '.conversation-title,[data-test-id="conversation-title"],[data-testid="conversation-title"]');
+      const name = label && visible(label) ? label : doubao && a.querySelector('[data-sidebar-item-actions],button') ? null : a;
+      add(url, readTitle ? name?.innerText : "", false);
       if (items.size >= limit) break;
       if ((!job && !wanted) || url.origin !== site || !route.test(url.pathname) || account(url) !== account(location)) continue;
       for (let el = a.parentElement; el && el !== document.body; el = el.parentElement) {
@@ -715,11 +738,11 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
   const toggles = ['button[data-testid="open-sidebar-button"]','button[aria-label="Open sidebar"]','button[aria-label="打开边栏"]'];
   // The actual Gemini menu lives inside main, as does the transcript.
   const rail = 'chat-app-side-nav-menu-button > side-nav-sparkle-button > button[data-test-id="side-nav-sparkle-button"][aria-expanded="false"]';
-  if (!chat) toggles.push('button[data-test-id="side-nav-menu-button"][aria-expanded="false"]',rail);
+  if (!chat && !doubao) toggles.push('button[data-test-id="side-nav-menu-button"][aria-expanded="false"]',rail);
   const toggle = [...document.querySelectorAll(toggles.join(","))].find(node =>
     visible(node) && !node.closest('form,[contenteditable="true"]') && node.ariaExpanded !== "true" &&
     (!node.closest("main") || !chat && node.matches(rail)));
-  if (toggle) toggle.click();
+  if (toggle && !doubao) toggle.click();
   if (!job && !wanted) { scan(); return report("snapshot"); }
   // A large sidebar can still be growing after two minutes. Keep going
   // while new links arrive, with both a stall and an overall bound.
@@ -781,6 +804,9 @@ export function inspectLayout() {
   if (location.origin === "https://chatgpt.com") return {
     classic:count("[data-message-author-role]"), turns:count("[data-turn-key]"),
     prompts:count("[data-user-message-bubble]"), replies:count('[data-markdown-text-style="assistant-message"]'),
+  };
+  if (location.origin === "https://www.doubao.com") return {
+    sidebar:count('[data-testid="conversation-list-v2-item"]'), turns:count('[data-testid="union_message"]'),
   };
   if (location.origin === "https://gemini.google.com") return {
     prompts:count("user-query"), replies:count("model-response"),

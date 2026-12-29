@@ -5,7 +5,7 @@ import {sidebarLog} from "./sidebar-log.js";
 import {guarded, cooldown, limitNotice} from "./limits.js";
 import {sitePace, pacedRead, waitUntil} from "./pacing.js";
 import {visitGemini} from "./gemini.js";
-import {captureChat, readChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
+import {probeChat, readChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
 
 import {field, t, services, controls, chosen, accessFor, updateRange} from "./controls.js";
 import {scopeFilter, checkpointKey, checkpoint, commitCheckpoint, savePartial} from "./scope.js";
@@ -22,7 +22,8 @@ const current = controls(existing);
 document.querySelector("header small").textContent += " · v" + collectorVersion;
 if (current) {
   const path = new URL(existing.url).pathname;
-  const saved = current.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
+  const saved = current.id === "doubao-web" ? /^\/chat\/(?:bot\/chat\/)?\d{1,32}\/?$/ :
+    current.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
     /^\/(?:u\/\d+\/)?(?:app(?:\/[\w-]+)?|gem\/[a-f0-9]{1,64}\/[\w-]+)\/?$/;
   if (saved.test(path)) current.home = current.site + path;
 }
@@ -242,7 +243,7 @@ async function discover(run, service, refresh) {
     }
     return {reason:run.verifying ? "verification" : "timeout"};
   };
-  return visit(run,home,id => run.diagnose ? scan(id) : watchRevisions(id,service.site,()=>scan(id))).finally(() => {
+  return visit(run,home,id => run.diagnose || service.id === "doubao-web" ? scan(id) : watchRevisions(id,service.site,()=>scan(id))).finally(() => {
     field("existingTab").hidden = true;
     field("useTab").onclick = null;
     run.opened = false;
@@ -261,7 +262,7 @@ async function readOne(run, item, refresh) {
       if (run.stop || run.tab !== id) return;
       // Unrelated resources can keep the tab loading long after the chat
       // is readable. Probe the document, validating its identity on each read.
-      const result = await guarded(id, captureChat, [item.url]).catch(() => null);
+      const result = await probeChat(id, item.url).catch(() => null);
       if (!result || result.error) {
         previous = undefined;
         if (result?.error === "size" || result?.error === "rateLimited") return result;
@@ -291,7 +292,7 @@ async function readOne(run, item, refresh) {
         if (run.expanding) state(run.expanding);
         const expanded = await readChat(id, item.url, true, run.id,activityClock).catch(() => null);
         if (run.tab !== id || run.stop) return;
-        if (expanded?.messages || expanded?.error === "size" || expanded?.error === "rateLimited") return expanded;
+        if (result.ready || expanded?.messages || expanded?.error === "size" || expanded?.error === "rateLimited") return expanded;
         previous = undefined;
         reason = expanded?.error || "access";
       } else {
@@ -448,6 +449,10 @@ function dateCoverage(run, service, total, dated, days, activity = 0) {
   const note = document.createElement("small");
   note.textContent = !total ? "" : (total - dated) + t(" messages lack dates and cannot count toward a year.",
     " 条消息缺少日期，无法计入年度总结。");
+  if (service.id === "doubao-web") {
+    if (total) box.append(note);
+    return;
+  }
   const link = document.createElement("a");
   const chat = service.id === "chatgpt";
   link.href = chat ? "https://chatgpt.com/#settings/DataControls" : "https://takeout.google.com/";
@@ -932,7 +937,7 @@ async function start(launch, receiver) {
       !run.messages && run.undated ? t("Some messages lack dates · No new dated messages", "部分消息缺少日期，没有新增的带日期消息") :
       !run.messages && run.unchanged ? t("Up to date · No changes", "已是最新，没有新增或变化") :
       !run.messages && run.range === "year" ? t("No dated messages in range.", "没有符合日期的消息。") :
-      field("dates").querySelector("a") ? t("Finished · Some messages lack dates", "收集结束 · 部分消息缺少日期") :
+      field("dates").querySelector("small") ? t("Finished · Some messages lack dates", "收集结束 · 部分消息缺少日期") :
       !run.messages && run.range === "since" ? t("Up to date · No changes", "已是最新，没有新增或变化") :
       t("Finished · Visible chats only", "收集结束 · 仅限可见记录"));
   } catch {
@@ -981,7 +986,8 @@ async function checkPage(launch) {
     field("report").hidden = false;
   }
   try {
-    const route = current?.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
+    const route = current?.id === "doubao-web" ? /^\/chat\/(?:bot\/chat\/)?\d{1,32}\/?$/ :
+      current?.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
       /^\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/[\w-]+\/?$/;
     if (!current || current.id !== launch.client || !route.test(new URL(existing.url).pathname) ||
         new URL(existing.url).searchParams.has("authuser")) {

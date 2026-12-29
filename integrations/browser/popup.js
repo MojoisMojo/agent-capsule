@@ -50,7 +50,11 @@ async function launch(mode) {
 }
 
 const errors = {
-  page: t("Open a saved conversation on chatgpt.com or gemini.google.com and try again.", "请在 ChatGPT 或 Gemini 已保存的会话中重新打开扩展。"),
+  page: t("Open a saved conversation on ChatGPT, Gemini or Doubao and try again.", "请在 ChatGPT、Gemini 或豆包已保存的会话中重新打开扩展。"),
+  access: t("Check your sign-in and reload this page.", "请确认已登录并刷新当前网页。"),
+  layout: t("Could not read the chat format.", "未能识别会话格式。"),
+  gap: t("Could not confirm the complete message order. Retry after reloading.", "无法确认完整的消息顺序，请刷新后重试。"),
+  limit: t("Paging stopped before the first message.", "翻页达到上限，未读到会话开头。"),
   empty: t("Wait for the chat to finish loading and try again.", "尚未读到消息，请等页面加载完后再试。"),
   size: t("This chat exceeds the preview limit. Use an account export.", "对话已超出预览上限，请使用账号导出。"),
 };
@@ -61,7 +65,7 @@ field("save").textContent = t("Save chat", "保存对话");
 field("privacy").textContent = t("Unencrypted text and title when available. Some dates may be missing.", "正文和可见标题以明文保存，部分消息可能缺少日期。");
 
 function show(data) {
-  const client = data.client === "chatgpt" ? "ChatGPT" : "Gemini";
+  const client = current.name;
   field("title").textContent = [client, data.title, count(data.messages.length)].filter(Boolean).join(" · ");
   const {initial, reason} = data.coverage;
   const added = data.messages.length - initial;

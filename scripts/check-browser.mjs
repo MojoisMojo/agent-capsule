@@ -30,12 +30,12 @@ const root=mkdtempSync(join(tmpdir(),'cap-browser-check-'));
 const folder=join(root,"extension");
 cpSync(resolve('integrations/browser'),folder,{recursive:true});
 const manifest=JSON.parse(readFileSync(join(folder,'manifest.json')));
-// Automation has no toolbar click. Grant the two fixture hosts to a
+// Automation has no toolbar click. Grant the fixture hosts to a
 // disposable copy, never the installed extension or a signed-in profile.
 delete manifest.optional_host_permissions;
 manifest.permissions.push(...manifest.optional_permissions);
 delete manifest.optional_permissions;
-manifest.host_permissions=['https://chatgpt.com/*','https://gemini.google.com/*'];
+manifest.host_permissions=['https://chatgpt.com/*','https://gemini.google.com/*','https://www.doubao.com/*'];
 writeFileSync(join(folder,'manifest.json'),JSON.stringify(manifest));
 const chrome=spawn(process.env.CHROME || 'google-chrome',[
   '--headless=new','--user-data-dir='+root,'--no-first-run','--no-default-browser-check','--disable-background-networking',
@@ -133,7 +133,7 @@ try{
   const mock={};
   const verificationPages=new Set();
   const limitedPages=new Set();
-  const paths=['https://chatgpt.com/*','https://gemini.google.com/*'];
+  const paths=['https://chatgpt.com/*','https://gemini.google.com/*','https://www.doubao.com/*'];
   const intercept=sessionId=>send('Fetch.enable',{patterns:paths.map(urlPattern=>({urlPattern}))},sessionId);
   listeners.push(async m=>{
     if(m.method==='Target.attachedToTarget' && m.params.waitingForDebugger){
@@ -149,7 +149,7 @@ try{
       const url=m.params.request.url;
       // A resource that never completes keeps Chrome's status at loading.
       if(url==='https://chatgpt.com/slow-image')return;
-      const body=mock[url]??'';
+      const body=typeof mock[url]==='function'?mock[url](m.params.request):mock[url]??'';
       await send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:limitedPages.has(url)?429:verificationPages.has(url)?403:body?200:404,
         responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],
         body:Buffer.from(body).toString('base64')},m.sessionId);
@@ -256,6 +256,44 @@ try{
   await waitFor(job,'document.getElementById("sources")?.disabled===false');
   assert.equal(await job.evaluate('document.getElementById("run").hidden'),true);
   await send('Target.closeTarget',{targetId:job.targetId});
+  // The Doubao sidebar renders both links and virtual rows with string IDs.
+  // Use the real extension's CLI ticket, isolated fetch and local receiver.
+  const doubao='https://www.doubao.com';
+  const longId='9123456789123456789';
+  mock[doubao+'/chat/']='<div data-testid="flow_chat_sidebar">'+
+    '<div data-testid="conversation-list-v2-item" data-conversation-id="'+longId+'">'+
+    '<span class="flex-1">合成会话</span><button>Menu</button></div>'+
+    '<a href="/chat/'+longId+'">Duplicate</a>'+
+    '<div data-testid="archived-section-visible"><a href="/chat/12">Private</a></div>'+
+    '<a hidden href="/chat/13">Hidden</a><a href="/work/123">Work</a></div>'+
+    '<main><a href="/chat/14">Message link</a></main>';
+  mock[doubao+'/chat/'+longId]='<main>Fixture</main>';
+  const endpoint=doubao+'/im/chain/single?aid=497858&device_platform=web&version_code=20800';
+  const pages=[];
+  mock[endpoint]=request=>{
+    assert.equal(request.method,'POST');
+    const query=JSON.parse(request.postData).uplink_body.pull_singe_chain_uplink_body;
+    assert.equal(query.conversation_id,longId);
+    pages.push(query.anchor_index);
+    const overlap={message_id:'2',index_in_conv:2,sender_type:2,create_time:1767225600,
+      content_block:[{content:{text_block:{text:'答复'}}}]};
+    const first=query.anchor_index===Number.MAX_SAFE_INTEGER;
+    const messages=first?[{message_id:'3',index_in_conv:3,user_type:1,content:'没有日期'},overlap]:
+      [overlap,{message_id:'1',index_in_conv:1,sender_type:1,create_time:'1767225599',content:'{"text":"合成提问"}'}];
+    return JSON.stringify({downlink_body:{pull_singe_chain_downlink_body:{messages,has_more:first}}});
+  };
+  const doubaoPage=await createPage(webCli('recall','--harness','doubao-web').browser.url);
+  await waitFor(doubaoPage,'!!document.getElementById("sidebarLog")',300);
+  assert.deepEqual(pages,[Number.MAX_SAFE_INTEGER,2]);
+  assert.equal(await doubaoPage.evaluate('document.getElementById("found").textContent'),'1');
+  assert.equal(await doubaoPage.evaluate('document.querySelectorAll("#dates a,#exports input").length'),0);
+  const [doubaoHit]=webCli('history','--harness','doubao-web').items;
+  assert.equal(doubaoHit.title,'合成会话');
+  assert.deepEqual(webCli('history','--session',doubaoHit.id).items.map(m=>m.text),['合成提问','答复','没有日期']);
+  assert.equal(webCli('history','--status','--year','2026').annual.clients['doubao-web'].messages,1);
+  await doubaoPage.evaluate('document.getElementById("finish").click()');
+  await send('Target.closeTarget',{targetId:doubaoPage.targetId});
+  console.log('Doubao sidebar scope, overlapping pages, dates, titles and History passed');
   // Count conversation navigations, not just saved batches. Missing
   // revision evidence must read the page even with an unchanged title.
   const detail='https://chatgpt.com/c/annually';

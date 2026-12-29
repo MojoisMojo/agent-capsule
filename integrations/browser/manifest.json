@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Capsule · Chat history",
-  "description": "Collect ChatGPT and Gemini sidebar chats automatically or preview a selected conversation.",
-  "version": "0.7.10",
+  "description": "Collect ChatGPT, Gemini and Doubao web chats or preview a selected conversation.",
+  "version": "0.7.11",
   "permissions": ["activeTab", "scripting"],
   "optional_permissions": ["nativeMessaging"],
-  "optional_host_permissions": ["https://chatgpt.com/*", "https://gemini.google.com/*"],
+  "optional_host_permissions": ["https://chatgpt.com/*", "https://gemini.google.com/*", "https://www.doubao.com/*"],
   "web_accessible_resources": [{"resources":["launch.html"], "matches":["http://127.0.0.1/*"]}],
   "action": {
     "default_popup": "popup.html",
