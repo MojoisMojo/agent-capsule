@@ -64,8 +64,9 @@ Run `cap setup --json`, then separately `cap doctor --json`. If the user request
 If the host already provides Capsule instructions to the model, keep them. If it cannot load Skills, [continue with the CLI](#5-report-back).
 
 1. Take the whole `skills/agent-capsule/` folder from the verified package. If either file is missing in an older release, get both [SKILL.md](https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/skills/agent-capsule/SKILL.md) and [recall/README.md](https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/skills/agent-capsule/recall/README.md) from this repository. Keep the selected CLI version.
-2. Use the host’s installer and the requested scope. For a folder install, copy both files into a new `agent-capsule/` under a skills directory confirmed by the client or user. Keep the relative paths. For manual import, give the user the two links and the host’s import step. A single-file importer can use `SKILL.md` alone.
-3. For an existing copy, use the host’s update flow with approval. Preserve custom files and symlinks. After reload, check that the client lists `agent-capsule` and can open its adjacent guide when imported as a folder.
+2. Check which copy the client loads. For an existing Skill, including an older single-file copy, use the original installer or update the same location with approval. Preserve custom files and symlinks.
+3. For a new install, use the host’s installer and the requested scope. For manual import, give the user the two links and the host’s import step. For a folder install, copy both files into a new `agent-capsule/` under a skills directory confirmed by the client or user. Keep the relative paths. A single-file importer can use `SKILL.md` alone.
+4. After reload, verify the active `agent-capsule` entry and, for a folder install, open its adjacent guide. A new copy in a different directory can be hidden by an older one.
 
 [Report what works](#5-report-back). Use the verified CLI in this conversation even if installation is blocked or pending reload. Native session access requires separate client support.
 

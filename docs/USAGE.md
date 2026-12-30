@@ -24,7 +24,7 @@ No past conversations yet? [Try a sample](#try-a-sample). To check for updates, 
 
 Any agent that can run cap locally can [collect and search chats](#find-past-chats) or write a year-end letter in the current conversation. Reading or restoring that app’s own sessions requires [native support](MIGRATION-MATRIX.md).
 
-If your client supports skills, ask your agent to install the [generic skill folder](../skills/agent-capsule). To import it yourself, keep [SKILL.md](../skills/agent-capsule/SKILL.md) and [recall/README.md](../skills/agent-capsule/recall/README.md) together under `agent-capsule/`. Use your client’s import tool or its documented skills directory. For a single-file importer, choose `SKILL.md`. To upgrade an older copy, use your client’s update option and keep any custom files.
+If your client supports skills, ask your agent to install the [generic skill folder](../skills/agent-capsule). To import it yourself, keep [SKILL.md](../skills/agent-capsule/SKILL.md) and [recall/README.md](../skills/agent-capsule/recall/README.md) together under `agent-capsule/`. Use your client’s import tool or its documented skills directory. For a single-file importer, choose `SKILL.md`. To upgrade, use the same installer and location as before. Keep any custom files.
 
 Reload if needed. In a new conversation, check that the client lists `agent-capsule`, then ask “Which version of Agent Capsule is installed on this computer?” to verify command access.
 
@@ -34,7 +34,9 @@ On [native Windows](#native-windows), use the PowerShell steps below. On macOS, 
 
 Check your current channel with `cap update --check` and confirm with `cap update`. Rerun `cap setup` after a manual upgrade. If npm times out, add `--registry=https://registry.npmmirror.com` to the `npm install` step before the first `&&` and try again. [Installation and update details](../INSTALL.md)
 
-For [Pi Roam](../integrations/pi-roam/README.md), run `cap setup --pi-roam` on the working machine. The panel transfers text. To ask about history, enable **Home folder skills** and mention `@cap`. If your version only installs the panel, follow [Other agents](#other-agents). [T3 Code](session-formats/t3code.md#receive-in-t3-code) receives sessions through Codex or Claude Code. See `cap move --help` for available targets.
+For [Pi Roam](../integrations/pi-roam/README.md), run `cap setup --pi-roam` on the working machine. The panel transfers text. To ask about history, enable **Home folder skills** and mention `@cap`. If your version only installs the panel, follow [Other agents](#other-agents).
+
+[T3 Code](session-formats/t3code.md#receive-in-t3-code) receives sessions through Codex or Claude Code. See `cap move --help` for available targets.
 
 ## Find past chats
 

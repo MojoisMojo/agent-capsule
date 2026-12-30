@@ -128,7 +128,7 @@ These commands are local, read-only and work offline. Use them when the user ask
 
 - `~/.capsule/bin/cap history --json` lists sessions with an optional `title`, a `text` preview, time range and message count.
 - `~/.capsule/bin/cap history "literal phrase" --json` returns matching messages. Use `--role user` or `--role assistant` to list one author's messages with or without a search phrase.
-- `~/.capsule/bin/cap history --session ID --json` reads in conversation order. Use `--offset` and `-n` (1–100) for pages. The next page starts at `nextOffset` when present.
+- `~/.capsule/bin/cap history --session ID --json` reads in conversation order. Use the `id` of the matching item in `items`. Use `--offset` and `-n` (1–100) for pages. The next page starts at `nextOffset` when present.
 - Combine `--since YYYY-MM-DD` (inclusive), `--until YYYY-MM-DD` (exclusive, UTC), `--project <folder>`, `--harness <client>` or `--source <local-alias-or-import-id>`. Undated messages cannot match date filters.
 
 Each result points to a relative `path` under `directory` and a one-based JSONL `line`. A truncated excerpt can be read in full there. Rows contain visible user or assistant text. Delegated chats and sidechains are excluded from general lookup unless `--include-internal` is set. `retained` means an earlier scan. `gaps` marks partial data. For linked Antigravity chats, `linked-prefix` means the earlier context lives separately. When present, use `parentId` with `--session` to inspect it. Never assume the whole parent precedes the linked conversation. Use only as much private text as the request requires.

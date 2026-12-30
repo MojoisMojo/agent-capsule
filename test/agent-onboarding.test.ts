@@ -114,7 +114,7 @@ test('the agent selects a release before setup and checks the installed CLI for 
 test('the installation guide distinguishes model instructions from a Pi Roam panel',()=>{
   const guide=read('INSTALL.md');
   const agents=guide.split('### Other agents')[1].split('## 4.')[0];
-  for(const phrase of ['Keep the relative paths','single-file','custom files and symlinks','pending reload'])
+  for(const phrase of ['Keep the relative paths','single-file','update the same location','custom files and symlinks','verify the active','pending reload'])
     expect(agents).toContain(phrase);
   expect(guide).toContain('The extension supplies model instructions');
   for(const phrase of ['piRoamPlugin','piRoamSkill','Home folder skills','@cap','cap setup --pi-roam --json',
