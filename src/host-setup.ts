@@ -7,7 +7,8 @@ import {hostLocation} from './host-locations.ts';
 import {read,registration,type Registration} from './integration-files.ts';
 import {harnessCatalog,harnessHome,type Harness} from './harnesses/catalog.ts';
 import {hostIntegrations,installableHarnesses} from './harnesses/install-registry.ts';
-import type {SkillFile,HostIntegration} from './harnesses/integration-types.ts';
+import {canInstallRoamFallback,installRoamFallback,roamSkillIntegration} from './harnesses/pi-roam/integration.ts';
+import type {SkillFile,HostIntegration,SkillIntegration} from './harnesses/integration-types.ts';
 import {setupCapsuleSkills} from './skill-setup.ts';
 import {checkDshProfile,detectDshProfiles,type DshVersionProbe} from './harnesses/dsh/integration.ts';
 import type {DshProfile} from './dsh-inbox.ts';
@@ -24,7 +25,8 @@ const skillFilePath=(file:SkillFile)=>join(file.root,...file.parts);
 export function refreshInstalledSkills(){
   const command=launcher(),userHome=process.env.HOME || homedir();
   const files=installableHarnesses.flatMap(id=>{
-    const integration:HostIntegration=hostIntegrations[id];
+    const integration:HostIntegration=id==='pi-roam' && canInstallRoamFallback(userHome)
+      ?roamSkillIntegration:hostIntegrations[id];
     return integration.kind==='skill'
       ? integration.files({state:harnessHome(id),userHome,launcher:command}):[];
   });
@@ -46,19 +48,28 @@ export function setupCapsule(options:SetupOptions={}){
       options.skills && integration.kind==='skill' && detected ||
       defaults && (integration.defaultMode==='always' || detected);
     const files=selected && integration.kind==='skill' ? integration.files({userHome,state,launcher:command}):[];
-    return {id,integration,state,selected,files};
+    return {id,integration,state,selected,files,detected};
   });
   // Detect every host before creating any directories. One ownership transaction
-  // claims the launcher and every selected Skill/alias across host homes.
+  // claims the launcher and selected dedicated Skills/aliases across host homes.
   const files=configurations.flatMap(c=>c.files);
   const skills=files.length ? setupCapsuleSkills(files):{command,installed:[] as string[],existing:[] as string[]};
   const dshDesktop=desktop?hostIntegrations.dsh.install(dshHome,!!options.developmentCheckout,'desktop',detectedDsh):registration('skipped');
   const dshWeb=web?hostIntegrations.dsh.install(dshHome,!!options.developmentCheckout,'web',detectedDsh):registration('skipped');
   // Older clients read one profile and its matching hosts.dsh receipt.
   const dshProfile:DshProfile|undefined=web&&(!desktop||dshDesktop.status==='skipped')?'web':desktop?'desktop':undefined;
-  const hosts={} as Record<keyof typeof hostIntegrations,Registration>;
-  for(const {id,integration,state,selected,files} of configurations){
+  const hosts={} as Record<keyof typeof hostIntegrations,Registration & {skillOnly?:true;skill?:Registration}>;
+  for(const {id,integration,state,selected,files,detected} of configurations){
     if(id==='dsh'){hosts.dsh=dshProfile==='web'?dshWeb:dshDesktop;continue;}
+    if(id==='pi-roam' && (selected || options.skills && detected)){
+      const fallback=installRoamFallback({state,userHome,launcher:command});
+      skills.installed.push(...fallback.installed);
+      skills.existing.push(...fallback.existing.filter(path=>!skills.installed.includes(path) && !skills.existing.includes(path)));
+      hosts[id]=selected
+        ? {...hostIntegrations[id].install(state),skill:fallback.receipt}
+        : {...fallback.receipt,skillOnly:true};
+      continue;
+    }
     if(!selected||integration.kind==='none'){hosts[id]=registration('skipped');continue;}
     hosts[id]=integration.kind==='plugin'
       ? integration.install(state,!!options.developmentCheckout)
@@ -70,7 +81,7 @@ export function setupCapsule(options:SetupOptions={}){
 
 export function integrationsCurrent(result:ReturnType<typeof setupCapsule>){
   const {dsh:legacy,...hosts}=result.hosts;
-  const selected=[...Object.values(hosts),result.dshDesktop,result.dshWeb]
+  const selected=[...Object.values(hosts),...(result.piRoam.skill?[result.piRoam.skill]:[]),result.dshDesktop,result.dshWeb]
     .filter(item=>item.status!=='skipped'||(item.reason&&!item.disabled));
   return selected.length>0 && selected.every(item=>item.status==='already-installed'&&!item.reason);
 }
@@ -96,10 +107,10 @@ export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}
     }
   };
   for(const id of installableHarnesses){
-    const config=hostIntegrations[id],name=harnessCatalog[id].displayName;
-    const report=(key:'dshDesktop'|'dshWeb'|Harness,label:string,item:Registration)=>{
+    const name=harnessCatalog[id].displayName;
+    const report=(key:'dshDesktop'|'dshWeb'|Harness,label:string,item:Registration,config:HostIntegration=hostIntegrations[id])=>{
       if(item.status==='skipped' && !item.reason)return;
-      addAction(key,label,item);
+      if(config!==roamSkillIntegration)addAction(key,label,item);
       const hint=item.reason ?? (config.kind==='skill'||item.restartRequired?config.setupHint:'');
       if(view.columns){
         const mark=item.status==='locked'?'!':item.status==='skipped'?'·':'✓';
@@ -109,6 +120,10 @@ export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}
     if(id==='dsh'){
       report('dshDesktop',name+' Desktop',result.dshDesktop);
       report('dshWeb',name+' Web',result.dshWeb);
+    }else if(id==='pi-roam'){
+      if(!result.piRoam.skillOnly)report(id,name,result.piRoam);
+      const skill=result.piRoam.skillOnly?result.piRoam:result.piRoam.skill;
+      if(skill)report(id,name+' Skill',skill,roamSkillIntegration);
     }else report(id,name,result.hosts[id]);
   }
   if(view.columns)lines.push(...pairs(rows,view.columns,text=>text));
@@ -121,6 +136,13 @@ export function setupText(result:ReturnType<typeof setupCapsule>,view:Display={}
 export function integrationStatus(dshProbe?:DshVersionProbe){
   const path=launcher(),userHome=process.env.HOME || homedir();
   const safe=(check:()=>boolean)=>{try{return check();}catch{return false;}};
+  const skillHealthy=(integration:SkillIntegration,state:string)=>{
+    const files=integration.files({state,userHome,launcher:path});
+    return files.length>0 && files.every(file=>{
+      const target=skillFilePath(file);
+      return integration.verifyContents ? read(target)===file.text : !!statSync(target,{throwIfNoEntry:false})?.isFile();
+    });
+  };
   const statuses={} as Record<Integration['healthField'],boolean>;
   for(const id of installableHarnesses){
     if(id==='dsh')continue;
@@ -129,11 +151,7 @@ export function integrationStatus(dshProbe?:DshVersionProbe){
     statuses[hostIntegrations[id].healthField]=safe(()=>{
       const {state}=hostLocation(id);
       if(configuration.kind==='plugin')return configuration.healthy(state);
-      const files=configuration.files({state,userHome,launcher:path});
-      return files.length>0 && files.every(file=>{
-        const target=skillFilePath(file);
-        return configuration.verifyContents ? read(target)===file.text : !!statSync(target,{throwIfNoEntry:false})?.isFile();
-      });
+      return skillHealthy(configuration,state);
     });
   }
   const dshHome=hostLocation('dsh').state,targets=detectDshProfiles(dshHome);
@@ -148,6 +166,7 @@ export function integrationStatus(dshProbe?:DshVersionProbe){
   // A broken Web-only installation still needs to be identified as Web.
   const profile=targets.live[0]??(!statuses.dshDesktopPlugin&&(dshWebPlugin||issues.web)?'web':'desktop');
   const dshPlugin=profile==='web'?dshWebPlugin:statuses.dshDesktopPlugin;
-  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,dshWebPlugin,dshProfile:profile,dshPlugin,
+  const piRoamSkill=safe(()=>canInstallRoamFallback(userHome) && skillHealthy(roamSkillIntegration,harnessHome('pi-roam')));
+  return {launcherPath:safe(()=>{accessSync(path,constants.X_OK);return statSync(path).isFile();}),...statuses,piRoamSkill,dshWebPlugin,dshProfile:profile,dshPlugin,
     ...(Object.keys(issues).length?{dshIssues:issues}:{})};
 }

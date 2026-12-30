@@ -1,6 +1,7 @@
 import {expect,test} from 'bun:test';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {copyFileSync,cpSync,existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {cliContract,examples,quickstart} from '../scripts/readme-commands.ts';
 
@@ -8,6 +9,8 @@ const project=resolve(import.meta.dir,'..'),cli=join(project,'src/cli.ts');
 const pages=['README.md','README.zh-CN.md'].map(name=>readFileSync(join(project,name),'utf8'));
 const genericSkill='skills/agent-capsule/SKILL.md';
 const skill=readFileSync(join(project,genericSkill),'utf8');
+const recall='skills/agent-capsule/recall/README.md';
+const historyGuide=readFileSync(join(project,recall),'utf8');
 const walkthrough='examples/quickstart/README.md';
 const offline=readFileSync(join(project,walkthrough),'utf8');
 const textPrompts=(section:string)=>[...section.matchAll(/^```text\n([\s\S]*?)\n```$/gm)].map(m=>m[1]);
@@ -51,16 +54,66 @@ test('stable and preview installs use the shared guide and separate terminal com
 });
 
 test('the standalone skill ships with the CLI and can be imported without a native client',()=>{
-  const files=JSON.parse(readFileSync(join(project,'package.json'),'utf8')).files;
-  const recall='skills/codex/recall/README.md';
-  expect(files).toContain(genericSkill);
-  expect(files).toContain(recall);
+  const {files,pi}=JSON.parse(readFileSync(join(project,'package.json'),'utf8'));
+  expect(pi.skills).toEqual([]);
+  const guide=readFileSync(join(project,'INSTALL.md'),'utf8');
+  const agents=guide.split('### Other agents')[1].split('## 4.')[0];
+  const raw='https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/';
+  expect(guide).not.toContain('raw.githubusercontent.com/');
+  expect(agents).not.toMatch(/https?:\/\//);
+  expect(agents).toContain('`skills/agent-capsule/`');
+  expect(agents).toMatch(/missing.*`dev`.*`agentcapsule\/agent-capsule`/);
+  for(const file of ['SKILL.md','recall/README.md']){
+    expect(files).toContain('skills/agent-capsule/'+file);
+    expect(agents).toContain('`'+file+'`');
+  }
   const metadata=Bun.YAML.parse(skill.split(/^---$/m)[1]);
   expect(metadata).toMatchObject({name:'agent-capsule',description:expect.any(String)});
-  expect(skill).toContain(recall);
+  expect(skill).toContain(raw+recall);
+  expect(skill).toContain('cap recall --help');
+  expect(skill).toContain('cap history --status --json');
+  expect(skill).toContain('cap recall --local --harness pi-roam --json');
   expect(skill).not.toMatch(/~\/\.capsule|BypassSandbox|sandbox_permissions/);
-  const guide=readFileSync(join(project,'INSTALL.md'),'utf8');
-  expect(guide).toContain('https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/'+genericSkill);
+  for(const content of [skill,historyGuide,guide])expect(content).not.toContain('skills/codex/recall');
+  const globalCopy='~/.config/agents/skills/agent-capsule/';
+  const projectCopy='.agents/skills/agent-capsule/';
+  const fallback=agents.split('\n').find(line=>line.includes(globalCopy));
+  expect(fallback).toMatch(/without skill support.*default.*~\/\.config.*project-only.*\.agents\/skills.*#5-report-back/i);
+  expect(fallback).toContain('`'+projectCopy+'`');
+  for(const file of ['docs/USAGE.md','docs/USAGE.zh-CN.md']){
+    const manual=readFileSync(join(project,file),'utf8');
+    for(const path of [globalCopy,projectCopy])expect(manual).toContain('`'+path+'`');
+  }
+  const work=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'skill-import-'));
+  try{
+    const destinations=[join(work,'agent-capsule'),join(work,'home',globalCopy.slice(2)),join(work,'project',projectCopy)];
+    for(const dest of destinations){
+      cpSync(join(project,'skills','agent-capsule'),dest,{recursive:true});
+      const entry=readFileSync(join(dest,'SKILL.md'),'utf8');
+      expect(entry).toBe(skill);
+      const link=entry.match(/\[the Recall guide\]\(([^)]+)\)/)?.[1];
+      expect(link).toBe('recall/README.md');
+      expect(readFileSync(join(dest,link!),'utf8')).toBe(historyGuide);
+    }
+  }finally{rmSync(work,{recursive:true,force:true});}
+});
+
+test('single-file installs can act on selected sessions without assuming a native caller',()=>{
+  const commands=examples(skill).map(({argv})=>argv.join(' '));
+  for(const prefix of ['sessions --json','save 1 -o','save 1,3,5','save --from','export IMAGE_ID',
+    'move SESSION_ID --dir PROJECT --to TARGET','move 1 --here --to TARGET','inspect ./FILE.capsule',
+    'load ./FILE.capsule --into','load ./FILE.capsule --attach . --to TARGET --on-conflict fail',
+    'save --share -w none -s none --from IMAGE_ID --turns','audit','images','remote ls','push','pull',
+    'doctor --json','update --check --json','update --yes --expected VERSION']){
+    expect(commands.some(cmd=>cmd.startsWith(prefix)),prefix).toBeTrue();
+  }
+  expect(skill).not.toMatch(/--allow-active-caller-turn|--caller-id|--harness codex|--to codex/);
+  expect(skill).toContain('workspaceMissing');
+  expect(skill).toContain('canReceive');
+  expect(skill).toContain('shareReview.warnings');
+  expect(skill).toContain('association: history-only');
+  expect(skill).toContain('--dsh-profile web');
+  expect(skill).toContain('shareReview.omittedTurns');
 });
 
 test('quick start offers one receiving-client prompt and one multi-machine collection prompt',()=>{
@@ -128,7 +181,7 @@ test('both languages keep chat instructions separate from terminal examples',()=
 test('every README and usage guide command parses and each flag belongs to that subcommand',()=>{
   const verify=cliContract(cli);
   const guides=['docs/USAGE.md','docs/USAGE.zh-CN.md'].map(name=>readFileSync(join(project,name),'utf8'));
-  for(const page of [...pages,...guides,skill]){
+  for(const page of [...pages,...guides,skill,historyGuide]){
     const commands=examples(page);
     expect(commands.length).toBeGreaterThan(5);
     for(const command of commands) verify(command);

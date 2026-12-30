@@ -1,11 +1,9 @@
-import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {shellWord} from '../src/cli-paths.ts';
+import {recallGuide,renderRecall} from '../src/skill-recipe.ts';
 
 // The native entries run either from integrations/ or bundled in lib/.
-// All packaged recall guides are identical (agent-onboarding.test.ts).
 const cli=fileURLToPath(new URL('../lib/cli.js',import.meta.url));
-const guide=new URL('../skills/codex/recall/README.md',import.meta.url);
 const description='Use Agent Capsule (cap) for past chats across projects or machines, monthly chat counts and titles, earlier decisions, .hcapsule files and coding session transfers. 用 cap 汇总、打包、导入或检索聊天记录，回顾以前聊过什么，按月查会话数和标题，保存或转移会话。';
 
 export function pluginLauncher(executable:string,entry:string,electron:boolean){
@@ -24,8 +22,8 @@ const sessions=[
 export const pluginHint=[
   description,
   'Run cap commands via `'+launcher+'` even without a global install.',
-  'For history, read '+JSON.stringify(fileURLToPath(guide))+' first. Replace ~/.capsule/bin/cap with the launcher above in every command.',
-  'Keep commands and flags internal unless explicitly requested. For local recall run the launcher with recall --local --json. Report coding and office chats, account counts and any optional browser.url as a five-minute link. No extra web confirmation.',
+  'For history, read '+JSON.stringify(fileURLToPath(recallGuide))+' first. Replace the leading `cap` in each command with the launcher above.',
+  'Keep commands and flags internal unless explicitly requested. For a local collection request run the launcher with recall --local --json. Report coding and office chats and account counts. Offer any optional browser.url as a five-minute link without asking for extra confirmation.',
   'For local or SSH receipts, offer missing webZipSources once. ChatGPT and Gemini support browser or ZIP. Doubao Web uses the browser extension (doubao-web). DeepSeek Web uses ZIP. Accept a local path or attachment and continue without waiting for optional files.',
   'In Pi or DSH request only the required host permissions for profiles, the index, SSH and local web collection. Run desktop collection outside the workspace sandbox with approval so the link survives exit. Check hidden directories before reporting empty history.',
   'If denied, stop and give one sentence about Allow or Always allow for cap, or Auto for this chat. Never ask the user to paste commands.',
@@ -35,13 +33,14 @@ export const pluginHint=[
 ].join('\n');
 
 // DSH may expose the skill through its registry or directly in the prompt.
-const dshHistoryWrite=
+const dshHistory=
+  'For SSH choices in DSH, prefer `ask_user_question` with `multi_select: true` if it can show every alias. Otherwise follow the checklist in the guide. '+
   'In DSH, obtain narrow host approval for desktop collection up front. If the sandbox blocks a user-approved operation, request approval once for the exact same command, including any host choices and --list-id. '+
   'In workspace-write this can appear as EROFS, or even ENOENT on mkdir for ~/.capsule or its history directory. Check whether the host hid client directories before concluding that chats are missing. '+
   'Use the narrowest sufficient Bash sandbox_permissions and a justification in the user’s language explaining where the chats will be stored. '+
   'If approval is unavailable, declined or cancelled, explain and stop. Otherwise check the result before continuing the original request.';
 
-export const dshPluginHint=pluginHint+'\n'+dshHistoryWrite;
+export const dshPluginHint=pluginHint+'\n'+dshHistory;
 
 export function capsuleSkill(){
   return {
@@ -50,8 +49,8 @@ export function capsuleSkill(){
     invocation:{modelInvocable:true,userInvocable:false},
     content:[
       'Run cap commands via `'+launcher+'` with --json. '+sessions,
-      dshHistoryWrite,
-      readFileSync(guide,'utf8').replaceAll('~/.capsule/bin/cap',()=>launcher),
+      dshHistory,
+      renderRecall(launcher),
     ].join('\n\n'),
   };
 }

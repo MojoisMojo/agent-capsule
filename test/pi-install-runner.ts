@@ -54,6 +54,17 @@ const installed = JSON.parse(readFileSync(join(agentDir, 'settings.json'), 'utf8
 assert(installed.packages.some((entry: string | { source: string }) =>
   resolve(agentDir, typeof entry === 'string' ? entry : entry.source) === resolve(packagePath)));
 
+// Pi also discovers the package's skills/ directory when users filter extensions.
+// The extension provides its own model instructions in both installation modes.
+for (const entry of [resolve(packagePath), { source: resolve(packagePath), extensions: ['lib/pi.js'] }]) {
+  const settingsManager = SettingsManager.inMemory({ packages: [entry] });
+  const resources = await new DefaultPackageManager({ cwd: workspace, agentDir, settingsManager }).resolve();
+  assert.equal(resources.extensions.length, 1);
+  assert.equal(resources.extensions[0].path, resolve(packagePath, 'lib/pi.js'));
+  assert.equal(resources.extensions[0].enabled, true);
+  assert.deepEqual(resources.skills, []);
+}
+
 const payloads: any[] = [];
 let responseIndex = 0;
 let plan: Array<'text' | 'write'> = ['text'];

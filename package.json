@@ -29,7 +29,8 @@
   "pi": {
     "extensions": [
       "./lib/pi.js"
-    ]
+    ],
+    "skills": []
   },
   "dsh": {
     "bundle": {
@@ -41,6 +42,7 @@
     "examples/quickstart",
     "integrations/browser",
     "skills/agent-capsule/SKILL.md",
+    "skills/agent-capsule/recall/README.md",
     "skills/codex/SKILL.md",
     "skills/codex/recall/README.md",
     "skills/claude/SKILL.md",
@@ -81,7 +83,7 @@
     "test": "bun scripts/test.ts",
     "test:unit": "bun scripts/test.ts --unit",
     "check": "bun run check:static && bun scripts/test.ts --check",
-    "check:static": "tsc --noEmit && bun scripts/check-session-format-docs.ts && bun scripts/check-public-docs.ts && bun scripts/check-public-paths.ts",
+    "check:static": "tsc --noEmit && bun scripts/sync-recall.ts --check && bun scripts/check-session-format-docs.ts && bun scripts/check-public-docs.ts && bun scripts/check-public-paths.ts",
     "test:corpus": "bun scripts/test.ts --corpus",
     "capsule": "bun src/cli.ts",
     "cap": "bun src/cli.ts",

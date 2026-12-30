@@ -92,6 +92,8 @@ test('explicit Pi setup alone does not establish client presence',()=>{
     const state=join(f.env.HOME,'.pi','agent'),settings=join(state,'settings.json');
     const pi=(report:ReturnType<typeof f.call>)=>report.harnesses.find((item:{name:string})=>item.name==='pi');
     expect(f.call('setup','--pi').pi.status).toBe('installed');
+    expect(existsSync(join(f.env.HOME,'.config','pi','skills'))).toBe(false);
+    expect(existsSync(join(state,'skills'))).toBe(false);
     const report=f.call('doctor');
     expect(pi(report).installed).toBe(false);
     expect(report.integrations.piExtension).toBe(true);
@@ -246,7 +248,7 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
       expect(guide).toContain('--source local');
       expect(guide).toContain('searchable: true');
       expect(guide).toContain(call+' history --json');
-      expect(guide).toContain(call+' history --session <id> --json');
+      expect(guide).toContain(call+' history --session ID --json');
       expect(readFileSync(file,'utf8')).not.toContain(call+' recall --json');
     }
     expect(codex).toContain('Launcher: `'+call+'`');
@@ -409,7 +411,7 @@ test('one-prompt setup preserves disabled plugins and user settings while respec
     expect(again.dshDesktop.status).toBe('skipped');
     expect(again.pi.status).toBe('already-installed');expect(call('setup','--skills').pi.status).toBe('skipped');
     const doctor=call('doctor');
-    expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:false,dshWebPlugin:false,piExtension:true,piRoamPlugin:false,dshProfile:'desktop',dshPlugin:false});
+    expect(doctor.integrations).toEqual({antigravitySkill:false,launcherPath:true,codexSkill:true,claudeSkill:true,dshDesktopPlugin:false,dshWebPlugin:false,piExtension:true,piRoamPlugin:false,piRoamSkill:false,dshProfile:'desktop',dshPlugin:false});
     for(const name of registeredHarnesses){
       const present=['pi','dsh','claude','codex'].includes(name);
       expect(doctor.harnesses.find((h:{name:string})=>h.name===name).installed).toBe(present);

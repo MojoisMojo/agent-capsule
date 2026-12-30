@@ -24,9 +24,13 @@
 
 只要 Agent 能在本机运行 cap，就可以在当前对话里[汇总和回查聊天](#日常汇总与回查)，也可以请它写年终信。读写这个客户端自己的会话需要[原生支持](MIGRATION-MATRIX.md)。
 
-如果客户端支持 Skill，可以让 Agent 安装[通用 Skill](../skills/agent-capsule/SKILL.md)，也可以下载原文件，按客户端说明手动导入。如果客户端从目录加载技能，在指定的技能目录下新建 `agent-capsule` 文件夹，放入 `SKILL.md`，保留已有的自定义文件。
+客户端支持 Skill 时，可以让 Agent 安装[通用 Skill](../skills/agent-capsule)。手动导入时，把 [SKILL.md](../skills/agent-capsule/SKILL.md) 和 [recall/README.md](../skills/agent-capsule/recall/README.md) 按原目录结构放在 `agent-capsule/` 下，用客户端的导入功能安装，或复制到它指定的技能目录。只支持单文件导入时，选 `SKILL.md` 即可。已有旧版时，沿用原来的安装方式和目录更新，保留自定义文件。
 
-按需重新加载，在新对话的技能列表中确认 `agent-capsule`，再问「帮我查一下本机的 Agent Capsule 版本」验证它能调用 cap。
+按需重新加载，在新对话的技能列表中确认 `agent-capsule`。
+
+客户端不支持 Skill 时，Agent 默认把两份文档保存在 `~/.config/agents/skills/agent-capsule/`。如果你指定只装在当前项目，则保存在项目根目录下的 `.agents/skills/agent-capsule/`。新对话里可以让 Agent 直接读取其中的 `SKILL.md`。
+
+要验证 Agent 能否调用 cap，问它「帮我查一下本机的 Agent Capsule 版本」。
 
 ### 在终端里
 
@@ -34,7 +38,9 @@
 
 用 `cap update --check` 检查当前渠道的更新，运行 `cap update` 确认升级。手动升级后重跑 `cap setup`。若 npm 超时，在安装命令的第一个 `&&` 前加上 `--registry=https://registry.npmmirror.com` 再试。[安装与更新细节](../INSTALL.md)
 
-[Pi Roam](../integrations/pi-roam/README.md) 只迁移文字，[T3 Code](session-formats/t3code.md#receive-in-t3-code) 通过 Codex 或 Claude Code 接收会话。用 `cap move --help` 查看可用目标。
+在运行会话的电脑上用 `cap setup --pi-roam` 配置 [Pi Roam](../integrations/pi-roam/README.md)。面板支持迁移文字。要回查聊天，启用 **Home folder skills**，在对话里提及 `@cap`。旧版只装了面板时，按[其他 Agent](#其他-agent) 的步骤导入通用 Skill。
+
+[T3 Code](session-formats/t3code.md#receive-in-t3-code) 通过 Codex 或 Claude Code 接收会话。用 `cap move --help` 查看可用目标。
 
 ## 日常汇总与回查
 

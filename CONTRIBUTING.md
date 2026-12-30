@@ -47,6 +47,8 @@ The [archive smoke test](scripts/migration-smoke.mjs) covers all 16 combinations
 
 Use Linux or macOS for the sandbox suite. Install ripgrep and enable the system sandbox. Linux also needs `bwrap` and `socat`. For the full suite, prepare the pinned runtimes with `bun run dev:setup`, build the DSH native addon and set `CAPSULE_CODEX_BIN` as described in the [regression corpus guide](test/regression-corpus/README.md) and [native CI job](.github/workflows/ci.yml).
 
+Edit [the shared Recall guide](skills/agent-capsule/recall/README.md) and run `bun scripts/sync-recall.ts` to refresh the standalone Skill and marketplace copies. Commit those files together. `bun run check:static` checks that the copies match. Keep client-specific permissions in the Skill or plugin entry point.
+
 ## Before opening a PR
 
 1. Rebuild and run `bun run check` and the relevant tests. Linux and macOS contributors should also run `bun run test:unit`. For changes to capture, projection or restore, run the affected sandbox cases. Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) to report commands, versions, pass/fail/skip counts and platforms still awaiting verification.

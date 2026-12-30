@@ -5,6 +5,6 @@ export const antigravityIntegration={
   setupHint:'Open a new chat, or run /skills reload in the CLI.',
   kind:'skill',option:'antigravity',healthField:'antigravitySkill',defaultMode:'detected',verifyContents:true,
   files({userHome,launcher}){
-    return withRecall(userHome,['.gemini','config','skills','cap'],antigravitySkill(launcher),'antigravity',launcher);
+    return withRecall(userHome,['.gemini','config','skills','cap'],antigravitySkill(launcher),launcher);
   },
 } as const satisfies SkillIntegration;

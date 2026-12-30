@@ -9,7 +9,7 @@ export const codexIntegration={
     // Show one recipe to natural-language selection, while explicit $cap remains callable.
     const alias=skill.replace(/^name: capsule$/m,'name: cap').replace(/^description:.*$/m,
       'description: Explicit $cap shortcut for Capsule. This file contains the same commands as the capsule Skill. Load only the named Skill.');
-    return [...withRecall(state,['skills','capsule'],skill,'codex',launcher),
-      ...withRecall(state,['skills','cap'],alias,'codex',launcher)];
+    return [...withRecall(state,['skills','capsule'],skill,launcher),
+      ...withRecall(state,['skills','cap'],alias,launcher)];
   },
 } as const satisfies SkillIntegration;

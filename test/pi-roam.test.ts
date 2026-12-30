@@ -13,6 +13,9 @@ import {rowsFromFile} from '../src/session-io.ts';
 import {nativeSurface} from './regression-corpus/native-surface.ts';
 import {drain,inbox} from '../integrations/pi-roam/inbox.ts';
 import {roamTarget} from '../src/harnesses/pi-roam/target.ts';
+import {setupText} from '../src/host-setup.ts';
+import {shellWord} from '../src/cli-paths.ts';
+import {powerShellCommand} from '../src/history/windows.ts';
 import {files} from '../package.json';
 
 const cli=join(import.meta.dir,'../src/cli.ts');
@@ -227,6 +230,86 @@ test('doctor reports a Roam receiver and a stale numeric selection fails without
   expect(store.readRef('stale')).toBeNull();
 });
 
+test('a detected Roam machine gets the complete @cap fallback independently of the server and classic Pi',()=>{
+  const {home,run,env}=setup();
+  const config=join(home,'xdg'),directory=join(home,'.config','pi','skills','cap');
+  Object.assign(env,{XDG_CONFIG_HOME:config});
+  expect(run('setup','--pi').piRoam.status).toBe('skipped');
+  expect(existsSync(directory)).toBe(false);
+  const receipt=run('setup','--skills');
+  expect(receipt.piRoam).toMatchObject({status:'installed',skillOnly:true});
+  expect(setupText(receipt)).toContain('@cap');
+  expect(setupText(receipt)).not.toContain('pi-roam apply');
+  const skill=join(directory,'SKILL.md'),guide=join(directory,'recall','README.md');
+  expect(receipt.installed).toContain(skill);
+  expect(receipt.installed).toContain(guide);
+  expect(existsSync(join(home,'.pi','agent','skills'))).toBe(false);
+  expect(existsSync(join(config,'pi'))).toBe(false);
+  expect(existsSync(join(home,'.config','pi','server'))).toBe(false);
+  const text=readFileSync(skill,'utf8'),recall=readFileSync(guide,'utf8');
+  expect(text).toStartWith('---\nname: cap\ndescription: ');
+  expect(text).toContain('(recall/README.md)');
+  const command=process.platform==='win32'?powerShellCommand(receipt.command):shellWord(receipt.command);
+  for(const action of ['sessions --json','move SESSION_ID','save --share','load ./FILE.capsule','update --check'])
+    expect(text).toContain('`'+command+' '+action);
+  expect(text).not.toContain('`cap ');
+  for(const body of [text,recall]){
+    expect(body).toContain(command+' recall --local --harness pi-roam --json');
+    expect(body).toContain(command+' recall --list-hosts --json');
+  }
+  expect(run('doctor').integrations).toMatchObject({piRoamSkill:true,piRoamPlugin:false,piExtension:true});
+  expect(run('setup','--skills').piRoam.status).toBe('already-installed');
+  expect(run('setup').piRoam.status).toBe('installed');
+  expect(run('setup','--pi-roam','--skills').piRoam).not.toHaveProperty('skillOnly');
+  writeFileSync(guide,'edited guide');
+  expect(run('doctor').integrations).toMatchObject({piRoamSkill:false,piRoamPlugin:true});
+  expect(run('setup','--pi-roam').piRoam).toMatchObject({
+    status:'already-installed',skill:{status:'skipped',reason:expect.stringContaining('independently edited')},
+  });
+  expect(readFileSync(guide,'utf8')).toBe('edited guide');
+  writeFileSync(guide,recall);
+  const resource=join(directory,'recall');
+  renameSync(resource,resource+'.original');
+  symlinkSync(resource+'.original',resource,'dir');
+  expect(run('doctor').integrations.piRoamSkill).toBe(false);
+  expect(run('setup','--skills').piRoam.status).toBe('skipped');
+},15000);
+
+test('an existing @cap stays in place while the Pi Roam panel installs separately',()=>{
+  const {home,run}=setup();
+  const skills=join(home,'.config','pi','skills'),directory=join(skills,'cap');
+  mkdirSync(directory,{recursive:true});
+  const path=join(directory,'SKILL.md'),custom='---\nname: cap\ndescription: Existing Skill\n---\n';
+  writeFileSync(path,custom);
+  expect(run('setup','--skills').piRoam.status).toBe('skipped');
+  expect(run('setup','--pi-roam').piRoam).toMatchObject({status:'installed',skill:{status:'skipped',reason:expect.stringContaining('Kept')}});
+  expect(run('doctor').integrations).toMatchObject({piRoamSkill:false,piRoamPlugin:true});
+  expect(readFileSync(path,'utf8')).toBe(custom);
+  expect(readdirSync(skills)).toEqual(['cap']);
+  expect(readdirSync(directory)).toEqual(['SKILL.md']);
+},10000);
+
+test('personal Roam resources never block setup of dedicated Skills or the command palette',()=>{
+  const {home,run}=setup();
+  const directory=join(home,'.config','pi','skills','cap');
+  const skill=join(directory,'SKILL.md'),guide=join(directory,'recall','README.md');
+  mkdirSync(join(directory,'recall'),{recursive:true});
+  writeFileSync(guide,'personal guide');
+  const receipt=run('setup','--skills','--pi-roam');
+  expect(receipt.piRoam).toMatchObject({status:'installed',skill:{status:'skipped'}});
+  expect(receipt.hosts.codex.status).toBe('installed');
+  expect(receipt.hosts.claude.status).toBe('installed');
+  expect(readFileSync(guide,'utf8')).toBe('personal guide');
+  expect(existsSync(skill)).toBe(false);
+  renameSync(guide,guide+'.personal');
+  expect(run('setup','--skills').piRoam.status).toBe('installed');
+  const edited=readFileSync(skill,'utf8')+'\nPersonal instructions\n';
+  writeFileSync(skill,edited);
+  expect(run('setup','--skills').piRoam).toMatchObject({skillOnly:true,status:'skipped'});
+  expect(run('setup','--pi-roam').piRoam).toMatchObject({status:'already-installed',skill:{status:'skipped'}});
+  expect(readFileSync(skill,'utf8')).toBe(edited);
+},10000);
+
 test('setup installs Roam alone, runs the five CLI actions and detects a modified plugin without overwriting it',()=>{
   const {home,run,env,instance}=setup();
   const before=run('doctor');
@@ -241,7 +324,7 @@ test('setup installs Roam alone, runs the five CLI actions and detects a modifie
   expect(setupResult.pi.status).toBe('skipped');
   expect(existsSync(join(home,'.pi'))).toBe(false);
   expect(run('setup','--pi-roam').piRoam.status).toBe('already-installed');
-  expect(run('doctor').integrations).toMatchObject({piRoamPlugin:true,launcherPath:true});
+  expect(run('doctor').integrations).toMatchObject({piRoamSkill:true,piRoamPlugin:true,launcherPath:true});
   const action=(name:string,value='')=>execFileSync(process.execPath,['--eval',
     'import {runAction} from "./actions.ts";console.log(await runAction(process.env.INSTANCE,process.env.ACTION,process.env.VALUE))'],
     {env:{...env,INSTANCE:instance,ACTION:name,VALUE:value},cwd:directory,encoding:'utf8',timeout:15000});

@@ -28,7 +28,8 @@ function fixture(){
   const setup=(...flags:string[])=>JSON.parse(run(process.execPath,['lib/cli.js','setup',...flags,'--json']).stdout);
   const upgrade=(extra={},cwd=pkg)=>run('sh',['-c',manifest.scripts.postinstall],{npm_config_global:'true',...extra},cwd);
   const update=(marker:string)=>{
-    for(const id of ['codex','claude','antigravity'])for(const name of ['SKILL.md','recall/README.md'])appendFileSync(join(pkg,'skills',id,name),'\n'+marker+'\n');
+    for(const id of ['agent-capsule','codex','claude','antigravity'])appendFileSync(join(pkg,'skills',id,'SKILL.md'),'\n'+marker+'\n');
+    appendFileSync(join(pkg,'skills','agent-capsule','recall','README.md'),'\n'+marker+'\n');
   };
   return {state,home,codex,claude,copy,run,setup,upgrade,update};
 }
@@ -59,6 +60,21 @@ test('global upgrades refresh owned skills and aliases only for the linked insta
   expect(read(command)).toBe(launcher);
   expect(f.setup('--skills','--antigravity').installed).toEqual([]);
   for(const dir of ['.pi','.dsh'])expect(existsSync(join(f.home,dir))).toBe(false);
+});
+
+test('upgrades refresh the Pi Roam fallback and its adjacent Recall guide without editing a custom copy',()=>{
+  const f=fixture();
+  f.copy('integrations/pi-roam');
+  f.setup('--pi-roam');
+  const dir=join(f.home,'.config','pi','skills','cap');
+  const entry=join(dir,'SKILL.md'),guide=join(dir,'recall','README.md');
+  f.update('Shared revision');
+  f.upgrade();
+  for(const path of [entry,guide])expect(read(path)).toContain('Shared revision');
+  writeFileSync(guide,'Custom instructions');
+  f.update('New revision');
+  f.upgrade();
+  expect(read(guide)).toBe('Custom instructions');
 });
 
 test('a refresh skips edited, missing and redirected files while updating intact siblings',()=>{

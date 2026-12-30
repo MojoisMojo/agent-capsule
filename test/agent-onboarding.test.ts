@@ -23,19 +23,19 @@ test('browser collection is discoverable from both homepages, the user guides an
     for(const phrase of ['ChatGPT','Gemini','DeepSeek','--harness deepseek','https://chat.deepseek.com/','cap recall --safari','Chromium','--web-range year','cap recall --harness chatgpt,gemini'])
       expect(web).toContain(phrase);
   }
-  for(const file of ['INSTALL.md','skills/codex/recall/README.md']){
+  for(const file of ['INSTALL.md','skills/agent-capsule/recall/README.md']){
     const page=read(file);
     expect(page).toContain('recall --safari');
     expect(page).toContain('Chromium');
     expect(page).toContain('--web-range year');
   }
-  const guide=read('skills/codex/recall/README.md');
+  const guide=read('skills/agent-capsule/recall/README.md');
   expect(guide).toContain('waiting-for-browser');
   expect(guide).toContain('Allow JavaScript from Apple Events');
 });
 
 test('all skill and plugin entry points check local history before refreshing and let users select SSH hosts',()=>{
-  const guide=read('skills/codex/recall/README.md');
+  const guide=read('skills/agent-capsule/recall/README.md');
   for(const dir of ['skills/codex','skills/claude','skills/antigravity','integrations/claude/skills/capsule','integrations/antigravity/skills/cap']){
     const skill=read(dir+'/SKILL.md');
     expect(skill).toContain('even from an earlier chat');
@@ -46,7 +46,8 @@ test('all skill and plugin entry points check local history before refreshing an
     expect(skill).toContain('without a second setup prompt');
     expect(skill).not.toContain('--install-remote');
     expect(skill).toContain('Continue the original request after their reply');
-    expect(read(dir+'/recall/README.md')).toBe(guide);
+    const standalone=read(dir+'/recall/README.md').replaceAll('\r\n','\n');
+    expect(standalone).toEndWith(guide.replaceAll('\r\n','\n').replaceAll('`cap ','`~/.capsule/bin/cap '));
   }
   expect(guide).toContain('wait for the answer before collecting');
   expect(guide).toContain('Ask by default');
@@ -55,7 +56,7 @@ test('all skill and plugin entry points check local history before refreshing an
   expect(guide).toContain('Show every alias');
   expect(guide).toContain('Newer versions are kept');
   expect(guide).toContain('without a second setup prompt');
-  expect(guide).toContain('multi_select: true');
+  expect(read('integrations/plugin-skill.ts')).toContain('multi_select: true');
   expect(guide).toContain('temporary Markdown');
   expect(guide).toContain('Cancel or skip stops collection');
   expect(guide).toContain('`needsRecall` is false');
@@ -84,8 +85,13 @@ test('all skill and plugin entry points check local history before refreshing an
   expect(guide).toContain('recall import FILE --json');
   expect(guide).toContain('请导入这个历史包');
   expect(guide).not.toContain('recall import "chats.hcapsule"');
-  for(const phrase of ['browser.url','5 分钟','WorkBuddy','QwenWork','DuMate','profileIds','outside the workspace sandbox','BypassSandbox: true','require_escalated','/sandbox','DSH and Pi'])
+  for(const phrase of ['browser.url','5 分钟','WorkBuddy','QwenWork','DuMate','profileIds','outside the workspace sandbox','recall --local --harness pi-roam --json','qoder,qodercli','only when explicitly selected'])
     expect(guide).toContain(phrase);
+  for(const [client,permission] of [['antigravity','BypassSandbox: true'],['codex','require_escalated'],['claude','/sandbox']]){
+    expect(read('skills/'+client+'/SKILL.md')).toContain(permission);
+    expect(guide).not.toContain(permission);
+  }
+  expect(read('integrations/plugin-skill.ts')).toContain('In Pi or DSH request only the required host permissions');
   expect(guide).toContain('Never apply old numbers to a new list');
   expect(guide).not.toContain(' recall --json');
 });
@@ -103,6 +109,17 @@ test('the agent selects a release before setup and checks the installed CLI for 
   expect(windows).toMatch(/cap\.cmd --help --all[\s\S]+cap\.cmd recall --help[\s\S]+cap\.cmd doctor --json/);
   const dsh=guide.split('### Manage the current DSH plugin')[1].split('## Updating Capsule')[0];
   for(const channel of ['latest','next'])expect(dsh).toContain('npm view agent-capsule@'+channel+' version');
+});
+
+test('the installation guide distinguishes model instructions from a Pi Roam panel',()=>{
+  const guide=read('INSTALL.md');
+  const agents=guide.split('### Other agents')[1].split('## 4.')[0];
+  for(const phrase of ['Keep the relative paths','single-file','update the same location','custom files and symlinks','verify the active','pending reload'])
+    expect(agents).toContain(phrase);
+  expect(guide).toContain('The extension supplies model instructions');
+  for(const phrase of ['piRoamPlugin','piRoamSkill','Home folder skills','@cap','cap setup --pi-roam --json',
+    'Collect Pi Roam only when explicitly selected','This avoids running setup for unrelated clients'])
+    expect(guide).toContain(phrase);
 });
 
 test('Windows setup keeps the npm launcher even when no Skill launcher was created',()=>{
