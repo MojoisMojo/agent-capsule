@@ -344,6 +344,40 @@ test('Codex live exec_command preserves explicit shell and accepts native empty 
   expect(translateBuiltinCall('codex','pi','exec_command',nullable).calls[0].args).toEqual({command:args.cmd});
 });
 
+test('Codex automatic skill evidence requires a successful shell read before reducing the shared text',()=>{
+  const root=dir(),home=join(root,'home'),workspace=join(home,'work'),session=join(root,'source.jsonl');
+  const original=process.env.HOME,store=new Store(join(root,'store'));
+  mkdirSync(workspace,{recursive:true});
+  const source=meta();
+  (source.payload as RecordValue).cwd=workspace;
+  const rows=[source,codexRecord('event_msg',{type:'task_started'}),codexRecord('response_item',txt('check')),
+    codexRecord('event_msg',{type:'user_message',message:'check'})];
+  for(const [name,output] of [['denied',commandFrame.replace('code 0','code 7')],['late',commandFrame],
+    ['unknown','no completion'],['ambiguous',commandFrame],['allowed',commandFrame],
+    ['verified',commandFrame.replace('code 0','code 7')]]){
+    const folder=join(home,'.codex','skills',name);
+    mkdirSync(folder,{recursive:true});
+    writeFileSync(join(folder,'SKILL.md'),'fixture '+name);
+    writeFileSync(join(folder,'helper.txt'),'sibling '+name);
+    rows.push(codexRecord('response_item',{type:'function_call',name:'exec_command',call_id:name,
+      arguments:JSON.stringify({cmd:'cat "$HOME/.codex/skills/'+name+'/SKILL.md"'})}),commandOutput(name,output));
+  }
+  rows.push(commandEnd('late',7),commandEnd('verified',0),commandEnd('ambiguous',0),commandEnd('ambiguous',7),
+    codexRecord('response_item',{type:'message',role:'assistant',content:[{type:'output_text',text:'Done.'}]}),
+    codexRecord('event_msg',{type:'task_complete'}));
+  writeFileSync(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
+  try{
+    process.env.HOME=home;
+    for(const turns of [undefined,'1']){
+      const saved=save(store,{harness:'codex',session,workspace,workspaceMode:'none',share:true,
+        content:{chat:'text',skills:'auto',paths:'remap',turns}});
+      expect(store.image(saved.image).globalSkills?.slice().sort()).toEqual(['allowed','verified']);
+      for(const id of store.reachable(saved.image))
+        expect(store.get(id).toString()).not.toMatch(/sibling (denied|late|unknown|ambiguous)/);
+    }
+  }finally{if(original===undefined)delete process.env.HOME;else process.env.HOME=original;}
+});
+
 test('Codex distillation uses submitted user turns, physically prunes native history, and creates an isolated UUID',async()=>{
   const {save,load}=await import('../src/image.ts');
   const {Store}=await import('../src/store.ts');

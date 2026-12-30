@@ -5,7 +5,7 @@ import {codexLineageDescriptor} from './codex-lineage.ts';
 import {desktopMessages} from './desktop-text.ts';
 import {projectClaudeMessage} from './claude-checkpoint.ts';
 import {claudeFromView} from './harnesses/claude/import.ts';
-import {codexExitIndex,codexResult,foldResult,resultOutputBytes} from './migration/tools/result.ts';
+import {codexExitIndex,codexResult,codexShellName,foldResult,resultOutputBytes} from './migration/tools/result.ts';
 import {dshAuthoredView} from './harnesses/dsh/authored-view.ts';
 import {groupCodexCalls} from './harnesses/codex/calls.ts';
 import {codexFromView,codexTeachingMessages} from './codex-rollout.ts';
@@ -398,16 +398,50 @@ function sourceMessages(store:Store,image:SessionSnapshot,db:DatabaseSync,leaf?:
     ? visibleMessages(store,image) : authoredMessages(store,image,db,leaf);
 }
 
+// Read authored calls in native order, before parallel grouping can move a
+// reused ID ahead of the first result. A completion can arrive after stdout.
+function* authoredEvidence(store:Store,image:SessionSnapshot,db:DatabaseSync,leaf?:string):Generator<RecordValue>{
+  const header=store.json<RecordValue>(image.view.header);
+  if(image.harness!=='codex' || codexLineageDescriptor(header)){
+    yield* sourceMessages(store,image,db,leaf);
+    return;
+  }
+  const exit=codexExitIndex(db,jsonLines(nativeBytes(store,image)));
+  const pending=new Map<string,RecordValue>();
+  for(const row of codexTeachingMessages(jsonLines(nativeBytes(store,image)))){
+    if(row.role==='assistant' && Array.isArray(row.content)){
+      for(const part of row.content as RecordValue[])if(part.type==='toolCall')pending.set(String(part.id),part);
+    }
+    if(row.role!=='toolResult'){yield row;continue;}
+    const id=String(row.toolCallId),call=pending.get(id);
+    if(!call)throw new Error('Missing historical call for Codex evidence');
+    pending.delete(id);
+    yield codexResult(call,row,header.agentGoToolDialect as RecordValue|undefined,exit(id));
+  }
+}
+
+// A raw Codex isError=false is not proof that a shell read succeeded.
+// Restrict this gate to evidence. Do not rewrite the archived process state.
+function* verifiedEvidence(image:SessionSnapshot,messages:Iterable<RecordValue>){
+  for(const row of messages){
+    if(image.harness==='codex' && row.role==='toolResult' && (codexShellName(row.toolName)||row.toolName==='bash')){
+      const status=(row.details as RecordValue|undefined)?.processStatus as RecordValue|undefined;
+      if(status?.state!=='exited' || status.exitCode!==0){yield {...row,isError:true};continue;}
+    }
+    yield row;
+  }
+}
+
 // Select evidence before reducing the chat. A tool read on a discarded branch
 // or turn must not grant access to a file in the exported workspace.
 export function withEvidence<T>(store:Store,image:SessionSnapshot,options:TextSelection,run:(messages:Iterable<RecordValue>)=>T){
   const {leaf,content}=options,turns=content?.turns;
   if(automaticTextShare(options))return withTrajectory(db=>{
-    const selection=answeredText(sourceMessages(store,image,db,leaf),db);
-    return run((function*(){for(const {row} of selection.messages)yield row;})());
+    const selection=answeredText(authoredEvidence(store,image,db,leaf),db);
+    return run(verifiedEvidence(image,(function*(){for(const {row} of selection.messages)yield row;})()));
   });
-  if(turns===undefined&&!leaf)return run(visibleMessages(store,image));
-  return withTrajectory(db=>run(selectedMessages(sourceMessages(store,image,db,leaf),turns)));
+  if(turns===undefined&&!leaf)return run(verifiedEvidence(image,visibleMessages(store,image)));
+  return withTrajectory(db=>run(verifiedEvidence(image,selectedMessages(authoredEvidence(store,image,db,leaf),turns))));
 }
 
 function* visibleMessages(store:Store,image:SessionSnapshot){
