@@ -55,7 +55,7 @@ Verify the installed version with `cap --version --json` using the selected laun
 
 For a CLI-only install, skip client setup and [report the result](#5-report-back).
 
-Prefer the client’s dedicated Capsule Skill, plugin or command, as in Codex, Claude Code, Antigravity, DeepSeek Harness and Pi. For clients without a dedicated integration, skip `cap setup` and follow the [generic Skill setup instructions](#other-agents).
+Prefer the client’s dedicated Capsule Skill, plugin or command, as in Codex, Claude Code, Antigravity, DeepSeek Harness and Pi. For clients without a dedicated integration, follow the [generic Skill setup instructions](#other-agents).
 
 Setup can upgrade older enabled plugins to the CLI version. Check existing versions first, get approval once for any upgrades and preserve disabled plugins.
 
